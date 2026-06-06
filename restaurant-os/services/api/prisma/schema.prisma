@@ -1,0 +1,274 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  BLOCKED
+}
+
+enum TableStatus {
+  AVAILABLE
+  OCCUPIED
+  WAITING_SERVICE
+  ORDER_IN_PROGRESS
+  WAITING_PAYMENT
+  DIRTY
+  BLOCKED
+}
+
+enum OrderStatus {
+  DRAFT
+  SENT
+  IN_PREPARATION
+  READY
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  CREDIT_MACHINE
+  DEBIT_MACHINE
+  PIX_EXTERNAL
+  VOUCHER
+  COURTESY
+  PENDING
+}
+
+model Tenant {
+  id        String   @id @default(uuid())
+  name      String
+  slug      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  branches Branch[]
+  users    User[]
+}
+
+model Branch {
+  id        String   @id @default(uuid())
+  tenantId String
+  name      String
+  slug      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  users         User[]
+  floorMaps     FloorMap[]
+  tables        RestaurantTable[]
+  categories    Category[]
+  products      Product[]
+  tableSessions TableSession[]
+  auditLogs     AuditLog[]
+
+  @@unique([tenantId, slug])
+}
+
+model User {
+  id           String     @id @default(uuid())
+  tenantId     String
+  branchId     String?
+  name         String
+  email        String     @unique
+  passwordHash String
+  status       UserStatus @default(ACTIVE)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+}
+
+model FloorMap {
+  id        String   @id @default(uuid())
+  tenantId String
+  branchId String
+  name      String
+  version   Int      @default(1)
+  isActive  Boolean  @default(false)
+  data      Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, branchId])
+}
+
+model RestaurantTable {
+  id        String      @id @default(uuid())
+  tenantId String
+  branchId String
+  code      String
+  name      String?
+  capacity  Int
+  status    TableStatus @default(AVAILABLE)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  branch   Branch         @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  sessions TableSession[]
+
+  @@unique([branchId, code])
+  @@index([tenantId, branchId])
+}
+
+model TableSession {
+  id        String    @id @default(uuid())
+  tenantId String
+  branchId String
+  tableId  String
+  openedBy String
+  closedBy String?
+  openedAt DateTime  @default(now())
+  closedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  branch Branch          @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  table  RestaurantTable @relation(fields: [tableId], references: [id], onDelete: Restrict)
+
+  orders Order[]
+  bill   Bill?
+
+  @@index([tenantId, branchId])
+  @@index([tableId])
+}
+
+model Category {
+  id        String   @id @default(uuid())
+  tenantId String
+  branchId String
+  name      String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  branch   Branch    @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  products Product[]
+
+  @@index([tenantId, branchId])
+}
+
+model Product {
+  id          String   @id @default(uuid())
+  tenantId    String
+  branchId    String
+  categoryId  String?
+  name        String
+  description String?
+  priceCents  Int
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  branch   Branch    @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  category Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  orderItems OrderItem[]
+
+  @@index([tenantId, branchId])
+  @@index([categoryId])
+}
+
+model Order {
+  id             String      @id @default(uuid())
+  tenantId       String
+  branchId       String
+  tableSessionId String
+  status         OrderStatus @default(DRAFT)
+  createdBy      String
+  sentAt         DateTime?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  session TableSession @relation(fields: [tableSessionId], references: [id], onDelete: Cascade)
+  items   OrderItem[]
+
+  @@index([tenantId, branchId])
+  @@index([tableSessionId])
+}
+
+model OrderItem {
+  id             String      @id @default(uuid())
+  tenantId       String
+  branchId       String
+  orderId        String
+  productId      String
+  quantity       Int
+  unitPriceCents Int
+  notes          String?
+  status         OrderStatus @default(DRAFT)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, branchId])
+  @@index([orderId])
+  @@index([productId])
+}
+
+model Bill {
+  id              String   @id @default(uuid())
+  tenantId        String
+  branchId        String
+  tableSessionId  String   @unique
+  subtotalCents   Int      @default(0)
+  serviceFeeCents Int      @default(0)
+  discountCents   Int      @default(0)
+  totalCents      Int      @default(0)
+  isClosed        Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  session  TableSession            @relation(fields: [tableSessionId], references: [id], onDelete: Cascade)
+  payments ExternalPaymentRecord[]
+
+  @@index([tenantId, branchId])
+}
+
+model ExternalPaymentRecord {
+  id          String        @id @default(uuid())
+  tenantId    String
+  branchId    String
+  billId      String
+  method      PaymentMethod
+  amountCents Int
+  note        String?
+  createdBy   String
+  createdAt   DateTime      @default(now())
+
+  bill Bill @relation(fields: [billId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, branchId])
+  @@index([billId])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  tenantId String
+  branchId String?
+  userId   String?
+  action   String
+  entity   String
+  entityId String?
+  before   Json?
+  after    Json?
+  createdAt DateTime @default(now())
+
+  branch Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, branchId])
+  @@index([entity, entityId])
+}

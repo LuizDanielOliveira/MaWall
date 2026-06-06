@@ -1,2 +1,7 @@
-# Auto detect text files and perform LF normalization
+﻿@'
 * text=auto
+*.sh text eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+'@ | Set-Content -Encoding utf8 .gitattributes
