@@ -1,0 +1,37 @@
+import { z } from 'zod';
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().default(3333),
+
+  DATABASE_URL: z.string().min(1, 'DATABASE_URL é obrigatória'),
+
+  REDIS_HOST: z.string().default('localhost'),
+  REDIS_PORT: z.coerce.number().default(6379),
+
+  JWT_ACCESS_SECRET: z.string().min(10, 'JWT_ACCESS_SECRET muito curto'),
+  JWT_REFRESH_SECRET: z.string().min(10, 'JWT_REFRESH_SECRET muito curto'),
+
+  JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
+  JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
+
+  CORS_ORIGIN: z.string().default('http://localhost:5173'),
+});
+
+export type Env = z.infer<typeof envSchema>;
+
+export function validateEnv(config: Record<string, unknown>) {
+  const parsed = envSchema.safeParse(config);
+
+  if (!parsed.success) {
+    throw new Error(
+      `Erro nas variáveis de ambiente:\n${JSON.stringify(
+        parsed.error.format(),
+        null,
+        2,
+      )}`,
+    );
+  }
+
+  return parsed.data;
+}
