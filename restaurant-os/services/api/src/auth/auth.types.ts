@@ -19,4 +19,5 @@ export type JwtPayload = Record<string, unknown> & {
 
 export type AuthenticatedRequest = Request & {
   user: JwtPayload;
+  authUser?: AuthUser;
 };

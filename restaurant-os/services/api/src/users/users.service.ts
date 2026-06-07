@@ -72,4 +72,33 @@ export class UsersService {
       permissions,
     };
   }
+
+  async findByTenant(tenantId: string) {
+    return this.prisma.user.findMany({
+      where: { tenantId },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        id: true,
+        tenantId: true,
+        branchId: true,
+        name: true,
+        email: true,
+        status: true,
+        lastLoginAt: true,
+        createdAt: true,
+        updatedAt: true,
+        roles: {
+          select: {
+            role: {
+              select: {
+                id: true,
+                key: true,
+                name: true,
+              },
+            },
+          },
+        },
+      },
+    });
+  }
 }
