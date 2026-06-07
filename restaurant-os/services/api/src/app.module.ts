@@ -8,6 +8,9 @@ import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
 import { TenantsModule } from './tenants/tenants.module';
 import { UsersModule } from './users/users.module';
+import { CategoriesModule } from './categories/categories.module';
+import { KitchenStationsModule } from './kitchen-stations/kitchen-stations.module';
+import { ProductsModule } from './products/products.module';
 
 @Module({
   imports: [
@@ -23,6 +26,9 @@ import { UsersModule } from './users/users.module';
     AuthModule,
     TenantsModule,
     BranchesModule,
+    KitchenStationsModule,
+    CategoriesModule,
+    ProductsModule,
   ],
 })
 export class AppModule {}
