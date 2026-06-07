@@ -1,0 +1,374 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma, TableSessionStatus, TableStatus } from '@prisma/client';
+import type { JwtPayload } from '../auth/auth.types';
+import { AuditLogService } from '../audit/audit.service';
+import { PrismaService } from '../database/prisma.service';
+import { CreateTableDto } from './dto/create-table.dto';
+import { UpdateTableStatusDto } from './dto/update-table-status.dto';
+import { UpdateTableDto } from './dto/update-table.dto';
+
+@Injectable()
+export class TablesService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditLogService: AuditLogService,
+  ) {}
+
+  private getBranchId(user: JwtPayload) {
+    if (!user.branchId) {
+      throw new BadRequestException('Usuário sem filial ativa');
+    }
+
+    return user.branchId;
+  }
+
+  async findAll(user: JwtPayload) {
+    const branchId = this.getBranchId(user);
+
+    return this.prisma.restaurantTable.findMany({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+      },
+      orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }],
+      select: {
+        id: true,
+        tenantId: true,
+        branchId: true,
+        floorAreaId: true,
+        code: true,
+        name: true,
+        capacity: true,
+        minCapacity: true,
+        status: true,
+        currentSessionId: true,
+        sortOrder: true,
+        createdAt: true,
+        updatedAt: true,
+        floorArea: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+        floorObjects: {
+          select: {
+            id: true,
+            floorMapId: true,
+            x: true,
+            y: true,
+            width: true,
+            height: true,
+            rotation: true,
+            zIndex: true,
+            metadata: true,
+          },
+        },
+        sessions: {
+          where: {
+            status: TableSessionStatus.OPEN,
+          },
+          take: 1,
+          orderBy: {
+            openedAt: 'desc',
+          },
+          select: {
+            id: true,
+            partySize: true,
+            waiterId: true,
+            openedAt: true,
+            status: true,
+          },
+        },
+      },
+    });
+  }
+
+  async findOne(user: JwtPayload, id: string) {
+    const branchId = this.getBranchId(user);
+
+    const table = await this.prisma.restaurantTable.findFirst({
+      where: {
+        id,
+        tenantId: user.tenantId,
+        branchId,
+      },
+      include: {
+        floorArea: true,
+        floorObjects: {
+          orderBy: {
+            zIndex: 'asc',
+          },
+        },
+        statusHistory: {
+          orderBy: {
+            createdAt: 'desc',
+          },
+          take: 20,
+        },
+        sessions: {
+          orderBy: {
+            openedAt: 'desc',
+          },
+          take: 10,
+          include: {
+            bill: true,
+            orders: {
+              orderBy: {
+                createdAt: 'desc',
+              },
+              take: 5,
+            },
+          },
+        },
+      },
+    });
+
+    if (!table) {
+      throw new NotFoundException('Mesa não encontrada');
+    }
+
+    return table;
+  }
+
+  async create(user: JwtPayload, dto: CreateTableDto) {
+    const branchId = this.getBranchId(user);
+
+    await this.validateFloorArea(user.tenantId, branchId, dto.floorAreaId);
+
+    const duplicate = await this.prisma.restaurantTable.findFirst({
+      where: {
+        branchId,
+        code: dto.code,
+      },
+    });
+
+    if (duplicate) {
+      throw new ConflictException('Já existe uma mesa com esse código');
+    }
+
+    const table = await this.prisma.restaurantTable.create({
+      data: {
+        tenantId: user.tenantId,
+        branchId,
+        floorAreaId: dto.floorAreaId ?? null,
+        code: dto.code,
+        name: dto.name ?? null,
+        capacity: dto.capacity,
+        minCapacity: dto.minCapacity ?? null,
+        sortOrder: dto.sortOrder ?? 0,
+      },
+    });
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'table.created',
+      entity: 'RestaurantTable',
+      entityId: table.id,
+      after: this.toJson(table),
+    });
+
+    return table;
+  }
+
+  async update(user: JwtPayload, id: string, dto: UpdateTableDto) {
+    const branchId = this.getBranchId(user);
+
+    const current = await this.prisma.restaurantTable.findFirst({
+      where: {
+        id,
+        tenantId: user.tenantId,
+        branchId,
+      },
+    });
+
+    if (!current) {
+      throw new NotFoundException('Mesa não encontrada');
+    }
+
+    if (dto.floorAreaId !== undefined && dto.floorAreaId !== null) {
+      await this.validateFloorArea(user.tenantId, branchId, dto.floorAreaId);
+    }
+
+    if (dto.code && dto.code !== current.code) {
+      const duplicate = await this.prisma.restaurantTable.findFirst({
+        where: {
+          branchId,
+          code: dto.code,
+          NOT: {
+            id,
+          },
+        },
+      });
+
+      if (duplicate) {
+        throw new ConflictException('Já existe uma mesa com esse código');
+      }
+    }
+
+    const data: Prisma.RestaurantTableUncheckedUpdateInput = {};
+
+    if (dto.code !== undefined) data.code = dto.code;
+    if (dto.name !== undefined) data.name = dto.name;
+    if (dto.capacity !== undefined) data.capacity = dto.capacity;
+    if (dto.minCapacity !== undefined) data.minCapacity = dto.minCapacity;
+    if (dto.floorAreaId !== undefined) data.floorAreaId = dto.floorAreaId;
+    if (dto.sortOrder !== undefined) data.sortOrder = dto.sortOrder;
+
+    const updated = await this.prisma.restaurantTable.update({
+      where: { id },
+      data,
+    });
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'table.updated',
+      entity: 'RestaurantTable',
+      entityId: updated.id,
+      before: this.toJson(current),
+      after: this.toJson(updated),
+    });
+
+    return updated;
+  }
+
+  async updateStatus(user: JwtPayload, id: string, dto: UpdateTableStatusDto) {
+    const branchId = this.getBranchId(user);
+
+    const current = await this.prisma.restaurantTable.findFirst({
+      where: {
+        id,
+        tenantId: user.tenantId,
+        branchId,
+      },
+    });
+
+    if (!current) {
+      throw new NotFoundException('Mesa não encontrada');
+    }
+
+    if (current.status === dto.status) {
+      return current;
+    }
+
+    this.validateStatusTransition(current.status, dto.status);
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const table = await tx.restaurantTable.update({
+        where: { id },
+        data: {
+          status: dto.status,
+        },
+      });
+
+      await tx.tableStatusHistory.create({
+        data: {
+          tenantId: user.tenantId,
+          branchId,
+          tableId: id,
+          fromStatus: current.status,
+          toStatus: dto.status,
+          reason: dto.reason ?? null,
+          createdBy: user.sub,
+        },
+      });
+
+      return table;
+    });
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'table.status_changed',
+      entity: 'RestaurantTable',
+      entityId: updated.id,
+      before: this.toJson({ status: current.status }),
+      after: this.toJson({ status: updated.status }),
+      metadata: this.toJson({ reason: dto.reason ?? null }),
+    });
+
+    return updated;
+  }
+
+  private async validateFloorArea(
+    tenantId: string,
+    branchId: string,
+    floorAreaId?: string | null,
+  ) {
+    if (!floorAreaId) {
+      return;
+    }
+
+    const floorArea = await this.prisma.floorArea.findFirst({
+      where: {
+        id: floorAreaId,
+        tenantId,
+        branchId,
+      },
+    });
+
+    if (!floorArea) {
+      throw new BadRequestException('Área do salão inválida');
+    }
+  }
+
+  private validateStatusTransition(from: TableStatus, to: TableStatus) {
+    const allowed: Record<TableStatus, TableStatus[]> = {
+      AVAILABLE: [
+        TableStatus.OCCUPIED,
+        TableStatus.WAITING_SERVICE,
+        TableStatus.DIRTY,
+        TableStatus.BLOCKED,
+      ],
+      OCCUPIED: [
+        TableStatus.WAITING_SERVICE,
+        TableStatus.ORDER_IN_PROGRESS,
+        TableStatus.WAITING_PAYMENT,
+        TableStatus.DIRTY,
+        TableStatus.AVAILABLE,
+        TableStatus.BLOCKED,
+      ],
+      WAITING_SERVICE: [
+        TableStatus.OCCUPIED,
+        TableStatus.ORDER_IN_PROGRESS,
+        TableStatus.WAITING_PAYMENT,
+        TableStatus.DIRTY,
+        TableStatus.BLOCKED,
+      ],
+      ORDER_IN_PROGRESS: [
+        TableStatus.OCCUPIED,
+        TableStatus.WAITING_PAYMENT,
+        TableStatus.DIRTY,
+        TableStatus.BLOCKED,
+      ],
+      WAITING_PAYMENT: [
+        TableStatus.OCCUPIED,
+        TableStatus.DIRTY,
+        TableStatus.AVAILABLE,
+        TableStatus.BLOCKED,
+      ],
+      DIRTY: [TableStatus.AVAILABLE, TableStatus.BLOCKED],
+      BLOCKED: [TableStatus.AVAILABLE, TableStatus.DIRTY],
+    };
+
+    if (!allowed[from].includes(to)) {
+      throw new BadRequestException(
+        `Transição inválida de ${from} para ${to}`,
+      );
+    }
+  }
+
+  private toJson(value: unknown): Prisma.InputJsonValue {
+    return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
+  }
+}

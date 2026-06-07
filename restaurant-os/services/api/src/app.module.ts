@@ -11,6 +11,8 @@ import { UsersModule } from './users/users.module';
 import { CategoriesModule } from './categories/categories.module';
 import { KitchenStationsModule } from './kitchen-stations/kitchen-stations.module';
 import { ProductsModule } from './products/products.module';
+import { FloorMapsModule } from './floor-maps/floor-maps.module';
+import { TablesModule } from './tables/tables.module';
 
 @Module({
   imports: [
@@ -29,6 +31,8 @@ import { ProductsModule } from './products/products.module';
     KitchenStationsModule,
     CategoriesModule,
     ProductsModule,
+    TablesModule,
+    FloorMapsModule,
   ],
 })
 export class AppModule {}

@@ -1,0 +1,334 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
+import type { JwtPayload } from '../auth/auth.types';
+import { AuditLogService } from '../audit/audit.service';
+import { PrismaService } from '../database/prisma.service';
+import { CreateFloorMapDto } from './dto/create-floor-map.dto';
+import { SaveFloorMapLayoutDto } from './dto/save-floor-map-layout.dto';
+import { UpdateFloorMapDto } from './dto/update-floor-map.dto';
+
+@Injectable()
+export class FloorMapsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditLogService: AuditLogService,
+  ) {}
+
+  private getBranchId(user: JwtPayload) {
+    if (!user.branchId) {
+      throw new BadRequestException('Usuário sem filial ativa');
+    }
+
+    return user.branchId;
+  }
+
+  async findActive(user: JwtPayload) {
+    const branchId = this.getBranchId(user);
+
+    const floorMap = await this.prisma.floorMap.findFirst({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        isActive: true,
+      },
+      include: {
+        areas: {
+          orderBy: {
+            sortOrder: 'asc',
+          },
+        },
+        objects: {
+          orderBy: [{ zIndex: 'asc' }, { createdAt: 'asc' }],
+          include: {
+            table: {
+              select: {
+                id: true,
+                code: true,
+                name: true,
+                capacity: true,
+                status: true,
+                currentSessionId: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!floorMap) {
+      throw new NotFoundException('Mapa ativo não encontrado');
+    }
+
+    return floorMap;
+  }
+
+  async findOne(user: JwtPayload, id: string) {
+    const branchId = this.getBranchId(user);
+
+    const floorMap = await this.prisma.floorMap.findFirst({
+      where: {
+        id,
+        tenantId: user.tenantId,
+        branchId,
+      },
+      include: {
+        areas: {
+          orderBy: {
+            sortOrder: 'asc',
+          },
+        },
+        objects: {
+          orderBy: [{ zIndex: 'asc' }, { createdAt: 'asc' }],
+          include: {
+            table: {
+              select: {
+                id: true,
+                code: true,
+                name: true,
+                capacity: true,
+                status: true,
+                currentSessionId: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!floorMap) {
+      throw new NotFoundException('Mapa não encontrado');
+    }
+
+    return floorMap;
+  }
+
+  async create(user: JwtPayload, dto: CreateFloorMapDto) {
+    const branchId = this.getBranchId(user);
+
+    const floorMap = await this.prisma.$transaction(async (tx) => {
+      if (dto.isActive) {
+        await tx.floorMap.updateMany({
+          where: {
+            tenantId: user.tenantId,
+            branchId,
+            isActive: true,
+          },
+          data: {
+            isActive: false,
+          },
+        });
+      }
+
+      return tx.floorMap.create({
+        data: {
+          tenantId: user.tenantId,
+          branchId,
+          name: dto.name,
+          isActive: dto.isActive ?? false,
+          data: this.toJson(
+            dto.data ?? {
+              version: 1,
+              width: 900,
+              height: 620,
+              theme: 'premium-operational',
+              objects: [],
+            },
+          ),
+        },
+      });
+    });
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'floor_map.created',
+      entity: 'FloorMap',
+      entityId: floorMap.id,
+      after: this.toJson(floorMap),
+    });
+
+    return floorMap;
+  }
+
+  async update(user: JwtPayload, id: string, dto: UpdateFloorMapDto) {
+    const branchId = this.getBranchId(user);
+
+    const current = await this.prisma.floorMap.findFirst({
+      where: {
+        id,
+        tenantId: user.tenantId,
+        branchId,
+      },
+    });
+
+    if (!current) {
+      throw new NotFoundException('Mapa não encontrado');
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      if (dto.isActive) {
+        await tx.floorMap.updateMany({
+          where: {
+            tenantId: user.tenantId,
+            branchId,
+            isActive: true,
+            NOT: {
+              id,
+            },
+          },
+          data: {
+            isActive: false,
+          },
+        });
+      }
+
+      const data: Prisma.FloorMapUncheckedUpdateInput = {};
+
+      if (dto.name !== undefined) data.name = dto.name;
+      if (dto.isActive !== undefined) data.isActive = dto.isActive;
+      if (dto.data !== undefined) {
+        data.data = this.toJson(dto.data);
+        data.version = {
+          increment: 1,
+        };
+      }
+
+      return tx.floorMap.update({
+        where: { id },
+        data,
+      });
+    });
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'floor_map.updated',
+      entity: 'FloorMap',
+      entityId: updated.id,
+      before: this.toJson(current),
+      after: this.toJson(updated),
+    });
+
+    return updated;
+  }
+
+  async saveLayout(user: JwtPayload, id: string, dto: SaveFloorMapLayoutDto) {
+    const branchId = this.getBranchId(user);
+
+    const floorMap = await this.prisma.floorMap.findFirst({
+      where: {
+        id,
+        tenantId: user.tenantId,
+        branchId,
+      },
+    });
+
+    if (!floorMap) {
+      throw new NotFoundException('Mapa não encontrado');
+    }
+
+    await this.validateTableIds(user.tenantId, branchId, dto.objects);
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.floorObject.deleteMany({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          floorMapId: id,
+        },
+      });
+
+      for (const object of dto.objects) {
+        await tx.floorObject.create({
+          data: {
+            tenantId: user.tenantId,
+            branchId,
+            floorMapId: id,
+            tableId: object.tableId ?? null,
+            type: object.type,
+            label: object.label ?? null,
+            x: object.x,
+            y: object.y,
+            width: object.width,
+            height: object.height,
+            rotation: object.rotation ?? 0,
+            zIndex: object.zIndex ?? 0,
+            locked: object.locked ?? false,
+            metadata: object.metadata
+              ? this.toJson(object.metadata)
+              : undefined,
+          },
+        });
+      }
+
+      return tx.floorMap.update({
+        where: { id },
+        data: {
+          version: {
+            increment: 1,
+          },
+          data: this.toJson(
+            dto.data ?? {
+              version: Number(floorMap.version) + 1,
+              objectsCount: dto.objects.length,
+            },
+          ),
+        },
+      });
+    });
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'floor_map.layout_saved',
+      entity: 'FloorMap',
+      entityId: updated.id,
+      metadata: this.toJson({
+        objectsCount: dto.objects.length,
+      }),
+    });
+
+    return this.findOne(user, id);
+  }
+
+  private async validateTableIds(
+    tenantId: string,
+    branchId: string,
+    objects: Array<{ tableId?: string | null }>,
+  ) {
+    const tableIds = objects
+      .map((object) => object.tableId)
+      .filter((tableId): tableId is string => Boolean(tableId));
+
+    if (tableIds.length === 0) {
+      return;
+    }
+
+    const uniqueIds = Array.from(new Set(tableIds));
+
+    const count = await this.prisma.restaurantTable.count({
+      where: {
+        id: {
+          in: uniqueIds,
+        },
+        tenantId,
+        branchId,
+      },
+    });
+
+    if (count !== uniqueIds.length) {
+      throw new BadRequestException('Um ou mais objetos usam mesa inválida');
+    }
+  }
+
+  private toJson(value: unknown): Prisma.InputJsonValue {
+    return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
+  }
+}
