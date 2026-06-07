@@ -13,6 +13,7 @@ import { KitchenStationsModule } from './kitchen-stations/kitchen-stations.modul
 import { ProductsModule } from './products/products.module';
 import { FloorMapsModule } from './floor-maps/floor-maps.module';
 import { TablesModule } from './tables/tables.module';
+import { TableSessionsModule } from './table-sessions/table-sessions.module';
 
 @Module({
   imports: [
@@ -33,6 +34,7 @@ import { TablesModule } from './tables/tables.module';
     ProductsModule,
     TablesModule,
     FloorMapsModule,
+    TableSessionsModule,
   ],
 })
 export class AppModule {}

@@ -1,0 +1,76 @@
+import { Body, Controller, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import type { JwtPayload } from '../auth/auth.types';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionGuard } from '../auth/guards/permission.guard';
+import { CancelTableSessionDto } from './dto/cancel-table-session.dto';
+import { CloseTableSessionDto } from './dto/close-table-session.dto';
+import { CreateTableSessionEventDto } from './dto/create-table-session-event.dto';
+import { OpenTableSessionDto } from './dto/open-table-session.dto';
+import { TransferTableSessionDto } from './dto/transfer-table-session.dto';
+import { TableSessionsService } from './table-sessions.service';
+
+@UseGuards(JwtAuthGuard, PermissionGuard)
+@Controller('table-sessions')
+export class TableSessionsController {
+  constructor(private readonly tableSessionsService: TableSessionsService) {}
+
+  @RequirePermissions('table.view')
+  @Get('open')
+  findOpen(@CurrentUser() user: JwtPayload) {
+    return this.tableSessionsService.findOpen(user);
+  }
+
+  @RequirePermissions('table.view')
+  @Get(':id')
+  findOne(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.tableSessionsService.findOne(user, id);
+  }
+
+  @RequirePermissions('table.session.open')
+  @Post('open')
+  open(@CurrentUser() user: JwtPayload, @Body() dto: OpenTableSessionDto) {
+    return this.tableSessionsService.open(user, dto);
+  }
+
+  @RequirePermissions('table.session.close')
+  @Patch(':id/close')
+  close(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: CloseTableSessionDto,
+  ) {
+    return this.tableSessionsService.close(user, id, dto);
+  }
+
+  @RequirePermissions('table.session.close')
+  @Patch(':id/cancel')
+  cancel(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: CancelTableSessionDto,
+  ) {
+    return this.tableSessionsService.cancel(user, id, dto);
+  }
+
+  @RequirePermissions('table.session.transfer')
+  @Patch(':id/transfer')
+  transfer(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: TransferTableSessionDto,
+  ) {
+    return this.tableSessionsService.transfer(user, id, dto);
+  }
+
+  @RequirePermissions('table.view')
+  @Post(':id/events')
+  addEvent(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: CreateTableSessionEventDto,
+  ) {
+    return this.tableSessionsService.addEvent(user, id, dto);
+  }
+}
