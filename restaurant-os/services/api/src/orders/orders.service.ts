@@ -1,0 +1,826 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  BillStatus,
+  KitchenTicketStatus,
+  OrderItemStatus,
+  OrderStatus,
+  Prisma,
+  TableSessionStatus,
+  TableStatus,
+} from '@prisma/client';
+import type { JwtPayload } from '../auth/auth.types';
+import { AuditLogService } from '../audit/audit.service';
+import { PrismaService } from '../database/prisma.service';
+import { AddOrderItemDto } from './dto/add-order-item.dto';
+import { CancelOrderItemDto } from './dto/cancel-order-item.dto';
+import { CreateOrderDto } from './dto/create-order.dto';
+import { SendOrderDto } from './dto/send-order.dto';
+import { UpdateOrderItemDto } from './dto/update-order-item.dto';
+
+@Injectable()
+export class OrdersService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditLogService: AuditLogService,
+  ) {}
+
+  private getBranchId(user: JwtPayload) {
+    if (!user.branchId) {
+      throw new BadRequestException('Usuário sem filial ativa');
+    }
+
+    return user.branchId;
+  }
+
+  async findAll(user: JwtPayload) {
+    const branchId = this.getBranchId(user);
+
+    return this.prisma.order.findMany({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+      take: 100,
+      include: {
+        session: {
+          include: {
+            table: true,
+          },
+        },
+        items: {
+          include: {
+            product: true,
+            modifiers: true,
+          },
+        },
+        kitchenTickets: {
+          include: {
+            kitchenStation: true,
+          },
+        },
+      },
+    });
+  }
+
+  async findBySession(user: JwtPayload, tableSessionId: string) {
+    const branchId = this.getBranchId(user);
+
+    await this.ensureSessionOpen(user.tenantId, branchId, tableSessionId);
+
+    return this.prisma.order.findMany({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        tableSessionId,
+      },
+      orderBy: {
+        createdAt: 'asc',
+      },
+      include: {
+        items: {
+          include: {
+            product: true,
+            modifiers: {
+              include: {
+                modifier: true,
+              },
+            },
+            kitchenTicketItems: {
+              include: {
+                kitchenTicket: {
+                  include: {
+                    kitchenStation: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+        kitchenTickets: {
+          include: {
+            kitchenStation: true,
+            items: true,
+          },
+        },
+      },
+    });
+  }
+
+  async findOne(user: JwtPayload, id: string) {
+    const branchId = this.getBranchId(user);
+
+    const order = await this.prisma.order.findFirst({
+      where: {
+        id,
+        tenantId: user.tenantId,
+        branchId,
+      },
+      include: {
+        session: {
+          include: {
+            table: true,
+            bill: {
+              include: {
+                items: true,
+              },
+            },
+          },
+        },
+        items: {
+          include: {
+            product: true,
+            modifiers: {
+              include: {
+                modifier: true,
+              },
+            },
+            kitchenTicketItems: {
+              include: {
+                kitchenTicket: {
+                  include: {
+                    kitchenStation: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+        kitchenTickets: {
+          include: {
+            kitchenStation: true,
+            items: {
+              include: {
+                orderItem: {
+                  include: {
+                    product: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!order) {
+      throw new NotFoundException('Pedido não encontrado');
+    }
+
+    return order;
+  }
+
+  async create(user: JwtPayload, dto: CreateOrderDto) {
+    const branchId = this.getBranchId(user);
+
+    await this.ensureSessionOpen(user.tenantId, branchId, dto.tableSessionId);
+
+    const order = await this.prisma.order.create({
+      data: {
+        tenantId: user.tenantId,
+        branchId,
+        tableSessionId: dto.tableSessionId,
+        status: OrderStatus.DRAFT,
+        createdBy: user.sub,
+      },
+    });
+
+    await this.prisma.tableSessionEvent.create({
+      data: {
+        tenantId: user.tenantId,
+        branchId,
+        tableSessionId: dto.tableSessionId,
+        type: 'order.created',
+        message: 'Pedido criado',
+        createdBy: user.sub,
+        metadata: this.toJson({
+          orderId: order.id,
+        }),
+      },
+    });
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'order.created',
+      entity: 'Order',
+      entityId: order.id,
+      after: this.toJson(order),
+    });
+
+    return this.findOne(user, order.id);
+  }
+
+  async addItem(user: JwtPayload, orderId: string, dto: AddOrderItemDto) {
+    const branchId = this.getBranchId(user);
+
+    const order = await this.getDraftOrder(user.tenantId, branchId, orderId);
+
+    const product = await this.prisma.product.findFirst({
+      where: {
+        id: dto.productId,
+        tenantId: user.tenantId,
+        branchId,
+        isActive: true,
+      },
+      include: {
+        kitchenStation: true,
+        modifierGroups: {
+          include: {
+            modifierGroup: {
+              include: {
+                modifiers: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!product) {
+      throw new NotFoundException('Produto não encontrado');
+    }
+
+    if (!product.isAvailable) {
+      throw new BadRequestException('Produto indisponível');
+    }
+
+    const requestedModifiers = dto.modifiers ?? [];
+
+    await this.validateModifiersForProduct(
+      user.tenantId,
+      branchId,
+      product.id,
+      requestedModifiers.map((item) => item.modifierId),
+    );
+
+    const orderItem = await this.prisma.$transaction(async (tx) => {
+      const item = await tx.orderItem.create({
+        data: {
+          tenantId: user.tenantId,
+          branchId,
+          orderId,
+          productId: product.id,
+          kitchenStationId: product.kitchenStationId,
+          quantity: dto.quantity,
+          unitPriceCents: product.priceCents,
+          notes: dto.notes ?? null,
+          status: OrderItemStatus.DRAFT,
+        },
+      });
+
+      for (const requestedModifier of requestedModifiers) {
+        const modifier = await tx.modifier.findFirst({
+          where: {
+            id: requestedModifier.modifierId,
+            tenantId: user.tenantId,
+            branchId,
+            isActive: true,
+          },
+        });
+
+        if (!modifier) {
+          throw new BadRequestException('Modificador inválido');
+        }
+
+        await tx.orderItemModifier.create({
+          data: {
+            tenantId: user.tenantId,
+            branchId,
+            orderItemId: item.id,
+            modifierId: modifier.id,
+            nameSnapshot: modifier.name,
+            priceCents: modifier.priceCents,
+            quantity: requestedModifier.quantity ?? 1,
+          },
+        });
+      }
+
+      await tx.tableSessionEvent.create({
+        data: {
+          tenantId: user.tenantId,
+          branchId,
+          tableSessionId: order.tableSessionId,
+          type: 'order.item.added',
+          message: `${product.name} adicionado ao pedido`,
+          createdBy: user.sub,
+          metadata: this.toJson({
+            orderId,
+            orderItemId: item.id,
+            productId: product.id,
+            productName: product.name,
+            quantity: dto.quantity,
+          }),
+        },
+      });
+
+      return item;
+    });
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'order.item_added',
+      entity: 'OrderItem',
+      entityId: orderItem.id,
+      after: this.toJson(orderItem),
+    });
+
+    return this.findOne(user, orderId);
+  }
+
+  async updateItem(
+    user: JwtPayload,
+    orderId: string,
+    itemId: string,
+    dto: UpdateOrderItemDto,
+  ) {
+    const branchId = this.getBranchId(user);
+
+    await this.getDraftOrder(user.tenantId, branchId, orderId);
+
+    const item = await this.prisma.orderItem.findFirst({
+      where: {
+        id: itemId,
+        orderId,
+        tenantId: user.tenantId,
+        branchId,
+      },
+    });
+
+    if (!item) {
+      throw new NotFoundException('Item não encontrado');
+    }
+
+    if (item.status !== OrderItemStatus.DRAFT) {
+      throw new BadRequestException('Apenas itens em draft podem ser editados');
+    }
+
+    const updated = await this.prisma.orderItem.update({
+      where: { id: itemId },
+      data: {
+        quantity: dto.quantity ?? item.quantity,
+        notes: dto.notes !== undefined ? dto.notes : item.notes,
+      },
+    });
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'order.item_updated',
+      entity: 'OrderItem',
+      entityId: itemId,
+      before: this.toJson(item),
+      after: this.toJson(updated),
+    });
+
+    return this.findOne(user, orderId);
+  }
+
+  async cancelItem(
+    user: JwtPayload,
+    orderId: string,
+    itemId: string,
+    dto: CancelOrderItemDto,
+  ) {
+    const branchId = this.getBranchId(user);
+
+    const order = await this.getDraftOrder(user.tenantId, branchId, orderId);
+
+    const item = await this.prisma.orderItem.findFirst({
+      where: {
+        id: itemId,
+        orderId,
+        tenantId: user.tenantId,
+        branchId,
+      },
+      include: {
+        product: true,
+      },
+    });
+
+    if (!item) {
+      throw new NotFoundException('Item não encontrado');
+    }
+
+    if (item.status !== OrderItemStatus.DRAFT) {
+      throw new BadRequestException(
+        'Cancelamento de item já enviado será tratado no fluxo de cozinha/conta',
+      );
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const cancelled = await tx.orderItem.update({
+        where: { id: itemId },
+        data: {
+          status: OrderItemStatus.CANCELLED,
+          cancelledAt: new Date(),
+          cancelledBy: user.sub,
+          cancelReason: dto.reason ?? null,
+        },
+      });
+
+      await tx.tableSessionEvent.create({
+        data: {
+          tenantId: user.tenantId,
+          branchId,
+          tableSessionId: order.tableSessionId,
+          type: 'order.item.cancelled',
+          message: `${item.product.name} removido/cancelado do pedido`,
+          createdBy: user.sub,
+          metadata: this.toJson({
+            orderId,
+            orderItemId: itemId,
+            reason: dto.reason ?? null,
+          }),
+        },
+      });
+
+      return cancelled;
+    });
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'order.item_cancelled',
+      entity: 'OrderItem',
+      entityId: itemId,
+      before: this.toJson(item),
+      after: this.toJson(updated),
+    });
+
+    return this.findOne(user, orderId);
+  }
+
+  async send(user: JwtPayload, orderId: string, dto: SendOrderDto) {
+    const branchId = this.getBranchId(user);
+
+    const order = await this.prisma.order.findFirst({
+      where: {
+        id: orderId,
+        tenantId: user.tenantId,
+        branchId,
+      },
+      include: {
+        session: {
+          include: {
+            table: true,
+            bill: true,
+          },
+        },
+        items: {
+          where: {
+            status: OrderItemStatus.DRAFT,
+          },
+          include: {
+            product: true,
+            modifiers: true,
+          },
+        },
+      },
+    });
+
+    if (!order) {
+      throw new NotFoundException('Pedido não encontrado');
+    }
+
+    if (order.status !== OrderStatus.DRAFT) {
+      throw new BadRequestException('Apenas pedidos em draft podem ser enviados');
+    }
+
+    if (order.session.status !== TableSessionStatus.OPEN) {
+      throw new BadRequestException('Sessão da mesa não está aberta');
+    }
+
+    if (!order.session.bill) {
+  throw new BadRequestException('Conta da sessão não encontrada');
+}
+
+const billId = order.session.bill.id;
+
+if (order.items.length === 0) {
+  throw new BadRequestException('Pedido sem itens para enviar');
+}
+
+    const itemsWithoutStation = order.items.filter(
+      (item) => !item.kitchenStationId,
+    );
+
+    if (itemsWithoutStation.length > 0) {
+      throw new BadRequestException(
+        'Todos os itens precisam ter estação de preparo antes do envio',
+      );
+    }
+
+    const sentOrder = await this.prisma.$transaction(async (tx) => {
+      const groupedByStation = new Map<string, typeof order.items>();
+
+      for (const item of order.items) {
+        const stationId = item.kitchenStationId as string;
+        const currentItems = groupedByStation.get(stationId) ?? [];
+        currentItems.push(item);
+        groupedByStation.set(stationId, currentItems);
+      }
+
+      for (const [stationId, stationItems] of groupedByStation.entries()) {
+        const ticket = await tx.kitchenTicket.create({
+          data: {
+            tenantId: user.tenantId,
+            branchId,
+            orderId,
+            kitchenStationId: stationId,
+            status: KitchenTicketStatus.OPEN,
+            priority: 0,
+          },
+        });
+
+        for (const item of stationItems) {
+          await tx.orderItem.update({
+            where: { id: item.id },
+            data: {
+              status: OrderItemStatus.QUEUED,
+              sentAt: new Date(),
+            },
+          });
+
+          await tx.kitchenTicketItem.create({
+            data: {
+              kitchenTicketId: ticket.id,
+              orderItemId: item.id,
+            },
+          });
+
+          await this.createBillItemFromOrderItem(
+  tx,
+  user.tenantId,
+  branchId,
+  billId,
+  item,
+);
+        }
+      }
+
+      const totals = await this.recalculateBill(tx, billId);
+
+      const updatedOrder = await tx.order.update({
+        where: { id: orderId },
+        data: {
+          status: OrderStatus.SENT,
+          sentAt: new Date(),
+        },
+      });
+
+      await tx.restaurantTable.update({
+        where: { id: order.session.tableId },
+        data: {
+          status: TableStatus.ORDER_IN_PROGRESS,
+        },
+      });
+
+      await tx.tableStatusHistory.create({
+        data: {
+          tenantId: user.tenantId,
+          branchId,
+          tableId: order.session.tableId,
+          fromStatus: order.session.table.status,
+          toStatus: TableStatus.ORDER_IN_PROGRESS,
+          reason: dto.note ?? 'Pedido enviado para preparo',
+          createdBy: user.sub,
+        },
+      });
+
+      await tx.tableSessionEvent.create({
+        data: {
+          tenantId: user.tenantId,
+          branchId,
+          tableSessionId: order.tableSessionId,
+          type: 'order.sent',
+          message: dto.note ?? 'Pedido enviado para cozinha/bar',
+          createdBy: user.sub,
+          metadata: this.toJson({
+            orderId,
+            itemsCount: order.items.length,
+            billTotals: totals,
+          }),
+        },
+      });
+
+      return updatedOrder;
+    });
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'order.sent',
+      entity: 'Order',
+      entityId: orderId,
+      before: this.toJson({ status: order.status }),
+      after: this.toJson(sentOrder),
+      metadata: this.toJson({
+        itemsCount: order.items.length,
+      }),
+    });
+
+    return this.findOne(user, orderId);
+  }
+
+  private async ensureSessionOpen(
+    tenantId: string,
+    branchId: string,
+    tableSessionId: string,
+  ) {
+    const session = await this.prisma.tableSession.findFirst({
+      where: {
+        id: tableSessionId,
+        tenantId,
+        branchId,
+        status: TableSessionStatus.OPEN,
+      },
+    });
+
+    if (!session) {
+      throw new BadRequestException('Sessão de mesa aberta não encontrada');
+    }
+
+    return session;
+  }
+
+  private async getDraftOrder(
+    tenantId: string,
+    branchId: string,
+    orderId: string,
+  ) {
+    const order = await this.prisma.order.findFirst({
+      where: {
+        id: orderId,
+        tenantId,
+        branchId,
+        status: OrderStatus.DRAFT,
+      },
+    });
+
+    if (!order) {
+      throw new BadRequestException('Pedido em draft não encontrado');
+    }
+
+    return order;
+  }
+
+  private async validateModifiersForProduct(
+    tenantId: string,
+    branchId: string,
+    productId: string,
+    modifierIds: string[],
+  ) {
+    if (modifierIds.length === 0) {
+      return;
+    }
+
+    const uniqueIds = Array.from(new Set(modifierIds));
+
+    const validModifiers = await this.prisma.modifier.findMany({
+      where: {
+        id: {
+          in: uniqueIds,
+        },
+        tenantId,
+        branchId,
+        isActive: true,
+        modifierGroup: {
+          products: {
+            some: {
+              productId,
+            },
+          },
+        },
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    if (validModifiers.length !== uniqueIds.length) {
+      throw new BadRequestException(
+        'Um ou mais modificadores não pertencem ao produto',
+      );
+    }
+  }
+
+    private async createBillItemFromOrderItem(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string,
+    billId: string,
+    item: {
+      id: string;
+      product: { name: string };
+      quantity: number;
+      unitPriceCents: number;
+      modifiers: Array<{
+        nameSnapshot: string;
+        priceCents: number;
+        quantity: number;
+      }>;
+    },
+  ) {
+    const existingBillItem = await tx.billItem.findFirst({
+      where: {
+        billId,
+        orderItemId: item.id,
+      },
+    });
+
+    if (existingBillItem) {
+      return existingBillItem;
+    }
+
+    const modifiersTotalCents = item.modifiers.reduce(
+      (total, modifier) => total + modifier.priceCents * modifier.quantity,
+      0,
+    );
+
+    const unitTotalCents = item.unitPriceCents + modifiersTotalCents;
+    const totalCents = unitTotalCents * item.quantity;
+
+    const modifierLabel =
+      item.modifiers.length > 0
+        ? ` (${item.modifiers.map((modifier) => modifier.nameSnapshot).join(', ')})`
+        : '';
+
+    return tx.billItem.create({
+      data: {
+        tenantId,
+        branchId,
+        billId,
+        orderItemId: item.id,
+        nameSnapshot: `${item.product.name}${modifierLabel}`,
+        quantity: item.quantity,
+        unitPriceCents: unitTotalCents,
+        totalCents,
+      },
+    });
+  }
+
+  private async recalculateBill(tx: Prisma.TransactionClient, billId: string) {
+    const bill = await tx.bill.findUnique({
+      where: { id: billId },
+      include: {
+        items: true,
+      },
+    });
+
+    if (!bill) {
+      throw new BadRequestException('Conta não encontrada');
+    }
+
+    const subtotalCents = bill.items.reduce(
+      (total, item) => total + item.totalCents,
+      0,
+    );
+
+    const totalCents = Math.max(
+      subtotalCents + bill.serviceFeeCents - bill.discountCents,
+      0,
+    );
+
+    const status =
+      bill.paidCents <= 0
+        ? BillStatus.OPEN
+        : bill.paidCents < totalCents
+          ? BillStatus.PARTIALLY_PAID
+          : BillStatus.PAID;
+
+    await tx.bill.update({
+      where: { id: billId },
+      data: {
+        subtotalCents,
+        totalCents,
+        status,
+      },
+    });
+
+    return {
+      subtotalCents,
+      serviceFeeCents: bill.serviceFeeCents,
+      discountCents: bill.discountCents,
+      paidCents: bill.paidCents,
+      totalCents,
+      status,
+    };
+  }
+
+  private toJson(value: unknown): Prisma.InputJsonValue {
+    return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
+  }
+}

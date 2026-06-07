@@ -14,6 +14,7 @@ import { ProductsModule } from './products/products.module';
 import { FloorMapsModule } from './floor-maps/floor-maps.module';
 import { TablesModule } from './tables/tables.module';
 import { TableSessionsModule } from './table-sessions/table-sessions.module';
+import { OrdersModule } from './orders/orders.module';
 
 @Module({
   imports: [
@@ -35,6 +36,7 @@ import { TableSessionsModule } from './table-sessions/table-sessions.module';
     TablesModule,
     FloorMapsModule,
     TableSessionsModule,
+    OrdersModule,
   ],
 })
 export class AppModule {}

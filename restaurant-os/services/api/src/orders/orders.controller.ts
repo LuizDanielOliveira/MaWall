@@ -1,0 +1,87 @@
+import { Body, Controller, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import type { JwtPayload } from '../auth/auth.types';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionGuard } from '../auth/guards/permission.guard';
+import { AddOrderItemDto } from './dto/add-order-item.dto';
+import { CancelOrderItemDto } from './dto/cancel-order-item.dto';
+import { CreateOrderDto } from './dto/create-order.dto';
+import { SendOrderDto } from './dto/send-order.dto';
+import { UpdateOrderItemDto } from './dto/update-order-item.dto';
+import { OrdersService } from './orders.service';
+
+@UseGuards(JwtAuthGuard, PermissionGuard)
+@Controller('orders')
+export class OrdersController {
+  constructor(private readonly ordersService: OrdersService) {}
+
+  @RequirePermissions('order.view')
+  @Get()
+  findAll(@CurrentUser() user: JwtPayload) {
+    return this.ordersService.findAll(user);
+  }
+
+  @RequirePermissions('order.view')
+  @Get('session/:tableSessionId')
+  findBySession(
+    @CurrentUser() user: JwtPayload,
+    @Param('tableSessionId') tableSessionId: string,
+  ) {
+    return this.ordersService.findBySession(user, tableSessionId);
+  }
+
+  @RequirePermissions('order.view')
+  @Get(':id')
+  findOne(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.ordersService.findOne(user, id);
+  }
+
+  @RequirePermissions('order.create')
+  @Post()
+  create(@CurrentUser() user: JwtPayload, @Body() dto: CreateOrderDto) {
+    return this.ordersService.create(user, dto);
+  }
+
+  @RequirePermissions('order.item.add')
+  @Post(':id/items')
+  addItem(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: AddOrderItemDto,
+  ) {
+    return this.ordersService.addItem(user, id, dto);
+  }
+
+  @RequirePermissions('order.item.add')
+  @Patch(':id/items/:itemId')
+  updateItem(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Param('itemId') itemId: string,
+    @Body() dto: UpdateOrderItemDto,
+  ) {
+    return this.ordersService.updateItem(user, id, itemId, dto);
+  }
+
+  @RequirePermissions('order.item.cancel')
+  @Patch(':id/items/:itemId/cancel')
+  cancelItem(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Param('itemId') itemId: string,
+    @Body() dto: CancelOrderItemDto,
+  ) {
+    return this.ordersService.cancelItem(user, id, itemId, dto);
+  }
+
+  @RequirePermissions('order.send_to_kitchen')
+  @Patch(':id/send')
+  send(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: SendOrderDto,
+  ) {
+    return this.ordersService.send(user, id, dto);
+  }
+}
