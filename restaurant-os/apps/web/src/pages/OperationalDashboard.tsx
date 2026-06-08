@@ -16,6 +16,7 @@ import { FloorMapCanvas } from '../components/floor-map/FloorMapCanvas';
 import { TableActionDrawer } from '../components/table-action/TableActionDrawer';
 import { api, type RestaurantTable, type TableStatus } from '../lib/api';
 import { config } from '../lib/config';
+import { ProductionBoard } from '../components/production/ProductionBoard';
 
 type RealtimeEvent = {
   event: string;
@@ -236,31 +237,21 @@ async function changeTableStatus(table: RestaurantTable, status: TableStatus) {
         </section>
 
         <aside className="side-stack">
-          <section className="panel">
-            <PanelHeader
-              icon={<ChefHat />}
-              title="Cozinha"
-              subtitle={`${kitchenQuery.data?.length ?? 0} tickets ativos`}
-            />
+          <ProductionBoard
+  token={token}
+  kind="kitchen"
+  title="Cozinha"
+  tickets={kitchenQuery.data ?? []}
+  onRefresh={refreshOperationalData}
+/>
 
-            <TicketList
-              items={kitchenQuery.data ?? []}
-              empty="Nenhum ticket ativo na cozinha."
-            />
-          </section>
-
-          <section className="panel">
-            <PanelHeader
-              icon={<Wine />}
-              title="Bar"
-              subtitle={`${barQuery.data?.length ?? 0} tickets ativos`}
-            />
-
-            <TicketList
-              items={barQuery.data ?? []}
-              empty="Nenhum ticket ativo no bar."
-            />
-          </section>
+          <ProductionBoard
+  token={token}
+  kind="bar"
+  title="Bar"
+  tickets={barQuery.data ?? []}
+  onRefresh={refreshOperationalData}
+/>
 
           <section className="panel">
             <PanelHeader
@@ -352,32 +343,3 @@ function PanelHeader({
   );
 }
 
-function TicketList({
-  items,
-  empty,
-}: {
-  items: Array<{
-    id: string;
-    status: string;
-    kitchenStation?: {
-      name: string;
-      type: string;
-    };
-  }>;
-  empty: string;
-}) {
-  if (items.length === 0) {
-    return <div className="empty-state">{empty}</div>;
-  }
-
-  return (
-    <div className="compact-list">
-      {items.map((ticket) => (
-        <div key={ticket.id} className="compact-row">
-          <strong>{ticket.kitchenStation?.name ?? 'Estação'}</strong>
-          <span>{ticket.status}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
