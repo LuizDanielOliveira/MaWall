@@ -1,11 +1,14 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  AlertTriangle,
   BadgePlus,
   CheckCircle2,
   CircleDollarSign,
   ClipboardList,
   CreditCard,
   FileText,
+  Lock,
+  PackageCheck,
   PlayCircle,
   ReceiptText,
   RefreshCcw,
@@ -44,6 +47,7 @@ const orderStatusLabel: Record<string, string> = {
   DRAFT: 'Rascunho',
   SENT: 'Enviado',
   IN_PREPARATION: 'Em preparo',
+  PARTIALLY_READY: 'Parcialmente pronto',
   READY: 'Pronto',
   DELIVERED: 'Entregue',
   CANCELLED: 'Cancelado',
@@ -51,7 +55,7 @@ const orderStatusLabel: Record<string, string> = {
 
 const billStatusLabel: Record<string, string> = {
   OPEN: 'Aberta',
-  WAITING_PAYMENT: 'Aguardando pagamento',
+  PAYMENT_REQUESTED: 'Conta solicitada',
   PARTIALLY_PAID: 'Parcialmente paga',
   PAID: 'Paga',
   CLOSED: 'Fechada',
@@ -70,6 +74,20 @@ const paymentMethods: Array<{
   { value: 'COURTESY', label: 'Cortesia' },
   { value: 'PENDING', label: 'Pendente' },
 ];
+
+const productionOrderStatuses = new Set([
+  'SENT',
+  'IN_PREPARATION',
+  'PARTIALLY_READY',
+  'READY',
+]);
+
+const billRequestedStatuses = new Set([
+  'PAYMENT_REQUESTED',
+  'PARTIALLY_PAID',
+  'PAID',
+  'CLOSED',
+]);
 
 export function TableActionDrawer({
   token,
@@ -159,7 +177,10 @@ export function TableActionDrawer({
       <section className="table-action-drawer is-empty">
         <ClipboardList size={28} />
         <strong>Selecione uma mesa no mapa</strong>
-        <span>Depois vamos abrir atendimento, criar pedido e enviar para preparo.</span>
+        <span>
+          Depois vamos abrir atendimento, criar pedido, enviar para preparo e
+          fechar a conta externa.
+        </span>
       </section>
     );
   }
@@ -168,13 +189,25 @@ export function TableActionDrawer({
   const session = sessionQuery.data ?? null;
   const bill = session?.bill ?? null;
   const orders = session?.orders ?? [];
+
   const draftOrder =
     currentOrder?.status === 'DRAFT'
       ? currentOrder
       : orders.find((order) => order.status === 'DRAFT') ?? null;
 
+  const effectiveOrder = draftOrder ?? currentOrder;
+  const effectiveOrderItems = effectiveOrder?.items ?? [];
+
   const openOrders = orders.filter((order) => order.status !== 'CANCELLED');
   const hasOpenSession = Boolean(tableSessionId);
+
+  const hasProductionPending = openOrders.some((order) =>
+    productionOrderStatuses.has(order.status),
+  );
+
+  const billStatus = bill?.status ?? 'OPEN';
+  const isBillRequested = billRequestedStatuses.has(billStatus);
+
   const canOpenSession =
     !hasOpenSession &&
     (selectedTable.status === 'AVAILABLE' ||
@@ -185,37 +218,45 @@ export function TableActionDrawer({
     Boolean(session) &&
     session?.status === 'OPEN' &&
     !draftOrder &&
+    !isBillRequested &&
     selectedTable.status !== 'WAITING_PAYMENT';
 
-  const effectiveOrder = draftOrder ?? currentOrder;
-  const effectiveOrderItems = effectiveOrder?.items ?? [];
-  const canAddItem = Boolean(effectiveOrder && effectiveOrder.status === 'DRAFT');
+  const canAddItem =
+    Boolean(effectiveOrder && effectiveOrder.status === 'DRAFT') &&
+    !isBillRequested;
+
   const canSendOrder =
     Boolean(effectiveOrder && effectiveOrder.status === 'DRAFT') &&
-    effectiveOrderItems.length > 0;
+    effectiveOrderItems.length > 0 &&
+    !isBillRequested;
 
   const remainingCents = getRemainingCents(bill);
+
   const canRequestBill =
     Boolean(session?.id && bill?.id) &&
-    bill?.status === 'OPEN' &&
-    openOrders.length > 0;
+    billStatus === 'OPEN' &&
+    openOrders.length > 0 &&
+    !hasProductionPending;
 
   const canRegisterPayment =
     Boolean(bill?.id) &&
     remainingCents > 0 &&
-    ['WAITING_PAYMENT', 'PARTIALLY_PAID', 'OPEN'].includes(bill?.status ?? '');
+    ['PAYMENT_REQUESTED', 'PARTIALLY_PAID', 'OPEN'].includes(billStatus) &&
+    !hasProductionPending;
 
   const canCloseBill =
     Boolean(bill?.id) &&
     remainingCents <= 0 &&
-    ['PAID', 'PARTIALLY_PAID', 'WAITING_PAYMENT', 'OPEN'].includes(
-      bill?.status ?? '',
-    );
+    ['PAID', 'PARTIALLY_PAID', 'PAYMENT_REQUESTED', 'OPEN'].includes(
+      billStatus,
+    ) &&
+    !hasProductionPending;
 
   const canCloseSession =
     Boolean(session?.id) &&
-    ['PAID', 'CLOSED'].includes(bill?.status ?? '') &&
-    session?.status === 'OPEN';
+    ['PAID', 'CLOSED'].includes(billStatus) &&
+    session?.status === 'OPEN' &&
+    !hasProductionPending;
 
   async function refreshDrawer() {
     await Promise.all([
@@ -224,6 +265,9 @@ export function TableActionDrawer({
             queryKey: ['table-session-detail', tableSessionId],
           })
         : Promise.resolve(),
+      queryClient.invalidateQueries({ queryKey: ['tables'] }),
+      queryClient.invalidateQueries({ queryKey: ['kitchen'] }),
+      queryClient.invalidateQueries({ queryKey: ['bar'] }),
       onRefresh(),
     ]);
   }
@@ -269,6 +313,12 @@ export function TableActionDrawer({
         throw new Error('Abra o atendimento antes de criar pedido.');
       }
 
+      if (isBillRequested) {
+        throw new Error(
+          'A conta já foi solicitada. Feche a sessão ou implemente reabertura de conta em etapa futura.',
+        );
+      }
+
       const order = await api.createOrder(token as string, sessionId);
       setCurrentOrder(order);
       setMessage('Novo pedido criado.');
@@ -279,6 +329,10 @@ export function TableActionDrawer({
     await runAction(async () => {
       if (!effectiveOrder) {
         throw new Error('Crie um pedido antes de adicionar item.');
+      }
+
+      if (isBillRequested) {
+        throw new Error('A conta já foi solicitada. Não é possível adicionar item.');
       }
 
       if (!selectedProduct) {
@@ -307,6 +361,10 @@ export function TableActionDrawer({
         throw new Error('Adicione pelo menos um item antes de enviar.');
       }
 
+      if (isBillRequested) {
+        throw new Error('A conta já foi solicitada. Não é possível enviar pedido.');
+      }
+
       const order = await api.sendOrder(
         token as string,
         effectiveOrder.id,
@@ -319,24 +377,36 @@ export function TableActionDrawer({
   }
 
   async function handleRequestBill() {
-  await runAction(async () => {
-    if (!bill?.id) {
-      throw new Error('Conta não encontrada.');
-    }
+    await runAction(async () => {
+      if (!bill?.id) {
+        throw new Error('Conta não encontrada.');
+      }
 
-    await api.requestBill(token as string, bill.id, {
-      note: 'Conta solicitada pelo dashboard web',
+      if (hasProductionPending) {
+        throw new Error(
+          'Existem itens em produção. Entregue todos os tickets antes de pedir a conta.',
+        );
+      }
+
+      await api.requestBill(token as string, bill.id, {
+        note: 'Conta solicitada pelo dashboard web',
+      });
+
+      setCurrentOrder(null);
+      setMessage('Conta solicitada. Registre o pagamento externo para continuar.');
     });
-
-    setCurrentOrder(null);
-    setMessage('Conta solicitada.');
-  });
-}
+  }
 
   async function handleRegisterPayment() {
     await runAction(async () => {
       if (!bill?.id) {
         throw new Error('Conta não encontrada.');
+      }
+
+      if (hasProductionPending) {
+        throw new Error(
+          'Finalize a produção antes de registrar pagamento da conta.',
+        );
       }
 
       const amountCents =
@@ -365,12 +435,16 @@ export function TableActionDrawer({
         throw new Error('Conta não encontrada.');
       }
 
+      if (hasProductionPending) {
+        throw new Error('Finalize a produção antes de fechar a conta.');
+      }
+
       if (remainingCents > 0) {
         throw new Error('Registre o pagamento restante antes de fechar a conta.');
       }
 
       await api.closeBill(token as string, bill.id);
-      setMessage('Conta fechada.');
+      setMessage('Conta fechada. Agora feche a sessão da mesa.');
     });
   }
 
@@ -380,13 +454,17 @@ export function TableActionDrawer({
         throw new Error('Sessão não encontrada.');
       }
 
+      if (hasProductionPending) {
+        throw new Error('Finalize a produção antes de fechar a sessão.');
+      }
+
       await api.closeTableSession(token as string, session.id, {
         note: 'Sessão fechada pelo dashboard web',
       });
 
       setActiveSessionId(null);
       setCurrentOrder(null);
-      setMessage('Sessão fechada. Mesa enviada para limpeza/liberação.');
+      setMessage('Sessão fechada. Mesa enviada para limpeza.');
     });
   }
 
@@ -416,7 +494,38 @@ export function TableActionDrawer({
       )}
 
       {session && (
-        <SessionDetail session={session} bill={bill} orders={orders} />
+        <SessionDetail
+          session={session}
+          bill={bill}
+          orders={orders}
+          hasProductionPending={hasProductionPending}
+        />
+      )}
+
+      {hasProductionPending && (
+        <div className="flow-lock-warning">
+          <AlertTriangle size={18} />
+          <div>
+            <strong>Produção em andamento</strong>
+            <span>
+              Existe pedido em preparo/pronto. Entregue os tickets na cozinha ou
+              no bar antes de pedir conta, registrar pagamento ou fechar sessão.
+            </span>
+          </div>
+        </div>
+      )}
+
+      {isBillRequested && (
+        <div className="flow-lock-warning is-payment">
+          <Lock size={18} />
+          <div>
+            <strong>Conta em fechamento</strong>
+            <span>
+              A conta já foi solicitada. Novos pedidos ficam bloqueados neste
+              fluxo para evitar divergência operacional.
+            </span>
+          </div>
+        </div>
       )}
 
       <div className="table-action-steps">
@@ -464,8 +573,8 @@ export function TableActionDrawer({
           <div className="action-step-body">
             <strong>2. Pedido</strong>
             <span>
-              Permite criar novo pedido na mesma sessão quando não existe
-              rascunho ativo.
+              Permite criar novo pedido na mesma sessão enquanto a conta ainda
+              não foi solicitada.
             </span>
 
             <button
@@ -564,9 +673,9 @@ export function TableActionDrawer({
         </header>
 
         <div className="bill-summary-grid">
+          <InfoTile label="Status" value={billStatusLabel[billStatus] ?? billStatus} />
           <InfoTile label="Subtotal" value={formatMoney(bill?.subtotalCents ?? 0)} />
           <InfoTile label="Serviço" value={formatMoney(bill?.serviceFeeCents ?? 0)} />
-          <InfoTile label="Desconto" value={formatMoney(bill?.discountCents ?? 0)} />
           <InfoTile label="Total" value={formatMoney(bill?.totalCents ?? 0)} />
           <InfoTile label="Pago" value={formatMoney(bill?.paidCents ?? 0)} />
           <InfoTile label="Restante" value={formatMoney(remainingCents)} />
@@ -647,10 +756,12 @@ function SessionDetail({
   session,
   bill,
   orders,
+  hasProductionPending,
 }: {
   session: TableSession;
   bill: Bill | null;
   orders: Order[];
+  hasProductionPending: boolean;
 }) {
   const totalItems = orders.reduce(
     (acc, order) => acc + (order.items?.length ?? 0),
@@ -673,25 +784,16 @@ function SessionDetail({
           label="Pessoas"
           value={`${session.partySize ?? '-'} pessoa(s)`}
         />
-        <InfoTile
-          label="Aberta às"
-          value={formatTime(session.openedAt)}
-        />
-        <InfoTile
-          label="Pedidos"
-          value={`${orders.length}`}
-        />
-        <InfoTile
-          label="Itens"
-          value={`${totalItems}`}
-        />
+        <InfoTile label="Aberta às" value={formatTime(session.openedAt)} />
+        <InfoTile label="Pedidos" value={`${orders.length}`} />
+        <InfoTile label="Itens" value={`${totalItems}`} />
         <InfoTile
           label="Conta"
           value={billStatusLabel[bill?.status ?? 'OPEN'] ?? '-'}
         />
         <InfoTile
-          label="Total"
-          value={formatMoney(bill?.totalCents ?? 0)}
+          label="Produção"
+          value={hasProductionPending ? 'Pendente' : 'Resolvida'}
         />
       </div>
 

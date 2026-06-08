@@ -1713,3 +1713,51 @@ button {
     flex-direction: column;
   }
 }
+
+
+.flow-lock-warning {
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  background:
+    radial-gradient(circle at top left, rgba(245, 158, 11, 0.13), transparent 18rem),
+    rgba(245, 158, 11, 0.06);
+  color: #fde68a;
+  border-radius: 18px;
+  padding: 14px;
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+
+.flow-lock-warning svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.flow-lock-warning strong {
+  display: block;
+  margin-bottom: 3px;
+  color: #fef3c7;
+}
+
+.flow-lock-warning span {
+  display: block;
+  color: #fde68a;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.flow-lock-warning.is-payment {
+  border-color: rgba(168, 85, 247, 0.35);
+  background:
+    radial-gradient(circle at top left, rgba(168, 85, 247, 0.16), transparent 18rem),
+    rgba(168, 85, 247, 0.06);
+  color: #e9d5ff;
+}
+
+.flow-lock-warning.is-payment strong {
+  color: #f3e8ff;
+}
+
+.flow-lock-warning.is-payment span {
+  color: #e9d5ff;
+}
