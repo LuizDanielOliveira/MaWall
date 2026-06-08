@@ -95,6 +95,23 @@ export class TableSessionsService {
                 modifiers: true,
               },
             },
+            kitchenTickets: {
+              orderBy: {
+                createdAt: 'asc',
+              },
+              include: {
+                kitchenStation: true,
+                items: {
+                  include: {
+                    orderItem: {
+                      include: {
+                        product: true,
+                      },
+                    },
+                  },
+                },
+              },
+            },
           },
         },
         events: {
@@ -141,7 +158,10 @@ export class TableSessionsService {
       );
     }
 
-    if (table.status !== TableStatus.AVAILABLE) {
+    if (
+      table.status !== TableStatus.AVAILABLE &&
+      table.status !== TableStatus.WAITING_SERVICE
+    ) {
       throw new BadRequestException(
         `Mesa não está disponível. Status atual: ${table.status}`,
       );
@@ -299,11 +319,11 @@ export class TableSessionsService {
     const hasPendingBill =
       session.bill &&
       session.bill.totalCents > 0 &&
-      session.bill.status !== BillStatus.PAID;
+      (session.bill.status !== BillStatus.PAID || !session.bill.closedAt);
 
     if (hasPendingBill && !dto.force) {
       throw new BadRequestException(
-        'A conta ainda não está paga. Use force=true somente em ajuste operacional.',
+        'A conta ainda não está fechada. Feche a conta antes de fechar a sessão.',
       );
     }
 

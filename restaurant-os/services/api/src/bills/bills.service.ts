@@ -425,35 +425,6 @@ export class BillsService {
         },
       });
 
-      await tx.tableSession.update({
-        where: { id: bill.tableSessionId },
-        data: {
-          status: TableSessionStatus.CLOSED,
-          closedBy: user.sub,
-          closedAt: now,
-        },
-      });
-
-      await tx.restaurantTable.update({
-        where: { id: bill.session.tableId },
-        data: {
-          status: TableStatus.DIRTY,
-          currentSessionId: null,
-        },
-      });
-
-      await tx.tableStatusHistory.create({
-        data: {
-          tenantId: user.tenantId,
-          branchId,
-          tableId: bill.session.tableId,
-          fromStatus: bill.session.table.status,
-          toStatus: TableStatus.DIRTY,
-          reason: dto.note ?? 'Conta fechada e sessão encerrada',
-          createdBy: user.sub,
-        },
-      });
-
       await tx.tableSessionEvent.create({
         data: {
           tenantId: user.tenantId,
@@ -501,17 +472,6 @@ export class BillsService {
       'bill.updated',
       {
         bill: fullBill,
-      },
-    );
-
-    this.realtimeService.emitToBranch(
-      user.tenantId,
-      branchId,
-      'table.status_changed',
-      {
-        table: fullBill.session.table,
-        toStatus: fullBill.session.table.status,
-        reason: dto.note ?? 'Conta fechada',
       },
     );
 

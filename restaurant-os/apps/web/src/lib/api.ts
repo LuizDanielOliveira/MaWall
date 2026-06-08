@@ -114,10 +114,8 @@ export type KitchenTicketStatus =
 
 export type BillStatus =
   | 'OPEN'
-  | 'WAITING_PAYMENT'
   | 'PARTIALLY_PAID'
   | 'PAID'
-  | 'CLOSED'
   | 'CANCELLED';
 
 export type PaymentMethod =
@@ -431,6 +429,7 @@ export type Order = {
   updatedAt?: string;
   session?: TableSession;
   items?: OrderItem[];
+  kitchenTickets?: KitchenTicket[];
 };
 
 export type BillItem = {

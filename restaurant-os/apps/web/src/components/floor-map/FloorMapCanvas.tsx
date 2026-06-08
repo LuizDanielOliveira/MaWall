@@ -1,17 +1,24 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Armchair,
+  Copy,
   Edit3,
   Grip,
+  Hand,
   Layers3,
   Lock,
+  Maximize2,
+  MousePointer2,
   Plus,
   RotateCcw,
+  RotateCw,
   Save,
   Trash2,
   Undo2,
   Users,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import {
   useEffect,
@@ -59,13 +66,39 @@ type VisualTable = TableLayout & {
   hasRealObject: boolean;
 };
 
+type FloorObjectLayout = {
+  id: string;
+  type: string;
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+  zIndex: number;
+  locked: boolean;
+  metadata: Record<string, unknown>;
+};
+
+type EditorTool = 'select' | 'pan';
+type PointerTarget = 'table' | 'object' | 'stage';
+type PointerAction = 'move' | 'resize' | 'rotate' | 'pan';
+type ResizeHandle = 'nw' | 'ne' | 'sw' | 'se';
+
 type PointerDraft = {
-  tableId: string;
+  target: PointerTarget;
+  targetId?: string;
+  action: PointerAction;
+  handle?: ResizeHandle;
   pointerId: number;
   startClientX: number;
   startClientY: number;
   originX: number;
   originY: number;
+  originWidth: number;
+  originHeight: number;
+  originRotation: number;
+  startAngle: number;
   moved: boolean;
 };
 
@@ -82,6 +115,11 @@ type NewTableDraft = {
 };
 
 const DRAG_THRESHOLD = 7;
+const STAGE_PADDING = 58;
+const STAGE_MIN_WIDTH = 760;
+const STAGE_MIN_HEIGHT = 420;
+const EMPTY_STAGE_WIDTH = 860;
+const EMPTY_STAGE_HEIGHT = 480;
 
 const statusLabel: Record<TableStatus, string> = {
   AVAILABLE: 'Disponível',
@@ -109,16 +147,53 @@ const shapeLabels: Record<string, string> = {
   rect: 'Retangular',
 };
 
+const objectTypeLabels: Record<string, string> = {
+  wall: 'Parede',
+  divider: 'Divisoria',
+  door: 'Porta',
+  window: 'Janela',
+  bar: 'Bar',
+  kitchen: 'Cozinha',
+  cashier: 'Caixa',
+  bathroom: 'Banheiro',
+  plant: 'Planta',
+  sofa: 'Sofa',
+  area: 'Area',
+  text: 'Texto',
+  entrance: 'Entrada',
+  exit: 'Saida',
+};
+
+const objectPresets: Array<{
+  type: string;
+  label: string;
+  width: number;
+  height: number;
+}> = [
+  { type: 'wall', label: 'Parede', width: 220, height: 18 },
+  { type: 'divider', label: 'Divisoria', width: 180, height: 14 },
+  { type: 'door', label: 'Porta', width: 72, height: 18 },
+  { type: 'window', label: 'Janela', width: 120, height: 16 },
+  { type: 'bar', label: 'Bar', width: 180, height: 72 },
+  { type: 'kitchen', label: 'Cozinha', width: 190, height: 90 },
+  { type: 'cashier', label: 'Caixa', width: 96, height: 72 },
+  { type: 'bathroom', label: 'Banheiro', width: 112, height: 76 },
+  { type: 'plant', label: 'Planta', width: 54, height: 54 },
+  { type: 'sofa', label: 'Sofa', width: 150, height: 62 },
+  { type: 'area', label: 'Area', width: 260, height: 150 },
+  { type: 'text', label: 'Texto', width: 140, height: 42 },
+];
+
 function createEmptyNewTableDraft(tablesCount: number): NewTableDraft {
   return {
     code: String(tablesCount + 1).padStart(2, '0'),
     name: `Mesa ${tablesCount + 1}`,
     capacity: 4,
     minCapacity: 1,
-    x: 140,
-    y: 140,
-    width: 108,
-    height: 88,
+    x: 128,
+    y: 128,
+    width: 94,
+    height: 76,
     shape: 'round',
   };
 }
@@ -133,11 +208,18 @@ export function FloorMapCanvas({
 }: FloorMapCanvasProps) {
   const queryClient = useQueryClient();
   const pointerRef = useRef<PointerDraft | null>(null);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
 
   const [editorMode, setEditorMode] = useState(false);
+  const [editorTool, setEditorTool] = useState<EditorTool>('select');
   const [snapToGrid, setSnapToGrid] = useState(true);
   const [gridSize, setGridSize] = useState(20);
+  const [zoom, setZoom] = useState(1);
+  const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
   const [draftLayouts, setDraftLayouts] = useState<Record<string, TableLayout>>({});
+  const [draftObjects, setDraftObjects] = useState<Record<string, FloorObjectLayout>>({});
+  const [selectedObjectId, setSelectedObjectId] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -169,6 +251,12 @@ export function FloorMapCanvas({
       .map((table, index) => buildVisualTable(table, index, activeMap));
   }, [tables, activeMap]);
 
+  const baseFloorObjects = useMemo(() => {
+    return (activeMap?.objects ?? [])
+      .filter((object) => !object.tableId && (object.type ?? 'object') !== 'table')
+      .map((object, index) => buildVisualObject(object, index));
+  }, [activeMap]);
+
   useEffect(() => {
     const next: Record<string, TableLayout> = {};
 
@@ -186,13 +274,46 @@ export function FloorMapCanvas({
     });
 
     setDraftLayouts(next);
+    setSelectedObjectId(null);
     setDirty(false);
     setMessage(null);
   }, [activeMap?.id, activeMap?.version, tables.length]);
 
   useEffect(() => {
+    const next: Record<string, FloorObjectLayout> = {};
+
+    baseFloorObjects.forEach((object) => {
+      next[object.id] = object;
+    });
+
+    setDraftObjects(next);
+  }, [baseFloorObjects]);
+
+  useEffect(() => {
     setNewTableDraft(createEmptyNewTableDraft(tables.length));
   }, [tables.length]);
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+
+    if (!viewport) return;
+
+    const observedViewport = viewport;
+
+    function updateViewportSize() {
+      setViewportSize({
+        width: observedViewport.clientWidth,
+        height: observedViewport.clientHeight,
+      });
+    }
+
+    updateViewportSize();
+
+    const observer = new ResizeObserver(updateViewportSize);
+    observer.observe(observedViewport);
+
+    return () => observer.disconnect();
+  }, [editorMode]);
 
   const visualTables = useMemo(() => {
     return baseVisualTables.map((item) => ({
@@ -201,6 +322,12 @@ export function FloorMapCanvas({
     }));
   }, [baseVisualTables, draftLayouts]);
 
+  const visualObjects = useMemo(() => {
+    return Object.values(draftObjects).sort(
+      (a, b) => a.zIndex - b.zIndex || a.label.localeCompare(b.label),
+    );
+  }, [draftObjects]);
+
   const selectedTable = useMemo(() => {
     return tables.find((table) => table.id === selectedTableId) ?? null;
   }, [tables, selectedTableId]);
@@ -208,6 +335,12 @@ export function FloorMapCanvas({
   const selectedVisualTable = useMemo(() => {
     return visualTables.find((item) => item.table.id === selectedTableId) ?? null;
   }, [selectedTableId, visualTables]);
+
+  const selectedObject = useMemo(() => {
+    if (!selectedObjectId) return null;
+
+    return visualObjects.find((object) => object.id === selectedObjectId) ?? null;
+  }, [selectedObjectId, visualObjects]);
 
   useEffect(() => {
     if (!selectedTable) return;
@@ -222,24 +355,46 @@ export function FloorMapCanvas({
   }, [selectedTable?.id]);
 
   const stageSize = useMemo(() => {
-    const mapWidth = numberFrom(activeMap?.data?.width, 1100);
-    const mapHeight = numberFrom(activeMap?.data?.height, 680);
+    const bounds = [...visualTables, ...visualObjects].map((item) => ({
+      left: item.x - item.width / 2,
+      right: item.x + item.width / 2,
+      top: item.y - item.height / 2,
+      bottom: item.y + item.height / 2,
+    }));
 
-    const maxX = Math.max(
-      ...visualTables.map((item) => item.x + item.width),
-      mapWidth,
-    );
+    if (bounds.length === 0) {
+      return {
+        width: numberFrom(activeMap?.data?.width, EMPTY_STAGE_WIDTH),
+        height: numberFrom(activeMap?.data?.height, EMPTY_STAGE_HEIGHT),
+      };
+    }
 
-    const maxY = Math.max(
-      ...visualTables.map((item) => item.y + item.height),
-      mapHeight,
-    );
+    const maxX = Math.max(...bounds.map((item) => item.right));
+    const maxY = Math.max(...bounds.map((item) => item.bottom));
 
     return {
-      width: Math.ceil(maxX + 140),
-      height: Math.ceil(maxY + 140),
+      width: Math.ceil(Math.max(maxX + STAGE_PADDING, STAGE_MIN_WIDTH)),
+      height: Math.ceil(Math.max(maxY + STAGE_PADDING, STAGE_MIN_HEIGHT)),
     };
-  }, [activeMap?.data, visualTables]);
+  }, [activeMap?.data, visualObjects, visualTables]);
+
+  const viewportHeight = useMemo(() => {
+    const minHeight = editorMode ? 420 : 360;
+    const maxHeight = editorMode ? 600 : 520;
+    const preferredHeight = stageSize.height * zoom;
+
+    return Math.round(clamp(preferredHeight, minHeight, maxHeight));
+  }, [editorMode, stageSize.height, zoom]);
+
+  const canvasSize = useMemo(() => {
+    const visibleWidth = viewportSize.width > 0 ? viewportSize.width / zoom : 0;
+    const visibleHeight = viewportSize.height > 0 ? viewportSize.height / zoom : 0;
+
+    return {
+      width: Math.ceil(Math.max(stageSize.width, visibleWidth)),
+      height: Math.ceil(Math.max(stageSize.height, visibleHeight)),
+    };
+  }, [stageSize.height, stageSize.width, viewportSize.height, viewportSize.width, zoom]);
 
   const areaCount = new Set(
     tables.map((table) => table.floorArea?.name).filter(Boolean),
@@ -265,8 +420,8 @@ export function FloorMapCanvas({
       isActive: true,
       data: {
         version: 1,
-        width: 1100,
-        height: 680,
+        width: EMPTY_STAGE_WIDTH,
+        height: EMPTY_STAGE_HEIGHT,
         theme: 'clean-operational',
       },
     });
@@ -300,6 +455,7 @@ export function FloorMapCanvas({
     setMessage(null);
 
     try {
+      const map = await ensureActiveMap();
       const table = await api.createTable(token, {
         code: newTableDraft.code.trim(),
         name: newTableDraft.name.trim() || `Mesa ${newTableDraft.code.trim()}`,
@@ -308,27 +464,63 @@ export function FloorMapCanvas({
         sortOrder: tables.length + 1,
       });
 
+      const createdLayout: TableLayout = {
+        x: snap(newTableDraft.x),
+        y: snap(newTableDraft.y),
+        width: Math.max(64, newTableDraft.width),
+        height: Math.max(56, newTableDraft.height),
+        rotation: 0,
+        zIndex: tables.length + 20,
+        shape: newTableDraft.shape,
+        locked: false,
+      };
+
+      const tableObjects = [
+        ...visualTables.map((item, index) => tableLayoutToInput(item, index)),
+        tableLayoutToInput(
+          {
+            ...createdLayout,
+            table,
+            hasRealObject: true,
+          },
+          visualTables.length,
+        ),
+      ];
+
+      const floorObjects = visualObjects.map((object, index) =>
+        floorObjectToInput(object, index),
+      );
+
+      await api.saveFloorMapLayout(token, map.id, {
+        objects: [...floorObjects, ...tableObjects],
+        data: {
+          version: Number(map.version) + 1,
+          width: Math.max(
+            stageSize.width,
+            createdLayout.x + createdLayout.width / 2 + STAGE_PADDING,
+          ),
+          height: Math.max(
+            stageSize.height,
+            createdLayout.y + createdLayout.height / 2 + STAGE_PADDING,
+          ),
+          theme: 'clean-operational',
+          objectsCount: floorObjects.length + tableObjects.length,
+        },
+      });
+
       setDraftLayouts((current) => ({
         ...current,
-        [table.id]: {
-          x: snap(newTableDraft.x),
-          y: snap(newTableDraft.y),
-          width: Math.max(64, newTableDraft.width),
-          height: Math.max(56, newTableDraft.height),
-          rotation: 0,
-          zIndex: tables.length + 20,
-          shape: newTableDraft.shape,
-          locked: false,
-        },
+        [table.id]: createdLayout,
       }));
 
       setShowCreateForm(false);
-      setDirty(true);
+      setSelectedObjectId(null);
+      setDirty(false);
       onSelectTable(table.id);
 
       await refreshMap();
 
-      setMessage('Mesa criada. Salve o layout para gravar a posição.');
+      setMessage('Mesa criada e posicionada no layout.');
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'Erro ao criar mesa.');
     } finally {
@@ -426,38 +618,27 @@ export function FloorMapCanvas({
 
     try {
       const map = await ensureActiveMap();
-      const fixedObjects = preserveFixedObjects(map.objects ?? []);
+      const floorObjects = visualObjects.map((object, index) =>
+        floorObjectToInput(object, index),
+      );
 
       const tableObjects: FloorMapLayoutObjectInput[] = visualTables.map(
-        (item, index) => ({
-          tableId: item.table.id,
-          type: 'table',
-          label: item.table.name ?? `Mesa ${item.table.code}`,
-          x: roundNumber(item.x),
-          y: roundNumber(item.y),
-          width: roundNumber(item.width),
-          height: roundNumber(item.height),
-          rotation: roundNumber(item.rotation),
-          zIndex: item.zIndex || index + 10,
-          locked: item.locked,
-          metadata: {
-            shape: item.shape,
-          },
-        }),
+        (item, index) => tableLayoutToInput(item, index),
       );
 
       await api.saveFloorMapLayout(token, map.id, {
-        objects: [...fixedObjects, ...tableObjects],
+        objects: [...floorObjects, ...tableObjects],
         data: {
           version: Number(map.version) + 1,
           width: stageSize.width,
           height: stageSize.height,
           theme: 'clean-operational',
-          objectsCount: fixedObjects.length + tableObjects.length,
+          objectsCount: floorObjects.length + tableObjects.length,
         },
       });
 
       setEditorMode(false);
+      setSelectedObjectId(null);
       setDirty(false);
       await refreshMap();
       setMessage('Layout salvo.');
@@ -470,6 +651,7 @@ export function FloorMapCanvas({
 
   function cancelEditing() {
     const next: Record<string, TableLayout> = {};
+    const nextObjects: Record<string, FloorObjectLayout> = {};
 
     baseVisualTables.forEach((item) => {
       next[item.table.id] = {
@@ -484,16 +666,35 @@ export function FloorMapCanvas({
       };
     });
 
+    baseFloorObjects.forEach((object) => {
+      nextObjects[object.id] = object;
+    });
+
     pointerRef.current = null;
     setDraftLayouts(next);
+    setDraftObjects(nextObjects);
+    setNewTableDraft(createEmptyNewTableDraft(tables.length));
+
+    if (selectedTable) {
+      setTableDraft({
+        code: selectedTable.code,
+        name: selectedTable.name ?? '',
+        capacity: selectedTable.capacity,
+        minCapacity: selectedTable.minCapacity ?? 1,
+        sortOrder: selectedTable.sortOrder,
+      });
+    }
+
     setEditorMode(false);
+    setEditorTool('select');
+    setSelectedObjectId(null);
     setDirty(false);
     setShowCreateForm(false);
     setMessage(null);
   }
 
   function updateSelectedLayout(patch: Partial<TableLayout>) {
-    if (!selectedTableId) return;
+    if (!selectedTableId || selectedObjectId) return;
 
     setDraftLayouts((current) => ({
       ...current,
@@ -506,67 +707,19 @@ export function FloorMapCanvas({
     setDirty(true);
   }
 
-  function handleNodePointerDown(
-    event: PointerEvent<HTMLButtonElement>,
-    item: VisualTable,
-  ) {
-    onSelectTable(item.table.id);
+  function updateSelectedObject(patch: Partial<FloorObjectLayout>) {
+    if (!selectedObjectId) return;
 
-    if (!editorMode || item.locked) {
-      return;
-    }
+    setDraftObjects((current) => {
+      const previous = current[selectedObjectId];
 
-    pointerRef.current = {
-      tableId: item.table.id,
-      pointerId: event.pointerId,
-      startClientX: event.clientX,
-      startClientY: event.clientY,
-      originX: item.x,
-      originY: item.y,
-      moved: false,
-    };
-
-    event.currentTarget.setPointerCapture(event.pointerId);
-  }
-
-  function handleNodePointerMove(event: PointerEvent<HTMLButtonElement>) {
-    const pointer = pointerRef.current;
-
-    if (!editorMode || !pointer || pointer.pointerId !== event.pointerId) {
-      return;
-    }
-
-    const deltaX = event.clientX - pointer.startClientX;
-    const deltaY = event.clientY - pointer.startClientY;
-    const distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
-
-    if (!pointer.moved && distance < DRAG_THRESHOLD) {
-      return;
-    }
-
-    pointer.moved = true;
-
-    const nextX = clamp(
-      snap(pointer.originX + deltaX),
-      20,
-      stageSize.width - 80,
-    );
-
-    const nextY = clamp(
-      snap(pointer.originY + deltaY),
-      20,
-      stageSize.height - 80,
-    );
-
-    setDraftLayouts((current) => {
-      const previous = current[pointer.tableId] ?? defaultLayout();
+      if (!previous) return current;
 
       return {
         ...current,
-        [pointer.tableId]: {
+        [selectedObjectId]: {
           ...previous,
-          x: nextX,
-          y: nextY,
+          ...patch,
         },
       };
     });
@@ -574,7 +727,265 @@ export function FloorMapCanvas({
     setDirty(true);
   }
 
-  function handleNodePointerUp(event: PointerEvent<HTMLButtonElement>) {
+  function handleAddObject(type: string) {
+    const preset = objectPresets.find((item) => item.type === type) ?? objectPresets[0];
+    const center = getViewportCenter();
+    const id = createDraftObjectId();
+    const maxZIndex = Math.max(
+      20,
+      ...visualTables.map((item) => item.zIndex),
+      ...visualObjects.map((item) => item.zIndex),
+    );
+
+    setDraftObjects((current) => ({
+      ...current,
+      [id]: {
+        id,
+        type: preset.type,
+        label: preset.label,
+        x: snap(center.x),
+        y: snap(center.y),
+        width: preset.width,
+        height: preset.height,
+        rotation: 0,
+        zIndex: maxZIndex + 1,
+        locked: false,
+        metadata: {},
+      },
+    }));
+
+    setSelectedObjectId(id);
+    setDirty(true);
+    setMessage(null);
+  }
+
+  function handleDuplicateSelectedObject() {
+    if (!selectedObject) return;
+
+    const id = createDraftObjectId();
+
+    setDraftObjects((current) => ({
+      ...current,
+      [id]: {
+        ...selectedObject,
+        id,
+        label: `${selectedObject.label} copia`,
+        x: snap(selectedObject.x + 34),
+        y: snap(selectedObject.y + 34),
+        zIndex: selectedObject.zIndex + 1,
+        locked: false,
+      },
+    }));
+
+    setSelectedObjectId(id);
+    setDirty(true);
+  }
+
+  function handleDeleteSelectedObject() {
+    if (!selectedObjectId) return;
+
+    setDraftObjects((current) => {
+      const next = { ...current };
+      delete next[selectedObjectId];
+
+      return next;
+    });
+
+    setSelectedObjectId(null);
+    setDirty(true);
+    setMessage('Objeto removido do layout. Salve para persistir.');
+  }
+
+  function zoomBy(delta: number) {
+    setZoom((current) => roundNumber(clamp(current + delta, 0.55, 1.6)));
+  }
+
+  function fitStageToViewport() {
+    const viewport = viewportRef.current;
+
+    if (!viewport) return;
+
+    const horizontalZoom = (viewport.clientWidth - 34) / stageSize.width;
+    const verticalZoom = (viewport.clientHeight - 34) / stageSize.height;
+    const nextZoom = clamp(Math.min(horizontalZoom, verticalZoom, 1), 0.55, 1);
+
+    setZoom(roundNumber(nextZoom));
+    viewport.scrollTo({ left: 0, top: 0, behavior: 'smooth' });
+  }
+
+  function selectTable(tableId: string) {
+    setSelectedObjectId(null);
+    onSelectTable(tableId);
+  }
+
+  function handleNodePointerDown(
+    event: PointerEvent<HTMLButtonElement>,
+    item: VisualTable,
+  ) {
+    if (editorTool === 'pan') return;
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    selectTable(item.table.id);
+
+    if (!editorMode || item.locked) return;
+
+    startTransformPointer(event, 'table', item.table.id, item, 'move');
+  }
+
+  function handleObjectPointerDown(
+    event: PointerEvent<HTMLButtonElement>,
+    object: FloorObjectLayout,
+  ) {
+    if (editorTool === 'pan') return;
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    if (!editorMode) return;
+
+    setSelectedObjectId(object.id);
+
+    if (object.locked) return;
+
+    startTransformPointer(event, 'object', object.id, object, 'move');
+  }
+
+  function handleTransformPointerDown(
+    event: PointerEvent<HTMLElement>,
+    target: 'table' | 'object',
+    targetId: string,
+    layout: TableLayout | FloorObjectLayout,
+    action: 'resize' | 'rotate',
+    handle?: ResizeHandle,
+  ) {
+    startTransformPointer(event, target, targetId, layout, action, handle);
+  }
+
+  function startTransformPointer(
+    event: PointerEvent<HTMLElement>,
+    target: 'table' | 'object',
+    targetId: string,
+    layout: TableLayout | FloorObjectLayout,
+    action: 'move' | 'resize' | 'rotate',
+    handle?: ResizeHandle,
+  ) {
+    if (!editorMode || editorTool !== 'select') return;
+
+    const stagePoint = clientToStagePoint(event.clientX, event.clientY);
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    pointerRef.current = {
+      target,
+      targetId,
+      action,
+      handle,
+      pointerId: event.pointerId,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      originX: layout.x,
+      originY: layout.y,
+      originWidth: layout.width,
+      originHeight: layout.height,
+      originRotation: layout.rotation,
+      startAngle: Math.atan2(stagePoint.y - layout.y, stagePoint.x - layout.x),
+      moved: false,
+    };
+
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function handleStagePointerDown(event: PointerEvent<HTMLDivElement>) {
+    if (!editorMode || editorTool !== 'pan' || !viewportRef.current) return;
+
+    event.preventDefault();
+
+    pointerRef.current = {
+      target: 'stage',
+      action: 'pan',
+      pointerId: event.pointerId,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      originX: viewportRef.current.scrollLeft,
+      originY: viewportRef.current.scrollTop,
+      originWidth: 0,
+      originHeight: 0,
+      originRotation: 0,
+      startAngle: 0,
+      moved: false,
+    };
+
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function handleNodePointerMove(event: PointerEvent<HTMLElement>) {
+    const pointer = pointerRef.current;
+
+    if (!editorMode || !pointer || pointer.pointerId !== event.pointerId) {
+      return;
+    }
+
+    const screenDeltaX = event.clientX - pointer.startClientX;
+    const screenDeltaY = event.clientY - pointer.startClientY;
+
+    if (pointer.action === 'pan') {
+      if (!viewportRef.current) return;
+
+      viewportRef.current.scrollLeft = pointer.originX - screenDeltaX;
+      viewportRef.current.scrollTop = pointer.originY - screenDeltaY;
+      pointer.moved = true;
+      return;
+    }
+
+    if (!pointer.targetId) return;
+
+    const distance = Math.sqrt(
+      screenDeltaX * screenDeltaX + screenDeltaY * screenDeltaY,
+    );
+
+    if (!pointer.moved && distance < DRAG_THRESHOLD) {
+      return;
+    }
+
+    pointer.moved = true;
+
+    const deltaX = screenDeltaX / zoom;
+    const deltaY = screenDeltaY / zoom;
+    let patch: Partial<TableLayout & FloorObjectLayout> = {};
+
+    if (pointer.action === 'move') {
+      patch = {
+        x: clamp(snap(pointer.originX + deltaX), 20, canvasSize.width - 40),
+        y: clamp(snap(pointer.originY + deltaY), 20, canvasSize.height - 40),
+      };
+    }
+
+    if (pointer.action === 'resize' && pointer.handle) {
+      patch = resizeFromPointer(pointer, deltaX, deltaY);
+    }
+
+    if (pointer.action === 'rotate') {
+      const stagePoint = clientToStagePoint(event.clientX, event.clientY);
+      const currentAngle = Math.atan2(
+        stagePoint.y - pointer.originY,
+        stagePoint.x - pointer.originX,
+      );
+      const deltaDegrees = radiansToDegrees(currentAngle - pointer.startAngle);
+
+      patch = {
+        rotation: snapRotation(pointer.originRotation + deltaDegrees),
+      };
+    }
+
+    applyTransformPatch(pointer.target, pointer.targetId, patch);
+
+    setDirty(true);
+  }
+
+  function handleNodePointerUp(event: PointerEvent<HTMLElement>) {
     const pointer = pointerRef.current;
 
     if (!pointer || pointer.pointerId !== event.pointerId) {
@@ -584,10 +995,128 @@ export function FloorMapCanvas({
     pointerRef.current = null;
   }
 
+  function applyTransformPatch(
+    target: PointerTarget,
+    targetId: string,
+    patch: Partial<TableLayout & FloorObjectLayout>,
+  ) {
+    if (target === 'table') {
+      setDraftLayouts((current) => {
+        const previous = current[targetId] ?? defaultLayout();
+
+        return {
+          ...current,
+          [targetId]: {
+            ...previous,
+            ...patch,
+          },
+        };
+      });
+    }
+
+    if (target === 'object') {
+      setDraftObjects((current) => {
+        const previous = current[targetId];
+
+        if (!previous) return current;
+
+        return {
+          ...current,
+          [targetId]: {
+            ...previous,
+            ...patch,
+          },
+        };
+      });
+    }
+  }
+
+  function resizeFromPointer(
+    pointer: PointerDraft,
+    deltaX: number,
+    deltaY: number,
+  ): Partial<TableLayout & FloorObjectLayout> {
+    const minWidth = pointer.target === 'table' ? 64 : 28;
+    const minHeight = pointer.target === 'table' ? 56 : 18;
+    const horizontalDirection = pointer.handle?.includes('e') ? 1 : -1;
+    const verticalDirection = pointer.handle?.includes('s') ? 1 : -1;
+    const nextWidth = Math.max(
+      minWidth,
+      snapDimension(pointer.originWidth + deltaX * horizontalDirection),
+    );
+    const nextHeight = Math.max(
+      minHeight,
+      snapDimension(pointer.originHeight + deltaY * verticalDirection),
+    );
+    const widthDiff = nextWidth - pointer.originWidth;
+    const heightDiff = nextHeight - pointer.originHeight;
+
+    return {
+      x: clamp(
+        snap(pointer.originX + (widthDiff * horizontalDirection) / 2),
+        20,
+        canvasSize.width - 40,
+      ),
+      y: clamp(
+        snap(pointer.originY + (heightDiff * verticalDirection) / 2),
+        20,
+        canvasSize.height - 40,
+      ),
+      width: nextWidth,
+      height: nextHeight,
+    };
+  }
+
+  function clientToStagePoint(clientX: number, clientY: number) {
+    const rect = stageRef.current?.getBoundingClientRect();
+
+    if (!rect) {
+      return {
+        x: clientX,
+        y: clientY,
+      };
+    }
+
+    return {
+      x: (clientX - rect.left) / zoom,
+      y: (clientY - rect.top) / zoom,
+    };
+  }
+
+  function getViewportCenter() {
+    const viewport = viewportRef.current;
+
+    if (!viewport) {
+      return {
+        x: 240,
+        y: 180,
+      };
+    }
+
+    return {
+      x: clamp((viewport.scrollLeft + viewport.clientWidth / 2) / zoom, 80, canvasSize.width - 80),
+      y: clamp((viewport.scrollTop + viewport.clientHeight / 2) / zoom, 80, canvasSize.height - 80),
+    };
+  }
+
+  function snapDimension(value: number) {
+    if (!snapToGrid) return Math.round(value);
+
+    const size = Math.max(4, Number.isFinite(gridSize) ? gridSize : 20);
+
+    return Math.round(value / size) * size;
+  }
+
+  function snapRotation(value: number) {
+    if (!snapToGrid) return roundNumber(value);
+
+    return Math.round(value / 5) * 5;
+  }
+
   function snap(value: number) {
     if (!snapToGrid) return Math.round(value);
 
-    const size = Math.max(4, gridSize);
+    const size = Math.max(4, Number.isFinite(gridSize) ? gridSize : 20);
 
     return Math.round(value / size) * size;
   }
@@ -685,7 +1214,25 @@ export function FloorMapCanvas({
       {editorMode && (
         <div className="floor-edit-hint">
           <Grip size={16} />
-          Clique apenas seleciona. A mesa só move quando você arrasta de verdade.
+          <span>Clique seleciona. Arrasto real move, redimensiona ou gira.</span>
+          <div className="floor-tool-toggle" aria-label="Ferramenta do editor">
+            <button
+              className={editorTool === 'select' ? 'is-active' : ''}
+              onClick={() => setEditorTool('select')}
+              title="Selecionar e editar"
+              type="button"
+            >
+              <MousePointer2 size={15} />
+            </button>
+            <button
+              className={editorTool === 'pan' ? 'is-active' : ''}
+              onClick={() => setEditorTool('pan')}
+              title="Mover tela"
+              type="button"
+            >
+              <Hand size={15} />
+            </button>
+          </div>
           <label>
             <input
               type="checkbox"
@@ -701,6 +1248,37 @@ export function FloorMapCanvas({
             value={gridSize}
             onChange={(event) => setGridSize(Number(event.target.value))}
           />
+          <div className="floor-zoom-controls" aria-label="Zoom do mapa">
+            <button type="button" onClick={() => zoomBy(-0.1)} title="Reduzir zoom">
+              <ZoomOut size={15} />
+            </button>
+            <strong>{Math.round(zoom * 100)}%</strong>
+            <button type="button" onClick={() => zoomBy(0.1)} title="Aumentar zoom">
+              <ZoomIn size={15} />
+            </button>
+            <button type="button" onClick={fitStageToViewport} title="Ajustar à tela">
+              <Maximize2 size={15} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {editorMode && (
+        <div className="floor-object-palette">
+          <span className="panel-kicker">Objetos do salao</span>
+          <div>
+            {objectPresets.map((preset) => (
+              <button
+                key={preset.type}
+                type="button"
+                onClick={() => handleAddObject(preset.type)}
+                disabled={saving}
+              >
+                <Plus size={14} />
+                {preset.label}
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
@@ -793,71 +1371,389 @@ export function FloorMapCanvas({
         </form>
       )}
 
-      <div className="floor-map-layout">
-        <div className="floor-map-viewport">
+      <div
+        className="floor-map-layout"
+        style={
+          {
+            '--floor-viewport-height': `${viewportHeight}px`,
+          } as CSSProperties
+        }
+      >
+        <div
+          className={[
+            'floor-map-viewport',
+            editorMode && editorTool === 'pan' ? 'is-pan-tool' : '',
+          ].join(' ')}
+          ref={viewportRef}
+        >
           <div
-            className="floor-map-stage"
+            className="floor-map-stage-wrap"
             style={
               {
-                '--stage-width': `${stageSize.width}px`,
-                '--stage-height': `${stageSize.height}px`,
+                width: `${canvasSize.width * zoom}px`,
+                height: `${canvasSize.height * zoom}px`,
+                minWidth: '100%',
+                minHeight: `${viewportHeight}px`,
               } as CSSProperties
             }
           >
-            <div className="floor-map-grid" />
-            <div className="floor-map-wall floor-map-wall-top" />
-            <div className="floor-map-wall floor-map-wall-left" />
-            <div className="floor-map-zone-label">Matriz · salão principal</div>
+            <div
+              className="floor-map-stage"
+              ref={stageRef}
+              style={
+                {
+                  '--stage-width': `${canvasSize.width}px`,
+                  '--stage-height': `${canvasSize.height}px`,
+                  '--map-grid-size': `${Math.max(12, gridSize)}px`,
+                  transform: `scale(${zoom})`,
+                } as CSSProperties
+              }
+              onPointerDown={handleStagePointerDown}
+              onPointerMove={handleNodePointerMove}
+              onPointerUp={handleNodePointerUp}
+              onPointerCancel={handleNodePointerUp}
+            >
+              <div className="floor-map-grid" />
+              <div className="floor-map-wall floor-map-wall-top" />
+              <div className="floor-map-wall floor-map-wall-left" />
+              <div className="floor-map-zone-label">Matriz · salão principal</div>
 
-            {visualTables.map((item) => (
-              <button
-                key={item.table.id}
-                className={[
-                  'floor-table-node',
-                  statusClass(item.table.status),
-                  selectedTableId === item.table.id ? 'is-selected' : '',
-                  editorMode ? 'is-draggable' : '',
-                  item.locked ? 'is-locked' : '',
-                ].join(' ')}
-                style={
-                  {
-                    '--x': `${item.x}px`,
-                    '--y': `${item.y}px`,
-                    '--w': `${item.width}px`,
-                    '--h': `${item.height}px`,
-                    '--r': `${item.rotation}deg`,
-                    '--z': item.zIndex,
-                  } as CSSProperties
-                }
-                onPointerDown={(event) => handleNodePointerDown(event, item)}
-                onPointerMove={handleNodePointerMove}
-                onPointerUp={handleNodePointerUp}
-                onPointerCancel={handleNodePointerUp}
-                aria-label={`Selecionar ${
-                  item.table.name ?? `Mesa ${item.table.code}`
-                }`}
-              >
-                <span className="floor-table-shadow" />
-                <span className={`floor-table-base shape-${item.shape}`} />
-
-                <span className="floor-table-content">
-                  <strong>{item.table.name ?? `Mesa ${item.table.code}`}</strong>
-                  <small>{statusLabel[item.table.status]}</small>
-                  <em>{item.table.capacity} lugares</em>
-                </span>
-
-                {editorMode && item.locked && (
-                  <span className="floor-table-lock">
-                    <Lock size={13} />
+              {visualObjects.map((object) => (
+                <button
+                  key={object.id}
+                  type="button"
+                  className={[
+                    'floor-object-node',
+                    objectTypeClass(object.type),
+                    selectedObjectId === object.id ? 'is-selected' : '',
+                    editorMode ? 'is-draggable' : '',
+                    object.locked ? 'is-locked' : '',
+                  ].join(' ')}
+                  style={
+                    {
+                      '--x': `${object.x}px`,
+                      '--y': `${object.y}px`,
+                      '--w': `${object.width}px`,
+                      '--h': `${object.height}px`,
+                      '--r': `${object.rotation}deg`,
+                      '--z': object.zIndex,
+                    } as CSSProperties
+                  }
+                  onPointerDown={(event) => handleObjectPointerDown(event, object)}
+                  onPointerMove={handleNodePointerMove}
+                  onPointerUp={handleNodePointerUp}
+                  onPointerCancel={handleNodePointerUp}
+                  aria-label={`Selecionar ${object.label}`}
+                >
+                  <span className="floor-object-surface" />
+                  <span className="floor-object-content">
+                    <strong>{object.label}</strong>
+                    <small>{objectTypeLabels[object.type] ?? 'Objeto'}</small>
                   </span>
-                )}
-              </button>
-            ))}
+
+                  {editorMode && object.locked && (
+                    <span className="floor-table-lock">
+                      <Lock size={13} />
+                    </span>
+                  )}
+
+                  {editorMode && selectedObjectId === object.id && !object.locked && (
+                    <EditorHandles
+                      onResizePointerDown={(event, handle) =>
+                        handleTransformPointerDown(
+                          event,
+                          'object',
+                          object.id,
+                          object,
+                          'resize',
+                          handle,
+                        )
+                      }
+                      onRotatePointerDown={(event) =>
+                        handleTransformPointerDown(
+                          event,
+                          'object',
+                          object.id,
+                          object,
+                          'rotate',
+                        )
+                      }
+                    />
+                  )}
+                </button>
+              ))}
+
+              {visualTables.map((item) => (
+                <button
+                  key={item.table.id}
+                  type="button"
+                  className={[
+                    'floor-table-node',
+                    statusClass(item.table.status),
+                    !selectedObjectId && selectedTableId === item.table.id
+                      ? 'is-selected'
+                      : '',
+                    editorMode ? 'is-draggable' : '',
+                    item.locked ? 'is-locked' : '',
+                  ].join(' ')}
+                  style={
+                    {
+                      '--x': `${item.x}px`,
+                      '--y': `${item.y}px`,
+                      '--w': `${item.width}px`,
+                      '--h': `${item.height}px`,
+                      '--r': `${item.rotation}deg`,
+                      '--z': item.zIndex,
+                    } as CSSProperties
+                  }
+                  onPointerDown={(event) => handleNodePointerDown(event, item)}
+                  onPointerMove={handleNodePointerMove}
+                  onPointerUp={handleNodePointerUp}
+                  onPointerCancel={handleNodePointerUp}
+                  aria-label={`Selecionar ${
+                    item.table.name ?? `Mesa ${item.table.code}`
+                  }`}
+                >
+                  <span className="floor-table-shadow" />
+                  <span className={`floor-table-base shape-${item.shape}`} />
+
+                  <span className="floor-table-content">
+                    <strong>{item.table.name ?? `Mesa ${item.table.code}`}</strong>
+                    <small>{statusLabel[item.table.status]}</small>
+                    <em>{item.table.capacity} lugares</em>
+                  </span>
+
+                  {editorMode && item.locked && (
+                    <span className="floor-table-lock">
+                      <Lock size={13} />
+                    </span>
+                  )}
+
+                  {editorMode &&
+                    !selectedObjectId &&
+                    selectedTableId === item.table.id &&
+                    !item.locked && (
+                      <EditorHandles
+                        onResizePointerDown={(event, handle) =>
+                          handleTransformPointerDown(
+                            event,
+                            'table',
+                            item.table.id,
+                            item,
+                            'resize',
+                            handle,
+                          )
+                        }
+                        onRotatePointerDown={(event) =>
+                          handleTransformPointerDown(
+                            event,
+                            'table',
+                            item.table.id,
+                            item,
+                            'rotate',
+                          )
+                        }
+                      />
+                    )}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
         <aside className="floor-inspector">
-          {selectedTable ? (
+          {editorMode && selectedObject ? (
+            <div className="selected-table-panel floor-object-inspector">
+              <div className="selected-status-orb is-object">
+                <Layers3 size={24} />
+              </div>
+
+              <div>
+                <span className="panel-kicker">Editor do objeto</span>
+                <h3>{selectedObject.label}</h3>
+                <p>{objectTypeLabels[selectedObject.type] ?? 'Objeto do salao'}</p>
+              </div>
+
+              <div className="selected-table-grid">
+                <InfoTile
+                  label="Tipo"
+                  value={objectTypeLabels[selectedObject.type] ?? selectedObject.type}
+                />
+                <InfoTile label="Camada" value={String(selectedObject.zIndex)} />
+                <InfoTile
+                  label="Tamanho"
+                  value={`${Math.round(selectedObject.width)} x ${Math.round(
+                    selectedObject.height,
+                  )}`}
+                />
+                <InfoTile
+                  label="Rotacao"
+                  value={`${Math.round(selectedObject.rotation)} graus`}
+                />
+              </div>
+
+              <div className="floor-editor-section">
+                <span className="panel-kicker">Objeto</span>
+
+                <div className="floor-editor-form">
+                  <label>
+                    <span>Nome</span>
+                    <input
+                      value={selectedObject.label}
+                      onChange={(event) =>
+                        updateSelectedObject({ label: event.target.value })
+                      }
+                    />
+                  </label>
+
+                  <label>
+                    <span>Tipo</span>
+                    <select
+                      value={selectedObject.type}
+                      onChange={(event) =>
+                        updateSelectedObject({
+                          type: event.target.value,
+                          label: objectTypeLabels[event.target.value] ?? selectedObject.label,
+                        })
+                      }
+                    >
+                      {Object.entries(objectTypeLabels).map(([value, label]) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              </div>
+
+              <div className="floor-editor-section">
+                <span className="panel-kicker">Posicao e forma</span>
+
+                <div className="floor-editor-form">
+                  <label>
+                    <span>X</span>
+                    <input
+                      type="number"
+                      value={Math.round(selectedObject.x)}
+                      onChange={(event) =>
+                        updateSelectedObject({
+                          x: snap(numberFrom(event.target.value, selectedObject.x)),
+                        })
+                      }
+                    />
+                  </label>
+
+                  <label>
+                    <span>Y</span>
+                    <input
+                      type="number"
+                      value={Math.round(selectedObject.y)}
+                      onChange={(event) =>
+                        updateSelectedObject({
+                          y: snap(numberFrom(event.target.value, selectedObject.y)),
+                        })
+                      }
+                    />
+                  </label>
+
+                  <label>
+                    <span>Largura</span>
+                    <input
+                      type="number"
+                      min={28}
+                      value={Math.round(selectedObject.width)}
+                      onChange={(event) =>
+                        updateSelectedObject({
+                          width: Math.max(
+                            28,
+                            numberFrom(event.target.value, selectedObject.width),
+                          ),
+                        })
+                      }
+                    />
+                  </label>
+
+                  <label>
+                    <span>Altura</span>
+                    <input
+                      type="number"
+                      min={18}
+                      value={Math.round(selectedObject.height)}
+                      onChange={(event) =>
+                        updateSelectedObject({
+                          height: Math.max(
+                            18,
+                            numberFrom(event.target.value, selectedObject.height),
+                          ),
+                        })
+                      }
+                    />
+                  </label>
+
+                  <label>
+                    <span>Rotacao</span>
+                    <input
+                      type="number"
+                      value={Math.round(selectedObject.rotation)}
+                      onChange={(event) =>
+                        updateSelectedObject({
+                          rotation: numberFrom(event.target.value, selectedObject.rotation),
+                        })
+                      }
+                    />
+                  </label>
+
+                  <label>
+                    <span>Camada</span>
+                    <input
+                      type="number"
+                      value={selectedObject.zIndex}
+                      onChange={(event) =>
+                        updateSelectedObject({ zIndex: Number(event.target.value) })
+                      }
+                    />
+                  </label>
+                </div>
+
+                <div className="editor-inline-actions">
+                  <button
+                    type="button"
+                    onClick={() => updateSelectedObject({ rotation: 0 })}
+                  >
+                    <RotateCcw size={15} />
+                    Zerar rotacao
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateSelectedObject({ locked: !selectedObject.locked })
+                    }
+                  >
+                    <Lock size={15} />
+                    {selectedObject.locked ? 'Destravar' : 'Travar'}
+                  </button>
+                </div>
+
+                <div className="editor-inline-actions">
+                  <button type="button" onClick={handleDuplicateSelectedObject}>
+                    <Copy size={15} />
+                    Duplicar
+                  </button>
+                </div>
+              </div>
+
+              <div className="floor-editor-danger">
+                <strong>Remover objeto</strong>
+                <span>Remove o elemento do layout salvo do salao.</span>
+                <button type="button" onClick={handleDeleteSelectedObject}>
+                  <Trash2 size={15} />
+                  Remover objeto
+                </button>
+              </div>
+            </div>
+          ) : selectedTable ? (
             <div className="selected-table-panel">
               <div className={`selected-status-orb ${statusClass(selectedTable.status)}`}>
                 <Armchair size={24} />
@@ -1206,6 +2102,35 @@ function SelectedActions({
   );
 }
 
+function EditorHandles({
+  onResizePointerDown,
+  onRotatePointerDown,
+}: {
+  onResizePointerDown: (
+    event: PointerEvent<HTMLElement>,
+    handle: ResizeHandle,
+  ) => void;
+  onRotatePointerDown: (event: PointerEvent<HTMLElement>) => void;
+}) {
+  const handles: ResizeHandle[] = ['nw', 'ne', 'sw', 'se'];
+
+  return (
+    <span className="map-transform-handles">
+      {handles.map((handle) => (
+        <span
+          key={handle}
+          className={`map-transform-handle handle-${handle}`}
+          onPointerDown={(event) => onResizePointerDown(event, handle)}
+        />
+      ))}
+
+      <span className="map-rotate-handle" onPointerDown={onRotatePointerDown}>
+        <RotateCw size={13} />
+      </span>
+    </span>
+  );
+}
+
 function InfoTile({ label, value }: { label: string; value: string }) {
   return (
     <div className="info-tile">
@@ -1254,44 +2179,84 @@ function buildVisualTable(
   };
 }
 
-function preserveFixedObjects(objects: FloorObject[]): FloorMapLayoutObjectInput[] {
-  return objects
-    .filter((object) => !object.tableId || (object.type ?? 'object') !== 'table')
-    .map((object) => ({
-      tableId: object.tableId ?? null,
-      type: object.type ?? 'object',
-      label: object.label ?? null,
-      x: numberFrom(object.x, 0),
-      y: numberFrom(object.y, 0),
-      width: numberFrom(object.width, 80),
-      height: numberFrom(object.height, 80),
-      rotation: numberFrom(object.rotation, 0),
-      zIndex: numberFrom(object.zIndex, 0),
-      locked: Boolean(object.locked),
-      metadata: object.metadata ?? null,
-    }));
+function buildVisualObject(object: FloorObject, index: number): FloorObjectLayout {
+  const type = object.type ?? 'object';
+
+  return {
+    id: object.id,
+    type,
+    label: object.label ?? objectTypeLabels[type] ?? 'Objeto',
+    x: numberFrom(object.x, 180 + index * 24),
+    y: numberFrom(object.y, 180 + index * 24),
+    width: numberFrom(object.width, 120),
+    height: numberFrom(object.height, 64),
+    rotation: numberFrom(object.rotation, 0),
+    zIndex: numberFrom(object.zIndex, index + 1),
+    locked: Boolean(object.locked),
+    metadata: toRecord(object.metadata),
+  };
+}
+
+function tableLayoutToInput(
+  item: VisualTable,
+  index: number,
+): FloorMapLayoutObjectInput {
+  return {
+    tableId: item.table.id,
+    type: 'table',
+    label: item.table.name ?? `Mesa ${item.table.code}`,
+    x: roundNumber(item.x),
+    y: roundNumber(item.y),
+    width: roundNumber(item.width),
+    height: roundNumber(item.height),
+    rotation: roundNumber(item.rotation),
+    zIndex: item.zIndex || index + 10,
+    locked: item.locked,
+    metadata: {
+      shape: item.shape,
+    },
+  };
+}
+
+function floorObjectToInput(
+  object: FloorObjectLayout,
+  index: number,
+): FloorMapLayoutObjectInput {
+  return {
+    tableId: null,
+    type: object.type,
+    label: object.label || objectTypeLabels[object.type] || 'Objeto',
+    x: roundNumber(object.x),
+    y: roundNumber(object.y),
+    width: roundNumber(object.width),
+    height: roundNumber(object.height),
+    rotation: roundNumber(object.rotation),
+    zIndex: object.zIndex || index + 1,
+    locked: object.locked,
+    metadata: object.metadata,
+  };
 }
 
 function fallbackPosition(index: number) {
-  const columns = 5;
+  const columns = 4;
   const col = index % columns;
   const row = Math.floor(index / columns);
 
   return {
-    x: 120 + col * 150 + (row % 2) * 44,
-    y: 120 + row * 132,
-    width: 108,
-    height: 88,
+    x: 112 + col * 124 + (row % 2) * 20,
+    y: 118 + row * 106,
+    width: 94,
+    height: 76,
     shape: row % 2 === 0 ? 'round' : 'square',
   };
 }
 
 function defaultLayout(): TableLayout {
   return {
-    x: 120,
-    y: 120,
-    width: 108,
-    height: 88,
+    x: 112,
+    y: 118,
+    width: 94,
+    height: 76,
     rotation: 0,
     zIndex: 10,
     shape: 'round',
@@ -1301,6 +2266,18 @@ function defaultLayout(): TableLayout {
 
 function statusClass(status: TableStatus) {
   return `table-status-${status.toLowerCase().replaceAll('_', '-')}`;
+}
+
+function objectTypeClass(type: string) {
+  return `object-type-${type.toLowerCase().replaceAll('_', '-')}`;
+}
+
+function createDraftObjectId() {
+  return `draft-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function radiansToDegrees(value: number) {
+  return (value * 180) / Math.PI;
 }
 
 function numberFrom(value: unknown, fallback: number) {

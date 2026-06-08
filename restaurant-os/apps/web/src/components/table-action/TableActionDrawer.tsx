@@ -24,7 +24,16 @@ import {
   type Product,
   type RestaurantTable,
   type TableSession,
+  type TableStatus,
 } from '../../lib/api';
+import type { TableWorkflowAction } from './table-action.types';
+import {
+  getProductionSummary,
+  getProductionTickets,
+  getRemainingCents as getWorkflowRemainingCents,
+  getTableWorkflowState,
+  hasPendingProduction,
+} from './table-action.utils';
 
 type TableActionDrawerProps = {
   token: string | null;
@@ -55,10 +64,8 @@ const orderStatusLabel: Record<string, string> = {
 
 const billStatusLabel: Record<string, string> = {
   OPEN: 'Aberta',
-  PAYMENT_REQUESTED: 'Conta solicitada',
   PARTIALLY_PAID: 'Parcialmente paga',
   PAID: 'Paga',
-  CLOSED: 'Fechada',
   CANCELLED: 'Cancelada',
 };
 
@@ -72,22 +79,7 @@ const paymentMethods: Array<{
   { value: 'PIX_EXTERNAL', label: 'Pix externo' },
   { value: 'VOUCHER', label: 'Voucher' },
   { value: 'COURTESY', label: 'Cortesia' },
-  { value: 'PENDING', label: 'Pendente' },
 ];
-
-const productionOrderStatuses = new Set([
-  'SENT',
-  'IN_PREPARATION',
-  'PARTIALLY_READY',
-  'READY',
-]);
-
-const billRequestedStatuses = new Set([
-  'PAYMENT_REQUESTED',
-  'PARTIALLY_PAID',
-  'PAID',
-  'CLOSED',
-]);
 
 export function TableActionDrawer({
   token,
@@ -200,19 +192,33 @@ export function TableActionDrawer({
 
   const openOrders = orders.filter((order) => order.status !== 'CANCELLED');
   const hasOpenSession = Boolean(tableSessionId);
-
-  const hasProductionPending = openOrders.some((order) =>
-    productionOrderStatuses.has(order.status),
+  const productionTickets = getProductionTickets(openOrders);
+  const productionSummary = getProductionSummary(productionTickets);
+  const hasProductionPending = hasPendingProduction(
+    openOrders,
+    productionTickets,
   );
 
   const billStatus = bill?.status ?? 'OPEN';
-  const isBillRequested = billRequestedStatuses.has(billStatus);
-  const remainingCents = getRemainingCents(bill);
+  const remainingCents = getWorkflowRemainingCents(bill);
+  const hasBillTotal = (bill?.totalCents ?? 0) > 0;
+  const billClosed = Boolean(bill?.closedAt);
+  const isPaymentStep =
+    selectedTable.status === 'WAITING_PAYMENT' ||
+    billStatus === 'PARTIALLY_PAID' ||
+    billStatus === 'PAID' ||
+    billClosed;
+  const isBillRequested = isPaymentStep;
+  const canCancelSession =
+    Boolean(session?.id) &&
+    session?.status === 'OPEN' &&
+    openOrders.length === 0 &&
+    !hasBillTotal &&
+    !hasProductionPending;
 
   const canOpenSession =
     !hasOpenSession &&
-    (selectedTable.status === 'AVAILABLE' ||
-      selectedTable.status === 'WAITING_SERVICE');
+    ['AVAILABLE', 'WAITING_SERVICE'].includes(selectedTable.status);
 
   const canCreateOrder =
     hasOpenSession &&
@@ -235,36 +241,35 @@ export function TableActionDrawer({
     Boolean(session?.id && bill?.id) &&
     billStatus === 'OPEN' &&
     openOrders.length > 0 &&
-    !hasProductionPending;
+    !hasProductionPending &&
+    selectedTable.status !== 'WAITING_PAYMENT';
 
   const canRegisterPayment =
     Boolean(bill?.id) &&
     remainingCents > 0 &&
-    ['PAYMENT_REQUESTED', 'PARTIALLY_PAID', 'OPEN'].includes(billStatus) &&
+    isPaymentStep &&
+    ['PARTIALLY_PAID', 'OPEN'].includes(billStatus) &&
     !hasProductionPending;
 
   const canCloseBill =
     Boolean(bill?.id) &&
     remainingCents <= 0 &&
-    ['PAID', 'PARTIALLY_PAID', 'PAYMENT_REQUESTED', 'OPEN'].includes(
-      billStatus,
-    ) &&
+    billStatus === 'PAID' &&
+    !billClosed &&
     !hasProductionPending;
 
   const canCloseSession =
     Boolean(session?.id) &&
-    ['PAID', 'CLOSED'].includes(billStatus) &&
     session?.status === 'OPEN' &&
+    Boolean(bill?.closedAt) &&
     !hasProductionPending;
 
-  const workflowStatus = getWorkflowStatus({
-    hasOpenSession,
-    draftOrder,
-    effectiveOrder,
-    hasProductionPending,
-    billStatus,
-    remainingCents,
-    tableStatus: selectedTable.status,
+  const workflowState = getTableWorkflowState({
+    table: selectedTable,
+    session,
+    orders: openOrders,
+    bill,
+    productionTickets,
   });
 
   async function refreshDrawer() {
@@ -453,7 +458,28 @@ export function TableActionDrawer({
       }
 
       await api.closeBill(token as string, bill.id);
-      setMessage('Conta fechada. Agora feche a sessão da mesa.');
+      setCurrentOrder(null);
+      setMessage('Conta fechada. Feche a sessão para enviar a mesa à limpeza.');
+    });
+  }
+
+  async function handleCancelSession() {
+    await runAction(async () => {
+      if (!session?.id) {
+        throw new Error('Sessão não encontrada.');
+      }
+
+      if (openOrders.length > 0) {
+        throw new Error('Atendimentos com pedido precisam seguir pelo fechamento da conta.');
+      }
+
+      await api.cancelTableSession(token as string, session.id, {
+        reason: 'Atendimento cancelado pelo mapa operacional sem consumo',
+      });
+
+      setActiveSessionId(null);
+      setCurrentOrder(null);
+      setMessage('Atendimento cancelado. Mesa liberada.');
     });
   }
 
@@ -477,8 +503,72 @@ export function TableActionDrawer({
     });
   }
 
+  async function handleTableStatus(status: TableStatus, reason: string) {
+    await runAction(async () => {
+      await api.updateTableStatus(token as string, selectedTable.id, status, reason);
+
+      if (status === 'AVAILABLE') {
+        setActiveSessionId(null);
+        setCurrentOrder(null);
+      }
+
+      setMessage(reason);
+    });
+  }
+
+  function runWorkflowAction(action: TableWorkflowAction) {
+    if (!action.enabled) {
+      setMessage(action.disabledReason ?? 'Ação indisponível agora.');
+      return;
+    }
+
+    switch (action.id) {
+      case 'OPEN_SESSION':
+        void handleOpenSession();
+        break;
+      case 'CALL_SERVICE':
+        void handleTableStatus('WAITING_SERVICE', 'Atendimento chamado.');
+        break;
+      case 'BLOCK_TABLE':
+        void handleTableStatus('BLOCKED', 'Mesa bloqueada.');
+        break;
+      case 'RELEASE_TABLE':
+        void handleTableStatus('AVAILABLE', 'Mesa liberada.');
+        break;
+      case 'CLEAN_TABLE':
+        void handleTableStatus('AVAILABLE', 'Mesa limpa e disponível.');
+        break;
+      case 'CREATE_ORDER':
+        void handleCreateOrder();
+        break;
+      case 'ADD_ITEM':
+        void handleAddItem();
+        break;
+      case 'SEND_ORDER':
+        void handleSendOrder();
+        break;
+      case 'REQUEST_BILL':
+        void handleRequestBill();
+        break;
+      case 'REGISTER_PAYMENT':
+        void handleRegisterPayment();
+        break;
+      case 'CLOSE_BILL':
+        void handleCloseBill();
+        break;
+      case 'CLOSE_SESSION':
+        void handleCloseSession();
+        break;
+      case 'CANCEL_EMPTY_SESSION':
+        void handleCancelSession();
+        break;
+      default:
+        setMessage('Ação ainda não implementada.');
+    }
+  }
+
   return (
-    <section className="table-action-drawer table-action-drawer-pro">
+    <section className="table-action-drawer table-action-drawer-pro is-guided">
       <header className="table-action-header table-action-header-pro">
         <div>
           <span className="panel-kicker">Mesa selecionada</span>
@@ -502,9 +592,9 @@ export function TableActionDrawer({
         </div>
 
         <div className="workflow-state-card">
-          <span>{workflowStatus.label}</span>
-          <strong>{workflowStatus.title}</strong>
-          <small>{workflowStatus.description}</small>
+          <span>{workflowState.label}</span>
+          <strong>{workflowState.title}</strong>
+          <small>{workflowState.description}</small>
         </div>
       </header>
 
@@ -525,7 +615,7 @@ export function TableActionDrawer({
         />
         <SummaryTile
           label="Conta"
-          value={billStatusLabel[billStatus] ?? billStatus}
+          value={billClosed ? 'Fechada' : billStatusLabel[billStatus] ?? billStatus}
           tone={isBillRequested ? 'attention' : 'neutral'}
         />
         <SummaryTile
@@ -574,6 +664,466 @@ export function TableActionDrawer({
           </div>
         </div>
       )}
+
+      <div className="guided-service-grid">
+        <section className="guided-primary-panel" aria-label="Proxima acao da mesa">
+          <div className="guided-panel-head">
+            <span className="panel-kicker">Agora</span>
+            <h4>{workflowState.title}</h4>
+            <p>{workflowState.description}</p>
+          </div>
+
+          {workflowState.blockedReasons.map((reason) => (
+            <div className="guided-action-reason" key={reason}>
+              <Lock size={15} />
+              <span>{reason}</span>
+            </div>
+          ))}
+
+          {selectedTable.status === 'BLOCKED' && (
+            <div className="guided-state-note is-warning">
+              <Lock size={18} />
+              <div>
+                <strong>Mesa bloqueada</strong>
+                <span>Libere a mesa no cadastro antes de iniciar atendimento.</span>
+              </div>
+            </div>
+          )}
+
+          {workflowState.state === 'BLOCKED' && workflowState.primaryAction && (
+            <div className="guided-action-stack">
+              <WorkflowActionButton
+                action={workflowState.primaryAction}
+                submitting={submitting}
+                onRun={runWorkflowAction}
+              />
+            </div>
+          )}
+
+          {selectedTable.status === 'DIRTY' && (
+            <div className="guided-state-note is-warning">
+              <RefreshCcw size={18} />
+              <div>
+                <strong>Aguardando limpeza</strong>
+                <span>Depois da limpeza, a mesa volta a ficar disponivel no mapa.</span>
+              </div>
+            </div>
+          )}
+
+          {workflowState.state === 'DIRTY' && workflowState.primaryAction && (
+            <div className="guided-action-stack">
+              <WorkflowActionButton
+                action={workflowState.primaryAction}
+                submitting={submitting}
+                onRun={runWorkflowAction}
+              />
+            </div>
+          )}
+
+          {canOpenSession && (
+            <div className="guided-action-form guided-open-service">
+              <label className="guided-field">
+                Pessoas
+                <input
+                  type="number"
+                  min={1}
+                  max={30}
+                  value={partySize}
+                  onChange={(event) => setPartySize(Number(event.target.value))}
+                  disabled={submitting}
+                />
+              </label>
+
+              <button
+                className="guided-primary-action"
+                disabled={submitting}
+                onClick={() => void handleOpenSession()}
+              >
+                <PlayCircle size={17} />
+                Abrir atendimento
+              </button>
+            </div>
+          )}
+
+          {workflowState.state === 'AVAILABLE' &&
+            workflowState.secondaryActions.length > 0 && (
+              <div className="guided-secondary-row">
+                {workflowState.secondaryActions.map((action) => (
+                  <WorkflowActionButton
+                    key={action.id}
+                    action={action}
+                    submitting={submitting}
+                    onRun={runWorkflowAction}
+                  />
+                ))}
+              </div>
+            )}
+
+          {hasOpenSession &&
+            !draftOrder &&
+            !hasProductionPending &&
+            !isPaymentStep &&
+            openOrders.length === 0 && (
+              <div className="guided-action-stack">
+                <button
+                  className="guided-primary-action"
+                  disabled={!canCreateOrder || submitting}
+                  onClick={() => void handleCreateOrder()}
+                >
+                  <BadgePlus size={17} />
+                  Criar pedido
+                </button>
+
+                {canCancelSession && (
+                  <button
+                    className="guided-secondary-action"
+                    disabled={submitting}
+                    onClick={() => void handleCancelSession()}
+                  >
+                    <RefreshCcw size={16} />
+                    Cancelar atendimento sem consumo
+                  </button>
+                )}
+              </div>
+            )}
+
+          {draftOrder && !isPaymentStep && (
+            <div className="guided-draft-form">
+              <div className="guided-product-row">
+                <label className="guided-field">
+                  Produto
+                  <select
+                    value={selectedProductId}
+                    onChange={(event) => setSelectedProductId(event.target.value)}
+                    disabled={!canAddItem || submitting || availableProducts.length === 0}
+                  >
+                    {availableProducts.length === 0 && (
+                      <option value="">Nenhum produto disponivel</option>
+                    )}
+
+                    {availableProducts.map((product) => (
+                      <option key={product.id} value={product.id}>
+                        {product.name} - {formatMoney(product.priceCents)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="guided-field">
+                  Qtd.
+                  <input
+                    type="number"
+                    min={1}
+                    max={99}
+                    value={quantity}
+                    onChange={(event) => setQuantity(Number(event.target.value))}
+                    disabled={!canAddItem || submitting}
+                  />
+                </label>
+              </div>
+
+              {selectedProduct && (
+                <div className="guided-item-subtotal">
+                  <span>
+                    {selectedProduct.name} x {quantity}
+                  </span>
+                  <strong>
+                    {formatMoney(selectedProduct.priceCents * quantity)}
+                  </strong>
+                </div>
+              )}
+
+              <label className="guided-field">
+                Observacao
+                <textarea
+                  value={notes}
+                  placeholder="Ex: sem cebola, ponto da carne..."
+                  onChange={(event) => setNotes(event.target.value)}
+                  disabled={!canAddItem || submitting}
+                />
+              </label>
+
+              <div className="guided-action-split">
+                <button
+                  className="guided-secondary-action"
+                  disabled={!canAddItem || !selectedProduct || submitting}
+                  onClick={() => void handleAddItem()}
+                >
+                  <BadgePlus size={16} />
+                  Adicionar item
+                </button>
+
+                <button
+                  className="guided-primary-action"
+                  disabled={!canSendOrder || submitting}
+                  onClick={() => void handleSendOrder()}
+                >
+                  <Send size={16} />
+                  Enviar pedido
+                </button>
+              </div>
+
+              {workflowState.primaryAction?.disabledReason && (
+                <div className="guided-action-reason">
+                  <AlertTriangle size={15} />
+                  <span>{workflowState.primaryAction.disabledReason}</span>
+                </div>
+              )}
+
+              <div className="guided-item-list">
+                {effectiveOrderItems.length === 0 && (
+                  <span className="guided-empty-line">
+                    Nenhum item no pedido ainda.
+                  </span>
+                )}
+
+                {effectiveOrderItems.map((item) => (
+                  <div className="guided-item-row" key={item.id}>
+                    <span>
+                      {item.quantity}x {item.product?.name ?? item.productId}
+                    </span>
+                    <strong>
+                      {formatMoney(
+                        item.totalCents ?? item.unitPriceCents * item.quantity,
+                      )}
+                    </strong>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {hasProductionPending && (
+            <div className="guided-action-stack">
+              <div className="guided-state-note is-warning">
+                <AlertTriangle size={18} />
+                <div>
+                  <strong>Pedido em preparo</strong>
+                  <span>
+                    Cozinha: {productionSummary.kitchen} pendente(s). Bar:{' '}
+                    {productionSummary.bar} pendente(s). Prontos:{' '}
+                    {productionSummary.ready}.
+                  </span>
+                </div>
+              </div>
+
+              {workflowState.primaryAction && (
+                <WorkflowActionButton
+                  action={workflowState.primaryAction}
+                  submitting={submitting}
+                  onRun={runWorkflowAction}
+                />
+              )}
+            </div>
+          )}
+
+          {hasOpenSession &&
+            !draftOrder &&
+            !hasProductionPending &&
+            !isPaymentStep &&
+            openOrders.length > 0 && (
+              <div className="guided-action-split">
+                <button
+                  className="guided-secondary-action"
+                  disabled={!canCreateOrder || submitting}
+                  onClick={() => void handleCreateOrder()}
+                >
+                  <BadgePlus size={16} />
+                  Novo pedido
+                </button>
+
+                <button
+                  className="guided-primary-action"
+                  disabled={!canRequestBill || submitting}
+                  onClick={() => void handleRequestBill()}
+                >
+                  <FileText size={16} />
+                  Pedir conta
+                </button>
+              </div>
+            )}
+
+          {isPaymentStep && remainingCents > 0 && (
+            <div className="guided-payment-form">
+              <div className="guided-pay-highlight">
+                <span>Restante</span>
+                <strong>{formatMoney(remainingCents)}</strong>
+              </div>
+
+              <div className="guided-product-row">
+                <label className="guided-field">
+                  Forma
+                  <select
+                    value={paymentMethod}
+                    onChange={(event) =>
+                      setPaymentMethod(event.target.value as PaymentMethod)
+                    }
+                    disabled={!canRegisterPayment || submitting}
+                  >
+                    {paymentMethods.map((method) => (
+                      <option key={method.value} value={method.value}>
+                        {method.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="guided-field">
+                  Valor
+                  <input
+                    value={paymentAmount}
+                    onChange={(event) => setPaymentAmount(event.target.value)}
+                    placeholder={formatMoney(remainingCents)}
+                    disabled={!canRegisterPayment || submitting}
+                  />
+                </label>
+              </div>
+
+              <button
+                className="guided-primary-action"
+                disabled={!canRegisterPayment || submitting}
+                onClick={() => void handleRegisterPayment()}
+              >
+                <CreditCard size={16} />
+                Registrar pagamento
+              </button>
+            </div>
+          )}
+
+          {workflowState.state === 'PAID' && (
+            <div className="guided-action-stack">
+              <div className="guided-state-note is-good">
+                <CheckCircle2 size={18} />
+                <div>
+                  <strong>Pagamento completo</strong>
+                  <span>Feche a conta. Depois disso, feche a sessão.</span>
+                </div>
+              </div>
+
+              <button
+                className="guided-primary-action"
+                disabled={!canCloseBill || submitting}
+                onClick={() => void handleCloseBill()}
+              >
+                <CheckCircle2 size={16} />
+                Fechar conta
+              </button>
+            </div>
+          )}
+
+          {workflowState.state === 'READY_TO_CLOSE_SESSION' && (
+            <div className="guided-action-stack">
+              <div className="guided-state-note is-good">
+                <CheckCircle2 size={18} />
+                <div>
+                  <strong>Conta fechada</strong>
+                  <span>Feche a sessão para enviar a mesa para limpeza.</span>
+                </div>
+              </div>
+
+              <button
+                className="guided-primary-action"
+                disabled={!canCloseSession || submitting}
+                onClick={() => void handleCloseSession()}
+              >
+                <RefreshCcw size={16} />
+                Fechar sessão
+              </button>
+            </div>
+          )}
+
+          {!canOpenSession &&
+            !hasOpenSession &&
+            !['BLOCKED', 'DIRTY'].includes(selectedTable.status) && (
+              <div className="guided-state-note">
+                <ClipboardList size={18} />
+                <div>
+                  <strong>Status da mesa</strong>
+                  <span>Confira o status atual antes de iniciar um atendimento.</span>
+                </div>
+              </div>
+            )}
+        </section>
+
+        <aside className="guided-context-panel" aria-label="Resumo da mesa">
+          <div className="guided-context-card">
+            <div className="guided-context-title">
+              <span className="panel-kicker">Resumo</span>
+              <strong>
+                {billClosed ? 'Conta fechada' : billStatusLabel[billStatus] ?? billStatus}
+              </strong>
+            </div>
+
+            <div className="guided-context-list">
+              <div>
+                <span>Pedidos</span>
+                <strong>{openOrders.length}</strong>
+              </div>
+              <div>
+                <span>Itens</span>
+                <strong>
+                  {openOrders.reduce(
+                    (total, order) => total + (order.items?.length ?? 0),
+                    0,
+                  )}
+                </strong>
+              </div>
+              <div>
+                <span>Total</span>
+                <strong>{formatMoney(bill?.totalCents ?? 0)}</strong>
+              </div>
+              <div>
+                <span>Restante</span>
+                <strong>{formatMoney(remainingCents)}</strong>
+              </div>
+            </div>
+          </div>
+
+          <div className="guided-context-card">
+            <div className="guided-context-title">
+              <strong>Pedidos da mesa</strong>
+              <span>{hasProductionPending ? 'Em preparo' : 'Atualizado'}</span>
+            </div>
+
+            <div className="guided-order-list">
+              {openOrders.length === 0 && (
+                <span className="guided-empty-line">Nenhum pedido criado.</span>
+              )}
+
+              {openOrders.slice(0, 4).map((order) => (
+                <article className="guided-order-row" key={order.id}>
+                  <div>
+                    <strong>{orderStatusLabel[order.status] ?? order.status}</strong>
+                    <span>
+                      {(order.items?.length ?? 0)} item(ns) - {formatTime(order.createdAt)}
+                    </span>
+                  </div>
+
+                  <small>{formatMoney(getOrderTotalCents(order))}</small>
+                </article>
+              ))}
+            </div>
+          </div>
+
+          {session?.events && session.events.length > 0 && (
+            <div className="guided-context-card">
+              <div className="guided-context-title">
+                <strong>Histórico</strong>
+                <span>Últimos eventos</span>
+              </div>
+
+              <div className="guided-timeline-list">
+                {session.events.slice(-5).map((event) => (
+                  <div className="guided-timeline-row" key={event.id}>
+                    <span>{formatTime(event.createdAt)}</span>
+                    <strong>{event.message || event.type}</strong>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </aside>
+      </div>
 
       <div className="service-flow-board">
         <ActionStep
@@ -921,6 +1471,35 @@ function InfoTile({ label, value }: { label: string; value: string }) {
   );
 }
 
+function WorkflowActionButton({
+  action,
+  submitting,
+  onRun,
+}: {
+  action: TableWorkflowAction;
+  submitting: boolean;
+  onRun: (action: TableWorkflowAction) => void;
+}) {
+  const className =
+    action.variant === 'primary'
+      ? 'guided-primary-action'
+      : action.variant === 'danger'
+        ? 'guided-danger-action'
+        : 'guided-secondary-action';
+
+  return (
+    <button
+      className={className}
+      type="button"
+      disabled={!action.enabled || submitting}
+      title={!action.enabled ? action.disabledReason : undefined}
+      onClick={() => onRun(action)}
+    >
+      {action.label}
+    </button>
+  );
+}
+
 function getWorkflowStatus({
   hasOpenSession,
   draftOrder,
@@ -929,6 +1508,7 @@ function getWorkflowStatus({
   billStatus,
   remainingCents,
   tableStatus,
+  hasOrders,
 }: {
   hasOpenSession: boolean;
   draftOrder: Order | null;
@@ -937,6 +1517,7 @@ function getWorkflowStatus({
   billStatus: string;
   remainingCents: number;
   tableStatus: string;
+  hasOrders: boolean;
 }) {
   if (tableStatus === 'BLOCKED') {
     return {
@@ -978,7 +1559,7 @@ function getWorkflowStatus({
     };
   }
 
-  if (billStatus === 'PAYMENT_REQUESTED') {
+  if (tableStatus === 'WAITING_PAYMENT' && remainingCents > 0) {
     return {
       label: 'Conta',
       title: 'Pagamento pendente',
@@ -986,7 +1567,7 @@ function getWorkflowStatus({
     };
   }
 
-  if (remainingCents > 0 && ['PARTIALLY_PAID', 'OPEN'].includes(billStatus)) {
+  if (remainingCents > 0 && billStatus === 'PARTIALLY_PAID') {
     return {
       label: 'Conta',
       title: 'Valor em aberto',
@@ -994,7 +1575,7 @@ function getWorkflowStatus({
     };
   }
 
-  if (['PAID', 'CLOSED'].includes(billStatus)) {
+  if (billStatus === 'PAID') {
     return {
       label: 'Finalização',
       title: 'Pronto para encerrar',
@@ -1004,8 +1585,10 @@ function getWorkflowStatus({
 
   return {
     label: 'Operação',
-    title: 'Mesa em atendimento',
-    description: 'Crie novo pedido ou solicite a conta.',
+    title: hasOrders ? 'Novo pedido ou conta' : 'Criar pedido',
+    description: hasOrders
+      ? 'Continue o consumo ou solicite a conta da mesa.'
+      : 'Abra um rascunho para lancar os itens da mesa.',
   };
 }
 
@@ -1013,6 +1596,14 @@ function getRemainingCents(bill: Bill | null) {
   if (!bill) return 0;
 
   return Math.max(0, bill.totalCents - bill.paidCents);
+}
+
+function getOrderTotalCents(order: Order) {
+  return (order.items ?? []).reduce(
+    (total, item) =>
+      total + (item.totalCents ?? item.unitPriceCents * item.quantity),
+    0,
+  );
 }
 
 function formatMoney(cents: number) {
