@@ -14,10 +14,28 @@ export type AuthUser = {
   permissions: string[];
 };
 
+export type FloorArea = {
+  id: string;
+  name: string;
+};
+
+export type FloorObject = {
+  id: string;
+  floorMapId: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+  zIndex: number;
+  metadata: Record<string, unknown> | null;
+};
+
 export type RestaurantTable = {
   id: string;
   tenantId: string;
   branchId: string;
+  floorAreaId: string | null;
   code: string;
   name: string | null;
   capacity: number;
@@ -25,6 +43,17 @@ export type RestaurantTable = {
   status: string;
   currentSessionId: string | null;
   sortOrder: number;
+  createdAt?: string;
+  updatedAt?: string;
+  floorArea?: FloorArea | null;
+  floorObjects?: FloorObject[];
+  sessions?: Array<{
+    id: string;
+    partySize: number | null;
+    waiterId: string | null;
+    openedAt: string;
+    status: string;
+  }>;
 };
 
 export type TableSession = {

@@ -12,6 +12,7 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { useAuth } from '../auth/auth-context';
+import { FloorMapCanvas } from '../components/floor-map/FloorMapCanvas';
 import { api, type RestaurantTable } from '../lib/api';
 import { config } from '../lib/config';
 
@@ -21,32 +22,13 @@ type RealtimeEvent = {
   data?: unknown;
 };
 
-const statusLabel: Record<string, string> = {
-  AVAILABLE: 'Disponível',
-  OCCUPIED: 'Ocupada',
-  WAITING_SERVICE: 'Chamando',
-  ORDER_IN_PROGRESS: 'Pedido em preparo',
-  WAITING_PAYMENT: 'Aguardando pagamento',
-  DIRTY: 'Suja',
-  BLOCKED: 'Bloqueada',
-};
-
-const statusTone: Record<string, string> = {
-  AVAILABLE: 'table-available',
-  OCCUPIED: 'table-occupied',
-  WAITING_SERVICE: 'table-warning',
-  ORDER_IN_PROGRESS: 'table-progress',
-  WAITING_PAYMENT: 'table-payment',
-  DIRTY: 'table-dirty',
-  BLOCKED: 'table-blocked',
-};
-
 export function OperationalDashboard() {
   const { token, user, logout } = useAuth();
   const queryClient = useQueryClient();
 
   const [connected, setConnected] = useState(false);
   const [events, setEvents] = useState<RealtimeEvent[]>([]);
+  const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
 
   const tablesQuery = useQuery({
     queryKey: ['tables'],
@@ -125,6 +107,12 @@ export function OperationalDashboard() {
 
   const tables = tablesQuery.data ?? [];
 
+  useEffect(() => {
+    if (!selectedTableId && tables.length > 0) {
+      setSelectedTableId(tables[0].id);
+    }
+  }, [selectedTableId, tables]);
+
   const tableStats = useMemo(() => {
     return {
       total: tables.length,
@@ -160,7 +148,9 @@ export function OperationalDashboard() {
           </div>
           <div>
             <strong>Restaurant OS</strong>
-            <span>{user?.name} · {user?.email}</span>
+            <span>
+              {user?.name} · {user?.email}
+            </span>
           </div>
         </div>
 
@@ -199,59 +189,19 @@ export function OperationalDashboard() {
       <section className="workspace-grid">
         <section className="panel panel-large">
           <PanelHeader
-            title="Mapa operacional inicial"
-            subtitle="Primeira versão: grid de mesas real. Próxima etapa: mapa visual estilo Habbo."
+            title="Mapa operacional visual"
+            subtitle="Mesas posicionadas por coordenadas reais. Base do mapa estilo Habbo operacional."
           />
 
           {tablesQuery.isLoading ? (
-            <div className="empty-state">Carregando mesas...</div>
+            <div className="empty-state">Carregando mapa do salão...</div>
           ) : (
-            <div className="tables-grid">
-              {tables.map((table) => (
-                <article
-                  key={table.id}
-                  className={`table-card ${statusTone[table.status] ?? ''}`}
-                >
-                  <div className="table-card-top">
-                    <strong>{table.name ?? `Mesa ${table.code}`}</strong>
-                    <span>{table.code}</span>
-                  </div>
-
-                  <div className="table-card-body">
-                    <span>{statusLabel[table.status] ?? table.status}</span>
-                    <small>{table.capacity} lugares</small>
-                  </div>
-
-                  <div className="table-card-actions">
-                    {table.status !== 'BLOCKED' ? (
-                      <button
-                        onClick={() => void changeTableStatus(table, 'BLOCKED')}
-                      >
-                        Bloquear
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() =>
-                          void changeTableStatus(table, 'AVAILABLE')
-                        }
-                      >
-                        Liberar
-                      </button>
-                    )}
-
-                    {table.status === 'DIRTY' && (
-                      <button
-                        onClick={() =>
-                          void changeTableStatus(table, 'AVAILABLE')
-                        }
-                      >
-                        Limpar
-                      </button>
-                    )}
-                  </div>
-                </article>
-              ))}
-            </div>
+            <FloorMapCanvas
+              tables={tables}
+              selectedTableId={selectedTableId}
+              onSelectTable={setSelectedTableId}
+              onChangeStatus={changeTableStatus}
+            />
           )}
         </section>
 
