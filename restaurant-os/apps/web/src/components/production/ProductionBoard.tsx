@@ -9,7 +9,7 @@ import {
   Timer,
   Wine,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import {
   api,
   type KitchenTicket,
@@ -71,7 +71,17 @@ export function ProductionBoard({
       });
   }, [tickets]);
 
-  const groupedTickets = useMemo(() => {
+  const metrics = useMemo(() => {
+    return {
+      open: activeTickets.filter((ticket) => ticket.status === 'OPEN').length,
+      preparing: activeTickets.filter(
+        (ticket) => ticket.status === 'IN_PREPARATION',
+      ).length,
+      ready: activeTickets.filter((ticket) => ticket.status === 'READY').length,
+    };
+  }, [activeTickets]);
+
+  const groupedByStation = useMemo(() => {
     return activeTickets.reduce<Record<string, KitchenTicket[]>>(
       (acc, ticket) => {
         const stationName = ticket.kitchenStation?.name ?? 'Sem estação';
@@ -84,12 +94,6 @@ export function ProductionBoard({
       {},
     );
   }, [activeTickets]);
-
-  const openCount = activeTickets.filter((ticket) => ticket.status === 'OPEN').length;
-  const preparingCount = activeTickets.filter(
-    (ticket) => ticket.status === 'IN_PREPARATION',
-  ).length;
-  const readyCount = activeTickets.filter((ticket) => ticket.status === 'READY').length;
 
   async function runTicketAction(
     ticket: KitchenTicket,
@@ -133,7 +137,6 @@ export function ProductionBoard({
       }
 
       await onRefresh();
-
       setMessage(actionMessage(action));
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'Erro na produção');
@@ -143,16 +146,21 @@ export function ProductionBoard({
   }
 
   return (
-    <section className="panel production-board">
+    <section className="panel production-board production-board-refined">
       <header className="production-header">
         <div className="production-title">
           <div className="production-icon">
-            {kind === 'kitchen' ? <ChefHat size={22} /> : <Wine size={22} />}
+            {kind === 'kitchen' ? <ChefHat size={21} /> : <Wine size={21} />}
           </div>
 
           <div>
+            <span className="panel-kicker">Produção</span>
             <h2>{title}</h2>
-            <p>{activeTickets.length} ticket(s) ativo(s)</p>
+            <p>
+              {activeTickets.length === 0
+                ? 'Nenhum ticket ativo.'
+                : `${activeTickets.length} ticket(s) em andamento.`}
+            </p>
           </div>
         </div>
 
@@ -166,30 +174,24 @@ export function ProductionBoard({
       </header>
 
       <div className="production-metrics">
-        <ProductionMetric icon={<Clock3 size={15} />} label="Abertos" value={openCount} />
-        <ProductionMetric
-          icon={<Flame size={15} />}
-          label="Preparo"
-          value={preparingCount}
-        />
-        <ProductionMetric
-          icon={<CheckCircle2 size={15} />}
-          label="Prontos"
-          value={readyCount}
-        />
+        <ProductionMetric icon={<Clock3 size={15} />} label="Abertos" value={metrics.open} />
+        <ProductionMetric icon={<Flame size={15} />} label="Preparo" value={metrics.preparing} />
+        <ProductionMetric icon={<CheckCircle2 size={15} />} label="Prontos" value={metrics.ready} />
       </div>
 
       {activeTickets.length === 0 ? (
-        <div className="empty-state">
+        <div className="empty-state production-empty">
           Nenhum ticket ativo no {kind === 'kitchen' ? 'setor de preparo' : 'bar'}.
         </div>
       ) : (
         <div className="production-groups">
-          {Object.entries(groupedTickets).map(([stationName, stationTickets]) => (
+          {Object.entries(groupedByStation).map(([stationName, stationTickets]) => (
             <section key={stationName} className="production-group">
               <header>
-                <strong>{stationName}</strong>
-                <span>{stationTickets.length} ticket(s)</span>
+                <div>
+                  <strong>{stationName}</strong>
+                  <span>{stationTickets.length} ticket(s)</span>
+                </div>
               </header>
 
               <div className="production-ticket-list">
@@ -227,6 +229,7 @@ function TicketCard({
   const items = ticket.items ?? [];
   const order = ticket.order ?? null;
   const table = order?.session?.table ?? null;
+  const elapsed = elapsedMinutes(ticket.createdAt);
 
   return (
     <article className={`production-ticket ${statusTone[ticket.status]}`}>
@@ -244,14 +247,12 @@ function TicketCard({
       </header>
 
       <div className="ticket-meta">
-        <span>
+        <span className={elapsed >= 20 ? 'is-late' : ''}>
           <Timer size={14} />
-          {elapsedMinutes(ticket.createdAt)} min
+          {elapsed} min
         </span>
 
-        <span>
-          Prioridade {ticket.priority}
-        </span>
+        <span>Prioridade {ticket.priority}</span>
       </div>
 
       <div className="ticket-items">
@@ -266,39 +267,28 @@ function TicketCard({
               {item.orderItem?.product?.name ?? item.orderItemId}
             </strong>
 
-            {item.orderItem?.notes && (
-              <span>{item.orderItem.notes}</span>
-            )}
+            {item.orderItem?.notes && <span>{item.orderItem.notes}</span>}
           </div>
         ))}
       </div>
 
       <div className="ticket-actions">
         {ticket.status === 'OPEN' && (
-          <button
-            disabled={busy}
-            onClick={() => void onAction(ticket, 'start')}
-          >
+          <button disabled={busy} onClick={() => void onAction(ticket, 'start')}>
             <PlayCircle size={16} />
-            Iniciar
+            Iniciar preparo
           </button>
         )}
 
         {ticket.status === 'IN_PREPARATION' && (
-          <button
-            disabled={busy}
-            onClick={() => void onAction(ticket, 'ready')}
-          >
+          <button disabled={busy} onClick={() => void onAction(ticket, 'ready')}>
             <CheckCircle2 size={16} />
             Marcar pronto
           </button>
         )}
 
         {ticket.status === 'READY' && (
-          <button
-            disabled={busy}
-            onClick={() => void onAction(ticket, 'deliver')}
-          >
+          <button disabled={busy} onClick={() => void onAction(ticket, 'deliver')}>
             <PackageCheck size={16} />
             Entregar
           </button>
@@ -313,7 +303,7 @@ function ProductionMetric({
   label,
   value,
 }: {
-  icon: React.ReactNode;
+  icon: ReactNode;
   label: string;
   value: number;
 }) {

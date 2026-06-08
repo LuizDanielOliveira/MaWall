@@ -1,0 +1,293 @@
+import {
+  BarChart3,
+  Bot,
+  CalendarDays,
+  ChefHat,
+  ClipboardList,
+  CreditCard,
+  LayoutDashboard,
+  LogOut,
+  Map,
+  Menu,
+  Settings,
+  Store,
+  Table2,
+  Users,
+  Wine,
+  X,
+} from 'lucide-react';
+import { useMemo, useState, type ReactNode } from 'react';
+
+export type AppSection =
+  | 'overview'
+  | 'floor'
+  | 'tables'
+  | 'kitchen'
+  | 'bar'
+  | 'orders'
+  | 'billing'
+  | 'customers'
+  | 'reservations'
+  | 'ai'
+  | 'settings';
+
+type AppShellProps = {
+  activeSection: AppSection;
+  onSectionChange: (section: AppSection) => void;
+  userName?: string;
+  userEmail?: string;
+  realtimeActive?: boolean;
+  onRefresh?: () => void;
+  onLogout?: () => void;
+  children: ReactNode;
+};
+
+const sections: Array<{
+  id: AppSection;
+  label: string;
+  description: string;
+  group: 'operation' | 'management' | 'system';
+  icon: ReactNode;
+}> = [
+  {
+    id: 'overview',
+    label: 'Visão geral',
+    description: 'Resumo da operação',
+    group: 'operation',
+    icon: <LayoutDashboard size={18} />,
+  },
+  {
+    id: 'floor',
+    label: 'Mapa do salão',
+    description: 'Mesas em tempo real',
+    group: 'operation',
+    icon: <Map size={18} />,
+  },
+  {
+    id: 'tables',
+    label: 'Mesas',
+    description: 'Atendimentos e sessões',
+    group: 'operation',
+    icon: <Table2 size={18} />,
+  },
+  {
+    id: 'kitchen',
+    label: 'Cozinha',
+    description: 'Fila de preparo',
+    group: 'operation',
+    icon: <ChefHat size={18} />,
+  },
+  {
+    id: 'bar',
+    label: 'Bar',
+    description: 'Fila do bar',
+    group: 'operation',
+    icon: <Wine size={18} />,
+  },
+  {
+    id: 'orders',
+    label: 'Pedidos',
+    description: 'Pedidos da filial',
+    group: 'management',
+    icon: <ClipboardList size={18} />,
+  },
+  {
+    id: 'billing',
+    label: 'Conta',
+    description: 'Fechamento externo',
+    group: 'management',
+    icon: <CreditCard size={18} />,
+  },
+  {
+    id: 'customers',
+    label: 'Clientes',
+    description: 'Histórico e preferências',
+    group: 'management',
+    icon: <Users size={18} />,
+  },
+  {
+    id: 'reservations',
+    label: 'Reservas',
+    description: 'Agenda e espera',
+    group: 'management',
+    icon: <CalendarDays size={18} />,
+  },
+  {
+    id: 'ai',
+    label: 'IA operacional',
+    description: 'Insights e sugestões',
+    group: 'system',
+    icon: <Bot size={18} />,
+  },
+  {
+    id: 'settings',
+    label: 'Configurações',
+    description: 'Filial e sistema',
+    group: 'system',
+    icon: <Settings size={18} />,
+  },
+];
+
+const groupLabel: Record<(typeof sections)[number]['group'], string> = {
+  operation: 'Operação',
+  management: 'Gestão',
+  system: 'Sistema',
+};
+
+export function AppShell({
+  activeSection,
+  onSectionChange,
+  userName = 'Administrador',
+  userEmail = 'admin@demo.com',
+  realtimeActive = false,
+  onRefresh,
+  onLogout,
+  children,
+}: AppShellProps) {
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const activeItem = useMemo(() => {
+    return sections.find((section) => section.id === activeSection) ?? sections[0];
+  }, [activeSection]);
+
+  const groupedSections = useMemo(() => {
+    return sections.reduce<
+      Record<(typeof sections)[number]['group'], typeof sections>
+    >(
+      (acc, section) => {
+        acc[section.group].push(section);
+        return acc;
+      },
+      {
+        operation: [],
+        management: [],
+        system: [],
+      },
+    );
+  }, []);
+
+  function selectSection(section: AppSection) {
+    onSectionChange(section);
+    setMobileOpen(false);
+  }
+
+  return (
+    <div className="app-shell app-shell-refined">
+      <aside className={mobileOpen ? 'app-sidebar is-open' : 'app-sidebar'}>
+        <div className="app-brand">
+          <div className="app-brand-mark">
+            <Store size={21} />
+          </div>
+
+          <div className="app-brand-copy">
+            <strong>Restaurant OS</strong>
+            <span>Operação de salão</span>
+          </div>
+
+          <button
+            className="sidebar-close"
+            onClick={() => setMobileOpen(false)}
+            aria-label="Fechar menu"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <nav className="app-nav" aria-label="Navegação principal">
+          {(Object.keys(groupedSections) as Array<keyof typeof groupedSections>).map(
+            (group) => (
+              <div key={group} className="app-nav-group">
+                <span className="app-nav-group-label">{groupLabel[group]}</span>
+
+                {groupedSections[group].map((section) => (
+                  <button
+                    key={section.id}
+                    className={section.id === activeSection ? 'is-active' : ''}
+                    onClick={() => selectSection(section.id)}
+                    aria-current={section.id === activeSection ? 'page' : undefined}
+                  >
+                    <span className="app-nav-icon">{section.icon}</span>
+
+                    <span className="app-nav-copy">
+                      <strong>{section.label}</strong>
+                      <small>{section.description}</small>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ),
+          )}
+        </nav>
+
+        <div className="sidebar-footer">
+          <div className="user-chip">
+            <div className="user-avatar">
+              {userName.slice(0, 1).toUpperCase()}
+            </div>
+
+            <div>
+              <strong>{userName}</strong>
+              <span>{userEmail}</span>
+            </div>
+          </div>
+
+          {onLogout && (
+            <button className="sidebar-logout" onClick={onLogout}>
+              <LogOut size={16} />
+              Sair
+            </button>
+          )}
+        </div>
+      </aside>
+
+      {mobileOpen && (
+        <button
+          className="app-sidebar-backdrop"
+          onClick={() => setMobileOpen(false)}
+          aria-label="Fechar menu"
+        />
+      )}
+
+      <main className="app-main">
+        <header className="app-topbar">
+          <div className="app-topbar-left">
+            <button
+              className="mobile-menu-button"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Abrir menu"
+            >
+              <Menu size={20} />
+            </button>
+
+            <div className="app-page-title">
+              <span>{activeItem.description}</span>
+              <h1>{activeItem.label}</h1>
+            </div>
+          </div>
+
+          <div className="app-topbar-actions">
+            <div
+              className={
+                realtimeActive
+                  ? 'realtime-indicator is-active'
+                  : 'realtime-indicator'
+              }
+            >
+              <span />
+              {realtimeActive ? 'Tempo real ativo' : 'Tempo real offline'}
+            </div>
+
+            {onRefresh && (
+              <button className="secondary-action" onClick={onRefresh}>
+                <BarChart3 size={16} />
+                Atualizar
+              </button>
+            )}
+          </div>
+        </header>
+
+        <div className="app-content">{children}</div>
+      </main>
+    </div>
+  );
+}
