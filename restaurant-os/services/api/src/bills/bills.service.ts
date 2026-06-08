@@ -13,6 +13,7 @@ import {
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import { RealtimeService } from '../realtime/realtime.service';
 import { ApplyDiscountDto } from './dto/apply-discount.dto';
 import { CloseBillDto } from './dto/close-bill.dto';
 import { RegisterPaymentDto } from './dto/register-payment.dto';
@@ -23,6 +24,7 @@ export class BillsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLogService: AuditLogService,
+    private readonly realtimeService: RealtimeService,
   ) {}
 
   private getBranchId(user: JwtPayload) {
@@ -90,7 +92,19 @@ export class BillsService {
       await this.recalculateBill(tx, bill.id);
     });
 
-    return this.findOne(user, bill.id);
+    const fullBill = await this.findOne(user, bill.id);
+
+    this.realtimeService.emitToSession(
+      user.tenantId,
+      branchId,
+      tableSessionId,
+      'bill.updated',
+      {
+        bill: fullBill,
+      },
+    );
+
+    return fullBill;
   }
 
   async requestPayment(
@@ -160,7 +174,28 @@ export class BillsService {
       after: this.toJson(updated),
     });
 
-    return this.findOne(user, bill.id);
+    const fullBill = await this.findOne(user, bill.id);
+
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'bill.payment_requested',
+      {
+        bill: fullBill,
+      },
+    );
+
+    this.realtimeService.emitToSession(
+      user.tenantId,
+      branchId,
+      bill.tableSessionId,
+      'bill.updated',
+      {
+        bill: fullBill,
+      },
+    );
+
+    return fullBill;
   }
 
   async applyDiscount(user: JwtPayload, billId: string, dto: ApplyDiscountDto) {
@@ -222,7 +257,28 @@ export class BillsService {
       }),
     });
 
-    return this.findOne(user, bill.id);
+    const fullBill = await this.findOne(user, bill.id);
+
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'bill.discount_applied',
+      {
+        bill: fullBill,
+      },
+    );
+
+    this.realtimeService.emitToSession(
+      user.tenantId,
+      branchId,
+      bill.tableSessionId,
+      'bill.updated',
+      {
+        bill: fullBill,
+      },
+    );
+
+    return fullBill;
   }
 
   async registerPayment(
@@ -312,7 +368,28 @@ export class BillsService {
       }),
     });
 
-    return this.findOne(user, bill.id);
+    const fullBill = await this.findOne(user, bill.id);
+
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'bill.payment_registered',
+      {
+        bill: fullBill,
+      },
+    );
+
+    this.realtimeService.emitToSession(
+      user.tenantId,
+      branchId,
+      bill.tableSessionId,
+      'bill.updated',
+      {
+        bill: fullBill,
+      },
+    );
+
+    return fullBill;
   }
 
   async close(user: JwtPayload, billId: string, dto: CloseBillDto) {
@@ -411,7 +488,34 @@ export class BillsService {
       }),
     });
 
-    return this.findOne(user, bill.id);
+    const fullBill = await this.findOne(user, bill.id);
+
+    this.realtimeService.emitToBranch(user.tenantId, branchId, 'bill.closed', {
+      bill: fullBill,
+    });
+
+    this.realtimeService.emitToSession(
+      user.tenantId,
+      branchId,
+      bill.tableSessionId,
+      'bill.updated',
+      {
+        bill: fullBill,
+      },
+    );
+
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'table.status_changed',
+      {
+        table: fullBill.session.table,
+        toStatus: fullBill.session.table.status,
+        reason: dto.note ?? 'Conta fechada',
+      },
+    );
+
+    return fullBill;
   }
 
   private async getBillForAction(

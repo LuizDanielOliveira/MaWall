@@ -8,6 +8,7 @@ import { Prisma, TableSessionStatus, TableStatus } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import { RealtimeService } from '../realtime/realtime.service';
 import { CreateTableDto } from './dto/create-table.dto';
 import { UpdateTableStatusDto } from './dto/update-table-status.dto';
 import { UpdateTableDto } from './dto/update-table.dto';
@@ -17,6 +18,7 @@ export class TablesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLogService: AuditLogService,
+    private readonly realtimeService: RealtimeService,
   ) {}
 
   private getBranchId(user: JwtPayload) {
@@ -175,6 +177,10 @@ export class TablesService {
       after: this.toJson(table),
     });
 
+    this.realtimeService.emitToBranch(user.tenantId, branchId, 'table.created', {
+      table,
+    });
+
     return table;
   }
 
@@ -238,6 +244,20 @@ export class TablesService {
       after: this.toJson(updated),
     });
 
+    this.realtimeService.emitToBranch(user.tenantId, branchId, 'table.updated', {
+      table: updated,
+    });
+
+    this.realtimeService.emitToTable(
+      user.tenantId,
+      branchId,
+      updated.id,
+      'table.updated',
+      {
+        table: updated,
+      },
+    );
+
     return updated;
   }
 
@@ -296,6 +316,28 @@ export class TablesService {
       after: this.toJson({ status: updated.status }),
       metadata: this.toJson({ reason: dto.reason ?? null }),
     });
+
+    const payload = {
+      table: updated,
+      fromStatus: current.status,
+      toStatus: updated.status,
+      reason: dto.reason ?? null,
+    };
+
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'table.status_changed',
+      payload,
+    );
+
+    this.realtimeService.emitToTable(
+      user.tenantId,
+      branchId,
+      updated.id,
+      'table.status_changed',
+      payload,
+    );
 
     return updated;
   }

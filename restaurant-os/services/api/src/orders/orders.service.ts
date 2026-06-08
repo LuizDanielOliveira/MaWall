@@ -15,6 +15,7 @@ import {
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import { RealtimeService } from '../realtime/realtime.service';
 import { AddOrderItemDto } from './dto/add-order-item.dto';
 import { CancelOrderItemDto } from './dto/cancel-order-item.dto';
 import { CreateOrderDto } from './dto/create-order.dto';
@@ -26,6 +27,7 @@ export class OrdersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLogService: AuditLogService,
+    private readonly realtimeService: RealtimeService,
   ) {}
 
   private getBranchId(user: JwtPayload) {
@@ -215,7 +217,23 @@ export class OrdersService {
       after: this.toJson(order),
     });
 
-    return this.findOne(user, order.id);
+    const fullOrder = await this.findOne(user, order.id);
+
+    this.realtimeService.emitToBranch(user.tenantId, branchId, 'order.created', {
+      order: fullOrder,
+    });
+
+    this.realtimeService.emitToSession(
+      user.tenantId,
+      branchId,
+      order.tableSessionId,
+      'order.updated',
+      {
+        order: fullOrder,
+      },
+    );
+
+    return fullOrder;
   }
 
   async addItem(user: JwtPayload, orderId: string, dto: AddOrderItemDto) {
@@ -334,7 +352,28 @@ export class OrdersService {
       after: this.toJson(orderItem),
     });
 
-    return this.findOne(user, orderId);
+    const fullOrder = await this.findOne(user, orderId);
+
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'order.item_added',
+      {
+        order: fullOrder,
+      },
+    );
+
+    this.realtimeService.emitToSession(
+      user.tenantId,
+      branchId,
+      fullOrder.tableSessionId,
+      'order.updated',
+      {
+        order: fullOrder,
+      },
+    );
+
+    return fullOrder;
   }
 
   async updateItem(
@@ -383,7 +422,28 @@ export class OrdersService {
       after: this.toJson(updated),
     });
 
-    return this.findOne(user, orderId);
+    const fullOrder = await this.findOne(user, orderId);
+
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'order.item_updated',
+      {
+        order: fullOrder,
+      },
+    );
+
+    this.realtimeService.emitToSession(
+      user.tenantId,
+      branchId,
+      fullOrder.tableSessionId,
+      'order.updated',
+      {
+        order: fullOrder,
+      },
+    );
+
+    return fullOrder;
   }
 
   async cancelItem(
@@ -459,7 +519,28 @@ export class OrdersService {
       after: this.toJson(updated),
     });
 
-    return this.findOne(user, orderId);
+    const fullOrder = await this.findOne(user, orderId);
+
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'order.item_cancelled',
+      {
+        order: fullOrder,
+      },
+    );
+
+    this.realtimeService.emitToSession(
+      user.tenantId,
+      branchId,
+      fullOrder.tableSessionId,
+      'order.updated',
+      {
+        order: fullOrder,
+      },
+    );
+
+    return fullOrder;
   }
 
   async send(user: JwtPayload, orderId: string, dto: SendOrderDto) {
@@ -503,14 +584,14 @@ export class OrdersService {
     }
 
     if (!order.session.bill) {
-  throw new BadRequestException('Conta da sessão não encontrada');
-}
+      throw new BadRequestException('Conta da sessão não encontrada');
+    }
 
-const billId = order.session.bill.id;
+    const billId = order.session.bill.id;
 
-if (order.items.length === 0) {
-  throw new BadRequestException('Pedido sem itens para enviar');
-}
+    if (order.items.length === 0) {
+      throw new BadRequestException('Pedido sem itens para enviar');
+    }
 
     const itemsWithoutStation = order.items.filter(
       (item) => !item.kitchenStationId,
@@ -561,12 +642,12 @@ if (order.items.length === 0) {
           });
 
           await this.createBillItemFromOrderItem(
-  tx,
-  user.tenantId,
-  branchId,
-  billId,
-  item,
-);
+            tx,
+            user.tenantId,
+            branchId,
+            billId,
+            item,
+          );
         }
       }
 
@@ -632,7 +713,36 @@ if (order.items.length === 0) {
       }),
     });
 
-    return this.findOne(user, orderId);
+    const fullOrder = await this.findOne(user, orderId);
+
+    this.realtimeService.emitToBranch(user.tenantId, branchId, 'order.sent', {
+      order: fullOrder,
+    });
+
+    this.realtimeService.emitToKitchen(
+      user.tenantId,
+      branchId,
+      'kitchen.queue_updated',
+      {
+        order: fullOrder,
+      },
+    );
+
+    this.realtimeService.emitToBar(user.tenantId, branchId, 'bar.queue_updated', {
+      order: fullOrder,
+    });
+
+    this.realtimeService.emitToSession(
+      user.tenantId,
+      branchId,
+      fullOrder.tableSessionId,
+      'order.updated',
+      {
+        order: fullOrder,
+      },
+    );
+
+    return fullOrder;
   }
 
   private async ensureSessionOpen(
@@ -717,7 +827,7 @@ if (order.items.length === 0) {
     }
   }
 
-    private async createBillItemFromOrderItem(
+  private async createBillItemFromOrderItem(
     tx: Prisma.TransactionClient,
     tenantId: string,
     branchId: string,

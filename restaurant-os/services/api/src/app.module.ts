@@ -18,6 +18,7 @@ import { OrdersModule } from './orders/orders.module';
 import { BarModule } from './bar/bar.module';
 import { KitchenModule } from './kitchen/kitchen.module';
 import { BillsModule } from './bills/bills.module';
+import { RealtimeModule } from './realtime/realtime.module';
 
 @Module({
   imports: [
@@ -43,6 +44,7 @@ import { BillsModule } from './bills/bills.module';
     KitchenModule,
     BarModule,
     BillsModule,
+    RealtimeModule,
   ],
 })
 export class AppModule {}

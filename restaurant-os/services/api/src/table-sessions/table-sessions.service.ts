@@ -12,6 +12,7 @@ import {
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import { RealtimeService } from '../realtime/realtime.service';
 import { CancelTableSessionDto } from './dto/cancel-table-session.dto';
 import { CloseTableSessionDto } from './dto/close-table-session.dto';
 import { CreateTableSessionEventDto } from './dto/create-table-session-event.dto';
@@ -23,6 +24,7 @@ export class TableSessionsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLogService: AuditLogService,
+    private readonly realtimeService: RealtimeService,
   ) {}
 
   private getBranchId(user: JwtPayload) {
@@ -134,11 +136,15 @@ export class TableSessionsService {
     }
 
     if (table.status === TableStatus.DIRTY) {
-      throw new BadRequestException('Mesa suja. Marque como disponível antes de abrir');
+      throw new BadRequestException(
+        'Mesa suja. Marque como disponível antes de abrir',
+      );
     }
 
     if (table.status !== TableStatus.AVAILABLE) {
-      throw new BadRequestException(`Mesa não está disponível. Status atual: ${table.status}`);
+      throw new BadRequestException(
+        `Mesa não está disponível. Status atual: ${table.status}`,
+      );
     }
 
     if (dto.customerId) {
@@ -231,7 +237,40 @@ export class TableSessionsService {
       after: this.toJson(session),
     });
 
-    return this.findOne(user, session.id);
+    const fullSession = await this.findOne(user, session.id);
+
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'table_session.opened',
+      {
+        session: fullSession,
+      },
+    );
+
+    this.realtimeService.emitToSession(
+      user.tenantId,
+      branchId,
+      session.id,
+      'table_session.updated',
+      {
+        session: fullSession,
+      },
+    );
+
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'table.status_changed',
+      {
+        table: fullSession.table,
+        fromStatus: table.status,
+        toStatus: fullSession.table.status,
+        reason: dto.note ?? 'Sessão aberta',
+      },
+    );
+
+    return fullSession;
   }
 
   async close(user: JwtPayload, id: string, dto: CloseTableSessionDto) {
@@ -303,7 +342,6 @@ export class TableSessionsService {
           where: { id: session.bill.id },
           data: {
             status: BillStatus.PAID,
-            
             closedBy: user.sub,
             closedAt: new Date(),
           },
@@ -338,7 +376,40 @@ export class TableSessionsService {
       }),
     });
 
-    return this.findOne(user, id);
+    const fullSession = await this.findOne(user, id);
+
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'table_session.closed',
+      {
+        session: fullSession,
+      },
+    );
+
+    this.realtimeService.emitToSession(
+      user.tenantId,
+      branchId,
+      id,
+      'table_session.updated',
+      {
+        session: fullSession,
+      },
+    );
+
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'table.status_changed',
+      {
+        table: fullSession.table,
+        fromStatus: session.table.status,
+        toStatus: fullSession.table.status,
+        reason: dto.note ?? 'Sessão fechada',
+      },
+    );
+
+    return fullSession;
   }
 
   async cancel(user: JwtPayload, id: string, dto: CancelTableSessionDto) {
@@ -406,7 +477,6 @@ export class TableSessionsService {
           where: { id: session.bill.id },
           data: {
             status: BillStatus.CANCELLED,
-            
             closedBy: user.sub,
             closedAt: new Date(),
           },
@@ -441,7 +511,40 @@ export class TableSessionsService {
       }),
     });
 
-    return this.findOne(user, id);
+    const fullSession = await this.findOne(user, id);
+
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'table_session.cancelled',
+      {
+        session: fullSession,
+      },
+    );
+
+    this.realtimeService.emitToSession(
+      user.tenantId,
+      branchId,
+      id,
+      'table_session.updated',
+      {
+        session: fullSession,
+      },
+    );
+
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'table.status_changed',
+      {
+        table: fullSession.table,
+        fromStatus: session.table.status,
+        toStatus: fullSession.table.status,
+        reason: dto.reason ?? 'Sessão cancelada',
+      },
+    );
+
+    return fullSession;
   }
 
   async transfer(user: JwtPayload, id: string, dto: TransferTableSessionDto) {
@@ -579,7 +682,42 @@ export class TableSessionsService {
       }),
     });
 
-    return this.findOne(user, transferred.id);
+    const fullSession = await this.findOne(user, transferred.id);
+
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'table_session.transferred',
+      {
+        session: fullSession,
+        fromTableId: session.tableId,
+        toTableId: targetTable.id,
+      },
+    );
+
+    this.realtimeService.emitToSession(
+      user.tenantId,
+      branchId,
+      transferred.id,
+      'table_session.updated',
+      {
+        session: fullSession,
+      },
+    );
+
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'table.status_changed',
+      {
+        fromTableId: session.tableId,
+        toTableId: targetTable.id,
+        session: fullSession,
+        reason: dto.reason ?? null,
+      },
+    );
+
+    return fullSession;
   }
 
   async addEvent(user: JwtPayload, id: string, dto: CreateTableSessionEventDto) {
@@ -597,7 +735,7 @@ export class TableSessionsService {
       throw new NotFoundException('Sessão de mesa não encontrada');
     }
 
-    return this.prisma.tableSessionEvent.create({
+    const event = await this.prisma.tableSessionEvent.create({
       data: {
         tenantId: user.tenantId,
         branchId,
@@ -608,6 +746,18 @@ export class TableSessionsService {
         createdBy: user.sub,
       },
     });
+
+    this.realtimeService.emitToSession(
+      user.tenantId,
+      branchId,
+      id,
+      'table_session.event_created',
+      {
+        event,
+      },
+    );
+
+    return event;
   }
 
   private toJson(value: unknown): Prisma.InputJsonValue {

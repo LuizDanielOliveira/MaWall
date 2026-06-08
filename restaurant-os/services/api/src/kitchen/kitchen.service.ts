@@ -13,6 +13,7 @@ import {
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import { RealtimeService } from '../realtime/realtime.service';
 import { TicketActionDto } from './dto/ticket-action.dto';
 
 type TicketScope = 'kitchen' | 'bar';
@@ -22,6 +23,7 @@ export class KitchenService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLogService: AuditLogService,
+    private readonly realtimeService: RealtimeService,
   ) {}
 
   private getBranchId(user: JwtPayload) {
@@ -48,10 +50,7 @@ export class KitchenService {
         },
         kitchenStation: this.getStationWhere(scope),
       },
-      orderBy: [
-        { priority: 'desc' },
-        { createdAt: 'asc' },
-      ],
+      orderBy: [{ priority: 'desc' }, { createdAt: 'asc' }],
       include: this.ticketInclude(),
     });
   }
@@ -156,7 +155,11 @@ export class KitchenService {
       after: this.toJson(updated),
     });
 
-    return this.findOne(user, scope, ticketId);
+    const fullTicket = await this.findOne(user, scope, ticketId);
+
+    this.emitTicketRealtime(user, branchId, scope, 'ticket.started', fullTicket);
+
+    return fullTicket;
   }
 
   async readyTicket(
@@ -175,14 +178,14 @@ export class KitchenService {
     );
 
     const canMarkReady =
-  ticket.status === KitchenTicketStatus.OPEN ||
-  ticket.status === KitchenTicketStatus.IN_PREPARATION;
+      ticket.status === KitchenTicketStatus.OPEN ||
+      ticket.status === KitchenTicketStatus.IN_PREPARATION;
 
-if (!canMarkReady) {
-  throw new BadRequestException(
-    'Apenas tickets OPEN ou IN_PREPARATION podem ficar prontos',
-  );
-}
+    if (!canMarkReady) {
+      throw new BadRequestException(
+        'Apenas tickets OPEN ou IN_PREPARATION podem ficar prontos',
+      );
+    }
 
     const updated = await this.prisma.$transaction(async (tx) => {
       const now = new Date();
@@ -246,7 +249,11 @@ if (!canMarkReady) {
       after: this.toJson(updated),
     });
 
-    return this.findOne(user, scope, ticketId);
+    const fullTicket = await this.findOne(user, scope, ticketId);
+
+    this.emitTicketRealtime(user, branchId, scope, 'ticket.ready', fullTicket);
+
+    return fullTicket;
   }
 
   async deliverTicket(
@@ -322,7 +329,11 @@ if (!canMarkReady) {
       after: this.toJson(updated),
     });
 
-    return this.findOne(user, scope, ticketId);
+    const fullTicket = await this.findOne(user, scope, ticketId);
+
+    this.emitTicketRealtime(user, branchId, scope, 'ticket.delivered', fullTicket);
+
+    return fullTicket;
   }
 
   private async getTicketForAction(
@@ -375,23 +386,23 @@ if (!canMarkReady) {
       (item) => item.status === OrderItemStatus.DELIVERED,
     );
 
-   const isReadyOrDelivered = (status: OrderItemStatus) =>
-  status === OrderItemStatus.READY ||
-  status === OrderItemStatus.DELIVERED;
+    const isReadyOrDelivered = (status: OrderItemStatus) =>
+      status === OrderItemStatus.READY ||
+      status === OrderItemStatus.DELIVERED;
 
-const allReadyOrDelivered = activeItems.every((item) =>
-  isReadyOrDelivered(item.status),
-);
+    const allReadyOrDelivered = activeItems.every((item) =>
+      isReadyOrDelivered(item.status),
+    );
 
-const someReadyOrDelivered = activeItems.some((item) =>
-  isReadyOrDelivered(item.status),
-);
+    const someReadyOrDelivered = activeItems.some((item) =>
+      isReadyOrDelivered(item.status),
+    );
 
-const someInPreparation = activeItems.some(
-  (item) => item.status === OrderItemStatus.IN_PREPARATION,
-);
+    const someInPreparation = activeItems.some(
+      (item) => item.status === OrderItemStatus.IN_PREPARATION,
+    );
 
-let nextStatus = order.status;
+    let nextStatus = order.status;
 
     if (allDelivered) {
       nextStatus = OrderStatus.DELIVERED;
@@ -463,6 +474,31 @@ let nextStatus = order.status;
 
   private scopeLabel(scope: TicketScope) {
     return scope === 'bar' ? 'Bar' : 'Cozinha';
+  }
+
+  private emitTicketRealtime(
+    user: JwtPayload,
+    branchId: string,
+    scope: TicketScope,
+    eventSuffix: string,
+    ticket: unknown,
+  ) {
+    const event = `${scope}.${eventSuffix}`;
+
+    this.realtimeService.emitToBranch(user.tenantId, branchId, event, {
+      ticket,
+    });
+
+    if (scope === 'bar') {
+      this.realtimeService.emitToBar(user.tenantId, branchId, event, {
+        ticket,
+      });
+      return;
+    }
+
+    this.realtimeService.emitToKitchen(user.tenantId, branchId, event, {
+      ticket,
+    });
   }
 
   private ticketInclude() {
