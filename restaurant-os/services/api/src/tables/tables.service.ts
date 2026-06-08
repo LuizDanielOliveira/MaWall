@@ -358,6 +358,87 @@ this.validateStatusTransition(current.status, dto.status);
     return updated;
   }
 
+  async remove(user: JwtPayload, id: string) {
+    const branchId = this.getBranchId(user);
+
+    const current = await this.prisma.restaurantTable.findFirst({
+      where: {
+        id,
+        tenantId: user.tenantId,
+        branchId,
+      },
+    });
+
+    if (!current) {
+      throw new NotFoundException('Mesa não encontrada');
+    }
+
+    if (current.currentSessionId) {
+      throw new BadRequestException(
+        'Não é possível excluir uma mesa com atendimento aberto.',
+      );
+    }
+
+    const [sessionsCount, reservationsCount] = await Promise.all([
+      this.prisma.tableSession.count({
+        where: {
+          tableId: id,
+          tenantId: user.tenantId,
+          branchId,
+        },
+      }),
+      this.prisma.reservation.count({
+        where: {
+          tableId: id,
+          tenantId: user.tenantId,
+          branchId,
+        },
+      }),
+    ]);
+
+    if (sessionsCount > 0 || reservationsCount > 0) {
+      throw new BadRequestException(
+        'Esta mesa possui histórico operacional. Ela não deve ser excluída fisicamente. Use bloqueio ou remova do layout em uma próxima etapa de arquivamento.',
+      );
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.floorObject.deleteMany({
+        where: {
+          tableId: id,
+          tenantId: user.tenantId,
+          branchId,
+        },
+      });
+
+      await tx.restaurantTable.delete({
+        where: {
+          id,
+        },
+      });
+    });
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'table.deleted',
+      entity: 'RestaurantTable',
+      entityId: id,
+      before: this.toJson(current),
+    });
+
+    this.realtimeService.emitToBranch(user.tenantId, branchId, 'table.deleted', {
+      tableId: id,
+      table: current,
+    });
+
+    return {
+      deleted: true,
+      id,
+    };
+  }
+
   private async validateFloorArea(
     tenantId: string,
     branchId: string,

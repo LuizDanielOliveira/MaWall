@@ -256,15 +256,25 @@ export type FloorObject = {
   floorMapId: string;
   tableId?: string | null;
   type?: string;
+  label?: string | null;
   x: number;
   y: number;
   width: number;
   height: number;
   rotation: number;
   zIndex: number;
+  locked?: boolean;
   metadata: Record<string, unknown> | null;
   createdAt?: string;
   updatedAt?: string;
+  table?: {
+    id: string;
+    code: string;
+    name: string | null;
+    capacity: number;
+    status: TableStatus;
+    currentSessionId: string | null;
+  } | null;
 };
 
 export type FloorMap = {
@@ -279,6 +289,25 @@ export type FloorMap = {
   updatedAt: string;
   areas?: FloorArea[];
   objects?: FloorObject[];
+};
+
+export type FloorMapLayoutObjectInput = {
+  tableId?: string | null;
+  type: string;
+  label?: string | null;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation?: number;
+  zIndex?: number;
+  locked?: boolean;
+  metadata?: Record<string, unknown> | null;
+};
+
+export type SaveFloorMapLayoutInput = {
+  objects: FloorMapLayoutObjectInput[];
+  data?: Record<string, unknown>;
 };
 
 export type RestaurantTable = {
@@ -889,6 +918,13 @@ export const api = {
     });
   },
 
+  deleteTable(token: string, id: string) {
+    return apiFetch<{ deleted: true; id: string }>(`/tables/${id}`, {
+      method: 'DELETE',
+      token,
+    });
+  },
+
   updateTableStatus(
     token: string,
     tableId: string,
@@ -946,6 +982,18 @@ export const api = {
   ) {
     return apiFetch<FloorMap>(`/floor-maps/${id}`, {
       method: 'PATCH',
+      token,
+      body,
+    });
+  },
+
+  saveFloorMapLayout(
+    token: string,
+    id: string,
+    body: SaveFloorMapLayoutInput,
+  ) {
+    return apiFetch<FloorMap>(`/floor-maps/${id}/layout`, {
+      method: 'PUT',
       token,
       body,
     });
@@ -1209,18 +1257,18 @@ export const api = {
   },
 
   requestBill(
-  token: string,
-  billId: string,
-  body?: {
-    note?: string;
+    token: string,
+    billId: string,
+    body?: {
+      note?: string;
+    },
+  ) {
+    return apiFetch<Bill>(`/bills/${billId}/request-payment`, {
+      method: 'PATCH',
+      token,
+      body: body ?? {},
+    });
   },
-) {
-  return apiFetch<Bill>(`/bills/${billId}/request-payment`, {
-    method: 'PATCH',
-    token,
-    body: body ?? {},
-  });
-},
 
   applyBillDiscount(
     token: string,

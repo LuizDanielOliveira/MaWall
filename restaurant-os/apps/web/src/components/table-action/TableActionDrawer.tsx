@@ -8,11 +8,11 @@ import {
   CreditCard,
   FileText,
   Lock,
-  PackageCheck,
   PlayCircle,
   ReceiptText,
   RefreshCcw,
   Send,
+  ShoppingBag,
   Users,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -36,7 +36,7 @@ type TableActionDrawerProps = {
 const statusLabel: Record<string, string> = {
   AVAILABLE: 'Disponível',
   OCCUPIED: 'Ocupada',
-  WAITING_SERVICE: 'Chamando',
+  WAITING_SERVICE: 'Chamando atendimento',
   ORDER_IN_PROGRESS: 'Pedido em preparo',
   WAITING_PAYMENT: 'Aguardando pagamento',
   DIRTY: 'Suja',
@@ -174,12 +174,12 @@ export function TableActionDrawer({
 
   if (!table) {
     return (
-      <section className="table-action-drawer is-empty">
-        <ClipboardList size={28} />
-        <strong>Selecione uma mesa no mapa</strong>
+      <section className="table-action-drawer table-action-drawer-pro is-empty">
+        <ClipboardList size={30} />
+        <strong>Selecione uma mesa</strong>
         <span>
-          Depois vamos abrir atendimento, criar pedido, enviar para preparo e
-          fechar a conta externa.
+          O fluxo operacional aparece aqui: atendimento, pedido, preparo, conta e
+          fechamento.
         </span>
       </section>
     );
@@ -207,6 +207,7 @@ export function TableActionDrawer({
 
   const billStatus = bill?.status ?? 'OPEN';
   const isBillRequested = billRequestedStatuses.has(billStatus);
+  const remainingCents = getRemainingCents(bill);
 
   const canOpenSession =
     !hasOpenSession &&
@@ -229,8 +230,6 @@ export function TableActionDrawer({
     Boolean(effectiveOrder && effectiveOrder.status === 'DRAFT') &&
     effectiveOrderItems.length > 0 &&
     !isBillRequested;
-
-  const remainingCents = getRemainingCents(bill);
 
   const canRequestBill =
     Boolean(session?.id && bill?.id) &&
@@ -257,6 +256,16 @@ export function TableActionDrawer({
     ['PAID', 'CLOSED'].includes(billStatus) &&
     session?.status === 'OPEN' &&
     !hasProductionPending;
+
+  const workflowStatus = getWorkflowStatus({
+    hasOpenSession,
+    draftOrder,
+    effectiveOrder,
+    hasProductionPending,
+    billStatus,
+    remainingCents,
+    tableStatus: selectedTable.status,
+  });
 
   async function refreshDrawer() {
     await Promise.all([
@@ -315,13 +324,13 @@ export function TableActionDrawer({
 
       if (isBillRequested) {
         throw new Error(
-          'A conta já foi solicitada. Feche a sessão ou implemente reabertura de conta em etapa futura.',
+          'A conta já foi solicitada. Feche a sessão antes de lançar novo pedido.',
         );
       }
 
       const order = await api.createOrder(token as string, sessionId);
       setCurrentOrder(order);
-      setMessage('Novo pedido criado.');
+      setMessage('Pedido criado em rascunho.');
     });
   }
 
@@ -469,23 +478,62 @@ export function TableActionDrawer({
   }
 
   return (
-    <section className="table-action-drawer">
-      <header className="table-action-header">
+    <section className="table-action-drawer table-action-drawer-pro">
+      <header className="table-action-header table-action-header-pro">
         <div>
-          <span className="panel-kicker">Fluxo operacional</span>
+          <span className="panel-kicker">Mesa selecionada</span>
           <h3>{selectedTable.name ?? `Mesa ${selectedTable.code}`}</h3>
-          <p>
-            Status atual:{' '}
-            <strong>
+
+          <div className="table-action-meta-row">
+            <span className={`status-chip ${statusClass(selectedTable.status)}`}>
               {statusLabel[selectedTable.status] ?? selectedTable.status}
-            </strong>
-          </p>
+            </span>
+
+            <span>
+              {selectedTable.capacity} lugares
+            </span>
+
+            {session && (
+              <span>
+                Aberta às {formatTime(session.openedAt)}
+              </span>
+            )}
+          </div>
         </div>
 
-        <div className="table-action-icon">
-          <ReceiptText size={24} />
+        <div className="workflow-state-card">
+          <span>{workflowStatus.label}</span>
+          <strong>{workflowStatus.title}</strong>
+          <small>{workflowStatus.description}</small>
         </div>
       </header>
+
+      <div className="operation-summary-strip">
+        <SummaryTile
+          label="Sessão"
+          value={hasOpenSession ? 'Aberta' : 'Sem sessão'}
+          tone={hasOpenSession ? 'good' : 'neutral'}
+        />
+        <SummaryTile
+          label="Pedido atual"
+          value={
+            effectiveOrder
+              ? orderStatusLabel[effectiveOrder.status] ?? effectiveOrder.status
+              : 'Nenhum'
+          }
+          tone={draftOrder ? 'attention' : effectiveOrder ? 'info' : 'neutral'}
+        />
+        <SummaryTile
+          label="Conta"
+          value={billStatusLabel[billStatus] ?? billStatus}
+          tone={isBillRequested ? 'attention' : 'neutral'}
+        />
+        <SummaryTile
+          label="Restante"
+          value={formatMoney(remainingCents)}
+          tone={remainingCents > 0 ? 'attention' : 'good'}
+        />
+      </div>
 
       {sessionQuery.isLoading && hasOpenSession && (
         <div className="operation-message">
@@ -508,8 +556,8 @@ export function TableActionDrawer({
           <div>
             <strong>Produção em andamento</strong>
             <span>
-              Existe pedido em preparo/pronto. Entregue os tickets na cozinha ou
-              no bar antes de pedir conta, registrar pagamento ou fechar sessão.
+              Entregue os tickets na cozinha ou no bar antes de pedir conta,
+              registrar pagamento ou fechar sessão.
             </span>
           </div>
         </div>
@@ -521,151 +569,134 @@ export function TableActionDrawer({
           <div>
             <strong>Conta em fechamento</strong>
             <span>
-              A conta já foi solicitada. Novos pedidos ficam bloqueados neste
-              fluxo para evitar divergência operacional.
+              Novos pedidos ficam bloqueados para evitar divergência operacional.
             </span>
           </div>
         </div>
       )}
 
-      <div className="table-action-steps">
-        <article className={hasOpenSession ? 'action-step is-done' : 'action-step'}>
-          <div className="action-step-icon">
-            <Users size={18} />
-          </div>
-
-          <div className="action-step-body">
-            <strong>1. Atendimento</strong>
-            <span>
-              Abre ou reconstrói a sessão da mesa. Mesa com sessão aberta não
-              pode ser bloqueada.
-            </span>
-
-            <div className="inline-controls">
-              <label>
-                Pessoas
-                <input
-                  type="number"
-                  min={1}
-                  max={30}
-                  value={partySize}
-                  onChange={(event) => setPartySize(Number(event.target.value))}
-                  disabled={hasOpenSession || submitting}
-                />
-              </label>
-
-              <button
-                disabled={!canOpenSession || submitting}
-                onClick={() => void handleOpenSession()}
-              >
-                <PlayCircle size={16} />
-                {hasOpenSession ? 'Atendimento aberto' : 'Abrir'}
-              </button>
-            </div>
-          </div>
-        </article>
-
-        <article className={draftOrder ? 'action-step is-done' : 'action-step'}>
-          <div className="action-step-icon">
-            <ClipboardList size={18} />
-          </div>
-
-          <div className="action-step-body">
-            <strong>2. Pedido</strong>
-            <span>
-              Permite criar novo pedido na mesma sessão enquanto a conta ainda
-              não foi solicitada.
-            </span>
-
-            <button
-              disabled={!canCreateOrder || submitting}
-              onClick={() => void handleCreateOrder()}
-            >
-              <BadgePlus size={16} />
-              {draftOrder ? 'Pedido em rascunho' : 'Criar novo pedido'}
-            </button>
-          </div>
-        </article>
-
-        <article className="action-step">
-          <div className="action-step-icon">
-            <BadgePlus size={18} />
-          </div>
-
-          <div className="action-step-body">
-            <strong>3. Adicionar item</strong>
-            <span>Escolha um produto real e adicione ao pedido em rascunho.</span>
-
-            <div className="product-picker">
-              <select
-                value={selectedProductId}
-                onChange={(event) => setSelectedProductId(event.target.value)}
-                disabled={!canAddItem || submitting}
-              >
-                {availableProducts.map((product) => (
-                  <option key={product.id} value={product.id}>
-                    {product.name} · {formatMoney(product.priceCents)}
-                  </option>
-                ))}
-              </select>
-
+      <div className="service-flow-board">
+        <ActionStep
+          number="1"
+          title="Atendimento"
+          description="Abra a sessão da mesa e vincule a conta inicial."
+          icon={<Users size={18} />}
+          done={hasOpenSession}
+        >
+          <div className="inline-controls">
+            <label>
+              Pessoas
               <input
                 type="number"
                 min={1}
-                max={99}
-                value={quantity}
-                onChange={(event) => setQuantity(Number(event.target.value))}
-                disabled={!canAddItem || submitting}
+                max={30}
+                value={partySize}
+                onChange={(event) => setPartySize(Number(event.target.value))}
+                disabled={hasOpenSession || submitting}
               />
-            </div>
+            </label>
 
-            <textarea
-              value={notes}
-              placeholder="Observação do item. Ex: sem cebola, ponto da carne..."
-              onChange={(event) => setNotes(event.target.value)}
+            <button
+              disabled={!canOpenSession || submitting}
+              onClick={() => void handleOpenSession()}
+            >
+              <PlayCircle size={16} />
+              {hasOpenSession ? 'Aberto' : 'Abrir sessão'}
+            </button>
+          </div>
+        </ActionStep>
+
+        <ActionStep
+          number="2"
+          title="Pedido"
+          description="Crie um rascunho para lançar os itens da mesa."
+          icon={<ClipboardList size={18} />}
+          done={Boolean(draftOrder)}
+        >
+          <button
+            disabled={!canCreateOrder || submitting}
+            onClick={() => void handleCreateOrder()}
+          >
+            <BadgePlus size={16} />
+            {draftOrder ? 'Rascunho aberto' : 'Criar pedido'}
+          </button>
+        </ActionStep>
+
+        <ActionStep
+          number="3"
+          title="Itens"
+          description="Selecione produtos do cardápio e adicione ao rascunho."
+          icon={<ShoppingBag size={18} />}
+          done={effectiveOrderItems.length > 0}
+        >
+          <div className="product-picker">
+            <select
+              value={selectedProductId}
+              onChange={(event) => setSelectedProductId(event.target.value)}
+              disabled={!canAddItem || submitting || availableProducts.length === 0}
+            >
+              {availableProducts.length === 0 && (
+                <option value="">Nenhum produto disponível</option>
+              )}
+
+              {availableProducts.map((product) => (
+                <option key={product.id} value={product.id}>
+                  {product.name} · {formatMoney(product.priceCents)}
+                </option>
+              ))}
+            </select>
+
+            <input
+              type="number"
+              min={1}
+              max={99}
+              value={quantity}
+              onChange={(event) => setQuantity(Number(event.target.value))}
               disabled={!canAddItem || submitting}
             />
-
-            <button
-              disabled={!canAddItem || !selectedProduct || submitting}
-              onClick={() => void handleAddItem()}
-            >
-              <BadgePlus size={16} />
-              Adicionar item
-            </button>
-          </div>
-        </article>
-
-        <article className="action-step">
-          <div className="action-step-icon">
-            <Send size={18} />
           </div>
 
-          <div className="action-step-body">
-            <strong>4. Enviar preparo</strong>
-            <span>
-              Envia o pedido, cria tickets e atualiza mesa/conta em tempo real.
-            </span>
+          <textarea
+            value={notes}
+            placeholder="Observação. Ex: sem cebola, ponto da carne..."
+            onChange={(event) => setNotes(event.target.value)}
+            disabled={!canAddItem || submitting}
+          />
 
-            <button
-              disabled={!canSendOrder || submitting}
-              onClick={() => void handleSendOrder()}
-            >
-              <Send size={16} />
-              Enviar pedido
-            </button>
-          </div>
-        </article>
+          <button
+            disabled={!canAddItem || !selectedProduct || submitting}
+            onClick={() => void handleAddItem()}
+          >
+            <BadgePlus size={16} />
+            Adicionar item
+          </button>
+        </ActionStep>
+
+        <ActionStep
+          number="4"
+          title="Preparo"
+          description="Envie o pedido para cozinha/bar e atualize a operação."
+          icon={<Send size={18} />}
+          done={Boolean(effectiveOrder && effectiveOrder.status !== 'DRAFT')}
+        >
+          <button
+            disabled={!canSendOrder || submitting}
+            onClick={() => void handleSendOrder()}
+          >
+            <Send size={16} />
+            Enviar pedido
+          </button>
+        </ActionStep>
       </div>
 
-      <section className="account-flow-panel">
+      <section className="account-flow-panel account-flow-panel-pro">
         <header>
           <div>
             <span className="panel-kicker">Conta externa</span>
-            <h4>Fechamento sem pagamento interno</h4>
+            <h4>Fechamento operacional</h4>
             <p>
-              O sistema calcula e registra. O recebimento continua na maquininha,
-              dinheiro ou Pix externo.
+              O sistema calcula e registra. O recebimento continua fora do
+              sistema: maquininha, dinheiro ou Pix.
             </p>
           </div>
 
@@ -681,7 +712,7 @@ export function TableActionDrawer({
           <InfoTile label="Restante" value={formatMoney(remainingCents)} />
         </div>
 
-        <div className="payment-controls">
+        <div className="payment-controls payment-controls-pro">
           <button
             disabled={!canRequestBill || submitting}
             onClick={() => void handleRequestBill()}
@@ -740,15 +771,50 @@ export function TableActionDrawer({
       </section>
 
       {effectiveOrder && (
-        <div className="order-preview">
+        <div className="order-preview order-preview-pro">
           <strong>Pedido atual</strong>
-          <span>Status: {orderStatusLabel[effectiveOrder.status]}</span>
-          <span>Itens: {effectiveOrder.items?.length ?? 0}</span>
+          <span>{orderStatusLabel[effectiveOrder.status] ?? effectiveOrder.status}</span>
+          <span>{effectiveOrder.items?.length ?? 0} item(ns)</span>
         </div>
       )}
 
       {message && <div className="operation-message">{message}</div>}
     </section>
+  );
+}
+
+function ActionStep({
+  number,
+  title,
+  description,
+  icon,
+  done,
+  children,
+}: {
+  number: string;
+  title: string;
+  description: string;
+  icon: React.ReactNode;
+  done?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <article className={done ? 'action-step action-step-pro is-done' : 'action-step action-step-pro'}>
+      <div className="action-step-icon">
+        {icon}
+      </div>
+
+      <div className="action-step-body">
+        <div className="step-title-row">
+          <span>{number}</span>
+          <strong>{title}</strong>
+        </div>
+
+        <p>{description}</p>
+
+        {children}
+      </div>
+    </article>
   );
 }
 
@@ -769,11 +835,15 @@ function SessionDetail({
   );
 
   return (
-    <section className="session-detail-panel">
+    <section className="session-detail-panel session-detail-panel-pro">
       <header>
         <div>
           <span className="panel-kicker">Sessão atual</span>
-          <h4>Atendimento reconstruído</h4>
+          <h4>Atendimento em andamento</h4>
+          <p>
+            A mesa está vinculada a uma sessão aberta. Toda operação deve seguir
+            pedido, preparo, conta e fechamento.
+          </p>
         </div>
 
         <span className="session-status-pill">{session.status}</span>
@@ -797,7 +867,7 @@ function SessionDetail({
         />
       </div>
 
-      <div className="orders-mini-list">
+      <div className="orders-mini-list orders-mini-list-pro">
         {orders.length === 0 && (
           <div className="empty-state">Nenhum pedido criado nesta sessão.</div>
         )}
@@ -825,6 +895,23 @@ function SessionDetail({
   );
 }
 
+function SummaryTile({
+  label,
+  value,
+  tone,
+}: {
+  label: string;
+  value: string;
+  tone: 'neutral' | 'good' | 'attention' | 'info';
+}) {
+  return (
+    <div className={`summary-tile summary-tile-${tone}`}>
+      <span>{label}</span>
+      <strong>{value}</strong>
+    </div>
+  );
+}
+
 function InfoTile({ label, value }: { label: string; value: string }) {
   return (
     <div className="info-tile">
@@ -832,6 +919,94 @@ function InfoTile({ label, value }: { label: string; value: string }) {
       <strong>{value}</strong>
     </div>
   );
+}
+
+function getWorkflowStatus({
+  hasOpenSession,
+  draftOrder,
+  effectiveOrder,
+  hasProductionPending,
+  billStatus,
+  remainingCents,
+  tableStatus,
+}: {
+  hasOpenSession: boolean;
+  draftOrder: Order | null;
+  effectiveOrder: Order | null;
+  hasProductionPending: boolean;
+  billStatus: string;
+  remainingCents: number;
+  tableStatus: string;
+}) {
+  if (tableStatus === 'BLOCKED') {
+    return {
+      label: 'Indisponível',
+      title: 'Mesa bloqueada',
+      description: 'Libere a mesa para iniciar atendimento.',
+    };
+  }
+
+  if (tableStatus === 'DIRTY') {
+    return {
+      label: 'Limpeza',
+      title: 'Mesa suja',
+      description: 'Limpe a mesa antes do próximo atendimento.',
+    };
+  }
+
+  if (!hasOpenSession) {
+    return {
+      label: 'Próxima ação',
+      title: 'Abrir atendimento',
+      description: 'Comece criando uma sessão para a mesa.',
+    };
+  }
+
+  if (draftOrder) {
+    return {
+      label: 'Pedido',
+      title: 'Rascunho aberto',
+      description: 'Adicione itens e envie para preparo.',
+    };
+  }
+
+  if (effectiveOrder && hasProductionPending) {
+    return {
+      label: 'Produção',
+      title: 'Aguardando cozinha/bar',
+      description: 'Finalize os tickets antes de pedir a conta.',
+    };
+  }
+
+  if (billStatus === 'PAYMENT_REQUESTED') {
+    return {
+      label: 'Conta',
+      title: 'Pagamento pendente',
+      description: 'Registre o pagamento externo.',
+    };
+  }
+
+  if (remainingCents > 0 && ['PARTIALLY_PAID', 'OPEN'].includes(billStatus)) {
+    return {
+      label: 'Conta',
+      title: 'Valor em aberto',
+      description: 'Registre o pagamento para fechar.',
+    };
+  }
+
+  if (['PAID', 'CLOSED'].includes(billStatus)) {
+    return {
+      label: 'Finalização',
+      title: 'Pronto para encerrar',
+      description: 'Feche a sessão e envie a mesa para limpeza.',
+    };
+  }
+
+  return {
+    label: 'Operação',
+    title: 'Mesa em atendimento',
+    description: 'Crie novo pedido ou solicite a conta.',
+  };
 }
 
 function getRemainingCents(bill: Bill | null) {
@@ -871,4 +1046,8 @@ function parseMoneyToCents(value: string) {
   }
 
   return Math.round(parsed * 100);
+}
+
+function statusClass(status: string) {
+  return `table-status-${status.toLowerCase().replaceAll('_', '-')}`;
 }

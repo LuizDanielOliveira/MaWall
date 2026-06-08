@@ -522,11 +522,13 @@ function FloorSection({
         ) : (
           <>
             <FloorMapCanvas
-              tables={tables}
-              selectedTableId={selectedTableId}
-              onSelectTable={onSelectTable}
-              onChangeStatus={onChangeStatus}
-            />
+  token={token}
+  tables={tables}
+  selectedTableId={selectedTableId}
+  onSelectTable={onSelectTable}
+  onChangeStatus={onChangeStatus}
+  onRefresh={onRefresh}
+/>
 
             <TableActionDrawer
               token={token}
@@ -538,7 +540,6 @@ function FloorSection({
         )}
       </section>
 
-      <EventsPanel events={events} />
     </div>
   );
 }
