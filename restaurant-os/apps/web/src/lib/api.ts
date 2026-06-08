@@ -1209,18 +1209,18 @@ export const api = {
   },
 
   requestBill(
-    token: string,
-    tableSessionId: string,
-    body?: {
-      note?: string;
-    },
-  ) {
-    return apiFetch<Bill>(`/table-sessions/${tableSessionId}/request-bill`, {
-      method: 'PATCH',
-      token,
-      body: body ?? {},
-    });
+  token: string,
+  billId: string,
+  body?: {
+    note?: string;
   },
+) {
+  return apiFetch<Bill>(`/bills/${billId}/request-payment`, {
+    method: 'PATCH',
+    token,
+    body: body ?? {},
+  });
+},
 
   applyBillDiscount(
     token: string,

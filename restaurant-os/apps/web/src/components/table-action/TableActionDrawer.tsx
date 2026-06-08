@@ -1,13 +1,27 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BadgePlus,
+  CheckCircle2,
+  CircleDollarSign,
   ClipboardList,
+  CreditCard,
+  FileText,
   PlayCircle,
   ReceiptText,
+  RefreshCcw,
   Send,
   Users,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, type Order, type Product, type RestaurantTable,  } from '../../lib/api';
+import {
+  api,
+  type Bill,
+  type Order,
+  type PaymentMethod,
+  type Product,
+  type RestaurantTable,
+  type TableSession,
+} from '../../lib/api';
 
 type TableActionDrawerProps = {
   token: string | null;
@@ -26,12 +40,44 @@ const statusLabel: Record<string, string> = {
   BLOCKED: 'Bloqueada',
 };
 
+const orderStatusLabel: Record<string, string> = {
+  DRAFT: 'Rascunho',
+  SENT: 'Enviado',
+  IN_PREPARATION: 'Em preparo',
+  READY: 'Pronto',
+  DELIVERED: 'Entregue',
+  CANCELLED: 'Cancelado',
+};
+
+const billStatusLabel: Record<string, string> = {
+  OPEN: 'Aberta',
+  WAITING_PAYMENT: 'Aguardando pagamento',
+  PARTIALLY_PAID: 'Parcialmente paga',
+  PAID: 'Paga',
+  CLOSED: 'Fechada',
+  CANCELLED: 'Cancelada',
+};
+
+const paymentMethods: Array<{
+  value: PaymentMethod;
+  label: string;
+}> = [
+  { value: 'CASH', label: 'Dinheiro' },
+  { value: 'CREDIT_MACHINE', label: 'Crédito na maquininha' },
+  { value: 'DEBIT_MACHINE', label: 'Débito na maquininha' },
+  { value: 'PIX_EXTERNAL', label: 'Pix externo' },
+  { value: 'VOUCHER', label: 'Voucher' },
+  { value: 'COURTESY', label: 'Cortesia' },
+  { value: 'PENDING', label: 'Pendente' },
+];
+
 export function TableActionDrawer({
   token,
   table,
   products,
   onRefresh,
 }: TableActionDrawerProps) {
+  const queryClient = useQueryClient();
   const lastTableIdRef = useRef<string | null>(null);
 
   const [partySize, setPartySize] = useState(2);
@@ -40,8 +86,21 @@ export function TableActionDrawer({
   const [selectedProductId, setSelectedProductId] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [notes, setNotes] = useState('');
+  const [paymentMethod, setPaymentMethod] =
+    useState<PaymentMethod>('CREDIT_MACHINE');
+  const [paymentAmount, setPaymentAmount] = useState('');
   const [message, setMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const tableSessionId =
+    activeSessionId ?? table?.currentSessionId ?? table?.sessions?.[0]?.id ?? null;
+
+  const sessionQuery = useQuery({
+    queryKey: ['table-session-detail', tableSessionId],
+    queryFn: () => api.tableSession(token as string, tableSessionId as string),
+    enabled: Boolean(token && tableSessionId),
+    refetchInterval: 7000,
+  });
 
   const availableProducts = useMemo(() => {
     return products
@@ -66,9 +125,9 @@ export function TableActionDrawer({
     }
 
     const sessionId = table.currentSessionId ?? table.sessions?.[0]?.id ?? null;
-    setActiveSessionId(sessionId);
-
     const changedTable = lastTableIdRef.current !== table.id;
+
+    setActiveSessionId(sessionId);
 
     if (changedTable) {
       lastTableIdRef.current = table.id;
@@ -76,12 +135,14 @@ export function TableActionDrawer({
       setMessage(null);
       setNotes('');
       setQuantity(1);
+      setPaymentAmount('');
     }
   }, [table]);
 
   useEffect(() => {
     if (!selectedProductId && availableProducts[0]) {
       setSelectedProductId(availableProducts[0].id);
+      return;
     }
 
     if (
@@ -104,12 +165,68 @@ export function TableActionDrawer({
   }
 
   const selectedTable = table;
+  const session = sessionQuery.data ?? null;
+  const bill = session?.bill ?? null;
+  const orders = session?.orders ?? [];
+  const draftOrder =
+    currentOrder?.status === 'DRAFT'
+      ? currentOrder
+      : orders.find((order) => order.status === 'DRAFT') ?? null;
 
+  const openOrders = orders.filter((order) => order.status !== 'CANCELLED');
+  const hasOpenSession = Boolean(tableSessionId);
   const canOpenSession =
-    selectedTable.status === 'AVAILABLE' ||
-    selectedTable.status === 'WAITING_SERVICE';
+    !hasOpenSession &&
+    (selectedTable.status === 'AVAILABLE' ||
+      selectedTable.status === 'WAITING_SERVICE');
 
-  const hasOpenSession = Boolean(activeSessionId);
+  const canCreateOrder =
+    hasOpenSession &&
+    Boolean(session) &&
+    session?.status === 'OPEN' &&
+    !draftOrder &&
+    selectedTable.status !== 'WAITING_PAYMENT';
+
+  const effectiveOrder = draftOrder ?? currentOrder;
+  const effectiveOrderItems = effectiveOrder?.items ?? [];
+  const canAddItem = Boolean(effectiveOrder && effectiveOrder.status === 'DRAFT');
+  const canSendOrder =
+    Boolean(effectiveOrder && effectiveOrder.status === 'DRAFT') &&
+    effectiveOrderItems.length > 0;
+
+  const remainingCents = getRemainingCents(bill);
+  const canRequestBill =
+    Boolean(session?.id && bill?.id) &&
+    bill?.status === 'OPEN' &&
+    openOrders.length > 0;
+
+  const canRegisterPayment =
+    Boolean(bill?.id) &&
+    remainingCents > 0 &&
+    ['WAITING_PAYMENT', 'PARTIALLY_PAID', 'OPEN'].includes(bill?.status ?? '');
+
+  const canCloseBill =
+    Boolean(bill?.id) &&
+    remainingCents <= 0 &&
+    ['PAID', 'PARTIALLY_PAID', 'WAITING_PAYMENT', 'OPEN'].includes(
+      bill?.status ?? '',
+    );
+
+  const canCloseSession =
+    Boolean(session?.id) &&
+    ['PAID', 'CLOSED'].includes(bill?.status ?? '') &&
+    session?.status === 'OPEN';
+
+  async function refreshDrawer() {
+    await Promise.all([
+      tableSessionId
+        ? queryClient.invalidateQueries({
+            queryKey: ['table-session-detail', tableSessionId],
+          })
+        : Promise.resolve(),
+      onRefresh(),
+    ]);
+  }
 
   async function runAction(action: () => Promise<void>) {
     if (!token) {
@@ -122,7 +239,7 @@ export function TableActionDrawer({
 
     try {
       await action();
-      await onRefresh();
+      await refreshDrawer();
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'Erro operacional');
     } finally {
@@ -132,40 +249,43 @@ export function TableActionDrawer({
 
   async function handleOpenSession() {
     await runAction(async () => {
-      const session = await api.openTableSession(token as string, {
+      const createdSession = await api.openTableSession(token as string, {
         tableId: selectedTable.id,
         partySize,
         note: `Atendimento aberto pelo mapa web para ${partySize} pessoa(s)`,
       });
 
-      setActiveSessionId(session.id);
+      setActiveSessionId(createdSession.id);
+      setCurrentOrder(null);
       setMessage('Atendimento aberto com sucesso.');
     });
   }
 
   async function handleCreateOrder() {
     await runAction(async () => {
-      if (!activeSessionId) {
+      const sessionId = session?.id ?? tableSessionId;
+
+      if (!sessionId) {
         throw new Error('Abra o atendimento antes de criar pedido.');
       }
 
-      const order = await api.createOrder(token as string, activeSessionId);
+      const order = await api.createOrder(token as string, sessionId);
       setCurrentOrder(order);
-      setMessage('Pedido criado.');
+      setMessage('Novo pedido criado.');
     });
   }
 
   async function handleAddItem() {
     await runAction(async () => {
-      if (!currentOrder) {
-        throw new Error('Crie o pedido antes de adicionar item.');
+      if (!effectiveOrder) {
+        throw new Error('Crie um pedido antes de adicionar item.');
       }
 
       if (!selectedProduct) {
         throw new Error('Selecione um produto disponível.');
       }
 
-      const order = await api.addOrderItem(token as string, currentOrder.id, {
+      const order = await api.addOrderItem(token as string, effectiveOrder.id, {
         productId: selectedProduct.id,
         quantity,
         notes: notes.trim() || undefined,
@@ -179,18 +299,94 @@ export function TableActionDrawer({
 
   async function handleSendOrder() {
     await runAction(async () => {
-      if (!currentOrder) {
+      if (!effectiveOrder) {
         throw new Error('Crie um pedido antes de enviar.');
+      }
+
+      if ((effectiveOrder.items?.length ?? 0) === 0) {
+        throw new Error('Adicione pelo menos um item antes de enviar.');
       }
 
       const order = await api.sendOrder(
         token as string,
-        currentOrder.id,
+        effectiveOrder.id,
         'Pedido enviado pelo mapa operacional',
       );
 
       setCurrentOrder(order);
       setMessage('Pedido enviado para cozinha/bar.');
+    });
+  }
+
+  async function handleRequestBill() {
+  await runAction(async () => {
+    if (!bill?.id) {
+      throw new Error('Conta não encontrada.');
+    }
+
+    await api.requestBill(token as string, bill.id, {
+      note: 'Conta solicitada pelo dashboard web',
+    });
+
+    setCurrentOrder(null);
+    setMessage('Conta solicitada.');
+  });
+}
+
+  async function handleRegisterPayment() {
+    await runAction(async () => {
+      if (!bill?.id) {
+        throw new Error('Conta não encontrada.');
+      }
+
+      const amountCents =
+        paymentAmount.trim().length > 0
+          ? parseMoneyToCents(paymentAmount)
+          : remainingCents;
+
+      if (amountCents <= 0) {
+        throw new Error('Informe um valor de pagamento válido.');
+      }
+
+      await api.registerBillPayment(token as string, bill.id, {
+        method: paymentMethod,
+        amountCents,
+        note: 'Pagamento registrado manualmente. Recebimento feito fora do sistema.',
+      });
+
+      setPaymentAmount('');
+      setMessage('Pagamento externo registrado.');
+    });
+  }
+
+  async function handleCloseBill() {
+    await runAction(async () => {
+      if (!bill?.id) {
+        throw new Error('Conta não encontrada.');
+      }
+
+      if (remainingCents > 0) {
+        throw new Error('Registre o pagamento restante antes de fechar a conta.');
+      }
+
+      await api.closeBill(token as string, bill.id);
+      setMessage('Conta fechada.');
+    });
+  }
+
+  async function handleCloseSession() {
+    await runAction(async () => {
+      if (!session?.id) {
+        throw new Error('Sessão não encontrada.');
+      }
+
+      await api.closeTableSession(token as string, session.id, {
+        note: 'Sessão fechada pelo dashboard web',
+      });
+
+      setActiveSessionId(null);
+      setCurrentOrder(null);
+      setMessage('Sessão fechada. Mesa enviada para limpeza/liberação.');
     });
   }
 
@@ -213,6 +409,16 @@ export function TableActionDrawer({
         </div>
       </header>
 
+      {sessionQuery.isLoading && hasOpenSession && (
+        <div className="operation-message">
+          Carregando sessão atual da mesa...
+        </div>
+      )}
+
+      {session && (
+        <SessionDetail session={session} bill={bill} orders={orders} />
+      )}
+
       <div className="table-action-steps">
         <article className={hasOpenSession ? 'action-step is-done' : 'action-step'}>
           <div className="action-step-icon">
@@ -220,9 +426,10 @@ export function TableActionDrawer({
           </div>
 
           <div className="action-step-body">
-            <strong>1. Abrir atendimento</strong>
+            <strong>1. Atendimento</strong>
             <span>
-              Cria sessão da mesa, vincula a conta inicial e muda a mesa para ocupada.
+              Abre ou reconstrói a sessão da mesa. Mesa com sessão aberta não
+              pode ser bloqueada.
             </span>
 
             <div className="inline-controls">
@@ -239,7 +446,7 @@ export function TableActionDrawer({
               </label>
 
               <button
-                disabled={!canOpenSession || hasOpenSession || submitting}
+                disabled={!canOpenSession || submitting}
                 onClick={() => void handleOpenSession()}
               >
                 <PlayCircle size={16} />
@@ -249,21 +456,24 @@ export function TableActionDrawer({
           </div>
         </article>
 
-        <article className={currentOrder ? 'action-step is-done' : 'action-step'}>
+        <article className={draftOrder ? 'action-step is-done' : 'action-step'}>
           <div className="action-step-icon">
             <ClipboardList size={18} />
           </div>
 
           <div className="action-step-body">
-            <strong>2. Criar pedido</strong>
-            <span>Gera um pedido em rascunho vinculado à sessão aberta.</span>
+            <strong>2. Pedido</strong>
+            <span>
+              Permite criar novo pedido na mesma sessão quando não existe
+              rascunho ativo.
+            </span>
 
             <button
-              disabled={!hasOpenSession || Boolean(currentOrder) || submitting}
+              disabled={!canCreateOrder || submitting}
               onClick={() => void handleCreateOrder()}
             >
               <BadgePlus size={16} />
-              {currentOrder ? 'Pedido criado' : 'Criar pedido'}
+              {draftOrder ? 'Pedido em rascunho' : 'Criar novo pedido'}
             </button>
           </div>
         </article>
@@ -275,13 +485,13 @@ export function TableActionDrawer({
 
           <div className="action-step-body">
             <strong>3. Adicionar item</strong>
-            <span>Escolha um produto real do cardápio e adicione ao pedido.</span>
+            <span>Escolha um produto real e adicione ao pedido em rascunho.</span>
 
             <div className="product-picker">
               <select
                 value={selectedProductId}
                 onChange={(event) => setSelectedProductId(event.target.value)}
-                disabled={!currentOrder || submitting}
+                disabled={!canAddItem || submitting}
               >
                 {availableProducts.map((product) => (
                   <option key={product.id} value={product.id}>
@@ -296,7 +506,7 @@ export function TableActionDrawer({
                 max={99}
                 value={quantity}
                 onChange={(event) => setQuantity(Number(event.target.value))}
-                disabled={!currentOrder || submitting}
+                disabled={!canAddItem || submitting}
               />
             </div>
 
@@ -304,11 +514,11 @@ export function TableActionDrawer({
               value={notes}
               placeholder="Observação do item. Ex: sem cebola, ponto da carne..."
               onChange={(event) => setNotes(event.target.value)}
-              disabled={!currentOrder || submitting}
+              disabled={!canAddItem || submitting}
             />
 
             <button
-              disabled={!currentOrder || !selectedProduct || submitting}
+              disabled={!canAddItem || !selectedProduct || submitting}
               onClick={() => void handleAddItem()}
             >
               <BadgePlus size={16} />
@@ -323,13 +533,13 @@ export function TableActionDrawer({
           </div>
 
           <div className="action-step-body">
-            <strong>4. Enviar para preparo</strong>
+            <strong>4. Enviar preparo</strong>
             <span>
-              Cria tickets de cozinha/bar, atualiza pedido, conta e status da mesa.
+              Envia o pedido, cria tickets e atualiza mesa/conta em tempo real.
             </span>
 
             <button
-              disabled={!currentOrder || currentOrder.status !== 'DRAFT' || submitting}
+              disabled={!canSendOrder || submitting}
               onClick={() => void handleSendOrder()}
             >
               <Send size={16} />
@@ -339,11 +549,92 @@ export function TableActionDrawer({
         </article>
       </div>
 
-      {currentOrder && (
+      <section className="account-flow-panel">
+        <header>
+          <div>
+            <span className="panel-kicker">Conta externa</span>
+            <h4>Fechamento sem pagamento interno</h4>
+            <p>
+              O sistema calcula e registra. O recebimento continua na maquininha,
+              dinheiro ou Pix externo.
+            </p>
+          </div>
+
+          <CircleDollarSign size={26} />
+        </header>
+
+        <div className="bill-summary-grid">
+          <InfoTile label="Subtotal" value={formatMoney(bill?.subtotalCents ?? 0)} />
+          <InfoTile label="Serviço" value={formatMoney(bill?.serviceFeeCents ?? 0)} />
+          <InfoTile label="Desconto" value={formatMoney(bill?.discountCents ?? 0)} />
+          <InfoTile label="Total" value={formatMoney(bill?.totalCents ?? 0)} />
+          <InfoTile label="Pago" value={formatMoney(bill?.paidCents ?? 0)} />
+          <InfoTile label="Restante" value={formatMoney(remainingCents)} />
+        </div>
+
+        <div className="payment-controls">
+          <button
+            disabled={!canRequestBill || submitting}
+            onClick={() => void handleRequestBill()}
+          >
+            <FileText size={16} />
+            Pedir conta
+          </button>
+
+          <select
+            value={paymentMethod}
+            onChange={(event) =>
+              setPaymentMethod(event.target.value as PaymentMethod)
+            }
+            disabled={!canRegisterPayment || submitting}
+          >
+            {paymentMethods.map((method) => (
+              <option key={method.value} value={method.value}>
+                {method.label}
+              </option>
+            ))}
+          </select>
+
+          <input
+            value={paymentAmount}
+            onChange={(event) => setPaymentAmount(event.target.value)}
+            placeholder={
+              remainingCents > 0 ? formatMoney(remainingCents) : 'R$ 0,00'
+            }
+            disabled={!canRegisterPayment || submitting}
+          />
+
+          <button
+            disabled={!canRegisterPayment || submitting}
+            onClick={() => void handleRegisterPayment()}
+          >
+            <CreditCard size={16} />
+            Registrar pagamento
+          </button>
+
+          <button
+            disabled={!canCloseBill || submitting}
+            onClick={() => void handleCloseBill()}
+          >
+            <CheckCircle2 size={16} />
+            Fechar conta
+          </button>
+
+          <button
+            disabled={!canCloseSession || submitting}
+            onClick={() => void handleCloseSession()}
+          >
+            <RefreshCcw size={16} />
+            Fechar sessão
+          </button>
+        </div>
+      </section>
+
+      {effectiveOrder && (
         <div className="order-preview">
           <strong>Pedido atual</strong>
-          <span>Status: {currentOrder.status}</span>
-          <span>Itens: {currentOrder.items?.length ?? 0}</span>
+          <span>Status: {orderStatusLabel[effectiveOrder.status]}</span>
+          <span>Itens: {effectiveOrder.items?.length ?? 0}</span>
         </div>
       )}
 
@@ -352,9 +643,130 @@ export function TableActionDrawer({
   );
 }
 
+function SessionDetail({
+  session,
+  bill,
+  orders,
+}: {
+  session: TableSession;
+  bill: Bill | null;
+  orders: Order[];
+}) {
+  const totalItems = orders.reduce(
+    (acc, order) => acc + (order.items?.length ?? 0),
+    0,
+  );
+
+  return (
+    <section className="session-detail-panel">
+      <header>
+        <div>
+          <span className="panel-kicker">Sessão atual</span>
+          <h4>Atendimento reconstruído</h4>
+        </div>
+
+        <span className="session-status-pill">{session.status}</span>
+      </header>
+
+      <div className="session-detail-grid">
+        <InfoTile
+          label="Pessoas"
+          value={`${session.partySize ?? '-'} pessoa(s)`}
+        />
+        <InfoTile
+          label="Aberta às"
+          value={formatTime(session.openedAt)}
+        />
+        <InfoTile
+          label="Pedidos"
+          value={`${orders.length}`}
+        />
+        <InfoTile
+          label="Itens"
+          value={`${totalItems}`}
+        />
+        <InfoTile
+          label="Conta"
+          value={billStatusLabel[bill?.status ?? 'OPEN'] ?? '-'}
+        />
+        <InfoTile
+          label="Total"
+          value={formatMoney(bill?.totalCents ?? 0)}
+        />
+      </div>
+
+      <div className="orders-mini-list">
+        {orders.length === 0 && (
+          <div className="empty-state">Nenhum pedido criado nesta sessão.</div>
+        )}
+
+        {orders.map((order) => (
+          <article key={order.id} className="order-mini-card">
+            <div>
+              <strong>{orderStatusLabel[order.status] ?? order.status}</strong>
+              <span>
+                {order.items?.length ?? 0} item(ns) · {formatTime(order.createdAt)}
+              </span>
+            </div>
+
+            <div className="order-items-mini">
+              {(order.items ?? []).map((item) => (
+                <span key={item.id}>
+                  {item.quantity}x {item.product?.name ?? item.productId}
+                </span>
+              ))}
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function InfoTile({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="info-tile">
+      <span>{label}</span>
+      <strong>{value}</strong>
+    </div>
+  );
+}
+
+function getRemainingCents(bill: Bill | null) {
+  if (!bill) return 0;
+
+  return Math.max(0, bill.totalCents - bill.paidCents);
+}
+
 function formatMoney(cents: number) {
   return new Intl.NumberFormat('pt-BR', {
     style: 'currency',
     currency: 'BRL',
   }).format(cents / 100);
+}
+
+function formatTime(value?: string | null) {
+  if (!value) return '-';
+
+  return new Date(value).toLocaleTimeString('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function parseMoneyToCents(value: string) {
+  const cleaned = value
+    .replace(/\s/g, '')
+    .replace('R$', '')
+    .replace(/\./g, '')
+    .replace(',', '.')
+    .replace(/[^\d.]/g, '');
+
+  const parsed = Number(cleaned);
+
+  if (!Number.isFinite(parsed)) {
+    return 0;
+  }
+
+  return Math.round(parsed * 100);
 }

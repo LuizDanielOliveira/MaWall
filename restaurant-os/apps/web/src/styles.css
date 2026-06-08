@@ -1300,3 +1300,150 @@ button {
   line-height: 1.45;
   font-weight: 800;
 }
+
+
+.session-detail-panel,
+.account-flow-panel {
+  border: 1px solid var(--border);
+  background:
+    radial-gradient(circle at top left, rgba(34, 197, 94, 0.09), transparent 22rem),
+    rgba(255, 255, 255, 0.035);
+  border-radius: 22px;
+  padding: 16px;
+  display: grid;
+  gap: 14px;
+}
+
+.session-detail-panel header,
+.account-flow-panel header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.session-detail-panel h4,
+.account-flow-panel h4 {
+  margin: 6px 0 4px;
+  font-size: 20px;
+  letter-spacing: -0.03em;
+}
+
+.session-detail-panel p,
+.account-flow-panel p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.session-status-pill {
+  border: 1px solid rgba(34, 197, 94, 0.22);
+  background: rgba(34, 197, 94, 0.08);
+  color: #bbf7d0;
+  border-radius: 999px;
+  padding: 8px 11px;
+  font-size: 12px;
+  font-weight: 950;
+}
+
+.session-detail-grid,
+.bill-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(120px, 1fr));
+  gap: 10px;
+}
+
+.orders-mini-list {
+  display: grid;
+  gap: 10px;
+}
+
+.order-mini-card {
+  border: 1px solid var(--border);
+  background: rgba(2, 6, 23, 0.42);
+  border-radius: 18px;
+  padding: 13px;
+  display: grid;
+  gap: 10px;
+}
+
+.order-mini-card > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.order-mini-card span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.order-items-mini {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.order-items-mini span {
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.035);
+  color: #dbeafe;
+  border-radius: 999px;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 850;
+}
+
+.payment-controls {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(130px, 1fr));
+  gap: 10px;
+}
+
+.payment-controls button,
+.payment-controls select,
+.payment-controls input {
+  border: 1px solid var(--border);
+  background: rgba(2, 6, 23, 0.74);
+  color: var(--text);
+  border-radius: 14px;
+  padding: 12px;
+  outline: none;
+}
+
+.payment-controls button {
+  border: 0;
+  background: linear-gradient(135deg, var(--accent), #4f46e5);
+  font-weight: 950;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.payment-controls button:disabled,
+.payment-controls select:disabled,
+.payment-controls input:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+@media (max-width: 1480px) {
+  .session-detail-grid,
+  .bill-summary-grid,
+  .payment-controls {
+    grid-template-columns: repeat(3, minmax(140px, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .session-detail-grid,
+  .bill-summary-grid,
+  .payment-controls {
+    grid-template-columns: 1fr;
+  }
+
+  .order-mini-card > div:first-child {
+    flex-direction: column;
+  }
+}
