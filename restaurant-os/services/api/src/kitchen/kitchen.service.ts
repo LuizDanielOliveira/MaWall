@@ -4,11 +4,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  BillStatus,
   KitchenTicketStatus,
   OrderItemStatus,
   OrderStatus,
   Prisma,
   StationType,
+  TableStatus,
 } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
@@ -275,7 +277,7 @@ export class KitchenService {
       throw new BadRequestException('Apenas tickets READY podem ser entregues');
     }
 
-    const updated = await this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const now = new Date();
 
       const updatedTicket = await tx.kitchenTicket.update({
@@ -301,6 +303,14 @@ export class KitchenService {
 
       await this.recalculateOrderStatus(tx, ticket.orderId);
 
+      const tableChange = await this.recalculateSessionTableStatus(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        tableSessionId: ticket.order.tableSessionId,
+        createdBy: user.sub,
+        reason: `${this.scopeLabel(scope)} entregou ticket`,
+      });
+
       await this.createTimelineEvent(tx, {
         tenantId: user.tenantId,
         branchId,
@@ -315,7 +325,10 @@ export class KitchenService {
         },
       });
 
-      return updatedTicket;
+      return {
+        updatedTicket,
+        tableChange,
+      };
     });
 
     await this.auditLogService.create({
@@ -326,12 +339,26 @@ export class KitchenService {
       entity: 'KitchenTicket',
       entityId: ticketId,
       before: this.toJson({ status: ticket.status }),
-      after: this.toJson(updated),
+      after: this.toJson(result.updatedTicket),
     });
 
     const fullTicket = await this.findOne(user, scope, ticketId);
 
     this.emitTicketRealtime(user, branchId, scope, 'ticket.delivered', fullTicket);
+
+    if (result.tableChange) {
+      this.realtimeService.emitToBranch(
+        user.tenantId,
+        branchId,
+        'table.status_changed',
+        {
+          table: result.tableChange.table,
+          fromStatus: result.tableChange.fromStatus,
+          toStatus: result.tableChange.toStatus,
+          reason: result.tableChange.reason,
+        },
+      );
+    }
 
     return fullTicket;
   }
@@ -424,6 +451,101 @@ export class KitchenService {
         status: nextStatus,
       },
     });
+  }
+
+  private async recalculateSessionTableStatus(
+    tx: Prisma.TransactionClient,
+    input: {
+      tenantId: string;
+      branchId: string;
+      tableSessionId: string;
+      createdBy: string;
+      reason: string;
+    },
+  ) {
+    const session = await tx.tableSession.findUnique({
+      where: {
+        id: input.tableSessionId,
+      },
+      include: {
+        table: true,
+        bill: true,
+        orders: {
+          include: {
+            items: true,
+          },
+        },
+      },
+    });
+
+    if (!session || !session.table) {
+      return null;
+    }
+
+    const activeOrders = session.orders.filter(
+      (order) => order.status !== OrderStatus.CANCELLED,
+    );
+
+    const activeItems = activeOrders.flatMap((order) =>
+      order.items.filter((item) => item.status !== OrderItemStatus.CANCELLED),
+    );
+
+    const isProductionItemStatus = (status: OrderItemStatus) =>
+      status === OrderItemStatus.QUEUED ||
+      status === OrderItemStatus.SENT ||
+      status === OrderItemStatus.IN_PREPARATION ||
+      status === OrderItemStatus.READY;
+
+    const hasProductionItems = activeItems.some((item) =>
+      isProductionItemStatus(item.status),
+    );
+
+    const hasPaymentFlow =
+      session.table.status === TableStatus.WAITING_PAYMENT ||
+      session.bill?.status === BillStatus.PARTIALLY_PAID ||
+      session.bill?.status === BillStatus.PAID;
+
+    let nextStatus = session.table.status;
+
+    if (hasProductionItems) {
+      nextStatus = TableStatus.ORDER_IN_PROGRESS;
+    } else if (hasPaymentFlow) {
+      nextStatus = TableStatus.WAITING_PAYMENT;
+    } else if (session.table.currentSessionId) {
+      nextStatus = TableStatus.OCCUPIED;
+    }
+
+    if (nextStatus === session.table.status) {
+      return null;
+    }
+
+    const updatedTable = await tx.restaurantTable.update({
+      where: {
+        id: session.table.id,
+      },
+      data: {
+        status: nextStatus,
+      },
+    });
+
+    await tx.tableStatusHistory.create({
+      data: {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        tableId: session.table.id,
+        fromStatus: session.table.status,
+        toStatus: nextStatus,
+        reason: input.reason,
+        createdBy: input.createdBy,
+      },
+    });
+
+    return {
+      table: updatedTable,
+      fromStatus: session.table.status,
+      toStatus: nextStatus,
+      reason: input.reason,
+    };
   }
 
   private async createTimelineEvent(
