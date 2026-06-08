@@ -1,0 +1,56 @@
+import { Body, Controller, Get, Param, Patch, UseGuards } from '@nestjs/common';
+import type { JwtPayload } from '../auth/auth.types';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionGuard } from '../auth/guards/permission.guard';
+import { TicketActionDto } from '../kitchen/dto/ticket-action.dto';
+import { KitchenService } from '../kitchen/kitchen.service';
+
+@UseGuards(JwtAuthGuard, PermissionGuard)
+@Controller('bar')
+export class BarController {
+  constructor(private readonly kitchenService: KitchenService) {}
+
+  @RequirePermissions('bar.queue.view')
+  @Get('tickets')
+  findTickets(@CurrentUser() user: JwtPayload) {
+    return this.kitchenService.findTickets(user, 'bar');
+  }
+
+  @RequirePermissions('bar.queue.view')
+  @Get('tickets/:id')
+  findOne(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.kitchenService.findOne(user, 'bar', id);
+  }
+
+  @RequirePermissions('bar.item.start')
+  @Patch('tickets/:id/start')
+  start(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: TicketActionDto,
+  ) {
+    return this.kitchenService.startTicket(user, 'bar', id, dto);
+  }
+
+  @RequirePermissions('bar.item.ready')
+  @Patch('tickets/:id/ready')
+  ready(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: TicketActionDto,
+  ) {
+    return this.kitchenService.readyTicket(user, 'bar', id, dto);
+  }
+
+  @RequirePermissions('bar.item.ready')
+  @Patch('tickets/:id/deliver')
+  deliver(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: TicketActionDto,
+  ) {
+    return this.kitchenService.deliverTicket(user, 'bar', id, dto);
+  }
+}

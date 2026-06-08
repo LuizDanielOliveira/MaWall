@@ -15,6 +15,8 @@ import { FloorMapsModule } from './floor-maps/floor-maps.module';
 import { TablesModule } from './tables/tables.module';
 import { TableSessionsModule } from './table-sessions/table-sessions.module';
 import { OrdersModule } from './orders/orders.module';
+import { BarModule } from './bar/bar.module';
+import { KitchenModule } from './kitchen/kitchen.module';
 
 @Module({
   imports: [
@@ -37,6 +39,8 @@ import { OrdersModule } from './orders/orders.module';
     FloorMapsModule,
     TableSessionsModule,
     OrdersModule,
+    KitchenModule,
+    BarModule,
   ],
 })
 export class AppModule {}

@@ -1,0 +1,496 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  KitchenTicketStatus,
+  OrderItemStatus,
+  OrderStatus,
+  Prisma,
+  StationType,
+} from '@prisma/client';
+import type { JwtPayload } from '../auth/auth.types';
+import { AuditLogService } from '../audit/audit.service';
+import { PrismaService } from '../database/prisma.service';
+import { TicketActionDto } from './dto/ticket-action.dto';
+
+type TicketScope = 'kitchen' | 'bar';
+
+@Injectable()
+export class KitchenService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditLogService: AuditLogService,
+  ) {}
+
+  private getBranchId(user: JwtPayload) {
+    if (!user.branchId) {
+      throw new BadRequestException('Usuário sem filial ativa');
+    }
+
+    return user.branchId;
+  }
+
+  async findTickets(user: JwtPayload, scope: TicketScope) {
+    const branchId = this.getBranchId(user);
+
+    return this.prisma.kitchenTicket.findMany({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        status: {
+          in: [
+            KitchenTicketStatus.OPEN,
+            KitchenTicketStatus.IN_PREPARATION,
+            KitchenTicketStatus.READY,
+          ],
+        },
+        kitchenStation: this.getStationWhere(scope),
+      },
+      orderBy: [
+        { priority: 'desc' },
+        { createdAt: 'asc' },
+      ],
+      include: this.ticketInclude(),
+    });
+  }
+
+  async findOne(user: JwtPayload, scope: TicketScope, ticketId: string) {
+    const branchId = this.getBranchId(user);
+
+    const ticket = await this.prisma.kitchenTicket.findFirst({
+      where: {
+        id: ticketId,
+        tenantId: user.tenantId,
+        branchId,
+        kitchenStation: this.getStationWhere(scope),
+      },
+      include: this.ticketInclude(),
+    });
+
+    if (!ticket) {
+      throw new NotFoundException('Ticket não encontrado');
+    }
+
+    return ticket;
+  }
+
+  async startTicket(
+    user: JwtPayload,
+    scope: TicketScope,
+    ticketId: string,
+    dto: TicketActionDto,
+  ) {
+    const branchId = this.getBranchId(user);
+
+    const ticket = await this.getTicketForAction(
+      user.tenantId,
+      branchId,
+      scope,
+      ticketId,
+    );
+
+    if (ticket.status !== KitchenTicketStatus.OPEN) {
+      throw new BadRequestException('Apenas tickets OPEN podem iniciar preparo');
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const now = new Date();
+
+      const updatedTicket = await tx.kitchenTicket.update({
+        where: { id: ticketId },
+        data: {
+          status: KitchenTicketStatus.IN_PREPARATION,
+          startedAt: now,
+        },
+      });
+
+      const orderItemIds = ticket.items.map((item) => item.orderItemId);
+
+      await tx.orderItem.updateMany({
+        where: {
+          id: { in: orderItemIds },
+          status: {
+            in: [OrderItemStatus.QUEUED, OrderItemStatus.SENT],
+          },
+        },
+        data: {
+          status: OrderItemStatus.IN_PREPARATION,
+          startedAt: now,
+        },
+      });
+
+      await tx.order.update({
+        where: { id: ticket.orderId },
+        data: {
+          status: OrderStatus.IN_PREPARATION,
+        },
+      });
+
+      await this.createTimelineEvent(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        tableSessionId: ticket.order.tableSessionId,
+        createdBy: user.sub,
+        type: `${scope}.ticket.started`,
+        message: dto.note ?? `${this.scopeLabel(scope)} iniciou preparo`,
+        metadata: {
+          ticketId,
+          stationId: ticket.kitchenStationId,
+          stationName: ticket.kitchenStation.name,
+        },
+      });
+
+      return updatedTicket;
+    });
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: `${scope}.ticket_started`,
+      entity: 'KitchenTicket',
+      entityId: ticketId,
+      before: this.toJson({ status: ticket.status }),
+      after: this.toJson(updated),
+    });
+
+    return this.findOne(user, scope, ticketId);
+  }
+
+  async readyTicket(
+    user: JwtPayload,
+    scope: TicketScope,
+    ticketId: string,
+    dto: TicketActionDto,
+  ) {
+    const branchId = this.getBranchId(user);
+
+    const ticket = await this.getTicketForAction(
+      user.tenantId,
+      branchId,
+      scope,
+      ticketId,
+    );
+
+    const canMarkReady =
+  ticket.status === KitchenTicketStatus.OPEN ||
+  ticket.status === KitchenTicketStatus.IN_PREPARATION;
+
+if (!canMarkReady) {
+  throw new BadRequestException(
+    'Apenas tickets OPEN ou IN_PREPARATION podem ficar prontos',
+  );
+}
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const now = new Date();
+
+      const updatedTicket = await tx.kitchenTicket.update({
+        where: { id: ticketId },
+        data: {
+          status: KitchenTicketStatus.READY,
+          readyAt: now,
+          startedAt: ticket.startedAt ?? now,
+        },
+      });
+
+      const orderItemIds = ticket.items.map((item) => item.orderItemId);
+
+      await tx.orderItem.updateMany({
+        where: {
+          id: { in: orderItemIds },
+          status: {
+            in: [
+              OrderItemStatus.QUEUED,
+              OrderItemStatus.SENT,
+              OrderItemStatus.IN_PREPARATION,
+            ],
+          },
+        },
+        data: {
+          status: OrderItemStatus.READY,
+          readyAt: now,
+          startedAt: ticket.startedAt ?? now,
+        },
+      });
+
+      await this.recalculateOrderStatus(tx, ticket.orderId);
+
+      await this.createTimelineEvent(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        tableSessionId: ticket.order.tableSessionId,
+        createdBy: user.sub,
+        type: `${scope}.ticket.ready`,
+        message: dto.note ?? `${this.scopeLabel(scope)} marcou ticket como pronto`,
+        metadata: {
+          ticketId,
+          stationId: ticket.kitchenStationId,
+          stationName: ticket.kitchenStation.name,
+        },
+      });
+
+      return updatedTicket;
+    });
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: `${scope}.ticket_ready`,
+      entity: 'KitchenTicket',
+      entityId: ticketId,
+      before: this.toJson({ status: ticket.status }),
+      after: this.toJson(updated),
+    });
+
+    return this.findOne(user, scope, ticketId);
+  }
+
+  async deliverTicket(
+    user: JwtPayload,
+    scope: TicketScope,
+    ticketId: string,
+    dto: TicketActionDto,
+  ) {
+    const branchId = this.getBranchId(user);
+
+    const ticket = await this.getTicketForAction(
+      user.tenantId,
+      branchId,
+      scope,
+      ticketId,
+    );
+
+    if (ticket.status !== KitchenTicketStatus.READY) {
+      throw new BadRequestException('Apenas tickets READY podem ser entregues');
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const now = new Date();
+
+      const updatedTicket = await tx.kitchenTicket.update({
+        where: { id: ticketId },
+        data: {
+          status: KitchenTicketStatus.DELIVERED,
+          deliveredAt: now,
+        },
+      });
+
+      const orderItemIds = ticket.items.map((item) => item.orderItemId);
+
+      await tx.orderItem.updateMany({
+        where: {
+          id: { in: orderItemIds },
+          status: OrderItemStatus.READY,
+        },
+        data: {
+          status: OrderItemStatus.DELIVERED,
+          deliveredAt: now,
+        },
+      });
+
+      await this.recalculateOrderStatus(tx, ticket.orderId);
+
+      await this.createTimelineEvent(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        tableSessionId: ticket.order.tableSessionId,
+        createdBy: user.sub,
+        type: `${scope}.ticket.delivered`,
+        message: dto.note ?? `${this.scopeLabel(scope)} marcou ticket como entregue`,
+        metadata: {
+          ticketId,
+          stationId: ticket.kitchenStationId,
+          stationName: ticket.kitchenStation.name,
+        },
+      });
+
+      return updatedTicket;
+    });
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: `${scope}.ticket_delivered`,
+      entity: 'KitchenTicket',
+      entityId: ticketId,
+      before: this.toJson({ status: ticket.status }),
+      after: this.toJson(updated),
+    });
+
+    return this.findOne(user, scope, ticketId);
+  }
+
+  private async getTicketForAction(
+    tenantId: string,
+    branchId: string,
+    scope: TicketScope,
+    ticketId: string,
+  ) {
+    const ticket = await this.prisma.kitchenTicket.findFirst({
+      where: {
+        id: ticketId,
+        tenantId,
+        branchId,
+        kitchenStation: this.getStationWhere(scope),
+      },
+      include: this.ticketInclude(),
+    });
+
+    if (!ticket) {
+      throw new NotFoundException('Ticket não encontrado');
+    }
+
+    return ticket;
+  }
+
+  private async recalculateOrderStatus(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+  ) {
+    const order = await tx.order.findUnique({
+      where: { id: orderId },
+      include: {
+        items: true,
+      },
+    });
+
+    if (!order) {
+      throw new BadRequestException('Pedido não encontrado');
+    }
+
+    const activeItems = order.items.filter(
+      (item) => item.status !== OrderItemStatus.CANCELLED,
+    );
+
+    if (activeItems.length === 0) {
+      return order;
+    }
+
+    const allDelivered = activeItems.every(
+      (item) => item.status === OrderItemStatus.DELIVERED,
+    );
+
+   const isReadyOrDelivered = (status: OrderItemStatus) =>
+  status === OrderItemStatus.READY ||
+  status === OrderItemStatus.DELIVERED;
+
+const allReadyOrDelivered = activeItems.every((item) =>
+  isReadyOrDelivered(item.status),
+);
+
+const someReadyOrDelivered = activeItems.some((item) =>
+  isReadyOrDelivered(item.status),
+);
+
+const someInPreparation = activeItems.some(
+  (item) => item.status === OrderItemStatus.IN_PREPARATION,
+);
+
+let nextStatus = order.status;
+
+    if (allDelivered) {
+      nextStatus = OrderStatus.DELIVERED;
+    } else if (allReadyOrDelivered) {
+      nextStatus = OrderStatus.READY;
+    } else if (someReadyOrDelivered) {
+      nextStatus = OrderStatus.PARTIALLY_READY;
+    } else if (someInPreparation) {
+      nextStatus = OrderStatus.IN_PREPARATION;
+    }
+
+    if (nextStatus === order.status) {
+      return order;
+    }
+
+    return tx.order.update({
+      where: { id: orderId },
+      data: {
+        status: nextStatus,
+      },
+    });
+  }
+
+  private async createTimelineEvent(
+    tx: Prisma.TransactionClient,
+    input: {
+      tenantId: string;
+      branchId: string;
+      tableSessionId: string;
+      type: string;
+      message: string;
+      createdBy: string;
+      metadata?: Record<string, unknown>;
+    },
+  ) {
+    return tx.tableSessionEvent.create({
+      data: {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        tableSessionId: input.tableSessionId,
+        type: input.type,
+        message: input.message,
+        createdBy: input.createdBy,
+        metadata: input.metadata ? this.toJson(input.metadata) : undefined,
+      },
+    });
+  }
+
+  private getStationWhere(scope: TicketScope) {
+    if (scope === 'bar') {
+      return {
+        type: StationType.BAR,
+      };
+    }
+
+    return {
+      type: {
+        in: [
+          StationType.KITCHEN,
+          StationType.GRILL,
+          StationType.DESSERT,
+          StationType.SUSHI,
+          StationType.COFFEE,
+          StationType.OTHER,
+        ],
+      },
+    };
+  }
+
+  private scopeLabel(scope: TicketScope) {
+    return scope === 'bar' ? 'Bar' : 'Cozinha';
+  }
+
+  private ticketInclude() {
+    return {
+      kitchenStation: true,
+      order: {
+        include: {
+          session: {
+            include: {
+              table: true,
+            },
+          },
+        },
+      },
+      items: {
+        include: {
+          orderItem: {
+            include: {
+              product: true,
+              modifiers: true,
+            },
+          },
+        },
+      },
+    } satisfies Prisma.KitchenTicketInclude;
+  }
+
+  private toJson(value: unknown): Prisma.InputJsonValue {
+    return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
+  }
+}
