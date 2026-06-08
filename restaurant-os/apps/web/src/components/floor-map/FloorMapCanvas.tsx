@@ -1,19 +1,21 @@
 import {
   Armchair,
-  CircleDot,
   Layers3,
   Sparkles,
   SquareMousePointer,
   Users,
 } from 'lucide-react';
-import { useMemo } from 'react';
-import type { RestaurantTable } from '../../lib/api';
+import { useMemo, type CSSProperties } from 'react';
+import type { RestaurantTable, TableStatus } from '../../lib/api';
 
 type FloorMapCanvasProps = {
   tables: RestaurantTable[];
   selectedTableId: string | null;
   onSelectTable: (tableId: string) => void;
-  onChangeStatus: (table: RestaurantTable, status: string) => void | Promise<void>;
+  onChangeStatus: (
+    table: RestaurantTable,
+    status: TableStatus,
+  ) => void | Promise<void>;
 };
 
 type VisualTable = {
@@ -28,7 +30,7 @@ type VisualTable = {
   hasRealObject: boolean;
 };
 
-const statusLabel: Record<string, string> = {
+const statusLabel: Record<TableStatus, string> = {
   AVAILABLE: 'Disponível',
   OCCUPIED: 'Ocupada',
   WAITING_SERVICE: 'Chamando',
@@ -38,7 +40,7 @@ const statusLabel: Record<string, string> = {
   BLOCKED: 'Bloqueada',
 };
 
-const statusHint: Record<string, string> = {
+const statusHint: Record<TableStatus, string> = {
   AVAILABLE: 'Livre para abrir atendimento.',
   OCCUPIED: 'Mesa em atendimento.',
   WAITING_SERVICE: 'Cliente precisa de atendimento.',
@@ -66,8 +68,15 @@ export function FloorMapCanvas({
   }, [tables, selectedTableId]);
 
   const stageSize = useMemo(() => {
-    const maxX = Math.max(...visualTables.map((item) => item.x + item.width), 880);
-    const maxY = Math.max(...visualTables.map((item) => item.y + item.height), 560);
+    const maxX = Math.max(
+      ...visualTables.map((item) => item.x + item.width),
+      880,
+    );
+
+    const maxY = Math.max(
+      ...visualTables.map((item) => item.y + item.height),
+      560,
+    );
 
     return {
       width: Math.ceil(maxX + 120),
@@ -110,7 +119,7 @@ export function FloorMapCanvas({
               {
                 '--stage-width': `${stageSize.width}px`,
                 '--stage-height': `${stageSize.height}px`,
-              } as React.CSSProperties
+              } as CSSProperties
             }
           >
             <div className="floor-map-grid" />
@@ -135,16 +144,19 @@ export function FloorMapCanvas({
                     '--h': `${item.height}px`,
                     '--r': `${item.rotation}deg`,
                     '--z': item.zIndex,
-                  } as React.CSSProperties
+                  } as CSSProperties
                 }
                 onClick={() => onSelectTable(item.table.id)}
-                aria-label={`Selecionar ${item.table.name ?? `Mesa ${item.table.code}`}`}
+                aria-label={`Selecionar ${
+                  item.table.name ?? `Mesa ${item.table.code}`
+                }`}
               >
                 <span className="floor-table-shadow" />
                 <span className={`floor-table-base shape-${item.shape}`} />
+
                 <span className="floor-table-content">
                   <strong>{item.table.name ?? `Mesa ${item.table.code}`}</strong>
-                  <small>{statusLabel[item.table.status] ?? item.table.status}</small>
+                  <small>{statusLabel[item.table.status]}</small>
                   <em>{item.table.capacity} lugares</em>
                 </span>
               </button>
@@ -163,7 +175,8 @@ export function FloorMapCanvas({
               <SquareMousePointer size={34} />
               <strong>Selecione uma mesa</strong>
               <span>
-                O painel exibirá estado, capacidade, sessão atual e ações rápidas.
+                O painel exibirá estado, capacidade, sessão atual e ações
+                rápidas.
               </span>
             </div>
           )}
@@ -187,9 +200,18 @@ function SelectedTablePanel({
   onChangeStatus,
 }: {
   table: RestaurantTable;
-  onChangeStatus: (table: RestaurantTable, status: string) => void | Promise<void>;
+  onChangeStatus: (
+    table: RestaurantTable,
+    status: TableStatus,
+  ) => void | Promise<void>;
 }) {
   const currentSession = table.sessions?.[0] ?? null;
+  const hasOpenSession = Boolean(table.currentSessionId || currentSession);
+
+  const canBlock = !hasOpenSession && table.status !== 'BLOCKED';
+  const canRelease = !hasOpenSession && table.status === 'BLOCKED';
+  const canClean = !hasOpenSession && table.status === 'DIRTY';
+  const canCallService = !hasOpenSession && table.status === 'AVAILABLE';
 
   return (
     <div className="selected-table-panel">
@@ -200,12 +222,12 @@ function SelectedTablePanel({
       <div>
         <span className="panel-kicker">Mesa selecionada</span>
         <h3>{table.name ?? `Mesa ${table.code}`}</h3>
-        <p>{statusHint[table.status] ?? table.status}</p>
+        <p>{statusHint[table.status]}</p>
       </div>
 
       <div className="selected-table-grid">
         <InfoTile label="Código" value={table.code} />
-        <InfoTile label="Status" value={statusLabel[table.status] ?? table.status} />
+        <InfoTile label="Status" value={statusLabel[table.status]} />
         <InfoTile label="Capacidade" value={`${table.capacity} lugares`} />
         <InfoTile label="Área" value={table.floorArea?.name ?? 'Sem área'} />
       </div>
@@ -227,23 +249,32 @@ function SelectedTablePanel({
       )}
 
       <div className="selected-actions">
-        {table.status !== 'BLOCKED' ? (
+        {hasOpenSession && (
+          <div className="operational-hint">
+            Esta mesa tem atendimento aberto. Para bloquear ou liberar, primeiro
+            finalize a conta e feche a sessão.
+          </div>
+        )}
+
+        {canBlock && (
           <button onClick={() => void onChangeStatus(table, 'BLOCKED')}>
             Bloquear
           </button>
-        ) : (
+        )}
+
+        {canRelease && (
           <button onClick={() => void onChangeStatus(table, 'AVAILABLE')}>
             Liberar
           </button>
         )}
 
-        {table.status === 'DIRTY' && (
+        {canClean && (
           <button onClick={() => void onChangeStatus(table, 'AVAILABLE')}>
             Limpar mesa
           </button>
         )}
 
-        {table.status === 'AVAILABLE' && (
+        {canCallService && (
           <button onClick={() => void onChangeStatus(table, 'WAITING_SERVICE')}>
             Chamar atendimento
           </button>
@@ -262,7 +293,13 @@ function InfoTile({ label, value }: { label: string; value: string }) {
   );
 }
 
-function LegendItem({ status, label }: { status: string; label: string }) {
+function LegendItem({
+  status,
+  label,
+}: {
+  status: TableStatus;
+  label: string;
+}) {
   return (
     <span className="legend-item">
       <i className={statusClass(status)} />
@@ -304,7 +341,7 @@ function fallbackPosition(index: number) {
   };
 }
 
-function statusClass(status: string) {
+function statusClass(status: TableStatus) {
   return `table-status-${status.toLowerCase().replaceAll('_', '-')}`;
 }
 

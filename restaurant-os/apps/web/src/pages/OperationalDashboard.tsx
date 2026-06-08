@@ -13,7 +13,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { useAuth } from '../auth/auth-context';
 import { FloorMapCanvas } from '../components/floor-map/FloorMapCanvas';
-import { api, type RestaurantTable } from '../lib/api';
+import { TableActionDrawer } from '../components/table-action/TableActionDrawer';
+import { api, type RestaurantTable, type TableStatus } from '../lib/api';
 import { config } from '../lib/config';
 
 type RealtimeEvent = {
@@ -33,6 +34,12 @@ export function OperationalDashboard() {
   const tablesQuery = useQuery({
     queryKey: ['tables'],
     queryFn: () => api.tables(token as string),
+    enabled: Boolean(token),
+  });
+
+  const productsQuery = useQuery({
+    queryKey: ['products'],
+    queryFn: () => api.products(token as string),
     enabled: Boolean(token),
   });
 
@@ -113,6 +120,10 @@ export function OperationalDashboard() {
     }
   }, [selectedTableId, tables]);
 
+  const selectedTable = useMemo(() => {
+    return tables.find((table) => table.id === selectedTableId) ?? null;
+  }, [tables, selectedTableId]);
+
   const tableStats = useMemo(() => {
     return {
       total: tables.length,
@@ -126,7 +137,17 @@ export function OperationalDashboard() {
     };
   }, [tables]);
 
-  async function changeTableStatus(table: RestaurantTable, status: string) {
+  async function refreshOperationalData() {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['tables'] }),
+      queryClient.invalidateQueries({ queryKey: ['table-sessions'] }),
+      queryClient.invalidateQueries({ queryKey: ['kitchen'] }),
+      queryClient.invalidateQueries({ queryKey: ['bar'] }),
+      queryClient.invalidateQueries({ queryKey: ['products'] }),
+    ]);
+  }
+
+async function changeTableStatus(table: RestaurantTable, status: TableStatus) {
     if (!token) return;
 
     await api.updateTableStatus(
@@ -136,7 +157,7 @@ export function OperationalDashboard() {
       `Alterado pelo dashboard web para ${status}`,
     );
 
-    await queryClient.invalidateQueries({ queryKey: ['tables'] });
+    await refreshOperationalData();
   }
 
   return (
@@ -163,7 +184,7 @@ export function OperationalDashboard() {
           <button
             className="ghost-button"
             onClick={() => {
-              void queryClient.invalidateQueries();
+              void refreshOperationalData();
             }}
           >
             <RefreshCcw size={16} />
@@ -196,12 +217,21 @@ export function OperationalDashboard() {
           {tablesQuery.isLoading ? (
             <div className="empty-state">Carregando mapa do salão...</div>
           ) : (
-            <FloorMapCanvas
-              tables={tables}
-              selectedTableId={selectedTableId}
-              onSelectTable={setSelectedTableId}
-              onChangeStatus={changeTableStatus}
-            />
+            <>
+              <FloorMapCanvas
+                tables={tables}
+                selectedTableId={selectedTableId}
+                onSelectTable={setSelectedTableId}
+                onChangeStatus={changeTableStatus}
+              />
+
+              <TableActionDrawer
+                token={token}
+                table={selectedTable}
+                products={productsQuery.data ?? []}
+                onRefresh={refreshOperationalData}
+              />
+            </>
           )}
         </section>
 

@@ -1,7 +1,152 @@
 import { config } from './config';
 
+type QueryPrimitive = string | number | boolean | null | undefined;
+type QueryParams = Record<string, QueryPrimitive>;
+
+type ApiOptions = {
+  method?: string;
+  token?: string | null;
+  body?: unknown;
+  query?: QueryParams;
+};
+
+export class ApiError extends Error {
+  status: number;
+  payload: unknown;
+
+  constructor(message: string, status: number, payload: unknown) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.payload = payload;
+  }
+}
+
+function buildUrl(path: string, query?: QueryParams) {
+  const url = new URL(`${config.apiUrl}${path}`);
+
+  if (query) {
+    Object.entries(query).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== '') {
+        url.searchParams.set(key, String(value));
+      }
+    });
+  }
+
+  return url.toString();
+}
+
+async function apiFetch<T>(path: string, options: ApiOptions = {}): Promise<T> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+
+  if (options.token) {
+    headers.Authorization = `Bearer ${options.token}`;
+  }
+
+  const response = await fetch(buildUrl(path, options.query), {
+    method: options.method ?? 'GET',
+    headers,
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+  });
+
+  const text = await response.text();
+  const data = text ? JSON.parse(text) : null;
+
+  if (!response.ok) {
+    const rawMessage =
+      data?.message ??
+      data?.error ??
+      `Erro HTTP ${response.status} em ${path}`;
+
+    const message = Array.isArray(rawMessage)
+      ? rawMessage.join(', ')
+      : String(rawMessage);
+
+    throw new ApiError(message, response.status, data);
+  }
+
+  return data as T;
+}
+
+export type Id = string;
+
+export type UserStatus = 'ACTIVE' | 'INACTIVE' | 'BLOCKED';
+
+export type TableStatus =
+  | 'AVAILABLE'
+  | 'OCCUPIED'
+  | 'WAITING_SERVICE'
+  | 'ORDER_IN_PROGRESS'
+  | 'WAITING_PAYMENT'
+  | 'DIRTY'
+  | 'BLOCKED';
+
+export type TableSessionStatus =
+  | 'OPEN'
+  | 'CLOSED'
+  | 'CANCELLED'
+  | 'TRANSFERRED';
+
+export type OrderStatus =
+  | 'DRAFT'
+  | 'SENT'
+  | 'IN_PREPARATION'
+  | 'READY'
+  | 'DELIVERED'
+  | 'CANCELLED';
+
+export type OrderItemStatus =
+  | 'DRAFT'
+  | 'QUEUED'
+  | 'IN_PREPARATION'
+  | 'READY'
+  | 'DELIVERED'
+  | 'CANCELLED';
+
+export type KitchenTicketStatus =
+  | 'OPEN'
+  | 'IN_PREPARATION'
+  | 'READY'
+  | 'DELIVERED'
+  | 'CANCELLED';
+
+export type BillStatus =
+  | 'OPEN'
+  | 'WAITING_PAYMENT'
+  | 'PARTIALLY_PAID'
+  | 'PAID'
+  | 'CLOSED'
+  | 'CANCELLED';
+
+export type PaymentMethod =
+  | 'CASH'
+  | 'CREDIT_MACHINE'
+  | 'DEBIT_MACHINE'
+  | 'PIX_EXTERNAL'
+  | 'VOUCHER'
+  | 'COURTESY'
+  | 'PENDING';
+
+export type KitchenStationType =
+  | 'KITCHEN'
+  | 'BAR'
+  | 'GRILL'
+  | 'DESSERT'
+  | 'COFFEE'
+  | 'OTHER';
+
+export type ProductType =
+  | 'FOOD'
+  | 'DRINK'
+  | 'DESSERT'
+  | 'SERVICE'
+  | 'OTHER';
+
 export type LoginResponse = {
   accessToken: string;
+  refreshToken?: string;
 };
 
 export type AuthUser = {
@@ -10,18 +155,107 @@ export type AuthUser = {
   branchId: string | null;
   email: string;
   name: string;
+  status?: UserStatus;
   roles: string[];
   permissions: string[];
 };
 
-export type FloorArea = {
+export type Tenant = {
   id: string;
   name: string;
+  slug: string;
+  createdAt: string;
+  updatedAt: string;
+  branches?: Branch[];
+};
+
+export type Branch = {
+  id: string;
+  tenantId: string;
+  name: string;
+  slug: string;
+  timezone: string;
+  currency: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type Role = {
+  id: string;
+  tenantId: string;
+  name: string;
+  key: string;
+  description: string | null;
+  isSystem: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type Permission = {
+  id: string;
+  key: string;
+  name: string;
+  description: string | null;
+  module: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type User = {
+  id: string;
+  tenantId: string;
+  branchId: string | null;
+  name: string;
+  email: string;
+  status: UserStatus;
+  lastLoginAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  roles?: Array<{
+    role: Role;
+  }>;
+};
+
+export type Category = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  name: string;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type KitchenStation = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  name: string;
+  type: KitchenStationType;
+  isActive: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type FloorArea = {
+  id: string;
+  tenantId?: string;
+  branchId?: string;
+  floorMapId?: string | null;
+  name: string;
+  sortOrder?: number;
+  createdAt?: string;
+  updatedAt?: string;
 };
 
 export type FloorObject = {
   id: string;
+  tenantId?: string;
+  branchId?: string;
   floorMapId: string;
+  tableId?: string | null;
+  type?: string;
   x: number;
   y: number;
   width: number;
@@ -29,6 +263,22 @@ export type FloorObject = {
   rotation: number;
   zIndex: number;
   metadata: Record<string, unknown> | null;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+export type FloorMap = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  name: string;
+  version: number;
+  isActive: boolean;
+  data: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+  areas?: FloorArea[];
+  objects?: FloorObject[];
 };
 
 export type RestaurantTable = {
@@ -40,7 +290,7 @@ export type RestaurantTable = {
   name: string | null;
   capacity: number;
   minCapacity: number | null;
-  status: string;
+  status: TableStatus;
   currentSessionId: string | null;
   sortOrder: number;
   createdAt?: string;
@@ -52,8 +302,52 @@ export type RestaurantTable = {
     partySize: number | null;
     waiterId: string | null;
     openedAt: string;
-    status: string;
+    status: TableSessionStatus;
   }>;
+};
+
+export type TableStatusHistory = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  tableId: string;
+  fromStatus: TableStatus | null;
+  toStatus: TableStatus;
+  reason: string | null;
+  createdBy: string | null;
+  createdAt: string;
+};
+
+export type Product = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  categoryId: string | null;
+  kitchenStationId?: string | null;
+  name: string;
+  description: string | null;
+  priceCents: number;
+  costCents?: number | null;
+  type?: ProductType;
+  isActive: boolean;
+  isAvailable: boolean;
+  averagePrepTimeMinutes?: number | null;
+  createdAt?: string;
+  updatedAt?: string;
+  category?: Category | null;
+  kitchenStation?: KitchenStation | null;
+};
+
+export type TableSessionEvent = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  tableSessionId: string;
+  type: string;
+  message: string;
+  metadata: Record<string, unknown> | null;
+  createdBy: string | null;
+  createdAt: string;
 };
 
 export type TableSession = {
@@ -61,10 +355,107 @@ export type TableSession = {
   tenantId: string;
   branchId: string;
   tableId: string;
-  status: string;
+  customerId?: string | null;
+  status: TableSessionStatus;
   partySize: number | null;
+  openedBy: string;
+  closedBy: string | null;
+  waiterId?: string | null;
   openedAt: string;
+  closedAt: string | null;
+  createdAt?: string;
+  updatedAt?: string;
   table?: RestaurantTable;
+  customer?: Customer | null;
+  bill?: Bill | null;
+  orders?: Order[];
+  events?: TableSessionEvent[];
+};
+
+export type OrderItem = {
+  id: string;
+  tenantId?: string;
+  branchId?: string;
+  orderId: string;
+  productId: string;
+  quantity: number;
+  unitPriceCents: number;
+  totalCents?: number;
+  status: OrderItemStatus;
+  notes: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+  product?: Product;
+};
+
+export type Order = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  tableSessionId: string;
+  status: OrderStatus;
+  createdBy?: string;
+  sentAt: string | null;
+  cancelledAt?: string | null;
+  cancelReason?: string | null;
+  createdAt: string;
+  updatedAt?: string;
+  session?: TableSession;
+  items?: OrderItem[];
+};
+
+export type BillItem = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  billId: string;
+  orderItemId?: string | null;
+  description: string;
+  quantity: number;
+  unitPriceCents: number;
+  totalCents: number;
+  createdAt: string;
+  orderItem?: OrderItem | null;
+};
+
+export type ExternalPaymentRecord = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  billId: string;
+  method: PaymentMethod;
+  amountCents: number;
+  note: string | null;
+  createdBy: string;
+  createdAt: string;
+};
+
+export type Bill = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  tableSessionId: string;
+  status: BillStatus;
+  subtotalCents: number;
+  serviceFeeCents: number;
+  discountCents: number;
+  totalCents: number;
+  paidCents: number;
+  closedBy?: string | null;
+  closedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  items?: BillItem[];
+  payments?: ExternalPaymentRecord[];
+  session?: TableSession;
+};
+
+export type KitchenTicketItem = {
+  id: string;
+  kitchenTicketId: string;
+  orderItemId: string;
+  status?: OrderItemStatus;
+  orderItem?: OrderItem;
 };
 
 export type KitchenTicket = {
@@ -73,106 +464,940 @@ export type KitchenTicket = {
   branchId: string;
   orderId: string;
   kitchenStationId: string;
-  status: string;
+  status: KitchenTicketStatus;
   priority: number;
+  startedAt?: string | null;
+  readyAt?: string | null;
+  deliveredAt?: string | null;
   createdAt: string;
-  kitchenStation?: {
-    id: string;
-    name: string;
-    type: string;
+  updatedAt?: string;
+  kitchenStation?: KitchenStation;
+  order?: Order;
+  items?: KitchenTicketItem[];
+};
+
+export type Customer = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  name: string;
+  phone?: string | null;
+  email?: string | null;
+  notes?: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type Reservation = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  customerId?: string | null;
+  tableId?: string | null;
+  name: string;
+  phone?: string | null;
+  partySize: number;
+  startsAt: string;
+  status: string;
+  notes?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  customer?: Customer | null;
+  table?: RestaurantTable | null;
+};
+
+export type WaitlistEntry = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  name: string;
+  phone?: string | null;
+  partySize: number;
+  status: string;
+  quotedWaitMinutes?: number | null;
+  seatedAt?: string | null;
+  cancelledAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type Supplier = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  name: string;
+  phone?: string | null;
+  email?: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type Ingredient = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  name: string;
+  unit: string;
+  stockQuantity: number;
+  minStockQuantity: number;
+  averageCostCents?: number | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CashRegister = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  openedBy: string;
+  closedBy?: string | null;
+  status: string;
+  openingAmountCents: number;
+  closingAmountCents?: number | null;
+  openedAt: string;
+  closedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type AiInsight = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  type: string;
+  severity: string;
+  title: string;
+  message: string;
+  metadata: Record<string, unknown> | null;
+  createdAt: string;
+};
+
+export type OperationalAlert = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  type: string;
+  severity: string;
+  status: string;
+  title: string;
+  message: string;
+  metadata: Record<string, unknown> | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type AuditLog = {
+  id: string;
+  tenantId: string;
+  branchId: string | null;
+  userId: string | null;
+  action: string;
+  entity: string;
+  entityId: string | null;
+  before: unknown;
+  after: unknown;
+  metadata?: unknown;
+  createdAt: string;
+};
+
+export type Paginated<T> = {
+  data: T[];
+  total: number;
+  page: number;
+  limit: number;
+};
+
+export type DashboardSummary = {
+  tables: {
+    total: number;
+    available: number;
+    occupied: number;
+    inPreparation: number;
+    waitingPayment: number;
+    dirty: number;
+    blocked: number;
+  };
+  orders: {
+    open: number;
+    sent: number;
+    inPreparation: number;
+    ready: number;
+  };
+  bills: {
+    open: number;
+    waitingPayment: number;
+    totalOpenCents: number;
+  };
+  kitchen: {
+    openTickets: number;
+    readyTickets: number;
+  };
+  bar: {
+    openTickets: number;
+    readyTickets: number;
   };
 };
 
-type ApiOptions = {
-  method?: string;
-  token?: string | null;
-  body?: unknown;
+export type RealtimeEventPayload<T = unknown> = {
+  event: string;
+  data: T;
+  emittedAt: string;
 };
-
-async function apiFetch<T>(path: string, options: ApiOptions = {}): Promise<T> {
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  };
-
-  if (options.token) {
-    headers.Authorization = `Bearer ${options.token}`;
-  }
-
-  const response = await fetch(`${config.apiUrl}${path}`, {
-    method: options.method ?? 'GET',
-    headers,
-    body: options.body ? JSON.stringify(options.body) : undefined,
-  });
-
-  const text = await response.text();
-  const data = text ? JSON.parse(text) : null;
-
-  if (!response.ok) {
-    const message =
-      data?.message ??
-      data?.error ??
-      `Erro HTTP ${response.status} em ${path}`;
-
-    throw new Error(Array.isArray(message) ? message.join(', ') : message);
-  }
-
-  return data as T;
-}
 
 export const api = {
+  request: apiFetch,
+
   login(email: string, password: string) {
     return apiFetch<LoginResponse>('/auth/login', {
       method: 'POST',
-      body: {
-        email,
-        password,
-      },
+      body: { email, password },
     });
   },
 
   me(token: string) {
-    return apiFetch<AuthUser>('/auth/me', {
+    return apiFetch<AuthUser>('/auth/me', { token });
+  },
+
+  tenantsCurrent(token: string) {
+    return apiFetch<Tenant>('/tenants/current', { token });
+  },
+
+  branchesCurrent(token: string) {
+    return apiFetch<Branch>('/branches/current', { token });
+  },
+
+  branches(token: string) {
+    return apiFetch<Branch[]>('/branches', { token });
+  },
+
+  users(token: string, query?: QueryParams) {
+    return apiFetch<User[]>('/users', { token, query });
+  },
+
+  user(token: string, id: string) {
+    return apiFetch<User>(`/users/${id}`, { token });
+  },
+
+  createUser(
+    token: string,
+    body: {
+      name: string;
+      email: string;
+      password: string;
+      branchId?: string | null;
+      roleIds?: string[];
+    },
+  ) {
+    return apiFetch<User>('/users', {
+      method: 'POST',
       token,
+      body,
+    });
+  },
+
+  updateUser(
+    token: string,
+    id: string,
+    body: Partial<{
+      name: string;
+      email: string;
+      status: UserStatus;
+      branchId: string | null;
+      roleIds: string[];
+    }>,
+  ) {
+    return apiFetch<User>(`/users/${id}`, {
+      method: 'PATCH',
+      token,
+      body,
+    });
+  },
+
+  roles(token: string) {
+    return apiFetch<Role[]>('/roles', { token });
+  },
+
+  permissions(token: string) {
+    return apiFetch<Permission[]>('/permissions', { token });
+  },
+
+  categories(token: string) {
+    return apiFetch<Category[]>('/categories', { token });
+  },
+
+  createCategory(
+    token: string,
+    body: {
+      name: string;
+      sortOrder?: number;
+    },
+  ) {
+    return apiFetch<Category>('/categories', {
+      method: 'POST',
+      token,
+      body,
+    });
+  },
+
+  updateCategory(
+    token: string,
+    id: string,
+    body: Partial<{
+      name: string;
+      sortOrder: number;
+    }>,
+  ) {
+    return apiFetch<Category>(`/categories/${id}`, {
+      method: 'PATCH',
+      token,
+      body,
+    });
+  },
+
+  products(token: string, query?: QueryParams) {
+    return apiFetch<Product[]>('/products', { token, query });
+  },
+
+  product(token: string, id: string) {
+    return apiFetch<Product>(`/products/${id}`, { token });
+  },
+
+  createProduct(
+    token: string,
+    body: {
+      categoryId?: string | null;
+      kitchenStationId?: string | null;
+      name: string;
+      description?: string | null;
+      priceCents: number;
+      costCents?: number | null;
+      type?: ProductType;
+      isActive?: boolean;
+      isAvailable?: boolean;
+      averagePrepTimeMinutes?: number | null;
+    },
+  ) {
+    return apiFetch<Product>('/products', {
+      method: 'POST',
+      token,
+      body,
+    });
+  },
+
+  updateProduct(
+    token: string,
+    id: string,
+    body: Partial<{
+      categoryId: string | null;
+      kitchenStationId: string | null;
+      name: string;
+      description: string | null;
+      priceCents: number;
+      costCents: number | null;
+      type: ProductType;
+      isActive: boolean;
+      isAvailable: boolean;
+      averagePrepTimeMinutes: number | null;
+    }>,
+  ) {
+    return apiFetch<Product>(`/products/${id}`, {
+      method: 'PATCH',
+      token,
+      body,
+    });
+  },
+
+  kitchenStations(token: string) {
+    return apiFetch<KitchenStation[]>('/kitchen-stations', { token });
+  },
+
+  createKitchenStation(
+    token: string,
+    body: {
+      name: string;
+      type: KitchenStationType;
+      sortOrder?: number;
+      isActive?: boolean;
+    },
+  ) {
+    return apiFetch<KitchenStation>('/kitchen-stations', {
+      method: 'POST',
+      token,
+      body,
+    });
+  },
+
+  updateKitchenStation(
+    token: string,
+    id: string,
+    body: Partial<{
+      name: string;
+      type: KitchenStationType;
+      sortOrder: number;
+      isActive: boolean;
+    }>,
+  ) {
+    return apiFetch<KitchenStation>(`/kitchen-stations/${id}`, {
+      method: 'PATCH',
+      token,
+      body,
     });
   },
 
   tables(token: string) {
-    return apiFetch<RestaurantTable[]>('/tables', {
+    return apiFetch<RestaurantTable[]>('/tables', { token });
+  },
+
+  table(token: string, id: string) {
+    return apiFetch<RestaurantTable>(`/tables/${id}`, { token });
+  },
+
+  createTable(
+    token: string,
+    body: {
+      floorAreaId?: string | null;
+      code: string;
+      name?: string | null;
+      capacity: number;
+      minCapacity?: number | null;
+      sortOrder?: number;
+    },
+  ) {
+    return apiFetch<RestaurantTable>('/tables', {
+      method: 'POST',
       token,
+      body,
+    });
+  },
+
+  updateTable(
+    token: string,
+    id: string,
+    body: Partial<{
+      floorAreaId: string | null;
+      code: string;
+      name: string | null;
+      capacity: number;
+      minCapacity: number | null;
+      sortOrder: number;
+    }>,
+  ) {
+    return apiFetch<RestaurantTable>(`/tables/${id}`, {
+      method: 'PATCH',
+      token,
+      body,
     });
   },
 
   updateTableStatus(
     token: string,
     tableId: string,
-    status: string,
+    status: TableStatus,
     reason: string,
   ) {
     return apiFetch<RestaurantTable>(`/tables/${tableId}/status`, {
       method: 'PATCH',
       token,
-      body: {
-        status,
-        reason,
-      },
+      body: { status, reason },
+    });
+  },
+
+  tableStatusHistory(token: string, tableId: string) {
+    return apiFetch<TableStatusHistory[]>(`/tables/${tableId}/status-history`, {
+      token,
+    });
+  },
+
+  floorMaps(token: string) {
+    return apiFetch<FloorMap[]>('/floor-maps', { token });
+  },
+
+  activeFloorMap(token: string) {
+    return apiFetch<FloorMap>('/floor-maps/active', { token });
+  },
+
+  floorMap(token: string, id: string) {
+    return apiFetch<FloorMap>(`/floor-maps/${id}`, { token });
+  },
+
+  createFloorMap(
+    token: string,
+    body: {
+      name: string;
+      data?: Record<string, unknown>;
+      isActive?: boolean;
+    },
+  ) {
+    return apiFetch<FloorMap>('/floor-maps', {
+      method: 'POST',
+      token,
+      body,
+    });
+  },
+
+  updateFloorMap(
+    token: string,
+    id: string,
+    body: Partial<{
+      name: string;
+      data: Record<string, unknown>;
+      isActive: boolean;
+    }>,
+  ) {
+    return apiFetch<FloorMap>(`/floor-maps/${id}`, {
+      method: 'PATCH',
+      token,
+      body,
+    });
+  },
+
+  setActiveFloorMap(token: string, id: string) {
+    return apiFetch<FloorMap>(`/floor-maps/${id}/activate`, {
+      method: 'PATCH',
+      token,
+    });
+  },
+
+  floorAreas(token: string, floorMapId?: string) {
+    return apiFetch<FloorArea[]>('/floor-areas', {
+      token,
+      query: { floorMapId },
+    });
+  },
+
+  floorObjects(token: string, floorMapId?: string) {
+    return apiFetch<FloorObject[]>('/floor-objects', {
+      token,
+      query: { floorMapId },
+    });
+  },
+
+  updateFloorObject(
+    token: string,
+    id: string,
+    body: Partial<{
+      tableId: string | null;
+      type: string;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      rotation: number;
+      zIndex: number;
+      metadata: Record<string, unknown> | null;
+    }>,
+  ) {
+    return apiFetch<FloorObject>(`/floor-objects/${id}`, {
+      method: 'PATCH',
+      token,
+      body,
     });
   },
 
   openSessions(token: string) {
-    return apiFetch<TableSession[]>('/table-sessions/open', {
+    return apiFetch<TableSession[]>('/table-sessions/open', { token });
+  },
+
+  tableSession(token: string, id: string) {
+    return apiFetch<TableSession>(`/table-sessions/${id}`, { token });
+  },
+
+  openTableSession(
+    token: string,
+    body: {
+      tableId: string;
+      partySize?: number;
+      customerId?: string | null;
+      waiterId?: string | null;
+      note?: string;
+    },
+  ) {
+    return apiFetch<TableSession>('/table-sessions/open', {
+      method: 'POST',
+      token,
+      body,
+    });
+  },
+
+  closeTableSession(
+    token: string,
+    sessionId: string,
+    body?: {
+      note?: string;
+    },
+  ) {
+    return apiFetch<TableSession>(`/table-sessions/${sessionId}/close`, {
+      method: 'PATCH',
+      token,
+      body: body ?? {},
+    });
+  },
+
+  cancelTableSession(
+    token: string,
+    sessionId: string,
+    body: {
+      reason: string;
+    },
+  ) {
+    return apiFetch<TableSession>(`/table-sessions/${sessionId}/cancel`, {
+      method: 'PATCH',
+      token,
+      body,
+    });
+  },
+
+  transferTableSession(
+    token: string,
+    sessionId: string,
+    body: {
+      toTableId: string;
+      reason?: string;
+    },
+  ) {
+    return apiFetch<TableSession>(`/table-sessions/${sessionId}/transfer`, {
+      method: 'PATCH',
+      token,
+      body,
+    });
+  },
+
+  orders(token: string, query?: QueryParams) {
+    return apiFetch<Order[]>('/orders', { token, query });
+  },
+
+  order(token: string, id: string) {
+    return apiFetch<Order>(`/orders/${id}`, { token });
+  },
+
+  createOrder(token: string, tableSessionId: string) {
+    return apiFetch<Order>('/orders', {
+      method: 'POST',
+      token,
+      body: { tableSessionId },
+    });
+  },
+
+  addOrderItem(
+    token: string,
+    orderId: string,
+    body: {
+      productId: string;
+      quantity: number;
+      notes?: string;
+    },
+  ) {
+    return apiFetch<Order>(`/orders/${orderId}/items`, {
+      method: 'POST',
+      token,
+      body,
+    });
+  },
+
+  updateOrderItem(
+    token: string,
+    orderId: string,
+    itemId: string,
+    body: Partial<{
+      quantity: number;
+      notes: string | null;
+      status: OrderItemStatus;
+    }>,
+  ) {
+    return apiFetch<Order>(`/orders/${orderId}/items/${itemId}`, {
+      method: 'PATCH',
+      token,
+      body,
+    });
+  },
+
+  removeOrderItem(token: string, orderId: string, itemId: string) {
+    return apiFetch<Order>(`/orders/${orderId}/items/${itemId}`, {
+      method: 'DELETE',
       token,
     });
   },
 
-  kitchenTickets(token: string) {
+  sendOrder(token: string, orderId: string, note?: string) {
+    return apiFetch<Order>(`/orders/${orderId}/send`, {
+      method: 'PATCH',
+      token,
+      body: {
+        note: note ?? 'Pedido enviado pelo dashboard web',
+      },
+    });
+  },
+
+  cancelOrder(
+    token: string,
+    orderId: string,
+    body: {
+      reason: string;
+    },
+  ) {
+    return apiFetch<Order>(`/orders/${orderId}/cancel`, {
+      method: 'PATCH',
+      token,
+      body,
+    });
+  },
+
+  kitchenTickets(token: string, query?: QueryParams) {
     return apiFetch<KitchenTicket[]>('/kitchen/tickets', {
       token,
+      query,
     });
   },
 
-  barTickets(token: string) {
+  startKitchenTicket(token: string, ticketId: string) {
+    return apiFetch<KitchenTicket>(`/kitchen/tickets/${ticketId}/start`, {
+      method: 'PATCH',
+      token,
+    });
+  },
+
+  markKitchenTicketReady(token: string, ticketId: string) {
+    return apiFetch<KitchenTicket>(`/kitchen/tickets/${ticketId}/ready`, {
+      method: 'PATCH',
+      token,
+    });
+  },
+
+  deliverKitchenTicket(token: string, ticketId: string) {
+    return apiFetch<KitchenTicket>(`/kitchen/tickets/${ticketId}/deliver`, {
+      method: 'PATCH',
+      token,
+    });
+  },
+
+  barTickets(token: string, query?: QueryParams) {
     return apiFetch<KitchenTicket[]>('/bar/tickets', {
       token,
+      query,
+    });
+  },
+
+  startBarTicket(token: string, ticketId: string) {
+    return apiFetch<KitchenTicket>(`/bar/tickets/${ticketId}/start`, {
+      method: 'PATCH',
+      token,
+    });
+  },
+
+  markBarTicketReady(token: string, ticketId: string) {
+    return apiFetch<KitchenTicket>(`/bar/tickets/${ticketId}/ready`, {
+      method: 'PATCH',
+      token,
+    });
+  },
+
+  deliverBarTicket(token: string, ticketId: string) {
+    return apiFetch<KitchenTicket>(`/bar/tickets/${ticketId}/deliver`, {
+      method: 'PATCH',
+      token,
+    });
+  },
+
+  bill(token: string, id: string) {
+    return apiFetch<Bill>(`/bills/${id}`, { token });
+  },
+
+  billBySession(token: string, tableSessionId: string) {
+    return apiFetch<Bill>(`/table-sessions/${tableSessionId}/bill`, {
+      token,
+    });
+  },
+
+  requestBill(
+    token: string,
+    tableSessionId: string,
+    body?: {
+      note?: string;
+    },
+  ) {
+    return apiFetch<Bill>(`/table-sessions/${tableSessionId}/request-bill`, {
+      method: 'PATCH',
+      token,
+      body: body ?? {},
+    });
+  },
+
+  applyBillDiscount(
+    token: string,
+    billId: string,
+    body: {
+      discountCents: number;
+      reason?: string;
+    },
+  ) {
+    return apiFetch<Bill>(`/bills/${billId}/discount`, {
+      method: 'PATCH',
+      token,
+      body,
+    });
+  },
+
+  registerBillPayment(
+    token: string,
+    billId: string,
+    body: {
+      method: PaymentMethod;
+      amountCents: number;
+      note?: string;
+    },
+  ) {
+    return apiFetch<Bill>(`/bills/${billId}/payments`, {
+      method: 'POST',
+      token,
+      body,
+    });
+  },
+
+  closeBill(token: string, billId: string) {
+    return apiFetch<Bill>(`/bills/${billId}/close`, {
+      method: 'PATCH',
+      token,
+    });
+  },
+
+  customers(token: string, query?: QueryParams) {
+    return apiFetch<Customer[]>('/customers', { token, query });
+  },
+
+  createCustomer(
+    token: string,
+    body: {
+      name: string;
+      phone?: string | null;
+      email?: string | null;
+      notes?: string | null;
+    },
+  ) {
+    return apiFetch<Customer>('/customers', {
+      method: 'POST',
+      token,
+      body,
+    });
+  },
+
+  reservations(token: string, query?: QueryParams) {
+    return apiFetch<Reservation[]>('/reservations', { token, query });
+  },
+
+  createReservation(
+    token: string,
+    body: {
+      customerId?: string | null;
+      tableId?: string | null;
+      name: string;
+      phone?: string | null;
+      partySize: number;
+      startsAt: string;
+      notes?: string | null;
+    },
+  ) {
+    return apiFetch<Reservation>('/reservations', {
+      method: 'POST',
+      token,
+      body,
+    });
+  },
+
+  waitlist(token: string, query?: QueryParams) {
+    return apiFetch<WaitlistEntry[]>('/waitlist', { token, query });
+  },
+
+  createWaitlistEntry(
+    token: string,
+    body: {
+      name: string;
+      phone?: string | null;
+      partySize: number;
+      quotedWaitMinutes?: number | null;
+      notes?: string | null;
+    },
+  ) {
+    return apiFetch<WaitlistEntry>('/waitlist', {
+      method: 'POST',
+      token,
+      body,
+    });
+  },
+
+  ingredients(token: string, query?: QueryParams) {
+    return apiFetch<Ingredient[]>('/ingredients', { token, query });
+  },
+
+  suppliers(token: string, query?: QueryParams) {
+    return apiFetch<Supplier[]>('/suppliers', { token, query });
+  },
+
+  cashRegisters(token: string, query?: QueryParams) {
+    return apiFetch<CashRegister[]>('/cash-registers', {
+      token,
+      query,
+    });
+  },
+
+  openCashRegister(
+    token: string,
+    body: {
+      openingAmountCents: number;
+      note?: string;
+    },
+  ) {
+    return apiFetch<CashRegister>('/cash-registers/open', {
+      method: 'POST',
+      token,
+      body,
+    });
+  },
+
+  closeCashRegister(
+    token: string,
+    cashRegisterId: string,
+    body: {
+      closingAmountCents: number;
+      note?: string;
+    },
+  ) {
+    return apiFetch<CashRegister>(`/cash-registers/${cashRegisterId}/close`, {
+      method: 'PATCH',
+      token,
+      body,
+    });
+  },
+
+  dashboardSummary(token: string) {
+    return apiFetch<DashboardSummary>('/dashboard/summary', { token });
+  },
+
+  auditLogs(token: string, query?: QueryParams) {
+    return apiFetch<AuditLog[]>('/audit-logs', { token, query });
+  },
+
+  aiInsights(token: string, query?: QueryParams) {
+    return apiFetch<AiInsight[]>('/ai/insights', { token, query });
+  },
+
+  aiRecommendations(token: string, query?: QueryParams) {
+    return apiFetch<AiInsight[]>('/ai/recommendations', {
+      token,
+      query,
+    });
+  },
+
+  aiForecast(token: string, query?: QueryParams) {
+    return apiFetch<AiInsight[]>('/ai/forecast', {
+      token,
+      query,
+    });
+  },
+
+  operationalAlerts(token: string, query?: QueryParams) {
+    return apiFetch<OperationalAlert[]>('/alerts', {
+      token,
+      query,
     });
   },
 };

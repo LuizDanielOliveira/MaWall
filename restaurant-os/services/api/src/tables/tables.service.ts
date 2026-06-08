@@ -273,14 +273,30 @@ export class TablesService {
     });
 
     if (!current) {
-      throw new NotFoundException('Mesa não encontrada');
-    }
+  throw new NotFoundException('Mesa não encontrada');
+}
 
-    if (current.status === dto.status) {
-      return current;
-    }
+if (dto.status === TableStatus.BLOCKED && current.currentSessionId) {
+  throw new BadRequestException(
+    'Não é possível bloquear uma mesa com atendimento aberto. Feche a sessão antes de bloquear.',
+  );
+}
 
-    this.validateStatusTransition(current.status, dto.status);
+if (
+  dto.status === TableStatus.AVAILABLE &&
+  current.status === TableStatus.BLOCKED &&
+  current.currentSessionId
+) {
+  throw new BadRequestException(
+    'Esta mesa bloqueada possui atendimento aberto. Feche ou corrija a sessão antes de liberar.',
+  );
+}
+
+if (current.status === dto.status) {
+  return current;
+}
+
+this.validateStatusTransition(current.status, dto.status);
 
     const updated = await this.prisma.$transaction(async (tx) => {
       const table = await tx.restaurantTable.update({
