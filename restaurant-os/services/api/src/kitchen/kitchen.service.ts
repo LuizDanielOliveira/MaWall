@@ -16,6 +16,7 @@ import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import { StockService } from '../inventory/stock.service';
 import { TicketActionDto } from './dto/ticket-action.dto';
 import { TicketQueryDto } from './dto/ticket-query.dto';
 
@@ -27,6 +28,7 @@ export class KitchenService {
     private readonly prisma: PrismaService,
     private readonly auditLogService: AuditLogService,
     private readonly realtimeService: RealtimeService,
+    private readonly stockService: StockService,
   ) {}
 
   private getBranchId(user: JwtPayload) {
@@ -114,7 +116,9 @@ export class KitchenService {
     );
 
     if (ticket.status !== KitchenTicketStatus.OPEN) {
-      throw new BadRequestException('Apenas tickets OPEN podem iniciar preparo');
+      throw new BadRequestException(
+        'Apenas tickets OPEN podem iniciar preparo',
+      );
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
@@ -180,7 +184,13 @@ export class KitchenService {
 
     const fullTicket = await this.findOne(user, scope, ticketId);
 
-    this.emitTicketRealtime(user, branchId, scope, 'ticket.started', fullTicket);
+    this.emitTicketRealtime(
+      user,
+      branchId,
+      scope,
+      'ticket.started',
+      fullTicket,
+    );
 
     return fullTicket;
   }
@@ -250,7 +260,8 @@ export class KitchenService {
         tableSessionId: ticket.order.tableSessionId,
         createdBy: user.sub,
         type: `${scope}.ticket.ready`,
-        message: dto.note ?? `${this.scopeLabel(scope)} marcou ticket como pronto`,
+        message:
+          dto.note ?? `${this.scopeLabel(scope)} marcou ticket como pronto`,
         metadata: {
           ticketId,
           stationId: ticket.kitchenStationId,
@@ -322,6 +333,12 @@ export class KitchenService {
         },
       });
 
+      const stockChanges = await this.stockService.consumeOrderItems(
+        tx,
+        user,
+        orderItemIds,
+      );
+
       await this.recalculateOrderStatus(tx, ticket.orderId);
 
       const tableChange = await this.recalculateSessionTableStatus(tx, {
@@ -338,7 +355,8 @@ export class KitchenService {
         tableSessionId: ticket.order.tableSessionId,
         createdBy: user.sub,
         type: `${scope}.ticket.delivered`,
-        message: dto.note ?? `${this.scopeLabel(scope)} marcou ticket como entregue`,
+        message:
+          dto.note ?? `${this.scopeLabel(scope)} marcou ticket como entregue`,
         metadata: {
           ticketId,
           stationId: ticket.kitchenStationId,
@@ -349,6 +367,7 @@ export class KitchenService {
       return {
         updatedTicket,
         tableChange,
+        stockChanges,
       };
     });
 
@@ -363,9 +382,20 @@ export class KitchenService {
       after: this.toJson(result.updatedTicket),
     });
 
+    await this.stockService.auditConsumption(user, result.stockChanges, {
+      ticketId,
+      scope,
+    });
+
     const fullTicket = await this.findOne(user, scope, ticketId);
 
-    this.emitTicketRealtime(user, branchId, scope, 'ticket.delivered', fullTicket);
+    this.emitTicketRealtime(
+      user,
+      branchId,
+      scope,
+      'ticket.delivered',
+      fullTicket,
+    );
 
     if (result.tableChange) {
       this.realtimeService.emitToBranch(
@@ -435,8 +465,7 @@ export class KitchenService {
     );
 
     const isReadyOrDelivered = (status: OrderItemStatus) =>
-      status === OrderItemStatus.READY ||
-      status === OrderItemStatus.DELIVERED;
+      status === OrderItemStatus.READY || status === OrderItemStatus.DELIVERED;
 
     const allReadyOrDelivered = activeItems.every((item) =>
       isReadyOrDelivered(item.status),

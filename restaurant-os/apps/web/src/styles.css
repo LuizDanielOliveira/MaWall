@@ -9976,3 +9976,1458 @@ textarea:focus-visible {
     grid-template-columns: 1fr;
   }
 }
+
+/* -------------------------------------------------------------------------- */
+/* Inventory */
+/* -------------------------------------------------------------------------- */
+
+.inventory-center {
+  display: grid;
+  gap: 12px;
+  letter-spacing: 0;
+}
+
+.inventory-center button,
+.inventory-center input,
+.inventory-center select,
+.inventory-center textarea,
+.inventory-dialog button,
+.inventory-dialog input,
+.inventory-dialog select,
+.inventory-dialog textarea {
+  letter-spacing: 0;
+}
+
+.inventory-header,
+.inventory-header-actions,
+.inventory-section-view > header,
+.inventory-list-panel > header,
+.inventory-detail > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.inventory-header > div:first-child > span,
+.inventory-section-view > header > div > span,
+.inventory-detail > header > div > span {
+  color: var(--accent);
+  font-size: 9px;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.inventory-header h2 {
+  margin: 3px 0 0;
+  font-size: 30px;
+  line-height: 1.05;
+}
+
+.inventory-section-view > header h3,
+.inventory-detail > header h3 {
+  margin: 3px 0 0;
+  font-size: 19px;
+  line-height: 1.1;
+}
+
+.inventory-header-actions > button,
+.inventory-detail > header > button {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+}
+
+.inventory-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.inventory-live i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted-2);
+}
+
+.inventory-live.is-active {
+  color: var(--success);
+}
+
+.inventory-live.is-active i {
+  background: var(--success);
+  box-shadow: 0 0 0 4px rgba(38, 114, 74, 0.1);
+}
+
+.inventory-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.inventory-tabs button {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 850;
+}
+
+.inventory-tabs button.is-active {
+  background: var(--accent);
+  color: #fff;
+}
+
+.inventory-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.inventory-metric {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 13px;
+  border-left: 1px solid var(--border);
+}
+
+.inventory-metric:first-child {
+  border-left: 0;
+}
+
+.inventory-metric > span {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--surface-2);
+  color: var(--text-soft);
+}
+
+.inventory-metric.is-warning > span {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.inventory-metric.is-danger > span {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.inventory-metric.is-info > span {
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.inventory-metric strong,
+.inventory-metric small {
+  display: block;
+}
+
+.inventory-metric strong {
+  overflow: hidden;
+  font-size: 17px;
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inventory-metric small {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 750;
+}
+
+.inventory-toolbar {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) auto minmax(145px, 0.4fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.inventory-search {
+  min-width: 0;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg-soft);
+  color: var(--muted);
+}
+
+.inventory-search input {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: 11px;
+}
+
+.inventory-segmented {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg-soft);
+}
+
+.inventory-segmented button {
+  min-height: 30px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.inventory-segmented button.is-active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 3px rgba(31, 27, 22, 0.08);
+}
+
+.inventory-toolbar > select {
+  min-width: 0;
+  height: 38px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg-soft);
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.inventory-toolbar > button,
+.inventory-section-view > header > button,
+.inventory-section-actions button {
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background: var(--surface);
+  font-size: 10px;
+  font-weight: 850;
+}
+
+.inventory-toolbar > button.is-primary,
+.inventory-section-view > header > button.is-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.inventory-workspace {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(520px, 1fr) 340px;
+  align-items: start;
+  overflow: clip;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.inventory-list-panel {
+  min-width: 0;
+}
+
+.inventory-list-panel > header {
+  min-height: 54px;
+  padding: 10px 13px;
+  border-bottom: 1px solid var(--border);
+}
+
+.inventory-list-panel > header strong,
+.inventory-list-panel > header span {
+  display: block;
+}
+
+.inventory-list-panel > header strong {
+  font-size: 11px;
+}
+
+.inventory-list-panel > header span {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.inventory-table-wrap {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.inventory-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.inventory-table th,
+.inventory-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.inventory-table th {
+  color: var(--muted);
+  background: var(--bg-soft);
+  font-size: 8px;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.inventory-table td {
+  overflow: hidden;
+  font-size: 10px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inventory-table tbody tr {
+  cursor: pointer;
+}
+
+.inventory-table tbody tr:hover,
+.inventory-table tbody tr.is-selected {
+  background: rgba(47, 122, 80, 0.055);
+}
+
+.inventory-table tbody tr.is-selected td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.inventory-table td strong,
+.inventory-table td span {
+  display: block;
+}
+
+.inventory-table td span {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 650;
+}
+
+.inventory-table td.is-positive,
+.inventory-detail-section strong.is-positive {
+  color: var(--success);
+}
+
+.inventory-table td.is-negative,
+.inventory-detail-section strong.is-negative {
+  color: var(--danger);
+}
+
+.stock-status,
+.purchase-status,
+.inventory-inactive,
+.supplier-state {
+  width: fit-content;
+  display: inline-flex !important;
+  align-items: center;
+  min-height: 23px;
+  margin: 0 !important;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 8px !important;
+  font-weight: 900 !important;
+}
+
+.stock-status.is-ok,
+.purchase-status.is-received,
+.supplier-state.is-active {
+  background: var(--success-soft);
+  color: var(--success) !important;
+}
+
+.stock-status.is-low,
+.purchase-status.is-ordered,
+.purchase-status.is-partially_received {
+  background: var(--warning-soft);
+  color: var(--warning) !important;
+}
+
+.stock-status.is-out,
+.purchase-status.is-cancelled,
+.inventory-inactive {
+  background: var(--danger-soft);
+  color: var(--danger) !important;
+}
+
+.purchase-status.is-draft,
+.supplier-state {
+  background: var(--surface-2);
+  color: var(--muted) !important;
+}
+
+.inventory-detail {
+  min-width: 0;
+  position: sticky;
+  top: 12px;
+  display: grid;
+  gap: 11px;
+  padding: 13px;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.inventory-detail.is-empty {
+  min-height: 360px;
+  place-content: center;
+  justify-items: center;
+  color: var(--muted);
+  text-align: center;
+}
+
+.inventory-detail.is-empty strong {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.inventory-detail.is-empty span {
+  max-width: 230px;
+  font-size: 9px;
+  line-height: 1.45;
+}
+
+.inventory-detail-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.inventory-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+
+.inventory-detail-grid > div {
+  min-width: 0;
+  padding: 8px;
+  border-top: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+  background: var(--bg-soft);
+}
+
+.inventory-detail-grid > div:nth-child(-n + 2) {
+  border-top: 0;
+}
+
+.inventory-detail-grid > div:nth-child(odd) {
+  border-left: 0;
+}
+
+.inventory-detail-grid dt {
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 850;
+  text-transform: uppercase;
+}
+
+.inventory-detail-grid dd {
+  margin: 3px 0 0;
+  overflow: hidden;
+  font-size: 10px;
+  font-weight: 850;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inventory-quick-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.inventory-quick-actions button {
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.inventory-quick-actions button.is-danger {
+  border-color: rgba(163, 58, 49, 0.18);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.inventory-detail-section {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+
+.inventory-detail-section > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.inventory-detail-section > header strong {
+  font-size: 9px;
+  text-transform: uppercase;
+}
+
+.inventory-detail-section > header span {
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.inventory-detail-section ul {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inventory-detail-section li {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 7px;
+  background: var(--bg-soft);
+  font-size: 9px;
+}
+
+.inventory-detail-section li:first-child {
+  border-radius: 6px 6px 0 0;
+}
+
+.inventory-detail-section li:last-child {
+  border-radius: 0 0 6px 6px;
+}
+
+.inventory-detail-section li span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inventory-detail-section p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.45;
+}
+
+.inventory-section-view {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.inventory-section-view > header {
+  min-height: 62px;
+  padding: 11px 13px;
+  border-bottom: 1px solid var(--border);
+}
+
+.inventory-section-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.supplier-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.supplier-list article {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 13px;
+  border-bottom: 1px solid var(--border);
+}
+
+.supplier-list article:nth-child(odd) {
+  border-right: 1px solid var(--border);
+}
+
+.supplier-list article > div:first-child strong,
+.supplier-list article > div:first-child span {
+  display: block;
+}
+
+.supplier-list article > div:first-child strong {
+  font-size: 11px;
+}
+
+.supplier-list article > div:first-child span {
+  margin-top: 3px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.supplier-list dl {
+  display: flex;
+  gap: 16px;
+  margin: 0;
+}
+
+.supplier-list dt {
+  color: var(--muted);
+  font-size: 7px;
+  font-weight: 850;
+  text-transform: uppercase;
+}
+
+.supplier-list dd {
+  margin: 2px 0 0;
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.supplier-list article > button {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg-soft);
+}
+
+.purchase-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 10px;
+}
+
+.purchase-list article {
+  min-width: 0;
+  display: grid;
+  gap: 9px;
+  padding: 11px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+}
+
+.purchase-list article > header,
+.purchase-list article > footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.purchase-list article > header span,
+.purchase-list article > header strong {
+  display: block;
+}
+
+.purchase-list article > header span {
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.purchase-list article > header strong {
+  margin-top: 2px;
+  font-size: 14px;
+}
+
+.purchase-list ul {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.purchase-list li {
+  min-width: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 7px;
+  background: var(--bg-soft);
+  font-size: 9px;
+}
+
+.purchase-list li span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.purchase-list article > footer {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.purchase-list article > footer > span {
+  color: var(--muted);
+  font-size: 8px;
+}
+
+.purchase-list article > footer button {
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px;
+  border: 1px solid var(--accent);
+  border-radius: 7px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 850;
+}
+
+.inventory-empty,
+.inventory-access-state {
+  min-height: 260px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.inventory-empty strong,
+.inventory-access-state strong {
+  color: var(--text);
+  font-size: 12px;
+}
+
+.inventory-access-state {
+  min-height: 420px;
+}
+
+.inventory-access-state span {
+  font-size: 10px;
+}
+
+.inventory-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(31, 27, 22, 0.46);
+}
+
+.inventory-dialog {
+  width: min(560px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 18px 50px rgba(31, 27, 22, 0.2);
+}
+
+.inventory-dialog.is-wide {
+  width: min(760px, 100%);
+}
+
+.inventory-dialog > header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.inventory-dialog-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.inventory-dialog-title > span {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.inventory-dialog-title h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.inventory-dialog > header > button {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg-soft);
+}
+
+.inventory-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 14px;
+}
+
+.inventory-form label {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 850;
+  text-transform: uppercase;
+}
+
+.inventory-form .is-wide {
+  grid-column: 1 / -1;
+}
+
+.inventory-form input,
+.inventory-form select,
+.inventory-form textarea {
+  min-width: 0;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg-soft);
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 650;
+  text-transform: none;
+}
+
+.inventory-form input,
+.inventory-form select {
+  height: 38px;
+  padding: 0 10px;
+}
+
+.inventory-form textarea {
+  padding: 9px 10px;
+  resize: vertical;
+}
+
+.inventory-check {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg-soft);
+  text-transform: none !important;
+}
+
+.inventory-check input {
+  width: 16px;
+  height: 16px;
+}
+
+.inventory-check strong,
+.inventory-check small {
+  display: block;
+}
+
+.inventory-check strong {
+  color: var(--text);
+  font-size: 10px;
+}
+
+.inventory-check small {
+  margin-top: 2px;
+  font-size: 8px;
+}
+
+.inventory-current-balance,
+.purchase-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--success-soft);
+}
+
+.inventory-current-balance span,
+.purchase-total span {
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.inventory-current-balance strong,
+.purchase-total strong {
+  font-size: 12px;
+}
+
+.inventory-form-error,
+.recipe-message {
+  padding: 8px 10px;
+  border: 1px solid rgba(163, 58, 49, 0.18);
+  border-radius: 7px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 9px;
+  font-weight: 750;
+}
+
+.inventory-form footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 7px;
+  padding-top: 4px;
+}
+
+.inventory-form footer button,
+.purchase-lines header button {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background: var(--surface);
+  font-size: 10px;
+  font-weight: 850;
+}
+
+.inventory-form footer button.is-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.purchase-lines {
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  overflow: hidden;
+}
+
+.purchase-lines > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 9px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-soft);
+}
+
+.purchase-lines > header strong {
+  font-size: 9px;
+  text-transform: uppercase;
+}
+
+.purchase-lines header button {
+  min-height: 30px;
+  padding: 0 9px;
+  font-size: 9px;
+}
+
+.purchase-line {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) 110px 125px 32px;
+  gap: 6px;
+  padding: 7px;
+  border-bottom: 1px solid var(--border);
+}
+
+.purchase-line:last-child {
+  border-bottom: 0;
+}
+
+.purchase-line > button {
+  width: 32px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--danger);
+}
+
+.inventory-message {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 150;
+  max-width: min(420px, calc(100vw - 40px));
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid rgba(38, 114, 74, 0.2);
+  border-radius: 7px;
+  background: var(--success-soft);
+  color: var(--success);
+  box-shadow: 0 10px 35px rgba(31, 27, 22, 0.16);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.inventory-message button {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: currentColor;
+}
+
+/* Product technical sheet */
+
+.product-recipe-panel {
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  overflow: hidden;
+}
+
+.product-recipe-summary {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 0;
+  background: var(--bg-soft);
+  text-align: left;
+}
+
+.product-recipe-icon {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.product-recipe-summary strong,
+.product-recipe-summary small {
+  display: block;
+}
+
+.product-recipe-summary strong {
+  font-size: 9px;
+}
+
+.product-recipe-summary small {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 8px;
+}
+
+.product-recipe-cost {
+  text-align: right;
+}
+
+.product-recipe-content {
+  display: grid;
+  gap: 8px;
+  padding: 9px;
+  border-top: 1px solid var(--border);
+}
+
+.recipe-items {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recipe-items li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 7px;
+  background: var(--bg-soft);
+}
+
+.recipe-items li strong,
+.recipe-items li small {
+  display: block;
+  font-size: 8px;
+}
+
+.recipe-items li small {
+  margin-top: 2px;
+  color: var(--muted);
+}
+
+.recipe-empty,
+.recipe-notes {
+  margin: 0;
+  color: var(--muted);
+  font-size: 8px;
+  line-height: 1.45;
+}
+
+.recipe-notes {
+  padding: 7px;
+  border-left: 2px solid var(--border-strong);
+  background: var(--bg-soft);
+}
+
+.recipe-edit-button,
+.recipe-add-row,
+.recipe-editor-actions button {
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  font-size: 8px;
+  font-weight: 850;
+}
+
+.recipe-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 8px;
+}
+
+.recipe-editor-head strong {
+  color: var(--text);
+  font-size: 10px;
+}
+
+.recipe-editor-rows {
+  display: grid;
+  gap: 5px;
+}
+
+.recipe-editor-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px 26px 28px;
+  align-items: center;
+  gap: 5px;
+}
+
+.recipe-editor-row select,
+.recipe-editor-row input,
+.recipe-instructions textarea {
+  min-width: 0;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-soft);
+  font-size: 8px;
+}
+
+.recipe-editor-row select,
+.recipe-editor-row input {
+  height: 31px;
+  padding: 0 6px;
+}
+
+.recipe-editor-row > span {
+  color: var(--muted);
+  font-size: 8px;
+  text-align: center;
+}
+
+.recipe-editor-row > button {
+  width: 28px;
+  height: 31px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--danger);
+}
+
+.recipe-instructions {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 800;
+}
+
+.recipe-instructions textarea {
+  padding: 7px;
+  resize: vertical;
+}
+
+.recipe-editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.recipe-editor-actions button.is-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+@media (max-width: 1180px) {
+  .inventory-toolbar {
+    grid-template-columns: minmax(220px, 1fr) auto minmax(130px, 0.45fr);
+  }
+
+  .inventory-toolbar > button {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
+
+  .inventory-workspace {
+    grid-template-columns: minmax(450px, 1fr) 310px;
+  }
+
+  .supplier-list {
+    grid-template-columns: 1fr;
+  }
+
+  .supplier-list article:nth-child(odd) {
+    border-right: 0;
+  }
+}
+
+@media (max-width: 900px) {
+  .inventory-toolbar {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .inventory-search {
+    grid-column: 1 / -1;
+  }
+
+  .inventory-segmented {
+    overflow-x: auto;
+  }
+
+  .inventory-toolbar > button {
+    grid-column: auto;
+    justify-self: stretch;
+  }
+
+  .inventory-workspace {
+    display: block;
+    overflow: visible;
+  }
+
+  .inventory-detail {
+    position: static;
+    border-top: 1px solid var(--border);
+    border-left: 0;
+  }
+
+  .purchase-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 680px) {
+  .inventory-header {
+    align-items: flex-start;
+  }
+
+  .inventory-header h2 {
+    font-size: 25px;
+  }
+
+  .inventory-live {
+    display: none;
+  }
+
+  .inventory-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    overflow: visible;
+  }
+
+  .inventory-tabs button {
+    min-width: 0;
+  }
+
+  .inventory-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .inventory-metric {
+    border-top: 1px solid var(--border);
+  }
+
+  .inventory-metric:nth-child(-n + 2) {
+    border-top: 0;
+  }
+
+  .inventory-metric:nth-child(odd) {
+    border-left: 0;
+  }
+
+  .inventory-toolbar {
+    grid-template-columns: 1fr;
+  }
+
+  .inventory-search,
+  .inventory-toolbar > button {
+    grid-column: auto;
+  }
+
+  .inventory-segmented {
+    width: 100%;
+  }
+
+  .inventory-segmented button {
+    flex: 1;
+  }
+
+  .inventory-section-view > header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .inventory-section-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .inventory-list-panel .inventory-table {
+    table-layout: auto;
+  }
+
+  .inventory-list-panel .inventory-table th:nth-child(n + 4),
+  .inventory-list-panel .inventory-table td:nth-child(n + 4) {
+    display: none;
+  }
+
+  .supplier-list article {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .supplier-list dl {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .supplier-state {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .supplier-list article > button {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .inventory-form {
+    grid-template-columns: 1fr;
+  }
+
+  .inventory-form .is-wide {
+    grid-column: auto;
+  }
+
+  .purchase-line {
+    grid-template-columns: minmax(0, 1fr) 80px 32px;
+  }
+
+  .purchase-line input:nth-of-type(2) {
+    grid-column: 1 / 3;
+  }
+}

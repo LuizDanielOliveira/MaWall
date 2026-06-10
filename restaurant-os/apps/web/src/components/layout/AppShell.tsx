@@ -10,6 +10,7 @@ import {
   LogOut,
   Map,
   Menu,
+  PackageOpen,
   Settings,
   Store,
   Table2,
@@ -28,6 +29,7 @@ export type AppSection =
   | 'orders'
   | 'billing'
   | 'menu'
+  | 'inventory'
   | 'customers'
   | 'reservations'
   | 'ai'
@@ -106,6 +108,13 @@ const sections: Array<{
     description: 'Produtos e disponibilidade',
     group: 'management',
     icon: <BookOpenText size={18} />,
+  },
+  {
+    id: 'inventory',
+    label: 'Estoque',
+    description: 'Insumos, compras e custos',
+    group: 'management',
+    icon: <PackageOpen size={18} />,
   },
   {
     id: 'customers',

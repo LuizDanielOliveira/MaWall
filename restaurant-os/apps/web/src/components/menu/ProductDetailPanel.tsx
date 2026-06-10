@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import type { Product } from "../../lib/api";
 import { ProductModifierGroupsPanel } from "../modifiers/ProductModifierGroupsPanel";
+import { ProductRecipePanel } from "./ProductRecipePanel";
 import { ProductStatusPill } from "./ProductStatusPill";
 import {
   formatMenuMoney,
@@ -22,6 +23,8 @@ export function ProductDetailPanel({
   token,
   product,
   canManage,
+  canViewInventory,
+  canManageInventory,
   busy,
   onEdit,
   onToggleAvailability,
@@ -31,6 +34,8 @@ export function ProductDetailPanel({
   token: string;
   product: Product | null;
   canManage: boolean;
+  canViewInventory: boolean;
+  canManageInventory: boolean;
   busy: boolean;
   onEdit: () => void;
   onToggleAvailability: () => void;
@@ -162,6 +167,13 @@ export function ProductDetailPanel({
         token={token}
         product={product}
         canManage={canManage}
+      />
+
+      <ProductRecipePanel
+        token={token}
+        product={product}
+        canView={canViewInventory}
+        canManage={canManageInventory}
       />
 
       {canManage && (

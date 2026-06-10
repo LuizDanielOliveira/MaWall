@@ -19,6 +19,10 @@ describe('KitchenService ticket filters', () => {
       prisma as never,
       { create: jest.fn() } as never,
       {} as never,
+      {
+        consumeOrderItems: jest.fn().mockResolvedValue([]),
+        auditConsumption: jest.fn(),
+      } as never,
     );
 
     return { prisma, service };

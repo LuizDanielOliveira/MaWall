@@ -1,0 +1,32 @@
+import { Module } from '@nestjs/common';
+import { AuthModule } from '../auth/auth.module';
+import { IngredientsController } from './ingredients.controller';
+import { IngredientsService } from './ingredients.service';
+import {
+  PurchaseOrdersController,
+  SuppliersController,
+} from './procurement.controller';
+import { ProcurementService } from './procurement.service';
+import { RecipesController } from './recipes.controller';
+import { RecipesService } from './recipes.service';
+import { StockController } from './stock.controller';
+import { StockService } from './stock.service';
+
+@Module({
+  imports: [AuthModule],
+  controllers: [
+    IngredientsController,
+    StockController,
+    RecipesController,
+    SuppliersController,
+    PurchaseOrdersController,
+  ],
+  providers: [
+    IngredientsService,
+    StockService,
+    RecipesService,
+    ProcurementService,
+  ],
+  exports: [StockService, IngredientsService, RecipesService],
+})
+export class InventoryModule {}

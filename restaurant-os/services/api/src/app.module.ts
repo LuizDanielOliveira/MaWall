@@ -20,6 +20,7 @@ import { KitchenModule } from './kitchen/kitchen.module';
 import { BillsModule } from './bills/bills.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { ModifierGroupsModule } from './modifier-groups/modifier-groups.module';
+import { InventoryModule } from './inventory/inventory.module';
 
 @Module({
   imports: [
@@ -39,6 +40,7 @@ import { ModifierGroupsModule } from './modifier-groups/modifier-groups.module';
     CategoriesModule,
     ProductsModule,
     ModifierGroupsModule,
+    InventoryModule,
     TablesModule,
     FloorMapsModule,
     TableSessionsModule,

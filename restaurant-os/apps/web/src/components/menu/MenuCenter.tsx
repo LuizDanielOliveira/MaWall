@@ -31,11 +31,15 @@ export function MenuCenter({
   token,
   canView,
   canManage,
+  canViewInventory,
+  canManageInventory,
   realtimeActive,
 }: {
   token: string | null;
   canView: boolean;
   canManage: boolean;
+  canViewInventory: boolean;
+  canManageInventory: boolean;
   realtimeActive: boolean;
 }) {
   const queryClient = useQueryClient();
@@ -391,6 +395,8 @@ export function MenuCenter({
                 token={token as string}
                 product={selectedProduct}
                 canManage={canManage}
+                canViewInventory={canViewInventory}
+                canManageInventory={canManageInventory}
                 busy={availabilityBusyId === selectedProduct?.id}
                 onEdit={() =>
                   selectedProduct &&

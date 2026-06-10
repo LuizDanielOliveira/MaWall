@@ -1,0 +1,702 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  AlertSeverity,
+  AlertStatus,
+  OrderItemStatus,
+  Prisma,
+  StockMovementType,
+  WasteReason,
+} from '@prisma/client';
+import type { JwtPayload } from '../auth/auth.types';
+import { AuditLogService } from '../audit/audit.service';
+import { PrismaService } from '../database/prisma.service';
+import { RealtimeService } from '../realtime/realtime.service';
+import {
+  CreateWasteDto,
+  ManualStockInDto,
+  ManualStockOutDto,
+  StockAdjustmentDto,
+} from './dto/stock-action.dto';
+import { StockMovementQueryDto } from './dto/stock-movement-query.dto';
+
+type TransactionClient = Prisma.TransactionClient;
+
+type StockChange = {
+  ingredientId: string;
+  ingredientName: string;
+  unit: string;
+  previousStock: number;
+  currentStock: number;
+  minimumStock: number;
+  quantity: number;
+  movementId: string;
+};
+
+@Injectable()
+export class StockService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditLogService: AuditLogService,
+    private readonly realtimeService: RealtimeService,
+  ) {}
+
+  async findMovements(
+    user: JwtPayload,
+    query: StockMovementQueryDto = new StockMovementQueryDto(),
+  ) {
+    const branchId = this.getBranchId(user);
+    const where: Prisma.StockMovementWhereInput = {
+      tenantId: user.tenantId,
+      branchId,
+      ...(query.ingredientId ? { ingredientId: query.ingredientId } : {}),
+      ...(query.type ? { type: query.type } : {}),
+      ...(query.from || query.to
+        ? {
+            createdAt: {
+              ...(query.from ? { gte: new Date(query.from) } : {}),
+              ...(query.to ? { lte: new Date(query.to) } : {}),
+            },
+          }
+        : {}),
+    };
+    const skip = (query.page - 1) * query.limit;
+    const [records, total] = await this.prisma.$transaction([
+      this.prisma.stockMovement.findMany({
+        where,
+        skip,
+        take: query.limit,
+        orderBy: { createdAt: 'desc' },
+        include: { ingredient: true },
+      }),
+      this.prisma.stockMovement.count({ where }),
+    ]);
+
+    return {
+      data: records.map((movement) => this.serializeMovement(movement)),
+      total,
+      page: query.page,
+      limit: query.limit,
+    };
+  }
+
+  async refreshIngredientAlert(user: JwtPayload, ingredientId: string) {
+    const branchId = this.getBranchId(user);
+    await this.prisma.$transaction(async (tx) => {
+      const ingredient = await this.getIngredient(
+        tx,
+        user.tenantId,
+        branchId,
+        ingredientId,
+        true,
+      );
+      await this.syncLowStockAlert(tx, user, ingredient);
+    });
+  }
+
+  async manualIn(user: JwtPayload, dto: ManualStockInDto) {
+    const branchId = this.getBranchId(user);
+    const result = await this.prisma.$transaction(async (tx) => {
+      const ingredient = await this.getIngredient(
+        tx,
+        user.tenantId,
+        branchId,
+        dto.ingredientId,
+      );
+      const quantity = new Prisma.Decimal(dto.quantity);
+      const previousStock = ingredient.currentStock;
+      const currentStock = previousStock.plus(quantity);
+      const averageCostCents =
+        dto.unitCostCents === undefined
+          ? ingredient.averageCostCents
+          : this.weightedAverageCost(
+              previousStock,
+              ingredient.averageCostCents,
+              quantity,
+              dto.unitCostCents,
+            );
+      const updated = await tx.ingredient.update({
+        where: { id: ingredient.id },
+        data: { currentStock, averageCostCents },
+      });
+      const movement = await tx.stockMovement.create({
+        data: {
+          tenantId: user.tenantId,
+          branchId,
+          ingredientId: ingredient.id,
+          type: StockMovementType.MANUAL_IN,
+          quantity,
+          unitCostCents: dto.unitCostCents ?? null,
+          totalCostCents:
+            dto.unitCostCents === undefined
+              ? null
+              : this.calculateTotalCost(quantity, dto.unitCostCents),
+          reason: this.normalizeText(dto.reason) ?? 'Entrada manual',
+          referenceType: 'MANUAL_ADJUSTMENT',
+          createdBy: user.sub,
+        },
+      });
+
+      await this.syncLowStockAlert(tx, user, updated);
+      return { ingredient: updated, movement };
+    });
+
+    await this.auditAndEmit(user, branchId, 'stock.manual_in', result);
+    return this.serializeMovement({
+      ...result.movement,
+      ingredient: result.ingredient,
+    });
+  }
+
+  async manualOut(user: JwtPayload, dto: ManualStockOutDto) {
+    const branchId = this.getBranchId(user);
+    const result = await this.prisma.$transaction(async (tx) => {
+      const ingredient = await this.getIngredient(
+        tx,
+        user.tenantId,
+        branchId,
+        dto.ingredientId,
+      );
+      const quantity = new Prisma.Decimal(dto.quantity);
+      const updated = await tx.ingredient.update({
+        where: { id: ingredient.id },
+        data: { currentStock: ingredient.currentStock.minus(quantity) },
+      });
+      const movement = await tx.stockMovement.create({
+        data: {
+          tenantId: user.tenantId,
+          branchId,
+          ingredientId: ingredient.id,
+          type: StockMovementType.MANUAL_OUT,
+          quantity: quantity.negated(),
+          unitCostCents: ingredient.averageCostCents,
+          totalCostCents: this.calculateTotalCost(
+            quantity,
+            ingredient.averageCostCents,
+          ),
+          reason: dto.reason.trim(),
+          referenceType: 'MANUAL_ADJUSTMENT',
+          createdBy: user.sub,
+        },
+      });
+
+      await this.syncLowStockAlert(tx, user, updated);
+      return { ingredient: updated, movement };
+    });
+
+    await this.auditAndEmit(user, branchId, 'stock.manual_out', result);
+    return this.serializeMovement({
+      ...result.movement,
+      ingredient: result.ingredient,
+    });
+  }
+
+  async adjust(user: JwtPayload, dto: StockAdjustmentDto) {
+    const branchId = this.getBranchId(user);
+    const result = await this.prisma.$transaction(async (tx) => {
+      const ingredient = await this.getIngredient(
+        tx,
+        user.tenantId,
+        branchId,
+        dto.ingredientId,
+      );
+      const newQuantity = new Prisma.Decimal(dto.newQuantity);
+      const difference = newQuantity.minus(ingredient.currentStock);
+      const updated = await tx.ingredient.update({
+        where: { id: ingredient.id },
+        data: { currentStock: newQuantity },
+      });
+      const movement = await tx.stockMovement.create({
+        data: {
+          tenantId: user.tenantId,
+          branchId,
+          ingredientId: ingredient.id,
+          type: StockMovementType.ADJUSTMENT,
+          quantity: difference,
+          unitCostCents: ingredient.averageCostCents,
+          totalCostCents: this.calculateTotalCost(
+            difference.abs(),
+            ingredient.averageCostCents,
+          ),
+          reason: dto.reason.trim(),
+          referenceType: 'MANUAL_ADJUSTMENT',
+          createdBy: user.sub,
+        },
+      });
+
+      await this.syncLowStockAlert(tx, user, updated);
+      return { ingredient: updated, movement };
+    });
+
+    await this.auditAndEmit(user, branchId, 'stock.adjusted', result);
+    return this.serializeMovement({
+      ...result.movement,
+      ingredient: result.ingredient,
+    });
+  }
+
+  async createWaste(user: JwtPayload, dto: CreateWasteDto) {
+    const branchId = this.getBranchId(user);
+    const result = await this.prisma.$transaction(async (tx) => {
+      const ingredient = await this.getIngredient(
+        tx,
+        user.tenantId,
+        branchId,
+        dto.ingredientId,
+      );
+      const quantity = new Prisma.Decimal(dto.quantity);
+      const costCents = this.calculateTotalCost(
+        quantity,
+        ingredient.averageCostCents,
+      );
+      const waste = await tx.wasteRecord.create({
+        data: {
+          tenantId: user.tenantId,
+          branchId,
+          ingredientId: ingredient.id,
+          quantity,
+          reason: dto.reason,
+          note: this.normalizeText(dto.note),
+          costCents,
+          createdBy: user.sub,
+        },
+      });
+      const updated = await tx.ingredient.update({
+        where: { id: ingredient.id },
+        data: { currentStock: ingredient.currentStock.minus(quantity) },
+      });
+      const movement = await tx.stockMovement.create({
+        data: {
+          tenantId: user.tenantId,
+          branchId,
+          ingredientId: ingredient.id,
+          type: StockMovementType.WASTE,
+          quantity: quantity.negated(),
+          unitCostCents: ingredient.averageCostCents,
+          totalCostCents: costCents,
+          reason: this.wasteReasonLabel(dto.reason),
+          referenceType: 'WASTE_RECORD',
+          referenceId: waste.id,
+          createdBy: user.sub,
+        },
+      });
+
+      await this.syncLowStockAlert(tx, user, updated);
+      return { ingredient: updated, movement, waste };
+    });
+
+    await this.auditAndEmit(user, branchId, 'waste.created', result);
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'waste.created',
+      {
+        waste: result.waste,
+      },
+    );
+    return {
+      ...result.waste,
+      quantity: Number(result.waste.quantity),
+      ingredient: this.serializeIngredient(result.ingredient),
+    };
+  }
+
+  async consumeOrderItems(
+    tx: TransactionClient,
+    user: JwtPayload,
+    orderItemIds: string[],
+  ) {
+    const branchId = this.getBranchId(user);
+    const changes: StockChange[] = [];
+
+    for (const orderItemId of orderItemIds) {
+      const item = await tx.orderItem.findFirst({
+        where: {
+          id: orderItemId,
+          tenantId: user.tenantId,
+          branchId,
+          status: OrderItemStatus.DELIVERED,
+        },
+        include: {
+          product: {
+            include: {
+              recipe: {
+                include: {
+                  items: {
+                    include: { ingredient: true },
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
+
+      if (!item || item.stockConsumedAt) continue;
+
+      for (const recipeItem of item.product.recipe?.items ?? []) {
+        const duplicate = await tx.stockMovement.findFirst({
+          where: {
+            ingredientId: recipeItem.ingredientId,
+            type: StockMovementType.SALE_CONSUMPTION,
+            referenceType: 'ORDER_ITEM',
+            referenceId: item.id,
+          },
+          select: { id: true },
+        });
+        if (duplicate) continue;
+
+        const consumed = recipeItem.quantity.mul(item.quantity);
+        const previousStock = recipeItem.ingredient.currentStock;
+        const currentStock = previousStock.minus(consumed);
+        const updatedIngredient = await tx.ingredient.update({
+          where: { id: recipeItem.ingredientId },
+          data: { currentStock },
+        });
+        const movement = await tx.stockMovement.create({
+          data: {
+            tenantId: user.tenantId,
+            branchId,
+            ingredientId: recipeItem.ingredientId,
+            type: StockMovementType.SALE_CONSUMPTION,
+            quantity: consumed.negated(),
+            unitCostCents: recipeItem.ingredient.averageCostCents,
+            totalCostCents: this.calculateTotalCost(
+              consumed,
+              recipeItem.ingredient.averageCostCents,
+            ),
+            reason: `Consumo de ${item.product.name}`,
+            referenceType: 'ORDER_ITEM',
+            referenceId: item.id,
+            createdBy: user.sub,
+          },
+        });
+
+        await this.syncLowStockAlert(tx, user, updatedIngredient);
+        changes.push({
+          ingredientId: updatedIngredient.id,
+          ingredientName: updatedIngredient.name,
+          unit: updatedIngredient.unit,
+          previousStock: Number(previousStock),
+          currentStock: Number(currentStock),
+          minimumStock: Number(updatedIngredient.minimumStock),
+          quantity: Number(consumed),
+          movementId: movement.id,
+        });
+      }
+
+      await tx.orderItem.update({
+        where: { id: item.id },
+        data: { stockConsumedAt: new Date() },
+      });
+    }
+
+    return changes;
+  }
+
+  async receivePurchaseItem(
+    tx: TransactionClient,
+    user: JwtPayload,
+    input: {
+      purchaseOrderId: string;
+      purchaseOrderItemId: string;
+      ingredientId: string;
+      quantity: Prisma.Decimal;
+      unitCostCents: number;
+    },
+  ) {
+    const branchId = this.getBranchId(user);
+    const ingredient = await this.getIngredient(
+      tx,
+      user.tenantId,
+      branchId,
+      input.ingredientId,
+    );
+    const currentStock = ingredient.currentStock.plus(input.quantity);
+    const averageCostCents = this.weightedAverageCost(
+      ingredient.currentStock,
+      ingredient.averageCostCents,
+      input.quantity,
+      input.unitCostCents,
+    );
+    const updated = await tx.ingredient.update({
+      where: { id: ingredient.id },
+      data: { currentStock, averageCostCents },
+    });
+    const movement = await tx.stockMovement.create({
+      data: {
+        tenantId: user.tenantId,
+        branchId,
+        ingredientId: ingredient.id,
+        type: StockMovementType.PURCHASE,
+        quantity: input.quantity,
+        unitCostCents: input.unitCostCents,
+        totalCostCents: this.calculateTotalCost(
+          input.quantity,
+          input.unitCostCents,
+        ),
+        reason: 'Recebimento de compra',
+        referenceType: 'PURCHASE_ORDER_ITEM',
+        referenceId: input.purchaseOrderItemId,
+        createdBy: user.sub,
+      },
+    });
+
+    await this.syncLowStockAlert(tx, user, updated);
+    return { ingredient: updated, movement };
+  }
+
+  async auditConsumption(
+    user: JwtPayload,
+    changes: StockChange[],
+    context: { ticketId: string; scope: string },
+  ) {
+    if (changes.length === 0) return;
+    const branchId = this.getBranchId(user);
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'stock.consumed_by_order',
+      entity: 'KitchenTicket',
+      entityId: context.ticketId,
+      metadata: this.toJson({ ...context, changes }),
+    });
+
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'stock.updated',
+      {
+        reason: 'SALE_CONSUMPTION',
+        changes,
+      },
+    );
+  }
+
+  private async auditAndEmit(
+    user: JwtPayload,
+    branchId: string,
+    action: string,
+    result: {
+      ingredient: { id: string };
+      movement: { id: string };
+    },
+  ) {
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action,
+      entity: 'StockMovement',
+      entityId: result.movement.id,
+      after: this.toJson(result),
+    });
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'stock.updated',
+      {
+        ingredientId: result.ingredient.id,
+        movementId: result.movement.id,
+        action,
+      },
+    );
+  }
+
+  private async syncLowStockAlert(
+    tx: TransactionClient,
+    user: JwtPayload,
+    ingredient: {
+      id: string;
+      name: string;
+      unit: string;
+      currentStock: Prisma.Decimal;
+      minimumStock: Prisma.Decimal;
+      isActive: boolean;
+    },
+  ) {
+    const isLow =
+      ingredient.isActive &&
+      ingredient.currentStock.lte(ingredient.minimumStock);
+    const existing = await tx.operationalAlert.findFirst({
+      where: {
+        tenantId: user.tenantId,
+        branchId: this.getBranchId(user),
+        type: 'LOW_STOCK',
+        entity: 'Ingredient',
+        entityId: ingredient.id,
+        status: { in: [AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED] },
+      },
+    });
+
+    if (isLow) {
+      const data = {
+        severity: ingredient.currentStock.lte(0)
+          ? AlertSeverity.CRITICAL
+          : AlertSeverity.WARNING,
+        title: `Estoque baixo: ${ingredient.name}`,
+        message: `${Number(ingredient.currentStock)} ${ingredient.unit} em estoque; mínimo ${Number(ingredient.minimumStock)} ${ingredient.unit}.`,
+        metadata: this.toJson({
+          ingredientId: ingredient.id,
+          currentStock: Number(ingredient.currentStock),
+          minimumStock: Number(ingredient.minimumStock),
+          unit: ingredient.unit,
+        }),
+      };
+
+      if (existing) {
+        await tx.operationalAlert.update({
+          where: { id: existing.id },
+          data,
+        });
+      } else {
+        await tx.operationalAlert.create({
+          data: {
+            tenantId: user.tenantId,
+            branchId: this.getBranchId(user),
+            status: AlertStatus.OPEN,
+            type: 'LOW_STOCK',
+            entity: 'Ingredient',
+            entityId: ingredient.id,
+            ...data,
+          },
+        });
+      }
+      return;
+    }
+
+    if (existing) {
+      await tx.operationalAlert.update({
+        where: { id: existing.id },
+        data: {
+          status: AlertStatus.RESOLVED,
+          resolvedBy: user.sub,
+          resolvedAt: new Date(),
+        },
+      });
+    }
+  }
+
+  private async getIngredient(
+    tx: TransactionClient,
+    tenantId: string,
+    branchId: string,
+    ingredientId: string,
+    includeInactive = false,
+  ) {
+    const ingredient = await tx.ingredient.findFirst({
+      where: {
+        id: ingredientId,
+        tenantId,
+        branchId,
+        ...(!includeInactive ? { isActive: true } : {}),
+      },
+    });
+    if (!ingredient) {
+      throw new NotFoundException('Ingrediente não encontrado');
+    }
+    return ingredient;
+  }
+
+  private weightedAverageCost(
+    currentStock: Prisma.Decimal,
+    currentCostCents: number,
+    incomingQuantity: Prisma.Decimal,
+    incomingCostCents: number,
+  ) {
+    const positiveCurrent = Prisma.Decimal.max(currentStock, 0);
+    const totalQuantity = positiveCurrent.plus(incomingQuantity);
+    if (totalQuantity.lte(0)) return incomingCostCents;
+    const currentValue = positiveCurrent.mul(currentCostCents);
+    const incomingValue = incomingQuantity.mul(incomingCostCents);
+    return Number(
+      currentValue
+        .plus(incomingValue)
+        .div(totalQuantity)
+        .toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP),
+    );
+  }
+
+  private calculateTotalCost(quantity: Prisma.Decimal, unitCostCents: number) {
+    return Number(
+      quantity
+        .mul(unitCostCents)
+        .toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP),
+    );
+  }
+
+  private serializeMovement(movement: {
+    id: string;
+    tenantId: string;
+    branchId: string;
+    ingredientId: string;
+    type: StockMovementType;
+    quantity: Prisma.Decimal;
+    unitCostCents: number | null;
+    totalCostCents: number | null;
+    reason: string | null;
+    referenceType: string | null;
+    referenceId: string | null;
+    createdBy: string | null;
+    createdAt: Date;
+    ingredient: {
+      id: string;
+      name: string;
+      unit: string;
+      currentStock: Prisma.Decimal;
+      minimumStock: Prisma.Decimal;
+      averageCostCents: number;
+      isActive: boolean;
+    };
+  }) {
+    return {
+      ...movement,
+      quantity: Number(movement.quantity),
+      ingredient: this.serializeIngredient(movement.ingredient),
+    };
+  }
+
+  private serializeIngredient(ingredient: {
+    currentStock: Prisma.Decimal;
+    minimumStock: Prisma.Decimal;
+    [key: string]: unknown;
+  }) {
+    return {
+      ...ingredient,
+      currentStock: Number(ingredient.currentStock),
+      minimumStock: Number(ingredient.minimumStock),
+    };
+  }
+
+  private wasteReasonLabel(reason: WasteReason) {
+    return {
+      EXPIRED: 'Produto vencido',
+      DAMAGED: 'Produto danificado',
+      PRODUCTION_ERROR: 'Erro de produção',
+      CUSTOMER_RETURN: 'Devolução do cliente',
+      SPILLAGE: 'Derramamento',
+      OTHER: 'Outra perda',
+    }[reason];
+  }
+
+  private normalizeText(value?: string | null) {
+    const normalized = value?.trim();
+    return normalized || null;
+  }
+
+  private getBranchId(user: JwtPayload) {
+    if (!user.branchId) {
+      throw new BadRequestException('Usuário sem filial ativa');
+    }
+    return user.branchId;
+  }
+
+  private toJson(value: unknown): Prisma.InputJsonValue {
+    return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
+  }
+}

@@ -25,6 +25,7 @@ import { BillingCenter } from "../components/billing/BillingCenter";
 import { ComingSoonPanel } from "../components/common/ComingSoonPanel";
 import { FloorMapCanvas } from "../components/floor-map/FloorMapCanvas";
 import { AppShell, type AppSection } from "../components/layout/AppShell";
+import { InventoryCenter } from "../components/inventory/InventoryCenter";
 import { MenuCenter } from "../components/menu/MenuCenter";
 import { OrdersCenter } from "../components/orders/OrdersCenter";
 import { ProductionBoard } from "../components/production/ProductionBoard";
@@ -173,6 +174,7 @@ export function OperationalDashboard() {
         event.startsWith("category.") ||
         event.startsWith("modifier.") ||
         event.startsWith("modifier_group.") ||
+        event.startsWith("recipe.") ||
         event === "menu.updated"
       ) {
         void queryClient.invalidateQueries({ queryKey: ["products"] });
@@ -182,6 +184,22 @@ export function OperationalDashboard() {
           queryKey: ["product-modifier-groups"],
         });
         void queryClient.invalidateQueries({ queryKey: ["product-detail"] });
+        void queryClient.invalidateQueries({ queryKey: ["product-recipe"] });
+      }
+
+      if (
+        event.startsWith("ingredient.") ||
+        event.startsWith("stock.") ||
+        event.startsWith("waste.") ||
+        event.startsWith("supplier.") ||
+        event.startsWith("purchase_order.")
+      ) {
+        void queryClient.invalidateQueries({ queryKey: ["ingredients"] });
+        void queryClient.invalidateQueries({ queryKey: ["ingredient-detail"] });
+        void queryClient.invalidateQueries({ queryKey: ["stock-movements"] });
+        void queryClient.invalidateQueries({ queryKey: ["suppliers"] });
+        void queryClient.invalidateQueries({ queryKey: ["purchase-orders"] });
+        void queryClient.invalidateQueries({ queryKey: ["product-recipe"] });
       }
     });
 
@@ -265,6 +283,11 @@ export function OperationalDashboard() {
       queryClient.invalidateQueries({ queryKey: ["products"] }),
       queryClient.invalidateQueries({ queryKey: ["categories"] }),
       queryClient.invalidateQueries({ queryKey: ["kitchen-stations"] }),
+      queryClient.invalidateQueries({ queryKey: ["ingredients"] }),
+      queryClient.invalidateQueries({ queryKey: ["ingredient-detail"] }),
+      queryClient.invalidateQueries({ queryKey: ["stock-movements"] }),
+      queryClient.invalidateQueries({ queryKey: ["suppliers"] }),
+      queryClient.invalidateQueries({ queryKey: ["purchase-orders"] }),
     ]);
   }
 
@@ -407,6 +430,19 @@ export function OperationalDashboard() {
             token={token}
             canView={permissions.includes("product.view")}
             canManage={permissions.includes("product.manage")}
+            canViewInventory={permissions.includes("inventory.view")}
+            canManageInventory={permissions.includes("inventory.manage")}
+            realtimeActive={connected}
+          />
+        );
+
+      case "inventory":
+        return (
+          <InventoryCenter
+            token={token}
+            canView={permissions.includes("inventory.view")}
+            canManage={permissions.includes("inventory.manage")}
+            canManageSuppliers={permissions.includes("supplier.manage")}
             realtimeActive={connected}
           />
         );

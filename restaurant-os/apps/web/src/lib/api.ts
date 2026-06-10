@@ -728,21 +728,188 @@ export type Supplier = {
   name: string;
   phone?: string | null;
   email?: string | null;
+  document?: string | null;
+  notes?: string | null;
+  isActive: boolean;
   createdAt: string;
   updatedAt: string;
+  _count?: {
+    purchaseOrders: number;
+  };
 };
+
+export type UnitOfMeasure =
+  | "UNIT"
+  | "KG"
+  | "G"
+  | "L"
+  | "ML"
+  | "BOX"
+  | "PACKAGE";
+
+export type StockMovementType =
+  | "PURCHASE"
+  | "SALE_CONSUMPTION"
+  | "MANUAL_IN"
+  | "MANUAL_OUT"
+  | "WASTE"
+  | "ADJUSTMENT"
+  | "TRANSFER_IN"
+  | "TRANSFER_OUT";
+
+export type WasteReason =
+  | "EXPIRED"
+  | "DAMAGED"
+  | "PRODUCTION_ERROR"
+  | "CUSTOMER_RETURN"
+  | "SPILLAGE"
+  | "OTHER";
 
 export type Ingredient = {
   id: string;
   tenantId: string;
   branchId: string;
   name: string;
-  unit: string;
-  stockQuantity: number;
-  minStockQuantity: number;
-  averageCostCents?: number | null;
+  unit: UnitOfMeasure;
+  currentStock: number;
+  minimumStock: number;
+  averageCostCents: number;
+  stockValueCents: number;
+  stockStatus: "OK" | "LOW" | "OUT";
+  isActive: boolean;
   createdAt: string;
   updatedAt: string;
+  _count?: {
+    recipeItems: number;
+    stockMovements: number;
+  };
+};
+
+export type IngredientInput = {
+  name: string;
+  unit: UnitOfMeasure;
+  currentStock?: number;
+  minimumStock?: number;
+  averageCostCents?: number;
+  isActive?: boolean;
+};
+
+export type IngredientsQuery = QueryParams & {
+  search?: string;
+  unit?: UnitOfMeasure;
+  lowStock?: boolean;
+  zeroStock?: boolean;
+  sort?: "name" | "low-stock" | "highest-stock";
+  page?: number;
+  limit?: number;
+};
+
+export type IngredientsPage = {
+  data: Ingredient[];
+  total: number;
+  page: number;
+  limit: number;
+};
+
+export type StockMovement = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  ingredientId: string;
+  type: StockMovementType;
+  quantity: number;
+  unitCostCents?: number | null;
+  totalCostCents?: number | null;
+  reason?: string | null;
+  referenceType?: string | null;
+  referenceId?: string | null;
+  createdBy?: string | null;
+  createdAt: string;
+  ingredient: Ingredient;
+};
+
+export type StockMovementsPage = {
+  data: StockMovement[];
+  total: number;
+  page: number;
+  limit: number;
+};
+
+export type IngredientDetail = Ingredient & {
+  stockMovements: Array<Omit<StockMovement, "ingredient">>;
+  recipeItems: Array<{
+    id: string;
+    quantity: number;
+    recipe: {
+      product: Pick<Product, "id" | "name" | "priceCents" | "isActive">;
+    };
+  }>;
+  wasteRecords: Array<{
+    id: string;
+    quantity: number;
+    reason: WasteReason;
+    note?: string | null;
+    costCents: number;
+    createdAt: string;
+  }>;
+};
+
+export type ProductRecipe = {
+  product: {
+    id: string;
+    name: string;
+    priceCents: number;
+    manualCostCents: number;
+  };
+  recipe: {
+    id: string;
+    productId: string;
+    instructions?: string | null;
+    createdAt: string;
+    updatedAt: string;
+    items: Array<{
+      id: string;
+      ingredientId: string;
+      quantity: number;
+      lineCostCents: number;
+      ingredient: Ingredient;
+    }>;
+  } | null;
+  recipeCostCents: number;
+  effectiveCostCents: number;
+  marginCents: number;
+  marginPercent: number | null;
+};
+
+export type PurchaseOrderStatus =
+  | "DRAFT"
+  | "ORDERED"
+  | "PARTIALLY_RECEIVED"
+  | "RECEIVED"
+  | "CANCELLED";
+
+export type PurchaseOrder = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  supplierId?: string | null;
+  status: PurchaseOrderStatus;
+  totalCents: number;
+  notes?: string | null;
+  orderedAt?: string | null;
+  receivedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  supplier?: Supplier | null;
+  items: Array<{
+    id: string;
+    ingredientId: string;
+    quantity: number;
+    receivedQuantity: number;
+    unitCostCents: number;
+    totalCents: number;
+    ingredient: Ingredient;
+  }>;
 };
 
 export type CashRegister = {
@@ -1613,12 +1780,201 @@ export const api = {
     });
   },
 
-  ingredients(token: string, query?: QueryParams) {
-    return apiFetch<Ingredient[]>("/ingredients", { token, query });
+  ingredients(token: string, query?: IngredientsQuery) {
+    return apiFetch<IngredientsPage>("/ingredients", { token, query });
   },
 
-  suppliers(token: string, query?: QueryParams) {
-    return apiFetch<Supplier[]>("/suppliers", { token, query });
+  ingredient(token: string, id: string) {
+    return apiFetch<IngredientDetail>(`/ingredients/${id}`, { token });
+  },
+
+  createIngredient(token: string, body: IngredientInput) {
+    return apiFetch<IngredientDetail>("/ingredients", {
+      method: "POST",
+      token,
+      body,
+    });
+  },
+
+  updateIngredient(
+    token: string,
+    id: string,
+    body: Partial<Omit<IngredientInput, "currentStock">>,
+  ) {
+    return apiFetch<IngredientDetail>(`/ingredients/${id}`, {
+      method: "PATCH",
+      token,
+      body,
+    });
+  },
+
+  stockMovements(
+    token: string,
+    query?: {
+      ingredientId?: string;
+      type?: StockMovementType;
+      from?: string;
+      to?: string;
+      page?: number;
+      limit?: number;
+    },
+  ) {
+    return apiFetch<StockMovementsPage>("/stock-movements", { token, query });
+  },
+
+  manualStockIn(
+    token: string,
+    body: {
+      ingredientId: string;
+      quantity: number;
+      unitCostCents?: number;
+      reason?: string;
+    },
+  ) {
+    return apiFetch<StockMovement>("/stock-movements/manual-in", {
+      method: "POST",
+      token,
+      body,
+    });
+  },
+
+  manualStockOut(
+    token: string,
+    body: {
+      ingredientId: string;
+      quantity: number;
+      reason: string;
+    },
+  ) {
+    return apiFetch<StockMovement>("/stock-movements/manual-out", {
+      method: "POST",
+      token,
+      body,
+    });
+  },
+
+  adjustStock(
+    token: string,
+    body: {
+      ingredientId: string;
+      newQuantity: number;
+      reason: string;
+    },
+  ) {
+    return apiFetch<StockMovement>("/stock-movements/adjustment", {
+      method: "POST",
+      token,
+      body,
+    });
+  },
+
+  createWaste(
+    token: string,
+    body: {
+      ingredientId: string;
+      quantity: number;
+      reason: WasteReason;
+      note?: string;
+    },
+  ) {
+    return apiFetch<IngredientDetail["wasteRecords"][number]>(
+      "/stock-movements/waste",
+      {
+        method: "POST",
+        token,
+        body,
+      },
+    );
+  },
+
+  productRecipe(token: string, productId: string) {
+    return apiFetch<ProductRecipe>(`/products/${productId}/recipe`, { token });
+  },
+
+  updateProductRecipe(
+    token: string,
+    productId: string,
+    body: {
+      instructions?: string | null;
+      items: Array<{ ingredientId: string; quantity: number }>;
+    },
+  ) {
+    return apiFetch<ProductRecipe>(`/products/${productId}/recipe`, {
+      method: "PUT",
+      token,
+      body,
+    });
+  },
+
+  suppliers(token: string) {
+    return apiFetch<Supplier[]>("/suppliers", { token });
+  },
+
+  createSupplier(
+    token: string,
+    body: {
+      name: string;
+      phone?: string | null;
+      email?: string | null;
+      document?: string | null;
+      notes?: string | null;
+      isActive?: boolean;
+    },
+  ) {
+    return apiFetch<Supplier>("/suppliers", {
+      method: "POST",
+      token,
+      body,
+    });
+  },
+
+  updateSupplier(
+    token: string,
+    id: string,
+    body: Partial<{
+      name: string;
+      phone: string | null;
+      email: string | null;
+      document: string | null;
+      notes: string | null;
+      isActive: boolean;
+    }>,
+  ) {
+    return apiFetch<Supplier>(`/suppliers/${id}`, {
+      method: "PATCH",
+      token,
+      body,
+    });
+  },
+
+  purchaseOrders(token: string) {
+    return apiFetch<PurchaseOrder[]>("/purchase-orders", { token });
+  },
+
+  createPurchaseOrder(
+    token: string,
+    body: {
+      supplierId?: string | null;
+      notes?: string | null;
+      items: Array<{
+        ingredientId: string;
+        quantity: number;
+        unitCostCents: number;
+      }>;
+    },
+  ) {
+    return apiFetch<PurchaseOrder>("/purchase-orders", {
+      method: "POST",
+      token,
+      body,
+    });
+  },
+
+  receivePurchaseOrder(token: string, id: string) {
+    return apiFetch<PurchaseOrder>(`/purchase-orders/${id}/receive`, {
+      method: "PATCH",
+      token,
+    });
   },
 
   cashRegisters(token: string, query?: QueryParams) {
