@@ -1,0 +1,63 @@
+import type { KitchenTicket } from "../../lib/api";
+import type {
+  ActiveProductionStatus,
+  ProductionPermissions,
+  ProductionTicketAction,
+} from "./production.types";
+import { ProductionTicketCard } from "./ProductionTicketCard";
+
+type ProductionColumnProps = {
+  title: string;
+  status?: ActiveProductionStatus;
+  tickets: KitchenTicket[];
+  now: number;
+  busyTicketId: string | null;
+  recentTicketIds: Set<string>;
+  permissions: ProductionPermissions;
+  onAction: (
+    ticket: KitchenTicket,
+    action: ProductionTicketAction,
+  ) => Promise<void>;
+};
+
+export function ProductionColumn({
+  title,
+  status,
+  tickets,
+  now,
+  busyTicketId,
+  recentTicketIds,
+  permissions,
+  onAction,
+}: ProductionColumnProps) {
+  return (
+    <section
+      className={`production-column ${status ? `column-${status.toLowerCase()}` : ""}`}
+    >
+      <header>
+        <div>
+          <strong>{title}</strong>
+          <span>{tickets.length}</span>
+        </div>
+      </header>
+
+      <div className="production-column-list">
+        {tickets.length === 0 ? (
+          <div className="production-column-empty">Fila vazia</div>
+        ) : (
+          tickets.map((ticket) => (
+            <ProductionTicketCard
+              key={ticket.id}
+              ticket={ticket}
+              now={now}
+              busy={busyTicketId === ticket.id}
+              recent={recentTicketIds.has(ticket.id)}
+              permissions={permissions}
+              onAction={onAction}
+            />
+          ))
+        )}
+      </div>
+    </section>
+  );
+}

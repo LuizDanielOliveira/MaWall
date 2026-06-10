@@ -181,7 +181,12 @@ export class OrdersService {
   async create(user: JwtPayload, dto: CreateOrderDto) {
     const branchId = this.getBranchId(user);
 
-    await this.ensureSessionOpen(user.tenantId, branchId, dto.tableSessionId);
+    const session = await this.ensureSessionOpen(
+      user.tenantId,
+      branchId,
+      dto.tableSessionId,
+    );
+    this.ensureOrderingAllowed(session);
 
     const order = await this.prisma.order.create({
       data: {
@@ -587,6 +592,8 @@ export class OrdersService {
       throw new BadRequestException('Conta da sessão não encontrada');
     }
 
+    this.ensureOrderingAllowed(order.session);
+
     const billId = order.session.bill.id;
 
     if (order.items.length === 0) {
@@ -757,6 +764,10 @@ export class OrdersService {
         branchId,
         status: TableSessionStatus.OPEN,
       },
+      include: {
+        table: true,
+        bill: true,
+      },
     });
 
     if (!session) {
@@ -778,13 +789,43 @@ export class OrdersService {
         branchId,
         status: OrderStatus.DRAFT,
       },
+      include: {
+        session: {
+          include: {
+            table: true,
+            bill: true,
+          },
+        },
+      },
     });
 
     if (!order) {
       throw new BadRequestException('Pedido em draft não encontrado');
     }
 
+    this.ensureOrderingAllowed(order.session);
+
     return order;
+  }
+
+  private ensureOrderingAllowed(session: {
+    table: {
+      status: TableStatus;
+    };
+    bill: {
+      status: BillStatus;
+      closedAt: Date | null;
+    } | null;
+  }) {
+    if (
+      session.table.status === TableStatus.WAITING_PAYMENT ||
+      session.bill?.closedAt ||
+      (session.bill && session.bill.status !== BillStatus.OPEN)
+    ) {
+      throw new BadRequestException(
+        'A conta já foi solicitada. Não é possível alterar pedidos.',
+      );
+    }
   }
 
   private async validateModifiersForProduct(

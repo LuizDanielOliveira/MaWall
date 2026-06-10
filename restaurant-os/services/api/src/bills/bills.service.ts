@@ -5,6 +5,8 @@ import {
 } from '@nestjs/common';
 import {
   BillStatus,
+  KitchenTicketStatus,
+  OrderStatus,
   PaymentMethod,
   Prisma,
   TableSessionStatus,
@@ -122,6 +124,54 @@ export class BillsService {
 
     if (bill.status === BillStatus.PAID && bill.closedAt) {
       throw new BadRequestException('Conta já fechada');
+    }
+
+    if (bill.session.table.status === TableStatus.WAITING_PAYMENT) {
+      throw new BadRequestException('A conta já foi solicitada');
+    }
+
+    const draftOrder = await this.prisma.order.findFirst({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        tableSessionId: bill.tableSessionId,
+        status: OrderStatus.DRAFT,
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    if (draftOrder) {
+      throw new BadRequestException(
+        'Existe um pedido em rascunho. Envie ou resolva o pedido antes de solicitar a conta.',
+      );
+    }
+
+    const pendingProduction = await this.prisma.kitchenTicket.findFirst({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        status: {
+          in: [
+            KitchenTicketStatus.OPEN,
+            KitchenTicketStatus.IN_PREPARATION,
+            KitchenTicketStatus.READY,
+          ],
+        },
+        order: {
+          tableSessionId: bill.tableSessionId,
+        },
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    if (pendingProduction) {
+      throw new BadRequestException(
+        'Existem itens em produção ou aguardando entrega. Finalize a produção antes de solicitar a conta.',
+      );
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
@@ -302,6 +352,12 @@ export class BillsService {
       throw new BadRequestException('Conta já fechada');
     }
 
+    if (bill.session.table.status !== TableStatus.WAITING_PAYMENT) {
+      throw new BadRequestException(
+        'Solicite a conta antes de registrar um pagamento.',
+      );
+    }
+
     const updated = await this.prisma.$transaction(async (tx) => {
       const recalculatedBefore = await this.recalculateBill(tx, bill.id);
 
@@ -403,6 +459,13 @@ export class BillsService {
 
     if (bill.closedAt) {
       throw new BadRequestException('Conta já fechada');
+    }
+
+    if (
+      bill.session.table.status !== TableStatus.WAITING_PAYMENT &&
+      !dto.force
+    ) {
+      throw new BadRequestException('Solicite a conta antes de fechá-la.');
     }
 
     const closed = await this.prisma.$transaction(async (tx) => {

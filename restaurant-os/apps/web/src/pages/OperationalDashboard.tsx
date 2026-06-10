@@ -66,6 +66,7 @@ export function OperationalDashboard() {
   const [connected, setConnected] = useState(false);
   const [events, setEvents] = useState<RealtimeEvent[]>([]);
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
+  const permissions = user?.permissions ?? [];
 
   const tablesQuery = useQuery({
     queryKey: ['tables'],
@@ -88,13 +89,15 @@ export function OperationalDashboard() {
   const kitchenQuery = useQuery({
     queryKey: ['kitchen', 'tickets'],
     queryFn: () => api.kitchenTickets(token as string),
-    enabled: Boolean(token),
+    enabled: Boolean(token && permissions.includes('kitchen.queue.view')),
+    refetchInterval: connected ? false : 15_000,
   });
 
   const barQuery = useQuery({
     queryKey: ['bar', 'tickets'],
     queryFn: () => api.barTickets(token as string),
-    enabled: Boolean(token),
+    enabled: Boolean(token && permissions.includes('bar.queue.view')),
+    refetchInterval: connected ? false : 15_000,
   });
 
   useEffect(() => {
@@ -268,8 +271,14 @@ export function OperationalDashboard() {
             token={token}
             kind="kitchen"
             title="Cozinha"
-            description="Tickets de produção de cozinha, chapa, sobremesas e café."
             tickets={kitchenTickets}
+            permissions={{
+              canView: permissions.includes('kitchen.queue.view'),
+              canStart: permissions.includes('kitchen.item.start'),
+              canReady: permissions.includes('kitchen.item.ready'),
+              canDeliver: permissions.includes('kitchen.item.ready'),
+            }}
+            realtimeActive={connected}
             onRefresh={refreshOperationalData}
           />
         );
@@ -280,8 +289,14 @@ export function OperationalDashboard() {
             token={token}
             kind="bar"
             title="Bar"
-            description="Fila operacional do bar e bebidas."
             tickets={barTickets}
+            permissions={{
+              canView: permissions.includes('bar.queue.view'),
+              canStart: permissions.includes('bar.item.start'),
+              canReady: permissions.includes('bar.item.ready'),
+              canDeliver: permissions.includes('bar.item.ready'),
+            }}
+            realtimeActive={connected}
             onRefresh={refreshOperationalData}
           />
         );
@@ -617,41 +632,33 @@ function ProductionSection({
   token,
   kind,
   title,
-  description,
   tickets,
+  permissions,
+  realtimeActive,
   onRefresh,
 }: {
   token: string | null;
   kind: 'kitchen' | 'bar';
   title: string;
-  description: string;
   tickets: Awaited<ReturnType<typeof api.kitchenTickets>>;
+  permissions: {
+    canView: boolean;
+    canStart: boolean;
+    canReady: boolean;
+    canDeliver: boolean;
+  };
+  realtimeActive: boolean;
   onRefresh: () => Promise<void>;
 }) {
-  const activeCount = tickets.filter((ticket) =>
-    ['OPEN', 'IN_PREPARATION', 'READY'].includes(ticket.status),
-  ).length;
-
   return (
-    <div className="page-stack">
-      <section className="section-intro-panel">
-        <div>
-          <span className="panel-kicker">Produção</span>
-          <h2>{title}</h2>
-          <p>{description}</p>
-        </div>
-
-        <div className="section-intro-metric">
-          <strong>{activeCount}</strong>
-          <span>tickets ativos</span>
-        </div>
-      </section>
-
+    <div className="page-stack production-page-stack">
       <ProductionBoard
         token={token}
         kind={kind}
         title={title}
         tickets={tickets}
+        permissions={permissions}
+        realtimeActive={realtimeActive}
         onRefresh={onRefresh}
       />
     </div>

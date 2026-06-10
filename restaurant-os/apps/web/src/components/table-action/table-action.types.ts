@@ -35,9 +35,23 @@ export type TableWorkflowActionId =
   | 'CLOSE_SESSION'
   | 'CANCEL_EMPTY_SESSION';
 
+export type TableWorkflowActionIcon =
+  | 'play'
+  | 'users'
+  | 'lock'
+  | 'unlock'
+  | 'clean'
+  | 'add'
+  | 'send'
+  | 'bill'
+  | 'payment'
+  | 'check'
+  | 'close';
+
 export type TableWorkflowAction = {
   id: TableWorkflowActionId;
   label: string;
+  icon: TableWorkflowActionIcon;
   enabled: boolean;
   disabledReason?: string;
   variant: 'primary' | 'secondary' | 'danger';

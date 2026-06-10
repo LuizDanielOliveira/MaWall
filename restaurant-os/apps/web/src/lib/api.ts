@@ -93,6 +93,7 @@ export type OrderStatus =
   | 'DRAFT'
   | 'SENT'
   | 'IN_PREPARATION'
+  | 'PARTIALLY_READY'
   | 'READY'
   | 'DELIVERED'
   | 'CANCELLED';
@@ -100,6 +101,7 @@ export type OrderStatus =
 export type OrderItemStatus =
   | 'DRAFT'
   | 'QUEUED'
+  | 'SENT'
   | 'IN_PREPARATION'
   | 'READY'
   | 'DELIVERED'
@@ -502,6 +504,14 @@ export type KitchenTicket = {
   kitchenStation?: KitchenStation;
   order?: Order;
   items?: KitchenTicketItem[];
+};
+
+export type ProductionTicketQuery = {
+  status?: KitchenTicketStatus;
+  stationId?: string;
+  tableId?: string;
+  orderId?: string;
+  includeFinished?: boolean;
 };
 
 export type Customer = {
@@ -1189,7 +1199,7 @@ export const api = {
     });
   },
 
-  kitchenTickets(token: string, query?: QueryParams) {
+  kitchenTickets(token: string, query?: ProductionTicketQuery) {
     return apiFetch<KitchenTicket[]>('/kitchen/tickets', {
       token,
       query,
@@ -1217,7 +1227,7 @@ export const api = {
     });
   },
 
-  barTickets(token: string, query?: QueryParams) {
+  barTickets(token: string, query?: ProductionTicketQuery) {
     return apiFetch<KitchenTicket[]>('/bar/tickets', {
       token,
       query,

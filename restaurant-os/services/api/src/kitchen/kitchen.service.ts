@@ -17,6 +17,7 @@ import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { TicketActionDto } from './dto/ticket-action.dto';
+import { TicketQueryDto } from './dto/ticket-query.dto';
 
 type TicketScope = 'kitchen' | 'bar';
 
@@ -36,21 +37,41 @@ export class KitchenService {
     return user.branchId;
   }
 
-  async findTickets(user: JwtPayload, scope: TicketScope) {
+  async findTickets(
+    user: JwtPayload,
+    scope: TicketScope,
+    query: TicketQueryDto = {},
+  ) {
     const branchId = this.getBranchId(user);
+    const activeStatuses = [
+      KitchenTicketStatus.OPEN,
+      KitchenTicketStatus.IN_PREPARATION,
+      KitchenTicketStatus.READY,
+    ];
 
     return this.prisma.kitchenTicket.findMany({
       where: {
         tenantId: user.tenantId,
         branchId,
-        status: {
-          in: [
-            KitchenTicketStatus.OPEN,
-            KitchenTicketStatus.IN_PREPARATION,
-            KitchenTicketStatus.READY,
-          ],
+        status: query.status
+          ? query.status
+          : query.includeFinished
+            ? undefined
+            : { in: activeStatuses },
+        kitchenStation: {
+          ...this.getStationWhere(scope),
+          ...(query.stationId ? { id: query.stationId } : {}),
         },
-        kitchenStation: this.getStationWhere(scope),
+        order: {
+          ...(query.orderId ? { id: query.orderId } : {}),
+          ...(query.tableId
+            ? {
+                session: {
+                  tableId: query.tableId,
+                },
+              }
+            : {}),
+        },
       },
       orderBy: [{ priority: 'desc' }, { createdAt: 'asc' }],
       include: this.ticketInclude(),

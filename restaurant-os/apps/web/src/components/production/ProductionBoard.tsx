@@ -1,45 +1,35 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { api, type KitchenTicket } from "../../lib/api";
+import { ProductionColumn } from "./ProductionColumn";
+import { ProductionEmptyState } from "./ProductionEmptyState";
+import { ProductionMetrics } from "./ProductionMetrics";
+import { ProductionToolbar } from "./ProductionToolbar";
+import type {
+  ProductionKind,
+  ProductionPermissions,
+  ProductionSortMode,
+  ProductionStatusFilter,
+  ProductionTicketAction,
+  ProductionViewMode,
+} from "./production.types";
 import {
-  CheckCircle2,
-  ChefHat,
-  Clock3,
-  Flame,
-  PackageCheck,
-  PlayCircle,
-  RefreshCcw,
-  Timer,
-  Wine,
-} from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
-import {
-  api,
-  type KitchenTicket,
-  type KitchenTicketStatus,
-} from '../../lib/api';
-
-type ProductionKind = 'kitchen' | 'bar';
+  filterProductionTickets,
+  getActiveTickets,
+  getProductionErrorMessage,
+  getProductionGroups,
+  getProductionMetrics,
+  getProductionStations,
+  sortProductionTickets,
+} from "./production.utils";
 
 type ProductionBoardProps = {
   token: string | null;
   kind: ProductionKind;
   title: string;
   tickets: KitchenTicket[];
+  permissions: ProductionPermissions;
+  realtimeActive: boolean;
   onRefresh: () => Promise<void> | void;
-};
-
-const statusLabel: Record<KitchenTicketStatus, string> = {
-  OPEN: 'Aberto',
-  IN_PREPARATION: 'Em preparo',
-  READY: 'Pronto',
-  DELIVERED: 'Entregue',
-  CANCELLED: 'Cancelado',
-};
-
-const statusTone: Record<KitchenTicketStatus, string> = {
-  OPEN: 'is-open',
-  IN_PREPARATION: 'is-preparing',
-  READY: 'is-ready',
-  DELIVERED: 'is-delivered',
-  CANCELLED: 'is-cancelled',
 };
 
 export function ProductionBoard({
@@ -47,60 +37,149 @@ export function ProductionBoard({
   kind,
   title,
   tickets,
+  permissions,
+  realtimeActive,
   onRefresh,
 }: ProductionBoardProps) {
+  const boardRef = useRef<HTMLElement | null>(null);
+  const knownTicketIds = useRef<Set<string> | null>(null);
+  const recentTimer = useRef<number | null>(null);
+  const [selectedStatus, setSelectedStatus] =
+    useState<ProductionStatusFilter>("ALL");
+  const [selectedStationId, setSelectedStationId] = useState("ALL");
+  const [viewMode, setViewMode] = useState<ProductionViewMode>("status");
+  const [sortMode, setSortMode] = useState<ProductionSortMode>("priority");
   const [busyTicketId, setBusyTicketId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const [recentTicketIds, setRecentTicketIds] = useState<Set<string>>(
+    () => new Set(),
+  );
 
-  const activeTickets = useMemo(() => {
-    return tickets
-      .filter(
-        (ticket) =>
-          ticket.status !== 'DELIVERED' && ticket.status !== 'CANCELLED',
-      )
-      .sort((a, b) => {
-        const priorityDiff = b.priority - a.priority;
+  const activeTickets = useMemo(() => getActiveTickets(tickets), [tickets]);
+  const stations = useMemo(
+    () => getProductionStations(activeTickets),
+    [activeTickets],
+  );
+  const stationTickets = useMemo(
+    () =>
+      selectedStationId === "ALL"
+        ? activeTickets
+        : activeTickets.filter(
+            (ticket) => ticket.kitchenStationId === selectedStationId,
+          ),
+    [activeTickets, selectedStationId],
+  );
+  const metrics = useMemo(
+    () => getProductionMetrics(stationTickets, now),
+    [stationTickets, now],
+  );
+  const filteredTickets = useMemo(
+    () =>
+      sortProductionTickets(
+        filterProductionTickets(
+          activeTickets,
+          selectedStatus,
+          selectedStationId,
+        ),
+        sortMode,
+      ),
+    [activeTickets, selectedStatus, selectedStationId, sortMode],
+  );
+  const groups = useMemo(
+    () => getProductionGroups(filteredTickets, viewMode, selectedStatus),
+    [filteredTickets, viewMode, selectedStatus],
+  );
 
-        if (priorityDiff !== 0) {
-          return priorityDiff;
-        }
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
-        return (
-          new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-        );
-      });
-  }, [tickets]);
+  useEffect(() => {
+    const activeIds = new Set(activeTickets.map((ticket) => ticket.id));
 
-  const metrics = useMemo(() => {
-    return {
-      open: activeTickets.filter((ticket) => ticket.status === 'OPEN').length,
-      preparing: activeTickets.filter(
-        (ticket) => ticket.status === 'IN_PREPARATION',
-      ).length,
-      ready: activeTickets.filter((ticket) => ticket.status === 'READY').length,
-    };
-  }, [activeTickets]);
+    if (knownTicketIds.current === null) {
+      knownTicketIds.current = activeIds;
+      return;
+    }
 
-  const groupedByStation = useMemo(() => {
-    return activeTickets.reduce<Record<string, KitchenTicket[]>>(
-      (acc, ticket) => {
-        const stationName = ticket.kitchenStation?.name ?? 'Sem estação';
-
-        acc[stationName] ??= [];
-        acc[stationName].push(ticket);
-
-        return acc;
-      },
-      {},
+    const newIds = [...activeIds].filter(
+      (ticketId) => !knownTicketIds.current?.has(ticketId),
     );
+    knownTicketIds.current = activeIds;
+
+    if (newIds.length === 0) return;
+
+    setRecentTicketIds(new Set(newIds));
+
+    if (recentTimer.current) {
+      window.clearTimeout(recentTimer.current);
+    }
+
+    recentTimer.current = window.setTimeout(() => {
+      setRecentTicketIds(new Set());
+    }, 5_000);
   }, [activeTickets]);
+
+  useEffect(() => {
+    function handleFullscreenChange() {
+      setFullscreen(document.fullscreenElement === boardRef.current);
+    }
+
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", handleFullscreenChange);
+      if (recentTimer.current) window.clearTimeout(recentTimer.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!message) return;
+
+    const timer = window.setTimeout(() => setMessage(null), 6_000);
+    return () => window.clearTimeout(timer);
+  }, [message]);
+
+  async function refreshQueue() {
+    setRefreshing(true);
+    setMessage(null);
+
+    try {
+      await onRefresh();
+    } catch (error) {
+      setMessage(getProductionErrorMessage(error));
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  async function toggleFullscreen() {
+    try {
+      if (document.fullscreenElement === boardRef.current) {
+        await document.exitFullscreen();
+        return;
+      }
+
+      if (boardRef.current?.requestFullscreen) {
+        await boardRef.current.requestFullscreen();
+        return;
+      }
+
+      setFullscreen((current) => !current);
+    } catch {
+      setFullscreen((current) => !current);
+    }
+  }
 
   async function runTicketAction(
     ticket: KitchenTicket,
-    action: 'start' | 'ready' | 'deliver',
+    action: ProductionTicketAction,
   ) {
     if (!token) {
-      setMessage('Token ausente. Faça login novamente.');
+      setMessage("Sua sessão expirou. Entre novamente.");
       return;
     }
 
@@ -108,231 +187,104 @@ export function ProductionBoard({
     setMessage(null);
 
     try {
-      if (kind === 'kitchen') {
-        if (action === 'start') {
-          await api.startKitchenTicket(token, ticket.id);
-        }
-
-        if (action === 'ready') {
+      if (kind === "kitchen") {
+        if (action === "start") await api.startKitchenTicket(token, ticket.id);
+        if (action === "ready") {
           await api.markKitchenTicketReady(token, ticket.id);
         }
-
-        if (action === 'deliver') {
+        if (action === "deliver") {
           await api.deliverKitchenTicket(token, ticket.id);
         }
-      }
-
-      if (kind === 'bar') {
-        if (action === 'start') {
-          await api.startBarTicket(token, ticket.id);
-        }
-
-        if (action === 'ready') {
-          await api.markBarTicketReady(token, ticket.id);
-        }
-
-        if (action === 'deliver') {
-          await api.deliverBarTicket(token, ticket.id);
-        }
+      } else {
+        if (action === "start") await api.startBarTicket(token, ticket.id);
+        if (action === "ready") await api.markBarTicketReady(token, ticket.id);
+        if (action === "deliver") await api.deliverBarTicket(token, ticket.id);
       }
 
       await onRefresh();
-      setMessage(actionMessage(action));
-    } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Erro na produção');
+    } catch (error) {
+      setMessage(getProductionErrorMessage(error));
     } finally {
       setBusyTicketId(null);
     }
   }
 
+  if (!permissions.canView) {
+    return (
+      <section className="production-board production-board-kds">
+        <ProductionEmptyState kind={kind} forbidden />
+      </section>
+    );
+  }
+
   return (
-    <section className="panel production-board production-board-refined">
-      <header className="production-header">
-        <div className="production-title">
-          <div className="production-icon">
-            {kind === 'kitchen' ? <ChefHat size={21} /> : <Wine size={21} />}
-          </div>
+    <section
+      ref={boardRef}
+      className={`production-board production-board-kds ${fullscreen ? "is-fullscreen" : ""}`}
+    >
+      <ProductionToolbar
+        kind={kind}
+        title={title}
+        activeCount={activeTickets.length}
+        realtimeActive={realtimeActive}
+        selectedStatus={selectedStatus}
+        selectedStationId={selectedStationId}
+        viewMode={viewMode}
+        sortMode={sortMode}
+        stations={stations}
+        statusCounts={{
+          OPEN: activeTickets.filter((ticket) => ticket.status === "OPEN")
+            .length,
+          IN_PREPARATION: activeTickets.filter(
+            (ticket) => ticket.status === "IN_PREPARATION",
+          ).length,
+          READY: activeTickets.filter((ticket) => ticket.status === "READY")
+            .length,
+        }}
+        fullscreen={fullscreen}
+        refreshing={refreshing}
+        onStatusChange={setSelectedStatus}
+        onStationChange={setSelectedStationId}
+        onViewModeChange={setViewMode}
+        onSortModeChange={setSortMode}
+        onRefresh={() => void refreshQueue()}
+        onToggleFullscreen={() => void toggleFullscreen()}
+      />
 
-          <div>
-            <span className="panel-kicker">Produção</span>
-            <h2>{title}</h2>
-            <p>
-              {activeTickets.length === 0
-                ? 'Nenhum ticket ativo.'
-                : `${activeTickets.length} ticket(s) em andamento.`}
-            </p>
-          </div>
-        </div>
-
-        <button
-          className="production-refresh"
-          onClick={() => void onRefresh()}
-          aria-label={`Atualizar ${title}`}
-        >
-          <RefreshCcw size={16} />
-        </button>
-      </header>
-
-      <div className="production-metrics">
-        <ProductionMetric icon={<Clock3 size={15} />} label="Abertos" value={metrics.open} />
-        <ProductionMetric icon={<Flame size={15} />} label="Preparo" value={metrics.preparing} />
-        <ProductionMetric icon={<CheckCircle2 size={15} />} label="Prontos" value={metrics.ready} />
-      </div>
+      <ProductionMetrics metrics={metrics} />
 
       {activeTickets.length === 0 ? (
-        <div className="empty-state production-empty">
-          Nenhum ticket ativo no {kind === 'kitchen' ? 'setor de preparo' : 'bar'}.
-        </div>
+        <ProductionEmptyState kind={kind} />
+      ) : filteredTickets.length === 0 ? (
+        <ProductionEmptyState kind={kind} filtered />
       ) : (
-        <div className="production-groups">
-          {Object.entries(groupedByStation).map(([stationName, stationTickets]) => (
-            <section key={stationName} className="production-group">
-              <header>
-                <div>
-                  <strong>{stationName}</strong>
-                  <span>{stationTickets.length} ticket(s)</span>
-                </div>
-              </header>
-
-              <div className="production-ticket-list">
-                {stationTickets.map((ticket) => (
-                  <TicketCard
-                    key={ticket.id}
-                    ticket={ticket}
-                    busy={busyTicketId === ticket.id}
-                    onAction={runTicketAction}
-                  />
-                ))}
-              </div>
-            </section>
+        <div
+          className={`production-columns view-${viewMode} columns-${groups.length}`}
+        >
+          {groups.map((group) => (
+            <ProductionColumn
+              key={group.id}
+              title={group.title}
+              status={group.status}
+              tickets={group.tickets}
+              now={now}
+              busyTicketId={busyTicketId}
+              recentTicketIds={recentTicketIds}
+              permissions={permissions}
+              onAction={runTicketAction}
+            />
           ))}
         </div>
       )}
 
-      {message && <div className="operation-message">{message}</div>}
+      {message && (
+        <div className="production-message" role="status">
+          {message}
+          <button onClick={() => setMessage(null)} aria-label="Fechar mensagem">
+            ×
+          </button>
+        </div>
+      )}
     </section>
   );
-}
-
-function TicketCard({
-  ticket,
-  busy,
-  onAction,
-}: {
-  ticket: KitchenTicket;
-  busy: boolean;
-  onAction: (
-    ticket: KitchenTicket,
-    action: 'start' | 'ready' | 'deliver',
-  ) => Promise<void>;
-}) {
-  const items = ticket.items ?? [];
-  const order = ticket.order ?? null;
-  const table = order?.session?.table ?? null;
-  const elapsed = elapsedMinutes(ticket.createdAt);
-
-  return (
-    <article className={`production-ticket ${statusTone[ticket.status]}`}>
-      <header>
-        <div>
-          <strong>{table?.name ?? table?.code ?? 'Pedido'}</strong>
-          <span>
-            {order?.id ? `Pedido ${shortId(order.id)}` : `Ticket ${shortId(ticket.id)}`}
-          </span>
-        </div>
-
-        <div className="ticket-status-pill">
-          {statusLabel[ticket.status]}
-        </div>
-      </header>
-
-      <div className="ticket-meta">
-        <span className={elapsed >= 20 ? 'is-late' : ''}>
-          <Timer size={14} />
-          {elapsed} min
-        </span>
-
-        <span>Prioridade {ticket.priority}</span>
-      </div>
-
-      <div className="ticket-items">
-        {items.length === 0 && (
-          <span className="ticket-item-empty">Sem itens detalhados.</span>
-        )}
-
-        {items.map((item) => (
-          <div key={item.id} className="ticket-item">
-            <strong>
-              {item.orderItem?.quantity ?? 1}x{' '}
-              {item.orderItem?.product?.name ?? item.orderItemId}
-            </strong>
-
-            {item.orderItem?.notes && <span>{item.orderItem.notes}</span>}
-          </div>
-        ))}
-      </div>
-
-      <div className="ticket-actions">
-        {ticket.status === 'OPEN' && (
-          <button disabled={busy} onClick={() => void onAction(ticket, 'start')}>
-            <PlayCircle size={16} />
-            Iniciar preparo
-          </button>
-        )}
-
-        {ticket.status === 'IN_PREPARATION' && (
-          <button disabled={busy} onClick={() => void onAction(ticket, 'ready')}>
-            <CheckCircle2 size={16} />
-            Marcar pronto
-          </button>
-        )}
-
-        {ticket.status === 'READY' && (
-          <button disabled={busy} onClick={() => void onAction(ticket, 'deliver')}>
-            <PackageCheck size={16} />
-            Entregar
-          </button>
-        )}
-      </div>
-    </article>
-  );
-}
-
-function ProductionMetric({
-  icon,
-  label,
-  value,
-}: {
-  icon: ReactNode;
-  label: string;
-  value: number;
-}) {
-  return (
-    <div className="production-metric">
-      {icon}
-      <span>{label}</span>
-      <strong>{value}</strong>
-    </div>
-  );
-}
-
-function actionMessage(action: 'start' | 'ready' | 'deliver') {
-  if (action === 'start') {
-    return 'Preparo iniciado.';
-  }
-
-  if (action === 'ready') {
-    return 'Ticket marcado como pronto.';
-  }
-
-  return 'Ticket entregue e removido da fila ativa.';
-}
-
-function elapsedMinutes(value: string) {
-  const diff = Date.now() - new Date(value).getTime();
-  return Math.max(0, Math.floor(diff / 60000));
-}
-
-function shortId(value: string) {
-  return value.slice(0, 8);
 }

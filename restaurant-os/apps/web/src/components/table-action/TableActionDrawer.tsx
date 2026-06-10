@@ -585,7 +585,8 @@ export function TableActionDrawer({
 
             {session && (
               <span>
-                Aberta às {formatTime(session.openedAt)}
+                {session.partySize ?? selectedTable.capacity} pessoas · aberta há{' '}
+                {formatElapsed(session.openedAt)}
               </span>
             )}
           </div>
@@ -600,22 +601,22 @@ export function TableActionDrawer({
 
       <div className="operation-summary-strip">
         <SummaryTile
-          label="Sessão"
-          value={hasOpenSession ? 'Aberta' : 'Sem sessão'}
+          label="Pessoas"
+          value={
+            hasOpenSession
+              ? String(session?.partySize ?? selectedTable.capacity)
+              : '-'
+          }
           tone={hasOpenSession ? 'good' : 'neutral'}
         />
         <SummaryTile
-          label="Pedido atual"
-          value={
-            effectiveOrder
-              ? orderStatusLabel[effectiveOrder.status] ?? effectiveOrder.status
-              : 'Nenhum'
-          }
-          tone={draftOrder ? 'attention' : effectiveOrder ? 'info' : 'neutral'}
+          label="Pedidos"
+          value={String(openOrders.length)}
+          tone={draftOrder ? 'attention' : openOrders.length > 0 ? 'info' : 'neutral'}
         />
         <SummaryTile
-          label="Conta"
-          value={billClosed ? 'Fechada' : billStatusLabel[billStatus] ?? billStatus}
+          label="Total"
+          value={formatMoney(bill?.totalCents ?? 0)}
           tone={isBillRequested ? 'attention' : 'neutral'}
         />
         <SummaryTile
@@ -746,16 +747,18 @@ export function TableActionDrawer({
           )}
 
           {workflowState.state === 'AVAILABLE' &&
-            workflowState.secondaryActions.length > 0 && (
+            workflowState.secondaryActions.some((action) => action.enabled) && (
               <div className="guided-secondary-row">
-                {workflowState.secondaryActions.map((action) => (
-                  <WorkflowActionButton
-                    key={action.id}
-                    action={action}
-                    submitting={submitting}
-                    onRun={runWorkflowAction}
-                  />
-                ))}
+                {workflowState.secondaryActions
+                  .filter((action) => action.enabled)
+                  .map((action) => (
+                    <WorkflowActionButton
+                      key={action.id}
+                      action={action}
+                      submitting={submitting}
+                      onRun={runWorkflowAction}
+                    />
+                  ))}
               </div>
             )}
 
@@ -803,7 +806,11 @@ export function TableActionDrawer({
 
                     {availableProducts.map((product) => (
                       <option key={product.id} value={product.id}>
-                        {product.name} - {formatMoney(product.priceCents)}
+                        {product.name}
+                        {product.kitchenStation?.name
+                          ? ` · ${product.kitchenStation.name}`
+                          : ''}{' '}
+                        - {formatMoney(product.priceCents)}
                       </option>
                     ))}
                   </select>
@@ -889,6 +896,11 @@ export function TableActionDrawer({
                     </strong>
                   </div>
                 ))}
+              </div>
+
+              <div className="guided-order-total">
+                <span>Subtotal do pedido</span>
+                <strong>{formatMoney(getOrderTotalCents(draftOrder))}</strong>
               </div>
             </div>
           )}
@@ -1093,7 +1105,10 @@ export function TableActionDrawer({
               {openOrders.slice(0, 4).map((order) => (
                 <article className="guided-order-row" key={order.id}>
                   <div>
-                    <strong>{orderStatusLabel[order.status] ?? order.status}</strong>
+                    <strong>
+                      Pedido #{order.id.slice(-4).toUpperCase()} ·{' '}
+                      {orderStatusLabel[order.status] ?? order.status}
+                    </strong>
                     <span>
                       {(order.items?.length ?? 0)} item(ns) - {formatTime(order.createdAt)}
                     </span>
@@ -1106,12 +1121,11 @@ export function TableActionDrawer({
           </div>
 
           {session?.events && session.events.length > 0 && (
-            <div className="guided-context-card">
-              <div className="guided-context-title">
-                <strong>Histórico</strong>
-                <span>Últimos eventos</span>
-              </div>
-
+            <details className="guided-context-card guided-timeline-details">
+              <summary>
+                <strong>Ver histórico</strong>
+                <span>{session.events.length} evento(s)</span>
+              </summary>
               <div className="guided-timeline-list">
                 {session.events.slice(-5).map((event) => (
                   <div className="guided-timeline-row" key={event.id}>
@@ -1120,7 +1134,7 @@ export function TableActionDrawer({
                   </div>
                 ))}
               </div>
-            </div>
+            </details>
           )}
         </aside>
       </div>
@@ -1495,9 +1509,35 @@ function WorkflowActionButton({
       title={!action.enabled ? action.disabledReason : undefined}
       onClick={() => onRun(action)}
     >
+      <WorkflowActionIcon icon={action.icon} />
       {action.label}
     </button>
   );
+}
+
+function WorkflowActionIcon({ icon }: { icon: TableWorkflowAction['icon'] }) {
+  switch (icon) {
+    case 'play':
+      return <PlayCircle size={16} />;
+    case 'users':
+      return <Users size={16} />;
+    case 'lock':
+      return <Lock size={16} />;
+    case 'unlock':
+    case 'clean':
+    case 'close':
+      return <RefreshCcw size={16} />;
+    case 'add':
+      return <BadgePlus size={16} />;
+    case 'send':
+      return <Send size={16} />;
+    case 'bill':
+      return <FileText size={16} />;
+    case 'payment':
+      return <CreditCard size={16} />;
+    case 'check':
+      return <CheckCircle2 size={16} />;
+  }
 }
 
 function getWorkflowStatus({
@@ -1620,6 +1660,24 @@ function formatTime(value?: string | null) {
     hour: '2-digit',
     minute: '2-digit',
   });
+}
+
+function formatElapsed(value?: string | null) {
+  if (!value) return '-';
+
+  const elapsedMinutes = Math.max(
+    0,
+    Math.floor((Date.now() - new Date(value).getTime()) / 60000),
+  );
+
+  if (elapsedMinutes < 60) {
+    return `${elapsedMinutes} min`;
+  }
+
+  const hours = Math.floor(elapsedMinutes / 60);
+  const minutes = elapsedMinutes % 60;
+
+  return minutes > 0 ? `${hours}h ${minutes}min` : `${hours}h`;
 }
 
 function parseMoneyToCents(value: string) {

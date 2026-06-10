@@ -29,10 +29,40 @@ function action(
   return {
     id,
     label,
+    icon: actionIcon(id),
     enabled,
     variant,
     disabledReason: enabled ? undefined : disabledReason,
   };
+}
+
+function actionIcon(id: TableWorkflowAction['id']): TableWorkflowAction['icon'] {
+  switch (id) {
+    case 'OPEN_SESSION':
+      return 'play';
+    case 'CALL_SERVICE':
+      return 'users';
+    case 'BLOCK_TABLE':
+      return 'lock';
+    case 'RELEASE_TABLE':
+      return 'unlock';
+    case 'CLEAN_TABLE':
+      return 'clean';
+    case 'CREATE_ORDER':
+    case 'ADD_ITEM':
+      return 'add';
+    case 'SEND_ORDER':
+      return 'send';
+    case 'REQUEST_BILL':
+      return 'bill';
+    case 'REGISTER_PAYMENT':
+      return 'payment';
+    case 'CLOSE_BILL':
+      return 'check';
+    case 'CLOSE_SESSION':
+    case 'CANCEL_EMPTY_SESSION':
+      return 'close';
+  }
 }
 
 function state(

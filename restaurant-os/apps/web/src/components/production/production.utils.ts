@@ -1,0 +1,243 @@
+import type { ApiError, KitchenTicket } from "../../lib/api";
+import type {
+  ActiveProductionStatus,
+  ProductionMetricsData,
+  ProductionSortMode,
+  ProductionStatusFilter,
+  ProductionTicketAction,
+  ProductionTicketGroup,
+  ProductionViewMode,
+  TicketAgeTone,
+} from "./production.types";
+
+export const ACTIVE_PRODUCTION_STATUSES: ActiveProductionStatus[] = [
+  "OPEN",
+  "IN_PREPARATION",
+  "READY",
+];
+
+export const productionStatusLabel: Record<ActiveProductionStatus, string> = {
+  OPEN: "Abertos",
+  IN_PREPARATION: "Em preparo",
+  READY: "Prontos",
+};
+
+export function getActiveTickets(tickets: KitchenTicket[]) {
+  return tickets.filter((ticket) =>
+    ACTIVE_PRODUCTION_STATUSES.includes(
+      ticket.status as ActiveProductionStatus,
+    ),
+  );
+}
+
+export function getTicketElapsedMinutes(
+  ticket: Pick<KitchenTicket, "createdAt">,
+  now = Date.now(),
+) {
+  return Math.max(
+    0,
+    Math.floor((now - new Date(ticket.createdAt).getTime()) / 60000),
+  );
+}
+
+export function getTicketAgeTone(
+  ticket: Pick<KitchenTicket, "createdAt">,
+  now = Date.now(),
+): TicketAgeTone {
+  const elapsed = getTicketElapsedMinutes(ticket, now);
+
+  if (elapsed >= 20) return "late";
+  if (elapsed >= 10) return "attention";
+  return "normal";
+}
+
+export function isTicketLate(
+  ticket: Pick<KitchenTicket, "createdAt">,
+  now = Date.now(),
+) {
+  return getTicketAgeTone(ticket, now) === "late";
+}
+
+export function getPrimaryTicketAction(
+  ticket: KitchenTicket,
+): { id: ProductionTicketAction; label: string } | null {
+  if (ticket.status === "OPEN") {
+    return { id: "start", label: "Iniciar preparo" };
+  }
+
+  if (ticket.status === "IN_PREPARATION") {
+    return { id: "ready", label: "Marcar pronto" };
+  }
+
+  if (ticket.status === "READY") {
+    return { id: "deliver", label: "Entregar" };
+  }
+
+  return null;
+}
+
+export function filterProductionTickets(
+  tickets: KitchenTicket[],
+  selectedStatus: ProductionStatusFilter,
+  selectedStationId: string,
+) {
+  return getActiveTickets(tickets).filter((ticket) => {
+    if (selectedStatus !== "ALL" && ticket.status !== selectedStatus) {
+      return false;
+    }
+
+    if (
+      selectedStationId !== "ALL" &&
+      ticket.kitchenStationId !== selectedStationId
+    ) {
+      return false;
+    }
+
+    return true;
+  });
+}
+
+export function sortProductionTickets(
+  tickets: KitchenTicket[],
+  sortMode: ProductionSortMode,
+) {
+  return [...tickets].sort((a, b) => {
+    if (sortMode === "priority") {
+      const priorityDiff = b.priority - a.priority;
+      if (priorityDiff !== 0) return priorityDiff;
+    }
+
+    if (sortMode === "table") {
+      const tableDiff = getTableLabel(a).localeCompare(
+        getTableLabel(b),
+        "pt-BR",
+        {
+          numeric: true,
+        },
+      );
+      if (tableDiff !== 0) return tableDiff;
+    }
+
+    return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+  });
+}
+
+export function getProductionGroups(
+  tickets: KitchenTicket[],
+  viewMode: ProductionViewMode,
+  selectedStatus: ProductionStatusFilter,
+): ProductionTicketGroup[] {
+  if (viewMode === "station") {
+    const grouped = new Map<string, ProductionTicketGroup>();
+
+    for (const ticket of tickets) {
+      const id = ticket.kitchenStationId || "without-station";
+      const current = grouped.get(id) ?? {
+        id,
+        title: ticket.kitchenStation?.name ?? "Sem estação",
+        tickets: [],
+      };
+
+      current.tickets.push(ticket);
+      grouped.set(id, current);
+    }
+
+    return [...grouped.values()].sort((a, b) =>
+      a.title.localeCompare(b.title, "pt-BR"),
+    );
+  }
+
+  const statuses =
+    selectedStatus === "ALL" ? ACTIVE_PRODUCTION_STATUSES : [selectedStatus];
+
+  return statuses.map((status) => ({
+    id: status,
+    title: productionStatusLabel[status],
+    status,
+    tickets: tickets.filter((ticket) => ticket.status === status),
+  }));
+}
+
+export function getProductionMetrics(
+  tickets: KitchenTicket[],
+  now = Date.now(),
+): ProductionMetricsData {
+  const active = getActiveTickets(tickets);
+  const totalMinutes = active.reduce(
+    (total, ticket) => total + getTicketElapsedMinutes(ticket, now),
+    0,
+  );
+
+  return {
+    open: active.filter((ticket) => ticket.status === "OPEN").length,
+    preparing: active.filter((ticket) => ticket.status === "IN_PREPARATION")
+      .length,
+    ready: active.filter((ticket) => ticket.status === "READY").length,
+    late: active.filter((ticket) => isTicketLate(ticket, now)).length,
+    averageMinutes:
+      active.length > 0 ? Math.round(totalMinutes / active.length) : 0,
+  };
+}
+
+export function getTableLabel(ticket: KitchenTicket) {
+  const table = ticket.order?.session?.table;
+
+  return table?.name || (table?.code ? `Mesa ${table.code}` : "Sem mesa");
+}
+
+export function getProductionStations(tickets: KitchenTicket[]) {
+  const stations = new Map<string, string>();
+
+  for (const ticket of tickets) {
+    if (ticket.kitchenStationId) {
+      stations.set(
+        ticket.kitchenStationId,
+        ticket.kitchenStation?.name ?? "Sem estação",
+      );
+    }
+  }
+
+  return [...stations.entries()]
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+}
+
+export function shortProductionId(value: string) {
+  return value.slice(-6).toUpperCase();
+}
+
+export function getProductionErrorMessage(error: unknown) {
+  const message =
+    error instanceof Error
+      ? error.message
+      : "Não foi possível atualizar o ticket.";
+  const normalized = message.toLowerCase();
+
+  if (normalized.includes("ticket") && normalized.includes("encontrado")) {
+    return "Ticket não encontrado. Atualize a fila.";
+  }
+
+  if (
+    normalized.includes("apenas tickets") ||
+    normalized.includes("já foi entregue")
+  ) {
+    return "O ticket já mudou de estado. Atualize a fila e tente novamente.";
+  }
+
+  if (normalized.includes("token") || normalized.includes("401")) {
+    return "Sua sessão expirou. Entre novamente.";
+  }
+
+  if (normalized.includes("permiss")) {
+    return "Você não tem permissão para executar esta ação.";
+  }
+
+  if (
+    (error as ApiError | undefined)?.status &&
+    (error as ApiError).status >= 500
+  ) {
+    return "A produção não respondeu. Tente novamente em instantes.";
+  }
+
+  return message;
+}

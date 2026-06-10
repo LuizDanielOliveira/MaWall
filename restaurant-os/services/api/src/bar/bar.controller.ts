@@ -1,10 +1,19 @@
-import { Body, Controller, Get, Param, Patch, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { TicketActionDto } from '../kitchen/dto/ticket-action.dto';
+import { TicketQueryDto } from '../kitchen/dto/ticket-query.dto';
 import { KitchenService } from '../kitchen/kitchen.service';
 
 @UseGuards(JwtAuthGuard, PermissionGuard)
@@ -14,8 +23,11 @@ export class BarController {
 
   @RequirePermissions('bar.queue.view')
   @Get('tickets')
-  findTickets(@CurrentUser() user: JwtPayload) {
-    return this.kitchenService.findTickets(user, 'bar');
+  findTickets(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: TicketQueryDto,
+  ) {
+    return this.kitchenService.findTickets(user, 'bar', query);
   }
 
   @RequirePermissions('bar.queue.view')
