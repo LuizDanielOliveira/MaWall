@@ -539,10 +539,8 @@ export class BillsService {
     }
 
     if (
-      ![
-        BillStatus.PAYMENT_REQUESTED,
-        BillStatus.PARTIALLY_PAID,
-      ].includes(bill.status)
+      bill.status !== BillStatus.PAYMENT_REQUESTED &&
+      bill.status !== BillStatus.PARTIALLY_PAID
     ) {
       throw new BadRequestException(
         'Solicite a conta antes de registrar um pagamento.',
