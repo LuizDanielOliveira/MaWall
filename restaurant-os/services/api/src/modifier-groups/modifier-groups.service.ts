@@ -1,0 +1,398 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
+import type { JwtPayload } from '../auth/auth.types';
+import { AuditLogService } from '../audit/audit.service';
+import { PrismaService } from '../database/prisma.service';
+import { RealtimeService } from '../realtime/realtime.service';
+import { CreateModifierGroupDto } from './dto/create-modifier-group.dto';
+import { CreateModifierDto } from './dto/create-modifier.dto';
+import { ModifierGroupQueryDto } from './dto/modifier-group-query.dto';
+import { UpdateModifierGroupDto } from './dto/update-modifier-group.dto';
+import { UpdateModifierDto } from './dto/update-modifier.dto';
+
+@Injectable()
+export class ModifierGroupsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditLogService: AuditLogService,
+    private readonly realtimeService: RealtimeService,
+  ) {}
+
+  private getBranchId(user: JwtPayload) {
+    if (!user.branchId) {
+      throw new BadRequestException('Usuário sem filial ativa');
+    }
+
+    return user.branchId;
+  }
+
+  async findAll(
+    user: JwtPayload,
+    query: ModifierGroupQueryDto = new ModifierGroupQueryDto(),
+  ) {
+    const branchId = this.getBranchId(user);
+    const search = query.search?.trim();
+
+    return this.prisma.modifierGroup.findMany({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        ...(query.isActive === undefined ? {} : { isActive: query.isActive }),
+        ...(search
+          ? {
+              OR: [
+                {
+                  name: {
+                    contains: search,
+                    mode: 'insensitive',
+                  },
+                },
+                {
+                  description: {
+                    contains: search,
+                    mode: 'insensitive',
+                  },
+                },
+                {
+                  modifiers: {
+                    some: {
+                      name: {
+                        contains: search,
+                        mode: 'insensitive',
+                      },
+                    },
+                  },
+                },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+      include: this.groupInclude(),
+    });
+  }
+
+  async findOne(user: JwtPayload, id: string) {
+    const branchId = this.getBranchId(user);
+    const group = await this.prisma.modifierGroup.findFirst({
+      where: {
+        id,
+        tenantId: user.tenantId,
+        branchId,
+      },
+      include: this.groupInclude(),
+    });
+
+    if (!group) {
+      throw new NotFoundException('Grupo de modificadores não encontrado');
+    }
+
+    return group;
+  }
+
+  async create(user: JwtPayload, dto: CreateModifierGroupDto) {
+    const branchId = this.getBranchId(user);
+    const name = dto.name.trim();
+    this.validateSelectionRules(
+      dto.minSelected,
+      dto.maxSelected,
+      dto.isRequired ?? false,
+    );
+    await this.ensureUniqueGroupName(user.tenantId, branchId, name);
+
+    const group = await this.prisma.modifierGroup.create({
+      data: {
+        tenantId: user.tenantId,
+        branchId,
+        name,
+        description: this.normalizeOptionalText(dto.description),
+        minSelected: dto.minSelected,
+        maxSelected: dto.maxSelected,
+        isRequired: dto.isRequired ?? false,
+        isActive: dto.isActive ?? true,
+        sortOrder: dto.sortOrder ?? 0,
+      },
+    });
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'modifier_group.created',
+      entity: 'ModifierGroup',
+      entityId: group.id,
+      after: this.toJson(group),
+    });
+
+    const fullGroup = await this.findOne(user, group.id);
+    this.emit(user, branchId, 'modifier_group.created', fullGroup);
+    return fullGroup;
+  }
+
+  async update(user: JwtPayload, id: string, dto: UpdateModifierGroupDto) {
+    const branchId = this.getBranchId(user);
+    const current = await this.findOne(user, id);
+    const name = dto.name?.trim();
+    const minSelected = dto.minSelected ?? current.minSelected;
+    const maxSelected = dto.maxSelected ?? current.maxSelected;
+    const isRequired = dto.isRequired ?? current.isRequired;
+
+    this.validateSelectionRules(minSelected, maxSelected, isRequired);
+
+    if (name && name.toLocaleLowerCase() !== current.name.toLocaleLowerCase()) {
+      await this.ensureUniqueGroupName(user.tenantId, branchId, name, id);
+    }
+
+    const data: Prisma.ModifierGroupUncheckedUpdateInput = {};
+    if (name !== undefined) data.name = name;
+    if (dto.description !== undefined) {
+      data.description = this.normalizeOptionalText(dto.description);
+    }
+    if (dto.minSelected !== undefined) data.minSelected = dto.minSelected;
+    if (dto.maxSelected !== undefined) data.maxSelected = dto.maxSelected;
+    if (dto.isRequired !== undefined) data.isRequired = dto.isRequired;
+    if (dto.isActive !== undefined) data.isActive = dto.isActive;
+    if (dto.sortOrder !== undefined) data.sortOrder = dto.sortOrder;
+
+    await this.prisma.modifierGroup.update({
+      where: { id },
+      data,
+    });
+
+    const group = await this.findOne(user, id);
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'modifier_group.updated',
+      entity: 'ModifierGroup',
+      entityId: id,
+      before: this.toJson(current),
+      after: this.toJson(group),
+    });
+
+    this.emit(user, branchId, 'modifier_group.updated', group);
+    return group;
+  }
+
+  async createModifier(
+    user: JwtPayload,
+    groupId: string,
+    dto: CreateModifierDto,
+  ) {
+    const branchId = this.getBranchId(user);
+    await this.findOne(user, groupId);
+    const name = dto.name.trim();
+    await this.ensureUniqueModifierName(user.tenantId, branchId, groupId, name);
+
+    const modifier = await this.prisma.modifier.create({
+      data: {
+        tenantId: user.tenantId,
+        branchId,
+        modifierGroupId: groupId,
+        name,
+        description: this.normalizeOptionalText(dto.description),
+        priceCents: dto.priceCents ?? 0,
+        isActive: dto.isActive ?? true,
+        sortOrder: dto.sortOrder ?? 0,
+      },
+    });
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'modifier.created',
+      entity: 'Modifier',
+      entityId: modifier.id,
+      after: this.toJson(modifier),
+    });
+
+    this.emit(user, branchId, 'modifier.created', modifier);
+    return modifier;
+  }
+
+  async updateModifier(
+    user: JwtPayload,
+    groupId: string,
+    modifierId: string,
+    dto: UpdateModifierDto,
+  ) {
+    const branchId = this.getBranchId(user);
+    const current = await this.prisma.modifier.findFirst({
+      where: {
+        id: modifierId,
+        modifierGroupId: groupId,
+        tenantId: user.tenantId,
+        branchId,
+      },
+    });
+
+    if (!current) {
+      throw new NotFoundException('Modificador não encontrado');
+    }
+
+    const name = dto.name?.trim();
+    if (name && name.toLocaleLowerCase() !== current.name.toLocaleLowerCase()) {
+      await this.ensureUniqueModifierName(
+        user.tenantId,
+        branchId,
+        groupId,
+        name,
+        modifierId,
+      );
+    }
+
+    const data: Prisma.ModifierUncheckedUpdateInput = {};
+    if (name !== undefined) data.name = name;
+    if (dto.description !== undefined) {
+      data.description = this.normalizeOptionalText(dto.description);
+    }
+    if (dto.priceCents !== undefined) data.priceCents = dto.priceCents;
+    if (dto.isActive !== undefined) data.isActive = dto.isActive;
+    if (dto.sortOrder !== undefined) data.sortOrder = dto.sortOrder;
+
+    const modifier = await this.prisma.modifier.update({
+      where: { id: modifierId },
+      data,
+    });
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'modifier.updated',
+      entity: 'Modifier',
+      entityId: modifierId,
+      before: this.toJson(current),
+      after: this.toJson(modifier),
+    });
+
+    this.emit(user, branchId, 'modifier.updated', modifier);
+    return modifier;
+  }
+
+  private groupInclude() {
+    return {
+      modifiers: {
+        orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+      },
+      products: {
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+        include: {
+          product: {
+            select: {
+              id: true,
+              name: true,
+              isActive: true,
+              isAvailable: true,
+            },
+          },
+        },
+      },
+      _count: {
+        select: {
+          modifiers: true,
+          products: true,
+        },
+      },
+    } satisfies Prisma.ModifierGroupInclude;
+  }
+
+  private validateSelectionRules(
+    minSelected: number,
+    maxSelected: number,
+    isRequired: boolean,
+  ) {
+    if (maxSelected < minSelected) {
+      throw new BadRequestException(
+        'O máximo de escolhas não pode ser menor que o mínimo',
+      );
+    }
+
+    if (isRequired && minSelected < 1) {
+      throw new BadRequestException(
+        'Grupo obrigatório precisa exigir ao menos uma escolha',
+      );
+    }
+  }
+
+  private async ensureUniqueGroupName(
+    tenantId: string,
+    branchId: string,
+    name: string,
+    ignoreId?: string,
+  ) {
+    const duplicate = await this.prisma.modifierGroup.findFirst({
+      where: {
+        tenantId,
+        branchId,
+        name: {
+          equals: name,
+          mode: 'insensitive',
+        },
+        ...(ignoreId ? { NOT: { id: ignoreId } } : {}),
+      },
+      select: { id: true },
+    });
+
+    if (duplicate) {
+      throw new ConflictException(
+        'Já existe um grupo de modificadores com esse nome',
+      );
+    }
+  }
+
+  private async ensureUniqueModifierName(
+    tenantId: string,
+    branchId: string,
+    groupId: string,
+    name: string,
+    ignoreId?: string,
+  ) {
+    const duplicate = await this.prisma.modifier.findFirst({
+      where: {
+        tenantId,
+        branchId,
+        modifierGroupId: groupId,
+        name: {
+          equals: name,
+          mode: 'insensitive',
+        },
+        ...(ignoreId ? { NOT: { id: ignoreId } } : {}),
+      },
+      select: { id: true },
+    });
+
+    if (duplicate) {
+      throw new ConflictException('Já existe uma opção com esse nome no grupo');
+    }
+  }
+
+  private normalizeOptionalText(value?: string | null) {
+    const normalized = value?.trim();
+    return normalized ? normalized : null;
+  }
+
+  private emit(
+    user: JwtPayload,
+    branchId: string,
+    event: string,
+    entity: unknown,
+  ) {
+    this.realtimeService.emitToBranch(user.tenantId, branchId, event, entity);
+    this.realtimeService.emitToBranch(user.tenantId, branchId, 'menu.updated', {
+      entity: 'modifier',
+    });
+  }
+
+  private toJson(value: unknown): Prisma.InputJsonValue {
+    return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
+  }
+}

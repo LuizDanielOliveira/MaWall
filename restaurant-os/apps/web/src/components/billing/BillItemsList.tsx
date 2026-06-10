@@ -1,5 +1,6 @@
-import type { BillItem } from '../../lib/api';
-import { formatMoney, shortBillId } from './billing.utils';
+import type { BillItem } from "../../lib/api";
+import { ModifierSummary } from "../modifiers/ModifierSummary";
+import { formatMoney, shortBillId } from "./billing.utils";
 
 export function BillItemsList({ items }: { items: BillItem[] }) {
   if (items.length === 0) {
@@ -21,8 +22,12 @@ export function BillItemsList({ items }: { items: BillItem[] }) {
               {formatMoney(item.unitPriceCents)} un.
               {item.orderItem?.order?.id
                 ? ` · Pedido ${shortBillId(item.orderItem.order.id)}`
-                : ' · Item manual'}
+                : " · Item manual"}
             </span>
+            <ModifierSummary
+              modifiers={item.orderItem?.modifiers ?? []}
+              showPrices
+            />
           </div>
           <strong>{formatMoney(item.totalCents)}</strong>
         </article>

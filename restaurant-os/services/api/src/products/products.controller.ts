@@ -5,6 +5,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -17,6 +18,7 @@ import { CreateProductDto } from './dto/create-product.dto';
 import { ProductQueryDto } from './dto/product-query.dto';
 import { UpdateProductAvailabilityDto } from './dto/update-product-availability.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
+import { UpdateProductModifierGroupsDto } from './dto/update-product-modifier-groups.dto';
 import { ProductsService } from './products.service';
 
 @UseGuards(JwtAuthGuard, PermissionGuard)
@@ -26,11 +28,24 @@ export class ProductsController {
 
   @RequirePermissions('product.view')
   @Get()
-  findAll(
-    @CurrentUser() user: JwtPayload,
-    @Query() query: ProductQueryDto,
-  ) {
+  findAll(@CurrentUser() user: JwtPayload, @Query() query: ProductQueryDto) {
     return this.productsService.findAll(user, query);
+  }
+
+  @RequirePermissions('product.view')
+  @Get(':id/modifier-groups')
+  getModifierGroups(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.productsService.getModifierGroups(user, id);
+  }
+
+  @RequirePermissions('product.manage')
+  @Put(':id/modifier-groups')
+  updateModifierGroups(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: UpdateProductModifierGroupsDto,
+  ) {
+    return this.productsService.updateModifierGroups(user, id, dto);
   }
 
   @RequirePermissions('product.view')

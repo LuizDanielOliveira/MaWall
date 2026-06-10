@@ -70,9 +70,7 @@ export class OrdersService {
       tenantId: user.tenantId,
       branchId,
       ...statusFilter,
-      ...(query.tableSessionId
-        ? { tableSessionId: query.tableSessionId }
-        : {}),
+      ...(query.tableSessionId ? { tableSessionId: query.tableSessionId } : {}),
       ...(query.tableId
         ? {
             session: {
@@ -260,6 +258,7 @@ export class OrdersService {
                 orderItem: {
                   include: {
                     product: true,
+                    modifiers: true,
                   },
                 },
               },
@@ -322,9 +321,14 @@ export class OrdersService {
 
     const fullOrder = await this.findOne(user, order.id);
 
-    this.realtimeService.emitToBranch(user.tenantId, branchId, 'order.created', {
-      order: fullOrder,
-    });
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'order.created',
+      {
+        order: fullOrder,
+      },
+    );
 
     this.realtimeService.emitToSession(
       user.tenantId,
@@ -355,10 +359,13 @@ export class OrdersService {
         category: true,
         kitchenStation: true,
         modifierGroups: {
+          orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
           include: {
             modifierGroup: {
               include: {
-                modifiers: true,
+                modifiers: {
+                  orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+                },
               },
             },
           },
@@ -389,13 +396,16 @@ export class OrdersService {
     }
 
     const requestedModifiers = dto.modifiers ?? [];
-
-    await this.validateModifiersForProduct(
-      user.tenantId,
-      branchId,
-      product.id,
-      requestedModifiers.map((item) => item.modifierId),
+    const validatedModifiers = this.validateModifierSelections(
+      product.modifierGroups,
+      requestedModifiers,
     );
+    const modifiersTotalCents = validatedModifiers.reduce(
+      (total, selection) =>
+        total + selection.modifier.priceCents * selection.quantity,
+      0,
+    );
+    const unitPriceCents = product.priceCents + modifiersTotalCents;
 
     const orderItem = await this.prisma.$transaction(async (tx) => {
       const item = await tx.orderItem.create({
@@ -406,35 +416,23 @@ export class OrdersService {
           productId: product.id,
           kitchenStationId: product.kitchenStationId,
           quantity: dto.quantity,
-          unitPriceCents: product.priceCents,
+          unitPriceCents,
           notes: dto.notes ?? null,
           status: OrderItemStatus.DRAFT,
         },
       });
 
-      for (const requestedModifier of requestedModifiers) {
-        const modifier = await tx.modifier.findFirst({
-          where: {
-            id: requestedModifier.modifierId,
-            tenantId: user.tenantId,
-            branchId,
-            isActive: true,
-          },
-        });
-
-        if (!modifier) {
-          throw new BadRequestException('Modificador inválido');
-        }
-
+      for (const selection of validatedModifiers) {
         await tx.orderItemModifier.create({
           data: {
             tenantId: user.tenantId,
             branchId,
             orderItemId: item.id,
-            modifierId: modifier.id,
-            nameSnapshot: modifier.name,
-            priceCents: modifier.priceCents,
-            quantity: requestedModifier.quantity ?? 1,
+            modifierId: selection.modifier.id,
+            groupNameSnapshot: selection.group.name,
+            nameSnapshot: selection.modifier.name,
+            priceCents: selection.modifier.priceCents,
+            quantity: selection.quantity,
           },
         });
       }
@@ -453,6 +451,14 @@ export class OrdersService {
             productId: product.id,
             productName: product.name,
             quantity: dto.quantity,
+            unitPriceCents,
+            modifiers: validatedModifiers.map((selection) => ({
+              modifierId: selection.modifier.id,
+              groupName: selection.group.name,
+              name: selection.modifier.name,
+              priceCents: selection.modifier.priceCents,
+              quantity: selection.quantity,
+            })),
           }),
         },
       });
@@ -467,7 +473,22 @@ export class OrdersService {
       action: 'order.item_added',
       entity: 'OrderItem',
       entityId: orderItem.id,
-      after: this.toJson(orderItem),
+      after: this.toJson({
+        ...orderItem,
+        modifiers: validatedModifiers.map((selection) => ({
+          modifierId: selection.modifier.id,
+          groupNameSnapshot: selection.group.name,
+          nameSnapshot: selection.modifier.name,
+          priceCents: selection.modifier.priceCents,
+          quantity: selection.quantity,
+        })),
+      }),
+      metadata: this.toJson({
+        productName: product.name,
+        basePriceCents: product.priceCents,
+        modifiersTotalCents,
+        finalUnitPriceCents: unitPriceCents,
+      }),
     });
 
     const fullOrder = await this.findOne(user, orderId);
@@ -694,7 +715,9 @@ export class OrdersService {
     }
 
     if (order.status !== OrderStatus.DRAFT) {
-      throw new BadRequestException('Apenas pedidos em draft podem ser enviados');
+      throw new BadRequestException(
+        'Apenas pedidos em draft podem ser enviados',
+      );
     }
 
     if (order.session.status !== TableSessionStatus.OPEN) {
@@ -807,9 +830,7 @@ export class OrdersService {
       const updatedOrder = await tx.order.update({
         where: { id: orderId },
         data: {
-          status: hasProductionItems
-            ? OrderStatus.SENT
-            : OrderStatus.DELIVERED,
+          status: hasProductionItems ? OrderStatus.SENT : OrderStatus.DELIVERED,
           sentAt: new Date(),
         },
       });
@@ -887,9 +908,14 @@ export class OrdersService {
       },
     );
 
-    this.realtimeService.emitToBar(user.tenantId, branchId, 'bar.queue_updated', {
-      order: fullOrder,
-    });
+    this.realtimeService.emitToBar(
+      user.tenantId,
+      branchId,
+      'bar.queue_updated',
+      {
+        order: fullOrder,
+      },
+    );
 
     this.realtimeService.emitToSession(
       user.tenantId,
@@ -1111,44 +1137,86 @@ export class OrdersService {
     } satisfies Prisma.OrderInclude;
   }
 
-  private async validateModifiersForProduct(
-    tenantId: string,
-    branchId: string,
-    productId: string,
-    modifierIds: string[],
+  private validateModifierSelections(
+    productGroups: Array<{
+      modifierGroup: {
+        id: string;
+        name: string;
+        isActive: boolean;
+        isRequired: boolean;
+        minSelected: number;
+        maxSelected: number;
+        modifiers: Array<{
+          id: string;
+          name: string;
+          priceCents: number;
+          isActive: boolean;
+        }>;
+      };
+    }>,
+    requested: Array<{
+      modifierId: string;
+      quantity?: number;
+    }>,
   ) {
-    if (modifierIds.length === 0) {
-      return;
-    }
-
-    const uniqueIds = Array.from(new Set(modifierIds));
-
-    const validModifiers = await this.prisma.modifier.findMany({
-      where: {
-        id: {
-          in: uniqueIds,
-        },
-        tenantId,
-        branchId,
-        isActive: true,
-        modifierGroup: {
-          products: {
-            some: {
-              productId,
-            },
-          },
-        },
-      },
-      select: {
-        id: true,
-      },
-    });
-
-    if (validModifiers.length !== uniqueIds.length) {
+    const uniqueIds = new Set(requested.map((item) => item.modifierId));
+    if (uniqueIds.size !== requested.length) {
       throw new BadRequestException(
-        'Um ou mais modificadores não pertencem ao produto',
+        'Não envie o mesmo modificador mais de uma vez',
       );
     }
+
+    const activeGroups = productGroups
+      .map((association) => association.modifierGroup)
+      .filter((group) => group.isActive);
+    const modifierLookup = new Map(
+      activeGroups.flatMap((group) =>
+        group.modifiers
+          .filter((modifier) => modifier.isActive)
+          .map((modifier) => [modifier.id, { modifier, group }] as const),
+      ),
+    );
+    const selections = requested.map((item) => {
+      const match = modifierLookup.get(item.modifierId);
+
+      if (!match) {
+        throw new BadRequestException(
+          'Este adicional não está disponível para este produto',
+        );
+      }
+
+      return {
+        ...match,
+        quantity: item.quantity ?? 1,
+      };
+    });
+
+    for (const group of activeGroups) {
+      const groupSelections = selections.filter(
+        (selection) => selection.group.id === group.id,
+      );
+      const selectedCount = groupSelections.reduce(
+        (total, selection) => total + selection.quantity,
+        0,
+      );
+      const minimum = group.isRequired
+        ? Math.max(1, group.minSelected)
+        : group.minSelected;
+
+      if (selectedCount < minimum) {
+        throw new BadRequestException(
+          `Escolha ${minimum} opção(ões) em ${group.name}`,
+        );
+      }
+
+      if (selectedCount > group.maxSelected) {
+        throw new BadRequestException(
+          `Selecione no máximo ${group.maxSelected} opção(ões) em ${group.name}`,
+        );
+      }
+    }
+
+    return selections;
   }
 
   private async createBillItemFromOrderItem(
@@ -1179,13 +1247,7 @@ export class OrdersService {
       return existingBillItem;
     }
 
-    const modifiersTotalCents = item.modifiers.reduce(
-      (total, modifier) => total + modifier.priceCents * modifier.quantity,
-      0,
-    );
-
-    const unitTotalCents = item.unitPriceCents + modifiersTotalCents;
-    const totalCents = unitTotalCents * item.quantity;
+    const totalCents = item.unitPriceCents * item.quantity;
 
     const modifierLabel =
       item.modifiers.length > 0
@@ -1200,7 +1262,7 @@ export class OrdersService {
         orderItemId: item.id,
         nameSnapshot: `${item.product.name}${modifierLabel}`,
         quantity: item.quantity,
-        unitPriceCents: unitTotalCents,
+        unitPriceCents: item.unitPriceCents,
         totalCents,
       },
     });

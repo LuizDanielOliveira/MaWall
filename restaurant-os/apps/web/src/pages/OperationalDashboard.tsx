@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   AlertCircle,
@@ -17,20 +17,20 @@ import {
   Table2,
   Users,
   Wine,
-} from 'lucide-react';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { io, type Socket } from 'socket.io-client';
-import { useAuth } from '../auth/auth-context';
-import { BillingCenter } from '../components/billing/BillingCenter';
-import { ComingSoonPanel } from '../components/common/ComingSoonPanel';
-import { FloorMapCanvas } from '../components/floor-map/FloorMapCanvas';
-import { AppShell, type AppSection } from '../components/layout/AppShell';
-import { MenuCenter } from '../components/menu/MenuCenter';
-import { OrdersCenter } from '../components/orders/OrdersCenter';
-import { ProductionBoard } from '../components/production/ProductionBoard';
-import { TableActionDrawer } from '../components/table-action/TableActionDrawer';
-import { api, type RestaurantTable, type TableStatus } from '../lib/api';
-import { config } from '../lib/config';
+} from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { io, type Socket } from "socket.io-client";
+import { useAuth } from "../auth/auth-context";
+import { BillingCenter } from "../components/billing/BillingCenter";
+import { ComingSoonPanel } from "../components/common/ComingSoonPanel";
+import { FloorMapCanvas } from "../components/floor-map/FloorMapCanvas";
+import { AppShell, type AppSection } from "../components/layout/AppShell";
+import { MenuCenter } from "../components/menu/MenuCenter";
+import { OrdersCenter } from "../components/orders/OrdersCenter";
+import { ProductionBoard } from "../components/production/ProductionBoard";
+import { TableActionDrawer } from "../components/table-action/TableActionDrawer";
+import { api, type RestaurantTable, type TableStatus } from "../lib/api";
+import { config } from "../lib/config";
 
 type RealtimeEvent = {
   event: string;
@@ -39,66 +39,71 @@ type RealtimeEvent = {
 };
 
 const statusLabel: Record<string, string> = {
-  AVAILABLE: 'Disponível',
-  OCCUPIED: 'Ocupada',
-  WAITING_SERVICE: 'Chamando atendimento',
-  ORDER_IN_PROGRESS: 'Pedido em preparo',
-  WAITING_PAYMENT: 'Aguardando pagamento',
-  DIRTY: 'Suja',
-  BLOCKED: 'Bloqueada',
+  AVAILABLE: "Disponível",
+  OCCUPIED: "Ocupada",
+  WAITING_SERVICE: "Chamando atendimento",
+  ORDER_IN_PROGRESS: "Pedido em preparo",
+  WAITING_PAYMENT: "Aguardando pagamento",
+  DIRTY: "Suja",
+  BLOCKED: "Bloqueada",
 };
 
 const statusDescription: Record<string, string> = {
-  AVAILABLE: 'Livre para abrir atendimento.',
-  OCCUPIED: 'Mesa em atendimento.',
-  WAITING_SERVICE: 'Mesa chamou atendimento.',
-  ORDER_IN_PROGRESS: 'Há pedido em produção.',
-  WAITING_PAYMENT: 'Conta solicitada ou pagamento pendente.',
-  DIRTY: 'Mesa precisa ser limpa antes de liberar.',
-  BLOCKED: 'Mesa indisponível para operação.',
+  AVAILABLE: "Livre para abrir atendimento.",
+  OCCUPIED: "Mesa em atendimento.",
+  WAITING_SERVICE: "Mesa chamou atendimento.",
+  ORDER_IN_PROGRESS: "Há pedido em produção.",
+  WAITING_PAYMENT: "Conta solicitada ou pagamento pendente.",
+  DIRTY: "Mesa precisa ser limpa antes de liberar.",
+  BLOCKED: "Mesa indisponível para operação.",
 };
 
-const productionStatuses = new Set(['SENT', 'IN_PREPARATION', 'PARTIALLY_READY', 'READY']);
+const productionStatuses = new Set([
+  "SENT",
+  "IN_PREPARATION",
+  "PARTIALLY_READY",
+  "READY",
+]);
 
 export function OperationalDashboard() {
   const { token, user, logout } = useAuth();
   const queryClient = useQueryClient();
 
-  const [activeSection, setActiveSection] = useState<AppSection>('floor');
+  const [activeSection, setActiveSection] = useState<AppSection>("floor");
   const [connected, setConnected] = useState(false);
   const [events, setEvents] = useState<RealtimeEvent[]>([]);
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
   const permissions = user?.permissions ?? [];
 
   const tablesQuery = useQuery({
-    queryKey: ['tables'],
+    queryKey: ["tables"],
     queryFn: () => api.tables(token as string),
     enabled: Boolean(token),
   });
 
   const productsQuery = useQuery({
-    queryKey: ['products'],
+    queryKey: ["products"],
     queryFn: () => api.products(token as string),
     enabled: Boolean(token),
   });
 
   const sessionsQuery = useQuery({
-    queryKey: ['table-sessions', 'open'],
+    queryKey: ["table-sessions", "open"],
     queryFn: () => api.openSessions(token as string),
     enabled: Boolean(token),
   });
 
   const kitchenQuery = useQuery({
-    queryKey: ['kitchen', 'tickets'],
+    queryKey: ["kitchen", "tickets"],
     queryFn: () => api.kitchenTickets(token as string),
-    enabled: Boolean(token && permissions.includes('kitchen.queue.view')),
+    enabled: Boolean(token && permissions.includes("kitchen.queue.view")),
     refetchInterval: connected ? false : 15_000,
   });
 
   const barQuery = useQuery({
-    queryKey: ['bar', 'tickets'],
+    queryKey: ["bar", "tickets"],
     queryFn: () => api.barTickets(token as string),
-    enabled: Boolean(token && permissions.includes('bar.queue.view')),
+    enabled: Boolean(token && permissions.includes("bar.queue.view")),
     refetchInterval: connected ? false : 15_000,
   });
 
@@ -109,8 +114,8 @@ export function OperationalDashboard() {
       auth: { token },
     });
 
-    socket.on('connect', () => setConnected(true));
-    socket.on('disconnect', () => setConnected(false));
+    socket.on("connect", () => setConnected(true));
+    socket.on("disconnect", () => setConnected(false));
 
     socket.onAny((event, payload: RealtimeEvent) => {
       setEvents((current) => [
@@ -123,51 +128,60 @@ export function OperationalDashboard() {
       ]);
 
       if (
-        event.startsWith('table.') ||
-        event.startsWith('table_session.') ||
-        event.startsWith('order.') ||
-        event.startsWith('bill.')
+        event.startsWith("table.") ||
+        event.startsWith("table_session.") ||
+        event.startsWith("order.") ||
+        event.startsWith("bill.")
       ) {
-        void queryClient.invalidateQueries({ queryKey: ['tables'] });
-        void queryClient.invalidateQueries({ queryKey: ['table-sessions'] });
-        void queryClient.invalidateQueries({ queryKey: ['table-session-detail'] });
+        void queryClient.invalidateQueries({ queryKey: ["tables"] });
+        void queryClient.invalidateQueries({ queryKey: ["table-sessions"] });
+        void queryClient.invalidateQueries({
+          queryKey: ["table-session-detail"],
+        });
       }
 
       if (
-        event.startsWith('bill.') ||
-        event.startsWith('table_session.') ||
-        event.startsWith('table.') ||
-        event.startsWith('order.') ||
-        event.startsWith('kitchen.') ||
-        event.startsWith('bar.')
+        event.startsWith("bill.") ||
+        event.startsWith("table_session.") ||
+        event.startsWith("table.") ||
+        event.startsWith("order.") ||
+        event.startsWith("kitchen.") ||
+        event.startsWith("bar.")
       ) {
-        void queryClient.invalidateQueries({ queryKey: ['bills'] });
+        void queryClient.invalidateQueries({ queryKey: ["bills"] });
       }
 
       if (
-        event.startsWith('order.') ||
-        event.startsWith('kitchen.') ||
-        event.startsWith('bar.') ||
-        event.startsWith('bill.')
+        event.startsWith("order.") ||
+        event.startsWith("kitchen.") ||
+        event.startsWith("bar.") ||
+        event.startsWith("bill.")
       ) {
-        void queryClient.invalidateQueries({ queryKey: ['orders'] });
+        void queryClient.invalidateQueries({ queryKey: ["orders"] });
       }
 
-      if (event.startsWith('kitchen.') || event === 'kitchen.queue_updated') {
-        void queryClient.invalidateQueries({ queryKey: ['kitchen'] });
+      if (event.startsWith("kitchen.") || event === "kitchen.queue_updated") {
+        void queryClient.invalidateQueries({ queryKey: ["kitchen"] });
       }
 
-      if (event.startsWith('bar.') || event === 'bar.queue_updated') {
-        void queryClient.invalidateQueries({ queryKey: ['bar'] });
+      if (event.startsWith("bar.") || event === "bar.queue_updated") {
+        void queryClient.invalidateQueries({ queryKey: ["bar"] });
       }
 
       if (
-        event.startsWith('product.') ||
-        event.startsWith('category.') ||
-        event === 'menu.updated'
+        event.startsWith("product.") ||
+        event.startsWith("category.") ||
+        event.startsWith("modifier.") ||
+        event.startsWith("modifier_group.") ||
+        event === "menu.updated"
       ) {
-        void queryClient.invalidateQueries({ queryKey: ['products'] });
-        void queryClient.invalidateQueries({ queryKey: ['categories'] });
+        void queryClient.invalidateQueries({ queryKey: ["products"] });
+        void queryClient.invalidateQueries({ queryKey: ["categories"] });
+        void queryClient.invalidateQueries({ queryKey: ["modifier-groups"] });
+        void queryClient.invalidateQueries({
+          queryKey: ["product-modifier-groups"],
+        });
+        void queryClient.invalidateQueries({ queryKey: ["product-detail"] });
       }
     });
 
@@ -188,7 +202,10 @@ export function OperationalDashboard() {
       return;
     }
 
-    if (!selectedTableId || !tables.some((table) => table.id === selectedTableId)) {
+    if (
+      !selectedTableId ||
+      !tables.some((table) => table.id === selectedTableId)
+    ) {
       setSelectedTableId(tables[0].id);
     }
   }, [selectedTableId, tables]);
@@ -200,22 +217,27 @@ export function OperationalDashboard() {
   const tableStats = useMemo(() => {
     return {
       total: tables.length,
-      available: tables.filter((table) => table.status === 'AVAILABLE').length,
-      occupied: tables.filter((table) => table.status === 'OCCUPIED').length,
-      waitingService: tables.filter((table) => table.status === 'WAITING_SERVICE').length,
-      progress: tables.filter((table) => table.status === 'ORDER_IN_PROGRESS').length,
-      payment: tables.filter((table) => table.status === 'WAITING_PAYMENT').length,
-      dirty: tables.filter((table) => table.status === 'DIRTY').length,
-      blocked: tables.filter((table) => table.status === 'BLOCKED').length,
+      available: tables.filter((table) => table.status === "AVAILABLE").length,
+      occupied: tables.filter((table) => table.status === "OCCUPIED").length,
+      waitingService: tables.filter(
+        (table) => table.status === "WAITING_SERVICE",
+      ).length,
+      progress: tables.filter((table) => table.status === "ORDER_IN_PROGRESS")
+        .length,
+      payment: tables.filter((table) => table.status === "WAITING_PAYMENT")
+        .length,
+      dirty: tables.filter((table) => table.status === "DIRTY").length,
+      blocked: tables.filter((table) => table.status === "BLOCKED").length,
     };
   }, [tables]);
 
   const operationalHealth = useMemo(() => {
-    const activeProduction = [...kitchenTickets, ...barTickets].filter((ticket) =>
-      ['OPEN', 'IN_PREPARATION', 'READY'].includes(ticket.status),
+    const activeProduction = [...kitchenTickets, ...barTickets].filter(
+      (ticket) => ["OPEN", "IN_PREPARATION", "READY"].includes(ticket.status),
     ).length;
 
-    const tablesNeedingAction = tableStats.waitingService + tableStats.payment + tableStats.dirty;
+    const tablesNeedingAction =
+      tableStats.waitingService + tableStats.payment + tableStats.dirty;
 
     return {
       activeProduction,
@@ -223,24 +245,33 @@ export function OperationalDashboard() {
       openSessions: sessions.length,
       menuItems: products.length,
     };
-  }, [barTickets, kitchenTickets, products.length, sessions.length, tableStats]);
+  }, [
+    barTickets,
+    kitchenTickets,
+    products.length,
+    sessions.length,
+    tableStats,
+  ]);
 
   async function refreshOperationalData() {
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['tables'] }),
-      queryClient.invalidateQueries({ queryKey: ['table-sessions'] }),
-      queryClient.invalidateQueries({ queryKey: ['table-session-detail'] }),
-      queryClient.invalidateQueries({ queryKey: ['kitchen'] }),
-      queryClient.invalidateQueries({ queryKey: ['bar'] }),
-      queryClient.invalidateQueries({ queryKey: ['orders'] }),
-      queryClient.invalidateQueries({ queryKey: ['bills'] }),
-      queryClient.invalidateQueries({ queryKey: ['products'] }),
-      queryClient.invalidateQueries({ queryKey: ['categories'] }),
-      queryClient.invalidateQueries({ queryKey: ['kitchen-stations'] }),
+      queryClient.invalidateQueries({ queryKey: ["tables"] }),
+      queryClient.invalidateQueries({ queryKey: ["table-sessions"] }),
+      queryClient.invalidateQueries({ queryKey: ["table-session-detail"] }),
+      queryClient.invalidateQueries({ queryKey: ["kitchen"] }),
+      queryClient.invalidateQueries({ queryKey: ["bar"] }),
+      queryClient.invalidateQueries({ queryKey: ["orders"] }),
+      queryClient.invalidateQueries({ queryKey: ["bills"] }),
+      queryClient.invalidateQueries({ queryKey: ["products"] }),
+      queryClient.invalidateQueries({ queryKey: ["categories"] }),
+      queryClient.invalidateQueries({ queryKey: ["kitchen-stations"] }),
     ]);
   }
 
-  async function changeTableStatus(table: RestaurantTable, status: TableStatus) {
+  async function changeTableStatus(
+    table: RestaurantTable,
+    status: TableStatus,
+  ) {
     if (!token) return;
 
     await api.updateTableStatus(
@@ -259,20 +290,20 @@ export function OperationalDashboard() {
     }
 
     switch (activeSection) {
-      case 'overview':
+      case "overview":
         return (
           <OverviewSection
             tableStats={tableStats}
             operationalHealth={operationalHealth}
             sessions={sessions}
             events={events}
-            onGoToFloor={() => setActiveSection('floor')}
-            onGoToKitchen={() => setActiveSection('kitchen')}
-            onGoToBilling={() => setActiveSection('billing')}
+            onGoToFloor={() => setActiveSection("floor")}
+            onGoToKitchen={() => setActiveSection("kitchen")}
+            onGoToBilling={() => setActiveSection("billing")}
           />
         );
 
-      case 'floor':
+      case "floor":
         return (
           <FloorSection
             tables={tables}
@@ -287,20 +318,20 @@ export function OperationalDashboard() {
           />
         );
 
-      case 'tables':
+      case "tables":
         return (
           <TablesSection
             tables={tables}
             selectedTableId={selectedTableId}
             onSelectTable={(tableId) => {
               setSelectedTableId(tableId);
-              setActiveSection('floor');
+              setActiveSection("floor");
             }}
             onChangeStatus={changeTableStatus}
           />
         );
 
-      case 'kitchen':
+      case "kitchen":
         return (
           <ProductionSection
             token={token}
@@ -308,17 +339,17 @@ export function OperationalDashboard() {
             title="Cozinha"
             tickets={kitchenTickets}
             permissions={{
-              canView: permissions.includes('kitchen.queue.view'),
-              canStart: permissions.includes('kitchen.item.start'),
-              canReady: permissions.includes('kitchen.item.ready'),
-              canDeliver: permissions.includes('kitchen.item.ready'),
+              canView: permissions.includes("kitchen.queue.view"),
+              canStart: permissions.includes("kitchen.item.start"),
+              canReady: permissions.includes("kitchen.item.ready"),
+              canDeliver: permissions.includes("kitchen.item.ready"),
             }}
             realtimeActive={connected}
             onRefresh={refreshOperationalData}
           />
         );
 
-      case 'bar':
+      case "bar":
         return (
           <ProductionSection
             token={token}
@@ -326,36 +357,36 @@ export function OperationalDashboard() {
             title="Bar"
             tickets={barTickets}
             permissions={{
-              canView: permissions.includes('bar.queue.view'),
-              canStart: permissions.includes('bar.item.start'),
-              canReady: permissions.includes('bar.item.ready'),
-              canDeliver: permissions.includes('bar.item.ready'),
+              canView: permissions.includes("bar.queue.view"),
+              canStart: permissions.includes("bar.item.start"),
+              canReady: permissions.includes("bar.item.ready"),
+              canDeliver: permissions.includes("bar.item.ready"),
             }}
             realtimeActive={connected}
             onRefresh={refreshOperationalData}
           />
         );
 
-      case 'orders':
+      case "orders":
         return (
           <OrdersCenter
             token={token}
             tables={tables}
-            canView={permissions.includes('order.view')}
-            canCancel={permissions.includes('order.item.cancel')}
+            canView={permissions.includes("order.view")}
+            canCancel={permissions.includes("order.item.cancel")}
             realtimeActive={connected}
             onOpenTable={(tableId) => {
               setSelectedTableId(tableId);
-              setActiveSection('floor');
+              setActiveSection("floor");
             }}
-            onGoToKitchen={() => setActiveSection('kitchen')}
-            onGoToBar={() => setActiveSection('bar')}
-            onGoToBilling={() => setActiveSection('billing')}
+            onGoToKitchen={() => setActiveSection("kitchen")}
+            onGoToBar={() => setActiveSection("bar")}
+            onGoToBilling={() => setActiveSection("billing")}
             onRefreshOperation={refreshOperationalData}
           />
         );
 
-      case 'billing':
+      case "billing":
         return (
           <BillingCenter
             token={token}
@@ -364,78 +395,78 @@ export function OperationalDashboard() {
             realtimeActive={connected}
             onOpenTable={(tableId) => {
               setSelectedTableId(tableId);
-              setActiveSection('floor');
+              setActiveSection("floor");
             }}
             onRefreshOperation={refreshOperationalData}
           />
         );
 
-      case 'menu':
+      case "menu":
         return (
           <MenuCenter
             token={token}
-            canView={permissions.includes('product.view')}
-            canManage={permissions.includes('product.manage')}
+            canView={permissions.includes("product.view")}
+            canManage={permissions.includes("product.manage")}
             realtimeActive={connected}
           />
         );
 
-      case 'customers':
+      case "customers":
         return (
           <ComingSoonPanel
             icon={<Users size={22} />}
             title="Clientes e histórico"
             description="Base para registrar preferências, observações e histórico de atendimento sem atrapalhar a operação principal."
             items={[
-              'Histórico por cliente',
-              'Preferências e restrições alimentares',
-              'Notas internas de atendimento',
-              'Base futura para recomendações com IA',
+              "Histórico por cliente",
+              "Preferências e restrições alimentares",
+              "Notas internas de atendimento",
+              "Base futura para recomendações com IA",
             ]}
           />
         );
 
-      case 'reservations':
+      case "reservations":
         return (
           <ComingSoonPanel
             icon={<CalendarDays size={22} />}
             title="Reservas e espera"
             description="Controle simples e claro para reservas, fila de espera, previsão de disponibilidade e ocupação do salão."
             items={[
-              'Agenda por dia e horário',
-              'Fila de espera',
-              'Estimativa de liberação de mesa',
-              'Sugestão de melhor mesa conforme grupo',
+              "Agenda por dia e horário",
+              "Fila de espera",
+              "Estimativa de liberação de mesa",
+              "Sugestão de melhor mesa conforme grupo",
             ]}
           />
         );
 
-      case 'ai':
+      case "ai":
         return (
           <ComingSoonPanel
             icon={<Bot size={22} />}
             title="IA operacional"
             description="A IA entrará como assistente de decisão, não como enfeite. Ela deve prever atrasos, sugerir ações e destacar problemas antes que virem reclamação."
             items={[
-              'Previsão de atraso por estação',
-              'Sugestão de remanejamento de mesa',
-              'Alertas de pedido parado',
-              'Insights de produto, margem e desperdício',
+              "Previsão de atraso por estação",
+              "Sugestão de remanejamento de mesa",
+              "Alertas de pedido parado",
+              "Insights de produto, margem e desperdício",
             ]}
           />
         );
 
-      case 'settings':
+      case "settings":
         return (
           <ComingSoonPanel
             icon={<Sparkles size={22} />}
             title="Configurações da filial"
             description="Área para configurar salão, estações, permissões, cardápio, horários e preferências visuais do sistema."
             items={[
-              'Configurar mesas e áreas',
-              'Configurar estações de preparo',
-              'Permissões por função',
-              'Preferências de operação e aparência',
+              "Configurar mesas e áreas",
+              "Configurar estações de preparo",
+              "Permissões por função",
+              "Preferências de operação e aparência",
             ]}
           />
         );
@@ -449,8 +480,8 @@ export function OperationalDashboard() {
     <AppShell
       activeSection={activeSection}
       onSectionChange={setActiveSection}
-      userName={user?.name ?? 'Administrador'}
-      userEmail={user?.email ?? 'admin@demo.com'}
+      userName={user?.name ?? "Administrador"}
+      userEmail={user?.email ?? "admin@demo.com"}
       realtimeActive={connected}
       onRefresh={() => {
         void refreshOperationalData();
@@ -487,7 +518,12 @@ function OverviewSection({
     openSessions: number;
     menuItems: number;
   };
-  sessions: Array<{ id: string; status: string; table?: { name?: string | null } | null; tableId: string }>;
+  sessions: Array<{
+    id: string;
+    status: string;
+    table?: { name?: string | null } | null;
+    tableId: string;
+  }>;
   events: RealtimeEvent[];
   onGoToFloor: () => void;
   onGoToKitchen: () => void;
@@ -496,12 +532,19 @@ function OverviewSection({
   return (
     <div className="page-stack">
       <section className="metrics-grid">
-        <MetricCard label="Mesas" value={tableStats.total} icon={<Activity />} />
+        <MetricCard
+          label="Mesas"
+          value={tableStats.total}
+          icon={<Activity />}
+        />
         <MetricCard label="Disponíveis" value={tableStats.available} />
         <MetricCard label="Ocupadas" value={tableStats.occupied} />
         <MetricCard label="Em preparo" value={tableStats.progress} />
         <MetricCard label="Pagamento" value={tableStats.payment} />
-        <MetricCard label="Atenção" value={operationalHealth.tablesNeedingAction} />
+        <MetricCard
+          label="Atenção"
+          value={operationalHealth.tablesNeedingAction}
+        />
       </section>
 
       <section className="overview-grid">
@@ -509,7 +552,9 @@ function OverviewSection({
           <span className="panel-kicker">Agora na operação</span>
           <h2>Salão, produção e conta em uma linha operacional clara.</h2>
           <p>
-            Esta tela resume o que precisa de atenção. O mapa continua sendo o centro do uso diário; cozinha, bar e conta entram como painéis especializados.
+            Esta tela resume o que precisa de atenção. O mapa continua sendo o
+            centro do uso diário; cozinha, bar e conta entram como painéis
+            especializados.
           </p>
 
           <div className="overview-actions">
@@ -536,12 +581,24 @@ function OverviewSection({
           />
 
           <div className="summary-list">
-            <SummaryRow label="Sessões abertas" value={operationalHealth.openSessions} />
-            <SummaryRow label="Tickets ativos" value={operationalHealth.activeProduction} />
-            <SummaryRow label="Itens no cardápio" value={operationalHealth.menuItems} />
+            <SummaryRow
+              label="Sessões abertas"
+              value={operationalHealth.openSessions}
+            />
+            <SummaryRow
+              label="Tickets ativos"
+              value={operationalHealth.activeProduction}
+            />
+            <SummaryRow
+              label="Itens no cardápio"
+              value={operationalHealth.menuItems}
+            />
             <SummaryRow label="Mesas bloqueadas" value={tableStats.blocked} />
             <SummaryRow label="Mesas sujas" value={tableStats.dirty} />
-            <SummaryRow label="Chamando atendimento" value={tableStats.waitingService} />
+            <SummaryRow
+              label="Chamando atendimento"
+              value={tableStats.waitingService}
+            />
           </div>
         </article>
       </section>
@@ -572,7 +629,10 @@ function FloorSection({
   token: string | null;
   events: RealtimeEvent[];
   onSelectTable: (tableId: string | null) => void;
-  onChangeStatus: (table: RestaurantTable, status: TableStatus) => Promise<void>;
+  onChangeStatus: (
+    table: RestaurantTable,
+    status: TableStatus,
+  ) => Promise<void>;
   onRefresh: () => Promise<void>;
 }) {
   return (
@@ -585,17 +645,19 @@ function FloorSection({
         />
 
         {tables.length === 0 ? (
-          <div className="empty-state">Nenhuma mesa cadastrada para esta filial.</div>
+          <div className="empty-state">
+            Nenhuma mesa cadastrada para esta filial.
+          </div>
         ) : (
           <>
             <FloorMapCanvas
-  token={token}
-  tables={tables}
-  selectedTableId={selectedTableId}
-  onSelectTable={onSelectTable}
-  onChangeStatus={onChangeStatus}
-  onRefresh={onRefresh}
-/>
+              token={token}
+              tables={tables}
+              selectedTableId={selectedTableId}
+              onSelectTable={onSelectTable}
+              onChangeStatus={onChangeStatus}
+              onRefresh={onRefresh}
+            />
 
             <TableActionDrawer
               token={token}
@@ -606,7 +668,6 @@ function FloorSection({
           </>
         )}
       </section>
-
     </div>
   );
 }
@@ -620,7 +681,10 @@ function TablesSection({
   tables: RestaurantTable[];
   selectedTableId: string | null;
   onSelectTable: (tableId: string) => void;
-  onChangeStatus: (table: RestaurantTable, status: TableStatus) => Promise<void>;
+  onChangeStatus: (
+    table: RestaurantTable,
+    status: TableStatus,
+  ) => Promise<void>;
 }) {
   return (
     <div className="page-stack">
@@ -657,18 +721,32 @@ function TablesSection({
                 </div>
 
                 <div className="table-directory-actions">
-                  <button onClick={() => onSelectTable(table.id)}>Ver no mapa</button>
+                  <button onClick={() => onSelectTable(table.id)}>
+                    Ver no mapa
+                  </button>
 
-                  {table.status === 'BLOCKED' && (
-                    <button onClick={() => void onChangeStatus(table, 'AVAILABLE')}>Liberar</button>
+                  {table.status === "BLOCKED" && (
+                    <button
+                      onClick={() => void onChangeStatus(table, "AVAILABLE")}
+                    >
+                      Liberar
+                    </button>
                   )}
 
-                  {table.status === 'DIRTY' && (
-                    <button onClick={() => void onChangeStatus(table, 'AVAILABLE')}>Limpar</button>
+                  {table.status === "DIRTY" && (
+                    <button
+                      onClick={() => void onChangeStatus(table, "AVAILABLE")}
+                    >
+                      Limpar
+                    </button>
                   )}
 
-                  {table.status === 'AVAILABLE' && !hasOpenSession && (
-                    <button onClick={() => void onChangeStatus(table, 'BLOCKED')}>Bloquear</button>
+                  {table.status === "AVAILABLE" && !hasOpenSession && (
+                    <button
+                      onClick={() => void onChangeStatus(table, "BLOCKED")}
+                    >
+                      Bloquear
+                    </button>
                   )}
                 </div>
               </article>
@@ -690,7 +768,7 @@ function ProductionSection({
   onRefresh,
 }: {
   token: string | null;
-  kind: 'kitchen' | 'bar';
+  kind: "kitchen" | "bar";
   title: string;
   tickets: Awaited<ReturnType<typeof api.kitchenTickets>>;
   permissions: {
@@ -720,7 +798,12 @@ function ProductionSection({
 function OpenSessionsPanel({
   sessions,
 }: {
-  sessions: Array<{ id: string; status: string; table?: { name?: string | null } | null; tableId: string }>;
+  sessions: Array<{
+    id: string;
+    status: string;
+    table?: { name?: string | null } | null;
+    tableId: string;
+  }>;
 }) {
   return (
     <section className="panel">
@@ -746,7 +829,13 @@ function OpenSessionsPanel({
   );
 }
 
-function EventsPanel({ events, compact = false }: { events: RealtimeEvent[]; compact?: boolean }) {
+function EventsPanel({
+  events,
+  compact = false,
+}: {
+  events: RealtimeEvent[];
+  compact?: boolean;
+}) {
   const visibleEvents = compact ? events.slice(0, 8) : events;
 
   return (
@@ -757,7 +846,7 @@ function EventsPanel({ events, compact = false }: { events: RealtimeEvent[]; com
         subtitle="Tudo que chega pelo Socket.IO aparece aqui."
       />
 
-      <div className={compact ? 'events-list is-compact' : 'events-list'}>
+      <div className={compact ? "events-list is-compact" : "events-list"}>
         {visibleEvents.map((item, index) => (
           <div key={`${item.event}-${index}`} className="event-row">
             <strong>{item.event}</strong>
@@ -804,7 +893,13 @@ function MetricCard({
   );
 }
 
-function SummaryRow({ label, value }: { label: string; value: number | string }) {
+function SummaryRow({
+  label,
+  value,
+}: {
+  label: string;
+  value: number | string;
+}) {
   return (
     <div className="summary-row">
       <span>{label}</span>
@@ -836,16 +931,16 @@ function PanelHeader({
 }
 
 function getTableStatusClass(status: string) {
-  const normalized = status.toLowerCase().replaceAll('_', '-');
+  const normalized = status.toLowerCase().replaceAll("_", "-");
   return `table-status-${normalized}`;
 }
 
 function formatDateTime(value?: string) {
-  if (!value) return 'agora';
+  if (!value) return "agora";
 
-  return new Date(value).toLocaleTimeString('pt-BR', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
+  return new Date(value).toLocaleTimeString("pt-BR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
   });
 }

@@ -12,7 +12,14 @@ describe('ProductsService menu rules', () => {
     const realtime = {
       emitToBranch: jest.fn(),
     };
-    const service = new ProductsService(prisma as never, realtime as never);
+    const audit = {
+      create: jest.fn(),
+    };
+    const service = new ProductsService(
+      prisma as never,
+      realtime as never,
+      audit as never,
+    );
     return { service, realtime };
   }
 

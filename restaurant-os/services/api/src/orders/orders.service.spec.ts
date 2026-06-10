@@ -258,6 +258,252 @@ describe('OrdersService workflow guards', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
+  it('requires mandatory modifier groups before adding an item', async () => {
+    const prisma = {
+      order: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'order-1',
+          status: OrderStatus.DRAFT,
+          tableSessionId: 'session-1',
+          session: {
+            table: { status: TableStatus.OCCUPIED },
+            bill: { status: BillStatus.OPEN, closedAt: null },
+          },
+        }),
+      },
+      product: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'product-1',
+          name: 'Burger',
+          priceCents: 3200,
+          type: ProductType.SIMPLE,
+          kitchenStationId: 'station-1',
+          kitchenStation: { isActive: true },
+          category: { isActive: true },
+          isActive: true,
+          isAvailable: true,
+          modifierGroups: [
+            {
+              modifierGroup: {
+                id: 'group-point',
+                name: 'Ponto da carne',
+                isActive: true,
+                isRequired: true,
+                minSelected: 1,
+                maxSelected: 1,
+                modifiers: [
+                  {
+                    id: 'modifier-medium',
+                    name: 'Ao ponto',
+                    priceCents: 0,
+                    isActive: true,
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      },
+      $transaction: jest.fn(),
+    };
+    const service = new OrdersService(
+      prisma as never,
+      { create: jest.fn() } as never,
+      {} as never,
+    );
+
+    await expect(
+      service.addItem(user as never, 'order-1', {
+        productId: 'product-1',
+        quantity: 1,
+        modifiers: [],
+      }),
+    ).rejects.toThrow('Escolha 1');
+
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('blocks selections above the modifier group maximum', async () => {
+    const prisma = {
+      order: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'order-1',
+          status: OrderStatus.DRAFT,
+          tableSessionId: 'session-1',
+          session: {
+            table: { status: TableStatus.OCCUPIED },
+            bill: { status: BillStatus.OPEN, closedAt: null },
+          },
+        }),
+      },
+      product: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'product-1',
+          name: 'Burger',
+          priceCents: 3200,
+          type: ProductType.SIMPLE,
+          kitchenStationId: 'station-1',
+          kitchenStation: { isActive: true },
+          category: { isActive: true },
+          isActive: true,
+          isAvailable: true,
+          modifierGroups: [
+            {
+              modifierGroup: {
+                id: 'group-extras',
+                name: 'Adicionais',
+                isActive: true,
+                isRequired: false,
+                minSelected: 0,
+                maxSelected: 1,
+                modifiers: [
+                  {
+                    id: 'modifier-bacon',
+                    name: 'Bacon',
+                    priceCents: 600,
+                    isActive: true,
+                  },
+                  {
+                    id: 'modifier-cheese',
+                    name: 'Queijo',
+                    priceCents: 400,
+                    isActive: true,
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      },
+      $transaction: jest.fn(),
+    };
+    const service = new OrdersService(
+      prisma as never,
+      { create: jest.fn() } as never,
+      {} as never,
+    );
+
+    await expect(
+      service.addItem(user as never, 'order-1', {
+        productId: 'product-1',
+        quantity: 1,
+        modifiers: [
+          { modifierId: 'modifier-bacon' },
+          { modifierId: 'modifier-cheese' },
+        ],
+      }),
+    ).rejects.toThrow('Selecione no máximo 1');
+  });
+
+  it('stores the final unit price and modifier snapshots', async () => {
+    const order = {
+      id: 'order-1',
+      status: OrderStatus.DRAFT,
+      tableSessionId: 'session-1',
+      session: {
+        table: { status: TableStatus.OCCUPIED },
+        bill: { status: BillStatus.OPEN, closedAt: null },
+      },
+    };
+    const product = {
+      id: 'product-1',
+      name: 'Burger',
+      priceCents: 3200,
+      type: ProductType.SIMPLE,
+      kitchenStationId: 'station-1',
+      kitchenStation: { isActive: true },
+      category: { isActive: true },
+      isActive: true,
+      isAvailable: true,
+      modifierGroups: [
+        {
+          modifierGroup: {
+            id: 'group-extras',
+            name: 'Adicionais',
+            isActive: true,
+            isRequired: false,
+            minSelected: 0,
+            maxSelected: 3,
+            modifiers: [
+              {
+                id: 'modifier-bacon',
+                name: 'Bacon',
+                priceCents: 600,
+                isActive: true,
+              },
+            ],
+          },
+        },
+      ],
+    };
+    const tx = {
+      orderItem: {
+        create: jest.fn().mockResolvedValue({ id: 'item-1' }),
+      },
+      orderItemModifier: {
+        create: jest.fn().mockResolvedValue({ id: 'item-modifier-1' }),
+      },
+      tableSessionEvent: {
+        create: jest.fn().mockResolvedValue({ id: 'event-1' }),
+      },
+    };
+    const prisma = {
+      order: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValueOnce(order)
+          .mockResolvedValueOnce({
+            ...order,
+            items: [],
+            session: { table: {}, bill: null, events: [] },
+            kitchenTickets: [],
+          }),
+      },
+      product: {
+        findFirst: jest.fn().mockResolvedValue(product),
+      },
+      $transaction: jest
+        .fn()
+        .mockImplementation((callback: (client: typeof tx) => unknown) =>
+          callback(tx),
+        ),
+    };
+    const audit = { create: jest.fn().mockResolvedValue(undefined) };
+    const realtime = {
+      emitToBranch: jest.fn(),
+      emitToSession: jest.fn(),
+    };
+    const service = new OrdersService(
+      prisma as never,
+      audit as never,
+      realtime as never,
+    );
+
+    await service.addItem(user as never, order.id, {
+      productId: product.id,
+      quantity: 2,
+      modifiers: [{ modifierId: 'modifier-bacon' }],
+    });
+
+    expect(tx.orderItem.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          quantity: 2,
+          unitPriceCents: 3800,
+        }),
+      }),
+    );
+    expect(tx.orderItemModifier.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          groupNameSnapshot: 'Adicionais',
+          nameSnapshot: 'Bacon',
+          priceCents: 600,
+        }),
+      }),
+    );
+  });
+
   it('delivers a service-only order without creating a kitchen ticket', async () => {
     const order = {
       id: 'order-service',

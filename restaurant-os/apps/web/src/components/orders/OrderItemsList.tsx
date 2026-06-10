@@ -1,4 +1,5 @@
 import type { OrderItem } from "../../lib/api";
+import { ModifierSummary } from "../modifiers/ModifierSummary";
 import { formatOrderMoney, getOrderItemTotalCents } from "./orders.utils";
 
 const itemStatusLabel: Record<OrderItem["status"], string> = {
@@ -33,7 +34,8 @@ export function OrderItemsList({ items }: { items: OrderItem[] }) {
               <strong>{formatOrderMoney(getOrderItemTotalCents(item))}</strong>
             </div>
 
-            {item.notes && <p>{item.notes}</p>}
+            <ModifierSummary modifiers={item.modifiers ?? []} showPrices />
+            {item.notes && <p className="order-item-note">Obs: {item.notes}</p>}
           </article>
         );
       })}

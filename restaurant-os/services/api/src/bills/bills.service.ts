@@ -68,9 +68,7 @@ export class BillsService {
       tenantId: user.tenantId,
       branchId,
       ...(query.status ? { status: query.status } : {}),
-      ...(query.tableSessionId
-        ? { tableSessionId: query.tableSessionId }
-        : {}),
+      ...(query.tableSessionId ? { tableSessionId: query.tableSessionId } : {}),
       ...(query.tableId
         ? {
             session: {
@@ -155,9 +153,7 @@ export class BillsService {
       const pageIds = summaries
         .sort(
           (a, b) =>
-            b.totalCents -
-              b.paidCents -
-              (a.totalCents - a.paidCents) ||
+            b.totalCents - b.paidCents - (a.totalCents - a.paidCents) ||
             b.createdAt.getTime() - a.createdAt.getTime(),
         )
         .slice((page - 1) * limit, page * limit)
@@ -186,10 +182,7 @@ export class BillsService {
           : query.sort === BillSortMode.LOWEST
             ? [{ totalCents: 'asc' }, { createdAt: 'desc' }]
             : query.sort === BillSortMode.TABLE
-              ? [
-                  { session: { table: { code: 'asc' } } },
-                  { createdAt: 'desc' },
-                ]
+              ? [{ session: { table: { code: 'asc' } } }, { createdAt: 'desc' }]
               : query.sort === BillSortMode.STATUS
                 ? [{ status: 'asc' }, { createdAt: 'desc' }]
                 : [{ createdAt: 'desc' }];
@@ -791,16 +784,15 @@ export class BillsService {
     );
 
     const status =
-      bill.status === BillStatus.PAYMENT_REQUESTED &&
-      totalCents <= paidCents
+      bill.status === BillStatus.PAYMENT_REQUESTED && totalCents <= paidCents
         ? BillStatus.PAID
         : paidCents <= 0
-        ? bill.status === BillStatus.PAYMENT_REQUESTED
-          ? BillStatus.PAYMENT_REQUESTED
-          : BillStatus.OPEN
-        : paidCents < totalCents
-          ? BillStatus.PARTIALLY_PAID
-          : BillStatus.PAID;
+          ? bill.status === BillStatus.PAYMENT_REQUESTED
+            ? BillStatus.PAYMENT_REQUESTED
+            : BillStatus.OPEN
+          : paidCents < totalCents
+            ? BillStatus.PARTIALLY_PAID
+            : BillStatus.PAID;
 
     return tx.bill.update({
       where: { id: billId },
@@ -846,6 +838,7 @@ export class BillsService {
           orderItem: {
             include: {
               product: true,
+              modifiers: true,
               order: {
                 select: {
                   id: true,

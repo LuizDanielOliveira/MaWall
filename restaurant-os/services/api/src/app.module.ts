@@ -19,6 +19,7 @@ import { BarModule } from './bar/bar.module';
 import { KitchenModule } from './kitchen/kitchen.module';
 import { BillsModule } from './bills/bills.module';
 import { RealtimeModule } from './realtime/realtime.module';
+import { ModifierGroupsModule } from './modifier-groups/modifier-groups.module';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { RealtimeModule } from './realtime/realtime.module';
     KitchenStationsModule,
     CategoriesModule,
     ProductsModule,
+    ModifierGroupsModule,
     TablesModule,
     FloorMapsModule,
     TableSessionsModule,

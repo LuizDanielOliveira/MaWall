@@ -100,11 +100,23 @@ async function main() {
 
     // Roles
     { key: 'role.view', name: 'Visualizar perfis', module: 'role' },
-    { key: 'role.manage', name: 'Gerenciar perfis e permissões', module: 'role' },
+    {
+      key: 'role.manage',
+      name: 'Gerenciar perfis e permissões',
+      module: 'role',
+    },
 
     // Floor map
-    { key: 'floor_map.view', name: 'Visualizar mapa do salão', module: 'floor_map' },
-    { key: 'floor_map.edit', name: 'Editar mapa do salão', module: 'floor_map' },
+    {
+      key: 'floor_map.view',
+      name: 'Visualizar mapa do salão',
+      module: 'floor_map',
+    },
+    {
+      key: 'floor_map.edit',
+      name: 'Editar mapa do salão',
+      module: 'floor_map',
+    },
 
     // Tables
     { key: 'table.view', name: 'Visualizar mesas', module: 'table' },
@@ -122,14 +134,34 @@ async function main() {
     // Orders
     { key: 'order.view', name: 'Visualizar pedidos', module: 'order' },
     { key: 'order.create', name: 'Criar pedido', module: 'order' },
-    { key: 'order.item.add', name: 'Adicionar item ao pedido', module: 'order' },
-    { key: 'order.item.cancel', name: 'Cancelar item do pedido', module: 'order' },
-    { key: 'order.send_to_kitchen', name: 'Enviar pedido para cozinha/bar', module: 'order' },
+    {
+      key: 'order.item.add',
+      name: 'Adicionar item ao pedido',
+      module: 'order',
+    },
+    {
+      key: 'order.item.cancel',
+      name: 'Cancelar item do pedido',
+      module: 'order',
+    },
+    {
+      key: 'order.send_to_kitchen',
+      name: 'Enviar pedido para cozinha/bar',
+      module: 'order',
+    },
 
     // Kitchen / Bar
-    { key: 'kitchen.queue.view', name: 'Visualizar fila da cozinha', module: 'kitchen' },
+    {
+      key: 'kitchen.queue.view',
+      name: 'Visualizar fila da cozinha',
+      module: 'kitchen',
+    },
     { key: 'kitchen.item.start', name: 'Iniciar preparo', module: 'kitchen' },
-    { key: 'kitchen.item.ready', name: 'Marcar item como pronto', module: 'kitchen' },
+    {
+      key: 'kitchen.item.ready',
+      name: 'Marcar item como pronto',
+      module: 'kitchen',
+    },
     { key: 'bar.queue.view', name: 'Visualizar fila do bar', module: 'bar' },
     { key: 'bar.item.start', name: 'Iniciar preparo no bar', module: 'bar' },
     { key: 'bar.item.ready', name: 'Marcar bebida como pronta', module: 'bar' },
@@ -139,23 +171,47 @@ async function main() {
     { key: 'bill.request_payment', name: 'Solicitar conta', module: 'bill' },
     { key: 'bill.close', name: 'Fechar conta', module: 'bill' },
     { key: 'bill.discount.apply', name: 'Aplicar desconto', module: 'bill' },
-    { key: 'bill.payment.register', name: 'Registrar pagamento externo', module: 'bill' },
-    { key: 'cash_register.manage', name: 'Gerenciar caixa', module: 'cash_register' },
+    {
+      key: 'bill.payment.register',
+      name: 'Registrar pagamento externo',
+      module: 'bill',
+    },
+    {
+      key: 'cash_register.manage',
+      name: 'Gerenciar caixa',
+      module: 'cash_register',
+    },
 
     // Inventory
     { key: 'inventory.view', name: 'Visualizar estoque', module: 'inventory' },
     { key: 'inventory.manage', name: 'Gerenciar estoque', module: 'inventory' },
-    { key: 'supplier.manage', name: 'Gerenciar fornecedores', module: 'supplier' },
+    {
+      key: 'supplier.manage',
+      name: 'Gerenciar fornecedores',
+      module: 'supplier',
+    },
 
     // Customers / reservations
     { key: 'customer.view', name: 'Visualizar clientes', module: 'customer' },
     { key: 'customer.manage', name: 'Gerenciar clientes', module: 'customer' },
-    { key: 'reservation.manage', name: 'Gerenciar reservas', module: 'reservation' },
-    { key: 'waitlist.manage', name: 'Gerenciar fila de espera', module: 'waitlist' },
+    {
+      key: 'reservation.manage',
+      name: 'Gerenciar reservas',
+      module: 'reservation',
+    },
+    {
+      key: 'waitlist.manage',
+      name: 'Gerenciar fila de espera',
+      module: 'waitlist',
+    },
 
     // AI
     { key: 'ai.insight.view', name: 'Visualizar insights de IA', module: 'ai' },
-    { key: 'ai.recommendation.apply', name: 'Aplicar recomendação de IA', module: 'ai' },
+    {
+      key: 'ai.recommendation.apply',
+      name: 'Aplicar recomendação de IA',
+      module: 'ai',
+    },
 
     // Audit
     { key: 'audit.view', name: 'Visualizar auditoria', module: 'audit' },
@@ -190,7 +246,8 @@ async function main() {
     {
       key: 'manager',
       name: 'Gerente',
-      description: 'Gerencia operação, salão, equipe, produtos, caixa e relatórios.',
+      description:
+        'Gerencia operação, salão, equipe, produtos, caixa e relatórios.',
       permissions: permissions
         .map((permission) => permission.key)
         .filter((key) => !['tenant.manage', 'role.manage'].includes(key)),
@@ -308,7 +365,9 @@ async function main() {
     roleRecords[role.key] = record;
 
     for (const permissionKey of role.permissions) {
-      const permission = permissionRecords.find((item) => item.key === permissionKey);
+      const permission = permissionRecords.find(
+        (item) => item.key === permissionKey,
+      );
 
       if (!permission) {
         continue;
@@ -520,6 +579,7 @@ async function main() {
   const modifierGroups = [
     {
       name: 'Ponto da carne',
+      description: 'Escolha obrigatória do ponto de preparo da carne.',
       minSelected: 1,
       maxSelected: 1,
       isRequired: true,
@@ -531,6 +591,7 @@ async function main() {
     },
     {
       name: 'Adicionais Burger',
+      description: 'Complementos opcionais cobrados por unidade.',
       minSelected: 0,
       maxSelected: 5,
       isRequired: false,
@@ -543,6 +604,7 @@ async function main() {
     },
     {
       name: 'Gelo e limão',
+      description: 'Preferências de serviço para bebidas.',
       minSelected: 0,
       maxSelected: 2,
       isRequired: false,
@@ -556,7 +618,7 @@ async function main() {
 
   const modifierGroupRecords: Record<string, { id: string; name: string }> = {};
 
-  for (const group of modifierGroups) {
+  for (const [groupIndex, group] of modifierGroups.entries()) {
     const existingGroup = await prisma.modifierGroup.findFirst({
       where: {
         tenantId: tenant.id,
@@ -569,9 +631,12 @@ async function main() {
       ? await prisma.modifierGroup.update({
           where: { id: existingGroup.id },
           data: {
+            description: group.description,
             minSelected: group.minSelected,
             maxSelected: group.maxSelected,
             isRequired: group.isRequired,
+            isActive: true,
+            sortOrder: groupIndex + 1,
           },
         })
       : await prisma.modifierGroup.create({
@@ -579,9 +644,12 @@ async function main() {
             tenantId: tenant.id,
             branchId: branch.id,
             name: group.name,
+            description: group.description,
             minSelected: group.minSelected,
             maxSelected: group.maxSelected,
             isRequired: group.isRequired,
+            isActive: true,
+            sortOrder: groupIndex + 1,
           },
         });
 
@@ -631,7 +699,8 @@ async function main() {
   const productInputs = [
     {
       name: 'Burger Artesanal',
-      description: 'Burger da casa com pão brioche, blend bovino, queijo e molho especial.',
+      description:
+        'Burger da casa com pão brioche, blend bovino, queijo e molho especial.',
       priceCents: 3490,
       costCents: 1550,
       categoryName: 'Burgers',
@@ -767,7 +836,7 @@ async function main() {
 
     productRecords[product.name] = record;
 
-    for (const groupName of product.modifierGroups) {
+    for (const [groupIndex, groupName] of product.modifierGroups.entries()) {
       const group = modifierGroupRecords[groupName];
 
       if (!group) {
@@ -781,10 +850,13 @@ async function main() {
             modifierGroupId: group.id,
           },
         },
-        update: {},
+        update: {
+          sortOrder: groupIndex + 1,
+        },
         create: {
           productId: record.id,
           modifierGroupId: group.id,
+          sortOrder: groupIndex + 1,
         },
       });
     }

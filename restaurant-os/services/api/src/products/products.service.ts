@@ -7,18 +7,21 @@ import {
 import { ProductType } from '@prisma/client';
 import type { Prisma } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
+import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { ProductQueryDto } from './dto/product-query.dto';
 import { UpdateProductAvailabilityDto } from './dto/update-product-availability.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
+import { UpdateProductModifierGroupsDto } from './dto/update-product-modifier-groups.dto';
 
 @Injectable()
 export class ProductsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly realtimeService: RealtimeService,
+    private readonly auditLogService: AuditLogService,
   ) {}
 
   private getBranchId(user: JwtPayload) {
@@ -40,16 +43,13 @@ export class ProductsService {
       branchId,
       ...(query.categoryId
         ? {
-            categoryId:
-              query.categoryId === 'none' ? null : query.categoryId,
+            categoryId: query.categoryId === 'none' ? null : query.categoryId,
           }
         : {}),
       ...(query.kitchenStationId
         ? {
             kitchenStationId:
-              query.kitchenStationId === 'none'
-                ? null
-                : query.kitchenStationId,
+              query.kitchenStationId === 'none' ? null : query.kitchenStationId,
           }
         : {}),
       ...(query.isActive === undefined ? {} : { isActive: query.isActive }),
@@ -167,13 +167,12 @@ export class ProductsService {
         category: true,
         kitchenStation: true,
         modifierGroups: {
+          orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
           include: {
             modifierGroup: {
               include: {
                 modifiers: {
-                  orderBy: {
-                    sortOrder: 'asc',
-                  },
+                  orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
                 },
               },
             },
@@ -204,7 +203,11 @@ export class ProductsService {
     const sku = this.normalizeOptionalText(dto.sku);
 
     await this.validateCategory(user.tenantId, branchId, dto.categoryId);
-    await this.validateKitchenStation(user.tenantId, branchId, dto.kitchenStationId);
+    await this.validateKitchenStation(
+      user.tenantId,
+      branchId,
+      dto.kitchenStationId,
+    );
 
     const duplicate = await this.prisma.product.findFirst({
       where: {
@@ -269,7 +272,11 @@ export class ProductsService {
     }
 
     if (dto.kitchenStationId !== undefined && dto.kitchenStationId !== null) {
-      await this.validateKitchenStation(user.tenantId, branchId, dto.kitchenStationId);
+      await this.validateKitchenStation(
+        user.tenantId,
+        branchId,
+        dto.kitchenStationId,
+      );
     }
 
     const name = dto.name?.trim();
@@ -303,7 +310,8 @@ export class ProductsService {
     const data: Prisma.ProductUncheckedUpdateInput = {};
 
     if (dto.categoryId !== undefined) data.categoryId = dto.categoryId;
-    if (dto.kitchenStationId !== undefined) data.kitchenStationId = dto.kitchenStationId;
+    if (dto.kitchenStationId !== undefined)
+      data.kitchenStationId = dto.kitchenStationId;
     if (dto.type !== undefined) data.type = dto.type;
     if (sku !== undefined) data.sku = sku;
     if (name !== undefined) data.name = name;
@@ -382,6 +390,102 @@ export class ProductsService {
     return product;
   }
 
+  async getModifierGroups(user: JwtPayload, id: string) {
+    const branchId = this.getBranchId(user);
+    await this.ensureProduct(user.tenantId, branchId, id);
+
+    return this.prisma.productModifierGroup.findMany({
+      where: {
+        productId: id,
+      },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+      include: {
+        modifierGroup: {
+          include: {
+            modifiers: {
+              orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+            },
+          },
+        },
+      },
+    });
+  }
+
+  async updateModifierGroups(
+    user: JwtPayload,
+    id: string,
+    dto: UpdateProductModifierGroupsDto,
+  ) {
+    const branchId = this.getBranchId(user);
+    const product = await this.ensureProduct(user.tenantId, branchId, id);
+    const current = await this.getModifierGroups(user, id);
+    const groupIds = dto.groups.map((group) => group.modifierGroupId);
+
+    if (groupIds.length > 0) {
+      const validGroups = await this.prisma.modifierGroup.findMany({
+        where: {
+          id: { in: groupIds },
+          tenantId: user.tenantId,
+          branchId,
+        },
+        select: { id: true },
+      });
+
+      if (validGroups.length !== groupIds.length) {
+        throw new BadRequestException(
+          'Um ou mais grupos de modificadores não pertencem a esta filial',
+        );
+      }
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.productModifierGroup.deleteMany({
+        where: {
+          productId: id,
+        },
+      });
+
+      if (dto.groups.length > 0) {
+        await tx.productModifierGroup.createMany({
+          data: dto.groups.map((group) => ({
+            productId: id,
+            modifierGroupId: group.modifierGroupId,
+            sortOrder: group.sortOrder,
+          })),
+        });
+      }
+    });
+
+    const groups = await this.getModifierGroups(user, id);
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'product.modifier_groups_updated',
+      entity: 'Product',
+      entityId: id,
+      before: this.toJson(current),
+      after: this.toJson(groups),
+      metadata: this.toJson({
+        productName: product.name,
+      }),
+    });
+
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'product.modifier_groups_updated',
+      { productId: id, groups },
+    );
+    this.realtimeService.emitToBranch(user.tenantId, branchId, 'menu.updated', {
+      entity: 'product_modifier_groups',
+      productId: id,
+    });
+
+    return groups;
+  }
+
   private async validateCategory(
     tenantId: string,
     branchId: string,
@@ -424,6 +528,26 @@ export class ProductsService {
     if (!station) {
       throw new BadRequestException('Estação inválida');
     }
+  }
+
+  private async ensureProduct(
+    tenantId: string,
+    branchId: string,
+    productId: string,
+  ) {
+    const product = await this.prisma.product.findFirst({
+      where: {
+        id: productId,
+        tenantId,
+        branchId,
+      },
+    });
+
+    if (!product) {
+      throw new NotFoundException('Produto não encontrado');
+    }
+
+    return product;
   }
 
   private async validateUniqueSku(
@@ -477,5 +601,9 @@ export class ProductsService {
       entity: 'product',
       product,
     });
+  }
+
+  private toJson(value: unknown): Prisma.InputJsonValue {
+    return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
   }
 }

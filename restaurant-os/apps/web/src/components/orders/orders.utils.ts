@@ -57,12 +57,7 @@ export function getOrderItemsCount(order: Order) {
 }
 
 export function getOrderItemTotalCents(item: OrderItem) {
-  const modifiers = (item.modifiers ?? []).reduce(
-    (total, modifier) => total + modifier.priceCents * (modifier.quantity ?? 1),
-    0,
-  );
-
-  return (item.unitPriceCents + modifiers) * item.quantity;
+  return item.unitPriceCents * item.quantity;
 }
 
 export function getOrderTotalCents(order: Order) {

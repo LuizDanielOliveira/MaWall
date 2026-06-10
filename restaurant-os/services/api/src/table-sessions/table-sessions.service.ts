@@ -107,6 +107,7 @@ export class TableSessionsService {
                     orderItem: {
                       include: {
                         product: true,
+                        modifiers: true,
                       },
                     },
                   },
@@ -767,7 +768,11 @@ export class TableSessionsService {
     return fullSession;
   }
 
-  async addEvent(user: JwtPayload, id: string, dto: CreateTableSessionEventDto) {
+  async addEvent(
+    user: JwtPayload,
+    id: string,
+    dto: CreateTableSessionEventDto,
+  ) {
     const branchId = this.getBranchId(user);
 
     const session = await this.prisma.tableSession.findFirst({

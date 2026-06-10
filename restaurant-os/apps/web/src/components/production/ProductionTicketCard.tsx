@@ -7,6 +7,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import type { KitchenTicket } from "../../lib/api";
+import { ModifierSummary } from "../modifiers/ModifierSummary";
 import type {
   ProductionPermissions,
   ProductionTicketAction,
@@ -109,7 +110,12 @@ export function ProductionTicketCard({
               </span>
             </div>
 
-            {item.orderItem?.notes && <p>{item.orderItem.notes}</p>}
+            <ModifierSummary modifiers={item.orderItem?.modifiers ?? []} />
+            {item.orderItem?.notes && (
+              <p className="production-item-note">
+                Obs: {item.orderItem.notes}
+              </p>
+            )}
           </div>
         ))}
       </div>

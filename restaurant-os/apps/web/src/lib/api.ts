@@ -1,4 +1,4 @@
-import { config } from './config';
+import { config } from "./config";
 
 type QueryPrimitive = string | number | boolean | null | undefined;
 type QueryParams = Record<string, QueryPrimitive>;
@@ -16,7 +16,7 @@ export class ApiError extends Error {
 
   constructor(message: string, status: number, payload: unknown) {
     super(message);
-    this.name = 'ApiError';
+    this.name = "ApiError";
     this.status = status;
     this.payload = payload;
   }
@@ -27,7 +27,7 @@ function buildUrl(path: string, query?: QueryParams) {
 
   if (query) {
     Object.entries(query).forEach(([key, value]) => {
-      if (value !== undefined && value !== null && value !== '') {
+      if (value !== undefined && value !== null && value !== "") {
         url.searchParams.set(key, String(value));
       }
     });
@@ -38,7 +38,7 @@ function buildUrl(path: string, query?: QueryParams) {
 
 async function apiFetch<T>(path: string, options: ApiOptions = {}): Promise<T> {
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
+    "Content-Type": "application/json",
   };
 
   if (options.token) {
@@ -46,7 +46,7 @@ async function apiFetch<T>(path: string, options: ApiOptions = {}): Promise<T> {
   }
 
   const response = await fetch(buildUrl(path, options.query), {
-    method: options.method ?? 'GET',
+    method: options.method ?? "GET",
     headers,
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
@@ -56,12 +56,10 @@ async function apiFetch<T>(path: string, options: ApiOptions = {}): Promise<T> {
 
   if (!response.ok) {
     const rawMessage =
-      data?.message ??
-      data?.error ??
-      `Erro HTTP ${response.status} em ${path}`;
+      data?.message ?? data?.error ?? `Erro HTTP ${response.status} em ${path}`;
 
     const message = Array.isArray(rawMessage)
-      ? rawMessage.join(', ')
+      ? rawMessage.join(", ")
       : String(rawMessage);
 
     throw new ApiError(message, response.status, data);
@@ -72,74 +70,74 @@ async function apiFetch<T>(path: string, options: ApiOptions = {}): Promise<T> {
 
 export type Id = string;
 
-export type UserStatus = 'ACTIVE' | 'INACTIVE' | 'BLOCKED';
+export type UserStatus = "ACTIVE" | "INACTIVE" | "BLOCKED";
 
 export type TableStatus =
-  | 'AVAILABLE'
-  | 'OCCUPIED'
-  | 'WAITING_SERVICE'
-  | 'ORDER_IN_PROGRESS'
-  | 'WAITING_PAYMENT'
-  | 'DIRTY'
-  | 'BLOCKED';
+  | "AVAILABLE"
+  | "OCCUPIED"
+  | "WAITING_SERVICE"
+  | "ORDER_IN_PROGRESS"
+  | "WAITING_PAYMENT"
+  | "DIRTY"
+  | "BLOCKED";
 
 export type TableSessionStatus =
-  | 'OPEN'
-  | 'CLOSED'
-  | 'CANCELLED'
-  | 'TRANSFERRED';
+  | "OPEN"
+  | "CLOSED"
+  | "CANCELLED"
+  | "TRANSFERRED";
 
 export type OrderStatus =
-  | 'DRAFT'
-  | 'SENT'
-  | 'IN_PREPARATION'
-  | 'PARTIALLY_READY'
-  | 'READY'
-  | 'DELIVERED'
-  | 'CANCELLED';
+  | "DRAFT"
+  | "SENT"
+  | "IN_PREPARATION"
+  | "PARTIALLY_READY"
+  | "READY"
+  | "DELIVERED"
+  | "CANCELLED";
 
 export type OrderItemStatus =
-  | 'DRAFT'
-  | 'QUEUED'
-  | 'SENT'
-  | 'IN_PREPARATION'
-  | 'READY'
-  | 'DELIVERED'
-  | 'CANCELLED';
+  | "DRAFT"
+  | "QUEUED"
+  | "SENT"
+  | "IN_PREPARATION"
+  | "READY"
+  | "DELIVERED"
+  | "CANCELLED";
 
 export type KitchenTicketStatus =
-  | 'OPEN'
-  | 'IN_PREPARATION'
-  | 'READY'
-  | 'DELIVERED'
-  | 'CANCELLED';
+  | "OPEN"
+  | "IN_PREPARATION"
+  | "READY"
+  | "DELIVERED"
+  | "CANCELLED";
 
 export type BillStatus =
-  | 'OPEN'
-  | 'PAYMENT_REQUESTED'
-  | 'PARTIALLY_PAID'
-  | 'PAID'
-  | 'CLOSED'
-  | 'CANCELLED';
+  | "OPEN"
+  | "PAYMENT_REQUESTED"
+  | "PARTIALLY_PAID"
+  | "PAID"
+  | "CLOSED"
+  | "CANCELLED";
 
 export type PaymentMethod =
-  | 'CASH'
-  | 'CREDIT_MACHINE'
-  | 'DEBIT_MACHINE'
-  | 'PIX_EXTERNAL'
-  | 'VOUCHER'
-  | 'COURTESY'
-  | 'PENDING';
+  | "CASH"
+  | "CREDIT_MACHINE"
+  | "DEBIT_MACHINE"
+  | "PIX_EXTERNAL"
+  | "VOUCHER"
+  | "COURTESY"
+  | "PENDING";
 
 export type KitchenStationType =
-  | 'KITCHEN'
-  | 'BAR'
-  | 'GRILL'
-  | 'DESSERT'
-  | 'COFFEE'
-  | 'OTHER';
+  | "KITCHEN"
+  | "BAR"
+  | "GRILL"
+  | "DESSERT"
+  | "COFFEE"
+  | "OTHER";
 
-export type ProductType = 'SIMPLE' | 'COMBO' | 'SERVICE';
+export type ProductType = "SIMPLE" | "COMBO" | "SERVICE";
 
 export type LoginResponse = {
   accessToken: string;
@@ -368,6 +366,70 @@ export type Product = {
   updatedAt: string;
   category?: Category | null;
   kitchenStation?: KitchenStation | null;
+  modifierGroups?: ProductModifierGroup[];
+};
+
+export type Modifier = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  modifierGroupId: string;
+  name: string;
+  description: string | null;
+  priceCents: number;
+  isActive: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ModifierGroup = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  name: string;
+  description: string | null;
+  minSelected: number;
+  maxSelected: number;
+  isRequired: boolean;
+  isActive: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+  modifiers: Modifier[];
+  products?: ProductModifierGroup[];
+  _count?: {
+    modifiers: number;
+    products: number;
+  };
+};
+
+export type ProductModifierGroup = {
+  id: string;
+  productId: string;
+  modifierGroupId: string;
+  sortOrder: number;
+  createdAt: string;
+  modifierGroup: ModifierGroup;
+  product?: Pick<Product, "id" | "name" | "isActive" | "isAvailable">;
+};
+
+export type ModifierGroupInput = {
+  name: string;
+  description?: string | null;
+  minSelected: number;
+  maxSelected: number;
+  isRequired?: boolean;
+  isActive?: boolean;
+  sortOrder?: number;
+};
+
+export type ModifierInput = {
+  name: string;
+  description?: string | null;
+  priceCents?: number;
+  isActive?: boolean;
+  sortOrder?: number;
 };
 
 export type CategoriesQuery = QueryParams & {
@@ -455,6 +517,8 @@ export type OrderItem = {
   product?: Product;
   modifiers?: Array<{
     id: string;
+    modifierId?: string;
+    groupNameSnapshot: string;
     nameSnapshot: string;
     priceCents: number;
     quantity: number;
@@ -495,7 +559,7 @@ export type OrdersQuery = {
   to?: string;
   page?: number;
   limit?: number;
-  sort?: 'recent' | 'oldest' | 'late' | 'table' | 'status';
+  sort?: "recent" | "oldest" | "late" | "table" | "status";
   lateOnly?: boolean;
 };
 
@@ -511,11 +575,13 @@ export type BillItem = {
   unitPriceCents: number;
   totalCents: number;
   createdAt: string;
-  orderItem?: (OrderItem & {
-    order?: {
-      id: string;
-    };
-  }) | null;
+  orderItem?:
+    | (OrderItem & {
+        order?: {
+          id: string;
+        };
+      })
+    | null;
 };
 
 export type ExternalPaymentRecord = {
@@ -560,13 +626,13 @@ export type BillsQuery = {
   page?: number;
   limit?: number;
   sort?:
-    | 'recent'
-    | 'oldest'
-    | 'highest'
-    | 'lowest'
-    | 'remaining'
-    | 'table'
-    | 'status';
+    | "recent"
+    | "oldest"
+    | "highest"
+    | "lowest"
+    | "remaining"
+    | "table"
+    | "status";
 };
 
 export type PaginatedBills = {
@@ -782,30 +848,30 @@ export const api = {
   request: apiFetch,
 
   login(email: string, password: string) {
-    return apiFetch<LoginResponse>('/auth/login', {
-      method: 'POST',
+    return apiFetch<LoginResponse>("/auth/login", {
+      method: "POST",
       body: { email, password },
     });
   },
 
   me(token: string) {
-    return apiFetch<AuthUser>('/auth/me', { token });
+    return apiFetch<AuthUser>("/auth/me", { token });
   },
 
   tenantsCurrent(token: string) {
-    return apiFetch<Tenant>('/tenants/current', { token });
+    return apiFetch<Tenant>("/tenants/current", { token });
   },
 
   branchesCurrent(token: string) {
-    return apiFetch<Branch>('/branches/current', { token });
+    return apiFetch<Branch>("/branches/current", { token });
   },
 
   branches(token: string) {
-    return apiFetch<Branch[]>('/branches', { token });
+    return apiFetch<Branch[]>("/branches", { token });
   },
 
   users(token: string, query?: QueryParams) {
-    return apiFetch<User[]>('/users', { token, query });
+    return apiFetch<User[]>("/users", { token, query });
   },
 
   user(token: string, id: string) {
@@ -822,8 +888,8 @@ export const api = {
       roleIds?: string[];
     },
   ) {
-    return apiFetch<User>('/users', {
-      method: 'POST',
+    return apiFetch<User>("/users", {
+      method: "POST",
       token,
       body,
     });
@@ -841,22 +907,22 @@ export const api = {
     }>,
   ) {
     return apiFetch<User>(`/users/${id}`, {
-      method: 'PATCH',
+      method: "PATCH",
       token,
       body,
     });
   },
 
   roles(token: string) {
-    return apiFetch<Role[]>('/roles', { token });
+    return apiFetch<Role[]>("/roles", { token });
   },
 
   permissions(token: string) {
-    return apiFetch<Permission[]>('/permissions', { token });
+    return apiFetch<Permission[]>("/permissions", { token });
   },
 
   categories(token: string, query?: CategoriesQuery) {
-    return apiFetch<Category[]>('/categories', { token, query });
+    return apiFetch<Category[]>("/categories", { token, query });
   },
 
   createCategory(
@@ -867,8 +933,8 @@ export const api = {
       isActive?: boolean;
     },
   ) {
-    return apiFetch<Category>('/categories', {
-      method: 'POST',
+    return apiFetch<Category>("/categories", {
+      method: "POST",
       token,
       body,
     });
@@ -884,50 +950,39 @@ export const api = {
     }>,
   ) {
     return apiFetch<Category>(`/categories/${id}`, {
-      method: 'PATCH',
+      method: "PATCH",
       token,
       body,
     });
   },
 
   products(token: string, query?: ProductsQuery) {
-    return apiFetch<Product[]>('/products', { token, query });
+    return apiFetch<Product[]>("/products", { token, query });
   },
 
   product(token: string, id: string) {
     return apiFetch<Product>(`/products/${id}`, { token });
   },
 
-  createProduct(
-    token: string,
-    body: ProductInput,
-  ) {
-    return apiFetch<Product>('/products', {
-      method: 'POST',
+  createProduct(token: string, body: ProductInput) {
+    return apiFetch<Product>("/products", {
+      method: "POST",
       token,
       body,
     });
   },
 
-  updateProduct(
-    token: string,
-    id: string,
-    body: Partial<ProductInput>,
-  ) {
+  updateProduct(token: string, id: string, body: Partial<ProductInput>) {
     return apiFetch<Product>(`/products/${id}`, {
-      method: 'PATCH',
+      method: "PATCH",
       token,
       body,
     });
   },
 
-  updateProductAvailability(
-    token: string,
-    id: string,
-    isAvailable: boolean,
-  ) {
+  updateProductAvailability(token: string, id: string, isAvailable: boolean) {
     return apiFetch<Product>(`/products/${id}/availability`, {
-      method: 'PATCH',
+      method: "PATCH",
       token,
       body: {
         isAvailable,
@@ -935,8 +990,91 @@ export const api = {
     });
   },
 
+  modifierGroups(
+    token: string,
+    query?: {
+      search?: string;
+      isActive?: boolean;
+    },
+  ) {
+    return apiFetch<ModifierGroup[]>("/modifier-groups", { token, query });
+  },
+
+  modifierGroup(token: string, id: string) {
+    return apiFetch<ModifierGroup>(`/modifier-groups/${id}`, { token });
+  },
+
+  createModifierGroup(token: string, body: ModifierGroupInput) {
+    return apiFetch<ModifierGroup>("/modifier-groups", {
+      method: "POST",
+      token,
+      body,
+    });
+  },
+
+  updateModifierGroup(
+    token: string,
+    id: string,
+    body: Partial<ModifierGroupInput>,
+  ) {
+    return apiFetch<ModifierGroup>(`/modifier-groups/${id}`, {
+      method: "PATCH",
+      token,
+      body,
+    });
+  },
+
+  createModifier(token: string, groupId: string, body: ModifierInput) {
+    return apiFetch<Modifier>(`/modifier-groups/${groupId}/modifiers`, {
+      method: "POST",
+      token,
+      body,
+    });
+  },
+
+  updateModifier(
+    token: string,
+    groupId: string,
+    modifierId: string,
+    body: Partial<ModifierInput>,
+  ) {
+    return apiFetch<Modifier>(
+      `/modifier-groups/${groupId}/modifiers/${modifierId}`,
+      {
+        method: "PATCH",
+        token,
+        body,
+      },
+    );
+  },
+
+  productModifierGroups(token: string, productId: string) {
+    return apiFetch<ProductModifierGroup[]>(
+      `/products/${productId}/modifier-groups`,
+      { token },
+    );
+  },
+
+  updateProductModifierGroups(
+    token: string,
+    productId: string,
+    groups: Array<{
+      modifierGroupId: string;
+      sortOrder: number;
+    }>,
+  ) {
+    return apiFetch<ProductModifierGroup[]>(
+      `/products/${productId}/modifier-groups`,
+      {
+        method: "PUT",
+        token,
+        body: { groups },
+      },
+    );
+  },
+
   kitchenStations(token: string) {
-    return apiFetch<KitchenStation[]>('/kitchen-stations', { token });
+    return apiFetch<KitchenStation[]>("/kitchen-stations", { token });
   },
 
   createKitchenStation(
@@ -948,8 +1086,8 @@ export const api = {
       isActive?: boolean;
     },
   ) {
-    return apiFetch<KitchenStation>('/kitchen-stations', {
-      method: 'POST',
+    return apiFetch<KitchenStation>("/kitchen-stations", {
+      method: "POST",
       token,
       body,
     });
@@ -966,14 +1104,14 @@ export const api = {
     }>,
   ) {
     return apiFetch<KitchenStation>(`/kitchen-stations/${id}`, {
-      method: 'PATCH',
+      method: "PATCH",
       token,
       body,
     });
   },
 
   tables(token: string) {
-    return apiFetch<RestaurantTable[]>('/tables', { token });
+    return apiFetch<RestaurantTable[]>("/tables", { token });
   },
 
   table(token: string, id: string) {
@@ -991,8 +1129,8 @@ export const api = {
       sortOrder?: number;
     },
   ) {
-    return apiFetch<RestaurantTable>('/tables', {
-      method: 'POST',
+    return apiFetch<RestaurantTable>("/tables", {
+      method: "POST",
       token,
       body,
     });
@@ -1011,7 +1149,7 @@ export const api = {
     }>,
   ) {
     return apiFetch<RestaurantTable>(`/tables/${id}`, {
-      method: 'PATCH',
+      method: "PATCH",
       token,
       body,
     });
@@ -1019,7 +1157,7 @@ export const api = {
 
   deleteTable(token: string, id: string) {
     return apiFetch<{ deleted: true; id: string }>(`/tables/${id}`, {
-      method: 'DELETE',
+      method: "DELETE",
       token,
     });
   },
@@ -1031,7 +1169,7 @@ export const api = {
     reason: string,
   ) {
     return apiFetch<RestaurantTable>(`/tables/${tableId}/status`, {
-      method: 'PATCH',
+      method: "PATCH",
       token,
       body: { status, reason },
     });
@@ -1044,11 +1182,11 @@ export const api = {
   },
 
   floorMaps(token: string) {
-    return apiFetch<FloorMap[]>('/floor-maps', { token });
+    return apiFetch<FloorMap[]>("/floor-maps", { token });
   },
 
   activeFloorMap(token: string) {
-    return apiFetch<FloorMap>('/floor-maps/active', { token });
+    return apiFetch<FloorMap>("/floor-maps/active", { token });
   },
 
   floorMap(token: string, id: string) {
@@ -1063,8 +1201,8 @@ export const api = {
       isActive?: boolean;
     },
   ) {
-    return apiFetch<FloorMap>('/floor-maps', {
-      method: 'POST',
+    return apiFetch<FloorMap>("/floor-maps", {
+      method: "POST",
       token,
       body,
     });
@@ -1080,19 +1218,15 @@ export const api = {
     }>,
   ) {
     return apiFetch<FloorMap>(`/floor-maps/${id}`, {
-      method: 'PATCH',
+      method: "PATCH",
       token,
       body,
     });
   },
 
-  saveFloorMapLayout(
-    token: string,
-    id: string,
-    body: SaveFloorMapLayoutInput,
-  ) {
+  saveFloorMapLayout(token: string, id: string, body: SaveFloorMapLayoutInput) {
     return apiFetch<FloorMap>(`/floor-maps/${id}/layout`, {
-      method: 'PUT',
+      method: "PUT",
       token,
       body,
     });
@@ -1100,20 +1234,20 @@ export const api = {
 
   setActiveFloorMap(token: string, id: string) {
     return apiFetch<FloorMap>(`/floor-maps/${id}/activate`, {
-      method: 'PATCH',
+      method: "PATCH",
       token,
     });
   },
 
   floorAreas(token: string, floorMapId?: string) {
-    return apiFetch<FloorArea[]>('/floor-areas', {
+    return apiFetch<FloorArea[]>("/floor-areas", {
       token,
       query: { floorMapId },
     });
   },
 
   floorObjects(token: string, floorMapId?: string) {
-    return apiFetch<FloorObject[]>('/floor-objects', {
+    return apiFetch<FloorObject[]>("/floor-objects", {
       token,
       query: { floorMapId },
     });
@@ -1135,14 +1269,14 @@ export const api = {
     }>,
   ) {
     return apiFetch<FloorObject>(`/floor-objects/${id}`, {
-      method: 'PATCH',
+      method: "PATCH",
       token,
       body,
     });
   },
 
   openSessions(token: string) {
-    return apiFetch<TableSession[]>('/table-sessions/open', { token });
+    return apiFetch<TableSession[]>("/table-sessions/open", { token });
   },
 
   tableSession(token: string, id: string) {
@@ -1159,8 +1293,8 @@ export const api = {
       note?: string;
     },
   ) {
-    return apiFetch<TableSession>('/table-sessions/open', {
-      method: 'POST',
+    return apiFetch<TableSession>("/table-sessions/open", {
+      method: "POST",
       token,
       body,
     });
@@ -1174,7 +1308,7 @@ export const api = {
     },
   ) {
     return apiFetch<TableSession>(`/table-sessions/${sessionId}/close`, {
-      method: 'PATCH',
+      method: "PATCH",
       token,
       body: body ?? {},
     });
@@ -1188,7 +1322,7 @@ export const api = {
     },
   ) {
     return apiFetch<TableSession>(`/table-sessions/${sessionId}/cancel`, {
-      method: 'PATCH',
+      method: "PATCH",
       token,
       body,
     });
@@ -1203,14 +1337,14 @@ export const api = {
     },
   ) {
     return apiFetch<TableSession>(`/table-sessions/${sessionId}/transfer`, {
-      method: 'PATCH',
+      method: "PATCH",
       token,
       body,
     });
   },
 
   orders(token: string, query?: OrdersQuery) {
-    return apiFetch<OrdersPage>('/orders', { token, query });
+    return apiFetch<OrdersPage>("/orders", { token, query });
   },
 
   order(token: string, id: string) {
@@ -1218,8 +1352,8 @@ export const api = {
   },
 
   createOrder(token: string, tableSessionId: string) {
-    return apiFetch<Order>('/orders', {
-      method: 'POST',
+    return apiFetch<Order>("/orders", {
+      method: "POST",
       token,
       body: { tableSessionId },
     });
@@ -1232,10 +1366,14 @@ export const api = {
       productId: string;
       quantity: number;
       notes?: string;
+      modifiers?: Array<{
+        modifierId: string;
+        quantity?: number;
+      }>;
     },
   ) {
     return apiFetch<Order>(`/orders/${orderId}/items`, {
-      method: 'POST',
+      method: "POST",
       token,
       body,
     });
@@ -1252,7 +1390,7 @@ export const api = {
     }>,
   ) {
     return apiFetch<Order>(`/orders/${orderId}/items/${itemId}`, {
-      method: 'PATCH',
+      method: "PATCH",
       token,
       body,
     });
@@ -1260,17 +1398,17 @@ export const api = {
 
   removeOrderItem(token: string, orderId: string, itemId: string) {
     return apiFetch<Order>(`/orders/${orderId}/items/${itemId}`, {
-      method: 'DELETE',
+      method: "DELETE",
       token,
     });
   },
 
   sendOrder(token: string, orderId: string, note?: string) {
     return apiFetch<Order>(`/orders/${orderId}/send`, {
-      method: 'PATCH',
+      method: "PATCH",
       token,
       body: {
-        note: note ?? 'Pedido enviado pelo dashboard web',
+        note: note ?? "Pedido enviado pelo dashboard web",
       },
     });
   },
@@ -1283,14 +1421,14 @@ export const api = {
     },
   ) {
     return apiFetch<Order>(`/orders/${orderId}/cancel`, {
-      method: 'PATCH',
+      method: "PATCH",
       token,
       body,
     });
   },
 
   kitchenTickets(token: string, query?: ProductionTicketQuery) {
-    return apiFetch<KitchenTicket[]>('/kitchen/tickets', {
+    return apiFetch<KitchenTicket[]>("/kitchen/tickets", {
       token,
       query,
     });
@@ -1298,27 +1436,27 @@ export const api = {
 
   startKitchenTicket(token: string, ticketId: string) {
     return apiFetch<KitchenTicket>(`/kitchen/tickets/${ticketId}/start`, {
-      method: 'PATCH',
+      method: "PATCH",
       token,
     });
   },
 
   markKitchenTicketReady(token: string, ticketId: string) {
     return apiFetch<KitchenTicket>(`/kitchen/tickets/${ticketId}/ready`, {
-      method: 'PATCH',
+      method: "PATCH",
       token,
     });
   },
 
   deliverKitchenTicket(token: string, ticketId: string) {
     return apiFetch<KitchenTicket>(`/kitchen/tickets/${ticketId}/deliver`, {
-      method: 'PATCH',
+      method: "PATCH",
       token,
     });
   },
 
   barTickets(token: string, query?: ProductionTicketQuery) {
-    return apiFetch<KitchenTicket[]>('/bar/tickets', {
+    return apiFetch<KitchenTicket[]>("/bar/tickets", {
       token,
       query,
     });
@@ -1326,21 +1464,21 @@ export const api = {
 
   startBarTicket(token: string, ticketId: string) {
     return apiFetch<KitchenTicket>(`/bar/tickets/${ticketId}/start`, {
-      method: 'PATCH',
+      method: "PATCH",
       token,
     });
   },
 
   markBarTicketReady(token: string, ticketId: string) {
     return apiFetch<KitchenTicket>(`/bar/tickets/${ticketId}/ready`, {
-      method: 'PATCH',
+      method: "PATCH",
       token,
     });
   },
 
   deliverBarTicket(token: string, ticketId: string) {
     return apiFetch<KitchenTicket>(`/bar/tickets/${ticketId}/deliver`, {
-      method: 'PATCH',
+      method: "PATCH",
       token,
     });
   },
@@ -1350,7 +1488,7 @@ export const api = {
   },
 
   bills(token: string, query?: BillsQuery) {
-    return apiFetch<PaginatedBills>('/bills', { token, query });
+    return apiFetch<PaginatedBills>("/bills", { token, query });
   },
 
   billBySession(token: string, tableSessionId: string) {
@@ -1367,7 +1505,7 @@ export const api = {
     },
   ) {
     return apiFetch<Bill>(`/bills/${billId}/request-payment`, {
-      method: 'PATCH',
+      method: "PATCH",
       token,
       body: body ?? {},
     });
@@ -1382,7 +1520,7 @@ export const api = {
     },
   ) {
     return apiFetch<Bill>(`/bills/${billId}/discount`, {
-      method: 'PATCH',
+      method: "PATCH",
       token,
       body,
     });
@@ -1398,7 +1536,7 @@ export const api = {
     },
   ) {
     return apiFetch<Bill>(`/bills/${billId}/payments`, {
-      method: 'POST',
+      method: "POST",
       token,
       body,
     });
@@ -1406,13 +1544,13 @@ export const api = {
 
   closeBill(token: string, billId: string) {
     return apiFetch<Bill>(`/bills/${billId}/close`, {
-      method: 'PATCH',
+      method: "PATCH",
       token,
     });
   },
 
   customers(token: string, query?: QueryParams) {
-    return apiFetch<Customer[]>('/customers', { token, query });
+    return apiFetch<Customer[]>("/customers", { token, query });
   },
 
   createCustomer(
@@ -1424,15 +1562,15 @@ export const api = {
       notes?: string | null;
     },
   ) {
-    return apiFetch<Customer>('/customers', {
-      method: 'POST',
+    return apiFetch<Customer>("/customers", {
+      method: "POST",
       token,
       body,
     });
   },
 
   reservations(token: string, query?: QueryParams) {
-    return apiFetch<Reservation[]>('/reservations', { token, query });
+    return apiFetch<Reservation[]>("/reservations", { token, query });
   },
 
   createReservation(
@@ -1447,15 +1585,15 @@ export const api = {
       notes?: string | null;
     },
   ) {
-    return apiFetch<Reservation>('/reservations', {
-      method: 'POST',
+    return apiFetch<Reservation>("/reservations", {
+      method: "POST",
       token,
       body,
     });
   },
 
   waitlist(token: string, query?: QueryParams) {
-    return apiFetch<WaitlistEntry[]>('/waitlist', { token, query });
+    return apiFetch<WaitlistEntry[]>("/waitlist", { token, query });
   },
 
   createWaitlistEntry(
@@ -1468,23 +1606,23 @@ export const api = {
       notes?: string | null;
     },
   ) {
-    return apiFetch<WaitlistEntry>('/waitlist', {
-      method: 'POST',
+    return apiFetch<WaitlistEntry>("/waitlist", {
+      method: "POST",
       token,
       body,
     });
   },
 
   ingredients(token: string, query?: QueryParams) {
-    return apiFetch<Ingredient[]>('/ingredients', { token, query });
+    return apiFetch<Ingredient[]>("/ingredients", { token, query });
   },
 
   suppliers(token: string, query?: QueryParams) {
-    return apiFetch<Supplier[]>('/suppliers', { token, query });
+    return apiFetch<Supplier[]>("/suppliers", { token, query });
   },
 
   cashRegisters(token: string, query?: QueryParams) {
-    return apiFetch<CashRegister[]>('/cash-registers', {
+    return apiFetch<CashRegister[]>("/cash-registers", {
       token,
       query,
     });
@@ -1497,8 +1635,8 @@ export const api = {
       note?: string;
     },
   ) {
-    return apiFetch<CashRegister>('/cash-registers/open', {
-      method: 'POST',
+    return apiFetch<CashRegister>("/cash-registers/open", {
+      method: "POST",
       token,
       body,
     });
@@ -1513,40 +1651,40 @@ export const api = {
     },
   ) {
     return apiFetch<CashRegister>(`/cash-registers/${cashRegisterId}/close`, {
-      method: 'PATCH',
+      method: "PATCH",
       token,
       body,
     });
   },
 
   dashboardSummary(token: string) {
-    return apiFetch<DashboardSummary>('/dashboard/summary', { token });
+    return apiFetch<DashboardSummary>("/dashboard/summary", { token });
   },
 
   auditLogs(token: string, query?: QueryParams) {
-    return apiFetch<AuditLog[]>('/audit-logs', { token, query });
+    return apiFetch<AuditLog[]>("/audit-logs", { token, query });
   },
 
   aiInsights(token: string, query?: QueryParams) {
-    return apiFetch<AiInsight[]>('/ai/insights', { token, query });
+    return apiFetch<AiInsight[]>("/ai/insights", { token, query });
   },
 
   aiRecommendations(token: string, query?: QueryParams) {
-    return apiFetch<AiInsight[]>('/ai/recommendations', {
+    return apiFetch<AiInsight[]>("/ai/recommendations", {
       token,
       query,
     });
   },
 
   aiForecast(token: string, query?: QueryParams) {
-    return apiFetch<AiInsight[]>('/ai/forecast', {
+    return apiFetch<AiInsight[]>("/ai/forecast", {
       token,
       query,
     });
   },
 
   operationalAlerts(token: string, query?: QueryParams) {
-    return apiFetch<OperationalAlert[]>('/alerts', {
+    return apiFetch<OperationalAlert[]>("/alerts", {
       token,
       query,
     });

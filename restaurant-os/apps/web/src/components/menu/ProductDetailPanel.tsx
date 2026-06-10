@@ -7,17 +7,19 @@ import {
   ShoppingCart,
   TriangleAlert,
   X,
-} from 'lucide-react';
-import type { Product } from '../../lib/api';
-import { ProductStatusPill } from './ProductStatusPill';
+} from "lucide-react";
+import type { Product } from "../../lib/api";
+import { ProductModifierGroupsPanel } from "../modifiers/ProductModifierGroupsPanel";
+import { ProductStatusPill } from "./ProductStatusPill";
 import {
   formatMenuMoney,
   getProductMargin,
   productCanBeSold,
   productTypeLabel,
-} from './menu.utils';
+} from "./menu.utils";
 
 export function ProductDetailPanel({
+  token,
   product,
   canManage,
   busy,
@@ -26,6 +28,7 @@ export function ProductDetailPanel({
   onToggleActive,
   onClose,
 }: {
+  token: string;
   product: Product | null;
   canManage: boolean;
   busy: boolean;
@@ -46,8 +49,7 @@ export function ProductDetailPanel({
 
   const margin = getProductMargin(product);
   const canSell = productCanBeSold(product);
-  const needsStation =
-    product.type !== 'SERVICE' && !product.kitchenStationId;
+  const needsStation = product.type !== "SERVICE" && !product.kitchenStationId;
 
   return (
     <aside className="menu-detail">
@@ -78,7 +80,7 @@ export function ProductDetailPanel({
       </div>
 
       <p className="menu-detail-description">
-        {product.description || 'Nenhuma descrição informada.'}
+        {product.description || "Nenhuma descrição informada."}
       </p>
 
       {needsStation && (
@@ -90,14 +92,16 @@ export function ProductDetailPanel({
         </div>
       )}
 
-      <div className={canSell ? 'menu-sale-state is-ready' : 'menu-sale-state'}>
+      <div className={canSell ? "menu-sale-state is-ready" : "menu-sale-state"}>
         {canSell ? <CheckCircle2 size={16} /> : <TriangleAlert size={16} />}
         <div>
-          <strong>{canSell ? 'Visível no pedido' : 'Não aparece no pedido'}</strong>
+          <strong>
+            {canSell ? "Visível no pedido" : "Não aparece no pedido"}
+          </strong>
           <span>
             {canSell
-              ? 'Ativo, disponível e com roteamento válido.'
-              : 'Revise status, categoria, disponibilidade ou estação.'}
+              ? "Ativo, disponível e com roteamento válido."
+              : "Revise status, categoria, disponibilidade ou estação."}
           </span>
         </div>
       </div>
@@ -105,11 +109,11 @@ export function ProductDetailPanel({
       <dl className="menu-detail-grid">
         <div>
           <dt>Categoria</dt>
-          <dd>{product.category?.name ?? 'Sem categoria'}</dd>
+          <dd>{product.category?.name ?? "Sem categoria"}</dd>
         </div>
         <div>
           <dt>Estação</dt>
-          <dd>{product.kitchenStation?.name ?? 'Sem estação'}</dd>
+          <dd>{product.kitchenStation?.name ?? "Sem estação"}</dd>
         </div>
         <div>
           <dt>Tipo</dt>
@@ -117,7 +121,7 @@ export function ProductDetailPanel({
         </div>
         <div>
           <dt>SKU</dt>
-          <dd>{product.sku || 'Não informado'}</dd>
+          <dd>{product.sku || "Não informado"}</dd>
         </div>
         <div>
           <dt>Preço</dt>
@@ -131,7 +135,7 @@ export function ProductDetailPanel({
           <dt>Margem</dt>
           <dd>
             {formatMenuMoney(margin.valueCents)}
-            {margin.percentage === null ? '' : ` · ${margin.percentage}%`}
+            {margin.percentage === null ? "" : ` · ${margin.percentage}%`}
           </dd>
         </div>
         <div>
@@ -139,7 +143,7 @@ export function ProductDetailPanel({
           <dd>
             <Clock3 size={13} />
             {product.preparationTimeMinutes === null
-              ? 'Não informado'
+              ? "Não informado"
               : `${product.preparationTimeMinutes} min`}
           </dd>
         </div>
@@ -147,12 +151,18 @@ export function ProductDetailPanel({
 
       <div className="menu-detail-dates">
         <span>
-          Criado em {new Date(product.createdAt).toLocaleDateString('pt-BR')}
+          Criado em {new Date(product.createdAt).toLocaleDateString("pt-BR")}
         </span>
         <span>
-          Atualizado em {new Date(product.updatedAt).toLocaleString('pt-BR')}
+          Atualizado em {new Date(product.updatedAt).toLocaleString("pt-BR")}
         </span>
       </div>
+
+      <ProductModifierGroupsPanel
+        token={token}
+        product={product}
+        canManage={canManage}
+      />
 
       {canManage && (
         <footer className="menu-detail-actions">
@@ -165,16 +175,16 @@ export function ProductDetailPanel({
             disabled={busy || !product.isActive}
             onClick={onToggleAvailability}
           >
-            {product.isAvailable ? 'Marcar indisponível' : 'Marcar disponível'}
+            {product.isAvailable ? "Marcar indisponível" : "Marcar disponível"}
           </button>
           <button
             type="button"
-            className={product.isActive ? 'is-danger' : ''}
+            className={product.isActive ? "is-danger" : ""}
             disabled={busy}
             onClick={onToggleActive}
           >
             <Archive size={15} />
-            {product.isActive ? 'Inativar' : 'Reativar'}
+            {product.isActive ? "Inativar" : "Reativar"}
           </button>
         </footer>
       )}
