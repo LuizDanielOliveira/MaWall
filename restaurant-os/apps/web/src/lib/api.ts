@@ -116,8 +116,10 @@ export type KitchenTicketStatus =
 
 export type BillStatus =
   | 'OPEN'
+  | 'PAYMENT_REQUESTED'
   | 'PARTIALLY_PAID'
   | 'PAID'
+  | 'CLOSED'
   | 'CANCELLED';
 
 export type PaymentMethod =
@@ -473,12 +475,17 @@ export type BillItem = {
   branchId: string;
   billId: string;
   orderItemId?: string | null;
-  description: string;
+  nameSnapshot: string;
+  description?: string;
   quantity: number;
   unitPriceCents: number;
   totalCents: number;
   createdAt: string;
-  orderItem?: OrderItem | null;
+  orderItem?: (OrderItem & {
+    order?: {
+      id: string;
+    };
+  }) | null;
 };
 
 export type ExternalPaymentRecord = {
@@ -511,6 +518,32 @@ export type Bill = {
   items?: BillItem[];
   payments?: ExternalPaymentRecord[];
   session?: TableSession;
+};
+
+export type BillsQuery = {
+  status?: BillStatus;
+  tableId?: string;
+  tableSessionId?: string;
+  search?: string;
+  from?: string;
+  to?: string;
+  page?: number;
+  limit?: number;
+  sort?:
+    | 'recent'
+    | 'oldest'
+    | 'highest'
+    | 'lowest'
+    | 'remaining'
+    | 'table'
+    | 'status';
+};
+
+export type PaginatedBills = {
+  data: Bill[];
+  total: number;
+  page: number;
+  limit: number;
 };
 
 export type KitchenTicketItem = {
@@ -1290,6 +1323,10 @@ export const api = {
 
   bill(token: string, id: string) {
     return apiFetch<Bill>(`/bills/${id}`, { token });
+  },
+
+  bills(token: string, query?: BillsQuery) {
+    return apiFetch<PaginatedBills>('/bills', { token, query });
   },
 
   billBySession(token: string, tableSessionId: string) {

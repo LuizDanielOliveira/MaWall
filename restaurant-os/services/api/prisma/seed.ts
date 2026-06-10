@@ -136,6 +136,7 @@ async function main() {
 
     // Bill / Cash
     { key: 'bill.view', name: 'Visualizar conta', module: 'bill' },
+    { key: 'bill.request_payment', name: 'Solicitar conta', module: 'bill' },
     { key: 'bill.close', name: 'Fechar conta', module: 'bill' },
     { key: 'bill.discount.apply', name: 'Aplicar desconto', module: 'bill' },
     { key: 'bill.payment.register', name: 'Registrar pagamento externo', module: 'bill' },
@@ -210,6 +211,7 @@ async function main() {
         'order.item.add',
         'order.send_to_kitchen',
         'bill.view',
+        'bill.request_payment',
       ],
     },
     {
@@ -242,7 +244,9 @@ async function main() {
       description: 'Fecha contas e registra pagamentos externos.',
       permissions: [
         'system.access',
+        'table.session.close',
         'bill.view',
+        'bill.request_payment',
         'bill.close',
         'bill.discount.apply',
         'bill.payment.register',

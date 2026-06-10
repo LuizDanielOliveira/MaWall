@@ -17,9 +17,20 @@ import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { ApplyDiscountDto } from './dto/apply-discount.dto';
+import { BillQueryDto, BillSortMode } from './dto/bill-query.dto';
 import { CloseBillDto } from './dto/close-bill.dto';
 import { RegisterPaymentDto } from './dto/register-payment.dto';
 import { RequestPaymentDto } from './dto/request-payment.dto';
+
+const paymentMethodSearchTerms: Record<PaymentMethod, string[]> = {
+  CASH: ['cash', 'dinheiro'],
+  CREDIT_MACHINE: ['credit_machine', 'credito', 'cartao credito'],
+  DEBIT_MACHINE: ['debit_machine', 'debito', 'cartao debito'],
+  PIX_EXTERNAL: ['pix_external', 'pix'],
+  VOUCHER: ['voucher', 'vale'],
+  COURTESY: ['courtesy', 'cortesia'],
+  PENDING: ['pending', 'pendente'],
+};
 
 @Injectable()
 export class BillsService {
@@ -35,6 +46,171 @@ export class BillsService {
     }
 
     return user.branchId;
+  }
+
+  async findAll(user: JwtPayload, query: BillQueryDto = new BillQueryDto()) {
+    const branchId = this.getBranchId(user);
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 50;
+    const search = query.search?.trim();
+    const normalizedSearch = search
+      ?.normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+    const paymentMethods = search
+      ? Object.values(PaymentMethod).filter((method) =>
+          paymentMethodSearchTerms[method].some((term) =>
+            term.includes(normalizedSearch ?? ''),
+          ),
+        )
+      : [];
+    const where: Prisma.BillWhereInput = {
+      tenantId: user.tenantId,
+      branchId,
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.tableSessionId
+        ? { tableSessionId: query.tableSessionId }
+        : {}),
+      ...(query.tableId
+        ? {
+            session: {
+              tableId: query.tableId,
+            },
+          }
+        : {}),
+      ...(query.from || query.to
+        ? {
+            createdAt: {
+              ...(query.from ? { gte: new Date(query.from) } : {}),
+              ...(query.to ? { lte: new Date(query.to) } : {}),
+            },
+          }
+        : {}),
+      ...(search
+        ? {
+            OR: [
+              {
+                id: {
+                  contains: search,
+                  mode: 'insensitive',
+                },
+              },
+              {
+                tableSessionId: {
+                  contains: search,
+                  mode: 'insensitive',
+                },
+              },
+              {
+                session: {
+                  table: {
+                    OR: [
+                      {
+                        code: {
+                          contains: search,
+                          mode: 'insensitive',
+                        },
+                      },
+                      {
+                        name: {
+                          contains: search,
+                          mode: 'insensitive',
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+              ...(paymentMethods.length > 0
+                ? [
+                    {
+                      payments: {
+                        some: {
+                          method: {
+                            in: paymentMethods,
+                          },
+                        },
+                      },
+                    } satisfies Prisma.BillWhereInput,
+                  ]
+                : []),
+            ],
+          }
+        : {}),
+    };
+
+    if (query.sort === BillSortMode.REMAINING) {
+      const [summaries, total] = await this.prisma.$transaction([
+        this.prisma.bill.findMany({
+          where,
+          select: {
+            id: true,
+            totalCents: true,
+            paidCents: true,
+            createdAt: true,
+          },
+        }),
+        this.prisma.bill.count({ where }),
+      ]);
+      const pageIds = summaries
+        .sort(
+          (a, b) =>
+            b.totalCents -
+              b.paidCents -
+              (a.totalCents - a.paidCents) ||
+            b.createdAt.getTime() - a.createdAt.getTime(),
+        )
+        .slice((page - 1) * limit, page * limit)
+        .map((bill) => bill.id);
+      const records = await this.prisma.bill.findMany({
+        where: { id: { in: pageIds } },
+        include: this.billInclude(),
+      });
+      const recordById = new Map(records.map((bill) => [bill.id, bill]));
+
+      return {
+        data: pageIds
+          .map((id) => recordById.get(id))
+          .filter((bill): bill is NonNullable<typeof bill> => Boolean(bill)),
+        total,
+        page,
+        limit,
+      };
+    }
+
+    const orderBy: Prisma.BillOrderByWithRelationInput[] =
+      query.sort === BillSortMode.OLDEST
+        ? [{ createdAt: 'asc' }]
+        : query.sort === BillSortMode.HIGHEST
+          ? [{ totalCents: 'desc' }, { createdAt: 'desc' }]
+          : query.sort === BillSortMode.LOWEST
+            ? [{ totalCents: 'asc' }, { createdAt: 'desc' }]
+            : query.sort === BillSortMode.TABLE
+              ? [
+                  { session: { table: { code: 'asc' } } },
+                  { createdAt: 'desc' },
+                ]
+              : query.sort === BillSortMode.STATUS
+                ? [{ status: 'asc' }, { createdAt: 'desc' }]
+                : [{ createdAt: 'desc' }];
+
+    const [data, total] = await this.prisma.$transaction([
+      this.prisma.bill.findMany({
+        where,
+        orderBy,
+        skip: (page - 1) * limit,
+        take: limit,
+        include: this.billInclude(),
+      }),
+      this.prisma.bill.count({ where }),
+    ]);
+
+    return {
+      data,
+      total,
+      page,
+      limit,
+    };
   }
 
   async findBySession(user: JwtPayload, tableSessionId: string) {
@@ -122,11 +298,11 @@ export class BillsService {
       throw new BadRequestException('Conta cancelada');
     }
 
-    if (bill.status === BillStatus.PAID && bill.closedAt) {
+    if (bill.status === BillStatus.CLOSED || bill.closedAt) {
       throw new BadRequestException('Conta já fechada');
     }
 
-    if (bill.session.table.status === TableStatus.WAITING_PAYMENT) {
+    if (bill.status !== BillStatus.OPEN) {
       throw new BadRequestException('A conta já foi solicitada');
     }
 
@@ -176,6 +352,17 @@ export class BillsService {
 
     const updated = await this.prisma.$transaction(async (tx) => {
       const recalculated = await this.recalculateBill(tx, bill.id);
+      const nextStatus =
+        recalculated.totalCents <= recalculated.paidCents
+          ? BillStatus.PAID
+          : BillStatus.PAYMENT_REQUESTED;
+
+      await tx.bill.update({
+        where: { id: bill.id },
+        data: {
+          status: nextStatus,
+        },
+      });
 
       await tx.restaurantTable.update({
         where: { id: bill.session.tableId },
@@ -211,7 +398,10 @@ export class BillsService {
         },
       });
 
-      return recalculated;
+      return {
+        ...recalculated,
+        status: nextStatus,
+      };
     });
 
     await this.auditLogService.create({
@@ -257,7 +447,7 @@ export class BillsService {
       throw new BadRequestException('Conta cancelada');
     }
 
-    if (bill.closedAt) {
+    if (bill.status === BillStatus.CLOSED || bill.closedAt) {
       throw new BadRequestException('Conta já fechada');
     }
 
@@ -338,21 +528,22 @@ export class BillsService {
   ) {
     const branchId = this.getBranchId(user);
 
-    if (dto.method === PaymentMethod.PENDING) {
-      throw new BadRequestException('PENDING não é método de pagamento válido');
-    }
-
     const bill = await this.getBillForAction(user.tenantId, branchId, billId);
 
     if (bill.status === BillStatus.CANCELLED) {
       throw new BadRequestException('Conta cancelada');
     }
 
-    if (bill.closedAt) {
+    if (bill.status === BillStatus.CLOSED || bill.closedAt) {
       throw new BadRequestException('Conta já fechada');
     }
 
-    if (bill.session.table.status !== TableStatus.WAITING_PAYMENT) {
+    if (
+      ![
+        BillStatus.PAYMENT_REQUESTED,
+        BillStatus.PARTIALLY_PAID,
+      ].includes(bill.status)
+    ) {
       throw new BadRequestException(
         'Solicite a conta antes de registrar um pagamento.',
       );
@@ -457,21 +648,18 @@ export class BillsService {
       throw new BadRequestException('Conta cancelada');
     }
 
-    if (bill.closedAt) {
+    if (bill.status === BillStatus.CLOSED || bill.closedAt) {
       throw new BadRequestException('Conta já fechada');
     }
 
-    if (
-      bill.session.table.status !== TableStatus.WAITING_PAYMENT &&
-      !dto.force
-    ) {
+    if (bill.session.table.status !== TableStatus.WAITING_PAYMENT) {
       throw new BadRequestException('Solicite a conta antes de fechá-la.');
     }
 
     const closed = await this.prisma.$transaction(async (tx) => {
       const recalculated = await this.recalculateBill(tx, bill.id);
 
-      if (recalculated.status !== BillStatus.PAID && !dto.force) {
+      if (recalculated.status !== BillStatus.PAID) {
         throw new BadRequestException(
           'Conta ainda não está paga. Registre o pagamento antes de fechar.',
         );
@@ -482,7 +670,7 @@ export class BillsService {
       const updatedBill = await tx.bill.update({
         where: { id: bill.id },
         data: {
-          status: BillStatus.PAID,
+          status: BillStatus.CLOSED,
           closedBy: user.sub,
           closedAt: now,
         },
@@ -579,7 +767,10 @@ export class BillsService {
       throw new BadRequestException('Conta não encontrada');
     }
 
-    if (bill.status === BillStatus.CANCELLED) {
+    if (
+      bill.status === BillStatus.CANCELLED ||
+      bill.status === BillStatus.CLOSED
+    ) {
       return bill;
     }
 
@@ -594,13 +785,21 @@ export class BillsService {
     );
 
     const paidCents = bill.payments.reduce(
-      (total, payment) => total + payment.amountCents,
+      (total, payment) =>
+        payment.method === PaymentMethod.PENDING
+          ? total
+          : total + payment.amountCents,
       0,
     );
 
     const status =
-      paidCents <= 0
-        ? BillStatus.OPEN
+      bill.status === BillStatus.PAYMENT_REQUESTED &&
+      totalCents <= paidCents
+        ? BillStatus.PAID
+        : paidCents <= 0
+        ? bill.status === BillStatus.PAYMENT_REQUESTED
+          ? BillStatus.PAYMENT_REQUESTED
+          : BillStatus.OPEN
         : paidCents < totalCents
           ? BillStatus.PARTIALLY_PAID
           : BillStatus.PAID;
@@ -627,11 +826,35 @@ export class BillsService {
               createdAt: 'asc',
             },
           },
+          orders: {
+            select: {
+              id: true,
+              status: true,
+              kitchenTickets: {
+                select: {
+                  id: true,
+                  status: true,
+                },
+              },
+            },
+          },
         },
       },
       items: {
         orderBy: {
           createdAt: 'asc',
+        },
+        include: {
+          orderItem: {
+            include: {
+              product: true,
+              order: {
+                select: {
+                  id: true,
+                },
+              },
+            },
+          },
         },
       },
       payments: {

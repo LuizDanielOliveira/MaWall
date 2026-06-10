@@ -84,8 +84,10 @@ enum PaymentMethod {
 
 enum BillStatus {
   OPEN
+  PAYMENT_REQUESTED
   PARTIALLY_PAID
   PAID
+  CLOSED
   CANCELLED
 }
 

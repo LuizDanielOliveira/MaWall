@@ -64,8 +64,10 @@ const orderStatusLabel: Record<string, string> = {
 
 const billStatusLabel: Record<string, string> = {
   OPEN: 'Aberta',
+  PAYMENT_REQUESTED: 'Conta solicitada',
   PARTIALLY_PAID: 'Parcialmente paga',
   PAID: 'Paga',
+  CLOSED: 'Fechada',
   CANCELLED: 'Cancelada',
 };
 
@@ -202,9 +204,10 @@ export function TableActionDrawer({
   const billStatus = bill?.status ?? 'OPEN';
   const remainingCents = getWorkflowRemainingCents(bill);
   const hasBillTotal = (bill?.totalCents ?? 0) > 0;
-  const billClosed = Boolean(bill?.closedAt);
+  const billClosed = billStatus === 'CLOSED' || Boolean(bill?.closedAt);
   const isPaymentStep =
     selectedTable.status === 'WAITING_PAYMENT' ||
+    billStatus === 'PAYMENT_REQUESTED' ||
     billStatus === 'PARTIALLY_PAID' ||
     billStatus === 'PAID' ||
     billClosed;
@@ -248,7 +251,7 @@ export function TableActionDrawer({
     Boolean(bill?.id) &&
     remainingCents > 0 &&
     isPaymentStep &&
-    ['PARTIALLY_PAID', 'OPEN'].includes(billStatus) &&
+    ['PAYMENT_REQUESTED', 'PARTIALLY_PAID'].includes(billStatus) &&
     !hasProductionPending;
 
   const canCloseBill =
@@ -261,7 +264,7 @@ export function TableActionDrawer({
   const canCloseSession =
     Boolean(session?.id) &&
     session?.status === 'OPEN' &&
-    Boolean(bill?.closedAt) &&
+    billStatus === 'CLOSED' &&
     !hasProductionPending;
 
   const workflowState = getTableWorkflowState({

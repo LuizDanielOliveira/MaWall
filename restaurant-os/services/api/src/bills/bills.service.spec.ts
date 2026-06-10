@@ -96,4 +96,26 @@ describe('BillsService workflow guards', () => {
       'Solicite a conta antes de fechá-la',
     );
   });
+
+  it('blocks requesting a bill that already entered payment flow', async () => {
+    const { service } = createService({
+      bill: {
+        findFirst: jest.fn().mockResolvedValue({
+          ...bill,
+          status: BillStatus.PAYMENT_REQUESTED,
+          session: {
+            ...bill.session,
+            table: {
+              ...bill.session.table,
+              status: TableStatus.WAITING_PAYMENT,
+            },
+          },
+        }),
+      },
+    });
+
+    await expect(
+      service.requestPayment(user as never, bill.id, {}),
+    ).rejects.toThrow('A conta já foi solicitada');
+  });
 });

@@ -1,10 +1,20 @@
-import { Body, Controller, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { ApplyDiscountDto } from './dto/apply-discount.dto';
+import { BillQueryDto } from './dto/bill-query.dto';
 import { CloseBillDto } from './dto/close-bill.dto';
 import { RegisterPaymentDto } from './dto/register-payment.dto';
 import { RequestPaymentDto } from './dto/request-payment.dto';
@@ -14,6 +24,12 @@ import { BillsService } from './bills.service';
 @Controller('bills')
 export class BillsController {
   constructor(private readonly billsService: BillsService) {}
+
+  @RequirePermissions('bill.view')
+  @Get()
+  findAll(@CurrentUser() user: JwtPayload, @Query() query: BillQueryDto) {
+    return this.billsService.findAll(user, query);
+  }
 
   @RequirePermissions('bill.view')
   @Get('session/:tableSessionId')
@@ -39,7 +55,7 @@ export class BillsController {
     return this.billsService.recalculateBySession(user, tableSessionId);
   }
 
-  @RequirePermissions('bill.view')
+  @RequirePermissions('bill.request_payment')
   @Patch(':id/request-payment')
   requestPayment(
     @CurrentUser() user: JwtPayload,

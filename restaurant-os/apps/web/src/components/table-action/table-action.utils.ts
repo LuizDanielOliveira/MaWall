@@ -109,9 +109,11 @@ export function getTableWorkflowState({
   const hasBillTotal = (bill?.totalCents ?? 0) > 0;
   const remainingCents = getRemainingCents(bill);
   const paidCents = bill?.paidCents ?? 0;
-  const billClosed = Boolean(bill?.closedAt);
+  const billClosed =
+    bill?.status === 'CLOSED' || Boolean(bill?.closedAt);
   const billRequested =
     table.status === 'WAITING_PAYMENT' ||
+    bill?.status === 'PAYMENT_REQUESTED' ||
     bill?.status === 'PARTIALLY_PAID' ||
     bill?.status === 'PAID' ||
     billClosed;
@@ -237,7 +239,11 @@ export function getTableWorkflowState({
     );
   }
 
-  if (table.status === 'WAITING_PAYMENT' && remainingCents > 0) {
+  if (
+    (table.status === 'WAITING_PAYMENT' ||
+      bill?.status === 'PAYMENT_REQUESTED') &&
+    remainingCents > 0
+  ) {
     return state(
       paidCents > 0 ? 'PARTIALLY_PAID' : 'BILL_REQUESTED',
       'Conta',

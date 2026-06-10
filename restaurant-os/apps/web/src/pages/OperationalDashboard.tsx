@@ -21,6 +21,7 @@ import {
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { useAuth } from '../auth/auth-context';
+import { BillingCenter } from '../components/billing/BillingCenter';
 import { ComingSoonPanel } from '../components/common/ComingSoonPanel';
 import { FloorMapCanvas } from '../components/floor-map/FloorMapCanvas';
 import { AppShell, type AppSection } from '../components/layout/AppShell';
@@ -132,6 +133,17 @@ export function OperationalDashboard() {
       }
 
       if (
+        event.startsWith('bill.') ||
+        event.startsWith('table_session.') ||
+        event.startsWith('table.') ||
+        event.startsWith('order.') ||
+        event.startsWith('kitchen.') ||
+        event.startsWith('bar.')
+      ) {
+        void queryClient.invalidateQueries({ queryKey: ['bills'] });
+      }
+
+      if (
         event.startsWith('order.') ||
         event.startsWith('kitchen.') ||
         event.startsWith('bar.') ||
@@ -211,6 +223,7 @@ export function OperationalDashboard() {
       queryClient.invalidateQueries({ queryKey: ['kitchen'] }),
       queryClient.invalidateQueries({ queryKey: ['bar'] }),
       queryClient.invalidateQueries({ queryKey: ['orders'] }),
+      queryClient.invalidateQueries({ queryKey: ['bills'] }),
       queryClient.invalidateQueries({ queryKey: ['products'] }),
     ]);
   }
@@ -332,13 +345,16 @@ export function OperationalDashboard() {
 
       case 'billing':
         return (
-          <BillingSection
-            sessions={sessions}
-            paymentTables={tables.filter((table) => table.status === 'WAITING_PAYMENT')}
-            onSelectTable={(tableId) => {
+          <BillingCenter
+            token={token}
+            tables={tables}
+            permissions={permissions}
+            realtimeActive={connected}
+            onOpenTable={(tableId) => {
               setSelectedTableId(tableId);
               setActiveSection('floor');
             }}
+            onRefreshOperation={refreshOperationalData}
           />
         );
 
@@ -675,49 +691,6 @@ function ProductionSection({
         realtimeActive={realtimeActive}
         onRefresh={onRefresh}
       />
-    </div>
-  );
-}
-
-function BillingSection({
-  sessions,
-  paymentTables,
-  onSelectTable,
-}: {
-  sessions: Array<{ id: string; status: string; table?: { id?: string; name?: string | null } | null; tableId: string }>;
-  paymentTables: RestaurantTable[];
-  onSelectTable: (tableId: string) => void;
-}) {
-  return (
-    <div className="page-stack">
-      <section className="overview-grid">
-        <article className="panel">
-          <PanelHeader
-            icon={<CircleDollarSign />}
-            title="Contas em andamento"
-            subtitle="Fechamento externo: o sistema calcula e registra, o pagamento continua fora dele."
-          />
-
-          <div className="compact-list">
-            {paymentTables.map((table) => (
-              <button
-                key={table.id}
-                className="compact-action-row"
-                onClick={() => onSelectTable(table.id)}
-              >
-                <strong>{table.name ?? `Mesa ${table.code}`}</strong>
-                <span>{statusLabel[table.status]}</span>
-              </button>
-            ))}
-
-            {paymentTables.length === 0 && (
-              <div className="empty-state">Nenhuma mesa aguardando pagamento.</div>
-            )}
-          </div>
-        </article>
-
-        <OpenSessionsPanel sessions={sessions} />
-      </section>
     </div>
   );
 }

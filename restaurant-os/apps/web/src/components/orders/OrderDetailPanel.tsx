@@ -146,7 +146,16 @@ export function OrderDetailPanel({
             <CircleDollarSign size={18} />
             <div>
               <strong>
-                {bill.status === "OPEN" ? "Conta aberta" : bill.status}
+                {
+                  {
+                    OPEN: "Conta aberta",
+                    PAYMENT_REQUESTED: "Conta solicitada",
+                    PARTIALLY_PAID: "Conta parcialmente paga",
+                    PAID: "Conta paga",
+                    CLOSED: "Conta fechada",
+                    CANCELLED: "Conta cancelada",
+                  }[bill.status]
+                }
               </strong>
               <span>Total da conta: {formatOrderMoney(bill.totalCents)}</span>
             </div>

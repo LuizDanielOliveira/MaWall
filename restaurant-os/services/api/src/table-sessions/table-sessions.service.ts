@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import {
   BillStatus,
+  KitchenTicketStatus,
   Prisma,
   TableSessionStatus,
   TableStatus,
@@ -319,11 +320,37 @@ export class TableSessionsService {
     const hasPendingBill =
       session.bill &&
       session.bill.totalCents > 0 &&
-      (session.bill.status !== BillStatus.PAID || !session.bill.closedAt);
+      session.bill.status !== BillStatus.CLOSED;
 
-    if (hasPendingBill && !dto.force) {
+    if (hasPendingBill) {
       throw new BadRequestException(
         'A conta ainda não está fechada. Feche a conta antes de fechar a sessão.',
+      );
+    }
+
+    const pendingProduction = await this.prisma.kitchenTicket.findFirst({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        status: {
+          in: [
+            KitchenTicketStatus.OPEN,
+            KitchenTicketStatus.IN_PREPARATION,
+            KitchenTicketStatus.READY,
+          ],
+        },
+        order: {
+          tableSessionId: id,
+        },
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    if (pendingProduction) {
+      throw new BadRequestException(
+        'Existem itens em produção ou aguardando entrega. Finalize a produção antes de fechar a sessão.',
       );
     }
 
@@ -361,7 +388,7 @@ export class TableSessionsService {
         await tx.bill.update({
           where: { id: session.bill.id },
           data: {
-            status: BillStatus.PAID,
+            status: BillStatus.CLOSED,
             closedBy: user.sub,
             closedAt: new Date(),
           },

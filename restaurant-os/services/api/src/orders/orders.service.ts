@@ -1175,7 +1175,9 @@ export class OrdersService {
 
     const status =
       bill.paidCents <= 0
-        ? BillStatus.OPEN
+        ? bill.status === BillStatus.PAYMENT_REQUESTED
+          ? BillStatus.PAYMENT_REQUESTED
+          : BillStatus.OPEN
         : bill.paidCents < totalCents
           ? BillStatus.PARTIALLY_PAID
           : BillStatus.PAID;
