@@ -7,12 +7,17 @@ import {
 import type { Prisma } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { PrismaService } from '../database/prisma.service';
+import { RealtimeService } from '../realtime/realtime.service';
+import { CategoryQueryDto } from './dto/category-query.dto';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
 
 @Injectable()
 export class CategoriesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly realtimeService: RealtimeService,
+  ) {}
 
   private getBranchId(user: JwtPayload) {
     if (!user.branchId) {
@@ -22,14 +27,28 @@ export class CategoriesService {
     return user.branchId;
   }
 
-  async findAll(user: JwtPayload) {
+  async findAll(
+    user: JwtPayload,
+    query: CategoryQueryDto = new CategoryQueryDto(),
+  ) {
     const branchId = this.getBranchId(user);
+    const search = query.search?.trim();
+    const where: Prisma.CategoryWhereInput = {
+      tenantId: user.tenantId,
+      branchId,
+      ...(query.isActive === undefined ? {} : { isActive: query.isActive }),
+      ...(search
+        ? {
+            name: {
+              contains: search,
+              mode: 'insensitive',
+            },
+          }
+        : {}),
+    };
 
     return this.prisma.category.findMany({
-      where: {
-        tenantId: user.tenantId,
-        branchId,
-      },
+      where,
       orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
       select: {
         id: true,
@@ -83,12 +102,16 @@ export class CategoriesService {
 
   async create(user: JwtPayload, dto: CreateCategoryDto) {
     const branchId = this.getBranchId(user);
+    const name = dto.name.trim();
 
     const duplicate = await this.prisma.category.findFirst({
       where: {
         tenantId: user.tenantId,
         branchId,
-        name: dto.name,
+        name: {
+          equals: name,
+          mode: 'insensitive',
+        },
       },
     });
 
@@ -99,12 +122,16 @@ export class CategoriesService {
     const data: Prisma.CategoryUncheckedCreateInput = {
       tenantId: user.tenantId,
       branchId,
-      name: dto.name,
+      name,
       sortOrder: dto.sortOrder ?? 0,
       isActive: dto.isActive ?? true,
     };
 
-    return this.prisma.category.create({ data });
+    const category = await this.prisma.category.create({ data });
+
+    this.emitCategoryEvent(user, branchId, 'category.created', category);
+
+    return category;
   }
 
   async update(user: JwtPayload, id: string, dto: UpdateCategoryDto) {
@@ -122,12 +149,17 @@ export class CategoriesService {
       throw new NotFoundException('Categoria não encontrada');
     }
 
-    if (dto.name && dto.name !== current.name) {
+    const name = dto.name?.trim();
+
+    if (name && name.toLocaleLowerCase() !== current.name.toLocaleLowerCase()) {
       const duplicate = await this.prisma.category.findFirst({
         where: {
           tenantId: user.tenantId,
           branchId,
-          name: dto.name,
+          name: {
+            equals: name,
+            mode: 'insensitive',
+          },
           NOT: {
             id,
           },
@@ -141,13 +173,32 @@ export class CategoriesService {
 
     const data: Prisma.CategoryUncheckedUpdateInput = {};
 
-    if (dto.name !== undefined) data.name = dto.name;
+    if (name !== undefined) data.name = name;
     if (dto.sortOrder !== undefined) data.sortOrder = dto.sortOrder;
     if (dto.isActive !== undefined) data.isActive = dto.isActive;
 
-    return this.prisma.category.update({
+    const category = await this.prisma.category.update({
       where: { id },
       data,
+    });
+
+    this.emitCategoryEvent(user, branchId, 'category.updated', category);
+
+    return category;
+  }
+
+  private emitCategoryEvent(
+    user: JwtPayload,
+    branchId: string,
+    event: 'category.created' | 'category.updated',
+    category: unknown,
+  ) {
+    this.realtimeService.emitToBranch(user.tenantId, branchId, event, {
+      category,
+    });
+    this.realtimeService.emitToBranch(user.tenantId, branchId, 'menu.updated', {
+      entity: 'category',
+      category,
     });
   }
 }

@@ -139,12 +139,7 @@ export type KitchenStationType =
   | 'COFFEE'
   | 'OTHER';
 
-export type ProductType =
-  | 'FOOD'
-  | 'DRINK'
-  | 'DESSERT'
-  | 'SERVICE'
-  | 'OTHER';
+export type ProductType = 'SIMPLE' | 'COMBO' | 'SERVICE';
 
 export type LoginResponse = {
   accessToken: string;
@@ -224,8 +219,12 @@ export type Category = {
   branchId: string;
   name: string;
   sortOrder: number;
+  isActive: boolean;
   createdAt: string;
   updatedAt: string;
+  _count?: {
+    products: number;
+  };
 };
 
 export type KitchenStation = {
@@ -354,19 +353,50 @@ export type Product = {
   tenantId: string;
   branchId: string;
   categoryId: string | null;
-  kitchenStationId?: string | null;
+  kitchenStationId: string | null;
+  type: ProductType;
+  sku: string | null;
   name: string;
   description: string | null;
+  imageUrl: string | null;
   priceCents: number;
-  costCents?: number | null;
-  type?: ProductType;
+  costCents: number;
+  preparationTimeMinutes: number | null;
   isActive: boolean;
   isAvailable: boolean;
-  averagePrepTimeMinutes?: number | null;
-  createdAt?: string;
-  updatedAt?: string;
+  createdAt: string;
+  updatedAt: string;
   category?: Category | null;
   kitchenStation?: KitchenStation | null;
+};
+
+export type CategoriesQuery = QueryParams & {
+  search?: string;
+  isActive?: boolean;
+};
+
+export type ProductsQuery = QueryParams & {
+  categoryId?: string;
+  kitchenStationId?: string;
+  isActive?: boolean;
+  isAvailable?: boolean;
+  search?: string;
+  type?: ProductType;
+};
+
+export type ProductInput = {
+  categoryId?: string | null;
+  kitchenStationId?: string | null;
+  type?: ProductType;
+  sku?: string | null;
+  name: string;
+  description?: string | null;
+  imageUrl?: string | null;
+  priceCents: number;
+  costCents?: number;
+  preparationTimeMinutes?: number | null;
+  isActive?: boolean;
+  isAvailable?: boolean;
 };
 
 export type TableSessionEvent = {
@@ -825,8 +855,8 @@ export const api = {
     return apiFetch<Permission[]>('/permissions', { token });
   },
 
-  categories(token: string) {
-    return apiFetch<Category[]>('/categories', { token });
+  categories(token: string, query?: CategoriesQuery) {
+    return apiFetch<Category[]>('/categories', { token, query });
   },
 
   createCategory(
@@ -834,6 +864,7 @@ export const api = {
     body: {
       name: string;
       sortOrder?: number;
+      isActive?: boolean;
     },
   ) {
     return apiFetch<Category>('/categories', {
@@ -849,6 +880,7 @@ export const api = {
     body: Partial<{
       name: string;
       sortOrder: number;
+      isActive: boolean;
     }>,
   ) {
     return apiFetch<Category>(`/categories/${id}`, {
@@ -858,7 +890,7 @@ export const api = {
     });
   },
 
-  products(token: string, query?: QueryParams) {
+  products(token: string, query?: ProductsQuery) {
     return apiFetch<Product[]>('/products', { token, query });
   },
 
@@ -868,18 +900,7 @@ export const api = {
 
   createProduct(
     token: string,
-    body: {
-      categoryId?: string | null;
-      kitchenStationId?: string | null;
-      name: string;
-      description?: string | null;
-      priceCents: number;
-      costCents?: number | null;
-      type?: ProductType;
-      isActive?: boolean;
-      isAvailable?: boolean;
-      averagePrepTimeMinutes?: number | null;
-    },
+    body: ProductInput,
   ) {
     return apiFetch<Product>('/products', {
       method: 'POST',
@@ -891,23 +912,26 @@ export const api = {
   updateProduct(
     token: string,
     id: string,
-    body: Partial<{
-      categoryId: string | null;
-      kitchenStationId: string | null;
-      name: string;
-      description: string | null;
-      priceCents: number;
-      costCents: number | null;
-      type: ProductType;
-      isActive: boolean;
-      isAvailable: boolean;
-      averagePrepTimeMinutes: number | null;
-    }>,
+    body: Partial<ProductInput>,
   ) {
     return apiFetch<Product>(`/products/${id}`, {
       method: 'PATCH',
       token,
       body,
+    });
+  },
+
+  updateProductAvailability(
+    token: string,
+    id: string,
+    isAvailable: boolean,
+  ) {
+    return apiFetch<Product>(`/products/${id}/availability`, {
+      method: 'PATCH',
+      token,
+      body: {
+        isAvailable,
+      },
     });
   },
 

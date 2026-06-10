@@ -25,6 +25,7 @@ import { BillingCenter } from '../components/billing/BillingCenter';
 import { ComingSoonPanel } from '../components/common/ComingSoonPanel';
 import { FloorMapCanvas } from '../components/floor-map/FloorMapCanvas';
 import { AppShell, type AppSection } from '../components/layout/AppShell';
+import { MenuCenter } from '../components/menu/MenuCenter';
 import { OrdersCenter } from '../components/orders/OrdersCenter';
 import { ProductionBoard } from '../components/production/ProductionBoard';
 import { TableActionDrawer } from '../components/table-action/TableActionDrawer';
@@ -159,6 +160,15 @@ export function OperationalDashboard() {
       if (event.startsWith('bar.') || event === 'bar.queue_updated') {
         void queryClient.invalidateQueries({ queryKey: ['bar'] });
       }
+
+      if (
+        event.startsWith('product.') ||
+        event.startsWith('category.') ||
+        event === 'menu.updated'
+      ) {
+        void queryClient.invalidateQueries({ queryKey: ['products'] });
+        void queryClient.invalidateQueries({ queryKey: ['categories'] });
+      }
     });
 
     return () => {
@@ -225,6 +235,8 @@ export function OperationalDashboard() {
       queryClient.invalidateQueries({ queryKey: ['orders'] }),
       queryClient.invalidateQueries({ queryKey: ['bills'] }),
       queryClient.invalidateQueries({ queryKey: ['products'] }),
+      queryClient.invalidateQueries({ queryKey: ['categories'] }),
+      queryClient.invalidateQueries({ queryKey: ['kitchen-stations'] }),
     ]);
   }
 
@@ -355,6 +367,16 @@ export function OperationalDashboard() {
               setActiveSection('floor');
             }}
             onRefreshOperation={refreshOperationalData}
+          />
+        );
+
+      case 'menu':
+        return (
+          <MenuCenter
+            token={token}
+            canView={permissions.includes('product.view')}
+            canManage={permissions.includes('product.manage')}
+            realtimeActive={connected}
           />
         );
 

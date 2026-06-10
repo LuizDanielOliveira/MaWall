@@ -1,6 +1,7 @@
 import {
   BillStatus,
   OrderStatus,
+  ProductType,
   TableSessionStatus,
   TableStatus,
 } from '@prisma/client';
@@ -204,5 +205,181 @@ describe('OrdersService workflow guards', () => {
         reason: 'Tentativa inválida',
       }),
     ).rejects.toThrow('Somente pedidos em rascunho');
+  });
+
+  it('blocks adding a regular product without a production station', async () => {
+    const prisma = {
+      order: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'order-1',
+          status: OrderStatus.DRAFT,
+          tableSessionId: 'session-1',
+          session: {
+            table: {
+              status: TableStatus.OCCUPIED,
+            },
+            bill: {
+              status: BillStatus.OPEN,
+              closedAt: null,
+            },
+          },
+        }),
+      },
+      product: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'product-1',
+          name: 'Burger',
+          type: ProductType.SIMPLE,
+          kitchenStationId: null,
+          kitchenStation: null,
+          category: {
+            isActive: true,
+          },
+          isActive: true,
+          isAvailable: true,
+          modifierGroups: [],
+        }),
+      },
+      $transaction: jest.fn(),
+    };
+    const service = new OrdersService(
+      prisma as never,
+      { create: jest.fn() } as never,
+      {} as never,
+    );
+
+    await expect(
+      service.addItem(user as never, 'order-1', {
+        productId: 'product-1',
+        quantity: 1,
+      }),
+    ).rejects.toThrow('precisa de uma estação de preparo');
+
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('delivers a service-only order without creating a kitchen ticket', async () => {
+    const order = {
+      id: 'order-service',
+      tenantId: user.tenantId,
+      branchId: user.branchId,
+      tableSessionId: 'session-1',
+      status: OrderStatus.DRAFT,
+      session: {
+        status: TableSessionStatus.OPEN,
+        tableId: 'table-1',
+        table: {
+          status: TableStatus.OCCUPIED,
+        },
+        bill: {
+          id: 'bill-1',
+          status: BillStatus.OPEN,
+          closedAt: null,
+        },
+      },
+      items: [
+        {
+          id: 'item-service',
+          kitchenStationId: null,
+          quantity: 1,
+          unitPriceCents: 1500,
+          product: {
+            name: 'Taxa de rolha',
+            type: ProductType.SERVICE,
+          },
+          modifiers: [],
+        },
+      ],
+    };
+    const fullOrder = {
+      ...order,
+      status: OrderStatus.DELIVERED,
+      kitchenTickets: [],
+    };
+    const tx = {
+      orderItem: {
+        update: jest.fn().mockResolvedValue({}),
+      },
+      kitchenTicket: {
+        create: jest.fn(),
+      },
+      kitchenTicketItem: {
+        create: jest.fn(),
+      },
+      billItem: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({ id: 'bill-item-1' }),
+      },
+      bill: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'bill-1',
+          items: [{ totalCents: 1500 }],
+          serviceFeeCents: 0,
+          discountCents: 0,
+          paidCents: 0,
+          status: BillStatus.OPEN,
+        }),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      order: {
+        update: jest.fn().mockImplementation(({ data }) => ({
+          id: order.id,
+          ...data,
+        })),
+      },
+      restaurantTable: {
+        update: jest.fn(),
+      },
+      tableStatusHistory: {
+        create: jest.fn(),
+      },
+      tableSessionEvent: {
+        create: jest.fn().mockResolvedValue({}),
+      },
+    };
+    const prisma = {
+      order: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValueOnce(order)
+          .mockResolvedValueOnce(fullOrder),
+      },
+      $transaction: jest
+        .fn()
+        .mockImplementation((callback: (client: typeof tx) => unknown) =>
+          callback(tx),
+        ),
+    };
+    const realtime = {
+      emitToBranch: jest.fn(),
+      emitToKitchen: jest.fn(),
+      emitToBar: jest.fn(),
+      emitToSession: jest.fn(),
+    };
+    const service = new OrdersService(
+      prisma as never,
+      { create: jest.fn() } as never,
+      realtime as never,
+    );
+
+    await service.send(user as never, order.id, {});
+
+    expect(tx.order.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: OrderStatus.DELIVERED,
+        }),
+      }),
+    );
+    expect(tx.orderItem.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: 'DELIVERED',
+        }),
+      }),
+    );
+    expect(tx.kitchenTicket.create).not.toHaveBeenCalled();
+    expect(tx.restaurantTable.update).not.toHaveBeenCalled();
+    expect(tx.billItem.create).toHaveBeenCalled();
   });
 });

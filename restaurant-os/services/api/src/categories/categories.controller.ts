@@ -1,10 +1,20 @@
-import { Body, Controller, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { CategoriesService } from './categories.service';
+import { CategoryQueryDto } from './dto/category-query.dto';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
 
@@ -15,8 +25,11 @@ export class CategoriesController {
 
   @RequirePermissions('product.view')
   @Get()
-  findAll(@CurrentUser() user: JwtPayload) {
-    return this.categoriesService.findAll(user);
+  findAll(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: CategoryQueryDto,
+  ) {
+    return this.categoriesService.findAll(user, query);
   }
 
   @RequirePermissions('product.view')

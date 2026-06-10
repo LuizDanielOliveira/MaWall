@@ -9,6 +9,7 @@ import {
   OrderItemStatus,
   OrderStatus,
   Prisma,
+  ProductType,
   TableSessionStatus,
   TableStatus,
 } from '@prisma/client';
@@ -351,6 +352,7 @@ export class OrdersService {
         isActive: true,
       },
       include: {
+        category: true,
         kitchenStation: true,
         modifierGroups: {
           include: {
@@ -370,6 +372,20 @@ export class OrdersService {
 
     if (!product.isAvailable) {
       throw new BadRequestException('Produto indisponível');
+    }
+
+    if (product.category && !product.category.isActive) {
+      throw new BadRequestException('A categoria deste produto está inativa');
+    }
+
+    if (product.kitchenStation && !product.kitchenStation.isActive) {
+      throw new BadRequestException('A estação deste produto está inativa');
+    }
+
+    if (product.type !== ProductType.SERVICE && !product.kitchenStationId) {
+      throw new BadRequestException(
+        'Produto vendável precisa de uma estação de preparo',
+      );
     }
 
     const requestedModifiers = dto.modifiers ?? [];
@@ -698,19 +714,28 @@ export class OrdersService {
     }
 
     const itemsWithoutStation = order.items.filter(
-      (item) => !item.kitchenStationId,
+      (item) =>
+        !item.kitchenStationId && item.product.type !== ProductType.SERVICE,
     );
 
     if (itemsWithoutStation.length > 0) {
       throw new BadRequestException(
-        'Todos os itens precisam ter estação de preparo antes do envio',
+        'Produtos comuns precisam ter estação de preparo antes do envio',
       );
     }
 
     const sentOrder = await this.prisma.$transaction(async (tx) => {
       const groupedByStation = new Map<string, typeof order.items>();
+      const serviceItems = order.items.filter(
+        (item) =>
+          !item.kitchenStationId && item.product.type === ProductType.SERVICE,
+      );
 
       for (const item of order.items) {
+        if (!item.kitchenStationId) {
+          continue;
+        }
+
         const stationId = item.kitchenStationId as string;
         const currentItems = groupedByStation.get(stationId) ?? [];
         currentItems.push(item);
@@ -755,34 +780,60 @@ export class OrdersService {
         }
       }
 
+      for (const item of serviceItems) {
+        const deliveredAt = new Date();
+
+        await tx.orderItem.update({
+          where: { id: item.id },
+          data: {
+            status: OrderItemStatus.DELIVERED,
+            sentAt: deliveredAt,
+            deliveredAt,
+          },
+        });
+
+        await this.createBillItemFromOrderItem(
+          tx,
+          user.tenantId,
+          branchId,
+          billId,
+          item,
+        );
+      }
+
+      const hasProductionItems = groupedByStation.size > 0;
       const totals = await this.recalculateBill(tx, billId);
 
       const updatedOrder = await tx.order.update({
         where: { id: orderId },
         data: {
-          status: OrderStatus.SENT,
+          status: hasProductionItems
+            ? OrderStatus.SENT
+            : OrderStatus.DELIVERED,
           sentAt: new Date(),
         },
       });
 
-      await tx.restaurantTable.update({
-        where: { id: order.session.tableId },
-        data: {
-          status: TableStatus.ORDER_IN_PROGRESS,
-        },
-      });
+      if (hasProductionItems) {
+        await tx.restaurantTable.update({
+          where: { id: order.session.tableId },
+          data: {
+            status: TableStatus.ORDER_IN_PROGRESS,
+          },
+        });
 
-      await tx.tableStatusHistory.create({
-        data: {
-          tenantId: user.tenantId,
-          branchId,
-          tableId: order.session.tableId,
-          fromStatus: order.session.table.status,
-          toStatus: TableStatus.ORDER_IN_PROGRESS,
-          reason: dto.note ?? 'Pedido enviado para preparo',
-          createdBy: user.sub,
-        },
-      });
+        await tx.tableStatusHistory.create({
+          data: {
+            tenantId: user.tenantId,
+            branchId,
+            tableId: order.session.tableId,
+            fromStatus: order.session.table.status,
+            toStatus: TableStatus.ORDER_IN_PROGRESS,
+            reason: dto.note ?? 'Pedido enviado para preparo',
+            createdBy: user.sub,
+          },
+        });
+      }
 
       await tx.tableSessionEvent.create({
         data: {
@@ -790,7 +841,11 @@ export class OrdersService {
           branchId,
           tableSessionId: order.tableSessionId,
           type: 'order.sent',
-          message: dto.note ?? 'Pedido enviado para cozinha/bar',
+          message:
+            dto.note ??
+            (hasProductionItems
+              ? 'Pedido enviado para cozinha/bar'
+              : 'Serviço registrado na conta'),
           createdBy: user.sub,
           metadata: this.toJson({
             orderId,

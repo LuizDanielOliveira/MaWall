@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  BookOpenText,
   Bot,
   CalendarDays,
   ChefHat,
@@ -26,6 +27,7 @@ export type AppSection =
   | 'bar'
   | 'orders'
   | 'billing'
+  | 'menu'
   | 'customers'
   | 'reservations'
   | 'ai'
@@ -97,6 +99,13 @@ const sections: Array<{
     description: 'Fechamento externo',
     group: 'management',
     icon: <CreditCard size={18} />,
+  },
+  {
+    id: 'menu',
+    label: 'Cardápio',
+    description: 'Produtos e disponibilidade',
+    group: 'management',
+    icon: <BookOpenText size={18} />,
   },
   {
     id: 'customers',

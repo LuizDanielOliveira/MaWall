@@ -8,13 +8,18 @@ import { ProductType } from '@prisma/client';
 import type { Prisma } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { PrismaService } from '../database/prisma.service';
+import { RealtimeService } from '../realtime/realtime.service';
 import { CreateProductDto } from './dto/create-product.dto';
+import { ProductQueryDto } from './dto/product-query.dto';
 import { UpdateProductAvailabilityDto } from './dto/update-product-availability.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 
 @Injectable()
 export class ProductsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly realtimeService: RealtimeService,
+  ) {}
 
   private getBranchId(user: JwtPayload) {
     if (!user.branchId) {
@@ -24,14 +29,78 @@ export class ProductsService {
     return user.branchId;
   }
 
-  async findAll(user: JwtPayload) {
+  async findAll(
+    user: JwtPayload,
+    query: ProductQueryDto = new ProductQueryDto(),
+  ) {
     const branchId = this.getBranchId(user);
+    const search = query.search?.trim();
+    const where: Prisma.ProductWhereInput = {
+      tenantId: user.tenantId,
+      branchId,
+      ...(query.categoryId
+        ? {
+            categoryId:
+              query.categoryId === 'none' ? null : query.categoryId,
+          }
+        : {}),
+      ...(query.kitchenStationId
+        ? {
+            kitchenStationId:
+              query.kitchenStationId === 'none'
+                ? null
+                : query.kitchenStationId,
+          }
+        : {}),
+      ...(query.isActive === undefined ? {} : { isActive: query.isActive }),
+      ...(query.isAvailable === undefined
+        ? {}
+        : { isAvailable: query.isAvailable }),
+      ...(query.type ? { type: query.type } : {}),
+      ...(search
+        ? {
+            OR: [
+              {
+                name: {
+                  contains: search,
+                  mode: 'insensitive',
+                },
+              },
+              {
+                description: {
+                  contains: search,
+                  mode: 'insensitive',
+                },
+              },
+              {
+                sku: {
+                  contains: search,
+                  mode: 'insensitive',
+                },
+              },
+              {
+                category: {
+                  name: {
+                    contains: search,
+                    mode: 'insensitive',
+                  },
+                },
+              },
+              {
+                kitchenStation: {
+                  name: {
+                    contains: search,
+                    mode: 'insensitive',
+                  },
+                },
+              },
+            ],
+          }
+        : {}),
+    };
 
     return this.prisma.product.findMany({
-      where: {
-        tenantId: user.tenantId,
-        branchId,
-      },
+      where,
       orderBy: [{ category: { sortOrder: 'asc' } }, { name: 'asc' }],
       select: {
         id: true,
@@ -55,6 +124,8 @@ export class ProductsService {
           select: {
             id: true,
             name: true,
+            sortOrder: true,
+            isActive: true,
           },
         },
         kitchenStation: {
@@ -62,6 +133,8 @@ export class ProductsService {
             id: true,
             name: true,
             type: true,
+            sortOrder: true,
+            isActive: true,
           },
         },
         modifierGroups: {
@@ -127,6 +200,8 @@ export class ProductsService {
 
   async create(user: JwtPayload, dto: CreateProductDto) {
     const branchId = this.getBranchId(user);
+    const name = dto.name.trim();
+    const sku = this.normalizeOptionalText(dto.sku);
 
     await this.validateCategory(user.tenantId, branchId, dto.categoryId);
     await this.validateKitchenStation(user.tenantId, branchId, dto.kitchenStationId);
@@ -135,7 +210,10 @@ export class ProductsService {
       where: {
         tenantId: user.tenantId,
         branchId,
-        name: dto.name,
+        name: {
+          equals: name,
+          mode: 'insensitive',
+        },
       },
     });
 
@@ -143,24 +221,32 @@ export class ProductsService {
       throw new ConflictException('Já existe um produto com esse nome');
     }
 
+    await this.validateUniqueSku(user.tenantId, branchId, sku);
+
+    const isActive = dto.isActive ?? true;
     const data: Prisma.ProductUncheckedCreateInput = {
       tenantId: user.tenantId,
       branchId,
       categoryId: dto.categoryId ?? null,
       kitchenStationId: dto.kitchenStationId ?? null,
       type: dto.type ?? ProductType.SIMPLE,
-      sku: dto.sku ?? null,
-      name: dto.name,
-      description: dto.description ?? null,
-      imageUrl: dto.imageUrl ?? null,
+      sku,
+      name,
+      description: this.normalizeOptionalText(dto.description),
+      imageUrl: this.normalizeOptionalText(dto.imageUrl),
       priceCents: dto.priceCents,
       costCents: dto.costCents ?? 0,
       preparationTimeMinutes: dto.preparationTimeMinutes ?? null,
-      isActive: dto.isActive ?? true,
-      isAvailable: dto.isAvailable ?? true,
+      isActive,
+      isAvailable: isActive ? (dto.isAvailable ?? true) : false,
     };
 
-    return this.prisma.product.create({ data });
+    const product = await this.prisma.product.create({ data });
+    const fullProduct = await this.findOne(user, product.id);
+
+    this.emitProductEvent(user, branchId, 'product.created', fullProduct);
+
+    return fullProduct;
   }
 
   async update(user: JwtPayload, id: string, dto: UpdateProductDto) {
@@ -186,12 +272,19 @@ export class ProductsService {
       await this.validateKitchenStation(user.tenantId, branchId, dto.kitchenStationId);
     }
 
-    if (dto.name && dto.name !== current.name) {
+    const name = dto.name?.trim();
+    const sku =
+      dto.sku === undefined ? undefined : this.normalizeOptionalText(dto.sku);
+
+    if (name && name.toLocaleLowerCase() !== current.name.toLocaleLowerCase()) {
       const duplicate = await this.prisma.product.findFirst({
         where: {
           tenantId: user.tenantId,
           branchId,
-          name: dto.name,
+          name: {
+            equals: name,
+            mode: 'insensitive',
+          },
           NOT: {
             id,
           },
@@ -203,27 +296,47 @@ export class ProductsService {
       }
     }
 
+    if (sku !== undefined && sku !== current.sku) {
+      await this.validateUniqueSku(user.tenantId, branchId, sku, id);
+    }
+
     const data: Prisma.ProductUncheckedUpdateInput = {};
 
     if (dto.categoryId !== undefined) data.categoryId = dto.categoryId;
     if (dto.kitchenStationId !== undefined) data.kitchenStationId = dto.kitchenStationId;
     if (dto.type !== undefined) data.type = dto.type;
-    if (dto.sku !== undefined) data.sku = dto.sku;
-    if (dto.name !== undefined) data.name = dto.name;
-    if (dto.description !== undefined) data.description = dto.description;
-    if (dto.imageUrl !== undefined) data.imageUrl = dto.imageUrl;
+    if (sku !== undefined) data.sku = sku;
+    if (name !== undefined) data.name = name;
+    if (dto.description !== undefined) {
+      data.description = this.normalizeOptionalText(dto.description);
+    }
+    if (dto.imageUrl !== undefined) {
+      data.imageUrl = this.normalizeOptionalText(dto.imageUrl);
+    }
     if (dto.priceCents !== undefined) data.priceCents = dto.priceCents;
     if (dto.costCents !== undefined) data.costCents = dto.costCents;
     if (dto.preparationTimeMinutes !== undefined) {
       data.preparationTimeMinutes = dto.preparationTimeMinutes;
     }
-    if (dto.isActive !== undefined) data.isActive = dto.isActive;
-    if (dto.isAvailable !== undefined) data.isAvailable = dto.isAvailable;
+    if (dto.isActive !== undefined) {
+      data.isActive = dto.isActive;
+      if (!dto.isActive && dto.isAvailable === undefined) {
+        data.isAvailable = false;
+      }
+    }
+    if (dto.isAvailable !== undefined) {
+      data.isAvailable = dto.isActive === false ? false : dto.isAvailable;
+    }
 
-    return this.prisma.product.update({
+    await this.prisma.product.update({
       where: { id },
       data,
     });
+
+    const product = await this.findOne(user, id);
+    this.emitProductEvent(user, branchId, 'product.updated', product);
+
+    return product;
   }
 
   async updateAvailability(
@@ -245,12 +358,28 @@ export class ProductsService {
       throw new NotFoundException('Produto não encontrado');
     }
 
-    return this.prisma.product.update({
+    if (!current.isActive && dto.isAvailable) {
+      throw new BadRequestException(
+        'Ative o produto antes de marcá-lo como disponível',
+      );
+    }
+
+    await this.prisma.product.update({
       where: { id },
       data: {
         isAvailable: dto.isAvailable,
       },
     });
+
+    const product = await this.findOne(user, id);
+    this.emitProductEvent(
+      user,
+      branchId,
+      'product.availability_changed',
+      product,
+    );
+
+    return product;
   }
 
   private async validateCategory(
@@ -295,5 +424,58 @@ export class ProductsService {
     if (!station) {
       throw new BadRequestException('Estação inválida');
     }
+  }
+
+  private async validateUniqueSku(
+    tenantId: string,
+    branchId: string,
+    sku: string | null,
+    ignoreId?: string,
+  ) {
+    if (!sku) {
+      return;
+    }
+
+    const duplicate = await this.prisma.product.findFirst({
+      where: {
+        tenantId,
+        branchId,
+        sku: {
+          equals: sku,
+          mode: 'insensitive',
+        },
+        ...(ignoreId ? { NOT: { id: ignoreId } } : {}),
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    if (duplicate) {
+      throw new ConflictException('Já existe um produto com este SKU');
+    }
+  }
+
+  private normalizeOptionalText(value?: string | null) {
+    const normalized = value?.trim();
+    return normalized ? normalized : null;
+  }
+
+  private emitProductEvent(
+    user: JwtPayload,
+    branchId: string,
+    event:
+      | 'product.created'
+      | 'product.updated'
+      | 'product.availability_changed',
+    product: unknown,
+  ) {
+    this.realtimeService.emitToBranch(user.tenantId, branchId, event, {
+      product,
+    });
+    this.realtimeService.emitToBranch(user.tenantId, branchId, 'menu.updated', {
+      entity: 'product',
+      product,
+    });
   }
 }

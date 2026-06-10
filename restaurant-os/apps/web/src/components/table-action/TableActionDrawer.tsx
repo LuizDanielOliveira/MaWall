@@ -116,8 +116,20 @@ export function TableActionDrawer({
 
   const availableProducts = useMemo(() => {
     return products
-      .filter((product) => product.isActive && product.isAvailable)
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .filter(
+        (product) =>
+          product.isActive &&
+          product.isAvailable &&
+          (product.category?.isActive ?? true) &&
+          (product.kitchenStation?.isActive ?? true) &&
+          (product.type === 'SERVICE' || Boolean(product.kitchenStationId)),
+      )
+      .sort((a, b) => {
+        const categoryOrder =
+          (a.category?.sortOrder ?? Number.MAX_SAFE_INTEGER) -
+          (b.category?.sortOrder ?? Number.MAX_SAFE_INTEGER);
+        return categoryOrder || a.name.localeCompare(b.name);
+      });
   }, [products]);
 
   const selectedProduct = useMemo(() => {

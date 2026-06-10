@@ -1,10 +1,20 @@
-import { Body, Controller, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { CreateProductDto } from './dto/create-product.dto';
+import { ProductQueryDto } from './dto/product-query.dto';
 import { UpdateProductAvailabilityDto } from './dto/update-product-availability.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { ProductsService } from './products.service';
@@ -16,8 +26,11 @@ export class ProductsController {
 
   @RequirePermissions('product.view')
   @Get()
-  findAll(@CurrentUser() user: JwtPayload) {
-    return this.productsService.findAll(user);
+  findAll(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: ProductQueryDto,
+  ) {
+    return this.productsService.findAll(user, query);
   }
 
   @RequirePermissions('product.view')
