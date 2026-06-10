@@ -1,12 +1,23 @@
-import { Body, Controller, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { AddOrderItemDto } from './dto/add-order-item.dto';
+import { CancelOrderDto } from './dto/cancel-order.dto';
 import { CancelOrderItemDto } from './dto/cancel-order-item.dto';
 import { CreateOrderDto } from './dto/create-order.dto';
+import { OrderQueryDto } from './dto/order-query.dto';
 import { SendOrderDto } from './dto/send-order.dto';
 import { UpdateOrderItemDto } from './dto/update-order-item.dto';
 import { OrdersService } from './orders.service';
@@ -18,8 +29,11 @@ export class OrdersController {
 
   @RequirePermissions('order.view')
   @Get()
-  findAll(@CurrentUser() user: JwtPayload) {
-    return this.ordersService.findAll(user);
+  findAll(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: OrderQueryDto,
+  ) {
+    return this.ordersService.findAll(user, query);
   }
 
   @RequirePermissions('order.view')
@@ -83,5 +97,15 @@ export class OrdersController {
     @Body() dto: SendOrderDto,
   ) {
     return this.ordersService.send(user, id, dto);
+  }
+
+  @RequirePermissions('order.item.cancel')
+  @Patch(':id/cancel')
+  cancel(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: CancelOrderDto,
+  ) {
+    return this.ordersService.cancel(user, id, dto);
   }
 }

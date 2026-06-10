@@ -17,8 +17,10 @@ import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { AddOrderItemDto } from './dto/add-order-item.dto';
+import { CancelOrderDto } from './dto/cancel-order.dto';
 import { CancelOrderItemDto } from './dto/cancel-order-item.dto';
 import { CreateOrderDto } from './dto/create-order.dto';
+import { OrderQueryDto, OrderSortMode } from './dto/order-query.dto';
 import { SendOrderDto } from './dto/send-order.dto';
 import { UpdateOrderItemDto } from './dto/update-order-item.dto';
 
@@ -38,37 +40,127 @@ export class OrdersService {
     return user.branchId;
   }
 
-  async findAll(user: JwtPayload) {
+  async findAll(user: JwtPayload, query: OrderQueryDto = new OrderQueryDto()) {
     const branchId = this.getBranchId(user);
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 50;
+    const search = query.search?.trim();
+    const lateCutoff = new Date(Date.now() - 20 * 60 * 1000);
+    const statusFilter: Prisma.OrderWhereInput = query.lateOnly
+      ? {
+          status: query.status
+            ? query.status
+            : {
+                in: [
+                  OrderStatus.SENT,
+                  OrderStatus.IN_PREPARATION,
+                  OrderStatus.PARTIALLY_READY,
+                  OrderStatus.READY,
+                ],
+              },
+          sentAt: {
+            lte: lateCutoff,
+          },
+        }
+      : query.status
+        ? { status: query.status }
+        : {};
+    const where: Prisma.OrderWhereInput = {
+      tenantId: user.tenantId,
+      branchId,
+      ...statusFilter,
+      ...(query.tableSessionId
+        ? { tableSessionId: query.tableSessionId }
+        : {}),
+      ...(query.tableId
+        ? {
+            session: {
+              tableId: query.tableId,
+            },
+          }
+        : {}),
+      ...(query.from || query.to
+        ? {
+            createdAt: {
+              ...(query.from ? { gte: new Date(query.from) } : {}),
+              ...(query.to ? { lte: new Date(query.to) } : {}),
+            },
+          }
+        : {}),
+      ...(search
+        ? {
+            OR: [
+              {
+                id: {
+                  contains: search,
+                  mode: 'insensitive',
+                },
+              },
+              {
+                session: {
+                  table: {
+                    OR: [
+                      {
+                        code: {
+                          contains: search,
+                          mode: 'insensitive',
+                        },
+                      },
+                      {
+                        name: {
+                          contains: search,
+                          mode: 'insensitive',
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+              {
+                items: {
+                  some: {
+                    product: {
+                      name: {
+                        contains: search,
+                        mode: 'insensitive',
+                      },
+                    },
+                  },
+                },
+              },
+            ],
+          }
+        : {}),
+    };
 
-    return this.prisma.order.findMany({
-      where: {
-        tenantId: user.tenantId,
-        branchId,
-      },
-      orderBy: {
-        createdAt: 'desc',
-      },
-      take: 100,
-      include: {
-        session: {
-          include: {
-            table: true,
-          },
-        },
-        items: {
-          include: {
-            product: true,
-            modifiers: true,
-          },
-        },
-        kitchenTickets: {
-          include: {
-            kitchenStation: true,
-          },
-        },
-      },
-    });
+    const orderBy: Prisma.OrderOrderByWithRelationInput[] =
+      query.sort === OrderSortMode.OLDEST
+        ? [{ createdAt: 'asc' }]
+        : query.sort === OrderSortMode.LATE
+          ? [{ sentAt: 'asc' }, { createdAt: 'asc' }]
+          : query.sort === OrderSortMode.TABLE
+            ? [{ session: { table: { code: 'asc' } } }, { createdAt: 'desc' }]
+            : query.sort === OrderSortMode.STATUS
+              ? [{ status: 'asc' }, { createdAt: 'desc' }]
+              : [{ createdAt: 'desc' }];
+
+    const [data, total] = await this.prisma.$transaction([
+      this.prisma.order.findMany({
+        where,
+        orderBy,
+        skip: (page - 1) * limit,
+        take: limit,
+        include: this.orderListInclude(),
+      }),
+      this.prisma.order.count({ where }),
+    ]);
+
+    return {
+      data,
+      total,
+      page,
+      limit,
+    };
   }
 
   async findBySession(user: JwtPayload, tableSessionId: string) {
@@ -131,6 +223,11 @@ export class OrdersService {
             bill: {
               include: {
                 items: true,
+              },
+            },
+            events: {
+              orderBy: {
+                createdAt: 'asc',
               },
             },
           },
@@ -808,6 +905,115 @@ export class OrdersService {
     return order;
   }
 
+  async cancel(user: JwtPayload, id: string, dto: CancelOrderDto) {
+    const branchId = this.getBranchId(user);
+
+    const order = await this.prisma.order.findFirst({
+      where: {
+        id,
+        tenantId: user.tenantId,
+        branchId,
+      },
+      include: {
+        items: true,
+      },
+    });
+
+    if (!order) {
+      throw new NotFoundException('Pedido não encontrado');
+    }
+
+    if (order.status === OrderStatus.CANCELLED) {
+      throw new BadRequestException('Pedido já cancelado');
+    }
+
+    if (order.status !== OrderStatus.DRAFT) {
+      throw new BadRequestException(
+        'Somente pedidos em rascunho podem ser cancelados por aqui.',
+      );
+    }
+
+    const cancelled = await this.prisma.$transaction(async (tx) => {
+      const now = new Date();
+
+      await tx.orderItem.updateMany({
+        where: {
+          orderId: order.id,
+          status: OrderItemStatus.DRAFT,
+        },
+        data: {
+          status: OrderItemStatus.CANCELLED,
+          cancelledAt: now,
+          cancelledBy: user.sub,
+          cancelReason: dto.reason,
+        },
+      });
+
+      const updatedOrder = await tx.order.update({
+        where: { id: order.id },
+        data: {
+          status: OrderStatus.CANCELLED,
+          cancelledAt: now,
+          cancelReason: dto.reason,
+        },
+      });
+
+      await tx.tableSessionEvent.create({
+        data: {
+          tenantId: user.tenantId,
+          branchId,
+          tableSessionId: order.tableSessionId,
+          type: 'order.cancelled',
+          message: `Pedido cancelado: ${dto.reason}`,
+          createdBy: user.sub,
+          metadata: this.toJson({
+            orderId: order.id,
+            reason: dto.reason,
+          }),
+        },
+      });
+
+      return updatedOrder;
+    });
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'order.cancelled',
+      entity: 'Order',
+      entityId: order.id,
+      before: this.toJson(order),
+      after: this.toJson(cancelled),
+      metadata: this.toJson({
+        reason: dto.reason,
+      }),
+    });
+
+    const fullOrder = await this.findOne(user, order.id);
+
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'order.cancelled',
+      {
+        order: fullOrder,
+      },
+    );
+
+    this.realtimeService.emitToSession(
+      user.tenantId,
+      branchId,
+      order.tableSessionId,
+      'order.updated',
+      {
+        order: fullOrder,
+      },
+    );
+
+    return fullOrder;
+  }
+
   private ensureOrderingAllowed(session: {
     table: {
       status: TableStatus;
@@ -826,6 +1032,28 @@ export class OrdersService {
         'A conta já foi solicitada. Não é possível alterar pedidos.',
       );
     }
+  }
+
+  private orderListInclude() {
+    return {
+      session: {
+        include: {
+          table: true,
+          bill: true,
+        },
+      },
+      items: {
+        include: {
+          product: true,
+          modifiers: true,
+        },
+      },
+      kitchenTickets: {
+        include: {
+          kitchenStation: true,
+        },
+      },
+    } satisfies Prisma.OrderInclude;
   }
 
   private async validateModifiersForProduct(

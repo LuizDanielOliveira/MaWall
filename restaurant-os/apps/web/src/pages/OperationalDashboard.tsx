@@ -6,7 +6,6 @@ import {
   CalendarDays,
   ChefHat,
   CircleDollarSign,
-  ClipboardList,
   Clock,
   CreditCard,
   LayoutDashboard,
@@ -25,6 +24,7 @@ import { useAuth } from '../auth/auth-context';
 import { ComingSoonPanel } from '../components/common/ComingSoonPanel';
 import { FloorMapCanvas } from '../components/floor-map/FloorMapCanvas';
 import { AppShell, type AppSection } from '../components/layout/AppShell';
+import { OrdersCenter } from '../components/orders/OrdersCenter';
 import { ProductionBoard } from '../components/production/ProductionBoard';
 import { TableActionDrawer } from '../components/table-action/TableActionDrawer';
 import { api, type RestaurantTable, type TableStatus } from '../lib/api';
@@ -131,6 +131,15 @@ export function OperationalDashboard() {
         void queryClient.invalidateQueries({ queryKey: ['table-session-detail'] });
       }
 
+      if (
+        event.startsWith('order.') ||
+        event.startsWith('kitchen.') ||
+        event.startsWith('bar.') ||
+        event.startsWith('bill.')
+      ) {
+        void queryClient.invalidateQueries({ queryKey: ['orders'] });
+      }
+
       if (event.startsWith('kitchen.') || event === 'kitchen.queue_updated') {
         void queryClient.invalidateQueries({ queryKey: ['kitchen'] });
       }
@@ -201,6 +210,7 @@ export function OperationalDashboard() {
       queryClient.invalidateQueries({ queryKey: ['table-session-detail'] }),
       queryClient.invalidateQueries({ queryKey: ['kitchen'] }),
       queryClient.invalidateQueries({ queryKey: ['bar'] }),
+      queryClient.invalidateQueries({ queryKey: ['orders'] }),
       queryClient.invalidateQueries({ queryKey: ['products'] }),
     ]);
   }
@@ -303,16 +313,20 @@ export function OperationalDashboard() {
 
       case 'orders':
         return (
-          <ComingSoonPanel
-            icon={<ClipboardList size={22} />}
-            title="Central de pedidos"
-            description="A próxima camada organiza todos os pedidos da filial em uma visão única, com filtros por mesa, status e tempo de preparo."
-            items={[
-              'Lista completa de pedidos ativos e finalizados',
-              'Filtro por mesa, cozinha, bar e status',
-              'Tempo de ciclo do pedido',
-              'Auditoria operacional do pedido',
-            ]}
+          <OrdersCenter
+            token={token}
+            tables={tables}
+            canView={permissions.includes('order.view')}
+            canCancel={permissions.includes('order.item.cancel')}
+            realtimeActive={connected}
+            onOpenTable={(tableId) => {
+              setSelectedTableId(tableId);
+              setActiveSection('floor');
+            }}
+            onGoToKitchen={() => setActiveSection('kitchen')}
+            onGoToBar={() => setActiveSection('bar')}
+            onGoToBilling={() => setActiveSection('billing')}
+            onRefreshOperation={refreshOperationalData}
           />
         );
 

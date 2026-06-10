@@ -412,9 +412,22 @@ export type OrderItem = {
   totalCents?: number;
   status: OrderItemStatus;
   notes: string | null;
+  sentAt?: string | null;
+  startedAt?: string | null;
+  readyAt?: string | null;
+  deliveredAt?: string | null;
+  cancelledAt?: string | null;
+  cancelReason?: string | null;
   createdAt?: string;
   updatedAt?: string;
   product?: Product;
+  modifiers?: Array<{
+    id: string;
+    nameSnapshot: string;
+    priceCents: number;
+    quantity: number;
+  }>;
+  kitchenTicketItems?: KitchenTicketItem[];
 };
 
 export type Order = {
@@ -432,6 +445,26 @@ export type Order = {
   session?: TableSession;
   items?: OrderItem[];
   kitchenTickets?: KitchenTicket[];
+};
+
+export type OrdersPage = {
+  data: Order[];
+  total: number;
+  page: number;
+  limit: number;
+};
+
+export type OrdersQuery = {
+  status?: OrderStatus;
+  tableId?: string;
+  tableSessionId?: string;
+  search?: string;
+  from?: string;
+  to?: string;
+  page?: number;
+  limit?: number;
+  sort?: 'recent' | 'oldest' | 'late' | 'table' | 'status';
+  lateOnly?: boolean;
 };
 
 export type BillItem = {
@@ -1119,8 +1152,8 @@ export const api = {
     });
   },
 
-  orders(token: string, query?: QueryParams) {
-    return apiFetch<Order[]>('/orders', { token, query });
+  orders(token: string, query?: OrdersQuery) {
+    return apiFetch<OrdersPage>('/orders', { token, query });
   },
 
   order(token: string, id: string) {
