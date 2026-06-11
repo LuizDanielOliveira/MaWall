@@ -6,13 +6,17 @@ import {
   CalendarClock,
   CheckCircle2,
   CircleDollarSign,
+  Copy,
   Clock3,
   CreditCard,
   FileClock,
   Landmark,
+  Link2Off,
   LockKeyhole,
   Play,
+  Printer,
   RefreshCcw,
+  ReceiptText,
   Scale,
   ShieldAlert,
   Smartphone,
@@ -91,6 +95,11 @@ export function CashCenter({
     queryFn: () => api.cashRegisters(token as string, { page: 1, limit: 20 }),
     enabled: Boolean(token && canView),
   });
+  const unlinkedPaymentsQuery = useQuery({
+    queryKey: ["cash-register-unlinked-payments"],
+    queryFn: () => api.cashRegisterUnlinkedPayments(token as string),
+    enabled: Boolean(token && canView),
+  });
   const selectedQuery = useQuery({
     queryKey: ["cash-register-summary", selectedCashId],
     queryFn: () =>
@@ -130,6 +139,9 @@ export function CashCenter({
       queryClient.invalidateQueries({ queryKey: ["cash-register-current"] }),
       queryClient.invalidateQueries({ queryKey: ["cash-registers"] }),
       queryClient.invalidateQueries({ queryKey: ["cash-register-summary"] }),
+      queryClient.invalidateQueries({
+        queryKey: ["cash-register-unlinked-payments"],
+      }),
       queryClient.invalidateQueries({ queryKey: ["shift-current"] }),
       queryClient.invalidateQueries({ queryKey: ["shifts"] }),
       queryClient.invalidateQueries({ queryKey: ["bills"] }),
@@ -180,7 +192,14 @@ export function CashCenter({
     }
   }
 
-  async function closeCash(input: { countedCashCents: number; note?: string }) {
+  async function closeCash(input: {
+    countedCashCents: number;
+    note?: string;
+    methodConfirmations?: Array<{
+      method: PaymentMethod;
+      confirmedAmountCents: number;
+    }>;
+  }) {
     if (!token || !current) return false;
     setSaving(true);
     try {
@@ -290,6 +309,22 @@ export function CashCenter({
         )}
       </nav>
 
+      {(unlinkedPaymentsQuery.data?.count ?? 0) > 0 && (
+        <div className="cash-unlinked-warning">
+          <Link2Off size={17} />
+          <div>
+            <strong>
+              {unlinkedPaymentsQuery.data?.count} pagamento(s) sem caixa
+              vinculado
+            </strong>
+            <span>
+              {formatCashMoney(unlinkedPaymentsQuery.data?.amountCents ?? 0)}{" "}
+              estão fora das conferências de caixa e precisam de revisão.
+            </span>
+          </div>
+        </div>
+      )}
+
       {tab === "current" &&
         (currentQuery.isLoading ? (
           <CashEmpty
@@ -310,6 +345,7 @@ export function CashCenter({
         ) : (
           <NoOpenCash
             currentShift={currentShift}
+            lastCash={history[0] ?? null}
             canManage={canManage}
             onOpen={() => setDialog({ type: "open" })}
           />
@@ -413,7 +449,7 @@ function CurrentCashView({
         <CashMetric
           icon={<Banknote size={18} />}
           value={formatCashMoney(summary.cash.expectedCashCents)}
-          label="Dinheiro esperado"
+          label="Dinheiro físico esperado na gaveta"
           tone="primary"
         />
         <CashMetric
@@ -455,7 +491,7 @@ function CurrentCashView({
           <header>
             <div>
               <span>Conferência do período</span>
-              <h3>Composição da gaveta</h3>
+              <h3>Composição do dinheiro físico</h3>
             </div>
             {canManage && (
               <div className="cash-actions">
@@ -510,12 +546,10 @@ function CurrentCashView({
               signed
             />
             <div className="cash-equation-total">
-              <dt>Esperado em gaveta</dt>
+              <dt>Dinheiro físico esperado na gaveta</dt>
               <dd>{formatCashMoney(summary.cash.expectedCashCents)}</dd>
             </div>
           </dl>
-
-          <PaymentSummary summary={summary} />
         </main>
 
         <aside className="cash-movements-panel">
@@ -542,16 +576,20 @@ function CurrentCashView({
           )}
         </aside>
       </div>
+
+      <PaymentSummary summary={summary} />
     </>
   );
 }
 
 function NoOpenCash({
   currentShift,
+  lastCash,
   canManage,
   onOpen,
 }: {
   currentShift: ShiftSummary | null;
+  lastCash: CashRegisterSummary | null;
   canManage: boolean;
   onOpen: () => void;
 }) {
@@ -577,6 +615,20 @@ function NoOpenCash({
         <div>
           <span>Turno atual</span>
           <strong>{currentShift?.shift.name ?? "Nenhum turno aberto"}</strong>
+        </div>
+        <div>
+          <span>Último fechamento</span>
+          <strong>
+            {lastCash?.period.closedAt
+              ? formatCashDate(lastCash.period.closedAt)
+              : "Nenhum fechamento registrado"}
+          </strong>
+          {lastCash?.cash.differenceCents != null && (
+            <small>
+              Diferença da gaveta:{" "}
+              {formatCashMoney(lastCash.cash.differenceCents)}
+            </small>
+          )}
         </div>
         <p>
           Pagamentos externos continuam registrados nas contas, mas a
@@ -666,85 +718,150 @@ function ClosedCashReport({ summary }: { summary: CashRegisterSummary }) {
   const differenceState =
     difference === 0 ? "ok" : difference > 0 ? "over" : "short";
   return (
-    <section className="cash-report">
+    <section
+      className="cash-report"
+      id={`cash-report-${summary.cashRegister.id}`}
+    >
       <header>
         <div>
           <span>Relatório do caixa</span>
           <h3>{formatCashDate(summary.period.openedAt)}</h3>
         </div>
-        <span
-          className={`cash-report-status is-${summary.cashRegister.status.toLowerCase()}`}
-        >
-          {summary.cashRegister.status === "OPEN" ? "Aberto" : "Fechado"}
-        </span>
-      </header>
-      <div className="cash-report-metrics">
-        <CashMetric
-          value={formatCashMoney(summary.cash.openingAmountCents)}
-          label="Abertura"
-        />
-        <CashMetric
-          value={formatCashMoney(summary.cash.expectedCashCents)}
-          label="Esperado"
-          tone="primary"
-        />
-        <CashMetric
-          value={
-            summary.cash.countedCashCents == null
-              ? "—"
-              : formatCashMoney(summary.cash.countedCashCents)
-          }
-          label="Contado"
-        />
-        <CashMetric
-          value={
-            summary.cash.differenceCents == null
-              ? "—"
-              : formatCashMoney(summary.cash.differenceCents)
-          }
-          label="Diferença"
-          tone={
-            differenceState === "short"
-              ? "danger"
-              : differenceState === "over"
-                ? "warning"
-                : "success"
-          }
-        />
-      </div>
-      <div className={`cash-report-difference is-${differenceState}`}>
-        {differenceState === "ok" ? (
-          <CheckCircle2 size={18} />
-        ) : (
-          <ShieldAlert size={18} />
-        )}
-        <div>
-          <strong>
-            {differenceState === "ok"
-              ? "Caixa conferido"
-              : differenceState === "over"
-                ? `Sobra de ${formatCashMoney(difference)}`
-                : `Falta de ${formatCashMoney(Math.abs(difference))}`}
-          </strong>
-          <span>
-            Fechado por {summary.cashRegister.closedByUser?.name ?? "Operador"}{" "}
-            em {formatCashDate(summary.period.closedAt)}
+        <div className="cash-report-actions">
+          <button
+            type="button"
+            title="Copiar resumo"
+            onClick={() => void copyCashSummary(summary)}
+          >
+            <Copy size={15} />
+          </button>
+          <button type="button" title="Imprimir" onClick={() => window.print()}>
+            <Printer size={15} />
+          </button>
+          <span
+            className={`cash-report-status is-${summary.cashRegister.status.toLowerCase()}`}
+          >
+            {summary.cashRegister.status === "OPEN" ? "Aberto" : "Fechado"}
           </span>
         </div>
-      </div>
-      <PaymentSummary summary={summary} />
-      <CashMovementsList movements={summary.movements} />
+      </header>
+
+      <CashReportBlock
+        icon={<Banknote size={17} />}
+        eyebrow="Conferência"
+        title="Conferência da gaveta"
+      >
+        <div className="cash-report-metrics">
+          <CashMetric
+            value={formatCashMoney(summary.cash.openingAmountCents)}
+            label="Abertura em dinheiro"
+          />
+          <CashMetric
+            value={formatCashMoney(summary.cash.expectedCashCents)}
+            label="Esperado na gaveta"
+            tone="primary"
+          />
+          <CashMetric
+            value={
+              summary.cash.countedCashCents == null
+                ? "—"
+                : formatCashMoney(summary.cash.countedCashCents)
+            }
+            label="Contado na gaveta"
+          />
+          <CashMetric
+            value={
+              summary.cash.differenceCents == null
+                ? "—"
+                : formatCashMoney(summary.cash.differenceCents)
+            }
+            label="Diferença da gaveta"
+            tone={
+              differenceState === "short"
+                ? "danger"
+                : differenceState === "over"
+                  ? "warning"
+                  : "success"
+            }
+          />
+        </div>
+
+        <div className={`cash-report-difference is-${differenceState}`}>
+          {differenceState === "ok" ? (
+            <CheckCircle2 size={18} />
+          ) : (
+            <ShieldAlert size={18} />
+          )}
+          <div>
+            <strong>
+              {differenceState === "ok"
+                ? "Gaveta conferida"
+                : differenceState === "over"
+                  ? `Sobra de ${formatCashMoney(difference)}`
+                  : `Falta de ${formatCashMoney(Math.abs(difference))}`}
+            </strong>
+            <span>
+              Fechado por{" "}
+              {summary.cashRegister.closedByUser?.name ?? "Operador"} em{" "}
+              {formatCashDate(summary.period.closedAt)}
+            </span>
+          </div>
+        </div>
+      </CashReportBlock>
+
+      <CashReportBlock
+        icon={<CreditCard size={17} />}
+        eyebrow="Recebimentos"
+        title="Pagamentos registrados"
+      >
+        <PaymentSummary summary={summary} embedded />
+      </CashReportBlock>
+
+      {summary.reconciliations.length > 0 && (
+        <CashReportBlock
+          icon={<Scale size={17} />}
+          eyebrow="Conferência externa"
+          title="Conferência por método"
+        >
+          <MethodReconciliationTable summary={summary} />
+        </CashReportBlock>
+      )}
+
+      <CashReportBlock
+        icon={<ReceiptText size={17} />}
+        eyebrow="Auditoria"
+        title="Movimentos da gaveta"
+      >
+        <CashMovementsList movements={summary.movements} />
+      </CashReportBlock>
     </section>
   );
 }
 
-function PaymentSummary({ summary }: { summary: CashRegisterSummary }) {
+function PaymentSummary({
+  summary,
+  embedded = false,
+}: {
+  summary: CashRegisterSummary;
+  embedded?: boolean;
+}) {
   return (
-    <section className="cash-payment-summary">
-      <header>
-        <strong>Pagamentos registrados</strong>
-        <span>{formatCashMoney(summary.totals.grossPaymentsCents)}</span>
-      </header>
+    <section
+      className={
+        embedded ? "cash-payment-summary is-embedded" : "cash-payment-summary"
+      }
+    >
+      {!embedded && (
+        <header>
+          <div>
+            <strong>Recebimentos registrados</strong>
+            <small>
+              Cartões, Pix e voucher não alteram o dinheiro da gaveta.
+            </small>
+          </div>
+          <span>{formatCashMoney(summary.totals.grossPaymentsCents)}</span>
+        </header>
+      )}
       <div>
         {paymentOrder.map((method) => {
           const item = summary.payments[method];
@@ -764,6 +881,80 @@ function PaymentSummary({ summary }: { summary: CashRegisterSummary }) {
       </div>
     </section>
   );
+}
+
+function CashReportBlock({
+  icon,
+  eyebrow,
+  title,
+  children,
+}: {
+  icon: ReactNode;
+  eyebrow: string;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="cash-report-block">
+      <header>
+        <span>{icon}</span>
+        <div>
+          <small>{eyebrow}</small>
+          <strong>{title}</strong>
+        </div>
+      </header>
+      {children}
+    </section>
+  );
+}
+
+function MethodReconciliationTable({
+  summary,
+}: {
+  summary: CashRegisterSummary;
+}) {
+  return (
+    <div className="cash-reconciliation-table">
+      <div className="cash-reconciliation-head">
+        <span>Método</span>
+        <span>Sistema</span>
+        <span>Conferido</span>
+        <span>Diferença</span>
+      </div>
+      {summary.reconciliations.map((item) => (
+        <div key={item.id}>
+          <strong>{paymentMethodLabel[item.method]}</strong>
+          <span>{formatCashMoney(item.systemAmountCents)}</span>
+          <span>{formatCashMoney(item.confirmedAmountCents)}</span>
+          <span
+            className={
+              item.differenceCents === 0
+                ? "is-positive"
+                : item.differenceCents < 0
+                  ? "is-negative"
+                  : "is-warning"
+            }
+          >
+            {formatCashMoney(item.differenceCents)}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+async function copyCashSummary(summary: CashRegisterSummary) {
+  const lines = [
+    `Caixa: ${formatCashDate(summary.period.openedAt)}`,
+    `Esperado na gaveta: ${formatCashMoney(summary.cash.expectedCashCents)}`,
+    `Contado na gaveta: ${formatCashMoney(summary.cash.countedCashCents ?? 0)}`,
+    `Diferença da gaveta: ${formatCashMoney(summary.cash.differenceCents ?? 0)}`,
+    ...paymentOrder.map(
+      (method) =>
+        `${paymentMethodLabel[method]}: ${formatCashMoney(summary.payments[method].amountCents)}`,
+    ),
+  ];
+  await navigator.clipboard.writeText(lines.join("\n"));
 }
 
 function CashMovementsList({ movements }: { movements: CashMovement[] }) {

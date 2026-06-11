@@ -11,6 +11,7 @@ import {
   PaymentMethod,
   Prisma,
   ShiftStatus,
+  TableSessionStatus,
 } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
@@ -27,6 +28,13 @@ const manualMovementTypes: CashMovementType[] = [
   CashMovementType.OUT,
   CashMovementType.WITHDRAWAL,
   CashMovementType.ADJUSTMENT,
+];
+const reconciliationMethods: PaymentMethod[] = [
+  PaymentMethod.CASH,
+  PaymentMethod.CREDIT_MACHINE,
+  PaymentMethod.DEBIT_MACHINE,
+  PaymentMethod.PIX_EXTERNAL,
+  PaymentMethod.VOUCHER,
 ];
 
 @Injectable()
@@ -49,6 +57,33 @@ export class CashRegistersService {
     });
     if (!cashRegister) return null;
     return this.calculateSummary(user, cashRegister);
+  }
+
+  async findUnlinkedPayments(user: JwtPayload) {
+    const branchId = this.getBranchId(user);
+    const where: Prisma.ExternalPaymentRecordWhereInput = {
+      tenantId: user.tenantId,
+      branchId,
+      cashRegisterId: null,
+    };
+    const [records, count, aggregate] = await Promise.all([
+      this.prisma.externalPaymentRecord.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+      }),
+      this.prisma.externalPaymentRecord.count({ where }),
+      this.prisma.externalPaymentRecord.aggregate({
+        where,
+        _sum: { amountCents: true },
+      }),
+    ]);
+
+    return {
+      count,
+      amountCents: aggregate._sum.amountCents ?? 0,
+      records,
+    };
   }
 
   async findAll(
@@ -270,6 +305,40 @@ export class CashRegistersService {
     const before = await this.calculateSummary(user, cashRegister);
     const expectedCashCents = before.cash.expectedCashCents;
     const differenceCents = dto.countedCashCents - expectedCashCents;
+    const note = this.normalizeText(dto.note);
+    if (differenceCents !== 0 && !note) {
+      throw new BadRequestException(
+        'Explique a diferenÃ§a da gaveta antes de fechar o caixa.',
+      );
+    }
+    const confirmationMap = new Map(
+      (dto.methodConfirmations ?? []).map((confirmation) => [
+        confirmation.method,
+        confirmation.confirmedAmountCents,
+      ]),
+    );
+    const reconciliations = reconciliationMethods.map((method) => {
+      const systemAmountCents =
+        method === PaymentMethod.CASH
+          ? expectedCashCents
+          : before.payments[method].amountCents;
+      const confirmedAmountCents =
+        method === PaymentMethod.CASH
+          ? dto.countedCashCents
+          : (confirmationMap.get(method) ?? systemAmountCents);
+
+      return {
+        tenantId: user.tenantId,
+        branchId,
+        cashRegisterId: id,
+        method,
+        systemAmountCents,
+        confirmedAmountCents,
+        differenceCents: confirmedAmountCents - systemAmountCents,
+        note,
+        confirmedBy: user.sub,
+      };
+    });
     const closed = await this.prisma.$transaction(async (tx) => {
       const current = await tx.cashRegister.findFirst({
         where: {
@@ -291,10 +360,13 @@ export class CashRegistersService {
           type: CashMovementType.CLOSING,
           amountCents: dto.countedCashCents,
           reason: 'Fechamento do caixa',
-          note: this.normalizeText(dto.note),
+          note,
           createdBy: user.sub,
           createdAt: now,
         },
+      });
+      await tx.cashMethodReconciliation.createMany({
+        data: reconciliations,
       });
       return tx.cashRegister.update({
         where: { id },
@@ -305,7 +377,7 @@ export class CashRegistersService {
           closingAmountCents: dto.countedCashCents,
           expectedCashCents,
           differenceCents,
-          note: this.normalizeText(dto.note) ?? current.note,
+          note: note ?? current.note,
         },
       });
     });
@@ -326,6 +398,7 @@ export class CashRegistersService {
         differenceCents,
         paymentsSummary: before.payments,
         movementsSummary: before.cash,
+        reconciliations,
       }),
     });
     this.emit(user, branchId, 'cash_register.closed', {
@@ -364,21 +437,29 @@ export class CashRegistersService {
     const [
       paymentRecords,
       movements,
+      reconciliations,
       closedBillsCount,
       openBillsCount,
-      pendingBillsCount,
+      paymentRequestedBillsCount,
+      partiallyPaidBillsCount,
+      paidUnclosedBillsCount,
+      openSessionsCount,
     ] = await Promise.all([
       this.prisma.externalPaymentRecord.findMany({
         where: {
           tenantId: user.tenantId,
           branchId: cashRegister.branchId,
-          createdAt: { gte: start, lte: end },
+          cashRegisterId: cashRegister.id,
         },
         orderBy: { createdAt: 'asc' },
       }),
       this.prisma.cashMovement.findMany({
         where: { cashRegisterId: cashRegister.id },
         orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.cashMethodReconciliation.findMany({
+        where: { cashRegisterId: cashRegister.id },
+        orderBy: { method: 'asc' },
       }),
       this.prisma.bill.count({
         where: {
@@ -399,9 +480,29 @@ export class CashRegistersService {
         where: {
           tenantId: user.tenantId,
           branchId: cashRegister.branchId,
-          status: {
-            in: [BillStatus.PAYMENT_REQUESTED, BillStatus.PARTIALLY_PAID],
-          },
+          status: BillStatus.PAYMENT_REQUESTED,
+        },
+      }),
+      this.prisma.bill.count({
+        where: {
+          tenantId: user.tenantId,
+          branchId: cashRegister.branchId,
+          status: BillStatus.PARTIALLY_PAID,
+        },
+      }),
+      this.prisma.bill.count({
+        where: {
+          tenantId: user.tenantId,
+          branchId: cashRegister.branchId,
+          status: BillStatus.PAID,
+          closedAt: null,
+        },
+      }),
+      this.prisma.tableSession.count({
+        where: {
+          tenantId: user.tenantId,
+          branchId: cashRegister.branchId,
+          status: TableSessionStatus.OPEN,
         },
       }),
     ]);
@@ -485,8 +586,14 @@ export class CashRegistersService {
         paymentRecordsCount: paymentRecords.length,
         closedBillsCount,
         openBillsCount,
-        pendingBillsCount,
+        pendingBillsCount:
+          paymentRequestedBillsCount + partiallyPaidBillsCount,
+        paymentRequestedBillsCount,
+        partiallyPaidBillsCount,
+        paidUnclosedBillsCount,
+        openSessionsCount,
       },
+      reconciliations,
       movements: movements.map((movement) => ({
         ...movement,
         createdByUser: users.get(movement.createdBy) ?? null,

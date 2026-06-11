@@ -8,8 +8,23 @@ import {
   X,
 } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
-import type { CashRegisterSummary } from "../../lib/api";
-import { cashMoneyInput, formatCashMoney, parseCashMoney } from "./cash.utils";
+import type {
+  CashRegisterSummary,
+  PaymentMethod,
+} from "../../lib/api";
+import {
+  cashMoneyInput,
+  formatCashMoney,
+  parseCashMoney,
+  paymentMethodLabel,
+} from "./cash.utils";
+
+const confirmableMethods: PaymentMethod[] = [
+  "CREDIT_MACHINE",
+  "DEBIT_MACHINE",
+  "PIX_EXTERNAL",
+  "VOUCHER",
+];
 
 export function OpenCashDialog({
   saving,
@@ -239,11 +254,22 @@ export function CloseCashDialog({
   onSave: (input: {
     countedCashCents: number;
     note?: string;
+    methodConfirmations?: Array<{
+      method: PaymentMethod;
+      confirmedAmountCents: number;
+    }>;
   }) => Promise<boolean>;
   onClose: () => void;
 }) {
-  const [counted, setCounted] = useState(
-    cashMoneyInput(summary.cash.expectedCashCents),
+  const [counted, setCounted] = useState("");
+  const [methodAmounts, setMethodAmounts] = useState<Record<string, string>>(
+    () =>
+      Object.fromEntries(
+        confirmableMethods.map((method) => [
+          method,
+          cashMoneyInput(summary.payments[method].amountCents),
+        ]),
+      ),
   );
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -264,9 +290,26 @@ export function CloseCashDialog({
       setError("Resolva as contas em pagamento antes de fechar.");
       return;
     }
+    if (difference !== null && difference !== 0 && note.trim().length < 3) {
+      setError("Explique a diferença da gaveta antes de fechar o caixa.");
+      return;
+    }
+    const methodConfirmations = confirmableMethods.map((method) => ({
+      method,
+      confirmedAmountCents: parseCashMoney(methodAmounts[method] ?? "0"),
+    }));
+    if (
+      methodConfirmations.some(
+        (confirmation) => confirmation.confirmedAmountCents < 0,
+      )
+    ) {
+      setError("Confira os valores informados por método.");
+      return;
+    }
     const saved = await onSave({
       countedCashCents: countedCents,
       note: note.trim() || undefined,
+      methodConfirmations,
     });
     if (!saved) setError("Não foi possível fechar o caixa.");
   }
@@ -277,29 +320,131 @@ export function CloseCashDialog({
       subtitle="Confira a gaveta antes de encerrar o período."
       icon={<CircleDollarSign size={18} />}
       onClose={onClose}
+      wide
     >
-      <form className="cash-form" onSubmit={submit}>
+      <form className="cash-form cash-close-form" onSubmit={submit}>
+        <div className="cash-physical-notice">
+          <Banknote size={18} />
+          <div>
+            <strong>Conte somente o dinheiro físico da gaveta</strong>
+            <span>
+              Pix, cartão, voucher e cortesia não entram no valor contado.
+            </span>
+          </div>
+        </div>
         <div className="cash-close-summary">
-          <span>Dinheiro esperado</span>
+          <span>Dinheiro físico esperado na gaveta</span>
           <strong>{formatCashMoney(summary.cash.expectedCashCents)}</strong>
         </div>
         <label>
-          Dinheiro contado
+          Dinheiro físico contado na gaveta
           <input
             value={counted}
             onChange={(event) => setCounted(event.target.value)}
             inputMode="decimal"
+            placeholder="R$ 0,00"
             autoFocus
           />
         </label>
         <DifferencePreview difference={difference} />
+
+        <section className="cash-close-methods">
+          <header>
+            <div>
+              <strong>Conferência por método</strong>
+              <span>
+                Compare o sistema com a maquininha, banco e vouchers.
+              </span>
+            </div>
+          </header>
+          <div className="cash-close-methods-head">
+            <span>Método</span>
+            <span>Sistema</span>
+            <span>Conferido</span>
+            <span>Diferença</span>
+          </div>
+          {confirmableMethods.map((method) => {
+            const systemAmount = summary.payments[method].amountCents;
+            const confirmedAmount = parseCashMoney(
+              methodAmounts[method] ?? "0",
+            );
+            const methodDifference =
+              confirmedAmount < 0 ? null : confirmedAmount - systemAmount;
+            return (
+              <div className="cash-close-method-row" key={method}>
+                <strong>{paymentMethodLabel[method]}</strong>
+                <span>{formatCashMoney(systemAmount)}</span>
+                <input
+                  value={methodAmounts[method] ?? ""}
+                  onChange={(event) =>
+                    setMethodAmounts((current) => ({
+                      ...current,
+                      [method]: event.target.value,
+                    }))
+                  }
+                  inputMode="decimal"
+                  aria-label={`Valor conferido de ${paymentMethodLabel[method]}`}
+                />
+                <span
+                  className={
+                    methodDifference === 0
+                      ? "is-positive"
+                      : methodDifference != null && methodDifference < 0
+                        ? "is-negative"
+                        : "is-warning"
+                  }
+                >
+                  {methodDifference == null
+                    ? "—"
+                    : formatCashMoney(methodDifference)}
+                </span>
+              </div>
+            );
+          })}
+        </section>
+
+        <section className="cash-close-pending">
+          <header>
+            <strong>Pendências antes do fechamento</strong>
+            <span>
+              Contas em pagamento bloqueiam o fechamento. Sessões abertas
+              geram aviso operacional.
+            </span>
+          </header>
+          <div>
+            <ClosePendingMetric
+              label="Conta solicitada"
+              value={summary.totals.paymentRequestedBillsCount}
+              blocking
+            />
+            <ClosePendingMetric
+              label="Parcialmente paga"
+              value={summary.totals.partiallyPaidBillsCount}
+              blocking
+            />
+            <ClosePendingMetric
+              label="Paga, não fechada"
+              value={summary.totals.paidUnclosedBillsCount}
+            />
+            <ClosePendingMetric
+              label="Sessões abertas"
+              value={summary.totals.openSessionsCount}
+            />
+          </div>
+        </section>
+
         <label>
-          Observação do fechamento
+          Observação do fechamento{" "}
+          {difference !== null && difference !== 0 ? "(obrigatória)" : ""}
           <textarea
             rows={3}
             value={note}
             onChange={(event) => setNote(event.target.value)}
-            placeholder="Opcional"
+            placeholder={
+              difference !== null && difference !== 0
+                ? "Explique a sobra ou falta encontrada"
+                : "Opcional"
+            }
           />
         </label>
         <p className="cash-close-warning">
@@ -343,9 +488,26 @@ function DifferencePreview({ difference }: { difference: number | null }) {
           : `Falta de ${formatCashMoney(Math.abs(difference))}.`;
   return (
     <div className={`cash-difference-preview is-${state}`}>
-      <span>Diferença</span>
+      <span>Diferença da gaveta</span>
       <strong>{difference === null ? "—" : formatCashMoney(difference)}</strong>
       <small>{message}</small>
+    </div>
+  );
+}
+
+function ClosePendingMetric({
+  label,
+  value,
+  blocking = false,
+}: {
+  label: string;
+  value: number;
+  blocking?: boolean;
+}) {
+  return (
+    <div className={blocking && value > 0 ? "is-blocking" : ""}>
+      <span>{label}</span>
+      <strong>{value}</strong>
     </div>
   );
 }
@@ -355,18 +517,20 @@ function CashDialog({
   subtitle,
   icon,
   onClose,
+  wide = false,
   children,
 }: {
   title: string;
   subtitle: string;
   icon: ReactNode;
   onClose: () => void;
+  wide?: boolean;
   children: ReactNode;
 }) {
   return (
     <div className="cash-dialog-backdrop" onMouseDown={onClose}>
       <section
-        className="cash-dialog"
+        className={wide ? "cash-dialog is-wide" : "cash-dialog"}
         role="dialog"
         aria-modal="true"
         aria-label={title}

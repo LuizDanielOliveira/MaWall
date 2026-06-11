@@ -605,6 +605,7 @@ export type ExternalPaymentRecord = {
   tenantId: string;
   branchId: string;
   billId: string;
+  cashRegisterId?: string | null;
   method: PaymentMethod;
   amountCents: number;
   note: string | null;
@@ -981,6 +982,27 @@ export type PaymentMethodSummary = Record<
   }
 >;
 
+export type CashMethodReconciliation = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  cashRegisterId: string;
+  method: PaymentMethod;
+  systemAmountCents: number;
+  confirmedAmountCents: number;
+  differenceCents: number;
+  note?: string | null;
+  confirmedBy: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type UnlinkedPaymentSummary = {
+  count: number;
+  amountCents: number;
+  records: ExternalPaymentRecord[];
+};
+
 export type CashRegisterSummary = {
   cashRegister: CashRegister;
   period: {
@@ -1005,7 +1027,12 @@ export type CashRegisterSummary = {
     closedBillsCount: number;
     openBillsCount: number;
     pendingBillsCount: number;
+    paymentRequestedBillsCount: number;
+    partiallyPaidBillsCount: number;
+    paidUnclosedBillsCount: number;
+    openSessionsCount: number;
   };
+  reconciliations: CashMethodReconciliation[];
   movements: CashMovement[];
 };
 
@@ -2104,6 +2131,13 @@ export const api = {
     });
   },
 
+  cashRegisterUnlinkedPayments(token: string) {
+    return apiFetch<UnlinkedPaymentSummary>(
+      "/cash-registers/unlinked-payments",
+      { token },
+    );
+  },
+
   cashRegisters(
     token: string,
     query?: {
@@ -2171,6 +2205,10 @@ export const api = {
     body: {
       countedCashCents: number;
       note?: string;
+      methodConfirmations?: Array<{
+        method: PaymentMethod;
+        confirmedAmountCents: number;
+      }>;
     },
   ) {
     return apiFetch<CashRegisterSummary>(

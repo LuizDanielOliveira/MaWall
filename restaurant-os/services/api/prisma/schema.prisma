@@ -1068,20 +1068,23 @@ model BillSplitItem {
 }
 
 model ExternalPaymentRecord {
-  id          String        @id @default(uuid())
-  tenantId    String
-  branchId    String
-  billId      String
-  method      PaymentMethod
-  amountCents Int
-  note        String?
-  createdBy   String
-  createdAt   DateTime      @default(now())
+  id             String        @id @default(uuid())
+  tenantId       String
+  branchId       String
+  billId         String
+  cashRegisterId String?
+  method         PaymentMethod
+  amountCents    Int
+  note           String?
+  createdBy      String
+  createdAt      DateTime      @default(now())
 
-  bill Bill @relation(fields: [billId], references: [id], onDelete: Cascade)
+  bill         Bill          @relation(fields: [billId], references: [id], onDelete: Cascade)
+  cashRegister CashRegister? @relation(fields: [cashRegisterId], references: [id], onDelete: SetNull)
 
   @@index([tenantId, branchId])
   @@index([billId])
+  @@index([cashRegisterId])
   @@index([method])
 }
 
@@ -1107,11 +1110,35 @@ model CashRegister {
   branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
   shift  Shift? @relation(fields: [shiftId], references: [id], onDelete: SetNull)
 
-  movements CashMovement[]
+  movements       CashMovement[]
+  paymentRecords  ExternalPaymentRecord[]
+  reconciliations CashMethodReconciliation[]
 
   @@index([tenantId, branchId])
   @@index([shiftId])
   @@index([status])
+}
+
+model CashMethodReconciliation {
+  id                   String        @id @default(uuid())
+  tenantId             String
+  branchId             String
+  cashRegisterId       String
+  method               PaymentMethod
+  systemAmountCents    Int
+  confirmedAmountCents Int
+  differenceCents      Int
+  note                 String?
+  confirmedBy          String
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  cashRegister CashRegister @relation(fields: [cashRegisterId], references: [id], onDelete: Cascade)
+
+  @@unique([cashRegisterId, method])
+  @@index([tenantId, branchId])
+  @@index([cashRegisterId])
+  @@index([method])
 }
 
 model CashMovement {

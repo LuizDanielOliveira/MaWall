@@ -39,6 +39,12 @@ export class CashRegistersController {
   }
 
   @RequirePermissions('cash_register.view')
+  @Get('unlinked-payments')
+  findUnlinkedPayments(@CurrentUser() user: JwtPayload) {
+    return this.cashRegistersService.findUnlinkedPayments(user);
+  }
+
+  @RequirePermissions('cash_register.view')
   @Get(':id/summary')
   getSummary(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
     return this.cashRegistersService.getSummary(user, id);

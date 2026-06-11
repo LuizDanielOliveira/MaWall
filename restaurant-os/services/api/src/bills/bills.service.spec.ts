@@ -1,4 +1,9 @@
-import { BillStatus, TableSessionStatus, TableStatus } from '@prisma/client';
+import {
+  BillStatus,
+  PaymentMethod,
+  TableSessionStatus,
+  TableStatus,
+} from '@prisma/client';
 import { BillsService } from './bills.service';
 
 describe('BillsService workflow guards', () => {
@@ -48,7 +53,10 @@ describe('BillsService workflow guards', () => {
     const service = new BillsService(
       prisma as never,
       { create: jest.fn() } as never,
-      {} as never,
+      {
+        emitToBranch: jest.fn(),
+        emitToSession: jest.fn(),
+      } as never,
     );
 
     return { prisma, service };
@@ -117,5 +125,77 @@ describe('BillsService workflow guards', () => {
     await expect(
       service.requestPayment(user as never, bill.id, {}),
     ).rejects.toThrow('A conta já foi solicitada');
+  });
+
+  it('links a registered payment to the open cash register', async () => {
+    const payment = {
+      id: 'payment-1',
+      method: PaymentMethod.PIX_EXTERNAL,
+      amountCents: 2_000,
+    };
+    const tx = {
+      bill: {
+        findUnique: jest
+          .fn()
+          .mockResolvedValueOnce({
+            ...bill,
+            status: BillStatus.PAYMENT_REQUESTED,
+            serviceFeeCents: 0,
+            discountCents: 0,
+            items: [{ totalCents: 2_000 }],
+            payments: [],
+          })
+          .mockResolvedValueOnce({
+            ...bill,
+            status: BillStatus.PAYMENT_REQUESTED,
+            serviceFeeCents: 0,
+            discountCents: 0,
+            items: [{ totalCents: 2_000 }],
+            payments: [payment],
+          }),
+        update: jest.fn().mockImplementation(({ data }) =>
+          Promise.resolve({
+            ...bill,
+            ...data,
+            status: BillStatus.PAID,
+          }),
+        ),
+      },
+      cashRegister: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'cash-1' }),
+      },
+      externalPaymentRecord: {
+        create: jest.fn().mockResolvedValue(payment),
+      },
+      tableSessionEvent: {
+        create: jest.fn().mockResolvedValue({ id: 'event-1' }),
+      },
+    };
+    const { service } = createService({
+      bill: {
+        findFirst: jest.fn().mockResolvedValue({
+          ...bill,
+          status: BillStatus.PAYMENT_REQUESTED,
+        }),
+      },
+      $transaction: jest.fn().mockImplementation((callback) => callback(tx)),
+    });
+    jest.spyOn(service, 'findOne').mockResolvedValue({
+      ...bill,
+      status: BillStatus.PAID,
+    } as never);
+
+    await service.registerPayment(user as never, bill.id, {
+      method: PaymentMethod.PIX_EXTERNAL,
+      amountCents: 2_000,
+    });
+
+    expect(tx.externalPaymentRecord.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        cashRegisterId: 'cash-1',
+        method: PaymentMethod.PIX_EXTERNAL,
+        amountCents: 2_000,
+      }),
+    });
   });
 });

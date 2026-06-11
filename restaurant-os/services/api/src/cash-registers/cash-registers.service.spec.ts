@@ -40,11 +40,18 @@ describe('CashRegistersService', () => {
       externalPaymentRecord: {
         findMany: jest.fn().mockResolvedValue([]),
       },
+      cashMethodReconciliation: {
+        findMany: jest.fn().mockResolvedValue([]),
+        createMany: jest.fn(),
+      },
       cashMovement: {
         findMany: jest.fn().mockResolvedValue([]),
         create: jest.fn(),
       },
       bill: {
+        count: jest.fn().mockResolvedValue(0),
+      },
+      tableSession: {
         count: jest.fn().mockResolvedValue(0),
       },
       user: {
@@ -117,6 +124,41 @@ describe('CashRegistersService', () => {
     expect(summary.totals.grossPaymentsCents).toBe(100_000);
   });
 
+  it('keeps Pix outside the physical drawer difference', async () => {
+    const closedRegister = {
+      ...cashRegister,
+      status: CashRegisterStatus.CLOSED,
+      closedAt: new Date('2026-06-10T18:00:00Z'),
+      closingAmountCents: 20_000,
+      expectedCashCents: 20_000,
+      differenceCents: 0,
+    };
+    const { service } = createService({
+      externalPaymentRecord: {
+        findMany: jest
+          .fn()
+          .mockResolvedValueOnce([
+            {
+              id: 'payment-pix',
+              method: PaymentMethod.PIX_EXTERNAL,
+              amountCents: 72_900,
+            },
+          ])
+          .mockResolvedValueOnce([]),
+      },
+    });
+
+    const summary = await service.calculateSummary(
+      user as never,
+      closedRegister,
+    );
+
+    expect(summary.cash.expectedCashCents).toBe(20_000);
+    expect(summary.cash.countedCashCents).toBe(20_000);
+    expect(summary.cash.differenceCents).toBe(0);
+    expect(summary.payments.PIX_EXTERNAL.amountCents).toBe(72_900);
+  });
+
   it('blocks manual movement on a closed cash register', async () => {
     const { service } = createService({
       cashRegister: {
@@ -158,5 +200,17 @@ describe('CashRegistersService', () => {
         countedCashCents: 20_000,
       }),
     ).rejects.toThrow('Resolva as contas em pagamento antes de fechar o caixa');
+  });
+
+  it('requires a note when the drawer has a difference', async () => {
+    const { service } = createService();
+
+    await expect(
+      service.close(user as never, cashRegister.id, {
+        countedCashCents: 19_000,
+      }),
+    ).rejects.toThrow(
+      'Explique a diferenÃ§a da gaveta antes de fechar o caixa',
+    );
   });
 });

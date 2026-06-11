@@ -11740,6 +11740,7 @@ textarea:focus-visible {
 }
 
 .cash-pending-warning,
+.cash-unlinked-warning,
 .billing-cash-warning,
 .shift-cash-warning {
   display: flex;
@@ -11750,6 +11751,32 @@ textarea:focus-visible {
   border-radius: 8px;
   background: var(--warning-soft);
   color: #765017;
+}
+
+.cash-unlinked-warning {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 13px;
+  border: 1px solid rgba(163, 58, 49, 0.18);
+  border-radius: 8px;
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.cash-unlinked-warning > svg {
+  flex: 0 0 auto;
+}
+
+.cash-unlinked-warning strong,
+.cash-unlinked-warning span {
+  display: block;
+}
+
+.cash-unlinked-warning span {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.4;
 }
 
 .cash-pending-warning > svg,
@@ -11915,9 +11942,29 @@ textarea:focus-visible {
   font-size: 12px;
 }
 
+.cash-payment-summary > header > div {
+  min-width: 0;
+}
+
+.cash-payment-summary > header strong,
+.cash-payment-summary > header small {
+  display: block;
+}
+
+.cash-payment-summary > header small {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 600;
+}
+
 .cash-payment-summary > header > span {
   color: var(--text);
   font-size: 13px;
+}
+
+.cash-payment-summary.is-embedded {
+  border-top: 0;
 }
 
 .cash-payment-summary > div {
@@ -12171,6 +12218,13 @@ textarea:focus-visible {
   margin-top: 4px;
 }
 
+.cash-no-open > aside small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
 .cash-no-open > aside p {
   margin: 0;
   color: var(--muted);
@@ -12229,6 +12283,104 @@ textarea:focus-visible {
 
 .cash-report {
   overflow: hidden;
+}
+
+.cash-report-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cash-report-actions > button {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-soft);
+}
+
+.cash-report-block {
+  border-top: 1px solid var(--border);
+}
+
+.cash-report-block > header {
+  min-height: 54px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 14px;
+  background: var(--surface-muted);
+}
+
+.cash-report-block > header > span {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--accent);
+}
+
+.cash-report-block > header small,
+.cash-report-block > header strong {
+  display: block;
+}
+
+.cash-report-block > header small {
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 850;
+  text-transform: uppercase;
+}
+
+.cash-report-block > header strong {
+  margin-top: 2px;
+  font-size: 13px;
+}
+
+.cash-reconciliation-table {
+  display: grid;
+}
+
+.cash-reconciliation-table > div {
+  min-height: 44px;
+  display: grid;
+  grid-template-columns: minmax(150px, 1.2fr) repeat(3, minmax(90px, 0.7fr));
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--border);
+}
+
+.cash-reconciliation-table > div:first-child {
+  border-top: 0;
+}
+
+.cash-reconciliation-table span,
+.cash-reconciliation-table strong {
+  font-size: 10px;
+}
+
+.cash-reconciliation-table > div > span:not(:first-child) {
+  text-align: right;
+}
+
+.cash-reconciliation-head {
+  min-height: 34px !important;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-weight: 850;
+  text-transform: uppercase;
+}
+
+.is-warning {
+  color: var(--warning) !important;
 }
 
 .cash-report-status {
@@ -12421,6 +12573,10 @@ textarea:focus-visible {
   box-shadow: var(--shadow-lg);
 }
 
+.cash-dialog.is-wide {
+  width: min(760px, 100%);
+}
+
 .cash-dialog > header {
   min-height: 66px;
   display: grid;
@@ -12522,6 +12678,135 @@ textarea:focus-visible {
   border: 1px solid var(--border);
   border-radius: 7px;
   background: var(--surface-muted);
+}
+
+.cash-physical-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px;
+  border: 1px solid rgba(38, 114, 74, 0.2);
+  border-radius: 7px;
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.cash-physical-notice > svg {
+  flex: 0 0 auto;
+}
+
+.cash-physical-notice strong,
+.cash-physical-notice span {
+  display: block;
+}
+
+.cash-physical-notice strong {
+  font-size: 11px;
+}
+
+.cash-physical-notice span {
+  margin-top: 3px;
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.cash-close-methods,
+.cash-close-pending {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+
+.cash-close-methods > header,
+.cash-close-pending > header {
+  padding: 10px 11px;
+  background: var(--surface-muted);
+}
+
+.cash-close-methods > header strong,
+.cash-close-methods > header span,
+.cash-close-pending > header strong,
+.cash-close-pending > header span {
+  display: block;
+}
+
+.cash-close-methods > header strong,
+.cash-close-pending > header strong {
+  font-size: 11px;
+}
+
+.cash-close-methods > header span,
+.cash-close-pending > header span {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.4;
+}
+
+.cash-close-methods-head,
+.cash-close-method-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 1.1fr) repeat(3, minmax(95px, 0.7fr));
+  align-items: center;
+  gap: 8px;
+  padding: 7px 11px;
+  border-top: 1px solid var(--border);
+}
+
+.cash-close-methods-head {
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 850;
+  text-transform: uppercase;
+}
+
+.cash-close-methods-head span:not(:first-child),
+.cash-close-method-row > span {
+  text-align: right;
+}
+
+.cash-close-method-row strong,
+.cash-close-method-row span {
+  font-size: 10px;
+}
+
+.cash-close-method-row input {
+  height: 34px;
+  text-align: right;
+}
+
+.cash-close-pending > div {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.cash-close-pending > div > div {
+  min-height: 62px;
+  display: grid;
+  align-content: center;
+  gap: 3px;
+  padding: 9px 10px;
+  border-top: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+}
+
+.cash-close-pending > div > div:first-child {
+  border-left: 0;
+}
+
+.cash-close-pending > div > div.is-blocking {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.cash-close-pending > div span {
+  color: var(--muted);
+  font-size: 8px;
+}
+
+.cash-close-pending > div strong {
+  font-size: 16px;
 }
 
 .cash-close-summary span,
@@ -12730,6 +13015,62 @@ textarea:focus-visible {
   .billing-cash-warning > svg {
     display: none;
   }
+
+  .cash-report-actions > button {
+    display: none;
+  }
+
+  .cash-close-methods-head {
+    display: none;
+  }
+
+  .cash-close-method-row {
+    grid-template-columns: minmax(0, 1fr) minmax(110px, 0.8fr);
+    gap: 5px 8px;
+    padding-block: 10px;
+  }
+
+  .cash-close-method-row > strong {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .cash-close-method-row > span:first-of-type {
+    grid-column: 1;
+    grid-row: 2;
+    color: var(--muted);
+    text-align: left;
+  }
+
+  .cash-close-method-row > input {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .cash-close-method-row > span:last-child {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .cash-close-pending > div {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cash-close-pending > div > div:nth-child(3) {
+    border-left: 0;
+  }
+
+  .cash-reconciliation-head {
+    display: none !important;
+  }
+
+  .cash-reconciliation-table > div {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .cash-reconciliation-table > div > strong {
+    grid-column: 1 / -1;
+  }
 }
 
 @media (max-width: 440px) {
@@ -12759,6 +13100,30 @@ textarea:focus-visible {
 
   .cash-history-list > button span:last-child {
     text-align: left;
+  }
+}
+
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+
+  .cash-report,
+  .cash-report * {
+    visibility: visible !important;
+  }
+
+  .cash-report {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    border: 0;
+    color: #000;
+    background: #fff;
+  }
+
+  .cash-report-actions {
+    display: none !important;
   }
 }
 

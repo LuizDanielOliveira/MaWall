@@ -540,8 +540,18 @@ export class BillsService {
       );
     }
 
+    let linkedCashRegisterId: string | null = null;
     const updated = await this.prisma.$transaction(async (tx) => {
       const recalculatedBefore = await this.recalculateBill(tx, bill.id);
+      const openCashRegister = await tx.cashRegister.findFirst({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          status: 'OPEN',
+        },
+        select: { id: true },
+      });
+      linkedCashRegisterId = openCashRegister?.id ?? null;
 
       const remainingCents =
         recalculatedBefore.totalCents - recalculatedBefore.paidCents;
@@ -561,6 +571,7 @@ export class BillsService {
           tenantId: user.tenantId,
           branchId,
           billId: bill.id,
+          cashRegisterId: openCashRegister?.id ?? null,
           method: dto.method,
           amountCents: dto.amountCents,
           note: dto.note ?? null,
@@ -585,6 +596,7 @@ export class BillsService {
             paidCents: recalculatedAfter.paidCents,
             totalCents: recalculatedAfter.totalCents,
             status: recalculatedAfter.status,
+            cashRegisterId: openCashRegister?.id ?? null,
           }),
         },
       });
@@ -603,6 +615,7 @@ export class BillsService {
       metadata: this.toJson({
         method: dto.method,
         amountCents: dto.amountCents,
+        cashRegisterId: linkedCashRegisterId,
       }),
     });
 
