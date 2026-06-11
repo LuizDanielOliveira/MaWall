@@ -285,6 +285,20 @@ export class OrdersService {
     );
     this.ensureOrderingAllowed(session);
 
+    const existingDraft = await this.prisma.order.findFirst({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        tableSessionId: dto.tableSessionId,
+        status: OrderStatus.DRAFT,
+      },
+      select: { id: true },
+    });
+
+    if (existingDraft) {
+      return this.findOne(user, existingDraft.id);
+    }
+
     const order = await this.prisma.order.create({
       data: {
         tenantId: user.tenantId,

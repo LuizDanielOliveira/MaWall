@@ -13,6 +13,7 @@ type ProductionColumnProps = {
   now: number;
   busyTicketId: string | null;
   recentTicketIds: Set<string>;
+  transitioningTicketIds: Set<string>;
   permissions: ProductionPermissions;
   onAction: (
     ticket: KitchenTicket,
@@ -27,6 +28,7 @@ export function ProductionColumn({
   now,
   busyTicketId,
   recentTicketIds,
+  transitioningTicketIds,
   permissions,
   onAction,
 }: ProductionColumnProps) {
@@ -52,6 +54,7 @@ export function ProductionColumn({
               now={now}
               busy={busyTicketId === ticket.id}
               recent={recentTicketIds.has(ticket.id)}
+              transitioning={transitioningTicketIds.has(ticket.id)}
               permissions={permissions}
               onAction={onAction}
             />

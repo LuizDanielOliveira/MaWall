@@ -1,34 +1,48 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Armchair,
+  Banknote,
+  Bath,
+  BellRing,
+  ChefHat,
+  ChevronRight,
+  Clock,
   Copy,
+  DoorOpen,
   Edit3,
+  Flame,
   Grip,
   Hand,
   Layers3,
+  Leaf,
   Lock,
+  LogIn,
+  LogOut,
   Maximize2,
   MousePointer2,
+  PanelTop,
   Plus,
+  Radar,
+  Receipt,
   RotateCcw,
   RotateCw,
   Save,
+  ScanLine,
+  Search,
+  SlidersHorizontal,
+  Sofa,
+  Soup,
+  Sparkles,
   Trash2,
+  Type,
   Undo2,
   Users,
+  Wine,
   X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type FormEvent,
-  type PointerEvent,
-} from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from 'react';
 import {
   api,
   type FloorMap,
@@ -37,17 +51,24 @@ import {
   type RestaurantTable,
   type TableStatus,
 } from '../../lib/api';
+import {
+  buildAlerts,
+  riskLevelLabel,
+  tableHeat,
+  tableMeta,
+  tableRisk,
+} from '../../lib/floor-intel';
 
 type FloorMapCanvasProps = {
   token: string | null;
   tables: RestaurantTable[];
   selectedTableId: string | null;
   onSelectTable: (tableId: string) => void;
-  onChangeStatus: (
-    table: RestaurantTable,
-    status: TableStatus,
-  ) => void | Promise<void>;
+  onOpenTable?: (tableId: string) => void;
+  onChangeStatus: (table: RestaurantTable, status: TableStatus) => void | Promise<void>;
   onRefresh: () => Promise<void> | void;
+  canEdit?: boolean;
+  onEditorModeChange?: (editing: boolean) => void;
 };
 
 type TableLayout = {
@@ -81,6 +102,7 @@ type FloorObjectLayout = {
 };
 
 type EditorTool = 'select' | 'pan';
+type FloorViewMode = 'operation' | 'xray' | 'heatmap';
 type PointerTarget = 'table' | 'object' | 'stage';
 type PointerAction = 'move' | 'resize' | 'rotate' | 'pan';
 type ResizeHandle = 'nw' | 'ne' | 'sw' | 'se';
@@ -164,6 +186,70 @@ const objectTypeLabels: Record<string, string> = {
   exit: 'Saida',
 };
 
+const objectTypeIcons: Record<string, typeof ChefHat> = {
+  door: DoorOpen,
+  window: PanelTop,
+  bar: Wine,
+  kitchen: ChefHat,
+  cashier: Banknote,
+  bathroom: Bath,
+  plant: Leaf,
+  sofa: Sofa,
+  text: Type,
+  entrance: LogIn,
+  exit: LogOut,
+};
+
+type SeatSpot = { x: number; y: number; angle: number };
+
+function seatPositions(shape: string, width: number, height: number, capacity: number): SeatSpot[] {
+  const count = Math.max(1, Math.min(capacity, 12));
+  const seats: SeatSpot[] = [];
+
+  if (shape === 'round') {
+    for (let index = 0; index < count; index += 1) {
+      const angle = (index / count) * Math.PI * 2 - Math.PI / 2;
+
+      seats.push({
+        x: Math.cos(angle) * (width / 2 + 9),
+        y: Math.sin(angle) * (height / 2 + 9),
+        angle: (angle * 180) / Math.PI + 90,
+      });
+    }
+
+    return seats;
+  }
+
+  const topSlots = Math.ceil(count / 2);
+  const bottomSlots = count - topSlots;
+
+  for (let index = 0; index < topSlots; index += 1) {
+    seats.push({
+      x: ((index + 1) / (topSlots + 1)) * width - width / 2,
+      y: -(height / 2 + 9),
+      angle: 0,
+    });
+  }
+
+  for (let index = 0; index < bottomSlots; index += 1) {
+    seats.push({
+      x: ((index + 1) / (bottomSlots + 1)) * width - width / 2,
+      y: height / 2 + 9,
+      angle: 180,
+    });
+  }
+
+  return seats;
+}
+
+const ambientParticles = Array.from({ length: 16 }, (_, index) => ({
+  left: (index * 61 + 13) % 100,
+  top: (index * 37 + 9) % 100,
+  delay: (index % 8) * 1.9,
+  duration: 16 + (index % 5) * 5,
+  size: index % 3 === 0 ? 5 : 3,
+}));
+
 const objectPresets: Array<{
   type: string;
   label: string;
@@ -203,8 +289,11 @@ export function FloorMapCanvas({
   tables,
   selectedTableId,
   onSelectTable,
+  onOpenTable,
   onChangeStatus,
   onRefresh,
+  canEdit = false,
+  onEditorModeChange,
 }: FloorMapCanvasProps) {
   const queryClient = useQueryClient();
   const pointerRef = useRef<PointerDraft | null>(null);
@@ -212,6 +301,8 @@ export function FloorMapCanvas({
   const stageRef = useRef<HTMLDivElement | null>(null);
 
   const [editorMode, setEditorMode] = useState(false);
+  const [viewMode, setViewMode] = useState<FloorViewMode>('operation');
+  const [autoFit, setAutoFit] = useState(true);
   const [editorTool, setEditorTool] = useState<EditorTool>('select');
   const [snapToGrid, setSnapToGrid] = useState(true);
   const [gridSize, setGridSize] = useState(20);
@@ -223,10 +314,10 @@ export function FloorMapCanvas({
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [tableSearch, setTableSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<TableStatus | 'ALL'>('ALL');
   const [showCreateForm, setShowCreateForm] = useState(false);
-  const [newTableDraft, setNewTableDraft] = useState<NewTableDraft>(() =>
-    createEmptyNewTableDraft(tables.length),
-  );
+  const [newTableDraft, setNewTableDraft] = useState<NewTableDraft>(() => createEmptyNewTableDraft(tables.length));
   const [tableDraft, setTableDraft] = useState({
     code: '',
     name: '',
@@ -315,6 +406,36 @@ export function FloorMapCanvas({
     return () => observer.disconnect();
   }, [editorMode]);
 
+  useEffect(() => {
+    onEditorModeChange?.(editorMode);
+  }, [editorMode, onEditorModeChange]);
+
+  const [, setClockTick] = useState(0);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setClockTick((tick) => tick + 1), 30_000);
+
+    return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+
+    if (!viewport) return;
+
+    function onWheel(event: WheelEvent) {
+      if (!event.ctrlKey && !event.metaKey) return;
+
+      event.preventDefault();
+      setAutoFit(false);
+      setZoom((current) => roundNumber(clamp(current + (event.deltaY < 0 ? 0.08 : -0.08), 0.34, 1.6)));
+    }
+
+    viewport.addEventListener('wheel', onWheel, { passive: false });
+
+    return () => viewport.removeEventListener('wheel', onWheel);
+  }, [editorMode]);
+
   const visualTables = useMemo(() => {
     return baseVisualTables.map((item) => ({
       ...item,
@@ -322,10 +443,32 @@ export function FloorMapCanvas({
     }));
   }, [baseVisualTables, draftLayouts]);
 
+  const displayedVisualTables = useMemo(() => {
+    const term = tableSearch.trim().toLocaleLowerCase();
+
+    return visualTables.filter((item) => {
+      if (statusFilter !== 'ALL' && item.table.status !== statusFilter) {
+        return false;
+      }
+
+      if (!term) return true;
+
+      return (
+        item.table.code.toLocaleLowerCase().includes(term) ||
+        item.table.name?.toLocaleLowerCase().includes(term) ||
+        item.table.floorArea?.name?.toLocaleLowerCase().includes(term)
+      );
+    });
+  }, [statusFilter, tableSearch, visualTables]);
+
+  const matchedTableIds = useMemo(() => {
+    return new Set(displayedVisualTables.map((item) => item.table.id));
+  }, [displayedVisualTables]);
+
+  const hasActiveFilter = statusFilter !== 'ALL' || tableSearch.trim().length > 0;
+
   const visualObjects = useMemo(() => {
-    return Object.values(draftObjects).sort(
-      (a, b) => a.zIndex - b.zIndex || a.label.localeCompare(b.label),
-    );
+    return Object.values(draftObjects).sort((a, b) => a.zIndex - b.zIndex || a.label.localeCompare(b.label));
   }, [draftObjects]);
 
   const selectedTable = useMemo(() => {
@@ -396,9 +539,44 @@ export function FloorMapCanvas({
     };
   }, [stageSize.height, stageSize.width, viewportSize.height, viewportSize.width, zoom]);
 
-  const areaCount = new Set(
-    tables.map((table) => table.floorArea?.name).filter(Boolean),
-  ).size;
+  const areaCount = new Set(tables.map((table) => table.floorArea?.name).filter(Boolean)).size;
+
+  const fitZoom = useMemo(() => {
+    if (viewportSize.width === 0 || viewportSize.height === 0) return 1;
+
+    const horizontal = (viewportSize.width - 40) / stageSize.width;
+    const vertical = (viewportSize.height - 40) / stageSize.height;
+
+    return roundNumber(clamp(Math.min(horizontal, vertical), 0.34, 1.45));
+  }, [stageSize.width, stageSize.height, viewportSize.width, viewportSize.height]);
+
+  // Operação: encaixa o salão inteiro na tela (sem scroll) até o usuário dar zoom manual.
+  useEffect(() => {
+    if (editorMode || !autoFit) return;
+    setZoom((current) => (Math.abs(current - fitZoom) < 0.005 ? current : fitZoom));
+  }, [autoFit, editorMode, fitZoom]);
+
+  // Ao voltar para operação, religa o auto-fit.
+  useEffect(() => {
+    if (!editorMode) setAutoFit(true);
+  }, [editorMode]);
+
+  // Inteligência operacional viva, derivada das mesas reais.
+  const rankedTables = useMemo(() => {
+    return tables
+      .map((table) => {
+        const meta = tableMeta(table);
+        return { table, meta, risk: tableRisk(table, meta), heat: tableHeat(table, meta) };
+      })
+      .sort((a, b) => b.risk.score - a.risk.score);
+  }, [tables]);
+
+  const riskById = useMemo(() => {
+    return new Map(rankedTables.map((row) => [row.table.id, row]));
+  }, [rankedTables]);
+
+  const floorAlerts = useMemo(() => buildAlerts(tables), [tables]);
+  const attentionCount = rankedTables.filter((row) => row.risk.level !== 'calm').length;
 
   async function refreshMap() {
     await Promise.all([
@@ -441,9 +619,7 @@ export function FloorMapCanvas({
     }
 
     const duplicate = tables.some(
-      (table) =>
-        table.code.trim().toLowerCase() ===
-        newTableDraft.code.trim().toLowerCase(),
+      (table) => table.code.trim().toLowerCase() === newTableDraft.code.trim().toLowerCase(),
     );
 
     if (duplicate) {
@@ -487,22 +663,14 @@ export function FloorMapCanvas({
         ),
       ];
 
-      const floorObjects = visualObjects.map((object, index) =>
-        floorObjectToInput(object, index),
-      );
+      const floorObjects = visualObjects.map((object, index) => floorObjectToInput(object, index));
 
       await api.saveFloorMapLayout(token, map.id, {
         objects: [...floorObjects, ...tableObjects],
         data: {
           version: Number(map.version) + 1,
-          width: Math.max(
-            stageSize.width,
-            createdLayout.x + createdLayout.width / 2 + STAGE_PADDING,
-          ),
-          height: Math.max(
-            stageSize.height,
-            createdLayout.y + createdLayout.height / 2 + STAGE_PADDING,
-          ),
+          width: Math.max(stageSize.width, createdLayout.x + createdLayout.width / 2 + STAGE_PADDING),
+          height: Math.max(stageSize.height, createdLayout.y + createdLayout.height / 2 + STAGE_PADDING),
           theme: 'clean-operational',
           objectsCount: floorObjects.length + tableObjects.length,
         },
@@ -555,9 +723,7 @@ export function FloorMapCanvas({
   async function handleDeleteSelectedTable() {
     if (!token || !selectedTable) return;
 
-    const hasSession = Boolean(
-      selectedTable.currentSessionId || selectedTable.sessions?.length,
-    );
+    const hasSession = Boolean(selectedTable.currentSessionId || selectedTable.sessions?.length);
 
     if (hasSession) {
       setMessage('Mesa com sessão ou histórico não deve ser excluída.');
@@ -618,12 +784,10 @@ export function FloorMapCanvas({
 
     try {
       const map = await ensureActiveMap();
-      const floorObjects = visualObjects.map((object, index) =>
-        floorObjectToInput(object, index),
-      );
+      const floorObjects = visualObjects.map((object, index) => floorObjectToInput(object, index));
 
-      const tableObjects: FloorMapLayoutObjectInput[] = visualTables.map(
-        (item, index) => tableLayoutToInput(item, index),
+      const tableObjects: FloorMapLayoutObjectInput[] = visualTables.map((item, index) =>
+        tableLayoutToInput(item, index),
       );
 
       await api.saveFloorMapLayout(token, map.id, {
@@ -797,20 +961,14 @@ export function FloorMapCanvas({
   }
 
   function zoomBy(delta: number) {
-    setZoom((current) => roundNumber(clamp(current + delta, 0.55, 1.6)));
+    setAutoFit(false);
+    setZoom((current) => roundNumber(clamp(current + delta, 0.34, 1.6)));
   }
 
   function fitStageToViewport() {
-    const viewport = viewportRef.current;
-
-    if (!viewport) return;
-
-    const horizontalZoom = (viewport.clientWidth - 34) / stageSize.width;
-    const verticalZoom = (viewport.clientHeight - 34) / stageSize.height;
-    const nextZoom = clamp(Math.min(horizontalZoom, verticalZoom, 1), 0.55, 1);
-
-    setZoom(roundNumber(nextZoom));
-    viewport.scrollTo({ left: 0, top: 0, behavior: 'smooth' });
+    setAutoFit(true);
+    setZoom(fitZoom);
+    viewportRef.current?.scrollTo({ left: 0, top: 0, behavior: 'smooth' });
   }
 
   function selectTable(tableId: string) {
@@ -818,10 +976,7 @@ export function FloorMapCanvas({
     onSelectTable(tableId);
   }
 
-  function handleNodePointerDown(
-    event: PointerEvent<HTMLButtonElement>,
-    item: VisualTable,
-  ) {
+  function handleNodePointerDown(event: PointerEvent<HTMLButtonElement>, item: VisualTable) {
     if (editorTool === 'pan') return;
 
     event.preventDefault();
@@ -829,15 +984,17 @@ export function FloorMapCanvas({
 
     selectTable(item.table.id);
 
-    if (!editorMode || item.locked) return;
+    if (!editorMode) {
+      onOpenTable?.(item.table.id);
+      return;
+    }
+
+    if (item.locked) return;
 
     startTransformPointer(event, 'table', item.table.id, item, 'move');
   }
 
-  function handleObjectPointerDown(
-    event: PointerEvent<HTMLButtonElement>,
-    object: FloorObjectLayout,
-  ) {
+  function handleObjectPointerDown(event: PointerEvent<HTMLButtonElement>, object: FloorObjectLayout) {
     if (editorTool === 'pan') return;
 
     event.preventDefault();
@@ -899,7 +1056,7 @@ export function FloorMapCanvas({
   }
 
   function handleStagePointerDown(event: PointerEvent<HTMLDivElement>) {
-    if (!editorMode || editorTool !== 'pan' || !viewportRef.current) return;
+    if (editorTool !== 'pan' || !viewportRef.current) return;
 
     event.preventDefault();
 
@@ -924,7 +1081,7 @@ export function FloorMapCanvas({
   function handleNodePointerMove(event: PointerEvent<HTMLElement>) {
     const pointer = pointerRef.current;
 
-    if (!editorMode || !pointer || pointer.pointerId !== event.pointerId) {
+    if (!pointer || pointer.pointerId !== event.pointerId) {
       return;
     }
 
@@ -942,9 +1099,7 @@ export function FloorMapCanvas({
 
     if (!pointer.targetId) return;
 
-    const distance = Math.sqrt(
-      screenDeltaX * screenDeltaX + screenDeltaY * screenDeltaY,
-    );
+    const distance = Math.sqrt(screenDeltaX * screenDeltaX + screenDeltaY * screenDeltaY);
 
     if (!pointer.moved && distance < DRAG_THRESHOLD) {
       return;
@@ -969,10 +1124,7 @@ export function FloorMapCanvas({
 
     if (pointer.action === 'rotate') {
       const stagePoint = clientToStagePoint(event.clientX, event.clientY);
-      const currentAngle = Math.atan2(
-        stagePoint.y - pointer.originY,
-        stagePoint.x - pointer.originX,
-      );
+      const currentAngle = Math.atan2(stagePoint.y - pointer.originY, stagePoint.x - pointer.originX);
       const deltaDegrees = radiansToDegrees(currentAngle - pointer.startAngle);
 
       patch = {
@@ -1040,28 +1192,14 @@ export function FloorMapCanvas({
     const minHeight = pointer.target === 'table' ? 56 : 18;
     const horizontalDirection = pointer.handle?.includes('e') ? 1 : -1;
     const verticalDirection = pointer.handle?.includes('s') ? 1 : -1;
-    const nextWidth = Math.max(
-      minWidth,
-      snapDimension(pointer.originWidth + deltaX * horizontalDirection),
-    );
-    const nextHeight = Math.max(
-      minHeight,
-      snapDimension(pointer.originHeight + deltaY * verticalDirection),
-    );
+    const nextWidth = Math.max(minWidth, snapDimension(pointer.originWidth + deltaX * horizontalDirection));
+    const nextHeight = Math.max(minHeight, snapDimension(pointer.originHeight + deltaY * verticalDirection));
     const widthDiff = nextWidth - pointer.originWidth;
     const heightDiff = nextHeight - pointer.originHeight;
 
     return {
-      x: clamp(
-        snap(pointer.originX + (widthDiff * horizontalDirection) / 2),
-        20,
-        canvasSize.width - 40,
-      ),
-      y: clamp(
-        snap(pointer.originY + (heightDiff * verticalDirection) / 2),
-        20,
-        canvasSize.height - 40,
-      ),
+      x: clamp(snap(pointer.originX + (widthDiff * horizontalDirection) / 2), 20, canvasSize.width - 40),
+      y: clamp(snap(pointer.originY + (heightDiff * verticalDirection) / 2), 20, canvasSize.height - 40),
       width: nextWidth,
       height: nextHeight,
     };
@@ -1124,16 +1262,50 @@ export function FloorMapCanvas({
   const mapUnavailable = activeMapQuery.isError && !activeMap;
 
   return (
-    <div className={editorMode ? 'floor-map-shell is-editor' : 'floor-map-shell'}>
+    <div
+      className={[
+        'floor-map-shell',
+        editorMode ? 'is-editor' : 'is-command',
+        !editorMode ? `view-${viewMode}` : '',
+      ].join(' ')}
+    >
       <div className="floor-map-toolbar">
         <div>
           <strong>Salão visual</strong>
           <span>
             {tables.length} mesas · {areaCount || 1} área
-            {areaCount === 1 ? '' : 's'} ·{' '}
-            {editorMode ? 'modo edição' : 'modo operação'}
+            {areaCount === 1 ? '' : 's'} · {editorMode ? 'modo edição' : 'tempo real'}
           </span>
         </div>
+
+        {!editorMode && (
+          <div className="gmap-mode-toggle" role="group" aria-label="Modo de visualização">
+            <button
+              type="button"
+              className={viewMode === 'operation' ? 'is-active' : ''}
+              onClick={() => setViewMode('operation')}
+            >
+              <Radar size={15} />
+              Operação
+            </button>
+            <button
+              type="button"
+              className={viewMode === 'xray' ? 'is-active' : ''}
+              onClick={() => setViewMode('xray')}
+            >
+              <ScanLine size={15} />
+              Raio-X
+            </button>
+            <button
+              type="button"
+              className={viewMode === 'heatmap' ? 'is-active' : ''}
+              onClick={() => setViewMode('heatmap')}
+            >
+              <Flame size={15} />
+              Calor
+            </button>
+          </div>
+        )}
 
         <div className="floor-map-editor-actions">
           <span className="floor-map-toolbar-badge">
@@ -1141,12 +1313,8 @@ export function FloorMapCanvas({
             Layout v{activeMap?.version ?? 1}
           </span>
 
-          {!editorMode && (
-            <button
-              className="map-action-button is-primary"
-              onClick={() => setEditorMode(true)}
-              disabled={saving}
-            >
+          {!editorMode && canEdit && (
+            <button className="map-action-button is-primary" onClick={() => setEditorMode(true)} disabled={saving}>
               <Edit3 size={15} />
               Editar mapa
             </button>
@@ -1163,20 +1331,12 @@ export function FloorMapCanvas({
                 Nova mesa
               </button>
 
-              <button
-                className="map-action-button"
-                onClick={handleRearrange}
-                disabled={saving}
-              >
+              <button className="map-action-button" onClick={handleRearrange} disabled={saving}>
                 <Undo2 size={15} />
                 Reorganizar
               </button>
 
-              <button
-                className="map-action-button"
-                onClick={cancelEditing}
-                disabled={saving}
-              >
+              <button className="map-action-button" onClick={cancelEditing} disabled={saving}>
                 <X size={15} />
                 Cancelar
               </button>
@@ -1193,6 +1353,67 @@ export function FloorMapCanvas({
           )}
         </div>
       </div>
+
+      {!editorMode && (
+        <div className="floor-operation-strip">
+          <label className="floor-table-search">
+            <Search size={16} />
+            <input
+              value={tableSearch}
+              onChange={(event) => setTableSearch(event.target.value)}
+              placeholder="Buscar mesa ou área"
+            />
+          </label>
+
+          <label className="floor-status-filter">
+            <SlidersHorizontal size={15} />
+            <select
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value as TableStatus | 'ALL')}
+            >
+              <option value="ALL">Todas as mesas</option>
+              {Object.entries(statusLabel).map(([status, label]) => (
+                <option key={status} value={status}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <div className="floor-map-navigation" aria-label="Navegação do mapa">
+            <button
+              type="button"
+              className={editorTool === 'select' ? 'is-active' : ''}
+              onClick={() => setEditorTool('select')}
+              title="Selecionar mesa"
+            >
+              <MousePointer2 size={15} />
+            </button>
+            <button
+              type="button"
+              className={editorTool === 'pan' ? 'is-active' : ''}
+              onClick={() => setEditorTool('pan')}
+              title="Mover mapa"
+            >
+              <Hand size={15} />
+            </button>
+            <button type="button" onClick={() => zoomBy(-0.1)} title="Reduzir zoom">
+              <ZoomOut size={15} />
+            </button>
+            <strong>{Math.round(zoom * 100)}%</strong>
+            <button type="button" onClick={() => zoomBy(0.1)} title="Aumentar zoom">
+              <ZoomIn size={15} />
+            </button>
+            <button type="button" onClick={fitStageToViewport} title="Ajustar à tela">
+              <Maximize2 size={15} />
+            </button>
+          </div>
+
+          <span className="floor-visible-count">
+            {displayedVisualTables.length} de {tables.length}
+          </span>
+        </div>
+      )}
 
       {mapUnavailable && (
         <div className="floor-map-warning">
@@ -1234,11 +1455,7 @@ export function FloorMapCanvas({
             </button>
           </div>
           <label>
-            <input
-              type="checkbox"
-              checked={snapToGrid}
-              onChange={(event) => setSnapToGrid(event.target.checked)}
-            />
+            <input type="checkbox" checked={snapToGrid} onChange={(event) => setSnapToGrid(event.target.checked)} />
             Encaixar na grade
           </label>
           <input
@@ -1268,12 +1485,7 @@ export function FloorMapCanvas({
           <span className="panel-kicker">Objetos do salao</span>
           <div>
             {objectPresets.map((preset) => (
-              <button
-                key={preset.type}
-                type="button"
-                onClick={() => handleAddObject(preset.type)}
-                disabled={saving}
-              >
+              <button key={preset.type} type="button" onClick={() => handleAddObject(preset.type)} disabled={saving}>
                 <Plus size={14} />
                 {preset.label}
               </button>
@@ -1372,7 +1584,7 @@ export function FloorMapCanvas({
       )}
 
       <div
-        className="floor-map-layout"
+        className={editorMode ? 'floor-map-layout' : 'floor-map-layout is-command'}
         style={
           {
             '--floor-viewport-height': `${viewportHeight}px`,
@@ -1382,28 +1594,34 @@ export function FloorMapCanvas({
         <div
           className={[
             'floor-map-viewport',
-            editorMode && editorTool === 'pan' ? 'is-pan-tool' : '',
+            editorMode ? '' : 'is-command',
+            editorTool === 'pan' ? 'is-pan-tool' : '',
           ].join(' ')}
           ref={viewportRef}
         >
           <div
             className="floor-map-stage-wrap"
             style={
-              {
-                width: `${canvasSize.width * zoom}px`,
-                height: `${canvasSize.height * zoom}px`,
-                minWidth: '100%',
-                minHeight: `${viewportHeight}px`,
-              } as CSSProperties
+              editorMode
+                ? ({
+                    width: `${canvasSize.width * zoom}px`,
+                    height: `${canvasSize.height * zoom}px`,
+                    minWidth: '100%',
+                    minHeight: `${viewportHeight}px`,
+                  } as CSSProperties)
+                : ({
+                    width: `${stageSize.width * zoom}px`,
+                    height: `${stageSize.height * zoom}px`,
+                  } as CSSProperties)
             }
           >
             <div
-              className="floor-map-stage"
+              className={editorMode ? 'floor-map-stage gmap-stage is-editor' : 'floor-map-stage gmap-stage'}
               ref={stageRef}
               style={
                 {
-                  '--stage-width': `${canvasSize.width}px`,
-                  '--stage-height': `${canvasSize.height}px`,
+                  '--stage-width': `${(editorMode ? canvasSize.width : stageSize.width)}px`,
+                  '--stage-height': `${(editorMode ? canvasSize.height : stageSize.height)}px`,
                   '--map-grid-size': `${Math.max(12, gridSize)}px`,
                   transform: `scale(${zoom})`,
                 } as CSSProperties
@@ -1413,625 +1631,697 @@ export function FloorMapCanvas({
               onPointerUp={handleNodePointerUp}
               onPointerCancel={handleNodePointerUp}
             >
-              <div className="floor-map-grid" />
-              <div className="floor-map-wall floor-map-wall-top" />
-              <div className="floor-map-wall floor-map-wall-left" />
-              <div className="floor-map-zone-label">Matriz · salão principal</div>
+              <div className="gmap-floor" aria-hidden="true" />
+              <div className="gmap-ambient" aria-hidden="true">
+                <i className="gmap-blob gmap-blob-a" />
+                <i className="gmap-blob gmap-blob-b" />
+              </div>
+              <div className="gmap-particles" aria-hidden="true">
+                {ambientParticles.map((particle, index) => (
+                  <i
+                    key={index}
+                    style={{
+                      left: `${particle.left}%`,
+                      top: `${particle.top}%`,
+                      width: `${particle.size}px`,
+                      height: `${particle.size}px`,
+                      animationDelay: `${particle.delay}s`,
+                      animationDuration: `${particle.duration}s`,
+                    }}
+                  />
+                ))}
+              </div>
+              {editorMode && <div className="gmap-grid" aria-hidden="true" />}
+              <div className="gmap-scene-label">{activeMap?.name ?? 'Salão principal'}</div>
 
-              {visualObjects.map((object) => (
-                <button
-                  key={object.id}
-                  type="button"
-                  className={[
-                    'floor-object-node',
-                    objectTypeClass(object.type),
-                    selectedObjectId === object.id ? 'is-selected' : '',
-                    editorMode ? 'is-draggable' : '',
-                    object.locked ? 'is-locked' : '',
-                  ].join(' ')}
-                  style={
-                    {
-                      '--x': `${object.x}px`,
-                      '--y': `${object.y}px`,
-                      '--w': `${object.width}px`,
-                      '--h': `${object.height}px`,
-                      '--r': `${object.rotation}deg`,
-                      '--z': object.zIndex,
-                    } as CSSProperties
-                  }
-                  onPointerDown={(event) => handleObjectPointerDown(event, object)}
-                  onPointerMove={handleNodePointerMove}
-                  onPointerUp={handleNodePointerUp}
-                  onPointerCancel={handleNodePointerUp}
-                  aria-label={`Selecionar ${object.label}`}
-                >
-                  <span className="floor-object-surface" />
-                  <span className="floor-object-content">
-                    <strong>{object.label}</strong>
-                    <small>{objectTypeLabels[object.type] ?? 'Objeto'}</small>
-                  </span>
+              {visualObjects.map((object) => {
+                const ObjectIcon = objectTypeIcons[object.type];
+                const isSlim = object.height <= 30 || object.width <= 30;
 
-                  {editorMode && object.locked && (
-                    <span className="floor-table-lock">
-                      <Lock size={13} />
+                return (
+                  <button
+                    key={object.id}
+                    type="button"
+                    className={[
+                      'gmap-object',
+                      objectTypeClass(object.type),
+                      isSlim ? 'is-slim' : '',
+                      selectedObjectId === object.id ? 'is-selected' : '',
+                      editorMode ? 'is-draggable' : '',
+                      object.locked ? 'is-locked' : '',
+                    ].join(' ')}
+                    style={
+                      {
+                        '--x': `${object.x}px`,
+                        '--y': `${object.y}px`,
+                        '--w': `${object.width}px`,
+                        '--h': `${object.height}px`,
+                        '--r': `${object.rotation}deg`,
+                        '--z': object.zIndex,
+                      } as CSSProperties
+                    }
+                    onPointerDown={(event) => handleObjectPointerDown(event, object)}
+                    onPointerMove={handleNodePointerMove}
+                    onPointerUp={handleNodePointerUp}
+                    onPointerCancel={handleNodePointerUp}
+                    aria-label={`Selecionar ${object.label}`}
+                  >
+                    <span className="gmap-object-body">
+                      {ObjectIcon && !isSlim && <ObjectIcon size={15} />}
+                      <strong>{object.label}</strong>
                     </span>
-                  )}
 
-                  {editorMode && selectedObjectId === object.id && !object.locked && (
-                    <EditorHandles
-                      onResizePointerDown={(event, handle) =>
-                        handleTransformPointerDown(
-                          event,
-                          'object',
-                          object.id,
-                          object,
-                          'resize',
-                          handle,
-                        )
-                      }
-                      onRotatePointerDown={(event) =>
-                        handleTransformPointerDown(
-                          event,
-                          'object',
-                          object.id,
-                          object,
-                          'rotate',
-                        )
-                      }
-                    />
-                  )}
-                </button>
-              ))}
+                    {object.type === 'kitchen' && (
+                      <span className="gmap-steam" aria-hidden="true">
+                        <i />
+                        <i />
+                        <i />
+                      </span>
+                    )}
 
-              {visualTables.map((item) => (
-                <button
-                  key={item.table.id}
-                  type="button"
-                  className={[
-                    'floor-table-node',
-                    statusClass(item.table.status),
-                    !selectedObjectId && selectedTableId === item.table.id
-                      ? 'is-selected'
-                      : '',
-                    editorMode ? 'is-draggable' : '',
-                    item.locked ? 'is-locked' : '',
-                  ].join(' ')}
-                  style={
-                    {
-                      '--x': `${item.x}px`,
-                      '--y': `${item.y}px`,
-                      '--w': `${item.width}px`,
-                      '--h': `${item.height}px`,
-                      '--r': `${item.rotation}deg`,
-                      '--z': item.zIndex,
-                    } as CSSProperties
-                  }
-                  onPointerDown={(event) => handleNodePointerDown(event, item)}
-                  onPointerMove={handleNodePointerMove}
-                  onPointerUp={handleNodePointerUp}
-                  onPointerCancel={handleNodePointerUp}
-                  aria-label={`Selecionar ${
-                    item.table.name ?? `Mesa ${item.table.code}`
-                  }`}
-                >
-                  <span className="floor-table-shadow" />
-                  <span className={`floor-table-base shape-${item.shape}`} />
+                    {object.type === 'bar' && <span className="gmap-shine" aria-hidden="true" />}
 
-                  <span className="floor-table-content">
-                    <strong>{item.table.name ?? `Mesa ${item.table.code}`}</strong>
-                    <small>{statusLabel[item.table.status]}</small>
-                    <em>{item.table.capacity} lugares</em>
-                  </span>
+                    {(object.type === 'entrance' || object.type === 'door') && (
+                      <span className="gmap-door-glow" aria-hidden="true" />
+                    )}
 
-                  {editorMode && item.locked && (
-                    <span className="floor-table-lock">
-                      <Lock size={13} />
-                    </span>
-                  )}
+                    {editorMode && object.locked && (
+                      <span className="gmap-lock">
+                        <Lock size={13} />
+                      </span>
+                    )}
 
-                  {editorMode &&
-                    !selectedObjectId &&
-                    selectedTableId === item.table.id &&
-                    !item.locked && (
+                    {editorMode && selectedObjectId === object.id && !object.locked && (
                       <EditorHandles
                         onResizePointerDown={(event, handle) =>
-                          handleTransformPointerDown(
-                            event,
-                            'table',
-                            item.table.id,
-                            item,
-                            'resize',
-                            handle,
-                          )
+                          handleTransformPointerDown(event, 'object', object.id, object, 'resize', handle)
                         }
                         onRotatePointerDown={(event) =>
-                          handleTransformPointerDown(
-                            event,
-                            'table',
-                            item.table.id,
-                            item,
-                            'rotate',
-                          )
+                          handleTransformPointerDown(event, 'object', object.id, object, 'rotate')
                         }
                       />
                     )}
-                </button>
-              ))}
+                  </button>
+                );
+              })}
+
+              {visualTables.map((item) => {
+                const operational = getTableOperationalMeta(item.table);
+                const seats = seatPositions(item.shape, item.width, item.height, item.table.capacity);
+                const filledSeats = operational ? Math.min(operational.partySize, seats.length) : 0;
+                const dimmed = !editorMode && hasActiveFilter && !matchedTableIds.has(item.table.id);
+                const status = item.table.status;
+                const intel = riskById.get(item.table.id);
+                const needsAttention = Boolean(intel && intel.risk.level !== 'calm');
+
+                return (
+                  <button
+                    key={item.table.id}
+                    type="button"
+                    className={[
+                      'gmap-table',
+                      `shape-${item.shape}`,
+                      statusClass(status),
+                      intel ? `risk-${intel.risk.level}` : '',
+                      !editorMode && needsAttention ? 'is-attention' : '',
+                      !selectedObjectId && selectedTableId === item.table.id ? 'is-selected' : '',
+                      editorMode ? 'is-draggable' : '',
+                      item.locked ? 'is-locked' : '',
+                      dimmed ? 'is-dimmed' : '',
+                      operational ? 'is-live' : '',
+                    ].join(' ')}
+                    style={
+                      {
+                        '--x': `${item.x}px`,
+                        '--y': `${item.y}px`,
+                        '--w': `${item.width}px`,
+                        '--h': `${item.height}px`,
+                        '--r': `${item.rotation}deg`,
+                        '--z': item.zIndex,
+                        '--heat': intel ? intel.heat.toFixed(3) : '0',
+                      } as CSSProperties
+                    }
+                    onPointerDown={(event) => handleNodePointerDown(event, item)}
+                    onPointerMove={handleNodePointerMove}
+                    onPointerUp={handleNodePointerUp}
+                    onPointerCancel={handleNodePointerUp}
+                    aria-label={`Selecionar ${item.table.name ?? `Mesa ${item.table.code}`}`}
+                  >
+                    <span className="gmap-halo" aria-hidden="true" />
+
+                    <span className="gmap-seats" aria-hidden="true">
+                      {seats.map((seat, index) => (
+                        <i
+                          key={index}
+                          className={index < filledSeats ? 'is-filled' : ''}
+                          style={{
+                            transform: `translate(calc(-50% + ${roundNumber(seat.x)}px), calc(-50% + ${roundNumber(seat.y)}px)) rotate(${roundNumber(seat.angle)}deg)`,
+                          }}
+                        />
+                      ))}
+                    </span>
+
+                    <span className="gmap-top">
+                      <strong>{item.table.code}</strong>
+                      <small>{item.table.name ?? `Mesa ${item.table.code}`}</small>
+                      {operational ? (
+                        <em>
+                          <Users size={11} />
+                          {operational.partySize}
+                          <Clock size={11} />
+                          {operational.elapsed}
+                        </em>
+                      ) : (
+                        <em>{statusLabel[status]}</em>
+                      )}
+                    </span>
+
+                    {viewMode === 'xray' && intel && needsAttention && (
+                      <span className={`gmap-risk-badge level-${intel.risk.level}`}>
+                        {intel.risk.score}%
+                      </span>
+                    )}
+
+                    {viewMode === 'heatmap' && operational && intel && (
+                      <span className="gmap-heat-badge">
+                        {formatMoney(intel.meta.billCents)}
+                      </span>
+                    )}
+
+                    {status === 'BLOCKED' && (
+                      <span className="gmap-blocked-veil" aria-hidden="true">
+                        <Lock size={15} />
+                      </span>
+                    )}
+
+                    {!editorMode && status === 'WAITING_SERVICE' && (
+                      <span className="gmap-beacon is-service" aria-hidden="true">
+                        <BellRing size={12} />
+                      </span>
+                    )}
+
+                    {!editorMode && status === 'WAITING_PAYMENT' && (
+                      <span className="gmap-beacon is-payment" aria-hidden="true">
+                        <Receipt size={12} />
+                      </span>
+                    )}
+
+                    {!editorMode && status === 'DIRTY' && (
+                      <span className="gmap-beacon is-dirty" aria-hidden="true">
+                        <Sparkles size={12} />
+                      </span>
+                    )}
+
+                    {!editorMode && status === 'ORDER_IN_PROGRESS' && (
+                      <span className="gmap-steam" aria-hidden="true">
+                        <i />
+                        <i />
+                        <i />
+                      </span>
+                    )}
+
+                    {!editorMode && operational && (operational.ready > 0 || operational.preparing > 0) && (
+                      <span className="gmap-flags">
+                        {operational.ready > 0 && (
+                          <b className="is-ready">
+                            <Sparkles size={11} />
+                            {operational.ready}
+                          </b>
+                        )}
+                        {operational.preparing > 0 && (
+                          <b className="is-preparing">
+                            <Soup size={11} />
+                            {operational.preparing}
+                          </b>
+                        )}
+                      </span>
+                    )}
+
+                    {editorMode && item.locked && (
+                      <span className="gmap-lock">
+                        <Lock size={13} />
+                      </span>
+                    )}
+
+                    {editorMode && !selectedObjectId && selectedTableId === item.table.id && !item.locked && (
+                      <EditorHandles
+                        onResizePointerDown={(event, handle) =>
+                          handleTransformPointerDown(event, 'table', item.table.id, item, 'resize', handle)
+                        }
+                        onRotatePointerDown={(event) =>
+                          handleTransformPointerDown(event, 'table', item.table.id, item, 'rotate')
+                        }
+                      />
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
 
-        <aside className="floor-inspector">
-          {editorMode && selectedObject ? (
-            <div className="selected-table-panel floor-object-inspector">
-              <div className="selected-status-orb is-object">
-                <Layers3 size={24} />
-              </div>
-
-              <div>
-                <span className="panel-kicker">Editor do objeto</span>
-                <h3>{selectedObject.label}</h3>
-                <p>{objectTypeLabels[selectedObject.type] ?? 'Objeto do salao'}</p>
-              </div>
-
-              <div className="selected-table-grid">
-                <InfoTile
-                  label="Tipo"
-                  value={objectTypeLabels[selectedObject.type] ?? selectedObject.type}
-                />
-                <InfoTile label="Camada" value={String(selectedObject.zIndex)} />
-                <InfoTile
-                  label="Tamanho"
-                  value={`${Math.round(selectedObject.width)} x ${Math.round(
-                    selectedObject.height,
-                  )}`}
-                />
-                <InfoTile
-                  label="Rotacao"
-                  value={`${Math.round(selectedObject.rotation)} graus`}
-                />
-              </div>
-
-              <div className="floor-editor-section">
-                <span className="panel-kicker">Objeto</span>
-
-                <div className="floor-editor-form">
-                  <label>
-                    <span>Nome</span>
-                    <input
-                      value={selectedObject.label}
-                      onChange={(event) =>
-                        updateSelectedObject({ label: event.target.value })
-                      }
-                    />
-                  </label>
-
-                  <label>
-                    <span>Tipo</span>
-                    <select
-                      value={selectedObject.type}
-                      onChange={(event) =>
-                        updateSelectedObject({
-                          type: event.target.value,
-                          label: objectTypeLabels[event.target.value] ?? selectedObject.label,
-                        })
-                      }
-                    >
-                      {Object.entries(objectTypeLabels).map(([value, label]) => (
-                        <option key={value} value={value}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-              </div>
-
-              <div className="floor-editor-section">
-                <span className="panel-kicker">Posicao e forma</span>
-
-                <div className="floor-editor-form">
-                  <label>
-                    <span>X</span>
-                    <input
-                      type="number"
-                      value={Math.round(selectedObject.x)}
-                      onChange={(event) =>
-                        updateSelectedObject({
-                          x: snap(numberFrom(event.target.value, selectedObject.x)),
-                        })
-                      }
-                    />
-                  </label>
-
-                  <label>
-                    <span>Y</span>
-                    <input
-                      type="number"
-                      value={Math.round(selectedObject.y)}
-                      onChange={(event) =>
-                        updateSelectedObject({
-                          y: snap(numberFrom(event.target.value, selectedObject.y)),
-                        })
-                      }
-                    />
-                  </label>
-
-                  <label>
-                    <span>Largura</span>
-                    <input
-                      type="number"
-                      min={28}
-                      value={Math.round(selectedObject.width)}
-                      onChange={(event) =>
-                        updateSelectedObject({
-                          width: Math.max(
-                            28,
-                            numberFrom(event.target.value, selectedObject.width),
-                          ),
-                        })
-                      }
-                    />
-                  </label>
-
-                  <label>
-                    <span>Altura</span>
-                    <input
-                      type="number"
-                      min={18}
-                      value={Math.round(selectedObject.height)}
-                      onChange={(event) =>
-                        updateSelectedObject({
-                          height: Math.max(
-                            18,
-                            numberFrom(event.target.value, selectedObject.height),
-                          ),
-                        })
-                      }
-                    />
-                  </label>
-
-                  <label>
-                    <span>Rotacao</span>
-                    <input
-                      type="number"
-                      value={Math.round(selectedObject.rotation)}
-                      onChange={(event) =>
-                        updateSelectedObject({
-                          rotation: numberFrom(event.target.value, selectedObject.rotation),
-                        })
-                      }
-                    />
-                  </label>
-
-                  <label>
-                    <span>Camada</span>
-                    <input
-                      type="number"
-                      value={selectedObject.zIndex}
-                      onChange={(event) =>
-                        updateSelectedObject({ zIndex: Number(event.target.value) })
-                      }
-                    />
-                  </label>
+        {editorMode && (
+          <aside className="floor-inspector">
+            {editorMode && selectedObject ? (
+              <div className="selected-table-panel floor-object-inspector">
+                <div className="selected-status-orb is-object">
+                  <Layers3 size={24} />
                 </div>
 
-                <div className="editor-inline-actions">
-                  <button
-                    type="button"
-                    onClick={() => updateSelectedObject({ rotation: 0 })}
-                  >
-                    <RotateCcw size={15} />
-                    Zerar rotacao
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateSelectedObject({ locked: !selectedObject.locked })
-                    }
-                  >
-                    <Lock size={15} />
-                    {selectedObject.locked ? 'Destravar' : 'Travar'}
-                  </button>
+                <div>
+                  <span className="panel-kicker">Editor do objeto</span>
+                  <h3>{selectedObject.label}</h3>
+                  <p>{objectTypeLabels[selectedObject.type] ?? 'Objeto do salao'}</p>
                 </div>
 
-                <div className="editor-inline-actions">
-                  <button type="button" onClick={handleDuplicateSelectedObject}>
-                    <Copy size={15} />
-                    Duplicar
-                  </button>
+                <div className="selected-table-grid">
+                  <InfoTile label="Tipo" value={objectTypeLabels[selectedObject.type] ?? selectedObject.type} />
+                  <InfoTile label="Camada" value={String(selectedObject.zIndex)} />
+                  <InfoTile
+                    label="Tamanho"
+                    value={`${Math.round(selectedObject.width)} x ${Math.round(selectedObject.height)}`}
+                  />
+                  <InfoTile label="Rotacao" value={`${Math.round(selectedObject.rotation)} graus`} />
                 </div>
-              </div>
 
-              <div className="floor-editor-danger">
-                <strong>Remover objeto</strong>
-                <span>Remove o elemento do layout salvo do salao.</span>
-                <button type="button" onClick={handleDeleteSelectedObject}>
-                  <Trash2 size={15} />
-                  Remover objeto
-                </button>
-              </div>
-            </div>
-          ) : selectedTable ? (
-            <div className="selected-table-panel">
-              <div className={`selected-status-orb ${statusClass(selectedTable.status)}`}>
-                <Armchair size={24} />
-              </div>
+                <div className="floor-editor-section">
+                  <span className="panel-kicker">Objeto</span>
 
-              <div>
-                <span className="panel-kicker">
-                  {editorMode ? 'Editor da mesa' : 'Mesa selecionada'}
-                </span>
-                <h3>{selectedTable.name ?? `Mesa ${selectedTable.code}`}</h3>
-                <p>{statusHint[selectedTable.status]}</p>
-              </div>
+                  <div className="floor-editor-form">
+                    <label>
+                      <span>Nome</span>
+                      <input
+                        value={selectedObject.label}
+                        onChange={(event) => updateSelectedObject({ label: event.target.value })}
+                      />
+                    </label>
 
-              <div className="selected-table-grid">
-                <InfoTile label="Código" value={selectedTable.code} />
-                <InfoTile label="Status" value={statusLabel[selectedTable.status]} />
-                <InfoTile label="Capacidade" value={`${selectedTable.capacity} lugares`} />
-                <InfoTile label="Área" value={selectedTable.floorArea?.name ?? 'Sem área'} />
-              </div>
+                    <label>
+                      <span>Tipo</span>
+                      <select
+                        value={selectedObject.type}
+                        onChange={(event) =>
+                          updateSelectedObject({
+                            type: event.target.value,
+                            label: objectTypeLabels[event.target.value] ?? selectedObject.label,
+                          })
+                        }
+                      >
+                        {Object.entries(objectTypeLabels).map(([value, label]) => (
+                          <option key={value} value={value}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                </div>
 
-              {editorMode && selectedVisualTable && (
-                <>
-                  <div className="floor-editor-section">
-                    <span className="panel-kicker">Dados</span>
+                <div className="floor-editor-section">
+                  <span className="panel-kicker">Posicao e forma</span>
 
-                    <div className="floor-editor-form">
-                      <label>
-                        <span>Código</span>
-                        <input
-                          value={tableDraft.code}
-                          onChange={(event) =>
-                            setTableDraft((current) => ({
-                              ...current,
-                              code: event.target.value,
-                            }))
-                          }
-                        />
-                      </label>
+                  <div className="floor-editor-form">
+                    <label>
+                      <span>X</span>
+                      <input
+                        type="number"
+                        value={Math.round(selectedObject.x)}
+                        onChange={(event) =>
+                          updateSelectedObject({
+                            x: snap(numberFrom(event.target.value, selectedObject.x)),
+                          })
+                        }
+                      />
+                    </label>
 
-                      <label>
-                        <span>Nome</span>
-                        <input
-                          value={tableDraft.name}
-                          onChange={(event) =>
-                            setTableDraft((current) => ({
-                              ...current,
-                              name: event.target.value,
-                            }))
-                          }
-                        />
-                      </label>
+                    <label>
+                      <span>Y</span>
+                      <input
+                        type="number"
+                        value={Math.round(selectedObject.y)}
+                        onChange={(event) =>
+                          updateSelectedObject({
+                            y: snap(numberFrom(event.target.value, selectedObject.y)),
+                          })
+                        }
+                      />
+                    </label>
 
-                      <label>
-                        <span>Lugares</span>
-                        <input
-                          type="number"
-                          min={1}
-                          value={tableDraft.capacity}
-                          onChange={(event) =>
-                            setTableDraft((current) => ({
-                              ...current,
-                              capacity: Number(event.target.value),
-                            }))
-                          }
-                        />
-                      </label>
+                    <label>
+                      <span>Largura</span>
+                      <input
+                        type="number"
+                        min={28}
+                        value={Math.round(selectedObject.width)}
+                        onChange={(event) =>
+                          updateSelectedObject({
+                            width: Math.max(28, numberFrom(event.target.value, selectedObject.width)),
+                          })
+                        }
+                      />
+                    </label>
 
-                      <label>
-                        <span>Mínimo</span>
-                        <input
-                          type="number"
-                          min={1}
-                          value={tableDraft.minCapacity}
-                          onChange={(event) =>
-                            setTableDraft((current) => ({
-                              ...current,
-                              minCapacity: Number(event.target.value),
-                            }))
-                          }
-                        />
-                      </label>
-                    </div>
+                    <label>
+                      <span>Altura</span>
+                      <input
+                        type="number"
+                        min={18}
+                        value={Math.round(selectedObject.height)}
+                        onChange={(event) =>
+                          updateSelectedObject({
+                            height: Math.max(18, numberFrom(event.target.value, selectedObject.height)),
+                          })
+                        }
+                      />
+                    </label>
 
-                    <button
-                      className="editor-wide-button"
-                      onClick={() => void handleUpdateSelectedTable()}
-                      disabled={saving}
-                    >
-                      Salvar dados da mesa
+                    <label>
+                      <span>Rotacao</span>
+                      <input
+                        type="number"
+                        value={Math.round(selectedObject.rotation)}
+                        onChange={(event) =>
+                          updateSelectedObject({
+                            rotation: numberFrom(event.target.value, selectedObject.rotation),
+                          })
+                        }
+                      />
+                    </label>
+
+                    <label>
+                      <span>Camada</span>
+                      <input
+                        type="number"
+                        value={selectedObject.zIndex}
+                        onChange={(event) =>
+                          updateSelectedObject({
+                            zIndex: Number(event.target.value),
+                          })
+                        }
+                      />
+                    </label>
+                  </div>
+
+                  <div className="editor-inline-actions">
+                    <button type="button" onClick={() => updateSelectedObject({ rotation: 0 })}>
+                      <RotateCcw size={15} />
+                      Zerar rotacao
+                    </button>
+
+                    <button type="button" onClick={() => updateSelectedObject({ locked: !selectedObject.locked })}>
+                      <Lock size={15} />
+                      {selectedObject.locked ? 'Destravar' : 'Travar'}
                     </button>
                   </div>
 
-                  <div className="floor-editor-section">
-                    <span className="panel-kicker">Posição e forma</span>
+                  <div className="editor-inline-actions">
+                    <button type="button" onClick={handleDuplicateSelectedObject}>
+                      <Copy size={15} />
+                      Duplicar
+                    </button>
+                  </div>
+                </div>
 
-                    <div className="floor-editor-form">
-                      <label>
-                        <span>X</span>
-                        <input
-                          type="number"
-                          value={Math.round(selectedVisualTable.x)}
-                          onChange={(event) =>
+                <div className="floor-editor-danger">
+                  <strong>Remover objeto</strong>
+                  <span>Remove o elemento do layout salvo do salao.</span>
+                  <button type="button" onClick={handleDeleteSelectedObject}>
+                    <Trash2 size={15} />
+                    Remover objeto
+                  </button>
+                </div>
+              </div>
+            ) : selectedTable ? (
+              <div className="selected-table-panel">
+                <div className={`selected-status-orb ${statusClass(selectedTable.status)}`}>
+                  <Armchair size={24} />
+                </div>
+
+                <div>
+                  <span className="panel-kicker">{editorMode ? 'Editor da mesa' : 'Mesa selecionada'}</span>
+                  <h3>{selectedTable.name ?? `Mesa ${selectedTable.code}`}</h3>
+                  <p>{statusHint[selectedTable.status]}</p>
+                </div>
+
+                <div className="selected-table-grid">
+                  <InfoTile label="Código" value={selectedTable.code} />
+                  <InfoTile label="Status" value={statusLabel[selectedTable.status]} />
+                  <InfoTile label="Capacidade" value={`${selectedTable.capacity} lugares`} />
+                  <InfoTile label="Área" value={selectedTable.floorArea?.name ?? 'Sem área'} />
+                </div>
+
+                {editorMode && selectedVisualTable && (
+                  <>
+                    <div className="floor-editor-section">
+                      <span className="panel-kicker">Dados</span>
+
+                      <div className="floor-editor-form">
+                        <label>
+                          <span>Código</span>
+                          <input
+                            value={tableDraft.code}
+                            onChange={(event) =>
+                              setTableDraft((current) => ({
+                                ...current,
+                                code: event.target.value,
+                              }))
+                            }
+                          />
+                        </label>
+
+                        <label>
+                          <span>Nome</span>
+                          <input
+                            value={tableDraft.name}
+                            onChange={(event) =>
+                              setTableDraft((current) => ({
+                                ...current,
+                                name: event.target.value,
+                              }))
+                            }
+                          />
+                        </label>
+
+                        <label>
+                          <span>Lugares</span>
+                          <input
+                            type="number"
+                            min={1}
+                            value={tableDraft.capacity}
+                            onChange={(event) =>
+                              setTableDraft((current) => ({
+                                ...current,
+                                capacity: Number(event.target.value),
+                              }))
+                            }
+                          />
+                        </label>
+
+                        <label>
+                          <span>Mínimo</span>
+                          <input
+                            type="number"
+                            min={1}
+                            value={tableDraft.minCapacity}
+                            onChange={(event) =>
+                              setTableDraft((current) => ({
+                                ...current,
+                                minCapacity: Number(event.target.value),
+                              }))
+                            }
+                          />
+                        </label>
+                      </div>
+
+                      <button
+                        className="editor-wide-button"
+                        onClick={() => void handleUpdateSelectedTable()}
+                        disabled={saving}
+                      >
+                        Salvar dados da mesa
+                      </button>
+                    </div>
+
+                    <div className="floor-editor-section">
+                      <span className="panel-kicker">Posição e forma</span>
+
+                      <div className="floor-editor-form">
+                        <label>
+                          <span>X</span>
+                          <input
+                            type="number"
+                            value={Math.round(selectedVisualTable.x)}
+                            onChange={(event) =>
+                              updateSelectedLayout({
+                                x: snap(numberFrom(event.target.value, selectedVisualTable.x)),
+                              })
+                            }
+                          />
+                        </label>
+
+                        <label>
+                          <span>Y</span>
+                          <input
+                            type="number"
+                            value={Math.round(selectedVisualTable.y)}
+                            onChange={(event) =>
+                              updateSelectedLayout({
+                                y: snap(numberFrom(event.target.value, selectedVisualTable.y)),
+                              })
+                            }
+                          />
+                        </label>
+
+                        <label>
+                          <span>Largura</span>
+                          <input
+                            type="number"
+                            min={64}
+                            value={Math.round(selectedVisualTable.width)}
+                            onChange={(event) =>
+                              updateSelectedLayout({
+                                width: Math.max(64, numberFrom(event.target.value, selectedVisualTable.width)),
+                              })
+                            }
+                          />
+                        </label>
+
+                        <label>
+                          <span>Altura</span>
+                          <input
+                            type="number"
+                            min={56}
+                            value={Math.round(selectedVisualTable.height)}
+                            onChange={(event) =>
+                              updateSelectedLayout({
+                                height: Math.max(56, numberFrom(event.target.value, selectedVisualTable.height)),
+                              })
+                            }
+                          />
+                        </label>
+
+                        <label>
+                          <span>Rotação</span>
+                          <input
+                            type="number"
+                            value={Math.round(selectedVisualTable.rotation)}
+                            onChange={(event) =>
+                              updateSelectedLayout({
+                                rotation: numberFrom(event.target.value, selectedVisualTable.rotation),
+                              })
+                            }
+                          />
+                        </label>
+
+                        <label>
+                          <span>Camada</span>
+                          <input
+                            type="number"
+                            value={selectedVisualTable.zIndex}
+                            onChange={(event) =>
+                              updateSelectedLayout({
+                                zIndex: Number(event.target.value),
+                              })
+                            }
+                          />
+                        </label>
+
+                        <label>
+                          <span>Formato</span>
+                          <select
+                            value={selectedVisualTable.shape}
+                            onChange={(event) =>
+                              updateSelectedLayout({
+                                shape: event.target.value,
+                              })
+                            }
+                          >
+                            {Object.entries(shapeLabels).map(([value, label]) => (
+                              <option key={value} value={value}>
+                                {label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+
+                      <div className="editor-inline-actions">
+                        <button
+                          onClick={() =>
                             updateSelectedLayout({
-                              x: snap(numberFrom(event.target.value, selectedVisualTable.x)),
+                              rotation: 0,
                             })
-                          }
-                        />
-                      </label>
-
-                      <label>
-                        <span>Y</span>
-                        <input
-                          type="number"
-                          value={Math.round(selectedVisualTable.y)}
-                          onChange={(event) =>
-                            updateSelectedLayout({
-                              y: snap(numberFrom(event.target.value, selectedVisualTable.y)),
-                            })
-                          }
-                        />
-                      </label>
-
-                      <label>
-                        <span>Largura</span>
-                        <input
-                          type="number"
-                          min={64}
-                          value={Math.round(selectedVisualTable.width)}
-                          onChange={(event) =>
-                            updateSelectedLayout({
-                              width: Math.max(
-                                64,
-                                numberFrom(event.target.value, selectedVisualTable.width),
-                              ),
-                            })
-                          }
-                        />
-                      </label>
-
-                      <label>
-                        <span>Altura</span>
-                        <input
-                          type="number"
-                          min={56}
-                          value={Math.round(selectedVisualTable.height)}
-                          onChange={(event) =>
-                            updateSelectedLayout({
-                              height: Math.max(
-                                56,
-                                numberFrom(event.target.value, selectedVisualTable.height),
-                              ),
-                            })
-                          }
-                        />
-                      </label>
-
-                      <label>
-                        <span>Rotação</span>
-                        <input
-                          type="number"
-                          value={Math.round(selectedVisualTable.rotation)}
-                          onChange={(event) =>
-                            updateSelectedLayout({
-                              rotation: numberFrom(
-                                event.target.value,
-                                selectedVisualTable.rotation,
-                              ),
-                            })
-                          }
-                        />
-                      </label>
-
-                      <label>
-                        <span>Camada</span>
-                        <input
-                          type="number"
-                          value={selectedVisualTable.zIndex}
-                          onChange={(event) =>
-                            updateSelectedLayout({
-                              zIndex: Number(event.target.value),
-                            })
-                          }
-                        />
-                      </label>
-
-                      <label>
-                        <span>Formato</span>
-                        <select
-                          value={selectedVisualTable.shape}
-                          onChange={(event) =>
-                            updateSelectedLayout({ shape: event.target.value })
                           }
                         >
-                          {Object.entries(shapeLabels).map(([value, label]) => (
-                            <option key={value} value={value}>
-                              {label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
+                          <RotateCcw size={15} />
+                          Zerar rotação
+                        </button>
+
+                        <button
+                          onClick={() =>
+                            updateSelectedLayout({
+                              locked: !selectedVisualTable.locked,
+                            })
+                          }
+                        >
+                          <Lock size={15} />
+                          {selectedVisualTable.locked ? 'Destravar' : 'Travar'}
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="editor-inline-actions">
-                      <button
-                        onClick={() =>
-                          updateSelectedLayout({
-                            rotation: 0,
-                          })
-                        }
-                      >
-                        <RotateCcw size={15} />
-                        Zerar rotação
-                      </button>
-
-                      <button
-                        onClick={() =>
-                          updateSelectedLayout({
-                            locked: !selectedVisualTable.locked,
-                          })
-                        }
-                      >
-                        <Lock size={15} />
-                        {selectedVisualTable.locked ? 'Destravar' : 'Travar'}
+                    <div className="floor-editor-danger">
+                      <strong>Excluir mesa</strong>
+                      <span>Só funciona para mesa sem atendimento, reserva ou histórico.</span>
+                      <button onClick={() => void handleDeleteSelectedTable()} disabled={saving}>
+                        <Trash2 size={15} />
+                        Excluir mesa
                       </button>
                     </div>
-                  </div>
+                  </>
+                )}
 
-                  <div className="floor-editor-danger">
-                    <strong>Excluir mesa</strong>
-                    <span>
-                      Só funciona para mesa sem atendimento, reserva ou histórico.
-                    </span>
-                    <button
-                      onClick={() => void handleDeleteSelectedTable()}
-                      disabled={saving}
-                    >
-                      <Trash2 size={15} />
-                      Excluir mesa
-                    </button>
-                  </div>
-                </>
-              )}
-
-              {!editorMode && selectedTable.sessions?.[0] && (
-                <div className="session-mini-card">
-                  <Users size={18} />
-                  <div>
-                    <strong>Sessão aberta</strong>
-                    <span>
-                      {selectedTable.sessions[0].partySize ?? selectedTable.capacity}{' '}
-                      pessoas ·{' '}
-                      {new Date(selectedTable.sessions[0].openedAt).toLocaleTimeString(
-                        'pt-BR',
-                        {
+                {!editorMode && selectedTable.sessions?.[0] && (
+                  <div className="session-mini-card">
+                    <Users size={18} />
+                    <div>
+                      <strong>Sessão aberta</strong>
+                      <span>
+                        {selectedTable.sessions[0].partySize ?? selectedTable.capacity} pessoas ·{' '}
+                        {new Date(selectedTable.sessions[0].openedAt).toLocaleTimeString('pt-BR', {
                           hour: '2-digit',
                           minute: '2-digit',
-                        },
-                      )}
-                    </span>
+                        })}
+                      </span>
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
 
-              {!editorMode && (
-                <SelectedActions
-                  table={selectedTable}
-                  onChangeStatus={onChangeStatus}
-                />
-              )}
-            </div>
-          ) : (
-            <div className="floor-inspector-empty">
-              <Armchair size={34} />
-              <strong>Selecione uma mesa</strong>
-              <span>Escolha uma mesa no mapa para operar ou editar.</span>
-            </div>
-          )}
-        </aside>
+                {!editorMode && <SelectedActions table={selectedTable} onChangeStatus={onChangeStatus} />}
+              </div>
+            ) : (
+              <div className="floor-inspector-empty">
+                <Armchair size={34} />
+                <strong>Selecione uma mesa</strong>
+                <span>Escolha uma mesa no mapa para operar ou editar.</span>
+              </div>
+            )}
+          </aside>
+        )}
+
+        {!editorMode && (
+          <FloorIntelPanel
+            ranked={rankedTables}
+            alerts={floorAlerts}
+            attentionCount={attentionCount}
+            viewMode={viewMode}
+            selectedTableId={selectedTableId}
+            onPick={(id) => {
+              selectTable(id);
+              onOpenTable?.(id);
+            }}
+          />
+        )}
       </div>
 
       <div className="floor-map-legend">
@@ -2048,15 +2338,119 @@ export function FloorMapCanvas({
   );
 }
 
+type IntelRow = {
+  table: RestaurantTable;
+  meta: ReturnType<typeof tableMeta>;
+  risk: ReturnType<typeof tableRisk>;
+  heat: number;
+};
+
+function FloorIntelPanel({
+  ranked,
+  alerts,
+  attentionCount,
+  viewMode,
+  selectedTableId,
+  onPick,
+}: {
+  ranked: IntelRow[];
+  alerts: ReturnType<typeof buildAlerts>;
+  attentionCount: number;
+  viewMode: FloorViewMode;
+  selectedTableId: string | null;
+  onPick: (tableId: string) => void;
+}) {
+  const occupiedRows = ranked.filter((row) => row.meta.occupied || row.risk.level !== 'calm');
+  const visibleRows = occupiedRows.length > 0 ? occupiedRows : ranked;
+
+  const modeCopy: Record<FloorViewMode, { title: string; hint: string }> = {
+    operation: { title: 'Inteligência ao vivo', hint: 'Mesas que pedem ação aparecem no topo.' },
+    xray: { title: 'Raio-X operacional', hint: 'Só o que precisa de você está aceso no mapa.' },
+    heatmap: { title: 'Mapa de calor', hint: 'Quanto mais quente, maior o consumo da mesa.' },
+  };
+
+  return (
+    <aside className="gmap-intel">
+      <header className="gmap-intel-head">
+        <div>
+          <span className="gmap-intel-kicker">{modeCopy[viewMode].title}</span>
+          <strong>
+            {attentionCount > 0 ? `${attentionCount} mesa${attentionCount === 1 ? '' : 's'} em atenção` : 'Salão tranquilo'}
+          </strong>
+        </div>
+        <span className={attentionCount > 0 ? 'gmap-intel-pip is-on' : 'gmap-intel-pip'}>
+          <Radar size={16} />
+        </span>
+      </header>
+
+      <p className="gmap-intel-hint">{modeCopy[viewMode].hint}</p>
+
+      {alerts.length > 0 && (
+        <div className="gmap-intel-alerts">
+          {alerts.slice(0, 4).map((alert) => (
+            <button
+              key={alert.id}
+              type="button"
+              className={`gmap-intel-alert sev-${alert.severity}`}
+              onClick={() => alert.tableId && onPick(alert.tableId)}
+            >
+              <span className="gmap-intel-alert-dot" />
+              <span className="gmap-intel-alert-copy">
+                <strong>{alert.title}</strong>
+                <small>{alert.detail}</small>
+              </span>
+              <ChevronRight size={15} />
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="gmap-intel-list" role="list">
+        {visibleRows.map((row) => {
+          const label = row.table.name ?? `Mesa ${row.table.code}`;
+          return (
+            <button
+              key={row.table.id}
+              type="button"
+              role="listitem"
+              className={[
+                'gmap-intel-row',
+                statusClass(row.table.status),
+                `risk-${row.risk.level}`,
+                selectedTableId === row.table.id ? 'is-selected' : '',
+              ].join(' ')}
+              onClick={() => onPick(row.table.id)}
+            >
+              <span className="gmap-intel-dot" />
+              <span className="gmap-intel-row-main">
+                <strong>{label}</strong>
+                <small>
+                  {row.meta.occupied
+                    ? `${row.meta.partySize} pessoas · ${row.meta.elapsedLabel}`
+                    : statusLabel[row.table.status]}
+                </small>
+              </span>
+              {viewMode === 'heatmap' && row.meta.occupied ? (
+                <span className="gmap-intel-value">{formatMoney(row.meta.billCents)}</span>
+              ) : row.risk.level !== 'calm' ? (
+                <span className={`gmap-intel-risk level-${row.risk.level}`}>{row.risk.score}%</span>
+              ) : (
+                <span className="gmap-intel-risk is-calm">{riskLevelLabel[row.risk.level]}</span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </aside>
+  );
+}
+
 function SelectedActions({
   table,
   onChangeStatus,
 }: {
   table: RestaurantTable;
-  onChangeStatus: (
-    table: RestaurantTable,
-    status: TableStatus,
-  ) => void | Promise<void>;
+  onChangeStatus: (table: RestaurantTable, status: TableStatus) => void | Promise<void>;
 }) {
   const currentSession = table.sessions?.[0] ?? null;
   const hasOpenSession = Boolean(table.currentSessionId || currentSession);
@@ -2070,33 +2464,18 @@ function SelectedActions({
     <div className="selected-actions">
       {hasOpenSession && (
         <div className="operational-hint">
-          Esta mesa tem atendimento aberto. Para bloquear, liberar ou excluir,
-          finalize a conta e feche a sessão.
+          Esta mesa tem atendimento aberto. Para bloquear, liberar ou excluir, finalize a conta e feche a sessão.
         </div>
       )}
 
-      {canBlock && (
-        <button onClick={() => void onChangeStatus(table, 'BLOCKED')}>
-          Bloquear
-        </button>
-      )}
+      {canBlock && <button onClick={() => void onChangeStatus(table, 'BLOCKED')}>Bloquear</button>}
 
-      {canRelease && (
-        <button onClick={() => void onChangeStatus(table, 'AVAILABLE')}>
-          Liberar
-        </button>
-      )}
+      {canRelease && <button onClick={() => void onChangeStatus(table, 'AVAILABLE')}>Liberar</button>}
 
-      {canClean && (
-        <button onClick={() => void onChangeStatus(table, 'AVAILABLE')}>
-          Limpar mesa
-        </button>
-      )}
+      {canClean && <button onClick={() => void onChangeStatus(table, 'AVAILABLE')}>Limpar mesa</button>}
 
       {canCallService && (
-        <button onClick={() => void onChangeStatus(table, 'WAITING_SERVICE')}>
-          Chamar atendimento
-        </button>
+        <button onClick={() => void onChangeStatus(table, 'WAITING_SERVICE')}>Chamar atendimento</button>
       )}
     </div>
   );
@@ -2106,10 +2485,7 @@ function EditorHandles({
   onResizePointerDown,
   onRotatePointerDown,
 }: {
-  onResizePointerDown: (
-    event: PointerEvent<HTMLElement>,
-    handle: ResizeHandle,
-  ) => void;
+  onResizePointerDown: (event: PointerEvent<HTMLElement>, handle: ResizeHandle) => void;
   onRotatePointerDown: (event: PointerEvent<HTMLElement>) => void;
 }) {
   const handles: ResizeHandle[] = ['nw', 'ne', 'sw', 'se'];
@@ -2149,16 +2525,9 @@ function LegendItem({ status, label }: { status: TableStatus; label: string }) {
   );
 }
 
-function buildVisualTable(
-  table: RestaurantTable,
-  index: number,
-  activeMap: FloorMap | null,
-): VisualTable {
+function buildVisualTable(table: RestaurantTable, index: number, activeMap: FloorMap | null): VisualTable {
   const mapObject =
-    activeMap?.objects?.find(
-      (object) =>
-        object.tableId === table.id && (object.type ?? 'table') === 'table',
-    ) ?? null;
+    activeMap?.objects?.find((object) => object.tableId === table.id && (object.type ?? 'table') === 'table') ?? null;
 
   const tableObject = table.floorObjects?.[0] ?? null;
   const object = mapObject ?? tableObject;
@@ -2197,10 +2566,7 @@ function buildVisualObject(object: FloorObject, index: number): FloorObjectLayou
   };
 }
 
-function tableLayoutToInput(
-  item: VisualTable,
-  index: number,
-): FloorMapLayoutObjectInput {
+function tableLayoutToInput(item: VisualTable, index: number): FloorMapLayoutObjectInput {
   return {
     tableId: item.table.id,
     type: 'table',
@@ -2218,10 +2584,7 @@ function tableLayoutToInput(
   };
 }
 
-function floorObjectToInput(
-  object: FloorObjectLayout,
-  index: number,
-): FloorMapLayoutObjectInput {
+function floorObjectToInput(object: FloorObjectLayout, index: number): FloorMapLayoutObjectInput {
   return {
     tableId: null,
     type: object.type,
@@ -2268,8 +2631,37 @@ function statusClass(status: TableStatus) {
   return `table-status-${status.toLowerCase().replaceAll('_', '-')}`;
 }
 
+function getTableOperationalMeta(table: RestaurantTable) {
+  const session = table.sessions?.[0];
+  if (!session) return null;
+
+  const orders = session.orders ?? [];
+  const tickets = orders.flatMap((order) => order.kitchenTickets ?? []);
+
+  return {
+    partySize: session.partySize ?? table.capacity,
+    elapsed: formatShortElapsed(session.openedAt),
+    orders: orders.filter((order) => order.status !== 'DRAFT').length,
+    preparing: tickets.filter((ticket) => ['OPEN', 'IN_PREPARATION'].includes(ticket.status)).length,
+    ready: tickets.filter((ticket) => ticket.status === 'READY').length,
+  };
+}
+
+function formatShortElapsed(value: string) {
+  const minutes = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 60_000));
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, '0')}`;
+}
+
 function objectTypeClass(type: string) {
   return `object-type-${type.toLowerCase().replaceAll('_', '-')}`;
+}
+
+function formatMoney(cents: number) {
+  return new Intl.NumberFormat('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+  }).format(cents / 100);
 }
 
 function createDraftObjectId() {

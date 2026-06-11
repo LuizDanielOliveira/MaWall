@@ -30,6 +30,7 @@ describe('OrdersService workflow guards', () => {
         }),
       },
       order: {
+        findFirst: jest.fn().mockResolvedValue(null),
         create: jest.fn(),
       },
     };
@@ -51,6 +52,24 @@ describe('OrdersService workflow guards', () => {
     ).rejects.toThrow('A conta já foi solicitada');
 
     expect(prisma.order.create).not.toHaveBeenCalled();
+  });
+
+  it('reuses the open draft while another order is in production', async () => {
+    const { prisma, service } = createService(TableStatus.ORDER_IN_PROGRESS);
+    const draft = {
+      id: 'draft-1',
+      tableSessionId: 'session-1',
+      status: OrderStatus.DRAFT,
+    };
+    prisma.order.findFirst = jest.fn().mockResolvedValue({ id: draft.id });
+    jest.spyOn(service, 'findOne').mockResolvedValue(draft as never);
+
+    await expect(
+      service.create(user as never, { tableSessionId: 'session-1' }),
+    ).resolves.toEqual(draft);
+
+    expect(prisma.order.create).not.toHaveBeenCalled();
+    expect(service.findOne).toHaveBeenCalledWith(user, draft.id);
   });
 
   it('returns paginated orders with relational filters', async () => {

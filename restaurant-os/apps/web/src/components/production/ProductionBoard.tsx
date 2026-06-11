@@ -1,3 +1,4 @@
+import { CheckCircle2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type KitchenTicket } from "../../lib/api";
 import { ProductionColumn } from "./ProductionColumn";
@@ -19,6 +20,7 @@ import {
   getProductionGroups,
   getProductionMetrics,
   getProductionStations,
+  getTableLabel,
   sortProductionTickets,
 } from "./production.utils";
 
@@ -43,7 +45,10 @@ export function ProductionBoard({
 }: ProductionBoardProps) {
   const boardRef = useRef<HTMLElement | null>(null);
   const knownTicketIds = useRef<Set<string> | null>(null);
+  const knownTicketStatuses = useRef<Map<string, string> | null>(null);
   const recentTimer = useRef<number | null>(null);
+  const transitionTimer = useRef<number | null>(null);
+  const deliveryTimer = useRef<number | null>(null);
   const [selectedStatus, setSelectedStatus] =
     useState<ProductionStatusFilter>("ALL");
   const [selectedStationId, setSelectedStationId] = useState("ALL");
@@ -57,6 +62,10 @@ export function ProductionBoard({
   const [recentTicketIds, setRecentTicketIds] = useState<Set<string>>(
     () => new Set(),
   );
+  const [transitioningTicketIds, setTransitioningTicketIds] = useState<
+    Set<string>
+  >(() => new Set());
+  const [deliveryNotice, setDeliveryNotice] = useState<string | null>(null);
 
   const activeTickets = useMemo(() => getActiveTickets(tickets), [tickets]);
   const stations = useMemo(
@@ -125,6 +134,36 @@ export function ProductionBoard({
   }, [activeTickets]);
 
   useEffect(() => {
+    const statuses = new Map(
+      activeTickets.map((ticket) => [ticket.id, ticket.status]),
+    );
+
+    if (knownTicketStatuses.current === null) {
+      knownTicketStatuses.current = statuses;
+      return;
+    }
+
+    const changedIds = activeTickets
+      .filter((ticket) => {
+        const previousStatus = knownTicketStatuses.current?.get(ticket.id);
+        return previousStatus && previousStatus !== ticket.status;
+      })
+      .map((ticket) => ticket.id);
+
+    knownTicketStatuses.current = statuses;
+    if (changedIds.length === 0) return;
+
+    setTransitioningTicketIds(new Set(changedIds));
+    if (transitionTimer.current) {
+      window.clearTimeout(transitionTimer.current);
+    }
+
+    transitionTimer.current = window.setTimeout(() => {
+      setTransitioningTicketIds(new Set());
+    }, 1_600);
+  }, [activeTickets]);
+
+  useEffect(() => {
     function handleFullscreenChange() {
       setFullscreen(document.fullscreenElement === boardRef.current);
     }
@@ -133,6 +172,8 @@ export function ProductionBoard({
     return () => {
       document.removeEventListener("fullscreenchange", handleFullscreenChange);
       if (recentTimer.current) window.clearTimeout(recentTimer.current);
+      if (transitionTimer.current) window.clearTimeout(transitionTimer.current);
+      if (deliveryTimer.current) window.clearTimeout(deliveryTimer.current);
     };
   }, []);
 
@@ -199,6 +240,14 @@ export function ProductionBoard({
         if (action === "start") await api.startBarTicket(token, ticket.id);
         if (action === "ready") await api.markBarTicketReady(token, ticket.id);
         if (action === "deliver") await api.deliverBarTicket(token, ticket.id);
+      }
+
+      if (action === "deliver") {
+        setDeliveryNotice(`${getTableLabel(ticket)} entregue`);
+        if (deliveryTimer.current) window.clearTimeout(deliveryTimer.current);
+        deliveryTimer.current = window.setTimeout(() => {
+          setDeliveryNotice(null);
+        }, 2_200);
       }
 
       await onRefresh();
@@ -270,6 +319,7 @@ export function ProductionBoard({
               now={now}
               busyTicketId={busyTicketId}
               recentTicketIds={recentTicketIds}
+              transitioningTicketIds={transitioningTicketIds}
               permissions={permissions}
               onAction={runTicketAction}
             />
@@ -283,6 +333,16 @@ export function ProductionBoard({
           <button onClick={() => setMessage(null)} aria-label="Fechar mensagem">
             ×
           </button>
+        </div>
+      )}
+
+      {deliveryNotice && (
+        <div className="production-delivery-notice" role="status">
+          <CheckCircle2 size={22} />
+          <span>
+            <strong>Entrega confirmada</strong>
+            {deliveryNotice}
+          </span>
         </div>
       )}
     </section>

@@ -331,6 +331,22 @@ export type RestaurantTable = {
     waiterId: string | null;
     openedAt: string;
     status: TableSessionStatus;
+    bill?: Pick<Bill, "id" | "status" | "totalCents" | "paidCents"> | null;
+    orders?: Array<{
+      id: string;
+      status: OrderStatus;
+      createdAt: string;
+      items?: Array<{
+        id: string;
+        quantity: number;
+        status: OrderItemStatus;
+      }>;
+      kitchenTickets?: Array<{
+        id: string;
+        status: KitchenTicketStatus;
+        kitchenStation?: Pick<KitchenStation, "type"> | null;
+      }>;
+    }>;
   }>;
 };
 
@@ -912,19 +928,124 @@ export type PurchaseOrder = {
   }>;
 };
 
+export type CashRegisterStatus = "OPEN" | "CLOSED";
+export type CashMovementType =
+  | "OPENING"
+  | "IN"
+  | "OUT"
+  | "WITHDRAWAL"
+  | "CLOSING"
+  | "ADJUSTMENT";
+
 export type CashRegister = {
   id: string;
   tenantId: string;
   branchId: string;
-  openedBy: string;
+  shiftId?: string | null;
+  name: string;
+  openedBy?: string | null;
   closedBy?: string | null;
-  status: string;
+  openedByUser?: Pick<User, "id" | "name" | "email"> | null;
+  closedByUser?: Pick<User, "id" | "name" | "email"> | null;
+  status: CashRegisterStatus;
   openingAmountCents: number;
-  closingAmountCents?: number | null;
-  openedAt: string;
+  closingAmountCents: number;
+  expectedCashCents?: number | null;
+  differenceCents?: number | null;
+  note?: string | null;
+  openedAt?: string | null;
   closedAt?: string | null;
   createdAt: string;
   updatedAt: string;
+};
+
+export type CashMovement = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  cashRegisterId: string;
+  type: CashMovementType;
+  amountCents: number;
+  reason?: string | null;
+  note?: string | null;
+  createdBy: string;
+  createdByUser?: Pick<User, "id" | "name" | "email"> | null;
+  createdAt: string;
+};
+
+export type PaymentMethodSummary = Record<
+  PaymentMethod,
+  {
+    count: number;
+    amountCents: number;
+  }
+>;
+
+export type CashRegisterSummary = {
+  cashRegister: CashRegister;
+  period: {
+    openedAt: string;
+    closedAt?: string | null;
+  };
+  payments: PaymentMethodSummary;
+  cash: {
+    openingAmountCents: number;
+    cashPaymentsCents: number;
+    manualInCents: number;
+    manualOutCents: number;
+    withdrawalsCents: number;
+    adjustmentsCents: number;
+    expectedCashCents: number;
+    countedCashCents?: number | null;
+    differenceCents?: number | null;
+  };
+  totals: {
+    grossPaymentsCents: number;
+    paymentRecordsCount: number;
+    closedBillsCount: number;
+    openBillsCount: number;
+    pendingBillsCount: number;
+  };
+  movements: CashMovement[];
+};
+
+export type ShiftStatus = "OPEN" | "CLOSED";
+
+export type Shift = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  name?: string | null;
+  status: ShiftStatus;
+  openedBy: string;
+  closedBy?: string | null;
+  openedByUser?: Pick<User, "id" | "name" | "email"> | null;
+  closedByUser?: Pick<User, "id" | "name" | "email"> | null;
+  openedAt: string;
+  closedAt?: string | null;
+  note?: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ShiftSummary = {
+  shift: Shift;
+  period: {
+    openedAt: string;
+    closedAt?: string | null;
+  };
+  payments: PaymentMethodSummary;
+  totals: {
+    grossPaymentsCents: number;
+    closedBillsCount: number;
+    salesCents: number;
+    discountsCents: number;
+    ordersCount: number;
+    cancelledOrdersCount: number;
+    cashRegistersCount: number;
+    cashDifferenceCents: number;
+  };
+  cashRegisters: CashRegister[];
 };
 
 export type AiInsight = {
@@ -1977,10 +2098,35 @@ export const api = {
     });
   },
 
-  cashRegisters(token: string, query?: QueryParams) {
-    return apiFetch<CashRegister[]>("/cash-registers", {
+  cashRegisterCurrent(token: string) {
+    return apiFetch<CashRegisterSummary | null>("/cash-registers/current", {
+      token,
+    });
+  },
+
+  cashRegisters(
+    token: string,
+    query?: {
+      status?: CashRegisterStatus;
+      from?: string;
+      to?: string;
+      page?: number;
+      limit?: number;
+    },
+  ) {
+    return apiFetch<Paginated<CashRegisterSummary>>("/cash-registers", {
       token,
       query,
+    });
+  },
+
+  cashRegister(token: string, id: string) {
+    return apiFetch<CashRegisterSummary>(`/cash-registers/${id}`, { token });
+  },
+
+  cashRegisterSummary(token: string, id: string) {
+    return apiFetch<CashRegisterSummary>(`/cash-registers/${id}/summary`, {
+      token,
     });
   },
 
@@ -1991,23 +2137,84 @@ export const api = {
       note?: string;
     },
   ) {
-    return apiFetch<CashRegister>("/cash-registers/open", {
+    return apiFetch<CashRegisterSummary>("/cash-registers/open", {
       method: "POST",
       token,
       body,
     });
   },
 
+  createCashMovement(
+    token: string,
+    cashRegisterId: string,
+    body: {
+      type: "IN" | "OUT" | "WITHDRAWAL" | "ADJUSTMENT";
+      amountCents: number;
+      adjustmentDirection?: "IN" | "OUT";
+      reason?: string;
+      note?: string;
+    },
+  ) {
+    return apiFetch<CashRegisterSummary>(
+      `/cash-registers/${cashRegisterId}/movements`,
+      {
+        method: "POST",
+        token,
+        body,
+      },
+    );
+  },
+
   closeCashRegister(
     token: string,
     cashRegisterId: string,
     body: {
-      closingAmountCents: number;
+      countedCashCents: number;
       note?: string;
     },
   ) {
-    return apiFetch<CashRegister>(`/cash-registers/${cashRegisterId}/close`, {
-      method: "PATCH",
+    return apiFetch<CashRegisterSummary>(
+      `/cash-registers/${cashRegisterId}/close`,
+      {
+        method: "POST",
+        token,
+        body,
+      },
+    );
+  },
+
+  shiftCurrent(token: string) {
+    return apiFetch<ShiftSummary | null>("/shifts/current", { token });
+  },
+
+  shifts(token: string) {
+    return apiFetch<ShiftSummary[]>("/shifts", { token });
+  },
+
+  openShift(
+    token: string,
+    body: {
+      name?: string;
+      note?: string;
+    },
+  ) {
+    return apiFetch<ShiftSummary>("/shifts/open", {
+      method: "POST",
+      token,
+      body,
+    });
+  },
+
+  closeShift(
+    token: string,
+    id: string,
+    body: {
+      note?: string;
+      force?: boolean;
+    } = {},
+  ) {
+    return apiFetch<ShiftSummary>(`/shifts/${id}/close`, {
+      method: "POST",
       token,
       body,
     });

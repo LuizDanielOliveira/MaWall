@@ -1,0 +1,162 @@
+import {
+  CashMovementType,
+  CashRegisterStatus,
+  PaymentMethod,
+} from '@prisma/client';
+import { CashRegistersService } from './cash-registers.service';
+
+describe('CashRegistersService', () => {
+  const user = {
+    sub: 'user-1',
+    tenantId: 'tenant-1',
+    branchId: 'branch-1',
+  };
+  const cashRegister = {
+    id: 'cash-1',
+    tenantId: user.tenantId,
+    branchId: user.branchId,
+    shiftId: null,
+    name: 'Caixa Principal',
+    status: CashRegisterStatus.OPEN,
+    openedBy: user.sub,
+    closedBy: null,
+    openedAt: new Date('2026-06-10T10:00:00Z'),
+    closedAt: null,
+    openingAmountCents: 20_000,
+    closingAmountCents: 0,
+    expectedCashCents: null,
+    differenceCents: null,
+    note: null,
+    createdAt: new Date('2026-06-10T10:00:00Z'),
+    updatedAt: new Date('2026-06-10T10:00:00Z'),
+  };
+
+  function createService(overrides: Record<string, unknown> = {}) {
+    const prisma = {
+      cashRegister: {
+        findFirst: jest.fn().mockResolvedValue(cashRegister),
+        count: jest.fn().mockResolvedValue(1),
+      },
+      externalPaymentRecord: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      cashMovement: {
+        findMany: jest.fn().mockResolvedValue([]),
+        create: jest.fn(),
+      },
+      bill: {
+        count: jest.fn().mockResolvedValue(0),
+      },
+      user: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            { id: user.sub, name: 'Admin', email: 'admin@demo.com' },
+          ]),
+      },
+      ...overrides,
+    };
+    const service = new CashRegistersService(
+      prisma as never,
+      { create: jest.fn() } as never,
+      { emitToBranch: jest.fn() } as never,
+    );
+    return { prisma, service };
+  }
+
+  it('calculates expected physical cash without card and Pix payments', async () => {
+    const { service } = createService({
+      externalPaymentRecord: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 'payment-1',
+            method: PaymentMethod.CASH,
+            amountCents: 50_000,
+          },
+          {
+            id: 'payment-2',
+            method: PaymentMethod.CREDIT_MACHINE,
+            amountCents: 30_000,
+          },
+          {
+            id: 'payment-3',
+            method: PaymentMethod.PIX_EXTERNAL,
+            amountCents: 20_000,
+          },
+        ]),
+      },
+      cashMovement: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 'movement-1',
+            type: CashMovementType.IN,
+            amountCents: 10_000,
+            createdBy: user.sub,
+          },
+          {
+            id: 'movement-2',
+            type: CashMovementType.OUT,
+            amountCents: 5_000,
+            createdBy: user.sub,
+          },
+          {
+            id: 'movement-3',
+            type: CashMovementType.WITHDRAWAL,
+            amountCents: 30_000,
+            createdBy: user.sub,
+          },
+        ]),
+      },
+    });
+
+    const summary = await service.calculateSummary(user as never, cashRegister);
+
+    expect(summary.cash.expectedCashCents).toBe(45_000);
+    expect(summary.payments.CREDIT_MACHINE.amountCents).toBe(30_000);
+    expect(summary.payments.PIX_EXTERNAL.amountCents).toBe(20_000);
+    expect(summary.totals.grossPaymentsCents).toBe(100_000);
+  });
+
+  it('blocks manual movement on a closed cash register', async () => {
+    const { service } = createService({
+      cashRegister: {
+        findFirst: jest.fn().mockResolvedValue({
+          ...cashRegister,
+          status: CashRegisterStatus.CLOSED,
+        }),
+      },
+    });
+
+    await expect(
+      service.createMovement(user as never, cashRegister.id, {
+        type: CashMovementType.IN,
+        amountCents: 1_000,
+      }),
+    ).rejects.toThrow('Este caixa já foi fechado');
+  });
+
+  it('requires a reason for withdrawals', async () => {
+    const { service } = createService();
+
+    await expect(
+      service.createMovement(user as never, cashRegister.id, {
+        type: CashMovementType.WITHDRAWAL,
+        amountCents: 1_000,
+      }),
+    ).rejects.toThrow('Informe o motivo da movimentação');
+  });
+
+  it('blocks closing while a bill is in payment flow', async () => {
+    const { service } = createService({
+      bill: {
+        count: jest.fn().mockResolvedValue(1),
+      },
+    });
+
+    await expect(
+      service.close(user as never, cashRegister.id, {
+        countedCashCents: 20_000,
+      }),
+    ).rejects.toThrow('Resolva as contas em pagamento antes de fechar o caixa');
+  });
+});

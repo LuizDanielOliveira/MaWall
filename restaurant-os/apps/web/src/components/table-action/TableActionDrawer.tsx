@@ -211,6 +211,13 @@ export function TableActionDrawer({
     session?.status === "OPEN" &&
     !hasConsumption &&
     !productionPending;
+  const canCreateOrder =
+    hasSession &&
+    billStatus === "OPEN" &&
+    !draftOrder &&
+    !paymentStage &&
+    selectedTable.status !== "BLOCKED" &&
+    selectedTable.status !== "DIRTY";
 
   async function refreshDrawer() {
     await Promise.all([
@@ -408,16 +415,30 @@ export function TableActionDrawer({
           </div>
         </div>
 
-        <div className="table-service-totals">
-          <span>
-            Pedidos <strong>{openOrders.length}</strong>
-          </span>
-          <span>
-            Conta <strong>{formatMoney(bill?.totalCents ?? 0)}</strong>
-          </span>
-          <span>
-            Restante <strong>{formatMoney(remainingCents)}</strong>
-          </span>
+        <div className="table-service-header-actions">
+          <div className="table-service-totals">
+            <span>
+              Pedidos <strong>{openOrders.length}</strong>
+            </span>
+            <span>
+              Conta <strong>{formatMoney(bill?.totalCents ?? 0)}</strong>
+            </span>
+            <span>
+              Restante <strong>{formatMoney(remainingCents)}</strong>
+            </span>
+          </div>
+
+          {canCreateOrder && (
+            <button
+              type="button"
+              className="table-new-order-button"
+              disabled={submitting}
+              onClick={() => void createOrder()}
+            >
+              <Plus size={17} />
+              Novo pedido
+            </button>
+          )}
         </div>
       </header>
 
@@ -526,7 +547,10 @@ export function TableActionDrawer({
               <div className="table-service-section-title">
                 <span>Produção</span>
                 <h4>Pedido em preparo</h4>
-                <p>A cozinha e o bar atualizam esta mesa automaticamente.</p>
+                <p>
+                  Cozinha e bar atualizam esta mesa automaticamente. Novas
+                  rodadas continuam liberadas.
+                </p>
               </div>
               <div className="table-production-metrics">
                 <div>
@@ -545,18 +569,10 @@ export function TableActionDrawer({
               <div className="table-production-note">
                 <RefreshCcw size={18} />
                 <span>
-                  A conta fica disponível quando todos os itens forem entregues.
+                  Você pode lançar outro pedido agora. A conta fica disponível
+                  quando todos os itens forem entregues.
                 </span>
               </div>
-              <button
-                type="button"
-                className="table-production-order-button"
-                disabled={submitting || billStatus !== 'OPEN'}
-                onClick={() => void createOrder()}
-              >
-                <Plus size={17} />
-                Adicionar novo pedido
-              </button>
             </section>
           ) : (
             <section className="table-next-actions">

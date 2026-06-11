@@ -105,6 +105,11 @@ enum CashMovementType {
   ADJUSTMENT
 }
 
+enum ShiftStatus {
+  OPEN
+  CLOSED
+}
+
 enum ProductType {
   SIMPLE
   COMBO
@@ -1084,6 +1089,7 @@ model CashRegister {
   id                 String             @id @default(uuid())
   tenantId           String
   branchId           String
+  shiftId            String?
   name               String
   status             CashRegisterStatus @default(CLOSED)
   openedBy           String?
@@ -1092,14 +1098,19 @@ model CashRegister {
   closedAt           DateTime?
   openingAmountCents Int                @default(0)
   closingAmountCents Int                @default(0)
+  expectedCashCents  Int?
+  differenceCents    Int?
+  note               String?
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
 
   branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  shift  Shift? @relation(fields: [shiftId], references: [id], onDelete: SetNull)
 
   movements CashMovement[]
 
   @@index([tenantId, branchId])
+  @@index([shiftId])
   @@index([status])
 }
 
@@ -1110,6 +1121,7 @@ model CashMovement {
   cashRegisterId String
   type           CashMovementType
   amountCents    Int
+  reason         String?
   note           String?
   createdBy      String
   createdAt      DateTime         @default(now())
@@ -1122,20 +1134,25 @@ model CashMovement {
 }
 
 model Shift {
-  id        String    @id @default(uuid())
+  id        String      @id @default(uuid())
   tenantId  String
   branchId  String
   name      String?
+  status    ShiftStatus @default(OPEN)
   openedBy  String
   closedBy  String?
-  openedAt  DateTime  @default(now())
+  openedAt  DateTime    @default(now())
   closedAt  DateTime?
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  note      String?
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
 
   branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
 
+  cashRegisters CashRegister[]
+
   @@index([tenantId, branchId])
+  @@index([status])
   @@index([openedAt])
 }
 

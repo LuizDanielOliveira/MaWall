@@ -4,7 +4,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, TableSessionStatus, TableStatus } from '@prisma/client';
+import {
+  OrderStatus,
+  Prisma,
+  TableSessionStatus,
+  TableStatus,
+} from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
@@ -85,6 +90,47 @@ export class TablesService {
             waiterId: true,
             openedAt: true,
             status: true,
+            bill: {
+              select: {
+                id: true,
+                status: true,
+                totalCents: true,
+                paidCents: true,
+              },
+            },
+            orders: {
+              where: {
+                status: {
+                  not: OrderStatus.CANCELLED,
+                },
+              },
+              orderBy: {
+                createdAt: 'desc',
+              },
+              select: {
+                id: true,
+                status: true,
+                createdAt: true,
+                items: {
+                  select: {
+                    id: true,
+                    quantity: true,
+                    status: true,
+                  },
+                },
+                kitchenTickets: {
+                  select: {
+                    id: true,
+                    status: true,
+                    kitchenStation: {
+                      select: {
+                        type: true,
+                      },
+                    },
+                  },
+                },
+              },
+            },
           },
         },
       },
@@ -177,9 +223,14 @@ export class TablesService {
       after: this.toJson(table),
     });
 
-    this.realtimeService.emitToBranch(user.tenantId, branchId, 'table.created', {
-      table,
-    });
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'table.created',
+      {
+        table,
+      },
+    );
 
     return table;
   }
@@ -244,9 +295,14 @@ export class TablesService {
       after: this.toJson(updated),
     });
 
-    this.realtimeService.emitToBranch(user.tenantId, branchId, 'table.updated', {
-      table: updated,
-    });
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'table.updated',
+      {
+        table: updated,
+      },
+    );
 
     this.realtimeService.emitToTable(
       user.tenantId,
@@ -273,30 +329,30 @@ export class TablesService {
     });
 
     if (!current) {
-  throw new NotFoundException('Mesa não encontrada');
-}
+      throw new NotFoundException('Mesa não encontrada');
+    }
 
-if (dto.status === TableStatus.BLOCKED && current.currentSessionId) {
-  throw new BadRequestException(
-    'Não é possível bloquear uma mesa com atendimento aberto. Feche a sessão antes de bloquear.',
-  );
-}
+    if (dto.status === TableStatus.BLOCKED && current.currentSessionId) {
+      throw new BadRequestException(
+        'Não é possível bloquear uma mesa com atendimento aberto. Feche a sessão antes de bloquear.',
+      );
+    }
 
-if (
-  dto.status === TableStatus.AVAILABLE &&
-  current.status === TableStatus.BLOCKED &&
-  current.currentSessionId
-) {
-  throw new BadRequestException(
-    'Esta mesa bloqueada possui atendimento aberto. Feche ou corrija a sessão antes de liberar.',
-  );
-}
+    if (
+      dto.status === TableStatus.AVAILABLE &&
+      current.status === TableStatus.BLOCKED &&
+      current.currentSessionId
+    ) {
+      throw new BadRequestException(
+        'Esta mesa bloqueada possui atendimento aberto. Feche ou corrija a sessão antes de liberar.',
+      );
+    }
 
-if (current.status === dto.status) {
-  return current;
-}
+    if (current.status === dto.status) {
+      return current;
+    }
 
-this.validateStatusTransition(current.status, dto.status);
+    this.validateStatusTransition(current.status, dto.status);
 
     const updated = await this.prisma.$transaction(async (tx) => {
       const table = await tx.restaurantTable.update({
@@ -428,10 +484,15 @@ this.validateStatusTransition(current.status, dto.status);
       before: this.toJson(current),
     });
 
-    this.realtimeService.emitToBranch(user.tenantId, branchId, 'table.deleted', {
-      tableId: id,
-      table: current,
-    });
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'table.deleted',
+      {
+        tableId: id,
+        table: current,
+      },
+    );
 
     return {
       deleted: true,
@@ -501,9 +562,7 @@ this.validateStatusTransition(current.status, dto.status);
     };
 
     if (!allowed[from].includes(to)) {
-      throw new BadRequestException(
-        `Transição inválida de ${from} para ${to}`,
-      );
+      throw new BadRequestException(`Transição inválida de ${from} para ${to}`);
     }
   }
 

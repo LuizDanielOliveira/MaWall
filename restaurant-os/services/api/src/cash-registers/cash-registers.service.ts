@@ -1,0 +1,552 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  BillStatus,
+  CashMovementType,
+  CashRegisterStatus,
+  PaymentMethod,
+  Prisma,
+  ShiftStatus,
+} from '@prisma/client';
+import type { JwtPayload } from '../auth/auth.types';
+import { AuditLogService } from '../audit/audit.service';
+import { PrismaService } from '../database/prisma.service';
+import { RealtimeService } from '../realtime/realtime.service';
+import { CashRegisterQueryDto } from './dto/cash-register-query.dto';
+import { CloseCashRegisterDto } from './dto/close-cash-register.dto';
+import { CreateCashMovementDto } from './dto/create-cash-movement.dto';
+import { OpenCashRegisterDto } from './dto/open-cash-register.dto';
+
+const paymentMethods = Object.values(PaymentMethod);
+const manualMovementTypes: CashMovementType[] = [
+  CashMovementType.IN,
+  CashMovementType.OUT,
+  CashMovementType.WITHDRAWAL,
+  CashMovementType.ADJUSTMENT,
+];
+
+@Injectable()
+export class CashRegistersService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditLogService: AuditLogService,
+    private readonly realtimeService: RealtimeService,
+  ) {}
+
+  async findCurrent(user: JwtPayload) {
+    const branchId = this.getBranchId(user);
+    const cashRegister = await this.prisma.cashRegister.findFirst({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        status: CashRegisterStatus.OPEN,
+      },
+      orderBy: { openedAt: 'desc' },
+    });
+    if (!cashRegister) return null;
+    return this.calculateSummary(user, cashRegister);
+  }
+
+  async findAll(
+    user: JwtPayload,
+    query: CashRegisterQueryDto = new CashRegisterQueryDto(),
+  ) {
+    const branchId = this.getBranchId(user);
+    const where: Prisma.CashRegisterWhereInput = {
+      tenantId: user.tenantId,
+      branchId,
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.from || query.to
+        ? {
+            createdAt: {
+              ...(query.from ? { gte: new Date(query.from) } : {}),
+              ...(query.to ? { lte: new Date(query.to) } : {}),
+            },
+          }
+        : {}),
+    };
+    const skip = (query.page - 1) * query.limit;
+    const [records, total] = await this.prisma.$transaction([
+      this.prisma.cashRegister.findMany({
+        where,
+        skip,
+        take: query.limit,
+        orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
+      }),
+      this.prisma.cashRegister.count({ where }),
+    ]);
+    const data = await Promise.all(
+      records.map((record) => this.calculateSummary(user, record)),
+    );
+    return { data, total, page: query.page, limit: query.limit };
+  }
+
+  async findOne(user: JwtPayload, id: string) {
+    const cashRegister = await this.getCashRegister(user, id);
+    return this.calculateSummary(user, cashRegister);
+  }
+
+  async getSummary(user: JwtPayload, id: string) {
+    const cashRegister = await this.getCashRegister(user, id);
+    return this.calculateSummary(user, cashRegister);
+  }
+
+  async open(user: JwtPayload, dto: OpenCashRegisterDto) {
+    const branchId = this.getBranchId(user);
+    const existing = await this.prisma.cashRegister.findFirst({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        status: CashRegisterStatus.OPEN,
+      },
+      select: { id: true },
+    });
+    if (existing) {
+      throw new ConflictException('Já existe um caixa aberto nesta filial.');
+    }
+
+    const currentShift = await this.prisma.shift.findFirst({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        status: ShiftStatus.OPEN,
+      },
+      select: { id: true },
+    });
+
+    let cashRegister;
+    try {
+      cashRegister = await this.prisma.$transaction(async (tx) => {
+        const now = new Date();
+        const created = await tx.cashRegister.create({
+          data: {
+            tenantId: user.tenantId,
+            branchId,
+            shiftId: currentShift?.id ?? null,
+            name: 'Caixa Principal',
+            status: CashRegisterStatus.OPEN,
+            openedBy: user.sub,
+            openedAt: now,
+            openingAmountCents: dto.openingAmountCents,
+            closingAmountCents: 0,
+            note: this.normalizeText(dto.note),
+          },
+        });
+        await tx.cashMovement.create({
+          data: {
+            tenantId: user.tenantId,
+            branchId,
+            cashRegisterId: created.id,
+            type: CashMovementType.OPENING,
+            amountCents: dto.openingAmountCents,
+            reason: 'Abertura do caixa',
+            note: this.normalizeText(dto.note),
+            createdBy: user.sub,
+            createdAt: now,
+          },
+        });
+        return created;
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException('Já existe um caixa aberto nesta filial.');
+      }
+      throw error;
+    }
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'cash_register.opened',
+      entity: 'CashRegister',
+      entityId: cashRegister.id,
+      after: this.toJson(cashRegister),
+    });
+    this.emit(user, branchId, 'cash_register.opened', {
+      cashRegisterId: cashRegister.id,
+    });
+    return this.calculateSummary(user, cashRegister);
+  }
+
+  async createMovement(
+    user: JwtPayload,
+    id: string,
+    dto: CreateCashMovementDto,
+  ) {
+    const branchId = this.getBranchId(user);
+    if (!manualMovementTypes.includes(dto.type)) {
+      throw new BadRequestException(
+        'Use esta ação apenas para entrada, saída, sangria ou ajuste.',
+      );
+    }
+    if (
+      (
+        [
+          CashMovementType.OUT,
+          CashMovementType.WITHDRAWAL,
+        ] as CashMovementType[]
+      ).includes(dto.type) &&
+      !this.normalizeText(dto.reason)
+    ) {
+      throw new BadRequestException('Informe o motivo da movimentação.');
+    }
+    if (
+      dto.type === CashMovementType.ADJUSTMENT &&
+      (!dto.adjustmentDirection || !this.normalizeText(dto.reason))
+    ) {
+      throw new BadRequestException('Informe a direção e o motivo do ajuste.');
+    }
+
+    const cashRegister = await this.getCashRegister(user, id);
+    if (cashRegister.status !== CashRegisterStatus.OPEN) {
+      throw new BadRequestException('Este caixa já foi fechado.');
+    }
+    const storedAmount =
+      dto.type === CashMovementType.ADJUSTMENT &&
+      dto.adjustmentDirection === 'OUT'
+        ? -dto.amountCents
+        : dto.amountCents;
+    const movement = await this.prisma.cashMovement.create({
+      data: {
+        tenantId: user.tenantId,
+        branchId,
+        cashRegisterId: cashRegister.id,
+        type: dto.type,
+        amountCents: storedAmount,
+        reason:
+          this.normalizeText(dto.reason) ??
+          this.defaultMovementReason(dto.type),
+        note: this.normalizeText(dto.note),
+        createdBy: user.sub,
+      },
+    });
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'cash_register.movement_created',
+      entity: 'CashMovement',
+      entityId: movement.id,
+      after: this.toJson(movement),
+    });
+    this.emit(user, branchId, 'cash_register.movement_created', {
+      cashRegisterId: cashRegister.id,
+      movement,
+    });
+    return this.calculateSummary(user, cashRegister);
+  }
+
+  async close(user: JwtPayload, id: string, dto: CloseCashRegisterDto) {
+    const branchId = this.getBranchId(user);
+    const cashRegister = await this.getCashRegister(user, id);
+    if (cashRegister.status !== CashRegisterStatus.OPEN) {
+      throw new BadRequestException('Este caixa já foi fechado.');
+    }
+
+    const pendingBills = await this.prisma.bill.count({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        status: {
+          in: [BillStatus.PAYMENT_REQUESTED, BillStatus.PARTIALLY_PAID],
+        },
+      },
+    });
+    if (pendingBills > 0) {
+      throw new BadRequestException(
+        'Resolva as contas em pagamento antes de fechar o caixa.',
+      );
+    }
+
+    const before = await this.calculateSummary(user, cashRegister);
+    const expectedCashCents = before.cash.expectedCashCents;
+    const differenceCents = dto.countedCashCents - expectedCashCents;
+    const closed = await this.prisma.$transaction(async (tx) => {
+      const current = await tx.cashRegister.findFirst({
+        where: {
+          id,
+          tenantId: user.tenantId,
+          branchId,
+          status: CashRegisterStatus.OPEN,
+        },
+      });
+      if (!current) {
+        throw new BadRequestException('Este caixa já foi fechado.');
+      }
+      const now = new Date();
+      await tx.cashMovement.create({
+        data: {
+          tenantId: user.tenantId,
+          branchId,
+          cashRegisterId: id,
+          type: CashMovementType.CLOSING,
+          amountCents: dto.countedCashCents,
+          reason: 'Fechamento do caixa',
+          note: this.normalizeText(dto.note),
+          createdBy: user.sub,
+          createdAt: now,
+        },
+      });
+      return tx.cashRegister.update({
+        where: { id },
+        data: {
+          status: CashRegisterStatus.CLOSED,
+          closedBy: user.sub,
+          closedAt: now,
+          closingAmountCents: dto.countedCashCents,
+          expectedCashCents,
+          differenceCents,
+          note: this.normalizeText(dto.note) ?? current.note,
+        },
+      });
+    });
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'cash_register.closed',
+      entity: 'CashRegister',
+      entityId: id,
+      before: this.toJson(cashRegister),
+      after: this.toJson(closed),
+      metadata: this.toJson({
+        openingAmountCents: cashRegister.openingAmountCents,
+        expectedCashCents,
+        countedCashCents: dto.countedCashCents,
+        differenceCents,
+        paymentsSummary: before.payments,
+        movementsSummary: before.cash,
+      }),
+    });
+    this.emit(user, branchId, 'cash_register.closed', {
+      cashRegisterId: id,
+      expectedCashCents,
+      countedCashCents: dto.countedCashCents,
+      differenceCents,
+    });
+    return this.calculateSummary(user, closed);
+  }
+
+  async calculateSummary(
+    user: JwtPayload,
+    cashRegister: {
+      id: string;
+      tenantId: string;
+      branchId: string;
+      shiftId: string | null;
+      name: string;
+      status: CashRegisterStatus;
+      openedBy: string | null;
+      closedBy: string | null;
+      openedAt: Date | null;
+      closedAt: Date | null;
+      openingAmountCents: number;
+      closingAmountCents: number;
+      expectedCashCents: number | null;
+      differenceCents: number | null;
+      note: string | null;
+      createdAt: Date;
+      updatedAt: Date;
+    },
+  ) {
+    const start = cashRegister.openedAt ?? cashRegister.createdAt;
+    const end = cashRegister.closedAt ?? new Date();
+    const [
+      paymentRecords,
+      movements,
+      closedBillsCount,
+      openBillsCount,
+      pendingBillsCount,
+    ] = await Promise.all([
+      this.prisma.externalPaymentRecord.findMany({
+        where: {
+          tenantId: user.tenantId,
+          branchId: cashRegister.branchId,
+          createdAt: { gte: start, lte: end },
+        },
+        orderBy: { createdAt: 'asc' },
+      }),
+      this.prisma.cashMovement.findMany({
+        where: { cashRegisterId: cashRegister.id },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.bill.count({
+        where: {
+          tenantId: user.tenantId,
+          branchId: cashRegister.branchId,
+          status: BillStatus.CLOSED,
+          closedAt: { gte: start, lte: end },
+        },
+      }),
+      this.prisma.bill.count({
+        where: {
+          tenantId: user.tenantId,
+          branchId: cashRegister.branchId,
+          status: BillStatus.OPEN,
+        },
+      }),
+      this.prisma.bill.count({
+        where: {
+          tenantId: user.tenantId,
+          branchId: cashRegister.branchId,
+          status: {
+            in: [BillStatus.PAYMENT_REQUESTED, BillStatus.PARTIALLY_PAID],
+          },
+        },
+      }),
+    ]);
+
+    const payments = Object.fromEntries(
+      paymentMethods.map((method) => [
+        method,
+        {
+          count: paymentRecords.filter((record) => record.method === method)
+            .length,
+          amountCents: paymentRecords
+            .filter((record) => record.method === method)
+            .reduce((total, record) => total + record.amountCents, 0),
+        },
+      ]),
+    ) as Record<PaymentMethod, { count: number; amountCents: number }>;
+    const sumMovement = (type: CashMovementType) =>
+      movements
+        .filter((movement) => movement.type === type)
+        .reduce((total, movement) => total + movement.amountCents, 0);
+    const manualInCents = sumMovement(CashMovementType.IN);
+    const manualOutCents = sumMovement(CashMovementType.OUT);
+    const withdrawalsCents = sumMovement(CashMovementType.WITHDRAWAL);
+    const adjustmentsCents = sumMovement(CashMovementType.ADJUSTMENT);
+    const cashPaymentsCents = payments.CASH.amountCents;
+    const calculatedExpectedCashCents =
+      cashRegister.openingAmountCents +
+      cashPaymentsCents +
+      manualInCents -
+      manualOutCents -
+      withdrawalsCents +
+      adjustmentsCents;
+    const expectedCashCents =
+      cashRegister.status === CashRegisterStatus.CLOSED &&
+      cashRegister.expectedCashCents !== null
+        ? cashRegister.expectedCashCents
+        : calculatedExpectedCashCents;
+    const countedCashCents =
+      cashRegister.status === CashRegisterStatus.CLOSED
+        ? cashRegister.closingAmountCents
+        : null;
+    const differenceCents =
+      cashRegister.status === CashRegisterStatus.CLOSED
+        ? (cashRegister.differenceCents ??
+          cashRegister.closingAmountCents - expectedCashCents)
+        : null;
+    const grossPaymentsCents = paymentRecords
+      .filter((record) => record.method !== PaymentMethod.PENDING)
+      .reduce((total, record) => total + record.amountCents, 0);
+    const users = await this.userMap([
+      cashRegister.openedBy,
+      cashRegister.closedBy,
+      ...movements.map((movement) => movement.createdBy),
+    ]);
+
+    return {
+      cashRegister: {
+        ...cashRegister,
+        openedByUser: cashRegister.openedBy
+          ? (users.get(cashRegister.openedBy) ?? null)
+          : null,
+        closedByUser: cashRegister.closedBy
+          ? (users.get(cashRegister.closedBy) ?? null)
+          : null,
+      },
+      period: { openedAt: start, closedAt: cashRegister.closedAt },
+      payments,
+      cash: {
+        openingAmountCents: cashRegister.openingAmountCents,
+        cashPaymentsCents,
+        manualInCents,
+        manualOutCents,
+        withdrawalsCents,
+        adjustmentsCents,
+        expectedCashCents,
+        countedCashCents,
+        differenceCents,
+      },
+      totals: {
+        grossPaymentsCents,
+        paymentRecordsCount: paymentRecords.length,
+        closedBillsCount,
+        openBillsCount,
+        pendingBillsCount,
+      },
+      movements: movements.map((movement) => ({
+        ...movement,
+        createdByUser: users.get(movement.createdBy) ?? null,
+      })),
+    };
+  }
+
+  private async getCashRegister(user: JwtPayload, id: string) {
+    const branchId = this.getBranchId(user);
+    const cashRegister = await this.prisma.cashRegister.findFirst({
+      where: { id, tenantId: user.tenantId, branchId },
+    });
+    if (!cashRegister) throw new NotFoundException('Caixa não encontrado.');
+    return cashRegister;
+  }
+
+  private async userMap(ids: Array<string | null>) {
+    const uniqueIds = [
+      ...new Set(ids.filter((id): id is string => Boolean(id))),
+    ];
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: uniqueIds } },
+      select: { id: true, name: true, email: true },
+    });
+    return new Map(users.map((user) => [user.id, user]));
+  }
+
+  private defaultMovementReason(type: CashMovementType) {
+    return {
+      OPENING: 'Abertura do caixa',
+      IN: 'Entrada manual',
+      OUT: 'Saída manual',
+      WITHDRAWAL: 'Sangria',
+      CLOSING: 'Fechamento do caixa',
+      ADJUSTMENT: 'Ajuste operacional',
+    }[type];
+  }
+
+  private emit(
+    user: JwtPayload,
+    branchId: string,
+    event: string,
+    data: unknown,
+  ) {
+    this.realtimeService.emitToBranch(user.tenantId, branchId, event, data);
+  }
+
+  private normalizeText(value?: string | null) {
+    const normalized = value?.trim();
+    return normalized || null;
+  }
+
+  private getBranchId(user: JwtPayload) {
+    if (!user.branchId) {
+      throw new BadRequestException('Usuário sem filial ativa.');
+    }
+    return user.branchId;
+  }
+
+  private toJson(value: unknown): Prisma.InputJsonValue {
+    return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
+  }
+}

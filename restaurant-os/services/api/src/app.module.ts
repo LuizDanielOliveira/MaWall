@@ -21,6 +21,8 @@ import { BillsModule } from './bills/bills.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { ModifierGroupsModule } from './modifier-groups/modifier-groups.module';
 import { InventoryModule } from './inventory/inventory.module';
+import { CashRegistersModule } from './cash-registers/cash-registers.module';
+import { ShiftsModule } from './shifts/shifts.module';
 
 @Module({
   imports: [
@@ -41,6 +43,8 @@ import { InventoryModule } from './inventory/inventory.module';
     ProductsModule,
     ModifierGroupsModule,
     InventoryModule,
+    CashRegistersModule,
+    ShiftsModule,
     TablesModule,
     FloorMapsModule,
     TableSessionsModule,

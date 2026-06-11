@@ -26,6 +26,7 @@ type ProductionTicketCardProps = {
   now: number;
   busy: boolean;
   recent: boolean;
+  transitioning: boolean;
   permissions: ProductionPermissions;
   onAction: (
     ticket: KitchenTicket,
@@ -38,6 +39,7 @@ export function ProductionTicketCard({
   now,
   busy,
   recent,
+  transitioning,
   permissions,
   onAction,
 }: ProductionTicketCardProps) {
@@ -59,6 +61,8 @@ export function ProductionTicketCard({
         `is-${ticket.status.toLowerCase().replace("_", "-")}`,
         `age-${ageTone}`,
         recent ? "is-recent" : "",
+        transitioning ? "is-transitioning" : "",
+        busy ? "is-updating" : "",
       ]
         .filter(Boolean)
         .join(" ")}
@@ -89,6 +93,13 @@ export function ProductionTicketCard({
           }
         </span>
         <span>{ticket.kitchenStation?.name ?? "Sem estação"}</span>
+        <span>
+          {items.reduce(
+            (total, item) => total + (item.orderItem?.quantity ?? 1),
+            0,
+          )}{" "}
+          item(ns)
+        </span>
         {ticket.priority > 0 && (
           <span className="ticket-priority">Prioridade {ticket.priority}</span>
         )}

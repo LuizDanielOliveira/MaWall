@@ -617,6 +617,17 @@ export class BillsService {
       },
     );
 
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'cash_register.payment_recorded',
+      {
+        billId: bill.id,
+        method: dto.method,
+        amountCents: dto.amountCents,
+      },
+    );
+
     this.realtimeService.emitToSession(
       user.tenantId,
       branchId,

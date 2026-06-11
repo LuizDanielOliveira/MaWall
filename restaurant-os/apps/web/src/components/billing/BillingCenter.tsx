@@ -1,23 +1,21 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
-import type { PaymentMethod, RestaurantTable } from '../../lib/api';
-import { api, type BillsQuery } from '../../lib/api';
-import { BillDetailPanel } from './BillDetailPanel';
-import { BillingMetrics } from './BillingMetrics';
-import { BillingToolbar } from './BillingToolbar';
-import { BillsList } from './BillsList';
-import type { BillingFilters } from './billing.types';
-import {
-  getBillErrorMessage,
-  getBillingPeriodRange,
-} from './billing.utils';
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Landmark, ShieldAlert } from "lucide-react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import type { PaymentMethod, RestaurantTable } from "../../lib/api";
+import { api, type BillsQuery } from "../../lib/api";
+import { BillDetailPanel } from "./BillDetailPanel";
+import { BillingMetrics } from "./BillingMetrics";
+import { BillingToolbar } from "./BillingToolbar";
+import { BillsList } from "./BillsList";
+import type { BillingFilters } from "./billing.types";
+import { getBillErrorMessage, getBillingPeriodRange } from "./billing.utils";
 
 const initialFilters: BillingFilters = {
-  status: 'ALL',
-  tableId: 'ALL',
-  period: 'today',
-  search: '',
-  sort: 'recent',
+  status: "ALL",
+  tableId: "ALL",
+  period: "today",
+  search: "",
+  sort: "recent",
 };
 
 export function BillingCenter({
@@ -48,13 +46,14 @@ export function BillingCenter({
     () => getBillingPeriodRange(filters.period),
     [filters.period],
   );
-  const canView = permissions.includes('bill.view');
+  const canView = permissions.includes("bill.view");
+  const canViewCash = permissions.includes("cash_register.view");
 
   const listQueryParams = useMemo<BillsQuery>(
     () => ({
       ...periodRange,
-      status: filters.status === 'ALL' ? undefined : filters.status,
-      tableId: filters.tableId === 'ALL' ? undefined : filters.tableId,
+      status: filters.status === "ALL" ? undefined : filters.status,
+      tableId: filters.tableId === "ALL" ? undefined : filters.tableId,
       search: deferredSearch || undefined,
       sort: filters.sort,
       page,
@@ -64,29 +63,36 @@ export function BillingCenter({
   );
 
   const listQuery = useQuery({
-    queryKey: ['bills', 'center', listQueryParams],
+    queryKey: ["bills", "center", listQueryParams],
     queryFn: () => api.bills(token as string, listQueryParams),
     enabled: Boolean(token && canView),
     refetchInterval: realtimeActive ? false : 15_000,
   });
 
   const metricsQuery = useQuery({
-    queryKey: ['bills', 'metrics', periodRange],
+    queryKey: ["bills", "metrics", periodRange],
     queryFn: () =>
       api.bills(token as string, {
         ...periodRange,
         page: 1,
         limit: 200,
-        sort: 'recent',
+        sort: "recent",
       }),
     enabled: Boolean(token && canView),
     refetchInterval: realtimeActive ? false : 15_000,
   });
 
   const detailQuery = useQuery({
-    queryKey: ['bills', 'detail', selectedBillId],
+    queryKey: ["bills", "detail", selectedBillId],
     queryFn: () => api.bill(token as string, selectedBillId as string),
     enabled: Boolean(token && canView && selectedBillId),
+  });
+
+  const currentCashQuery = useQuery({
+    queryKey: ["cash-register-current"],
+    queryFn: () => api.cashRegisterCurrent(token as string),
+    enabled: Boolean(token && canViewCash),
+    refetchInterval: realtimeActive ? false : 15_000,
   });
 
   const bills = listQuery.data?.data ?? [];
@@ -132,7 +138,8 @@ export function BillingCenter({
 
   async function refresh() {
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['bills'] }),
+      queryClient.invalidateQueries({ queryKey: ["bills"] }),
+      queryClient.invalidateQueries({ queryKey: ["cash-register-current"] }),
       onRefreshOperation(),
     ]);
   }
@@ -174,11 +181,31 @@ export function BillingCenter({
           <span>Operação financeira externa</span>
           <h2>Conta e fechamento</h2>
         </div>
-        <span className={realtimeActive ? 'billing-live is-active' : 'billing-live'}>
+        <span
+          className={realtimeActive ? "billing-live is-active" : "billing-live"}
+        >
           <i />
-          {realtimeActive ? 'Atualização ao vivo' : 'Atualização periódica'}
+          {realtimeActive ? "Atualização ao vivo" : "Atualização periódica"}
         </span>
       </header>
+
+      {canViewCash &&
+        !currentCashQuery.isLoading &&
+        currentCashQuery.data === null && (
+          <div className="billing-cash-warning">
+            <span>
+              <ShieldAlert size={17} />
+            </span>
+            <div>
+              <strong>Caixa fechado</strong>
+              <small>
+                Os pagamentos podem ser registrados, mas não entrarão em uma
+                conferência de gaveta aberta.
+              </small>
+            </div>
+            <Landmark size={18} />
+          </div>
+        )}
 
       <BillingToolbar
         filters={filters}
@@ -233,19 +260,19 @@ export function BillingCenter({
           loading={detailQuery.isLoading}
           busyAction={busyAction}
           permissions={{
-            canRequestPayment: permissions.includes('bill.request_payment'),
-            canRegisterPayment: permissions.includes('bill.payment.register'),
-            canCloseBill: permissions.includes('bill.close'),
-            canCloseSession: permissions.includes('table.session.close'),
+            canRequestPayment: permissions.includes("bill.request_payment"),
+            canRegisterPayment: permissions.includes("bill.payment.register"),
+            canCloseBill: permissions.includes("bill.close"),
+            canCloseSession: permissions.includes("table.session.close"),
           }}
           onRequestPayment={() =>
             runAction(
-              'request-payment',
+              "request-payment",
               () =>
                 api.requestBill(token as string, selectedBillId as string, {
-                  note: 'Conta solicitada pela Central de Conta',
+                  note: "Conta solicitada pela Central de Conta",
                 }),
-              'Conta solicitada. A mesa entrou em pagamento.',
+              "Conta solicitada. A mesa entrou em pagamento.",
             )
           }
           onRegisterPayment={(payment: {
@@ -254,33 +281,33 @@ export function BillingCenter({
             note?: string;
           }) =>
             runAction(
-              'register-payment',
+              "register-payment",
               () =>
                 api.registerBillPayment(
                   token as string,
                   selectedBillId as string,
                   payment,
                 ),
-              'Pagamento externo registrado.',
+              "Pagamento externo registrado.",
             )
           }
           onCloseBill={() =>
             runAction(
-              'close-bill',
+              "close-bill",
               () => api.closeBill(token as string, selectedBillId as string),
-              'Conta fechada. A sessão já pode ser encerrada.',
+              "Conta fechada. A sessão já pode ser encerrada.",
             )
           }
           onCloseSession={() =>
             runAction(
-              'close-session',
+              "close-session",
               () =>
                 api.closeTableSession(
                   token as string,
                   detailQuery.data?.tableSessionId as string,
-                  { note: 'Sessão encerrada pela Central de Conta' },
+                  { note: "Sessão encerrada pela Central de Conta" },
                 ),
-              'Sessão encerrada. A mesa foi marcada como suja.',
+              "Sessão encerrada. A mesa foi marcada como suja.",
             )
           }
           onOpenTable={onOpenTable}

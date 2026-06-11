@@ -177,10 +177,17 @@ async function main() {
       module: 'bill',
     },
     {
+      key: 'cash_register.view',
+      name: 'Visualizar caixa',
+      module: 'cash_register',
+    },
+    {
       key: 'cash_register.manage',
       name: 'Gerenciar caixa',
       module: 'cash_register',
     },
+    { key: 'shift.view', name: 'Visualizar turnos', module: 'shift' },
+    { key: 'shift.manage', name: 'Gerenciar turnos', module: 'shift' },
 
     // Inventory
     { key: 'inventory.view', name: 'Visualizar estoque', module: 'inventory' },
@@ -267,6 +274,7 @@ async function main() {
         'order.create',
         'order.item.add',
         'order.send_to_kitchen',
+        'product.view',
         'bill.view',
         'bill.request_payment',
       ],
@@ -307,7 +315,10 @@ async function main() {
         'bill.close',
         'bill.discount.apply',
         'bill.payment.register',
+        'cash_register.view',
         'cash_register.manage',
+        'shift.view',
+        'shift.manage',
         'table.view',
       ],
     },
@@ -473,6 +484,13 @@ async function main() {
         },
       });
     }
+  }
+
+  const adminUser = await prisma.user.findUnique({
+    where: { email: 'admin@demo.com' },
+  });
+  if (!adminUser) {
+    throw new Error('Usuário administrador não foi criado pelo seed');
   }
 
   /**
@@ -1632,7 +1650,14 @@ async function main() {
       data: {
         status: CashRegisterStatus.CLOSED,
         openingAmountCents: 20000,
-        closingAmountCents: 0,
+        closingAmountCents: 20000,
+        expectedCashCents: 20000,
+        differenceCents: 0,
+        openedBy: adminUser.id,
+        closedBy: adminUser.id,
+        openedAt: new Date('2026-06-09T10:00:00-03:00'),
+        closedAt: new Date('2026-06-09T18:00:00-03:00'),
+        note: 'Caixa de demonstração conferido.',
       },
     });
   } else {
@@ -1643,9 +1668,48 @@ async function main() {
         name: 'Caixa Principal',
         status: CashRegisterStatus.CLOSED,
         openingAmountCents: 20000,
+        closingAmountCents: 20000,
+        expectedCashCents: 20000,
+        differenceCents: 0,
+        openedBy: adminUser.id,
+        closedBy: adminUser.id,
+        openedAt: new Date('2026-06-09T10:00:00-03:00'),
+        closedAt: new Date('2026-06-09T18:00:00-03:00'),
+        note: 'Caixa de demonstração conferido.',
       },
     });
   }
+
+  await prisma.cashMovement.deleteMany({
+    where: {
+      cashRegisterId: cashRegister.id,
+      createdBy: 'seed',
+    },
+  });
+  await prisma.cashMovement.createMany({
+    data: [
+      {
+        tenantId: tenant.id,
+        branchId: branch.id,
+        cashRegisterId: cashRegister.id,
+        type: 'OPENING',
+        amountCents: 20000,
+        reason: 'Abertura do caixa',
+        createdBy: 'seed',
+        createdAt: new Date('2026-06-09T10:00:00-03:00'),
+      },
+      {
+        tenantId: tenant.id,
+        branchId: branch.id,
+        cashRegisterId: cashRegister.id,
+        type: 'CLOSING',
+        amountCents: 20000,
+        reason: 'Fechamento do caixa',
+        createdBy: 'seed',
+        createdAt: new Date('2026-06-09T18:00:00-03:00'),
+      },
+    ],
+  });
 
   const shiftExists = await prisma.shift.findFirst({
     where: {
@@ -1661,7 +1725,24 @@ async function main() {
         tenantId: tenant.id,
         branchId: branch.id,
         name: 'Turno Demo',
-        openedBy: 'seed',
+        status: 'CLOSED',
+        openedBy: adminUser.id,
+        closedBy: adminUser.id,
+        openedAt: new Date('2026-06-09T09:45:00-03:00'),
+        closedAt: new Date('2026-06-09T18:10:00-03:00'),
+        note: 'Turno de demonstração concluído.',
+      },
+    });
+  } else {
+    await prisma.shift.update({
+      where: { id: shiftExists.id },
+      data: {
+        status: 'CLOSED',
+        openedBy: adminUser.id,
+        closedBy: adminUser.id,
+        openedAt: new Date('2026-06-09T09:45:00-03:00'),
+        closedAt: new Date('2026-06-09T18:10:00-03:00'),
+        note: 'Turno de demonstração concluído.',
       },
     });
   }
@@ -1789,10 +1870,6 @@ async function main() {
       },
     });
   }
-
-  const adminUser = await prisma.user.findUnique({
-    where: { email: 'admin@demo.com' },
-  });
 
   if (adminUser) {
     const notificationExists = await prisma.notification.findFirst({

@@ -6,6 +6,7 @@ import {
   ChefHat,
   ClipboardList,
   CreditCard,
+  Landmark,
   LayoutDashboard,
   LogOut,
   Map,
@@ -28,6 +29,7 @@ export type AppSection =
   | 'bar'
   | 'orders'
   | 'billing'
+  | 'cash'
   | 'menu'
   | 'inventory'
   | 'customers'
@@ -38,6 +40,9 @@ export type AppSection =
 type AppShellProps = {
   activeSection: AppSection;
   onSectionChange: (section: AppSection) => void;
+  availableSections?: AppSection[];
+  profileLabel?: string;
+  focused?: boolean;
   userName?: string;
   userEmail?: string;
   realtimeActive?: boolean;
@@ -103,6 +108,13 @@ const sections: Array<{
     icon: <CreditCard size={18} />,
   },
   {
+    id: 'cash',
+    label: 'Caixa',
+    description: 'Turnos e conferência',
+    group: 'management',
+    icon: <Landmark size={18} />,
+  },
+  {
     id: 'menu',
     label: 'Cardápio',
     description: 'Produtos e disponibilidade',
@@ -155,6 +167,9 @@ const groupLabel: Record<(typeof sections)[number]['group'], string> = {
 export function AppShell({
   activeSection,
   onSectionChange,
+  availableSections,
+  profileLabel = 'Operação',
+  focused = false,
   userName = 'Administrador',
   userEmail = 'admin@demo.com',
   realtimeActive = false,
@@ -163,15 +178,17 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const visibleSections = useMemo(
+    () => (availableSections ? sections.filter((section) => availableSections.includes(section.id)) : sections),
+    [availableSections],
+  );
 
   const activeItem = useMemo(() => {
-    return sections.find((section) => section.id === activeSection) ?? sections[0];
-  }, [activeSection]);
+    return visibleSections.find((section) => section.id === activeSection) ?? visibleSections[0] ?? sections[0];
+  }, [activeSection, visibleSections]);
 
   const groupedSections = useMemo(() => {
-    return sections.reduce<
-      Record<(typeof sections)[number]['group'], typeof sections>
-    >(
+    return visibleSections.reduce<Record<(typeof sections)[number]['group'], typeof sections>>(
       (acc, section) => {
         acc[section.group].push(section);
         return acc;
@@ -182,7 +199,7 @@ export function AppShell({
         system: [],
       },
     );
-  }, []);
+  }, [visibleSections]);
 
   function selectSection(section: AppSection) {
     onSectionChange(section);
@@ -190,7 +207,7 @@ export function AppShell({
   }
 
   return (
-    <div className="app-shell app-shell-refined">
+    <div className={focused ? 'app-shell app-shell-refined is-role-focused' : 'app-shell app-shell-refined'}>
       <aside className={mobileOpen ? 'app-sidebar is-open' : 'app-sidebar'}>
         <div className="app-brand">
           <div className="app-brand-mark">
@@ -199,21 +216,18 @@ export function AppShell({
 
           <div className="app-brand-copy">
             <strong>Restaurant OS</strong>
-            <span>Operação de salão</span>
+            <span>{profileLabel}</span>
           </div>
 
-          <button
-            className="sidebar-close"
-            onClick={() => setMobileOpen(false)}
-            aria-label="Fechar menu"
-          >
+          <button className="sidebar-close" onClick={() => setMobileOpen(false)} aria-label="Fechar menu">
             <X size={18} />
           </button>
         </div>
 
         <nav className="app-nav" aria-label="Navegação principal">
-          {(Object.keys(groupedSections) as Array<keyof typeof groupedSections>).map(
-            (group) => (
+          {(Object.keys(groupedSections) as Array<keyof typeof groupedSections>)
+            .filter((group) => groupedSections[group].length > 0)
+            .map((group) => (
               <div key={group} className="app-nav-group">
                 <span className="app-nav-group-label">{groupLabel[group]}</span>
 
@@ -233,15 +247,12 @@ export function AppShell({
                   </button>
                 ))}
               </div>
-            ),
-          )}
+            ))}
         </nav>
 
         <div className="sidebar-footer">
           <div className="user-chip">
-            <div className="user-avatar">
-              {userName.slice(0, 1).toUpperCase()}
-            </div>
+            <div className="user-avatar">{userName.slice(0, 1).toUpperCase()}</div>
 
             <div>
               <strong>{userName}</strong>
@@ -259,21 +270,13 @@ export function AppShell({
       </aside>
 
       {mobileOpen && (
-        <button
-          className="app-sidebar-backdrop"
-          onClick={() => setMobileOpen(false)}
-          aria-label="Fechar menu"
-        />
+        <button className="app-sidebar-backdrop" onClick={() => setMobileOpen(false)} aria-label="Fechar menu" />
       )}
 
       <main className="app-main">
         <header className="app-topbar">
           <div className="app-topbar-left">
-            <button
-              className="mobile-menu-button"
-              onClick={() => setMobileOpen(true)}
-              aria-label="Abrir menu"
-            >
+            <button className="mobile-menu-button" onClick={() => setMobileOpen(true)} aria-label="Abrir menu">
               <Menu size={20} />
             </button>
 
@@ -284,13 +287,7 @@ export function AppShell({
           </div>
 
           <div className="app-topbar-actions">
-            <div
-              className={
-                realtimeActive
-                  ? 'realtime-indicator is-active'
-                  : 'realtime-indicator'
-              }
-            >
+            <div className={realtimeActive ? 'realtime-indicator is-active' : 'realtime-indicator'}>
               <span />
               {realtimeActive ? 'Tempo real ativo' : 'Tempo real offline'}
             </div>
@@ -306,6 +303,22 @@ export function AppShell({
 
         <div className="app-content">{children}</div>
       </main>
+
+      {focused && visibleSections.length > 1 && (
+        <nav className="role-mobile-dock" aria-label="Atalhos do perfil">
+          {visibleSections.slice(0, 5).map((section) => (
+            <button
+              key={section.id}
+              type="button"
+              className={section.id === activeSection ? 'is-active' : ''}
+              onClick={() => selectSection(section.id)}
+            >
+              {section.icon}
+              <span>{section.label}</span>
+            </button>
+          ))}
+        </nav>
+      )}
     </div>
   );
 }

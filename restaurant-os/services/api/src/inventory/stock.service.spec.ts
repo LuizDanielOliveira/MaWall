@@ -45,7 +45,7 @@ describe('StockService', () => {
                   ingredient: {
                     id: 'ingredient-1',
                     name: 'Carne',
-                    unit: UnitOfMeasure.KILOGRAM,
+                    unit: UnitOfMeasure.KG,
                     currentStock: new Prisma.Decimal(10),
                     minimumStock: new Prisma.Decimal(1),
                     averageCostCents: 3_000,
@@ -61,7 +61,7 @@ describe('StockService', () => {
         update: jest.fn().mockResolvedValue({
           id: 'ingredient-1',
           name: 'Carne',
-          unit: UnitOfMeasure.KILOGRAM,
+          unit: UnitOfMeasure.KG,
           currentStock: new Prisma.Decimal(9.7),
           minimumStock: new Prisma.Decimal(1),
           averageCostCents: 3_000,
@@ -175,7 +175,7 @@ describe('StockService', () => {
       tenantId: user.tenantId,
       branchId: user.branchId,
       name: 'Carne',
-      unit: UnitOfMeasure.KILOGRAM,
+      unit: UnitOfMeasure.KG,
       currentStock: new Prisma.Decimal(10),
       minimumStock: new Prisma.Decimal(1),
       averageCostCents: 1_000,

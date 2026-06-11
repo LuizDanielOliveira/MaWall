@@ -8,20 +8,24 @@ import {
   CircleDollarSign,
   Clock,
   CreditCard,
+  Landmark,
   LayoutDashboard,
   Map,
   PackageCheck,
   ReceiptText,
   RefreshCcw,
+  Search,
   Sparkles,
   Table2,
   Users,
   Wine,
+  X,
 } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { io, type Socket } from "socket.io-client";
 import { useAuth } from "../auth/auth-context";
 import { BillingCenter } from "../components/billing/BillingCenter";
+import { CashCenter } from "../components/cash/CashCenter";
 import { ComingSoonPanel } from "../components/common/ComingSoonPanel";
 import { FloorMapCanvas } from "../components/floor-map/FloorMapCanvas";
 import { AppShell, type AppSection } from "../components/layout/AppShell";
@@ -30,8 +34,21 @@ import { MenuCenter } from "../components/menu/MenuCenter";
 import { OrdersCenter } from "../components/orders/OrdersCenter";
 import { ProductionBoard } from "../components/production/ProductionBoard";
 import { TableActionDrawer } from "../components/table-action/TableActionDrawer";
-import { api, type RestaurantTable, type TableStatus } from "../lib/api";
+import {
+  api,
+  type CashRegisterSummary,
+  type RestaurantTable,
+  type TableStatus,
+} from "../lib/api";
 import { config } from "../lib/config";
+import {
+  buildAlerts,
+  buildDaySummary,
+  salonPulse,
+  tableMeta,
+  tableRisk,
+  type FloorAlert,
+} from "../lib/floor-intel";
 
 type RealtimeEvent = {
   event: string;
@@ -69,29 +86,36 @@ const productionStatuses = new Set([
 export function OperationalDashboard() {
   const { token, user, logout } = useAuth();
   const queryClient = useQueryClient();
+  const permissions = user?.permissions ?? [];
+  const operationalProfile = useMemo(
+    () => getOperationalProfile(user?.roles ?? [], permissions),
+    [permissions, user?.roles],
+  );
 
-  const [activeSection, setActiveSection] = useState<AppSection>("floor");
+  const [activeSection, setActiveSection] = useState<AppSection>(
+    operationalProfile.defaultSection,
+  );
   const [connected, setConnected] = useState(false);
   const [events, setEvents] = useState<RealtimeEvent[]>([]);
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
-  const permissions = user?.permissions ?? [];
+  const [tableServiceOpen, setTableServiceOpen] = useState(false);
 
   const tablesQuery = useQuery({
     queryKey: ["tables"],
     queryFn: () => api.tables(token as string),
-    enabled: Boolean(token),
+    enabled: Boolean(token && permissions.includes("table.view")),
   });
 
   const productsQuery = useQuery({
     queryKey: ["products"],
     queryFn: () => api.products(token as string),
-    enabled: Boolean(token),
+    enabled: Boolean(token && permissions.includes("product.view")),
   });
 
   const sessionsQuery = useQuery({
     queryKey: ["table-sessions", "open"],
     queryFn: () => api.openSessions(token as string),
-    enabled: Boolean(token),
+    enabled: Boolean(token && permissions.includes("table.view")),
   });
 
   const kitchenQuery = useQuery({
@@ -107,6 +131,31 @@ export function OperationalDashboard() {
     enabled: Boolean(token && permissions.includes("bar.queue.view")),
     refetchInterval: connected ? false : 15_000,
   });
+
+  const cashCurrentQuery = useQuery({
+    queryKey: ["cash-register-current"],
+    queryFn: () => api.cashRegisterCurrent(token as string),
+    enabled: Boolean(token && permissions.includes("cash_register.view")),
+    refetchInterval: connected ? false : 15_000,
+  });
+
+  const cashHistoryQuery = useQuery({
+    queryKey: ["cash-registers", "dashboard"],
+    queryFn: () =>
+      api.cashRegisters(token as string, {
+        status: "CLOSED",
+        page: 1,
+        limit: 1,
+      }),
+    enabled: Boolean(token && permissions.includes("cash_register.view")),
+    refetchInterval: connected ? false : 30_000,
+  });
+
+  useEffect(() => {
+    if (!operationalProfile.sections.includes(activeSection)) {
+      setActiveSection(operationalProfile.defaultSection);
+    }
+  }, [activeSection, operationalProfile]);
 
   useEffect(() => {
     if (!token) return;
@@ -167,6 +216,18 @@ export function OperationalDashboard() {
 
       if (event.startsWith("bar.") || event === "bar.queue_updated") {
         void queryClient.invalidateQueries({ queryKey: ["bar"] });
+      }
+
+      if (event.startsWith("cash_register.") || event.startsWith("shift.")) {
+        void queryClient.invalidateQueries({
+          queryKey: ["cash-register-current"],
+        });
+        void queryClient.invalidateQueries({ queryKey: ["cash-registers"] });
+        void queryClient.invalidateQueries({
+          queryKey: ["cash-register-summary"],
+        });
+        void queryClient.invalidateQueries({ queryKey: ["shift-current"] });
+        void queryClient.invalidateQueries({ queryKey: ["shifts"] });
       }
 
       if (
@@ -262,9 +323,15 @@ export function OperationalDashboard() {
       tablesNeedingAction,
       openSessions: sessions.length,
       menuItems: products.length,
+      cashOpen: Boolean(cashCurrentQuery.data),
+      expectedCashCents: cashCurrentQuery.data?.cash.expectedCashCents ?? null,
+      lastCashDifferenceCents:
+        cashHistoryQuery.data?.data[0]?.cash.differenceCents ?? null,
     };
   }, [
     barTickets,
+    cashCurrentQuery.data,
+    cashHistoryQuery.data,
     kitchenTickets,
     products.length,
     sessions.length,
@@ -288,6 +355,11 @@ export function OperationalDashboard() {
       queryClient.invalidateQueries({ queryKey: ["stock-movements"] }),
       queryClient.invalidateQueries({ queryKey: ["suppliers"] }),
       queryClient.invalidateQueries({ queryKey: ["purchase-orders"] }),
+      queryClient.invalidateQueries({ queryKey: ["cash-register-current"] }),
+      queryClient.invalidateQueries({ queryKey: ["cash-registers"] }),
+      queryClient.invalidateQueries({ queryKey: ["cash-register-summary"] }),
+      queryClient.invalidateQueries({ queryKey: ["shift-current"] }),
+      queryClient.invalidateQueries({ queryKey: ["shifts"] }),
     ]);
   }
 
@@ -307,8 +379,13 @@ export function OperationalDashboard() {
     await refreshOperationalData();
   }
 
+  function openTableService(tableId: string) {
+    setSelectedTableId(tableId);
+    setTableServiceOpen(true);
+  }
+
   function renderActiveSection() {
-    if (tablesQuery.isLoading) {
+    if (permissions.includes("table.view") && tablesQuery.isLoading) {
       return <LoadingPanel label="Carregando operação da filial..." />;
     }
 
@@ -316,13 +393,17 @@ export function OperationalDashboard() {
       case "overview":
         return (
           <OverviewSection
-            tableStats={tableStats}
+            tables={tables}
             operationalHealth={operationalHealth}
-            sessions={sessions}
-            events={events}
+            cashSummary={cashCurrentQuery.data ?? null}
             onGoToFloor={() => setActiveSection("floor")}
             onGoToKitchen={() => setActiveSection("kitchen")}
             onGoToBilling={() => setActiveSection("billing")}
+            onGoToCash={() => setActiveSection("cash")}
+            onFocusTable={(tableId) => {
+              setSelectedTableId(tableId);
+              setActiveSection("floor");
+            }}
           />
         );
 
@@ -331,11 +412,10 @@ export function OperationalDashboard() {
           <FloorSection
             tables={tables}
             selectedTableId={selectedTableId}
-            selectedTable={selectedTable}
-            products={products}
             token={token}
-            events={events}
+            canEditMap={permissions.includes("table.manage")}
             onSelectTable={setSelectedTableId}
+            onOpenTable={openTableService}
             onChangeStatus={changeTableStatus}
             onRefresh={refreshOperationalData}
           />
@@ -346,10 +426,7 @@ export function OperationalDashboard() {
           <TablesSection
             tables={tables}
             selectedTableId={selectedTableId}
-            onSelectTable={(tableId) => {
-              setSelectedTableId(tableId);
-              setActiveSection("floor");
-            }}
+            onSelectTable={openTableService}
             onChangeStatus={changeTableStatus}
           />
         );
@@ -421,6 +498,18 @@ export function OperationalDashboard() {
               setActiveSection("floor");
             }}
             onRefreshOperation={refreshOperationalData}
+          />
+        );
+
+      case "cash":
+        return (
+          <CashCenter
+            token={token}
+            canView={permissions.includes("cash_register.view")}
+            canManage={permissions.includes("cash_register.manage")}
+            canViewShifts={permissions.includes("shift.view")}
+            canManageShifts={permissions.includes("shift.manage")}
+            realtimeActive={connected}
           />
         );
 
@@ -513,196 +602,569 @@ export function OperationalDashboard() {
   }
 
   return (
-    <AppShell
-      activeSection={activeSection}
-      onSectionChange={setActiveSection}
-      userName={user?.name ?? "Administrador"}
-      userEmail={user?.email ?? "admin@demo.com"}
-      realtimeActive={connected}
-      onRefresh={() => {
-        void refreshOperationalData();
-      }}
-      onLogout={logout}
-    >
-      {renderActiveSection()}
-    </AppShell>
+    <>
+      <AppShell
+        activeSection={activeSection}
+        onSectionChange={setActiveSection}
+        availableSections={operationalProfile.sections}
+        profileLabel={operationalProfile.label}
+        focused={operationalProfile.focused}
+        userName={user?.name ?? "Administrador"}
+        userEmail={user?.email ?? "admin@demo.com"}
+        realtimeActive={connected}
+        onRefresh={() => {
+          void refreshOperationalData();
+        }}
+        onLogout={logout}
+      >
+        {renderActiveSection()}
+      </AppShell>
+
+      {tableServiceOpen && selectedTable && (
+        <TableServiceModal
+          token={token}
+          table={selectedTable}
+          products={products}
+          onClose={() => setTableServiceOpen(false)}
+          onRefresh={refreshOperationalData}
+        />
+      )}
+    </>
   );
 }
 
 function OverviewSection({
-  tableStats,
+  tables,
   operationalHealth,
-  sessions,
-  events,
+  cashSummary,
   onGoToFloor,
   onGoToKitchen,
   onGoToBilling,
+  onGoToCash,
+  onFocusTable,
 }: {
-  tableStats: {
-    total: number;
-    available: number;
-    occupied: number;
-    waitingService: number;
-    progress: number;
-    payment: number;
-    dirty: number;
-    blocked: number;
-  };
+  tables: RestaurantTable[];
   operationalHealth: {
     activeProduction: number;
     tablesNeedingAction: number;
     openSessions: number;
     menuItems: number;
+    cashOpen: boolean;
+    expectedCashCents: number | null;
+    lastCashDifferenceCents: number | null;
   };
-  sessions: Array<{
-    id: string;
-    status: string;
-    table?: { name?: string | null } | null;
-    tableId: string;
-  }>;
-  events: RealtimeEvent[];
+  cashSummary: CashRegisterSummary | null;
   onGoToFloor: () => void;
   onGoToKitchen: () => void;
   onGoToBilling: () => void;
+  onGoToCash: () => void;
+  onFocusTable: (tableId: string) => void;
+}) {
+  const pulse = useMemo(() => salonPulse(tables), [tables]);
+  const alerts = useMemo(() => buildAlerts(tables), [tables]);
+
+  const ranked = useMemo(() => {
+    return tables
+      .map((table) => {
+        const meta = tableMeta(table);
+        return { table, meta, risk: tableRisk(table, meta) };
+      })
+      .sort((a, b) => b.risk.score - a.risk.score);
+  }, [tables]);
+
+  const topRisk = ranked.find((row) => row.risk.level !== "calm") ?? null;
+  const topConsumption = [...ranked]
+    .filter((row) => row.meta.billCents > 0)
+    .sort((a, b) => b.meta.billCents - a.meta.billCents)[0] ?? null;
+
+  const grossCents = cashSummary?.totals.grossPaymentsCents ?? null;
+  const closedBills = cashSummary?.totals.closedBillsCount ?? null;
+  const avgTicketCents =
+    grossCents !== null && closedBills && closedBills > 0
+      ? Math.round(grossCents / closedBills)
+      : null;
+
+  const summaryLines = useMemo(
+    () =>
+      buildDaySummary({
+        pulse,
+        topRiskTable: topRisk
+          ? {
+              label: topRisk.table.name ?? `Mesa ${topRisk.table.code}`,
+              risk: topRisk.risk,
+            }
+          : null,
+        topConsumptionTable: topConsumption
+          ? {
+              label:
+                topConsumption.table.name ??
+                `Mesa ${topConsumption.table.code}`,
+              billCents: topConsumption.meta.billCents,
+            }
+          : null,
+        grossCents,
+        closedBills,
+        avgTicketCents,
+      }),
+    [pulse, topRisk, topConsumption, grossCents, closedBills, avgTicketCents],
+  );
+
+  return (
+    <div className="cc-overview">
+      <AiSummaryHero
+        lines={summaryLines}
+        onGoToFloor={onGoToFloor}
+        onGoToKitchen={onGoToKitchen}
+        onGoToBilling={onGoToBilling}
+        onGoToCash={onGoToCash}
+      />
+
+      <div className="cc-grid">
+        <AlertsPanel
+          alerts={alerts}
+          onFocusTable={onFocusTable}
+          onGoToCash={onGoToCash}
+        />
+
+        <div className="cc-stack">
+          <PulsePanel pulse={pulse} onGoToFloor={onGoToFloor} />
+          <FinancePanel
+            cashSummary={cashSummary}
+            operationalHealth={operationalHealth}
+            avgTicketCents={avgTicketCents}
+            onGoToCash={onGoToCash}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AiSummaryHero({
+  lines,
+  onGoToFloor,
+  onGoToKitchen,
+  onGoToBilling,
+  onGoToCash,
+}: {
+  lines: string[];
+  onGoToFloor: () => void;
+  onGoToKitchen: () => void;
+  onGoToBilling: () => void;
+  onGoToCash: () => void;
 }) {
   return (
-    <div className="page-stack">
-      <section className="metrics-grid">
-        <MetricCard
-          label="Mesas"
-          value={tableStats.total}
-          icon={<Activity />}
-        />
-        <MetricCard label="Disponíveis" value={tableStats.available} />
-        <MetricCard label="Ocupadas" value={tableStats.occupied} />
-        <MetricCard label="Em preparo" value={tableStats.progress} />
-        <MetricCard label="Pagamento" value={tableStats.payment} />
-        <MetricCard
-          label="Atenção"
-          value={operationalHealth.tablesNeedingAction}
-        />
-      </section>
+    <article className="cc-ai-hero">
+      <div className="cc-ai-glow" aria-hidden="true" />
+      <div className="cc-ai-head">
+        <span className="cc-ai-badge">
+          <Bot size={16} />
+          Gerente invisível
+        </span>
+        <span className="cc-ai-live">
+          <i />
+          Lendo a operação agora
+        </span>
+      </div>
 
-      <section className="overview-grid">
-        <article className="panel overview-hero-panel">
-          <span className="panel-kicker">Agora na operação</span>
-          <h2>Salão, produção e conta em uma linha operacional clara.</h2>
-          <p>
-            Esta tela resume o que precisa de atenção. O mapa continua sendo o
-            centro do uso diário; cozinha, bar e conta entram como painéis
-            especializados.
+      <div className="cc-ai-lines">
+        {lines.map((line, index) => (
+          <p key={index} className={index === 0 ? "is-lead" : ""}>
+            {line}
           </p>
+        ))}
+      </div>
 
-          <div className="overview-actions">
-            <button onClick={onGoToFloor}>
-              <Map size={16} />
-              Abrir mapa
-            </button>
-            <button onClick={onGoToKitchen}>
-              <ChefHat size={16} />
-              Ver produção
-            </button>
-            <button onClick={onGoToBilling}>
-              <CreditCard size={16} />
-              Ver contas
-            </button>
+      <div className="cc-ai-actions">
+        <button className="is-primary" onClick={onGoToFloor}>
+          <Map size={16} />
+          Abrir mapa do salão
+        </button>
+        <button onClick={onGoToKitchen}>
+          <ChefHat size={16} />
+          Produção
+        </button>
+        <button onClick={onGoToBilling}>
+          <CreditCard size={16} />
+          Contas
+        </button>
+        <button onClick={onGoToCash}>
+          <Landmark size={16} />
+          Caixa
+        </button>
+      </div>
+    </article>
+  );
+}
+
+const alertIcon: Record<FloorAlert["kind"], ReactNode> = {
+  service: <Users size={16} />,
+  payment: <ReceiptText size={16} />,
+  delay: <Clock size={16} />,
+  ready: <PackageCheck size={16} />,
+  dirty: <Sparkles size={16} />,
+  bottleneck: <Activity size={16} />,
+};
+
+function AlertsPanel({
+  alerts,
+  onFocusTable,
+  onGoToCash,
+}: {
+  alerts: FloorAlert[];
+  onFocusTable: (tableId: string) => void;
+  onGoToCash: () => void;
+}) {
+  return (
+    <article className="panel cc-panel cc-alerts">
+      <header className="cc-panel-head">
+        <div>
+          <span className="cc-kicker">
+            <AlertCircle size={13} />
+            Precisam de você
+          </span>
+          <h2>Alertas acionáveis</h2>
+        </div>
+        <span className="cc-count">{alerts.length}</span>
+      </header>
+
+      {alerts.length === 0 ? (
+        <div className="cc-calm">
+          <Sparkles size={26} />
+          <strong>Tudo sob controle</strong>
+          <span>
+            Nenhuma mesa pedindo atenção agora. A IA avisa aqui assim que algo
+            mudar.
+          </span>
+        </div>
+      ) : (
+        <ul className="cc-alert-list">
+          {alerts.map((alert) => (
+            <li key={alert.id} className={`cc-alert sev-${alert.severity}`}>
+              <span className="cc-alert-icon">{alertIcon[alert.kind]}</span>
+              <div className="cc-alert-copy">
+                <strong>{alert.title}</strong>
+                <span>{alert.detail}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  alert.kind === "payment"
+                    ? onGoToCash()
+                    : alert.tableId
+                      ? onFocusTable(alert.tableId)
+                      : undefined
+                }
+              >
+                {alert.action}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </article>
+  );
+}
+
+function PulsePanel({
+  pulse,
+  onGoToFloor,
+}: {
+  pulse: ReturnType<typeof salonPulse>;
+  onGoToFloor: () => void;
+}) {
+  const segments = [
+    { key: "free", label: "Livres", value: pulse.free, tone: "free" },
+    { key: "occupied", label: "Ocupadas", value: pulse.occupied, tone: "occupied" },
+    { key: "service", label: "Chamando", value: pulse.service, tone: "service" },
+    { key: "payment", label: "Pagamento", value: pulse.payment, tone: "payment" },
+    { key: "dirty", label: "Sujas", value: pulse.dirty, tone: "dirty" },
+    { key: "blocked", label: "Bloqueadas", value: pulse.blocked, tone: "blocked" },
+  ].filter((segment) => segment.value > 0);
+
+  return (
+    <article className="panel cc-panel cc-pulse">
+      <header className="cc-panel-head">
+        <div>
+          <span className="cc-kicker">
+            <Activity size={13} />
+            Pulso do salão
+          </span>
+          <h2>{pulse.occupancyPct}% ocupado</h2>
+        </div>
+        <button type="button" className="cc-ghost-btn" onClick={onGoToFloor}>
+          Ver mapa
+        </button>
+      </header>
+
+      <div className="cc-pulse-bar" role="img" aria-label={`${pulse.occupancyPct}% do salão ocupado`}>
+        {pulse.total === 0 ? (
+          <i className="tone-empty" style={{ flex: 1 }} />
+        ) : (
+          segments.map((segment) => (
+            <i
+              key={segment.key}
+              className={`tone-${segment.tone}`}
+              style={{ flex: segment.value }}
+              title={`${segment.label}: ${segment.value}`}
+            />
+          ))
+        )}
+      </div>
+
+      <div className="cc-pulse-legend">
+        {segments.map((segment) => (
+          <span key={segment.key}>
+            <i className={`tone-${segment.tone}`} />
+            {segment.label}
+            <b>{segment.value}</b>
+          </span>
+        ))}
+      </div>
+
+      <div className="cc-pulse-foot">
+        <div>
+          <span>Pessoas no salão</span>
+          <strong>{pulse.guests}</strong>
+        </div>
+        <div>
+          <span>Em preparo</span>
+          <strong>{pulse.kitchenLoad}</strong>
+        </div>
+        <div>
+          <span>Prontos</span>
+          <strong>{pulse.barReady}</strong>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function FinancePanel({
+  cashSummary,
+  operationalHealth,
+  avgTicketCents,
+  onGoToCash,
+}: {
+  cashSummary: CashRegisterSummary | null;
+  operationalHealth: { lastCashDifferenceCents: number | null };
+  avgTicketCents: number | null;
+  onGoToCash: () => void;
+}) {
+  if (!cashSummary) {
+    return (
+      <article className="panel cc-panel cc-finance is-closed">
+        <header className="cc-panel-head">
+          <div>
+            <span className="cc-kicker">
+              <CircleDollarSign size={13} />
+              Financeiro do dia
+            </span>
+            <h2>Caixa fechado</h2>
           </div>
-        </article>
+        </header>
+        <div className="cc-calm">
+          <Landmark size={24} />
+          <strong>Nenhum caixa aberto</strong>
+          <span>Abra o caixa para acompanhar faturamento e formas de pagamento em tempo real.</span>
+          <button type="button" className="cc-ghost-btn" onClick={onGoToCash}>
+            Abrir caixa
+          </button>
+        </div>
+      </article>
+    );
+  }
 
-        <article className="panel operation-summary-panel">
-          <PanelHeader
-            icon={<PackageCheck />}
-            title="Saúde operacional"
-            subtitle="Indicadores simples para tomada de decisão rápida."
-          />
+  const methods = cashSummary.payments;
+  const paymentRows = (
+    [
+      ["CASH", "Dinheiro"],
+      ["CREDIT_MACHINE", "Crédito"],
+      ["DEBIT_MACHINE", "Débito"],
+      ["PIX_EXTERNAL", "Pix"],
+      ["VOUCHER", "Voucher"],
+    ] as const
+  )
+    .map(([key, label]) => ({
+      label,
+      amount: methods[key]?.amountCents ?? 0,
+      count: methods[key]?.count ?? 0,
+    }))
+    .filter((row) => row.amount > 0 || row.count > 0);
 
-          <div className="summary-list">
-            <SummaryRow
-              label="Sessões abertas"
-              value={operationalHealth.openSessions}
-            />
-            <SummaryRow
-              label="Tickets ativos"
-              value={operationalHealth.activeProduction}
-            />
-            <SummaryRow
-              label="Itens no cardápio"
-              value={operationalHealth.menuItems}
-            />
-            <SummaryRow label="Mesas bloqueadas" value={tableStats.blocked} />
-            <SummaryRow label="Mesas sujas" value={tableStats.dirty} />
-            <SummaryRow
-              label="Chamando atendimento"
-              value={tableStats.waitingService}
-            />
-          </div>
-        </article>
-      </section>
+  return (
+    <article className="panel cc-panel cc-finance">
+      <header className="cc-panel-head">
+        <div>
+          <span className="cc-kicker">
+            <CircleDollarSign size={13} />
+            Financeiro do dia
+          </span>
+          <h2>{formatMoney(cashSummary.totals.grossPaymentsCents)}</h2>
+        </div>
+        <button type="button" className="cc-ghost-btn" onClick={onGoToCash}>
+          Ver caixa
+        </button>
+      </header>
 
-      <section className="workspace-grid compact-workspace-grid">
-        <OpenSessionsPanel sessions={sessions} />
-        <EventsPanel events={events} compact />
-      </section>
-    </div>
+      <div className="cc-finance-tiles">
+        <div>
+          <span>Contas fechadas</span>
+          <strong>{cashSummary.totals.closedBillsCount}</strong>
+        </div>
+        <div>
+          <span>Ticket médio</span>
+          <strong>{avgTicketCents ? formatMoney(avgTicketCents) : "—"}</strong>
+        </div>
+        <div>
+          <span>Em caixa (esperado)</span>
+          <strong>{formatMoney(cashSummary.cash.expectedCashCents)}</strong>
+        </div>
+      </div>
+
+      {paymentRows.length > 0 && (
+        <div className="cc-finance-methods">
+          {paymentRows.map((row) => (
+            <div key={row.label}>
+              <span>{row.label}</span>
+              <strong>{formatMoney(row.amount)}</strong>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {operationalHealth.lastCashDifferenceCents !== null && (
+        <p className="cc-finance-note">
+          Último fechamento:{" "}
+          <b>{formatSignedMoney(operationalHealth.lastCashDifferenceCents)}</b> de
+          diferença.
+        </p>
+      )}
+    </article>
   );
 }
 
 function FloorSection({
   tables,
   selectedTableId,
-  selectedTable,
-  products,
   token,
-  events,
+  canEditMap,
   onSelectTable,
+  onOpenTable,
   onChangeStatus,
   onRefresh,
 }: {
   tables: RestaurantTable[];
   selectedTableId: string | null;
-  selectedTable: RestaurantTable | null;
-  products: Awaited<ReturnType<typeof api.products>>;
   token: string | null;
-  events: RealtimeEvent[];
+  canEditMap: boolean;
   onSelectTable: (tableId: string | null) => void;
+  onOpenTable: (tableId: string) => void;
   onChangeStatus: (
     table: RestaurantTable,
     status: TableStatus,
   ) => Promise<void>;
   onRefresh: () => Promise<void>;
 }) {
-  return (
-    <div className="page-stack">
-      <section className="panel panel-large floor-page-panel">
-        <PanelHeader
-          icon={<Map />}
-          title="Mapa do salão"
-          subtitle="Mesas posicionadas por coordenadas reais. Operação visual limpa, rápida e em tempo real."
-        />
+  const [editingMap, setEditingMap] = useState(false);
 
-        {tables.length === 0 ? (
+  if (tables.length === 0) {
+    return (
+      <div className="page-stack floor-operation-page">
+        <section className="panel panel-large floor-page-panel">
+          <PanelHeader
+            icon={<Map />}
+            title="Mapa do salão"
+            subtitle="Monte o salão para começar a operar em tempo real."
+          />
           <div className="empty-state">
             Nenhuma mesa cadastrada para esta filial.
           </div>
-        ) : (
-          <>
-            <FloorMapCanvas
-              token={token}
-              tables={tables}
-              selectedTableId={selectedTableId}
-              onSelectTable={onSelectTable}
-              onChangeStatus={onChangeStatus}
-              onRefresh={onRefresh}
-            />
+        </section>
+      </div>
+    );
+  }
 
-            <TableActionDrawer
-              token={token}
-              table={selectedTable}
-              products={products}
-              onRefresh={onRefresh}
-            />
-          </>
-        )}
+  return (
+    <div
+      className={
+        editingMap ? "cc-floor-page is-editing" : "cc-floor-page"
+      }
+    >
+      <FloorMapCanvas
+        token={token}
+        tables={tables}
+        selectedTableId={selectedTableId}
+        onSelectTable={onSelectTable}
+        onOpenTable={onOpenTable}
+        onChangeStatus={onChangeStatus}
+        onRefresh={onRefresh}
+        canEdit={canEditMap}
+        onEditorModeChange={setEditingMap}
+      />
+    </div>
+  );
+}
+
+function TableServiceModal({
+  token,
+  table,
+  products,
+  onClose,
+  onRefresh,
+}: {
+  token: string | null;
+  table: RestaurantTable;
+  products: Awaited<ReturnType<typeof api.products>>;
+  onClose: () => void;
+  onRefresh: () => Promise<void>;
+}) {
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") onClose();
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [onClose]);
+
+  return (
+    <div className="table-service-modal-backdrop" onMouseDown={onClose}>
+      <section
+        className="table-service-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Atendimento de ${table.name ?? `Mesa ${table.code}`}`}
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <header className="table-service-modal-topbar">
+          <div>
+            <span>Operação da mesa</span>
+            <strong>{table.floorArea?.name ?? "Salão principal"}</strong>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fechar atendimento"
+          >
+            <X size={20} />
+          </button>
+        </header>
+
+        <div className="table-service-modal-body">
+          <TableActionDrawer
+            token={token}
+            table={table}
+            products={products}
+            onRefresh={onRefresh}
+          />
+        </div>
       </section>
     </div>
   );
@@ -722,73 +1184,224 @@ function TablesSection({
     status: TableStatus,
   ) => Promise<void>;
 }) {
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<TableStatus | "ALL">("ALL");
+  const normalizedSearch = search.trim().toLocaleLowerCase();
+  const visibleTables = tables.filter((table) => {
+    if (filter !== "ALL" && table.status !== filter) return false;
+    if (!normalizedSearch) return true;
+
+    return (
+      table.code.toLocaleLowerCase().includes(normalizedSearch) ||
+      table.name?.toLocaleLowerCase().includes(normalizedSearch) ||
+      table.floorArea?.name?.toLocaleLowerCase().includes(normalizedSearch)
+    );
+  });
+  const tableGroups = [...groupTablesByArea(visibleTables).entries()];
+  const occupiedCount = tables.filter((table) =>
+    ["OCCUPIED", "WAITING_SERVICE", "ORDER_IN_PROGRESS"].includes(table.status),
+  ).length;
+  const actionCount = tables.filter((table) =>
+    ["WAITING_SERVICE", "WAITING_PAYMENT", "DIRTY"].includes(table.status),
+  ).length;
+  const readyCount = tables.reduce(
+    (total, table) => total + getTableDirectoryMeta(table).readyCount,
+    0,
+  );
+
   return (
-    <div className="page-stack">
-      <section className="panel">
+    <div className="page-stack table-directory-page">
+      <section className="panel table-directory-panel">
         <PanelHeader
           icon={<Table2 />}
           title="Mesas"
-          subtitle="Diretório operacional das mesas. Use o mapa para o fluxo completo de atendimento."
+          subtitle="Encontre a mesa, entenda o momento do atendimento e aja sem ruído."
         />
 
-        <div className="table-directory-grid">
-          {tables.map((table) => {
-            const hasOpenSession = Boolean(table.currentSessionId);
-            const statusClass = getTableStatusClass(table.status);
+        <div className="table-directory-toolbar">
+          <label className="table-directory-search">
+            <Search size={17} />
+            <input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Buscar mesa ou área"
+            />
+          </label>
 
-            return (
-              <article
-                key={table.id}
-                className={
-                  table.id === selectedTableId
-                    ? `table-directory-card ${statusClass} is-selected`
-                    : `table-directory-card ${statusClass}`
-                }
+          <div
+            className="table-directory-filters"
+            role="group"
+            aria-label="Filtrar mesas"
+          >
+            {[
+              ["ALL", "Todas"],
+              ["AVAILABLE", "Livres"],
+              ["OCCUPIED", "Em atendimento"],
+              ["ORDER_IN_PROGRESS", "Em produção"],
+              ["WAITING_PAYMENT", "Conta"],
+            ].map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                className={filter === value ? "is-active" : ""}
+                onClick={() => setFilter(value as TableStatus | "ALL")}
               >
-                <div>
-                  <span className="table-code">{table.code}</span>
-                  <h3>{table.name ?? `Mesa ${table.code}`}</h3>
-                  <p>{statusDescription[table.status] ?? table.status}</p>
-                </div>
+                {label}
+              </button>
+            ))}
+          </div>
 
-                <div className="table-directory-meta">
-                  <span>{table.capacity} lugares</span>
-                  <span>{statusLabel[table.status] ?? table.status}</span>
-                </div>
-
-                <div className="table-directory-actions">
-                  <button onClick={() => onSelectTable(table.id)}>
-                    Ver no mapa
-                  </button>
-
-                  {table.status === "BLOCKED" && (
-                    <button
-                      onClick={() => void onChangeStatus(table, "AVAILABLE")}
-                    >
-                      Liberar
-                    </button>
-                  )}
-
-                  {table.status === "DIRTY" && (
-                    <button
-                      onClick={() => void onChangeStatus(table, "AVAILABLE")}
-                    >
-                      Limpar
-                    </button>
-                  )}
-
-                  {table.status === "AVAILABLE" && !hasOpenSession && (
-                    <button
-                      onClick={() => void onChangeStatus(table, "BLOCKED")}
-                    >
-                      Bloquear
-                    </button>
-                  )}
-                </div>
-              </article>
-            );
-          })}
+          <span className="table-directory-count">
+            {visibleTables.length} mesa{visibleTables.length === 1 ? "" : "s"}
+          </span>
         </div>
+
+        <div className="table-directory-overview">
+          <div>
+            <span>Em atendimento</span>
+            <strong>{occupiedCount}</strong>
+            <small>mesas com sessão ativa</small>
+          </div>
+          <div>
+            <span>Itens prontos</span>
+            <strong>{readyCount}</strong>
+            <small>aguardando entrega</small>
+          </div>
+          <div className={actionCount > 0 ? "needs-action" : ""}>
+            <span>Precisam de ação</span>
+            <strong>{actionCount}</strong>
+            <small>atendimento, conta ou limpeza</small>
+          </div>
+          <div>
+            <span>Disponibilidade</span>
+            <strong>
+              {tables.filter((table) => table.status === "AVAILABLE").length}
+            </strong>
+            <small>mesas livres agora</small>
+          </div>
+        </div>
+
+        <div className="table-area-groups">
+          {tableGroups.map(([area, areaTables]) => (
+            <section key={area} className="table-area-group">
+              <header>
+                <div>
+                  <span>Área do salão</span>
+                  <h3>{area}</h3>
+                </div>
+                <strong>{areaTables.length} mesas</strong>
+              </header>
+
+              <div className="table-visual-grid">
+                {areaTables.map((table) => {
+                  const hasOpenSession = Boolean(table.currentSessionId);
+                  const statusClass = getTableStatusClass(table.status);
+                  const meta = getTableDirectoryMeta(table);
+
+                  return (
+                    <article
+                      key={table.id}
+                      className={
+                        table.id === selectedTableId
+                          ? `table-visual-card ${statusClass} is-selected`
+                          : `table-visual-card ${statusClass}`
+                      }
+                    >
+                      <header>
+                        <div className="table-visual-number">
+                          <span>{table.code}</span>
+                        </div>
+                        <div>
+                          <small>{area}</small>
+                          <h4>{table.name ?? `Mesa ${table.code}`}</h4>
+                        </div>
+                        <b>{statusLabel[table.status] ?? table.status}</b>
+                      </header>
+
+                      <div className="table-visual-main">
+                        <div>
+                          <Users size={16} />
+                          <span>Pessoas</span>
+                          <strong>{meta.partyValue}</strong>
+                        </div>
+                        <div>
+                          <Clock size={16} />
+                          <span>Tempo</span>
+                          <strong>{meta.elapsed}</strong>
+                        </div>
+                        <div>
+                          <ReceiptText size={16} />
+                          <span>Pedidos</span>
+                          <strong>{meta.orderCount}</strong>
+                        </div>
+                        <div>
+                          <CircleDollarSign size={16} />
+                          <span>Conta</span>
+                          <strong>{meta.billLabel}</strong>
+                        </div>
+                      </div>
+
+                      {(meta.preparingCount > 0 || meta.readyCount > 0) && (
+                        <div className="table-production-flow">
+                          <span>
+                            <ChefHat size={14} />
+                            {meta.preparingCount} em preparo
+                          </span>
+                          <span
+                            className={meta.readyCount > 0 ? "is-ready" : ""}
+                          >
+                            <PackageCheck size={14} />
+                            {meta.readyCount} pronto
+                          </span>
+                        </div>
+                      )}
+
+                      <footer>
+                        <span>
+                          {statusDescription[table.status] ?? table.status}
+                        </span>
+                        <div>
+                          {table.status === "BLOCKED" && (
+                            <button
+                              className="is-secondary"
+                              onClick={() =>
+                                void onChangeStatus(table, "AVAILABLE")
+                              }
+                            >
+                              Liberar
+                            </button>
+                          )}
+                          {table.status === "DIRTY" && (
+                            <button
+                              className="is-secondary"
+                              onClick={() =>
+                                void onChangeStatus(table, "AVAILABLE")
+                              }
+                            >
+                              Marcar limpa
+                            </button>
+                          )}
+                          <button
+                            className="is-primary"
+                            onClick={() => onSelectTable(table.id)}
+                          >
+                            {hasOpenSession ? "Atender mesa" : "Abrir mesa"}
+                          </button>
+                        </div>
+                      </footer>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
+        </div>
+
+        {visibleTables.length === 0 && (
+          <div className="table-directory-empty">
+            Nenhuma mesa corresponde ao filtro atual.
+          </div>
+        )}
       </section>
     </div>
   );
@@ -831,116 +1444,12 @@ function ProductionSection({
   );
 }
 
-function OpenSessionsPanel({
-  sessions,
-}: {
-  sessions: Array<{
-    id: string;
-    status: string;
-    table?: { name?: string | null } | null;
-    tableId: string;
-  }>;
-}) {
-  return (
-    <section className="panel">
-      <PanelHeader
-        icon={<CircleDollarSign />}
-        title="Sessões abertas"
-        subtitle={`${sessions.length} mesa(s) em atendimento`}
-      />
-
-      <div className="compact-list">
-        {sessions.map((session) => (
-          <div key={session.id} className="compact-row">
-            <strong>{session.table?.name ?? session.tableId}</strong>
-            <span>{session.status}</span>
-          </div>
-        ))}
-
-        {sessions.length === 0 && (
-          <div className="empty-state">Nenhuma sessão aberta.</div>
-        )}
-      </div>
-    </section>
-  );
-}
-
-function EventsPanel({
-  events,
-  compact = false,
-}: {
-  events: RealtimeEvent[];
-  compact?: boolean;
-}) {
-  const visibleEvents = compact ? events.slice(0, 8) : events;
-
-  return (
-    <section className="panel">
-      <PanelHeader
-        icon={<Clock />}
-        title="Eventos em tempo real"
-        subtitle="Tudo que chega pelo Socket.IO aparece aqui."
-      />
-
-      <div className={compact ? "events-list is-compact" : "events-list"}>
-        {visibleEvents.map((item, index) => (
-          <div key={`${item.event}-${index}`} className="event-row">
-            <strong>{item.event}</strong>
-            <span>{formatDateTime(item.emittedAt)}</span>
-          </div>
-        ))}
-
-        {visibleEvents.length === 0 && (
-          <div className="empty-state">
-            Altere uma mesa ou envie um pedido para ver eventos aqui.
-          </div>
-        )}
-      </div>
-    </section>
-  );
-}
-
 function LoadingPanel({ label }: { label: string }) {
   return (
     <section className="panel loading-panel">
       <RefreshCcw size={22} />
       <strong>{label}</strong>
     </section>
-  );
-}
-
-function MetricCard({
-  label,
-  value,
-  icon,
-}: {
-  label: string;
-  value: number;
-  icon?: ReactNode;
-}) {
-  return (
-    <article className="metric-card">
-      <div>
-        <span>{label}</span>
-        <strong>{value}</strong>
-      </div>
-      {icon && <div className="metric-icon">{icon}</div>}
-    </article>
-  );
-}
-
-function SummaryRow({
-  label,
-  value,
-}: {
-  label: string;
-  value: number | string;
-}) {
-  return (
-    <div className="summary-row">
-      <span>{label}</span>
-      <strong>{value}</strong>
-    </div>
   );
 }
 
@@ -971,12 +1480,179 @@ function getTableStatusClass(status: string) {
   return `table-status-${normalized}`;
 }
 
-function formatDateTime(value?: string) {
-  if (!value) return "agora";
+function getTableDirectoryMeta(table: RestaurantTable) {
+  const session = table.sessions?.[0];
+  const orders = session?.orders ?? [];
+  const activeOrders = orders.filter(
+    (order) => !["DRAFT", "DELIVERED", "CANCELLED"].includes(order.status),
+  );
+  const readyTickets = orders
+    .flatMap((order) => order.kitchenTickets ?? [])
+    .filter((ticket) => ticket.status === "READY").length;
+  const preparingTickets = orders
+    .flatMap((order) => order.kitchenTickets ?? [])
+    .filter((ticket) =>
+      ["OPEN", "IN_PREPARATION"].includes(ticket.status),
+    ).length;
 
-  return new Date(value).toLocaleTimeString("pt-BR", {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
+  if (!session) {
+    return {
+      partyLabel: `${table.capacity} lugares`,
+      partyValue: `0/${table.capacity}`,
+      elapsed: "Livre",
+      orderLabel: "Sem pedidos",
+      orderCount: 0,
+      billLabel: "R$ 0,00",
+      preparingCount: 0,
+      readyCount: 0,
+    };
+  }
+
+  const orderLabel =
+    readyTickets > 0
+      ? `${readyTickets} pronto${readyTickets === 1 ? "" : "s"}`
+      : activeOrders.length > 0
+        ? `${activeOrders.length} em produção`
+        : orders.length > 0
+          ? `${orders.length} pedido${orders.length === 1 ? "" : "s"}`
+          : "Sem pedidos";
+
+  return {
+    partyLabel: `${session.partySize ?? table.capacity} pessoas`,
+    partyValue: `${session.partySize ?? table.capacity}/${table.capacity}`,
+    elapsed: formatElapsed(session.openedAt),
+    orderLabel,
+    orderCount: orders.filter((order) => order.status !== "DRAFT").length,
+    billLabel: formatMoney(session.bill?.totalCents ?? 0),
+    preparingCount: preparingTickets,
+    readyCount: readyTickets,
+  };
+}
+
+function groupTablesByArea(tables: RestaurantTable[]) {
+  const groups = new globalThis.Map<string, RestaurantTable[]>();
+
+  for (const table of tables) {
+    const area = table.floorArea?.name ?? "Salão principal";
+    groups.set(area, [...(groups.get(area) ?? []), table]);
+  }
+
+  return groups;
+}
+
+function formatElapsed(value: string) {
+  const minutes = Math.max(
+    0,
+    Math.floor((Date.now() - new Date(value).getTime()) / 60_000),
+  );
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}min`;
+}
+
+function getOperationalProfile(
+  roles: string[],
+  permissions: string[],
+): {
+  label: string;
+  defaultSection: AppSection;
+  sections: AppSection[];
+  focused: boolean;
+} {
+  if (roles.includes("owner") || roles.includes("manager")) {
+    return {
+      label: "Gestão e operação",
+      defaultSection: "floor",
+      sections: [
+        "overview",
+        "floor",
+        "tables",
+        "kitchen",
+        "bar",
+        "orders",
+        "billing",
+        "cash",
+        "menu",
+        "inventory",
+        "customers",
+        "reservations",
+        "ai",
+        "settings",
+      ],
+      focused: false,
+    };
+  }
+
+  if (roles.includes("kitchen")) {
+    return {
+      label: "Estação de cozinha",
+      defaultSection: "kitchen",
+      sections: ["kitchen"],
+      focused: true,
+    };
+  }
+
+  if (roles.includes("bar")) {
+    return {
+      label: "Estação de bar",
+      defaultSection: "bar",
+      sections: ["bar"],
+      focused: true,
+    };
+  }
+
+  if (roles.includes("cashier")) {
+    return {
+      label: "Frente de caixa",
+      defaultSection: "billing",
+      sections: ["billing", "cash"],
+      focused: true,
+    };
+  }
+
+  if (roles.includes("waiter")) {
+    return {
+      label: "Atendimento de salão",
+      defaultSection: "floor",
+      sections: ["floor", "tables", "orders"],
+      focused: true,
+    };
+  }
+
+  if (roles.includes("stock")) {
+    return {
+      label: "Estoque e compras",
+      defaultSection: "inventory",
+      sections: ["inventory", "menu"],
+      focused: true,
+    };
+  }
+
+  const sections: AppSection[] = [];
+  if (permissions.includes("floor_map.view")) sections.push("floor");
+  if (permissions.includes("table.view")) sections.push("tables");
+  if (permissions.includes("order.view")) sections.push("orders");
+  if (permissions.includes("bill.view")) sections.push("billing");
+  if (permissions.includes("cash_register.view")) sections.push("cash");
+  if (permissions.includes("inventory.view")) sections.push("inventory");
+
+  return {
+    label: "Operação",
+    defaultSection: sections[0] ?? "overview",
+    sections: sections.length > 0 ? sections : ["overview"],
+    focused: true,
+  };
+}
+
+function formatMoney(value: number) {
+  return new Intl.NumberFormat("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+  }).format(value / 100);
+}
+
+function formatSignedMoney(value: number) {
+  const formatted = formatMoney(Math.abs(value));
+  if (value > 0) return `+${formatted}`;
+  if (value < 0) return `-${formatted}`;
+  return formatted;
 }
