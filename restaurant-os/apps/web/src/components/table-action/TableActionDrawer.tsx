@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
+  CalendarClock,
   CheckCircle2,
   CircleDollarSign,
   ClipboardList,
@@ -93,6 +94,14 @@ export function TableActionDrawer({
   const [paymentAmount, setPaymentAmount] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [reserveOpen, setReserveOpen] = useState(false);
+  const [reserveDraft, setReserveDraft] = useState(() => ({
+    name: "",
+    phone: "",
+    date: localDateString(),
+    time: "20:00",
+    partySize: 2,
+  }));
 
   const tableSessionId =
     activeSessionId ??
@@ -267,6 +276,29 @@ export function TableActionDrawer({
     setActiveSessionId(created.id);
     setCurrentOrder(null);
     setMessage("Atendimento aberto.");
+  }
+
+  async function createReservationForTable() {
+    if (!reserveDraft.name.trim()) {
+      setMessage("Informe o nome de quem reservou.");
+      return;
+    }
+    const created = await runAction(() =>
+      api.createReservation(token as string, {
+        name: reserveDraft.name.trim(),
+        phone: reserveDraft.phone.trim() || null,
+        partySize: reserveDraft.partySize,
+        tableId: selectedTable.id,
+        startsAt: new Date(
+          `${reserveDraft.date}T${reserveDraft.time}`,
+        ).toISOString(),
+        durationMinutes: 90,
+      }),
+    );
+    if (!created) return;
+    setReserveOpen(false);
+    setReserveDraft((draft) => ({ ...draft, name: "", phone: "" }));
+    setMessage(`Reserva criada para ${reserveDraft.time}.`);
   }
 
   async function createOrder() {
@@ -505,17 +537,113 @@ export function TableActionDrawer({
                   Abrir atendimento
                 </button>
               </div>
-              <button
-                type="button"
-                className="table-secondary-link"
-                disabled={submitting}
-                onClick={() =>
-                  void updateTableStatus("BLOCKED", "Mesa bloqueada.")
-                }
-              >
-                <Lock size={15} />
-                Bloquear mesa
-              </button>
+              <div className="table-start-secondary">
+                <button
+                  type="button"
+                  className="table-secondary-link"
+                  disabled={submitting}
+                  onClick={() => setReserveOpen((open) => !open)}
+                >
+                  <CalendarClock size={15} />
+                  {reserveOpen ? "Fechar reserva" : "Reservar mesa"}
+                </button>
+                <button
+                  type="button"
+                  className="table-secondary-link"
+                  disabled={submitting}
+                  onClick={() =>
+                    void updateTableStatus("BLOCKED", "Mesa bloqueada.")
+                  }
+                >
+                  <Lock size={15} />
+                  Bloquear mesa
+                </button>
+              </div>
+
+              {reserveOpen && (
+                <div className="table-reserve-form">
+                  <div className="table-service-section-title">
+                    <span>Reserva nesta mesa</span>
+                    <h4>Agendar chegada</h4>
+                  </div>
+                  <div className="table-reserve-grid">
+                    <label className="table-reserve-wide">
+                      Cliente
+                      <input
+                        value={reserveDraft.name}
+                        onChange={(event) =>
+                          setReserveDraft((draft) => ({
+                            ...draft,
+                            name: event.target.value,
+                          }))
+                        }
+                        placeholder="Nome de quem reservou"
+                      />
+                    </label>
+                    <label>
+                      Telefone
+                      <input
+                        value={reserveDraft.phone}
+                        onChange={(event) =>
+                          setReserveDraft((draft) => ({
+                            ...draft,
+                            phone: event.target.value,
+                          }))
+                        }
+                      />
+                    </label>
+                    <label>
+                      Pessoas
+                      <input
+                        type="number"
+                        min={1}
+                        value={reserveDraft.partySize}
+                        onChange={(event) =>
+                          setReserveDraft((draft) => ({
+                            ...draft,
+                            partySize: Number(event.target.value),
+                          }))
+                        }
+                      />
+                    </label>
+                    <label>
+                      Data
+                      <input
+                        type="date"
+                        value={reserveDraft.date}
+                        onChange={(event) =>
+                          setReserveDraft((draft) => ({
+                            ...draft,
+                            date: event.target.value,
+                          }))
+                        }
+                      />
+                    </label>
+                    <label>
+                      Hora
+                      <input
+                        type="time"
+                        value={reserveDraft.time}
+                        onChange={(event) =>
+                          setReserveDraft((draft) => ({
+                            ...draft,
+                            time: event.target.value,
+                          }))
+                        }
+                      />
+                    </label>
+                  </div>
+                  <button
+                    type="button"
+                    className="table-reserve-submit"
+                    disabled={submitting}
+                    onClick={() => void createReservationForTable()}
+                  >
+                    <CalendarClock size={16} />
+                    Criar reserva
+                  </button>
+                </div>
+              )}
             </section>
           ) : draftOrder && !paymentStage ? (
             <OrderComposer
@@ -923,4 +1051,10 @@ function parseMoneyToCents(value: string) {
 
 function statusClass(status: string) {
   return `table-status-${status.toLowerCase().replaceAll("_", "-")}`;
+}
+
+function localDateString() {
+  const now = new Date();
+  const offset = now.getTimezoneOffset() * 60000;
+  return new Date(now.getTime() - offset).toISOString().slice(0, 10);
 }

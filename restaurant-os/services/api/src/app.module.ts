@@ -23,6 +23,10 @@ import { ModifierGroupsModule } from './modifier-groups/modifier-groups.module';
 import { InventoryModule } from './inventory/inventory.module';
 import { CashRegistersModule } from './cash-registers/cash-registers.module';
 import { ShiftsModule } from './shifts/shifts.module';
+import { CustomersModule } from './customers/customers.module';
+import { ReservationsModule } from './reservations/reservations.module';
+import { WaitlistModule } from './waitlist/waitlist.module';
+import { RolesModule } from './roles/roles.module';
 
 @Module({
   imports: [
@@ -35,6 +39,7 @@ import { ShiftsModule } from './shifts/shifts.module';
     AuditModule,
     HealthModule,
     UsersModule,
+    RolesModule,
     AuthModule,
     TenantsModule,
     BranchesModule,
@@ -45,6 +50,9 @@ import { ShiftsModule } from './shifts/shifts.module';
     InventoryModule,
     CashRegistersModule,
     ShiftsModule,
+    CustomersModule,
+    ReservationsModule,
+    WaitlistModule,
     TablesModule,
     FloorMapsModule,
     TableSessionsModule,

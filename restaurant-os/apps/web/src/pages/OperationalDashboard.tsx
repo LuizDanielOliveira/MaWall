@@ -27,6 +27,9 @@ import { useAuth } from "../auth/auth-context";
 import { BillingCenter } from "../components/billing/BillingCenter";
 import { CashCenter } from "../components/cash/CashCenter";
 import { ComingSoonPanel } from "../components/common/ComingSoonPanel";
+import { CustomersCenter } from "../components/customers/CustomersCenter";
+import { ReservationsCenter } from "../components/reservations/ReservationsCenter";
+import { AdminCenter } from "../components/admin/AdminCenter";
 import { FloorMapCanvas } from "../components/floor-map/FloorMapCanvas";
 import { AppShell, type AppSection } from "../components/layout/AppShell";
 import { InventoryCenter } from "../components/inventory/InventoryCenter";
@@ -83,6 +86,22 @@ const productionStatuses = new Set([
   "READY",
 ]);
 
+// Permissões que liberam cada seção da sidebar (qualquer uma basta).
+const sectionPermissions: Partial<Record<AppSection, string[]>> = {
+  floor: ["floor_map.view", "table.view"],
+  tables: ["table.view"],
+  kitchen: ["kitchen.queue.view"],
+  bar: ["bar.queue.view"],
+  orders: ["order.view"],
+  billing: ["bill.view"],
+  cash: ["cash_register.view"],
+  menu: ["product.view", "category.view"],
+  inventory: ["inventory.view", "ingredient.view"],
+  customers: ["customer.view"],
+  reservations: ["reservation.manage", "reservation.view"],
+  settings: ["user.view", "role.view"],
+};
+
 export function OperationalDashboard() {
   const { token, user, logout } = useAuth();
   const queryClient = useQueryClient();
@@ -91,6 +110,15 @@ export function OperationalDashboard() {
     () => getOperationalProfile(user?.roles ?? [], permissions),
     [permissions, user?.roles],
   );
+
+  // Gating visual: cada seção só aparece se o usuário tiver alguma das permissões.
+  const visibleSections = useMemo(() => {
+    return operationalProfile.sections.filter((section) => {
+      const required = sectionPermissions[section];
+      if (!required || required.length === 0) return true;
+      return required.some((permission) => permissions.includes(permission));
+    });
+  }, [operationalProfile.sections, permissions]);
 
   const [activeSection, setActiveSection] = useState<AppSection>(
     operationalProfile.defaultSection,
@@ -152,10 +180,13 @@ export function OperationalDashboard() {
   });
 
   useEffect(() => {
-    if (!operationalProfile.sections.includes(activeSection)) {
-      setActiveSection(operationalProfile.defaultSection);
+    if (visibleSections.length > 0 && !visibleSections.includes(activeSection)) {
+      const fallback = visibleSections.includes(operationalProfile.defaultSection)
+        ? operationalProfile.defaultSection
+        : visibleSections[0];
+      setActiveSection(fallback);
     }
-  }, [activeSection, operationalProfile]);
+  }, [activeSection, operationalProfile.defaultSection, visibleSections]);
 
   useEffect(() => {
     if (!token) return;
@@ -216,6 +247,31 @@ export function OperationalDashboard() {
 
       if (event.startsWith("bar.") || event === "bar.queue_updated") {
         void queryClient.invalidateQueries({ queryKey: ["bar"] });
+      }
+
+      if (event.startsWith("customer.")) {
+        void queryClient.invalidateQueries({ queryKey: ["customers"] });
+        void queryClient.invalidateQueries({ queryKey: ["customer-detail"] });
+        void queryClient.invalidateQueries({ queryKey: ["customer-history"] });
+      }
+
+      if (event.startsWith("reservation.")) {
+        void queryClient.invalidateQueries({ queryKey: ["reservations"] });
+      }
+
+      if (event.startsWith("waitlist.")) {
+        void queryClient.invalidateQueries({ queryKey: ["waitlist"] });
+      }
+
+      if (
+        event.startsWith("user.") ||
+        event.startsWith("role.") ||
+        event.startsWith("permissions.")
+      ) {
+        void queryClient.invalidateQueries({ queryKey: ["admin-users"] });
+        void queryClient.invalidateQueries({ queryKey: ["admin-user"] });
+        void queryClient.invalidateQueries({ queryKey: ["admin-roles"] });
+        void queryClient.invalidateQueries({ queryKey: ["admin-role"] });
       }
 
       if (event.startsWith("cash_register.") || event.startsWith("shift.")) {
@@ -538,31 +594,20 @@ export function OperationalDashboard() {
 
       case "customers":
         return (
-          <ComingSoonPanel
-            icon={<Users size={22} />}
-            title="Clientes e histórico"
-            description="Base para registrar preferências, observações e histórico de atendimento sem atrapalhar a operação principal."
-            items={[
-              "Histórico por cliente",
-              "Preferências e restrições alimentares",
-              "Notas internas de atendimento",
-              "Base futura para recomendações com IA",
-            ]}
+          <CustomersCenter
+            token={token}
+            canView={permissions.includes("customer.view")}
+            canManage={permissions.includes("customer.manage")}
+            realtimeActive={connected}
           />
         );
 
       case "reservations":
         return (
-          <ComingSoonPanel
-            icon={<CalendarDays size={22} />}
-            title="Reservas e espera"
-            description="Controle simples e claro para reservas, fila de espera, previsão de disponibilidade e ocupação do salão."
-            items={[
-              "Agenda por dia e horário",
-              "Fila de espera",
-              "Estimativa de liberação de mesa",
-              "Sugestão de melhor mesa conforme grupo",
-            ]}
+          <ReservationsCenter
+            token={token}
+            canManage={permissions.includes("reservation.manage")}
+            realtimeActive={connected}
           />
         );
 
@@ -583,16 +628,12 @@ export function OperationalDashboard() {
 
       case "settings":
         return (
-          <ComingSoonPanel
-            icon={<Sparkles size={22} />}
-            title="Configurações da filial"
-            description="Área para configurar salão, estações, permissões, cardápio, horários e preferências visuais do sistema."
-            items={[
-              "Configurar mesas e áreas",
-              "Configurar estações de preparo",
-              "Permissões por função",
-              "Preferências de operação e aparência",
-            ]}
+          <AdminCenter
+            token={token}
+            canViewUsers={permissions.includes("user.view")}
+            canManageUsers={permissions.includes("user.manage")}
+            canViewRoles={permissions.includes("role.view")}
+            canManageRoles={permissions.includes("role.manage")}
           />
         );
 
@@ -606,7 +647,7 @@ export function OperationalDashboard() {
       <AppShell
         activeSection={activeSection}
         onSectionChange={setActiveSection}
-        availableSections={operationalProfile.sections}
+        availableSections={visibleSections}
         profileLabel={operationalProfile.label}
         focused={operationalProfile.focused}
         userName={user?.name ?? "Administrador"}

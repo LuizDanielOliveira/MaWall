@@ -1,9 +1,31 @@
-import { Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma, UserStatus } from '@prisma/client';
+import * as argon2 from 'argon2';
+import type { JwtPayload } from '../auth/auth.types';
+import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import { RealtimeService } from '../realtime/realtime.service';
+import type {
+  CreateUserDto,
+  ResetPasswordDto,
+  SetUserRolesDto,
+  UpdateUserDto,
+} from './dto/user.dto';
+
+const OWNER_ROLE_KEYS = ['owner', 'admin'];
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditLogService: AuditLogService,
+    private readonly realtimeService: RealtimeService,
+  ) {}
 
   async findByEmail(email: string) {
     return this.prisma.user.findUnique({
@@ -74,9 +96,35 @@ export class UsersService {
   }
 
   async findByTenant(tenantId: string) {
-    return this.prisma.user.findMany({
+    const users = await this.prisma.user.findMany({
       where: { tenantId },
       orderBy: { createdAt: 'asc' },
+      select: {
+        id: true,
+        tenantId: true,
+        branchId: true,
+        name: true,
+        email: true,
+        status: true,
+        lastLoginAt: true,
+        createdAt: true,
+        updatedAt: true,
+        roles: {
+          select: {
+            role: { select: { id: true, key: true, name: true } },
+          },
+        },
+      },
+    });
+    return users.map((user) => ({
+      ...user,
+      roles: user.roles.map((userRole) => userRole.role),
+    }));
+  }
+
+  async findOneDetail(tenantId: string, id: string) {
+    const user = await this.prisma.user.findFirst({
+      where: { id, tenantId },
       select: {
         id: true,
         tenantId: true,
@@ -94,11 +142,246 @@ export class UsersService {
                 id: true,
                 key: true,
                 name: true,
+                permissions: {
+                  select: { permission: { select: { key: true } } },
+                },
               },
             },
           },
         },
       },
     });
+    if (!user) throw new NotFoundException('Usuário não encontrado.');
+
+    const permissions = Array.from(
+      new Set(
+        user.roles.flatMap((userRole) =>
+          userRole.role.permissions.map((rp) => rp.permission.key),
+        ),
+      ),
+    ).sort();
+
+    return {
+      ...user,
+      roles: user.roles.map((userRole) => ({
+        id: userRole.role.id,
+        key: userRole.role.key,
+        name: userRole.role.name,
+      })),
+      permissions,
+    };
+  }
+
+  async create(actor: JwtPayload, dto: CreateUserDto) {
+    const email = dto.email.trim().toLowerCase();
+    const existing = await this.prisma.user.findUnique({ where: { email } });
+    if (existing) {
+      throw new ConflictException('Já existe um usuário com este email.');
+    }
+    await this.assertRolesInTenant(actor.tenantId, dto.roleIds);
+
+    const branch = await this.prisma.branch.findFirst({
+      where: { tenantId: actor.tenantId },
+      select: { id: true },
+    });
+    if (!branch) throw new BadRequestException('Filial não encontrada.');
+
+    const passwordHash = await argon2.hash(dto.password);
+    const user = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.user.create({
+        data: {
+          tenantId: actor.tenantId,
+          branchId: branch.id,
+          name: dto.name.trim(),
+          email,
+          passwordHash,
+          status: UserStatus.ACTIVE,
+        },
+      });
+      await tx.userRole.createMany({
+        data: dto.roleIds.map((roleId) => ({
+          userId: created.id,
+          roleId,
+        })),
+      });
+      return created;
+    });
+
+    await this.audit(actor, 'user.created', user.id, { after: this.safe(user) });
+    this.emit(actor, 'user.created', { userId: user.id });
+    return this.findOneDetail(actor.tenantId, user.id);
+  }
+
+  async update(actor: JwtPayload, id: string, dto: UpdateUserDto) {
+    const user = await this.getUser(actor.tenantId, id);
+    if (dto.email) {
+      const email = dto.email.trim().toLowerCase();
+      const clash = await this.prisma.user.findFirst({
+        where: { email, id: { not: id } },
+        select: { id: true },
+      });
+      if (clash) throw new ConflictException('Já existe um usuário com este email.');
+    }
+    const updated = await this.prisma.user.update({
+      where: { id },
+      data: {
+        ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+        ...(dto.email !== undefined
+          ? { email: dto.email.trim().toLowerCase() }
+          : {}),
+      },
+    });
+    await this.audit(actor, 'user.updated', id, {
+      before: this.safe(user),
+      after: this.safe(updated),
+    });
+    this.emit(actor, 'user.updated', { userId: id });
+    return this.findOneDetail(actor.tenantId, id);
+  }
+
+  async setStatus(actor: JwtPayload, id: string, status: UserStatus) {
+    const user = await this.getUser(actor.tenantId, id);
+    if (status !== UserStatus.ACTIVE) {
+      await this.assertNotLastOwner(actor.tenantId, id);
+    }
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const result = await tx.user.update({ where: { id }, data: { status } });
+      if (status !== UserStatus.ACTIVE) {
+        await tx.refreshToken.deleteMany({ where: { userId: id } });
+      }
+      return result;
+    });
+    await this.audit(
+      actor,
+      status === UserStatus.ACTIVE ? 'user.activated' : 'user.deactivated',
+      id,
+      { before: this.safe(user), after: this.safe(updated) },
+    );
+    this.emit(actor, 'user.updated', { userId: id });
+    return this.findOneDetail(actor.tenantId, id);
+  }
+
+  async setPassword(actor: JwtPayload, id: string, dto: ResetPasswordDto) {
+    await this.getUser(actor.tenantId, id);
+    const passwordHash = await argon2.hash(dto.newPassword);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id }, data: { passwordHash } });
+      await tx.refreshToken.deleteMany({ where: { userId: id } });
+    });
+    await this.audit(actor, 'user.password_reset', id, {
+      metadata: { targetUserId: id },
+    });
+    this.emit(actor, 'user.updated', { userId: id });
+    return { success: true };
+  }
+
+  async setRoles(actor: JwtPayload, id: string, dto: SetUserRolesDto) {
+    const user = await this.getUser(actor.tenantId, id);
+    await this.assertRolesInTenant(actor.tenantId, dto.roleIds);
+
+    const willBeOwner = await this.roleIdsIncludeOwner(actor.tenantId, dto.roleIds);
+    if (!willBeOwner) {
+      await this.assertNotLastOwner(actor.tenantId, id);
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.userRole.deleteMany({ where: { userId: id } });
+      if (dto.roleIds.length > 0) {
+        await tx.userRole.createMany({
+          data: dto.roleIds.map((roleId) => ({
+            userId: id,
+            roleId,
+          })),
+        });
+      }
+      await tx.refreshToken.deleteMany({ where: { userId: id } });
+    });
+
+    await this.audit(actor, 'user.roles_updated', id, {
+      before: this.safe(user),
+      metadata: { roleIds: dto.roleIds },
+    });
+    this.emit(actor, 'user.updated', { userId: id });
+    return this.findOneDetail(actor.tenantId, id);
+  }
+
+  private async getUser(tenantId: string, id: string) {
+    const user = await this.prisma.user.findFirst({ where: { id, tenantId } });
+    if (!user) throw new NotFoundException('Usuário não encontrado.');
+    return user;
+  }
+
+  private async assertRolesInTenant(tenantId: string, roleIds: string[]) {
+    if (roleIds.length === 0) return;
+    const count = await this.prisma.role.count({
+      where: { tenantId, id: { in: roleIds } },
+    });
+    if (count !== new Set(roleIds).size) {
+      throw new BadRequestException('Um ou mais cargos são inválidos.');
+    }
+  }
+
+  private async roleIdsIncludeOwner(tenantId: string, roleIds: string[]) {
+    if (roleIds.length === 0) return false;
+    const count = await this.prisma.role.count({
+      where: { tenantId, id: { in: roleIds }, key: { in: OWNER_ROLE_KEYS } },
+    });
+    return count > 0;
+  }
+
+  private async assertNotLastOwner(tenantId: string, userId: string) {
+    const owners = await this.prisma.user.count({
+      where: {
+        tenantId,
+        status: UserStatus.ACTIVE,
+        id: { not: userId },
+        roles: { some: { role: { key: { in: OWNER_ROLE_KEYS } } } },
+      },
+    });
+    if (owners === 0) {
+      throw new BadRequestException(
+        'Não é possível remover o último administrador ativo do sistema.',
+      );
+    }
+  }
+
+  private async audit(
+    actor: JwtPayload,
+    action: string,
+    entityId: string,
+    payload: { before?: unknown; after?: unknown; metadata?: unknown },
+  ) {
+    await this.auditLogService.create({
+      tenantId: actor.tenantId,
+      branchId: actor.branchId ?? null,
+      userId: actor.sub,
+      action,
+      entity: 'User',
+      entityId,
+      before: payload.before ? this.toJson(payload.before) : undefined,
+      after: payload.after ? this.toJson(payload.after) : undefined,
+      metadata: payload.metadata ? this.toJson(payload.metadata) : undefined,
+    });
+  }
+
+  private emit(actor: JwtPayload, event: string, data: unknown) {
+    if (actor.branchId) {
+      this.realtimeService.emitToBranch(
+        actor.tenantId,
+        actor.branchId,
+        event,
+        data,
+      );
+    }
+  }
+
+  private safe(user: { passwordHash?: string } & Record<string, unknown>) {
+    const { passwordHash: _omit, ...rest } = user;
+    void _omit;
+    return rest;
+  }
+
+  private toJson(value: unknown): Prisma.InputJsonValue {
+    return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
   }
 }

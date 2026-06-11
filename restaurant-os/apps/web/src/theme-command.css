@@ -1018,3 +1018,174 @@
     animation: none;
   }
 }
+
+/* ========================================================================== */
+/* Modal da mesa — proporção e clareza (identidade "Studio")                  */
+/* ========================================================================== */
+
+.table-service-modal-body {
+  padding: 22px 24px;
+}
+
+/* estados simples (abrir atendimento, limpeza, etc.) centralizados e legíveis */
+.table-service-modal .table-start-service,
+.table-service-modal .table-next-actions,
+.table-service-modal .table-production-state {
+  max-width: 600px;
+  margin: 6px auto;
+  gap: 16px;
+}
+
+.table-service-modal .table-service-section-title h4 {
+  font-family: var(--font-display);
+  font-size: 19px;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.table-service-modal .table-service-section-title > span {
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  color: var(--accent);
+}
+
+.table-service-modal .table-service-section-title p {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.table-service-modal .table-party-control {
+  grid-template-columns: 130px minmax(180px, 1fr);
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+}
+
+.table-service-modal .table-party-control label,
+.table-reserve-form label {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  gap: 6px;
+}
+
+.table-service-modal .table-party-control input,
+.table-reserve-form input {
+  min-height: 44px;
+  font-size: 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  padding: 0 13px;
+}
+
+.table-service-modal .table-party-control input:focus,
+.table-reserve-form input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+
+.table-service-modal .table-party-control button {
+  min-height: 44px;
+  font-size: 13.5px;
+  border-radius: 10px;
+  box-shadow: var(--glow-accent);
+}
+
+.table-start-secondary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  align-items: center;
+}
+
+.table-service-modal .table-secondary-link {
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: 12.5px;
+  font-weight: 750;
+  color: var(--text-soft);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.table-service-modal .table-secondary-link:hover {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+/* reserva direto na mesa */
+.table-reserve-form {
+  display: grid;
+  gap: 13px;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-soft-2);
+  animation: ember-rise 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.table-reserve-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+}
+
+.table-reserve-grid label {
+  display: grid;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.table-reserve-grid input {
+  min-height: 42px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  padding: 0 12px;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.table-reserve-wide {
+  grid-column: 1 / -1;
+}
+
+.table-reserve-submit {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: none;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 750;
+  box-shadow: var(--glow-accent);
+}
+
+.table-reserve-submit:hover:not(:disabled) {
+  background: var(--accent-strong);
+}
+
+.table-reserve-submit:disabled {
+  opacity: 0.6;
+}
+
+@media (max-width: 560px) {
+  .table-reserve-grid {
+    grid-template-columns: 1fr;
+  }
+  .table-service-modal .table-party-control {
+    grid-template-columns: 1fr;
+  }
+}

@@ -155,6 +155,53 @@ export type AuthUser = {
   permissions: string[];
 };
 
+export type RoleRef = { id: string; key: string; name: string };
+
+export type AdminUser = {
+  id: string;
+  name: string;
+  email: string;
+  status: UserStatus;
+  lastLoginAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  roles: RoleRef[];
+};
+
+export type AdminUserDetail = AdminUser & {
+  permissions: string[];
+};
+
+export type AdminRole = {
+  id: string;
+  key: string;
+  name: string;
+  description: string | null;
+  isSystem: boolean;
+  protected: boolean;
+  usersCount: number;
+  permissionsCount: number;
+};
+
+export type AdminRoleDetail = {
+  id: string;
+  key: string;
+  name: string;
+  description: string | null;
+  isSystem: boolean;
+  protected: boolean;
+  permissionIds: string[];
+  permissionKeys: string[];
+};
+
+export type PermissionDef = {
+  id: string;
+  key: string;
+  name: string;
+  description: string | null;
+  module: string;
+};
+
 export type Tenant = {
   id: string;
   name: string;
@@ -693,6 +740,17 @@ export type ProductionTicketQuery = {
   includeFinished?: boolean;
 };
 
+export type CustomerStatus = "ACTIVE" | "BLOCKED";
+
+export type CustomerNote = {
+  id: string;
+  customerId: string;
+  note: string;
+  isImportant: boolean;
+  createdBy?: string | null;
+  createdAt: string;
+};
+
 export type Customer = {
   id: string;
   tenantId: string;
@@ -700,9 +758,63 @@ export type Customer = {
   name: string;
   phone?: string | null;
   email?: string | null;
-  notes?: string | null;
+  status: CustomerStatus;
+  birthDate?: string | null;
   createdAt: string;
   updatedAt: string;
+  // enriquecido pelo backend (lista/detalhe)
+  notes?: CustomerNote[];
+  notesCount?: number;
+  reservationsCount?: number;
+  visitsCount?: number;
+  lastVisitAt?: string | null;
+  totalSpentCents?: number;
+  averageTicketCents?: number | null;
+};
+
+export type CustomerHistory = {
+  visitsCount: number;
+  openSessionsCount: number;
+  reservationsCount: number;
+  noShowCount: number;
+  cancelledReservationsCount: number;
+  totalSpentCents: number;
+  averageTicketCents: number | null;
+  lastVisitAt: string | null;
+  favoriteTable: string | null;
+  recentSessions: Array<{
+    id: string;
+    openedAt: string;
+    closedAt: string | null;
+    status: string;
+    partySize: number | null;
+    table: { code: string; name: string | null } | null;
+    ordersCount: number;
+    billStatus: string | null;
+    totalCents: number;
+    paidCents: number;
+  }>;
+  recentReservations: Array<{
+    id: string;
+    startsAt: string;
+    status: string;
+    partySize: number;
+    table: { code: string; name: string | null } | null;
+  }>;
+};
+
+export type ReservationStatus =
+  | "PENDING"
+  | "CONFIRMED"
+  | "SEATED"
+  | "CANCELLED"
+  | "NO_SHOW";
+
+export type ReservationTableRef = {
+  id: string;
+  code: string;
+  name: string | null;
+  capacity: number;
 };
 
 export type Reservation = {
@@ -715,27 +827,50 @@ export type Reservation = {
   phone?: string | null;
   partySize: number;
   startsAt: string;
-  status: string;
+  endsAt?: string | null;
+  status: ReservationStatus;
   notes?: string | null;
   createdAt: string;
   updatedAt: string;
-  customer?: Customer | null;
-  table?: RestaurantTable | null;
+  customer?: Pick<Customer, "id" | "name" | "phone" | "email"> | null;
+  table?: ReservationTableRef | null;
 };
+
+export type TableSuggestion = {
+  id: string;
+  code: string;
+  name: string | null;
+  capacity: number;
+  status: TableStatus;
+  area: string | null;
+  free: boolean;
+  hasConflict: boolean;
+  fitScore: number;
+};
+
+export type WaitlistStatus =
+  | "WAITING"
+  | "CALLED"
+  | "SEATED"
+  | "CANCELLED"
+  | "EXPIRED";
 
 export type WaitlistEntry = {
   id: string;
   tenantId: string;
   branchId: string;
+  customerId?: string | null;
   name: string;
   phone?: string | null;
   partySize: number;
-  status: string;
+  status: WaitlistStatus;
   quotedWaitMinutes?: number | null;
+  calledAt?: string | null;
   seatedAt?: string | null;
   cancelledAt?: string | null;
   createdAt: string;
   updatedAt: string;
+  customer?: Pick<Customer, "id" | "name" | "phone"> | null;
 };
 
 export type Supplier = {
@@ -1183,57 +1318,6 @@ export const api = {
 
   branches(token: string) {
     return apiFetch<Branch[]>("/branches", { token });
-  },
-
-  users(token: string, query?: QueryParams) {
-    return apiFetch<User[]>("/users", { token, query });
-  },
-
-  user(token: string, id: string) {
-    return apiFetch<User>(`/users/${id}`, { token });
-  },
-
-  createUser(
-    token: string,
-    body: {
-      name: string;
-      email: string;
-      password: string;
-      branchId?: string | null;
-      roleIds?: string[];
-    },
-  ) {
-    return apiFetch<User>("/users", {
-      method: "POST",
-      token,
-      body,
-    });
-  },
-
-  updateUser(
-    token: string,
-    id: string,
-    body: Partial<{
-      name: string;
-      email: string;
-      status: UserStatus;
-      branchId: string | null;
-      roleIds: string[];
-    }>,
-  ) {
-    return apiFetch<User>(`/users/${id}`, {
-      method: "PATCH",
-      token,
-      body,
-    });
-  },
-
-  roles(token: string) {
-    return apiFetch<Role[]>("/roles", { token });
-  },
-
-  permissions(token: string) {
-    return apiFetch<Permission[]>("/permissions", { token });
   },
 
   categories(token: string, query?: CategoriesQuery) {
@@ -1868,17 +1952,70 @@ export const api = {
     return apiFetch<Customer[]>("/customers", { token, query });
   },
 
+  customer(token: string, id: string) {
+    return apiFetch<Customer>(`/customers/${id}`, { token });
+  },
+
+  customerHistory(token: string, id: string) {
+    return apiFetch<CustomerHistory>(`/customers/${id}/history`, { token });
+  },
+
   createCustomer(
     token: string,
     body: {
       name: string;
       phone?: string | null;
       email?: string | null;
-      notes?: string | null;
+      birthDate?: string | null;
+      note?: string | null;
+      allowDuplicate?: boolean;
     },
   ) {
     return apiFetch<Customer>("/customers", {
       method: "POST",
+      token,
+      body,
+    });
+  },
+
+  updateCustomer(
+    token: string,
+    id: string,
+    body: {
+      name?: string;
+      phone?: string | null;
+      email?: string | null;
+      birthDate?: string | null;
+      status?: CustomerStatus;
+    },
+  ) {
+    return apiFetch<Customer>(`/customers/${id}`, {
+      method: "PATCH",
+      token,
+      body,
+    });
+  },
+
+  addCustomerNote(
+    token: string,
+    id: string,
+    body: { note: string; isImportant?: boolean },
+  ) {
+    return apiFetch<CustomerNote>(`/customers/${id}/notes`, {
+      method: "POST",
+      token,
+      body,
+    });
+  },
+
+  updateCustomerNote(
+    token: string,
+    id: string,
+    noteId: string,
+    body: { note?: string; isImportant?: boolean },
+  ) {
+    return apiFetch<CustomerNote>(`/customers/${id}/notes/${noteId}`, {
+      method: "PATCH",
       token,
       body,
     });
@@ -1893,10 +2030,11 @@ export const api = {
     body: {
       customerId?: string | null;
       tableId?: string | null;
-      name: string;
+      name?: string;
       phone?: string | null;
       partySize: number;
       startsAt: string;
+      durationMinutes?: number;
       notes?: string | null;
     },
   ) {
@@ -1907,6 +2045,44 @@ export const api = {
     });
   },
 
+  reservationTableSuggestions(
+    token: string,
+    query: { partySize: number; startsAt?: string; durationMinutes?: number },
+  ) {
+    return apiFetch<TableSuggestion[]>("/reservations/suggestions/tables", {
+      token,
+      query,
+    });
+  },
+
+  confirmReservation(token: string, id: string) {
+    return apiFetch<Reservation>(`/reservations/${id}/confirm`, {
+      method: "PATCH",
+      token,
+    });
+  },
+
+  seatReservation(token: string, id: string, tableId?: string) {
+    return apiFetch<{ reservation: Reservation; session: TableSession }>(
+      `/reservations/${id}/seat`,
+      { method: "PATCH", token, body: tableId ? { tableId } : {} },
+    );
+  },
+
+  cancelReservation(token: string, id: string) {
+    return apiFetch<Reservation>(`/reservations/${id}/cancel`, {
+      method: "PATCH",
+      token,
+    });
+  },
+
+  noShowReservation(token: string, id: string) {
+    return apiFetch<Reservation>(`/reservations/${id}/no-show`, {
+      method: "PATCH",
+      token,
+    });
+  },
+
   waitlist(token: string, query?: QueryParams) {
     return apiFetch<WaitlistEntry[]>("/waitlist", { token, query });
   },
@@ -1914,7 +2090,8 @@ export const api = {
   createWaitlistEntry(
     token: string,
     body: {
-      name: string;
+      customerId?: string | null;
+      name?: string;
       phone?: string | null;
       partySize: number;
       quotedWaitMinutes?: number | null;
@@ -1926,6 +2103,123 @@ export const api = {
       token,
       body,
     });
+  },
+
+  callWaitlist(token: string, id: string) {
+    return apiFetch<WaitlistEntry>(`/waitlist/${id}/call`, {
+      method: "PATCH",
+      token,
+    });
+  },
+
+  seatWaitlist(token: string, id: string, tableId: string) {
+    return apiFetch<{ waitlist: WaitlistEntry; session: TableSession }>(
+      `/waitlist/${id}/seat`,
+      { method: "PATCH", token, body: { tableId } },
+    );
+  },
+
+  cancelWaitlist(token: string, id: string) {
+    return apiFetch<WaitlistEntry>(`/waitlist/${id}/cancel`, {
+      method: "PATCH",
+      token,
+    });
+  },
+
+  noShowWaitlist(token: string, id: string) {
+    return apiFetch<WaitlistEntry>(`/waitlist/${id}/no-show`, {
+      method: "PATCH",
+      token,
+    });
+  },
+
+  adminUsers(token: string) {
+    return apiFetch<AdminUser[]>("/users", { token });
+  },
+
+  adminUser(token: string, id: string) {
+    return apiFetch<AdminUserDetail>(`/users/${id}`, { token });
+  },
+
+  createUser(
+    token: string,
+    body: { name: string; email: string; password: string; roleIds: string[] },
+  ) {
+    return apiFetch<AdminUserDetail>("/users", { method: "POST", token, body });
+  },
+
+  updateUser(
+    token: string,
+    id: string,
+    body: { name?: string; email?: string },
+  ) {
+    return apiFetch<AdminUserDetail>(`/users/${id}`, {
+      method: "PATCH",
+      token,
+      body,
+    });
+  },
+
+  setUserActive(token: string, id: string, active: boolean) {
+    return apiFetch<AdminUserDetail>(
+      `/users/${id}/${active ? "activate" : "deactivate"}`,
+      { method: "PATCH", token },
+    );
+  },
+
+  resetUserPassword(token: string, id: string, newPassword: string) {
+    return apiFetch<{ success: boolean }>(`/users/${id}/password`, {
+      method: "PATCH",
+      token,
+      body: { newPassword },
+    });
+  },
+
+  setUserRoles(token: string, id: string, roleIds: string[]) {
+    return apiFetch<AdminUserDetail>(`/users/${id}/roles`, {
+      method: "PUT",
+      token,
+      body: { roleIds },
+    });
+  },
+
+  adminRoles(token: string) {
+    return apiFetch<AdminRole[]>("/roles", { token });
+  },
+
+  adminRole(token: string, id: string) {
+    return apiFetch<AdminRoleDetail>(`/roles/${id}`, { token });
+  },
+
+  createRole(
+    token: string,
+    body: { name: string; description?: string; permissionIds?: string[] },
+  ) {
+    return apiFetch<AdminRoleDetail>("/roles", { method: "POST", token, body });
+  },
+
+  updateRole(
+    token: string,
+    id: string,
+    body: { name?: string; description?: string },
+  ) {
+    return apiFetch<AdminRoleDetail>(`/roles/${id}`, {
+      method: "PATCH",
+      token,
+      body,
+    });
+  },
+
+  setRolePermissions(token: string, id: string, permissionIds: string[]) {
+    return apiFetch<AdminRoleDetail>(`/roles/${id}/permissions`, {
+      method: "PUT",
+      token,
+      body: { permissionIds },
+    });
+  },
+
+  permissions(token: string) {
+    return apiFetch<PermissionDef[]>("/permissions", { token });
   },
 
   ingredients(token: string, query?: IngredientsQuery) {

@@ -4,6 +4,8 @@ import { Providers } from './app/providers';
 import './styles.css';
 import './theme-ember.css';
 import './theme-command.css';
+import './customers.css';
+import './admin.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
