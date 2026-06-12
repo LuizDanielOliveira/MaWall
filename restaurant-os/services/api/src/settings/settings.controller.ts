@@ -1,0 +1,35 @@
+import { Body, Controller, Get, Patch, UseGuards } from '@nestjs/common';
+import type { JwtPayload } from '../auth/auth.types';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionGuard } from '../auth/guards/permission.guard';
+import { UpdateBranchSettingsDto } from './dto/update-branch-settings.dto';
+import { SettingsService } from './settings.service';
+
+@UseGuards(JwtAuthGuard, PermissionGuard)
+@Controller('settings')
+export class SettingsController {
+  constructor(private readonly settingsService: SettingsService) {}
+
+  @RequirePermissions('settings.view')
+  @Get('branch')
+  getBranch(@CurrentUser() user: JwtPayload) {
+    return this.settingsService.getBranchSettings(user);
+  }
+
+  @RequirePermissions('settings.view')
+  @Get('effective')
+  getEffective(@CurrentUser() user: JwtPayload) {
+    return this.settingsService.getEffectiveSettings(user);
+  }
+
+  @RequirePermissions('settings.manage')
+  @Patch('branch')
+  updateBranch(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: UpdateBranchSettingsDto,
+  ) {
+    return this.settingsService.updateBranchSettings(user, dto);
+  }
+}

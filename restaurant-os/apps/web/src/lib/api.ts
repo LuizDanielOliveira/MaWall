@@ -202,6 +202,67 @@ export type PermissionDef = {
   module: string;
 };
 
+export type BranchSettings = {
+  id: string;
+  branchId: string;
+  timezone: string;
+  currency: string;
+  locale: string;
+  serviceFeePercent: number;
+  allowDiscounts: boolean;
+  defaultDiscountLimitPercent: number;
+  requireDiscountReason: boolean;
+  allowCourtesy: boolean;
+  requireCourtesyReason: boolean;
+  allowPartialPayments: boolean;
+  allowOverpayment: boolean;
+  requireOpenCashRegisterForPayments: boolean;
+  blockCashCloseWithPendingBills: boolean;
+  requireCloseNoteOnCashDifference: boolean;
+  allowCashRegisterReopen: boolean;
+  allowNegativeStock: boolean;
+  blockSaleWithoutStock: boolean;
+  autoMarkProductUnavailableWithoutStock: boolean;
+  lowStockAlertEnabled: boolean;
+  stockConsumptionTiming: string;
+  blockBillRequestWithPendingProduction: boolean;
+  allowNewOrdersAfterBillRequested: boolean;
+  allowCancelSentOrderBeforePreparation: boolean;
+  requireCancelReason: boolean;
+  defaultReservationDurationMinutes: number;
+  reservationArrivalToleranceMinutes: number;
+  reservationNoShowAfterMinutes: number;
+  allowReservationWithoutCustomer: boolean;
+  allowReservationWithoutTable: boolean;
+  blockReservationConflict: boolean;
+  lateOrderThresholdMinutes: number;
+  criticalOrderThresholdMinutes: number;
+  allowDirectReadyFromOpen: boolean;
+  showDeliveredTicketsInKds: boolean;
+  dirtyTableAlertMinutes: number;
+  occupiedTableAlertMinutes: number;
+  waitingPaymentAlertMinutes: number;
+  autoSetTableDirtyAfterSessionClose: boolean;
+  requireCleanBeforeNewSession: boolean;
+  printKitchenTickets: boolean;
+  printBarTickets: boolean;
+  printCustomerBill: boolean;
+  autoPrintKitchenOnOrderSent: boolean;
+  autoPrintBarOnOrderSent: boolean;
+  showTableTimers: boolean;
+  showReservationBadgesOnMap: boolean;
+  showCustomerNameOnOccupiedTable: boolean;
+  floorMapGridSize: number;
+  floorMapSnapToGrid: boolean;
+  enableOperationalAlerts: boolean;
+  enableSoundAlerts: boolean;
+  enableBrowserNotifications: boolean;
+  sessionTimeoutMinutes: number;
+  requireStrongPassword: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type Tenant = {
   id: string;
   name: string;
@@ -2220,6 +2281,18 @@ export const api = {
 
   permissions(token: string) {
     return apiFetch<PermissionDef[]>("/permissions", { token });
+  },
+
+  branchSettings(token: string) {
+    return apiFetch<BranchSettings>("/settings/branch", { token });
+  },
+
+  updateBranchSettings(token: string, body: Partial<BranchSettings>) {
+    return apiFetch<BranchSettings>("/settings/branch", {
+      method: "PATCH",
+      token,
+      body,
+    });
   },
 
   ingredients(token: string, query?: IngredientsQuery) {

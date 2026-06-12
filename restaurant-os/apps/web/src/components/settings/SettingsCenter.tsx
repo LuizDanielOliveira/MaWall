@@ -1,0 +1,308 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  AlertTriangle,
+  Banknote,
+  CalendarClock,
+  ChefHat,
+  Landmark,
+  Lock,
+  Map,
+  Package,
+  Printer,
+  ReceiptText,
+  Settings2,
+  Shield,
+  ShieldAlert,
+  Table2,
+} from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
+import { ApiError, api, type BranchSettings } from "../../lib/api";
+import { AdminCenter } from "../admin/AdminCenter";
+import { settingGroups, type SettingField } from "./settings.config";
+
+type Props = {
+  token: string | null;
+  canView: boolean;
+  canManage: boolean;
+  canViewUsers: boolean;
+  canManageUsers: boolean;
+  canViewRoles: boolean;
+  canManageRoles: boolean;
+};
+
+const groupIcons: Record<string, ReactNode> = {
+  general: <Settings2 size={16} />,
+  financial: <Banknote size={16} />,
+  cash: <Landmark size={16} />,
+  stock: <Package size={16} />,
+  orders: <ReceiptText size={16} />,
+  production: <ChefHat size={16} />,
+  reservations: <CalendarClock size={16} />,
+  tables: <Table2 size={16} />,
+  map: <Map size={16} />,
+  print: <Printer size={16} />,
+  security: <Shield size={16} />,
+};
+
+export function SettingsCenter({
+  token,
+  canView,
+  canManage,
+  canViewUsers,
+  canManageUsers,
+  canViewRoles,
+  canManageRoles,
+}: Props) {
+  const showAdmin = canViewUsers || canViewRoles;
+  const [active, setActive] = useState<string>(
+    canView ? "general" : showAdmin ? "users" : "general",
+  );
+
+  if (!canView && !showAdmin) {
+    return (
+      <div className="cc-empty-card">
+        <Lock size={26} />
+        <strong>Acesso restrito</strong>
+        <span>Você não tem permissão para acessar as configurações.</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="set-page">
+      <header className="set-head">
+        <span className="cc-kicker">
+          <Settings2 size={13} />
+          Configurações da filial
+        </span>
+        <h1>Configurações</h1>
+        <p>Adapte as regras de operação do restaurante sem mexer no código.</p>
+      </header>
+
+      <div className="set-shell">
+        <nav className="set-nav">
+          {canView &&
+            settingGroups.map((group) => (
+              <button
+                key={group.id}
+                className={active === group.id ? "is-active" : ""}
+                onClick={() => setActive(group.id)}
+              >
+                {groupIcons[group.id]}
+                {group.label}
+              </button>
+            ))}
+          {showAdmin && (
+            <button
+              className={active === "users" ? "is-active" : ""}
+              onClick={() => setActive("users")}
+            >
+              <ShieldAlert size={16} />
+              Usuários e cargos
+            </button>
+          )}
+        </nav>
+
+        <div className="set-body">
+          {active === "users" ? (
+            <AdminCenter
+              token={token}
+              canViewUsers={canViewUsers}
+              canManageUsers={canManageUsers}
+              canViewRoles={canViewRoles}
+              canManageRoles={canManageRoles}
+            />
+          ) : (
+            <SettingsPanel
+              token={token as string}
+              groupId={active}
+              canManage={canManage}
+            />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SettingsPanel({
+  token,
+  groupId,
+  canManage,
+}: {
+  token: string;
+  groupId: string;
+  canManage: boolean;
+}) {
+  const queryClient = useQueryClient();
+  const [draft, setDraft] = useState<Partial<BranchSettings>>({});
+  const [error, setError] = useState<string | null>(null);
+
+  const settingsQuery = useQuery({
+    queryKey: ["branch-settings"],
+    queryFn: () => api.branchSettings(token),
+  });
+
+  const settings = settingsQuery.data;
+  const group = settingGroups.find((g) => g.id === groupId);
+
+  const merged = useMemo(
+    () => ({ ...(settings ?? {}), ...draft }) as BranchSettings,
+    [settings, draft],
+  );
+
+  const changedKeys = Object.keys(draft) as (keyof BranchSettings)[];
+  const dirty = changedKeys.some((k) => settings && draft[k] !== settings[k]);
+
+  const save = useMutation({
+    mutationFn: () => {
+      const payload: Partial<BranchSettings> = {};
+      for (const key of changedKeys) {
+        if (settings && draft[key] !== settings[key]) {
+          (payload as Record<string, unknown>)[key] = draft[key];
+        }
+      }
+      return api.updateBranchSettings(token, payload);
+    },
+    onSuccess: (updated) => {
+      queryClient.setQueryData(["branch-settings"], updated);
+      void queryClient.invalidateQueries({ queryKey: ["settings"] });
+      setDraft({});
+      setError(null);
+    },
+    onError: (e) =>
+      setError(
+        e instanceof ApiError
+          ? ((e.payload as { message?: string })?.message ?? e.message)
+          : "Erro ao salvar.",
+      ),
+  });
+
+  function setField(key: keyof BranchSettings, value: unknown) {
+    setDraft((d) => ({ ...d, [key]: value }));
+  }
+
+  if (settingsQuery.isLoading) {
+    return <div className="cust-muted">Carregando configurações…</div>;
+  }
+  if (!settings || !group) {
+    return <div className="cust-muted">Não foi possível carregar as configurações.</div>;
+  }
+
+  return (
+    <div className="set-panel">
+      <div className="set-panel-head">
+        <h2>{group.label}</h2>
+      </div>
+
+      <div className="set-rows">
+        {group.rows.map((field) => (
+          <SettingRow
+            key={field.key}
+            field={field}
+            value={merged[field.key]}
+            disabled={!canManage}
+            onChange={(v) => setField(field.key, v)}
+          />
+        ))}
+      </div>
+
+      {dirty && canManage && (
+        <div className="set-savebar">
+          <span>
+            <AlertTriangle size={15} />
+            Alterações não salvas
+          </span>
+          <div>
+            <button className="cust-ghost" onClick={() => setDraft({})}>
+              Descartar
+            </button>
+            <button
+              className="cust-primary"
+              disabled={save.isPending}
+              onClick={() => save.mutate()}
+            >
+              {save.isPending ? "Salvando…" : "Salvar alterações"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {error && <div className="cust-form-error">{error}</div>}
+    </div>
+  );
+}
+
+function SettingRow({
+  field,
+  value,
+  disabled,
+  onChange,
+}: {
+  field: SettingField;
+  value: unknown;
+  disabled: boolean;
+  onChange: (value: unknown) => void;
+}) {
+  return (
+    <div className="set-row">
+      <div className="set-row-copy">
+        <strong>
+          {field.label}
+          {field.warning && (
+            <span className="set-warn-badge" title={field.warning}>
+              <ShieldAlert size={12} />
+              Sensível
+            </span>
+          )}
+        </strong>
+        <span>{field.description}</span>
+        {field.warning && <em className="set-warn">{field.warning}</em>}
+      </div>
+      <div className="set-row-control">
+        {field.type === "toggle" ? (
+          <button
+            type="button"
+            className={value ? "set-toggle is-on" : "set-toggle"}
+            disabled={disabled}
+            onClick={() => onChange(!value)}
+            aria-pressed={Boolean(value)}
+          >
+            <i />
+          </button>
+        ) : field.type === "select" ? (
+          <select
+            value={String(value ?? "")}
+            disabled={disabled}
+            onChange={(e) => onChange(e.target.value)}
+          >
+            {field.options?.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        ) : field.type === "number" ? (
+          <div className="set-number">
+            <input
+              type="number"
+              min={field.min}
+              max={field.max}
+              value={Number(value ?? 0)}
+              disabled={disabled}
+              onChange={(e) => onChange(Number(e.target.value))}
+            />
+            {field.unit && <span>{field.unit}</span>}
+          </div>
+        ) : (
+          <input
+            type="text"
+            value={String(value ?? "")}
+            disabled={disabled}
+            onChange={(e) => onChange(e.target.value)}
+          />
+        )}
+      </div>
+    </div>
+  );
+}

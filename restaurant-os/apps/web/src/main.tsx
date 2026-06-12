@@ -6,6 +6,7 @@ import './theme-ember.css';
 import './theme-command.css';
 import './customers.css';
 import './admin.css';
+import './settings.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

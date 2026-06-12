@@ -212,6 +212,18 @@ async function main() {
       module: 'waitlist',
     },
 
+    // Settings
+    {
+      key: 'settings.view',
+      name: 'Visualizar configurações da filial',
+      module: 'settings',
+    },
+    {
+      key: 'settings.manage',
+      name: 'Gerenciar configurações da filial',
+      module: 'settings',
+    },
+
     // AI
     { key: 'ai.insight.view', name: 'Visualizar insights de IA', module: 'ai' },
     {

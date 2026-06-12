@@ -17,6 +17,7 @@ import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import { SettingsService } from '../settings/settings.service';
 import { CashRegisterQueryDto } from './dto/cash-register-query.dto';
 import { CloseCashRegisterDto } from './dto/close-cash-register.dto';
 import { CreateCashMovementDto } from './dto/create-cash-movement.dto';
@@ -43,6 +44,7 @@ export class CashRegistersService {
     private readonly prisma: PrismaService,
     private readonly auditLogService: AuditLogService,
     private readonly realtimeService: RealtimeService,
+    private readonly settingsService: SettingsService,
   ) {}
 
   async findCurrent(user: JwtPayload) {
@@ -287,28 +289,36 @@ export class CashRegistersService {
       throw new BadRequestException('Este caixa já foi fechado.');
     }
 
-    const pendingBills = await this.prisma.bill.count({
-      where: {
-        tenantId: user.tenantId,
-        branchId,
-        status: {
-          in: [BillStatus.PAYMENT_REQUESTED, BillStatus.PARTIALLY_PAID],
+    const settings = await this.settingsService.getEffectiveSettings(user);
+
+    if (settings.blockCashCloseWithPendingBills) {
+      const pendingBills = await this.prisma.bill.count({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          status: {
+            in: [BillStatus.PAYMENT_REQUESTED, BillStatus.PARTIALLY_PAID],
+          },
         },
-      },
-    });
-    if (pendingBills > 0) {
-      throw new BadRequestException(
-        'Resolva as contas em pagamento antes de fechar o caixa.',
-      );
+      });
+      if (pendingBills > 0) {
+        throw new BadRequestException(
+          'Resolva as contas em pagamento antes de fechar o caixa.',
+        );
+      }
     }
 
     const before = await this.calculateSummary(user, cashRegister);
     const expectedCashCents = before.cash.expectedCashCents;
     const differenceCents = dto.countedCashCents - expectedCashCents;
     const note = this.normalizeText(dto.note);
-    if (differenceCents !== 0 && !note) {
+    if (
+      settings.requireCloseNoteOnCashDifference &&
+      differenceCents !== 0 &&
+      !note
+    ) {
       throw new BadRequestException(
-        'Explique a diferenÃ§a da gaveta antes de fechar o caixa.',
+        'Explique a diferença da gaveta antes de fechar o caixa.',
       );
     }
     const confirmationMap = new Map(

@@ -1,0 +1,92 @@
+import {
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Max,
+  Min,
+} from 'class-validator';
+
+export class UpdateBranchSettingsDto {
+  // Regionalização
+  @IsOptional() @IsString() timezone?: string;
+  @IsOptional() @IsString() currency?: string;
+  @IsOptional() @IsString() locale?: string;
+
+  // Financeiro
+  @IsOptional() @IsNumber() @Min(0) @Max(100) serviceFeePercent?: number;
+  @IsOptional() @IsBoolean() allowDiscounts?: boolean;
+  @IsOptional() @IsNumber() @Min(0) @Max(100) defaultDiscountLimitPercent?: number;
+  @IsOptional() @IsBoolean() requireDiscountReason?: boolean;
+  @IsOptional() @IsBoolean() allowCourtesy?: boolean;
+  @IsOptional() @IsBoolean() requireCourtesyReason?: boolean;
+  @IsOptional() @IsBoolean() allowPartialPayments?: boolean;
+  @IsOptional() @IsBoolean() allowOverpayment?: boolean;
+
+  // Caixa
+  @IsOptional() @IsBoolean() requireOpenCashRegisterForPayments?: boolean;
+  @IsOptional() @IsBoolean() blockCashCloseWithPendingBills?: boolean;
+  @IsOptional() @IsBoolean() requireCloseNoteOnCashDifference?: boolean;
+  @IsOptional() @IsBoolean() allowCashRegisterReopen?: boolean;
+
+  // Estoque
+  @IsOptional() @IsBoolean() allowNegativeStock?: boolean;
+  @IsOptional() @IsBoolean() blockSaleWithoutStock?: boolean;
+  @IsOptional() @IsBoolean() autoMarkProductUnavailableWithoutStock?: boolean;
+  @IsOptional() @IsBoolean() lowStockAlertEnabled?: boolean;
+  @IsOptional()
+  @IsIn(['ON_ORDER_SENT', 'ON_ITEM_READY', 'ON_ITEM_DELIVERED', 'ON_BILL_CLOSED'])
+  stockConsumptionTiming?: string;
+
+  // Pedidos e conta
+  @IsOptional() @IsBoolean() blockBillRequestWithPendingProduction?: boolean;
+  @IsOptional() @IsBoolean() allowNewOrdersAfterBillRequested?: boolean;
+  @IsOptional() @IsBoolean() allowCancelSentOrderBeforePreparation?: boolean;
+  @IsOptional() @IsBoolean() requireCancelReason?: boolean;
+
+  // Reservas
+  @IsOptional() @IsInt() @Min(15) @Max(480) defaultReservationDurationMinutes?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(240) reservationArrivalToleranceMinutes?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(480) reservationNoShowAfterMinutes?: number;
+  @IsOptional() @IsBoolean() allowReservationWithoutCustomer?: boolean;
+  @IsOptional() @IsBoolean() allowReservationWithoutTable?: boolean;
+  @IsOptional() @IsBoolean() blockReservationConflict?: boolean;
+
+  // Produção
+  @IsOptional() @IsInt() @Min(1) @Max(240) lateOrderThresholdMinutes?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(360) criticalOrderThresholdMinutes?: number;
+  @IsOptional() @IsBoolean() allowDirectReadyFromOpen?: boolean;
+  @IsOptional() @IsBoolean() showDeliveredTicketsInKds?: boolean;
+
+  // Mesa
+  @IsOptional() @IsInt() @Min(0) @Max(1440) dirtyTableAlertMinutes?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(1440) occupiedTableAlertMinutes?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(1440) waitingPaymentAlertMinutes?: number;
+  @IsOptional() @IsBoolean() autoSetTableDirtyAfterSessionClose?: boolean;
+  @IsOptional() @IsBoolean() requireCleanBeforeNewSession?: boolean;
+
+  // Impressão
+  @IsOptional() @IsBoolean() printKitchenTickets?: boolean;
+  @IsOptional() @IsBoolean() printBarTickets?: boolean;
+  @IsOptional() @IsBoolean() printCustomerBill?: boolean;
+  @IsOptional() @IsBoolean() autoPrintKitchenOnOrderSent?: boolean;
+  @IsOptional() @IsBoolean() autoPrintBarOnOrderSent?: boolean;
+
+  // Mapa
+  @IsOptional() @IsBoolean() showTableTimers?: boolean;
+  @IsOptional() @IsBoolean() showReservationBadgesOnMap?: boolean;
+  @IsOptional() @IsBoolean() showCustomerNameOnOccupiedTable?: boolean;
+  @IsOptional() @IsInt() @Min(8) @Max(80) floorMapGridSize?: number;
+  @IsOptional() @IsBoolean() floorMapSnapToGrid?: boolean;
+
+  // Alertas
+  @IsOptional() @IsBoolean() enableOperationalAlerts?: boolean;
+  @IsOptional() @IsBoolean() enableSoundAlerts?: boolean;
+  @IsOptional() @IsBoolean() enableBrowserNotifications?: boolean;
+
+  // Segurança
+  @IsOptional() @IsInt() @Min(0) @Max(1440) sessionTimeoutMinutes?: number;
+  @IsOptional() @IsBoolean() requireStrongPassword?: boolean;
+}

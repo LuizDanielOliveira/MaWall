@@ -29,7 +29,7 @@ import { CashCenter } from "../components/cash/CashCenter";
 import { ComingSoonPanel } from "../components/common/ComingSoonPanel";
 import { CustomersCenter } from "../components/customers/CustomersCenter";
 import { ReservationsCenter } from "../components/reservations/ReservationsCenter";
-import { AdminCenter } from "../components/admin/AdminCenter";
+import { SettingsCenter } from "../components/settings/SettingsCenter";
 import { FloorMapCanvas } from "../components/floor-map/FloorMapCanvas";
 import { AppShell, type AppSection } from "../components/layout/AppShell";
 import { InventoryCenter } from "../components/inventory/InventoryCenter";
@@ -99,7 +99,7 @@ const sectionPermissions: Partial<Record<AppSection, string[]>> = {
   inventory: ["inventory.view", "ingredient.view"],
   customers: ["customer.view"],
   reservations: ["reservation.manage", "reservation.view"],
-  settings: ["user.view", "role.view"],
+  settings: ["settings.view", "user.view", "role.view"],
 };
 
 export function OperationalDashboard() {
@@ -261,6 +261,11 @@ export function OperationalDashboard() {
 
       if (event.startsWith("waitlist.")) {
         void queryClient.invalidateQueries({ queryKey: ["waitlist"] });
+      }
+
+      if (event.startsWith("settings.")) {
+        void queryClient.invalidateQueries({ queryKey: ["branch-settings"] });
+        void queryClient.invalidateQueries({ queryKey: ["settings"] });
       }
 
       if (
@@ -628,8 +633,10 @@ export function OperationalDashboard() {
 
       case "settings":
         return (
-          <AdminCenter
+          <SettingsCenter
             token={token}
+            canView={permissions.includes("settings.view")}
+            canManage={permissions.includes("settings.manage")}
             canViewUsers={permissions.includes("user.view")}
             canManageUsers={permissions.includes("user.manage")}
             canViewRoles={permissions.includes("role.view")}

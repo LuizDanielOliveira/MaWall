@@ -67,6 +67,12 @@ describe('CashRegistersService', () => {
       prisma as never,
       { create: jest.fn() } as never,
       { emitToBranch: jest.fn() } as never,
+      {
+        getEffectiveSettings: jest.fn().mockResolvedValue({
+          blockCashCloseWithPendingBills: true,
+          requireCloseNoteOnCashDifference: true,
+        }),
+      } as never,
     );
     return { prisma, service };
   }

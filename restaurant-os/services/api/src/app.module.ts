@@ -27,6 +27,7 @@ import { CustomersModule } from './customers/customers.module';
 import { ReservationsModule } from './reservations/reservations.module';
 import { WaitlistModule } from './waitlist/waitlist.module';
 import { RolesModule } from './roles/roles.module';
+import { SettingsModule } from './settings/settings.module';
 
 @Module({
   imports: [
@@ -40,6 +41,7 @@ import { RolesModule } from './roles/roles.module';
     HealthModule,
     UsersModule,
     RolesModule,
+    SettingsModule,
     AuthModule,
     TenantsModule,
     BranchesModule,

@@ -280,7 +280,100 @@ model Branch {
   notifications     Notification[]
   auditLogs         AuditLog[]
 
+  settings BranchSettings?
+
   @@unique([tenantId, slug])
+  @@index([tenantId])
+}
+
+model BranchSettings {
+  id       String @id @default(uuid())
+  tenantId String
+  branchId String @unique
+
+  // Regionalização
+  timezone String @default("America/Sao_Paulo")
+  currency String @default("BRL")
+  locale   String @default("pt-BR")
+
+  // Financeiro
+  serviceFeePercent         Float   @default(10)
+  allowDiscounts            Boolean @default(true)
+  defaultDiscountLimitPercent Float @default(20)
+  requireDiscountReason     Boolean @default(true)
+  allowCourtesy             Boolean @default(false)
+  requireCourtesyReason     Boolean @default(true)
+  allowPartialPayments      Boolean @default(true)
+  allowOverpayment          Boolean @default(false)
+
+  // Caixa
+  requireOpenCashRegisterForPayments Boolean @default(false)
+  blockCashCloseWithPendingBills     Boolean @default(true)
+  requireCloseNoteOnCashDifference   Boolean @default(true)
+  allowCashRegisterReopen            Boolean @default(false)
+
+  // Estoque
+  allowNegativeStock                  Boolean @default(true)
+  blockSaleWithoutStock               Boolean @default(false)
+  autoMarkProductUnavailableWithoutStock Boolean @default(false)
+  lowStockAlertEnabled                Boolean @default(true)
+  stockConsumptionTiming              String  @default("ON_ITEM_DELIVERED")
+
+  // Pedidos e conta
+  blockBillRequestWithPendingProduction Boolean @default(true)
+  allowNewOrdersAfterBillRequested      Boolean @default(false)
+  allowCancelSentOrderBeforePreparation Boolean @default(true)
+  requireCancelReason                   Boolean @default(true)
+
+  // Reservas
+  defaultReservationDurationMinutes Int     @default(90)
+  reservationArrivalToleranceMinutes Int    @default(15)
+  reservationNoShowAfterMinutes     Int     @default(30)
+  allowReservationWithoutCustomer   Boolean @default(true)
+  allowReservationWithoutTable      Boolean @default(true)
+  blockReservationConflict          Boolean @default(true)
+
+  // Produção
+  lateOrderThresholdMinutes     Int     @default(20)
+  criticalOrderThresholdMinutes Int     @default(35)
+  allowDirectReadyFromOpen      Boolean @default(false)
+  showDeliveredTicketsInKds     Boolean @default(false)
+
+  // Mesa
+  dirtyTableAlertMinutes        Int     @default(10)
+  occupiedTableAlertMinutes     Int     @default(120)
+  waitingPaymentAlertMinutes    Int     @default(15)
+  autoSetTableDirtyAfterSessionClose Boolean @default(true)
+  requireCleanBeforeNewSession  Boolean @default(true)
+
+  // Impressão
+  printKitchenTickets       Boolean @default(false)
+  printBarTickets           Boolean @default(false)
+  printCustomerBill         Boolean @default(false)
+  autoPrintKitchenOnOrderSent Boolean @default(false)
+  autoPrintBarOnOrderSent   Boolean @default(false)
+
+  // Mapa
+  showTableTimers              Boolean @default(true)
+  showReservationBadgesOnMap   Boolean @default(true)
+  showCustomerNameOnOccupiedTable Boolean @default(false)
+  floorMapGridSize             Int     @default(20)
+  floorMapSnapToGrid           Boolean @default(true)
+
+  // Alertas
+  enableOperationalAlerts    Boolean @default(true)
+  enableSoundAlerts          Boolean @default(false)
+  enableBrowserNotifications Boolean @default(false)
+
+  // Segurança
+  sessionTimeoutMinutes Int     @default(0)
+  requireStrongPassword Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
   @@index([tenantId])
 }
 

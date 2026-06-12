@@ -9,6 +9,7 @@ import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import { SettingsService } from '../settings/settings.service';
 import { TableSessionsService } from '../table-sessions/table-sessions.service';
 import {
   CreateReservationDto,
@@ -31,6 +32,7 @@ export class ReservationsService {
     private readonly prisma: PrismaService,
     private readonly auditLogService: AuditLogService,
     private readonly realtimeService: RealtimeService,
+    private readonly settingsService: SettingsService,
     private readonly tableSessionsService: TableSessionsService,
   ) {}
 
@@ -105,10 +107,12 @@ export class ReservationsService {
     if (Number.isNaN(startsAt.getTime())) {
       throw new BadRequestException('Data/hora da reserva inválida.');
     }
-    const duration = dto.durationMinutes ?? DEFAULT_DURATION_MINUTES;
+    const settings = await this.settingsService.getEffectiveSettings(user);
+    const duration =
+      dto.durationMinutes ?? settings.defaultReservationDurationMinutes;
     const endsAt = new Date(startsAt.getTime() + duration * 60_000);
 
-    if (dto.tableId) {
+    if (dto.tableId && settings.blockReservationConflict) {
       await this.assertTableBookable(user, dto.tableId, startsAt, endsAt, null);
     }
 
