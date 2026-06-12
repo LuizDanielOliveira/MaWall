@@ -1,0 +1,74 @@
+import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import type { JwtPayload } from '../auth/auth.types';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionGuard } from '../auth/guards/permission.guard';
+import { ReportQueryDto } from './dto/report-query.dto';
+import { ReportsService } from './reports.service';
+
+@UseGuards(JwtAuthGuard, PermissionGuard)
+@Controller('reports')
+export class ReportsController {
+  constructor(private readonly reportsService: ReportsService) {}
+
+  @RequirePermissions('report.view')
+  @Get('overview')
+  overview(@CurrentUser() user: JwtPayload, @Query() query: ReportQueryDto) {
+    return this.reportsService.overview(user, query);
+  }
+
+  @RequirePermissions('report.view')
+  @Get('payments')
+  payments(@CurrentUser() user: JwtPayload, @Query() query: ReportQueryDto) {
+    return this.reportsService.payments(user, query);
+  }
+
+  @RequirePermissions('report.view')
+  @Get('products')
+  products(@CurrentUser() user: JwtPayload, @Query() query: ReportQueryDto) {
+    return this.reportsService.products(user, query);
+  }
+
+  @RequirePermissions('report.view')
+  @Get('categories')
+  categories(@CurrentUser() user: JwtPayload, @Query() query: ReportQueryDto) {
+    return this.reportsService.categories(user, query);
+  }
+
+  @RequirePermissions('report.view')
+  @Get('cash')
+  cash(@CurrentUser() user: JwtPayload, @Query() query: ReportQueryDto) {
+    return this.reportsService.cash(user, query);
+  }
+
+  @RequirePermissions('report.view')
+  @Get('tables')
+  tables(@CurrentUser() user: JwtPayload, @Query() query: ReportQueryDto) {
+    return this.reportsService.tables(user, query);
+  }
+
+  @RequirePermissions('report.view')
+  @Get('production')
+  production(@CurrentUser() user: JwtPayload, @Query() query: ReportQueryDto) {
+    return this.reportsService.production(user, query);
+  }
+
+  @RequirePermissions('report.view')
+  @Get('inventory')
+  inventory(@CurrentUser() user: JwtPayload, @Query() query: ReportQueryDto) {
+    return this.reportsService.inventory(user, query);
+  }
+
+  @RequirePermissions('report.view')
+  @Get('customers')
+  customers(@CurrentUser() user: JwtPayload, @Query() query: ReportQueryDto) {
+    return this.reportsService.customers(user, query);
+  }
+
+  @RequirePermissions('report.view')
+  @Get('reservations')
+  reservations(@CurrentUser() user: JwtPayload, @Query() query: ReportQueryDto) {
+    return this.reportsService.reservations(user, query);
+  }
+}

@@ -224,6 +224,14 @@ async function main() {
       module: 'settings',
     },
 
+    // Reports
+    { key: 'report.view', name: 'Visualizar relatórios', module: 'report' },
+    { key: 'report.export', name: 'Exportar relatórios', module: 'report' },
+
+    // Alerts
+    { key: 'alert.view', name: 'Visualizar alertas', module: 'alert' },
+    { key: 'alert.manage', name: 'Gerenciar alertas', module: 'alert' },
+
     // AI
     { key: 'ai.insight.view', name: 'Visualizar insights de IA', module: 'ai' },
     {

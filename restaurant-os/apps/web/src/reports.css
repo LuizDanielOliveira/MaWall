@@ -1,0 +1,358 @@
+/* ========================================================================== */
+/* Relatórios — denso, profissional, pronto para impressão                    */
+/* ========================================================================== */
+
+.rep-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: ember-rise 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rep-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.rep-head h1 {
+  margin: 6px 0 0;
+  font-size: clamp(24px, 2.4vw, 32px);
+  letter-spacing: -0.04em;
+}
+
+.rep-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.rep-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+
+.rep-presets {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.rep-presets button {
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-soft);
+  font-weight: 650;
+  font-size: 12.5px;
+}
+
+.rep-presets button:hover {
+  background: var(--surface-2);
+}
+
+.rep-presets button.is-active {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.rep-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.rep-range input {
+  min-height: 38px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.rep-tabs {
+  display: flex;
+  gap: 3px;
+  flex-wrap: wrap;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.rep-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 13px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 12.5px;
+}
+
+.rep-tabs button:hover {
+  color: var(--text);
+}
+
+.rep-tabs button.is-active {
+  background: var(--surface);
+  color: var(--accent-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+.rep-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* métricas densas */
+.rep-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.rep-metric {
+  padding: 13px 15px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+
+.rep-metric span {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.rep-metric strong {
+  display: block;
+  margin-top: 5px;
+  font-family: var(--font-display);
+  font-size: 20px;
+  letter-spacing: -0.03em;
+}
+
+.rep-metric.is-big {
+  grid-column: span 2;
+  background: linear-gradient(140deg, var(--accent-soft), var(--surface));
+  border-color: var(--accent-soft-2);
+}
+
+.rep-metric.is-big strong {
+  font-size: 27px;
+  color: var(--accent-strong);
+}
+
+.rep-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.rep-section {
+  padding: 16px 18px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+
+.rep-section h3 {
+  margin: 0 0 12px;
+  font-size: 14px;
+  letter-spacing: -0.01em;
+}
+
+/* tabela */
+.rep-table-wrap {
+  overflow-x: auto;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.rep-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.rep-table thead th {
+  position: sticky;
+  top: 0;
+  text-align: left;
+  padding: 11px 14px;
+  background: var(--surface-2);
+  color: var(--text-soft);
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.rep-table tbody td {
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+  color: var(--text);
+}
+
+.rep-table tbody td:first-child {
+  font-weight: 650;
+}
+
+.rep-table tbody td:not(:first-child):not(:nth-child(2)) {
+  font-variant-numeric: tabular-nums;
+}
+
+.rep-table tbody tr:hover {
+  background: var(--surface-muted);
+}
+
+/* barras */
+.rep-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.rep-bar-row {
+  display: grid;
+  grid-template-columns: 80px 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.rep-bar-label {
+  font-size: 12px;
+  color: var(--text-soft);
+  font-weight: 600;
+}
+
+.rep-bar-track {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.rep-bar-track i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-strong));
+  transition: width 0.4s ease;
+}
+
+.rep-bar-value {
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.rep-kv {
+  display: flex;
+  flex-direction: column;
+}
+
+.rep-kv > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+
+.rep-kv > div:first-child {
+  border-top: none;
+}
+
+.rep-kv span {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.rep-kv strong {
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rep-print-header {
+  display: none;
+}
+
+/* ===== Impressão ===== */
+.print-only {
+  display: none;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block;
+  }
+  .app-sidebar,
+  .app-topbar,
+  .role-mobile-dock {
+    display: none !important;
+  }
+  .app-shell {
+    display: block;
+  }
+  .app-content {
+    padding: 0;
+  }
+  .rep-print-header {
+    display: block;
+    margin-bottom: 12px;
+  }
+  .rep-print-header strong {
+    display: block;
+    font-size: 18px;
+  }
+  .rep-print-header span {
+    font-size: 12px;
+    color: #555;
+  }
+  .rep-metric,
+  .rep-section,
+  .rep-table-wrap {
+    box-shadow: none;
+    break-inside: avoid;
+  }
+  .rep-metric.is-big {
+    background: #f3f3f3;
+  }
+}
+
+@media (max-width: 900px) {
+  .rep-cols {
+    grid-template-columns: 1fr;
+  }
+}

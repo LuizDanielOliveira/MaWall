@@ -7,6 +7,8 @@ import './theme-command.css';
 import './customers.css';
 import './admin.css';
 import './settings.css';
+import './reports.css';
+import './alerts.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

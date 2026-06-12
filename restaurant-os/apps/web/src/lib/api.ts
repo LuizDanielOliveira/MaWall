@@ -202,6 +202,198 @@ export type PermissionDef = {
   module: string;
 };
 
+export type AlertSeverity = "INFO" | "WARNING" | "CRITICAL";
+export type AlertStatus = "OPEN" | "ACKNOWLEDGED" | "RESOLVED" | "DISMISSED";
+export type AlertModule =
+  | "KITCHEN"
+  | "BAR"
+  | "TABLES"
+  | "BILLS"
+  | "CASH"
+  | "INVENTORY"
+  | "RESERVATIONS"
+  | "WAITLIST"
+  | "SYSTEM";
+
+export type OperationalAlert = {
+  id: string;
+  severity: AlertSeverity;
+  status: AlertStatus;
+  type: string;
+  title: string;
+  message: string;
+  entity: string | null;
+  entityId: string | null;
+  metadata: Record<string, unknown> | null;
+  module: AlertModule;
+  createdAt: string;
+  acknowledgedAt: string | null;
+  resolvedAt: string | null;
+};
+
+export type AlertSummary = {
+  totalOpen: number;
+  totalCritical: number;
+  totalWarning: number;
+  byModule: Record<AlertModule, number>;
+  bySeverity: Record<AlertSeverity, number>;
+};
+
+export type ReportRange = { from?: string; to?: string };
+export type ReportPeriod = { from: string; to: string };
+
+export type ReportOverview = {
+  period: ReportPeriod;
+  sales: {
+    grossSalesCents: number;
+    netSalesCents: number;
+    serviceFeeCents: number;
+    discountCents: number;
+    billsClosed: number;
+    itemsSold: number;
+    averageTicketCents: number;
+  };
+  payments: {
+    cashCents: number;
+    creditMachineCents: number;
+    debitMachineCents: number;
+    pixExternalCents: number;
+    voucherCents: number;
+    pendingCents: number;
+    totalCents: number;
+  };
+  operations: {
+    sessionsCount: number;
+    averageSessionMinutes: number;
+    ticketsDelivered: number;
+    tablesServed: number;
+    reservationsCount: number;
+    noShowCount: number;
+  };
+  inventory: {
+    cmvCents: number;
+    cmvPercent: number;
+    marginCents: number;
+    wasteCostCents: number;
+    purchasesCents: number;
+    lowStockCount: number;
+  };
+};
+
+export type PaymentsReport = {
+  period: ReportPeriod;
+  totalCents: number;
+  methods: Array<{ method: string; count: number; amountCents: number; percent: number }>;
+};
+
+export type ProductsReport = {
+  period: ReportPeriod;
+  products: Array<{
+    productId: string;
+    name: string;
+    category: string;
+    quantitySold: number;
+    revenueCents: number;
+    costCents: number;
+    marginCents: number;
+    marginPercent: number;
+  }>;
+};
+
+export type CategoriesReport = {
+  period: ReportPeriod;
+  categories: Array<{
+    category: string;
+    quantitySold: number;
+    revenueCents: number;
+    marginCents: number;
+    percent: number;
+  }>;
+};
+
+export type CashReport = {
+  period: ReportPeriod;
+  registers: Array<{
+    id: string;
+    openedByUser: string | null;
+    closedByUser: string | null;
+    openedAt: string;
+    closedAt: string | null;
+    openingAmountCents: number;
+    expectedCashCents: number;
+    countedCashCents: number;
+    differenceCents: number;
+    withdrawalsCents: number;
+    manualInCents: number;
+    manualOutCents: number;
+  }>;
+  summary: {
+    closedCount: number;
+    positiveDifferenceCents: number;
+    negativeDifferenceCents: number;
+    withdrawalsCents: number;
+    manualInCents: number;
+    manualOutCents: number;
+  };
+};
+
+export type TablesReport = {
+  period: ReportPeriod;
+  tables: Array<{
+    tableId: string;
+    label: string;
+    sessions: number;
+    revenueCents: number;
+    averageTicketCents: number;
+    averageMinutes: number;
+  }>;
+};
+
+export type ProductionReport = {
+  period: ReportPeriod;
+  summary: {
+    ticketsCreated: number;
+    ticketsDelivered: number;
+    avgPrepMinutes: number;
+    avgToReadyMinutes: number;
+    avgToDeliverMinutes: number;
+  };
+  stations: Array<{ station: string; tickets: number; avgMinutes: number }>;
+};
+
+export type InventoryReport = {
+  period: ReportPeriod;
+  cmvCents: number;
+  wasteCostCents: number;
+  purchasesCents: number;
+  consumption: Array<{ name: string; unit: string; quantity: number; costCents: number }>;
+  waste: Array<{ name: string; unit: string; quantity: number; costCents: number }>;
+  purchases: Array<{ name: string; unit: string; quantity: number; costCents: number }>;
+};
+
+export type CustomersReport = {
+  period: ReportPeriod;
+  customers: Array<{
+    customerId: string;
+    name: string;
+    visits: number;
+    totalSpentCents: number;
+    averageTicketCents: number;
+    lastVisitAt: string | null;
+  }>;
+};
+
+export type ReservationsReport = {
+  period: ReportPeriod;
+  total: number;
+  confirmed: number;
+  seated: number;
+  cancelled: number;
+  noShow: number;
+  noShowRate: number;
+  conversionRate: number;
+};
+
 export type BranchSettings = {
   id: string;
   branchId: string;
@@ -1283,20 +1475,6 @@ export type AiInsight = {
   createdAt: string;
 };
 
-export type OperationalAlert = {
-  id: string;
-  tenantId: string;
-  branchId: string;
-  type: string;
-  severity: string;
-  status: string;
-  title: string;
-  message: string;
-  metadata: Record<string, unknown> | null;
-  createdAt: string;
-  updatedAt: string;
-};
-
 export type AuditLog = {
   id: string;
   tenantId: string;
@@ -2283,6 +2461,65 @@ export const api = {
     return apiFetch<PermissionDef[]>("/permissions", { token });
   },
 
+  operationalAlerts(
+    token: string,
+    query?: { status?: AlertStatus; severity?: AlertSeverity; module?: AlertModule },
+  ) {
+    return apiFetch<OperationalAlert[]>("/operational-alerts", { token, query });
+  },
+  alertSummary(token: string) {
+    return apiFetch<AlertSummary>("/operational-alerts/summary", { token });
+  },
+  acknowledgeAlert(token: string, id: string) {
+    return apiFetch<OperationalAlert>(`/operational-alerts/${id}/acknowledge`, {
+      method: "PATCH",
+      token,
+    });
+  },
+  resolveAlert(token: string, id: string) {
+    return apiFetch<OperationalAlert>(`/operational-alerts/${id}/resolve`, {
+      method: "PATCH",
+      token,
+    });
+  },
+  dismissAlert(token: string, id: string) {
+    return apiFetch<OperationalAlert>(`/operational-alerts/${id}/dismiss`, {
+      method: "PATCH",
+      token,
+    });
+  },
+
+  reportOverview(token: string, range: ReportRange) {
+    return apiFetch<ReportOverview>("/reports/overview", { token, query: range });
+  },
+  reportPayments(token: string, range: ReportRange) {
+    return apiFetch<PaymentsReport>("/reports/payments", { token, query: range });
+  },
+  reportProducts(token: string, range: ReportRange) {
+    return apiFetch<ProductsReport>("/reports/products", { token, query: range });
+  },
+  reportCategories(token: string, range: ReportRange) {
+    return apiFetch<CategoriesReport>("/reports/categories", { token, query: range });
+  },
+  reportCash(token: string, range: ReportRange) {
+    return apiFetch<CashReport>("/reports/cash", { token, query: range });
+  },
+  reportTables(token: string, range: ReportRange) {
+    return apiFetch<TablesReport>("/reports/tables", { token, query: range });
+  },
+  reportProduction(token: string, range: ReportRange) {
+    return apiFetch<ProductionReport>("/reports/production", { token, query: range });
+  },
+  reportInventory(token: string, range: ReportRange) {
+    return apiFetch<InventoryReport>("/reports/inventory", { token, query: range });
+  },
+  reportCustomers(token: string, range: ReportRange) {
+    return apiFetch<CustomersReport>("/reports/customers", { token, query: range });
+  },
+  reportReservations(token: string, range: ReportRange) {
+    return apiFetch<ReservationsReport>("/reports/reservations", { token, query: range });
+  },
+
   branchSettings(token: string) {
     return apiFetch<BranchSettings>("/settings/branch", { token });
   },
@@ -2651,10 +2888,4 @@ export const api = {
     });
   },
 
-  operationalAlerts(token: string, query?: QueryParams) {
-    return apiFetch<OperationalAlert[]>("/alerts", {
-      token,
-      query,
-    });
-  },
 };

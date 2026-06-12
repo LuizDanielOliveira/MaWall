@@ -1,0 +1,582 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BillStatus,
+  PaymentMethod,
+  ReservationStatus,
+  StockMovementType,
+  TableSessionStatus,
+} from '@prisma/client';
+import type { JwtPayload } from '../auth/auth.types';
+import { PrismaService } from '../database/prisma.service';
+import { ReportQueryDto } from './dto/report-query.dto';
+
+type Range = { start: Date; end: Date; from: string; to: string };
+
+const CLOSED_BILL = { status: BillStatus.CLOSED } as const;
+
+@Injectable()
+export class ReportsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  // ---- Overview ----------------------------------------------------------
+
+  async overview(user: JwtPayload, query: ReportQueryDto) {
+    const branchId = this.getBranchId(user);
+    const range = this.resolveRange(query);
+    const where = { tenantId: user.tenantId, branchId };
+
+    const [bills, payments, sessions, reservations, stock, lowStock, itemsAgg] =
+      await Promise.all([
+        this.prisma.bill.aggregate({
+          where: { ...where, ...CLOSED_BILL, closedAt: this.between(range) },
+          _sum: {
+            totalCents: true,
+            subtotalCents: true,
+            serviceFeeCents: true,
+            discountCents: true,
+          },
+          _count: { _all: true },
+        }),
+        this.prisma.externalPaymentRecord.groupBy({
+          by: ['method'],
+          where: { ...where, createdAt: this.between(range) },
+          _sum: { amountCents: true },
+          _count: { _all: true },
+        }),
+        this.prisma.tableSession.findMany({
+          where: { ...where, closedAt: this.between(range) },
+          select: { openedAt: true, closedAt: true, tableId: true },
+        }),
+        this.prisma.reservation.groupBy({
+          by: ['status'],
+          where: { ...where, startsAt: this.between(range) },
+          _count: { _all: true },
+        }),
+        this.prisma.stockMovement.groupBy({
+          by: ['type'],
+          where: {
+            ingredient: { tenantId: user.tenantId, branchId },
+            createdAt: this.between(range),
+          },
+          _sum: { totalCostCents: true },
+        }),
+        this.lowStockCount(user.tenantId, branchId),
+        this.prisma.orderItem.aggregate({
+          where: {
+            ...where,
+            order: { session: { bill: { ...CLOSED_BILL, closedAt: this.between(range) } } },
+          },
+          _sum: { quantity: true },
+        }),
+      ]);
+
+    const billsClosed = bills._count._all;
+    const netSalesCents = bills._sum.totalCents ?? 0;
+    const grossSalesCents = bills._sum.subtotalCents ?? 0;
+    const ticketProd = await this.prisma.kitchenTicket.aggregate({
+      where: { ...where, createdAt: this.between(range), deliveredAt: { not: null } },
+      _count: { _all: true },
+    });
+
+    const cmvCents = this.sumStock(stock, StockMovementType.SALE_CONSUMPTION);
+    const wasteCents = this.sumStock(stock, StockMovementType.WASTE);
+    const purchasesCents = this.sumStock(stock, StockMovementType.PURCHASE);
+
+    const sessionMinutes = sessions
+      .filter((s) => s.closedAt)
+      .map((s) => (s.closedAt!.getTime() - s.openedAt.getTime()) / 60_000);
+    const avgSession =
+      sessionMinutes.length > 0
+        ? Math.round(sessionMinutes.reduce((a, b) => a + b, 0) / sessionMinutes.length)
+        : 0;
+
+    const reservationsCount = reservations.reduce((t, r) => t + r._count._all, 0);
+    const noShowCount =
+      reservations.find((r) => r.status === ReservationStatus.NO_SHOW)?._count._all ?? 0;
+
+    return {
+      period: { from: range.from, to: range.to },
+      sales: {
+        grossSalesCents,
+        netSalesCents,
+        serviceFeeCents: bills._sum.serviceFeeCents ?? 0,
+        discountCents: bills._sum.discountCents ?? 0,
+        billsClosed,
+        itemsSold: itemsAgg._sum.quantity ?? 0,
+        averageTicketCents: billsClosed > 0 ? Math.round(netSalesCents / billsClosed) : 0,
+      },
+      payments: this.paymentTotals(payments),
+      operations: {
+        sessionsCount: sessions.length,
+        averageSessionMinutes: avgSession,
+        ticketsDelivered: ticketProd._count._all,
+        tablesServed: new Set(sessions.map((s) => s.tableId)).size,
+        reservationsCount,
+        noShowCount,
+      },
+      inventory: {
+        cmvCents,
+        cmvPercent: netSalesCents > 0 ? Math.round((cmvCents / netSalesCents) * 1000) / 10 : 0,
+        marginCents: netSalesCents - cmvCents,
+        wasteCostCents: wasteCents,
+        purchasesCents,
+        lowStockCount: lowStock,
+      },
+    };
+  }
+
+  // ---- Payments ----------------------------------------------------------
+
+  async payments(user: JwtPayload, query: ReportQueryDto) {
+    const branchId = this.getBranchId(user);
+    const range = this.resolveRange(query);
+    const grouped = await this.prisma.externalPaymentRecord.groupBy({
+      by: ['method'],
+      where: { tenantId: user.tenantId, branchId, createdAt: this.between(range) },
+      _sum: { amountCents: true },
+      _count: { _all: true },
+    });
+    const total = grouped.reduce((t, g) => t + (g._sum.amountCents ?? 0), 0);
+    return {
+      period: { from: range.from, to: range.to },
+      totalCents: total,
+      methods: Object.values(PaymentMethod).map((method) => {
+        const row = grouped.find((g) => g.method === method);
+        const amount = row?._sum.amountCents ?? 0;
+        return {
+          method,
+          count: row?._count._all ?? 0,
+          amountCents: amount,
+          percent: total > 0 ? Math.round((amount / total) * 1000) / 10 : 0,
+        };
+      }).filter((m) => m.amountCents > 0 || m.count > 0),
+    };
+  }
+
+  // ---- Products & categories --------------------------------------------
+
+  async products(user: JwtPayload, query: ReportQueryDto) {
+    const branchId = this.getBranchId(user);
+    const range = this.resolveRange(query);
+    const items = await this.prisma.orderItem.findMany({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        order: { session: { bill: { ...CLOSED_BILL, closedAt: this.between(range) } } },
+      },
+      select: {
+        quantity: true,
+        unitPriceCents: true,
+        productId: true,
+        product: {
+          select: { name: true, costCents: true, category: { select: { name: true } } },
+        },
+      },
+    });
+
+    const map = new Map<
+      string,
+      { name: string; category: string; quantity: number; revenue: number; cost: number }
+    >();
+    for (const item of items) {
+      const acc =
+        map.get(item.productId) ??
+        {
+          name: item.product.name,
+          category: item.product.category?.name ?? 'Sem categoria',
+          quantity: 0,
+          revenue: 0,
+          cost: 0,
+        };
+      acc.quantity += item.quantity;
+      acc.revenue += item.unitPriceCents * item.quantity;
+      acc.cost += (item.product.costCents ?? 0) * item.quantity;
+      map.set(item.productId, acc);
+    }
+
+    const rows = [...map.entries()]
+      .map(([productId, v]) => ({
+        productId,
+        name: v.name,
+        category: v.category,
+        quantitySold: v.quantity,
+        revenueCents: v.revenue,
+        costCents: v.cost,
+        marginCents: v.revenue - v.cost,
+        marginPercent: v.revenue > 0 ? Math.round(((v.revenue - v.cost) / v.revenue) * 1000) / 10 : 0,
+      }))
+      .sort((a, b) => b.revenueCents - a.revenueCents);
+
+    return { period: { from: range.from, to: range.to }, products: rows };
+  }
+
+  async categories(user: JwtPayload, query: ReportQueryDto) {
+    const data = await this.products(user, query);
+    const map = new Map<string, { quantity: number; revenue: number; margin: number }>();
+    for (const p of data.products) {
+      const acc = map.get(p.category) ?? { quantity: 0, revenue: 0, margin: 0 };
+      acc.quantity += p.quantitySold;
+      acc.revenue += p.revenueCents;
+      acc.margin += p.marginCents;
+      map.set(p.category, acc);
+    }
+    const total = [...map.values()].reduce((t, v) => t + v.revenue, 0);
+    return {
+      period: data.period,
+      categories: [...map.entries()]
+        .map(([category, v]) => ({
+          category,
+          quantitySold: v.quantity,
+          revenueCents: v.revenue,
+          marginCents: v.margin,
+          percent: total > 0 ? Math.round((v.revenue / total) * 1000) / 10 : 0,
+        }))
+        .sort((a, b) => b.revenueCents - a.revenueCents),
+    };
+  }
+
+  // ---- Cash --------------------------------------------------------------
+
+  async cash(user: JwtPayload, query: ReportQueryDto) {
+    const branchId = this.getBranchId(user);
+    const range = this.resolveRange(query);
+    const registers = await this.prisma.cashRegister.findMany({
+      where: { tenantId: user.tenantId, branchId, closedAt: this.between(range) },
+      orderBy: { closedAt: 'desc' },
+      include: {
+        movements: { select: { type: true, amountCents: true } },
+      },
+    });
+
+    const userIds = [
+      ...new Set(
+        registers.flatMap((r) => [r.openedBy, r.closedBy]).filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: userIds } },
+      select: { id: true, name: true },
+    });
+    const userName = new Map(users.map((u) => [u.id, u.name]));
+
+    const rows = registers.map((r) => ({
+      id: r.id,
+      openedByUser: r.openedBy ? (userName.get(r.openedBy) ?? null) : null,
+      closedByUser: r.closedBy ? (userName.get(r.closedBy) ?? null) : null,
+      openedAt: r.openedAt,
+      closedAt: r.closedAt,
+      openingAmountCents: r.openingAmountCents,
+      expectedCashCents: r.expectedCashCents ?? 0,
+      countedCashCents: r.closingAmountCents,
+      differenceCents: r.differenceCents ?? 0,
+      withdrawalsCents: this.sumMovements(r.movements, 'WITHDRAWAL'),
+      manualInCents: this.sumMovements(r.movements, 'IN'),
+      manualOutCents: this.sumMovements(r.movements, 'OUT'),
+    }));
+
+    return {
+      period: { from: range.from, to: range.to },
+      registers: rows,
+      summary: {
+        closedCount: rows.length,
+        positiveDifferenceCents: rows.filter((r) => r.differenceCents > 0).reduce((t, r) => t + r.differenceCents, 0),
+        negativeDifferenceCents: rows.filter((r) => r.differenceCents < 0).reduce((t, r) => t + r.differenceCents, 0),
+        withdrawalsCents: rows.reduce((t, r) => t + r.withdrawalsCents, 0),
+        manualInCents: rows.reduce((t, r) => t + r.manualInCents, 0),
+        manualOutCents: rows.reduce((t, r) => t + r.manualOutCents, 0),
+      },
+    };
+  }
+
+  // ---- Tables ------------------------------------------------------------
+
+  async tables(user: JwtPayload, query: ReportQueryDto) {
+    const branchId = this.getBranchId(user);
+    const range = this.resolveRange(query);
+    const sessions = await this.prisma.tableSession.findMany({
+      where: { tenantId: user.tenantId, branchId, closedAt: this.between(range) },
+      select: {
+        openedAt: true,
+        closedAt: true,
+        tableId: true,
+        table: { select: { code: true, name: true } },
+        bill: { select: { totalCents: true, status: true } },
+      },
+    });
+
+    const map = new Map<
+      string,
+      { label: string; sessions: number; revenue: number; minutes: number }
+    >();
+    for (const s of sessions) {
+      const label = s.table.name ?? `Mesa ${s.table.code}`;
+      const acc = map.get(s.tableId) ?? { label, sessions: 0, revenue: 0, minutes: 0 };
+      acc.sessions += 1;
+      if (s.bill?.status === BillStatus.CLOSED) acc.revenue += s.bill.totalCents;
+      if (s.closedAt) acc.minutes += (s.closedAt.getTime() - s.openedAt.getTime()) / 60_000;
+      map.set(s.tableId, acc);
+    }
+
+    return {
+      period: { from: range.from, to: range.to },
+      tables: [...map.entries()]
+        .map(([tableId, v]) => ({
+          tableId,
+          label: v.label,
+          sessions: v.sessions,
+          revenueCents: v.revenue,
+          averageTicketCents: v.sessions > 0 ? Math.round(v.revenue / v.sessions) : 0,
+          averageMinutes: v.sessions > 0 ? Math.round(v.minutes / v.sessions) : 0,
+        }))
+        .sort((a, b) => b.revenueCents - a.revenueCents),
+    };
+  }
+
+  // ---- Production --------------------------------------------------------
+
+  async production(user: JwtPayload, query: ReportQueryDto) {
+    const branchId = this.getBranchId(user);
+    const range = this.resolveRange(query);
+    const tickets = await this.prisma.kitchenTicket.findMany({
+      where: { tenantId: user.tenantId, branchId, createdAt: this.between(range) },
+      select: {
+        status: true,
+        createdAt: true,
+        startedAt: true,
+        readyAt: true,
+        deliveredAt: true,
+        kitchenStation: { select: { name: true } },
+      },
+    });
+
+    const diff = (a: Date | null, b: Date | null) =>
+      a && b ? (a.getTime() - b.getTime()) / 60_000 : null;
+    const avg = (values: (number | null)[]) => {
+      const v = values.filter((x): x is number => x !== null && x >= 0);
+      return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : 0;
+    };
+
+    const byStation = new Map<string, { count: number; prep: (number | null)[] }>();
+    for (const t of tickets) {
+      const name = t.kitchenStation?.name ?? 'Sem estação';
+      const acc = byStation.get(name) ?? { count: 0, prep: [] };
+      acc.count += 1;
+      acc.prep.push(diff(t.deliveredAt, t.createdAt));
+      byStation.set(name, acc);
+    }
+
+    return {
+      period: { from: range.from, to: range.to },
+      summary: {
+        ticketsCreated: tickets.length,
+        ticketsDelivered: tickets.filter((t) => t.deliveredAt).length,
+        avgPrepMinutes: avg(tickets.map((t) => diff(t.readyAt, t.startedAt))),
+        avgToReadyMinutes: avg(tickets.map((t) => diff(t.readyAt, t.createdAt))),
+        avgToDeliverMinutes: avg(tickets.map((t) => diff(t.deliveredAt, t.createdAt))),
+      },
+      stations: [...byStation.entries()].map(([station, v]) => ({
+        station,
+        tickets: v.count,
+        avgMinutes: avg(v.prep),
+      })),
+    };
+  }
+
+  // ---- Inventory ---------------------------------------------------------
+
+  async inventory(user: JwtPayload, query: ReportQueryDto) {
+    const branchId = this.getBranchId(user);
+    const range = this.resolveRange(query);
+    const movements = await this.prisma.stockMovement.findMany({
+      where: {
+        ingredient: { tenantId: user.tenantId, branchId },
+        createdAt: this.between(range),
+        type: {
+          in: [StockMovementType.SALE_CONSUMPTION, StockMovementType.WASTE, StockMovementType.PURCHASE],
+        },
+      },
+      select: {
+        type: true,
+        quantity: true,
+        totalCostCents: true,
+        ingredient: { select: { name: true, unit: true } },
+      },
+    });
+
+    const consumption = this.groupIngredient(movements, StockMovementType.SALE_CONSUMPTION);
+    const waste = this.groupIngredient(movements, StockMovementType.WASTE);
+    const purchases = this.groupIngredient(movements, StockMovementType.PURCHASE);
+    const cmv = consumption.reduce((t, r) => t + r.costCents, 0);
+
+    return {
+      period: { from: range.from, to: range.to },
+      cmvCents: cmv,
+      wasteCostCents: waste.reduce((t, r) => t + r.costCents, 0),
+      purchasesCents: purchases.reduce((t, r) => t + r.costCents, 0),
+      consumption,
+      waste,
+      purchases,
+    };
+  }
+
+  // ---- Customers ---------------------------------------------------------
+
+  async customers(user: JwtPayload, query: ReportQueryDto) {
+    const branchId = this.getBranchId(user);
+    const range = this.resolveRange(query);
+    const sessions = await this.prisma.tableSession.findMany({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        closedAt: this.between(range),
+        customerId: { not: null },
+      },
+      select: {
+        customerId: true,
+        closedAt: true,
+        customer: { select: { name: true } },
+        bill: { select: { totalCents: true, status: true } },
+      },
+    });
+
+    const map = new Map<string, { name: string; visits: number; spent: number; last: Date | null }>();
+    for (const s of sessions) {
+      if (!s.customerId) continue;
+      const acc = map.get(s.customerId) ?? { name: s.customer?.name ?? '—', visits: 0, spent: 0, last: null };
+      acc.visits += 1;
+      if (s.bill?.status === BillStatus.CLOSED) acc.spent += s.bill.totalCents;
+      if (!acc.last || (s.closedAt && s.closedAt > acc.last)) acc.last = s.closedAt;
+      map.set(s.customerId, acc);
+    }
+
+    return {
+      period: { from: range.from, to: range.to },
+      customers: [...map.entries()]
+        .map(([customerId, v]) => ({
+          customerId,
+          name: v.name,
+          visits: v.visits,
+          totalSpentCents: v.spent,
+          averageTicketCents: v.visits > 0 ? Math.round(v.spent / v.visits) : 0,
+          lastVisitAt: v.last,
+        }))
+        .sort((a, b) => b.totalSpentCents - a.totalSpentCents),
+    };
+  }
+
+  // ---- Reservations ------------------------------------------------------
+
+  async reservations(user: JwtPayload, query: ReportQueryDto) {
+    const branchId = this.getBranchId(user);
+    const range = this.resolveRange(query);
+    const grouped = await this.prisma.reservation.groupBy({
+      by: ['status'],
+      where: { tenantId: user.tenantId, branchId, startsAt: this.between(range) },
+      _count: { _all: true },
+    });
+    const count = (status: ReservationStatus) =>
+      grouped.find((g) => g.status === status)?._count._all ?? 0;
+    const total = grouped.reduce((t, g) => t + g._count._all, 0);
+    const seated = count(ReservationStatus.SEATED);
+    const noShow = count(ReservationStatus.NO_SHOW);
+
+    return {
+      period: { from: range.from, to: range.to },
+      total,
+      confirmed: count(ReservationStatus.CONFIRMED),
+      seated,
+      cancelled: count(ReservationStatus.CANCELLED),
+      noShow,
+      noShowRate: total > 0 ? Math.round((noShow / total) * 1000) / 10 : 0,
+      conversionRate: total > 0 ? Math.round((seated / total) * 1000) / 10 : 0,
+    };
+  }
+
+  // ---- Helpers -----------------------------------------------------------
+
+  private async lowStockCount(tenantId: string, branchId: string) {
+    const ingredients = await this.prisma.ingredient.findMany({
+      where: { tenantId, branchId },
+      select: { currentStock: true, minimumStock: true },
+    });
+    return ingredients.filter((i) => Number(i.currentStock) <= Number(i.minimumStock)).length;
+  }
+
+  private groupIngredient(
+    movements: Array<{ type: StockMovementType; quantity: unknown; totalCostCents: number | null; ingredient: { name: string; unit: string } }>,
+    type: StockMovementType,
+  ) {
+    const map = new Map<string, { unit: string; quantity: number; costCents: number }>();
+    for (const m of movements.filter((x) => x.type === type)) {
+      const acc = map.get(m.ingredient.name) ?? { unit: m.ingredient.unit, quantity: 0, costCents: 0 };
+      acc.quantity += Math.abs(Number(m.quantity));
+      acc.costCents += m.totalCostCents ?? 0;
+      map.set(m.ingredient.name, acc);
+    }
+    return [...map.entries()]
+      .map(([name, v]) => ({ name, unit: v.unit, quantity: Math.round(v.quantity * 1000) / 1000, costCents: v.costCents }))
+      .sort((a, b) => b.costCents - a.costCents);
+  }
+
+  private sumStock(
+    grouped: Array<{ type: StockMovementType; _sum: { totalCostCents: number | null } }>,
+    type: StockMovementType,
+  ) {
+    return grouped.find((g) => g.type === type)?._sum.totalCostCents ?? 0;
+  }
+
+  private sumMovements(movements: Array<{ type: string; amountCents: number }>, type: string) {
+    return movements
+      .filter((m) => m.type === type)
+      .reduce((t, m) => t + Math.abs(m.amountCents), 0);
+  }
+
+  private paymentTotals(
+    grouped: Array<{ method: PaymentMethod; _sum: { amountCents: number | null }; _count: { _all: number } }>,
+  ) {
+    const get = (method: PaymentMethod) =>
+      grouped.find((g) => g.method === method)?._sum.amountCents ?? 0;
+    return {
+      cashCents: get(PaymentMethod.CASH),
+      creditMachineCents: get(PaymentMethod.CREDIT_MACHINE),
+      debitMachineCents: get(PaymentMethod.DEBIT_MACHINE),
+      pixExternalCents: get(PaymentMethod.PIX_EXTERNAL),
+      voucherCents: get(PaymentMethod.VOUCHER),
+      pendingCents: get(PaymentMethod.PENDING),
+      totalCents: grouped
+        .filter((g) => g.method !== PaymentMethod.PENDING)
+        .reduce((t, g) => t + (g._sum.amountCents ?? 0), 0),
+    };
+  }
+
+  private between(range: Range) {
+    return { gte: range.start, lte: range.end };
+  }
+
+  private resolveRange(query: ReportQueryDto): Range {
+    const today = this.localDate(new Date());
+    const from = query.from ?? today;
+    const to = query.to ?? from;
+    const start = new Date(`${from}T00:00:00`);
+    const end = new Date(`${to}T23:59:59.999`);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+      throw new BadRequestException('Período inválido.');
+    }
+    if (start > end) {
+      throw new BadRequestException('A data inicial não pode ser depois da final.');
+    }
+    return { start, end, from, to };
+  }
+
+  private localDate(date: Date): string {
+    const offset = date.getTimezoneOffset() * 60_000;
+    return new Date(date.getTime() - offset).toISOString().slice(0, 10);
+  }
+
+  private getBranchId(user: JwtPayload) {
+    if (!user.branchId) {
+      throw new BadRequestException('Usuário sem filial ativa.');
+    }
+    return user.branchId;
+  }
+}

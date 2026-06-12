@@ -28,6 +28,8 @@ import { ReservationsModule } from './reservations/reservations.module';
 import { WaitlistModule } from './waitlist/waitlist.module';
 import { RolesModule } from './roles/roles.module';
 import { SettingsModule } from './settings/settings.module';
+import { ReportsModule } from './reports/reports.module';
+import { OperationalAlertsModule } from './operational-alerts/operational-alerts.module';
 
 @Module({
   imports: [
@@ -42,6 +44,8 @@ import { SettingsModule } from './settings/settings.module';
     UsersModule,
     RolesModule,
     SettingsModule,
+    ReportsModule,
+    OperationalAlertsModule,
     AuthModule,
     TenantsModule,
     BranchesModule,

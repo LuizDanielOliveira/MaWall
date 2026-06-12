@@ -73,6 +73,7 @@ describe('CashRegistersService', () => {
           requireCloseNoteOnCashDifference: true,
         }),
       } as never,
+      { createOrUpdate: jest.fn() } as never,
     );
     return { prisma, service };
   }

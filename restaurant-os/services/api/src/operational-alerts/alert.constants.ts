@@ -1,0 +1,65 @@
+import { AlertSeverity } from '@prisma/client';
+
+export type AlertModule =
+  | 'KITCHEN'
+  | 'BAR'
+  | 'TABLES'
+  | 'BILLS'
+  | 'CASH'
+  | 'INVENTORY'
+  | 'RESERVATIONS'
+  | 'WAITLIST'
+  | 'SYSTEM';
+
+/** Cada tipo de alerta pertence a um módulo (para filtros, badges e permissões). */
+export const ALERT_MODULE_BY_TYPE: Record<string, AlertModule> = {
+  KITCHEN_TICKET_LATE: 'KITCHEN',
+  KITCHEN_TICKET_CRITICAL: 'KITCHEN',
+  BAR_TICKET_LATE: 'BAR',
+  BAR_TICKET_CRITICAL: 'BAR',
+  TABLE_OCCUPIED_TOO_LONG: 'TABLES',
+  TABLE_DIRTY_TOO_LONG: 'TABLES',
+  TABLE_WAITING_PAYMENT_TOO_LONG: 'BILLS',
+  LOW_STOCK: 'INVENTORY',
+  OUT_OF_STOCK: 'INVENTORY',
+  RESERVATION_UPCOMING: 'RESERVATIONS',
+  RESERVATION_ARRIVAL_DELAYED: 'RESERVATIONS',
+  RESERVATION_NO_SHOW_SUGGESTED: 'RESERVATIONS',
+  WAITLIST_WAITING_TOO_LONG: 'WAITLIST',
+  CASH_REGISTER_DIFFERENCE: 'CASH',
+};
+
+/** Permissões que liberam ver alertas de cada módulo (qualquer uma basta). */
+export const ALERT_MODULE_PERMISSIONS: Record<AlertModule, string[]> = {
+  KITCHEN: ['kitchen.queue.view'],
+  BAR: ['bar.queue.view'],
+  TABLES: ['table.view', 'floor_map.view'],
+  BILLS: ['bill.view'],
+  CASH: ['cash_register.view'],
+  INVENTORY: ['inventory.view', 'ingredient.view'],
+  RESERVATIONS: ['reservation.manage', 'reservation.view'],
+  WAITLIST: ['waitlist.manage'],
+  SYSTEM: [],
+};
+
+export function moduleOfType(type: string): AlertModule {
+  return ALERT_MODULE_BY_TYPE[type] ?? 'SYSTEM';
+}
+
+export const SEVERITY_ORDER: Record<AlertSeverity, number> = {
+  CRITICAL: 0,
+  WARNING: 1,
+  INFO: 2,
+};
+
+export const MODULES: AlertModule[] = [
+  'KITCHEN',
+  'BAR',
+  'TABLES',
+  'BILLS',
+  'CASH',
+  'INVENTORY',
+  'RESERVATIONS',
+  'WAITLIST',
+  'SYSTEM',
+];

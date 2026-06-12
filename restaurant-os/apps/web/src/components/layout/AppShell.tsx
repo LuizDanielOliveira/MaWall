@@ -13,6 +13,7 @@ import {
   Menu,
   PackageOpen,
   Settings,
+  Siren,
   Store,
   Table2,
   Users,
@@ -20,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
+import { AlertsBell } from '../alerts/AlertsBell';
 
 export type AppSection =
   | 'overview'
@@ -34,6 +36,8 @@ export type AppSection =
   | 'inventory'
   | 'customers'
   | 'reservations'
+  | 'alerts'
+  | 'reports'
   | 'ai'
   | 'settings';
 
@@ -141,6 +145,20 @@ const sections: Array<{
     description: 'Agenda e espera',
     group: 'management',
     icon: <CalendarDays size={18} />,
+  },
+  {
+    id: 'alerts',
+    label: 'Central operacional',
+    description: 'Alertas e prioridades',
+    group: 'management',
+    icon: <Siren size={18} />,
+  },
+  {
+    id: 'reports',
+    label: 'Relatórios',
+    description: 'Vendas, caixa e desempenho',
+    group: 'management',
+    icon: <BarChart3 size={18} />,
   },
   {
     id: 'ai',
@@ -287,6 +305,8 @@ export function AppShell({
           </div>
 
           <div className="app-topbar-actions">
+            <AlertsBell onOpenCenter={() => selectSection('alerts')} />
+
             <div className={realtimeActive ? 'realtime-indicator is-active' : 'realtime-indicator'}>
               <span />
               {realtimeActive ? 'Tempo real ativo' : 'Tempo real offline'}

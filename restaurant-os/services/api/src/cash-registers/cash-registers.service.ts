@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  AlertSeverity,
   BillStatus,
   CashMovementType,
   CashRegisterStatus,
@@ -17,6 +18,7 @@ import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import { OperationalAlertsService } from '../operational-alerts/operational-alerts.service';
 import { SettingsService } from '../settings/settings.service';
 import { CashRegisterQueryDto } from './dto/cash-register-query.dto';
 import { CloseCashRegisterDto } from './dto/close-cash-register.dto';
@@ -45,6 +47,7 @@ export class CashRegistersService {
     private readonly auditLogService: AuditLogService,
     private readonly realtimeService: RealtimeService,
     private readonly settingsService: SettingsService,
+    private readonly alertsService: OperationalAlertsService,
   ) {}
 
   async findCurrent(user: JwtPayload) {
@@ -417,7 +420,30 @@ export class CashRegistersService {
       countedCashCents: dto.countedCashCents,
       differenceCents,
     });
+
+    if (differenceCents !== 0) {
+      const absDiff = Math.abs(differenceCents);
+      await this.alertsService.createOrUpdate({
+        tenantId: user.tenantId,
+        branchId,
+        type: 'CASH_REGISTER_DIFFERENCE',
+        severity: absDiff >= 5000 ? AlertSeverity.CRITICAL : AlertSeverity.WARNING,
+        title: 'Caixa fechado com diferença',
+        message: `Caixa fechado com ${differenceCents < 0 ? 'falta' : 'sobra'} de ${this.formatMoney(absDiff)}.`,
+        entity: 'CashRegister',
+        entityId: id,
+        metadata: { differenceCents, expectedCashCents, countedCashCents: dto.countedCashCents },
+      });
+    }
+
     return this.calculateSummary(user, closed);
+  }
+
+  private formatMoney(cents: number) {
+    return new Intl.NumberFormat('pt-BR', {
+      style: 'currency',
+      currency: 'BRL',
+    }).format(cents / 100);
   }
 
   async calculateSummary(

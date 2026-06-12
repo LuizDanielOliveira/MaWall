@@ -30,6 +30,8 @@ import { ComingSoonPanel } from "../components/common/ComingSoonPanel";
 import { CustomersCenter } from "../components/customers/CustomersCenter";
 import { ReservationsCenter } from "../components/reservations/ReservationsCenter";
 import { SettingsCenter } from "../components/settings/SettingsCenter";
+import { ReportsCenter } from "../components/reports/ReportsCenter";
+import { AlertsCenter } from "../components/alerts/AlertsCenter";
 import { FloorMapCanvas } from "../components/floor-map/FloorMapCanvas";
 import { AppShell, type AppSection } from "../components/layout/AppShell";
 import { InventoryCenter } from "../components/inventory/InventoryCenter";
@@ -99,6 +101,8 @@ const sectionPermissions: Partial<Record<AppSection, string[]>> = {
   inventory: ["inventory.view", "ingredient.view"],
   customers: ["customer.view"],
   reservations: ["reservation.manage", "reservation.view"],
+  alerts: ["alert.view"],
+  reports: ["report.view"],
   settings: ["settings.view", "user.view", "role.view"],
 };
 
@@ -266,6 +270,13 @@ export function OperationalDashboard() {
       if (event.startsWith("settings.")) {
         void queryClient.invalidateQueries({ queryKey: ["branch-settings"] });
         void queryClient.invalidateQueries({ queryKey: ["settings"] });
+      }
+
+      if (event.startsWith("operational_alert.")) {
+        void queryClient.invalidateQueries({ queryKey: ["operational-alerts"] });
+        void queryClient.invalidateQueries({
+          queryKey: ["operational-alerts-summary"],
+        });
       }
 
       if (
@@ -628,6 +639,24 @@ export function OperationalDashboard() {
               "Alertas de pedido parado",
               "Insights de produto, margem e desperdício",
             ]}
+          />
+        );
+
+      case "alerts":
+        return (
+          <AlertsCenter
+            token={token}
+            canView={permissions.includes("alert.view")}
+            canManage={permissions.includes("alert.manage")}
+          />
+        );
+
+      case "reports":
+        return (
+          <ReportsCenter
+            token={token}
+            canView={permissions.includes("report.view")}
+            canExport={permissions.includes("report.export")}
           />
         );
 
@@ -1623,6 +1652,8 @@ function getOperationalProfile(
         "inventory",
         "customers",
         "reservations",
+        "alerts",
+        "reports",
         "ai",
         "settings",
       ],
