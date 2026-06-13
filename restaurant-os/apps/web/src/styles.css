@@ -572,22 +572,7 @@ textarea:focus-visible {
   color: var(--muted);
 }
 
-.login-form {
-  display: grid;
-  gap: 18px;
-}
-
-.login-form label {
-  display: grid;
-  gap: 8px;
-  color: var(--text-soft);
-  font-weight: 820;
-}
-
-.login-form input {
-  padding: 16px;
-  border-radius: 16px;
-}
+/* Estilos de .login-form/.login-field vivem agora em login.css (redesign 70/30). */
 
 /* -------------------------------------------------------------------------- */
 /* Boot */
@@ -14676,3 +14661,9 @@ textarea:focus-visible {
     background: var(--info-soft);
   }
 }
+
+
+/* .marcao-lindao {
+
+  margin-top: 100px;
+} */

@@ -348,7 +348,16 @@ export function FloorMapCanvas({
       .map((object, index) => buildVisualObject(object, index));
   }, [activeMap]);
 
+  // Mantém edições em andamento a salvo de refetches em tempo real: se há mudanças
+  // não salvas no editor, NÃO reconstruir as posições (senão "muda tudo" sozinho).
+  const dirtyRef = useRef(false);
   useEffect(() => {
+    dirtyRef.current = dirty;
+  }, [dirty]);
+
+  useEffect(() => {
+    if (dirtyRef.current) return;
+
     const next: Record<string, TableLayout> = {};
 
     baseVisualTables.forEach((item) => {
@@ -505,6 +514,26 @@ export function FloorMapCanvas({
       bottom: item.y + item.height / 2,
     }));
 
+    const maxX = bounds.length ? Math.max(...bounds.map((item) => item.right)) : 0;
+    const maxY = bounds.length ? Math.max(...bounds.map((item) => item.bottom)) : 0;
+    const contentWidth = Math.ceil(Math.max(maxX + STAGE_PADDING, STAGE_MIN_WIDTH));
+    const contentHeight = Math.ceil(Math.max(maxY + STAGE_PADDING, STAGE_MIN_HEIGHT));
+
+    // Operação: ancorar nas dimensões SALVAS do layout para a visão ficar idêntica
+    // ao que foi arrumado/salvo — sem re-centralizar/re-escalar a cada mudança de
+    // status ou refetch em tempo real. Só cresce se uma mesa estiver além do salvo.
+    if (!editorMode) {
+      const savedWidth = numberFrom(activeMap?.data?.width, 0);
+      const savedHeight = numberFrom(activeMap?.data?.height, 0);
+
+      if (savedWidth > 0 && savedHeight > 0) {
+        return {
+          width: Math.ceil(Math.max(savedWidth, contentWidth)),
+          height: Math.ceil(Math.max(savedHeight, contentHeight)),
+        };
+      }
+    }
+
     if (bounds.length === 0) {
       return {
         width: numberFrom(activeMap?.data?.width, EMPTY_STAGE_WIDTH),
@@ -512,14 +541,8 @@ export function FloorMapCanvas({
       };
     }
 
-    const maxX = Math.max(...bounds.map((item) => item.right));
-    const maxY = Math.max(...bounds.map((item) => item.bottom));
-
-    return {
-      width: Math.ceil(Math.max(maxX + STAGE_PADDING, STAGE_MIN_WIDTH)),
-      height: Math.ceil(Math.max(maxY + STAGE_PADDING, STAGE_MIN_HEIGHT)),
-    };
-  }, [activeMap?.data, visualObjects, visualTables]);
+    return { width: contentWidth, height: contentHeight };
+  }, [activeMap?.data, editorMode, visualObjects, visualTables]);
 
   const viewportHeight = useMemo(() => {
     const minHeight = editorMode ? 420 : 360;

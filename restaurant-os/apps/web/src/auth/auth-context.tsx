@@ -7,8 +7,24 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { api, type AuthUser } from '../lib/api';
 import { tokenStorage } from '../lib/token-storage';
+
+/** Cross-fade cinematográfico entre login e dashboard (View Transitions API). */
+function withViewTransition(update: () => void) {
+  const doc = document as Document & {
+    startViewTransition?: (cb: () => void) => void;
+  };
+  const reduce =
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (doc.startViewTransition && !reduce) {
+    doc.startViewTransition(() => flushSync(update));
+  } else {
+    update();
+  }
+}
 
 type AuthContextValue = {
   token: string | null;
@@ -33,7 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     try {
       const currentUser = await api.me(accessToken);
-      setUser(currentUser);
+      withViewTransition(() => setUser(currentUser));
     } catch (err) {
       tokenStorage.clear();
       setToken(null);

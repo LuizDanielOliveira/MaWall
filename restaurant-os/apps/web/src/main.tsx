@@ -9,6 +9,7 @@ import './admin.css';
 import './settings.css';
 import './reports.css';
 import './alerts.css';
+import './login.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
