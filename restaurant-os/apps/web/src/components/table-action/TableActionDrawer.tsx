@@ -3,11 +3,13 @@ import {
   AlertTriangle,
   CalendarClock,
   CheckCircle2,
+  ChevronDown,
   CircleDollarSign,
   ClipboardList,
   CreditCard,
   FileText,
   Lock,
+  PackageCheck,
   Plus,
   ReceiptText,
   RefreshCcw,
@@ -103,6 +105,7 @@ export function TableActionDrawer({
   const [paymentAmount, setPaymentAmount] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [mobileDetailsOpen, setMobileDetailsOpen] = useState(false);
   const [reserveOpen, setReserveOpen] = useState(false);
   const [reserveDraft, setReserveDraft] = useState(() => ({
     name: "",
@@ -162,6 +165,7 @@ export function TableActionDrawer({
       setCurrentOrder(null);
       setPaymentAmount("");
       setMessage(null);
+      setMobileDetailsOpen(false);
       setPartySize(Math.min(Math.max(table.capacity || 2, 1), 30));
     }
   }, [table]);
@@ -192,6 +196,20 @@ export function TableActionDrawer({
       ? currentOrder
       : (openOrders.find((order) => order.status === "DRAFT") ?? null);
   const productionTickets = getProductionTickets(openOrders);
+  const readyProductionTickets = productionTickets.filter(
+    (ticket) => ticket.status === "READY",
+  );
+  const readyItemCount =
+    readyProductionTickets.reduce(
+      (total, ticket) =>
+        total +
+        (ticket.items ?? []).reduce(
+          (ticketTotal, item) =>
+            ticketTotal + (item.orderItem?.quantity ?? 1),
+          0,
+        ),
+      0,
+    ) || readyProductionTickets.length;
   const productionSummary = getProductionSummary(productionTickets);
   const productionPending = hasPendingProduction(openOrders, productionTickets);
   const remainingCents = getRemainingCents(bill);
@@ -240,6 +258,13 @@ export function TableActionDrawer({
     !paymentStage &&
     selectedTable.status !== "BLOCKED" &&
     selectedTable.status !== "DIRTY";
+  const canDeliverReadyTickets =
+    readyProductionTickets.length > 0 &&
+    readyProductionTickets.every((ticket) =>
+      ticket.kitchenStation?.type === "BAR"
+        ? can("bar.item.ready")
+        : can("kitchen.item.ready"),
+    );
 
   async function refreshDrawer() {
     await Promise.all([
@@ -369,6 +394,26 @@ export function TableActionDrawer({
     setMessage("Conta solicitada.");
   }
 
+  async function deliverReadyItems() {
+    if (!canDeliverReadyTickets) return;
+    const delivered = await runAction(async () => {
+      await Promise.all(
+        readyProductionTickets.map((ticket) =>
+          ticket.kitchenStation?.type === "BAR"
+            ? api.deliverBarTicket(token as string, ticket.id)
+            : api.deliverKitchenTicket(token as string, ticket.id),
+        ),
+      );
+      return true;
+    });
+    if (!delivered) return;
+    setMessage(
+      readyItemCount === 1
+        ? "Item entregue à mesa."
+        : `${readyItemCount} itens entregues à mesa.`,
+    );
+  }
+
   async function setSessionCustomer(customerId: string | null) {
     if (!tableSessionId) return;
     const updated = await runAction(() =>
@@ -426,6 +471,13 @@ export function TableActionDrawer({
 
   async function cancelEmptySession() {
     if (!session?.id) return;
+    if (
+      !window.confirm(
+        "Cancelar este atendimento sem consumo? Esta ação não pode ser desfeita.",
+      )
+    ) {
+      return;
+    }
     const updated = await runAction(() =>
       api.cancelTableSession(token as string, session.id, {
         reason: "Atendimento sem consumo cancelado pelo mapa",
@@ -438,6 +490,12 @@ export function TableActionDrawer({
   }
 
   async function updateTableStatus(status: TableStatus, reason: string) {
+    if (
+      status === "BLOCKED" &&
+      !window.confirm("Bloquear esta mesa e retirá-la da operação?")
+    ) {
+      return;
+    }
     const updated = await runAction(() =>
       api.updateTableStatus(token as string, selectedTable.id, status, reason),
     );
@@ -449,8 +507,106 @@ export function TableActionDrawer({
     setMessage(reason);
   }
 
+  const mobilePrimaryAction = (() => {
+    if (draftOrder) return null;
+
+    if (canDeliverReadyTickets) {
+      return {
+        label:
+          readyItemCount === 1
+            ? "Entregar item pronto"
+            : `Entregar ${readyItemCount} itens prontos`,
+        icon: <PackageCheck size={19} />,
+        disabled: submitting,
+        run: deliverReadyItems,
+      };
+    }
+
+    if (selectedTable.status === "BLOCKED") {
+      return {
+        label: "Liberar mesa",
+        icon: <Unlock size={19} />,
+        disabled: submitting,
+        run: () => updateTableStatus("AVAILABLE", "Mesa liberada."),
+      };
+    }
+
+    if (selectedTable.status === "DIRTY") {
+      return {
+        label: "Marcar como limpa",
+        icon: <Sparkles size={19} />,
+        disabled: submitting,
+        run: () =>
+          updateTableStatus("AVAILABLE", "Mesa limpa e disponível."),
+      };
+    }
+
+    if (!hasSession) {
+      return {
+        label: "Abrir atendimento",
+        icon: <Users size={19} />,
+        disabled: submitting,
+        run: openSession,
+      };
+    }
+
+    if (paymentStage) {
+      if (canRegisterPayment) {
+        return {
+          label: `Registrar ${formatMoney(remainingCents)}`,
+          icon: <CreditCard size={19} />,
+          disabled: submitting,
+          run: registerPayment,
+        };
+      }
+      if (canCloseBill) {
+        return {
+          label: "Fechar conta",
+          icon: <CheckCircle2 size={19} />,
+          disabled: submitting,
+          run: closeBill,
+        };
+      }
+      if (canCloseSession) {
+        return {
+          label: "Encerrar atendimento",
+          icon: <RefreshCcw size={19} />,
+          disabled: submitting,
+          run: closeSession,
+        };
+      }
+      return null;
+    }
+
+    if (canCreateOrder) {
+      return {
+        label: "Novo pedido",
+        icon: <Plus size={19} />,
+        disabled: submitting,
+        run: createOrder,
+      };
+    }
+
+    if (canRequestBill) {
+      return {
+        label: "Solicitar conta",
+        icon: <FileText size={19} />,
+        disabled: submitting,
+        run: requestBill,
+      };
+    }
+
+    return null;
+  })();
+
   return (
-    <section className="table-service-shell">
+    <section
+      className={
+        mobilePrimaryAction
+          ? "table-service-shell has-mobile-sticky-action"
+          : "table-service-shell"
+      }
+    >
       <header className="table-service-header">
         <div>
           <span>Mesa selecionada</span>
@@ -718,6 +874,19 @@ export function TableActionDrawer({
                   <strong>{productionSummary.ready}</strong>
                 </div>
               </div>
+              {canDeliverReadyTickets && (
+                <button
+                  type="button"
+                  className="table-deliver-ready"
+                  disabled={submitting}
+                  onClick={() => void deliverReadyItems()}
+                >
+                  <PackageCheck size={18} />
+                  {readyItemCount === 1
+                    ? "Entregar item pronto"
+                    : `Entregar ${readyItemCount} itens prontos`}
+                </button>
+              )}
               <div className="table-production-note">
                 <RefreshCcw size={18} />
                 <span>
@@ -771,19 +940,56 @@ export function TableActionDrawer({
           )}
         </main>
 
-        <TableContext
-          sessionOpenedAt={session?.openedAt}
-          partySize={session?.partySize ?? null}
-          bill={bill}
-          orders={openOrders}
-          events={session?.events ?? []}
-          token={token}
-          hasSession={Boolean(tableSessionId)}
-          customer={session?.customer ?? null}
-          customerBusy={submitting}
-          onSetCustomer={(customerId) => void setSessionCustomer(customerId)}
-        />
+        {hasSession && (
+          <button
+            type="button"
+            className={
+              mobileDetailsOpen
+                ? "table-mobile-details-toggle is-open"
+                : "table-mobile-details-toggle"
+            }
+            aria-expanded={mobileDetailsOpen}
+            onClick={() => setMobileDetailsOpen((open) => !open)}
+          >
+            <span>Resumo e pedidos da mesa</span>
+            <ChevronDown size={18} />
+          </button>
+        )}
+
+        <div
+          className={
+            mobileDetailsOpen
+              ? "table-context-mobile-wrap is-open"
+              : "table-context-mobile-wrap"
+          }
+        >
+          <TableContext
+            sessionOpenedAt={session?.openedAt}
+            partySize={session?.partySize ?? null}
+            bill={bill}
+            orders={openOrders}
+            events={session?.events ?? []}
+            token={token}
+            hasSession={Boolean(tableSessionId)}
+            customer={session?.customer ?? null}
+            customerBusy={submitting}
+            onSetCustomer={(customerId) => void setSessionCustomer(customerId)}
+          />
+        </div>
       </div>
+
+      {mobilePrimaryAction && (
+        <div className="table-mobile-sticky-action">
+          <button
+            type="button"
+            disabled={mobilePrimaryAction.disabled}
+            onClick={() => void mobilePrimaryAction.run()}
+          >
+            {mobilePrimaryAction.icon}
+            {mobilePrimaryAction.label}
+          </button>
+        </div>
+      )}
     </section>
   );
 }
@@ -938,6 +1144,7 @@ function PaymentWorkspace({
               value={paymentAmount}
               onChange={(event) => onAmountChange(event.target.value)}
               placeholder={formatMoney(remainingCents)}
+              inputMode="decimal"
             />
           </label>
           <button type="button" disabled={busy} onClick={onRegister}>

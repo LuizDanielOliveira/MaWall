@@ -348,6 +348,7 @@ export function OperationalDashboard() {
         return (
           <TablesSection
             tables={tables}
+            permissions={permissions}
             selectedTableId={selectedTableId}
             onSelectTable={openTableService}
             onChangeStatus={changeTableStatus}
@@ -1104,11 +1105,13 @@ function TableServiceModal({
 
 function TablesSection({
   tables,
+  permissions,
   selectedTableId,
   onSelectTable,
   onChangeStatus,
 }: {
   tables: RestaurantTable[];
+  permissions: string[];
   selectedTableId: string | null;
   onSelectTable: (tableId: string) => void;
   onChangeStatus: (
@@ -1117,10 +1120,24 @@ function TablesSection({
   ) => Promise<void>;
 }) {
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<TableStatus | "ALL">("ALL");
+  const [filter, setFilter] = useState<
+    TableStatus | "ALL" | "ATTENTION"
+  >("ALL");
   const normalizedSearch = search.trim().toLocaleLowerCase();
   const visibleTables = tables.filter((table) => {
-    if (filter !== "ALL" && table.status !== filter) return false;
+    if (
+      filter === "ATTENTION" &&
+      !["WAITING_SERVICE", "WAITING_PAYMENT", "DIRTY"].includes(table.status)
+    ) {
+      return false;
+    }
+    if (
+      filter !== "ALL" &&
+      filter !== "ATTENTION" &&
+      table.status !== filter
+    ) {
+      return false;
+    }
     if (!normalizedSearch) return true;
 
     return (
@@ -1140,6 +1157,9 @@ function TablesSection({
     (total, table) => total + getTableDirectoryMeta(table).readyCount,
     0,
   );
+  const availableCount = tables.filter(
+    (table) => table.status === "AVAILABLE",
+  ).length;
 
   return (
     <div className="page-stack table-directory-page">
@@ -1168,15 +1188,18 @@ function TablesSection({
             {[
               ["ALL", "Todas"],
               ["AVAILABLE", "Livres"],
-              ["OCCUPIED", "Em atendimento"],
-              ["ORDER_IN_PROGRESS", "Em produção"],
+              ["OCCUPIED", "Ocupadas"],
+              ["ORDER_IN_PROGRESS", "Produção"],
               ["WAITING_PAYMENT", "Conta"],
+              ["ATTENTION", "Atenção"],
             ].map(([value, label]) => (
               <button
                 key={value}
                 type="button"
                 className={filter === value ? "is-active" : ""}
-                onClick={() => setFilter(value as TableStatus | "ALL")}
+                onClick={() =>
+                  setFilter(value as TableStatus | "ALL" | "ATTENTION")
+                }
               >
                 {label}
               </button>
@@ -1185,6 +1208,18 @@ function TablesSection({
 
           <span className="table-directory-count">
             {visibleTables.length} mesa{visibleTables.length === 1 ? "" : "s"}
+          </span>
+        </div>
+
+        <div
+          className="table-directory-mobile-summary"
+          aria-label="Resumo das mesas"
+        >
+          <strong>{tables.length} mesas</strong>
+          <span>{occupiedCount} ocupada{occupiedCount === 1 ? "" : "s"}</span>
+          <span>{availableCount} livre{availableCount === 1 ? "" : "s"}</span>
+          <span className={actionCount > 0 ? "needs-action" : ""}>
+            {actionCount} atenção
           </span>
         </div>
 
@@ -1207,7 +1242,7 @@ function TablesSection({
           <div>
             <span>Disponibilidade</span>
             <strong>
-              {tables.filter((table) => table.status === "AVAILABLE").length}
+              {availableCount}
             </strong>
             <small>mesas livres agora</small>
           </div>
@@ -1273,6 +1308,13 @@ function TablesSection({
                         </div>
                       </div>
 
+                      <div className="table-mobile-card-summary">
+                        <span>
+                          {meta.partyLabel} · {meta.orderLabel} · {meta.elapsed}
+                        </span>
+                        <strong>{meta.billLabel}</strong>
+                      </div>
+
                       {(meta.preparingCount > 0 || meta.readyCount > 0) && (
                         <div className="table-production-flow">
                           <span>
@@ -1317,7 +1359,12 @@ function TablesSection({
                             className="is-primary"
                             onClick={() => onSelectTable(table.id)}
                           >
-                            {hasOpenSession ? "Atender mesa" : "Abrir mesa"}
+                            {getTablePrimaryActionLabel(
+                              table,
+                              meta,
+                              hasOpenSession,
+                              canDeliverReadyItems(table, permissions),
+                            )}
                           </button>
                         </div>
                       </footer>
@@ -1461,6 +1508,37 @@ function getTableDirectoryMeta(table: RestaurantTable) {
   };
 }
 
+function getTablePrimaryActionLabel(
+  table: RestaurantTable,
+  meta: ReturnType<typeof getTableDirectoryMeta>,
+  hasOpenSession: boolean,
+  canDeliverReady: boolean,
+) {
+  if (meta.readyCount > 0 && canDeliverReady) return "Entregar itens";
+  if (table.status === "WAITING_PAYMENT") return "Receber";
+  if (table.status === "BLOCKED") return "Ver bloqueio";
+  if (table.status === "DIRTY") return "Ver limpeza";
+  return hasOpenSession ? "Atender" : "Abrir mesa";
+}
+
+function canDeliverReadyItems(
+  table: RestaurantTable,
+  permissions: string[],
+) {
+  const readyTickets = (table.sessions?.[0]?.orders ?? [])
+    .flatMap((order) => order.kitchenTickets ?? [])
+    .filter((ticket) => ticket.status === "READY");
+
+  return (
+    readyTickets.length > 0 &&
+    readyTickets.every((ticket) =>
+      ticket.kitchenStation?.type === "BAR"
+        ? permissions.includes("bar.item.ready")
+        : permissions.includes("kitchen.item.ready"),
+    )
+  );
+}
+
 function groupTablesByArea(tables: RestaurantTable[]) {
   const groups = new globalThis.Map<string, RestaurantTable[]>();
 
@@ -1546,8 +1624,8 @@ function getOperationalProfile(
   if (roles.includes("waiter")) {
     return {
       label: "Atendimento de salão",
-      defaultSection: "floor",
-      sections: ["floor", "tables", "orders"],
+      defaultSection: "tables",
+      sections: ["tables", "floor", "orders"],
       focused: true,
     };
   }

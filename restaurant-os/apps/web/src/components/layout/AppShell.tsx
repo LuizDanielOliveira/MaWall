@@ -247,7 +247,7 @@ export function AppShell({
     ? 'Tempo real ativo'
     : realtimeConnecting
       ? 'Reconectando'
-      : 'Tempo real offline';
+      : 'Atualizando com atraso';
   const realtimeDetails = realtimeActive
     ? [
         realtimeTransport ? `Transporte: ${realtimeTransport}` : null,
