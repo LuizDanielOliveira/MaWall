@@ -1,0 +1,288 @@
+/* ==========================================================================
+ * RestaurantOS Design System — componentes base (ds-*).
+ * Tudo tokenizado: troca o accent/tema e os componentes acompanham.
+ * ======================================================================== */
+
+/* ----- Badge / StatusBadge (consome o `tone`) ---------------------------- */
+
+.ds-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.5;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.ds-badge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.ds-badge-neutral {
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.ds-badge-primary {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.ds-badge-info {
+  background: var(--info-soft);
+  color: var(--info);
+}
+.ds-badge-success {
+  background: var(--success-soft);
+  color: var(--success);
+}
+.ds-badge-warning {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.ds-badge-danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* ----- Button ------------------------------------------------------------ */
+
+.ds-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: var(--radius-control, 11px);
+  border: 1px solid transparent;
+  font-family: inherit;
+  font-weight: 750;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease,
+    box-shadow 0.16s ease,
+    transform 0.12s ease;
+}
+
+.ds-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ds-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.ds-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+
+/* tamanhos */
+.ds-btn-sm {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+.ds-btn-md {
+  min-height: 40px;
+  padding: 0 16px;
+  font-size: 13.5px;
+}
+.ds-btn-lg {
+  min-height: 48px;
+  padding: 0 20px;
+  font-size: 15px;
+}
+
+/* variantes */
+.ds-btn-primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: var(--glow-accent);
+}
+.ds-btn-primary:hover:not(:disabled) {
+  background: var(--accent-strong);
+}
+
+.ds-btn-secondary {
+  background: var(--surface);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.ds-btn-secondary:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+
+.ds-btn-ghost {
+  background: transparent;
+  color: var(--text-soft);
+}
+.ds-btn-ghost:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.ds-btn-danger {
+  background: var(--danger);
+  color: #fff;
+}
+.ds-btn-danger:hover:not(:disabled) {
+  filter: brightness(1.05);
+}
+
+.ds-btn-danger-outline {
+  background: var(--surface);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.ds-btn-danger-outline:hover:not(:disabled) {
+  background: var(--danger);
+  color: #fff;
+}
+
+.ds-btn-block {
+  width: 100%;
+}
+
+/* ----- MetricCard -------------------------------------------------------- */
+
+.ds-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px;
+  border-radius: var(--radius-md, 13px);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.ds-metric-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ds-metric-label {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.ds-metric-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.ds-metric-value {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.ds-metric-sub {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ----- EmptyState -------------------------------------------------------- */
+
+.ds-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 40px 24px;
+}
+
+.ds-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: var(--surface-2);
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.ds-empty-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.ds-empty-desc {
+  max-width: 380px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.ds-empty-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+/* ----- PageHeader -------------------------------------------------------- */
+
+.ds-page-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.ds-page-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--accent-strong);
+}
+
+.ds-page-header h1 {
+  margin: 6px 0 4px;
+  font-size: clamp(24px, 2.4vw, 32px);
+  letter-spacing: -0.04em;
+  color: var(--text);
+}
+
+.ds-page-sub {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.ds-page-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}

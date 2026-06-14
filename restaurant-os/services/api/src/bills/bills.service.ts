@@ -16,6 +16,7 @@ import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import { SettingsService } from '../settings/settings.service';
 import { ApplyDiscountDto } from './dto/apply-discount.dto';
 import { BillQueryDto, BillSortMode } from './dto/bill-query.dto';
 import { CloseBillDto } from './dto/close-bill.dto';
@@ -38,6 +39,7 @@ export class BillsService {
     private readonly prisma: PrismaService,
     private readonly auditLogService: AuditLogService,
     private readonly realtimeService: RealtimeService,
+    private readonly settingsService: SettingsService,
   ) {}
 
   private getBranchId(user: JwtPayload) {
@@ -540,6 +542,11 @@ export class BillsService {
       );
     }
 
+    const settings = await this.settingsService.ensureBranchSettings(
+      user.tenantId,
+      branchId,
+    );
+
     let linkedCashRegisterId: string | null = null;
     const updated = await this.prisma.$transaction(async (tx) => {
       const recalculatedBefore = await this.recalculateBill(tx, bill.id);
@@ -552,6 +559,13 @@ export class BillsService {
         select: { id: true },
       });
       linkedCashRegisterId = openCashRegister?.id ?? null;
+
+      // Config da filial: bloquear pagamento sem caixa aberto, se exigido.
+      if (!openCashRegister && settings.requireOpenCashRegisterForPayments) {
+        throw new BadRequestException(
+          'É necessário um caixa aberto para registrar pagamentos. Abra o caixa ou desative a exigência nas Configurações.',
+        );
+      }
 
       const remainingCents =
         recalculatedBefore.totalCents - recalculatedBefore.paidCents;
@@ -794,8 +808,21 @@ export class BillsService {
       0,
     );
 
+    // Taxa de serviço configurável: acompanha o subtotal enquanto a conta está
+    // OPEN e TRAVA ao solicitar a conta (não muda contas já solicitadas/pagas).
+    let serviceFeeCents = bill.serviceFeeCents;
+    if (bill.status === BillStatus.OPEN) {
+      const settings = await this.settingsService.ensureBranchSettings(
+        bill.tenantId,
+        bill.branchId,
+      );
+      serviceFeeCents = Math.round(
+        subtotalCents * (settings.serviceFeePercent / 100),
+      );
+    }
+
     const totalCents = Math.max(
-      subtotalCents + bill.serviceFeeCents - bill.discountCents,
+      subtotalCents + serviceFeeCents - bill.discountCents,
       0,
     );
 
@@ -822,6 +849,7 @@ export class BillsService {
       where: { id: billId },
       data: {
         subtotalCents,
+        serviceFeeCents,
         totalCents,
         paidCents,
         status,

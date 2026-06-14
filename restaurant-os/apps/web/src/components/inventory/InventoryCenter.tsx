@@ -33,6 +33,7 @@ import {
   type UnitOfMeasure,
   type WasteReason,
 } from "../../lib/api";
+import { PrintButton } from "../documents/PrintButton";
 import {
   IngredientDialog,
   PurchaseOrderDialog,
@@ -1037,18 +1038,28 @@ function PurchasesView({
                   Criado em{" "}
                   {new Date(purchase.createdAt).toLocaleDateString("pt-BR")}
                 </span>
-                {canManage &&
-                  purchase.status !== "RECEIVED" &&
-                  purchase.status !== "CANCELLED" && (
-                    <button
-                      type="button"
-                      disabled={saving}
-                      onClick={() => onReceive(purchase)}
-                    >
-                      <PackageCheck size={15} />
-                      Receber compra
-                    </button>
-                  )}
+                <div className="inv-po-actions">
+                  <PrintButton
+                    load={(token) =>
+                      api.documents.purchaseOrder(token, purchase.id)
+                    }
+                    reference={{ type: "purchase_order", id: purchase.id }}
+                    permission="document.print_purchase_order"
+                    label="Imprimir"
+                  />
+                  {canManage &&
+                    purchase.status !== "RECEIVED" &&
+                    purchase.status !== "CANCELLED" && (
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => onReceive(purchase)}
+                      >
+                        <PackageCheck size={15} />
+                        Receber compra
+                      </button>
+                    )}
+                </div>
               </footer>
             </article>
           ))}

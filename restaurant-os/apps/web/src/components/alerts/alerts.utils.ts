@@ -1,22 +1,20 @@
 import type { AlertModule, AlertSeverity, AlertStatus } from "../../lib/api";
+import { formatAge } from "../../ui/formatters";
+import { alertSeverity, alertStatus } from "../../ui/status";
 
-export const severityLabel: Record<AlertSeverity, string> = {
-  CRITICAL: "Crítico",
-  WARNING: "Atenção",
-  INFO: "Informativo",
-};
+// Labels canônicos (Design System).
+export const severityLabel = Object.fromEntries(
+  Object.entries(alertSeverity).map(([key, info]) => [key, info.label]),
+) as Record<AlertSeverity, string>;
+
+export const statusLabel = Object.fromEntries(
+  Object.entries(alertStatus).map(([key, info]) => [key, info.label]),
+) as Record<AlertStatus, string>;
 
 export const severityTone: Record<AlertSeverity, string> = {
   CRITICAL: "critical",
   WARNING: "warning",
   INFO: "info",
-};
-
-export const statusLabel: Record<AlertStatus, string> = {
-  OPEN: "Aberto",
-  ACKNOWLEDGED: "Em atendimento",
-  RESOLVED: "Resolvido",
-  DISMISSED: "Ignorado",
 };
 
 export const moduleLabel: Record<AlertModule, string> = {
@@ -31,11 +29,7 @@ export const moduleLabel: Record<AlertModule, string> = {
   SYSTEM: "Sistema",
 };
 
+// Duração humanizada e com teto ("há 6 dias", nunca "há 9770 min").
 export function elapsedLabel(iso: string): string {
-  const minutes = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
-  if (minutes < 1) return "agora";
-  if (minutes < 60) return `há ${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `há ${hours}h`;
-  return `há ${Math.floor(hours / 24)}d`;
+  return formatAge(iso);
 }

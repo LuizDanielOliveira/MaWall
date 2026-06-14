@@ -1,10 +1,8 @@
 import type { BillStatus } from '../../lib/api';
-import { billStatusLabel } from './billing.utils';
+import { StatusBadge } from '../../ui/components';
+import { billStatus } from '../../ui/status';
 
+/** Pílula de status da conta — agora via Design System (StatusBadge + tone). */
 export function BillStatusPill({ status }: { status: BillStatus }) {
-  return (
-    <span className={`bill-status-pill status-${status.toLowerCase()}`}>
-      {billStatusLabel[status]}
-    </span>
-  );
+  return <StatusBadge info={billStatus[status]} />;
 }

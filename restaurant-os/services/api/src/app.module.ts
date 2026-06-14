@@ -30,6 +30,8 @@ import { RolesModule } from './roles/roles.module';
 import { SettingsModule } from './settings/settings.module';
 import { ReportsModule } from './reports/reports.module';
 import { OperationalAlertsModule } from './operational-alerts/operational-alerts.module';
+import { DocumentsModule } from './documents/documents.module';
+import { AuditLogsModule } from './audit/audit-logs.module';
 
 @Module({
   imports: [
@@ -40,6 +42,7 @@ import { OperationalAlertsModule } from './operational-alerts/operational-alerts
     }),
     DatabaseModule,
     AuditModule,
+    AuditLogsModule,
     HealthModule,
     UsersModule,
     RolesModule,
@@ -66,6 +69,7 @@ import { OperationalAlertsModule } from './operational-alerts/operational-alerts
     KitchenModule,
     BarModule,
     BillsModule,
+    DocumentsModule,
     RealtimeModule,
   ],
 })

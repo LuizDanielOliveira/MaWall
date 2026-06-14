@@ -9,41 +9,19 @@ import type {
   BillTimelineEntry,
   BillWorkflowState,
 } from './billing.types';
+import * as status from '../../ui/status';
+import { formatCurrency as formatMoney, parseMoneyToCents } from '../../ui/formatters';
 
-export const billStatusLabel: Record<BillStatus, string> = {
-  OPEN: 'Aberta',
-  PAYMENT_REQUESTED: 'Conta solicitada',
-  PARTIALLY_PAID: 'Parcialmente paga',
-  PAID: 'Paga',
-  CLOSED: 'Fechada',
-  CANCELLED: 'Cancelada',
-};
+// Status e formatadores agora vêm do Design System (ui/). Reexportado para
+// manter os call sites existentes funcionando.
+export const billStatusLabel = Object.fromEntries(
+  Object.entries(status.billStatus).map(([key, info]) => [key, info.label]),
+) as Record<BillStatus, string>;
 
-export const paymentMethodLabel: Record<PaymentMethod, string> = {
-  CASH: 'Dinheiro',
-  CREDIT_MACHINE: 'Crédito na maquininha',
-  DEBIT_MACHINE: 'Débito na maquininha',
-  PIX_EXTERNAL: 'Pix externo',
-  VOUCHER: 'Voucher',
-  COURTESY: 'Cortesia',
-  PENDING: 'Pendente',
-};
+export const paymentMethodLabel: Record<PaymentMethod, string> =
+  status.paymentMethodLabel;
 
-export function formatMoney(cents: number) {
-  return new Intl.NumberFormat('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
-  }).format(cents / 100);
-}
-
-export function parseMoneyToCents(value: string) {
-  const cleaned = value.replace(/[^\d,.-]/g, '');
-  const normalized = cleaned.includes(',')
-    ? cleaned.replace(/\./g, '').replace(',', '.')
-    : cleaned;
-  const amount = Number(normalized);
-  return Number.isFinite(amount) ? Math.round(amount * 100) : 0;
-}
+export { formatMoney, parseMoneyToCents };
 
 export function getRemainingCents(bill: Bill) {
   return Math.max(0, bill.totalCents - bill.paidCents);

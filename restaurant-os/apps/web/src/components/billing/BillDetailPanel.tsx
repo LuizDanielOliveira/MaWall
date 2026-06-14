@@ -1,12 +1,15 @@
 import {
   ArrowRight,
   CircleDollarSign,
+  FileText,
   MapPin,
   ReceiptText,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import type { Bill, PaymentMethod } from '../../lib/api';
+import { api, type Bill, type PaymentMethod } from '../../lib/api';
+import { PrintButton } from '../documents/PrintButton';
+import { paymentMethodLabel } from '../documents/documents.utils';
 import { BillItemsList } from './BillItemsList';
 import { BillPaymentsList } from './BillPaymentsList';
 import { BillStatusPill } from './BillStatusPill';
@@ -241,6 +244,55 @@ export function BillDetailPanel({
           <span>{bill.payments?.length ?? 0} registros</span>
         </header>
         <BillPaymentsList payments={bill.payments ?? []} />
+      </section>
+
+      <section className="bill-detail-section bill-documents">
+        <header>
+          <strong>Documentos</strong>
+          <span>Imprimir / pré-visualizar</span>
+        </header>
+        <div className="bill-doc-actions">
+          {bill.status !== 'CANCELLED' && (
+            <PrintButton
+              load={(token) => api.documents.preBill(token, bill.id)}
+              reference={{ type: 'bill', id: bill.id }}
+              permission="document.print_bill"
+              label="Pré-conta"
+              icon={<ReceiptText size={15} />}
+            />
+          )}
+          {(bill.status === 'PAID' || bill.status === 'CLOSED') && (
+            <PrintButton
+              load={(token) => api.documents.finalBill(token, bill.id)}
+              reference={{ type: 'bill', id: bill.id }}
+              permission="document.print_bill"
+              label="Conta final"
+              variant="primary"
+              icon={<FileText size={15} />}
+            />
+          )}
+        </div>
+        {(bill.payments?.length ?? 0) > 0 && (
+          <ul className="bill-doc-receipts">
+            {bill.payments!.map((payment) => (
+              <li key={payment.id}>
+                <span>
+                  {paymentMethodLabel(payment.method)} ·{' '}
+                  {formatMoney(payment.amountCents)}
+                </span>
+                <PrintButton
+                  load={(token) =>
+                    api.documents.paymentReceipt(token, payment.id)
+                  }
+                  reference={{ type: 'payment', id: payment.id }}
+                  permission="document.print_bill"
+                  label="Recibo"
+                  variant="chip"
+                />
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <BillTimeline bill={bill} />

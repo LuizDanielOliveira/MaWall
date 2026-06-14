@@ -70,12 +70,22 @@ export class CashRegistersService {
       tenantId: user.tenantId,
       branchId,
       cashRegisterId: null,
+      reviewedOutsideCashAt: null,
     };
     const [records, count, aggregate] = await Promise.all([
       this.prisma.externalPaymentRecord.findMany({
         where,
         orderBy: { createdAt: 'desc' },
-        take: 50,
+        take: 100,
+        include: {
+          bill: {
+            select: {
+              id: true,
+              status: true,
+              session: { select: { table: { select: { code: true } } } },
+            },
+          },
+        },
       }),
       this.prisma.externalPaymentRecord.count({ where }),
       this.prisma.externalPaymentRecord.aggregate({
@@ -84,11 +94,138 @@ export class CashRegistersService {
       }),
     ]);
 
+    const users = await this.userMap(records.map((record) => record.createdBy));
+
     return {
       count,
       amountCents: aggregate._sum.amountCents ?? 0,
-      records,
+      records: records.map((record) => ({
+        id: record.id,
+        method: record.method,
+        amountCents: record.amountCents,
+        note: record.note,
+        createdAt: record.createdAt,
+        createdBy: record.createdBy,
+        createdByName: users.get(record.createdBy)?.name ?? null,
+        billId: record.billId,
+        billStatus: record.bill?.status ?? null,
+        tableCode: record.bill?.session?.table?.code ?? null,
+      })),
     };
+  }
+
+  /** Vincula pagamentos órfãos (sem caixa) a um caixa para conferência. */
+  async linkPayments(user: JwtPayload, cashRegisterId: string, paymentIds: string[]) {
+    const branchId = this.getBranchId(user);
+    const cashRegister = await this.getCashRegister(user, cashRegisterId);
+
+    if (paymentIds.length === 0) {
+      return { linked: 0, cashRegisterId };
+    }
+
+    const result = await this.prisma.externalPaymentRecord.updateMany({
+      where: {
+        id: { in: paymentIds },
+        tenantId: user.tenantId,
+        branchId,
+        cashRegisterId: null,
+      },
+      data: { cashRegisterId },
+    });
+
+    if (result.count > 0) {
+      // Vincular a um caixa já fechado muda a conferência de gaveta: recalcula
+      // o esperado/diferença para o resumo não ficar inconsistente (drift).
+      if (cashRegister.status === 'CLOSED') {
+        await this.recomputeClosedRegister(cashRegisterId);
+      }
+      await this.auditLogService.create({
+        tenantId: user.tenantId,
+        branchId,
+        userId: user.sub,
+        action: 'cash_register.payments_linked',
+        entity: 'CashRegister',
+        entityId: cashRegisterId,
+        metadata: {
+          cashRegisterName: cashRegister.name,
+          paymentIds,
+          linkedCount: result.count,
+        },
+      });
+      this.realtimeService.emitToBranch(
+        user.tenantId,
+        branchId,
+        'cash_register.updated',
+        { cashRegisterId, linkedPayments: result.count },
+      );
+    }
+
+    return { linked: result.count, cashRegisterId };
+  }
+
+  /** Recalcula esperado/diferença de um caixa fechado após mudança de vínculos. */
+  private async recomputeClosedRegister(id: string) {
+    const reg = await this.prisma.cashRegister.findUnique({
+      where: { id },
+      include: { movements: true, paymentRecords: true },
+    });
+    if (!reg || reg.status !== 'CLOSED') return;
+    const cash = reg.paymentRecords
+      .filter((p) => p.method === 'CASH')
+      .reduce((s, p) => s + p.amountCents, 0);
+    const sum = (type: string) =>
+      reg.movements
+        .filter((m) => m.type === type)
+        .reduce((s, m) => s + m.amountCents, 0);
+    const expected =
+      reg.openingAmountCents + cash + sum('IN') - sum('OUT') - sum('WITHDRAWAL');
+    const difference = reg.closingAmountCents - expected;
+    await this.prisma.cashRegister.update({
+      where: { id },
+      data: { expectedCashCents: expected, differenceCents: difference },
+    });
+  }
+
+  /** Marca pagamentos órfãos como "conferidos fora do caixa" (saem da pendência). */
+  async markReviewedOutside(user: JwtPayload, paymentIds: string[]) {
+    const branchId = this.getBranchId(user);
+
+    if (paymentIds.length === 0) {
+      return { reviewed: 0 };
+    }
+
+    const result = await this.prisma.externalPaymentRecord.updateMany({
+      where: {
+        id: { in: paymentIds },
+        tenantId: user.tenantId,
+        branchId,
+        cashRegisterId: null,
+        reviewedOutsideCashAt: null,
+      },
+      data: {
+        reviewedOutsideCashAt: new Date(),
+        reviewedOutsideCashBy: user.sub,
+      },
+    });
+
+    if (result.count > 0) {
+      await this.auditLogService.create({
+        tenantId: user.tenantId,
+        branchId,
+        userId: user.sub,
+        action: 'cash_register.payments_reviewed_outside',
+        entity: 'ExternalPaymentRecord',
+        metadata: { paymentIds, reviewedCount: result.count },
+      });
+      this.realtimeService.emitToBranch(
+        user.tenantId,
+        branchId,
+        'cash_register.updated',
+        { reviewedOutsidePayments: result.count },
+      );
+    }
+
+    return { reviewed: result.count };
   }
 
   async findAll(

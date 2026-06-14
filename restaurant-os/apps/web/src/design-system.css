@@ -1,0 +1,277 @@
+/* ========================================================================== */
+/* Design System — camada de padronização (carregada por último).             */
+/* Harmoniza os primitivos compartilhados entre TODAS as telas de gestão      */
+/* (clientes, reservas, admin, settings, relatórios, alertas, documentos)     */
+/* sobre os tokens do :root, sem tocar no tema operacional (mapa/KDS).         */
+/* ========================================================================== */
+
+:root {
+  /* raio canônico de controles (botões, inputs, chips não-pílula) */
+  --radius-control: 11px;
+  /* densidade de ações */
+  --control-pad-y: 9px;
+  --control-pad-x: 14px;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 1. Botões de ação padronizados (mesma geometria em todas as telas)         */
+/* -------------------------------------------------------------------------- */
+
+.cust-ghost,
+.cust-primary,
+.adm-ghost,
+.set-ghost,
+.rep-ghost,
+.alr-ghost,
+.doc-print-btn,
+.doc-print-btn-primary,
+.doc-btn {
+  border-radius: var(--radius-control);
+  font-family: inherit;
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease,
+    box-shadow 0.16s ease,
+    transform 0.12s ease;
+}
+
+.cust-ghost:active,
+.cust-primary:active,
+.doc-print-btn:active,
+.doc-print-btn-primary:active,
+.doc-btn:active {
+  transform: translateY(1px);
+}
+
+/* "ghost" canônico (fundo claro, borda) */
+.cust-ghost,
+.adm-ghost,
+.set-ghost,
+.rep-ghost,
+.alr-ghost,
+.doc-print-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 13px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-soft);
+  font-weight: 700;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.cust-ghost:hover,
+.adm-ghost:hover,
+.set-ghost:hover,
+.rep-ghost:hover,
+.alr-ghost:hover,
+.doc-print-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+
+/* "primary" canônico (accent cheio) */
+.cust-primary,
+.doc-print-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 15px;
+  border: 1px solid transparent;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 750;
+  font-size: 13px;
+  cursor: pointer;
+  box-shadow: var(--glow-accent);
+}
+
+.cust-primary:hover,
+.doc-print-btn-primary:hover:not(:disabled) {
+  background: var(--accent-strong);
+}
+
+.doc-print-btn-chip {
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 11.5px;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 2. Kickers (rótulo pequeno acima do título) — mesmo estilo em tudo         */
+/* -------------------------------------------------------------------------- */
+
+.cc-kicker,
+.panel-kicker,
+.cust-kicker,
+.rsv-kicker,
+.adm-kicker,
+.set-kicker,
+.rep-kicker,
+.alr-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--accent-strong);
+}
+
+/* -------------------------------------------------------------------------- */
+/* 3. Pílulas / badges — formato consistente                                  */
+/* -------------------------------------------------------------------------- */
+
+.rsv-pill,
+.menu-pill,
+.bill-status-pill,
+.order-status-pill,
+.session-status-pill,
+.ticket-status-pill,
+.doc-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  line-height: 1.5;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 4. Inputs / selects / textareas — base consistente                          */
+/* -------------------------------------------------------------------------- */
+
+.cust-card input,
+.rsv-card input,
+input[type="text"],
+input[type="email"],
+input[type="tel"],
+input[type="number"],
+input[type="search"],
+input[type="date"],
+input[type="time"],
+select,
+textarea {
+  font-family: inherit;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 5. Foco acessível e consistente (teclado)                                   */
+/* -------------------------------------------------------------------------- */
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[role="button"]:focus-visible,
+[tabindex]:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+  border-radius: var(--radius-sm);
+}
+
+/* -------------------------------------------------------------------------- */
+/* 6. Linhas de ação dos cabeçalhos — quebram em telas estreitas              */
+/* -------------------------------------------------------------------------- */
+
+.rep-actions,
+.cust-head-actions,
+.adm-head-actions,
+.set-head-actions,
+.alr-head-actions,
+.cash-header-actions {
+  flex-wrap: wrap;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 7. Cards e painéis — superfície unificada (raio + elevação consistentes)   */
+/* Toca só o "skin" (border-radius + box-shadow); não mexe em layout, padding  */
+/* nem em bordas de acento (ex.: severidade dos alertas).                      */
+/* -------------------------------------------------------------------------- */
+
+/* Painéis grandes / contêineres de seção → raio amplo */
+.adm-detail-panel,
+.adm-list-panel,
+.cust-detail-panel,
+.cust-list-panel,
+.billing-list-panel,
+.bill-detail-panel,
+.cash-movements-panel,
+.cash-summary-panel,
+.inventory-list-panel,
+.orders-list-panel,
+.order-detail-panel,
+.session-detail-panel,
+.selected-table-panel,
+.menu-products-panel,
+.menu-form-panel,
+.modifier-form-panel,
+.product-modifier-panel,
+.product-recipe-panel,
+.set-panel,
+.table-directory-panel,
+.overview-hero-panel,
+.operation-summary-panel,
+.account-flow-panel,
+.section-intro-panel,
+.coming-soon-panel,
+.shift-open-panel {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+/* Cards de item / linhas de lista → raio médio */
+.alr-card,
+.rsv-card,
+.bill-card,
+.order-card,
+.order-mini-card,
+.session-mini-card,
+.menu-product-card,
+.table-card,
+.table-directory-card,
+.metric-card,
+.stat-card,
+.cc-empty-card,
+.workflow-state-card {
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+
+/* -------------------------------------------------------------------------- */
+/* 8. Barras de rolagem padronizadas (telas de gestão)                        */
+/* -------------------------------------------------------------------------- */
+
+.app-main *,
+.app-content * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--surface-3) transparent;
+}
+
+.app-main *::-webkit-scrollbar,
+.app-content *::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.app-main *::-webkit-scrollbar-thumb,
+.app-content *::-webkit-scrollbar-thumb {
+  background: var(--surface-3);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+.app-main *::-webkit-scrollbar-thumb:hover,
+.app-content *::-webkit-scrollbar-thumb:hover {
+  background: var(--muted-2);
+  background-clip: padding-box;
+}

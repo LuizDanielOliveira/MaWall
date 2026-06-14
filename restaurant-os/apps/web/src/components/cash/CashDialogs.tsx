@@ -512,7 +512,7 @@ function ClosePendingMetric({
   );
 }
 
-function CashDialog({
+export function CashDialog({
   title,
   subtitle,
   icon,

@@ -10,6 +10,9 @@ import './settings.css';
 import './reports.css';
 import './alerts.css';
 import './login.css';
+import './documents.print.css';
+import './design-system.css';
+import './ui/components.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

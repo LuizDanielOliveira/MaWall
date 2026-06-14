@@ -8,6 +8,7 @@ import { CancelTableSessionDto } from './dto/cancel-table-session.dto';
 import { CloseTableSessionDto } from './dto/close-table-session.dto';
 import { CreateTableSessionEventDto } from './dto/create-table-session-event.dto';
 import { OpenTableSessionDto } from './dto/open-table-session.dto';
+import { SetSessionCustomerDto } from './dto/set-session-customer.dto';
 import { TransferTableSessionDto } from './dto/transfer-table-session.dto';
 import { TableSessionsService } from './table-sessions.service';
 
@@ -52,6 +53,16 @@ export class TableSessionsController {
     @Body() dto: CancelTableSessionDto,
   ) {
     return this.tableSessionsService.cancel(user, id, dto);
+  }
+
+  @RequirePermissions('table.session.open')
+  @Patch(':id/customer')
+  setCustomer(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: SetSessionCustomerDto,
+  ) {
+    return this.tableSessionsService.setCustomer(user, id, dto.customerId);
   }
 
   @RequirePermissions('table.session.transfer')

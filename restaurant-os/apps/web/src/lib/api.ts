@@ -280,9 +280,59 @@ export type ReportOverview = {
   };
 };
 
+export type ReconciliationCheck = {
+  key: string;
+  label: string;
+  ok: boolean;
+  leftLabel?: string;
+  leftCents?: number;
+  rightLabel?: string;
+  rightCents?: number;
+  deltaCents?: number;
+  note?: string;
+  driftCents?: number;
+};
+
+export type ConsistencySeverity = "INFO" | "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+
+export type ConsistencyCheck = {
+  key: string;
+  label: string;
+  severity: ConsistencySeverity;
+  count: number;
+  message: string;
+  action?: string;
+};
+
+export type ConsistencyReport = {
+  status: "OK" | "WARNING" | "CRITICAL";
+  checkedAt: string;
+  totals: { checks: number; ok: number; issues: number };
+  checks: ConsistencyCheck[];
+};
+
+export type ReconciliationReport = {
+  period: ReportPeriod;
+  allOk: boolean;
+  checks: ReconciliationCheck[];
+  summary: {
+    sales: { closedBills: number; totalCents: number; paidCents: number };
+    payments: { totalCents: number; inCashCents: number; outCashCents: number };
+    cost: { cmvCents: number; wasteCents: number; purchasesCents: number };
+    cash: { closedRegisters: number; driftCount: number; driftCents: number };
+  };
+};
+
 export type PaymentsReport = {
   period: ReportPeriod;
   totalCents: number;
+  reconciliation: {
+    receivedCents: number;
+    inCashRegisterCents: number;
+    outsideCashCents: number;
+    reviewedOutsideCents: number;
+    pendingOutsideCents: number;
+  };
   methods: Array<{ method: string; count: number; amountCents: number; percent: number }>;
 };
 
@@ -1385,10 +1435,23 @@ export type CashMethodReconciliation = {
   updatedAt: string;
 };
 
+export type UnlinkedPaymentRecord = {
+  id: string;
+  method: PaymentMethod;
+  amountCents: number;
+  note: string | null;
+  createdAt: string;
+  createdBy: string;
+  createdByName: string | null;
+  billId: string;
+  billStatus: BillStatus | null;
+  tableCode: string | null;
+};
+
 export type UnlinkedPaymentSummary = {
   count: number;
   amountCents: number;
-  records: ExternalPaymentRecord[];
+  records: UnlinkedPaymentRecord[];
 };
 
 export type CashRegisterSummary = {
@@ -1487,6 +1550,7 @@ export type AuditLog = {
   after: unknown;
   metadata?: unknown;
   createdAt: string;
+  userName?: string | null;
 };
 
 export type Paginated<T> = {
@@ -1531,6 +1595,144 @@ export type RealtimeEventPayload<T = unknown> = {
   event: string;
   data: T;
   emittedAt: string;
+};
+
+// ---- Documentos operacionais (impressão) ---------------------------------
+
+export type DocumentType =
+  | "KITCHEN_TICKET"
+  | "BAR_TICKET"
+  | "CUSTOMER_PRE_BILL"
+  | "CUSTOMER_FINAL_BILL"
+  | "PAYMENT_RECEIPT"
+  | "CASH_REGISTER_SUMMARY"
+  | "DAILY_REPORT"
+  | "PURCHASE_ORDER";
+
+export type DocumentLayout = "thermal-80mm" | "a4";
+
+export type DocumentBranchInfo = {
+  name: string;
+  timezone: string;
+  currency: string;
+};
+
+export type DocumentEnvelope<T = unknown> = {
+  type: DocumentType;
+  title: string;
+  issuedAt: string;
+  layout: DocumentLayout;
+  branch: DocumentBranchInfo;
+  data: T;
+  footer: string[];
+};
+
+export type TicketDocumentItem = {
+  quantity: number;
+  name: string;
+  notes: string | null;
+  modifiers: { group: string; name: string }[];
+};
+
+export type TicketDocumentData = {
+  ticketCode: string;
+  station: string;
+  table: string;
+  orderCode: string;
+  attendant: string | null;
+  sentAt: string;
+  itemCount: number;
+  items: TicketDocumentItem[];
+};
+
+export type BillDocumentItem = {
+  quantity: number;
+  name: string;
+  unitPriceCents: number;
+  totalCents: number;
+};
+
+export type PreBillDocumentData = {
+  table: string;
+  openedAt: string;
+  items: BillDocumentItem[];
+  subtotalCents: number;
+  serviceFeeCents: number;
+  discountCents: number;
+  totalCents: number;
+};
+
+export type FinalBillDocumentData = PreBillDocumentData & {
+  billCode: string;
+  closedAt: string | null;
+  paidCents: number;
+  status: string;
+  payments: { method: PaymentMethod; amountCents: number }[];
+};
+
+export type PaymentReceiptDocumentData = {
+  table: string;
+  billCode: string;
+  method: PaymentMethod;
+  amountCents: number;
+  createdAt: string;
+  registeredBy: string | null;
+  note: string | null;
+  cashRegister: string | null;
+};
+
+export type CashSummaryDocumentData = {
+  registerCode: string;
+  name: string;
+  partial: boolean;
+  openedBy: string | null;
+  closedBy: string | null;
+  openedAt: string | null;
+  closedAt: string | null;
+  drawer: {
+    opening: number;
+    cashReceived: number;
+    entradas: number;
+    saidas: number;
+    sangrias: number;
+    expected: number;
+    counted: number | null;
+    difference: number | null;
+  };
+  payments: { method: PaymentMethod; amountCents: number }[];
+  note: string | null;
+};
+
+export type DailyReportDocumentData = {
+  overview: ReportOverview;
+  payments: PaymentsReport;
+  topProducts: ProductsReport["products"];
+};
+
+export type PurchaseOrderDocumentData = {
+  code: string;
+  supplier: string;
+  status: string;
+  createdAt: string;
+  expectedAt: string | null;
+  receivedAt: string | null;
+  items: {
+    name: string;
+    unit: string;
+    quantity: number;
+    unitCostCents: number;
+    totalCents: number;
+  }[];
+  totalCents: number;
+  notes: string | null;
+};
+
+export type PrintLogInput = {
+  action: "document.previewed" | "document.printed" | "document.reprinted";
+  documentType: string;
+  referenceType: string;
+  referenceId: string;
+  layout?: string;
 };
 
 export const api = {
@@ -1935,6 +2137,18 @@ export const api = {
       method: "POST",
       token,
       body,
+    });
+  },
+
+  setTableSessionCustomer(
+    token: string,
+    sessionId: string,
+    customerId: string | null,
+  ) {
+    return apiFetch<TableSession>(`/table-sessions/${sessionId}/customer`, {
+      method: "PATCH",
+      token,
+      body: { customerId },
     });
   },
 
@@ -2492,6 +2706,15 @@ export const api = {
   reportOverview(token: string, range: ReportRange) {
     return apiFetch<ReportOverview>("/reports/overview", { token, query: range });
   },
+  reportReconciliation(token: string, range: ReportRange) {
+    return apiFetch<ReconciliationReport>("/reports/reconciliation", {
+      token,
+      query: range,
+    });
+  },
+  reportConsistency(token: string) {
+    return apiFetch<ConsistencyReport>("/reports/consistency", { token });
+  },
   reportPayments(token: string, range: ReportRange) {
     return apiFetch<PaymentsReport>("/reports/payments", { token, query: range });
   },
@@ -2742,6 +2965,24 @@ export const api = {
     );
   },
 
+  linkCashRegisterPayments(
+    token: string,
+    cashRegisterId: string,
+    paymentIds: string[],
+  ) {
+    return apiFetch<{ linked: number; cashRegisterId: string }>(
+      `/cash-registers/${cashRegisterId}/link-payments`,
+      { method: "POST", token, body: { paymentIds } },
+    );
+  },
+
+  markPaymentsReviewedOutside(token: string, paymentIds: string[]) {
+    return apiFetch<{ reviewed: number }>(
+      "/cash-registers/payments/mark-reviewed-outside",
+      { method: "POST", token, body: { paymentIds } },
+    );
+  },
+
   cashRegisters(
     token: string,
     query?: {
@@ -2886,6 +3127,72 @@ export const api = {
       token,
       query,
     });
+  },
+
+  documents: {
+    kitchenTicket(token: string, ticketId: string) {
+      return apiFetch<DocumentEnvelope<TicketDocumentData>>(
+        `/documents/kitchen-ticket/${ticketId}`,
+        { token },
+      );
+    },
+
+    barTicket(token: string, ticketId: string) {
+      return apiFetch<DocumentEnvelope<TicketDocumentData>>(
+        `/documents/bar-ticket/${ticketId}`,
+        { token },
+      );
+    },
+
+    preBill(token: string, billId: string) {
+      return apiFetch<DocumentEnvelope<PreBillDocumentData>>(
+        `/documents/bills/${billId}/pre-bill`,
+        { token },
+      );
+    },
+
+    finalBill(token: string, billId: string) {
+      return apiFetch<DocumentEnvelope<FinalBillDocumentData>>(
+        `/documents/bills/${billId}/final-bill`,
+        { token },
+      );
+    },
+
+    paymentReceipt(token: string, paymentId: string) {
+      return apiFetch<DocumentEnvelope<PaymentReceiptDocumentData>>(
+        `/documents/payments/${paymentId}/receipt`,
+        { token },
+      );
+    },
+
+    cashSummary(token: string, cashRegisterId: string) {
+      return apiFetch<DocumentEnvelope<CashSummaryDocumentData>>(
+        `/documents/cash-registers/${cashRegisterId}/summary`,
+        { token },
+      );
+    },
+
+    dailyReport(token: string, query?: ReportRange) {
+      return apiFetch<DocumentEnvelope<DailyReportDocumentData>>(
+        "/documents/reports/daily",
+        { token, query },
+      );
+    },
+
+    purchaseOrder(token: string, id: string) {
+      return apiFetch<DocumentEnvelope<PurchaseOrderDocumentData>>(
+        `/documents/purchase-orders/${id}`,
+        { token },
+      );
+    },
+
+    logPrint(token: string, body: PrintLogInput) {
+      return apiFetch<{ ok: boolean }>("/documents/print-log", {
+        method: "POST",
+        token,
+        body,
+      });
+    },
   },
 
 };

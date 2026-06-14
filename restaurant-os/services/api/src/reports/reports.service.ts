@@ -130,16 +130,46 @@ export class ReportsService {
   async payments(user: JwtPayload, query: ReportQueryDto) {
     const branchId = this.getBranchId(user);
     const range = this.resolveRange(query);
-    const grouped = await this.prisma.externalPaymentRecord.groupBy({
-      by: ['method'],
-      where: { tenantId: user.tenantId, branchId, createdAt: this.between(range) },
-      _sum: { amountCents: true },
-      _count: { _all: true },
-    });
+    const base = {
+      tenantId: user.tenantId,
+      branchId,
+      createdAt: this.between(range),
+    };
+    const [grouped, inCash, reviewedOutside, pendingOutside] = await Promise.all([
+      this.prisma.externalPaymentRecord.groupBy({
+        by: ['method'],
+        where: base,
+        _sum: { amountCents: true },
+        _count: { _all: true },
+      }),
+      this.prisma.externalPaymentRecord.aggregate({
+        where: { ...base, cashRegisterId: { not: null } },
+        _sum: { amountCents: true },
+      }),
+      this.prisma.externalPaymentRecord.aggregate({
+        where: { ...base, cashRegisterId: null, reviewedOutsideCashAt: { not: null } },
+        _sum: { amountCents: true },
+      }),
+      this.prisma.externalPaymentRecord.aggregate({
+        where: { ...base, cashRegisterId: null, reviewedOutsideCashAt: null },
+        _sum: { amountCents: true },
+      }),
+    ]);
     const total = grouped.reduce((t, g) => t + (g._sum.amountCents ?? 0), 0);
+    const inCashCents = inCash._sum.amountCents ?? 0;
+    const reviewedOutsideCents = reviewedOutside._sum.amountCents ?? 0;
+    const pendingOutsideCents = pendingOutside._sum.amountCents ?? 0;
     return {
       period: { from: range.from, to: range.to },
       totalCents: total,
+      // Reconciliação: recebido no sistema vs conferido em caixa vs fora de caixa.
+      reconciliation: {
+        receivedCents: total,
+        inCashRegisterCents: inCashCents,
+        outsideCashCents: reviewedOutsideCents + pendingOutsideCents,
+        reviewedOutsideCents,
+        pendingOutsideCents,
+      },
       methods: Object.values(PaymentMethod).map((method) => {
         const row = grouped.find((g) => g.method === method);
         const amount = row?._sum.amountCents ?? 0;
@@ -150,6 +180,160 @@ export class ReportsService {
           percent: total > 0 ? Math.round((amount / total) * 1000) / 10 : 0,
         };
       }).filter((m) => m.amountCents > 0 || m.count > 0),
+    };
+  }
+
+  // ---- Reconciliação -----------------------------------------------------
+
+  /**
+   * Camada de reconciliação: cruza invariantes contábeis de fontes
+   * independentes e expõe divergências (vendas=contas, recebido=pagamentos,
+   * caixa esperado=recalculado, etc.). É a prova de que os dados batem.
+   */
+  async reconciliation(user: JwtPayload, query: ReportQueryDto) {
+    const branchId = this.getBranchId(user);
+    const range = this.resolveRange(query);
+    const where = { tenantId: user.tenantId, branchId };
+
+    // 1. Contas fechadas no período
+    const bills = await this.prisma.bill.findMany({
+      where: { ...where, ...CLOSED_BILL, closedAt: this.between(range) },
+      include: { payments: true, items: true },
+    });
+    let billTotal = 0;
+    let billPaid = 0;
+    let payForBills = 0;
+    let formulaBad = 0;
+    let itemsBad = 0;
+    let paidVsTotalBad = 0;
+    for (const bill of bills) {
+      billTotal += bill.totalCents;
+      billPaid += bill.paidCents;
+      const pay = bill.payments.reduce((s, p) => s + p.amountCents, 0);
+      payForBills += pay;
+      if (
+        bill.subtotalCents + bill.serviceFeeCents - bill.discountCents !==
+        bill.totalCents
+      )
+        formulaBad += 1;
+      if (bill.items.reduce((s, i) => s + i.totalCents, 0) !== bill.subtotalCents)
+        itemsBad += 1;
+      if (bill.paidCents !== bill.totalCents) paidVsTotalBad += 1;
+    }
+
+    // 2. Pagamentos no período
+    const paymentsWhere = { ...where, createdAt: this.between(range) };
+    const [payAll, payInCash, payOutCash] = await Promise.all([
+      this.prisma.externalPaymentRecord.aggregate({
+        where: paymentsWhere,
+        _sum: { amountCents: true },
+      }),
+      this.prisma.externalPaymentRecord.aggregate({
+        where: { ...paymentsWhere, cashRegisterId: { not: null } },
+        _sum: { amountCents: true },
+      }),
+      this.prisma.externalPaymentRecord.aggregate({
+        where: { ...paymentsWhere, cashRegisterId: null },
+        _sum: { amountCents: true },
+      }),
+    ]);
+    const payTotal = payAll._sum.amountCents ?? 0;
+    const inCash = payInCash._sum.amountCents ?? 0;
+    const outCash = payOutCash._sum.amountCents ?? 0;
+
+    // 3. Caixas fechados no período: esperado salvo vs recalculado
+    const registers = await this.prisma.cashRegister.findMany({
+      where: { ...where, status: 'CLOSED', closedAt: this.between(range) },
+      include: { movements: true, paymentRecords: true },
+    });
+    let cashDriftCount = 0;
+    let cashDriftCents = 0;
+    for (const reg of registers) {
+      const cash = reg.paymentRecords
+        .filter((p) => p.method === 'CASH')
+        .reduce((s, p) => s + p.amountCents, 0);
+      const sum = (type: string) =>
+        reg.movements
+          .filter((m) => m.type === type)
+          .reduce((s, m) => s + m.amountCents, 0);
+      const expected =
+        reg.openingAmountCents + cash + sum('IN') - sum('OUT') - sum('WITHDRAWAL');
+      if (reg.expectedCashCents != null && reg.expectedCashCents !== expected) {
+        cashDriftCount += 1;
+        cashDriftCents += Math.abs(reg.expectedCashCents - expected);
+      }
+    }
+
+    // 4. Custos do período
+    const stockSum = async (type: string) =>
+      (
+        await this.prisma.stockMovement.aggregate({
+          where: { ...where, type: type as never, createdAt: this.between(range) },
+          _sum: { totalCostCents: true },
+        })
+      )._sum.totalCostCents ?? 0;
+    const [cmvCents, wasteCents, purchasesCents] = await Promise.all([
+      stockSum('SALE_CONSUMPTION'),
+      stockSum('WASTE'),
+      stockSum('PURCHASE'),
+    ]);
+
+    const billsIntegrityOk = formulaBad === 0 && itemsBad === 0 && paidVsTotalBad === 0;
+    const checks = [
+      {
+        key: 'bills_integrity',
+        label: 'Integridade das contas fechadas',
+        ok: billsIntegrityOk,
+        note: billsIntegrityOk
+          ? `${bills.length} conta(s) conferida(s): total = subtotal + taxa − desconto, pago = total, subtotal = itens.`
+          : `Divergências — fórmula: ${formulaBad}, itens: ${itemsBad}, pago≠total: ${paidVsTotalBad}.`,
+      },
+      {
+        key: 'sales_vs_payments',
+        label: 'Recebido = pagamentos das contas',
+        leftLabel: 'Pago nas contas',
+        leftCents: billPaid,
+        rightLabel: 'Σ pagamentos',
+        rightCents: payForBills,
+        deltaCents: billPaid - payForBills,
+        ok: billPaid === payForBills,
+      },
+      {
+        key: 'payments_split',
+        label: 'Pagamentos: em caixa + fora = recebido',
+        leftLabel: 'Recebido (período)',
+        leftCents: payTotal,
+        rightLabel: 'Em caixa + fora',
+        rightCents: inCash + outCash,
+        deltaCents: payTotal - (inCash + outCash),
+        ok: payTotal === inCash + outCash,
+      },
+      {
+        key: 'cash_expected',
+        label: 'Caixa: esperado salvo = recalculado',
+        ok: cashDriftCount === 0,
+        note:
+          cashDriftCount === 0
+            ? `${registers.length} caixa(s) fechado(s) sem divergência.`
+            : `${cashDriftCount} caixa(s) com divergência (Σ ${(cashDriftCents / 100).toFixed(2)}). Verifique pagamentos vinculados após o fechamento.`,
+        driftCents: cashDriftCount > 0 ? cashDriftCents : undefined,
+      },
+    ];
+
+    return {
+      period: { from: range.from, to: range.to },
+      allOk: checks.every((c) => c.ok),
+      checks,
+      summary: {
+        sales: { closedBills: bills.length, totalCents: billTotal, paidCents: billPaid },
+        payments: { totalCents: payTotal, inCashCents: inCash, outCashCents: outCash },
+        cost: { cmvCents, wasteCents, purchasesCents },
+        cash: {
+          closedRegisters: registers.length,
+          driftCount: cashDriftCount,
+          driftCents: cashDriftCents,
+        },
+      },
     };
   }
 

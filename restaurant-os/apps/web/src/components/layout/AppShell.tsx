@@ -41,6 +41,17 @@ export type AppSection =
   | 'ai'
   | 'settings';
 
+/**
+ * Seções que NÃO renderizam um cabeçalho próprio (kicker + título) — só nelas o
+ * topbar exibe o título. As demais telas já têm seu próprio header, então o
+ * topbar não repete (evita título duplicado).
+ */
+const SECTIONS_WITH_TOPBAR_TITLE = new Set<AppSection>([
+  'overview',
+  'floor',
+  'tables',
+]);
+
 type AppShellProps = {
   activeSection: AppSection;
   onSectionChange: (section: AppSection) => void;
@@ -298,10 +309,12 @@ export function AppShell({
               <Menu size={20} />
             </button>
 
-            <div className="app-page-title">
-              <span>{activeItem.description}</span>
-              <h1>{activeItem.label}</h1>
-            </div>
+            {SECTIONS_WITH_TOPBAR_TITLE.has(activeSection) && (
+              <div className="app-page-title">
+                <span>{activeItem.description}</span>
+                <h1>{activeItem.label}</h1>
+              </div>
+            )}
           </div>
 
           <div className="app-topbar-actions">

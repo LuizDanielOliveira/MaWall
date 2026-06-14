@@ -14,13 +14,24 @@ import {
   Users,
   Utensils,
 } from "lucide-react";
+import {
+  Activity,
+  AlertTriangle,
+  CheckCircle2,
+  FileText,
+  ShieldCheck,
+  XCircle,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import { api, type ReportRange } from "../../lib/api";
+import { PrintButton } from "../documents/PrintButton";
 
 type Props = { token: string | null; canView: boolean; canExport: boolean };
 
 type Tab =
   | "overview"
+  | "reconciliation"
+  | "consistency"
   | "payments"
   | "products"
   | "cash"
@@ -32,6 +43,8 @@ type Tab =
 
 const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: "overview", label: "Visão geral", icon: <BarChart3 size={15} /> },
+  { id: "reconciliation", label: "Reconciliação", icon: <ShieldCheck size={15} /> },
+  { id: "consistency", label: "Saúde do sistema", icon: <Activity size={15} /> },
   { id: "payments", label: "Pagamentos", icon: <CreditCard size={15} /> },
   { id: "products", label: "Produtos", icon: <Utensils size={15} /> },
   { id: "cash", label: "Caixa", icon: <Landmark size={15} /> },
@@ -94,8 +107,15 @@ export function ReportsCenter({ token, canView, canExport }: Props) {
             </button>
           )}
           <button className="cust-ghost" onClick={() => window.print()}>
-            <Printer size={14} /> Imprimir
+            <Printer size={14} /> Imprimir tela
           </button>
+          <PrintButton
+            load={(token) => api.documents.dailyReport(token, range)}
+            reference={{ type: 'report', id: 'daily' }}
+            permission="document.print_report"
+            label="Relatório diário"
+            icon={<FileText size={14} />}
+          />
         </div>
       </header>
 
@@ -182,6 +202,10 @@ function ReportContent({ tab, data }: { tab: Tab; data: unknown }) {
   switch (tab) {
     case "overview":
       return <OverviewPanel d={data as ReportData["overview"]} />;
+    case "reconciliation":
+      return <ReconciliationPanel d={data as ReportData["reconciliation"]} />;
+    case "consistency":
+      return <ConsistencyPanel d={data as ReportData["consistency"]} />;
     case "payments":
       return <PaymentsPanel d={data as ReportData["payments"]} />;
     case "products":
@@ -205,6 +229,8 @@ function ReportContent({ tab, data }: { tab: Tab; data: unknown }) {
 
 type ReportData = {
   overview: Awaited<ReturnType<typeof api.reportOverview>>;
+  reconciliation: Awaited<ReturnType<typeof api.reportReconciliation>>;
+  consistency: Awaited<ReturnType<typeof api.reportConsistency>>;
   payments: Awaited<ReturnType<typeof api.reportPayments>>;
   products: Awaited<ReturnType<typeof api.reportProducts>>;
   cash: Awaited<ReturnType<typeof api.reportCash>>;
@@ -261,10 +287,144 @@ function OverviewPanel({ d }: { d: ReportData["overview"] }) {
   );
 }
 
+const severityLabel: Record<string, string> = {
+  INFO: "Info",
+  LOW: "Baixo",
+  MEDIUM: "Atenção",
+  HIGH: "Alto",
+  CRITICAL: "Crítico",
+};
+
+function ConsistencyPanel({ d }: { d: ReportData["consistency"] }) {
+  const tone =
+    d.status === "OK"
+      ? "is-ok"
+      : d.status === "CRITICAL"
+        ? "is-crit"
+        : "is-bad";
+  const title =
+    d.status === "OK"
+      ? "Sistema consistente"
+      : d.status === "CRITICAL"
+        ? "Inconsistências críticas"
+        : "Pontos de atenção";
+  return (
+    <>
+      <div className={`rep-recon-banner ${tone}`}>
+        {d.status === "OK" ? (
+          <CheckCircle2 size={20} />
+        ) : (
+          <AlertTriangle size={20} />
+        )}
+        <div>
+          <strong>{title}</strong>
+          <span>
+            {d.totals.ok}/{d.totals.checks} verificações OK ·{" "}
+            {d.totals.issues} pendência(s)
+          </span>
+        </div>
+      </div>
+
+      <ul className="rep-recon-list">
+        {d.checks.map((c) => (
+          <li key={c.key} className={c.count > 0 ? "is-bad" : "is-ok"}>
+            <span className="rep-recon-icon">
+              {c.count > 0 ? <AlertTriangle size={17} /> : <CheckCircle2 size={17} />}
+            </span>
+            <div className="rep-recon-text">
+              <strong>
+                {c.label}
+                <span className={`rep-sev rep-sev-${c.severity.toLowerCase()}`}>
+                  {severityLabel[c.severity] ?? c.severity}
+                </span>
+              </strong>
+              <span>{c.message}</span>
+            </div>
+            {c.count > 0 && <span className="rep-recon-badge">{c.count}</span>}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function ReconciliationPanel({ d }: { d: ReportData["reconciliation"] }) {
+  const s = d.summary;
+  return (
+    <>
+      <div
+        className={
+          d.allOk ? "rep-recon-banner is-ok" : "rep-recon-banner is-bad"
+        }
+      >
+        {d.allOk ? <CheckCircle2 size={20} /> : <AlertTriangle size={20} />}
+        <div>
+          <strong>
+            {d.allOk ? "Tudo reconciliado" : "Divergências encontradas"}
+          </strong>
+          <span>
+            {d.allOk
+              ? "Os números batem entre contas, pagamentos e caixa."
+              : "Revise os itens marcados abaixo antes de confiar nos relatórios."}
+          </span>
+        </div>
+      </div>
+
+      <ul className="rep-recon-list">
+        {d.checks.map((c) => (
+          <li key={c.key} className={c.ok ? "is-ok" : "is-bad"}>
+            <span className="rep-recon-icon">
+              {c.ok ? <CheckCircle2 size={17} /> : <XCircle size={17} />}
+            </span>
+            <div className="rep-recon-text">
+              <strong>{c.label}</strong>
+              {c.leftLabel && (
+                <span>
+                  {c.leftLabel}: {money(c.leftCents ?? 0)} · {c.rightLabel}:{" "}
+                  {money(c.rightCents ?? 0)} · Δ {money(c.deltaCents ?? 0)}
+                </span>
+              )}
+              {c.note && <span>{c.note}</span>}
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      <MetricsGrid
+        items={[
+          {
+            label: "Vendas (contas fechadas)",
+            value: money(s.sales.totalCents),
+          },
+          { label: "Recebido", value: money(s.payments.totalCents) },
+          { label: "Conferido em caixa", value: money(s.payments.inCashCents) },
+          { label: "Fora de caixa", value: money(s.payments.outCashCents) },
+          { label: "CMV (consumo)", value: money(s.cost.cmvCents) },
+          { label: "Compras", value: money(s.cost.purchasesCents) },
+        ]}
+      />
+    </>
+  );
+}
+
 function PaymentsPanel({ d }: { d: ReportData["payments"] }) {
+  const rec = d.reconciliation;
   return (
     <>
       <MetricsGrid items={[{ label: "Total recebido", value: money(d.totalCents), big: true }]} />
+      {rec && (
+        <MetricsGrid
+          items={[
+            { label: "Recebido no sistema", value: money(rec.receivedCents) },
+            { label: "Conferido em caixa", value: money(rec.inCashRegisterCents) },
+            { label: "Fora de caixa", value: money(rec.outsideCashCents) },
+            {
+              label: "Fora · pendente de revisão",
+              value: money(rec.pendingOutsideCents),
+            },
+          ]}
+        />
+      )}
       <ReportTable
         columns={["Método", "Pagamentos", "Valor", "%"]}
         rows={d.methods.map((m) => [
@@ -511,6 +671,10 @@ function fetchReport(token: string, tab: Tab, range: ReportRange): Promise<unkno
   switch (tab) {
     case "overview":
       return api.reportOverview(token, range);
+    case "reconciliation":
+      return api.reportReconciliation(token, range);
+    case "consistency":
+      return api.reportConsistency(token);
     case "payments":
       return api.reportPayments(token, range);
     case "products":

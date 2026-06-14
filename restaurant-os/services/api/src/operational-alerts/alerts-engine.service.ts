@@ -12,6 +12,7 @@ import {
   TableStatus,
   WaitlistStatus,
 } from '@prisma/client';
+import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import {
@@ -20,6 +21,14 @@ import {
 } from './operational-alerts.service';
 
 const SCAN_INTERVAL_MS = 60_000;
+
+/**
+ * Janela operacional: além disso, uma reserva atrasada ou uma espera na fila
+ * deixam de ser "problema atual" e viram pendência abandonada → o sistema
+ * encerra o registro automaticamente (no-show / expirada) em vez de alertar
+ * eternamente com minutos absurdos.
+ */
+const STALE_OPERATIONAL_MIN = 6 * 60;
 
 @Injectable()
 export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
@@ -31,6 +40,7 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly settingsService: SettingsService,
     private readonly alerts: OperationalAlertsService,
+    private readonly audit: AuditLogService,
   ) {}
 
   onModuleInit() {
@@ -277,6 +287,23 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     for (const r of reservations) {
       const diffMin = Math.round((r.startsAt.getTime() - now) / 60_000);
       const lateBy = -diffMin;
+      // Reserva muito atrasada (fora da janela operacional) = abandonada:
+      // encerra como no-show automaticamente, sem alerta vivo.
+      if (lateBy >= STALE_OPERATIONAL_MIN) {
+        await this.prisma.reservation.update({
+          where: { id: r.id },
+          data: { status: ReservationStatus.NO_SHOW },
+        });
+        await this.audit.create({
+          tenantId: ctx.tenantId,
+          branchId: ctx.branchId,
+          action: 'reservation.auto_no_show',
+          entity: 'Reservation',
+          entityId: r.id,
+          metadata: { lateMinutes: lateBy, reason: 'stale_confirmed_reservation' },
+        });
+        continue;
+      }
       if (lateBy >= settings.reservationNoShowAfterMinutes) {
         noShow.push(r.id);
         await this.alerts.createOrUpdate({
@@ -329,6 +356,23 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     for (const entry of entries) {
       const waited = minutesSince(entry.createdAt);
       const quote = entry.quotedWaitMinutes ?? 30;
+      // Espera fora da janela operacional = cliente foi embora: expira a entrada
+      // automaticamente, sem alerta vivo com minutos absurdos.
+      if (waited >= STALE_OPERATIONAL_MIN) {
+        await this.prisma.waitlistEntry.update({
+          where: { id: entry.id },
+          data: { status: WaitlistStatus.EXPIRED },
+        });
+        await this.audit.create({
+          tenantId: ctx.tenantId,
+          branchId: ctx.branchId,
+          action: 'waitlist.auto_expired',
+          entity: 'WaitlistEntry',
+          entityId: entry.id,
+          metadata: { waitedMinutes: waited, reason: 'stale_waitlist_entry' },
+        });
+        continue;
+      }
       if (waited < quote) continue;
       active.push(entry.id);
       await this.alerts.createOrUpdate({

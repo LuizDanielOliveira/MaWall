@@ -23,7 +23,7 @@ import {
   WalletCards,
   X,
 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   api,
   type CashMovement,
@@ -31,12 +31,14 @@ import {
   type PaymentMethod,
   type ShiftSummary,
 } from "../../lib/api";
+import { PrintButton } from "../documents/PrintButton";
 import {
   CashMovementDialog,
   CloseCashDialog,
   OpenCashDialog,
   type CashActionType,
 } from "./CashDialogs";
+import { UnlinkedPaymentsDialog } from "./UnlinkedPaymentsDialog";
 import {
   cashMovementLabel,
   formatCashDate,
@@ -83,6 +85,8 @@ export function CashCenter({
   const [dialog, setDialog] = useState<DialogState>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [linkingBusy, setLinkingBusy] = useState(false);
 
   const currentQuery = useQuery({
     queryKey: ["cash-register-current"],
@@ -122,6 +126,34 @@ export function CashCenter({
   const currentShift = currentShiftQuery.data ?? null;
   const shifts = shiftsQuery.data ?? [];
 
+  // Caixas disponíveis para vincular pagamentos órfãos (aberto primeiro).
+  const registerOptions = useMemo(() => {
+    const map = new Map<string, { id: string; name: string; status: string }>();
+    for (const summary of [...(current ? [current] : []), ...history]) {
+      const register = summary.cashRegister;
+      if (!map.has(register.id)) {
+        const stamp =
+          register.closedAt ?? register.openedAt ?? register.createdAt;
+        const date = stamp
+          ? new Date(stamp).toLocaleDateString("pt-BR", {
+              day: "2-digit",
+              month: "2-digit",
+              hour: "2-digit",
+              minute: "2-digit",
+            })
+          : null;
+        map.set(register.id, {
+          id: register.id,
+          name: date ? `${register.name} · ${date}` : register.name,
+          status: register.status,
+        });
+      }
+    }
+    return [...map.values()].sort((a, b) =>
+      a.status === b.status ? 0 : a.status === "OPEN" ? -1 : 1,
+    );
+  }, [current, history]);
+
   useEffect(() => {
     if (!selectedCashId && history[0]) {
       setSelectedCashId(history[0].cashRegister.id);
@@ -146,6 +178,42 @@ export function CashCenter({
       queryClient.invalidateQueries({ queryKey: ["shifts"] }),
       queryClient.invalidateQueries({ queryKey: ["bills"] }),
     ]);
+  }
+
+  async function linkPayments(cashRegisterId: string, paymentIds: string[]) {
+    if (!token) return;
+    setLinkingBusy(true);
+    try {
+      const result = await api.linkCashRegisterPayments(
+        token,
+        cashRegisterId,
+        paymentIds,
+      );
+      await refresh();
+      setReviewOpen(false);
+      setMessage(`${result.linked} pagamento(s) vinculado(s) ao caixa.`);
+    } catch (error) {
+      setMessage(getCashErrorMessage(error));
+    } finally {
+      setLinkingBusy(false);
+    }
+  }
+
+  async function reviewOutside(paymentIds: string[]) {
+    if (!token) return;
+    setLinkingBusy(true);
+    try {
+      const result = await api.markPaymentsReviewedOutside(token, paymentIds);
+      await refresh();
+      setReviewOpen(false);
+      setMessage(
+        `${result.reviewed} pagamento(s) marcado(s) como conferido fora do caixa.`,
+      );
+    } catch (error) {
+      setMessage(getCashErrorMessage(error));
+    } finally {
+      setLinkingBusy(false);
+    }
   }
 
   async function openCash(input: {
@@ -283,6 +351,16 @@ export function CashCenter({
           >
             <RefreshCcw size={15} />
           </button>
+          {tab === "history" && selectedCashId && (
+            <PrintButton
+              load={(token) =>
+                api.documents.cashSummary(token, selectedCashId)
+              }
+              reference={{ type: "cash_register", id: selectedCashId as string }}
+              permission="document.print_cash"
+              label="Resumo de caixa"
+            />
+          )}
         </div>
       </header>
 
@@ -322,7 +400,29 @@ export function CashCenter({
               estão fora das conferências de caixa e precisam de revisão.
             </span>
           </div>
+          {canManage && (
+            <button
+              type="button"
+              className="cash-unlinked-review-btn"
+              onClick={() => setReviewOpen(true)}
+            >
+              Revisar
+            </button>
+          )}
         </div>
+      )}
+
+      {reviewOpen && (
+        <UnlinkedPaymentsDialog
+          records={unlinkedPaymentsQuery.data?.records ?? []}
+          registers={registerOptions}
+          busy={linkingBusy}
+          onLink={(cashRegisterId, paymentIds) =>
+            void linkPayments(cashRegisterId, paymentIds)
+          }
+          onReviewOutside={(paymentIds) => void reviewOutside(paymentIds)}
+          onClose={() => setReviewOpen(false)}
+        />
       )}
 
       {tab === "current" &&

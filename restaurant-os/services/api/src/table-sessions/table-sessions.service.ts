@@ -295,6 +295,84 @@ export class TableSessionsService {
     return fullSession;
   }
 
+  /** Vincula (ou desvincula) um cliente a uma sessão aberta — em qualquer
+   *  momento do atendimento (ao abrir, durante, antes de fechar). */
+  async setCustomer(user: JwtPayload, id: string, customerId: string | null) {
+    const branchId = this.getBranchId(user);
+
+    const session = await this.prisma.tableSession.findFirst({
+      where: { id, tenantId: user.tenantId, branchId },
+    });
+    if (!session) {
+      throw new NotFoundException('Sessão não encontrada');
+    }
+    if (session.status !== TableSessionStatus.OPEN) {
+      throw new BadRequestException(
+        'Só é possível alterar o cliente de uma sessão aberta.',
+      );
+    }
+
+    let customerName: string | null = null;
+    if (customerId) {
+      const customer = await this.prisma.customer.findFirst({
+        where: { id: customerId, tenantId: user.tenantId, branchId },
+        select: { name: true },
+      });
+      if (!customer) {
+        throw new BadRequestException('Cliente inválido');
+      }
+      customerName = customer.name;
+    }
+
+    await this.prisma.tableSession.update({
+      where: { id },
+      data: { customerId },
+    });
+
+    await this.prisma.tableSessionEvent.create({
+      data: {
+        tenantId: user.tenantId,
+        branchId,
+        tableSessionId: id,
+        type: customerId ? 'session.customer_linked' : 'session.customer_unlinked',
+        message: customerId
+          ? `Cliente vinculado: ${customerName}`
+          : 'Cliente desvinculado',
+        createdBy: user.sub,
+      },
+    });
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: customerId
+        ? 'table_session.customer_linked'
+        : 'table_session.customer_unlinked',
+      entity: 'TableSession',
+      entityId: id,
+      metadata: this.toJson({ customerId, customerName }),
+    });
+
+    const fullSession = await this.findOne(user, id);
+
+    this.realtimeService.emitToSession(
+      user.tenantId,
+      branchId,
+      id,
+      'table_session.updated',
+      { session: fullSession },
+    );
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'table_session.updated',
+      { session: fullSession },
+    );
+
+    return fullSession;
+  }
+
   async close(user: JwtPayload, id: string, dto: CloseTableSessionDto) {
     const branchId = this.getBranchId(user);
 

@@ -16,6 +16,7 @@ import { CashRegistersService } from './cash-registers.service';
 import { CashRegisterQueryDto } from './dto/cash-register-query.dto';
 import { CloseCashRegisterDto } from './dto/close-cash-register.dto';
 import { CreateCashMovementDto } from './dto/create-cash-movement.dto';
+import { LinkPaymentsDto } from './dto/link-payments.dto';
 import { OpenCashRegisterDto } from './dto/open-cash-register.dto';
 
 @UseGuards(JwtAuthGuard, PermissionGuard)
@@ -60,6 +61,25 @@ export class CashRegistersController {
   @Post('open')
   open(@CurrentUser() user: JwtPayload, @Body() dto: OpenCashRegisterDto) {
     return this.cashRegistersService.open(user, dto);
+  }
+
+  @RequirePermissions('cash_register.manage')
+  @Post(':id/link-payments')
+  linkPayments(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: LinkPaymentsDto,
+  ) {
+    return this.cashRegistersService.linkPayments(user, id, dto.paymentIds);
+  }
+
+  @RequirePermissions('cash_register.manage')
+  @Post('payments/mark-reviewed-outside')
+  markReviewedOutside(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: LinkPaymentsDto,
+  ) {
+    return this.cashRegistersService.markReviewedOutside(user, dto.paymentIds);
   }
 
   @RequirePermissions('cash_register.manage')

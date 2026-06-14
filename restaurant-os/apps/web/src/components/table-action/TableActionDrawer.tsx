@@ -9,6 +9,7 @@ import {
   FileText,
   Lock,
   Plus,
+  ReceiptText,
   RefreshCcw,
   Sparkles,
   Unlock,
@@ -18,13 +19,18 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   api,
   type Bill,
+  type Customer,
   type Order,
   type PaymentMethod,
   type Product,
   type RestaurantTable,
   type TableStatus,
 } from "../../lib/api";
+import { SessionCustomerPicker } from "./SessionCustomerPicker";
+import { usePermissions } from "../../auth/permissions";
 import { ModifierSummary } from "../modifiers/ModifierSummary";
+import { PrintButton } from "../documents/PrintButton";
+import { paymentMethodLabel as documentPaymentMethodLabel } from "../documents/documents.utils";
 import { OrderComposer } from "./OrderComposer";
 import {
   getProductionSummary,
@@ -85,6 +91,7 @@ export function TableActionDrawer({
   onRefresh,
 }: TableActionDrawerProps) {
   const queryClient = useQueryClient();
+  const { can } = usePermissions();
   const lastTableIdRef = useRef<string | null>(null);
   const [partySize, setPartySize] = useState(2);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
@@ -199,22 +206,26 @@ export function TableActionDrawer({
     Boolean(bill?.id) &&
     billStatus === "OPEN" &&
     hasConsumption &&
-    !productionPending;
+    !productionPending &&
+    can("bill.request_payment");
   const canRegisterPayment =
     Boolean(bill?.id) &&
     remainingCents > 0 &&
     ["PAYMENT_REQUESTED", "PARTIALLY_PAID"].includes(billStatus) &&
-    !productionPending;
+    !productionPending &&
+    can("bill.payment.register");
   const canCloseBill =
     Boolean(bill?.id) &&
     billStatus === "PAID" &&
     remainingCents === 0 &&
-    !billClosed;
+    !billClosed &&
+    can("bill.close");
   const canCloseSession =
     Boolean(session?.id) &&
     session?.status === "OPEN" &&
     billClosed &&
-    !productionPending;
+    !productionPending &&
+    can("table.session.close");
   const canCancelEmptySession =
     Boolean(session?.id) &&
     session?.status === "OPEN" &&
@@ -354,6 +365,17 @@ export function TableActionDrawer({
     if (!updated) return;
     setCurrentOrder(null);
     setMessage("Conta solicitada.");
+  }
+
+  async function setSessionCustomer(customerId: string | null) {
+    if (!tableSessionId) return;
+    const updated = await runAction(() =>
+      api.setTableSessionCustomer(token as string, tableSessionId, customerId),
+    );
+    if (!updated) return;
+    setMessage(
+      customerId ? "Cliente vinculado à mesa." : "Cliente removido da mesa.",
+    );
   }
 
   async function registerPayment() {
@@ -753,6 +775,11 @@ export function TableActionDrawer({
           bill={bill}
           orders={openOrders}
           events={session?.events ?? []}
+          token={token}
+          hasSession={Boolean(tableSessionId)}
+          customer={session?.customer ?? null}
+          customerBusy={submitting}
+          onSetCustomer={(customerId) => void setSessionCustomer(customerId)}
         />
       </div>
     </section>
@@ -822,6 +849,9 @@ function PaymentWorkspace({
   onCloseSession: () => void;
 }) {
   const status = bill?.status ?? "OPEN";
+  const billId = bill?.id ?? null;
+  const payments = bill?.payments ?? [];
+  const finalReady = status === "PAID" || status === "CLOSED";
 
   return (
     <section className="table-payment-workspace">
@@ -836,6 +866,52 @@ function PaymentWorkspace({
         <strong>{formatMoney(remainingCents)}</strong>
         <small>Total da conta: {formatMoney(bill?.totalCents ?? 0)}</small>
       </div>
+
+      {billId && status !== "CANCELLED" && (
+        <div className="table-payment-docs">
+          <span className="table-payment-docs-label">Documentos</span>
+          <div className="table-payment-docs-actions">
+            <PrintButton
+              load={(token) => api.documents.preBill(token, billId)}
+              reference={{ type: "bill", id: billId }}
+              permission="document.print_bill"
+              label="Pré-conta"
+              icon={<ReceiptText size={15} />}
+            />
+            {finalReady && (
+              <PrintButton
+                load={(token) => api.documents.finalBill(token, billId)}
+                reference={{ type: "bill", id: billId }}
+                permission="document.print_bill"
+                label="Conta final"
+                variant="primary"
+                icon={<FileText size={15} />}
+              />
+            )}
+          </div>
+          {payments.length > 0 && (
+            <ul className="table-payment-receipts">
+              {payments.map((payment) => (
+                <li key={payment.id}>
+                  <span>
+                    {documentPaymentMethodLabel(payment.method)} ·{" "}
+                    {formatMoney(payment.amountCents)}
+                  </span>
+                  <PrintButton
+                    load={(token) =>
+                      api.documents.paymentReceipt(token, payment.id)
+                    }
+                    reference={{ type: "payment", id: payment.id }}
+                    permission="document.print_bill"
+                    label="Recibo"
+                    variant="chip"
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       {canRegister && (
         <div className="table-payment-form">
@@ -909,6 +985,11 @@ function TableContext({
   bill,
   orders,
   events,
+  token,
+  hasSession,
+  customer,
+  customerBusy,
+  onSetCustomer,
 }: {
   sessionOpenedAt?: string;
   partySize: number | null;
@@ -920,6 +1001,11 @@ function TableContext({
     type: string;
     createdAt: string;
   }>;
+  token: string | null;
+  hasSession: boolean;
+  customer: Customer | null;
+  customerBusy: boolean;
+  onSetCustomer: (customerId: string | null) => void;
 }) {
   return (
     <aside className="table-service-context">
@@ -947,6 +1033,21 @@ function TableContext({
           </div>
         </div>
       </section>
+
+      {hasSession && token && (
+        <section className="table-context-customer">
+          <header>
+            <strong>Cliente</strong>
+            <Users size={16} />
+          </header>
+          <SessionCustomerPicker
+            token={token}
+            customer={customer}
+            busy={customerBusy}
+            onSelect={onSetCustomer}
+          />
+        </section>
+      )}
 
       <section>
         <header>

@@ -1170,6 +1170,8 @@ model ExternalPaymentRecord {
   amountCents    Int
   note           String?
   createdBy      String
+  reviewedOutsideCashAt DateTime?
+  reviewedOutsideCashBy String?
   createdAt      DateTime      @default(now())
 
   bill         Bill          @relation(fields: [billId], references: [id], onDelete: Cascade)

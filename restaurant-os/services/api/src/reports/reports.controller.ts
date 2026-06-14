@@ -5,17 +5,36 @@ import { RequirePermissions } from '../auth/decorators/require-permissions.decor
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { ReportQueryDto } from './dto/report-query.dto';
+import { OperationalConsistencyService } from './operational-consistency.service';
 import { ReportsService } from './reports.service';
 
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('reports')
 export class ReportsController {
-  constructor(private readonly reportsService: ReportsService) {}
+  constructor(
+    private readonly reportsService: ReportsService,
+    private readonly consistencyService: OperationalConsistencyService,
+  ) {}
 
   @RequirePermissions('report.view')
   @Get('overview')
   overview(@CurrentUser() user: JwtPayload, @Query() query: ReportQueryDto) {
     return this.reportsService.overview(user, query);
+  }
+
+  @RequirePermissions('report.view')
+  @Get('consistency')
+  consistency(@CurrentUser() user: JwtPayload) {
+    return this.consistencyService.check(user);
+  }
+
+  @RequirePermissions('report.view')
+  @Get('reconciliation')
+  reconciliation(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: ReportQueryDto,
+  ) {
+    return this.reportsService.reconciliation(user, query);
   }
 
   @RequirePermissions('report.view')

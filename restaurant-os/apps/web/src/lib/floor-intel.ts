@@ -6,6 +6,10 @@
 /* -------------------------------------------------------------------------- */
 
 import type { RestaurantTable, TableStatus } from './api';
+import { formatElapsed, minutesSince } from '../ui/formatters';
+
+// Duração: fonte única no Design System (ui/formatters), reexportada.
+export { formatElapsed, minutesSince };
 
 export type RiskLevel = 'calm' | 'attention' | 'high' | 'critical';
 
@@ -46,16 +50,6 @@ const activeStatuses: TableStatus[] = [
   'ORDER_IN_PROGRESS',
   'WAITING_PAYMENT',
 ];
-
-export function minutesSince(value: string | null | undefined): number {
-  if (!value) return 0;
-  return Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 60_000));
-}
-
-export function formatElapsed(minutes: number): string {
-  if (minutes < 60) return `${minutes}min`;
-  return `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, '0')}`;
-}
 
 export function tableMeta(table: RestaurantTable): TableMeta {
   const session = table.sessions?.[0] ?? null;

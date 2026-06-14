@@ -228,6 +228,49 @@ async function main() {
     { key: 'report.view', name: 'Visualizar relatórios', module: 'report' },
     { key: 'report.export', name: 'Exportar relatórios', module: 'report' },
 
+    // Documents / impressão
+    {
+      key: 'document.view',
+      name: 'Visualizar documentos',
+      module: 'document',
+    },
+    { key: 'document.print', name: 'Imprimir documentos', module: 'document' },
+    {
+      key: 'document.reprint',
+      name: 'Reimprimir documentos',
+      module: 'document',
+    },
+    {
+      key: 'document.print_kitchen',
+      name: 'Imprimir comanda da cozinha',
+      module: 'document',
+    },
+    {
+      key: 'document.print_bar',
+      name: 'Imprimir comanda do bar',
+      module: 'document',
+    },
+    {
+      key: 'document.print_bill',
+      name: 'Imprimir conta / recibo',
+      module: 'document',
+    },
+    {
+      key: 'document.print_cash',
+      name: 'Imprimir resumo de caixa',
+      module: 'document',
+    },
+    {
+      key: 'document.print_report',
+      name: 'Imprimir relatório',
+      module: 'document',
+    },
+    {
+      key: 'document.print_purchase_order',
+      name: 'Imprimir pedido de compra',
+      module: 'document',
+    },
+
     // Alerts
     { key: 'alert.view', name: 'Visualizar alertas', module: 'alert' },
     { key: 'alert.manage', name: 'Gerenciar alertas', module: 'alert' },
@@ -297,6 +340,10 @@ async function main() {
         'product.view',
         'bill.view',
         'bill.request_payment',
+        'customer.view',
+        'document.view',
+        'document.print',
+        'document.print_bill',
       ],
     },
     {
@@ -309,6 +356,9 @@ async function main() {
         'kitchen.item.start',
         'kitchen.item.ready',
         'order.view',
+        'document.view',
+        'document.print',
+        'document.print_kitchen',
       ],
     },
     {
@@ -321,6 +371,9 @@ async function main() {
         'bar.item.start',
         'bar.item.ready',
         'order.view',
+        'document.view',
+        'document.print',
+        'document.print_bar',
       ],
     },
     {
@@ -340,6 +393,11 @@ async function main() {
         'shift.view',
         'shift.manage',
         'table.view',
+        'document.view',
+        'document.print',
+        'document.reprint',
+        'document.print_bill',
+        'document.print_cash',
       ],
     },
     {
@@ -352,6 +410,9 @@ async function main() {
         'inventory.manage',
         'supplier.manage',
         'product.view',
+        'document.view',
+        'document.print',
+        'document.print_purchase_order',
       ],
     },
     {

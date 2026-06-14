@@ -1,0 +1,534 @@
+/* ========================================================================== */
+/* Documentos operacionais — preview em tela + regras de impressão            */
+/* ========================================================================== */
+
+/* ----- botão imprimir (gatilho) ------------------------------------------ */
+
+.doc-print-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #d9dceb);
+  background: var(--surface, #fff);
+  color: var(--text, #1b2030);
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 7px 12px;
+  cursor: pointer;
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease,
+    transform 0.12s ease;
+}
+
+.doc-print-btn:hover:not(:disabled) {
+  border-color: var(--accent, #5b6ee0);
+  color: var(--accent, #5b6ee0);
+}
+
+.doc-print-btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.doc-print-btn-primary {
+  border-color: transparent;
+  background: var(--accent, #5b6ee0);
+  color: #fff;
+}
+
+.doc-print-btn-primary:hover:not(:disabled) {
+  color: #fff;
+  filter: brightness(1.05);
+}
+
+.doc-print-btn-chip {
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+}
+
+/* ----- modal de pré-visualização ----------------------------------------- */
+
+.doc-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(12, 16, 28, 0.55);
+  backdrop-filter: blur(4px);
+}
+
+.doc-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+  max-height: min(88vh, 900px);
+  background: var(--surface, #fff);
+  border-radius: 18px;
+  border: 1px solid var(--border, #d9dceb);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+}
+
+.doc-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border, #e6e8f2);
+  font-size: 15px;
+}
+
+.doc-modal-close {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted, #6b7280);
+  cursor: pointer;
+}
+
+.doc-modal-close:hover {
+  background: var(--surface-2, #f1f2f8);
+}
+
+.doc-modal-scroll {
+  flex: 1;
+  overflow: auto;
+  padding: 22px;
+  background: var(--bg-soft, #eef0f6);
+  display: flex;
+  justify-content: center;
+}
+
+.doc-modal-error {
+  margin: 24px 0;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: rgba(210, 86, 78, 0.12);
+  border: 1px solid rgba(210, 86, 78, 0.3);
+  color: #b4453d;
+  font-weight: 600;
+  text-align: center;
+}
+
+.doc-modal-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 18px;
+  border-top: 1px solid var(--border, #e6e8f2);
+}
+
+.doc-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border-radius: 11px;
+  padding: 9px 16px;
+  font-size: 13.5px;
+  font-weight: 750;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+
+.doc-btn-primary {
+  background: var(--accent, #5b6ee0);
+  color: #fff;
+}
+
+.doc-btn-primary:hover {
+  filter: brightness(1.05);
+}
+
+.doc-btn-ghost {
+  background: transparent;
+  border-color: var(--border, #d9dceb);
+  color: var(--text, #1b2030);
+}
+
+.doc-btn-ghost:hover {
+  background: var(--surface-2, #f1f2f8);
+}
+
+/* ----- documento (preview em tela) --------------------------------------- */
+
+.doc {
+  background: #fff;
+  color: #111;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12);
+}
+
+.doc.print-thermal {
+  width: 80mm;
+  padding: 6mm 5mm;
+  font-family: "Roboto Mono", ui-monospace, "Courier New", monospace;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.doc.print-a4 {
+  width: 210mm;
+  max-width: 100%;
+  padding: 16mm;
+  font-family: "Inter", system-ui, sans-serif;
+  font-size: 13px;
+}
+
+.doc-head {
+  text-align: center;
+  margin-bottom: 12px;
+}
+
+.doc-branch {
+  margin: 0;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.doc-title {
+  margin: 2px 0 0;
+  font-size: 1.05em;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.doc-reprint {
+  margin: 6px 0 0;
+  font-weight: 800;
+  color: #b4453d;
+  letter-spacing: 0.05em;
+}
+
+.print-a4 .doc-head {
+  text-align: left;
+  border-bottom: 2px solid #111;
+  padding-bottom: 10px;
+  margin-bottom: 18px;
+}
+
+.doc-rule {
+  border: none;
+  border-top: 1px dashed #555;
+  margin: 10px 0;
+}
+
+.doc-meta {
+  margin: 0;
+}
+
+.doc-meta > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 1px 0;
+}
+
+.doc-meta dt {
+  color: #555;
+}
+
+.doc-meta dd {
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+}
+
+.print-a4 .doc-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 28px;
+  margin-bottom: 16px;
+}
+
+.doc-section-title {
+  margin: 12px 0 6px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 0.92em;
+}
+
+/* itens de comanda */
+.doc-ticket-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.doc-ticket-items > li {
+  margin-bottom: 8px;
+}
+
+.doc-ticket-line {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  font-weight: 700;
+}
+
+.doc-qty {
+  min-width: 26px;
+}
+
+.doc-ticket-mods {
+  list-style: none;
+  margin: 2px 0 0 34px;
+  padding: 0;
+  color: #333;
+}
+
+.doc-ticket-note {
+  margin: 2px 0 0 34px;
+  font-style: italic;
+}
+
+.doc-ticket-total {
+  margin: 8px 0 0;
+  font-weight: 800;
+}
+
+/* itens de conta */
+.doc-items {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.doc-items td {
+  padding: 2px 0;
+  vertical-align: top;
+}
+
+.doc-items-qty {
+  width: 34px;
+  font-weight: 700;
+}
+
+.doc-items-value {
+  text-align: right;
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.doc-totals {
+  margin: 0;
+}
+
+.doc-totals > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 1px 0;
+}
+
+.doc-totals dt {
+  color: #444;
+}
+
+.doc-totals dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 700;
+}
+
+.doc-totals-grand {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid #333;
+  font-size: 1.05em;
+}
+
+.doc-totals-grand dt,
+.doc-totals-grand dd {
+  font-weight: 800;
+  color: #111;
+}
+
+.doc-receipt-amount dd {
+  font-size: 1.2em;
+}
+
+/* tabelas A4 */
+.doc-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0;
+}
+
+.doc-table th,
+.doc-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid #ddd;
+  text-align: left;
+}
+
+.doc-table th {
+  border-bottom: 1.5px solid #111;
+  font-size: 0.85em;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.doc-num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.doc-strong {
+  font-weight: 800;
+}
+
+.doc-badge-warn {
+  margin: 8px 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(232, 162, 74, 0.16);
+  color: #9a6213;
+  font-weight: 700;
+}
+
+.doc-note {
+  margin: 10px 0 0;
+  font-style: italic;
+  color: #444;
+}
+
+.doc-report-period {
+  margin: 0 0 10px;
+  color: #555;
+}
+
+.doc-foot {
+  margin-top: 14px;
+  padding-top: 8px;
+  border-top: 1px dashed #555;
+  text-align: center;
+  color: #555;
+  font-size: 0.92em;
+}
+
+.doc-foot p {
+  margin: 2px 0;
+}
+
+/* ----- integrações nas telas --------------------------------------------- */
+
+.bill-documents .bill-doc-actions,
+.inv-po-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.bill-doc-receipts {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bill-doc-receipts li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--muted, #6b7280);
+}
+
+/* modal da mesa — documentos da conta */
+.table-payment-docs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border, #d9dceb);
+  background: var(--surface-2, #f6f7fb);
+}
+
+.table-payment-docs-label {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted, #6b7280);
+}
+
+.table-payment-docs-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.table-payment-receipts {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 6px 0 0;
+  border-top: 1px dashed var(--border, #d9dceb);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.table-payment-receipts li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted, #6b7280);
+}
+
+/* ----- regras de impressão ----------------------------------------------- */
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  .print-area,
+  .print-area * {
+    visibility: visible;
+  }
+
+  .print-area {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    box-shadow: none !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .doc {
+    box-shadow: none !important;
+  }
+
+  .doc.print-thermal {
+    width: 80mm;
+    padding: 2mm 3mm;
+  }
+
+  .doc.print-a4 {
+    width: 100%;
+    padding: 0;
+  }
+
+  @page {
+    margin: 8mm;
+  }
+}

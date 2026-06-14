@@ -356,3 +356,141 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* --- Reconciliação --- */
+.rep-recon-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-lg, 17px);
+  border: 1px solid var(--border);
+  margin-bottom: 14px;
+}
+
+.rep-recon-banner.is-ok {
+  background: var(--success-soft);
+  border-color: rgba(46, 158, 107, 0.3);
+  color: var(--success);
+}
+
+.rep-recon-banner.is-bad {
+  background: var(--warning-soft);
+  border-color: rgba(194, 137, 31, 0.3);
+  color: var(--warning);
+}
+
+.rep-recon-banner strong {
+  display: block;
+  font-size: 14.5px;
+  color: var(--text);
+}
+
+.rep-recon-banner span {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.rep-recon-list {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rep-recon-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md, 13px);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.rep-recon-list li.is-ok .rep-recon-icon {
+  color: var(--success);
+}
+
+.rep-recon-list li.is-bad {
+  border-color: rgba(194, 137, 31, 0.35);
+  background: var(--warning-soft);
+}
+
+.rep-recon-list li.is-bad .rep-recon-icon {
+  color: var(--warning);
+}
+
+.rep-recon-icon {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.rep-recon-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rep-recon-text strong {
+  font-size: 13.5px;
+  letter-spacing: -0.01em;
+}
+
+.rep-recon-text span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* --- Saúde do sistema --- */
+.rep-recon-banner.is-crit {
+  background: var(--danger-soft);
+  border-color: rgba(185, 28, 28, 0.3);
+  color: var(--danger);
+}
+
+.rep-recon-badge {
+  flex: 0 0 auto;
+  align-self: center;
+  min-width: 26px;
+  height: 24px;
+  padding: 0 8px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--warning);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.rep-sev {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+.rep-sev-info,
+.rep-sev-low {
+  background: var(--surface-3);
+  color: var(--muted);
+}
+
+.rep-sev-medium {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.rep-sev-high,
+.rep-sev-critical {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
