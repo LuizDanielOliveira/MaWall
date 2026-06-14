@@ -77,7 +77,7 @@ export function OrdersCenter({
     queryKey: ["orders", "center", listQueryParams],
     queryFn: () => api.orders(token as string, listQueryParams),
     enabled: Boolean(token && canView),
-    refetchInterval: realtimeActive ? false : 15_000,
+    refetchInterval: realtimeActive ? false : 5_000,
   });
 
   const metricsQuery = useQuery({
@@ -90,7 +90,7 @@ export function OrdersCenter({
         sort: "recent",
       }),
     enabled: Boolean(token && canView),
-    refetchInterval: realtimeActive ? false : 15_000,
+    refetchInterval: realtimeActive ? false : 5_000,
   });
 
   const detailQuery = useQuery({

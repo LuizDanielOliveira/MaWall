@@ -24,12 +24,25 @@ type JoinSessionPayload = {
   tableSessionId?: string;
 };
 
+const realtimeAllowedOrigins = [
+  process.env.CORS_ORIGIN,
+  process.env.FRONTEND_URL,
+]
+  .filter((value): value is string => Boolean(value))
+  .flatMap((value) => value.split(','))
+  .map((value) => value.trim())
+  .filter(Boolean);
+
 @WebSocketGateway({
   namespace: '/realtime',
   cors: {
-    origin: true,
+    origin:
+      realtimeAllowedOrigins.length > 0 ? realtimeAllowedOrigins : true,
     credentials: true,
   },
+  transports: ['websocket'],
+  pingInterval: 20_000,
+  pingTimeout: 30_000,
 })
 export class RealtimeGateway
   implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect
@@ -123,8 +136,23 @@ export class RealtimeGateway
         rooms,
       });
 
-      this.logger.log(`Client connected: ${client.id} user=${authUser.email}`);
-    } catch {
+      this.logger.log(
+        [
+          `Client connected socket=${client.id}`,
+          `user=${authUser.id}`,
+          `tenant=${authUser.tenantId}`,
+          `branch=${authUser.branchId ?? 'none'}`,
+          `transport=${client.conn.transport.name}`,
+          `rooms=${rooms.join(',')}`,
+          `clients=${this.server.engine.clientsCount}`,
+        ].join(' '),
+      );
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Unknown authentication error';
+      this.logger.warn(
+        `Client rejected socket=${client.id} reason=${message}`,
+      );
       client.emit('realtime.error', {
         message: 'Token inválido',
       });
@@ -136,7 +164,9 @@ export class RealtimeGateway
     const user = client.data.user as AuthUser | undefined;
 
     if (user) {
-      this.logger.log(`Client disconnected: ${client.id} user=${user.email}`);
+      this.logger.log(
+        `Client disconnected socket=${client.id} user=${user.id} tenant=${user.tenantId} branch=${user.branchId ?? 'none'} clients=${this.server.engine.clientsCount}`,
+      );
       return;
     }
 

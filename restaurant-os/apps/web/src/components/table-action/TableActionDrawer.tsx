@@ -32,6 +32,7 @@ import { ModifierSummary } from "../modifiers/ModifierSummary";
 import { PrintButton } from "../documents/PrintButton";
 import { paymentMethodLabel as documentPaymentMethodLabel } from "../documents/documents.utils";
 import { OrderComposer } from "./OrderComposer";
+import { useRealtime } from "../../realtime/RealtimeProvider";
 import {
   getProductionSummary,
   getProductionTickets,
@@ -92,6 +93,7 @@ export function TableActionDrawer({
 }: TableActionDrawerProps) {
   const queryClient = useQueryClient();
   const { can } = usePermissions();
+  const { connected: realtimeConnected } = useRealtime();
   const lastTableIdRef = useRef<string | null>(null);
   const [partySize, setPartySize] = useState(2);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
@@ -119,7 +121,7 @@ export function TableActionDrawer({
     queryKey: ["table-session-detail", tableSessionId],
     queryFn: () => api.tableSession(token as string, tableSessionId as string),
     enabled: Boolean(token && tableSessionId),
-    refetchInterval: 7000,
+    refetchInterval: realtimeConnected ? false : 3_000,
   });
 
   const availableProducts = useMemo(

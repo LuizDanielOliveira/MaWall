@@ -50,7 +50,11 @@ const waitlistStatus: Record<WaitlistStatus, { label: string; tone: string }> = 
   EXPIRED: { label: "No-show", tone: "danger" },
 };
 
-export function ReservationsCenter({ token, canManage }: Props) {
+export function ReservationsCenter({
+  token,
+  canManage,
+  realtimeActive = false,
+}: Props) {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>("reservations");
   const [date, setDate] = useState(todayLocal);
@@ -67,14 +71,14 @@ export function ReservationsCenter({ token, canManage }: Props) {
     queryKey: ["reservations", date],
     queryFn: () => api.reservations(token as string, { date }),
     enabled: Boolean(token && tab === "reservations"),
-    refetchInterval: 30_000,
+    refetchInterval: realtimeActive ? false : 5_000,
   });
 
   const waitlistQuery = useQuery({
     queryKey: ["waitlist"],
     queryFn: () => api.waitlist(token as string),
     enabled: Boolean(token && tab === "waitlist"),
-    refetchInterval: 30_000,
+    refetchInterval: realtimeActive ? false : 5_000,
   });
 
   function refresh() {

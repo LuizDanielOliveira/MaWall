@@ -660,17 +660,6 @@ export class KitchenService {
     this.realtimeService.emitToBranch(user.tenantId, branchId, event, {
       ticket,
     });
-
-    if (scope === 'bar') {
-      this.realtimeService.emitToBar(user.tenantId, branchId, event, {
-        ticket,
-      });
-      return;
-    }
-
-    this.realtimeService.emitToKitchen(user.tenantId, branchId, event, {
-      ticket,
-    });
   }
 
   private ticketInclude() {

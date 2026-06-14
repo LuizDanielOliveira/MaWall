@@ -66,7 +66,7 @@ export function BillingCenter({
     queryKey: ["bills", "center", listQueryParams],
     queryFn: () => api.bills(token as string, listQueryParams),
     enabled: Boolean(token && canView),
-    refetchInterval: realtimeActive ? false : 15_000,
+    refetchInterval: realtimeActive ? false : 5_000,
   });
 
   const metricsQuery = useQuery({
@@ -79,7 +79,7 @@ export function BillingCenter({
         sort: "recent",
       }),
     enabled: Boolean(token && canView),
-    refetchInterval: realtimeActive ? false : 15_000,
+    refetchInterval: realtimeActive ? false : 5_000,
   });
 
   const detailQuery = useQuery({
@@ -92,7 +92,7 @@ export function BillingCenter({
     queryKey: ["cash-register-current"],
     queryFn: () => api.cashRegisterCurrent(token as string),
     enabled: Boolean(token && canViewCash),
-    refetchInterval: realtimeActive ? false : 15_000,
+    refetchInterval: realtimeActive ? false : 5_000,
   });
 
   const bills = listQuery.data?.data ?? [];

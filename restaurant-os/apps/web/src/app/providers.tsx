@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from '../auth/auth-context';
+import { RealtimeProvider } from '../realtime/RealtimeProvider';
 import { App } from './App';
 
 const queryClient = new QueryClient({
@@ -16,7 +17,9 @@ export function Providers() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <App />
+        <RealtimeProvider>
+          <App />
+        </RealtimeProvider>
       </AuthProvider>
     </QueryClientProvider>
   );

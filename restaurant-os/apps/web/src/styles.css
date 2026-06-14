@@ -915,6 +915,17 @@ textarea:focus-visible {
   background: var(--success);
 }
 
+.realtime-indicator.is-connecting {
+  color: #9a6700;
+  border-color: rgba(154, 103, 0, 0.2);
+  background: #fff8c5;
+}
+
+.realtime-indicator.is-connecting span {
+  background: #bf8700;
+  animation: ember-pulse-dot 1.2s ease-out infinite;
+}
+
 .socket-pill.off {
   color: var(--danger);
   border-color: rgba(163, 58, 49, 0.2);

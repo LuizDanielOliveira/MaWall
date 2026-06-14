@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import {
@@ -10,6 +11,7 @@ import {
   OrderStatus,
   Prisma,
   ProductType,
+  StationType,
   TableSessionStatus,
   TableStatus,
 } from '@prisma/client';
@@ -27,6 +29,8 @@ import { UpdateOrderItemDto } from './dto/update-order-item.dto';
 
 @Injectable()
 export class OrdersService {
+  private readonly logger = new Logger(OrdersService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLogService: AuditLogService,
@@ -697,6 +701,7 @@ export class OrdersService {
   }
 
   async send(user: JwtPayload, orderId: string, dto: SendOrderDto) {
+    const startedAt = Date.now();
     const branchId = this.getBranchId(user);
 
     const order = await this.prisma.order.findFirst({
@@ -908,28 +913,39 @@ export class OrdersService {
     });
 
     const fullOrder = await this.findOne(user, orderId);
+    const stationTypes = new Set(
+      fullOrder.kitchenTickets.map((ticket) => ticket.kitchenStation.type),
+    );
+    const hasBarItems = stationTypes.has(StationType.BAR);
+    const hasKitchenItems = [...stationTypes].some(
+      (type) => type !== StationType.BAR,
+    );
 
     this.realtimeService.emitToBranch(user.tenantId, branchId, 'order.sent', {
       order: fullOrder,
     });
 
-    this.realtimeService.emitToKitchen(
-      user.tenantId,
-      branchId,
-      'kitchen.queue_updated',
-      {
-        order: fullOrder,
-      },
-    );
+    if (hasKitchenItems) {
+      this.realtimeService.emitToKitchen(
+        user.tenantId,
+        branchId,
+        'kitchen.queue_updated',
+        {
+          order: fullOrder,
+        },
+      );
+    }
 
-    this.realtimeService.emitToBar(
-      user.tenantId,
-      branchId,
-      'bar.queue_updated',
-      {
-        order: fullOrder,
-      },
-    );
+    if (hasBarItems) {
+      this.realtimeService.emitToBar(
+        user.tenantId,
+        branchId,
+        'bar.queue_updated',
+        {
+          order: fullOrder,
+        },
+      );
+    }
 
     this.realtimeService.emitToSession(
       user.tenantId,
@@ -939,6 +955,38 @@ export class OrdersService {
       {
         order: fullOrder,
       },
+    );
+
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'table_session.updated',
+      {
+        tableSessionId: fullOrder.tableSessionId,
+        orderId: fullOrder.id,
+      },
+    );
+
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'table.updated',
+      {
+        table: fullOrder.session.table,
+      },
+    );
+
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'bill.updated',
+      {
+        bill: fullOrder.session.bill,
+      },
+    );
+
+    this.logger.log(
+      `Order sent order=${orderId} tenant=${user.tenantId} branch=${branchId} kitchen=${hasKitchenItems} bar=${hasBarItems} durationMs=${Date.now() - startedAt}`,
     );
 
     return fullOrder;

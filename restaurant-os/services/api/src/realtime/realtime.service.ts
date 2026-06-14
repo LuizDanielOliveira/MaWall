@@ -1,8 +1,21 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import type { Server } from 'socket.io';
+
+type RealtimeContext = {
+  tenantId?: string;
+  branchId?: string;
+};
 
 @Injectable()
 export class RealtimeService {
+  private readonly logger = new Logger(RealtimeService.name);
+  private readonly loggedEvents = new Set([
+    'order.sent',
+    'kitchen.queue_updated',
+    'bar.queue_updated',
+    'kitchen.ticket.ready',
+    'bar.ticket.ready',
+  ]);
   private server: Server | null = null;
 
   bindServer(server: Server) {
@@ -38,12 +51,7 @@ export class RealtimeService {
   }
 
   emitToTenant(tenantId: string, event: string, data: unknown) {
-    if (!this.server) return;
-
-    this.server.to(this.tenantRoom(tenantId)).emit(
-      event,
-      this.envelope(event, data),
-    );
+    this.emitToRoom(this.tenantRoom(tenantId), event, data, { tenantId });
   }
 
   emitToBranch(
@@ -52,12 +60,12 @@ export class RealtimeService {
     event: string,
     data: unknown,
   ) {
-    if (!this.server || !branchId) return;
+    if (!branchId) return;
 
-    this.server.to(this.branchRoom(tenantId, branchId)).emit(
-      event,
-      this.envelope(event, data),
-    );
+    this.emitToRoom(this.branchRoom(tenantId, branchId), event, data, {
+      tenantId,
+      branchId,
+    });
   }
 
   emitToTable(
@@ -67,11 +75,13 @@ export class RealtimeService {
     event: string,
     data: unknown,
   ) {
-    if (!this.server || !branchId) return;
+    if (!branchId) return;
 
-    this.server.to(this.tableRoom(tenantId, branchId, tableId)).emit(
+    this.emitToRoom(
+      this.tableRoom(tenantId, branchId, tableId),
       event,
-      this.envelope(event, data),
+      data,
+      { tenantId, branchId },
     );
   }
 
@@ -82,11 +92,13 @@ export class RealtimeService {
     event: string,
     data: unknown,
   ) {
-    if (!this.server || !branchId) return;
+    if (!branchId) return;
 
-    this.server.to(this.sessionRoom(tenantId, branchId, tableSessionId)).emit(
+    this.emitToRoom(
+      this.sessionRoom(tenantId, branchId, tableSessionId),
       event,
-      this.envelope(event, data),
+      data,
+      { tenantId, branchId },
     );
   }
 
@@ -96,12 +108,12 @@ export class RealtimeService {
     event: string,
     data: unknown,
   ) {
-    if (!this.server || !branchId) return;
+    if (!branchId) return;
 
-    this.server.to(this.kitchenRoom(tenantId, branchId)).emit(
-      event,
-      this.envelope(event, data),
-    );
+    this.emitToRoom(this.kitchenRoom(tenantId, branchId), event, data, {
+      tenantId,
+      branchId,
+    });
   }
 
   emitToBar(
@@ -110,26 +122,44 @@ export class RealtimeService {
     event: string,
     data: unknown,
   ) {
-    if (!this.server || !branchId) return;
+    if (!branchId) return;
 
-    this.server.to(this.barRoom(tenantId, branchId)).emit(
-      event,
-      this.envelope(event, data),
-    );
+    this.emitToRoom(this.barRoom(tenantId, branchId), event, data, {
+      tenantId,
+      branchId,
+    });
   }
 
   emitToUser(userId: string, event: string, data: unknown) {
-    if (!this.server) return;
-
-    this.server.to(this.userRoom(userId)).emit(
-      event,
-      this.envelope(event, data),
-    );
+    this.emitToRoom(this.userRoom(userId), event, data);
   }
 
-  private envelope(event: string, data: unknown) {
+  private emitToRoom(
+    room: string,
+    event: string,
+    data: unknown,
+    context: RealtimeContext = {},
+  ) {
+    if (!this.server) return;
+
+    this.server.to(room).emit(event, this.envelope(event, data, context));
+
+    if (this.loggedEvents.has(event)) {
+      const recipients = this.server.sockets.adapter.rooms.get(room)?.size ?? 0;
+      this.logger.log(
+        `Event emitted event=${event} room=${room} recipients=${recipients} clients=${this.server.engine.clientsCount}`,
+      );
+    }
+  }
+
+  private envelope(
+    event: string,
+    data: unknown,
+    context: RealtimeContext,
+  ) {
     return {
       event,
+      ...context,
       data: this.safeJson(data),
       emittedAt: new Date().toISOString(),
     };

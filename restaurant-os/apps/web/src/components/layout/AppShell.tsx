@@ -61,6 +61,10 @@ type AppShellProps = {
   userName?: string;
   userEmail?: string;
   realtimeActive?: boolean;
+  realtimeConnecting?: boolean;
+  realtimeTransport?: string | null;
+  realtimeLastEventAt?: string | null;
+  realtimeDisconnectReason?: string | null;
   onRefresh?: () => void;
   onLogout?: () => void;
   children: ReactNode;
@@ -202,6 +206,10 @@ export function AppShell({
   userName = 'Administrador',
   userEmail = 'admin@demo.com',
   realtimeActive = false,
+  realtimeConnecting = false,
+  realtimeTransport,
+  realtimeLastEventAt,
+  realtimeDisconnectReason,
   onRefresh,
   onLogout,
   children,
@@ -234,6 +242,22 @@ export function AppShell({
     onSectionChange(section);
     setMobileOpen(false);
   }
+
+  const realtimeLabel = realtimeActive
+    ? 'Tempo real ativo'
+    : realtimeConnecting
+      ? 'Reconectando'
+      : 'Tempo real offline';
+  const realtimeDetails = realtimeActive
+    ? [
+        realtimeTransport ? `Transporte: ${realtimeTransport}` : null,
+        realtimeLastEventAt
+          ? `Último evento: ${new Date(realtimeLastEventAt).toLocaleTimeString('pt-BR')}`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : realtimeDisconnectReason || realtimeLabel;
 
   return (
     <div className={focused ? 'app-shell app-shell-refined is-role-focused' : 'app-shell app-shell-refined'}>
@@ -320,9 +344,18 @@ export function AppShell({
           <div className="app-topbar-actions">
             <AlertsBell onOpenCenter={() => selectSection('alerts')} />
 
-            <div className={realtimeActive ? 'realtime-indicator is-active' : 'realtime-indicator'}>
+            <div
+              className={
+                realtimeActive
+                  ? 'realtime-indicator is-active'
+                  : realtimeConnecting
+                    ? 'realtime-indicator is-connecting'
+                    : 'realtime-indicator'
+              }
+              title={realtimeDetails}
+            >
               <span />
-              {realtimeActive ? 'Tempo real ativo' : 'Tempo real offline'}
+              {realtimeLabel}
             </div>
 
             {onRefresh && (

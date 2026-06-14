@@ -92,33 +92,38 @@ export function CashCenter({
     queryKey: ["cash-register-current"],
     queryFn: () => api.cashRegisterCurrent(token as string),
     enabled: Boolean(token && canView),
-    refetchInterval: realtimeActive ? false : 15_000,
+    refetchInterval: realtimeActive ? false : 5_000,
   });
   const historyQuery = useQuery({
     queryKey: ["cash-registers", "history"],
     queryFn: () => api.cashRegisters(token as string, { page: 1, limit: 20 }),
     enabled: Boolean(token && canView),
+    refetchInterval: realtimeActive ? false : 10_000,
   });
   const unlinkedPaymentsQuery = useQuery({
     queryKey: ["cash-register-unlinked-payments"],
     queryFn: () => api.cashRegisterUnlinkedPayments(token as string),
     enabled: Boolean(token && canView),
+    refetchInterval: realtimeActive ? false : 5_000,
   });
   const selectedQuery = useQuery({
     queryKey: ["cash-register-summary", selectedCashId],
     queryFn: () =>
       api.cashRegisterSummary(token as string, selectedCashId as string),
     enabled: Boolean(token && canView && selectedCashId),
+    refetchInterval: realtimeActive ? false : 5_000,
   });
   const currentShiftQuery = useQuery({
     queryKey: ["shift-current"],
     queryFn: () => api.shiftCurrent(token as string),
     enabled: Boolean(token && canViewShifts),
+    refetchInterval: realtimeActive ? false : 5_000,
   });
   const shiftsQuery = useQuery({
     queryKey: ["shifts"],
     queryFn: () => api.shifts(token as string),
     enabled: Boolean(token && canViewShifts),
+    refetchInterval: realtimeActive ? false : 10_000,
   });
 
   const current = currentQuery.data ?? null;

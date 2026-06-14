@@ -22,7 +22,6 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { io, type Socket } from "socket.io-client";
 import { useAuth } from "../auth/auth-context";
 import { BillingCenter } from "../components/billing/BillingCenter";
 import { CashCenter } from "../components/cash/CashCenter";
@@ -45,7 +44,6 @@ import {
   type RestaurantTable,
   type TableStatus,
 } from "../lib/api";
-import { config } from "../lib/config";
 import {
   buildAlerts,
   buildDaySummary,
@@ -54,12 +52,7 @@ import {
   tableRisk,
   type FloorAlert,
 } from "../lib/floor-intel";
-
-type RealtimeEvent = {
-  event: string;
-  emittedAt?: string;
-  data?: unknown;
-};
+import { useRealtime } from "../realtime/RealtimeProvider";
 
 const statusLabel: Record<string, string> = {
   AVAILABLE: "Disponível",
@@ -109,6 +102,13 @@ const sectionPermissions: Partial<Record<AppSection, string[]>> = {
 export function OperationalDashboard() {
   const { token, user, logout } = useAuth();
   const queryClient = useQueryClient();
+  const {
+    connected,
+    connecting,
+    lastDisconnectReason,
+    lastEventAt,
+    transport,
+  } = useRealtime();
   const permissions = user?.permissions ?? [];
   const operationalProfile = useMemo(
     () => getOperationalProfile(user?.roles ?? [], permissions),
@@ -127,8 +127,6 @@ export function OperationalDashboard() {
   const [activeSection, setActiveSection] = useState<AppSection>(
     operationalProfile.defaultSection,
   );
-  const [connected, setConnected] = useState(false);
-  const [events, setEvents] = useState<RealtimeEvent[]>([]);
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
   const [tableServiceOpen, setTableServiceOpen] = useState(false);
 
@@ -136,6 +134,7 @@ export function OperationalDashboard() {
     queryKey: ["tables"],
     queryFn: () => api.tables(token as string),
     enabled: Boolean(token && permissions.includes("table.view")),
+    refetchInterval: connected ? false : 3_000,
   });
 
   const productsQuery = useQuery({
@@ -148,27 +147,28 @@ export function OperationalDashboard() {
     queryKey: ["table-sessions", "open"],
     queryFn: () => api.openSessions(token as string),
     enabled: Boolean(token && permissions.includes("table.view")),
+    refetchInterval: connected ? false : 3_000,
   });
 
   const kitchenQuery = useQuery({
     queryKey: ["kitchen", "tickets"],
     queryFn: () => api.kitchenTickets(token as string),
     enabled: Boolean(token && permissions.includes("kitchen.queue.view")),
-    refetchInterval: connected ? false : 15_000,
+    refetchInterval: connected ? false : 3_000,
   });
 
   const barQuery = useQuery({
     queryKey: ["bar", "tickets"],
     queryFn: () => api.barTickets(token as string),
     enabled: Boolean(token && permissions.includes("bar.queue.view")),
-    refetchInterval: connected ? false : 15_000,
+    refetchInterval: connected ? false : 3_000,
   });
 
   const cashCurrentQuery = useQuery({
     queryKey: ["cash-register-current"],
     queryFn: () => api.cashRegisterCurrent(token as string),
     enabled: Boolean(token && permissions.includes("cash_register.view")),
-    refetchInterval: connected ? false : 15_000,
+    refetchInterval: connected ? false : 5_000,
   });
 
   const cashHistoryQuery = useQuery({
@@ -180,7 +180,7 @@ export function OperationalDashboard() {
         limit: 1,
       }),
     enabled: Boolean(token && permissions.includes("cash_register.view")),
-    refetchInterval: connected ? false : 30_000,
+    refetchInterval: connected ? false : 10_000,
   });
 
   useEffect(() => {
@@ -191,155 +191,6 @@ export function OperationalDashboard() {
       setActiveSection(fallback);
     }
   }, [activeSection, operationalProfile.defaultSection, visibleSections]);
-
-  useEffect(() => {
-    if (!token) return;
-
-    const socket: Socket = io(config.realtimeUrl, {
-      auth: { token },
-    });
-
-    socket.on("connect", () => setConnected(true));
-    socket.on("disconnect", () => setConnected(false));
-
-    socket.onAny((event, payload: RealtimeEvent) => {
-      setEvents((current) => [
-        {
-          event,
-          emittedAt: payload?.emittedAt ?? new Date().toISOString(),
-          data: payload?.data,
-        },
-        ...current.slice(0, 39),
-      ]);
-
-      if (
-        event.startsWith("table.") ||
-        event.startsWith("table_session.") ||
-        event.startsWith("order.") ||
-        event.startsWith("bill.")
-      ) {
-        void queryClient.invalidateQueries({ queryKey: ["tables"] });
-        void queryClient.invalidateQueries({ queryKey: ["table-sessions"] });
-        void queryClient.invalidateQueries({
-          queryKey: ["table-session-detail"],
-        });
-      }
-
-      if (
-        event.startsWith("bill.") ||
-        event.startsWith("table_session.") ||
-        event.startsWith("table.") ||
-        event.startsWith("order.") ||
-        event.startsWith("kitchen.") ||
-        event.startsWith("bar.")
-      ) {
-        void queryClient.invalidateQueries({ queryKey: ["bills"] });
-      }
-
-      if (
-        event.startsWith("order.") ||
-        event.startsWith("kitchen.") ||
-        event.startsWith("bar.") ||
-        event.startsWith("bill.")
-      ) {
-        void queryClient.invalidateQueries({ queryKey: ["orders"] });
-      }
-
-      if (event.startsWith("kitchen.") || event === "kitchen.queue_updated") {
-        void queryClient.invalidateQueries({ queryKey: ["kitchen"] });
-      }
-
-      if (event.startsWith("bar.") || event === "bar.queue_updated") {
-        void queryClient.invalidateQueries({ queryKey: ["bar"] });
-      }
-
-      if (event.startsWith("customer.")) {
-        void queryClient.invalidateQueries({ queryKey: ["customers"] });
-        void queryClient.invalidateQueries({ queryKey: ["customer-detail"] });
-        void queryClient.invalidateQueries({ queryKey: ["customer-history"] });
-      }
-
-      if (event.startsWith("reservation.")) {
-        void queryClient.invalidateQueries({ queryKey: ["reservations"] });
-      }
-
-      if (event.startsWith("waitlist.")) {
-        void queryClient.invalidateQueries({ queryKey: ["waitlist"] });
-      }
-
-      if (event.startsWith("settings.")) {
-        void queryClient.invalidateQueries({ queryKey: ["branch-settings"] });
-        void queryClient.invalidateQueries({ queryKey: ["settings"] });
-      }
-
-      if (event.startsWith("operational_alert.")) {
-        void queryClient.invalidateQueries({ queryKey: ["operational-alerts"] });
-        void queryClient.invalidateQueries({
-          queryKey: ["operational-alerts-summary"],
-        });
-      }
-
-      if (
-        event.startsWith("user.") ||
-        event.startsWith("role.") ||
-        event.startsWith("permissions.")
-      ) {
-        void queryClient.invalidateQueries({ queryKey: ["admin-users"] });
-        void queryClient.invalidateQueries({ queryKey: ["admin-user"] });
-        void queryClient.invalidateQueries({ queryKey: ["admin-roles"] });
-        void queryClient.invalidateQueries({ queryKey: ["admin-role"] });
-      }
-
-      if (event.startsWith("cash_register.") || event.startsWith("shift.")) {
-        void queryClient.invalidateQueries({
-          queryKey: ["cash-register-current"],
-        });
-        void queryClient.invalidateQueries({ queryKey: ["cash-registers"] });
-        void queryClient.invalidateQueries({
-          queryKey: ["cash-register-summary"],
-        });
-        void queryClient.invalidateQueries({ queryKey: ["shift-current"] });
-        void queryClient.invalidateQueries({ queryKey: ["shifts"] });
-      }
-
-      if (
-        event.startsWith("product.") ||
-        event.startsWith("category.") ||
-        event.startsWith("modifier.") ||
-        event.startsWith("modifier_group.") ||
-        event.startsWith("recipe.") ||
-        event === "menu.updated"
-      ) {
-        void queryClient.invalidateQueries({ queryKey: ["products"] });
-        void queryClient.invalidateQueries({ queryKey: ["categories"] });
-        void queryClient.invalidateQueries({ queryKey: ["modifier-groups"] });
-        void queryClient.invalidateQueries({
-          queryKey: ["product-modifier-groups"],
-        });
-        void queryClient.invalidateQueries({ queryKey: ["product-detail"] });
-        void queryClient.invalidateQueries({ queryKey: ["product-recipe"] });
-      }
-
-      if (
-        event.startsWith("ingredient.") ||
-        event.startsWith("stock.") ||
-        event.startsWith("waste.") ||
-        event.startsWith("supplier.") ||
-        event.startsWith("purchase_order.")
-      ) {
-        void queryClient.invalidateQueries({ queryKey: ["ingredients"] });
-        void queryClient.invalidateQueries({ queryKey: ["ingredient-detail"] });
-        void queryClient.invalidateQueries({ queryKey: ["stock-movements"] });
-        void queryClient.invalidateQueries({ queryKey: ["suppliers"] });
-        void queryClient.invalidateQueries({ queryKey: ["purchase-orders"] });
-        void queryClient.invalidateQueries({ queryKey: ["product-recipe"] });
-      }
-    });
-
-    return () => {
-      socket.disconnect();
-    };
-  }, [token, queryClient]);
 
   const tables = tablesQuery.data ?? [];
   const products = productsQuery.data ?? [];
@@ -689,6 +540,10 @@ export function OperationalDashboard() {
         userName={user?.name ?? "Administrador"}
         userEmail={user?.email ?? "admin@demo.com"}
         realtimeActive={connected}
+        realtimeConnecting={connecting}
+        realtimeTransport={transport}
+        realtimeLastEventAt={lastEventAt}
+        realtimeDisconnectReason={lastDisconnectReason}
         onRefresh={() => {
           void refreshOperationalData();
         }}
