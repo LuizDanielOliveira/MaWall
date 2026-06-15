@@ -319,30 +319,37 @@ export class BillsService {
       );
     }
 
-    const pendingProduction = await this.prisma.kitchenTicket.findFirst({
-      where: {
-        tenantId: user.tenantId,
-        branchId,
-        status: {
-          in: [
-            KitchenTicketStatus.OPEN,
-            KitchenTicketStatus.IN_PREPARATION,
-            KitchenTicketStatus.READY,
-          ],
+    // Config da filial: bloquear solicitar conta com produção pendente, se exigido.
+    const billSettings = await this.settingsService.ensureBranchSettings(
+      user.tenantId,
+      branchId,
+    );
+    if (billSettings.blockBillRequestWithPendingProduction) {
+      const pendingProduction = await this.prisma.kitchenTicket.findFirst({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          status: {
+            in: [
+              KitchenTicketStatus.OPEN,
+              KitchenTicketStatus.IN_PREPARATION,
+              KitchenTicketStatus.READY,
+            ],
+          },
+          order: {
+            tableSessionId: bill.tableSessionId,
+          },
         },
-        order: {
-          tableSessionId: bill.tableSessionId,
+        select: {
+          id: true,
         },
-      },
-      select: {
-        id: true,
-      },
-    });
+      });
 
-    if (pendingProduction) {
-      throw new BadRequestException(
-        'Existem itens em produção ou aguardando entrega. Finalize a produção antes de solicitar a conta.',
-      );
+      if (pendingProduction) {
+        throw new BadRequestException(
+          'Existem itens em produção ou aguardando entrega. Finalize a produção antes de solicitar a conta.',
+        );
+      }
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
@@ -546,6 +553,20 @@ export class BillsService {
       user.tenantId,
       branchId,
     );
+
+    // Config da filial: cortesia só é permitida se habilitada.
+    if (dto.method === PaymentMethod.COURTESY && !settings.allowCourtesy) {
+      throw new BadRequestException(
+        'Cortesia está desabilitada nas configurações da filial.',
+      );
+    }
+    if (
+      dto.method === PaymentMethod.COURTESY &&
+      settings.requireCourtesyReason &&
+      !dto.note?.trim()
+    ) {
+      throw new BadRequestException('Informe o motivo da cortesia.');
+    }
 
     let linkedCashRegisterId: string | null = null;
     const updated = await this.prisma.$transaction(async (tx) => {

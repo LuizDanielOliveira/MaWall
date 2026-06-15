@@ -15,6 +15,7 @@ import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import { SettingsService } from '../settings/settings.service';
 import {
   CreateWasteDto,
   ManualStockInDto,
@@ -42,7 +43,27 @@ export class StockService {
     private readonly prisma: PrismaService,
     private readonly auditLogService: AuditLogService,
     private readonly realtimeService: RealtimeService,
+    private readonly settingsService: SettingsService,
   ) {}
+
+  /** Bloqueia baixa que deixaria o saldo negativo, se a filial não permitir. */
+  private async assertStockNotNegative(
+    tenantId: string,
+    branchId: string,
+    resulting: Prisma.Decimal,
+    ingredientName: string,
+  ) {
+    if (resulting.greaterThanOrEqualTo(0)) return;
+    const settings = await this.settingsService.ensureBranchSettings(
+      tenantId,
+      branchId,
+    );
+    if (!settings.allowNegativeStock) {
+      throw new BadRequestException(
+        `Saldo insuficiente de "${ingredientName}". Estoque negativo está desabilitado nas configurações.`,
+      );
+    }
+  }
 
   async findMovements(
     user: JwtPayload,
@@ -161,9 +182,16 @@ export class StockService {
         dto.ingredientId,
       );
       const quantity = new Prisma.Decimal(dto.quantity);
+      const resulting = ingredient.currentStock.minus(quantity);
+      await this.assertStockNotNegative(
+        user.tenantId,
+        branchId,
+        resulting,
+        ingredient.name,
+      );
       const updated = await tx.ingredient.update({
         where: { id: ingredient.id },
-        data: { currentStock: ingredient.currentStock.minus(quantity) },
+        data: { currentStock: resulting },
       });
       const movement = await tx.stockMovement.create({
         data: {
@@ -252,6 +280,13 @@ export class StockService {
         quantity,
         ingredient.averageCostCents,
       );
+      const resulting = ingredient.currentStock.minus(quantity);
+      await this.assertStockNotNegative(
+        user.tenantId,
+        branchId,
+        resulting,
+        ingredient.name,
+      );
       const waste = await tx.wasteRecord.create({
         data: {
           tenantId: user.tenantId,
@@ -266,7 +301,7 @@ export class StockService {
       });
       const updated = await tx.ingredient.update({
         where: { id: ingredient.id },
-        data: { currentStock: ingredient.currentStock.minus(quantity) },
+        data: { currentStock: resulting },
       });
       const movement = await tx.stockMovement.create({
         data: {

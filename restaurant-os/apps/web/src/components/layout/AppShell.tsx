@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { AlertsBell } from '../alerts/AlertsBell';
+import { RealtimeStatus } from '../../ui/components';
 
 export type AppSection =
   | 'overview'
@@ -344,19 +345,17 @@ export function AppShell({
           <div className="app-topbar-actions">
             <AlertsBell onOpenCenter={() => selectSection('alerts')} />
 
-            <div
-              className={
+            <RealtimeStatus
+              state={
                 realtimeActive
-                  ? 'realtime-indicator is-active'
+                  ? 'connected'
                   : realtimeConnecting
-                    ? 'realtime-indicator is-connecting'
-                    : 'realtime-indicator'
+                    ? 'reconnecting'
+                    : 'disconnected'
               }
+              label={realtimeLabel}
               title={realtimeDetails}
-            >
-              <span />
-              {realtimeLabel}
-            </div>
+            />
 
             {onRefresh && (
               <button className="secondary-action" onClick={onRefresh}>
