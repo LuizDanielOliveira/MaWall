@@ -3,13 +3,12 @@ import { ArrowLeft, Minus, Plus } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../../auth/auth-context";
-import { api } from "../../lib/api";
+import { api, ApiError } from "../../lib/api";
 import {
   elapsedLabel,
   money,
   openSessionOf,
   tableStatusInfo,
-  useSessionBill,
   useWaiterTables,
 } from "../waiter-data";
 
@@ -21,24 +20,38 @@ export function WaiterTableDetail() {
   const { data: tables } = useWaiterTables();
   const table = (tables ?? []).find((t) => t.id === tableId);
   const session = table ? openSessionOf(table) : null;
-  const { data: bill } = useSessionBill(session?.id);
+  const bill = session?.bill ?? null; // vem de /tables (atualizado por realtime)
   const [partySize, setPartySize] = useState(2);
+  const [error, setError] = useState<string | null>(null);
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ["tables"] });
     void queryClient.invalidateQueries({ queryKey: ["table-session-detail"] });
-    void queryClient.invalidateQueries({ queryKey: ["bills"] });
   };
 
   const openSession = useMutation({
     mutationFn: () =>
       api.openTableSession(token ?? "", { tableId: tableId as string, partySize }),
-    onSuccess: refresh,
+    onSuccess: () => {
+      setError(null);
+      refresh();
+    },
+    onError: (err) =>
+      setError(err instanceof ApiError ? err.message : "Não foi possível abrir."),
   });
 
   const requestBill = useMutation({
     mutationFn: () => api.requestBill(token ?? "", bill!.id, {}),
-    onSuccess: refresh,
+    onSuccess: () => {
+      setError(null);
+      refresh();
+    },
+    onError: (err) =>
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível solicitar a conta.",
+      ),
   });
 
   if (!table) {
@@ -51,9 +64,9 @@ export function WaiterTableDetail() {
   }
 
   const info = tableStatusInfo(table.status);
-  const total = bill?.totalCents ?? session?.bill?.totalCents ?? 0;
+  const total = bill?.totalCents ?? 0;
   const remaining = (bill?.totalCents ?? 0) - (bill?.paidCents ?? 0);
-  const ordersCount = session?.orders?.length ?? table.sessions?.[0]?.orders?.length ?? 0;
+  const ordersCount = session?.orders?.length ?? 0;
 
   return (
     <div className="wt-page">
@@ -62,6 +75,8 @@ export function WaiterTableDetail() {
         badge={<span className={`wt-badge wt-st-${info.tone}`}>{info.label}</span>}
         onBack={() => navigate("/tables")}
       />
+
+      {error && <div className="wt-toast-error">{error}</div>}
 
       {/* Mesa disponível */}
       {table.status === "AVAILABLE" && (
@@ -137,7 +152,7 @@ export function WaiterTableDetail() {
               <button
                 type="button"
                 className="wt-btn wt-btn-secondary"
-                disabled={total <= 0 || requestBill.isPending}
+                disabled={!bill || total <= 0 || requestBill.isPending}
                 onClick={() => requestBill.mutate()}
               >
                 {requestBill.isPending ? "Solicitando..." : "Solicitar conta"}

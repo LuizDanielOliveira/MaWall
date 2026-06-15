@@ -104,13 +104,3 @@ export function useSessionDetail(sessionId: string | null | undefined) {
     enabled: Boolean(token && sessionId),
   });
 }
-
-/** Conta por sessão. */
-export function useSessionBill(sessionId: string | null | undefined) {
-  const { token } = useAuth();
-  return useQuery({
-    queryKey: ["bills", "session", sessionId],
-    queryFn: () => api.billBySession(token ?? "", sessionId as string),
-    enabled: Boolean(token && sessionId),
-  });
-}

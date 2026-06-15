@@ -5,7 +5,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../../auth/auth-context";
 import { api, ApiError, type PaymentMethod } from "../../lib/api";
 import { paymentMethodLabel } from "../../ui/status";
-import { money, openSessionOf, useSessionBill, useWaiterTables } from "../waiter-data";
+import { money, openSessionOf, useWaiterTables } from "../waiter-data";
 
 // Métodos que o garçom pode registrar (sem cortesia/pendente).
 const METHODS: PaymentMethod[] = [
@@ -25,7 +25,7 @@ export function WaiterCheckout() {
   const { data: tables } = useWaiterTables();
   const table = (tables ?? []).find((t) => t.id === tableId);
   const session = table ? openSessionOf(table) : null;
-  const { data: bill } = useSessionBill(session?.id);
+  const bill = session?.bill ?? null; // de /tables (atualizado por realtime)
 
   const [method, setMethod] = useState<PaymentMethod>("CASH");
   const [error, setError] = useState<string | null>(null);
