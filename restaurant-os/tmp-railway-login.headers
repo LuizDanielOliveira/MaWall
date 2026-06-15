@@ -1,0 +1,31 @@
+HTTP/1.1 201 Created
+access-control-allow-credentials: true
+content-security-policy: default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data:;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests
+Content-Type: application/json; charset=utf-8
+cross-origin-opener-policy: same-origin
+cross-origin-resource-policy: same-origin
+Date: Mon, 15 Jun 2026 20:23:44 GMT
+etag: W/"561-d+h6ggehtoXh0mletxHIhsaSSA0"
+origin-agent-cluster: ?1
+referrer-policy: no-referrer
+Server: railway-hikari
+Set-Cookie: access_token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJlYjlkNzI0Yy1iMGIyLTQ4NGMtOGQwOS01ZTRiOGYzMGEzMGIiLCJ0ZW5hbnRJZCI6IjRkM2ZhNWYyLTllNTktNDIwMC04NDk5LTE0ZjJkY2ZmYzhkMSIsImJyYW5jaElkIjoiOGI1ZDc4ZTQtY2JiZS00YjM1LWFlNmEtMjNmOTA4ZWNhNjQxIiwiZW1haWwiOiJhZG1pbkBkZW1vLmNvbSIsImlhdCI6MTc4MTU1NTAyNCwiZXhwIjoxNzgxNTU1OTI0fQ.6pseHt63FqnnN2TwHBvQ28t0viq8Nf6CqwuN1fXz0CM; Path=/; HttpOnly; Secure; SameSite=Lax
+Set-Cookie: refresh_token=8dfc9ed5c6922edccef77454fe177584b39f96f9adb18a97d82fa04f8e5b61871049adfe0aef1930fc7fa1dbd3e42934; Path=/api/auth; HttpOnly; Secure; SameSite=Lax
+Set-Cookie: session_persistent=0; Path=/api/auth; HttpOnly; Secure; SameSite=Lax
+strict-transport-security: max-age=31536000; includeSubDomains
+vary: Origin, Accept-Encoding
+x-content-type-options: nosniff
+x-dns-prefetch-control: off
+x-download-options: noopen
+x-frame-options: SAMEORIGIN
+x-permitted-cross-domain-policies: none
+x-railway-edge: railway/us-west2
+x-railway-request-id: vj5hwdg7RTa71xIx-_9nXA
+x-ratelimit-limit: 5
+x-ratelimit-remaining: 4
+x-ratelimit-reset: 60
+x-xss-protection: 0
+Transfer-Encoding: chunked
+x-hikari-trace: atl1.mwdw
+Connection: keep-alive
+

@@ -47,16 +47,53 @@ function isAuthFlowPath(path: string) {
 
 // Refresh compartilhado: vários 401 simultâneos dividem uma única renovação.
 let refreshPromise: Promise<boolean> | null = null;
+let refreshBlocked = false;
+let authExpiredNotified = false;
+const AUTH_EXPIRED_EVENT = "restaurant-os:auth-expired";
+
+function notifyAuthExpired() {
+  if (authExpiredNotified || typeof window === "undefined") return;
+  authExpiredNotified = true;
+  window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
+}
+
+export function resetAuthSessionState() {
+  refreshBlocked = false;
+  authExpiredNotified = false;
+}
+
+export function onAuthExpired(listener: () => void) {
+  if (typeof window === "undefined") return () => undefined;
+  window.addEventListener(AUTH_EXPIRED_EVENT, listener);
+  return () => window.removeEventListener(AUTH_EXPIRED_EVENT, listener);
+}
 
 function tryRefresh(): Promise<boolean> {
+  if (refreshBlocked) {
+    return Promise.resolve(false);
+  }
+
   if (!refreshPromise) {
     refreshPromise = fetch(buildUrl("/auth/refresh"), {
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
     })
-      .then((response) => response.ok)
-      .catch(() => false)
+      .then((response) => {
+        if (response.ok) {
+          resetAuthSessionState();
+          return true;
+        }
+
+        refreshBlocked = true;
+        notifyAuthExpired();
+        return false;
+      })
+      .catch(() => {
+        refreshBlocked = true;
+        notifyAuthExpired();
+        return false;
+      })
       .finally(() => {
         refreshPromise = null;
       });
@@ -1833,6 +1870,9 @@ export const api = {
     return apiFetch<LoginResponse>("/auth/login", {
       method: "POST",
       body: { email, password, remember },
+    }).then((response) => {
+      resetAuthSessionState();
+      return response;
     });
   },
 

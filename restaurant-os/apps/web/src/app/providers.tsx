@@ -1,5 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { AuthProvider } from '../auth/auth-context';
+import { onAuthExpired } from '../lib/api';
 import { RealtimeProvider } from '../realtime/RealtimeProvider';
 import { App } from './App';
 
@@ -13,13 +15,28 @@ const queryClient = new QueryClient({
   },
 });
 
+function SessionQueryBoundary({ children }: { children: React.ReactNode }) {
+  useEffect(
+    () =>
+      onAuthExpired(() => {
+        void queryClient.cancelQueries();
+        queryClient.clear();
+      }),
+    [],
+  );
+
+  return children;
+}
+
 export function Providers() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <RealtimeProvider>
-          <App />
-        </RealtimeProvider>
+        <SessionQueryBoundary>
+          <RealtimeProvider>
+            <App />
+          </RealtimeProvider>
+        </SessionQueryBoundary>
       </AuthProvider>
     </QueryClientProvider>
   );

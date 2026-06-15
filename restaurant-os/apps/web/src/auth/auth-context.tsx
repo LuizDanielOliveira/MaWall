@@ -4,11 +4,17 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
 import { flushSync } from 'react-dom';
-import { api, type AuthUser } from '../lib/api';
+import {
+  api,
+  onAuthExpired,
+  resetAuthSessionState,
+  type AuthUser,
+} from '../lib/api';
 
 /**
  * Sentinela de sessão. O access token vive apenas em cookie httpOnly (inacessível
@@ -48,6 +54,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const authenticatedRef = useRef(false);
+
+  useEffect(
+    () =>
+      onAuthExpired(() => {
+        const wasAuthenticated = authenticatedRef.current;
+        authenticatedRef.current = false;
+        withViewTransition(() => {
+          setToken(null);
+          setUser(null);
+          setLoading(false);
+          setError(
+            wasAuthenticated
+              ? 'Sua sessão expirou. Entre novamente para continuar.'
+              : null,
+          );
+        });
+      }),
+    [],
+  );
 
   // Restaura a sessão pelo cookie (api.me tenta refresh automático no 401).
   useEffect(() => {
@@ -57,12 +83,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const currentUser = await api.me();
         if (!active) return;
+        authenticatedRef.current = true;
         withViewTransition(() => {
           setUser(currentUser);
           setToken(COOKIE_SESSION);
         });
       } catch {
         if (!active) return;
+        authenticatedRef.current = false;
         setUser(null);
         setToken(null);
       } finally {
@@ -81,6 +109,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     try {
       const { user: loggedUser } = await api.login(email, password, remember);
+      authenticatedRef.current = true;
       withViewTransition(() => {
         setUser(loggedUser);
         setToken(COOKIE_SESSION);
@@ -98,6 +127,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void api.logout().catch(() => {
       /* logout é best-effort no cliente */
     });
+    resetAuthSessionState();
+    authenticatedRef.current = false;
+    setError(null);
     setToken(null);
     setUser(null);
   }, []);

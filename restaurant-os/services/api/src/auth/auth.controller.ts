@@ -32,7 +32,21 @@ export class AuthController {
 
   private cookieBase(): CookieOptions {
     const isProd = this.configService.get<string>('NODE_ENV') === 'production';
-    return { httpOnly: true, sameSite: 'lax', secure: isProd };
+    const configuredSameSite = this.configService.get<
+      'lax' | 'strict' | 'none'
+    >('AUTH_COOKIE_SAME_SITE');
+    const sameSite = configuredSameSite ?? (isProd ? 'none' : 'lax');
+    const partitioned =
+      this.configService.get<string>('AUTH_COOKIE_PARTITIONED') === 'true' ||
+      (isProd &&
+        this.configService.get<string>('AUTH_COOKIE_PARTITIONED') !== 'false');
+
+    return {
+      httpOnly: true,
+      sameSite,
+      secure: isProd || sameSite === 'none' || partitioned,
+      ...(partitioned ? { partitioned: true } : {}),
+    };
   }
 
   private setAuthCookies(
