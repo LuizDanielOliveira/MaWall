@@ -577,6 +577,125 @@
   padding: 0 28px;
 }
 
+/* ---- Bottom sheet de modificadores ---- */
+.wt-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(15, 18, 40, 0.45);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  animation: wt-fade 0.16s ease;
+}
+.wt-sheet {
+  width: 100%;
+  max-width: 560px;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface, #fff);
+  border-radius: 22px 22px 0 0;
+  animation: wt-slideup 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes wt-fade {
+  from { opacity: 0; }
+}
+@keyframes wt-slideup {
+  from { transform: translateY(100%); }
+}
+.wt-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px var(--wt-pad) 10px;
+  border-bottom: 1px solid var(--border, #e6e8ef);
+}
+.wt-sheet-head strong {
+  font-size: 17px;
+  letter-spacing: -0.02em;
+}
+.wt-sheet-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 12px var(--wt-pad);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.wt-modgroup-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 9px;
+}
+.wt-modgroup-head span {
+  font-size: 15px;
+  font-weight: 800;
+}
+.wt-modgroup-head small {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--accent, #5b6ee0);
+}
+.wt-modopts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.wt-modopt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--wt-touch);
+  padding: 0 14px;
+  border-radius: 13px;
+  border: 1.5px solid var(--border, #e6e8ef);
+  background: var(--surface, #fff);
+  text-align: left;
+  cursor: pointer;
+}
+.wt-modopt.is-on {
+  border-color: var(--accent, #5b6ee0);
+  background: rgba(91, 110, 224, 0.08);
+}
+.wt-modmark {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 1.5px solid var(--border-strong, #d4d7e3);
+  color: #fff;
+  flex: 0 0 auto;
+}
+.wt-modmark.round {
+  border-radius: 999px;
+}
+.wt-modopt.is-on .wt-modmark {
+  background: var(--accent, #5b6ee0);
+  border-color: var(--accent, #5b6ee0);
+}
+.wt-modopt-name {
+  flex: 1;
+  font-size: 15px;
+  font-weight: 600;
+}
+.wt-modopt-price {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--muted, #6b7280);
+  font-variant-numeric: tabular-nums;
+}
+.wt-sheet-foot {
+  flex: 0 0 auto;
+  padding: 12px var(--wt-pad) calc(14px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border, #e6e8ef);
+}
+
 /* Telas largas: limita a coluna para não esticar demais. */
 @media (min-width: 640px) {
   .wt-page,

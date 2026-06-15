@@ -3,7 +3,8 @@ import { ArrowLeft, Plus, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../../auth/auth-context";
-import { api, ApiError } from "../../lib/api";
+import { api, ApiError, type Product, type ProductModifierGroup } from "../../lib/api";
+import { ModifierSheet, type ChosenModifier } from "../components/ModifierSheet";
 import { money, openSessionOf, useSessionDetail, useWaiterTables } from "../waiter-data";
 
 export function WaiterOrder() {
@@ -21,6 +22,11 @@ export function WaiterOrder() {
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [tappedId, setTappedId] = useState<string | null>(null);
+  const [pending, setPending] = useState<{
+    product: Product;
+    groups: ProductModifierGroup[];
+  } | null>(null);
 
   const { data: categories } = useQuery({
     queryKey: ["categories"],
@@ -37,16 +43,24 @@ export function WaiterOrder() {
     queryClient.invalidateQueries({ queryKey: ["table-session-detail"] });
 
   const addItem = useMutation({
-    mutationFn: async (productId: string) => {
+    mutationFn: async (input: {
+      productId: string;
+      modifiers?: ChosenModifier[];
+    }) => {
       let orderId = draftOrder?.id;
       if (!orderId) {
         const created = await api.createOrder(token ?? "", session!.id);
         orderId = created.id;
       }
-      return api.addOrderItem(token ?? "", orderId, { productId, quantity: 1 });
+      return api.addOrderItem(token ?? "", orderId, {
+        productId: input.productId,
+        quantity: 1,
+        modifiers: input.modifiers,
+      });
     },
     onSuccess: () => {
       setError(null);
+      setPending(null);
       void refreshOrder();
     },
     onError: (err) =>
@@ -54,6 +68,29 @@ export function WaiterOrder() {
         err instanceof ApiError ? err.message : "Não foi possível adicionar.",
       ),
   });
+
+  // Toca no produto: se tiver grupos de modificador, abre o seletor; senão, 1 toque.
+  async function onTapProduct(product: Product) {
+    setError(null);
+    setTappedId(product.id);
+    try {
+      const groups = (
+        await api.productModifierGroups(token ?? "", product.id)
+      )
+        .filter((g) => g.modifierGroup.isActive)
+        .sort((a, b) => a.sortOrder - b.sortOrder);
+      if (groups.length === 0) {
+        addItem.mutate({ productId: product.id });
+      } else {
+        setPending({ product, groups });
+      }
+    } catch {
+      // sem grupos acessíveis → tenta adicionar direto
+      addItem.mutate({ productId: product.id });
+    } finally {
+      setTappedId(null);
+    }
+  }
 
   const sendOrder = useMutation({
     mutationFn: () => api.sendOrder(token ?? "", draftOrder!.id),
@@ -143,8 +180,8 @@ export function WaiterOrder() {
             key={p.id}
             type="button"
             className="wt-product"
-            disabled={addItem.isPending}
-            onClick={() => addItem.mutate(p.id)}
+            disabled={addItem.isPending || tappedId === p.id}
+            onClick={() => onTapProduct(p)}
           >
             <span className="wt-product-name">{p.name}</span>
             <span className="wt-product-foot">
@@ -174,6 +211,18 @@ export function WaiterOrder() {
             {sendOrder.isPending ? "Enviando..." : "Enviar para preparo"}
           </button>
         </div>
+      )}
+
+      {pending && (
+        <ModifierSheet
+          product={pending.product}
+          groups={pending.groups}
+          busy={addItem.isPending}
+          onClose={() => setPending(null)}
+          onConfirm={(mods) =>
+            addItem.mutate({ productId: pending.product.id, modifiers: mods })
+          }
+        />
       )}
     </div>
   );
