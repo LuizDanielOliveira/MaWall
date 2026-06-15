@@ -30,7 +30,7 @@ type RealtimeSocket = Omit<Socket, 'data'> & {
   };
 };
 
-const realtimeAllowedOrigins = [
+const configuredRealtimeOrigins = [
   process.env.CORS_ORIGIN,
   process.env.FRONTEND_URL,
 ]
@@ -39,10 +39,17 @@ const realtimeAllowedOrigins = [
   .map((value) => value.trim())
   .filter(Boolean);
 
+// Nunca usar wildcard (`origin: true`) com credenciais. Sem origem configurada,
+// cai para o frontend de desenvolvimento — sempre uma allowlist explícita.
+const realtimeAllowedOrigins =
+  configuredRealtimeOrigins.length > 0
+    ? configuredRealtimeOrigins
+    : ['http://localhost:5173'];
+
 @WebSocketGateway({
   namespace: '/realtime',
   cors: {
-    origin: realtimeAllowedOrigins.length > 0 ? realtimeAllowedOrigins : true,
+    origin: realtimeAllowedOrigins,
     credentials: true,
   },
   transports: ['websocket'],
@@ -299,6 +306,15 @@ export class RealtimeGateway
       authorization.startsWith('Bearer ')
     ) {
       return authorization.slice('Bearer '.length);
+    }
+
+    // Cookie httpOnly enviado no handshake (withCredentials no cliente).
+    const cookieHeader = client.handshake.headers.cookie;
+    if (typeof cookieHeader === 'string') {
+      const match = /(?:^|;\s*)access_token=([^;]+)/.exec(cookieHeader);
+      if (match) {
+        return decodeURIComponent(match[1]);
+      }
     }
 
     return null;

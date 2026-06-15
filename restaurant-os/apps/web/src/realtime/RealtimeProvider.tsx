@@ -63,7 +63,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     setLastDisconnectReason(null);
 
     const socket: Socket = io(config.realtimeUrl, {
-      auth: { token },
+      // Auth via cookie httpOnly enviado no handshake.
+      withCredentials: true,
       transports: ["websocket"],
       upgrade: false,
       reconnection: true,

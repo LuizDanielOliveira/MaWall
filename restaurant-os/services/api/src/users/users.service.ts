@@ -68,7 +68,9 @@ export class UsersService {
       },
     });
 
-    if (!user) {
+    // Usuário desativado/bloqueado perde acesso imediatamente, mesmo com
+    // um access token ainda válido (não dependemos da expiração do JWT).
+    if (!user || user.status !== UserStatus.ACTIVE) {
       return null;
     }
 

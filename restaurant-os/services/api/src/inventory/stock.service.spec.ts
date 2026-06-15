@@ -17,13 +17,19 @@ describe('StockService', () => {
     const auditLogService = { create: jest.fn() };
     const realtimeService = { emitToBranch: jest.fn() };
     const prisma = { $transaction: jest.fn() };
+    const settingsService = {
+      ensureBranchSettings: jest
+        .fn()
+        .mockResolvedValue({ allowNegativeStock: true }),
+    };
     const service = new StockService(
       prisma as never,
       auditLogService as never,
       realtimeService as never,
+      settingsService as never,
     );
 
-    return { service, prisma, auditLogService, realtimeService };
+    return { service, prisma, auditLogService, realtimeService, settingsService };
   }
 
   it('consumes each recipe ingredient proportionally to the delivered item', async () => {

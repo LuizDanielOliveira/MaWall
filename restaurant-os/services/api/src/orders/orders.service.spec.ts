@@ -39,6 +39,11 @@ describe('OrdersService workflow guards', () => {
       prisma as never,
       { create: jest.fn() } as never,
       {} as never,
+      {
+        ensureBranchSettings: jest
+          .fn()
+          .mockResolvedValue({ blockSaleWithoutStock: false }),
+      } as never,
     );
 
     return { prisma, service };
@@ -90,6 +95,11 @@ describe('OrdersService workflow guards', () => {
       prisma as never,
       { create: jest.fn() } as never,
       {} as never,
+      {
+        ensureBranchSettings: jest
+          .fn()
+          .mockResolvedValue({ blockSaleWithoutStock: false }),
+      } as never,
     );
 
     const result = await service.findAll(user as never, {
@@ -178,6 +188,11 @@ describe('OrdersService workflow guards', () => {
       prisma as never,
       audit as never,
       realtime as never,
+      {
+        ensureBranchSettings: jest
+          .fn()
+          .mockResolvedValue({ blockSaleWithoutStock: false }),
+      } as never,
     );
 
     const result = await service.cancel(user as never, draftOrder.id, {
@@ -217,6 +232,11 @@ describe('OrdersService workflow guards', () => {
       prisma as never,
       { create: jest.fn() } as never,
       {} as never,
+      {
+        ensureBranchSettings: jest
+          .fn()
+          .mockResolvedValue({ blockSaleWithoutStock: false }),
+      } as never,
     );
 
     await expect(
@@ -265,6 +285,11 @@ describe('OrdersService workflow guards', () => {
       prisma as never,
       { create: jest.fn() } as never,
       {} as never,
+      {
+        ensureBranchSettings: jest
+          .fn()
+          .mockResolvedValue({ blockSaleWithoutStock: false }),
+      } as never,
     );
 
     await expect(
@@ -329,6 +354,11 @@ describe('OrdersService workflow guards', () => {
       prisma as never,
       { create: jest.fn() } as never,
       {} as never,
+      {
+        ensureBranchSettings: jest
+          .fn()
+          .mockResolvedValue({ blockSaleWithoutStock: false }),
+      } as never,
     );
 
     await expect(
@@ -400,6 +430,11 @@ describe('OrdersService workflow guards', () => {
       prisma as never,
       { create: jest.fn() } as never,
       {} as never,
+      {
+        ensureBranchSettings: jest
+          .fn()
+          .mockResolvedValue({ blockSaleWithoutStock: false }),
+      } as never,
     );
 
     await expect(
@@ -496,6 +531,11 @@ describe('OrdersService workflow guards', () => {
       prisma as never,
       audit as never,
       realtime as never,
+      {
+        ensureBranchSettings: jest
+          .fn()
+          .mockResolvedValue({ blockSaleWithoutStock: false }),
+      } as never,
     );
 
     await service.addItem(user as never, order.id, {
@@ -625,6 +665,11 @@ describe('OrdersService workflow guards', () => {
       prisma as never,
       { create: jest.fn() } as never,
       realtime as never,
+      {
+        ensureBranchSettings: jest
+          .fn()
+          .mockResolvedValue({ blockSaleWithoutStock: false }),
+      } as never,
     );
 
     await service.send(user as never, order.id, {});

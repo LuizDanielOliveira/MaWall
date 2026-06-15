@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { BranchesModule } from './branches/branches.module';
@@ -40,6 +42,9 @@ import { AuditLogsModule } from './audit/audit-logs.module';
       envFilePath: '.env',
       validate: validateEnv,
     }),
+    // Rate limiting global: teto de 100 req/min por IP (rotas sensíveis,
+    // como /auth/login, têm limites mais rígidos via @Throttle).
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }]),
     DatabaseModule,
     AuditModule,
     AuditLogsModule,
@@ -71,6 +76,10 @@ import { AuditLogsModule } from './audit/audit-logs.module';
     BillsModule,
     DocumentsModule,
     RealtimeModule,
+  ],
+  providers: [
+    // Aplica o rate limiting a todas as rotas HTTP.
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
   ],
 })
 export class AppModule {}

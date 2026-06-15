@@ -217,7 +217,7 @@ describe('CashRegistersService', () => {
         countedCashCents: 19_000,
       }),
     ).rejects.toThrow(
-      'Explique a diferenÃ§a da gaveta antes de fechar o caixa',
+      'Explique a diferença da gaveta antes de fechar o caixa',
     );
   });
 });

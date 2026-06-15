@@ -19,6 +19,7 @@ import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import { SettingsService } from '../settings/settings.service';
 import { AddOrderItemDto } from './dto/add-order-item.dto';
 import { CancelOrderDto } from './dto/cancel-order.dto';
 import { CancelOrderItemDto } from './dto/cancel-order-item.dto';
@@ -35,6 +36,7 @@ export class OrdersService {
     private readonly prisma: PrismaService,
     private readonly auditLogService: AuditLogService,
     private readonly realtimeService: RealtimeService,
+    private readonly settingsService: SettingsService,
   ) {}
 
   private getBranchId(user: JwtPayload) {
@@ -376,6 +378,11 @@ export class OrdersService {
       include: {
         category: true,
         kitchenStation: true,
+        recipe: {
+          include: {
+            items: { include: { ingredient: true } },
+          },
+        },
         modifierGroups: {
           orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
           include: {
@@ -411,6 +418,23 @@ export class OrdersService {
       throw new BadRequestException(
         'Produto vendável precisa de uma estação de preparo',
       );
+    }
+
+    // Blindagem de estoque: bloqueia a venda quando a receita não pode ser
+    // atendida pelo saldo atual de ingredientes (apenas se a filial exigir).
+    const settings = await this.settingsService.ensureBranchSettings(
+      user.tenantId,
+      branchId,
+    );
+    if (settings.blockSaleWithoutStock && product.recipe) {
+      for (const recipeItem of product.recipe.items) {
+        const required = recipeItem.quantity.mul(dto.quantity);
+        if (recipeItem.ingredient.currentStock.lessThan(required)) {
+          throw new BadRequestException(
+            `Estoque insuficiente de "${recipeItem.ingredient.name}" para vender ${dto.quantity}x "${product.name}".`,
+          );
+        }
+      }
     }
 
     const requestedModifiers = dto.modifiers ?? [];

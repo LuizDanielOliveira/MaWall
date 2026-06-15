@@ -57,6 +57,15 @@ describe('BillsService workflow guards', () => {
         emitToBranch: jest.fn(),
         emitToSession: jest.fn(),
       } as never,
+      {
+        ensureBranchSettings: jest.fn().mockResolvedValue({
+          blockBillRequestWithPendingProduction: true,
+          allowCourtesy: false,
+          requireCourtesyReason: true,
+          requireOpenCashRegisterForPayments: false,
+          serviceFeePercent: 10,
+        }),
+      } as never,
     );
 
     return { prisma, service };

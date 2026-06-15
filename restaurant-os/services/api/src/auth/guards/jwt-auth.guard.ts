@@ -39,6 +39,16 @@ export class JwtAuthGuard implements CanActivate {
   }
 
   private extractTokenFromHeader(request: Request) {
+    // Preferência: cookie httpOnly (não acessível a JS, mitiga XSS).
+    const cookieToken = (
+      request as Request & { cookies?: Record<string, string> }
+    ).cookies?.access_token;
+
+    if (cookieToken) {
+      return cookieToken;
+    }
+
+    // Fallback: Authorization Bearer (ferramentas/integrações/testes).
     const authorization = request.headers.authorization;
 
     if (!authorization) {

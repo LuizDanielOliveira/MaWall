@@ -9,7 +9,13 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import { api, type AuthUser } from '../lib/api';
-import { tokenStorage } from '../lib/token-storage';
+
+/**
+ * Sentinela de sessão. O access token vive apenas em cookie httpOnly (inacessível
+ * ao JS), então o front não guarda o token de verdade — usa este marcador só para
+ * sinalizar "logado" aos componentes que ainda recebem `token`.
+ */
+const COOKIE_SESSION = 'cookie';
 
 /** Cross-fade cinematográfico entre login e dashboard (View Transitions API). */
 function withViewTransition(update: () => void) {
@@ -38,61 +44,60 @@ type AuthContextValue = {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [token, setToken] = useState<string | null>(() => tokenStorage.get());
+  const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
-  const [loading, setLoading] = useState(Boolean(tokenStorage.get()));
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadUser = useCallback(async (accessToken: string) => {
+  // Restaura a sessão pelo cookie (api.me tenta refresh automático no 401).
+  useEffect(() => {
+    let active = true;
+
+    void (async () => {
+      try {
+        const currentUser = await api.me();
+        if (!active) return;
+        withViewTransition(() => {
+          setUser(currentUser);
+          setToken(COOKIE_SESSION);
+        });
+      } catch {
+        if (!active) return;
+        setUser(null);
+        setToken(null);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const login = useCallback(async (email: string, password: string) => {
     setLoading(true);
     setError(null);
 
     try {
-      const currentUser = await api.me(accessToken);
-      withViewTransition(() => setUser(currentUser));
+      const { user: loggedUser } = await api.login(email, password);
+      withViewTransition(() => {
+        setUser(loggedUser);
+        setToken(COOKIE_SESSION);
+      });
     } catch (err) {
-      tokenStorage.clear();
-      setToken(null);
-      setUser(null);
-      setError(err instanceof Error ? err.message : 'Erro ao carregar usuário');
+      setError(err instanceof Error ? err.message : 'Erro ao fazer login');
+      throw err;
     } finally {
       setLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    const storedToken = tokenStorage.get();
-
-    if (!storedToken) {
-      setLoading(false);
-      return;
-    }
-
-    void loadUser(storedToken);
-  }, [loadUser]);
-
-  const login = useCallback(
-    async (email: string, password: string) => {
-      setLoading(true);
-      setError(null);
-
-      try {
-        const response = await api.login(email, password);
-        tokenStorage.set(response.accessToken);
-        setToken(response.accessToken);
-        await loadUser(response.accessToken);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Erro ao fazer login');
-        throw err;
-      } finally {
-        setLoading(false);
-      }
-    },
-    [loadUser],
-  );
-
   const logout = useCallback(() => {
-    tokenStorage.clear();
+    // Encerra a sessão no servidor (limpa cookies + revoga refresh token).
+    void api.logout().catch(() => {
+      /* logout é best-effort no cliente */
+    });
     setToken(null);
     setUser(null);
   }, []);

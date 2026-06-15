@@ -1,41 +1,67 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import * as argon2 from 'argon2';
+import { createHash, randomBytes } from 'node:crypto';
 import type { SignOptions } from 'jsonwebtoken';
+import { AuditLogService } from '../audit/audit.service';
+import { PrismaService } from '../database/prisma.service';
 import { UsersService } from '../users/users.service';
 import type { JwtPayload } from './auth.types';
 
+type TokenSubject = {
+  id: string;
+  tenantId: string;
+  branchId: string | null;
+  email: string;
+};
+
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly usersService: UsersService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
+    private readonly auditLogService: AuditLogService,
+    private readonly prisma: PrismaService,
   ) {}
 
-  async login(email: string, password: string) {
-    const user = await this.usersService.findByEmail(email);
+  /**
+   * Registra uma tentativa de login malsucedida.
+   * - Conta existente: grava na trilha de auditoria (tem tenantId/userId).
+   * - E-mail desconhecido: só log de aplicação (sem tenant para amarrar a auditoria).
+   */
+  private async logFailedLogin(
+    email: string,
+    reason: string,
+    ip?: string,
+    user?: { id: string; tenantId: string; branchId: string | null } | null,
+  ) {
+    this.logger.warn(`Login falhou (${reason}) para "${email}" de ${ip ?? '?'}`);
+    if (!user) return;
+    await this.auditLogService
+      .create({
+        tenantId: user.tenantId,
+        branchId: user.branchId,
+        userId: user.id,
+        action: 'auth.login_failed',
+        entity: 'auth',
+        entityId: user.id,
+        metadata: { email, reason, ip: ip ?? null },
+      })
+      .catch(() => {
+        /* auditoria é best-effort — nunca deve quebrar o fluxo de login */
+      });
+  }
 
-    if (!user) {
-      throw new UnauthorizedException('Credenciais inválidas');
-    }
-
-    const passwordIsValid = await argon2.verify(user.passwordHash, password);
-
-    if (!passwordIsValid) {
-      throw new UnauthorizedException('Credenciais inválidas');
-    }
-
-    if (user.status !== 'ACTIVE') {
-      throw new UnauthorizedException('Usuário inativo ou bloqueado');
-    }
-
+  private async signAccessToken(subject: TokenSubject) {
     const payload: JwtPayload = {
-      sub: user.id,
-      tenantId: user.tenantId,
-      branchId: user.branchId,
-      email: user.email,
+      sub: subject.id,
+      tenantId: subject.tenantId,
+      branchId: subject.branchId,
+      email: subject.email,
     };
 
     const expiresIn = this.configService.get<string>(
@@ -43,17 +69,127 @@ export class AuthService {
       '15m',
     ) as SignOptions['expiresIn'];
 
-    const accessToken = await this.jwtService.signAsync(payload, {
+    return this.jwtService.signAsync(payload, {
       secret: this.configService.getOrThrow<string>('JWT_ACCESS_SECRET'),
       expiresIn,
     });
+  }
 
+  /** sha256 determinístico: o refresh token é aleatório de alta entropia. */
+  private hashRefreshToken(raw: string) {
+    return createHash('sha256').update(raw).digest('hex');
+  }
+
+  /** Converte "7d"/"24h"/"15m"/"3600s"/número(seg) em milissegundos. */
+  private refreshTtlMs() {
+    const raw = this.configService.get<string>('JWT_REFRESH_EXPIRES_IN', '7d');
+    const match = /^(\d+)\s*([smhd])?$/.exec(raw.trim());
+    if (!match) return 7 * 24 * 60 * 60 * 1000;
+    const value = Number(match[1]);
+    const unit = match[2] ?? 's';
+    const factors: Record<string, number> = {
+      s: 1000,
+      m: 60_000,
+      h: 3_600_000,
+      d: 86_400_000,
+    };
+    return value * (factors[unit] ?? 1000);
+  }
+
+  /** Gera, persiste (hash) e devolve o refresh token cru. */
+  private async issueRefreshToken(userId: string) {
+    const raw = randomBytes(48).toString('hex');
+    await this.prisma.refreshToken.create({
+      data: {
+        userId,
+        tokenHash: this.hashRefreshToken(raw),
+        expiresAt: new Date(Date.now() + this.refreshTtlMs()),
+      },
+    });
+    return raw;
+  }
+
+  async login(email: string, password: string, ip?: string) {
+    const user = await this.usersService.findByEmail(email);
+
+    if (!user) {
+      await this.logFailedLogin(email, 'unknown_email', ip);
+      throw new UnauthorizedException('Credenciais inválidas');
+    }
+
+    const passwordIsValid = await argon2.verify(user.passwordHash, password);
+
+    if (!passwordIsValid) {
+      await this.logFailedLogin(email, 'invalid_password', ip, user);
+      throw new UnauthorizedException('Credenciais inválidas');
+    }
+
+    if (user.status !== 'ACTIVE') {
+      await this.logFailedLogin(email, 'inactive_user', ip, user);
+      throw new UnauthorizedException('Usuário inativo ou bloqueado');
+    }
+
+    const accessToken = await this.signAccessToken(user);
+    const refreshToken = await this.issueRefreshToken(user.id);
     const authUser = await this.usersService.findAuthUserById(user.id);
 
-    return {
-      accessToken,
-      user: authUser,
-    };
+    await this.auditLogService
+      .create({
+        tenantId: user.tenantId,
+        branchId: user.branchId,
+        userId: user.id,
+        action: 'auth.login',
+        entity: 'auth',
+        entityId: user.id,
+        metadata: { email: user.email, ip: ip ?? null },
+      })
+      .catch(() => {
+        /* auditoria é best-effort */
+      });
+
+    return { accessToken, refreshToken, user: authUser };
+  }
+
+  /**
+   * Rotação de refresh token: valida o token cru, revoga o antigo e emite um par
+   * novo. Token inválido/expirado/revogado → 401.
+   */
+  async refresh(rawRefreshToken: string | undefined) {
+    if (!rawRefreshToken) {
+      throw new UnauthorizedException('Sessão expirada');
+    }
+
+    const tokenHash = this.hashRefreshToken(rawRefreshToken);
+    const stored = await this.prisma.refreshToken.findFirst({
+      where: { tokenHash, revokedAt: null, expiresAt: { gt: new Date() } },
+    });
+
+    if (!stored) {
+      throw new UnauthorizedException('Sessão expirada');
+    }
+
+    // findAuthUserById devolve null se o usuário foi desativado/bloqueado.
+    const authUser = await this.usersService.findAuthUserById(stored.userId);
+    if (!authUser) {
+      await this.prisma.refreshToken.deleteMany({ where: { tokenHash } });
+      throw new UnauthorizedException('Sessão expirada');
+    }
+
+    // Rotaciona: o token antigo deixa de valer imediatamente.
+    await this.prisma.refreshToken.delete({ where: { id: stored.id } });
+    const accessToken = await this.signAccessToken(authUser);
+    const refreshToken = await this.issueRefreshToken(authUser.id);
+
+    return { accessToken, refreshToken, user: authUser };
+  }
+
+  async logout(rawRefreshToken: string | undefined) {
+    if (rawRefreshToken) {
+      await this.prisma.refreshToken.deleteMany({
+        where: { tokenHash: this.hashRefreshToken(rawRefreshToken) },
+      });
+    }
+    return { success: true };
   }
 
   async getMe(userId: string) {

@@ -36,20 +36,58 @@ function buildUrl(path: string, query?: QueryParams) {
   return url.toString();
 }
 
-async function apiFetch<T>(path: string, options: ApiOptions = {}): Promise<T> {
+// Caminhos de auth que NÃO devem disparar o fluxo de refresh em caso de 401.
+function isAuthFlowPath(path: string) {
+  return (
+    path.startsWith("/auth/login") ||
+    path.startsWith("/auth/refresh") ||
+    path.startsWith("/auth/logout")
+  );
+}
+
+// Refresh compartilhado: vários 401 simultâneos dividem uma única renovação.
+let refreshPromise: Promise<boolean> | null = null;
+
+function tryRefresh(): Promise<boolean> {
+  if (!refreshPromise) {
+    refreshPromise = fetch(buildUrl("/auth/refresh"), {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+    })
+      .then((response) => response.ok)
+      .catch(() => false)
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+  return refreshPromise;
+}
+
+async function apiFetch<T>(
+  path: string,
+  options: ApiOptions = {},
+  retried = false,
+): Promise<T> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };
 
-  if (options.token) {
-    headers.Authorization = `Bearer ${options.token}`;
-  }
-
   const response = await fetch(buildUrl(path, options.query), {
     method: options.method ?? "GET",
     headers,
+    // Envia/recebe os cookies httpOnly de autenticação.
+    credentials: "include",
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
+
+  // Access token expirado: tenta renovar uma vez via refresh cookie e repete.
+  if (response.status === 401 && !retried && !isAuthFlowPath(path)) {
+    const refreshed = await tryRefresh();
+    if (refreshed) {
+      return apiFetch<T>(path, options, true);
+    }
+  }
 
   const text = await response.text();
   const data = text ? JSON.parse(text) : null;
@@ -139,9 +177,9 @@ export type KitchenStationType =
 
 export type ProductType = "SIMPLE" | "COMBO" | "SERVICE";
 
+// Auth agora é por cookie httpOnly — o login só devolve o usuário.
 export type LoginResponse = {
-  accessToken: string;
-  refreshToken?: string;
+  user: AuthUser;
 };
 
 export type AuthUser = {
@@ -1787,8 +1825,12 @@ export const api = {
     });
   },
 
-  me(token: string) {
+  me(token?: string) {
     return apiFetch<AuthUser>("/auth/me", { token });
+  },
+
+  logout() {
+    return apiFetch<{ success: boolean }>("/auth/logout", { method: "POST" });
   },
 
   tenantsCurrent(token: string) {

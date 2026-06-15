@@ -346,6 +346,11 @@ export class StockService {
   ) {
     const branchId = this.getBranchId(user);
     const changes: StockChange[] = [];
+    const settings = await this.settingsService.ensureBranchSettings(
+      user.tenantId,
+      branchId,
+    );
+    let autoMarkedProducts = false;
 
     for (const orderItemId of orderItemIds) {
       const item = await tx.orderItem.findFirst({
@@ -411,6 +416,27 @@ export class StockService {
         });
 
         await this.syncLowStockAlert(tx, user, updatedIngredient);
+
+        // Blindagem: zera a disponibilidade dos produtos que dependem deste
+        // ingrediente quando ele acaba (apenas se a filial exigir).
+        if (
+          settings.autoMarkProductUnavailableWithoutStock &&
+          currentStock.lessThanOrEqualTo(0)
+        ) {
+          const marked = await tx.product.updateMany({
+            where: {
+              tenantId: user.tenantId,
+              branchId,
+              isAvailable: true,
+              recipe: {
+                items: { some: { ingredientId: recipeItem.ingredientId } },
+              },
+            },
+            data: { isAvailable: false },
+          });
+          if (marked.count > 0) autoMarkedProducts = true;
+        }
+
         changes.push({
           ingredientId: updatedIngredient.id,
           ingredientName: updatedIngredient.name,
@@ -427,6 +453,16 @@ export class StockService {
         where: { id: item.id },
         data: { stockConsumedAt: new Date() },
       });
+    }
+
+    // Avisa o frontend para recarregar o cardápio (disponibilidade mudou).
+    if (autoMarkedProducts) {
+      this.realtimeService.emitToBranch(
+        user.tenantId,
+        branchId,
+        'menu.updated',
+        { reason: 'auto_unavailable_no_stock' },
+      );
     }
 
     return changes;
