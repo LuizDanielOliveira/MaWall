@@ -24,6 +24,12 @@ export class SettingsController {
     return this.settingsService.getEffectiveSettings(user);
   }
 
+  @RequirePermissions('system.access')
+  @Get('operational-flags')
+  getOperationalFlags(@CurrentUser() user: JwtPayload) {
+    return this.settingsService.getOperationalFlags(user);
+  }
+
   @RequirePermissions('settings.manage')
   @Patch('branch')
   updateBranch(

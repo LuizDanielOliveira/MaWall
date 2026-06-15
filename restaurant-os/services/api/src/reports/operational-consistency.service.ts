@@ -113,7 +113,12 @@ export class OperationalConsistencyService {
     });
 
     const pending = await this.prisma.externalPaymentRecord.aggregate({
-      where: { ...where, cashRegisterId: null, reviewedOutsideCashAt: null },
+      where: {
+        ...where,
+        cashRegisterId: null,
+        reviewedOutsideCashAt: null,
+        ignoredAt: null,
+      },
       _count: { _all: true },
       _sum: { amountCents: true },
     });

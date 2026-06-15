@@ -33,6 +33,7 @@ export function BillDetailPanel({
   loading,
   busyAction,
   permissions,
+  allowCourtesy = true,
   onRequestPayment,
   onRegisterPayment,
   onCloseBill,
@@ -49,6 +50,7 @@ export function BillDetailPanel({
     canCloseBill: boolean;
     canCloseSession: boolean;
   };
+  allowCourtesy?: boolean;
   onRequestPayment: () => Promise<boolean>;
   onRegisterPayment: (payment: {
     method: PaymentMethod;
@@ -201,6 +203,7 @@ export function BillDetailPanel({
           remainingCents={remaining}
           disabled={!permissions.canRegisterPayment}
           busy={busyAction === 'register-payment'}
+          allowCourtesy={allowCourtesy}
           onSubmit={onRegisterPayment}
         />
       )}

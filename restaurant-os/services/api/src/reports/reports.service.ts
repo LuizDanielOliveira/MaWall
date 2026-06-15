@@ -147,11 +147,23 @@ export class ReportsService {
         _sum: { amountCents: true },
       }),
       this.prisma.externalPaymentRecord.aggregate({
-        where: { ...base, cashRegisterId: null, reviewedOutsideCashAt: { not: null } },
+        where: {
+          ...base,
+          cashRegisterId: null,
+          OR: [
+            { reviewedOutsideCashAt: { not: null } },
+            { ignoredAt: { not: null } },
+          ],
+        },
         _sum: { amountCents: true },
       }),
       this.prisma.externalPaymentRecord.aggregate({
-        where: { ...base, cashRegisterId: null, reviewedOutsideCashAt: null },
+        where: {
+          ...base,
+          cashRegisterId: null,
+          reviewedOutsideCashAt: null,
+          ignoredAt: null,
+        },
         _sum: { amountCents: true },
       }),
     ]);

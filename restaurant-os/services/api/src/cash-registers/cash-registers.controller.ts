@@ -16,6 +16,7 @@ import { CashRegistersService } from './cash-registers.service';
 import { CashRegisterQueryDto } from './dto/cash-register-query.dto';
 import { CloseCashRegisterDto } from './dto/close-cash-register.dto';
 import { CreateCashMovementDto } from './dto/create-cash-movement.dto';
+import { IgnorePaymentsDto } from './dto/ignore-payments.dto';
 import { LinkPaymentsDto } from './dto/link-payments.dto';
 import { OpenCashRegisterDto } from './dto/open-cash-register.dto';
 
@@ -80,6 +81,15 @@ export class CashRegistersController {
     @Body() dto: LinkPaymentsDto,
   ) {
     return this.cashRegistersService.markReviewedOutside(user, dto.paymentIds);
+  }
+
+  @RequirePermissions('cash_register.manage')
+  @Post('payments/ignore')
+  ignorePayments(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: IgnorePaymentsDto,
+  ) {
+    return this.cashRegistersService.ignorePayments(user, dto.paymentIds, dto.note);
   }
 
   @RequirePermissions('cash_register.manage')

@@ -30,6 +30,7 @@ import {
 } from "../../lib/api";
 import { SessionCustomerPicker } from "./SessionCustomerPicker";
 import { usePermissions } from "../../auth/permissions";
+import { useOperationalFlags } from "../../lib/use-operational-flags";
 import { ModifierSummary } from "../modifiers/ModifierSummary";
 import { PrintButton } from "../documents/PrintButton";
 import { paymentMethodLabel as documentPaymentMethodLabel } from "../documents/documents.utils";
@@ -95,6 +96,7 @@ export function TableActionDrawer({
 }: TableActionDrawerProps) {
   const queryClient = useQueryClient();
   const { can } = usePermissions();
+  const flags = useOperationalFlags(token);
   const { connected: realtimeConnected } = useRealtime();
   const lastTableIdRef = useRef<string | null>(null);
   const [partySize, setPartySize] = useState(2);
@@ -844,6 +846,7 @@ export function TableActionDrawer({
               canRegister={canRegisterPayment}
               canCloseBill={canCloseBill}
               canCloseSession={canCloseSession}
+              allowCourtesy={flags.allowCourtesy}
               onMethodChange={setPaymentMethod}
               onAmountChange={setPaymentAmount}
               onRegister={() => void registerPayment()}
@@ -1036,6 +1039,7 @@ function PaymentWorkspace({
   canRegister,
   canCloseBill,
   canCloseSession,
+  allowCourtesy,
   onMethodChange,
   onAmountChange,
   onRegister,
@@ -1050,6 +1054,7 @@ function PaymentWorkspace({
   canRegister: boolean;
   canCloseBill: boolean;
   canCloseSession: boolean;
+  allowCourtesy: boolean;
   onMethodChange: (method: PaymentMethod) => void;
   onAmountChange: (value: string) => void;
   onRegister: () => void;
@@ -1131,11 +1136,13 @@ function PaymentWorkspace({
                 onMethodChange(event.target.value as PaymentMethod)
               }
             >
-              {paymentMethods.map((method) => (
-                <option key={method.value} value={method.value}>
-                  {method.label}
-                </option>
-              ))}
+              {paymentMethods
+                .filter((m) => m.value !== "COURTESY" || allowCourtesy)
+                .map((method) => (
+                  <option key={method.value} value={method.value}>
+                    {method.label}
+                  </option>
+                ))}
             </select>
           </label>
           <label>

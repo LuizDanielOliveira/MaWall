@@ -38,6 +38,28 @@ export class SettingsService {
     return this.getBranchSettings(user);
   }
 
+  /**
+   * Flags operacionais que a UI precisa para esconder/mostrar ações (cortesia,
+   * desconto, pagamento parcial...). Disponível a qualquer usuário autenticado
+   * (não exige settings.view), pois é a experiência da operação.
+   */
+  async getOperationalFlags(user: JwtPayload) {
+    const s = await this.getBranchSettings(user);
+    return {
+      allowCourtesy: s.allowCourtesy,
+      requireCourtesyReason: s.requireCourtesyReason,
+      allowDiscounts: s.allowDiscounts,
+      requireDiscountReason: s.requireDiscountReason,
+      allowPartialPayments: s.allowPartialPayments,
+      allowOverpayment: s.allowOverpayment,
+      requireOpenCashRegisterForPayments: s.requireOpenCashRegisterForPayments,
+      blockBillRequestWithPendingProduction:
+        s.blockBillRequestWithPendingProduction,
+      allowNewOrdersAfterBillRequested: s.allowNewOrdersAfterBillRequested,
+      allowNegativeStock: s.allowNegativeStock,
+    };
+  }
+
   async updateBranchSettings(user: JwtPayload, dto: UpdateBranchSettingsDto) {
     const branchId = this.getBranchId(user);
     const current = await this.ensureBranchSettings(user.tenantId, branchId);

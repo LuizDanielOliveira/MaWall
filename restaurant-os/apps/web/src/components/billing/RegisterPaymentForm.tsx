@@ -7,7 +7,7 @@ import {
   paymentMethodLabel,
 } from './billing.utils';
 
-const methods: PaymentMethod[] = [
+const allMethods: PaymentMethod[] = [
   'CASH',
   'CREDIT_MACHINE',
   'DEBIT_MACHINE',
@@ -21,17 +21,22 @@ export function RegisterPaymentForm({
   remainingCents,
   disabled,
   busy,
+  allowCourtesy = true,
   onSubmit,
 }: {
   remainingCents: number;
   disabled?: boolean;
   busy: boolean;
+  allowCourtesy?: boolean;
   onSubmit: (payment: {
     method: PaymentMethod;
     amountCents: number;
     note?: string;
   }) => Promise<boolean>;
 }) {
+  const methods = allMethods.filter(
+    (m) => m !== 'COURTESY' || allowCourtesy,
+  );
   const [method, setMethod] = useState<PaymentMethod>('CREDIT_MACHINE');
   const [amount, setAmount] = useState((remainingCents / 100).toFixed(2).replace('.', ','));
   const [note, setNote] = useState('');

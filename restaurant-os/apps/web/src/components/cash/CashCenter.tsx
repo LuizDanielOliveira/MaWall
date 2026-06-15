@@ -221,6 +221,21 @@ export function CashCenter({
     }
   }
 
+  async function ignorePayments(paymentIds: string[], note: string) {
+    if (!token) return;
+    setLinkingBusy(true);
+    try {
+      const result = await api.ignorePayments(token, paymentIds, note);
+      await refresh();
+      setReviewOpen(false);
+      setMessage(`${result.ignored} pagamento(s) ignorado(s) com justificativa.`);
+    } catch (error) {
+      setMessage(getCashErrorMessage(error));
+    } finally {
+      setLinkingBusy(false);
+    }
+  }
+
   async function openCash(input: {
     openingAmountCents: number;
     note?: string;
@@ -426,6 +441,7 @@ export function CashCenter({
             void linkPayments(cashRegisterId, paymentIds)
           }
           onReviewOutside={(paymentIds) => void reviewOutside(paymentIds)}
+          onIgnore={(paymentIds, note) => void ignorePayments(paymentIds, note)}
           onClose={() => setReviewOpen(false)}
         />
       )}

@@ -12039,6 +12039,57 @@ textarea:focus-visible {
   cursor: not-allowed;
 }
 
+.cash-unlinked-ignore {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+
+.cash-unlinked-ignore input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 11px;
+  border-radius: var(--radius-control, 11px);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.cash-unlinked-ignore input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+
+.cash-unlinked-ignore-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 0 auto;
+  padding: 8px 14px;
+  border-radius: var(--radius-control, 11px);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.cash-unlinked-ignore-btn:hover:not(:disabled) {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.cash-unlinked-ignore-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .cash-pending-warning > svg,
 .billing-cash-warning > span,
 .shift-cash-warning > svg {

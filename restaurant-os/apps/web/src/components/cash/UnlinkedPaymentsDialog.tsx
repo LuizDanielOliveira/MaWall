@@ -1,4 +1,4 @@
-import { CheckCheck, Link2, Link2Off } from "lucide-react";
+import { Ban, CheckCheck, Link2, Link2Off } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { UnlinkedPaymentRecord } from "../../lib/api";
 import { CashDialog } from "./CashDialogs";
@@ -12,6 +12,7 @@ export function UnlinkedPaymentsDialog({
   busy,
   onLink,
   onReviewOutside,
+  onIgnore,
   onClose,
 }: {
   records: UnlinkedPaymentRecord[];
@@ -19,9 +20,11 @@ export function UnlinkedPaymentsDialog({
   busy: boolean;
   onLink: (cashRegisterId: string, paymentIds: string[]) => void;
   onReviewOutside: (paymentIds: string[]) => void;
+  onIgnore: (paymentIds: string[], note: string) => void;
   onClose: () => void;
 }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [note, setNote] = useState("");
   const [target, setTarget] = useState<string>(
     () => registers.find((r) => r.status === "OPEN")?.id ?? registers[0]?.id ?? "",
   );
@@ -57,6 +60,7 @@ export function UnlinkedPaymentsDialog({
 
   const hasSelection = selected.size > 0 && !busy;
   const canLink = target !== "" && hasSelection;
+  const canIgnore = hasSelection && note.trim().length >= 3;
 
   return (
     <CashDialog
@@ -140,6 +144,24 @@ export function UnlinkedPaymentsDialog({
           </button>
         </div>
       </footer>
+
+      <div className="cash-unlinked-ignore">
+        <input
+          value={note}
+          placeholder="Justificativa para ignorar (ex.: pagamento de teste)"
+          onChange={(event) => setNote(event.target.value)}
+        />
+        <button
+          type="button"
+          className="cash-unlinked-ignore-btn"
+          disabled={!canIgnore}
+          onClick={() => onIgnore([...selected], note.trim())}
+          title="Marca como ignorado, com justificativa (sai da pendência)"
+        >
+          <Ban size={15} />
+          Ignorar
+        </button>
+      </div>
     </CashDialog>
   );
 }

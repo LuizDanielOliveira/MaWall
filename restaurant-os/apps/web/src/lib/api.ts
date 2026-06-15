@@ -444,6 +444,19 @@ export type ReservationsReport = {
   conversionRate: number;
 };
 
+export type OperationalFlags = {
+  allowCourtesy: boolean;
+  requireCourtesyReason: boolean;
+  allowDiscounts: boolean;
+  requireDiscountReason: boolean;
+  allowPartialPayments: boolean;
+  allowOverpayment: boolean;
+  requireOpenCashRegisterForPayments: boolean;
+  blockBillRequestWithPendingProduction: boolean;
+  allowNewOrdersAfterBillRequested: boolean;
+  allowNegativeStock: boolean;
+};
+
 export type BranchSettings = {
   id: string;
   branchId: string;
@@ -2747,6 +2760,10 @@ export const api = {
     return apiFetch<BranchSettings>("/settings/branch", { token });
   },
 
+  operationalFlags(token: string) {
+    return apiFetch<OperationalFlags>("/settings/operational-flags", { token });
+  },
+
   updateBranchSettings(token: string, body: Partial<BranchSettings>) {
     return apiFetch<BranchSettings>("/settings/branch", {
       method: "PATCH",
@@ -2980,6 +2997,13 @@ export const api = {
     return apiFetch<{ reviewed: number }>(
       "/cash-registers/payments/mark-reviewed-outside",
       { method: "POST", token, body: { paymentIds } },
+    );
+  },
+
+  ignorePayments(token: string, paymentIds: string[], note: string) {
+    return apiFetch<{ ignored: number }>(
+      "/cash-registers/payments/ignore",
+      { method: "POST", token, body: { paymentIds, note } },
     );
   },
 

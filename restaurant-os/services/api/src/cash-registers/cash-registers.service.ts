@@ -71,6 +71,7 @@ export class CashRegistersService {
       branchId,
       cashRegisterId: null,
       reviewedOutsideCashAt: null,
+      ignoredAt: null,
     };
     const [records, count, aggregate] = await Promise.all([
       this.prisma.externalPaymentRecord.findMany({
@@ -226,6 +227,52 @@ export class CashRegistersService {
     }
 
     return { reviewed: result.count };
+  }
+
+  /** Ignora pagamentos órfãos com justificativa (saem da pendência). */
+  async ignorePayments(user: JwtPayload, paymentIds: string[], note: string) {
+    const branchId = this.getBranchId(user);
+    const reason = note?.trim();
+    if (!reason) {
+      throw new BadRequestException('Informe a justificativa para ignorar.');
+    }
+    if (paymentIds.length === 0) {
+      return { ignored: 0 };
+    }
+
+    const result = await this.prisma.externalPaymentRecord.updateMany({
+      where: {
+        id: { in: paymentIds },
+        tenantId: user.tenantId,
+        branchId,
+        cashRegisterId: null,
+        ignoredAt: null,
+      },
+      data: {
+        ignoredAt: new Date(),
+        ignoredBy: user.sub,
+        reviewNote: reason,
+      },
+    });
+
+    if (result.count > 0) {
+      await this.auditLogService.create({
+        tenantId: user.tenantId,
+        branchId,
+        userId: user.sub,
+        action: 'cash_register.payments_ignored',
+        entity: 'ExternalPaymentRecord',
+        metadata: { paymentIds, ignoredCount: result.count, reason },
+      });
+      this.realtimeService.emitToBranch(
+        user.tenantId,
+        branchId,
+        'cash_register.updated',
+        { ignoredPayments: result.count },
+      );
+    }
+
+    return { ignored: result.count };
   }
 
   async findAll(

@@ -3,6 +3,7 @@ import { Landmark, ShieldAlert } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import type { PaymentMethod, RestaurantTable } from "../../lib/api";
 import { api, type BillsQuery } from "../../lib/api";
+import { useOperationalFlags } from "../../lib/use-operational-flags";
 import { BillDetailPanel } from "./BillDetailPanel";
 import { BillingMetrics } from "./BillingMetrics";
 import { BillingToolbar } from "./BillingToolbar";
@@ -34,6 +35,7 @@ export function BillingCenter({
   onRefreshOperation: () => Promise<void>;
 }) {
   const queryClient = useQueryClient();
+  const flags = useOperationalFlags(token);
   const [filters, setFilters] = useState(initialFilters);
   const [page, setPage] = useState(1);
   const [selectedBillId, setSelectedBillId] = useState<string | null>(null);
@@ -265,6 +267,7 @@ export function BillingCenter({
             canCloseBill: permissions.includes("bill.close"),
             canCloseSession: permissions.includes("table.session.close"),
           }}
+          allowCourtesy={flags.allowCourtesy}
           onRequestPayment={() =>
             runAction(
               "request-payment",
