@@ -13415,16 +13415,16 @@ textarea:focus-visible {
 }
 
 @media print {
-  body * {
+  body.printing-cash-report * {
     visibility: hidden !important;
   }
 
-  .cash-report,
-  .cash-report * {
+  body.printing-cash-report .cash-report,
+  body.printing-cash-report .cash-report * {
     visibility: visible !important;
   }
 
-  .cash-report {
+  body.printing-cash-report .cash-report {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -13433,7 +13433,7 @@ textarea:focus-visible {
     background: #fff;
   }
 
-  .cash-report-actions {
+  body.printing-cash-report .cash-report-actions {
     display: none !important;
   }
 }

@@ -11,7 +11,7 @@ import {
   WebSocketGateway,
   WebSocketServer,
 } from '@nestjs/websockets';
-import type { Server, Socket } from 'socket.io';
+import type { Namespace, Socket } from 'socket.io';
 import type { AuthUser, JwtPayload } from '../auth/auth.types';
 import { UsersService } from '../users/users.service';
 import { RealtimeService } from './realtime.service';
@@ -22,6 +22,12 @@ type JoinTablePayload = {
 
 type JoinSessionPayload = {
   tableSessionId?: string;
+};
+
+type RealtimeSocket = Omit<Socket, 'data'> & {
+  data: {
+    user?: AuthUser;
+  };
 };
 
 const realtimeAllowedOrigins = [
@@ -36,8 +42,7 @@ const realtimeAllowedOrigins = [
 @WebSocketGateway({
   namespace: '/realtime',
   cors: {
-    origin:
-      realtimeAllowedOrigins.length > 0 ? realtimeAllowedOrigins : true,
+    origin: realtimeAllowedOrigins.length > 0 ? realtimeAllowedOrigins : true,
     credentials: true,
   },
   transports: ['websocket'],
@@ -50,7 +55,7 @@ export class RealtimeGateway
   private readonly logger = new Logger(RealtimeGateway.name);
 
   @WebSocketServer()
-  server!: Server;
+  server!: Namespace;
 
   constructor(
     private readonly realtimeService: RealtimeService,
@@ -59,12 +64,12 @@ export class RealtimeGateway
     private readonly usersService: UsersService,
   ) {}
 
-  afterInit(server: Server) {
-    this.realtimeService.bindServer(server);
+  afterInit(server: Namespace) {
+    this.realtimeService.bindNamespace(server);
     this.logger.log('Realtime gateway initialized at /realtime');
   }
 
-  async handleConnection(client: Socket) {
+  async handleConnection(client: RealtimeSocket) {
     try {
       const token = this.extractToken(client);
 
@@ -136,23 +141,11 @@ export class RealtimeGateway
         rooms,
       });
 
-      this.logger.log(
-        [
-          `Client connected socket=${client.id}`,
-          `user=${authUser.id}`,
-          `tenant=${authUser.tenantId}`,
-          `branch=${authUser.branchId ?? 'none'}`,
-          `transport=${client.conn.transport.name}`,
-          `rooms=${rooms.join(',')}`,
-          `clients=${this.server.engine.clientsCount}`,
-        ].join(' '),
-      );
+      this.logConnectedClient(client, authUser, rooms);
     } catch (error) {
       const message =
         error instanceof Error ? error.message : 'Unknown authentication error';
-      this.logger.warn(
-        `Client rejected socket=${client.id} reason=${message}`,
-      );
+      this.logger.warn(`Client rejected socket=${client.id} reason=${message}`);
       client.emit('realtime.error', {
         message: 'Token inválido',
       });
@@ -160,12 +153,12 @@ export class RealtimeGateway
     }
   }
 
-  handleDisconnect(client: Socket) {
-    const user = client.data.user as AuthUser | undefined;
+  handleDisconnect(client: RealtimeSocket) {
+    const user = client.data.user;
 
     if (user) {
       this.logger.log(
-        `Client disconnected socket=${client.id} user=${user.id} tenant=${user.tenantId} branch=${user.branchId ?? 'none'} clients=${this.server.engine.clientsCount}`,
+        `Client disconnected socket=${client.id} user=${user.id} tenant=${user.tenantId} branch=${user.branchId ?? 'none'} clients=${this.connectedClientsCount(client)}`,
       );
       return;
     }
@@ -175,10 +168,10 @@ export class RealtimeGateway
 
   @SubscribeMessage('table.join')
   async joinTable(
-    @ConnectedSocket() client: Socket,
+    @ConnectedSocket() client: RealtimeSocket,
     @MessageBody() payload: JoinTablePayload,
   ) {
-    const user = client.data.user as AuthUser | undefined;
+    const user = client.data.user;
 
     if (!user?.branchId || !payload?.tableId) {
       return {
@@ -203,10 +196,10 @@ export class RealtimeGateway
 
   @SubscribeMessage('table.leave')
   async leaveTable(
-    @ConnectedSocket() client: Socket,
+    @ConnectedSocket() client: RealtimeSocket,
     @MessageBody() payload: JoinTablePayload,
   ) {
-    const user = client.data.user as AuthUser | undefined;
+    const user = client.data.user;
 
     if (!user?.branchId || !payload?.tableId) {
       return {
@@ -231,10 +224,10 @@ export class RealtimeGateway
 
   @SubscribeMessage('session.join')
   async joinSession(
-    @ConnectedSocket() client: Socket,
+    @ConnectedSocket() client: RealtimeSocket,
     @MessageBody() payload: JoinSessionPayload,
   ) {
-    const user = client.data.user as AuthUser | undefined;
+    const user = client.data.user;
 
     if (!user?.branchId || !payload?.tableSessionId) {
       return {
@@ -259,10 +252,10 @@ export class RealtimeGateway
 
   @SubscribeMessage('session.leave')
   async leaveSession(
-    @ConnectedSocket() client: Socket,
+    @ConnectedSocket() client: RealtimeSocket,
     @MessageBody() payload: JoinSessionPayload,
   ) {
-    const user = client.data.user as AuthUser | undefined;
+    const user = client.data.user;
 
     if (!user?.branchId || !payload?.tableSessionId) {
       return {
@@ -285,8 +278,9 @@ export class RealtimeGateway
     };
   }
 
-  private extractToken(client: Socket) {
-    const authToken = client.handshake.auth?.token;
+  private extractToken(client: RealtimeSocket) {
+    const auth = client.handshake.auth as Record<string, unknown> | undefined;
+    const authToken = auth?.token;
 
     if (typeof authToken === 'string') {
       return authToken;
@@ -308,5 +302,31 @@ export class RealtimeGateway
     }
 
     return null;
+  }
+
+  private logConnectedClient(
+    client: RealtimeSocket,
+    authUser: AuthUser,
+    rooms: string[],
+  ) {
+    this.logger.log(
+      [
+        `Client connected socket=${client.id}`,
+        `user=${authUser.id}`,
+        `tenant=${authUser.tenantId}`,
+        `branch=${authUser.branchId ?? 'none'}`,
+        `transport=${client.conn?.transport?.name ?? 'unknown'}`,
+        `rooms=${rooms.join(',')}`,
+        `clients=${this.connectedClientsCount(client)}`,
+      ].join(' '),
+    );
+  }
+
+  private connectedClientsCount(client?: RealtimeSocket) {
+    return (
+      client?.nsp?.server?.engine?.clientsCount ??
+      this.server?.server?.engine?.clientsCount ??
+      0
+    );
   }
 }

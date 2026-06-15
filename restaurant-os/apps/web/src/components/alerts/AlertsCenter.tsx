@@ -1,6 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CheckCircle2, Eye, Lock, ShieldCheck, X } from "lucide-react";
-import { useState } from "react";
+import {
+  BellRing,
+  Check,
+  CheckCircle2,
+  Eye,
+  Lock,
+  ShieldCheck,
+  X,
+} from "lucide-react";
+import { useEffect, useState } from "react";
 import {
   ApiError,
   api,
@@ -8,6 +16,7 @@ import {
   type AlertSeverity,
   type AlertStatus,
   type OperationalAlert,
+  type OperationalAlertTarget,
 } from "../../lib/api";
 import {
   elapsedLabel,
@@ -17,9 +26,21 @@ import {
   statusLabel,
 } from "./alerts.utils";
 
-type Props = { token: string | null; canView: boolean; canManage: boolean };
+type Props = {
+  token: string | null;
+  canView: boolean;
+  canManage: boolean;
+  focusedAlertId?: string | null;
+  onNavigate: (target: OperationalAlertTarget) => void;
+};
 
-export function AlertsCenter({ token, canView, canManage }: Props) {
+export function AlertsCenter({
+  token,
+  canView,
+  canManage,
+  focusedAlertId,
+  onNavigate,
+}: Props) {
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<AlertStatus | "ACTIVE">("ACTIVE");
   const [severity, setSeverity] = useState<AlertSeverity | "ALL">("ALL");
@@ -50,19 +71,57 @@ export function AlertsCenter({ token, canView, canManage }: Props) {
     void queryClient.invalidateQueries({ queryKey: ["operational-alerts-summary"] });
   }
 
-  const action = useMutation({
-    mutationFn: ({ id, kind }: { id: string; kind: "ack" | "resolve" | "dismiss" }) =>
+  useEffect(() => {
+    if (!focusedAlertId) return;
+    const timer = window.setTimeout(() => {
+      document
+        .getElementById(`operational-alert-${focusedAlertId}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [focusedAlertId, listQuery.data]);
+
+  const statusAction = useMutation({
+    mutationFn: ({ id, kind }: { id: string; kind: "ack" | "dismiss" }) =>
       kind === "ack"
         ? api.acknowledgeAlert(token as string, id)
-        : kind === "resolve"
-          ? api.resolveAlert(token as string, id)
-          : api.dismissAlert(token as string, id),
+        : api.dismissAlert(token as string, id),
     onSuccess: refresh,
     onError: (e) =>
       setBanner(
         e instanceof ApiError
           ? ((e.payload as { message?: string })?.message ?? e.message)
           : "Erro ao atualizar alerta.",
+      ),
+  });
+
+  const operationalAction = useMutation({
+    mutationFn: async ({
+      id,
+      kind,
+    }: {
+      id: string;
+      kind: "view" | "resolve";
+    }) => ({
+      kind,
+      result:
+        kind === "view"
+          ? await api.alertContext(token as string, id)
+          : await api.resolveAlert(token as string, id),
+    }),
+    onSuccess: ({ kind, result }) => {
+      setBanner(result.message);
+      if (kind === "resolve" && "resolved" in result && result.resolved) {
+        refresh();
+        return;
+      }
+      onNavigate(result.target);
+    },
+    onError: (e) =>
+      setBanner(
+        e instanceof ApiError
+          ? ((e.payload as { message?: string })?.message ?? e.message)
+          : "Não foi possível abrir a ocorrência.",
       ),
   });
 
@@ -101,7 +160,12 @@ export function AlertsCenter({ token, canView, canManage }: Props) {
         <Metric label="Atenção" value={summary?.totalWarning ?? 0} tone="warning" />
       </div>
 
-      {banner && <div className="cust-form-error">{banner}</div>}
+      {banner && (
+        <div className="alr-banner" role="status">
+          <ShieldCheck size={16} />
+          {banner}
+        </div>
+      )}
 
       <div className="alr-filters">
         <Segmented
@@ -144,10 +208,25 @@ export function AlertsCenter({ token, canView, canManage }: Props) {
               key={alert.id}
               alert={alert}
               canManage={canManage}
-              busy={action.isPending}
-              onAck={() => action.mutate({ id: alert.id, kind: "ack" })}
-              onResolve={() => action.mutate({ id: alert.id, kind: "resolve" })}
-              onDismiss={() => action.mutate({ id: alert.id, kind: "dismiss" })}
+              focused={focusedAlertId === alert.id}
+              busy={
+                (statusAction.isPending &&
+                  statusAction.variables?.id === alert.id) ||
+                (operationalAction.isPending &&
+                  operationalAction.variables?.id === alert.id)
+              }
+              onView={() =>
+                operationalAction.mutate({ id: alert.id, kind: "view" })
+              }
+              onAck={() =>
+                statusAction.mutate({ id: alert.id, kind: "ack" })
+              }
+              onResolve={() =>
+                operationalAction.mutate({ id: alert.id, kind: "resolve" })
+              }
+              onDismiss={() =>
+                statusAction.mutate({ id: alert.id, kind: "dismiss" })
+              }
             />
           ))
         )}
@@ -159,14 +238,18 @@ export function AlertsCenter({ token, canView, canManage }: Props) {
 function AlertCard({
   alert,
   canManage,
+  focused,
   busy,
+  onView,
   onAck,
   onResolve,
   onDismiss,
 }: {
   alert: OperationalAlert;
   canManage: boolean;
+  focused: boolean;
   busy: boolean;
+  onView: () => void;
   onAck: () => void;
   onResolve: () => void;
   onDismiss: () => void;
@@ -174,7 +257,10 @@ function AlertCard({
   const tone = severityTone[alert.severity];
   const active = alert.status === "OPEN" || alert.status === "ACKNOWLEDGED";
   return (
-    <div className={`alr-card sev-${tone}`}>
+    <div
+      id={`operational-alert-${alert.id}`}
+      className={`alr-card sev-${tone}${focused ? " is-focused" : ""}`}
+    >
       <span className="alr-dot" />
       <div className="alr-card-main">
         <div className="alr-card-top">
@@ -188,13 +274,19 @@ function AlertCard({
           )}
         </div>
         <p>{alert.message}</p>
-        <small>{elapsedLabel(alert.createdAt)}</small>
+        <small>
+          {elapsedLabel(alert.createdAt)} · {alert.target.label}
+        </small>
       </div>
-      {canManage && active && (
-        <div className="alr-actions">
+      <div className="alr-actions">
+        <button onClick={onView} disabled={busy}>
+          <Eye size={14} /> Visualizar
+        </button>
+        {canManage && active && (
+          <>
           {alert.status === "OPEN" && (
-            <button onClick={onAck} disabled={busy} title="Reconhecer">
-              <Eye size={14} />
+            <button onClick={onAck} disabled={busy} title="Assumir ocorrência">
+              <BellRing size={14} />
             </button>
           )}
           <button className="is-primary" onClick={onResolve} disabled={busy}>
@@ -203,8 +295,9 @@ function AlertCard({
           <button onClick={onDismiss} disabled={busy} title="Ignorar">
             <X size={14} />
           </button>
-        </div>
-      )}
+          </>
+        )}
+      </div>
     </div>
   );
 }

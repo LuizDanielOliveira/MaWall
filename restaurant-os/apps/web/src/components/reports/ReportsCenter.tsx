@@ -73,6 +73,13 @@ export function ReportsCenter({ token, canView, canExport }: Props) {
     enabled: Boolean(token && canView),
   });
 
+  function printCurrentReport() {
+    const cleanup = () => document.body.classList.remove("printing-report");
+    window.addEventListener("afterprint", cleanup, { once: true });
+    document.body.classList.add("printing-report");
+    window.requestAnimationFrame(() => window.print());
+  }
+
   if (!canView) {
     return (
       <div className="cc-empty-card">
@@ -106,7 +113,7 @@ export function ReportsCenter({ token, canView, canExport }: Props) {
               <Download size={14} /> CSV
             </button>
           )}
-          <button className="cust-ghost" onClick={() => window.print()}>
+          <button className="cust-ghost" onClick={printCurrentReport}>
             <Printer size={14} /> Imprimir tela
           </button>
           <PrintButton
@@ -251,7 +258,17 @@ function OverviewPanel({ d }: { d: ReportData["overview"] }) {
           { label: "Contas fechadas", value: String(d.sales.billsClosed) },
           { label: "Itens vendidos", value: String(d.sales.itemsSold) },
           { label: "Recebido", value: money(d.payments.totalCents) },
-          { label: "CMV estimado", value: `${money(d.inventory.cmvCents)} · ${d.inventory.cmvPercent}%` },
+          {
+            label: "CMV estimado",
+            value: (
+              <>
+                {money(d.inventory.cmvCents)}{" "}
+                <small className="rep-metric-sub">
+                  {d.inventory.cmvPercent}%
+                </small>
+              </>
+            ),
+          },
           { label: "Margem bruta est.", value: money(d.inventory.marginCents) },
           { label: "Taxa de serviço", value: money(d.sales.serviceFeeCents) },
         ]}
@@ -575,7 +592,11 @@ function ReservationsPanel({ d }: { d: ReportData["reservations"] }) {
 
 /* ----------------------------------------------------------- shared UI */
 
-function MetricsGrid({ items }: { items: { label: string; value: string; big?: boolean }[] }) {
+function MetricsGrid({
+  items,
+}: {
+  items: { label: string; value: React.ReactNode; big?: boolean }[];
+}) {
   return (
     <div className="rep-metrics">
       {items.map((m) => (

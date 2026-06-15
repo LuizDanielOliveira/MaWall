@@ -68,12 +68,14 @@ export function InventoryCenter({
   canManage,
   canManageSuppliers,
   realtimeActive,
+  focusedIngredientId,
 }: {
   token: string | null;
   canView: boolean;
   canManage: boolean;
   canManageSuppliers: boolean;
   realtimeActive: boolean;
+  focusedIngredientId?: string | null;
 }) {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<InventoryTab>("ingredients");
@@ -139,6 +141,20 @@ export function InventoryCenter({
       setSelectedIngredientId(ingredients[0]?.id ?? null);
     }
   }, [ingredients, selectedIngredientId]);
+
+  useEffect(() => {
+    if (!focusedIngredientId) return;
+    setTab("ingredients");
+    setSelectedIngredientId(focusedIngredientId);
+    const timer = window.setTimeout(() => {
+      document
+        .querySelector<HTMLElement>(
+          `[data-inventory-ingredient-id="${focusedIngredientId}"]`,
+        )
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 100);
+    return () => window.clearTimeout(timer);
+  }, [focusedIngredientId, ingredients]);
 
   useEffect(() => {
     if (!message) return;
@@ -514,10 +530,18 @@ export function InventoryCenter({
                       {filteredIngredients.map((ingredient) => (
                         <tr
                           key={ingredient.id}
+                          data-inventory-ingredient-id={ingredient.id}
                           className={
-                            selectedIngredientId === ingredient.id
-                              ? "is-selected"
-                              : ""
+                            [
+                              selectedIngredientId === ingredient.id
+                                ? "is-selected"
+                                : "",
+                              focusedIngredientId === ingredient.id
+                                ? "is-operation-focus"
+                                : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" ")
                           }
                           onClick={() => setSelectedIngredientId(ingredient.id)}
                         >

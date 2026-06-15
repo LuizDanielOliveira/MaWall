@@ -5,7 +5,11 @@ import { useAuth } from "../../auth/auth-context";
 import { api } from "../../lib/api";
 import { elapsedLabel, moduleLabel, severityTone } from "./alerts.utils";
 
-export function AlertsBell({ onOpenCenter }: { onOpenCenter: () => void }) {
+export function AlertsBell({
+  onOpenCenter,
+}: {
+  onOpenCenter: (alertId?: string) => void;
+}) {
   const { token, user } = useAuth();
   const canView = Boolean(user?.permissions.includes("alert.view"));
   const [open, setOpen] = useState(false);
@@ -65,7 +69,7 @@ export function AlertsBell({ onOpenCenter }: { onOpenCenter: () => void }) {
                   className="alr-dropdown-item"
                   onClick={() => {
                     setOpen(false);
-                    onOpenCenter();
+                    onOpenCenter(alert.id);
                   }}
                 >
                   <span className={`alr-dot sev-${severityTone[alert.severity]}`} />

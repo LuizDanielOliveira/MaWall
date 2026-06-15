@@ -89,8 +89,14 @@ export function PrintButton({
     if (!envelope) return;
     logPrint(printedOnce ? "document.reprinted" : "document.printed", envelope);
     setPrintedOnce(true);
+    // Marca o body para isolar o documento na impressão (ver documents.print.css).
+    const cleanup = () => document.body.classList.remove("printing-document");
+    window.addEventListener("afterprint", cleanup, { once: true });
     // deixa o React aplicar o banner de reimpressão antes do diálogo do SO
-    window.setTimeout(() => window.print(), 60);
+    window.setTimeout(() => {
+      document.body.classList.add("printing-document");
+      window.print();
+    }, 60);
   }
 
   const buttonClass = [
@@ -121,7 +127,10 @@ export function PrintButton({
             error={error}
             reprint={printedOnce}
             onPrint={handlePrint}
-            onClose={() => setOpen(false)}
+            onClose={() => {
+              document.body.classList.remove("printing-document");
+              setOpen(false);
+            }}
           />,
           document.body,
         )}

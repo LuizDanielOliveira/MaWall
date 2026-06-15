@@ -68,6 +68,7 @@ type AppShellProps = {
   realtimeDisconnectReason?: string | null;
   onRefresh?: () => void;
   onLogout?: () => void;
+  onOpenAlerts?: (alertId?: string) => void;
   children: ReactNode;
 };
 
@@ -213,6 +214,7 @@ export function AppShell({
   realtimeDisconnectReason,
   onRefresh,
   onLogout,
+  onOpenAlerts,
   children,
 }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -343,7 +345,12 @@ export function AppShell({
           </div>
 
           <div className="app-topbar-actions">
-            <AlertsBell onOpenCenter={() => selectSection('alerts')} />
+            <AlertsBell
+              onOpenCenter={(alertId) => {
+                if (onOpenAlerts) onOpenAlerts(alertId);
+                else selectSection('alerts');
+              }}
+            />
 
             <RealtimeStatus
               state={

@@ -3,11 +3,23 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { AlertSeverity, AlertStatus, Prisma } from '@prisma/client';
+import {
+  AlertSeverity,
+  AlertStatus,
+  KitchenTicketStatus,
+  type OperationalAlert as OperationalAlertRecord,
+  Prisma,
+  ReservationStatus,
+  StationType,
+  TableSessionStatus,
+  TableStatus,
+  WaitlistStatus,
+} from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import { SettingsService } from '../settings/settings.service';
 import {
   ALERT_MODULE_PERMISSIONS,
   MODULES,
@@ -28,6 +40,35 @@ export type AlertInput = {
   metadata?: Record<string, unknown>;
 };
 
+export type AlertTarget = {
+  section:
+    | 'floor'
+    | 'kitchen'
+    | 'bar'
+    | 'billing'
+    | 'cash'
+    | 'inventory'
+    | 'reservations'
+    | 'alerts';
+  entity: string | null;
+  entityId: string | null;
+  label: string;
+  date?: string;
+};
+
+export type AlertView = OperationalAlertRecord & {
+  module: AlertModule;
+  target: AlertTarget;
+};
+
+export type AlertContext = {
+  alert: AlertView;
+  conditionActive: boolean;
+  target: AlertTarget;
+  message: string;
+  details: Record<string, unknown>;
+};
+
 const ACTIVE: AlertStatus[] = [AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED];
 
 @Injectable()
@@ -36,6 +77,7 @@ export class OperationalAlertsService {
     private readonly prisma: PrismaService,
     private readonly auditLogService: AuditLogService,
     private readonly realtimeService: RealtimeService,
+    private readonly settingsService: SettingsService,
   ) {}
 
   /** Cria, ou atualiza se já existe um alerta ativo igual (anti-duplicidade). */
@@ -172,7 +214,7 @@ export class OperationalAlertsService {
     });
 
     return alerts
-      .map((alert) => ({ ...alert, module: moduleOfType(alert.type) }))
+      .map((alert) => this.serialize(alert))
       .filter((alert) => allowed.has(alert.module))
       .filter((alert) => !query.module || alert.module === query.module)
       .sort(
@@ -219,11 +261,36 @@ export class OperationalAlertsService {
     });
   }
 
+  async context(user: JwtPayload, id: string): Promise<AlertContext> {
+    const alert = await this.findVisibleAlert(user, id);
+    return this.inspect(user, alert);
+  }
+
   async resolve(user: JwtPayload, id: string) {
-    return this.transition(user, id, AlertStatus.RESOLVED, 'alert.resolved', {
+    const alert = await this.findVisibleAlert(user, id);
+    const inspection = await this.inspect(user, alert);
+    const canCloseAsReviewed = alert.type === 'CASH_REGISTER_DIFFERENCE';
+
+    if (inspection.conditionActive && !canCloseAsReviewed) {
+      return {
+        ...inspection,
+        resolved: false,
+      };
+    }
+
+    const updated = await this.transition(user, id, AlertStatus.RESOLVED, 'alert.resolved', {
       resolvedBy: user.sub,
       resolvedAt: new Date(),
     });
+    return {
+      ...inspection,
+      alert: updated,
+      conditionActive: false,
+      resolved: true,
+      message: canCloseAsReviewed
+        ? 'Ocorrência financeira revisada e encerrada com registro de auditoria.'
+        : 'A causa não está mais ativa. Alerta resolvido.',
+    };
   }
 
   async dismiss(user: JwtPayload, id: string) {
@@ -271,7 +338,319 @@ export class OperationalAlertsService {
       }),
     });
     this.emit(user.tenantId, branchId, 'operational_alert.updated', { alertId: id });
-    return { ...updated, module: moduleOfType(updated.type) };
+    return this.serialize(updated);
+  }
+
+  private async findVisibleAlert(user: JwtPayload, id: string) {
+    const branchId = this.getBranchId(user);
+    const alert = await this.prisma.operationalAlert.findFirst({
+      where: { id, tenantId: user.tenantId, branchId },
+    });
+    if (!alert) throw new NotFoundException('Alerta não encontrado.');
+
+    const allowed = this.allowedModules(await this.userPermissions(user.sub));
+    if (!allowed.has(moduleOfType(alert.type))) {
+      throw new NotFoundException('Alerta não encontrado.');
+    }
+    return alert;
+  }
+
+  private async inspect(
+    user: JwtPayload,
+    alert: OperationalAlertRecord,
+  ): Promise<AlertContext> {
+    const branchId = this.getBranchId(user);
+    const target = this.targetFor(alert);
+    const settings = await this.settingsService.ensureBranchSettings(
+      user.tenantId,
+      branchId,
+    );
+    let conditionActive = true;
+    let message = 'Abra o módulo indicado e conclua a ação operacional.';
+    let details: Record<string, unknown> = {};
+
+    if (
+      alert.type === 'KITCHEN_TICKET_LATE' ||
+      alert.type === 'KITCHEN_TICKET_CRITICAL' ||
+      alert.type === 'BAR_TICKET_LATE' ||
+      alert.type === 'BAR_TICKET_CRITICAL'
+    ) {
+      const ticket = alert.entityId
+        ? await this.prisma.kitchenTicket.findFirst({
+            where: {
+              id: alert.entityId,
+              tenantId: user.tenantId,
+              branchId,
+            },
+            select: {
+              status: true,
+              createdAt: true,
+              kitchenStation: { select: { type: true, name: true } },
+            },
+          })
+        : null;
+      const threshold = alert.type.endsWith('_CRITICAL')
+        ? settings.criticalOrderThresholdMinutes
+        : settings.lateOrderThresholdMinutes;
+      const elapsedMinutes = ticket ? minutesSince(ticket.createdAt) : 0;
+      conditionActive = Boolean(
+        ticket &&
+          (ticket.status === KitchenTicketStatus.OPEN ||
+            ticket.status === KitchenTicketStatus.IN_PREPARATION) &&
+          elapsedMinutes >= threshold,
+      );
+      details = {
+        status: ticket?.status ?? null,
+        station: ticket?.kitchenStation.name ?? null,
+        stationType: ticket?.kitchenStation.type ?? null,
+        elapsedMinutes,
+        thresholdMinutes: threshold,
+      };
+      message = conditionActive
+        ? 'O ticket continua atrasado. Abra a fila destacada e avance o preparo até retirar a pendência.'
+        : 'O ticket já avançou ou saiu da fila ativa.';
+    } else if (
+      alert.type === 'TABLE_WAITING_PAYMENT_TOO_LONG' ||
+      alert.type === 'TABLE_DIRTY_TOO_LONG' ||
+      alert.type === 'TABLE_OCCUPIED_TOO_LONG'
+    ) {
+      const table = alert.entityId
+        ? await this.prisma.restaurantTable.findFirst({
+            where: {
+              id: alert.entityId,
+              tenantId: user.tenantId,
+              branchId,
+            },
+            select: {
+              status: true,
+              updatedAt: true,
+              sessions: {
+                where: { status: TableSessionStatus.OPEN },
+                select: { openedAt: true },
+                take: 1,
+                orderBy: { openedAt: 'desc' },
+              },
+            },
+          })
+        : null;
+      const openedAt = table?.sessions[0]?.openedAt;
+      if (alert.type === 'TABLE_WAITING_PAYMENT_TOO_LONG') {
+        conditionActive = Boolean(
+          table &&
+            table.status === TableStatus.WAITING_PAYMENT &&
+            settings.waitingPaymentAlertMinutes > 0 &&
+            minutesSince(table.updatedAt) >= settings.waitingPaymentAlertMinutes,
+        );
+        message = conditionActive
+          ? 'A conta continua aguardando pagamento. Abra a mesa para registrar o recebimento ou concluir o fechamento.'
+          : 'A mesa não está mais aguardando pagamento.';
+      } else if (alert.type === 'TABLE_DIRTY_TOO_LONG') {
+        conditionActive = Boolean(
+          table &&
+            table.status === TableStatus.DIRTY &&
+            settings.dirtyTableAlertMinutes > 0 &&
+            minutesSince(table.updatedAt) >= settings.dirtyTableAlertMinutes,
+        );
+        message = conditionActive
+          ? 'A mesa continua marcada como suja. Abra a mesa e confirme a liberação após a limpeza.'
+          : 'A mesa já foi liberada.';
+      } else {
+        conditionActive = Boolean(
+          table &&
+            openedAt &&
+            settings.occupiedTableAlertMinutes > 0 &&
+            minutesSince(openedAt) >= settings.occupiedTableAlertMinutes,
+        );
+        message = conditionActive
+          ? 'O atendimento continua aberto acima do tempo configurado. Revise a mesa antes de encerrar o alerta.'
+          : 'O atendimento longo já foi encerrado.';
+      }
+      details = {
+        status: table?.status ?? null,
+        occupiedMinutes: openedAt ? minutesSince(openedAt) : null,
+        statusMinutes: table ? minutesSince(table.updatedAt) : null,
+      };
+    } else if (alert.type === 'LOW_STOCK' || alert.type === 'OUT_OF_STOCK') {
+      const ingredient = alert.entityId
+        ? await this.prisma.ingredient.findFirst({
+            where: {
+              id: alert.entityId,
+              tenantId: user.tenantId,
+              branchId,
+            },
+            select: {
+              isActive: true,
+              name: true,
+              currentStock: true,
+              minimumStock: true,
+              unit: true,
+            },
+          })
+        : null;
+      const current = ingredient ? Number(ingredient.currentStock) : 0;
+      const minimum = ingredient ? Number(ingredient.minimumStock) : 0;
+      conditionActive = Boolean(
+        settings.lowStockAlertEnabled &&
+          ingredient?.isActive &&
+          (alert.type === 'OUT_OF_STOCK'
+            ? current <= 0
+            : current > 0 && current <= minimum),
+      );
+      details = {
+        ingredient: ingredient?.name ?? null,
+        current,
+        minimum,
+        unit: ingredient?.unit ?? null,
+      };
+      message = conditionActive
+        ? 'O saldo ainda exige reposição. Abra o ingrediente destacado e registre entrada, compra ou ajuste conferido.'
+        : 'O saldo do ingrediente voltou ao nível operacional.';
+    } else if (
+      alert.type === 'RESERVATION_UPCOMING' ||
+      alert.type === 'RESERVATION_ARRIVAL_DELAYED' ||
+      alert.type === 'RESERVATION_NO_SHOW_SUGGESTED'
+    ) {
+      const reservation = alert.entityId
+        ? await this.prisma.reservation.findFirst({
+            where: {
+              id: alert.entityId,
+              tenantId: user.tenantId,
+              branchId,
+            },
+            select: { status: true, startsAt: true, name: true },
+          })
+        : null;
+      if (reservation) target.date = localDate(reservation.startsAt);
+      const diffMinutes = reservation
+        ? Math.round((reservation.startsAt.getTime() - Date.now()) / 60_000)
+        : 0;
+      const lateBy = -diffMinutes;
+      if (alert.type === 'RESERVATION_UPCOMING') {
+        conditionActive = Boolean(
+          reservation?.status === ReservationStatus.CONFIRMED &&
+            diffMinutes >= 0 &&
+            diffMinutes <= 30,
+        );
+      } else if (alert.type === 'RESERVATION_ARRIVAL_DELAYED') {
+        conditionActive = Boolean(
+          reservation?.status === ReservationStatus.CONFIRMED &&
+            lateBy >= settings.reservationArrivalToleranceMinutes &&
+            lateBy < settings.reservationNoShowAfterMinutes,
+        );
+      } else {
+        conditionActive = Boolean(
+          reservation?.status === ReservationStatus.CONFIRMED &&
+            lateBy >= settings.reservationNoShowAfterMinutes,
+        );
+      }
+      details = {
+        reservation: reservation?.name ?? null,
+        status: reservation?.status ?? null,
+        startsAt: reservation?.startsAt ?? null,
+        diffMinutes,
+      };
+      message = conditionActive
+        ? 'A reserva ainda requer decisão. Abra o registro destacado para sentar, confirmar, cancelar ou marcar no-show.'
+        : 'A situação da reserva já foi atualizada.';
+    } else if (alert.type === 'WAITLIST_WAITING_TOO_LONG') {
+      const entry = alert.entityId
+        ? await this.prisma.waitlistEntry.findFirst({
+            where: {
+              id: alert.entityId,
+              tenantId: user.tenantId,
+              branchId,
+            },
+            select: {
+              status: true,
+              name: true,
+              createdAt: true,
+              quotedWaitMinutes: true,
+            },
+          })
+        : null;
+      const waitedMinutes = entry ? minutesSince(entry.createdAt) : 0;
+      const quotedMinutes = entry?.quotedWaitMinutes ?? 30;
+      conditionActive = Boolean(
+        entry?.status === WaitlistStatus.WAITING &&
+          waitedMinutes >= quotedMinutes,
+      );
+      details = {
+        customer: entry?.name ?? null,
+        status: entry?.status ?? null,
+        waitedMinutes,
+        quotedMinutes,
+      };
+      message = conditionActive
+        ? 'O cliente continua aguardando além da previsão. Abra a fila destacada para chamar, sentar ou encerrar a espera.'
+        : 'A entrada não está mais aguardando na fila.';
+    } else if (alert.type === 'CASH_REGISTER_DIFFERENCE') {
+      const cash = alert.entityId
+        ? await this.prisma.cashRegister.findFirst({
+            where: {
+              id: alert.entityId,
+              tenantId: user.tenantId,
+              branchId,
+            },
+            select: {
+              name: true,
+              status: true,
+              differenceCents: true,
+              closedAt: true,
+            },
+          })
+        : null;
+      conditionActive = Boolean(cash && (cash.differenceCents ?? 0) !== 0);
+      details = {
+        cashRegister: cash?.name ?? null,
+        status: cash?.status ?? null,
+        differenceCents: cash?.differenceCents ?? null,
+        closedAt: cash?.closedAt ?? null,
+      };
+      message = conditionActive
+        ? 'A diferença pertence a um caixa já fechado. Revise a conferência; ao resolver, a ocorrência ficará encerrada e auditada.'
+        : 'O caixa não possui mais diferença pendente.';
+    }
+
+    return {
+      alert: this.serialize(alert),
+      conditionActive,
+      target,
+      message,
+      details,
+    };
+  }
+
+  private targetFor(alert: OperationalAlertRecord): AlertTarget {
+    const base = {
+      entity: alert.entity,
+      entityId: alert.entityId,
+    };
+    switch (moduleOfType(alert.type)) {
+      case 'KITCHEN':
+        return { ...base, section: 'kitchen', label: 'Abrir ticket na Cozinha' };
+      case 'BAR':
+        return { ...base, section: 'bar', label: 'Abrir ticket no Bar' };
+      case 'TABLES':
+      case 'BILLS':
+        return { ...base, section: 'floor', label: 'Abrir mesa no mapa' };
+      case 'CASH':
+        return { ...base, section: 'cash', label: 'Abrir conferência do caixa' };
+      case 'INVENTORY':
+        return { ...base, section: 'inventory', label: 'Abrir ingrediente no estoque' };
+      case 'RESERVATIONS':
+      case 'WAITLIST':
+        return { ...base, section: 'reservations', label: 'Abrir registro em Reservas e fila' };
+      default:
+        return { ...base, section: 'alerts', label: 'Abrir ocorrência' };
+    }
+  }
+
+  private serialize(alert: OperationalAlertRecord): AlertView {
+    return {
+      ...alert,
+      module: moduleOfType(alert.type),
+      target: this.targetFor(alert),
+    };
   }
 
   private async userPermissions(userId: string): Promise<Set<string>> {
@@ -324,4 +703,17 @@ export class OperationalAlertsService {
   private toJson(value: unknown): Prisma.InputJsonValue {
     return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
   }
+}
+
+function minutesSince(date: Date): number {
+  return Math.max(0, Math.floor((Date.now() - date.getTime()) / 60_000));
+}
+
+function localDate(date: Date): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date);
 }

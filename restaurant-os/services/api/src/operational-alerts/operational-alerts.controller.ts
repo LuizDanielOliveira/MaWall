@@ -31,6 +31,12 @@ export class OperationalAlertsController {
     return this.alertsService.summary(user);
   }
 
+  @RequirePermissions('alert.view')
+  @Get(':id/context')
+  context(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.alertsService.context(user, id);
+  }
+
   @RequirePermissions('alert.manage')
   @Patch(':id/acknowledge')
   acknowledge(@CurrentUser() user: JwtPayload, @Param('id') id: string) {

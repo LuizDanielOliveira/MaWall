@@ -215,6 +215,22 @@ export type AlertModule =
   | "WAITLIST"
   | "SYSTEM";
 
+export type OperationalAlertTarget = {
+  section:
+    | "floor"
+    | "kitchen"
+    | "bar"
+    | "billing"
+    | "cash"
+    | "inventory"
+    | "reservations"
+    | "alerts";
+  entity: string | null;
+  entityId: string | null;
+  label: string;
+  date?: string;
+};
+
 export type OperationalAlert = {
   id: string;
   severity: AlertSeverity;
@@ -226,9 +242,22 @@ export type OperationalAlert = {
   entityId: string | null;
   metadata: Record<string, unknown> | null;
   module: AlertModule;
+  target: OperationalAlertTarget;
   createdAt: string;
   acknowledgedAt: string | null;
   resolvedAt: string | null;
+};
+
+export type OperationalAlertContext = {
+  alert: OperationalAlert;
+  conditionActive: boolean;
+  target: OperationalAlertTarget;
+  message: string;
+  details: Record<string, unknown>;
+};
+
+export type OperationalAlertResolution = OperationalAlertContext & {
+  resolved: boolean;
 };
 
 export type AlertSummary = {
@@ -2697,6 +2726,11 @@ export const api = {
   alertSummary(token: string) {
     return apiFetch<AlertSummary>("/operational-alerts/summary", { token });
   },
+  alertContext(token: string, id: string) {
+    return apiFetch<OperationalAlertContext>(`/operational-alerts/${id}/context`, {
+      token,
+    });
+  },
   acknowledgeAlert(token: string, id: string) {
     return apiFetch<OperationalAlert>(`/operational-alerts/${id}/acknowledge`, {
       method: "PATCH",
@@ -2704,7 +2738,7 @@ export const api = {
     });
   },
   resolveAlert(token: string, id: string) {
-    return apiFetch<OperationalAlert>(`/operational-alerts/${id}/resolve`, {
+    return apiFetch<OperationalAlertResolution>(`/operational-alerts/${id}/resolve`, {
       method: "PATCH",
       token,
     });

@@ -41,6 +41,7 @@ import { TableActionDrawer } from "../components/table-action/TableActionDrawer"
 import {
   api,
   type CashRegisterSummary,
+  type OperationalAlertTarget,
   type RestaurantTable,
   type TableStatus,
 } from "../lib/api";
@@ -129,6 +130,9 @@ export function OperationalDashboard() {
   );
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
   const [tableServiceOpen, setTableServiceOpen] = useState(false);
+  const [focusedAlertId, setFocusedAlertId] = useState<string | null>(null);
+  const [operationTarget, setOperationTarget] =
+    useState<OperationalAlertTarget | null>(null);
 
   const tablesQuery = useQuery({
     queryKey: ["tables"],
@@ -307,6 +311,16 @@ export function OperationalDashboard() {
     setTableServiceOpen(true);
   }
 
+  function openOperationalTarget(target: OperationalAlertTarget) {
+    setOperationTarget(target);
+    setFocusedAlertId(null);
+    if (target.section === "floor" && target.entityId) {
+      setSelectedTableId(target.entityId);
+      setTableServiceOpen(true);
+    }
+    setActiveSection(target.section);
+  }
+
   function renderActiveSection() {
     if (permissions.includes("table.view") && tablesQuery.isLoading) {
       return <LoadingPanel label="Carregando operação da filial..." />;
@@ -370,6 +384,11 @@ export function OperationalDashboard() {
             }}
             realtimeActive={connected}
             onRefresh={refreshOperationalData}
+            focusedTicketId={
+              operationTarget?.section === "kitchen"
+                ? operationTarget.entityId
+                : null
+            }
           />
         );
 
@@ -388,6 +407,11 @@ export function OperationalDashboard() {
             }}
             realtimeActive={connected}
             onRefresh={refreshOperationalData}
+            focusedTicketId={
+              operationTarget?.section === "bar"
+                ? operationTarget.entityId
+                : null
+            }
           />
         );
 
@@ -434,6 +458,11 @@ export function OperationalDashboard() {
             canViewShifts={permissions.includes("shift.view")}
             canManageShifts={permissions.includes("shift.manage")}
             realtimeActive={connected}
+            focusedCashRegisterId={
+              operationTarget?.section === "cash"
+                ? operationTarget.entityId
+                : null
+            }
           />
         );
 
@@ -457,6 +486,11 @@ export function OperationalDashboard() {
             canManage={permissions.includes("inventory.manage")}
             canManageSuppliers={permissions.includes("supplier.manage")}
             realtimeActive={connected}
+            focusedIngredientId={
+              operationTarget?.section === "inventory"
+                ? operationTarget.entityId
+                : null
+            }
           />
         );
 
@@ -476,6 +510,11 @@ export function OperationalDashboard() {
             token={token}
             canManage={permissions.includes("reservation.manage")}
             realtimeActive={connected}
+            focusedEntity={
+              operationTarget?.section === "reservations"
+                ? operationTarget
+                : null
+            }
           />
         );
 
@@ -500,6 +539,8 @@ export function OperationalDashboard() {
             token={token}
             canView={permissions.includes("alert.view")}
             canManage={permissions.includes("alert.manage")}
+            focusedAlertId={focusedAlertId}
+            onNavigate={openOperationalTarget}
           />
         );
 
@@ -549,6 +590,10 @@ export function OperationalDashboard() {
           void refreshOperationalData();
         }}
         onLogout={logout}
+        onOpenAlerts={(alertId) => {
+          setFocusedAlertId(alertId ?? null);
+          setActiveSection("alerts");
+        }}
       >
         {renderActiveSection()}
       </AppShell>
@@ -1394,6 +1439,7 @@ function ProductionSection({
   permissions,
   realtimeActive,
   onRefresh,
+  focusedTicketId,
 }: {
   token: string | null;
   kind: "kitchen" | "bar";
@@ -1407,6 +1453,7 @@ function ProductionSection({
   };
   realtimeActive: boolean;
   onRefresh: () => Promise<void>;
+  focusedTicketId?: string | null;
 }) {
   return (
     <div className="page-stack production-page-stack">
@@ -1418,6 +1465,7 @@ function ProductionSection({
         permissions={permissions}
         realtimeActive={realtimeActive}
         onRefresh={onRefresh}
+        focusedTicketId={focusedTicketId}
       />
     </div>
   );

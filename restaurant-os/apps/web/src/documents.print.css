@@ -15,6 +15,7 @@
   font-size: 12.5px;
   font-weight: 700;
   padding: 7px 12px;
+  white-space: nowrap;
   cursor: pointer;
   transition:
     background 0.16s ease,
@@ -493,25 +494,48 @@
 /* ----- regras de impressão ----------------------------------------------- */
 
 @media print {
-  body * {
+  /* Esconder elementos marcados — válido para QUALQUER impressão. */
+  .no-print {
+    display: none !important;
+  }
+
+  /* "Imprimir tela": tira a navegação para imprimir só o conteúdo. */
+  .app-sidebar,
+  .app-topbar,
+  .app-sidebar-backdrop,
+  .role-mobile-dock {
+    display: none !important;
+  }
+  .app-shell,
+  .app-main,
+  .app-content {
+    display: block !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  /*
+   * Isolar o documento (comanda/conta/recibo) só quando ELE está sendo impresso
+   * — marcado por `body.printing-document`. Sem essa guarda, o "Imprimir tela"
+   * de outras telas (ex.: Relatórios) sairia em branco, pois não há .print-area.
+   */
+  body.printing-document * {
     visibility: hidden;
   }
 
-  .print-area,
-  .print-area * {
+  body.printing-document .print-area,
+  body.printing-document .print-area * {
     visibility: visible;
   }
 
-  .print-area {
+  body.printing-document .print-area {
     position: absolute;
     left: 0;
     top: 0;
     width: 100%;
     box-shadow: none !important;
-  }
-
-  .no-print {
-    display: none !important;
   }
 
   .doc {

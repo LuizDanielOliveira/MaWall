@@ -104,6 +104,7 @@
   display: flex;
   flex-direction: column;
   gap: 9px;
+  max-width: 1180px;
 }
 
 .alr-card {
@@ -121,6 +122,13 @@
 
 .alr-card:hover {
   box-shadow: var(--shadow-md);
+}
+
+.alr-card.is-focused {
+  border-color: color-mix(in srgb, var(--accent) 52%, var(--border));
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--accent) 13%, transparent),
+    var(--shadow-md);
 }
 
 .alr-card.sev-critical {
@@ -237,6 +245,38 @@
 
 .alr-actions button:disabled {
   opacity: 0.5;
+}
+
+.alr-banner {
+  max-width: 1180px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 13px;
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--border));
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.production-ticket.is-operation-focus,
+.rsv-card.is-operation-focus,
+.inventory-table tr.is-operation-focus {
+  position: relative;
+  outline: 3px solid color-mix(in srgb, var(--accent) 24%, transparent);
+  outline-offset: 2px;
+  animation: operation-focus-pulse 1.4s ease-out 2;
+}
+
+@keyframes operation-focus-pulse {
+  0% {
+    outline-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+  100% {
+    outline-color: color-mix(in srgb, var(--accent) 12%, transparent);
+  }
 }
 
 /* ===== Sino ===== */
@@ -387,6 +427,18 @@
   }
   .alr-card {
     flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .alr-card-main {
+    width: calc(100% - 24px);
+  }
+  .alr-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+  }
+  .alr-actions button:first-child {
+    justify-content: center;
   }
   .alr-dropdown {
     width: 280px;

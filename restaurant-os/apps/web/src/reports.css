@@ -124,11 +124,14 @@
 /* métricas densas */
 .rep-metrics {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
   gap: 10px;
 }
 
 .rep-metric {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
   padding: 13px 15px;
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -149,8 +152,18 @@
   display: block;
   margin-top: 5px;
   font-family: var(--font-display);
-  font-size: 20px;
+  font-size: 19px;
+  line-height: 1.15;
   letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.rep-metric-sub {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
 }
 
 .rep-metric.is-big {
@@ -311,6 +324,15 @@
 }
 
 @media print {
+  body.printing-report {
+    background: #fff !important;
+  }
+
+  body.printing-report .rep-page,
+  body.printing-report .rep-page * {
+    visibility: visible !important;
+  }
+
   .no-print {
     display: none !important;
   }
@@ -324,6 +346,16 @@
   }
   .app-shell {
     display: block;
+  }
+  .app-main,
+  .app-content,
+  .rep-page,
+  .rep-body {
+    width: 100% !important;
+    min-width: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
   }
   .app-content {
     padding: 0;

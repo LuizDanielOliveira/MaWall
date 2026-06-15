@@ -32,6 +32,7 @@ type ProductionBoardProps = {
   permissions: ProductionPermissions;
   realtimeActive: boolean;
   onRefresh: () => Promise<void> | void;
+  focusedTicketId?: string | null;
 };
 
 export function ProductionBoard({
@@ -42,6 +43,7 @@ export function ProductionBoard({
   permissions,
   realtimeActive,
   onRefresh,
+  focusedTicketId,
 }: ProductionBoardProps) {
   const boardRef = useRef<HTMLElement | null>(null);
   const knownTicketIds = useRef<Set<string> | null>(null);
@@ -106,6 +108,20 @@ export function ProductionBoard({
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (!focusedTicketId) return;
+    setSelectedStatus("ALL");
+    setSelectedStationId("ALL");
+    const timer = window.setTimeout(() => {
+      boardRef.current
+        ?.querySelector<HTMLElement>(
+          `[data-production-ticket-id="${focusedTicketId}"]`,
+        )
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 100);
+    return () => window.clearTimeout(timer);
+  }, [focusedTicketId, activeTickets]);
 
   useEffect(() => {
     const activeIds = new Set(activeTickets.map((ticket) => ticket.id));
@@ -320,6 +336,7 @@ export function ProductionBoard({
               busyTicketId={busyTicketId}
               recentTicketIds={recentTicketIds}
               transitioningTicketIds={transitioningTicketIds}
+              focusedTicketId={focusedTicketId}
               permissions={permissions}
               onAction={runTicketAction}
             />

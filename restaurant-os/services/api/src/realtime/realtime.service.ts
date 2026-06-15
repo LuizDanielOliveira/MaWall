@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { Server } from 'socket.io';
+import type { Namespace } from 'socket.io';
 
 type RealtimeContext = {
   tenantId?: string;
@@ -16,10 +16,10 @@ export class RealtimeService {
     'kitchen.ticket.ready',
     'bar.ticket.ready',
   ]);
-  private server: Server | null = null;
+  private namespace: Namespace | null = null;
 
-  bindServer(server: Server) {
-    this.server = server;
+  bindNamespace(namespace: Namespace) {
+    this.namespace = namespace;
   }
 
   tenantRoom(tenantId: string) {
@@ -77,12 +77,10 @@ export class RealtimeService {
   ) {
     if (!branchId) return;
 
-    this.emitToRoom(
-      this.tableRoom(tenantId, branchId, tableId),
-      event,
-      data,
-      { tenantId, branchId },
-    );
+    this.emitToRoom(this.tableRoom(tenantId, branchId, tableId), event, data, {
+      tenantId,
+      branchId,
+    });
   }
 
   emitToSession(
@@ -140,23 +138,23 @@ export class RealtimeService {
     data: unknown,
     context: RealtimeContext = {},
   ) {
-    if (!this.server) return;
+    if (!this.namespace) return;
 
-    this.server.to(room).emit(event, this.envelope(event, data, context));
+    this.namespace.to(room).emit(event, this.envelope(event, data, context));
 
     if (this.loggedEvents.has(event)) {
-      const recipients = this.server.sockets.adapter.rooms.get(room)?.size ?? 0;
+      const recipients = this.namespace.adapter.rooms.get(room)?.size ?? 0;
       this.logger.log(
-        `Event emitted event=${event} room=${room} recipients=${recipients} clients=${this.server.engine.clientsCount}`,
+        `Event emitted event=${event} room=${room} recipients=${recipients} clients=${this.connectedClientsCount()}`,
       );
     }
   }
 
-  private envelope(
-    event: string,
-    data: unknown,
-    context: RealtimeContext,
-  ) {
+  private connectedClientsCount() {
+    return this.namespace?.server?.engine?.clientsCount ?? 0;
+  }
+
+  private envelope(event: string, data: unknown, context: RealtimeContext) {
     return {
       event,
       ...context,
@@ -165,11 +163,14 @@ export class RealtimeService {
     };
   }
 
-  private safeJson(value: unknown) {
+  private safeJson(value: unknown): unknown {
     if (value === undefined) {
       return null;
     }
 
-    return JSON.parse(JSON.stringify(value));
+    const serialized = JSON.stringify(value);
+    return serialized === undefined
+      ? null
+      : (JSON.parse(serialized) as unknown);
   }
 }

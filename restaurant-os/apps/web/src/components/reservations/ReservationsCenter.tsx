@@ -16,6 +16,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   ApiError,
   api,
+  type OperationalAlertTarget,
   type Reservation,
   type ReservationStatus,
   type TableSuggestion,
@@ -27,6 +28,7 @@ type Props = {
   token: string | null;
   canManage: boolean;
   realtimeActive?: boolean;
+  focusedEntity?: OperationalAlertTarget | null;
 };
 
 type Tab = "reservations" | "waitlist";
@@ -54,6 +56,7 @@ export function ReservationsCenter({
   token,
   canManage,
   realtimeActive = false,
+  focusedEntity,
 }: Props) {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>("reservations");
@@ -95,6 +98,21 @@ export function ReservationsCenter({
 
   const reservations = reservationsQuery.data ?? [];
   const waitlist = waitlistQuery.data ?? [];
+
+  useEffect(() => {
+    if (!focusedEntity?.entityId) return;
+    const isWaitlist = focusedEntity.entity === "WaitlistEntry";
+    setTab(isWaitlist ? "waitlist" : "reservations");
+    if (!isWaitlist && focusedEntity.date) setDate(focusedEntity.date);
+    const timer = window.setTimeout(() => {
+      document
+        .querySelector<HTMLElement>(
+          `[data-reservation-entity-id="${focusedEntity.entityId}"]`,
+        )
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [focusedEntity, reservations, waitlist]);
 
   const resMetrics = useMemo(() => {
     const count = (s: ReservationStatus) =>
@@ -207,6 +225,7 @@ export function ReservationsCenter({
                 <ReservationRow
                   key={reservation.id}
                   reservation={reservation}
+                  focused={focusedEntity?.entityId === reservation.id}
                   canManage={canManage}
                   token={token as string}
                   onChanged={refresh}
@@ -245,6 +264,7 @@ export function ReservationsCenter({
                 <WaitlistRow
                   key={entry.id}
                   entry={entry}
+                  focused={focusedEntity?.entityId === entry.id}
                   canManage={canManage}
                   token={token as string}
                   onChanged={refresh}
@@ -355,6 +375,7 @@ function Empty({
 
 function ReservationRow({
   reservation,
+  focused,
   canManage,
   token,
   onChanged,
@@ -362,6 +383,7 @@ function ReservationRow({
   onNotify,
 }: {
   reservation: Reservation;
+  focused: boolean;
   canManage: boolean;
   token: string;
   onChanged: () => void;
@@ -384,7 +406,10 @@ function ReservationRow({
     reservation.status === "PENDING" || reservation.status === "CONFIRMED";
 
   return (
-    <div className="rsv-card">
+    <div
+      data-reservation-entity-id={reservation.id}
+      className={`rsv-card${focused ? " is-operation-focus" : ""}`}
+    >
       <div className="rsv-time">
         <strong>{formatTime(reservation.startsAt)}</strong>
         <small>{reservation.partySize}p</small>
@@ -434,6 +459,7 @@ function ReservationRow({
 
 function WaitlistRow({
   entry,
+  focused,
   canManage,
   token,
   onChanged,
@@ -441,6 +467,7 @@ function WaitlistRow({
   onNotify,
 }: {
   entry: WaitlistEntry;
+  focused: boolean;
   canManage: boolean;
   token: string;
   onChanged: () => void;
@@ -463,7 +490,10 @@ function WaitlistRow({
   const active = entry.status === "WAITING" || entry.status === "CALLED";
 
   return (
-    <div className="rsv-card">
+    <div
+      data-reservation-entity-id={entry.id}
+      className={`rsv-card${focused ? " is-operation-focus" : ""}`}
+    >
       <div className="rsv-time is-wait">
         <strong>{waited}</strong>
         <small>min</small>

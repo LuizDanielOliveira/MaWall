@@ -96,34 +96,57 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
       select: {
         id: true,
         createdAt: true,
+        kitchenStation: { select: { type: true } },
         order: { select: { session: { select: { table: { select: { code: true, name: true } } } } } },
       },
     });
 
-    const active: string[] = [];
+    const kitchenLate: string[] = [];
+    const kitchenCritical: string[] = [];
+    const barLate: string[] = [];
+    const barCritical: string[] = [];
     for (const ticket of tickets) {
       const minutes = minutesSince(ticket.createdAt);
       if (minutes < settings.lateOrderThresholdMinutes) continue;
-      active.push(ticket.id);
       const critical = minutes >= settings.criticalOrderThresholdMinutes;
+      const isBar = ticket.kitchenStation.type === 'BAR';
+      const type = isBar
+        ? critical
+          ? 'BAR_TICKET_CRITICAL'
+          : 'BAR_TICKET_LATE'
+        : critical
+          ? 'KITCHEN_TICKET_CRITICAL'
+          : 'KITCHEN_TICKET_LATE';
+      if (type === 'BAR_TICKET_CRITICAL') barCritical.push(ticket.id);
+      else if (type === 'BAR_TICKET_LATE') barLate.push(ticket.id);
+      else if (type === 'KITCHEN_TICKET_CRITICAL') kitchenCritical.push(ticket.id);
+      else kitchenLate.push(ticket.id);
       const label = tableLabel(ticket.order?.session?.table);
       await this.alerts.createOrUpdate({
         ...ctx,
-        type: critical ? 'KITCHEN_TICKET_CRITICAL' : 'KITCHEN_TICKET_LATE',
+        type,
         severity: critical ? AlertSeverity.CRITICAL : AlertSeverity.WARNING,
-        title: critical ? 'Pedido crítico na produção' : 'Pedido atrasado',
-        message: `${label} está há ${minutes} min em produção.`,
+        title: critical
+          ? `Pedido crítico ${isBar ? 'no bar' : 'na produção'}`
+          : `Pedido atrasado ${isBar ? 'no bar' : 'na produção'}`,
+        message: `${label} está há ${minutes} min ${isBar ? 'no bar' : 'em produção'}.`,
         entity: 'KitchenTicket',
         entityId: ticket.id,
-        metadata: { elapsedMinutes: minutes },
+        metadata: {
+          elapsedMinutes: minutes,
+          stationType: ticket.kitchenStation.type,
+        },
       });
     }
+    await this.alerts.resolveStale(ctx.tenantId, ctx.branchId, ['KITCHEN_TICKET_LATE'], kitchenLate);
     await this.alerts.resolveStale(
       ctx.tenantId,
       ctx.branchId,
-      ['KITCHEN_TICKET_LATE', 'KITCHEN_TICKET_CRITICAL'],
-      active,
+      ['KITCHEN_TICKET_CRITICAL'],
+      kitchenCritical,
     );
+    await this.alerts.resolveStale(ctx.tenantId, ctx.branchId, ['BAR_TICKET_LATE'], barLate);
+    await this.alerts.resolveStale(ctx.tenantId, ctx.branchId, ['BAR_TICKET_CRITICAL'], barCritical);
   }
 
   // ---- Mesas -------------------------------------------------------------

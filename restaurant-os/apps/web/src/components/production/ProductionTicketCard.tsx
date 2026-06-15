@@ -27,6 +27,7 @@ type ProductionTicketCardProps = {
   busy: boolean;
   recent: boolean;
   transitioning: boolean;
+  focused: boolean;
   permissions: ProductionPermissions;
   onAction: (
     ticket: KitchenTicket,
@@ -40,6 +41,7 @@ export function ProductionTicketCard({
   busy,
   recent,
   transitioning,
+  focused,
   permissions,
   onAction,
 }: ProductionTicketCardProps) {
@@ -56,6 +58,7 @@ export function ProductionTicketCard({
 
   return (
     <article
+      data-production-ticket-id={ticket.id}
       className={[
         "production-ticket",
         `is-${ticket.status.toLowerCase().replace("_", "-")}`,
@@ -63,6 +66,7 @@ export function ProductionTicketCard({
         recent ? "is-recent" : "",
         transitioning ? "is-transitioning" : "",
         busy ? "is-updating" : "",
+        focused ? "is-operation-focus" : "",
       ]
         .filter(Boolean)
         .join(" ")}

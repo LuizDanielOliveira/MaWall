@@ -71,6 +71,7 @@ export function CashCenter({
   canViewShifts,
   canManageShifts,
   realtimeActive,
+  focusedCashRegisterId,
 }: {
   token: string | null;
   canView: boolean;
@@ -78,6 +79,7 @@ export function CashCenter({
   canViewShifts: boolean;
   canManageShifts: boolean;
   realtimeActive: boolean;
+  focusedCashRegisterId?: string | null;
 }) {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<CashTab>("current");
@@ -164,6 +166,12 @@ export function CashCenter({
       setSelectedCashId(history[0].cashRegister.id);
     }
   }, [history, selectedCashId]);
+
+  useEffect(() => {
+    if (!focusedCashRegisterId) return;
+    setTab("history");
+    setSelectedCashId(focusedCashRegisterId);
+  }, [focusedCashRegisterId]);
 
   useEffect(() => {
     if (!message) return;
@@ -856,7 +864,7 @@ function ClosedCashReport({ summary }: { summary: CashRegisterSummary }) {
           >
             <Copy size={15} />
           </button>
-          <button type="button" title="Imprimir" onClick={() => window.print()}>
+          <button type="button" title="Imprimir" onClick={printCashReport}>
             <Printer size={15} />
           </button>
           <span
@@ -1404,6 +1412,13 @@ function MovementIcon({ type }: { type: CashMovement["type"] }) {
   if (type === "WITHDRAWAL") return <Banknote size={14} />;
   if (type === "ADJUSTMENT") return <Scale size={14} />;
   return <LockKeyhole size={14} />;
+}
+
+function printCashReport() {
+  const cleanup = () => document.body.classList.remove("printing-cash-report");
+  window.addEventListener("afterprint", cleanup, { once: true });
+  document.body.classList.add("printing-cash-report");
+  window.requestAnimationFrame(() => window.print());
 }
 
 function CashEmpty({
