@@ -1,5 +1,6 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
 
 /**
  * Origens permitidas para fetch/WebSocket. `https:`/`wss:` cobrem qualquer
@@ -36,6 +37,7 @@ function buildCsp(env: Record<string, string>): string {
     "img-src 'self' data: blob: https:",
     `connect-src ${connectSources(env).join(' ')}`,
     "worker-src 'self' blob:",
+    "manifest-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -62,7 +64,43 @@ function cspPlugin(csp: string): Plugin {
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   return {
-    plugins: [react(), cspPlugin(buildCsp(env))],
+    plugins: [
+      react(),
+      VitePWA({
+        registerType: 'autoUpdate',
+        // Injeta um registerSW.js EXTERNO (de 'self') — respeita a CSP e dispensa
+        // o virtual:pwa-register (que puxaria workbox-window pro bundle).
+        injectRegister: 'script',
+        includeAssets: ['icons/*.svg'],
+        manifest: {
+          name: 'MaWall Garçom',
+          short_name: 'MaWall',
+          description: 'Operação de salão para garçons — MaWall',
+          start_url: '/waiter',
+          scope: '/',
+          display: 'standalone',
+          orientation: 'portrait',
+          theme_color: '#5b6ee0',
+          background_color: '#f5f6f8',
+          icons: [
+            { src: '/icons/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+            { src: '/icons/maskable.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' },
+          ],
+        },
+        workbox: {
+          // Precache só de assets estáticos do build.
+          globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+          // SPA: navegações caem no index.html — exceto API e realtime.
+          navigateFallback: '/index.html',
+          navigateFallbackDenylist: [/^\/api/, /^\/realtime/, /^\/socket\.io/],
+          // Não cacheia API: sem runtimeCaching = NetworkOnly para /api.
+          runtimeCaching: [],
+          cleanupOutdatedCaches: true,
+        },
+        devOptions: { enabled: false },
+      }),
+      cspPlugin(buildCsp(env)),
+    ],
     // Remove o polyfill inline de modulepreload para manter script-src 'self'.
     build: { modulePreload: { polyfill: false } },
     server: {

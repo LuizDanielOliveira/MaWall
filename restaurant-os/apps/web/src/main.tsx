@@ -13,6 +13,7 @@ import './login.css';
 import './documents.print.css';
 import './design-system.css';
 import './ui/components.css';
+import './waiter/waiter.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

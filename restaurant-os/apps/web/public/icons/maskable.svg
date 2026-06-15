@@ -1,0 +1,14 @@
+<svg width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="MaWall">
+  <defs>
+    <linearGradient id="bgm" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6d7ef0"/>
+      <stop offset="1" stop-color="#4b5cd6"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bgm)"/>
+  <!-- conteúdo dentro da zona segura central (~64%) para máscaras -->
+  <g transform="translate(256 256) scale(0.62) translate(-256 -256)">
+    <path d="M132 360 V168 a8 8 0 0 1 8-8 h36 a8 8 0 0 1 7 4 l73 132 73-132 a8 8 0 0 1 7-4 h36 a8 8 0 0 1 8 8 V360 a8 8 0 0 1-8 8 h-34 a8 8 0 0 1-8-8 V250 l-58 104 a8 8 0 0 1-7 4 h-20 a8 8 0 0 1-7-4 l-58-104 V360 a8 8 0 0 1-8 8 h-34 a8 8 0 0 1-8-8 Z" fill="#ffffff"/>
+    <circle cx="256" cy="402" r="15" fill="#ffd166"/>
+  </g>
+</svg>
