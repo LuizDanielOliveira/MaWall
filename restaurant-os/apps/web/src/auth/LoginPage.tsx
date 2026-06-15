@@ -1,57 +1,23 @@
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   ArrowRight,
-  Bell,
-  CreditCard,
   Eye,
   EyeOff,
-  Fingerprint,
-  LayoutGrid,
+  LockKeyhole,
   Mail,
   ShieldCheck,
-  Sparkles,
   UtensilsCrossed,
 } from "lucide-react";
 import { useState } from "react";
 import { useAuth } from "./auth-context";
 
-const demoAccounts = [
-  { label: "Dono", email: "admin@demo.com", password: "admin123" },
-  { label: "Caixa", email: "caixa@demo.com", password: "caixa123" },
-  { label: "Garçom", email: "garcom@demo.com", password: "garcom123" },
-];
-
-const features = [
-  { icon: LayoutGrid, title: "Mapa do salão", desc: "Mesas em tempo real" },
-  { icon: CreditCard, title: "Pedidos & caixa", desc: "Fluxo integrado" },
-  { icon: Bell, title: "Alertas", desc: "Operação sob controle" },
-  { icon: UtensilsCrossed, title: "Reservas & fila", desc: "Sem espera caótica" },
-];
-
-// partículas decorativas (posições determinísticas para não "pular" a cada render)
-const particles = Array.from({ length: 16 }, (_, i) => ({
-  left: (i * 37.5) % 100,
-  size: 2 + ((i * 7) % 5),
-  duration: 12 + ((i * 13) % 12),
-  delay: (i * 1.7) % 14,
-}));
-
-// campo de estrelas ("universo") — posições determinísticas, leve, sem 3D
-const stars = Array.from({ length: 150 }, (_, i) => ({
-  left: (i * 61.803) % 100,
-  top: (i * 38.197 + (i % 7) * 4.3) % 100,
-  size: 1 + ((i * 7) % 3) * 0.6,
-  duration: 3 + ((i * 11) % 6),
-  delay: (i * 0.41) % 7,
-  bright: i % 11 === 0,
-}));
-
 export function LoginPage() {
   const { login, loading, error } = useAuth();
-  const [email, setEmail] = useState("admin@demo.com");
-  const [password, setPassword] = useState("admin123");
+  const reduceMotion = useReducedMotion();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [remember, setRemember] = useState(true);
+  const [remember, setRemember] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [shake, setShake] = useState(0);
@@ -60,77 +26,62 @@ export function LoginPage() {
     event.preventDefault();
     setLocalError(null);
     setInfo(null);
-    try {
-      await login(email, password);
-    } catch (err) {
-      setLocalError(err instanceof Error ? err.message : "Erro ao entrar");
-      setShake((s) => s + 1);
-    }
-  }
 
-  function handlePasskey() {
-    setLocalError(null);
-    if (typeof window !== "undefined" && "PublicKeyCredential" in window) {
-      setInfo(
-        "Seu dispositivo suporta passkeys. A entrada sem senha será ativada em breve — use email e senha por enquanto.",
+    const formData = new FormData(event.currentTarget);
+    const submittedEmail = String(formData.get("email") ?? "")
+      .trim()
+      .toLowerCase();
+    const submittedPassword = String(formData.get("password") ?? "");
+
+    if (!submittedEmail || !submittedEmail.includes("@")) {
+      setLocalError("Informe um e-mail válido.");
+      setShake((value) => value + 1);
+      return;
+    }
+
+    if (submittedPassword.length < 6) {
+      setLocalError("A senha deve ter pelo menos 6 caracteres.");
+      setShake((value) => value + 1);
+      return;
+    }
+
+    try {
+      await login(submittedEmail, submittedPassword, remember);
+    } catch (err) {
+      setLocalError(
+        err instanceof Error ? err.message : "Não foi possível entrar.",
       );
-    } else {
-      setInfo("Este dispositivo não suporta passkeys. Entre com email e senha.");
+      setShake((value) => value + 1);
     }
   }
 
   function handleForgot() {
     setLocalError(null);
-    setInfo("Para redefinir a senha, contate o administrador da sua filial.");
+    setInfo(
+      "A recuperação é administrada pela sua operação. Solicite uma nova senha ao administrador responsável.",
+    );
   }
 
   const errorMessage = localError ?? error;
 
   return (
     <main className="login-shell">
-      <div className="login-bg" aria-hidden="true">
-        <div className="login-stars">
-          {stars.map((s, i) => (
-            <i
-              key={i}
-              className={s.bright ? "is-bright" : undefined}
-              style={{
-                left: `${s.left}%`,
-                top: `${s.top}%`,
-                ["--s" as string]: `${s.size}px`,
-                ["--d" as string]: `${s.duration}s`,
-                ["--delay" as string]: `${s.delay}s`,
-              }}
-            />
-          ))}
-        </div>
-      </div>
-
-      <div className="login-particles" aria-hidden="true">
-        {particles.map((p, i) => (
-          <i
-            key={i}
-            style={{
-              left: `${p.left}%`,
-              ["--s" as string]: `${p.size}px`,
-              ["--d" as string]: `${p.duration}s`,
-              ["--delay" as string]: `${p.delay}s`,
-            }}
+      <div className="login-frame">
+        <section className="login-visual" aria-label="Operação do restaurante">
+          <img
+            src="/login-restaurant-operations.jpg"
+            alt="Equipe conduzindo a operação de um restaurante"
           />
-        ))}
-      </div>
+          <div className="login-visual-shade" aria-hidden="true" />
 
-      <div className="login-split">
-        {/* 70% — showcase / propaganda */}
-        <section className="login-showcase">
           <motion.div
             className="login-brand"
-            initial={{ opacity: 0, y: -8 }}
+            initial={reduceMotion ? false : { opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5 }}
+            transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
           >
-            <span className="login-brand-mark">
-              <ShieldCheck size={24} />
+            <span className="login-brand-mark" aria-hidden="true">
+              <UtensilsCrossed size={20} strokeWidth={2} />
             </span>
             <div>
               <strong>Restaurant OS</strong>
@@ -138,173 +89,140 @@ export function LoginPage() {
             </div>
           </motion.div>
 
-          <div className="login-showcase-body">
-            <motion.div
-              className="login-eyebrow"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.1, duration: 0.5 }}
-            >
-              <span className="login-pulse" />
-              Plataforma 2026
-              <b>ao vivo</b>
-            </motion.div>
-
-            <motion.h1
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.18, duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-            >
-              O salão inteiro,
-              <br />
-              <em>em uma só tela.</em>
-            </motion.h1>
-
-            <motion.p
-              className="login-showcase-sub"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.3, duration: 0.5 }}
-            >
-              Mapa do salão, pedidos, caixa, reservas e alertas inteligentes
-              funcionando em tempo real. Tudo conectado, tudo sob controle.
-            </motion.p>
-
-            <motion.div
-              className="login-features"
-              initial="hidden"
-              animate="show"
-              variants={{
-                hidden: {},
-                show: { transition: { staggerChildren: 0.08, delayChildren: 0.36 } },
-              }}
-            >
-              {features.map((f) => {
-                const Icon = f.icon;
-                return (
-                  <motion.div
-                    key={f.title}
-                    className="login-feature"
-                    variants={{
-                      hidden: { opacity: 0, y: 14 },
-                      show: { opacity: 1, y: 0 },
-                    }}
-                  >
-                    <span>
-                      <Icon size={18} />
-                    </span>
-                    <div>
-                      <b>{f.title}</b>
-                      <small>{f.desc}</small>
-                    </div>
-                  </motion.div>
-                );
-              })}
-            </motion.div>
-          </div>
-
           <motion.div
-            className="login-stats"
-            initial={{ opacity: 0, y: 14 }}
+            className="login-visual-copy"
+            initial={reduceMotion ? false : { opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.6, duration: 0.55 }}
+            transition={{
+              duration: 0.7,
+              delay: 0.12,
+              ease: [0.22, 1, 0.36, 1],
+            }}
           >
-            <div className="login-stat">
-              <b>&lt;1s</b>
-              <span>latência em tempo real</span>
-            </div>
-            <div className="login-stat">
-              <b>360°</b>
-              <span>visão operacional</span>
-            </div>
-            <div className="login-stat">
-              <b>99.9%</b>
-              <span>disponibilidade</span>
-            </div>
+            <span className="login-live">
+              <i aria-hidden="true" />
+              Operação conectada
+            </span>
+            <h2>Do salão ao fechamento, tudo no mesmo ritmo.</h2>
+            <p>Clareza para a equipe. Controle para a gestão.</p>
           </motion.div>
         </section>
 
-        {/* 30% — painel de acesso */}
-        <div className="login-panel-wrap">
-          <motion.section
-            className="login-glass"
-            initial={{ opacity: 0, x: 30, scale: 0.97 }}
-            animate={{ opacity: 1, x: 0, scale: 1 }}
-            transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+        <section className="login-access">
+          <motion.div
+            className="login-access-inner"
+            initial={reduceMotion ? false : { opacity: 0, x: 18 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{
+              duration: 0.65,
+              delay: 0.14,
+              ease: [0.22, 1, 0.36, 1],
+            }}
           >
-            <h2>Acesse sua conta</h2>
-            <p className="login-panel-sub">Entre para abrir o centro operacional.</p>
-
-            <motion.button
-              type="button"
-              className="login-passkey"
-              onClick={handlePasskey}
-              whileHover={{ y: -2 }}
-              whileTap={{ scale: 0.985 }}
-            >
-              <Fingerprint size={18} />
-              Entrar com passkey
-              <span className="login-tag">beta</span>
-            </motion.button>
-
-            <div className="login-divider">
-              <span>ou com email</span>
+            <div className="login-mobile-brand" aria-hidden="true">
+              <span className="login-brand-mark">
+                <UtensilsCrossed size={18} strokeWidth={2} />
+              </span>
+              <strong>Restaurant OS</strong>
             </div>
+
+            <header className="login-heading">
+              <span className="login-secure-label">
+                <ShieldCheck size={15} />
+                Acesso seguro
+              </span>
+              <h1>Bem-vindo de volta</h1>
+              <p>Entre com suas credenciais para acessar a operação.</p>
+            </header>
 
             <motion.form
               onSubmit={handleSubmit}
-              className="login-form"
-              key={shake}
-              animate={shake ? { x: [0, -9, 9, -6, 6, 0] } : {}}
-              transition={{ duration: 0.4 }}
+              className="login-access-form"
+              initial={reduceMotion ? false : { opacity: 0, y: 10 }}
+              animate={
+                shake && !reduceMotion
+                  ? { opacity: 1, y: 0, x: [0, -7, 7, -4, 4, 0] }
+                  : { opacity: 1, y: 0, x: 0 }
+              }
+              transition={{
+                opacity: { duration: 0.45, delay: 0.24 },
+                y: { duration: 0.45, delay: 0.24 },
+                x: { duration: 0.35 },
+              }}
+              noValidate
             >
-              <label className="login-field">
-                <Mail size={16} />
-                <input
-                  value={email}
-                  autoComplete="email"
-                  placeholder="seu@email.com"
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-              </label>
-
-              <label className="login-field">
-                <ShieldCheck size={16} />
-                <input
-                  value={password}
-                  type={showPassword ? "text" : "password"}
-                  autoComplete="current-password"
-                  placeholder="Sua senha"
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-                <button
-                  type="button"
-                  className="login-eye"
-                  onClick={() => setShowPassword((v) => !v)}
-                  aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
-                >
-                  {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
-                </button>
-              </label>
-
-              <div className="login-row">
-                <label className="login-check">
+              <div className="login-field-group">
+                <label htmlFor="login-email">E-mail</label>
+                <div className="login-field-control">
+                  <Mail size={18} aria-hidden="true" />
                   <input
-                    type="checkbox"
-                    checked={remember}
-                    onChange={(e) => setRemember(e.target.checked)}
+                    id="login-email"
+                    name="email"
+                    value={email}
+                    type="email"
+                    inputMode="email"
+                    autoComplete="username"
+                    placeholder="nome@empresa.com"
+                    required
+                    maxLength={254}
+                    onChange={(event) => setEmail(event.target.value)}
                   />
-                  Manter conectado
-                </label>
-                <button type="button" className="login-link" onClick={handleForgot}>
-                  Esqueci a senha
-                </button>
+                </div>
               </div>
 
-              <AnimatePresence>
+              <div className="login-field-group">
+                <div className="login-label-row">
+                  <label htmlFor="login-password">Senha</label>
+                  <button
+                    type="button"
+                    className="login-link"
+                    onClick={handleForgot}
+                  >
+                    Esqueci a senha
+                  </button>
+                </div>
+                <div className="login-field-control">
+                  <LockKeyhole size={18} aria-hidden="true" />
+                  <input
+                    id="login-password"
+                    name="password"
+                    value={password}
+                    type={showPassword ? "text" : "password"}
+                    autoComplete="current-password"
+                    placeholder="Digite sua senha"
+                    required
+                    minLength={6}
+                    maxLength={128}
+                    onChange={(event) => setPassword(event.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="login-eye"
+                    onClick={() => setShowPassword((value) => !value)}
+                    aria-label={
+                      showPassword ? "Ocultar senha" : "Mostrar senha"
+                    }
+                    title={showPassword ? "Ocultar senha" : "Mostrar senha"}
+                  >
+                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
+                </div>
+              </div>
+
+              <label className="login-check">
+                <input
+                  type="checkbox"
+                  checked={remember}
+                  onChange={(event) => setRemember(event.target.checked)}
+                />
+                Manter conectado neste dispositivo
+              </label>
+
+              <AnimatePresence initial={false}>
                 {errorMessage && (
                   <motion.div
-                    className="login-error"
+                    className="login-message is-error"
+                    role="alert"
                     initial={{ opacity: 0, height: 0 }}
                     animate={{ opacity: 1, height: "auto" }}
                     exit={{ opacity: 0, height: 0 }}
@@ -314,7 +232,8 @@ export function LoginPage() {
                 )}
                 {info && !errorMessage && (
                   <motion.div
-                    className="login-info"
+                    className="login-message is-info"
+                    role="status"
                     initial={{ opacity: 0, height: 0 }}
                     animate={{ opacity: 1, height: "auto" }}
                     exit={{ opacity: 0, height: 0 }}
@@ -328,43 +247,29 @@ export function LoginPage() {
                 type="submit"
                 className="login-submit"
                 disabled={loading}
-                whileHover={{ y: -2 }}
-                whileTap={{ scale: 0.985 }}
+                whileHover={{ y: -1 }}
+                whileTap={{ scale: 0.99 }}
               >
                 {loading ? (
                   <>
-                    <span className="login-spinner" />
-                    Entrando…
+                    <span className="login-spinner" aria-hidden="true" />
+                    Verificando acesso
                   </>
                 ) : (
                   <>
-                    Entrar no sistema
-                    <ArrowRight size={18} />
+                    Entrar
+                    <ArrowRight size={19} />
                   </>
                 )}
               </motion.button>
             </motion.form>
 
-            <div className="login-demo">
-              <Sparkles size={13} />
-              <span>Contas demo:</span>
-              {demoAccounts.map((acc) => (
-                <button
-                  key={acc.email}
-                  type="button"
-                  onClick={() => {
-                    setEmail(acc.email);
-                    setPassword(acc.password);
-                    setInfo(null);
-                    setLocalError(null);
-                  }}
-                >
-                  {acc.label}
-                </button>
-              ))}
-            </div>
-          </motion.section>
-        </div>
+            <footer className="login-security-note">
+              <ShieldCheck size={16} aria-hidden="true" />
+              <span>Sessão protegida, monitorada e com renovação segura.</span>
+            </footer>
+          </motion.div>
+        </section>
       </div>
     </main>
   );

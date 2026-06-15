@@ -37,7 +37,7 @@ type AuthContextValue = {
   user: AuthUser | null;
   loading: boolean;
   error: string | null;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, remember?: boolean) => Promise<void>;
   logout: () => void;
 };
 
@@ -75,12 +75,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
+  const login = useCallback(async (email: string, password: string, remember = false) => {
     setLoading(true);
     setError(null);
 
     try {
-      const { user: loggedUser } = await api.login(email, password);
+      const { user: loggedUser } = await api.login(email, password, remember);
       withViewTransition(() => {
         setUser(loggedUser);
         setToken(COOKIE_SESSION);

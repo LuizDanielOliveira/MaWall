@@ -73,13 +73,24 @@ async function apiFetch<T>(
     "Content-Type": "application/json",
   };
 
-  const response = await fetch(buildUrl(path, options.query), {
-    method: options.method ?? "GET",
-    headers,
-    // Envia/recebe os cookies httpOnly de autenticação.
-    credentials: "include",
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
-  });
+  let response: Response;
+
+  try {
+    response = await fetch(buildUrl(path, options.query), {
+      method: options.method ?? "GET",
+      headers,
+      // Envia/recebe os cookies httpOnly de autenticação.
+      credentials: "include",
+      body:
+        options.body === undefined ? undefined : JSON.stringify(options.body),
+    });
+  } catch {
+    throw new ApiError(
+      "Não foi possível conectar ao servidor. Verifique se a API está em execução.",
+      0,
+      null,
+    );
+  }
 
   // Access token expirado: tenta renovar uma vez via refresh cookie e repete.
   if (response.status === 401 && !retried && !isAuthFlowPath(path)) {
@@ -1818,10 +1829,10 @@ export type PrintLogInput = {
 export const api = {
   request: apiFetch,
 
-  login(email: string, password: string) {
+  login(email: string, password: string, remember = false) {
     return apiFetch<LoginResponse>("/auth/login", {
       method: "POST",
-      body: { email, password },
+      body: { email, password, remember },
     });
   },
 

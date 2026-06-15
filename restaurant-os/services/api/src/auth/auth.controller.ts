@@ -19,6 +19,7 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard';
 
 const ACCESS_COOKIE = 'access_token';
 const REFRESH_COOKIE = 'refresh_token';
+const PERSISTENCE_COOKIE = 'session_persistent';
 const REFRESH_PATH = '/api/auth';
 const COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -38,17 +39,23 @@ export class AuthController {
     res: Response,
     accessToken: string,
     refreshToken: string,
+    persistent: boolean,
   ) {
     const base = this.cookieBase();
     res.cookie(ACCESS_COOKIE, accessToken, {
       ...base,
       path: '/',
-      maxAge: COOKIE_MAX_AGE_MS,
+      ...(persistent ? { maxAge: COOKIE_MAX_AGE_MS } : {}),
     });
     res.cookie(REFRESH_COOKIE, refreshToken, {
       ...base,
       path: REFRESH_PATH,
-      maxAge: COOKIE_MAX_AGE_MS,
+      ...(persistent ? { maxAge: COOKIE_MAX_AGE_MS } : {}),
+    });
+    res.cookie(PERSISTENCE_COOKIE, persistent ? '1' : '0', {
+      ...base,
+      path: REFRESH_PATH,
+      ...(persistent ? { maxAge: COOKIE_MAX_AGE_MS } : {}),
     });
   }
 
@@ -56,6 +63,7 @@ export class AuthController {
     const base = this.cookieBase();
     res.clearCookie(ACCESS_COOKIE, { ...base, path: '/' });
     res.clearCookie(REFRESH_COOKIE, { ...base, path: REFRESH_PATH });
+    res.clearCookie(PERSISTENCE_COOKIE, { ...base, path: REFRESH_PATH });
   }
 
   // Anti-brute-force: no máx. 5 tentativas de login por minuto por IP.
@@ -71,7 +79,7 @@ export class AuthController {
       dto.password,
       ip,
     );
-    this.setAuthCookies(res, accessToken, refreshToken);
+    this.setAuthCookies(res, accessToken, refreshToken, dto.remember === true);
     return { user };
   }
 
@@ -82,9 +90,10 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const current = req.cookies?.[REFRESH_COOKIE] as string | undefined;
+    const persistent = req.cookies?.[PERSISTENCE_COOKIE] === '1';
     const { accessToken, refreshToken, user } =
       await this.authService.refresh(current);
-    this.setAuthCookies(res, accessToken, refreshToken);
+    this.setAuthCookies(res, accessToken, refreshToken, persistent);
     return { user };
   }
 
