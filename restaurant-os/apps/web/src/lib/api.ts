@@ -2390,6 +2390,21 @@ export const api = {
     });
   },
 
+  cancelOrderItem(
+    token: string,
+    orderId: string,
+    itemId: string,
+    body?: {
+      reason?: string;
+    },
+  ) {
+    return apiFetch<Order>(`/orders/${orderId}/items/${itemId}/cancel`, {
+      method: "PATCH",
+      token,
+      body: body ?? {},
+    });
+  },
+
   sendOrder(token: string, orderId: string, note?: string) {
     return apiFetch<Order>(`/orders/${orderId}/send`, {
       method: "PATCH",
@@ -2479,7 +2494,7 @@ export const api = {
   },
 
   billBySession(token: string, tableSessionId: string) {
-    return apiFetch<Bill>(`/table-sessions/${tableSessionId}/bill`, {
+    return apiFetch<Bill>(`/bills/session/${tableSessionId}`, {
       token,
     });
   },
@@ -2529,10 +2544,18 @@ export const api = {
     });
   },
 
-  closeBill(token: string, billId: string) {
+  closeBill(
+    token: string,
+    billId: string,
+    body?: {
+      note?: string;
+      force?: boolean;
+    },
+  ) {
     return apiFetch<Bill>(`/bills/${billId}/close`, {
       method: "PATCH",
       token,
+      body: body ?? {},
     });
   },
 

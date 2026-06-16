@@ -3,6 +3,7 @@ import { useAuth } from "../auth/auth-context";
 import {
   api,
   type AuthUser,
+  type Bill,
   type RestaurantTable,
   type TableStatus,
 } from "../lib/api";
@@ -62,6 +63,11 @@ export function tableTotalCents(table: RestaurantTable): number {
   return openSessionOf(table)?.bill?.totalCents ?? 0;
 }
 
+export function billRemainingCents(bill: Pick<Bill, "totalCents" | "paidCents"> | null | undefined) {
+  if (!bill) return 0;
+  return Math.max(0, bill.totalCents - bill.paidCents);
+}
+
 /** Há itens em produção (ticket aberto/preparando) na mesa? */
 export function tableHasPendingProduction(table: RestaurantTable): boolean {
   const session = openSessionOf(table);
@@ -101,6 +107,16 @@ export function useSessionDetail(sessionId: string | null | undefined) {
   return useQuery({
     queryKey: ["table-session-detail", sessionId],
     queryFn: () => api.tableSession(token ?? "", sessionId as string),
+    enabled: Boolean(token && sessionId),
+  });
+}
+
+/** Conta por sessão. Usa a rota canônica /bills/session/:id. */
+export function useBillBySession(sessionId: string | null | undefined) {
+  const { token } = useAuth();
+  return useQuery({
+    queryKey: ["bill", "session", sessionId],
+    queryFn: () => api.billBySession(token ?? "", sessionId as string),
     enabled: Boolean(token && sessionId),
   });
 }

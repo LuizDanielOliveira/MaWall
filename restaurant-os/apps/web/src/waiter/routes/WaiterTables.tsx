@@ -95,6 +95,15 @@ export function WaiterTables() {
   const [filter, setFilter] = useState<Filter>("all");
   const [search, setSearch] = useState("");
 
+  const pulse = useMemo(() => {
+    const list = tables ?? [];
+    return {
+      open: list.filter((table) => Boolean(openSessionOf(table))).length,
+      payment: list.filter((table) => table.status === "WAITING_PAYMENT").length,
+      dirty: list.filter((table) => table.status === "DIRTY").length,
+    };
+  }, [tables]);
+
   const visible = useMemo(() => {
     const list = tables ?? [];
     const term = search.trim().toLowerCase();
@@ -113,6 +122,27 @@ export function WaiterTables() {
 
   return (
     <div className="wt-page">
+      <section className="wt-shift-card">
+        <span>Salão mobile</span>
+        <strong>{pulse.open} mesa(s) em atendimento</strong>
+        <small>Toque em uma mesa para agir sem sair do fluxo.</small>
+      </section>
+
+      <div className="wt-metrics">
+        <div>
+          <span>Conta</span>
+          <strong>{pulse.payment}</strong>
+        </div>
+        <div>
+          <span>Limpeza</span>
+          <strong>{pulse.dirty}</strong>
+        </div>
+        <div>
+          <span>Total</span>
+          <strong>{tables?.length ?? 0}</strong>
+        </div>
+      </div>
+
       <div className="wt-search">
         <Search size={18} />
         <input

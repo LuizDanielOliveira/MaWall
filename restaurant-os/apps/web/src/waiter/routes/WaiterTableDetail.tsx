@@ -1,16 +1,33 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Minus, Plus } from "lucide-react";
-import { useState } from "react";
+import {
+  ArrowLeft,
+  Ban,
+  CheckCircle2,
+  CreditCard,
+  Lock,
+  Minus,
+  Plus,
+  ReceiptText,
+  Sparkles,
+  Trash2,
+  Utensils,
+} from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../../auth/auth-context";
-import { api, ApiError } from "../../lib/api";
+import { api, ApiError, type Bill } from "../../lib/api";
 import {
+  billRemainingCents,
   elapsedLabel,
   money,
   openSessionOf,
   tableStatusInfo,
+  useBillBySession,
+  useSessionDetail,
   useWaiterTables,
 } from "../waiter-data";
+
+const PAYMENT_STATUSES = new Set(["PAYMENT_REQUESTED", "PARTIALLY_PAID", "PAID"]);
 
 export function WaiterTableDetail() {
   const { tableId } = useParams();
@@ -19,39 +36,121 @@ export function WaiterTableDetail() {
   const queryClient = useQueryClient();
   const { data: tables } = useWaiterTables();
   const table = (tables ?? []).find((t) => t.id === tableId);
-  const session = table ? openSessionOf(table) : null;
-  const bill = session?.bill ?? null; // vem de /tables (atualizado por realtime)
+  const tableSession = table ? openSessionOf(table) : null;
+  const { data: detail } = useSessionDetail(tableSession?.id);
+  const { data: sessionBill } = useBillBySession(tableSession?.id);
+  const session = detail ?? tableSession;
+  const bill = (sessionBill ?? detail?.bill ?? tableSession?.bill ?? null) as Bill | null;
+  const orders = detail?.orders ?? tableSession?.orders ?? [];
+  const activeOrders = orders.filter((order) => order.status !== "CANCELLED");
+  const draftOrder = detail?.orders?.find((order) => order.status === "DRAFT") ?? null;
   const [partySize, setPartySize] = useState(2);
   const [error, setError] = useState<string | null>(null);
 
+  const total = bill?.totalCents ?? 0;
+  const paid = bill?.paidCents ?? 0;
+  const remaining = billRemainingCents(bill);
+  const hasConsumption = total > 0 || activeOrders.length > 0;
+  const isPaymentFlow = bill ? PAYMENT_STATUSES.has(bill.status) : false;
+  const canCloseBill = Boolean(bill && remaining <= 0 && bill.status !== "CLOSED");
+  const canFinish =
+    Boolean(session) &&
+    (!bill || total === 0 || bill.status === "CLOSED" || (remaining <= 0 && bill.status === "PAID"));
+
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ["tables"] });
-    void queryClient.invalidateQueries({ queryKey: ["table-session-detail"] });
+    void queryClient.invalidateQueries({ queryKey: ["table-session-detail", session?.id] });
+    void queryClient.invalidateQueries({ queryKey: ["bill", "session", session?.id] });
+    void queryClient.invalidateQueries({ queryKey: ["bills"] });
+    void queryClient.invalidateQueries({ queryKey: ["orders"] });
   };
+
+  const mutationError = (fallback: string) => (err: unknown) =>
+    setError(err instanceof ApiError ? err.message : fallback);
 
   const openSession = useMutation({
     mutationFn: () =>
       api.openTableSession(token ?? "", { tableId: tableId as string, partySize }),
-    onSuccess: () => {
-      setError(null);
-      refresh();
-    },
-    onError: (err) =>
-      setError(err instanceof ApiError ? err.message : "Não foi possível abrir."),
+    onSuccess: refresh,
+    onError: mutationError("Não foi possível abrir a mesa."),
+  });
+
+  const updateStatus = useMutation({
+    mutationFn: (input: { status: "AVAILABLE" | "BLOCKED"; reason: string }) =>
+      api.updateTableStatus(token ?? "", tableId as string, input.status, input.reason),
+    onSuccess: refresh,
+    onError: mutationError("Não foi possível alterar o status da mesa."),
   });
 
   const requestBill = useMutation({
     mutationFn: () => api.requestBill(token ?? "", bill!.id, {}),
+    onSuccess: refresh,
+    onError: mutationError("Não foi possível solicitar a conta."),
+  });
+
+  const cancelDraft = useMutation({
+    mutationFn: () =>
+      api.cancelOrder(token ?? "", draftOrder!.id, {
+        reason: "Pedido cancelado pelo garçom antes do envio",
+      }),
+    onSuccess: refresh,
+    onError: mutationError("Não foi possível cancelar o pedido."),
+  });
+
+  const cancelSession = useMutation({
+    mutationFn: () =>
+      api.cancelTableSession(token ?? "", session!.id, {
+        reason: "Atendimento cancelado pelo garçom",
+      }),
     onSuccess: () => {
-      setError(null);
       refresh();
+      navigate("/tables");
     },
-    onError: (err) =>
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : "Não foi possível solicitar a conta.",
-      ),
+    onError: mutationError("Não foi possível cancelar o atendimento."),
+  });
+
+  const closeBill = useMutation({
+    mutationFn: () => api.closeBill(token ?? "", bill!.id, { note: "Fechada pelo garçom" }),
+    onSuccess: refresh,
+    onError: mutationError("Não foi possível fechar a conta."),
+  });
+
+  const finishTable = useMutation({
+    mutationFn: async () => {
+      if (!session) throw new Error("Mesa sem atendimento aberto.");
+      let currentBill = bill;
+
+      if (currentBill && currentBill.totalCents > currentBill.paidCents) {
+        throw new Error("Ainda existe valor em aberto.");
+      }
+
+      if (currentBill && currentBill.status === "OPEN" && currentBill.totalCents > 0) {
+        currentBill = await api.requestBill(token ?? "", currentBill.id, {
+          note: "Conta solicitada para finalizar a mesa",
+        });
+      }
+
+      if (currentBill && currentBill.status !== "CLOSED" && currentBill.totalCents > 0) {
+        await api.closeBill(token ?? "", currentBill.id, {
+          note: "Conta fechada pelo garçom",
+        });
+      }
+
+      await api.closeTableSession(token ?? "", session.id, {
+        note: "Mesa finalizada pelo garçom",
+      });
+      await api.updateTableStatus(
+        token ?? "",
+        tableId as string,
+        "AVAILABLE",
+        "Mesa limpa e liberada pelo garçom",
+      );
+    },
+    onSuccess: () => {
+      refresh();
+      navigate("/tables");
+    },
+    onError: mutationError("Não foi possível finalizar a mesa."),
   });
 
   if (!table) {
@@ -64,9 +163,6 @@ export function WaiterTableDetail() {
   }
 
   const info = tableStatusInfo(table.status);
-  const total = bill?.totalCents ?? 0;
-  const remaining = (bill?.totalCents ?? 0) - (bill?.paidCents ?? 0);
-  const ordersCount = session?.orders?.length ?? 0;
 
   return (
     <div className="wt-page">
@@ -78,91 +174,184 @@ export function WaiterTableDetail() {
 
       {error && <div className="wt-toast-error">{error}</div>}
 
-      {/* Mesa disponível */}
       {table.status === "AVAILABLE" && (
-        <div className="wt-detail">
+        <section className="wt-panel wt-open-panel">
+          <span className="wt-kicker">Abrir atendimento</span>
+          <strong>Quantas pessoas estão na mesa?</strong>
           <div className="wt-stepper-row">
-            <span>Pessoas</span>
+            <span>Capacidade: {table.capacity} lugares</span>
             <div className="wt-stepper">
-              <button
-                type="button"
-                onClick={() => setPartySize((n) => Math.max(1, n - 1))}
-                aria-label="Menos"
-              >
+              <button type="button" onClick={() => setPartySize((n) => Math.max(1, n - 1))}>
                 <Minus size={18} />
               </button>
               <strong>{partySize}</strong>
               <button
                 type="button"
                 onClick={() => setPartySize((n) => Math.min(table.capacity || 20, n + 1))}
-                aria-label="Mais"
               >
                 <Plus size={18} />
               </button>
             </div>
           </div>
-          <p className="wt-hint">Capacidade da mesa: {table.capacity} lugares.</p>
-          <div className="wt-actions">
-            <button
-              type="button"
-              className="wt-btn wt-btn-primary"
+          <div className="wt-action-grid">
+            <ActionButton
+              icon={<Utensils size={20} />}
+              label={openSession.isPending ? "Abrindo..." : "Abrir mesa"}
+              primary
               disabled={openSession.isPending}
               onClick={() => openSession.mutate()}
-            >
-              {openSession.isPending ? "Abrindo..." : "Abrir atendimento"}
-            </button>
+            />
+            <ActionButton
+              icon={<Lock size={20} />}
+              label="Bloquear"
+              disabled={updateStatus.isPending}
+              onClick={() =>
+                updateStatus.mutate({
+                  status: "BLOCKED",
+                  reason: "Mesa bloqueada pelo garçom",
+                })
+              }
+            />
           </div>
-        </div>
+        </section>
       )}
 
-      {/* Aguardando pagamento */}
-      {table.status === "WAITING_PAYMENT" && (
-        <div className="wt-detail">
-          <div className="wt-amount-block">
-            <span>Falta receber</span>
-            <strong>{money(remaining > 0 ? remaining : total)}</strong>
-          </div>
-          <SummaryRows session={session} total={total} ordersCount={ordersCount} />
-          <div className="wt-actions">
-            <button
-              type="button"
-              className="wt-btn wt-btn-primary"
-              onClick={() => navigate(`/tables/${table.id}/checkout`)}
-            >
-              Registrar pagamento
-            </button>
-          </div>
-        </div>
+      {table.status === "DIRTY" && (
+        <section className="wt-panel wt-centered-panel">
+          <Sparkles size={26} />
+          <strong>Mesa aguardando limpeza</strong>
+          <span>Libere a mesa quando ela estiver pronta para receber outra conta.</span>
+          <button
+            type="button"
+            className="wt-btn wt-btn-primary"
+            disabled={updateStatus.isPending}
+            onClick={() =>
+              updateStatus.mutate({
+                status: "AVAILABLE",
+                reason: "Mesa limpa pelo garçom",
+              })
+            }
+          >
+            Marcar como limpa
+          </button>
+        </section>
       )}
-
-      {/* Ocupada / em produção / chamando */}
-      {table.status !== "AVAILABLE" &&
-        table.status !== "WAITING_PAYMENT" &&
-        table.status !== "BLOCKED" && (
-          <div className="wt-detail">
-            <SummaryRows session={session} total={total} ordersCount={ordersCount} />
-            <div className="wt-actions">
-              <button
-                type="button"
-                className="wt-btn wt-btn-primary"
-                onClick={() => navigate(`/tables/${table.id}/order`)}
-              >
-                Novo pedido
-              </button>
-              <button
-                type="button"
-                className="wt-btn wt-btn-secondary"
-                disabled={!bill || total <= 0 || requestBill.isPending}
-                onClick={() => requestBill.mutate()}
-              >
-                {requestBill.isPending ? "Solicitando..." : "Solicitar conta"}
-              </button>
-            </div>
-          </div>
-        )}
 
       {table.status === "BLOCKED" && (
-        <div className="wt-empty">Mesa bloqueada.</div>
+        <section className="wt-panel wt-centered-panel">
+          <Lock size={26} />
+          <strong>Mesa bloqueada</strong>
+          <span>Libere a mesa quando ela puder voltar para a operação.</span>
+          <button
+            type="button"
+            className="wt-btn wt-btn-primary"
+            disabled={updateStatus.isPending}
+            onClick={() =>
+              updateStatus.mutate({
+                status: "AVAILABLE",
+                reason: "Mesa desbloqueada pelo garçom",
+              })
+            }
+          >
+            Desbloquear mesa
+          </button>
+        </section>
+      )}
+
+      {session && table.status !== "DIRTY" && table.status !== "BLOCKED" && (
+        <>
+          <section className={isPaymentFlow ? "wt-hero wt-hero-payment" : "wt-hero"}>
+            <span>{isPaymentFlow ? "Falta receber" : "Conta atual"}</span>
+            <strong>{money(isPaymentFlow ? remaining : total)}</strong>
+            <small>
+              {bill?.status === "PARTIALLY_PAID"
+                ? `${money(paid)} já recebido`
+                : isPaymentFlow
+                  ? "Receba parcial ou total"
+                  : "Atendimento em andamento"}
+            </small>
+          </section>
+
+          <SummaryRows
+            session={session}
+            total={total}
+            paid={paid}
+            remaining={remaining}
+            ordersCount={activeOrders.length}
+          />
+
+          {draftOrder && (
+            <section className="wt-panel wt-draft-panel">
+              <div>
+                <span className="wt-kicker">Rascunho aberto</span>
+                <strong>Pedido ainda não enviado</strong>
+                <p>Você pode continuar ou cancelar sem precisar solicitar a conta.</p>
+              </div>
+              <div className="wt-action-grid">
+                <ActionButton
+                  icon={<Utensils size={20} />}
+                  label="Continuar"
+                  primary
+                  onClick={() => navigate(`/tables/${table.id}/order`)}
+                />
+                <ActionButton
+                  icon={<Trash2 size={20} />}
+                  label={cancelDraft.isPending ? "Cancelando..." : "Cancelar"}
+                  danger
+                  disabled={cancelDraft.isPending}
+                  onClick={() => cancelDraft.mutate()}
+                />
+              </div>
+            </section>
+          )}
+
+          <section className="wt-action-grid wt-main-actions">
+            <ActionButton
+              icon={<Utensils size={20} />}
+              label={draftOrder ? "Continuar pedido" : "Novo pedido"}
+              primary={!isPaymentFlow}
+              disabled={bill?.status === "CLOSED"}
+              onClick={() => navigate(`/tables/${table.id}/order`)}
+            />
+            <ActionButton
+              icon={<ReceiptText size={20} />}
+              label={requestBill.isPending ? "Solicitando..." : "Solicitar conta"}
+              disabled={!bill || total <= 0 || bill.status !== "OPEN" || Boolean(draftOrder)}
+              onClick={() => requestBill.mutate()}
+            />
+            <ActionButton
+              icon={<CreditCard size={20} />}
+              label="Receber"
+              primary={isPaymentFlow}
+              disabled={!bill || total <= 0 || bill.status === "CLOSED"}
+              onClick={() => navigate(`/tables/${table.id}/checkout`)}
+            />
+            <ActionButton
+              icon={<CheckCircle2 size={20} />}
+              label={closeBill.isPending ? "Fechando..." : "Fechar conta"}
+              disabled={!canCloseBill || closeBill.isPending}
+              onClick={() => closeBill.mutate()}
+            />
+            <ActionButton
+              icon={<Sparkles size={20} />}
+              label={finishTable.isPending ? "Finalizando..." : "Finalizar mesa"}
+              primary={canFinish}
+              disabled={!canFinish || finishTable.isPending}
+              onClick={() => finishTable.mutate()}
+            />
+            <ActionButton
+              icon={<Ban size={20} />}
+              label={cancelSession.isPending ? "Cancelando..." : "Cancelar atendimento"}
+              danger
+              disabled={hasConsumption || cancelSession.isPending}
+              onClick={() => cancelSession.mutate()}
+            />
+          </section>
+
+          {draftOrder && (
+            <p className="wt-hint">Cancele ou envie o rascunho antes de solicitar a conta.</p>
+          )}
+        </>
       )}
     </div>
   );
@@ -171,21 +360,28 @@ export function WaiterTableDetail() {
 function SummaryRows({
   session,
   total,
+  paid,
+  remaining,
   ordersCount,
 }: {
-  session: ReturnType<typeof openSessionOf>;
+  session: {
+    partySize: number | null;
+    openedAt: string;
+  };
   total: number;
+  paid: number;
+  remaining: number;
   ordersCount: number;
 }) {
   return (
-    <div className="wt-summary">
+    <div className="wt-summary wt-summary-rich">
       <div>
         <span>Pessoas</span>
-        <strong>{session?.partySize ?? "—"}</strong>
+        <strong>{session.partySize ?? "—"}</strong>
       </div>
       <div>
         <span>Tempo</span>
-        <strong>{elapsedLabel(session?.openedAt)}</strong>
+        <strong>{elapsedLabel(session.openedAt)}</strong>
       </div>
       <div>
         <span>Pedidos</span>
@@ -195,7 +391,49 @@ function SummaryRows({
         <span>Total</span>
         <strong>{money(total)}</strong>
       </div>
+      <div>
+        <span>Pago</span>
+        <strong>{money(paid)}</strong>
+      </div>
+      <div>
+        <span>Restante</span>
+        <strong>{money(remaining)}</strong>
+      </div>
     </div>
+  );
+}
+
+function ActionButton({
+  icon,
+  label,
+  primary,
+  danger,
+  disabled,
+  onClick,
+}: {
+  icon: ReactNode;
+  label: string;
+  primary?: boolean;
+  danger?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={[
+        "wt-action-tile",
+        primary ? "is-primary" : "",
+        danger ? "is-danger" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {icon}
+      <span>{label}</span>
+    </button>
   );
 }
 
@@ -205,7 +443,7 @@ function BackBar({
   onBack,
 }: {
   title: string;
-  badge?: React.ReactNode;
+  badge?: ReactNode;
   onBack: () => void;
 }) {
   return (

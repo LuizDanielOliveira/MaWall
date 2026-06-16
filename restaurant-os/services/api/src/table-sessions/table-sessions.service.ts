@@ -131,6 +131,65 @@ export class TableSessionsService {
     return session;
   }
 
+  async findBill(user: JwtPayload, id: string) {
+    const branchId = this.getBranchId(user);
+
+    const bill = await this.prisma.bill.findFirst({
+      where: {
+        tableSessionId: id,
+        tenantId: user.tenantId,
+        branchId,
+      },
+      include: {
+        session: {
+          include: {
+            table: true,
+            customer: true,
+            events: {
+              orderBy: {
+                createdAt: 'asc',
+              },
+            },
+          },
+        },
+        items: {
+          orderBy: {
+            createdAt: 'asc',
+          },
+          include: {
+            orderItem: {
+              include: {
+                product: true,
+                modifiers: true,
+                order: {
+                  select: {
+                    id: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+        payments: {
+          orderBy: {
+            createdAt: 'asc',
+          },
+        },
+        splits: {
+          include: {
+            items: true,
+          },
+        },
+      },
+    });
+
+    if (!bill) {
+      throw new NotFoundException('Conta nÃ£o encontrada');
+    }
+
+    return bill;
+  }
+
   async open(user: JwtPayload, dto: OpenTableSessionDto) {
     const branchId = this.getBranchId(user);
 

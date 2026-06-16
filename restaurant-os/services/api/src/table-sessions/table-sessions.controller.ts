@@ -29,6 +29,12 @@ export class TableSessionsController {
     return this.tableSessionsService.findOne(user, id);
   }
 
+  @RequirePermissions('bill.view')
+  @Get(':id/bill')
+  findBill(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.tableSessionsService.findBill(user, id);
+  }
+
   @RequirePermissions('table.session.open')
   @Post('open')
   open(@CurrentUser() user: JwtPayload, @Body() dto: OpenTableSessionDto) {

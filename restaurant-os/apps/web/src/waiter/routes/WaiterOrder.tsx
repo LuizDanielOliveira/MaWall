@@ -1,9 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Plus, Search } from "lucide-react";
+import { ArrowLeft, Plus, Search, Trash2, XCircle } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../../auth/auth-context";
-import { api, ApiError, type Product, type ProductModifierGroup } from "../../lib/api";
+import {
+  api,
+  ApiError,
+  type OrderItem,
+  type Product,
+  type ProductModifierGroup,
+} from "../../lib/api";
 import { ModifierSheet, type ChosenModifier } from "../components/ModifierSheet";
 import { money, openSessionOf, useSessionDetail, useWaiterTables } from "../waiter-data";
 
@@ -39,8 +45,14 @@ export function WaiterOrder() {
     enabled: Boolean(token),
   });
 
-  const refreshOrder = () =>
-    queryClient.invalidateQueries({ queryKey: ["table-session-detail"] });
+  const refreshOrder = () => {
+    void queryClient.invalidateQueries({ queryKey: ["tables"] });
+    void queryClient.invalidateQueries({ queryKey: ["table-session-detail", session?.id] });
+    void queryClient.invalidateQueries({ queryKey: ["bill", "session", session?.id] });
+  };
+
+  const mutationError = (fallback: string) => (err: unknown) =>
+    setError(err instanceof ApiError ? err.message : fallback);
 
   const addItem = useMutation({
     mutationFn: async (input: {
@@ -61,22 +73,16 @@ export function WaiterOrder() {
     onSuccess: () => {
       setError(null);
       setPending(null);
-      void refreshOrder();
+      refreshOrder();
     },
-    onError: (err) =>
-      setError(
-        err instanceof ApiError ? err.message : "Não foi possível adicionar.",
-      ),
+    onError: mutationError("Não foi possível adicionar."),
   });
 
-  // Toca no produto: se tiver grupos de modificador, abre o seletor; senão, 1 toque.
   async function onTapProduct(product: Product) {
     setError(null);
     setTappedId(product.id);
     try {
-      const groups = (
-        await api.productModifierGroups(token ?? "", product.id)
-      )
+      const groups = (await api.productModifierGroups(token ?? "", product.id))
         .filter((g) => g.modifierGroup.isActive)
         .sort((a, b) => a.sortOrder - b.sortOrder);
       if (groups.length === 0) {
@@ -85,7 +91,6 @@ export function WaiterOrder() {
         setPending({ product, groups });
       }
     } catch {
-      // sem grupos acessíveis → tenta adicionar direto
       addItem.mutate({ productId: product.id });
     } finally {
       setTappedId(null);
@@ -93,22 +98,38 @@ export function WaiterOrder() {
   }
 
   const sendOrder = useMutation({
-    mutationFn: () => api.sendOrder(token ?? "", draftOrder!.id),
+    mutationFn: () => api.sendOrder(token ?? "", draftOrder!.id, "Pedido enviado pelo garçom"),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["tables"] });
-      void refreshOrder();
+      refreshOrder();
       navigate(`/tables/${tableId}`);
     },
-    onError: (err) =>
-      setError(err instanceof ApiError ? err.message : "Falha ao enviar."),
+    onError: mutationError("Falha ao enviar."),
   });
 
-  const items = draftOrder?.items ?? [];
-  const cartCount = items.reduce((s, i) => s + i.quantity, 0);
-  const cartTotal = items.reduce(
-    (s, i) => s + (i.totalCents ?? i.unitPriceCents * i.quantity),
-    0,
-  );
+  const cancelOrder = useMutation({
+    mutationFn: () =>
+      api.cancelOrder(token ?? "", draftOrder!.id, {
+        reason: "Pedido cancelado pelo garçom antes do envio",
+      }),
+    onSuccess: () => {
+      refreshOrder();
+      navigate(`/tables/${tableId}`);
+    },
+    onError: mutationError("Não foi possível cancelar o pedido."),
+  });
+
+  const cancelItem = useMutation({
+    mutationFn: (itemId: string) =>
+      api.cancelOrderItem(token ?? "", draftOrder!.id, itemId, {
+        reason: "Item removido pelo garçom antes do envio",
+      }),
+    onSuccess: refreshOrder,
+    onError: mutationError("Não foi possível remover o item."),
+  });
+
+  const cartItems = (draftOrder?.items ?? []).filter((item) => item.status === "DRAFT");
+  const cartCount = cartItems.reduce((s, i) => s + i.quantity, 0);
+  const cartTotal = cartItems.reduce((s, i) => s + itemTotal(i), 0);
 
   const visibleProducts = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -174,6 +195,47 @@ export function WaiterOrder() {
       {error && <div className="wt-toast-error">{error}</div>}
       {isLoading && <div className="wt-empty">Carregando cardápio...</div>}
 
+      {draftOrder && (
+        <section className="wt-panel wt-cart-panel">
+          <div className="wt-section-title">
+            <strong>Rascunho atual</strong>
+            <span>{cartCount} item(ns)</span>
+          </div>
+          {cartItems.length === 0 ? (
+            <p className="wt-hint">Nenhum item neste rascunho.</p>
+          ) : (
+            <div className="wt-cart-list">
+              {cartItems.map((item) => (
+                <div key={item.id} className="wt-cart-item">
+                  <div>
+                    <strong>{item.quantity}x {item.product?.name ?? "Item"}</strong>
+                    <span>{money(itemTotal(item))}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="wt-iconbtn"
+                    disabled={cancelItem.isPending}
+                    onClick={() => cancelItem.mutate(item.id)}
+                    aria-label="Remover item"
+                  >
+                    <Trash2 size={18} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          <button
+            type="button"
+            className="wt-link-danger"
+            disabled={cancelOrder.isPending}
+            onClick={() => cancelOrder.mutate()}
+          >
+            <XCircle size={17} />
+            {cancelOrder.isPending ? "Cancelando pedido..." : "Cancelar pedido"}
+          </button>
+        </section>
+      )}
+
       <div className="wt-products">
         {visibleProducts.map((p) => (
           <button
@@ -226,4 +288,8 @@ export function WaiterOrder() {
       )}
     </div>
   );
+}
+
+function itemTotal(item: OrderItem) {
+  return item.totalCents ?? item.unitPriceCents * item.quantity;
 }
