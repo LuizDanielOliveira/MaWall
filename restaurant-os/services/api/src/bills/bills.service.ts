@@ -689,7 +689,7 @@ export class BillsService {
 
       if (dto.amountCents > remainingCents) {
         throw new BadRequestException(
-          `Pagamento maior que o valor restante. Restante: ${remainingCents}`,
+          `Pagamento maior que o valor restante. Restante: ${this.formatMoney(remainingCents)}.`,
         );
       }
 
@@ -802,8 +802,12 @@ export class BillsService {
       const recalculated = await this.recalculateBill(tx, bill.id);
 
       if (recalculated.status !== BillStatus.PAID) {
+        const remainingCents = Math.max(
+          recalculated.totalCents - recalculated.paidCents,
+          0,
+        );
         throw new BadRequestException(
-          'Conta ainda não está paga. Registre o pagamento antes de fechar.',
+          `Conta ainda não está paga. Registre o pagamento antes de fechar. Restante: ${this.formatMoney(remainingCents)}.`,
         );
       }
 
@@ -1030,5 +1034,12 @@ export class BillsService {
 
   private toJson(value: unknown): Prisma.InputJsonValue {
     return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
+  }
+
+  private formatMoney(amountCents: number) {
+    return new Intl.NumberFormat('pt-BR', {
+      style: 'currency',
+      currency: 'BRL',
+    }).format(amountCents / 100);
   }
 }

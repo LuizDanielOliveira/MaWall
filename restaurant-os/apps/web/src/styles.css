@@ -5480,7 +5480,41 @@ textarea:focus-visible {
   align-items: end;
 }
 
-.table-payment-primary {
+.table-payment-entry {
+  display: grid;
+  gap: 8px;
+}
+
+.table-payment-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.table-payment-quick-actions button,
+.table-payment-secondary {
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 9px;
+  font-weight: 850;
+}
+
+.table-payment-quick-actions button:hover:not(:disabled),
+.table-payment-secondary:hover:not(:disabled) {
+  border-color: rgba(78, 94, 218, 0.32);
+  color: var(--accent);
+}
+
+.table-payment-primary,
+.table-payment-secondary {
   width: fit-content;
 }
 
@@ -5490,6 +5524,8 @@ textarea:focus-visible {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 270px;
   gap: 12px;
+  min-height: 430px;
+  align-items: stretch;
 }
 
 .order-catalog,
@@ -5499,6 +5535,15 @@ textarea:focus-visible {
   border-radius: 8px;
   background: var(--surface);
   overflow: hidden;
+}
+
+.order-catalog {
+  display: grid;
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+}
+
+.order-cart {
+  min-height: 430px;
 }
 
 .order-catalog > header,
@@ -5537,6 +5582,22 @@ textarea:focus-visible {
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--surface);
+}
+
+.order-catalog > header .order-draft-cancel {
+  width: auto;
+  min-width: 82px;
+  display: inline-flex;
+  gap: 6px;
+  padding: 0 10px;
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 850;
+}
+
+.order-catalog > header .order-draft-cancel:hover:not(:disabled) {
+  border-color: rgba(213, 86, 78, 0.36);
+  color: var(--danger);
 }
 
 .order-product-search {
@@ -5588,7 +5649,9 @@ textarea:focus-visible {
 .order-product-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
   gap: 6px;
+  min-height: 310px;
   max-height: 310px;
   overflow-y: auto;
   padding: 0 10px 10px;
@@ -5912,6 +5975,7 @@ textarea:focus-visible {
 }
 
 .order-cart-items {
+  min-height: 250px;
   max-height: 330px;
   overflow-y: auto;
   padding: 8px;
@@ -5964,7 +6028,28 @@ textarea:focus-visible {
   background: var(--bg-soft);
 }
 
-.order-cart > footer > div {
+.order-cart-actions {
+  display: grid;
+  grid-template-columns: minmax(86px, 0.72fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.order-cart-actions button {
+  width: 100%;
+}
+
+.order-cart-actions .order-cart-cancel {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.order-cart-actions .order-cart-cancel:hover:not(:disabled) {
+  border-color: rgba(213, 86, 78, 0.36);
+  color: var(--danger);
+}
+
+.order-cart > footer > div:not(.order-cart-actions) {
   display: flex;
   justify-content: space-between;
   gap: 8px;
@@ -15622,6 +15707,17 @@ textarea:focus-visible {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .table-payment-quick-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .table-payment-quick-actions button,
+  .table-payment-secondary {
+    min-height: var(--mobile-touch-target);
+    font-size: 12px;
+  }
+
   .table-payment-docs {
     gap: 7px;
   }
@@ -15722,16 +15818,14 @@ textarea:focus-visible {
   .order-composer {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
-    padding-bottom: 0;
-  }
-
-  .order-composer.has-cart {
     padding-bottom: calc(
       var(--mobile-action-height) + 30px +
         var(--mobile-sticky-bottom-offset)
     );
+    min-height: calc(100dvh - 230px);
   }
 
+  .order-composer.has-cart,
   .order-composer.is-customizing {
     padding-bottom: calc(
       var(--mobile-action-height) + 36px +
@@ -15749,6 +15843,13 @@ textarea:focus-visible {
     min-height: 48px;
     padding: 8px 2px;
     border-bottom: 0;
+  }
+
+  .order-catalog > header .order-draft-cancel {
+    min-width: 106px;
+    min-height: 42px;
+    justify-content: center;
+    font-size: 12px;
   }
 
   .order-catalog > header span {

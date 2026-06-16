@@ -236,6 +236,11 @@ export function TableActionDrawer({
     ["PAYMENT_REQUESTED", "PARTIALLY_PAID"].includes(billStatus) &&
     !productionPending &&
     can("bill.payment.register");
+  const canResumeBill =
+    Boolean(bill?.id) &&
+    ["PAYMENT_REQUESTED", "PARTIALLY_PAID", "PAID"].includes(billStatus) &&
+    !billClosed &&
+    can("bill.request_payment");
   const canCloseBill =
     Boolean(bill?.id) &&
     billStatus === "PAID" &&
@@ -297,7 +302,7 @@ export function TableActionDrawer({
       await refreshDrawer();
       return result;
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Erro operacional");
+      setMessage(formatOperationalError(error));
       return null;
     } finally {
       setSubmitting(false);
@@ -384,6 +389,25 @@ export function TableActionDrawer({
     setMessage("Pedido enviado para preparo.");
   }
 
+  async function cancelDraftOrder() {
+    if (!draftOrder) return;
+    if (
+      (draftOrder.items ?? []).length > 0 &&
+      !window.confirm("Cancelar este pedido em rascunho?")
+    ) {
+      return;
+    }
+
+    const cancelled = await runAction(() =>
+      api.cancelOrder(token as string, draftOrder.id, {
+        reason: "Pedido em rascunho cancelado pelo mapa operacional",
+      }),
+    );
+    if (!cancelled) return;
+    setCurrentOrder(null);
+    setMessage("Pedido cancelado. Atendimento mantido aberto.");
+  }
+
   async function requestBill() {
     if (!bill?.id) return;
     const updated = await runAction(() =>
@@ -393,7 +417,18 @@ export function TableActionDrawer({
     );
     if (!updated) return;
     setCurrentOrder(null);
-    setMessage("Conta solicitada.");
+    setPaymentAmount("");
+    setMessage("Fechamento aberto. Registre o pagamento para concluir.");
+  }
+
+  async function resumeBill() {
+    if (!bill?.id) return;
+    const updated = await runAction(() =>
+      api.resumeBill(token as string, bill.id),
+    );
+    if (!updated) return;
+    setPaymentAmount("");
+    setMessage("Conta retomada para novo consumo.");
   }
 
   async function deliverReadyItems() {
@@ -436,6 +471,12 @@ export function TableActionDrawer({
       setMessage("Informe um valor de pagamento válido.");
       return;
     }
+    if (amountCents > remainingCents) {
+      setMessage(
+        `Pagamento maior que o valor restante. Restante: ${formatMoney(remainingCents)}.`,
+      );
+      return;
+    }
 
     const updated = await runAction(() =>
       api.registerBillPayment(token as string, bill.id, {
@@ -447,6 +488,10 @@ export function TableActionDrawer({
     if (!updated) return;
     setPaymentAmount("");
     setMessage("Pagamento registrado.");
+  }
+
+  function updatePaymentAmount(value: string) {
+    setPaymentAmount(value.replace(/[^\d,.]/g, "").slice(0, 14));
   }
 
   async function closeBill() {
@@ -591,7 +636,7 @@ export function TableActionDrawer({
 
     if (canRequestBill) {
       return {
-        label: "Solicitar conta",
+        label: "Fechar conta",
         icon: <FileText size={19} />,
         disabled: submitting,
         run: requestBill,
@@ -835,6 +880,7 @@ export function TableActionDrawer({
               busy={submitting}
               onAdd={addItem}
               onSend={sendOrder}
+              onCancel={cancelDraftOrder}
             />
           ) : paymentStage ? (
             <PaymentWorkspace
@@ -844,12 +890,18 @@ export function TableActionDrawer({
               paymentAmount={paymentAmount}
               busy={submitting}
               canRegister={canRegisterPayment}
+              canResume={canResumeBill}
               canCloseBill={canCloseBill}
               canCloseSession={canCloseSession}
               allowCourtesy={flags.allowCourtesy}
               onMethodChange={setPaymentMethod}
-              onAmountChange={setPaymentAmount}
+              onAmountChange={updatePaymentAmount}
+              onUseRemaining={() =>
+                setPaymentAmount(formatInputMoney(remainingCents))
+              }
+              onClearAmount={() => setPaymentAmount("")}
               onRegister={() => void registerPayment()}
+              onResume={() => void resumeBill()}
               onCloseBill={() => void closeBill()}
               onCloseSession={() => void closeSession()}
             />
@@ -890,6 +942,17 @@ export function TableActionDrawer({
                     : `Entregar ${readyItemCount} itens prontos`}
                 </button>
               )}
+              {canCreateOrder && (
+                <button
+                  type="button"
+                  className="table-production-order-button"
+                  disabled={submitting}
+                  onClick={() => void createOrder()}
+                >
+                  <Plus size={17} />
+                  Novo pedido
+                </button>
+              )}
               <div className="table-production-note">
                 <RefreshCcw size={18} />
                 <span>
@@ -924,7 +987,7 @@ export function TableActionDrawer({
                 >
                   <FileText size={20} />
                   <span>
-                    <strong>Solicitar conta</strong>
+                    <strong>Fechar conta</strong>
                     <small>Encerrar o consumo da mesa</small>
                   </span>
                 </button>
@@ -1037,12 +1100,16 @@ function PaymentWorkspace({
   paymentAmount,
   busy,
   canRegister,
+  canResume,
   canCloseBill,
   canCloseSession,
   allowCourtesy,
   onMethodChange,
   onAmountChange,
+  onUseRemaining,
+  onClearAmount,
   onRegister,
+  onResume,
   onCloseBill,
   onCloseSession,
 }: {
@@ -1052,12 +1119,16 @@ function PaymentWorkspace({
   paymentAmount: string;
   busy: boolean;
   canRegister: boolean;
+  canResume: boolean;
   canCloseBill: boolean;
   canCloseSession: boolean;
   allowCourtesy: boolean;
   onMethodChange: (method: PaymentMethod) => void;
   onAmountChange: (value: string) => void;
+  onUseRemaining: () => void;
+  onClearAmount: () => void;
   onRegister: () => void;
+  onResume: () => void;
   onCloseBill: () => void;
   onCloseSession: () => void;
 }) {
@@ -1065,17 +1136,25 @@ function PaymentWorkspace({
   const billId = bill?.id ?? null;
   const payments = bill?.payments ?? [];
   const finalReady = status === "PAID" || status === "CLOSED";
+  const paymentTitle =
+    status === "PAID" || status === "CLOSED"
+      ? "Pagamento recebido"
+      : "Receber pagamento";
+  const paymentDescription =
+    status === "PAID" || status === "CLOSED"
+      ? "Conferência concluída. Feche a conta e encerre o atendimento."
+      : "Registre o recebimento real feito na maquininha, dinheiro ou Pix.";
 
   return (
     <section className="table-payment-workspace">
       <div className="table-service-section-title">
         <span>Fechamento</span>
-        <h4>{billStatusLabel[status] ?? status}</h4>
-        <p>Registre o recebimento feito na maquininha, dinheiro ou Pix.</p>
+        <h4>{paymentTitle}</h4>
+        <p>{paymentDescription}</p>
       </div>
 
       <div className="table-payment-total">
-        <span>Valor restante</span>
+        <span>{remainingCents > 0 ? "Valor restante" : "Conta quitada"}</span>
         <strong>{formatMoney(remainingCents)}</strong>
         <small>Total da conta: {formatMoney(bill?.totalCents ?? 0)}</small>
       </div>
@@ -1127,38 +1206,62 @@ function PaymentWorkspace({
       )}
 
       {canRegister && (
-        <div className="table-payment-form">
-          <label>
-            Forma de pagamento
-            <select
-              value={paymentMethod}
-              onChange={(event) =>
-                onMethodChange(event.target.value as PaymentMethod)
-              }
-            >
-              {paymentMethods
-                .filter((m) => m.value !== "COURTESY" || allowCourtesy)
-                .map((method) => (
-                  <option key={method.value} value={method.value}>
-                    {method.label}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <label>
-            Valor
-            <input
-              value={paymentAmount}
-              onChange={(event) => onAmountChange(event.target.value)}
-              placeholder={formatMoney(remainingCents)}
-              inputMode="decimal"
-            />
-          </label>
-          <button type="button" disabled={busy} onClick={onRegister}>
-            <CreditCard size={17} />
-            Registrar pagamento
-          </button>
+        <div className="table-payment-entry">
+          <div className="table-payment-quick-actions">
+            <button type="button" disabled={busy} onClick={onUseRemaining}>
+              Receber restante
+            </button>
+            {paymentAmount && (
+              <button type="button" disabled={busy} onClick={onClearAmount}>
+                Limpar valor
+              </button>
+            )}
+          </div>
+          <div className="table-payment-form">
+            <label>
+              Forma de pagamento
+              <select
+                value={paymentMethod}
+                onChange={(event) =>
+                  onMethodChange(event.target.value as PaymentMethod)
+                }
+              >
+                {paymentMethods
+                  .filter((m) => m.value !== "COURTESY" || allowCourtesy)
+                  .map((method) => (
+                    <option key={method.value} value={method.value}>
+                      {method.label}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label>
+              Valor recebido
+              <input
+                value={paymentAmount}
+                onChange={(event) => onAmountChange(event.target.value)}
+                placeholder={formatMoney(remainingCents)}
+                inputMode="decimal"
+              />
+            </label>
+            <button type="button" disabled={busy} onClick={onRegister}>
+              <CreditCard size={17} />
+              Registrar pagamento
+            </button>
+          </div>
         </div>
+      )}
+
+      {canResume && (
+        <button
+          type="button"
+          className="table-payment-secondary"
+          disabled={busy}
+          onClick={onResume}
+        >
+          <RefreshCcw size={17} />
+          Retomar consumo
+        </button>
       )}
 
       {canCloseBill && (
@@ -1185,7 +1288,7 @@ function PaymentWorkspace({
         </button>
       )}
 
-      {!canRegister && !canCloseBill && !canCloseSession && (
+      {!canRegister && !canResume && !canCloseBill && !canCloseSession && (
         <div className="table-production-note">
           <AlertTriangle size={18} />
           <span>Aguarde a atualização da conta para continuar.</span>
@@ -1332,6 +1435,20 @@ function formatMoney(cents: number) {
     style: "currency",
     currency: "BRL",
   }).format(cents / 100);
+}
+
+function formatInputMoney(cents: number) {
+  return (Math.max(cents, 0) / 100).toLocaleString("pt-BR", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+function formatOperationalError(error: unknown) {
+  const message = error instanceof Error ? error.message : "Erro operacional";
+  return message.replace(/Restante:\s*(\d+)(?![\d,.])/i, (_, cents) => {
+    return `Restante: ${formatMoney(Number(cents))}`;
+  });
 }
 
 function formatTime(value?: string | null) {

@@ -9,6 +9,7 @@ import {
   Send,
   ShoppingBag,
   SlidersHorizontal,
+  X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api, type Order, type Product } from "../../lib/api";
@@ -28,6 +29,7 @@ export function OrderComposer({
   busy,
   onAdd,
   onSend,
+  onCancel,
 }: {
   token: string;
   products: Product[];
@@ -40,6 +42,7 @@ export function OrderComposer({
     modifiers: ModifierSelection[];
   }) => Promise<boolean>;
   onSend: () => Promise<void>;
+  onCancel: () => Promise<void>;
 }) {
   const [search, setSearch] = useState("");
   const [categoryId, setCategoryId] = useState("ALL");
@@ -164,6 +167,12 @@ export function OrderComposer({
     setCartOpen(false);
   }
 
+  async function cancelCurrentOrder() {
+    await onCancel();
+    setCartOpen(false);
+    setSelectedProductId(null);
+  }
+
   return (
     <div
       className={[
@@ -185,10 +194,22 @@ export function OrderComposer({
           {isCustomizing && (
             <button
               type="button"
+              className="order-header-icon-button"
               onClick={() => setSelectedProductId(null)}
               title="Voltar ao cardápio"
             >
               <ChevronLeft size={17} />
+            </button>
+          )}
+          {!isCustomizing && (
+            <button
+              type="button"
+              className="order-draft-cancel"
+              disabled={busy}
+              onClick={() => void cancelCurrentOrder()}
+            >
+              <X size={15} />
+              Cancelar
             </button>
           )}
         </header>
@@ -453,14 +474,25 @@ export function OrderComposer({
             <span>Total do pedido</span>
             <strong>{formatMoney(getOrderTotal(order))}</strong>
           </div>
-          <button
-            type="button"
-            disabled={busy || (order.items ?? []).length === 0}
-            onClick={() => void sendCurrentOrder()}
-          >
-            <Send size={17} />
-            Enviar para preparo
-          </button>
+          <div className="order-cart-actions">
+            <button
+              type="button"
+              className="order-cart-cancel"
+              disabled={busy}
+              onClick={() => void cancelCurrentOrder()}
+            >
+              <X size={16} />
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={busy || (order.items ?? []).length === 0}
+              onClick={() => void sendCurrentOrder()}
+            >
+              <Send size={17} />
+              Enviar preparo
+            </button>
+          </div>
         </footer>
       </aside>
 
