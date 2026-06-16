@@ -29,6 +29,7 @@ export type WaiterTone =
   | "production"
   | "payment"
   | "attention"
+  | "dirty"
   | "blocked";
 
 export function tableStatusInfo(status: TableStatus): {
@@ -47,7 +48,7 @@ export function tableStatusInfo(status: TableStatus): {
     case "WAITING_PAYMENT":
       return { label: "Aguardando pagamento", tone: "payment" };
     case "DIRTY":
-      return { label: "Limpeza", tone: "attention" };
+      return { label: "Suja", tone: "dirty" };
     case "BLOCKED":
       return { label: "Bloqueada", tone: "blocked" };
     default:

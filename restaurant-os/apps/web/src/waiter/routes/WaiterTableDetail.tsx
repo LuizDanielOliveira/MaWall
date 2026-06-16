@@ -15,7 +15,7 @@ import {
 import { useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../../auth/auth-context";
-import { api, ApiError, type Bill } from "../../lib/api";
+import { api, ApiError, type Bill, type TableSession } from "../../lib/api";
 import {
   billRemainingCents,
   elapsedLabel,
@@ -28,6 +28,12 @@ import {
 } from "../waiter-data";
 
 const PAYMENT_STATUSES = new Set(["PAYMENT_REQUESTED", "PARTIALLY_PAID", "PAID"]);
+
+type TimelineSession = {
+  openedAt: string;
+  closedAt?: string | null;
+  events?: TableSession["events"];
+};
 
 export function WaiterTableDetail() {
   const { tableId } = useParams();
@@ -232,7 +238,7 @@ export function WaiterTableDetail() {
               })
             }
           >
-            Marcar como limpa
+            Mesa limpa
           </button>
         </section>
       )}
@@ -279,6 +285,8 @@ export function WaiterTableDetail() {
             remaining={remaining}
             ordersCount={activeOrders.length}
           />
+
+          <SessionTimeline session={session} bill={bill} />
 
           {draftOrder && (
             <section className="wt-panel wt-draft-panel">
@@ -401,6 +409,89 @@ function SummaryRows({
       </div>
     </div>
   );
+}
+
+function SessionTimeline({
+  session,
+  bill,
+}: {
+  session: TimelineSession;
+  bill: Bill | null;
+}) {
+  const billRequestedAt =
+    eventTime(session, ["bill.payment_requested"]) ??
+    (bill && bill.status !== "OPEN" && bill.status !== "CANCELLED" ? bill.updatedAt : null);
+  const paidAt = latestIso((bill?.payments ?? []).map((payment) => payment.createdAt));
+  const closedAt = session.closedAt;
+
+  const rows = [
+    {
+      label: "Chegada",
+      value: formatTimelineTime(session.openedAt),
+      state: "done",
+    },
+    {
+      label: "Conta",
+      value: billRequestedAt ? formatTimelineTime(billRequestedAt) : "Em consumo",
+      state: billRequestedAt ? "done" : "current",
+    },
+    {
+      label: "Pagamento",
+      value: paidAt ? formatTimelineTime(paidAt) : "Pendente",
+      state: paidAt ? "done" : billRequestedAt ? "current" : "pending",
+    },
+    {
+      label: "Saida",
+      value: closedAt ? formatTimelineTime(closedAt) : "Em atendimento",
+      state: closedAt ? "done" : "pending",
+    },
+  ];
+
+  return (
+    <section className="wt-panel wt-timeline-panel">
+      <div className="wt-section-title">
+        <strong>Controle da mesa</strong>
+        <span>{elapsedLabel(session.openedAt)}</span>
+      </div>
+      <div className="wt-timeline">
+        {rows.map((row) => (
+          <div key={row.label} className={`wt-timeline-row is-${row.state}`}>
+            <span className="wt-timeline-dot" />
+            <div>
+              <strong>{row.label}</strong>
+              <span>{row.value}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function eventTime(
+  session: Pick<TimelineSession, "events">,
+  types: string[],
+): string | null {
+  return session.events?.find((event) => types.includes(event.type))?.createdAt ?? null;
+}
+
+function latestIso(values: Array<string | null | undefined>): string | null {
+  const sorted = values
+    .filter((value): value is string => Boolean(value))
+    .sort((a, b) => Date.parse(a) - Date.parse(b));
+  return sorted.length > 0 ? sorted[sorted.length - 1] : null;
+}
+
+function formatTimelineTime(iso?: string | null): string {
+  if (!iso) return "-";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "-";
+  return date.toLocaleString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 function ActionButton({

@@ -42,8 +42,32 @@ function matchesFilter(status: TableStatus, filter: Filter): boolean {
 function primaryActionLabel(status: TableStatus): string {
   if (status === "AVAILABLE") return "Abrir mesa";
   if (status === "WAITING_PAYMENT") return "Receber";
-  if (status === "BLOCKED" || status === "DIRTY") return "Ver";
+  if (status === "DIRTY") return "Mesa limpa";
+  if (status === "BLOCKED") return "Desbloquear";
+  if (status === "ORDER_IN_PROGRESS") return "Acompanhar";
   return "Atender";
+}
+
+function formatTime(iso?: string | null): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString("pt-BR", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function statusLine(table: RestaurantTable): string {
+  const session = openSessionOf(table);
+  if (session) {
+    const arrivedAt = formatTime(session.openedAt);
+    return arrivedAt ? `Chegou ${arrivedAt}` : "Atendimento aberto";
+  }
+
+  if (table.status === "DIRTY") return "Aguardando limpeza";
+  if (table.status === "BLOCKED") return "Fora de uso";
+  return "Livre para atendimento";
 }
 
 function TableCard({ table }: { table: RestaurantTable }) {
@@ -55,7 +79,7 @@ function TableCard({ table }: { table: RestaurantTable }) {
   return (
     <button
       type="button"
-      className="wt-card"
+      className={`wt-card wt-card-${info.tone}`}
       onClick={() => navigate(`/tables/${table.id}`)}
     >
       <div className="wt-card-top">
@@ -79,6 +103,8 @@ function TableCard({ table }: { table: RestaurantTable }) {
           </span>
         )}
       </div>
+
+      <span className="wt-card-statusline">{statusLine(table)}</span>
 
       <div className="wt-card-bottom">
         <span className="wt-card-total">

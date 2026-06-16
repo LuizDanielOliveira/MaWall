@@ -96,6 +96,8 @@ export default defineConfig(({ mode }) => {
           // Não cacheia API: sem runtimeCaching = NetworkOnly para /api.
           runtimeCaching: [],
           cleanupOutdatedCaches: true,
+          skipWaiting: true,
+          clientsClaim: true,
         },
         devOptions: { enabled: false },
       }),
