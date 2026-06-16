@@ -2513,6 +2513,13 @@ export const api = {
     });
   },
 
+  resumeBill(token: string, billId: string) {
+    return apiFetch<Bill>(`/bills/${billId}/resume`, {
+      method: "PATCH",
+      token,
+    });
+  },
+
   applyBillDiscount(
     token: string,
     billId: string,

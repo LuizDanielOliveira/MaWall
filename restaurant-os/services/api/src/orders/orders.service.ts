@@ -1190,10 +1190,16 @@ export class OrdersService {
       closedAt: Date | null;
     } | null;
   }) {
+    const billBlocksOrdering =
+      session.bill?.status === BillStatus.PAYMENT_REQUESTED ||
+      session.bill?.status === BillStatus.PAID ||
+      session.bill?.status === BillStatus.CLOSED ||
+      session.bill?.status === BillStatus.CANCELLED;
+
     if (
       session.table.status === TableStatus.WAITING_PAYMENT ||
       session.bill?.closedAt ||
-      (session.bill && session.bill.status !== BillStatus.OPEN)
+      billBlocksOrdering
     ) {
       throw new BadRequestException(
         'A conta já foi solicitada. Não é possível alterar pedidos.',
@@ -1377,7 +1383,9 @@ export class OrdersService {
     );
 
     const status =
-      bill.paidCents <= 0
+      bill.status === BillStatus.OPEN
+        ? BillStatus.OPEN
+        : bill.paidCents <= 0
         ? bill.status === BillStatus.PAYMENT_REQUESTED
           ? BillStatus.PAYMENT_REQUESTED
           : BillStatus.OPEN

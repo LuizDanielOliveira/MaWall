@@ -11,7 +11,14 @@ import {
   useWaiterTables,
 } from "../waiter-data";
 
-type Filter = "all" | "free" | "busy" | "production" | "bill" | "attention";
+type Filter =
+  | "all"
+  | "free"
+  | "busy"
+  | "production"
+  | "bill"
+  | "cleaning"
+  | "blocked";
 
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "Todas" },
@@ -19,7 +26,8 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: "busy", label: "Ocupadas" },
   { id: "production", label: "Produção" },
   { id: "bill", label: "Conta" },
-  { id: "attention", label: "Atenção" },
+  { id: "cleaning", label: "Limpeza" },
+  { id: "blocked", label: "Bloqueadas" },
 ];
 
 function matchesFilter(status: TableStatus, filter: Filter): boolean {
@@ -34,8 +42,10 @@ function matchesFilter(status: TableStatus, filter: Filter): boolean {
       return status === "ORDER_IN_PROGRESS";
     case "bill":
       return status === "WAITING_PAYMENT";
-    case "attention":
-      return status === "WAITING_SERVICE" || status === "DIRTY";
+    case "cleaning":
+      return status === "DIRTY";
+    case "blocked":
+      return status === "BLOCKED";
   }
 }
 

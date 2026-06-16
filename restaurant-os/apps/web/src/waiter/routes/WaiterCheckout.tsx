@@ -58,10 +58,10 @@ export function WaiterCheckout() {
   );
 
   useEffect(() => {
-    if (remaining > 0 && !amountText) {
+    if (bill?.id) {
       setAmountText(amountToInput(remaining));
     }
-  }, [amountText, remaining]);
+  }, [bill?.id]);
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ["tables"] });
@@ -77,14 +77,11 @@ export function WaiterCheckout() {
       if (amountCents <= 0) throw new Error("Informe um valor para receber.");
       if (amountCents > remaining) throw new Error("O valor é maior que o restante.");
 
-      let currentBill = bill;
-      if (currentBill.status === "OPEN") {
-        currentBill = await api.requestBill(token ?? "", currentBill.id, {
-          note: "Conta solicitada para registrar pagamento",
-        });
+      if (bill.status !== "PAYMENT_REQUESTED" && bill.status !== "PARTIALLY_PAID") {
+        throw new Error("Feche a conta antes de registrar pagamento.");
       }
 
-      return api.registerBillPayment(token ?? "", currentBill.id, {
+      return api.registerBillPayment(token ?? "", bill.id, {
         method,
         amountCents,
         note: note.trim() || undefined,
@@ -189,7 +186,13 @@ export function WaiterCheckout() {
         <button
           type="button"
           className="wt-btn wt-btn-primary"
-          disabled={remaining <= 0 || amountCents <= 0 || pay.isPending || !bill}
+          disabled={
+            remaining <= 0 ||
+            amountCents <= 0 ||
+            pay.isPending ||
+            !bill ||
+            (bill.status !== "PAYMENT_REQUESTED" && bill.status !== "PARTIALLY_PAID")
+          }
           onClick={() => pay.mutate()}
         >
           {pay.isPending ? "Registrando..." : `Registrar ${money(amountCents)}`}

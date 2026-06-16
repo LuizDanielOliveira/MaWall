@@ -2,12 +2,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   Ban,
-  CheckCircle2,
   CreditCard,
   Lock,
   Minus,
   Plus,
   ReceiptText,
+  RotateCcw,
   Sparkles,
   Trash2,
   Utensils,
@@ -16,6 +16,7 @@ import { useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../../auth/auth-context";
 import { api, ApiError, type Bill, type TableSession } from "../../lib/api";
+import { paymentMethodLabel } from "../../ui/status";
 import {
   billRemainingCents,
   elapsedLabel,
@@ -33,6 +34,31 @@ type TimelineSession = {
   openedAt: string;
   closedAt?: string | null;
   events?: TableSession["events"];
+};
+
+type VisibleOrderItem = {
+  id: string;
+  quantity: number;
+  status?: string;
+  unitPriceCents?: number;
+  totalCents?: number;
+  notes?: string | null;
+  product?: {
+    name: string;
+  } | null;
+  modifiers?: Array<{
+    id?: string;
+    nameSnapshot: string;
+    groupNameSnapshot?: string;
+    quantity?: number;
+  }>;
+};
+
+type VisibleOrder = {
+  id: string;
+  status: string;
+  createdAt: string;
+  items?: VisibleOrderItem[];
 };
 
 export function WaiterTableDetail() {
@@ -58,7 +84,21 @@ export function WaiterTableDetail() {
   const remaining = billRemainingCents(bill);
   const hasConsumption = total > 0 || activeOrders.length > 0;
   const isPaymentFlow = bill ? PAYMENT_STATUSES.has(bill.status) : false;
-  const canCloseBill = Boolean(bill && remaining <= 0 && bill.status !== "CLOSED");
+  const canRequestPayment = Boolean(
+    bill && total > 0 && bill.status === "OPEN" && !draftOrder,
+  );
+  const canReceive = Boolean(
+    bill &&
+      total > 0 &&
+      remaining > 0 &&
+      (bill.status === "PAYMENT_REQUESTED" || bill.status === "PARTIALLY_PAID"),
+  );
+  const canResumeBill = Boolean(
+    bill &&
+      bill.status !== "OPEN" &&
+      bill.status !== "CLOSED" &&
+      bill.status !== "CANCELLED",
+  );
   const canFinish =
     Boolean(session) &&
     (!bill || total === 0 || bill.status === "CLOSED" || (remaining <= 0 && bill.status === "PAID"));
@@ -94,6 +134,12 @@ export function WaiterTableDetail() {
     onError: mutationError("Não foi possível solicitar a conta."),
   });
 
+  const resumeBill = useMutation({
+    mutationFn: () => api.resumeBill(token ?? "", bill!.id),
+    onSuccess: refresh,
+    onError: mutationError("Nao foi possivel retomar a conta."),
+  });
+
   const cancelDraft = useMutation({
     mutationFn: () =>
       api.cancelOrder(token ?? "", draftOrder!.id, {
@@ -113,12 +159,6 @@ export function WaiterTableDetail() {
       navigate("/tables");
     },
     onError: mutationError("Não foi possível cancelar o atendimento."),
-  });
-
-  const closeBill = useMutation({
-    mutationFn: () => api.closeBill(token ?? "", bill!.id, { note: "Fechada pelo garçom" }),
-    onSuccess: refresh,
-    onError: mutationError("Não foi possível fechar a conta."),
   });
 
   const finishTable = useMutation({
@@ -267,10 +307,18 @@ export function WaiterTableDetail() {
       {session && table.status !== "DIRTY" && table.status !== "BLOCKED" && (
         <>
           <section className={isPaymentFlow ? "wt-hero wt-hero-payment" : "wt-hero"}>
-            <span>{isPaymentFlow ? "Falta receber" : "Conta atual"}</span>
+            <span>
+              {remaining <= 0 && total > 0
+                ? "Pagamento concluido"
+                : isPaymentFlow
+                  ? "Falta receber"
+                  : "Conta atual"}
+            </span>
             <strong>{money(isPaymentFlow ? remaining : total)}</strong>
             <small>
-              {bill?.status === "PARTIALLY_PAID"
+              {remaining <= 0 && total > 0
+                ? "Finalize a mesa quando o atendimento terminar"
+                : bill?.status === "PARTIALLY_PAID"
                 ? `${money(paid)} já recebido`
                 : isPaymentFlow
                   ? "Receba parcial ou total"
@@ -286,7 +334,7 @@ export function WaiterTableDetail() {
             ordersCount={activeOrders.length}
           />
 
-          <SessionTimeline session={session} bill={bill} />
+          <BillBreakdown bill={bill} />
 
           {draftOrder && (
             <section className="wt-panel wt-draft-panel">
@@ -317,28 +365,37 @@ export function WaiterTableDetail() {
             <ActionButton
               icon={<Utensils size={20} />}
               label={draftOrder ? "Continuar pedido" : "Novo pedido"}
-              primary={!isPaymentFlow}
-              disabled={bill?.status === "CLOSED"}
+              primary={!isPaymentFlow && !bill?.closedAt}
+              disabled={isPaymentFlow || bill?.status === "CLOSED"}
               onClick={() => navigate(`/tables/${table.id}/order`)}
             />
             <ActionButton
               icon={<ReceiptText size={20} />}
-              label={requestBill.isPending ? "Solicitando..." : "Solicitar conta"}
-              disabled={!bill || total <= 0 || bill.status !== "OPEN" || Boolean(draftOrder)}
+              label={requestBill.isPending ? "Fechando..." : "Fechar conta"}
+              primary={canRequestPayment}
+              disabled={!canRequestPayment || requestBill.isPending}
               onClick={() => requestBill.mutate()}
             />
             <ActionButton
               icon={<CreditCard size={20} />}
-              label="Receber"
-              primary={isPaymentFlow}
-              disabled={!bill || total <= 0 || bill.status === "CLOSED"}
+              label={remaining <= 0 && total > 0 ? "Pagamento concluido" : "Receber"}
+              primary={canReceive}
+              disabled={!canReceive}
               onClick={() => navigate(`/tables/${table.id}/checkout`)}
             />
             <ActionButton
-              icon={<CheckCircle2 size={20} />}
-              label={closeBill.isPending ? "Fechando..." : "Fechar conta"}
-              disabled={!canCloseBill || closeBill.isPending}
-              onClick={() => closeBill.mutate()}
+              icon={<RotateCcw size={20} />}
+              label={resumeBill.isPending ? "Retomando..." : "Retomar conta"}
+              disabled={!canResumeBill || resumeBill.isPending}
+              onClick={() => {
+                if (
+                  paid > 0 &&
+                  !window.confirm("Esta mesa ja tem pagamento registrado. Retomar para novo consumo?")
+                ) {
+                  return;
+                }
+                resumeBill.mutate();
+              }}
             />
             <ActionButton
               icon={<Sparkles size={20} />}
@@ -355,6 +412,12 @@ export function WaiterTableDetail() {
               onClick={() => cancelSession.mutate()}
             />
           </section>
+
+          <OrderItemsPanel orders={activeOrders} />
+
+          <PaymentsPanel bill={bill} />
+
+          <SessionTimeline session={session} bill={bill} />
 
           {draftOrder && (
             <p className="wt-hint">Cancele ou envie o rascunho antes de solicitar a conta.</p>
@@ -409,6 +472,225 @@ function SummaryRows({
       </div>
     </div>
   );
+}
+
+function BillBreakdown({ bill }: { bill: Bill | null }) {
+  if (!bill) return null;
+
+  const subtotalCents = bill.subtotalCents ?? bill.totalCents ?? 0;
+  const serviceFeeCents = bill.serviceFeeCents ?? 0;
+  const discountCents = bill.discountCents ?? 0;
+  const totalCents = bill.totalCents ?? 0;
+  const paidCents = bill.paidCents ?? 0;
+  const servicePercent =
+    subtotalCents > 0 && serviceFeeCents > 0
+      ? Math.round((serviceFeeCents / subtotalCents) * 100)
+      : 0;
+  const remaining = billRemainingCents(bill);
+
+  return (
+    <section className="wt-panel wt-bill-breakdown">
+      <div className="wt-section-title">
+        <strong>Resumo da conta</strong>
+        <span>{billStatusLabel(bill.status)}</span>
+      </div>
+      <div className="wt-bill-lines">
+        <BillLine label="Subtotal dos itens" value={money(subtotalCents)} />
+        {serviceFeeCents > 0 && (
+          <BillLine
+            label={`Servico ${servicePercent > 0 ? `${servicePercent}%` : ""}`.trim()}
+            value={money(serviceFeeCents)}
+          />
+        )}
+        {discountCents > 0 && (
+          <BillLine label="Desconto" value={`-${money(discountCents)}`} />
+        )}
+        <BillLine label="Total da conta" value={money(totalCents)} strong />
+        <BillLine label="Pago" value={money(paidCents)} />
+        <BillLine label="Restante" value={money(remaining)} strong={remaining > 0} />
+      </div>
+    </section>
+  );
+}
+
+function BillLine({
+  label,
+  value,
+  strong,
+}: {
+  label: string;
+  value: string;
+  strong?: boolean;
+}) {
+  return (
+    <div className={strong ? "is-strong" : ""}>
+      <span>{label}</span>
+      <strong>{value}</strong>
+    </div>
+  );
+}
+
+function PaymentsPanel({ bill }: { bill: Bill | null }) {
+  const payments = bill?.payments ?? [];
+  if (payments.length === 0) return null;
+
+  return (
+    <section className="wt-panel wt-payments-panel">
+      <div className="wt-section-title">
+        <strong>Pagamentos</strong>
+        <span>{payments.length}</span>
+      </div>
+      <div className="wt-payment-list">
+        {payments.map((payment) => (
+          <div key={payment.id} className="wt-payment-row">
+            <div>
+              <strong>{paymentMethodLabel[payment.method]}</strong>
+              <span>
+                {formatTimelineTime(payment.createdAt)}
+                {payment.note ? ` - ${payment.note}` : ""}
+              </span>
+            </div>
+            <strong>{money(payment.amountCents)}</strong>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function billStatusLabel(status: string): string {
+  switch (status) {
+    case "OPEN":
+      return "Em consumo";
+    case "PAYMENT_REQUESTED":
+      return "Conta fechada";
+    case "PARTIALLY_PAID":
+      return "Parcial";
+    case "PAID":
+      return "Paga";
+    case "CLOSED":
+      return "Encerrada";
+    default:
+      return status;
+  }
+}
+
+function OrderItemsPanel({ orders }: { orders: VisibleOrder[] }) {
+  const ordersWithItems = orders.filter((order) => (order.items?.length ?? 0) > 0);
+  const itemCount = ordersWithItems.reduce(
+    (sum, order) =>
+      sum +
+      (order.items ?? []).reduce((itemsSum, item) => itemsSum + item.quantity, 0),
+    0,
+  );
+
+  return (
+    <section className="wt-panel wt-items-panel">
+      <div className="wt-section-title">
+        <strong>Itens da mesa</strong>
+        <span>{itemCount} item(ns)</span>
+      </div>
+
+      {ordersWithItems.length === 0 ? (
+        <div className="wt-items-empty">
+          <strong>Nenhum item lançado</strong>
+          <span>Use Novo pedido para adicionar produtos nesta mesa.</span>
+        </div>
+      ) : (
+        <div className="wt-order-items">
+          {ordersWithItems.map((order) => (
+            <div key={order.id} className="wt-order-group">
+              <div className="wt-order-head">
+                <strong>#{shortId(order.id)}</strong>
+                <span>{orderStatusLabel(order.status)} · {formatClock(order.createdAt)}</span>
+              </div>
+              {(order.items ?? []).map((item) => (
+                <div key={item.id} className="wt-order-item">
+                  <div className="wt-order-item-main">
+                    <strong>
+                      {item.quantity}x {item.product?.name ?? "Item"}
+                    </strong>
+                    <span>{orderItemStatusLabel(item.status)}</span>
+                    {item.modifiers && item.modifiers.length > 0 && (
+                      <small>{formatModifiers(item.modifiers)}</small>
+                    )}
+                    {item.notes && <small>Obs: {item.notes}</small>}
+                  </div>
+                  <span className="wt-order-item-price">{money(itemTotal(item))}</span>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function itemTotal(item: VisibleOrderItem): number {
+  return item.totalCents ?? (item.unitPriceCents ?? 0) * item.quantity;
+}
+
+function shortId(id: string): string {
+  return id.slice(0, 6).toUpperCase();
+}
+
+function formatClock(iso?: string | null): string {
+  if (!iso) return "-";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "-";
+  return date.toLocaleTimeString("pt-BR", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function formatModifiers(modifiers: NonNullable<VisibleOrderItem["modifiers"]>): string {
+  return modifiers
+    .map((modifier) => {
+      const quantity = modifier.quantity && modifier.quantity > 1 ? `${modifier.quantity}x ` : "";
+      return `${quantity}${modifier.nameSnapshot}`;
+    })
+    .join(", ");
+}
+
+function orderStatusLabel(status?: string): string {
+  switch (status) {
+    case "DRAFT":
+      return "Rascunho";
+    case "SENT":
+      return "Enviado";
+    case "IN_PREPARATION":
+      return "Em preparo";
+    case "PARTIALLY_READY":
+      return "Parcialmente pronto";
+    case "READY":
+      return "Pronto";
+    case "DELIVERED":
+      return "Entregue";
+    default:
+      return status ?? "Pedido";
+  }
+}
+
+function orderItemStatusLabel(status?: string): string {
+  switch (status) {
+    case "DRAFT":
+      return "No rascunho";
+    case "QUEUED":
+    case "SENT":
+      return "Na fila";
+    case "IN_PREPARATION":
+      return "Em preparo";
+    case "READY":
+      return "Pronto para entregar";
+    case "DELIVERED":
+      return "Entregue";
+    case "CANCELLED":
+      return "Cancelado";
+    default:
+      return status ?? "Item";
+  }
 }
 
 function SessionTimeline({

@@ -9,9 +9,9 @@ export function WaiterShell() {
   return (
     <div className="wt-app">
       <header className="wt-header">
-        <div className="wt-brand">
-          <img src="/icons/icon.svg" alt="" width={26} height={26} />
-          <span>MaWall</span>
+        <div className="wt-brand" aria-label="NexMesa">
+          <NexMesaLogo />
+          <span>NexMesa</span>
         </div>
         <div className="wt-header-right">
           <span className="wt-user">Olá, {firstName}</span>
@@ -41,5 +41,13 @@ export function WaiterShell() {
         </NavLink>
       </nav>
     </div>
+  );
+}
+
+function NexMesaLogo() {
+  return (
+    <span className="wt-logo" aria-hidden="true">
+      N
+    </span>
   );
 }

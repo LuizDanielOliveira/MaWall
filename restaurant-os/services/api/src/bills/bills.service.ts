@@ -440,6 +440,98 @@ export class BillsService {
     return fullBill;
   }
 
+  async resume(user: JwtPayload, billId: string) {
+    const branchId = this.getBranchId(user);
+
+    const bill = await this.getBillForAction(user.tenantId, branchId, billId);
+
+    if (bill.status === BillStatus.CANCELLED) {
+      throw new BadRequestException('Conta cancelada');
+    }
+
+    if (bill.status === BillStatus.CLOSED || bill.closedAt) {
+      throw new BadRequestException('Conta jÃ¡ fechada');
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await this.recalculateBill(tx, bill.id);
+
+      const resumedBill = await tx.bill.update({
+        where: { id: bill.id },
+        data: {
+          status: BillStatus.OPEN,
+        },
+      });
+
+      if (bill.session.table.status === TableStatus.WAITING_PAYMENT) {
+        await tx.restaurantTable.update({
+          where: { id: bill.session.tableId },
+          data: {
+            status: TableStatus.OCCUPIED,
+          },
+        });
+
+        await tx.tableStatusHistory.create({
+          data: {
+            tenantId: user.tenantId,
+            branchId,
+            tableId: bill.session.tableId,
+            fromStatus: bill.session.table.status,
+            toStatus: TableStatus.OCCUPIED,
+            reason: 'Conta retomada para novo consumo',
+            createdBy: user.sub,
+          },
+        });
+      }
+
+      await tx.tableSessionEvent.create({
+        data: {
+          tenantId: user.tenantId,
+          branchId,
+          tableSessionId: bill.tableSessionId,
+          type: 'bill.resumed',
+          message: 'Conta retomada para novo consumo',
+          createdBy: user.sub,
+          metadata: this.toJson({
+            billId: bill.id,
+            previousStatus: bill.status,
+          }),
+        },
+      });
+
+      return resumedBill;
+    });
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'bill.resumed',
+      entity: 'Bill',
+      entityId: bill.id,
+      before: this.toJson(bill),
+      after: this.toJson(updated),
+    });
+
+    const fullBill = await this.findOne(user, bill.id);
+
+    this.realtimeService.emitToBranch(user.tenantId, branchId, 'bill.resumed', {
+      bill: fullBill,
+    });
+
+    this.realtimeService.emitToSession(
+      user.tenantId,
+      branchId,
+      bill.tableSessionId,
+      'bill.updated',
+      {
+        bill: fullBill,
+      },
+    );
+
+    return fullBill;
+  }
+
   async applyDiscount(user: JwtPayload, billId: string, dto: ApplyDiscountDto) {
     const branchId = this.getBranchId(user);
 
@@ -856,7 +948,9 @@ export class BillsService {
     );
 
     const status =
-      bill.status === BillStatus.PAYMENT_REQUESTED && totalCents <= paidCents
+      bill.status === BillStatus.OPEN
+        ? BillStatus.OPEN
+        : bill.status === BillStatus.PAYMENT_REQUESTED && totalCents <= paidCents
         ? BillStatus.PAID
         : paidCents <= 0
           ? bill.status === BillStatus.PAYMENT_REQUESTED

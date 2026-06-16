@@ -44,6 +44,37 @@ export type FloorAlert = {
   score: number;
 };
 
+export type FloorPriority = 'high' | 'medium' | 'low';
+
+export type FloorCockpitAction = {
+  id: string;
+  tableId: string | null;
+  tableLabel: string | null;
+  title: string;
+  detail: string;
+  action: string;
+  priority: FloorPriority;
+  kind: FloorAlert['kind'] | 'opening' | 'cash' | 'flow';
+  score: number;
+  metric?: string;
+};
+
+export type FloorAreaSignal = {
+  key: 'bar' | 'kitchen' | 'cashier' | 'entrance';
+  label: string;
+  value: string;
+  detail: string;
+  tone: FloorPriority | 'neutral';
+  counters: Record<string, number>;
+};
+
+export type FloorCockpitSnapshot = {
+  generatedAt: string;
+  actions: FloorCockpitAction[];
+  priorityCounts: Record<FloorPriority, number>;
+  areaSignals: Record<FloorAreaSignal['key'], FloorAreaSignal>;
+};
+
 const activeStatuses: TableStatus[] = [
   'OCCUPIED',
   'WAITING_SERVICE',
@@ -244,6 +275,289 @@ export function buildAlerts(tables: RestaurantTable[]): FloorAlert[] {
   return alerts.sort((a, b) => b.score - a.score).slice(0, 8);
 }
 
+/**
+ * Adapter do cockpit vivo.
+ * Hoje agrega regras locais com dados de mesas/sessoes/pedidos/tickets.
+ * Quando a IA/API assumir, este formato pode continuar alimentando a UI.
+ */
+export function buildFloorCockpit(tables: RestaurantTable[]): FloorCockpitSnapshot {
+  const actions = buildCockpitActions(tables);
+  const priorityCounts: Record<FloorPriority, number> = {
+    high: actions.filter((action) => action.priority === 'high').length,
+    medium: actions.filter((action) => action.priority === 'medium').length,
+    low: actions.filter((action) => action.priority === 'low').length,
+  };
+
+  return {
+    generatedAt: new Date().toISOString(),
+    actions,
+    priorityCounts,
+    areaSignals: buildAreaSignals(tables),
+  };
+}
+
+function buildCockpitActions(tables: RestaurantTable[]): FloorCockpitAction[] {
+  const mappedAlerts = buildAlerts(tables).map((alert) => {
+    const table = alert.tableId ? tables.find((item) => item.id === alert.tableId) ?? null : null;
+    const meta = table ? tableMeta(table) : null;
+
+    return {
+      id: alert.id,
+      tableId: alert.tableId,
+      tableLabel: table ? table.name ?? `Mesa ${table.code}` : null,
+      title: alert.title,
+      detail: alert.detail,
+      action: alert.action,
+      priority: priorityFromAlert(alert),
+      kind: alert.kind,
+      score: alert.score,
+      metric: meta?.occupied ? meta.elapsedLabel : undefined,
+    } satisfies FloorCockpitAction;
+  });
+
+  const flowActions: FloorCockpitAction[] = [];
+  const largeAvailableTables: RestaurantTable[] = [];
+
+  for (const table of tables) {
+    const meta = tableMeta(table);
+    const label = table.name ?? `Mesa ${table.code}`;
+
+    if (meta.occupied && meta.billCents >= 15_000 && table.status !== 'WAITING_PAYMENT') {
+      flowActions.push({
+        id: `flow-ticket-${table.id}`,
+        tableId: table.id,
+        tableLabel: label,
+        title: `${label} com consumo alto`,
+        detail: `${formatMoneyShort(meta.billCents)} em aberto ha ${meta.elapsedLabel}.`,
+        action: 'Acompanhar mesa',
+        priority: 'medium',
+        kind: 'flow',
+        score: 42,
+        metric: formatMoneyShort(meta.billCents),
+      });
+    }
+
+    if (table.status === 'AVAILABLE' && meta.occupied === false && table.capacity >= 6) {
+      largeAvailableTables.push(table);
+    }
+  }
+
+  if (largeAvailableTables.length > 0) {
+    const candidates = largeAvailableTables
+      .sort((a, b) => b.capacity - a.capacity || a.code.localeCompare(b.code))
+      .slice(0, 4);
+    const minCapacity = Math.min(...candidates.map((table) => table.capacity));
+
+    flowActions.push({
+      id: 'opening-large-group',
+      tableId: candidates[0]?.id ?? null,
+      tableLabel: null,
+      title: `Grupo de ${minCapacity}+ pode ser acomodado`,
+      detail: `Opcoes: ${formatTableList(candidates)}.`,
+      action: 'Direcionar chegada',
+      priority: 'low',
+      kind: 'opening',
+      score: 8 + candidates.length,
+      metric: `${candidates.length} opcoes`,
+    });
+  }
+
+  return compactCockpitActions([...mappedAlerts, ...flowActions])
+    .sort((a, b) => priorityWeight(b.priority) - priorityWeight(a.priority) || b.score - a.score)
+    .slice(0, 10);
+}
+
+function compactCockpitActions(actions: FloorCockpitAction[]): FloorCockpitAction[] {
+  const grouped: FloorCockpitAction[] = [];
+  const passThrough: FloorCockpitAction[] = [];
+
+  for (const kind of ['ready', 'dirty', 'flow'] as const) {
+    const matches = actions.filter((action) => action.kind === kind && action.tableLabel);
+    if (matches.length <= 1) continue;
+
+    grouped.push({
+      id: `group-${kind}`,
+      tableId: matches[0]?.tableId ?? null,
+      tableLabel: null,
+      title:
+        kind === 'ready'
+          ? 'Itens prontos aguardando entrega'
+          : kind === 'dirty'
+            ? 'Mesas aguardando limpeza'
+            : 'Mesas com consumo alto',
+      detail: `${formatActionTableList(matches)}.`,
+      action:
+        kind === 'ready'
+          ? 'Organizar entrega'
+          : kind === 'dirty'
+            ? 'Priorizar limpeza'
+            : 'Acompanhar atendimento',
+      priority: kind === 'dirty' && matches.length < 3 ? 'low' : 'medium',
+      kind,
+      score: Math.max(...matches.map((action) => action.score)) + matches.length,
+      metric: `${matches.length} mesas`,
+    });
+  }
+
+  for (const action of actions) {
+    if (
+      (action.kind === 'ready' && actions.filter((item) => item.kind === 'ready').length > 1) ||
+      (action.kind === 'dirty' && actions.filter((item) => item.kind === 'dirty').length > 1) ||
+      (action.kind === 'flow' && actions.filter((item) => item.kind === 'flow').length > 1)
+    ) {
+      continue;
+    }
+
+    passThrough.push(action);
+  }
+
+  return [...grouped, ...passThrough];
+}
+
+function formatActionTableList(actions: FloorCockpitAction[]) {
+  return joinList(actions.map((action) => action.tableLabel).filter(Boolean) as string[]);
+}
+
+function formatTableList(tables: RestaurantTable[]) {
+  return joinList(tables.map((table) => table.name ?? `Mesa ${table.code}`));
+}
+
+function joinList(values: string[]) {
+  if (values.length <= 1) return values[0] ?? '';
+  if (values.length === 2) return `${values[0]} ou ${values[1]}`;
+  return `${values.slice(0, -1).join(', ')} ou ${values[values.length - 1]}`;
+}
+
+function buildAreaSignals(tables: RestaurantTable[]): Record<FloorAreaSignal['key'], FloorAreaSignal> {
+  const stats = collectOperationalStats(tables);
+
+  return {
+    kitchen: {
+      key: 'kitchen',
+      label: 'Cozinha',
+      value: `${stats.kitchenActive}`,
+      detail:
+        stats.kitchenActive > 0
+          ? `${stats.kitchenPreparing} em preparo, ${stats.kitchenReady} pronto(s)`
+          : 'Fila sem pressao',
+      tone: stats.kitchenReady > 0 || stats.kitchenPreparing >= 6 ? 'high' : stats.kitchenActive > 0 ? 'medium' : 'neutral',
+      counters: {
+        active: stats.kitchenActive,
+        preparing: stats.kitchenPreparing,
+        ready: stats.kitchenReady,
+      },
+    },
+    bar: {
+      key: 'bar',
+      label: 'Bar',
+      value: `${stats.barActive}`,
+      detail:
+        stats.barActive > 0
+          ? `${stats.barPreparing} em preparo, ${stats.barReady} pronto(s)`
+          : 'Bebidas em dia',
+      tone: stats.barReady > 0 || stats.barPreparing >= 4 ? 'high' : stats.barActive > 0 ? 'medium' : 'neutral',
+      counters: {
+        active: stats.barActive,
+        preparing: stats.barPreparing,
+        ready: stats.barReady,
+      },
+    },
+    cashier: {
+      key: 'cashier',
+      label: 'Caixa',
+      value: `${stats.paymentTables}`,
+      detail:
+        stats.paymentTables > 0
+          ? `${formatMoneyShort(stats.paymentRemainingCents)} para receber`
+          : 'Nenhuma conta esperando',
+      tone: stats.paymentTables >= 3 ? 'high' : stats.paymentTables > 0 ? 'medium' : 'neutral',
+      counters: {
+        waiting: stats.paymentTables,
+        remainingCents: stats.paymentRemainingCents,
+      },
+    },
+    entrance: {
+      key: 'entrance',
+      label: 'Entrada',
+      value: `${stats.availableTables}`,
+      detail: `${stats.availableSeats} lugares livres, ${stats.dirtyTables} limpeza`,
+      tone: stats.availableTables === 0 ? 'high' : stats.dirtyTables > 0 ? 'medium' : 'neutral',
+      counters: {
+        tables: stats.availableTables,
+        seats: stats.availableSeats,
+        dirty: stats.dirtyTables,
+      },
+    },
+  };
+}
+
+function collectOperationalStats(tables: RestaurantTable[]) {
+  const stats = {
+    kitchenActive: 0,
+    kitchenPreparing: 0,
+    kitchenReady: 0,
+    barActive: 0,
+    barPreparing: 0,
+    barReady: 0,
+    paymentTables: 0,
+    paymentRemainingCents: 0,
+    availableTables: 0,
+    availableSeats: 0,
+    dirtyTables: 0,
+  };
+
+  for (const table of tables) {
+    if (table.status === 'AVAILABLE') {
+      stats.availableTables += 1;
+      stats.availableSeats += table.capacity;
+    }
+
+    if (table.status === 'DIRTY') {
+      stats.dirtyTables += 1;
+    }
+
+    const bill = table.sessions?.[0]?.bill;
+    if (table.status === 'WAITING_PAYMENT' || bill?.status === 'PAYMENT_REQUESTED' || bill?.status === 'PARTIALLY_PAID') {
+      stats.paymentTables += 1;
+      stats.paymentRemainingCents += Math.max(0, (bill?.totalCents ?? 0) - (bill?.paidCents ?? 0));
+    }
+
+    for (const order of table.sessions?.[0]?.orders ?? []) {
+      for (const ticket of order.kitchenTickets ?? []) {
+        if (ticket.status === 'CANCELLED' || ticket.status === 'DELIVERED') continue;
+
+        const station = ticket.kitchenStation?.type ?? 'KITCHEN';
+        const isBar = station === 'BAR' || station === 'COFFEE';
+        const isReady = ticket.status === 'READY';
+
+        if (isBar) {
+          stats.barActive += 1;
+          if (isReady) stats.barReady += 1;
+          else stats.barPreparing += 1;
+        } else {
+          stats.kitchenActive += 1;
+          if (isReady) stats.kitchenReady += 1;
+          else stats.kitchenPreparing += 1;
+        }
+      }
+    }
+  }
+
+  return stats;
+}
+
+function priorityFromAlert(alert: FloorAlert): FloorPriority {
+  if (alert.severity === 'critical' || alert.severity === 'high') return 'high';
+  if (alert.severity === 'warning') return 'medium';
+  return 'low';
+}
+
+function priorityWeight(priority: FloorPriority) {
+  if (priority === 'high') return 3;
+  if (priority === 'medium') return 2;
+  return 1;
+}
+
 function makeAlert(
   kind: keyof typeof alertCopy,
   table: RestaurantTable,
@@ -255,7 +569,7 @@ function makeAlert(
   return {
     id: `${kind}-${table.id}`,
     tableId: table.id,
-    title: `${copy.title} · ${label}`,
+    title: `${copy.title} - ${label}`,
     detail,
     action: copy.action,
     severity: copy.severity,

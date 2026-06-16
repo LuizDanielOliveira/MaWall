@@ -65,6 +65,12 @@ export class BillsController {
     return this.billsService.requestPayment(user, id, dto);
   }
 
+  @RequirePermissions('bill.request_payment')
+  @Patch(':id/resume')
+  resume(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.billsService.resume(user, id);
+  }
+
   @RequirePermissions('bill.discount.apply')
   @Patch(':id/discount')
   applyDiscount(

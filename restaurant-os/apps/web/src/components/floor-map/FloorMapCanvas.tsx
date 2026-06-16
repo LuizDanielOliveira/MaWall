@@ -52,11 +52,12 @@ import {
   type TableStatus,
 } from '../../lib/api';
 import {
-  buildAlerts,
-  riskLevelLabel,
+  buildFloorCockpit,
   tableHeat,
   tableMeta,
   tableRisk,
+  type FloorCockpitSnapshot,
+  type FloorPriority,
 } from '../../lib/floor-intel';
 
 type FloorMapCanvasProps = {
@@ -163,6 +164,16 @@ const statusHint: Record<TableStatus, string> = {
   BLOCKED: 'Mesa indisponível.',
 };
 
+const shortStatusLabel: Record<TableStatus, string> = {
+  AVAILABLE: 'Livre',
+  OCCUPIED: 'Ocupada',
+  WAITING_SERVICE: 'Chamou',
+  ORDER_IN_PROGRESS: 'Preparo',
+  WAITING_PAYMENT: 'Pagamento',
+  DIRTY: 'Suja',
+  BLOCKED: 'Bloqueada',
+};
+
 const shapeLabels: Record<string, string> = {
   round: 'Redonda',
   square: 'Quadrada',
@@ -198,6 +209,12 @@ const objectTypeIcons: Record<string, typeof ChefHat> = {
   text: Type,
   entrance: LogIn,
   exit: LogOut,
+};
+
+const priorityLabel: Record<FloorPriority, string> = {
+  high: 'Alta',
+  medium: 'Media',
+  low: 'Baixa',
 };
 
 type SeatSpot = { x: number; y: number; angle: number };
@@ -307,6 +324,7 @@ export function FloorMapCanvas({
   const [snapToGrid, setSnapToGrid] = useState(true);
   const [gridSize, setGridSize] = useState(20);
   const [zoom, setZoom] = useState(1);
+  const [intelCollapsed, setIntelCollapsed] = useState(false);
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
   const [draftLayouts, setDraftLayouts] = useState<Record<string, TableLayout>>({});
   const [draftObjects, setDraftObjects] = useState<Record<string, FloorObjectLayout>>({});
@@ -598,8 +616,23 @@ export function FloorMapCanvas({
     return new Map(rankedTables.map((row) => [row.table.id, row]));
   }, [rankedTables]);
 
-  const floorAlerts = useMemo(() => buildAlerts(tables), [tables]);
-  const attentionCount = rankedTables.filter((row) => row.risk.level !== 'calm').length;
+  const floorCockpit = useMemo(() => buildFloorCockpit(tables), [tables]);
+  const attentionCount = floorCockpit.priorityCounts.high + floorCockpit.priorityCounts.medium;
+
+  const actionByTableId = useMemo(() => {
+    const map = new Map<string, FloorCockpitSnapshot['actions'][number]>();
+
+    floorCockpit.actions.forEach((action) => {
+      if (!action.tableId) return;
+
+      const current = map.get(action.tableId);
+      if (!current || priorityScore(action.priority) > priorityScore(current.priority) || action.score > current.score) {
+        map.set(action.tableId, action);
+      }
+    });
+
+    return map;
+  }, [floorCockpit.actions]);
 
   async function refreshMap() {
     await Promise.all([
@@ -1607,7 +1640,10 @@ export function FloorMapCanvas({
       )}
 
       <div
-        className={editorMode ? 'floor-map-layout' : 'floor-map-layout is-command'}
+        className={[
+          editorMode ? 'floor-map-layout' : 'floor-map-layout is-command',
+          !editorMode && intelCollapsed ? 'is-intel-collapsed' : '',
+        ].join(' ')}
         style={
           {
             '--floor-viewport-height': `${viewportHeight}px`,
@@ -1680,6 +1716,7 @@ export function FloorMapCanvas({
               {visualObjects.map((object) => {
                 const ObjectIcon = objectTypeIcons[object.type];
                 const isSlim = object.height <= 30 || object.width <= 30;
+                const areaSignal = getObjectAreaSignal(object.type, floorCockpit.areaSignals);
 
                 return (
                   <button
@@ -1688,6 +1725,7 @@ export function FloorMapCanvas({
                     className={[
                       'gmap-object',
                       objectTypeClass(object.type),
+                      areaSignal ? `area-tone-${areaSignal.tone}` : '',
                       isSlim ? 'is-slim' : '',
                       selectedObjectId === object.id ? 'is-selected' : '',
                       editorMode ? 'is-draggable' : '',
@@ -1711,7 +1749,18 @@ export function FloorMapCanvas({
                   >
                     <span className="gmap-object-body">
                       {ObjectIcon && !isSlim && <ObjectIcon size={15} />}
-                      <strong>{object.label}</strong>
+                      {!editorMode && areaSignal && !isSlim && (
+                        <span className="gmap-object-metric">
+                          <b>{areaSignal.value}</b>
+                          <small>{areaObjectMetricLabel(areaSignal.key)}</small>
+                        </span>
+                      )}
+                      <span className="gmap-object-copy">
+                        <strong>{object.label}</strong>
+                        {!editorMode && areaSignal && !isSlim && (
+                          <small className="gmap-object-detail">{areaSignal.detail}</small>
+                        )}
+                      </span>
                     </span>
 
                     {object.type === 'kitchen' && (
@@ -1756,6 +1805,10 @@ export function FloorMapCanvas({
                 const status = item.table.status;
                 const intel = riskById.get(item.table.id);
                 const needsAttention = Boolean(intel && intel.risk.level !== 'calm');
+                const cockpitAction = actionByTableId.get(item.table.id);
+                const priority = cockpitAction?.priority ?? priorityFromRisk(intel?.risk.level);
+                const tableLabel = `Mesa ${item.table.code}`;
+                const mapMetric = getMapTableMetric(item.table, operational);
 
                 return (
                   <button
@@ -1772,6 +1825,7 @@ export function FloorMapCanvas({
                       item.locked ? 'is-locked' : '',
                       dimmed ? 'is-dimmed' : '',
                       operational ? 'is-live' : '',
+                      `priority-${priority}`,
                     ].join(' ')}
                     style={
                       {
@@ -1805,17 +1859,25 @@ export function FloorMapCanvas({
                     </span>
 
                     <span className="gmap-top">
-                      <strong>{item.table.code}</strong>
-                      <small>{item.table.name ?? `Mesa ${item.table.code}`}</small>
-                      {operational ? (
+                      <strong>{tableLabel}</strong>
+                      <small>{shortStatusLabel[status]}</small>
+                      {mapMetric.kind === 'live' ? (
                         <em>
                           <Users size={11} />
-                          {operational.partySize}
+                          {mapMetric.people}
                           <Clock size={11} />
-                          {operational.elapsed}
+                          {mapMetric.label}
+                        </em>
+                      ) : mapMetric.kind === 'money' ? (
+                        <em>
+                          <Receipt size={11} />
+                          {mapMetric.label}
                         </em>
                       ) : (
-                        <em>{statusLabel[status]}</em>
+                        <em>
+                          <Users size={11} />
+                          {mapMetric.label}
+                        </em>
                       )}
                     </span>
 
@@ -2335,10 +2397,12 @@ export function FloorMapCanvas({
         {!editorMode && (
           <FloorIntelPanel
             ranked={rankedTables}
-            alerts={floorAlerts}
+            cockpit={floorCockpit}
             attentionCount={attentionCount}
             viewMode={viewMode}
             selectedTableId={selectedTableId}
+            collapsed={intelCollapsed}
+            onToggleCollapsed={() => setIntelCollapsed((current) => !current)}
             onPick={(id) => {
               selectTable(id);
               onOpenTable?.(id);
@@ -2370,66 +2434,121 @@ type IntelRow = {
 
 function FloorIntelPanel({
   ranked,
-  alerts,
+  cockpit,
   attentionCount,
   viewMode,
   selectedTableId,
+  collapsed,
+  onToggleCollapsed,
   onPick,
 }: {
   ranked: IntelRow[];
-  alerts: ReturnType<typeof buildAlerts>;
+  cockpit: FloorCockpitSnapshot;
   attentionCount: number;
   viewMode: FloorViewMode;
   selectedTableId: string | null;
+  collapsed: boolean;
+  onToggleCollapsed: () => void;
   onPick: (tableId: string) => void;
 }) {
-  const occupiedRows = ranked.filter((row) => row.meta.occupied || row.risk.level !== 'calm');
-  const visibleRows = occupiedRows.length > 0 ? occupiedRows : ranked;
+  const actionRows = cockpit.actions.slice(0, 7);
+  const topConsumptionRows = ranked
+    .filter((row) => row.meta.occupied && row.meta.billCents > 0)
+    .slice()
+    .sort((a, b) => b.meta.billCents - a.meta.billCents)
+    .slice(0, 4);
 
-  const modeCopy: Record<FloorViewMode, { title: string; hint: string }> = {
-    operation: { title: 'Inteligência ao vivo', hint: 'Mesas que pedem ação aparecem no topo.' },
-    xray: { title: 'Raio-X operacional', hint: 'Só o que precisa de você está aceso no mapa.' },
+  const cleanModeCopy: Record<FloorViewMode, { title: string; hint: string }> = {
+    operation: { title: 'Inteligencia ao vivo', hint: 'O que vale fazer agora, sem repetir mesa por mesa.' },
+    xray: { title: 'Raio-X operacional', hint: 'Riscos, atrasos e travas aparecem primeiro.' },
     heatmap: { title: 'Mapa de calor', hint: 'Quanto mais quente, maior o consumo da mesa.' },
   };
+  const attentionSummary =
+    attentionCount > 0 ? `${attentionCount} ponto${attentionCount === 1 ? '' : 's'} pedindo acao` : 'Salao tranquilo';
+
+  if (collapsed) {
+    return (
+      <aside className="gmap-intel is-collapsed">
+        <button type="button" onClick={onToggleCollapsed} title="Expandir inteligencia ao vivo">
+          <Radar size={17} />
+          <strong>{attentionCount}</strong>
+          <span>IA</span>
+          <ChevronRight size={15} />
+        </button>
+      </aside>
+    );
+  }
 
   return (
     <aside className="gmap-intel">
       <header className="gmap-intel-head">
         <div>
-          <span className="gmap-intel-kicker">{modeCopy[viewMode].title}</span>
-          <strong>
-            {attentionCount > 0 ? `${attentionCount} mesa${attentionCount === 1 ? '' : 's'} em atenção` : 'Salão tranquilo'}
-          </strong>
+          <span className="gmap-intel-kicker">{cleanModeCopy[viewMode].title}</span>
+          <strong className="gmap-intel-title">{attentionSummary}</strong>
         </div>
-        <span className={attentionCount > 0 ? 'gmap-intel-pip is-on' : 'gmap-intel-pip'}>
-          <Radar size={16} />
-        </span>
+        <button
+          type="button"
+          className={attentionCount > 0 ? 'gmap-intel-pip is-on' : 'gmap-intel-pip'}
+          onClick={onToggleCollapsed}
+          title="Recolher painel"
+        >
+          <ChevronRight size={16} />
+        </button>
       </header>
 
-      <p className="gmap-intel-hint">{modeCopy[viewMode].hint}</p>
+      <p className="gmap-intel-hint">{cleanModeCopy[viewMode].hint}</p>
 
-      {alerts.length > 0 && (
+      <div className="gmap-priority-summary" aria-label="Prioridades do salao">
+        {(['high', 'medium', 'low'] as const).map((priority) => (
+          <span key={priority} className={`priority-${priority}`}>
+            <b>{priorityLabel[priority]}</b>
+            <strong>{cockpit.priorityCounts[priority]}</strong>
+          </span>
+        ))}
+      </div>
+
+      {actionRows.length > 0 ? (
         <div className="gmap-intel-alerts">
-          {alerts.slice(0, 4).map((alert) => (
+          {actionRows.map((alert) => (
             <button
               key={alert.id}
               type="button"
-              className={`gmap-intel-alert sev-${alert.severity}`}
+              className={`gmap-intel-alert priority-${alert.priority}`}
               onClick={() => alert.tableId && onPick(alert.tableId)}
+              disabled={!alert.tableId}
             >
-              <span className="gmap-intel-alert-dot" />
+              <span className={`gmap-intel-alert-dot priority-${alert.priority}`} />
               <span className="gmap-intel-alert-copy">
                 <strong>{alert.title}</strong>
                 <small>{alert.detail}</small>
+                <em>{alert.action}</em>
               </span>
+              {alert.metric && <span className="gmap-intel-alert-metric">{alert.metric}</span>}
               <ChevronRight size={15} />
             </button>
           ))}
         </div>
+      ) : (
+        <div className="gmap-intel-calm">
+          <Radar size={18} />
+          <strong>Nenhuma acao urgente</strong>
+          <span>Continue acompanhando o movimento em tempo real.</span>
+        </div>
       )}
 
+      <div className="gmap-area-pulse" aria-label="Resumo operacional por area">
+        {Object.values(cockpit.areaSignals).map((signal) => (
+          <article key={signal.key} className={`area-tone-${signal.tone}`}>
+            <span>{signal.label}</span>
+            <strong>{signal.value}</strong>
+            <small>{signal.detail}</small>
+          </article>
+        ))}
+      </div>
+
+      {viewMode === 'heatmap' && (
       <div className="gmap-intel-list" role="list">
-        {visibleRows.map((row) => {
+        {topConsumptionRows.map((row) => {
           const label = row.table.name ?? `Mesa ${row.table.code}`;
           return (
             <button
@@ -2453,17 +2572,12 @@ function FloorIntelPanel({
                     : statusLabel[row.table.status]}
                 </small>
               </span>
-              {viewMode === 'heatmap' && row.meta.occupied ? (
-                <span className="gmap-intel-value">{formatMoney(row.meta.billCents)}</span>
-              ) : row.risk.level !== 'calm' ? (
-                <span className={`gmap-intel-risk level-${row.risk.level}`}>{row.risk.score}%</span>
-              ) : (
-                <span className="gmap-intel-risk is-calm">{riskLevelLabel[row.risk.level]}</span>
-              )}
+              <span className="gmap-intel-value">{formatMoney(row.meta.billCents)}</span>
             </button>
           );
         })}
       </div>
+      )}
     </aside>
   );
 }
@@ -2654,6 +2768,54 @@ function statusClass(status: TableStatus) {
   return `table-status-${status.toLowerCase().replaceAll('_', '-')}`;
 }
 
+function priorityFromRisk(level?: ReturnType<typeof tableRisk>['level']): FloorPriority {
+  if (level === 'critical' || level === 'high') return 'high';
+  if (level === 'attention') return 'medium';
+  return 'low';
+}
+
+function priorityScore(priority: FloorPriority) {
+  if (priority === 'high') return 3;
+  if (priority === 'medium') return 2;
+  return 1;
+}
+
+function getObjectAreaSignal(type: string, signals: FloorCockpitSnapshot['areaSignals']) {
+  if (type === 'kitchen') return signals.kitchen;
+  if (type === 'bar') return signals.bar;
+  if (type === 'cashier') return signals.cashier;
+  if (type === 'entrance' || type === 'door') return signals.entrance;
+  return null;
+}
+
+function areaObjectMetricLabel(key: FloorCockpitSnapshot['areaSignals'][keyof FloorCockpitSnapshot['areaSignals']]['key']) {
+  if (key === 'cashier') return 'contas';
+  if (key === 'entrance') return 'livres';
+  return 'ativos';
+}
+
+function getMapTableMetric(table: RestaurantTable, operational: ReturnType<typeof getTableOperationalMeta>) {
+  if (table.status === 'WAITING_PAYMENT' && operational?.remainingCents && operational.remainingCents > 0) {
+    return {
+      kind: 'money' as const,
+      label: formatCompactMoney(operational.remainingCents),
+    };
+  }
+
+  if (operational) {
+    return {
+      kind: 'live' as const,
+      people: operational.partySize,
+      label: operational.elapsed,
+    };
+  }
+
+  return {
+    kind: 'capacity' as const,
+    label: `${table.capacity} lugar${table.capacity === 1 ? '' : 'es'}`,
+  };
+}
+
 function getTableOperationalMeta(table: RestaurantTable) {
   const session = table.sessions?.[0];
   if (!session) return null;
@@ -2667,6 +2829,8 @@ function getTableOperationalMeta(table: RestaurantTable) {
     orders: orders.filter((order) => order.status !== 'DRAFT').length,
     preparing: tickets.filter((ticket) => ['OPEN', 'IN_PREPARATION'].includes(ticket.status)).length,
     ready: tickets.filter((ticket) => ticket.status === 'READY').length,
+    billCents: session.bill?.totalCents ?? 0,
+    remainingCents: Math.max(0, (session.bill?.totalCents ?? 0) - (session.bill?.paidCents ?? 0)),
   };
 }
 
@@ -2685,6 +2849,16 @@ function formatMoney(cents: number) {
     style: 'currency',
     currency: 'BRL',
   }).format(cents / 100);
+}
+
+function formatCompactMoney(cents: number) {
+  const value = cents / 100;
+  if (value >= 1000) return `R$ ${Math.round(value).toLocaleString('pt-BR')}`;
+  return new Intl.NumberFormat('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+    maximumFractionDigits: 0,
+  }).format(value);
 }
 
 function createDraftObjectId() {
