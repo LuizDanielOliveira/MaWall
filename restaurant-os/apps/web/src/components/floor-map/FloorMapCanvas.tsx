@@ -19,6 +19,7 @@ import {
   LogIn,
   LogOut,
   Maximize2,
+  Minimize2,
   MousePointer2,
   PanelTop,
   Plus,
@@ -53,9 +54,12 @@ import {
 } from '../../lib/api';
 import {
   buildFloorCockpit,
-  tableHeat,
+  tableHeatBy,
+  heatModeLabel,
+  heatModeHint,
   tableMeta,
   tableRisk,
+  type HeatMode,
   type FloorCockpitSnapshot,
   type FloorPriority,
 } from '../../lib/floor-intel';
@@ -325,6 +329,8 @@ export function FloorMapCanvas({
   const [gridSize, setGridSize] = useState(20);
   const [zoom, setZoom] = useState(1);
   const [intelCollapsed, setIntelCollapsed] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
+  const [heatMode, setHeatMode] = useState<HeatMode>('consumo');
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
   const [draftLayouts, setDraftLayouts] = useState<Record<string, TableLayout>>({});
   const [draftObjects, setDraftObjects] = useState<Record<string, FloorObjectLayout>>({});
@@ -372,6 +378,24 @@ export function FloorMapCanvas({
   useEffect(() => {
     dirtyRef.current = dirty;
   }, [dirty]);
+
+  // Modo Foco: vira tela cheia e reajusta o salão ao novo espaço.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('floor-focus-mode', focusMode);
+    if (focusMode) setAutoFit(true);
+    return () => root.classList.remove('floor-focus-mode');
+  }, [focusMode]);
+
+  // Sair do foco com Esc.
+  useEffect(() => {
+    if (!focusMode) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setFocusMode(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [focusMode]);
 
   useEffect(() => {
     if (dirtyRef.current) return;
@@ -607,10 +631,15 @@ export function FloorMapCanvas({
     return tables
       .map((table) => {
         const meta = tableMeta(table);
-        return { table, meta, risk: tableRisk(table, meta), heat: tableHeat(table, meta) };
+        return {
+          table,
+          meta,
+          risk: tableRisk(table, meta),
+          heat: tableHeatBy(table, meta, heatMode),
+        };
       })
       .sort((a, b) => b.risk.score - a.risk.score);
-  }, [tables]);
+  }, [tables, heatMode]);
 
   const riskById = useMemo(() => {
     return new Map(rankedTables.map((row) => [row.table.id, row]));
@@ -1363,11 +1392,44 @@ export function FloorMapCanvas({
           </div>
         )}
 
+        {!editorMode && viewMode === 'heatmap' && (
+          <div
+            className="gmap-heat-filter"
+            role="group"
+            aria-label="Dimensão do mapa de calor"
+            title={heatModeHint[heatMode]}
+          >
+            {(['consumo', 'permanencia', 'atraso', 'movimento'] as HeatMode[]).map(
+              (mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  className={heatMode === mode ? 'is-active' : ''}
+                  onClick={() => setHeatMode(mode)}
+                >
+                  {heatModeLabel[mode]}
+                </button>
+              ),
+            )}
+          </div>
+        )}
+
         <div className="floor-map-editor-actions">
           <span className="floor-map-toolbar-badge">
             <Layers3 size={14} />
             Layout v{activeMap?.version ?? 1}
           </span>
+
+          {!editorMode && (
+            <button
+              className={`map-action-button${focusMode ? ' is-primary' : ''}`}
+              onClick={() => setFocusMode((current) => !current)}
+              title={focusMode ? 'Sair do modo foco (Esc)' : 'Modo foco operacional'}
+            >
+              {focusMode ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+              {focusMode ? 'Sair do foco' : 'Foco'}
+            </button>
+          )}
 
           {!editorMode && canEdit && (
             <button className="map-action-button is-primary" onClick={() => setEditorMode(true)} disabled={saving}>
@@ -1884,6 +1946,21 @@ export function FloorMapCanvas({
                     {viewMode === 'xray' && intel && needsAttention && (
                       <span className={`gmap-risk-badge level-${intel.risk.level}`}>
                         {intel.risk.score}%
+                      </span>
+                    )}
+
+                    {viewMode === 'xray' && operational && (
+                      <span className="gmap-xray-data" aria-hidden="true">
+                        <b>{operational.elapsed}</b>
+                        {operational.billCents > 0 && (
+                          <i>{formatCompactMoney(operational.billCents)}</i>
+                        )}
+                        {operational.orders > 0 && (
+                          <i>{operational.orders} ped</i>
+                        )}
+                        {operational.ready > 0 && (
+                          <i className="is-ready">{operational.ready} pronto</i>
+                        )}
                       </span>
                     )}
 
@@ -2451,7 +2528,21 @@ function FloorIntelPanel({
   onToggleCollapsed: () => void;
   onPick: (tableId: string) => void;
 }) {
-  const actionRows = cockpit.actions.slice(0, 7);
+  // Central de decisão: agrupa por intenção em vez de uma lista plana.
+  const actionGroups = (() => {
+    const all = cockpit.actions;
+    const now = all.filter((a) => a.priority === 'high').slice(0, 4);
+    const opportunities = all.filter((a) => a.kind === 'opening').slice(0, 3);
+    const risks = all
+      .filter((a) => a.priority !== 'high' && a.kind !== 'opening')
+      .slice(0, 4);
+    return [
+      { key: 'now', label: 'Prioridade agora', rows: now },
+      { key: 'risk', label: 'Riscos', rows: risks },
+      { key: 'opp', label: 'Oportunidades', rows: opportunities },
+    ].filter((group) => group.rows.length > 0);
+  })();
+  const hasActions = actionGroups.some((group) => group.rows.length > 0);
   const topConsumptionRows = ranked
     .filter((row) => row.meta.occupied && row.meta.billCents > 0)
     .slice()
@@ -2507,25 +2598,36 @@ function FloorIntelPanel({
         ))}
       </div>
 
-      {actionRows.length > 0 ? (
-        <div className="gmap-intel-alerts">
-          {actionRows.map((alert) => (
-            <button
-              key={alert.id}
-              type="button"
-              className={`gmap-intel-alert priority-${alert.priority}`}
-              onClick={() => alert.tableId && onPick(alert.tableId)}
-              disabled={!alert.tableId}
-            >
-              <span className={`gmap-intel-alert-dot priority-${alert.priority}`} />
-              <span className="gmap-intel-alert-copy">
-                <strong>{alert.title}</strong>
-                <small>{alert.detail}</small>
-                <em>{alert.action}</em>
-              </span>
-              {alert.metric && <span className="gmap-intel-alert-metric">{alert.metric}</span>}
-              <ChevronRight size={15} />
-            </button>
+      {hasActions ? (
+        <div className="gmap-intel-groups">
+          {actionGroups.map((group, groupIndex) => (
+            <section key={group.key} className={`gmap-intel-group group-${group.key}`}>
+              <span className="gmap-intel-group-label">{group.label}</span>
+              <div className="gmap-intel-alerts">
+                {group.rows.map((alert, rowIndex) => (
+                  <button
+                    key={alert.id}
+                    type="button"
+                    className={`gmap-intel-alert priority-${alert.priority}${
+                      groupIndex === 0 && rowIndex === 0 ? ' is-next' : ''
+                    }`}
+                    onClick={() => alert.tableId && onPick(alert.tableId)}
+                    disabled={!alert.tableId}
+                  >
+                    <span className={`gmap-intel-alert-dot priority-${alert.priority}`} />
+                    <span className="gmap-intel-alert-copy">
+                      <strong>{alert.title}</strong>
+                      <small>{alert.detail}</small>
+                      <em>{alert.action}</em>
+                    </span>
+                    {alert.metric && (
+                      <span className="gmap-intel-alert-metric">{alert.metric}</span>
+                    )}
+                    <ChevronRight size={15} />
+                  </button>
+                ))}
+              </div>
+            </section>
           ))}
         </div>
       ) : (
@@ -2536,6 +2638,7 @@ function FloorIntelPanel({
         </div>
       )}
 
+      <span className="gmap-intel-group-label gmap-resumo-label">Resumo operacional</span>
       <div className="gmap-area-pulse" aria-label="Resumo operacional por area">
         {Object.values(cockpit.areaSignals).map((signal) => (
           <article key={signal.key} className={`area-tone-${signal.tone}`}>

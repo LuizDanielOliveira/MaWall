@@ -587,6 +587,126 @@
   flex-wrap: wrap;
 }
 
+/* ===== Ajustes de design: busca, badge e overflow do painel ============= */
+
+/* Busca/filtro: fonte legível e altura confortável (antes 11px num campo baixo). */
+.floor-map-shell.is-command .floor-table-search,
+.floor-map-shell.is-command .floor-status-filter {
+  height: 42px;
+  border-radius: 11px;
+  padding: 0 13px;
+}
+.floor-map-shell.is-command .floor-table-search input,
+.floor-map-shell.is-command .floor-status-filter select {
+  font-size: 14px;
+  font-weight: 600;
+}
+.floor-map-shell.is-command .floor-operation-strip {
+  grid-template-columns: minmax(220px, 1.3fr) minmax(170px, 0.8fr) auto auto;
+  gap: 9px;
+}
+
+/* Badge "Layout vX": ícone + texto realmente centralizados (estava display:block). */
+.floor-map-shell.is-command .floor-map-toolbar-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  line-height: 1;
+}
+.floor-map-shell.is-command .floor-map-toolbar-badge svg {
+  flex: 0 0 auto;
+}
+
+/* ===== Hierarquia da mesa: número em destaque, status/métrica de apoio ==== */
+.floor-map-shell.is-command .gmap-top strong {
+  font-size: 14px;
+  font-weight: 850;
+  letter-spacing: -0.02em;
+}
+.floor-map-shell.is-command .gmap-top small {
+  font-size: 9.5px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.85;
+}
+
+/* ===== Modo Foco: o salão vira tela cheia operacional =====
+   Overlay fixo: não depende do grid do AppShell — garante o espaço todo. */
+html.floor-focus-mode .floor-map-shell.is-command {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  margin: 0;
+  padding: 12px;
+  background: var(--bg);
+}
+/* mapa ocupa tudo: esconde o painel direito e usa uma só coluna */
+html.floor-focus-mode .floor-map-shell.is-command .floor-map-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+html.floor-focus-mode .floor-map-shell.is-command .gmap-intel {
+  display: none;
+}
+
+/* Painel rola como um todo (antes a lista vazava para fora em telas baixas);
+   o cabeçalho fica fixo no topo para o título/colapsar não sumirem. */
+.floor-map-shell.is-command .gmap-intel {
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.floor-map-shell.is-command .gmap-intel-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface);
+  padding-bottom: 6px;
+}
+.floor-map-shell.is-command .gmap-intel-alert {
+  padding: 8px 10px;
+}
+
+/* ===== Painel = central de decisão (seções editoriais) ===== */
+.gmap-intel-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+.gmap-intel-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.gmap-intel-group-label {
+  font-size: 10px;
+  font-weight: 850;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.gmap-intel-group.group-now .gmap-intel-group-label {
+  color: var(--danger);
+}
+.gmap-intel-group.group-risk .gmap-intel-group-label {
+  color: var(--warning);
+}
+.gmap-intel-group.group-opp .gmap-intel-group-label {
+  color: var(--accent);
+}
+.gmap-resumo-label {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-soft);
+}
+/* próxima melhor ação em destaque sutil */
+.gmap-intel-alert.is-next {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 1px var(--accent-soft-2),
+    var(--shadow-sm);
+}
+
 /* segmented control de modos */
 .gmap-mode-toggle {
   display: inline-flex;
@@ -622,6 +742,70 @@
   background: var(--surface);
   color: var(--accent-strong);
   box-shadow: var(--shadow-sm);
+}
+
+/* subfiltros do Calor (Consumo / Permanência / Atraso / Movimento) */
+.gmap-heat-filter {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 11px;
+  background: color-mix(in srgb, #d9703f 12%, var(--surface-2));
+  border: 1px solid color-mix(in srgb, #d9703f 24%, var(--border));
+}
+.gmap-heat-filter button {
+  padding: 6px 11px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    background 0.16s ease,
+    color 0.16s ease;
+}
+.gmap-heat-filter button:hover {
+  color: var(--text);
+}
+.gmap-heat-filter button.is-active {
+  background: #d9703f;
+  color: #fff;
+  box-shadow: var(--shadow-sm);
+}
+
+/* ===== Microanimações operacionais (sutis) ===== */
+@keyframes gmap-soft-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+  50% {
+    box-shadow: 0 0 0 6px var(--pulse-ring, rgba(185, 28, 28, 0.16));
+  }
+}
+/* mesa chamando / crítica pulsa de leve (exceto no Raio-X, que tem seu próprio destaque) */
+.floor-map-shell.is-command:not(.view-xray) .gmap-table.table-status-waiting-service {
+  --pulse-ring: rgba(185, 28, 28, 0.18);
+  animation: gmap-soft-pulse 2.1s ease-in-out infinite;
+}
+.floor-map-shell.is-command:not(.view-xray) .gmap-table.risk-critical:not(.table-status-waiting-service) {
+  --pulse-ring: rgba(185, 28, 28, 0.14);
+  animation: gmap-soft-pulse 2.6s ease-in-out infinite;
+}
+/* transição suave de cor/borda quando o status muda */
+.floor-map-shell.is-command .gmap-table {
+  transition:
+    background 0.4s ease,
+    border-color 0.4s ease,
+    opacity 0.3s ease,
+    transform 0.18s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .floor-map-shell.is-command .gmap-table {
+    animation: none !important;
+  }
 }
 
 /* painel de inteligência — claro */
@@ -1156,9 +1340,9 @@
   opacity: 0.32;
 }
 
-.floor-map-shell.view-xray .gmap-table:not(.is-attention) {
-  opacity: 0.18;
-  filter: grayscale(0.7);
+.floor-map-shell.view-xray .gmap-table:not(.is-attention):not(.is-selected) {
+  opacity: 0.5 !important;
+  filter: grayscale(0.35);
 }
 
 .floor-map-shell.view-xray .gmap-table.is-attention {
@@ -1174,6 +1358,45 @@
 }
 .floor-map-shell.view-xray .gmap-table.risk-critical {
   --glow: var(--danger);
+}
+
+/* Raio-X: revela valor/pedidos/prontos da mesa ocupada. */
+.gmap-xray-data {
+  position: absolute;
+  bottom: -13px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-sm);
+  white-space: nowrap;
+  font-family: var(--font-display);
+  font-size: 10px;
+  line-height: 1;
+}
+.gmap-xray-data b {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.gmap-xray-data i {
+  font-style: normal;
+  font-weight: 700;
+  color: var(--muted);
+}
+.gmap-xray-data i::before {
+  content: "·";
+  margin-right: 5px;
+  color: var(--border-strong);
+}
+.gmap-xray-data i.is-ready {
+  color: var(--success);
 }
 
 /* ===== Mapa de calor: consumo vira temperatura (calmo) ================== */

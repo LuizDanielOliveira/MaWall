@@ -181,6 +181,54 @@ export function tableHeat(table: RestaurantTable, meta = tableMeta(table)): numb
   return Math.min(1, moneyHeat * 0.7 + timeHeat * 0.3);
 }
 
+export type HeatMode = 'consumo' | 'permanencia' | 'atraso' | 'movimento';
+
+export const heatModeLabel: Record<HeatMode, string> = {
+  consumo: 'Consumo',
+  permanencia: 'Permanência',
+  atraso: 'Atraso',
+  movimento: 'Movimento',
+};
+
+export const heatModeHint: Record<HeatMode, string> = {
+  consumo: 'Mais quente = mais gastou.',
+  permanencia: 'Mais quente = sentada há mais tempo.',
+  atraso: 'Mais quente = pedido/conta/chamada esperando.',
+  movimento: 'Mais quente = mais pedidos e ocupação.',
+};
+
+/** Calor 0..1 por dimensão — alimenta os subfiltros do mapa de calor. */
+export function tableHeatBy(
+  table: RestaurantTable,
+  meta = tableMeta(table),
+  mode: HeatMode = 'consumo',
+): number {
+  if (!meta.occupied) return 0;
+  switch (mode) {
+    case 'consumo':
+      return Math.min(1, meta.billCents / 20_000);
+    case 'permanencia':
+      return Math.min(1, meta.elapsedMin / 120);
+    case 'atraso': {
+      let h = 0;
+      if (meta.preparing > 0 && meta.lastOrderMin > 12) {
+        h += Math.min(0.6, (meta.lastOrderMin - 12) / 28);
+      }
+      if (meta.ready > 0) h += Math.min(0.5, 0.2 + meta.ready * 0.15);
+      if (table.status === 'WAITING_SERVICE') h += 0.4;
+      if (table.status === 'WAITING_PAYMENT') h += 0.25;
+      return Math.min(1, h);
+    }
+    case 'movimento':
+      return Math.min(
+        1,
+        meta.orders * 0.2 + (meta.partySize / Math.max(1, meta.capacity)) * 0.5,
+      );
+    default:
+      return tableHeat(table, meta);
+  }
+}
+
 export type SalonPulse = {
   total: number;
   free: number;
