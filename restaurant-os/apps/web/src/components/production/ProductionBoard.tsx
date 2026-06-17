@@ -1,5 +1,6 @@
 import { CheckCircle2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useBranchSettingsContext } from "../../app/settings-context";
 import { api, type KitchenTicket } from "../../lib/api";
 import { ProductionColumn } from "./ProductionColumn";
 import { ProductionEmptyState } from "./ProductionEmptyState";
@@ -69,7 +70,12 @@ export function ProductionBoard({
   >(() => new Set());
   const [deliveryNotice, setDeliveryNotice] = useState<string | null>(null);
 
-  const activeTickets = useMemo(() => getActiveTickets(tickets), [tickets]);
+  const { settings } = useBranchSettingsContext();
+  const showDelivered = Boolean(settings?.showDeliveredTicketsInKds);
+  const activeTickets = useMemo(
+    () => getActiveTickets(tickets, showDelivered),
+    [tickets, showDelivered],
+  );
   const stations = useMemo(
     () => getProductionStations(activeTickets),
     [activeTickets],

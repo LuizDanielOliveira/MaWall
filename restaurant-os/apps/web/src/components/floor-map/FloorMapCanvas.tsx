@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useBranchSettingsContext } from '../../app/settings-context';
 import { formatCurrency, formatTime } from '../../ui/formatters';
 import {
   Armchair,
@@ -322,12 +323,16 @@ export function FloorMapCanvas({
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
 
+  const { settings: branchSettings } = useBranchSettingsContext();
+
   const [editorMode, setEditorMode] = useState(false);
   const [viewMode, setViewMode] = useState<FloorViewMode>('operation');
   const [autoFit, setAutoFit] = useState(true);
   const [editorTool, setEditorTool] = useState<EditorTool>('select');
-  const [snapToGrid, setSnapToGrid] = useState(true);
-  const [gridSize, setGridSize] = useState(20);
+  const [snapToGrid, setSnapToGrid] = useState(
+    branchSettings?.floorMapSnapToGrid ?? true,
+  );
+  const [gridSize, setGridSize] = useState(branchSettings?.floorMapGridSize ?? 20);
   const [zoom, setZoom] = useState(1);
   const [intelCollapsed, setIntelCollapsed] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
@@ -1928,8 +1933,12 @@ export function FloorMapCanvas({
                         <em>
                           <Users size={11} />
                           {mapMetric.people}
-                          <Clock size={11} />
-                          {mapMetric.label}
+                          {(branchSettings?.showTableTimers ?? true) && (
+                            <>
+                              <Clock size={11} />
+                              {mapMetric.label}
+                            </>
+                          )}
                         </em>
                       ) : mapMetric.kind === 'money' ? (
                         <em>

@@ -22,11 +22,15 @@ export const productionStatusLabel: Record<ActiveProductionStatus, string> = {
   READY: "Prontos",
 };
 
-export function getActiveTickets(tickets: KitchenTicket[]) {
-  return tickets.filter((ticket) =>
-    ACTIVE_PRODUCTION_STATUSES.includes(
-      ticket.status as ActiveProductionStatus,
-    ),
+export function getActiveTickets(
+  tickets: KitchenTicket[],
+  includeDelivered = false,
+) {
+  return tickets.filter(
+    (ticket) =>
+      ACTIVE_PRODUCTION_STATUSES.includes(
+        ticket.status as ActiveProductionStatus,
+      ) || (includeDelivered && ticket.status === "DELIVERED"),
   );
 }
 
