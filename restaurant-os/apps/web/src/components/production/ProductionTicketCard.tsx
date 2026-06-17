@@ -16,10 +16,11 @@ import type {
   ProductionTicketAction,
 } from "./production.types";
 import {
+  formatClock,
   getPrimaryTicketAction,
   getTableLabel,
-  getTicketAgeTone,
-  getTicketElapsedMinutes,
+  getTicketElapsedSeconds,
+  getTicketPrepMinutes,
   productionStatusLabel,
   shortProductionId,
 } from "./production.utils";
@@ -59,19 +60,32 @@ export function ProductionTicketCard({
   // a flag. O navegador abre o diálogo de impressão (não imprime silencioso).
   const autoPrint =
     recent &&
-    ticket.status === "OPEN" &&
+    (ticket.status === "OPEN" || ticket.status === "IN_PREPARATION") &&
     (isBar
       ? (settings?.autoPrintBarOnOrderSent ?? false)
       : (settings?.autoPrintKitchenOnOrderSent ?? false));
 
   const action = getPrimaryTicketAction(ticket);
-  const elapsed = getTicketElapsedMinutes(ticket, now);
-  const ageTone = getTicketAgeTone(
+
+  // Timer baseado no tempo de preparo do cardápio (maior prep dos itens).
+  const isActive =
+    ticket.status === "OPEN" || ticket.status === "IN_PREPARATION";
+  const prepMinutes = getTicketPrepMinutes(
     ticket,
-    now,
-    settings?.lateOrderThresholdMinutes,
-    settings?.criticalOrderThresholdMinutes,
+    settings?.lateOrderThresholdMinutes ?? 20,
   );
+  const prepSeconds = prepMinutes * 60;
+  const elapsedSeconds = getTicketElapsedSeconds(ticket, now);
+  const progress =
+    prepSeconds > 0 ? Math.min(elapsedSeconds / prepSeconds, 1) : 0;
+  const overdue = isActive && elapsedSeconds >= prepSeconds;
+  const timerTone = overdue
+    ? "late"
+    : isActive && progress >= 0.6
+      ? "attention"
+      : "normal";
+  const ageTone = timerTone;
+
   const items = ticket.items ?? [];
   const actionPermission =
     action?.id === "start"
@@ -87,6 +101,7 @@ export function ProductionTicketCard({
         "production-ticket",
         `is-${ticket.status.toLowerCase().replace("_", "-")}`,
         `age-${ageTone}`,
+        overdue ? "is-overdue" : "",
         recent ? "is-recent" : "",
         transitioning ? "is-transitioning" : "",
         busy ? "is-updating" : "",
@@ -108,16 +123,25 @@ export function ProductionTicketCard({
           </span>
         </div>
 
-        <div className={`production-ticket-time age-${ageTone}`}>
-          {ageTone === "late" ? (
-            <TriangleAlert size={16} />
-          ) : (
-            <Timer size={16} />
-          )}
-          <strong>{elapsed}</strong>
-          <span>min</span>
+        <div className={`production-ticket-time age-${timerTone}`}>
+          {overdue ? <TriangleAlert size={16} /> : <Timer size={16} />}
+          <strong>{formatClock(elapsedSeconds)}</strong>
+          <span>/ {prepMinutes} min</span>
         </div>
       </header>
+
+      {isActive && (
+        <div
+          className={`production-prep-bar age-${timerTone}`}
+          title={
+            overdue
+              ? `Passou do tempo de preparo (${prepMinutes} min)`
+              : `Preparo: ${prepMinutes} min`
+          }
+        >
+          <span style={{ width: `${Math.round(progress * 100)}%` }} />
+        </div>
+      )}
 
       <div className="production-ticket-tags">
         <span className={`ticket-status is-${ticket.status.toLowerCase()}`}>

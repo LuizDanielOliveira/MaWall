@@ -69,6 +69,39 @@ export function isTicketLate(
   return getTicketElapsedMinutes(ticket, now) >= lateMinutes;
 }
 
+/** Tempo de preparo esperado do ticket = maior prep time (cardápio) dos itens. */
+export function getTicketPrepMinutes(
+  ticket: KitchenTicket,
+  fallback = DEFAULT_LATE_MINUTES,
+): number {
+  const times = (ticket.items ?? [])
+    .map((item) => item.orderItem?.product?.preparationTimeMinutes)
+    .filter((n): n is number => typeof n === "number" && n > 0);
+  if (times.length === 0) return fallback;
+  return Math.max(...times);
+}
+
+/** Início da contagem: quando o preparo começou (ou criação, como fallback). */
+export function getTicketStartedAt(ticket: KitchenTicket): string {
+  return ticket.startedAt ?? ticket.createdAt;
+}
+
+/** Segundos decorridos desde o início do preparo. */
+export function getTicketElapsedSeconds(
+  ticket: KitchenTicket,
+  now = Date.now(),
+): number {
+  const started = new Date(getTicketStartedAt(ticket)).getTime();
+  return Math.max(0, Math.floor((now - started) / 1000));
+}
+
+/** "mm:ss" a partir de segundos. */
+export function formatClock(totalSeconds: number): string {
+  const m = Math.floor(totalSeconds / 60);
+  const s = totalSeconds % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
 export function getPrimaryTicketAction(
   ticket: KitchenTicket,
 ): { id: ProductionTicketAction; label: string } | null {
@@ -186,8 +219,13 @@ export function getProductionMetrics(
     preparing: active.filter((ticket) => ticket.status === "IN_PREPARATION")
       .length,
     ready: active.filter((ticket) => ticket.status === "READY").length,
-    late: active.filter((ticket) => isTicketLate(ticket, now, lateMinutes))
-      .length,
+    // "Atrasado" = passou do tempo de preparo do cardápio (ainda não pronto).
+    late: active.filter(
+      (ticket) =>
+        (ticket.status === "OPEN" || ticket.status === "IN_PREPARATION") &&
+        getTicketElapsedSeconds(ticket, now) >=
+          getTicketPrepMinutes(ticket, lateMinutes) * 60,
+    ).length,
     averageMinutes:
       active.length > 0 ? Math.round(totalMinutes / active.length) : 0,
   };

@@ -6826,6 +6826,53 @@ textarea:focus-visible {
   opacity: 0.6;
 }
 
+/* ----- Barra de progresso do preparo (tempo do cardápio) ----- */
+.production-prep-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-2, #efece6);
+  overflow: hidden;
+}
+.production-prep-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--info, #3b82f6);
+  transition: width 1s linear;
+}
+.production-prep-bar.age-attention > span {
+  background: var(--warning, #a86918);
+}
+.production-prep-bar.age-late > span {
+  background: var(--danger, #a33a31);
+}
+
+/* ----- Piscar forte quando estourou o tempo de preparo ----- */
+.production-board-kds .production-ticket.is-overdue {
+  border-color: var(--danger);
+  border-left-color: var(--danger);
+  border-left-width: 6px;
+  animation: kds-overdue-flash 1s steps(1, end) infinite;
+}
+@keyframes kds-overdue-flash {
+  0%,
+  49% {
+    background: #fff5f4;
+    box-shadow: 0 0 0 2px rgba(163, 58, 49, 0.1);
+  }
+  50%,
+  100% {
+    background: #ffe2de;
+    box-shadow: 0 0 0 4px rgba(163, 58, 49, 0.3);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .production-board-kds .production-ticket.is-overdue {
+    animation: none;
+    background: #ffe2de;
+  }
+}
+
 .production-board-kds .production-ticket.is-recent {
   animation: production-ticket-arrival 1.1s ease-out 2;
 }
@@ -6966,24 +7013,28 @@ textarea:focus-visible {
   padding-top: 0;
 }
 
-.production-ticket-item > div {
-  display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
-  align-items: baseline;
-  gap: 4px;
+.production-ticket-item-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
 }
 
-.production-ticket-item > div strong {
+.production-ticket-item-main > strong {
+  flex: 0 0 auto;
   color: var(--accent-strong);
   font-size: 15px;
 }
 
-.production-ticket-item > div span {
+.production-ticket-item-main > span {
+  flex: 1 1 auto;
   min-width: 0;
   color: var(--text);
   font-size: 14px;
   font-weight: 800;
-  overflow-wrap: anywhere;
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .production-ticket-item p {

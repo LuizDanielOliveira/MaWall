@@ -23,6 +23,8 @@ import {
   getProductionMetrics,
   getProductionStations,
   getTableLabel,
+  getTicketElapsedSeconds,
+  getTicketPrepMinutes,
   sortProductionTickets,
 } from "./production.utils";
 
@@ -128,26 +130,25 @@ export function ProductionBoard({
     [stationTickets, now, settings?.lateOrderThresholdMinutes, showDelivered],
   );
 
-  // Som quando um ticket CRUZA o limiar de atraso (uma vez por ticket),
-  // respeitando "Ativar som nos alertas" das Configurações.
+  // Som quando um ticket ESTOURA o tempo de preparo do cardápio (uma vez por
+  // ticket), respeitando "Ativar som nos alertas" das Configurações.
   const soundOnLate =
     Boolean(settings?.enableSoundAlerts) &&
     (settings?.enableOperationalAlerts ?? true);
-  const lateMinutes = settings?.lateOrderThresholdMinutes ?? 20;
+  const fallbackLate = settings?.lateOrderThresholdMinutes ?? 20;
   useEffect(() => {
     if (!soundOnLate) return;
     let fired = false;
     for (const ticket of activeTickets) {
-      const elapsed = Math.floor(
-        (now - new Date(ticket.createdAt).getTime()) / 60000,
-      );
-      if (elapsed >= lateMinutes && !alertedLateRef.current.has(ticket.id)) {
+      const prepSeconds = getTicketPrepMinutes(ticket, fallbackLate) * 60;
+      const elapsed = getTicketElapsedSeconds(ticket, now);
+      if (elapsed >= prepSeconds && !alertedLateRef.current.has(ticket.id)) {
         alertedLateRef.current.add(ticket.id);
         fired = true;
       }
     }
     if (fired) playAlertSound(true);
-  }, [now, activeTickets, soundOnLate, lateMinutes]);
+  }, [now, activeTickets, soundOnLate, fallbackLate]);
   const filteredTickets = useMemo(
     () =>
       sortProductionTickets(
@@ -166,7 +167,8 @@ export function ProductionBoard({
   );
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    // 1s para o timer/contagem de preparo ficar fluido (mm:ss + barra).
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
 
