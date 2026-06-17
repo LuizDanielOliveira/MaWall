@@ -111,4 +111,10 @@ export class CashRegistersController {
   ) {
     return this.cashRegistersService.close(user, id, dto);
   }
+
+  @RequirePermissions('cash_register.manage')
+  @Post(':id/reopen')
+  reopen(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.cashRegistersService.reopen(user, id);
+  }
 }

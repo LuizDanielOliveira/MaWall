@@ -220,6 +220,19 @@ export class KitchenService {
       );
     }
 
+    // Config da filial: pular o preparo (OPEN -> READY direto) só se permitido.
+    if (ticket.status === KitchenTicketStatus.OPEN) {
+      const settings = await this.prisma.branchSettings.findUnique({
+        where: { branchId },
+        select: { allowDirectReadyFromOpen: true },
+      });
+      if (!(settings?.allowDirectReadyFromOpen ?? false)) {
+        throw new BadRequestException(
+          'Inicie o preparo antes de marcar como pronto.',
+        );
+      }
+    }
+
     const updated = await this.prisma.$transaction(async (tx) => {
       const now = new Date();
 

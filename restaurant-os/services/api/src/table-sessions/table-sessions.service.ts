@@ -214,16 +214,25 @@ export class TableSessionsService {
       throw new BadRequestException('Mesa bloqueada');
     }
 
-    if (table.status === TableStatus.DIRTY) {
+    // Config da filial: exigir limpeza (mesa não-suja) antes de abrir sessão.
+    const openSettings = await this.prisma.branchSettings.findUnique({
+      where: { branchId },
+      select: { requireCleanBeforeNewSession: true },
+    });
+    const cleanRequired = openSettings?.requireCleanBeforeNewSession ?? true;
+
+    if (table.status === TableStatus.DIRTY && cleanRequired) {
       throw new BadRequestException(
         'Mesa suja. Marque como disponível antes de abrir',
       );
     }
 
-    if (
-      table.status !== TableStatus.AVAILABLE &&
-      table.status !== TableStatus.WAITING_SERVICE
-    ) {
+    const allowedStatuses: TableStatus[] = [
+      TableStatus.AVAILABLE,
+      TableStatus.WAITING_SERVICE,
+    ];
+    if (!cleanRequired) allowedStatuses.push(TableStatus.DIRTY);
+    if (!allowedStatuses.includes(table.status)) {
       throw new BadRequestException(
         `Mesa não está disponível. Status atual: ${table.status}`,
       );
@@ -493,6 +502,16 @@ export class TableSessionsService {
       );
     }
 
+    // Config da filial: marcar a mesa como suja ao fechar (senão, liberar direto).
+    const closeSettings = await this.prisma.branchSettings.findUnique({
+      where: { branchId },
+      select: { autoSetTableDirtyAfterSessionClose: true },
+    });
+    const postCloseStatus =
+      (closeSettings?.autoSetTableDirtyAfterSessionClose ?? true)
+        ? TableStatus.DIRTY
+        : TableStatus.AVAILABLE;
+
     const closed = await this.prisma.$transaction(async (tx) => {
       const updatedSession = await tx.tableSession.update({
         where: { id },
@@ -506,7 +525,7 @@ export class TableSessionsService {
       await tx.restaurantTable.update({
         where: { id: session.tableId },
         data: {
-          status: TableStatus.DIRTY,
+          status: postCloseStatus,
           currentSessionId: null,
         },
       });
@@ -517,7 +536,7 @@ export class TableSessionsService {
           branchId,
           tableId: session.tableId,
           fromStatus: session.table.status,
-          toStatus: TableStatus.DIRTY,
+          toStatus: postCloseStatus,
           reason: dto.note ?? 'Sessão fechada',
           createdBy: user.sub,
         },
