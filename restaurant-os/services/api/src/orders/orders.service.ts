@@ -20,6 +20,7 @@ import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { SettingsService } from '../settings/settings.service';
+import { StockService } from '../inventory/stock.service';
 import { AddOrderItemDto } from './dto/add-order-item.dto';
 import { CancelOrderDto } from './dto/cancel-order.dto';
 import { CancelOrderItemDto } from './dto/cancel-order-item.dto';
@@ -37,6 +38,7 @@ export class OrdersService {
     private readonly auditLogService: AuditLogService,
     private readonly realtimeService: RealtimeService,
     private readonly settingsService: SettingsService,
+    private readonly stockService: StockService,
   ) {}
 
   private getBranchId(user: JwtPayload) {
@@ -866,6 +868,14 @@ export class OrdersService {
           item,
         );
       }
+
+      // Config da filial: baixar estoque já no envio, se for esse o momento.
+      await this.stockService.consumeOrderItemsAtTiming(
+        tx,
+        user,
+        order.items.map((item) => item.id),
+        'ON_ORDER_SENT',
+      );
 
       const hasProductionItems = groupedByStation.size > 0;
       const totals = await this.recalculateBill(tx, billId);

@@ -358,7 +358,10 @@ export class StockService {
           id: orderItemId,
           tenantId: user.tenantId,
           branchId,
-          status: OrderItemStatus.DELIVERED,
+          // Pode baixar em qualquer etapa não-cancelada (o momento é decidido
+          // por stockConsumptionTiming no chamador). Idempotente via
+          // stockConsumedAt + checagem de movimento duplicado.
+          status: { notIn: [OrderItemStatus.DRAFT, OrderItemStatus.CANCELLED] },
         },
         include: {
           product: {
@@ -466,6 +469,30 @@ export class StockService {
     }
 
     return changes;
+  }
+
+  /**
+   * Baixa o estoque dos itens SOMENTE se o momento configurado na filial
+   * (stockConsumptionTiming) for o evento atual. Chamado em cada transição
+   * (envio/pronto/entrega/fechamento da conta). Idempotente.
+   */
+  async consumeOrderItemsAtTiming(
+    tx: TransactionClient,
+    user: JwtPayload,
+    orderItemIds: string[],
+    event:
+      | 'ON_ORDER_SENT'
+      | 'ON_ITEM_READY'
+      | 'ON_ITEM_DELIVERED'
+      | 'ON_BILL_CLOSED',
+  ): Promise<StockChange[]> {
+    if (orderItemIds.length === 0) return [];
+    const settings = await this.settingsService.ensureBranchSettings(
+      user.tenantId,
+      this.getBranchId(user),
+    );
+    if (settings.stockConsumptionTiming !== event) return [];
+    return this.consumeOrderItems(tx, user, orderItemIds);
   }
 
   async receivePurchaseItem(

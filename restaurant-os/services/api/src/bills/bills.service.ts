@@ -17,6 +17,7 @@ import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { SettingsService } from '../settings/settings.service';
+import { StockService } from '../inventory/stock.service';
 import { ApplyDiscountDto } from './dto/apply-discount.dto';
 import { BillQueryDto, BillSortMode } from './dto/bill-query.dto';
 import { CloseBillDto } from './dto/close-bill.dto';
@@ -40,6 +41,7 @@ export class BillsService {
     private readonly auditLogService: AuditLogService,
     private readonly realtimeService: RealtimeService,
     private readonly settingsService: SettingsService,
+    private readonly stockService: StockService,
   ) {}
 
   private getBranchId(user: JwtPayload) {
@@ -858,6 +860,24 @@ export class BillsService {
           closedAt: now,
         },
       });
+
+      // Config da filial: baixar estoque ao fechar a conta, se for esse o momento.
+      const sessionItems = await tx.orderItem.findMany({
+        where: {
+          order: {
+            tableSessionId: bill.tableSessionId,
+            tenantId: user.tenantId,
+            branchId,
+          },
+        },
+        select: { id: true },
+      });
+      await this.stockService.consumeOrderItemsAtTiming(
+        tx,
+        user,
+        sessionItems.map((item) => item.id),
+        'ON_BILL_CLOSED',
+      );
 
       await tx.tableSessionEvent.create({
         data: {

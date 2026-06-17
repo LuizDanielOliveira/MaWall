@@ -265,6 +265,13 @@ export class KitchenService {
         },
       });
 
+      await this.stockService.consumeOrderItemsAtTiming(
+        tx,
+        user,
+        orderItemIds,
+        'ON_ITEM_READY',
+      );
+
       await this.recalculateOrderStatus(tx, ticket.orderId);
 
       await this.createTimelineEvent(tx, {
@@ -346,10 +353,11 @@ export class KitchenService {
         },
       });
 
-      const stockChanges = await this.stockService.consumeOrderItems(
+      const stockChanges = await this.stockService.consumeOrderItemsAtTiming(
         tx,
         user,
         orderItemIds,
+        'ON_ITEM_DELIVERED',
       );
 
       await this.recalculateOrderStatus(tx, ticket.orderId);
