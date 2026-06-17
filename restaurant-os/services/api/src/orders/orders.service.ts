@@ -810,14 +810,18 @@ export class OrdersService {
         groupedByStation.set(stationId, currentItems);
       }
 
+      const sentAt = new Date();
       for (const [stationId, stationItems] of groupedByStation.entries()) {
+        // Auto-inicia o preparo no envio: o ticket já nasce IN_PREPARATION com
+        // startedAt, para o timer (tempo de preparo do cardápio) começar a contar.
         const ticket = await tx.kitchenTicket.create({
           data: {
             tenantId: user.tenantId,
             branchId,
             orderId,
             kitchenStationId: stationId,
-            status: KitchenTicketStatus.OPEN,
+            status: KitchenTicketStatus.IN_PREPARATION,
+            startedAt: sentAt,
             priority: 0,
           },
         });
@@ -826,8 +830,9 @@ export class OrdersService {
           await tx.orderItem.update({
             where: { id: item.id },
             data: {
-              status: OrderItemStatus.QUEUED,
-              sentAt: new Date(),
+              status: OrderItemStatus.IN_PREPARATION,
+              sentAt,
+              startedAt: sentAt,
             },
           });
 

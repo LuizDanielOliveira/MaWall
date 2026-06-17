@@ -988,6 +988,7 @@ export type TableSession = {
   openedBy: string;
   closedBy: string | null;
   waiterId?: string | null;
+  waiterName?: string | null;
   openedAt: string;
   closedAt: string | null;
   createdAt?: string;
@@ -2496,6 +2497,13 @@ export const api = {
     });
   },
 
+  markKitchenItemReady(token: string, ticketId: string, itemId: string) {
+    return apiFetch<KitchenTicket>(
+      `/kitchen/tickets/${ticketId}/items/${itemId}/ready`,
+      { method: "PATCH", token },
+    );
+  },
+
   barTickets(token: string, query?: ProductionTicketQuery) {
     return apiFetch<KitchenTicket[]>("/bar/tickets", {
       token,
@@ -2515,6 +2523,13 @@ export const api = {
       method: "PATCH",
       token,
     });
+  },
+
+  markBarItemReady(token: string, ticketId: string, itemId: string) {
+    return apiFetch<KitchenTicket>(
+      `/bar/tickets/${ticketId}/items/${itemId}/ready`,
+      { method: "PATCH", token },
+    );
   },
 
   deliverBarTicket(token: string, ticketId: string) {

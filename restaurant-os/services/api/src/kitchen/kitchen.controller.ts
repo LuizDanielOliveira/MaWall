@@ -57,6 +57,16 @@ export class KitchenController {
   }
 
   @RequirePermissions('kitchen.item.ready')
+  @Patch('tickets/:id/items/:itemId/ready')
+  readyItem(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Param('itemId') itemId: string,
+  ) {
+    return this.kitchenService.readyItem(user, 'kitchen', id, itemId);
+  }
+
+  @RequirePermissions('kitchen.item.ready')
   @Patch('tickets/:id/deliver')
   deliver(
     @CurrentUser() user: JwtPayload,

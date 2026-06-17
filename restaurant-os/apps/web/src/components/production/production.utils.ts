@@ -44,22 +44,62 @@ export function getTicketElapsedMinutes(
   );
 }
 
+/** Limiares (min) de atraso/crítico — vêm das Configurações → Produção. */
+export const DEFAULT_LATE_MINUTES = 10;
+export const DEFAULT_CRITICAL_MINUTES = 20;
+
 export function getTicketAgeTone(
   ticket: Pick<KitchenTicket, "createdAt">,
   now = Date.now(),
+  lateMinutes = DEFAULT_LATE_MINUTES,
+  criticalMinutes = DEFAULT_CRITICAL_MINUTES,
 ): TicketAgeTone {
   const elapsed = getTicketElapsedMinutes(ticket, now);
 
-  if (elapsed >= 20) return "late";
-  if (elapsed >= 10) return "attention";
+  if (elapsed >= criticalMinutes) return "late";
+  if (elapsed >= lateMinutes) return "attention";
   return "normal";
 }
 
 export function isTicketLate(
   ticket: Pick<KitchenTicket, "createdAt">,
   now = Date.now(),
+  lateMinutes = DEFAULT_LATE_MINUTES,
 ) {
-  return getTicketAgeTone(ticket, now) === "late";
+  return getTicketElapsedMinutes(ticket, now) >= lateMinutes;
+}
+
+/** Tempo de preparo esperado do ticket = maior prep time (cardápio) dos itens. */
+export function getTicketPrepMinutes(
+  ticket: KitchenTicket,
+  fallback = DEFAULT_LATE_MINUTES,
+): number {
+  const times = (ticket.items ?? [])
+    .map((item) => item.orderItem?.product?.preparationTimeMinutes)
+    .filter((n): n is number => typeof n === "number" && n > 0);
+  if (times.length === 0) return fallback;
+  return Math.max(...times);
+}
+
+/** Início da contagem: quando o preparo começou (ou criação, como fallback). */
+export function getTicketStartedAt(ticket: KitchenTicket): string {
+  return ticket.startedAt ?? ticket.createdAt;
+}
+
+/** Segundos decorridos desde o início do preparo. */
+export function getTicketElapsedSeconds(
+  ticket: KitchenTicket,
+  now = Date.now(),
+): number {
+  const started = new Date(getTicketStartedAt(ticket)).getTime();
+  return Math.max(0, Math.floor((now - started) / 1000));
+}
+
+/** "mm:ss" a partir de segundos. */
+export function formatClock(totalSeconds: number): string {
+  const m = Math.floor(totalSeconds / 60);
+  const s = totalSeconds % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
 }
 
 export function getPrimaryTicketAction(
@@ -165,8 +205,10 @@ export function getProductionGroups(
 export function getProductionMetrics(
   tickets: KitchenTicket[],
   now = Date.now(),
+  lateMinutes = DEFAULT_LATE_MINUTES,
+  includeDelivered = false,
 ): ProductionMetricsData {
-  const active = getActiveTickets(tickets);
+  const active = getActiveTickets(tickets, includeDelivered);
   const totalMinutes = active.reduce(
     (total, ticket) => total + getTicketElapsedMinutes(ticket, now),
     0,
@@ -177,7 +219,13 @@ export function getProductionMetrics(
     preparing: active.filter((ticket) => ticket.status === "IN_PREPARATION")
       .length,
     ready: active.filter((ticket) => ticket.status === "READY").length,
-    late: active.filter((ticket) => isTicketLate(ticket, now)).length,
+    // "Atrasado" = passou do tempo de preparo do cardápio (ainda não pronto).
+    late: active.filter(
+      (ticket) =>
+        (ticket.status === "OPEN" || ticket.status === "IN_PREPARATION") &&
+        getTicketElapsedSeconds(ticket, now) >=
+          getTicketPrepMinutes(ticket, lateMinutes) * 60,
+    ).length,
     averageMinutes:
       active.length > 0 ? Math.round(totalMinutes / active.length) : 0,
   };

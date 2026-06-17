@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { api, type KitchenTicket } from "../../lib/api";
 import { useBranchSettingsContext } from "../../app/settings-context";
+import { formatTime } from "../../ui/formatters";
 import { PrintButton } from "../documents/PrintButton";
 import { ModifierSummary } from "../modifiers/ModifierSummary";
 import type {
@@ -15,10 +16,11 @@ import type {
   ProductionTicketAction,
 } from "./production.types";
 import {
+  formatClock,
   getPrimaryTicketAction,
   getTableLabel,
-  getTicketAgeTone,
-  getTicketElapsedMinutes,
+  getTicketElapsedSeconds,
+  getTicketPrepMinutes,
   productionStatusLabel,
   shortProductionId,
 } from "./production.utils";
@@ -35,6 +37,7 @@ type ProductionTicketCardProps = {
     ticket: KitchenTicket,
     action: ProductionTicketAction,
   ) => Promise<void>;
+  onItemReady: (ticket: KitchenTicket, orderItemId: string) => Promise<void>;
 };
 
 export function ProductionTicketCard({
@@ -46,6 +49,7 @@ export function ProductionTicketCard({
   focused,
   permissions,
   onAction,
+  onItemReady,
 }: ProductionTicketCardProps) {
   const { settings } = useBranchSettingsContext();
   const isBar = ticket.kitchenStation?.type === "BAR";
@@ -56,14 +60,32 @@ export function ProductionTicketCard({
   // a flag. O navegador abre o diálogo de impressão (não imprime silencioso).
   const autoPrint =
     recent &&
-    ticket.status === "OPEN" &&
+    (ticket.status === "OPEN" || ticket.status === "IN_PREPARATION") &&
     (isBar
       ? (settings?.autoPrintBarOnOrderSent ?? false)
       : (settings?.autoPrintKitchenOnOrderSent ?? false));
 
   const action = getPrimaryTicketAction(ticket);
-  const elapsed = getTicketElapsedMinutes(ticket, now);
-  const ageTone = getTicketAgeTone(ticket, now);
+
+  // Timer baseado no tempo de preparo do cardápio (maior prep dos itens).
+  const isActive =
+    ticket.status === "OPEN" || ticket.status === "IN_PREPARATION";
+  const prepMinutes = getTicketPrepMinutes(
+    ticket,
+    settings?.lateOrderThresholdMinutes ?? 20,
+  );
+  const prepSeconds = prepMinutes * 60;
+  const elapsedSeconds = getTicketElapsedSeconds(ticket, now);
+  const progress =
+    prepSeconds > 0 ? Math.min(elapsedSeconds / prepSeconds, 1) : 0;
+  const overdue = isActive && elapsedSeconds >= prepSeconds;
+  const timerTone = overdue
+    ? "late"
+    : isActive && progress >= 0.6
+      ? "attention"
+      : "normal";
+  const ageTone = timerTone;
+
   const items = ticket.items ?? [];
   const actionPermission =
     action?.id === "start"
@@ -79,6 +101,7 @@ export function ProductionTicketCard({
         "production-ticket",
         `is-${ticket.status.toLowerCase().replace("_", "-")}`,
         `age-${ageTone}`,
+        overdue ? "is-overdue" : "",
         recent ? "is-recent" : "",
         transitioning ? "is-transitioning" : "",
         busy ? "is-updating" : "",
@@ -90,19 +113,35 @@ export function ProductionTicketCard({
       <header className="production-ticket-header">
         <div>
           <strong>{getTableLabel(ticket)}</strong>
-          <span>Pedido #{shortProductionId(ticket.orderId)}</span>
+          <span>
+            Pedido #{shortProductionId(ticket.orderId)}
+            {ticket.order?.session?.waiterName
+              ? ` · ${ticket.order.session.waiterName}`
+              : ""}
+            {" · "}
+            {formatTime(ticket.createdAt)}
+          </span>
         </div>
 
-        <div className={`production-ticket-time age-${ageTone}`}>
-          {ageTone === "late" ? (
-            <TriangleAlert size={16} />
-          ) : (
-            <Timer size={16} />
-          )}
-          <strong>{elapsed}</strong>
-          <span>min</span>
+        <div className={`production-ticket-time age-${timerTone}`}>
+          {overdue ? <TriangleAlert size={16} /> : <Timer size={16} />}
+          <strong>{formatClock(elapsedSeconds)}</strong>
+          <span>/ {prepMinutes} min</span>
         </div>
       </header>
+
+      {isActive && (
+        <div
+          className={`production-prep-bar age-${timerTone}`}
+          title={
+            overdue
+              ? `Passou do tempo de preparo (${prepMinutes} min)`
+              : `Preparo: ${prepMinutes} min`
+          }
+        >
+          <span style={{ width: `${Math.round(progress * 100)}%` }} />
+        </div>
+      )}
 
       <div className="production-ticket-tags">
         <span className={`ticket-status is-${ticket.status.toLowerCase()}`}>
@@ -132,23 +171,53 @@ export function ProductionTicketCard({
           </span>
         )}
 
-        {items.map((item) => (
-          <div key={item.id} className="production-ticket-item">
-            <div>
-              <strong>{item.orderItem?.quantity ?? 1}x</strong>
-              <span>
-                {item.orderItem?.product?.name ?? `Item ${item.orderItemId}`}
-              </span>
-            </div>
+        {items.map((item) => {
+          const itemStatus = item.orderItem?.status;
+          const itemDone =
+            itemStatus === "READY" || itemStatus === "DELIVERED";
+          const canBump =
+            permissions.canReady &&
+            !itemDone &&
+            (ticket.status === "OPEN" ||
+              ticket.status === "IN_PREPARATION");
+          return (
+            <div
+              key={item.id}
+              className={`production-ticket-item ${itemDone ? "is-done" : ""}`}
+            >
+              <div className="production-ticket-item-main">
+                {(canBump || itemDone) && (
+                  <button
+                    type="button"
+                    className={`production-item-check ${itemDone ? "is-done" : ""}`}
+                    disabled={busy || !canBump}
+                    title={itemDone ? "Item pronto" : "Marcar item como pronto"}
+                    aria-label={
+                      itemDone ? "Item pronto" : "Marcar item como pronto"
+                    }
+                    aria-pressed={itemDone}
+                    onClick={() =>
+                      canBump && void onItemReady(ticket, item.orderItemId)
+                    }
+                  >
+                    <CheckCircle2 size={16} />
+                  </button>
+                )}
+                <strong>{item.orderItem?.quantity ?? 1}x</strong>
+                <span>
+                  {item.orderItem?.product?.name ?? `Item ${item.orderItemId}`}
+                </span>
+              </div>
 
-            <ModifierSummary modifiers={item.orderItem?.modifiers ?? []} />
-            {item.orderItem?.notes && (
-              <p className="production-item-note">
-                Obs: {item.orderItem.notes}
-              </p>
-            )}
-          </div>
-        ))}
+              <ModifierSummary modifiers={item.orderItem?.modifiers ?? []} />
+              {item.orderItem?.notes && (
+                <p className="production-item-note">
+                  Obs: {item.orderItem.notes}
+                </p>
+              )}
+            </div>
+          );
+        })}
       </div>
 
       {(printEnabled || autoPrint) && (

@@ -6312,11 +6312,21 @@ textarea:focus-visible {
 }
 
 .production-board-kds {
-  min-height: calc(100vh - 130px);
+  /* Altura limitada + flex: a área de colunas preenche o resto e cada lista
+     rola sozinha (sem max-height mágico que quebrava com muitos pedidos). */
+  height: calc(100vh - 148px);
+  min-height: 460px;
   padding: 0;
   gap: 12px;
-  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: transparent;
+}
+
+.production-board-kds > .production-toolbar,
+.production-board-kds > .production-metrics {
+  flex: none;
 }
 
 .production-toolbar {
@@ -6598,21 +6608,30 @@ textarea:focus-visible {
 }
 
 .production-columns {
+  flex: 1;
   min-height: 0;
   display: grid;
   grid-template-columns: repeat(3, minmax(280px, 1fr));
-  align-items: start;
+  align-items: stretch;
   gap: 10px;
 }
 
+/* Visão por estação: linha única que rola na horizontal (colunas continuam
+   preenchendo a altura e rolando cada uma na vertical). */
 .production-columns.view-station {
-  grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(300px, 1fr);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
 }
 
 .production-column {
   min-width: 0;
+  min-height: 0;
+  height: 100%;
   display: grid;
-  grid-template-rows: auto minmax(160px, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   border: 1px solid var(--border);
   border-radius: 8px;
   background: rgba(255, 254, 250, 0.68);
@@ -6667,13 +6686,16 @@ textarea:focus-visible {
 
 .production-column-list {
   min-height: 0;
-  max-height: calc(100vh - 318px);
-  display: grid;
-  align-content: start;
+  display: flex;
+  flex-direction: column;
   gap: 8px;
   padding: 8px;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+.production-column-list > * {
+  flex: 0 0 auto;
 }
 
 .production-column-empty {
@@ -6719,9 +6741,136 @@ textarea:focus-visible {
 }
 
 .production-board-kds .production-ticket.age-late {
-  border-color: rgba(163, 58, 49, 0.42);
+  border-color: rgba(163, 58, 49, 0.55);
   border-left-color: var(--danger);
+  border-left-width: 6px;
   background: #fffaf9;
+  animation: production-ticket-late-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes production-ticket-late-pulse {
+  0%,
+  100% {
+    box-shadow: 0 2px 8px rgba(31, 28, 24, 0.055);
+  }
+  50% {
+    box-shadow: 0 0 0 3px rgba(163, 58, 49, 0.16);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .production-board-kds .production-ticket.age-late {
+    animation: none;
+  }
+}
+
+/* ----- Densidade compacta: mais tickets na tela ----- */
+.production-board-kds.density-compact .production-ticket {
+  padding: 8px 10px;
+  gap: 6px;
+  border-radius: 7px;
+}
+.production-board-kds.density-compact .production-ticket-items {
+  gap: 4px;
+}
+.production-board-kds.density-compact .production-ticket-item {
+  font-size: 12px;
+}
+.production-board-kds.density-compact .production-ticket-tags {
+  gap: 4px;
+}
+.production-board-kds.density-compact .production-ticket-action {
+  padding: 8px;
+  font-size: 13px;
+}
+.production-board-kds.density-compact .production-column-list {
+  gap: 6px;
+  padding: 6px;
+}
+
+/* ----- "Feito" por item (bump individual) ----- */
+.production-ticket-item-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.production-item-check {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong, #d8d2c8);
+  background: var(--surface, #fff);
+  color: var(--muted-2, #9a9387);
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.production-item-check:hover:not(:disabled) {
+  border-color: var(--success, #2f7a50);
+  color: var(--success, #2f7a50);
+  transform: scale(1.06);
+}
+.production-item-check:disabled {
+  cursor: default;
+}
+.production-item-check.is-done {
+  background: var(--success, #2f7a50);
+  border-color: var(--success, #2f7a50);
+  color: #fff;
+}
+.production-ticket-item.is-done .production-ticket-item-main strong,
+.production-ticket-item.is-done .production-ticket-item-main span {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+/* ----- Barra de progresso do preparo (tempo do cardápio) ----- */
+.production-prep-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-2, #efece6);
+  overflow: hidden;
+}
+.production-prep-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--info, #3b82f6);
+  transition: width 1s linear;
+}
+.production-prep-bar.age-attention > span {
+  background: var(--warning, #a86918);
+}
+.production-prep-bar.age-late > span {
+  background: var(--danger, #a33a31);
+}
+
+/* ----- Piscar forte quando estourou o tempo de preparo ----- */
+.production-board-kds .production-ticket.is-overdue {
+  border-color: var(--danger);
+  border-left-color: var(--danger);
+  border-left-width: 6px;
+  animation: kds-overdue-flash 1s steps(1, end) infinite;
+}
+@keyframes kds-overdue-flash {
+  0%,
+  49% {
+    background: #fff5f4;
+    box-shadow: 0 0 0 2px rgba(163, 58, 49, 0.1);
+  }
+  50%,
+  100% {
+    background: #ffe2de;
+    box-shadow: 0 0 0 4px rgba(163, 58, 49, 0.3);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .production-board-kds .production-ticket.is-overdue {
+    animation: none;
+    background: #ffe2de;
+  }
 }
 
 .production-board-kds .production-ticket.is-recent {
@@ -6864,24 +7013,28 @@ textarea:focus-visible {
   padding-top: 0;
 }
 
-.production-ticket-item > div {
-  display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
-  align-items: baseline;
-  gap: 4px;
+.production-ticket-item-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
 }
 
-.production-ticket-item > div strong {
+.production-ticket-item-main > strong {
+  flex: 0 0 auto;
   color: var(--accent-strong);
   font-size: 15px;
 }
 
-.production-ticket-item > div span {
+.production-ticket-item-main > span {
+  flex: 1 1 auto;
   min-width: 0;
   color: var(--text);
   font-size: 14px;
   font-weight: 800;
-  overflow-wrap: anywhere;
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .production-ticket-item p {
@@ -7020,9 +7173,9 @@ textarea:focus-visible {
   top: 0;
 }
 
-.production-board-kds:fullscreen .production-column-list,
-.production-board-kds.is-fullscreen .production-column-list {
-  max-height: calc(100vh - 226px);
+.production-board-kds:fullscreen,
+.production-board-kds.is-fullscreen {
+  height: 100vh;
 }
 
 @media (max-width: 1320px) {

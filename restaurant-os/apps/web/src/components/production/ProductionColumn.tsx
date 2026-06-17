@@ -20,6 +20,7 @@ type ProductionColumnProps = {
     ticket: KitchenTicket,
     action: ProductionTicketAction,
   ) => Promise<void>;
+  onItemReady: (ticket: KitchenTicket, orderItemId: string) => Promise<void>;
 };
 
 export function ProductionColumn({
@@ -33,6 +34,7 @@ export function ProductionColumn({
   focusedTicketId,
   permissions,
   onAction,
+  onItemReady,
 }: ProductionColumnProps) {
   return (
     <section
@@ -60,6 +62,7 @@ export function ProductionColumn({
               focused={focusedTicketId === ticket.id}
               permissions={permissions}
               onAction={onAction}
+              onItemReady={onItemReady}
             />
           ))
         )}
