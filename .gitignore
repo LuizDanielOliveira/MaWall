@@ -15,6 +15,11 @@ build/
 
 *.log
 *.tmp
+tmp-*
+**/tmp-*
+**/tmp-*.body
+**/tmp-*.headers
+**/tmp-*.json
 
 coverage/
 **/coverage/

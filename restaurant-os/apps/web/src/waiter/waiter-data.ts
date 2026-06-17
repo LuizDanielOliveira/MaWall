@@ -13,8 +13,12 @@ import { formatCurrency, minutesSince } from "../ui/formatters";
 export function isWaiterOnly(user: AuthUser | null): boolean {
   if (!user) return false;
   const roles = user.roles ?? [];
+  const waiterRoles = ["waiter", "garcom"];
   const managerial = ["owner", "manager", "admin"];
-  return roles.includes("garcom") && !roles.some((r) => managerial.includes(r));
+  return (
+    roles.some((role) => waiterRoles.includes(role)) &&
+    !roles.some((role) => managerial.includes(role))
+  );
 }
 
 /** Permissão mínima para operar o salão pelo app. */
