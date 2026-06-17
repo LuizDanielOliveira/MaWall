@@ -65,7 +65,7 @@ export function PlatformAccountsPage() {
     form.name.trim().length >= 2 &&
     form.ownerName.trim().length >= 2 &&
     /.+@.+\..+/.test(form.ownerEmail) &&
-    form.ownerPassword.length >= 6;
+    form.ownerPassword.length >= 8;
 
   const tenants = tenantsQuery.data ?? [];
 
@@ -135,7 +135,7 @@ export function PlatformAccountsPage() {
               <Input
                 type="password"
                 value={form.ownerPassword}
-                placeholder="mín. 6 caracteres"
+                placeholder="mín. 8 caracteres"
                 onChange={(e) =>
                   setForm({ ...form, ownerPassword: e.target.value })
                 }
