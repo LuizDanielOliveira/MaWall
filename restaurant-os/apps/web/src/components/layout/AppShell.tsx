@@ -25,6 +25,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { AlertsBell } from '../alerts/AlertsBell';
 import { RealtimeStatus } from '../../ui/components';
 import { useAuth } from '../../auth/auth-context';
+import { formatTime } from '../../ui/formatters';
 
 export type AppSection =
   | 'overview'
@@ -258,7 +259,7 @@ export function AppShell({
     ? [
         realtimeTransport ? `Transporte: ${realtimeTransport}` : null,
         realtimeLastEventAt
-          ? `Último evento: ${new Date(realtimeLastEventAt).toLocaleTimeString('pt-BR')}`
+          ? `Último evento: ${formatTime(realtimeLastEventAt)}`
           : null,
       ]
         .filter(Boolean)

@@ -1,4 +1,5 @@
 import { Minus, PackagePlus, Save, Scale, Trash2, X } from "lucide-react";
+import { formatCurrency } from "../../ui/formatters";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type {
   Ingredient,
@@ -634,12 +635,7 @@ export function PurchaseOrderDialog({
         </div>
         <div className="purchase-total is-wide">
           <span>Total estimado</span>
-          <strong>
-            {new Intl.NumberFormat("pt-BR", {
-              style: "currency",
-              currency: "BRL",
-            }).format(total / 100)}
-          </strong>
+          <strong>{formatCurrency(total)}</strong>
         </div>
         {error && <div className="inventory-form-error is-wide">{error}</div>}
         <footer className="is-wide">

@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { formatCurrency, formatTime as fmtTime } from "../../ui/formatters";
 import {
   AlertTriangle,
   CalendarClock,
@@ -1431,10 +1432,7 @@ function getOrderTotal(order: Order) {
 }
 
 function formatMoney(cents: number) {
-  return new Intl.NumberFormat("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-  }).format(cents / 100);
+  return formatCurrency(cents);
 }
 
 function formatInputMoney(cents: number) {
@@ -1453,10 +1451,7 @@ function formatOperationalError(error: unknown) {
 
 function formatTime(value?: string | null) {
   if (!value) return "-";
-  return new Date(value).toLocaleTimeString("pt-BR", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return fmtTime(value);
 }
 
 function formatElapsed(value?: string | null) {

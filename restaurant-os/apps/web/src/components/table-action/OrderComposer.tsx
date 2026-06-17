@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { formatCurrency } from "../../ui/formatters";
 import {
   Check,
   ChevronDown,
@@ -552,8 +553,5 @@ function getOrderTotal(order: Order) {
 }
 
 function formatMoney(value: number) {
-  return new Intl.NumberFormat("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-  }).format(value / 100);
+  return formatCurrency(value);
 }

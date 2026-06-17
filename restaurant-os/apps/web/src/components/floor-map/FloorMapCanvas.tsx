@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { formatCurrency, formatTime } from '../../ui/formatters';
 import {
   Armchair,
   Banknote,
@@ -2450,10 +2451,7 @@ export function FloorMapCanvas({
                       <strong>Sessão aberta</strong>
                       <span>
                         {selectedTable.sessions[0].partySize ?? selectedTable.capacity} pessoas ·{' '}
-                        {new Date(selectedTable.sessions[0].openedAt).toLocaleTimeString('pt-BR', {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
+                        {formatTime(selectedTable.sessions[0].openedAt)}
                       </span>
                     </div>
                   </div>
@@ -2948,20 +2946,11 @@ function objectTypeClass(type: string) {
 }
 
 function formatMoney(cents: number) {
-  return new Intl.NumberFormat('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
-  }).format(cents / 100);
+  return formatCurrency(cents);
 }
 
 function formatCompactMoney(cents: number) {
-  const value = cents / 100;
-  if (value >= 1000) return `R$ ${Math.round(value).toLocaleString('pt-BR')}`;
-  return new Intl.NumberFormat('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
-    maximumFractionDigits: 0,
-  }).format(value);
+  return formatCurrency(cents, undefined, { maximumFractionDigits: 0 });
 }
 
 function createDraftObjectId() {

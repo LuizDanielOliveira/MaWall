@@ -1,4 +1,5 @@
 import { ApiError, type Product, type ProductType } from '../../lib/api';
+import { formatCurrency } from '../../ui/formatters';
 
 export const productTypeLabel: Record<ProductType, string> = {
   SIMPLE: 'Simples',
@@ -7,10 +8,7 @@ export const productTypeLabel: Record<ProductType, string> = {
 };
 
 export function formatMenuMoney(value: number) {
-  return new Intl.NumberFormat('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
-  }).format(value / 100);
+  return formatCurrency(value);
 }
 
 export function moneyInputValue(value: number) {

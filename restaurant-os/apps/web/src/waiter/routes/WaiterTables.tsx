@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { formatTime as fmtTime } from "../../ui/formatters";
 import { Search, Users, Clock } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import type { RestaurantTable, TableStatus } from "../../lib/api";
@@ -62,10 +63,7 @@ function formatTime(iso?: string | null): string {
   if (!iso) return "";
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleTimeString("pt-BR", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return fmtTime(iso);
 }
 
 function statusLine(table: RestaurantTable): string {

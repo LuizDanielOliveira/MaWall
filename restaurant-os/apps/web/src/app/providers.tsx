@@ -4,6 +4,7 @@ import { AuthProvider } from '../auth/auth-context';
 import { onAuthExpired } from '../lib/api';
 import { RealtimeProvider } from '../realtime/RealtimeProvider';
 import { App } from './App';
+import { SettingsProvider } from './settings-context';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -34,7 +35,9 @@ export function Providers() {
       <AuthProvider>
         <SessionQueryBoundary>
           <RealtimeProvider>
-            <App />
+            <SettingsProvider>
+              <App />
+            </SettingsProvider>
           </RealtimeProvider>
         </SessionQueryBoundary>
       </AuthProvider>

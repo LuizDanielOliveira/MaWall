@@ -6,7 +6,7 @@
 /* -------------------------------------------------------------------------- */
 
 import type { RestaurantTable, TableStatus } from './api';
-import { formatElapsed, minutesSince } from '../ui/formatters';
+import { formatCurrency, formatElapsed, minutesSince } from '../ui/formatters';
 
 // Duração: fonte única no Design System (ui/formatters), reexportada.
 export { formatElapsed, minutesSince };
@@ -689,10 +689,7 @@ export function buildDaySummary(input: DaySummaryInput): string[] {
 }
 
 function formatMoneyShort(cents: number): string {
-  return new Intl.NumberFormat('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
-  }).format(cents / 100);
+  return formatCurrency(cents);
 }
 
 export const riskLevelLabel: Record<RiskLevel, string> = {

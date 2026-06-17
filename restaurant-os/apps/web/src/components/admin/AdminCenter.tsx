@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { formatDateTime as fmtDateTime } from "../../ui/formatters";
 import {
   KeyRound,
   Lock,
@@ -781,12 +782,7 @@ function RoleForm({
 }
 
 function formatDateTime(value: string) {
-  return new Date(value).toLocaleString("pt-BR", {
-    day: "2-digit",
-    month: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return fmtDateTime(value);
 }
 
 function errorMessage(error: unknown) {
