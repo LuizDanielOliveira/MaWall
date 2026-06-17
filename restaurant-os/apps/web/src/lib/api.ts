@@ -239,6 +239,15 @@ export type AuthUser = {
   status?: UserStatus;
   roles: string[];
   permissions: string[];
+  isSuperAdmin?: boolean;
+};
+
+export type PlatformTenant = {
+  id: string;
+  name: string;
+  slug: string;
+  createdAt: string;
+  _count: { users: number; branches: number };
 };
 
 export type RoleRef = { id: string; key: string; name: string };
@@ -1884,6 +1893,28 @@ export const api = {
     return apiFetch<{ success: boolean }>("/auth/logout", { method: "POST" });
   },
 
+  platformTenants(token: string) {
+    return apiFetch<PlatformTenant[]>("/platform/tenants", { token });
+  },
+
+  provisionTenant(
+    token: string,
+    body: {
+      name: string;
+      ownerName: string;
+      ownerEmail: string;
+      ownerPassword: string;
+      branchName?: string;
+    },
+  ) {
+    return apiFetch<{
+      id: string;
+      name: string;
+      slug: string;
+      ownerEmail: string;
+    }>("/platform/tenants", { method: "POST", token, body });
+  },
+
   tenantsCurrent(token: string) {
     return apiFetch<Tenant>("/tenants/current", { token });
   },
@@ -2162,6 +2193,13 @@ export const api = {
 
   activeFloorMap(token: string) {
     return apiFetch<FloorMap>("/floor-maps/active", { token });
+  },
+
+  seedDefaultFloorMap(token: string) {
+    return apiFetch<FloorMap>("/floor-maps/seed-default", {
+      method: "POST",
+      token,
+    });
   },
 
   floorMap(token: string, id: string) {

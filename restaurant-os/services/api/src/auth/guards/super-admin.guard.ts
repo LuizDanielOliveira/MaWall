@@ -1,0 +1,38 @@
+import {
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { AuthenticatedRequest } from '../auth.types';
+import { isSuperAdminEmail } from '../super-admin';
+
+/**
+ * Libera apenas e-mails listados em SUPER_ADMIN_EMAILS. Usar SEMPRE depois do
+ * JwtAuthGuard (que popula request.user a partir do token assinado).
+ */
+@Injectable()
+export class SuperAdminGuard implements CanActivate {
+  constructor(private readonly configService: ConfigService) {}
+
+  canActivate(context: ExecutionContext): boolean {
+    const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
+    const email = request.user?.email;
+
+    if (!email) {
+      throw new UnauthorizedException('Usuário não autenticado');
+    }
+
+    if (
+      !isSuperAdminEmail(email, this.configService.get<string>('SUPER_ADMIN_EMAILS'))
+    ) {
+      throw new ForbiddenException(
+        'Acesso restrito ao super-admin da plataforma',
+      );
+    }
+
+    return true;
+  }
+}

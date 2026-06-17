@@ -6,6 +6,7 @@ import {
 import {
   BillStatus,
   KitchenTicketStatus,
+  OrderStatus,
   Prisma,
   TableSessionStatus,
   TableStatus,
@@ -621,9 +622,17 @@ export class TableSessionsService {
       throw new BadRequestException('A sessão não está aberta');
     }
 
-    if (session.orders.length > 0) {
+    // Pedidos cancelados não impedem; rascunhos são cancelados junto. Só pedidos
+    // reais (enviados/entregues) exigem o fluxo de pedidos e conta.
+    const blockingOrders = session.orders.filter(
+      (order) =>
+        order.status !== OrderStatus.CANCELLED &&
+        order.status !== OrderStatus.DRAFT,
+    );
+
+    if (blockingOrders.length > 0) {
       throw new BadRequestException(
-        'Sessões com pedidos devem ser fechadas/canceladas pelo fluxo de pedidos e conta.',
+        'Sessões com pedidos enviados devem ser fechadas pelo fluxo de pedidos e conta.',
       );
     }
 
@@ -634,6 +643,16 @@ export class TableSessionsService {
           status: TableSessionStatus.CANCELLED,
           closedBy: user.sub,
           closedAt: new Date(),
+        },
+      });
+
+      // Cancela rascunhos pendentes junto com a sessão.
+      await tx.order.updateMany({
+        where: { tableSessionId: id, status: OrderStatus.DRAFT },
+        data: {
+          status: OrderStatus.CANCELLED,
+          cancelledAt: new Date(),
+          cancelReason: dto.reason ?? 'Sessão cancelada',
         },
       });
 

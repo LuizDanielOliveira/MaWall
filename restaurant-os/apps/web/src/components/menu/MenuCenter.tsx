@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpenText, PackageSearch, Settings2, X } from "lucide-react";
+import { BookOpenText, ChefHat, PackageSearch, Settings2, X } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import {
   api,
@@ -8,6 +8,7 @@ import {
   type ProductsQuery,
 } from "../../lib/api";
 import { ModifierGroupsCenter } from "../modifiers/ModifierGroupsCenter";
+import { StationsCenter } from "./StationsCenter";
 import { CategoriesSidebar } from "./CategoriesSidebar";
 import { CategoryForm } from "./CategoryForm";
 import { MenuMetrics } from "./MenuMetrics";
@@ -43,7 +44,9 @@ export function MenuCenter({
   realtimeActive: boolean;
 }) {
   const queryClient = useQueryClient();
-  const [view, setView] = useState<"products" | "modifiers">("products");
+  const [view, setView] = useState<"products" | "modifiers" | "stations">(
+    "products",
+  );
   const [filters, setFilters] = useState(initialFilters);
   const [panel, setPanel] = useState<MenuPanelState>({
     mode: "detail",
@@ -273,9 +276,19 @@ export function MenuCenter({
           <Settings2 size={16} />
           Modificadores
         </button>
+        <button
+          type="button"
+          className={view === "stations" ? "is-active" : ""}
+          onClick={() => setView("stations")}
+        >
+          <ChefHat size={16} />
+          Estações
+        </button>
       </div>
 
-      {view === "modifiers" ? (
+      {view === "stations" ? (
+        token && <StationsCenter token={token} canManage={canManage} />
+      ) : view === "modifiers" ? (
         token && (
           <ModifierGroupsCenter
             token={token}

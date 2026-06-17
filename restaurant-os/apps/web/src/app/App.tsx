@@ -1,6 +1,7 @@
 import { useAuth } from '../auth/auth-context';
 import { LoginPage } from '../auth/LoginPage';
 import { OperationalDashboard } from '../pages/OperationalDashboard';
+import { PlatformAccountsPage } from '../pages/PlatformAccountsPage';
 import { WaiterApp } from '../waiter/WaiterApp';
 import { isWaiterOnly } from '../waiter/waiter-data';
 
@@ -28,6 +29,11 @@ export function App() {
   }
 
   const path = typeof window !== 'undefined' ? window.location.pathname : '/';
+
+  // Área da plataforma (super-admin): criação/gestão de contas de clientes.
+  if (path.startsWith('/platform')) {
+    return <PlatformAccountsPage />;
+  }
 
   // Modo aplicativo do garçom (mobile-first, instalável). Subtree isolado —
   // o dashboard administrativo não é montado aqui.

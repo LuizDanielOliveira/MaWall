@@ -22,6 +22,10 @@ const envSchema = z.object({
   AUTH_COOKIE_PARTITIONED: z
     .enum(['true', 'false'])
     .optional(),
+
+  // Lista (separada por vírgula) de e-mails que podem provisionar novas contas
+  // (tenants) pela área de plataforma. Vazio = ninguém é super-admin.
+  SUPER_ADMIN_EMAILS: z.string().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

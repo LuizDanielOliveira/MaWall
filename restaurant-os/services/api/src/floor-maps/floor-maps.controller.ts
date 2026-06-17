@@ -27,6 +27,12 @@ export class FloorMapsController {
   }
 
   @RequirePermissions('floor_map.edit')
+  @Post('seed-default')
+  seedDefault(@CurrentUser() user: JwtPayload) {
+    return this.floorMapsService.seedDefault(user);
+  }
+
+  @RequirePermissions('floor_map.edit')
   @Post()
   create(@CurrentUser() user: JwtPayload, @Body() dto: CreateFloorMapDto) {
     return this.floorMapsService.create(user, dto);

@@ -7,6 +7,7 @@ import type { Prisma } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import { seedDefaultFloorMap } from './default-floor-map';
 import { CreateFloorMapDto } from './dto/create-floor-map.dto';
 import { SaveFloorMapLayoutDto } from './dto/save-floor-map-layout.dto';
 import { UpdateFloorMapDto } from './dto/update-floor-map.dto';
@@ -64,6 +65,38 @@ export class FloorMapsService {
     }
 
     return floorMap;
+  }
+
+  /** Cria um salão padrão (mapa + 8 mesas + estações) para uma filial vazia. */
+  async seedDefault(user: JwtPayload) {
+    const branchId = this.getBranchId(user);
+
+    const existingTables = await this.prisma.restaurantTable.count({
+      where: { tenantId: user.tenantId, branchId },
+    });
+    if (existingTables > 0) {
+      throw new BadRequestException(
+        'Esta filial já tem mesas. Use "Editar mapa" para ajustar.',
+      );
+    }
+
+    await this.prisma.$transaction((tx) =>
+      seedDefaultFloorMap(tx, user.tenantId, branchId),
+    );
+
+    await this.auditLogService
+      .create({
+        tenantId: user.tenantId,
+        branchId,
+        userId: user.sub,
+        action: 'floor_map.default_seeded',
+        entity: 'FloorMap',
+      })
+      .catch(() => {
+        /* best-effort */
+      });
+
+    return this.findActive(user);
   }
 
   async findOne(user: JwtPayload, id: string) {

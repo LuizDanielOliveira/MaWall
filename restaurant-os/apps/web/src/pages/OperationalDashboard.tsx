@@ -40,6 +40,7 @@ import { ProductionBoard } from "../components/production/ProductionBoard";
 import { TableActionDrawer } from "../components/table-action/TableActionDrawer";
 import {
   api,
+  ApiError,
   type CashRegisterSummary,
   type OperationalAlertTarget,
   type RestaurantTable,
@@ -1045,6 +1046,26 @@ function FloorSection({
   onRefresh: () => Promise<void>;
 }) {
   const [editingMap, setEditingMap] = useState(false);
+  const [seeding, setSeeding] = useState(false);
+  const [seedError, setSeedError] = useState<string | null>(null);
+
+  async function handleSeedDefault() {
+    if (!token) return;
+    setSeeding(true);
+    setSeedError(null);
+    try {
+      await api.seedDefaultFloorMap(token);
+      await onRefresh();
+    } catch (err) {
+      setSeedError(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível criar o mapa padrão.",
+      );
+    } finally {
+      setSeeding(false);
+    }
+  }
 
   if (tables.length === 0) {
     return (
@@ -1055,8 +1076,19 @@ function FloorSection({
             title="Mapa do salão"
             subtitle="Monte o salão para começar a operar em tempo real."
           />
-          <div className="empty-state">
-            Nenhuma mesa cadastrada para esta filial.
+          <div className="empty-state floor-empty-state">
+            <p>Nenhuma mesa cadastrada para esta filial.</p>
+            {canEditMap && (
+              <button
+                type="button"
+                className="map-action-button is-primary"
+                onClick={() => void handleSeedDefault()}
+                disabled={seeding}
+              >
+                {seeding ? "Criando salão..." : "Criar salão padrão (8 mesas)"}
+              </button>
+            )}
+            {seedError && <span className="floor-empty-error">{seedError}</span>}
           </div>
         </section>
       </div>

@@ -9,6 +9,7 @@ import {
   Landmark,
   LayoutDashboard,
   LogOut,
+  ShieldCheck,
   Map,
   Menu,
   PackageOpen,
@@ -23,6 +24,7 @@ import {
 import { useMemo, useState, type ReactNode } from 'react';
 import { AlertsBell } from '../alerts/AlertsBell';
 import { RealtimeStatus } from '../../ui/components';
+import { useAuth } from '../../auth/auth-context';
 
 export type AppSection =
   | 'overview'
@@ -218,6 +220,7 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { user } = useAuth();
   const visibleSections = useMemo(
     () => (availableSections ? sections.filter((section) => availableSections.includes(section.id)) : sections),
     [availableSections],
@@ -315,6 +318,13 @@ export function AppShell({
               <span>{userEmail}</span>
             </div>
           </div>
+
+          {user?.isSuperAdmin && (
+            <a className="sidebar-logout sidebar-platform" href="/platform">
+              <ShieldCheck size={16} />
+              Plataforma
+            </a>
+          )}
 
           {onLogout && (
             <button className="sidebar-logout" onClick={onLogout}>

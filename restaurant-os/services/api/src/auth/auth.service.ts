@@ -8,6 +8,7 @@ import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { UsersService } from '../users/users.service';
 import type { JwtPayload } from './auth.types';
+import { isSuperAdminEmail } from './super-admin';
 
 type TokenSubject = {
   id: string;
@@ -147,7 +148,19 @@ export class AuthService {
         /* auditoria é best-effort */
       });
 
-    return { accessToken, refreshToken, user: authUser };
+    return {
+      accessToken,
+      refreshToken,
+      user: authUser
+        ? {
+            ...authUser,
+            isSuperAdmin: isSuperAdminEmail(
+              authUser.email,
+              this.configService.get<string>('SUPER_ADMIN_EMAILS'),
+            ),
+          }
+        : authUser,
+    };
   }
 
   /**
@@ -180,7 +193,19 @@ export class AuthService {
     const accessToken = await this.signAccessToken(authUser);
     const refreshToken = await this.issueRefreshToken(authUser.id);
 
-    return { accessToken, refreshToken, user: authUser };
+    return {
+      accessToken,
+      refreshToken,
+      user: authUser
+        ? {
+            ...authUser,
+            isSuperAdmin: isSuperAdminEmail(
+              authUser.email,
+              this.configService.get<string>('SUPER_ADMIN_EMAILS'),
+            ),
+          }
+        : authUser,
+    };
   }
 
   async logout(rawRefreshToken: string | undefined) {
@@ -199,6 +224,12 @@ export class AuthService {
       throw new UnauthorizedException('Usuário não encontrado');
     }
 
-    return user;
+    return {
+      ...user,
+      isSuperAdmin: isSuperAdminEmail(
+        user.email,
+        this.configService.get<string>('SUPER_ADMIN_EMAILS'),
+      ),
+    };
   }
 }
