@@ -21,8 +21,9 @@ export class ProvisionTenantDto {
   @MaxLength(254)
   ownerEmail!: string;
 
+  // Dono é a conta mais privilegiada: exige o mesmo piso de 8 dos funcionários.
   @IsString()
-  @MinLength(6)
+  @MinLength(8)
   @MaxLength(128)
   ownerPassword!: string;
 
