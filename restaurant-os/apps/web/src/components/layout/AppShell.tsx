@@ -24,6 +24,7 @@ import {
 import { useMemo, useState, type ReactNode } from 'react';
 import { AlertsBell } from '../alerts/AlertsBell';
 import { RealtimeStatus } from '../../ui/components';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../auth/auth-context';
 import { useIdleLogout } from '../../lib/use-idle-logout';
 import { formatTime } from '../../ui/formatters';
@@ -197,12 +198,6 @@ const sections: Array<{
   },
 ];
 
-const groupLabel: Record<(typeof sections)[number]['group'], string> = {
-  operation: 'Operação',
-  management: 'Gestão',
-  system: 'Sistema',
-};
-
 export function AppShell({
   activeSection,
   onSectionChange,
@@ -223,6 +218,7 @@ export function AppShell({
 }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { user } = useAuth();
+  const { t } = useTranslation();
   useIdleLogout();
   const visibleSections = useMemo(
     () => (availableSections ? sections.filter((section) => availableSections.includes(section.id)) : sections),
@@ -253,10 +249,10 @@ export function AppShell({
   }
 
   const realtimeLabel = realtimeActive
-    ? 'Tempo real ativo'
+    ? t('nav.realtimeActive')
     : realtimeConnecting
-      ? 'Reconectando'
-      : 'Atualizando com atraso';
+      ? t('nav.realtimeConnecting')
+      : t('nav.realtimeOffline');
   const realtimeDetails = realtimeActive
     ? [
         realtimeTransport ? `Transporte: ${realtimeTransport}` : null,
@@ -291,7 +287,7 @@ export function AppShell({
             .filter((group) => groupedSections[group].length > 0)
             .map((group) => (
               <div key={group} className="app-nav-group">
-                <span className="app-nav-group-label">{groupLabel[group]}</span>
+                <span className="app-nav-group-label">{t(`nav.group.${group}`)}</span>
 
                 {groupedSections[group].map((section) => (
                   <button
@@ -303,8 +299,8 @@ export function AppShell({
                     <span className="app-nav-icon">{section.icon}</span>
 
                     <span className="app-nav-copy">
-                      <strong>{section.label}</strong>
-                      <small>{section.description}</small>
+                      <strong>{t(`nav.${section.id}.label`)}</strong>
+                      <small>{t(`nav.${section.id}.desc`)}</small>
                     </span>
                   </button>
                 ))}
@@ -325,14 +321,14 @@ export function AppShell({
           {user?.isSuperAdmin && (
             <a className="sidebar-logout sidebar-platform" href="/platform">
               <ShieldCheck size={16} />
-              Plataforma
+              {t('nav.platform')}
             </a>
           )}
 
           {onLogout && (
             <button className="sidebar-logout" onClick={onLogout}>
               <LogOut size={16} />
-              Sair
+              {t('nav.logout')}
             </button>
           )}
         </div>
@@ -351,8 +347,8 @@ export function AppShell({
 
             {SECTIONS_WITH_TOPBAR_TITLE.has(activeSection) && (
               <div className="app-page-title">
-                <span>{activeItem.description}</span>
-                <h1>{activeItem.label}</h1>
+                <span>{t(`nav.${activeItem.id}.desc`)}</span>
+                <h1>{t(`nav.${activeItem.id}.label`)}</h1>
               </div>
             )}
           </div>
@@ -380,7 +376,7 @@ export function AppShell({
             {onRefresh && (
               <button className="secondary-action" onClick={onRefresh}>
                 <BarChart3 size={16} />
-                Atualizar
+                {t('nav.refresh')}
               </button>
             )}
           </div>
@@ -399,7 +395,7 @@ export function AppShell({
               onClick={() => selectSection(section.id)}
             >
               {section.icon}
-              <span>{section.label}</span>
+              <span>{t(`nav.${section.id}.label`)}</span>
             </button>
           ))}
         </nav>

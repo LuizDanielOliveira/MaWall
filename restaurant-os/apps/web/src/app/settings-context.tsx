@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, type ReactNode } from "react";
+import i18n from "../i18n";
 import { useAuth } from "../auth/auth-context";
 import { api, type BranchSettings } from "../lib/api";
 import { configureFormatting } from "../ui/formatters";
@@ -43,10 +44,13 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     timeZone: settings?.timezone,
   });
 
-  // `lang` do documento (acessibilidade + futura i18n de texto).
+  // `lang` do documento + idioma da UI (i18n) seguem o locale da filial.
   useEffect(() => {
     if (settings?.locale) {
       document.documentElement.lang = settings.locale;
+      if (i18n.language !== settings.locale) {
+        void i18n.changeLanguage(settings.locale);
+      }
     }
   }, [settings?.locale]);
 
