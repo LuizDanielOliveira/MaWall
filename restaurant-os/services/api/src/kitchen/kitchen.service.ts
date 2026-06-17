@@ -51,7 +51,7 @@ export class KitchenService {
       KitchenTicketStatus.READY,
     ];
 
-    return this.prisma.kitchenTicket.findMany({
+    const tickets = await this.prisma.kitchenTicket.findMany({
       where: {
         tenantId: user.tenantId,
         branchId,
@@ -78,6 +78,37 @@ export class KitchenService {
       orderBy: [{ priority: 'desc' }, { createdAt: 'asc' }],
       include: this.ticketInclude(),
     });
+
+    return this.attachWaiterNames(user.tenantId, tickets);
+  }
+
+  /** Anexa o nome do garçom (waiterId -> User.name) sem precisar de relação. */
+  private async attachWaiterNames<
+    T extends { order: { session: { waiterId: string | null } | null } | null },
+  >(tenantId: string, tickets: T[]): Promise<T[]> {
+    const waiterIds = Array.from(
+      new Set(
+        tickets
+          .map((ticket) => ticket.order?.session?.waiterId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    );
+    if (waiterIds.length === 0) return tickets;
+
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: waiterIds }, tenantId },
+      select: { id: true, name: true },
+    });
+    const nameById = new Map(users.map((u) => [u.id, u.name]));
+
+    for (const ticket of tickets) {
+      const session = ticket.order?.session;
+      if (session?.waiterId) {
+        (session as { waiterName?: string | null }).waiterName =
+          nameById.get(session.waiterId) ?? null;
+      }
+    }
+    return tickets;
   }
 
   async findOne(user: JwtPayload, scope: TicketScope, ticketId: string) {
@@ -307,6 +338,103 @@ export class KitchenService {
 
     this.emitTicketRealtime(user, branchId, scope, 'ticket.ready', fullTicket);
 
+    return fullTicket;
+  }
+
+  /**
+   * Marca UM item do ticket como pronto (bump por item). Inicia o preparo se o
+   * ticket estava OPEN, baixa estoque (se ON_ITEM_READY) e, quando todos os
+   * itens ficam prontos, o ticket inteiro vira READY automaticamente.
+   */
+  async readyItem(
+    user: JwtPayload,
+    scope: TicketScope,
+    ticketId: string,
+    orderItemId: string,
+  ) {
+    const branchId = this.getBranchId(user);
+    const ticket = await this.getTicketForAction(
+      user.tenantId,
+      branchId,
+      scope,
+      ticketId,
+    );
+
+    const ticketItem = ticket.items.find(
+      (item) => item.orderItemId === orderItemId,
+    );
+    if (!ticketItem) {
+      throw new BadRequestException('Item não pertence a este ticket.');
+    }
+    if (ticket.status === KitchenTicketStatus.DELIVERED) {
+      throw new BadRequestException('Ticket já entregue.');
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      const now = new Date();
+
+      await tx.orderItem.updateMany({
+        where: {
+          id: orderItemId,
+          status: {
+            in: [
+              OrderItemStatus.QUEUED,
+              OrderItemStatus.SENT,
+              OrderItemStatus.IN_PREPARATION,
+            ],
+          },
+        },
+        data: {
+          status: OrderItemStatus.READY,
+          readyAt: now,
+          startedAt: ticket.startedAt ?? now,
+        },
+      });
+
+      if (ticket.status === KitchenTicketStatus.OPEN) {
+        await tx.kitchenTicket.update({
+          where: { id: ticketId },
+          data: {
+            status: KitchenTicketStatus.IN_PREPARATION,
+            startedAt: ticket.startedAt ?? now,
+          },
+        });
+      }
+
+      await this.stockService.consumeOrderItemsAtTiming(
+        tx,
+        user,
+        [orderItemId],
+        'ON_ITEM_READY',
+      );
+
+      // Todos os itens prontos? Então o ticket inteiro fica pronto.
+      const items = await tx.orderItem.findMany({
+        where: { id: { in: ticket.items.map((i) => i.orderItemId) } },
+        select: { status: true },
+      });
+      const allDone = items.every(
+        (i) =>
+          i.status === OrderItemStatus.READY ||
+          i.status === OrderItemStatus.DELIVERED ||
+          i.status === OrderItemStatus.CANCELLED,
+      );
+      if (allDone) {
+        await tx.kitchenTicket.update({
+          where: { id: ticketId },
+          data: {
+            status: KitchenTicketStatus.READY,
+            readyAt: now,
+            startedAt: ticket.startedAt ?? now,
+          },
+        });
+      }
+
+      await this.recalculateOrderStatus(tx, ticket.orderId);
+    });
+
+    const fullTicket = await this.findOne(user, scope, ticketId);
+    this.emitTicketRealtime(user, branchId, scope, 'ticket.updated', fullTicket);
     return fullTicket;
   }
 

@@ -57,6 +57,16 @@ export class BarController {
   }
 
   @RequirePermissions('bar.item.ready')
+  @Patch('tickets/:id/items/:itemId/ready')
+  readyItem(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Param('itemId') itemId: string,
+  ) {
+    return this.kitchenService.readyItem(user, 'bar', id, itemId);
+  }
+
+  @RequirePermissions('bar.item.ready')
   @Patch('tickets/:id/deliver')
   deliver(
     @CurrentUser() user: JwtPayload,

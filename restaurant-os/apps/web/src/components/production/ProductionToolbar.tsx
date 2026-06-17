@@ -4,7 +4,9 @@ import {
   Expand,
   ListFilter,
   Minimize2,
+  Rows3,
   RefreshCcw,
+  StretchHorizontal,
   Wine,
 } from "lucide-react";
 import type {
@@ -25,6 +27,8 @@ type ProductionToolbarProps = {
   selectedStationId: string;
   viewMode: ProductionViewMode;
   sortMode: ProductionSortMode;
+  density: "comfortable" | "compact";
+  onDensityChange: (density: "comfortable" | "compact") => void;
   stations: Array<{ id: string; name: string }>;
   statusCounts: Record<ActiveProductionStatus, number>;
   fullscreen: boolean;
@@ -46,6 +50,8 @@ export function ProductionToolbar({
   selectedStationId,
   viewMode,
   sortMode,
+  density,
+  onDensityChange,
   stations,
   statusCounts,
   fullscreen,
@@ -184,6 +190,27 @@ export function ProductionToolbar({
             aria-pressed={viewMode === "station"}
           >
             <ChefHat size={17} />
+          </button>
+        </div>
+
+        <div className="production-view-toggle" aria-label="Densidade">
+          <button
+            className={density === "comfortable" ? "is-active" : ""}
+            onClick={() => onDensityChange("comfortable")}
+            title="Modo confortável (cards maiores)"
+            aria-label="Modo confortável"
+            aria-pressed={density === "comfortable"}
+          >
+            <StretchHorizontal size={17} />
+          </button>
+          <button
+            className={density === "compact" ? "is-active" : ""}
+            onClick={() => onDensityChange("compact")}
+            title="Modo compacto (mais tickets na tela)"
+            aria-label="Modo compacto"
+            aria-pressed={density === "compact"}
+          >
+            <Rows3 size={17} />
           </button>
         </div>
       </div>

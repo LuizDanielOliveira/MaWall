@@ -1,6 +1,7 @@
 import { CheckCircle2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useBranchSettingsContext } from "../../app/settings-context";
+import { playAlertSound, primeAlertSound } from "../../lib/alert-sound";
 import { api, type KitchenTicket } from "../../lib/api";
 import { ProductionColumn } from "./ProductionColumn";
 import { ProductionEmptyState } from "./ProductionEmptyState";
@@ -69,9 +70,36 @@ export function ProductionBoard({
     Set<string>
   >(() => new Set());
   const [deliveryNotice, setDeliveryNotice] = useState<string | null>(null);
+  const [density, setDensity] = useState<"comfortable" | "compact">(() => {
+    if (typeof localStorage !== "undefined") {
+      const v = localStorage.getItem("kds-density");
+      if (v === "compact" || v === "comfortable") return v;
+    }
+    return "comfortable";
+  });
+  const alertedLateRef = useRef<Set<string>>(new Set());
 
   const { settings } = useBranchSettingsContext();
   const showDelivered = Boolean(settings?.showDeliveredTicketsInKds);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("kds-density", density);
+    } catch {
+      /* localStorage indisponível */
+    }
+  }, [density]);
+
+  // Libera o áudio no primeiro gesto (autoplay policy).
+  useEffect(() => {
+    const prime = () => primeAlertSound();
+    window.addEventListener("pointerdown", prime, { once: true });
+    window.addEventListener("keydown", prime, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", prime);
+      window.removeEventListener("keydown", prime);
+    };
+  }, []);
   const activeTickets = useMemo(
     () => getActiveTickets(tickets, showDelivered),
     [tickets, showDelivered],
@@ -99,6 +127,27 @@ export function ProductionBoard({
       ),
     [stationTickets, now, settings?.lateOrderThresholdMinutes, showDelivered],
   );
+
+  // Som quando um ticket CRUZA o limiar de atraso (uma vez por ticket),
+  // respeitando "Ativar som nos alertas" das Configurações.
+  const soundOnLate =
+    Boolean(settings?.enableSoundAlerts) &&
+    (settings?.enableOperationalAlerts ?? true);
+  const lateMinutes = settings?.lateOrderThresholdMinutes ?? 20;
+  useEffect(() => {
+    if (!soundOnLate) return;
+    let fired = false;
+    for (const ticket of activeTickets) {
+      const elapsed = Math.floor(
+        (now - new Date(ticket.createdAt).getTime()) / 60000,
+      );
+      if (elapsed >= lateMinutes && !alertedLateRef.current.has(ticket.id)) {
+        alertedLateRef.current.add(ticket.id);
+        fired = true;
+      }
+    }
+    if (fired) playAlertSound(true);
+  }, [now, activeTickets, soundOnLate, lateMinutes]);
   const filteredTickets = useMemo(
     () =>
       sortProductionTickets(
@@ -286,6 +335,27 @@ export function ProductionBoard({
     }
   }
 
+  async function runItemReady(ticket: KitchenTicket, orderItemId: string) {
+    if (!token) {
+      setMessage("Sua sessão expirou. Entre novamente.");
+      return;
+    }
+    setBusyTicketId(ticket.id);
+    setMessage(null);
+    try {
+      if (kind === "kitchen") {
+        await api.markKitchenItemReady(token, ticket.id, orderItemId);
+      } else {
+        await api.markBarItemReady(token, ticket.id, orderItemId);
+      }
+      await onRefresh();
+    } catch (error) {
+      setMessage(getProductionErrorMessage(error));
+    } finally {
+      setBusyTicketId(null);
+    }
+  }
+
   if (!permissions.canView) {
     return (
       <section className="production-board production-board-kds">
@@ -297,7 +367,7 @@ export function ProductionBoard({
   return (
     <section
       ref={boardRef}
-      className={`production-board production-board-kds ${fullscreen ? "is-fullscreen" : ""}`}
+      className={`production-board production-board-kds density-${density} ${fullscreen ? "is-fullscreen" : ""}`}
     >
       <ProductionToolbar
         kind={kind}
@@ -308,6 +378,8 @@ export function ProductionBoard({
         selectedStationId={selectedStationId}
         viewMode={viewMode}
         sortMode={sortMode}
+        density={density}
+        onDensityChange={setDensity}
         stations={stations}
         statusCounts={{
           OPEN: activeTickets.filter((ticket) => ticket.status === "OPEN")
@@ -351,6 +423,7 @@ export function ProductionBoard({
               focusedTicketId={focusedTicketId}
               permissions={permissions}
               onAction={runTicketAction}
+              onItemReady={runItemReady}
             />
           ))}
         </div>

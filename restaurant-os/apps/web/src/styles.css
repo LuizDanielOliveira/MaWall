@@ -6741,9 +6741,89 @@ textarea:focus-visible {
 }
 
 .production-board-kds .production-ticket.age-late {
-  border-color: rgba(163, 58, 49, 0.42);
+  border-color: rgba(163, 58, 49, 0.55);
   border-left-color: var(--danger);
+  border-left-width: 6px;
   background: #fffaf9;
+  animation: production-ticket-late-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes production-ticket-late-pulse {
+  0%,
+  100% {
+    box-shadow: 0 2px 8px rgba(31, 28, 24, 0.055);
+  }
+  50% {
+    box-shadow: 0 0 0 3px rgba(163, 58, 49, 0.16);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .production-board-kds .production-ticket.age-late {
+    animation: none;
+  }
+}
+
+/* ----- Densidade compacta: mais tickets na tela ----- */
+.production-board-kds.density-compact .production-ticket {
+  padding: 8px 10px;
+  gap: 6px;
+  border-radius: 7px;
+}
+.production-board-kds.density-compact .production-ticket-items {
+  gap: 4px;
+}
+.production-board-kds.density-compact .production-ticket-item {
+  font-size: 12px;
+}
+.production-board-kds.density-compact .production-ticket-tags {
+  gap: 4px;
+}
+.production-board-kds.density-compact .production-ticket-action {
+  padding: 8px;
+  font-size: 13px;
+}
+.production-board-kds.density-compact .production-column-list {
+  gap: 6px;
+  padding: 6px;
+}
+
+/* ----- "Feito" por item (bump individual) ----- */
+.production-ticket-item-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.production-item-check {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong, #d8d2c8);
+  background: var(--surface, #fff);
+  color: var(--muted-2, #9a9387);
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.production-item-check:hover:not(:disabled) {
+  border-color: var(--success, #2f7a50);
+  color: var(--success, #2f7a50);
+  transform: scale(1.06);
+}
+.production-item-check:disabled {
+  cursor: default;
+}
+.production-item-check.is-done {
+  background: var(--success, #2f7a50);
+  border-color: var(--success, #2f7a50);
+  color: #fff;
+}
+.production-ticket-item.is-done .production-ticket-item-main strong,
+.production-ticket-item.is-done .production-ticket-item-main span {
+  text-decoration: line-through;
+  opacity: 0.6;
 }
 
 .production-board-kds .production-ticket.is-recent {

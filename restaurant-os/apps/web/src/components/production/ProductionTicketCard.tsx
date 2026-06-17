@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { api, type KitchenTicket } from "../../lib/api";
 import { useBranchSettingsContext } from "../../app/settings-context";
+import { formatTime } from "../../ui/formatters";
 import { PrintButton } from "../documents/PrintButton";
 import { ModifierSummary } from "../modifiers/ModifierSummary";
 import type {
@@ -35,6 +36,7 @@ type ProductionTicketCardProps = {
     ticket: KitchenTicket,
     action: ProductionTicketAction,
   ) => Promise<void>;
+  onItemReady: (ticket: KitchenTicket, orderItemId: string) => Promise<void>;
 };
 
 export function ProductionTicketCard({
@@ -46,6 +48,7 @@ export function ProductionTicketCard({
   focused,
   permissions,
   onAction,
+  onItemReady,
 }: ProductionTicketCardProps) {
   const { settings } = useBranchSettingsContext();
   const isBar = ticket.kitchenStation?.type === "BAR";
@@ -95,7 +98,14 @@ export function ProductionTicketCard({
       <header className="production-ticket-header">
         <div>
           <strong>{getTableLabel(ticket)}</strong>
-          <span>Pedido #{shortProductionId(ticket.orderId)}</span>
+          <span>
+            Pedido #{shortProductionId(ticket.orderId)}
+            {ticket.order?.session?.waiterName
+              ? ` · ${ticket.order.session.waiterName}`
+              : ""}
+            {" · "}
+            {formatTime(ticket.createdAt)}
+          </span>
         </div>
 
         <div className={`production-ticket-time age-${ageTone}`}>
@@ -137,23 +147,53 @@ export function ProductionTicketCard({
           </span>
         )}
 
-        {items.map((item) => (
-          <div key={item.id} className="production-ticket-item">
-            <div>
-              <strong>{item.orderItem?.quantity ?? 1}x</strong>
-              <span>
-                {item.orderItem?.product?.name ?? `Item ${item.orderItemId}`}
-              </span>
-            </div>
+        {items.map((item) => {
+          const itemStatus = item.orderItem?.status;
+          const itemDone =
+            itemStatus === "READY" || itemStatus === "DELIVERED";
+          const canBump =
+            permissions.canReady &&
+            !itemDone &&
+            (ticket.status === "OPEN" ||
+              ticket.status === "IN_PREPARATION");
+          return (
+            <div
+              key={item.id}
+              className={`production-ticket-item ${itemDone ? "is-done" : ""}`}
+            >
+              <div className="production-ticket-item-main">
+                {(canBump || itemDone) && (
+                  <button
+                    type="button"
+                    className={`production-item-check ${itemDone ? "is-done" : ""}`}
+                    disabled={busy || !canBump}
+                    title={itemDone ? "Item pronto" : "Marcar item como pronto"}
+                    aria-label={
+                      itemDone ? "Item pronto" : "Marcar item como pronto"
+                    }
+                    aria-pressed={itemDone}
+                    onClick={() =>
+                      canBump && void onItemReady(ticket, item.orderItemId)
+                    }
+                  >
+                    <CheckCircle2 size={16} />
+                  </button>
+                )}
+                <strong>{item.orderItem?.quantity ?? 1}x</strong>
+                <span>
+                  {item.orderItem?.product?.name ?? `Item ${item.orderItemId}`}
+                </span>
+              </div>
 
-            <ModifierSummary modifiers={item.orderItem?.modifiers ?? []} />
-            {item.orderItem?.notes && (
-              <p className="production-item-note">
-                Obs: {item.orderItem.notes}
-              </p>
-            )}
-          </div>
-        ))}
+              <ModifierSummary modifiers={item.orderItem?.modifiers ?? []} />
+              {item.orderItem?.notes && (
+                <p className="production-item-note">
+                  Obs: {item.orderItem.notes}
+                </p>
+              )}
+            </div>
+          );
+        })}
       </div>
 
       {(printEnabled || autoPrint) && (
