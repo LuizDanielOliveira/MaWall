@@ -6,7 +6,9 @@ import {
   Timer,
   TriangleAlert,
 } from "lucide-react";
-import type { KitchenTicket } from "../../lib/api";
+import { api, type KitchenTicket } from "../../lib/api";
+import { useBranchSettingsContext } from "../../app/settings-context";
+import { PrintButton } from "../documents/PrintButton";
 import { ModifierSummary } from "../modifiers/ModifierSummary";
 import type {
   ProductionPermissions,
@@ -45,6 +47,20 @@ export function ProductionTicketCard({
   permissions,
   onAction,
 }: ProductionTicketCardProps) {
+  const { settings } = useBranchSettingsContext();
+  const isBar = ticket.kitchenStation?.type === "BAR";
+  const printEnabled = isBar
+    ? (settings?.printBarTickets ?? false)
+    : (settings?.printKitchenTickets ?? false);
+  // Auto-print quando o ticket acaba de chegar (≈ pedido enviado), respeitando
+  // a flag. O navegador abre o diálogo de impressão (não imprime silencioso).
+  const autoPrint =
+    recent &&
+    ticket.status === "OPEN" &&
+    (isBar
+      ? (settings?.autoPrintBarOnOrderSent ?? false)
+      : (settings?.autoPrintKitchenOnOrderSent ?? false));
+
   const action = getPrimaryTicketAction(ticket);
   const elapsed = getTicketElapsedMinutes(ticket, now);
   const ageTone = getTicketAgeTone(ticket, now);
@@ -134,6 +150,22 @@ export function ProductionTicketCard({
           </div>
         ))}
       </div>
+
+      {(printEnabled || autoPrint) && (
+        <PrintButton
+          load={(token) =>
+            isBar
+              ? api.documents.barTicket(token, ticket.id)
+              : api.documents.kitchenTicket(token, ticket.id)
+          }
+          reference={{ type: isBar ? "bar-ticket" : "kitchen-ticket", id: ticket.id }}
+          permission={isBar ? "document.print_bar" : "document.print_kitchen"}
+          enabled={printEnabled || autoPrint}
+          autoOpen={autoPrint}
+          label="Imprimir comanda"
+          variant="ghost"
+        />
+      )}
 
       {action && (
         <button

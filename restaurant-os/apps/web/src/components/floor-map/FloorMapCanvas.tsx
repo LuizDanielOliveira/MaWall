@@ -6,6 +6,7 @@ import {
   Banknote,
   Bath,
   BellRing,
+  CalendarClock,
   ChefHat,
   ChevronRight,
   Clock,
@@ -364,6 +365,29 @@ export function FloorMapCanvas({
   });
 
   const activeMap = activeMapQuery.data ?? null;
+
+  const showReservationBadges = branchSettings?.showReservationBadgesOnMap ?? true;
+  const reservationsQuery = useQuery({
+    queryKey: ['floor-reservations'],
+    queryFn: () => api.reservations(token as string, { status: 'CONFIRMED' }),
+    enabled: Boolean(token) && showReservationBadges,
+    staleTime: 60_000,
+  });
+
+  // Mesas com reserva confirmada começando entre -15min e +2h (badge no mapa).
+  const reservedTableIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (!showReservationBadges) return ids;
+    const now = Date.now();
+    for (const r of reservationsQuery.data ?? []) {
+      if (!r.tableId || r.status !== 'CONFIRMED') continue;
+      const startsAt = new Date(r.startsAt).getTime();
+      if (startsAt >= now - 15 * 60_000 && startsAt <= now + 120 * 60_000) {
+        ids.add(r.tableId);
+      }
+    }
+    return ids;
+  }, [reservationsQuery.data, showReservationBadges]);
 
   const baseVisualTables = useMemo(() => {
     return tables
@@ -1929,6 +1953,12 @@ export function FloorMapCanvas({
                     <span className="gmap-top">
                       <strong>{tableLabel}</strong>
                       <small>{shortStatusLabel[status]}</small>
+                      {(branchSettings?.showCustomerNameOnOccupiedTable ?? false) &&
+                        operational?.customerName && (
+                          <span className="gmap-customer">
+                            {operational.customerName}
+                          </span>
+                        )}
                       {mapMetric.kind === 'live' ? (
                         <em>
                           <Users size={11} />
@@ -1985,6 +2015,18 @@ export function FloorMapCanvas({
                         <Lock size={15} />
                       </span>
                     )}
+
+                    {!editorMode &&
+                      showReservationBadges &&
+                      reservedTableIds.has(item.table.id) && (
+                        <span
+                          className="gmap-beacon is-reservation"
+                          title="Reserva próxima"
+                          aria-hidden="true"
+                        >
+                          <CalendarClock size={12} />
+                        </span>
+                      )}
 
                     {!editorMode && status === 'WAITING_SERVICE' && (
                       <span className="gmap-beacon is-service" aria-hidden="true">
@@ -2935,6 +2977,7 @@ function getTableOperationalMeta(table: RestaurantTable) {
 
   return {
     partySize: session.partySize ?? table.capacity,
+    customerName: session.customer?.name ?? null,
     elapsed: formatShortElapsed(session.openedAt),
     orders: orders.filter((order) => order.status !== 'DRAFT').length,
     preparing: tickets.filter((ticket) => ['OPEN', 'IN_PREPARATION'].includes(ticket.status)).length,
