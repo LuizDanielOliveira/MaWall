@@ -6312,11 +6312,21 @@ textarea:focus-visible {
 }
 
 .production-board-kds {
-  min-height: calc(100vh - 130px);
+  /* Altura limitada + flex: a área de colunas preenche o resto e cada lista
+     rola sozinha (sem max-height mágico que quebrava com muitos pedidos). */
+  height: calc(100vh - 148px);
+  min-height: 460px;
   padding: 0;
   gap: 12px;
-  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: transparent;
+}
+
+.production-board-kds > .production-toolbar,
+.production-board-kds > .production-metrics {
+  flex: none;
 }
 
 .production-toolbar {
@@ -6598,21 +6608,30 @@ textarea:focus-visible {
 }
 
 .production-columns {
+  flex: 1;
   min-height: 0;
   display: grid;
   grid-template-columns: repeat(3, minmax(280px, 1fr));
-  align-items: start;
+  align-items: stretch;
   gap: 10px;
 }
 
+/* Visão por estação: linha única que rola na horizontal (colunas continuam
+   preenchendo a altura e rolando cada uma na vertical). */
 .production-columns.view-station {
-  grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(300px, 1fr);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
 }
 
 .production-column {
   min-width: 0;
+  min-height: 0;
+  height: 100%;
   display: grid;
-  grid-template-rows: auto minmax(160px, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   border: 1px solid var(--border);
   border-radius: 8px;
   background: rgba(255, 254, 250, 0.68);
@@ -6667,13 +6686,16 @@ textarea:focus-visible {
 
 .production-column-list {
   min-height: 0;
-  max-height: calc(100vh - 318px);
-  display: grid;
-  align-content: start;
+  display: flex;
+  flex-direction: column;
   gap: 8px;
   padding: 8px;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+.production-column-list > * {
+  flex: 0 0 auto;
 }
 
 .production-column-empty {
@@ -7020,9 +7042,9 @@ textarea:focus-visible {
   top: 0;
 }
 
-.production-board-kds:fullscreen .production-column-list,
-.production-board-kds.is-fullscreen .production-column-list {
-  max-height: calc(100vh - 226px);
+.production-board-kds:fullscreen,
+.production-board-kds.is-fullscreen {
+  height: 100vh;
 }
 
 @media (max-width: 1320px) {
