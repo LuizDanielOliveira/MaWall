@@ -545,6 +545,32 @@ export class BillsService {
       throw new BadRequestException('Conta já fechada');
     }
 
+    // Config da filial: desconto só vale se habilitado, com motivo (se exigido)
+    // e dentro do limite percentual configurado.
+    const settings = await this.settingsService.ensureBranchSettings(
+      user.tenantId,
+      branchId,
+    );
+    if (!settings.allowDiscounts) {
+      throw new BadRequestException(
+        'Descontos estão desabilitados nas configurações da filial.',
+      );
+    }
+    if (settings.requireDiscountReason && !dto.note?.trim()) {
+      throw new BadRequestException('Informe o motivo do desconto.');
+    }
+    const subtotalCents = bill.items.reduce(
+      (total, item) => total + item.totalCents,
+      0,
+    );
+    const discountPercent =
+      subtotalCents > 0 ? (dto.discountCents / subtotalCents) * 100 : 0;
+    if (discountPercent > settings.defaultDiscountLimitPercent) {
+      throw new BadRequestException(
+        `Desconto de ${Math.round(discountPercent)}% excede o limite de ${settings.defaultDiscountLimitPercent}% permitido nas configurações.`,
+      );
+    }
+
     const updated = await this.prisma.$transaction(async (tx) => {
       await tx.bill.update({
         where: { id: bill.id },
@@ -687,9 +713,20 @@ export class BillsService {
         throw new BadRequestException('Conta já está paga');
       }
 
-      if (dto.amountCents > remainingCents) {
+      // Config da filial: pagamento maior que o restante só com troco habilitado.
+      if (dto.amountCents > remainingCents && !settings.allowOverpayment) {
         throw new BadRequestException(
           `Pagamento maior que o valor restante. Restante: ${this.formatMoney(remainingCents)}.`,
+        );
+      }
+
+      // Config da filial: pagamento parcial só se habilitado.
+      if (
+        dto.amountCents < remainingCents &&
+        !settings.allowPartialPayments
+      ) {
+        throw new BadRequestException(
+          `Pagamento parcial está desabilitado. Registre o valor total. Restante: ${this.formatMoney(remainingCents)}.`,
         );
       }
 
