@@ -438,7 +438,13 @@ export const settingGroups: SettingGroup[] = [
       {
         key: "enableSoundAlerts",
         label: "Ativar som nos alertas",
-        description: "Desligado por padrão. Ative com cuidado no salão.",
+        description: "Toca um aviso sonoro quando entra um novo alerta. Ative com cuidado no salão.",
+        type: "toggle",
+      },
+      {
+        key: "enableBrowserNotifications",
+        label: "Ativar notificações do navegador",
+        description: "Mostra uma notificação do sistema ao entrar um novo alerta (o navegador pedirá permissão).",
         type: "toggle",
       },
       {

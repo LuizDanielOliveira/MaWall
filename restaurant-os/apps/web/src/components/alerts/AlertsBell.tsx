@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { Bell, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useBranchSettingsContext } from "../../app/settings-context";
 import { useAuth } from "../../auth/auth-context";
 import { api } from "../../lib/api";
+import { playAlertSound, primeAlertSound } from "../../lib/alert-sound";
 import { elapsedLabel, moduleLabel, severityTone } from "./alerts.utils";
 
 export function AlertsBell({
@@ -11,6 +13,7 @@ export function AlertsBell({
   onOpenCenter: (alertId?: string) => void;
 }) {
   const { token, user } = useAuth();
+  const { settings } = useBranchSettingsContext();
   const canView = Boolean(user?.permissions.includes("alert.view"));
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -21,6 +24,59 @@ export function AlertsBell({
     enabled: Boolean(token && canView),
     refetchInterval: 30_000,
   });
+
+  const alertsEnabled = settings?.enableOperationalAlerts ?? true;
+  const soundEnabled = Boolean(settings?.enableSoundAlerts) && alertsEnabled;
+  const notifyEnabled =
+    Boolean(settings?.enableBrowserNotifications) && alertsEnabled;
+
+  // Libera o áudio no primeiro gesto e pede permissão de notificação quando ligada.
+  useEffect(() => {
+    if (!soundEnabled) return;
+    const prime = () => primeAlertSound();
+    window.addEventListener("pointerdown", prime, { once: true });
+    window.addEventListener("keydown", prime, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", prime);
+      window.removeEventListener("keydown", prime);
+    };
+  }, [soundEnabled]);
+
+  useEffect(() => {
+    if (
+      notifyEnabled &&
+      typeof Notification !== "undefined" &&
+      Notification.permission === "default"
+    ) {
+      void Notification.requestPermission();
+    }
+  }, [notifyEnabled]);
+
+  // Toca o som / dispara notificação quando o nº de alertas abertos sobe.
+  const prevOpen = useRef<number | null>(null);
+  useEffect(() => {
+    const total = summaryQuery.data?.totalOpen;
+    const critical = summaryQuery.data?.totalCritical ?? 0;
+    if (total == null) return;
+    const previous = prevOpen.current;
+    prevOpen.current = total;
+    if (previous == null || total <= previous) return; // só em aumento real
+
+    if (soundEnabled) playAlertSound(critical > 0);
+    if (
+      notifyEnabled &&
+      typeof Notification !== "undefined" &&
+      Notification.permission === "granted"
+    ) {
+      try {
+        new Notification("Novo alerta operacional", {
+          body: `${total} alerta(s) ativo(s)${critical > 0 ? ` · ${critical} crítico(s)` : ""}`,
+        });
+      } catch {
+        /* notificação indisponível */
+      }
+    }
+  }, [summaryQuery.data?.totalOpen, summaryQuery.data?.totalCritical, soundEnabled, notifyEnabled]);
 
   const listQuery = useQuery({
     queryKey: ["operational-alerts", "ACTIVE", "ALL", "ALL"],
