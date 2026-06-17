@@ -44,22 +44,29 @@ export function getTicketElapsedMinutes(
   );
 }
 
+/** Limiares (min) de atraso/crítico — vêm das Configurações → Produção. */
+export const DEFAULT_LATE_MINUTES = 10;
+export const DEFAULT_CRITICAL_MINUTES = 20;
+
 export function getTicketAgeTone(
   ticket: Pick<KitchenTicket, "createdAt">,
   now = Date.now(),
+  lateMinutes = DEFAULT_LATE_MINUTES,
+  criticalMinutes = DEFAULT_CRITICAL_MINUTES,
 ): TicketAgeTone {
   const elapsed = getTicketElapsedMinutes(ticket, now);
 
-  if (elapsed >= 20) return "late";
-  if (elapsed >= 10) return "attention";
+  if (elapsed >= criticalMinutes) return "late";
+  if (elapsed >= lateMinutes) return "attention";
   return "normal";
 }
 
 export function isTicketLate(
   ticket: Pick<KitchenTicket, "createdAt">,
   now = Date.now(),
+  lateMinutes = DEFAULT_LATE_MINUTES,
 ) {
-  return getTicketAgeTone(ticket, now) === "late";
+  return getTicketElapsedMinutes(ticket, now) >= lateMinutes;
 }
 
 export function getPrimaryTicketAction(
@@ -165,8 +172,10 @@ export function getProductionGroups(
 export function getProductionMetrics(
   tickets: KitchenTicket[],
   now = Date.now(),
+  lateMinutes = DEFAULT_LATE_MINUTES,
+  includeDelivered = false,
 ): ProductionMetricsData {
-  const active = getActiveTickets(tickets);
+  const active = getActiveTickets(tickets, includeDelivered);
   const totalMinutes = active.reduce(
     (total, ticket) => total + getTicketElapsedMinutes(ticket, now),
     0,
@@ -177,7 +186,8 @@ export function getProductionMetrics(
     preparing: active.filter((ticket) => ticket.status === "IN_PREPARATION")
       .length,
     ready: active.filter((ticket) => ticket.status === "READY").length,
-    late: active.filter((ticket) => isTicketLate(ticket, now)).length,
+    late: active.filter((ticket) => isTicketLate(ticket, now, lateMinutes))
+      .length,
     averageMinutes:
       active.length > 0 ? Math.round(totalMinutes / active.length) : 0,
   };

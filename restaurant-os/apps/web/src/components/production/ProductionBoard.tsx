@@ -90,8 +90,14 @@ export function ProductionBoard({
     [activeTickets, selectedStationId],
   );
   const metrics = useMemo(
-    () => getProductionMetrics(stationTickets, now),
-    [stationTickets, now],
+    () =>
+      getProductionMetrics(
+        stationTickets,
+        now,
+        settings?.lateOrderThresholdMinutes,
+        showDelivered,
+      ),
+    [stationTickets, now, settings?.lateOrderThresholdMinutes, showDelivered],
   );
   const filteredTickets = useMemo(
     () =>

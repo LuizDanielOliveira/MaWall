@@ -63,7 +63,12 @@ export function ProductionTicketCard({
 
   const action = getPrimaryTicketAction(ticket);
   const elapsed = getTicketElapsedMinutes(ticket, now);
-  const ageTone = getTicketAgeTone(ticket, now);
+  const ageTone = getTicketAgeTone(
+    ticket,
+    now,
+    settings?.lateOrderThresholdMinutes,
+    settings?.criticalOrderThresholdMinutes,
+  );
   const items = ticket.items ?? [];
   const actionPermission =
     action?.id === "start"
