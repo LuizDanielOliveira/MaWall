@@ -25,6 +25,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { AlertsBell } from '../alerts/AlertsBell';
 import { RealtimeStatus } from '../../ui/components';
 import { useAuth } from '../../auth/auth-context';
+import { useIdleLogout } from '../../lib/use-idle-logout';
 import { formatTime } from '../../ui/formatters';
 
 export type AppSection =
@@ -222,6 +223,7 @@ export function AppShell({
 }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { user } = useAuth();
+  useIdleLogout();
   const visibleSections = useMemo(
     () => (availableSections ? sections.filter((section) => availableSections.includes(section.id)) : sections),
     [availableSections],

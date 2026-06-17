@@ -450,13 +450,13 @@ export const settingGroups: SettingGroup[] = [
       {
         key: "requireStrongPassword",
         label: "Exigir senha forte",
-        description: "Exige senhas mais robustas para novos acessos.",
+        description: "Ao criar usuário ou redefinir senha, exige mín. 8 com maiúscula, minúscula e número.",
         type: "toggle",
       },
       {
         key: "sessionTimeoutMinutes",
         label: "Tempo de sessão",
-        description: "0 = sem expiração automática. (preparado para etapa futura)",
+        description: "Desconecta automaticamente após este tempo de inatividade. 0 = sem expiração.",
         type: "number",
         min: 0,
         max: 1440,
