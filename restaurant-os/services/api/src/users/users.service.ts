@@ -181,6 +181,7 @@ export class UsersService {
       throw new ConflictException('Já existe um usuário com este email.');
     }
     await this.assertRolesInTenant(actor.tenantId, dto.roleIds);
+    await this.assertPasswordStrength(actor, dto.password);
 
     const branch = await this.prisma.branch.findFirst({
       where: { tenantId: actor.tenantId },
@@ -265,6 +266,7 @@ export class UsersService {
 
   async setPassword(actor: JwtPayload, id: string, dto: ResetPasswordDto) {
     await this.getUser(actor.tenantId, id);
+    await this.assertPasswordStrength(actor, dto.newPassword);
     const passwordHash = await argon2.hash(dto.newPassword);
     await this.prisma.$transaction(async (tx) => {
       await tx.user.update({ where: { id }, data: { passwordHash } });
@@ -311,6 +313,29 @@ export class UsersService {
     const user = await this.prisma.user.findFirst({ where: { id, tenantId } });
     if (!user) throw new NotFoundException('Usuário não encontrado.');
     return user;
+  }
+
+  /**
+   * Quando a filial tem "Exigir senha forte" ligado (Configurações → Segurança),
+   * exige complexidade: mín. 8 com maiúscula, minúscula e número.
+   */
+  private async assertPasswordStrength(actor: JwtPayload, password: string) {
+    if (!actor.branchId) return;
+    const settings = await this.prisma.branchSettings.findUnique({
+      where: { branchId: actor.branchId },
+      select: { requireStrongPassword: true },
+    });
+    if (!settings?.requireStrongPassword) return;
+    const strong =
+      password.length >= 8 &&
+      /[a-z]/.test(password) &&
+      /[A-Z]/.test(password) &&
+      /[0-9]/.test(password);
+    if (!strong) {
+      throw new BadRequestException(
+        'Senha forte exigida: mínimo 8 caracteres com letra maiúscula, minúscula e número.',
+      );
+    }
   }
 
   private async assertRolesInTenant(tenantId: string, roleIds: string[]) {

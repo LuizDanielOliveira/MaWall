@@ -16,6 +16,7 @@ import {
   Table2,
 } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { ApiError, api, type BranchSettings } from "../../lib/api";
 import { AdminCenter } from "../admin/AdminCenter";
 import { settingGroups, type SettingField } from "./settings.config";
@@ -53,6 +54,7 @@ export function SettingsCenter({
   canViewRoles,
   canManageRoles,
 }: Props) {
+  const { t } = useTranslation();
   const showAdmin = canViewUsers || canViewRoles;
   const [active, setActive] = useState<string>(
     canView ? "general" : showAdmin ? "users" : "general",
@@ -62,8 +64,8 @@ export function SettingsCenter({
     return (
       <div className="cc-empty-card">
         <Lock size={26} />
-        <strong>Acesso restrito</strong>
-        <span>Você não tem permissão para acessar as configurações.</span>
+        <strong>{t("common.accessRestricted")}</strong>
+        <span>{t("settings.noPermission")}</span>
       </div>
     );
   }
@@ -73,10 +75,10 @@ export function SettingsCenter({
       <header className="set-head">
         <span className="cc-kicker">
           <Settings2 size={13} />
-          Configurações da filial
+          {t("settings.kicker")}
         </span>
-        <h1>Configurações</h1>
-        <p>Adapte as regras de operação do restaurante sem mexer no código.</p>
+        <h1>{t("settings.title")}</h1>
+        <p>{t("settings.subtitle")}</p>
       </header>
 
       <div className="set-shell">
@@ -89,7 +91,7 @@ export function SettingsCenter({
                 onClick={() => setActive(group.id)}
               >
                 {groupIcons[group.id]}
-                {group.label}
+                {t(`settings.tabs.${group.id}`)}
               </button>
             ))}
           {showAdmin && (
@@ -98,7 +100,7 @@ export function SettingsCenter({
               onClick={() => setActive("users")}
             >
               <ShieldAlert size={16} />
-              Usuários e cargos
+              {t("settings.usersTab")}
             </button>
           )}
         </nav>
@@ -134,6 +136,7 @@ function SettingsPanel({
   groupId: string;
   canManage: boolean;
 }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<Partial<BranchSettings>>({});
   const [error, setError] = useState<string | null>(null);
@@ -174,7 +177,7 @@ function SettingsPanel({
       setError(
         e instanceof ApiError
           ? ((e.payload as { message?: string })?.message ?? e.message)
-          : "Erro ao salvar.",
+          : t("settings.saveError"),
       ),
   });
 
@@ -183,16 +186,16 @@ function SettingsPanel({
   }
 
   if (settingsQuery.isLoading) {
-    return <div className="cust-muted">Carregando configurações…</div>;
+    return <div className="cust-muted">{t("settings.loading")}</div>;
   }
   if (!settings || !group) {
-    return <div className="cust-muted">Não foi possível carregar as configurações.</div>;
+    return <div className="cust-muted">{t("settings.loadError")}</div>;
   }
 
   return (
     <div className="set-panel">
       <div className="set-panel-head">
-        <h2>{group.label}</h2>
+        <h2>{t(`settings.tabs.${group.id}`)}</h2>
       </div>
 
       <div className="set-rows">
@@ -211,18 +214,18 @@ function SettingsPanel({
         <div className="set-savebar">
           <span>
             <AlertTriangle size={15} />
-            Alterações não salvas
+            {t("common.unsavedChanges")}
           </span>
           <div>
             <button className="cust-ghost" onClick={() => setDraft({})}>
-              Descartar
+              {t("common.discard")}
             </button>
             <button
               className="cust-primary"
               disabled={save.isPending}
               onClick={() => save.mutate()}
             >
-              {save.isPending ? "Salvando…" : "Salvar alterações"}
+              {save.isPending ? t("common.saving") : t("common.save")}
             </button>
           </div>
         </div>
@@ -244,6 +247,7 @@ function SettingRow({
   disabled: boolean;
   onChange: (value: unknown) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <div className="set-row">
       <div className="set-row-copy">
@@ -252,7 +256,7 @@ function SettingRow({
           {field.warning && (
             <span className="set-warn-badge" title={field.warning}>
               <ShieldAlert size={12} />
-              Sensível
+              {t("settings.sensitive")}
             </span>
           )}
         </strong>

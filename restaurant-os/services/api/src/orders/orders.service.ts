@@ -20,6 +20,7 @@ import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { SettingsService } from '../settings/settings.service';
+import { StockService } from '../inventory/stock.service';
 import { AddOrderItemDto } from './dto/add-order-item.dto';
 import { CancelOrderDto } from './dto/cancel-order.dto';
 import { CancelOrderItemDto } from './dto/cancel-order-item.dto';
@@ -37,6 +38,7 @@ export class OrdersService {
     private readonly auditLogService: AuditLogService,
     private readonly realtimeService: RealtimeService,
     private readonly settingsService: SettingsService,
+    private readonly stockService: StockService,
   ) {}
 
   private getBranchId(user: JwtPayload) {
@@ -289,7 +291,7 @@ export class OrdersService {
       branchId,
       dto.tableSessionId,
     );
-    this.ensureOrderingAllowed(session);
+    await this.ensureOrderingAllowed(session, user.tenantId, branchId);
 
     const existingDraft = await this.prisma.order.findFirst({
       where: {
@@ -771,7 +773,7 @@ export class OrdersService {
       throw new BadRequestException('Conta da sessão não encontrada');
     }
 
-    this.ensureOrderingAllowed(order.session);
+    await this.ensureOrderingAllowed(order.session, user.tenantId, branchId);
 
     const billId = order.session.bill.id;
 
@@ -866,6 +868,14 @@ export class OrdersService {
           item,
         );
       }
+
+      // Config da filial: baixar estoque já no envio, se for esse o momento.
+      await this.stockService.consumeOrderItemsAtTiming(
+        tx,
+        user,
+        order.items.map((item) => item.id),
+        'ON_ORDER_SENT',
+      );
 
       const hasProductionItems = groupedByStation.size > 0;
       const totals = await this.recalculateBill(tx, billId);
@@ -1067,7 +1077,7 @@ export class OrdersService {
       throw new BadRequestException('Pedido em draft não encontrado');
     }
 
-    this.ensureOrderingAllowed(order.session);
+    await this.ensureOrderingAllowed(order.session, tenantId, branchId);
 
     return order;
   }
@@ -1083,6 +1093,7 @@ export class OrdersService {
       },
       include: {
         items: true,
+        session: { select: { bill: { select: { id: true } } } },
       },
     });
 
@@ -1094,11 +1105,40 @@ export class OrdersService {
       throw new BadRequestException('Pedido já cancelado');
     }
 
-    if (order.status !== OrderStatus.DRAFT) {
-      throw new BadRequestException(
-        'Somente pedidos em rascunho podem ser cancelados por aqui.',
-      );
+    const settings = await this.settingsService.ensureBranchSettings(
+      user.tenantId,
+      branchId,
+    );
+
+    // Config da filial: motivo obrigatório no cancelamento.
+    if (settings.requireCancelReason && !dto.reason?.trim()) {
+      throw new BadRequestException('Informe o motivo do cancelamento.');
     }
+
+    const isDraft = order.status === OrderStatus.DRAFT;
+
+    if (!isDraft) {
+      // Cancelar pedido JÁ ENVIADO só se a filial permitir e nada entrou em
+      // preparo (Configurações → Pedidos e conta).
+      if (!settings.allowCancelSentOrderBeforePreparation) {
+        throw new BadRequestException(
+          'Somente pedidos em rascunho podem ser cancelados por aqui.',
+        );
+      }
+      const startedStatuses: OrderItemStatus[] = [
+        OrderItemStatus.IN_PREPARATION,
+        OrderItemStatus.READY,
+        OrderItemStatus.DELIVERED,
+      ];
+      if (order.items.some((item) => startedStatuses.includes(item.status))) {
+        throw new BadRequestException(
+          'Pedido já entrou em preparo e não pode ser cancelado.',
+        );
+      }
+    }
+
+    const itemIds = order.items.map((item) => item.id);
+    const billId = order.session.bill?.id ?? null;
 
     const cancelled = await this.prisma.$transaction(async (tx) => {
       const now = new Date();
@@ -1106,7 +1146,7 @@ export class OrdersService {
       await tx.orderItem.updateMany({
         where: {
           orderId: order.id,
-          status: OrderItemStatus.DRAFT,
+          status: { not: OrderItemStatus.CANCELLED },
         },
         data: {
           status: OrderItemStatus.CANCELLED,
@@ -1115,6 +1155,30 @@ export class OrdersService {
           cancelReason: dto.reason,
         },
       });
+
+      // Pedido enviado: desfaz tickets de produção e itens da conta gerados.
+      if (!isDraft && itemIds.length > 0) {
+        await tx.kitchenTicketItem.deleteMany({
+          where: { orderItemId: { in: itemIds } },
+        });
+        // Cancela tickets que ficaram sem itens.
+        const emptyTickets = await tx.kitchenTicket.findMany({
+          where: { orderId: order.id, items: { none: {} } },
+          select: { id: true },
+        });
+        if (emptyTickets.length > 0) {
+          await tx.kitchenTicket.updateMany({
+            where: { id: { in: emptyTickets.map((t) => t.id) } },
+            data: { status: 'CANCELLED', cancelledAt: now },
+          });
+        }
+        if (billId) {
+          await tx.billItem.deleteMany({
+            where: { billId, orderItemId: { in: itemIds } },
+          });
+          await this.recalculateBill(tx, billId);
+        }
+      }
 
       const updatedOrder = await tx.order.update({
         where: { id: order.id },
@@ -1131,11 +1195,11 @@ export class OrdersService {
           branchId,
           tableSessionId: order.tableSessionId,
           type: 'order.cancelled',
-          message: `Pedido cancelado: ${dto.reason}`,
+          message: `Pedido cancelado: ${dto.reason ?? 'sem motivo'}`,
           createdBy: user.sub,
           metadata: this.toJson({
             orderId: order.id,
-            reason: dto.reason,
+            reason: dto.reason ?? null,
           }),
         },
       });
@@ -1181,29 +1245,47 @@ export class OrdersService {
     return fullOrder;
   }
 
-  private ensureOrderingAllowed(session: {
-    table: {
-      status: TableStatus;
-    };
-    bill: {
-      status: BillStatus;
-      closedAt: Date | null;
-    } | null;
-  }) {
-    const billBlocksOrdering =
-      session.bill?.status === BillStatus.PAYMENT_REQUESTED ||
+  private async ensureOrderingAllowed(
+    session: {
+      table: {
+        status: TableStatus;
+      };
+      bill: {
+        status: BillStatus;
+        closedAt: Date | null;
+      } | null;
+    },
+    tenantId: string,
+    branchId: string,
+  ) {
+    // Conta paga/fechada/cancelada SEMPRE bloqueia (não há o que alterar).
+    const hardBlocked =
       session.bill?.status === BillStatus.PAID ||
       session.bill?.status === BillStatus.CLOSED ||
-      session.bill?.status === BillStatus.CANCELLED;
-
-    if (
-      session.table.status === TableStatus.WAITING_PAYMENT ||
-      session.bill?.closedAt ||
-      billBlocksOrdering
-    ) {
+      session.bill?.status === BillStatus.CANCELLED ||
+      Boolean(session.bill?.closedAt);
+    if (hardBlocked) {
       throw new BadRequestException(
-        'A conta já foi solicitada. Não é possível alterar pedidos.',
+        'A conta já foi fechada. Não é possível alterar pedidos.',
       );
+    }
+
+    // Conta solicitada (mas não paga): só bloqueia se a filial não permitir
+    // novos pedidos após a conta solicitada (Configurações → Pedidos e conta).
+    const billRequested =
+      session.bill?.status === BillStatus.PAYMENT_REQUESTED ||
+      session.bill?.status === BillStatus.PARTIALLY_PAID ||
+      session.table.status === TableStatus.WAITING_PAYMENT;
+    if (billRequested) {
+      const settings = await this.settingsService.ensureBranchSettings(
+        tenantId,
+        branchId,
+      );
+      if (!settings.allowNewOrdersAfterBillRequested) {
+        throw new BadRequestException(
+          'A conta já foi solicitada. Não é possível alterar pedidos.',
+        );
+      }
     }
   }
 

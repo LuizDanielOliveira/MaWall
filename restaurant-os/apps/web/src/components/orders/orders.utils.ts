@@ -5,6 +5,7 @@ import type {
   OrderStatus,
 } from "../../lib/api";
 import type { OrderTimelineEntry, OrdersPeriod } from "./orders.types";
+import { formatCurrency, formatTime } from "../../ui/formatters";
 
 export const orderStatusLabel: Record<OrderStatus, string> = {
   DRAFT: "Rascunho",
@@ -175,18 +176,12 @@ function addTicketTimeline(
 }
 
 export function formatOrderMoney(cents: number) {
-  return new Intl.NumberFormat("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-  }).format(cents / 100);
+  return formatCurrency(cents);
 }
 
 export function formatOrderTime(value?: string | null) {
   if (!value) return "-";
-  return new Intl.DateTimeFormat("pt-BR", {
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(value));
+  return formatTime(value);
 }
 
 export function shortOrderId(value: string) {

@@ -10,7 +10,12 @@ import type {
   BillWorkflowState,
 } from './billing.types';
 import * as status from '../../ui/status';
-import { formatCurrency as formatMoney, parseMoneyToCents } from '../../ui/formatters';
+import {
+  formatCurrency as formatMoney,
+  formatDateTime,
+  formatTime,
+  parseMoneyToCents,
+} from '../../ui/formatters';
 
 // Status e formatadores agora vêm do Design System (ui/). Reexportado para
 // manter os call sites existentes funcionando.
@@ -57,20 +62,12 @@ export function shortSessionId(value: string) {
 
 export function formatBillTime(value?: string | null) {
   if (!value) return '-';
-  return new Intl.DateTimeFormat('pt-BR', {
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date(value));
+  return formatTime(value);
 }
 
 export function formatBillDateTime(value?: string | null) {
   if (!value) return '-';
-  return new Intl.DateTimeFormat('pt-BR', {
-    day: '2-digit',
-    month: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date(value));
+  return formatDateTime(value);
 }
 
 export function getPaymentRequestedAt(bill: Bill) {

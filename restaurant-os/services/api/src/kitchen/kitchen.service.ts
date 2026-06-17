@@ -220,6 +220,19 @@ export class KitchenService {
       );
     }
 
+    // Config da filial: pular o preparo (OPEN -> READY direto) só se permitido.
+    if (ticket.status === KitchenTicketStatus.OPEN) {
+      const settings = await this.prisma.branchSettings.findUnique({
+        where: { branchId },
+        select: { allowDirectReadyFromOpen: true },
+      });
+      if (!(settings?.allowDirectReadyFromOpen ?? false)) {
+        throw new BadRequestException(
+          'Inicie o preparo antes de marcar como pronto.',
+        );
+      }
+    }
+
     const updated = await this.prisma.$transaction(async (tx) => {
       const now = new Date();
 
@@ -251,6 +264,13 @@ export class KitchenService {
           startedAt: ticket.startedAt ?? now,
         },
       });
+
+      await this.stockService.consumeOrderItemsAtTiming(
+        tx,
+        user,
+        orderItemIds,
+        'ON_ITEM_READY',
+      );
 
       await this.recalculateOrderStatus(tx, ticket.orderId);
 
@@ -333,10 +353,11 @@ export class KitchenService {
         },
       });
 
-      const stockChanges = await this.stockService.consumeOrderItems(
+      const stockChanges = await this.stockService.consumeOrderItemsAtTiming(
         tx,
         user,
         orderItemIds,
+        'ON_ITEM_DELIVERED',
       );
 
       await this.recalculateOrderStatus(tx, ticket.orderId);

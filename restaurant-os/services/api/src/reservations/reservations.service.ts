@@ -108,6 +108,19 @@ export class ReservationsService {
       throw new BadRequestException('Data/hora da reserva inválida.');
     }
     const settings = await this.settingsService.getEffectiveSettings(user);
+
+    // Config da filial: exigir cliente cadastrado e/ou mesa definida na reserva.
+    if (!settings.allowReservationWithoutCustomer && !customerId) {
+      throw new BadRequestException(
+        'Esta filial exige um cliente cadastrado na reserva.',
+      );
+    }
+    if (!settings.allowReservationWithoutTable && !dto.tableId) {
+      throw new BadRequestException(
+        'Esta filial exige definir a mesa na reserva.',
+      );
+    }
+
     const duration =
       dto.durationMinutes ?? settings.defaultReservationDurationMinutes;
     const endsAt = new Date(startsAt.getTime() + duration * 60_000);

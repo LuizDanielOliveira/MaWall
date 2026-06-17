@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { formatCurrency } from "../ui/formatters";
 import {
   Activity,
   AlertCircle,
@@ -1736,10 +1737,7 @@ function getOperationalProfile(
 }
 
 function formatMoney(value: number) {
-  return new Intl.NumberFormat("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-  }).format(value / 100);
+  return formatCurrency(value);
 }
 
 function formatSignedMoney(value: number) {

@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import './i18n';
 import { Providers } from './app/providers';
 import './styles.css';
 import './theme-ember.css';

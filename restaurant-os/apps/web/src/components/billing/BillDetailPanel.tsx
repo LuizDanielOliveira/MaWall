@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { api, type Bill, type PaymentMethod } from '../../lib/api';
+import { useBranchSettingsContext } from '../../app/settings-context';
 import { PrintButton } from '../documents/PrintButton';
 import { paymentMethodLabel } from '../documents/documents.utils';
 import { BillItemsList } from './BillItemsList';
@@ -62,6 +63,8 @@ export function BillDetailPanel({
   onOpenTable: (tableId: string) => void;
   onClose: () => void;
 }) {
+  const { settings } = useBranchSettingsContext();
+  const canPrintBill = settings?.printCustomerBill ?? true;
   const [confirmation, setConfirmation] = useState<Confirmation>(null);
   const workflow = useMemo(
     () => (bill ? getBillWorkflowState(bill, bill.session) : null),
@@ -260,6 +263,7 @@ export function BillDetailPanel({
               load={(token) => api.documents.preBill(token, bill.id)}
               reference={{ type: 'bill', id: bill.id }}
               permission="document.print_bill"
+              enabled={canPrintBill}
               label="Pré-conta"
               icon={<ReceiptText size={15} />}
             />
@@ -269,6 +273,7 @@ export function BillDetailPanel({
               load={(token) => api.documents.finalBill(token, bill.id)}
               reference={{ type: 'bill', id: bill.id }}
               permission="document.print_bill"
+              enabled={canPrintBill}
               label="Conta final"
               variant="primary"
               icon={<FileText size={15} />}
@@ -289,6 +294,7 @@ export function BillDetailPanel({
                   }
                   reference={{ type: 'payment', id: payment.id }}
                   permission="document.print_bill"
+                  enabled={canPrintBill}
                   label="Recibo"
                   variant="chip"
                 />

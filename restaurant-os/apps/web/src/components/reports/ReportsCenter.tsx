@@ -1,5 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import {
+  formatCurrency,
+  formatDate as fmtDate,
+  formatDateTime as fmtDateTime,
+} from "../../ui/formatters";
+import {
   BarChart3,
   CalendarDays,
   ChefHat,
@@ -172,7 +177,7 @@ export function ReportsCenter({ token, canView, canExport }: Props) {
         <strong>Restaurant OS — Relatório</strong>
         <span>
           Período: {formatDate(range.from)} a {formatDate(range.to)} · Emitido em{" "}
-          {new Date().toLocaleString("pt-BR")}
+          {fmtDateTime(new Date().toISOString())}
         </span>
       </div>
 
@@ -822,20 +827,15 @@ function localDate(date: Date): string {
 }
 
 function money(cents: number): string {
-  return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(cents / 100);
+  return formatCurrency(cents);
 }
 
 function formatDate(value: string): string {
-  return new Date(`${value}T00:00:00`).toLocaleDateString("pt-BR");
+  return fmtDate(`${value}T00:00:00`);
 }
 
 function formatDateTime(value: string): string {
-  return new Date(value).toLocaleString("pt-BR", {
-    day: "2-digit",
-    month: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return fmtDateTime(value);
 }
 
 function methodLabel(method: string): string {

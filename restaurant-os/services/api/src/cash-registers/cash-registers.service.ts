@@ -623,6 +623,73 @@ export class CashRegistersService {
     return this.calculateSummary(user, closed);
   }
 
+  /** Reabre um caixa fechado (uso administrativo). Gateado pela filial. */
+  async reopen(user: JwtPayload, id: string) {
+    const branchId = this.getBranchId(user);
+    const cashRegister = await this.getCashRegister(user, id);
+
+    const settings = await this.settingsService.getEffectiveSettings(user);
+    if (!settings.allowCashRegisterReopen) {
+      throw new BadRequestException(
+        'Reabertura de caixa está desabilitada nas configurações da filial.',
+      );
+    }
+    if (cashRegister.status !== CashRegisterStatus.CLOSED) {
+      throw new BadRequestException(
+        'Somente caixas fechados podem ser reabertos.',
+      );
+    }
+    const openExists = await this.prisma.cashRegister.findFirst({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        status: CashRegisterStatus.OPEN,
+      },
+      select: { id: true },
+    });
+    if (openExists) {
+      throw new BadRequestException(
+        'Já existe um caixa aberto. Feche-o antes de reabrir outro.',
+      );
+    }
+
+    const reopened = await this.prisma.$transaction(async (tx) => {
+      await tx.cashMethodReconciliation.deleteMany({
+        where: { cashRegisterId: id },
+      });
+      await tx.cashMovement.deleteMany({
+        where: { cashRegisterId: id, type: CashMovementType.CLOSING },
+      });
+      return tx.cashRegister.update({
+        where: { id },
+        data: {
+          status: CashRegisterStatus.OPEN,
+          closedBy: null,
+          closedAt: null,
+          closingAmountCents: 0,
+          expectedCashCents: null,
+          differenceCents: null,
+        },
+      });
+    });
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'cash_register.reopened',
+      entity: 'CashRegister',
+      entityId: id,
+      before: this.toJson(cashRegister),
+      after: this.toJson(reopened),
+    });
+    this.emit(user, branchId, 'cash_register.reopened', {
+      cashRegisterId: id,
+    });
+
+    return this.calculateSummary(user, reopened);
+  }
+
   private formatMoney(cents: number) {
     return new Intl.NumberFormat('pt-BR', {
       style: 'currency',

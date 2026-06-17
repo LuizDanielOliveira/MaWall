@@ -17,6 +17,7 @@ import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { SettingsService } from '../settings/settings.service';
+import { StockService } from '../inventory/stock.service';
 import { ApplyDiscountDto } from './dto/apply-discount.dto';
 import { BillQueryDto, BillSortMode } from './dto/bill-query.dto';
 import { CloseBillDto } from './dto/close-bill.dto';
@@ -40,6 +41,7 @@ export class BillsService {
     private readonly auditLogService: AuditLogService,
     private readonly realtimeService: RealtimeService,
     private readonly settingsService: SettingsService,
+    private readonly stockService: StockService,
   ) {}
 
   private getBranchId(user: JwtPayload) {
@@ -545,6 +547,32 @@ export class BillsService {
       throw new BadRequestException('Conta já fechada');
     }
 
+    // Config da filial: desconto só vale se habilitado, com motivo (se exigido)
+    // e dentro do limite percentual configurado.
+    const settings = await this.settingsService.ensureBranchSettings(
+      user.tenantId,
+      branchId,
+    );
+    if (!settings.allowDiscounts) {
+      throw new BadRequestException(
+        'Descontos estão desabilitados nas configurações da filial.',
+      );
+    }
+    if (settings.requireDiscountReason && !dto.note?.trim()) {
+      throw new BadRequestException('Informe o motivo do desconto.');
+    }
+    const subtotalCents = bill.items.reduce(
+      (total, item) => total + item.totalCents,
+      0,
+    );
+    const discountPercent =
+      subtotalCents > 0 ? (dto.discountCents / subtotalCents) * 100 : 0;
+    if (discountPercent > settings.defaultDiscountLimitPercent) {
+      throw new BadRequestException(
+        `Desconto de ${Math.round(discountPercent)}% excede o limite de ${settings.defaultDiscountLimitPercent}% permitido nas configurações.`,
+      );
+    }
+
     const updated = await this.prisma.$transaction(async (tx) => {
       await tx.bill.update({
         where: { id: bill.id },
@@ -687,9 +715,20 @@ export class BillsService {
         throw new BadRequestException('Conta já está paga');
       }
 
-      if (dto.amountCents > remainingCents) {
+      // Config da filial: pagamento maior que o restante só com troco habilitado.
+      if (dto.amountCents > remainingCents && !settings.allowOverpayment) {
         throw new BadRequestException(
           `Pagamento maior que o valor restante. Restante: ${this.formatMoney(remainingCents)}.`,
+        );
+      }
+
+      // Config da filial: pagamento parcial só se habilitado.
+      if (
+        dto.amountCents < remainingCents &&
+        !settings.allowPartialPayments
+      ) {
+        throw new BadRequestException(
+          `Pagamento parcial está desabilitado. Registre o valor total. Restante: ${this.formatMoney(remainingCents)}.`,
         );
       }
 
@@ -821,6 +860,24 @@ export class BillsService {
           closedAt: now,
         },
       });
+
+      // Config da filial: baixar estoque ao fechar a conta, se for esse o momento.
+      const sessionItems = await tx.orderItem.findMany({
+        where: {
+          order: {
+            tableSessionId: bill.tableSessionId,
+            tenantId: user.tenantId,
+            branchId,
+          },
+        },
+        select: { id: true },
+      });
+      await this.stockService.consumeOrderItemsAtTiming(
+        tx,
+        user,
+        sessionItems.map((item) => item.id),
+        'ON_BILL_CLOSED',
+      );
 
       await tx.tableSessionEvent.create({
         data: {

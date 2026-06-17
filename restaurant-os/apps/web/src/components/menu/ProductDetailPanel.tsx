@@ -9,6 +9,7 @@ import {
   X,
 } from "lucide-react";
 import type { Product } from "../../lib/api";
+import { formatDate, formatDateTime } from "../../ui/formatters";
 import { ProductModifierGroupsPanel } from "../modifiers/ProductModifierGroupsPanel";
 import { ProductRecipePanel } from "./ProductRecipePanel";
 import { ProductStatusPill } from "./ProductStatusPill";
@@ -155,12 +156,8 @@ export function ProductDetailPanel({
       </dl>
 
       <div className="menu-detail-dates">
-        <span>
-          Criado em {new Date(product.createdAt).toLocaleDateString("pt-BR")}
-        </span>
-        <span>
-          Atualizado em {new Date(product.updatedAt).toLocaleString("pt-BR")}
-        </span>
+        <span>Criado em {formatDate(product.createdAt)}</span>
+        <span>Atualizado em {formatDateTime(product.updatedAt)}</span>
       </div>
 
       <ProductModifierGroupsPanel

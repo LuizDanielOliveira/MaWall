@@ -1,5 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  formatCurrency,
+  formatDate as fmtDate,
+  formatDateTime as fmtDateTime,
+} from "../../ui/formatters";
+import {
   CalendarDays,
   Clock,
   Mail,
@@ -637,25 +642,13 @@ function CustomerFormDialog({
 }
 
 function formatMoney(cents: number) {
-  return new Intl.NumberFormat("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-  }).format(cents / 100);
+  return formatCurrency(cents);
 }
 
 function formatDate(value: string) {
-  return new Date(value).toLocaleDateString("pt-BR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "2-digit",
-  });
+  return fmtDate(value);
 }
 
 function formatDateTime(value: string) {
-  return new Date(value).toLocaleString("pt-BR", {
-    day: "2-digit",
-    month: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return fmtDateTime(value);
 }

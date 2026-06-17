@@ -90,6 +90,12 @@ export class TablesService {
             waiterId: true,
             openedAt: true,
             status: true,
+            customer: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
             bill: {
               select: {
                 id: true,

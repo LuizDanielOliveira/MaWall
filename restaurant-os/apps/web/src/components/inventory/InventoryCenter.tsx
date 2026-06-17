@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { formatDate, formatDateTime } from "../../ui/formatters";
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
@@ -878,7 +879,7 @@ function MovementsView({
               {movements.map((movement) => (
                 <tr key={movement.id}>
                   <td>
-                    {new Date(movement.createdAt).toLocaleString("pt-BR")}
+                    {formatDateTime(movement.createdAt)}
                   </td>
                   <td>
                     <strong>{movement.ingredient.name}</strong>
@@ -1060,7 +1061,7 @@ function PurchasesView({
               <footer>
                 <span>
                   Criado em{" "}
-                  {new Date(purchase.createdAt).toLocaleDateString("pt-BR")}
+                  {formatDate(purchase.createdAt)}
                 </span>
                 <div className="inv-po-actions">
                   <PrintButton

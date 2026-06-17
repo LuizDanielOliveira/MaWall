@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { formatDateTime as fmtDateTime } from "../../ui/formatters";
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
@@ -141,14 +142,7 @@ export function CashCenter({
       if (!map.has(register.id)) {
         const stamp =
           register.closedAt ?? register.openedAt ?? register.createdAt;
-        const date = stamp
-          ? new Date(stamp).toLocaleDateString("pt-BR", {
-              day: "2-digit",
-              month: "2-digit",
-              hour: "2-digit",
-              minute: "2-digit",
-            })
-          : null;
+        const date = stamp ? fmtDateTime(stamp) : null;
         map.set(register.id, {
           id: register.id,
           name: date ? `${register.name} · ${date}` : register.name,

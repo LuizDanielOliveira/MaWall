@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { formatTime as fmtTime } from "../../ui/formatters";
 import {
   BellRing,
   CalendarClock,
@@ -886,10 +887,7 @@ function minutesSince(value: string) {
 }
 
 function formatTime(value: string) {
-  return new Date(value).toLocaleTimeString("pt-BR", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return fmtTime(value);
 }
 
 function errorMessage(error: unknown) {

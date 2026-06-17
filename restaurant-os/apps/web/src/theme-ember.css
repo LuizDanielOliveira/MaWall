@@ -926,6 +926,26 @@ a {
   background: var(--st-dirty);
 }
 
+/* Reserva próxima: badge discreto no canto da mesa. */
+.gmap-beacon.is-reservation {
+  top: -8px;
+  left: -6px;
+  right: auto;
+  background: var(--accent, #7c5cff);
+}
+
+/* Nome do cliente na mesa ocupada (opcional, por privacidade). */
+.gmap-customer {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
 /* "preparo": vaporzinho discreto */
 .gmap-steam {
   position: absolute;

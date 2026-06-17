@@ -4,6 +4,10 @@ import {
   type UnitOfMeasure,
   type WasteReason,
 } from "../../lib/api";
+import {
+  formatCurrency,
+  formatQuantity as formatQuantityCanonical,
+} from "../../ui/formatters";
 
 export const unitLabel: Record<UnitOfMeasure, string> = {
   UNIT: "un",
@@ -36,16 +40,11 @@ export const wasteReasonLabel: Record<WasteReason, string> = {
 };
 
 export function formatInventoryMoney(valueCents: number) {
-  return new Intl.NumberFormat("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-  }).format(valueCents / 100);
+  return formatCurrency(valueCents);
 }
 
 export function formatQuantity(value: number, unit: UnitOfMeasure) {
-  return `${new Intl.NumberFormat("pt-BR", {
-    maximumFractionDigits: 3,
-  }).format(value)} ${unitLabel[unit]}`;
+  return `${formatQuantityCanonical(value)} ${unitLabel[unit]}`;
 }
 
 export function parseInventoryMoney(value: string) {

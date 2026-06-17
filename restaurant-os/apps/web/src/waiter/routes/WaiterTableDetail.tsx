@@ -1,5 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
+  formatDateTime as fmtDateTime,
+  formatTime as fmtTime,
+} from "../../ui/formatters";
+import {
   ArrowLeft,
   Ban,
   CreditCard,
@@ -639,10 +643,7 @@ function formatClock(iso?: string | null): string {
   if (!iso) return "-";
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "-";
-  return date.toLocaleTimeString("pt-BR", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return fmtTime(iso);
 }
 
 function formatModifiers(modifiers: NonNullable<VisibleOrderItem["modifiers"]>): string {
@@ -768,12 +769,7 @@ function formatTimelineTime(iso?: string | null): string {
   if (!iso) return "-";
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "-";
-  return date.toLocaleString("pt-BR", {
-    day: "2-digit",
-    month: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return fmtDateTime(iso);
 }
 
 function ActionButton({

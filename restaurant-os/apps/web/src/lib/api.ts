@@ -818,6 +818,7 @@ export type RestaurantTable = {
     waiterId: string | null;
     openedAt: string;
     status: TableSessionStatus;
+    customer?: { id: string; name: string } | null;
     bill?: Pick<Bill, "id" | "status" | "totalCents" | "paidCents"> | null;
     orders?: Array<{
       id: string;

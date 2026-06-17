@@ -1,5 +1,5 @@
 import { Printer } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { api, type DocumentEnvelope } from "../../lib/api";
 import { useAuth } from "../../auth/auth-context";
@@ -18,6 +18,10 @@ type PrintButtonProps = {
   variant?: "primary" | "ghost" | "chip";
   className?: string;
   title?: string;
+  /** Quando `false`, o botão não é renderizado (gate por configuração da filial). */
+  enabled?: boolean;
+  /** Quando passa a `true`, abre o documento automaticamente (uma vez). */
+  autoOpen?: boolean;
 };
 
 /**
@@ -33,6 +37,8 @@ export function PrintButton({
   variant = "ghost",
   className,
   title,
+  enabled = true,
+  autoOpen = false,
 }: PrintButtonProps) {
   const { token } = useAuth();
   const { can } = usePermissions();
@@ -41,8 +47,20 @@ export function PrintButton({
   const [envelope, setEnvelope] = useState<DocumentEnvelope | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [printedOnce, setPrintedOnce] = useState(false);
+  const autoOpenedRef = useRef(false);
 
-  if (permission && !can(permission)) {
+  const allowed = enabled && (!permission || can(permission));
+
+  // Abre automaticamente uma única vez quando solicitado (auto-print do KDS).
+  useEffect(() => {
+    if (autoOpen && allowed && !autoOpenedRef.current) {
+      autoOpenedRef.current = true;
+      void handleOpen();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoOpen, allowed]);
+
+  if (!allowed) {
     return null;
   }
 
