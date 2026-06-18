@@ -15,12 +15,14 @@ type ProductionColumnProps = {
   recentTicketIds: Set<string>;
   transitioningTicketIds: Set<string>;
   focusedTicketId?: string | null;
+  selectedTicketId?: string | null;
   permissions: ProductionPermissions;
   onAction: (
     ticket: KitchenTicket,
     action: ProductionTicketAction,
   ) => Promise<void>;
   onItemReady: (ticket: KitchenTicket, orderItemId: string) => Promise<void>;
+  onSelect: (ticketId: string) => void;
 };
 
 export function ProductionColumn({
@@ -32,9 +34,11 @@ export function ProductionColumn({
   recentTicketIds,
   transitioningTicketIds,
   focusedTicketId,
+  selectedTicketId,
   permissions,
   onAction,
   onItemReady,
+  onSelect,
 }: ProductionColumnProps) {
   return (
     <section
@@ -60,9 +64,11 @@ export function ProductionColumn({
               recent={recentTicketIds.has(ticket.id)}
               transitioning={transitioningTicketIds.has(ticket.id)}
               focused={focusedTicketId === ticket.id}
+              selected={selectedTicketId === ticket.id}
               permissions={permissions}
               onAction={onAction}
               onItemReady={onItemReady}
+              onSelect={onSelect}
             />
           ))
         )}

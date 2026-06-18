@@ -63,7 +63,7 @@ export function ProductionToolbar({
   onRefresh,
   onToggleFullscreen,
 }: ProductionToolbarProps) {
-  const statuses: ProductionStatusFilter[] = [
+  const statuses: ("ALL" | ActiveProductionStatus)[] = [
     "ALL",
     "OPEN",
     "IN_PREPARATION",

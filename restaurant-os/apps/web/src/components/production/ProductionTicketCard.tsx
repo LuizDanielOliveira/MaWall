@@ -38,6 +38,8 @@ type ProductionTicketCardProps = {
     action: ProductionTicketAction,
   ) => Promise<void>;
   onItemReady: (ticket: KitchenTicket, orderItemId: string) => Promise<void>;
+  selected?: boolean;
+  onSelect?: (ticketId: string) => void;
 };
 
 export function ProductionTicketCard({
@@ -50,6 +52,8 @@ export function ProductionTicketCard({
   permissions,
   onAction,
   onItemReady,
+  selected,
+  onSelect,
 }: ProductionTicketCardProps) {
   const { settings } = useBranchSettingsContext();
   const isBar = ticket.kitchenStation?.type === "BAR";
@@ -110,9 +114,12 @@ export function ProductionTicketCard({
         transitioning ? "is-transitioning" : "",
         busy ? "is-updating" : "",
         focused ? "is-operation-focus" : "",
+        selected ? "is-selected" : "",
+        onSelect ? "is-clickable" : "",
       ]
         .filter(Boolean)
         .join(" ")}
+      onClick={onSelect ? () => onSelect(ticket.id) : undefined}
     >
       <header className="production-ticket-header">
         <div>
@@ -194,9 +201,10 @@ export function ProductionTicketCard({
                       itemDone ? "Item pronto" : "Marcar item como pronto"
                     }
                     aria-pressed={itemDone}
-                    onClick={() =>
-                      canBump && void onItemReady(ticket, item.orderItemId)
-                    }
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (canBump) void onItemReady(ticket, item.orderItemId);
+                    }}
                   >
                     <CheckCircle2 size={16} />
                   </button>
@@ -219,19 +227,27 @@ export function ProductionTicketCard({
       </div>
 
       {(printEnabled || autoPrint) && (
-        <PrintButton
-          load={(token) =>
-            isBar
-              ? api.documents.barTicket(token, ticket.id)
-              : api.documents.kitchenTicket(token, ticket.id)
-          }
-          reference={{ type: isBar ? "bar-ticket" : "kitchen-ticket", id: ticket.id }}
-          permission={isBar ? "document.print_bar" : "document.print_kitchen"}
-          enabled={printEnabled || autoPrint}
-          autoOpen={autoPrint}
-          label="Imprimir comanda"
-          variant="ghost"
-        />
+        <span
+          className="production-ticket-print"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <PrintButton
+            load={(token) =>
+              isBar
+                ? api.documents.barTicket(token, ticket.id)
+                : api.documents.kitchenTicket(token, ticket.id)
+            }
+            reference={{
+              type: isBar ? "bar-ticket" : "kitchen-ticket",
+              id: ticket.id,
+            }}
+            permission={isBar ? "document.print_bar" : "document.print_kitchen"}
+            enabled={printEnabled || autoPrint}
+            autoOpen={autoPrint}
+            label="Imprimir comanda"
+            variant="ghost"
+          />
+        </span>
       )}
 
       {action && (
@@ -243,7 +259,10 @@ export function ProductionTicketCard({
               ? "Seu perfil não tem permissão para esta ação."
               : undefined
           }
-          onClick={() => void onAction(ticket, action.id)}
+          onClick={(e) => {
+            e.stopPropagation();
+            void onAction(ticket, action.id);
+          }}
         >
           {action.id === "start" && <PlayCircle size={19} />}
           {action.id === "ready" && <CheckCircle2 size={19} />}

@@ -1,14 +1,26 @@
-import { CheckCircle2, FilterX, ShieldAlert } from "lucide-react";
+import {
+  BellRing,
+  BellOff,
+  CheckCircle2,
+  FilterX,
+  ShieldAlert,
+  Wifi,
+  WifiOff,
+} from "lucide-react";
 import type { ProductionKind } from "./production.types";
 
 export function ProductionEmptyState({
   kind,
   filtered = false,
   forbidden = false,
+  realtimeActive = false,
+  soundOn = false,
 }: {
   kind: ProductionKind;
   filtered?: boolean;
   forbidden?: boolean;
+  realtimeActive?: boolean;
+  soundOn?: boolean;
 }) {
   if (forbidden) {
     return (
@@ -31,12 +43,25 @@ export function ProductionEmptyState({
   }
 
   return (
-    <div className="production-empty-state">
-      <CheckCircle2 size={30} />
+    <div className="production-empty-state is-premium">
+      <div className="production-empty-mark">
+        <CheckCircle2 size={34} />
+      </div>
       <strong>{kind === "kitchen" ? "Cozinha em dia" : "Bar em dia"}</strong>
       <span>
-        Nenhum ticket ativo. Novos pedidos aparecerão aqui automaticamente.
+        Fila limpa. Novos pedidos entram aqui automaticamente e já começam o
+        preparo.
       </span>
+      <div className="production-empty-status">
+        <span className={realtimeActive ? "is-on" : "is-off"}>
+          {realtimeActive ? <Wifi size={13} /> : <WifiOff size={13} />}
+          {realtimeActive ? "Tempo real ativo" : "Sem tempo real"}
+        </span>
+        <span className={soundOn ? "is-on" : "is-off"}>
+          {soundOn ? <BellRing size={13} /> : <BellOff size={13} />}
+          {soundOn ? "Som ligado" : "Som desligado"}
+        </span>
+      </div>
     </div>
   );
 }
