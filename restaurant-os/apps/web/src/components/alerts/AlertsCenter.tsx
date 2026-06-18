@@ -3,12 +3,16 @@ import {
   BellRing,
   Check,
   CheckCircle2,
+  ChevronRight,
   Eye,
+  Info,
   Lock,
   ShieldCheck,
+  Siren,
+  TriangleAlert,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   ApiError,
   api,
@@ -32,6 +36,18 @@ type Props = {
   canManage: boolean;
   focusedAlertId?: string | null;
   onNavigate: (target: OperationalAlertTarget) => void;
+};
+
+const severityRank: Record<AlertSeverity, number> = {
+  CRITICAL: 0,
+  WARNING: 1,
+  INFO: 2,
+};
+
+const severityIcon: Record<AlertSeverity, ReactNode> = {
+  CRITICAL: <Siren size={17} />,
+  WARNING: <TriangleAlert size={17} />,
+  INFO: <Info size={17} />,
 };
 
 export function AlertsCenter({
@@ -68,7 +84,9 @@ export function AlertsCenter({
 
   function refresh() {
     void queryClient.invalidateQueries({ queryKey: ["operational-alerts"] });
-    void queryClient.invalidateQueries({ queryKey: ["operational-alerts-summary"] });
+    void queryClient.invalidateQueries({
+      queryKey: ["operational-alerts-summary"],
+    });
   }
 
   useEffect(() => {
@@ -96,13 +114,7 @@ export function AlertsCenter({
   });
 
   const operationalAction = useMutation({
-    mutationFn: async ({
-      id,
-      kind,
-    }: {
-      id: string;
-      kind: "view" | "resolve";
-    }) => ({
+    mutationFn: async ({ id, kind }: { id: string; kind: "view" | "resolve" }) => ({
       kind,
       result:
         kind === "view"
@@ -125,6 +137,15 @@ export function AlertsCenter({
       ),
   });
 
+  const alerts = useMemo(() => {
+    const list = listQuery.data ?? [];
+    return [...list].sort((a, b) => {
+      const rank = severityRank[a.severity] - severityRank[b.severity];
+      if (rank !== 0) return rank;
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+  }, [listQuery.data]);
+
   if (!canView) {
     return (
       <div className="cc-empty-card">
@@ -135,11 +156,22 @@ export function AlertsCenter({
     );
   }
 
-  const alerts = listQuery.data ?? [];
   const summary = summaryQuery.data;
+  const totalOpen = summary?.totalOpen ?? 0;
+  const totalCritical = summary?.totalCritical ?? 0;
+  const totalWarning = summary?.totalWarning ?? 0;
+  const totalInfo = Math.max(0, totalOpen - totalCritical - totalWarning);
   const activeModules = summary
-    ? (Object.entries(summary.byModule).filter(([, n]) => n > 0) as [AlertModule, number][])
+    ? (Object.entries(summary.byModule).filter(([, n]) => n > 0) as [
+        AlertModule,
+        number,
+      ][])
     : [];
+
+  const setSeverityFilter = (next: AlertSeverity | "ALL") => {
+    setStatus("ACTIVE");
+    setSeverity((current) => (current === next ? "ALL" : next));
+  };
 
   return (
     <div className="alr-page">
@@ -154,18 +186,67 @@ export function AlertsCenter({
         </div>
       </header>
 
-      <div className="alr-metrics">
-        <Metric label="Abertos" value={summary?.totalOpen ?? 0} />
-        <Metric label="Críticos" value={summary?.totalCritical ?? 0} tone="critical" />
-        <Metric label="Atenção" value={summary?.totalWarning ?? 0} tone="warning" />
-      </div>
+      {status === "ACTIVE" && totalCritical > 0 && (
+        <div className="alr-nag" role="alert">
+          <Siren size={20} />
+          <div>
+            <strong>
+              {totalCritical} alerta{totalCritical > 1 ? "s" : ""} crítico
+              {totalCritical > 1 ? "s" : ""} exige{totalCritical > 1 ? "m" : ""}{" "}
+              ação agora
+            </strong>
+            <span>Resolva para parar os avisos.</span>
+          </div>
+          <button onClick={() => setSeverityFilter("CRITICAL")}>
+            Ver críticos
+            <ChevronRight size={15} />
+          </button>
+        </div>
+      )}
 
       {banner && (
         <div className="alr-banner" role="status">
           <ShieldCheck size={16} />
           {banner}
+          <button onClick={() => setBanner(null)} aria-label="Fechar">
+            <X size={14} />
+          </button>
         </div>
       )}
+
+      <div className="alr-summary">
+        <SummaryChip
+          label="Abertos"
+          value={totalOpen}
+          icon={<BellRing size={16} />}
+          active={severity === "ALL"}
+          onClick={() => setSeverityFilter("ALL")}
+        />
+        <SummaryChip
+          label="Críticos"
+          value={totalCritical}
+          tone="critical"
+          icon={<Siren size={16} />}
+          active={severity === "CRITICAL"}
+          onClick={() => setSeverityFilter("CRITICAL")}
+        />
+        <SummaryChip
+          label="Atenção"
+          value={totalWarning}
+          tone="warning"
+          icon={<TriangleAlert size={16} />}
+          active={severity === "WARNING"}
+          onClick={() => setSeverityFilter("WARNING")}
+        />
+        <SummaryChip
+          label="Informativos"
+          value={totalInfo}
+          tone="info"
+          icon={<Info size={16} />}
+          active={severity === "INFO"}
+          onClick={() => setSeverityFilter("INFO")}
+        />
+      </div>
 
       <div className="alr-filters">
         <Segmented
@@ -177,13 +258,10 @@ export function AlertsCenter({
             ["DISMISSED", "Ignorados"],
           ]}
         />
-        <select value={severity} onChange={(e) => setSeverity(e.target.value as AlertSeverity | "ALL")}>
-          <option value="ALL">Toda gravidade</option>
-          <option value="CRITICAL">Crítico</option>
-          <option value="WARNING">Atenção</option>
-          <option value="INFO">Informativo</option>
-        </select>
-        <select value={moduleFilter} onChange={(e) => setModuleFilter(e.target.value as AlertModule | "ALL")}>
+        <select
+          value={moduleFilter}
+          onChange={(e) => setModuleFilter(e.target.value as AlertModule | "ALL")}
+        >
           <option value="ALL">Todos os módulos</option>
           {activeModules.map(([m, n]) => (
             <option key={m} value={m}>
@@ -197,10 +275,18 @@ export function AlertsCenter({
         {listQuery.isLoading ? (
           <div className="cust-muted">Carregando alertas…</div>
         ) : alerts.length === 0 ? (
-          <div className="cust-empty">
-            <CheckCircle2 size={28} />
-            <strong>Nenhum alerta ativo</strong>
-            <span>A operação está dentro dos parâmetros configurados.</span>
+          <div className="cust-empty alr-empty">
+            <CheckCircle2 size={30} />
+            <strong>
+              {status === "ACTIVE"
+                ? "Tudo sob controle"
+                : "Nenhum alerta aqui"}
+            </strong>
+            <span>
+              {status === "ACTIVE"
+                ? "A operação está dentro dos parâmetros configurados."
+                : "Nada para mostrar neste filtro."}
+            </span>
           </div>
         ) : (
           alerts.map((alert) => (
@@ -218,9 +304,7 @@ export function AlertsCenter({
               onView={() =>
                 operationalAction.mutate({ id: alert.id, kind: "view" })
               }
-              onAck={() =>
-                statusAction.mutate({ id: alert.id, kind: "ack" })
-              }
+              onAck={() => statusAction.mutate({ id: alert.id, kind: "ack" })}
               onResolve={() =>
                 operationalAction.mutate({ id: alert.id, kind: "resolve" })
               }
@@ -261,11 +345,15 @@ function AlertCard({
       id={`operational-alert-${alert.id}`}
       className={`alr-card sev-${tone}${focused ? " is-focused" : ""}`}
     >
-      <span className="alr-dot" />
+      <span className="alr-card-icon">{severityIcon[alert.severity]}</span>
       <div className="alr-card-main">
         <div className="alr-card-top">
           <strong>{alert.title}</strong>
-          <span className={`rsv-pill tone-${tone === "critical" ? "danger" : tone === "warning" ? "amber" : "info"}`}>
+          <span
+            className={`rsv-pill tone-${
+              tone === "critical" ? "danger" : tone === "warning" ? "amber" : "info"
+            }`}
+          >
             {severityLabel[alert.severity]}
           </span>
           <span className="alr-module">{moduleLabel[alert.module]}</span>
@@ -279,22 +367,26 @@ function AlertCard({
         </small>
       </div>
       <div className="alr-actions">
-        <button onClick={onView} disabled={busy}>
+        <button onClick={onView} disabled={busy} title="Abrir no sistema">
           <Eye size={14} /> Visualizar
         </button>
         {canManage && active && (
           <>
-          {alert.status === "OPEN" && (
-            <button onClick={onAck} disabled={busy} title="Assumir ocorrência">
-              <BellRing size={14} />
+            {alert.status === "OPEN" && (
+              <button
+                onClick={onAck}
+                disabled={busy}
+                title="Assumir (silencia até resolver)"
+              >
+                <BellRing size={14} />
+              </button>
+            )}
+            <button className="is-primary" onClick={onResolve} disabled={busy}>
+              <Check size={14} /> Resolver
             </button>
-          )}
-          <button className="is-primary" onClick={onResolve} disabled={busy}>
-            <Check size={14} /> Resolver
-          </button>
-          <button onClick={onDismiss} disabled={busy} title="Ignorar">
-            <X size={14} />
-          </button>
+            <button onClick={onDismiss} disabled={busy} title="Ignorar">
+              <X size={14} />
+            </button>
           </>
         )}
       </div>
@@ -302,12 +394,31 @@ function AlertCard({
   );
 }
 
-function Metric({ label, value, tone }: { label: string; value: number; tone?: string }) {
+function SummaryChip({
+  label,
+  value,
+  tone,
+  icon,
+  active,
+  onClick,
+}: {
+  label: string;
+  value: number;
+  tone?: string;
+  icon: ReactNode;
+  active: boolean;
+  onClick: () => void;
+}) {
   return (
-    <div className={tone ? `alr-metric tone-${tone}` : "alr-metric"}>
+    <button
+      type="button"
+      className={`alr-chip${tone ? ` tone-${tone}` : ""}${active ? " is-active" : ""}`}
+      onClick={onClick}
+    >
+      <span className="alr-chip-icon">{icon}</span>
       <strong>{value}</strong>
       <span>{label}</span>
-    </div>
+    </button>
   );
 }
 
@@ -323,7 +434,11 @@ function Segmented({
   return (
     <div className="alr-seg">
       {options.map(([v, label]) => (
-        <button key={v} className={value === v ? "is-active" : ""} onClick={() => onChange(v)}>
+        <button
+          key={v}
+          className={value === v ? "is-active" : ""}
+          onClick={() => onChange(v)}
+        >
           {label}
         </button>
       ))}
