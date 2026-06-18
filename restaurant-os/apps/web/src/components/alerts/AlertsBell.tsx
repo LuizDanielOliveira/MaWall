@@ -78,6 +78,15 @@ export function AlertsBell({
     }
   }, [summaryQuery.data?.totalOpen, summaryQuery.data?.totalCritical, soundEnabled, notifyEnabled]);
 
+  // Nag PERSISTENTE: enquanto houver alerta CRÍTICO aberto, bipa a cada 20s
+  // (incomoda até alguém resolver/assumir). Respeita "Ativar som nos alertas".
+  const criticalCount = summaryQuery.data?.totalCritical ?? 0;
+  useEffect(() => {
+    if (!soundEnabled || criticalCount <= 0) return;
+    const timer = window.setInterval(() => playAlertSound(true), 20_000);
+    return () => window.clearInterval(timer);
+  }, [soundEnabled, criticalCount]);
+
   const listQuery = useQuery({
     queryKey: ["operational-alerts", "ACTIVE", "ALL", "ALL"],
     queryFn: () => api.operationalAlerts(token as string, {}),
