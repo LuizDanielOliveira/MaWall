@@ -87,6 +87,10 @@ export function ProductionTicketCard({
   const ageTone = timerTone;
 
   const items = ticket.items ?? [];
+  const itemCount = items.reduce(
+    (total, item) => total + (item.orderItem?.quantity ?? 1),
+    0,
+  );
   const actionPermission =
     action?.id === "start"
       ? permissions.canStart
@@ -113,7 +117,7 @@ export function ProductionTicketCard({
       <header className="production-ticket-header">
         <div>
           <strong>{getTableLabel(ticket)}</strong>
-          <span>
+          <span className="production-ticket-subtitle">
             Pedido #{shortProductionId(ticket.orderId)}
             {ticket.order?.session?.waiterName
               ? ` · ${ticket.order.session.waiterName}`
@@ -152,13 +156,7 @@ export function ProductionTicketCard({
           }
         </span>
         <span>{ticket.kitchenStation?.name ?? "Sem estação"}</span>
-        <span>
-          {items.reduce(
-            (total, item) => total + (item.orderItem?.quantity ?? 1),
-            0,
-          )}{" "}
-          item(ns)
-        </span>
+        <span>{itemCount} item(ns)</span>
         {ticket.priority > 0 && (
           <span className="ticket-priority">Prioridade {ticket.priority}</span>
         )}
@@ -204,7 +202,7 @@ export function ProductionTicketCard({
                   </button>
                 )}
                 <strong>{item.orderItem?.quantity ?? 1}x</strong>
-                <span>
+                <span className="production-ticket-item-name">
                   {item.orderItem?.product?.name ?? `Item ${item.orderItemId}`}
                 </span>
               </div>

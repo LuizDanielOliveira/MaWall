@@ -139,7 +139,7 @@ export function ProductionToolbar({
           })}
         </div>
 
-        <label className="production-select-control">
+        <label className="production-select-control production-station-select">
           <ListFilter size={16} />
           <select
             value={selectedStationId}
@@ -155,7 +155,7 @@ export function ProductionToolbar({
           </select>
         </label>
 
-        <label className="production-select-control">
+        <label className="production-select-control production-sort-select">
           <select
             value={sortMode}
             onChange={(event) =>

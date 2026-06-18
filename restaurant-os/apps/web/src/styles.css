@@ -6308,20 +6308,25 @@ textarea:focus-visible {
 /* -------------------------------------------------------------------------- */
 
 .production-page-stack {
-  min-height: calc(100vh - 130px);
+  height: calc(100dvh - 120px);
+  min-height: 560px;
+  gap: 0;
 }
 
 .production-board-kds {
   /* Altura limitada + flex: a área de colunas preenche o resto e cada lista
      rola sozinha (sem max-height mágico que quebrava com muitos pedidos). */
-  height: calc(100vh - 148px);
-  min-height: 460px;
-  padding: 0;
-  gap: 12px;
+  height: 100%;
+  min-height: 0;
+  padding: 12px;
+  gap: 10px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
 }
 
 .production-board-kds > .production-toolbar,
@@ -6330,18 +6335,18 @@ textarea:focus-visible {
 }
 
 .production-toolbar {
-  position: sticky;
-  top: 92px;
+  position: relative;
+  top: auto;
   z-index: 12;
   display: grid;
   grid-template-columns: minmax(240px, 1fr) auto;
   gap: 12px 18px;
-  padding: 14px;
+  padding: 12px;
   border: 1px solid var(--border);
-  border-radius: 8px;
-  background: rgba(255, 254, 250, 0.96);
-  box-shadow: var(--shadow-sm);
-  backdrop-filter: blur(14px);
+  border-radius: 14px;
+  background: #fffefa;
+  box-shadow: none;
+  backdrop-filter: none;
 }
 
 .production-toolbar-title {
@@ -6454,10 +6459,11 @@ textarea:focus-visible {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .production-status-filter {
-  min-width: 0;
+  min-width: min(100%, 430px);
   display: flex;
   align-items: center;
   gap: 3px;
@@ -6466,6 +6472,11 @@ textarea:focus-visible {
   border-radius: 8px;
   background: var(--bg-soft);
   overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.production-status-filter::-webkit-scrollbar {
+  display: none;
 }
 
 .production-status-filter button {
@@ -6524,7 +6535,12 @@ textarea:focus-visible {
   font-weight: 750;
 }
 
-.production-select-control:nth-of-type(2) {
+.production-station-select {
+  min-width: min(100%, 190px);
+}
+
+.production-sort-select {
+  min-width: 150px;
   margin-left: auto;
 }
 
@@ -6556,26 +6572,27 @@ textarea:focus-visible {
 
 .production-board-kds .production-metrics {
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 7px;
+  gap: 8px;
 }
 
 .production-board-kds .production-metric {
   min-width: 0;
-  grid-template-columns: 28px minmax(0, 1fr) auto;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
-  padding: 9px 11px;
-  border-radius: 8px;
-  background: var(--surface);
+  min-height: 48px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--bg-soft);
 }
 
 .production-board-kds .production-metric-icon {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   display: grid;
   place-items: center;
-  border-radius: 6px;
-  background: var(--surface-2);
+  border-radius: 10px;
+  background: var(--surface);
   color: var(--text-soft);
 }
 
@@ -6586,14 +6603,14 @@ textarea:focus-visible {
 
 .production-board-kds .production-metric span {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 850;
   text-transform: uppercase;
   letter-spacing: 0;
 }
 
 .production-board-kds .production-metric strong {
-  font-size: 17px;
+  font-size: 18px;
   white-space: nowrap;
 }
 
@@ -6611,9 +6628,10 @@ textarea:focus-visible {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: repeat(3, minmax(280px, 1fr));
+  grid-template-columns: repeat(3, minmax(320px, 1fr));
   align-items: stretch;
-  gap: 10px;
+  gap: 12px;
+  padding-bottom: 2px;
 }
 
 /* Visão por estação: linha única que rola na horizontal (colunas continuam
@@ -6621,7 +6639,7 @@ textarea:focus-visible {
 .production-columns.view-station {
   grid-template-columns: none;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(300px, 1fr);
+  grid-auto-columns: minmax(330px, 1fr);
   overflow-x: auto;
   overscroll-behavior-x: contain;
 }
@@ -6633,16 +6651,16 @@ textarea:focus-visible {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  background: rgba(255, 254, 250, 0.68);
+  border-radius: 14px;
+  background: #fffefa;
   overflow: hidden;
 }
 
 .production-column > header {
-  min-height: 44px;
+  min-height: 46px;
   display: flex;
   align-items: center;
-  padding: 8px 10px;
+  padding: 9px 12px;
   border-bottom: 1px solid var(--border);
   background: var(--surface);
 }
@@ -6688,10 +6706,11 @@ textarea:focus-visible {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 8px;
+  gap: 10px;
+  padding: 10px;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
 
 .production-column-list > * {
@@ -6699,7 +6718,7 @@ textarea:focus-visible {
 }
 
 .production-column-empty {
-  min-height: 130px;
+  min-height: 180px;
   display: grid;
   place-items: center;
   color: var(--muted-2);
@@ -6711,14 +6730,16 @@ textarea:focus-visible {
   position: relative;
   min-width: 0;
   display: grid;
-  gap: 10px;
-  padding: 12px;
+  grid-template-rows: auto auto auto minmax(0, auto) auto;
+  gap: 9px;
+  padding: 14px;
   border: 1px solid var(--border);
   border-left: 4px solid var(--info);
-  border-radius: 8px;
+  border-radius: 13px;
   background: var(--surface);
   overflow: hidden;
-  box-shadow: 0 2px 8px rgba(31, 28, 24, 0.055);
+  box-shadow: 0 10px 24px rgba(31, 28, 24, 0.055);
+  contain: layout paint;
 }
 
 .production-board-kds .production-ticket::before {
@@ -6731,7 +6752,7 @@ textarea:focus-visible {
 
 .production-board-kds .production-ticket.is-ready {
   border-left-color: var(--success);
-  background: #f7fcf8;
+  background: #f9fcfa;
 }
 
 .production-board-kds .production-ticket.age-attention {
@@ -6743,9 +6764,9 @@ textarea:focus-visible {
 .production-board-kds .production-ticket.age-late {
   border-color: rgba(163, 58, 49, 0.55);
   border-left-color: var(--danger);
-  border-left-width: 6px;
+  border-left-width: 5px;
   background: #fffaf9;
-  animation: production-ticket-late-pulse 1.8s ease-in-out infinite;
+  animation: production-ticket-late-pulse 2.4s ease-in-out infinite;
 }
 
 @keyframes production-ticket-late-pulse {
@@ -6766,9 +6787,9 @@ textarea:focus-visible {
 
 /* ----- Densidade compacta: mais tickets na tela ----- */
 .production-board-kds.density-compact .production-ticket {
-  padding: 8px 10px;
+  padding: 10px;
   gap: 6px;
-  border-radius: 7px;
+  border-radius: 11px;
 }
 .production-board-kds.density-compact .production-ticket-items {
   gap: 4px;
@@ -6851,8 +6872,8 @@ textarea:focus-visible {
 .production-board-kds .production-ticket.is-overdue {
   border-color: var(--danger);
   border-left-color: var(--danger);
-  border-left-width: 6px;
-  animation: kds-overdue-flash 1s steps(1, end) infinite;
+  border-left-width: 5px;
+  animation: production-ticket-late-pulse 2.4s ease-in-out infinite;
 }
 @keyframes kds-overdue-flash {
   0%,
@@ -6869,7 +6890,7 @@ textarea:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .production-board-kds .production-ticket.is-overdue {
     animation: none;
-    background: #ffe2de;
+    background: #fff5f4;
   }
 }
 
@@ -6891,7 +6912,7 @@ textarea:focus-visible {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
 }
 
 .production-ticket-header > div:first-child {
@@ -6902,23 +6923,42 @@ textarea:focus-visible {
   display: block;
   overflow: hidden;
   color: var(--text);
-  font-size: 19px;
+  font-size: 20px;
   line-height: 1.1;
   letter-spacing: 0;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.production-ticket-header > div:first-child span {
-  display: block;
+.production-ticket-header > div:first-child .production-ticket-subtitle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
   margin-top: 3px;
   color: var(--muted);
   font-size: 11px;
   font-weight: 750;
 }
 
+.production-ticket-subtitle b,
+.production-ticket-subtitle em,
+.production-ticket-subtitle time {
+  min-width: 0;
+  display: inline-flex;
+  max-width: 150px;
+  overflow: hidden;
+  font-style: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.production-ticket-subtitle b {
+  color: var(--text-soft);
+}
+
 .production-ticket-time {
-  min-width: 64px;
+  min-width: 74px;
   display: grid;
   grid-template-columns: auto auto;
   justify-content: end;
@@ -6932,6 +6972,9 @@ textarea:focus-visible {
 }
 
 .production-ticket-time strong {
+  min-width: 44px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
   font-size: 20px;
   line-height: 1;
 }
@@ -6997,14 +7040,14 @@ textarea:focus-visible {
 
 .production-ticket-items {
   display: grid;
-  gap: 6px;
+  gap: 8px;
 }
 
 .production-ticket-item {
   min-width: 0;
   display: grid;
-  gap: 5px;
-  padding: 8px 0;
+  gap: 6px;
+  padding: 9px 0;
   border-top: 1px solid var(--border);
 }
 
@@ -7015,8 +7058,9 @@ textarea:focus-visible {
 
 .production-ticket-item-main {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 8px;
+  min-width: 0;
 }
 
 .production-ticket-item-main > strong {
@@ -7025,15 +7069,16 @@ textarea:focus-visible {
   font-size: 15px;
 }
 
-.production-ticket-item-main > span {
+.production-ticket-item-main > span,
+.production-ticket-item-name {
   flex: 1 1 auto;
   min-width: 0;
   color: var(--text);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 800;
   line-height: 1.3;
   white-space: normal;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
   word-break: normal;
 }
 
@@ -7047,6 +7092,40 @@ textarea:focus-visible {
   font-size: 12px;
   font-weight: 750;
   line-height: 1.35;
+}
+
+.production-ticket-item > .modifier-summary {
+  margin: 4px 0 0 34px;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--info);
+  border-radius: 10px;
+  background: var(--bg-soft);
+}
+
+.production-ticket-item > .modifier-summary > div {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 7px;
+}
+
+.production-ticket-item > .modifier-summary strong {
+  flex: 0 0 auto;
+  color: var(--text-soft);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.production-ticket-item > .modifier-summary span {
+  min-width: min(100%, 160px);
+  flex: 1 1 180px;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  word-break: normal;
 }
 
 .production-ticket-empty-item {
@@ -7067,6 +7146,10 @@ textarea:focus-visible {
   background: var(--info);
   font-size: 13px;
   font-weight: 900;
+  transition:
+    transform 150ms ease,
+    filter 150ms ease,
+    box-shadow 150ms ease;
 }
 
 .production-ticket-action.action-ready {
@@ -7079,6 +7162,8 @@ textarea:focus-visible {
 
 .production-ticket-action:hover:not(:disabled) {
   filter: brightness(0.94);
+  transform: translateY(-1px);
+  box-shadow: 0 10px 22px rgba(31, 28, 24, 0.12);
 }
 
 .production-ticket-action:disabled {
@@ -7093,6 +7178,11 @@ textarea:focus-visible {
   z-index: 0;
   color: rgba(168, 105, 24, 0.055);
   pointer-events: none;
+}
+
+.production-board-kds .production-ticket > *:not(.production-ticket-watermark) {
+  position: relative;
+  z-index: 1;
 }
 
 .production-empty-state {
@@ -7185,14 +7275,14 @@ textarea:focus-visible {
   }
 
   .production-columns {
-    grid-template-columns: repeat(3, minmax(245px, 1fr));
+    grid-template-columns: repeat(3, minmax(285px, 1fr));
     overflow-x: auto;
   }
 }
 
 @media (max-width: 1024px) {
   .production-toolbar {
-    top: 12px;
+    top: auto;
   }
 
   .production-filter-row {
@@ -7203,7 +7293,7 @@ textarea:focus-visible {
     width: 100%;
   }
 
-  .production-select-control:nth-of-type(2) {
+  .production-sort-select {
     margin-left: 0;
   }
 
@@ -7220,7 +7310,8 @@ textarea:focus-visible {
 @media (max-width: 760px) {
   .production-page-stack,
   .production-board-kds {
-    min-height: calc(100vh - 105px);
+    height: auto;
+    min-height: calc(100dvh - 82px);
   }
 
   .production-toolbar {
@@ -7260,6 +7351,12 @@ textarea:focus-visible {
   .production-columns,
   .production-columns.view-station {
     grid-template-columns: 1fr;
+  }
+
+  .production-columns.view-station {
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    overflow-x: visible;
   }
 
   .production-ticket-header {
@@ -14289,8 +14386,8 @@ textarea:focus-visible {
 }
 
 .production-board-kds .production-ticket.is-updating {
-  transform: scale(0.985);
-  opacity: 0.72;
+  transform: none;
+  opacity: 0.78;
 }
 
 .production-board-kds
@@ -15178,7 +15275,12 @@ textarea:focus-visible {
 .production-ticket-item > .modifier-summary {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  margin: 5px 0 0 36px;
+  margin: 4px 0 0 34px;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--info);
+  border-radius: 10px;
+  background: var(--bg-soft);
 }
 
 .production-ticket-item > .modifier-summary > div {
@@ -15196,9 +15298,9 @@ textarea:focus-visible {
 }
 
 .production-ticket-item > .modifier-summary span {
-  min-width: 120px;
-  flex: 1 1 160px;
-  overflow-wrap: normal;
+  min-width: min(100%, 160px);
+  flex: 1 1 180px;
+  overflow-wrap: anywhere;
   word-break: normal;
 }
 
