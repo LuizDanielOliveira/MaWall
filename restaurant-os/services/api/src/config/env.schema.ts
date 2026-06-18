@@ -3,11 +3,24 @@ import { z } from 'zod';
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().default(3333),
+  DATABASE_POOL_SIZE: z.coerce.number().int().positive().default(10),
 
   DATABASE_URL: z.string().min(1, 'DATABASE_URL é obrigatória'),
 
+  REDIS_URL: z.string().optional(),
   REDIS_HOST: z.string().default('localhost'),
   REDIS_PORT: z.coerce.number().default(6379),
+  REALTIME_REDIS_ADAPTER_ENABLED: z
+    .enum(['auto', 'true', 'false'])
+    .default('auto'),
+
+  OUTBOX_RELAY_ENABLED: z.enum(['auto', 'true', 'false']).default('auto'),
+  OUTBOX_RELAY_INTERVAL_MS: z.coerce.number().int().positive().default(1000),
+
+  KAFKA_ENABLED: z.enum(['auto', 'true', 'false']).default('auto'),
+  KAFKA_CLIENT_ID: z.string().default('restaurant-os-api'),
+  KAFKA_BROKERS: z.string().optional(),
+  KAFKA_SSL: z.enum(['true', 'false']).default('false'),
 
   JWT_ACCESS_SECRET: z.string().min(10, 'JWT_ACCESS_SECRET muito curto'),
   JWT_REFRESH_SECRET: z.string().min(10, 'JWT_REFRESH_SECRET muito curto'),

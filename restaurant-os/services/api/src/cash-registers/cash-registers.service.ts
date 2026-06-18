@@ -3,6 +3,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   AlertSeverity,
@@ -17,6 +18,7 @@ import {
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import { DomainEventsService } from '../domain-events/domain-events.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { OperationalAlertsService } from '../operational-alerts/operational-alerts.service';
 import { SettingsService } from '../settings/settings.service';
@@ -48,6 +50,8 @@ export class CashRegistersService {
     private readonly realtimeService: RealtimeService,
     private readonly settingsService: SettingsService,
     private readonly alertsService: OperationalAlertsService,
+    @Optional()
+    private readonly domainEventsService?: DomainEventsService,
   ) {}
 
   async findCurrent(user: JwtPayload) {
@@ -373,6 +377,25 @@ export class CashRegistersService {
             createdAt: now,
           },
         });
+
+        await this.domainEventsService?.appendWithin(tx, {
+          tenantId: user.tenantId,
+          branchId,
+          aggregateType: 'CashRegister',
+          aggregateId: created.id,
+          eventType: 'cash_register.opened',
+          payload: this.toJson({
+            cashRegisterId: created.id,
+            shiftId: currentShift?.id ?? null,
+            openingAmountCents: dto.openingAmountCents,
+            openedAt: now,
+          }),
+          metadata: this.toJson({
+            source: 'CashRegistersService.open',
+          }),
+          createdBy: user.sub,
+        });
+
         return created;
       });
     } catch (error) {
@@ -438,19 +461,42 @@ export class CashRegistersService {
       dto.adjustmentDirection === 'OUT'
         ? -dto.amountCents
         : dto.amountCents;
-    const movement = await this.prisma.cashMovement.create({
-      data: {
+    const movement = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.cashMovement.create({
+        data: {
+          tenantId: user.tenantId,
+          branchId,
+          cashRegisterId: cashRegister.id,
+          type: dto.type,
+          amountCents: storedAmount,
+          reason:
+            this.normalizeText(dto.reason) ??
+            this.defaultMovementReason(dto.type),
+          note: this.normalizeText(dto.note),
+          createdBy: user.sub,
+        },
+      });
+
+      await this.domainEventsService?.appendWithin(tx, {
         tenantId: user.tenantId,
         branchId,
-        cashRegisterId: cashRegister.id,
-        type: dto.type,
-        amountCents: storedAmount,
-        reason:
-          this.normalizeText(dto.reason) ??
-          this.defaultMovementReason(dto.type),
-        note: this.normalizeText(dto.note),
+        aggregateType: 'CashMovement',
+        aggregateId: created.id,
+        eventType: 'cash_register.movement_created',
+        payload: this.toJson({
+          cashRegisterId: cashRegister.id,
+          movementId: created.id,
+          type: dto.type,
+          amountCents: storedAmount,
+          reason: created.reason,
+        }),
+        metadata: this.toJson({
+          source: 'CashRegistersService.createMovement',
+        }),
         createdBy: user.sub,
-      },
+      });
+
+      return created;
     });
 
     await this.auditLogService.create({
@@ -565,7 +611,7 @@ export class CashRegistersService {
       await tx.cashMethodReconciliation.createMany({
         data: reconciliations,
       });
-      return tx.cashRegister.update({
+      const updated = await tx.cashRegister.update({
         where: { id },
         data: {
           status: CashRegisterStatus.CLOSED,
@@ -577,6 +623,28 @@ export class CashRegistersService {
           note: note ?? current.note,
         },
       });
+
+      await this.domainEventsService?.appendWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        aggregateType: 'CashRegister',
+        aggregateId: id,
+        eventType: 'cash_register.closed',
+        payload: this.toJson({
+          cashRegisterId: id,
+          expectedCashCents,
+          countedCashCents: dto.countedCashCents,
+          differenceCents,
+          closedAt: now,
+        }),
+        metadata: this.toJson({
+          source: 'CashRegistersService.close',
+          reconciliations,
+        }),
+        createdBy: user.sub,
+      });
+
+      return updated;
     });
 
     await this.auditLogService.create({

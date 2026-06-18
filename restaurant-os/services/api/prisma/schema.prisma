@@ -213,6 +213,20 @@ enum NotificationStatus {
   ARCHIVED
 }
 
+enum OutboxEventStatus {
+  PENDING
+  PROCESSING
+  PUBLISHED
+  FAILED
+  DEAD_LETTER
+}
+
+enum IdempotencyKeyStatus {
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+}
+
 /**
  * =========================
  * TENANT / BRANCH
@@ -279,6 +293,9 @@ model Branch {
   operationalAlerts OperationalAlert[]
   notifications     Notification[]
   auditLogs         AuditLog[]
+  outboxEvents      OutboxEvent[]
+  eventStoreEntries EventStoreEntry[]
+  idempotencyKeys   IdempotencyKey[]
 
   settings BranchSettings?
 
@@ -1631,4 +1648,93 @@ model AuditLog {
   @@index([userId])
   @@index([entity, entityId])
   @@index([createdAt])
+}
+
+/**
+ * =========================
+ * DOMAIN EVENTS / OUTBOX / IDEMPOTENCY
+ * =========================
+ */
+
+model EventStoreEntry {
+  id               String   @id @default(uuid())
+  tenantId         String
+  branchId         String?
+  aggregateType    String
+  aggregateId      String
+  aggregateVersion Int
+  eventType        String
+  eventVersion     Int      @default(1)
+  payload          Json
+  metadata         Json?
+  occurredAt       DateTime @default(now())
+  recordedAt       DateTime @default(now())
+  createdBy        String?
+  causationId      String?
+  correlationId    String?
+
+  branch Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+
+  @@unique([aggregateType, aggregateId, aggregateVersion])
+  @@index([tenantId, branchId])
+  @@index([aggregateType, aggregateId])
+  @@index([eventType])
+  @@index([correlationId])
+  @@index([occurredAt])
+}
+
+model OutboxEvent {
+  id            String            @id @default(uuid())
+  tenantId      String
+  branchId      String?
+  aggregateType String
+  aggregateId   String
+  eventType     String
+  eventVersion  Int               @default(1)
+  topic         String
+  partitionKey  String
+  payload       Json
+  metadata      Json?
+  status        OutboxEventStatus @default(PENDING)
+  attempts      Int               @default(0)
+  lastError     String?
+  availableAt   DateTime          @default(now())
+  lockedAt      DateTime?
+  lockedBy      String?
+  publishedAt   DateTime?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  branch Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+
+  @@index([status, availableAt])
+  @@index([tenantId, branchId])
+  @@index([aggregateType, aggregateId])
+  @@index([eventType])
+  @@index([topic])
+  @@index([createdAt])
+}
+
+model IdempotencyKey {
+  id           String               @id @default(uuid())
+  tenantId     String
+  branchId     String?
+  scope        String
+  key          String
+  requestHash  String?
+  status       IdempotencyKeyStatus @default(IN_PROGRESS)
+  response     Json?
+  resourceType String?
+  resourceId   String?
+  expiresAt    DateTime
+  lockedAt     DateTime             @default(now())
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+
+  branch Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, scope, key])
+  @@index([tenantId, branchId])
+  @@index([status, expiresAt])
+  @@index([resourceType, resourceId])
 }
