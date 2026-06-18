@@ -80,6 +80,7 @@ export function ProductionBoard({
     return "comfortable";
   });
   const alertedLateRef = useRef<Set<string>>(new Set());
+  const autoReadyRef = useRef<Set<string>>(new Set());
 
   const { settings } = useBranchSettingsContext();
   const showDelivered = Boolean(settings?.showDeliveredTicketsInKds);
@@ -149,6 +150,31 @@ export function ProductionBoard({
     }
     if (fired) playAlertSound(true);
   }, [now, activeTickets, soundOnLate, fallbackLate]);
+
+  // Auto-pronto: quando o tempo de preparo (cardápio) expira, o ticket em
+  // preparo vai sozinho para "Pronto" (uma vez por ticket; backend é idempotente).
+  useEffect(() => {
+    if (!token) return;
+    const due = activeTickets.filter(
+      (ticket) =>
+        ticket.status === "IN_PREPARATION" &&
+        !autoReadyRef.current.has(ticket.id) &&
+        getTicketElapsedSeconds(ticket, now) >=
+          getTicketPrepMinutes(ticket, fallbackLate) * 60,
+    );
+    if (due.length === 0) return;
+    for (const ticket of due) {
+      autoReadyRef.current.add(ticket.id);
+      const call =
+        kind === "kitchen"
+          ? api.markKitchenTicketReady
+          : api.markBarTicketReady;
+      void call(token, ticket.id)
+        .then(() => onRefresh())
+        .catch(() => autoReadyRef.current.delete(ticket.id));
+    }
+  }, [now, activeTickets, token, kind, fallbackLate, onRefresh]);
+
   const filteredTickets = useMemo(
     () =>
       sortProductionTickets(

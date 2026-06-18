@@ -99,11 +99,13 @@ export function ProductForm({
     }
 
     if (
-      preparationTimeMinutes !== null &&
-      (!Number.isInteger(preparationTimeMinutes) ||
-        preparationTimeMinutes < 0)
+      preparationTimeMinutes === null ||
+      !Number.isInteger(preparationTimeMinutes) ||
+      preparationTimeMinutes < 1
     ) {
-      setError('O tempo de preparo precisa ser um número inteiro positivo.');
+      setError(
+        'Informe o tempo de preparo (mín. 1 min) — ele controla o timer da cozinha/bar.',
+      );
       return;
     }
 
@@ -236,15 +238,16 @@ export function ProductForm({
         </label>
 
         <label>
-          Tempo médio
+          Tempo de preparo (min) *
           <input
             value={prepTime}
             onChange={(event) => setPrepTime(event.target.value)}
             inputMode="numeric"
             type="number"
-            min="0"
+            min="1"
             step="1"
-            placeholder="Minutos"
+            required
+            placeholder="ex.: 5"
           />
         </label>
 
