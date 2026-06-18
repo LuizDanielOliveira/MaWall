@@ -2,6 +2,7 @@ import type { ApiError, KitchenTicket } from "../../lib/api";
 import type {
   ActiveProductionStatus,
   ProductionMetricsData,
+  ProductionPressure,
   ProductionSortMode,
   ProductionStatusFilter,
   ProductionTicketAction,
@@ -124,9 +125,14 @@ export function filterProductionTickets(
   tickets: KitchenTicket[],
   selectedStatus: ProductionStatusFilter,
   selectedStationId: string,
+  now = Date.now(),
+  lateMinutes = DEFAULT_LATE_MINUTES,
+  includeDelivered = false,
 ) {
-  return getActiveTickets(tickets).filter((ticket) => {
-    if (selectedStatus !== "ALL" && ticket.status !== selectedStatus) {
+  return getActiveTickets(tickets, includeDelivered).filter((ticket) => {
+    if (selectedStatus === "LATE") {
+      if (!isTicketOverdue(ticket, now, lateMinutes)) return false;
+    } else if (selectedStatus !== "ALL" && ticket.status !== selectedStatus) {
       return false;
     }
 
@@ -191,8 +197,11 @@ export function getProductionGroups(
     );
   }
 
+  // "LATE" não é um status real: mostra as colunas normais (já filtradas).
   const statuses =
-    selectedStatus === "ALL" ? ACTIVE_PRODUCTION_STATUSES : [selectedStatus];
+    selectedStatus === "ALL" || selectedStatus === "LATE"
+      ? ACTIVE_PRODUCTION_STATUSES
+      : [selectedStatus];
 
   return statuses.map((status) => ({
     id: status,
@@ -213,22 +222,54 @@ export function getProductionMetrics(
     (total, ticket) => total + getTicketElapsedMinutes(ticket, now),
     0,
   );
+  const late = active.filter((ticket) => isTicketOverdue(ticket, now, lateMinutes))
+    .length;
+  const averageMinutes =
+    active.length > 0 ? Math.round(totalMinutes / active.length) : 0;
+
+  // Pressão operacional: combina fila ativa, atrasados e tempo médio (0..1).
+  const queueLoad = Math.min(active.length / 12, 1);
+  const lateLoad = Math.min(late / 4, 1);
+  const timeLoad = Math.min(averageMinutes / 25, 1);
+  const pressureScore = Math.min(
+    1,
+    queueLoad * 0.4 + lateLoad * 0.4 + timeLoad * 0.2,
+  );
+  const pressure: ProductionPressure =
+    late >= 3 || active.length >= 12
+      ? "critical"
+      : late >= 1 || active.length >= 8
+        ? "high"
+        : active.length >= 3
+          ? "medium"
+          : "low";
 
   return {
     open: active.filter((ticket) => ticket.status === "OPEN").length,
     preparing: active.filter((ticket) => ticket.status === "IN_PREPARATION")
       .length,
     ready: active.filter((ticket) => ticket.status === "READY").length,
-    // "Atrasado" = passou do tempo de preparo do cardápio (ainda não pronto).
-    late: active.filter(
-      (ticket) =>
-        (ticket.status === "OPEN" || ticket.status === "IN_PREPARATION") &&
-        getTicketElapsedSeconds(ticket, now) >=
-          getTicketPrepMinutes(ticket, lateMinutes) * 60,
-    ).length,
-    averageMinutes:
-      active.length > 0 ? Math.round(totalMinutes / active.length) : 0,
+    late,
+    averageMinutes,
+    active: active.length,
+    pressure,
+    pressureScore,
   };
+}
+
+/** Ticket passou do tempo de preparo do cardápio (e ainda não está pronto). */
+export function isTicketOverdue(
+  ticket: KitchenTicket,
+  now = Date.now(),
+  lateMinutes = DEFAULT_LATE_MINUTES,
+): boolean {
+  if (ticket.status !== "OPEN" && ticket.status !== "IN_PREPARATION") {
+    return false;
+  }
+  return (
+    getTicketElapsedSeconds(ticket, now) >=
+    getTicketPrepMinutes(ticket, lateMinutes) * 60
+  );
 }
 
 export function getTableLabel(ticket: KitchenTicket) {

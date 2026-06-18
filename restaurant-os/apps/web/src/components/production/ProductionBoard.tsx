@@ -6,6 +6,7 @@ import { api, type KitchenTicket } from "../../lib/api";
 import { ProductionColumn } from "./ProductionColumn";
 import { ProductionEmptyState } from "./ProductionEmptyState";
 import { ProductionMetrics } from "./ProductionMetrics";
+import { ProductionTicketPanel } from "./ProductionTicketPanel";
 import { ProductionToolbar } from "./ProductionToolbar";
 import type {
   ProductionKind,
@@ -80,6 +81,8 @@ export function ProductionBoard({
     return "comfortable";
   });
   const alertedLateRef = useRef<Set<string>>(new Set());
+  const autoReadyRef = useRef<Set<string>>(new Set());
+  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
 
   const { settings } = useBranchSettingsContext();
   const showDelivered = Boolean(settings?.showDeliveredTicketsInKds);
@@ -149,6 +152,31 @@ export function ProductionBoard({
     }
     if (fired) playAlertSound(true);
   }, [now, activeTickets, soundOnLate, fallbackLate]);
+
+  // Auto-pronto: quando o tempo de preparo (cardápio) expira, o ticket em
+  // preparo vai sozinho para "Pronto" (uma vez por ticket; backend é idempotente).
+  useEffect(() => {
+    if (!token) return;
+    const due = activeTickets.filter(
+      (ticket) =>
+        ticket.status === "IN_PREPARATION" &&
+        !autoReadyRef.current.has(ticket.id) &&
+        getTicketElapsedSeconds(ticket, now) >=
+          getTicketPrepMinutes(ticket, fallbackLate) * 60,
+    );
+    if (due.length === 0) return;
+    for (const ticket of due) {
+      autoReadyRef.current.add(ticket.id);
+      const call =
+        kind === "kitchen"
+          ? api.markKitchenTicketReady
+          : api.markBarTicketReady;
+      void call(token, ticket.id)
+        .then(() => onRefresh())
+        .catch(() => autoReadyRef.current.delete(ticket.id));
+    }
+  }, [now, activeTickets, token, kind, fallbackLate, onRefresh]);
+
   const filteredTickets = useMemo(
     () =>
       sortProductionTickets(
@@ -156,14 +184,32 @@ export function ProductionBoard({
           activeTickets,
           selectedStatus,
           selectedStationId,
+          now,
+          fallbackLate,
+          showDelivered,
         ),
         sortMode,
       ),
-    [activeTickets, selectedStatus, selectedStationId, sortMode],
+    [
+      activeTickets,
+      selectedStatus,
+      selectedStationId,
+      sortMode,
+      now,
+      fallbackLate,
+      showDelivered,
+    ],
   );
   const groups = useMemo(
     () => getProductionGroups(filteredTickets, viewMode, selectedStatus),
     [filteredTickets, viewMode, selectedStatus],
+  );
+  const selectedTicket = useMemo(
+    () =>
+      selectedTicketId
+        ? (activeTickets.find((t) => t.id === selectedTicketId) ?? null)
+        : null,
+    [selectedTicketId, activeTickets],
   );
 
   useEffect(() => {
@@ -402,32 +448,56 @@ export function ProductionBoard({
         onToggleFullscreen={() => void toggleFullscreen()}
       />
 
-      <ProductionMetrics metrics={metrics} />
+      <ProductionMetrics
+        metrics={metrics}
+        activeStatus={selectedStatus}
+        onSelect={setSelectedStatus}
+      />
 
       {activeTickets.length === 0 ? (
-        <ProductionEmptyState kind={kind} />
+        <ProductionEmptyState
+          kind={kind}
+          realtimeActive={realtimeActive}
+          soundOn={Boolean(settings?.enableSoundAlerts)}
+        />
       ) : filteredTickets.length === 0 ? (
         <ProductionEmptyState kind={kind} filtered />
       ) : (
-        <div
-          className={`production-columns view-${viewMode} columns-${groups.length}`}
-        >
-          {groups.map((group) => (
-            <ProductionColumn
-              key={group.id}
-              title={group.title}
-              status={group.status}
-              tickets={group.tickets}
+        <div className="production-stage">
+          <div
+            className={`production-columns view-${viewMode} columns-${groups.length}`}
+          >
+            {groups.map((group) => (
+              <ProductionColumn
+                key={group.id}
+                title={group.title}
+                status={group.status}
+                tickets={group.tickets}
+                now={now}
+                busyTicketId={busyTicketId}
+                recentTicketIds={recentTicketIds}
+                transitioningTicketIds={transitioningTicketIds}
+                focusedTicketId={focusedTicketId}
+                selectedTicketId={selectedTicketId}
+                permissions={permissions}
+                onAction={runTicketAction}
+                onItemReady={runItemReady}
+                onSelect={setSelectedTicketId}
+              />
+            ))}
+          </div>
+          {selectedTicket && (
+            <ProductionTicketPanel
+              ticket={selectedTicket}
+              kind={kind}
               now={now}
-              busyTicketId={busyTicketId}
-              recentTicketIds={recentTicketIds}
-              transitioningTicketIds={transitioningTicketIds}
-              focusedTicketId={focusedTicketId}
+              busy={busyTicketId === selectedTicket.id}
               permissions={permissions}
+              onClose={() => setSelectedTicketId(null)}
               onAction={runTicketAction}
               onItemReady={runItemReady}
             />
-          ))}
+          )}
         </div>
       )}
 

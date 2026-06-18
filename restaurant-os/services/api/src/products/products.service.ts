@@ -239,7 +239,8 @@ export class ProductsService {
       imageUrl: this.normalizeOptionalText(dto.imageUrl),
       priceCents: dto.priceCents,
       costCents: dto.costCents ?? 0,
-      preparationTimeMinutes: dto.preparationTimeMinutes ?? null,
+      // Tempo de preparo nunca nulo: alimenta o timer da cozinha/bar.
+      preparationTimeMinutes: dto.preparationTimeMinutes ?? 10,
       isActive,
       isAvailable: isActive ? (dto.isAvailable ?? true) : false,
     };

@@ -7,8 +7,9 @@ export type ActiveProductionStatus = Extract<
   "OPEN" | "IN_PREPARATION" | "READY"
 >;
 
-export type ProductionStatusFilter = "ALL" | ActiveProductionStatus;
+export type ProductionStatusFilter = "ALL" | ActiveProductionStatus | "LATE";
 export type ProductionViewMode = "status" | "station";
+export type ProductionPressure = "low" | "medium" | "high" | "critical";
 export type ProductionSortMode = "priority" | "oldest" | "table";
 export type ProductionTicketAction = "start" | "ready" | "deliver";
 export type TicketAgeTone = "normal" | "attention" | "late";
@@ -26,6 +27,9 @@ export type ProductionMetricsData = {
   ready: number;
   late: number;
   averageMinutes: number;
+  active: number;
+  pressure: ProductionPressure;
+  pressureScore: number;
 };
 
 export type ProductionTicketGroup = {
