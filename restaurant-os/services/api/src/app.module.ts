@@ -34,6 +34,7 @@ import { ReportsModule } from './reports/reports.module';
 import { OperationalAlertsModule } from './operational-alerts/operational-alerts.module';
 import { DocumentsModule } from './documents/documents.module';
 import { AuditLogsModule } from './audit/audit-logs.module';
+import { DomainEventsModule } from './domain-events/domain-events.module';
 
 @Module({
   imports: [
@@ -46,6 +47,7 @@ import { AuditLogsModule } from './audit/audit-logs.module';
     // como /auth/login, têm limites mais rígidos via @Throttle).
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }]),
     DatabaseModule,
+    DomainEventsModule,
     AuditModule,
     AuditLogsModule,
     HealthModule,

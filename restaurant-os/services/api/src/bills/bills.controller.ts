@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   Param,
   Patch,
   Post,
@@ -87,8 +88,9 @@ export class BillsController {
     @CurrentUser() user: JwtPayload,
     @Param('id') id: string,
     @Body() dto: RegisterPaymentDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    return this.billsService.registerPayment(user, id, dto);
+    return this.billsService.registerPayment(user, id, dto, idempotencyKey);
   }
 
   @RequirePermissions('bill.close')

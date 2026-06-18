@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   BillStatus,
@@ -14,6 +15,7 @@ import {
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import { DomainEventsService } from '../domain-events/domain-events.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { CancelTableSessionDto } from './dto/cancel-table-session.dto';
 import { CloseTableSessionDto } from './dto/close-table-session.dto';
@@ -27,6 +29,8 @@ export class TableSessionsService {
     private readonly prisma: PrismaService,
     private readonly auditLogService: AuditLogService,
     private readonly realtimeService: RealtimeService,
+    @Optional()
+    private readonly domainEventsService?: DomainEventsService,
   ) {}
 
   private getBranchId(user: JwtPayload) {
@@ -315,6 +319,26 @@ export class TableSessionsService {
         },
       });
 
+      await this.domainEventsService?.appendWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        aggregateType: 'TableSession',
+        aggregateId: createdSession.id,
+        eventType: 'table_session.opened',
+        payload: this.toJson({
+          tableSessionId: createdSession.id,
+          tableId: table.id,
+          tableCode: table.code,
+          partySize: dto.partySize ?? null,
+          customerId: dto.customerId ?? null,
+          waiterId: dto.waiterId ?? user.sub,
+        }),
+        metadata: this.toJson({
+          source: 'TableSessionsService.open',
+        }),
+        createdBy: user.sub,
+      });
+
       return createdSession;
     });
 
@@ -564,6 +588,25 @@ export class TableSessionsService {
         },
       });
 
+      await this.domainEventsService?.appendWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        aggregateType: 'TableSession',
+        aggregateId: id,
+        eventType: 'table_session.closed',
+        payload: this.toJson({
+          tableSessionId: id,
+          tableId: session.tableId,
+          tableCode: session.table.code,
+          postCloseTableStatus: postCloseStatus,
+          force: dto.force ?? false,
+        }),
+        metadata: this.toJson({
+          source: 'TableSessionsService.close',
+        }),
+        createdBy: user.sub,
+      });
+
       return updatedSession;
     });
 
@@ -715,6 +758,27 @@ export class TableSessionsService {
           message: dto.reason ?? 'Sessão cancelada',
           createdBy: user.sub,
         },
+      });
+
+      await this.domainEventsService?.appendWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        aggregateType: 'TableSession',
+        aggregateId: id,
+        eventType: 'table_session.cancelled',
+        payload: this.toJson({
+          tableSessionId: id,
+          tableId: session.tableId,
+          tableCode: session.table.code,
+          reason: dto.reason ?? null,
+          draftOrdersCancelled: session.orders.filter(
+            (order) => order.status === OrderStatus.DRAFT,
+          ).length,
+        }),
+        metadata: this.toJson({
+          source: 'TableSessionsService.cancel',
+        }),
+        createdBy: user.sub,
       });
 
       return updatedSession;

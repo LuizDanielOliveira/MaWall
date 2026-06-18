@@ -3,6 +3,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   BillStatus,
@@ -21,6 +22,7 @@ import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { SettingsService } from '../settings/settings.service';
 import { StockService } from '../inventory/stock.service';
+import { DomainEventsService } from '../domain-events/domain-events.service';
 import { AddOrderItemDto } from './dto/add-order-item.dto';
 import { CancelOrderDto } from './dto/cancel-order.dto';
 import { CancelOrderItemDto } from './dto/cancel-order-item.dto';
@@ -39,6 +41,8 @@ export class OrdersService {
     private readonly realtimeService: RealtimeService,
     private readonly settingsService: SettingsService,
     private readonly stockService: StockService,
+    @Optional()
+    private readonly domainEventsService?: DomainEventsService,
   ) {}
 
   private getBranchId(user: JwtPayload) {
@@ -934,6 +938,28 @@ export class OrdersService {
         },
       });
 
+      await this.domainEventsService?.appendWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        aggregateType: 'Order',
+        aggregateId: orderId,
+        eventType: 'order.sent',
+        payload: this.toJson({
+          orderId,
+          tableSessionId: order.tableSessionId,
+          billId,
+          status: updatedOrder.status,
+          itemsCount: order.items.length,
+          hasProductionItems,
+          totals,
+        }),
+        metadata: this.toJson({
+          source: 'OrdersService.send',
+          tableSessionId: order.tableSessionId,
+        }),
+        createdBy: user.sub,
+      });
+
       return updatedOrder;
     });
 
@@ -1143,7 +1169,7 @@ export class OrdersService {
     }
 
     const itemIds = order.items.map((item) => item.id);
-    const billId = order.session.bill?.id ?? null;
+    const billId = order.session?.bill?.id ?? null;
 
     const cancelled = await this.prisma.$transaction(async (tx) => {
       const now = new Date();
@@ -1207,6 +1233,26 @@ export class OrdersService {
             reason: dto.reason ?? null,
           }),
         },
+      });
+
+      await this.domainEventsService?.appendWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        aggregateType: 'Order',
+        aggregateId: order.id,
+        eventType: 'order.cancelled',
+        payload: this.toJson({
+          orderId: order.id,
+          tableSessionId: order.tableSessionId,
+          status: updatedOrder.status,
+          reason: dto.reason ?? null,
+          itemIds,
+        }),
+        metadata: this.toJson({
+          source: 'OrdersService.cancel',
+          tableSessionId: order.tableSessionId,
+        }),
+        createdBy: user.sub,
       });
 
       return updatedOrder;

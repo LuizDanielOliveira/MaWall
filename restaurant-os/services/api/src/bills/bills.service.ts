@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   BillStatus,
@@ -18,6 +19,8 @@ import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { SettingsService } from '../settings/settings.service';
 import { StockService } from '../inventory/stock.service';
+import { DomainEventsService } from '../domain-events/domain-events.service';
+import { IdempotencyService } from '../domain-events/idempotency.service';
 import { ApplyDiscountDto } from './dto/apply-discount.dto';
 import { BillQueryDto, BillSortMode } from './dto/bill-query.dto';
 import { CloseBillDto } from './dto/close-bill.dto';
@@ -42,6 +45,10 @@ export class BillsService {
     private readonly realtimeService: RealtimeService,
     private readonly settingsService: SettingsService,
     private readonly stockService: StockService,
+    @Optional()
+    private readonly domainEventsService?: DomainEventsService,
+    @Optional()
+    private readonly idempotencyService?: IdempotencyService,
   ) {}
 
   private getBranchId(user: JwtPayload) {
@@ -647,9 +654,36 @@ export class BillsService {
     user: JwtPayload,
     billId: string,
     dto: RegisterPaymentDto,
+    idempotencyKey?: string,
   ) {
     const branchId = this.getBranchId(user);
+    const key = idempotencyKey?.trim();
 
+    if (key && this.idempotencyService) {
+      return this.idempotencyService.run({
+        tenantId: user.tenantId,
+        branchId,
+        scope: 'bill.register-payment',
+        key,
+        request: {
+          billId,
+          dto,
+        },
+        resourceType: 'Bill',
+        resourceId: billId,
+        handler: () => this.registerPaymentInternal(user, billId, dto, branchId),
+      });
+    }
+
+    return this.registerPaymentInternal(user, billId, dto, branchId);
+  }
+
+  private async registerPaymentInternal(
+    user: JwtPayload,
+    billId: string,
+    dto: RegisterPaymentDto,
+    branchId: string,
+  ) {
     const bill = await this.getBillForAction(user.tenantId, branchId, billId);
 
     if (bill.status === BillStatus.CANCELLED) {
@@ -765,6 +799,29 @@ export class BillsService {
             cashRegisterId: openCashRegister?.id ?? null,
           }),
         },
+      });
+
+      await this.domainEventsService?.appendWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        aggregateType: 'Bill',
+        aggregateId: bill.id,
+        eventType: 'bill.payment_registered',
+        payload: this.toJson({
+          billId: bill.id,
+          tableSessionId: bill.tableSessionId,
+          method: dto.method,
+          amountCents: dto.amountCents,
+          paidCents: recalculatedAfter.paidCents,
+          totalCents: recalculatedAfter.totalCents,
+          status: recalculatedAfter.status,
+          cashRegisterId: openCashRegister?.id ?? null,
+        }),
+        metadata: this.toJson({
+          source: 'BillsService.registerPayment',
+          tableSessionId: bill.tableSessionId,
+        }),
+        createdBy: user.sub,
       });
 
       return recalculatedAfter;
@@ -894,6 +951,25 @@ export class BillsService {
             force: dto.force ?? false,
           }),
         },
+      });
+
+      await this.domainEventsService?.appendWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        aggregateType: 'Bill',
+        aggregateId: bill.id,
+        eventType: 'bill.closed',
+        payload: this.toJson({
+          billId: bill.id,
+          tableSessionId: bill.tableSessionId,
+          status: updatedBill.status,
+          closedAt: now,
+        }),
+        metadata: this.toJson({
+          source: 'BillsService.close',
+          tableSessionId: bill.tableSessionId,
+        }),
+        createdBy: user.sub,
       });
 
       return updatedBill;

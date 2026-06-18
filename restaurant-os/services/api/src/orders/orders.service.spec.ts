@@ -661,6 +661,9 @@ describe('OrdersService workflow guards', () => {
       emitToBar: jest.fn(),
       emitToSession: jest.fn(),
     };
+    const stockService = {
+      consumeOrderItemsAtTiming: jest.fn().mockResolvedValue(undefined),
+    };
     const service = new OrdersService(
       prisma as never,
       { create: jest.fn() } as never,
@@ -670,6 +673,7 @@ describe('OrdersService workflow guards', () => {
           .fn()
           .mockResolvedValue({ blockSaleWithoutStock: false }),
       } as never,
+      stockService as never,
     );
 
     await service.send(user as never, order.id, {});
@@ -691,5 +695,11 @@ describe('OrdersService workflow guards', () => {
     expect(tx.kitchenTicket.create).not.toHaveBeenCalled();
     expect(tx.restaurantTable.update).not.toHaveBeenCalled();
     expect(tx.billItem.create).toHaveBeenCalled();
+    expect(stockService.consumeOrderItemsAtTiming).toHaveBeenCalledWith(
+      tx,
+      user,
+      ['item-service'],
+      'ON_ORDER_SENT',
+    );
   });
 });

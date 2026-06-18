@@ -1,4 +1,4 @@
-import { Logger } from '@nestjs/common';
+import { Logger, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import {
@@ -11,8 +11,11 @@ import {
   WebSocketGateway,
   WebSocketServer,
 } from '@nestjs/websockets';
+import { createAdapter } from '@socket.io/redis-adapter';
+import Redis from 'ioredis';
 import type { Namespace, Socket } from 'socket.io';
 import type { AuthUser, JwtPayload } from '../auth/auth.types';
+import { featureMode, shouldUseRealtimeRedis } from '../config/runtime-flags';
 import { UsersService } from '../users/users.service';
 import { RealtimeService } from './realtime.service';
 
@@ -57,9 +60,14 @@ const realtimeAllowedOrigins =
   pingTimeout: 30_000,
 })
 export class RealtimeGateway
-  implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect
+  implements
+    OnGatewayInit,
+    OnGatewayConnection,
+    OnGatewayDisconnect,
+    OnModuleDestroy
 {
   private readonly logger = new Logger(RealtimeGateway.name);
+  private redisClients: Array<Redis> = [];
 
   @WebSocketServer()
   server!: Namespace;
@@ -71,9 +79,17 @@ export class RealtimeGateway
     private readonly usersService: UsersService,
   ) {}
 
-  afterInit(server: Namespace) {
+  async afterInit(server: Namespace) {
+    await this.configureRedisAdapter(server);
     this.realtimeService.bindNamespace(server);
     this.logger.log('Realtime gateway initialized at /realtime');
+  }
+
+  async onModuleDestroy() {
+    await Promise.allSettled(
+      this.redisClients.map((client) => client.quit()),
+    );
+    this.redisClients = [];
   }
 
   async handleConnection(client: RealtimeSocket) {
@@ -344,5 +360,62 @@ export class RealtimeGateway
       this.server?.server?.engine?.clientsCount ??
       0
     );
+  }
+
+  private async configureRedisAdapter(namespace: Namespace) {
+    const mode = featureMode(
+      this.configService,
+      'REALTIME_REDIS_ADAPTER_ENABLED',
+      'auto',
+    );
+    const enabled = shouldUseRealtimeRedis(this.configService);
+
+    if (!enabled) {
+      return;
+    }
+
+    try {
+      const redisUrl = this.config('REDIS_URL', '');
+      const pubClient = redisUrl
+        ? new Redis(redisUrl, this.redisOptions())
+        : new Redis(
+            Number(this.config('REDIS_PORT', '6379')),
+            this.config('REDIS_HOST', 'localhost'),
+            this.redisOptions(),
+          );
+      const subClient = pubClient.duplicate();
+
+      await Promise.all([pubClient.connect(), subClient.connect()]);
+      namespace.server.adapter(createAdapter(pubClient, subClient));
+      this.redisClients.push(pubClient, subClient);
+      this.logger.log('Realtime Redis adapter enabled');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (mode === 'true') {
+        throw new Error(
+          `REALTIME_REDIS_ADAPTER_ENABLED=true, mas o Redis do Socket.IO falhou: ${message}`,
+        );
+      }
+
+      this.logger.warn(
+        `Realtime Redis adapter skipped in auto mode: ${message}`,
+      );
+    }
+  }
+
+  private config(key: string, defaultValue: string) {
+    const configService = this.configService as unknown as {
+      get?: (key: string, defaultValue?: string) => string | undefined;
+    };
+
+    return configService.get?.(key, defaultValue) ?? defaultValue;
+  }
+
+  private redisOptions() {
+    return {
+      lazyConnect: true,
+      maxRetriesPerRequest: 3,
+      enableOfflineQueue: false,
+    };
   }
 }
