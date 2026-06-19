@@ -213,7 +213,7 @@ function ReportContent({ tab, data }: { tab: Tab; data: unknown }) {
   if (!data) return <Empty />;
   switch (tab) {
     case "overview":
-      return <OverviewPanel d={data as ReportData["overview"]} />;
+      return <OverviewPanelV2 d={data as ReportData["overview"]} />;
     case "reconciliation":
       return <ReconciliationPanel d={data as ReportData["reconciliation"]} />;
     case "consistency":
@@ -252,6 +252,213 @@ type ReportData = {
   customers: Awaited<ReturnType<typeof api.reportCustomers>>;
   reservations: Awaited<ReturnType<typeof api.reportReservations>>;
 };
+
+function OverviewPanelV2({ d }: { d: ReportData["overview"] }) {
+  const indicators = d.indicators ?? fallbackOverviewIndicators(d);
+  const diagnostics = d.diagnostics ?? fallbackOverviewDiagnostics(d, indicators);
+  const diagnosticClass =
+    diagnostics.status === "CRITICAL"
+      ? "is-critical"
+      : diagnostics.status === "ATTENTION"
+        ? "is-attention"
+        : "is-ok";
+  const paymentDelta = indicators.receiptsVsClosedBillsDeltaCents;
+
+  return (
+    <>
+      <section className={`rep-executive ${diagnosticClass}`}>
+        <div className="rep-executive-main">
+          <span className="rep-eyebrow">Resumo executivo</span>
+          <h2>{diagnostics.title}</h2>
+          <p>{diagnostics.message}</p>
+          <div className="rep-executive-facts">
+            <span>
+              <strong>{money(d.sales.netSalesCents)}</strong>
+              vendas líquidas
+            </span>
+            <span>
+              <strong>{money(d.payments.totalCents)}</strong>
+              recebido
+            </span>
+            <span>
+              <strong>{indicators.grossMarginPercent}%</strong>
+              margem bruta estimada
+            </span>
+          </div>
+        </div>
+        <div className="rep-diagnostic-list">
+          {diagnostics.items.slice(0, 4).map((item) => (
+            <article key={item.key} className={`rep-diagnostic is-${item.severity.toLowerCase()}`}>
+              <div>
+                <span>{severityUiLabel(item.severity)}</span>
+                <strong>{item.title}</strong>
+              </div>
+              <p>{item.message}</p>
+              <small>{item.action}</small>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <MetricsGrid
+        items={[
+          {
+            label: "Vendas líquidas",
+            value: money(d.sales.netSalesCents),
+            big: true,
+            hint: "Somente contas fechadas no período.",
+            source: "Contas",
+          },
+          {
+            label: "Ticket médio",
+            value: money(d.sales.averageTicketCents),
+            hint: "Vendas líquidas divididas por contas fechadas.",
+            source: "Contas",
+          },
+          {
+            label: "Contas fechadas",
+            value: String(d.sales.billsClosed),
+            hint: "Base financeira usada para venda e ticket.",
+            source: "Fechamento",
+          },
+          {
+            label: "Itens vendidos",
+            value: String(d.sales.itemsSold),
+            hint: `${indicators.averageItemsPerBill} item(ns) por conta em média.`,
+            source: "Pedidos",
+          },
+          {
+            label: "Recebido",
+            value: money(d.payments.totalCents),
+            hint: `${indicators.paymentCoveragePercent}% da venda líquida do período.`,
+            source: "Pagamentos",
+            tone: paymentDelta === 0 ? "ok" : "attention",
+          },
+          {
+            label: "CMV estimado",
+            value: (
+              <>
+                {money(d.inventory.cmvCents)}{" "}
+                <small className="rep-metric-sub">{d.inventory.cmvPercent}%</small>
+              </>
+            ),
+            hint: "Baixas de estoque geradas pelas vendas.",
+            source: "Estoque",
+            tone:
+              d.inventory.cmvPercent >= 45
+                ? "danger"
+                : d.inventory.cmvPercent >= 35
+                  ? "attention"
+                  : "ok",
+          },
+          {
+            label: "Margem bruta est.",
+            value: money(d.inventory.marginCents),
+            hint: `${indicators.grossMarginPercent}% depois do CMV estimado.`,
+            source: "Venda - CMV",
+          },
+          {
+            label: "Taxa de serviço",
+            value: money(d.sales.serviceFeeCents),
+            hint: `${indicators.serviceFeePercent}% sobre a venda bruta.`,
+            source: "Contas",
+          },
+        ]}
+      />
+
+      <div className="rep-cols">
+        <Section
+          title="Recebimentos por método"
+          description="Mostra como o dinheiro entrou no sistema no período selecionado."
+        >
+          <Bars
+            rows={[
+              ["Dinheiro", d.payments.cashCents],
+              ["Crédito", d.payments.creditMachineCents],
+              ["Débito", d.payments.debitMachineCents],
+              ["Pix", d.payments.pixExternalCents],
+              ["Voucher", d.payments.voucherCents],
+            ]}
+          />
+        </Section>
+        <Section
+          title="Operação"
+          description="Resume giro de mesa, produção entregue e pressão de reservas."
+        >
+          <KeyVals
+            rows={[
+              ["Sessões atendidas", String(d.operations.sessionsCount)],
+              ["Mesas servidas", String(d.operations.tablesServed)],
+              ["Tempo médio na mesa", `${d.operations.averageSessionMinutes} min`],
+              ["Tickets entregues", String(d.operations.ticketsDelivered)],
+              ["Reservas", String(d.operations.reservationsCount)],
+              ["No-shows", String(d.operations.noShowCount)],
+              ["Perdas (estoque)", money(d.inventory.wasteCostCents)],
+              ["Compras", money(d.inventory.purchasesCents)],
+            ]}
+          />
+        </Section>
+      </div>
+
+      <div className="rep-cols">
+        <Section
+          title="Leitura financeira"
+          description="Quebra a venda até chegar no valor líquido usado no relatório."
+        >
+          <ReportTable
+            columns={["Linha", "Valor", "Motivo"]}
+            rows={[
+              ["Venda bruta", money(d.sales.grossSalesCents), "Subtotal dos itens nas contas fechadas."],
+              ["Taxa de serviço", money(d.sales.serviceFeeCents), "Valor cobrado sobre o consumo quando aplicado."],
+              ["Descontos", money(d.sales.discountCents), "Reduções registradas antes do fechamento."],
+              ["Venda líquida", money(d.sales.netSalesCents), "Total final das contas fechadas."],
+              ["Recebido", money(d.payments.totalCents), "Pagamentos registrados no período."],
+              ["Diferença", signedMoney(paymentDelta), "Recebido no período menos venda líquida fechada no período."],
+            ]}
+            empty="Sem leitura financeira para o período."
+          />
+        </Section>
+        <Section
+          title="Por que confiar"
+          description="Mostra a origem operacional de cada grupo de dados."
+        >
+          <div className="rep-source-grid">
+            {[
+              ["Vendas", "Contas fechadas", "Evita somar mesas ainda abertas ou pedidos em rascunho."],
+              ["Recebimentos", "Registros de pagamento", "Separa dinheiro, cartão, Pix, voucher e pendências."],
+              ["CMV", "Baixas de estoque", "Usa consumo real por ficha técnica quando o pedido é entregue."],
+              ["Operação", "Sessões e tickets", "Mede tempo de mesa e produção a partir de eventos reais."],
+            ].map(([label, source, reason]) => (
+              <article key={label}>
+                <span>{label}</span>
+                <strong>{source}</strong>
+                <p>{reason}</p>
+              </article>
+            ))}
+          </div>
+        </Section>
+      </div>
+
+      <Section
+        title="Motivo dos alertas"
+        description="Cada item abaixo foi calculado pela API a partir dos dados do período."
+      >
+        <div className="rep-reason-list">
+          {diagnostics.items.map((item) => (
+            <article key={item.key} className={`rep-reason is-${item.severity.toLowerCase()}`}>
+              <header>
+                <span>{severityUiLabel(item.severity)}</span>
+                <strong>{item.title}</strong>
+              </header>
+              <p>{item.reason}</p>
+              <small>Origem: {item.source}</small>
+            </article>
+          ))}
+        </div>
+      </Section>
+    </>
+  );
+}
 
 function OverviewPanel({ d }: { d: ReportData["overview"] }) {
   return (
@@ -600,24 +807,55 @@ function ReservationsPanel({ d }: { d: ReportData["reservations"] }) {
 function MetricsGrid({
   items,
 }: {
-  items: { label: string; value: React.ReactNode; big?: boolean }[];
+  items: {
+    label: string;
+    value: React.ReactNode;
+    big?: boolean;
+    hint?: string;
+    source?: string;
+    tone?: "ok" | "attention" | "danger";
+  }[];
 }) {
   return (
     <div className="rep-metrics">
       {items.map((m) => (
-        <div key={m.label} className={m.big ? "rep-metric is-big" : "rep-metric"}>
-          <span>{m.label}</span>
+        <div
+          key={m.label}
+          className={[
+            "rep-metric",
+            m.big ? "is-big" : "",
+            m.tone ? `is-${m.tone}` : "",
+          ]
+            .filter(Boolean)
+            .join(" ")}
+        >
+          <div className="rep-metric-top">
+            <span>{m.label}</span>
+            {m.source && <em>{m.source}</em>}
+          </div>
           <strong>{m.value}</strong>
+          {m.hint && <small>{m.hint}</small>}
         </div>
       ))}
     </div>
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: string;
+  children: React.ReactNode;
+}) {
   return (
     <section className="rep-section">
-      <h3>{title}</h3>
+      <header className="rep-section-head">
+        <h3>{title}</h3>
+        {description && <p>{description}</p>}
+      </header>
       {children}
     </section>
   );
@@ -692,6 +930,80 @@ function Empty() {
 }
 
 /* ----------------------------------------------------------- helpers */
+
+function fallbackOverviewIndicators(
+  d: ReportData["overview"],
+): NonNullable<ReportData["overview"]["indicators"]> {
+  return {
+    paymentCoveragePercent:
+      d.sales.netSalesCents > 0
+        ? Math.round((d.payments.totalCents / d.sales.netSalesCents) * 1000) / 10
+        : 0,
+    grossMarginPercent:
+      d.sales.netSalesCents > 0
+        ? Math.round((d.inventory.marginCents / d.sales.netSalesCents) * 1000) / 10
+        : 0,
+    serviceFeePercent:
+      d.sales.grossSalesCents > 0
+        ? Math.round((d.sales.serviceFeeCents / d.sales.grossSalesCents) * 1000) / 10
+        : 0,
+    averageItemsPerBill:
+      d.sales.billsClosed > 0
+        ? Math.round((d.sales.itemsSold / d.sales.billsClosed) * 10) / 10
+        : 0,
+    receiptsVsClosedBillsDeltaCents: d.payments.totalCents - d.sales.netSalesCents,
+    noShowRate:
+      d.operations.reservationsCount > 0
+        ? Math.round((d.operations.noShowCount / d.operations.reservationsCount) * 1000) / 10
+        : 0,
+  };
+}
+
+function fallbackOverviewDiagnostics(
+  d: ReportData["overview"],
+  indicators: NonNullable<ReportData["overview"]["indicators"]>,
+): NonNullable<ReportData["overview"]["diagnostics"]> {
+  const hasPaymentDelta = indicators.receiptsVsClosedBillsDeltaCents !== 0;
+  const hasCmvAttention = d.inventory.cmvPercent >= 35;
+  const severity: "LOW" | "MEDIUM" | "HIGH" =
+    Math.abs(indicators.receiptsVsClosedBillsDeltaCents) >= 5000 ||
+    d.inventory.cmvPercent >= 45
+      ? "HIGH"
+      : hasPaymentDelta || hasCmvAttention || d.inventory.lowStockCount > 0
+        ? "MEDIUM"
+        : "LOW";
+
+  return {
+    status: severity === "HIGH" ? "CRITICAL" : severity === "MEDIUM" ? "ATTENTION" : "OK",
+    title:
+      severity === "HIGH"
+        ? "Pontos críticos no período"
+        : severity === "MEDIUM"
+          ? "Período pede revisão"
+          : "Período operacionalmente saudável",
+    message:
+      severity === "LOW"
+        ? "Os indicadores principais não apontam divergência relevante."
+        : "A leitura foi calculada localmente até a API nova estar disponível.",
+    items: [
+      {
+        key: "fallback_overview",
+        severity,
+        title: hasPaymentDelta
+          ? "Recebido e contas fechadas precisam ser conferidos"
+          : hasCmvAttention
+            ? "CMV merece acompanhamento"
+            : "Leitura geral disponível",
+        message: hasPaymentDelta
+          ? `Diferença de ${signedMoney(indicators.receiptsVsClosedBillsDeltaCents)} entre recebido e vendas líquidas.`
+          : `Margem estimada em ${indicators.grossMarginPercent}%.`,
+        reason: "Fallback do frontend usando os totais reais já retornados pela API antiga.",
+        action: "Atualize a API para receber o diagnóstico detalhado por origem.",
+        source: "ReportOverview",
+      },
+    ],
+  };
+}
 
 function fetchReport(token: string, tab: Tab, range: ReportRange): Promise<unknown> {
   switch (tab) {
@@ -828,6 +1140,15 @@ function localDate(date: Date): string {
 
 function money(cents: number): string {
   return formatCurrency(cents);
+}
+
+function signedMoney(cents: number): string {
+  if (cents === 0) return money(0);
+  return `${cents > 0 ? "+" : "-"}${money(Math.abs(cents))}`;
+}
+
+function severityUiLabel(severity: "LOW" | "MEDIUM" | "HIGH"): string {
+  return severity === "HIGH" ? "Alta" : severity === "MEDIUM" ? "Média" : "Baixa";
 }
 
 function formatDate(value: string): string {

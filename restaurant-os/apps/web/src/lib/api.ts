@@ -402,6 +402,28 @@ export type ReportOverview = {
     purchasesCents: number;
     lowStockCount: number;
   };
+  indicators?: {
+    paymentCoveragePercent: number;
+    grossMarginPercent: number;
+    serviceFeePercent: number;
+    averageItemsPerBill: number;
+    receiptsVsClosedBillsDeltaCents: number;
+    noShowRate: number;
+  };
+  diagnostics?: {
+    status: "OK" | "ATTENTION" | "CRITICAL";
+    title: string;
+    message: string;
+    items: Array<{
+      key: string;
+      severity: "LOW" | "MEDIUM" | "HIGH";
+      title: string;
+      message: string;
+      reason: string;
+      action: string;
+      source: string;
+    }>;
+  };
 };
 
 export type ReconciliationCheck = {

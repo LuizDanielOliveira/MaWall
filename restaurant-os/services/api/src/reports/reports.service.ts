@@ -93,6 +93,29 @@ export class ReportsService {
     const reservationsCount = reservations.reduce((t, r) => t + r._count._all, 0);
     const noShowCount =
       reservations.find((r) => r.status === ReservationStatus.NO_SHOW)?._count._all ?? 0;
+    const paymentTotals = this.paymentTotals(payments);
+    const grossMarginPercent =
+      netSalesCents > 0
+        ? Math.round(((netSalesCents - cmvCents) / netSalesCents) * 1000) / 10
+        : 0;
+    const paymentCoveragePercent =
+      netSalesCents > 0
+        ? Math.round((paymentTotals.totalCents / netSalesCents) * 1000) / 10
+        : 0;
+    const noShowRate =
+      reservationsCount > 0 ? Math.round((noShowCount / reservationsCount) * 1000) / 10 : 0;
+    const indicators = {
+      paymentCoveragePercent,
+      grossMarginPercent,
+      serviceFeePercent:
+        grossSalesCents > 0
+          ? Math.round(((bills._sum.serviceFeeCents ?? 0) / grossSalesCents) * 1000) / 10
+          : 0,
+      averageItemsPerBill:
+        billsClosed > 0 ? Math.round(((itemsAgg._sum.quantity ?? 0) / billsClosed) * 10) / 10 : 0,
+      receiptsVsClosedBillsDeltaCents: paymentTotals.totalCents - netSalesCents,
+      noShowRate,
+    };
 
     return {
       period: { from: range.from, to: range.to },
@@ -105,7 +128,7 @@ export class ReportsService {
         itemsSold: itemsAgg._sum.quantity ?? 0,
         averageTicketCents: billsClosed > 0 ? Math.round(netSalesCents / billsClosed) : 0,
       },
-      payments: this.paymentTotals(payments),
+      payments: paymentTotals,
       operations: {
         sessionsCount: sessions.length,
         averageSessionMinutes: avgSession,
@@ -122,6 +145,23 @@ export class ReportsService {
         purchasesCents,
         lowStockCount: lowStock,
       },
+      indicators,
+      diagnostics: this.overviewDiagnostics({
+        billsClosed,
+        netSalesCents,
+        grossSalesCents,
+        paymentsTotalCents: paymentTotals.totalCents,
+        cmvCents,
+        cmvPercent: netSalesCents > 0 ? Math.round((cmvCents / netSalesCents) * 1000) / 10 : 0,
+        grossMarginPercent,
+        paymentCoveragePercent,
+        averageSessionMinutes: avgSession,
+        itemsSold: itemsAgg._sum.quantity ?? 0,
+        reservationsCount,
+        noShowRate,
+        lowStockCount: lowStock,
+        wasteCents,
+      }),
     };
   }
 
@@ -689,6 +729,182 @@ export class ReportsService {
   }
 
   // ---- Helpers -----------------------------------------------------------
+
+  private overviewDiagnostics(input: {
+    billsClosed: number;
+    netSalesCents: number;
+    grossSalesCents: number;
+    paymentsTotalCents: number;
+    cmvCents: number;
+    cmvPercent: number;
+    grossMarginPercent: number;
+    paymentCoveragePercent: number;
+    averageSessionMinutes: number;
+    itemsSold: number;
+    reservationsCount: number;
+    noShowRate: number;
+    lowStockCount: number;
+    wasteCents: number;
+  }) {
+    const items: Array<{
+      key: string;
+      severity: 'LOW' | 'MEDIUM' | 'HIGH';
+      title: string;
+      message: string;
+      reason: string;
+      action: string;
+      source: string;
+    }> = [];
+
+    const paymentDelta = input.paymentsTotalCents - input.netSalesCents;
+    if (Math.abs(paymentDelta) > 0) {
+      items.push({
+        key: 'payments_vs_closed_bills',
+        severity: Math.abs(paymentDelta) >= 5000 ? 'HIGH' : 'MEDIUM',
+        title: 'Recebido nao bate exatamente com contas fechadas',
+        message: `Diferenca de R$ ${(paymentDelta / 100).toFixed(2)} entre recebido e vendas liquidas.`,
+        reason:
+          'Compara pagamentos criados no periodo contra contas fechadas no periodo. Diferenca pode indicar recebimento fora do intervalo, conta fechada depois do pagamento ou pagamento pendente de caixa.',
+        action: 'Abrir Reconciliação e Pagamentos antes de tomar decisao financeira.',
+        source: 'Bill.closedAt + ExternalPaymentRecord.createdAt',
+      });
+    }
+
+    if (input.billsClosed === 0) {
+      items.push({
+        key: 'no_closed_bills',
+        severity: 'LOW',
+        title: 'Sem contas fechadas no periodo',
+        message: 'A visao financeira ainda nao tem base suficiente para leitura de venda.',
+        reason:
+          'Vendas liquidas, ticket medio e margem dependem de contas fechadas para evitar contar mesas ainda abertas.',
+        action: 'Use a Central de pedidos, Mesas e Caixa para acompanhar o turno em aberto.',
+        source: 'Bill.status = CLOSED',
+      });
+    }
+
+    if (input.netSalesCents > 0 && input.cmvPercent >= 45) {
+      items.push({
+        key: 'high_cmv',
+        severity: 'HIGH',
+        title: 'CMV acima do ponto saudavel',
+        message: `CMV estimado em ${input.cmvPercent}% das vendas liquidas.`,
+        reason:
+          'CMV vem das baixas de estoque geradas por venda. Percentual alto reduz margem e pode indicar ficha tecnica, custo ou baixa incorreta.',
+        action: 'Revisar Produtos, ficha tecnica e Consumo por ingrediente.',
+        source: 'StockMovement SALE_CONSUMPTION',
+      });
+    } else if (input.netSalesCents > 0 && input.cmvPercent >= 35) {
+      items.push({
+        key: 'attention_cmv',
+        severity: 'MEDIUM',
+        title: 'CMV merece acompanhamento',
+        message: `CMV estimado em ${input.cmvPercent}% das vendas liquidas.`,
+        reason:
+          'A margem ainda pode estar aceitavel, mas o consumo de ingredientes ja pesa no resultado.',
+        action: 'Comparar Produtos e Estoque para achar itens que puxam custo.',
+        source: 'StockMovement SALE_CONSUMPTION',
+      });
+    }
+
+    if (input.netSalesCents > 0 && input.grossMarginPercent < 45) {
+      items.push({
+        key: 'low_margin',
+        severity: 'MEDIUM',
+        title: 'Margem bruta estimada baixa',
+        message: `Margem estimada em ${input.grossMarginPercent}%.`,
+        reason:
+          'Margem = vendas liquidas menos CMV estimado. Ela mede quanto sobra antes de despesas fixas e variaveis externas.',
+        action: 'Revisar precos, custos e itens mais vendidos.',
+        source: 'Bill.totalCents + StockMovement SALE_CONSUMPTION',
+      });
+    }
+
+    if (input.averageSessionMinutes >= 180) {
+      items.push({
+        key: 'long_sessions',
+        severity: 'MEDIUM',
+        title: 'Tempo medio de mesa muito longo',
+        message: `Media de ${input.averageSessionMinutes} min por sessao fechada.`,
+        reason:
+          'Tempo medio usa abertura e fechamento real da sessao. Alto demais reduz giro de mesas e pode esconder mesa esquecida aberta.',
+        action: 'Abrir Mesas e verificar atendimentos antigos ou fechamento pendente.',
+        source: 'TableSession.openedAt + TableSession.closedAt',
+      });
+    }
+
+    if (input.lowStockCount > 0) {
+      items.push({
+        key: 'low_stock',
+        severity: input.lowStockCount >= 3 ? 'HIGH' : 'MEDIUM',
+        title: 'Ingredientes abaixo do minimo',
+        message: `${input.lowStockCount} ingrediente(s) em nivel baixo.`,
+        reason:
+          'O estoque baixo vem do saldo atual comparado ao minimo configurado por ingrediente.',
+        action: 'Abrir Estoque e priorizar compra/reposicao.',
+        source: 'Ingredient.currentStock <= Ingredient.minimumStock',
+      });
+    }
+
+    if (input.wasteCents > 0) {
+      items.push({
+        key: 'stock_waste',
+        severity: input.wasteCents >= 5000 ? 'MEDIUM' : 'LOW',
+        title: 'Perdas de estoque registradas',
+        message: `Perdas somam R$ ${(input.wasteCents / 100).toFixed(2)} no periodo.`,
+        reason:
+          'Perdas entram separadas do CMV de venda para mostrar desperdicio, avaria ou ajuste operacional.',
+        action: 'Verificar movimentacoes de estoque e motivo das perdas.',
+        source: 'StockMovement WASTE',
+      });
+    }
+
+    if (input.reservationsCount > 0 && input.noShowRate >= 20) {
+      items.push({
+        key: 'no_show_rate',
+        severity: 'MEDIUM',
+        title: 'No-show de reservas alto',
+        message: `${input.noShowRate}% das reservas do periodo viraram no-show.`,
+        reason:
+          'A taxa usa reservas com inicio no periodo e status NO_SHOW sobre o total de reservas.',
+        action: 'Revisar politica de confirmacao e tolerancia de chegada.',
+        source: 'Reservation.startsAt + Reservation.status',
+      });
+    }
+
+    if (items.length === 0) {
+      items.push({
+        key: 'healthy_period',
+        severity: 'LOW',
+        title: 'Periodo sem alerta operacional relevante',
+        message: 'Vendas, pagamentos, margem, estoque e operacao estao dentro dos limites basicos.',
+        reason:
+          'Nenhum indicador calculado passou dos limites de atencao definidos para a visao geral.',
+        action: 'Use as abas especificas para auditoria detalhada.',
+        source: 'Resumo cruzado de contas, pagamentos, estoque, mesas e reservas',
+      });
+    }
+
+    const worst = items.reduce((max, item) => Math.max(max, this.diagnosticRank(item.severity)), 0);
+    return {
+      status: worst >= 3 ? 'CRITICAL' : worst >= 2 ? 'ATTENTION' : 'OK',
+      title:
+        worst >= 3
+          ? 'Pontos criticos no periodo'
+          : worst >= 2
+            ? 'Periodo pede revisao'
+            : 'Periodo operacionalmente saudavel',
+      message:
+        worst >= 2
+          ? 'A leitura abaixo mostra o motivo de cada alerta e onde conferir a origem.'
+          : 'Os indicadores principais nao apontam divergencia relevante.',
+      items,
+    };
+  }
+
+  private diagnosticRank(severity: 'LOW' | 'MEDIUM' | 'HIGH') {
+    return { LOW: 1, MEDIUM: 2, HIGH: 3 }[severity];
+  }
 
   private async lowStockCount(tenantId: string, branchId: string) {
     const ingredients = await this.prisma.ingredient.findMany({
