@@ -1332,6 +1332,7 @@ export type WaitlistEntry = {
   calledAt?: string | null;
   seatedAt?: string | null;
   cancelledAt?: string | null;
+  notes?: string | null;
   createdAt: string;
   updatedAt: string;
   customer?: Pick<Customer, "id" | "name" | "phone"> | null;
@@ -2739,6 +2740,26 @@ export const api = {
     });
   },
 
+  updateReservation(
+    token: string,
+    id: string,
+    body: {
+      tableId?: string | null;
+      name?: string;
+      phone?: string | null;
+      partySize?: number;
+      startsAt?: string;
+      durationMinutes?: number;
+      notes?: string | null;
+    },
+  ) {
+    return apiFetch<Reservation>(`/reservations/${id}`, {
+      method: "PATCH",
+      token,
+      body,
+    });
+  },
+
   reservationTableSuggestions(
     token: string,
     query: { partySize: number; startsAt?: string; durationMinutes?: number },
@@ -2794,6 +2815,24 @@ export const api = {
   ) {
     return apiFetch<WaitlistEntry>("/waitlist", {
       method: "POST",
+      token,
+      body,
+    });
+  },
+
+  updateWaitlistEntry(
+    token: string,
+    id: string,
+    body: {
+      name?: string;
+      phone?: string | null;
+      partySize?: number;
+      quotedWaitMinutes?: number | null;
+      notes?: string | null;
+    },
+  ) {
+    return apiFetch<WaitlistEntry>(`/waitlist/${id}`, {
+      method: "PATCH",
       token,
       body,
     });

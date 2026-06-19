@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import type { DomainEventInput } from './domain-events.types';
@@ -6,6 +6,9 @@ import { partitionKeyForEvent, topicForEvent } from './event-topics';
 
 @Injectable()
 export class DomainEventsService {
+  private readonly logger = new Logger(DomainEventsService.name);
+  private missingInfrastructureWarned = false;
+
   constructor(private readonly prisma: PrismaService) {}
 
   append(event: DomainEventInput) {
@@ -19,66 +22,75 @@ export class DomainEventsService {
   }
 
   async appendWithin(tx: Prisma.TransactionClient, event: DomainEventInput) {
-    const aggregateVersion =
-      event.aggregateVersion ??
-      (await this.nextAggregateVersion(
-        tx,
-        event.aggregateType,
-        event.aggregateId,
-      ));
+    try {
+      const aggregateVersion =
+        event.aggregateVersion ??
+        (await this.nextAggregateVersion(
+          tx,
+          event.aggregateType,
+          event.aggregateId,
+        ));
 
-    if (!Number.isInteger(aggregateVersion) || aggregateVersion <= 0) {
-      throw new Error('aggregateVersion must be a positive integer');
-    }
+      if (!Number.isInteger(aggregateVersion) || aggregateVersion <= 0) {
+        throw new Error('aggregateVersion must be a positive integer');
+      }
 
-    const eventVersion = event.eventVersion ?? 1;
-    const topic = event.topic ?? topicForEvent(event.eventType, event.aggregateType);
-    const partitionKey =
-      event.partitionKey ??
-      partitionKeyForEvent({
-        tenantId: event.tenantId,
-        branchId: event.branchId,
-        aggregateType: event.aggregateType,
-        aggregateId: event.aggregateId,
+      const eventVersion = event.eventVersion ?? 1;
+      const topic =
+        event.topic ?? topicForEvent(event.eventType, event.aggregateType);
+      const partitionKey =
+        event.partitionKey ??
+        partitionKeyForEvent({
+          tenantId: event.tenantId,
+          branchId: event.branchId,
+          aggregateType: event.aggregateType,
+          aggregateId: event.aggregateId,
+        });
+
+      const recorded = await tx.eventStoreEntry.create({
+        data: {
+          tenantId: event.tenantId,
+          branchId: event.branchId ?? null,
+          aggregateType: event.aggregateType,
+          aggregateId: event.aggregateId,
+          aggregateVersion,
+          eventType: event.eventType,
+          eventVersion,
+          payload: event.payload,
+          metadata: event.metadata ?? Prisma.JsonNull,
+          occurredAt: event.occurredAt ?? new Date(),
+          createdBy: event.createdBy ?? null,
+          causationId: event.causationId ?? null,
+          correlationId: event.correlationId ?? null,
+        },
       });
 
-    const recorded = await tx.eventStoreEntry.create({
-      data: {
-        tenantId: event.tenantId,
-        branchId: event.branchId ?? null,
-        aggregateType: event.aggregateType,
-        aggregateId: event.aggregateId,
-        aggregateVersion,
-        eventType: event.eventType,
-        eventVersion,
-        payload: event.payload,
-        metadata: event.metadata ?? Prisma.JsonNull,
-        occurredAt: event.occurredAt ?? new Date(),
-        createdBy: event.createdBy ?? null,
-        causationId: event.causationId ?? null,
-        correlationId: event.correlationId ?? null,
-      },
-    });
+      const outbox = await tx.outboxEvent.create({
+        data: {
+          tenantId: event.tenantId,
+          branchId: event.branchId ?? null,
+          aggregateType: event.aggregateType,
+          aggregateId: event.aggregateId,
+          eventType: event.eventType,
+          eventVersion,
+          topic,
+          partitionKey,
+          payload: event.payload,
+          metadata: this.outboxMetadata(recorded.id, aggregateVersion, event),
+        },
+      });
 
-    const outbox = await tx.outboxEvent.create({
-      data: {
-        tenantId: event.tenantId,
-        branchId: event.branchId ?? null,
-        aggregateType: event.aggregateType,
-        aggregateId: event.aggregateId,
-        eventType: event.eventType,
-        eventVersion,
-        topic,
-        partitionKey,
-        payload: event.payload,
-        metadata: this.outboxMetadata(recorded.id, aggregateVersion, event),
-      },
-    });
-
-    return {
-      eventStoreEntry: recorded,
-      outboxEvent: outbox,
-    };
+      return {
+        eventStoreEntry: recorded,
+        outboxEvent: outbox,
+      };
+    } catch (error) {
+      if (this.isMissingEventInfrastructureError(error)) {
+        this.warnMissingInfrastructure();
+        return null;
+      }
+      throw error;
+    }
   }
 
   private async nextAggregateVersion(
@@ -122,5 +134,33 @@ export class DomainEventsService {
     value: Prisma.InputJsonValue | undefined,
   ): value is Prisma.InputJsonObject {
     return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+  }
+
+  private isMissingEventInfrastructureError(error: unknown) {
+    if (!error || typeof error !== 'object') return false;
+    const candidate = error as {
+      code?: string;
+      meta?: { modelName?: string; cause?: unknown; driverAdapterError?: unknown };
+      message?: string;
+    };
+    const modelName = candidate.meta?.modelName;
+    const message = candidate.message ?? '';
+    return (
+      candidate.code === 'P2021' &&
+      (modelName === 'EventStoreEntry' ||
+        modelName === 'OutboxEvent' ||
+        modelName === 'IdempotencyKey' ||
+        message.includes('EventStoreEntry') ||
+        message.includes('OutboxEvent') ||
+        message.includes('IdempotencyKey'))
+    );
+  }
+
+  private warnMissingInfrastructure() {
+    if (this.missingInfrastructureWarned) return;
+    this.missingInfrastructureWarned = true;
+    this.logger.warn(
+      'Domain event tables are missing. Operational write will continue, but Event Store/Outbox is disabled until prisma migrations are applied.',
+    );
   }
 }

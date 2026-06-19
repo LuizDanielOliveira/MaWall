@@ -63,10 +63,15 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     setLastDisconnectReason(null);
 
     const socket: Socket = io(config.realtimeUrl, {
-      // Auth via cookie httpOnly enviado no handshake.
+      // Cookie httpOnly continua sendo a fonte principal. O auth payload cobre
+      // ambientes onde cookies no upgrade WebSocket ficam instáveis.
       withCredentials: true,
+      auth: {
+        token,
+      },
       transports: ["websocket"],
       upgrade: false,
+      autoConnect: false,
       reconnection: true,
       reconnectionAttempts: Infinity,
       reconnectionDelay: 300,
@@ -150,7 +155,13 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     socket.io.on("reconnect_attempt", handleReconnectAttempt);
     socket.onAny(handleAnyEvent);
 
+    const connectTimer = window.setTimeout(() => {
+      socket.connect();
+    }, 75);
+
     return () => {
+      window.clearTimeout(connectTimer);
+
       if (invalidateTimerRef.current !== null) {
         window.clearTimeout(invalidateTimerRef.current);
         flushInvalidations();

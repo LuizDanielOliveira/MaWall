@@ -12,6 +12,7 @@ import { TableSessionsService } from '../table-sessions/table-sessions.service';
 import {
   CreateWaitlistDto,
   SeatWaitlistDto,
+  UpdateWaitlistDto,
   WaitlistQueryDto,
 } from './dto/waitlist.dto';
 
@@ -31,15 +32,33 @@ export class WaitlistService {
     const branchId = this.getBranchId(user);
     const startOfDay = new Date();
     startOfDay.setHours(0, 0, 0, 0);
+    const where: Prisma.WaitlistEntryWhereInput = {
+      tenantId: user.tenantId,
+      branchId,
+      ...(query.status
+        ? { status: query.status }
+        : { createdAt: { gte: startOfDay } }),
+    };
+
+    if (query.date) {
+      const start = new Date(`${query.date}T00:00:00`);
+      const end = new Date(`${query.date}T23:59:59.999`);
+      if (!Number.isNaN(start.getTime())) {
+        where.createdAt = { gte: start, lte: end };
+      }
+    }
+
+    const term = this.normalizeText(query.search);
+    if (term) {
+      where.OR = [
+        { name: { contains: term, mode: 'insensitive' } },
+        { phone: { contains: term, mode: 'insensitive' } },
+        { notes: { contains: term, mode: 'insensitive' } },
+      ];
+    }
 
     return this.prisma.waitlistEntry.findMany({
-      where: {
-        tenantId: user.tenantId,
-        branchId,
-        ...(query.status
-          ? { status: query.status }
-          : { createdAt: { gte: startOfDay } }),
-      },
+      where,
       orderBy: [{ status: 'asc' }, { createdAt: 'asc' }],
       take: 200,
       include: {
@@ -85,6 +104,46 @@ export class WaitlistService {
     await this.audit(user, 'waitlist.created', entry.id, { after: entry });
     this.emit(user, 'waitlist.created', { waitlistId: entry.id });
     return this.getEntry(user, entry.id);
+  }
+
+  async update(user: JwtPayload, id: string, dto: UpdateWaitlistDto) {
+    const entry = await this.getEntry(user, id);
+    if (
+      entry.status === WaitlistStatus.SEATED ||
+      entry.status === WaitlistStatus.CANCELLED ||
+      entry.status === WaitlistStatus.EXPIRED
+    ) {
+      throw new BadRequestException(
+        'Esta entrada da fila nao pode mais ser editada.',
+      );
+    }
+
+    const name =
+      dto.name !== undefined ? this.normalizeText(dto.name) : undefined;
+    if (dto.name !== undefined && !name) {
+      throw new BadRequestException('Informe o nome do cliente.');
+    }
+
+    const data: Prisma.WaitlistEntryUpdateInput = {};
+    if (typeof name === 'string') data.name = name;
+    if (dto.phone !== undefined) data.phone = this.normalizeText(dto.phone);
+    if (dto.partySize !== undefined) data.partySize = dto.partySize;
+    if (dto.quotedWaitMinutes !== undefined) {
+      data.quotedWaitMinutes = dto.quotedWaitMinutes;
+    }
+    if (dto.notes !== undefined) data.notes = this.normalizeText(dto.notes);
+
+    const updated = await this.prisma.waitlistEntry.update({
+      where: { id: entry.id },
+      data,
+    });
+
+    await this.audit(user, 'waitlist.updated', updated.id, {
+      before: entry,
+      after: updated,
+    });
+    this.emit(user, 'waitlist.updated', { waitlistId: updated.id });
+    return this.getEntry(user, updated.id);
   }
 
   async call(user: JwtPayload, id: string) {

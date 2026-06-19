@@ -16,6 +16,7 @@ import { PermissionGuard } from '../auth/guards/permission.guard';
 import {
   CreateWaitlistDto,
   SeatWaitlistDto,
+  UpdateWaitlistDto,
   WaitlistQueryDto,
 } from './dto/waitlist.dto';
 import { WaitlistService } from './waitlist.service';
@@ -35,6 +36,16 @@ export class WaitlistController {
   @Post()
   create(@CurrentUser() user: JwtPayload, @Body() dto: CreateWaitlistDto) {
     return this.waitlistService.create(user, dto);
+  }
+
+  @RequirePermissions('waitlist.manage')
+  @Patch(':id')
+  update(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: UpdateWaitlistDto,
+  ) {
+    return this.waitlistService.update(user, id, dto);
   }
 
   @RequirePermissions('waitlist.manage')

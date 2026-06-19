@@ -46,8 +46,45 @@ export class SeatWaitlistDto {
   tableId!: string;
 }
 
+export class UpdateWaitlistDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  name?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  phone?: string | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(60)
+  partySize?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(600)
+  quotedWaitMinutes?: number | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(400)
+  notes?: string | null;
+}
+
 export class WaitlistQueryDto {
   @IsOptional()
   @IsEnum(WaitlistStatus)
   status?: WaitlistStatus;
+
+  @IsOptional()
+  @IsString()
+  date?: string;
+
+  @IsOptional()
+  @IsString()
+  search?: string;
 }
