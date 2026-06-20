@@ -461,12 +461,18 @@ type PurchaseLine = {
 export function PurchaseOrderDialog({
   ingredients,
   suppliers,
+  initialLine,
   saving,
   onSave,
   onClose,
 }: {
   ingredients: Ingredient[];
   suppliers: Supplier[];
+  initialLine?: {
+    ingredientId: string;
+    quantity: number;
+    unitCostCents: number;
+  };
   saving: boolean;
   onSave: (input: {
     supplierId?: string | null;
@@ -481,8 +487,14 @@ export function PurchaseOrderDialog({
 }) {
   const [supplierId, setSupplierId] = useState("");
   const [notes, setNotes] = useState("");
-  const [lines, setLines] = useState<PurchaseLine[]>([
-    { ingredientId: "", quantity: "1", unitCost: "0,00" },
+  const [lines, setLines] = useState<PurchaseLine[]>(() => [
+    initialLine
+      ? {
+          ingredientId: initialLine.ingredientId,
+          quantity: String(initialLine.quantity),
+          unitCost: inventoryMoneyInput(initialLine.unitCostCents),
+        }
+      : { ingredientId: "", quantity: "1", unitCost: "0,00" },
   ]);
   const [error, setError] = useState<string | null>(null);
   const total = useMemo(

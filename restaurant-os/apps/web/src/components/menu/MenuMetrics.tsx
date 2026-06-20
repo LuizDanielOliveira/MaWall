@@ -1,27 +1,43 @@
 import {
   AlertTriangle,
   Boxes,
+  ChefHat,
   Layers3,
   PackageCheck,
 } from 'lucide-react';
-import type { Category, Product } from '../../lib/api';
+import type { Category, KitchenStation, Product } from '../../lib/api';
+import { productCanBeSold } from './menu.utils';
 
 export function MenuMetrics({
   products,
   categories,
+  stations,
 }: {
   products: Product[];
   categories: Category[];
+  stations: KitchenStation[];
 }) {
+  const activeProducts = products.filter((product) => product.isActive);
+  const sellableProducts = products.filter(productCanBeSold);
+  const blockedProducts = activeProducts.filter(
+    (product) => !productCanBeSold(product),
+  );
+
   const metrics = [
     {
-      label: 'Produtos ativos',
-      value: products.filter((product) => product.isActive).length,
+      label: 'Visiveis no pedido',
+      value: sellableProducts.length,
       icon: <PackageCheck size={17} />,
       tone: 'success',
     },
     {
-      label: 'Indisponíveis',
+      label: 'Bloqueados',
+      value: blockedProducts.length,
+      icon: <Boxes size={17} />,
+      tone: 'info',
+    },
+    {
+      label: 'Indisponiveis',
       value: products.filter(
         (product) => product.isActive && !product.isAvailable,
       ).length,
@@ -29,20 +45,15 @@ export function MenuMetrics({
       tone: 'warning',
     },
     {
-      label: 'Categorias',
+      label: 'Categorias ativas',
       value: categories.filter((category) => category.isActive).length,
       icon: <Layers3 size={17} />,
       tone: 'neutral',
     },
     {
-      label: 'Sem estação',
-      value: products.filter(
-        (product) =>
-          product.isActive &&
-          product.type !== 'SERVICE' &&
-          !product.kitchenStationId,
-      ).length,
-      icon: <Boxes size={17} />,
+      label: 'Estacoes ativas',
+      value: stations.filter((station) => station.isActive).length,
+      icon: <ChefHat size={17} />,
       tone: 'info',
     },
   ];

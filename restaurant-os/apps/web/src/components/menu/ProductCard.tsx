@@ -5,6 +5,8 @@ import { ProductStatusPill } from './ProductStatusPill';
 import {
   formatMenuMoney,
   getProductMargin,
+  getProductSaleBlockLabel,
+  productCanBeSold,
   productTypeLabel,
 } from './menu.utils';
 
@@ -26,12 +28,21 @@ export function ProductCard({
   onAvailabilityChange: (available: boolean) => void;
 }) {
   const margin = getProductMargin(product);
+  const canSell = productCanBeSold(product);
+  const routeLabel =
+    product.kitchenStation?.name ??
+    (product.type === 'SERVICE' ? 'Sem producao' : 'Sem estacao');
+  const cardClassName = [
+    'menu-product-card',
+    selected ? 'is-selected' : '',
+    !product.isActive ? 'is-inactive' : '',
+    product.isActive && !canSell ? 'is-blocked' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return (
-    <article
-      className={selected ? 'menu-product-card is-selected' : 'menu-product-card'}
-      onClick={onSelect}
-    >
+    <article className={cardClassName} onClick={onSelect}>
       <div className="menu-product-image">
         {product.imageUrl ? (
           <img src={product.imageUrl} alt="" />
@@ -47,8 +58,7 @@ export function ProductCard({
             <span>
               {product.category?.name ?? 'Sem categoria'}
               {' · '}
-              {product.kitchenStation?.name ??
-                (product.type === 'SERVICE' ? 'Sem produção' : 'Sem estação')}
+              {routeLabel}
             </span>
           </div>
           <small>{productTypeLabel[product.type]}</small>
@@ -62,16 +72,24 @@ export function ProductCard({
           <span
             className={margin.valueCents < 0 ? 'is-negative' : 'is-positive'}
           >
-            Margem{' '}
-            {margin.percentage === null ? '—' : `${margin.percentage}%`}
+            Margem {margin.percentage === null ? '-' : `${margin.percentage}%`}
           </span>
         </div>
 
         <div className="menu-product-meta">
+          <span
+            className={
+              canSell
+                ? 'menu-product-sale-chip is-ready'
+                : 'menu-product-sale-chip'
+            }
+          >
+            {getProductSaleBlockLabel(product)}
+          </span>
           <span>
             <Clock3 size={13} />
             {product.preparationTimeMinutes === null
-              ? 'Tempo não informado'
+              ? 'Tempo nao informado'
               : `${product.preparationTimeMinutes} min`}
           </span>
           <ProductStatusPill product={product} kind="status" />

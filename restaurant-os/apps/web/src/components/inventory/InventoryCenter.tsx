@@ -52,6 +52,11 @@ import {
 
 type InventoryTab = "ingredients" | "movements" | "suppliers" | "purchases";
 type StockFilter = "ALL" | "OK" | "LOW" | "OUT";
+type PurchaseSeedLine = {
+  ingredientId: string;
+  quantity: number;
+  unitCostCents: number;
+};
 type DialogState =
   | { type: "ingredient"; ingredient: Ingredient | null }
   | {
@@ -60,7 +65,7 @@ type DialogState =
       ingredientId?: string | null;
     }
   | { type: "supplier"; supplier: Supplier | null }
-  | { type: "purchase" }
+  | { type: "purchase"; initialLine?: PurchaseSeedLine }
   | null;
 
 export function InventoryCenter({
@@ -129,6 +134,39 @@ export function InventoryCenter({
     detailQuery.data ??
     ingredients.find((ingredient) => ingredient.id === selectedIngredientId) ??
     null;
+  const inventorySignals = useMemo(() => {
+    const critical = ingredients.filter(
+      (ingredient) => ingredient.isActive && ingredient.stockStatus === "OUT",
+    );
+    const low = ingredients.filter(
+      (ingredient) => ingredient.isActive && ingredient.stockStatus === "LOW",
+    );
+    const openPurchases = purchases.filter(
+      (purchase) =>
+        purchase.status !== "RECEIVED" && purchase.status !== "CANCELLED",
+    );
+    const since = Date.now() - 24 * 60 * 60 * 1000;
+    const recentConsumption = movements.filter(
+      (movement) =>
+        movement.type === "SALE_CONSUMPTION" &&
+        new Date(movement.createdAt).getTime() >= since,
+    );
+
+    return {
+      critical,
+      low,
+      openPurchases,
+      openPurchaseTotalCents: openPurchases.reduce(
+        (total, purchase) => total + purchase.totalCents,
+        0,
+      ),
+      recentConsumptionCount: recentConsumption.length,
+      recentConsumptionCostCents: recentConsumption.reduce(
+        (total, movement) => total + (movement.totalCostCents ?? 0),
+        0,
+      ),
+    };
+  }, [ingredients, movements, purchases]);
 
   useEffect(() => {
     if (!selectedIngredientId && ingredients[0]) {
@@ -206,7 +244,28 @@ export function InventoryCenter({
       queryClient.invalidateQueries({ queryKey: ["suppliers"] }),
       queryClient.invalidateQueries({ queryKey: ["purchase-orders"] }),
       queryClient.invalidateQueries({ queryKey: ["product-recipe"] }),
+      queryClient.invalidateQueries({ queryKey: ["products"] }),
+      queryClient.invalidateQueries({ queryKey: ["product-detail"] }),
+      queryClient.invalidateQueries({ queryKey: ["report"] }),
+      queryClient.invalidateQueries({ queryKey: ["operational-alerts"] }),
+      queryClient.invalidateQueries({ queryKey: ["operational-alerts-summary"] }),
     ]);
+  }
+
+  function purchaseSeedFor(ingredient: Ingredient): PurchaseSeedLine {
+    const deficit = Math.max(
+      ingredient.minimumStock - ingredient.currentStock,
+      0,
+    );
+    return {
+      ingredientId: ingredient.id,
+      quantity: deficit > 0 ? deficit : 1,
+      unitCostCents: ingredient.averageCostCents,
+    };
+  }
+
+  function openPurchaseForIngredient(ingredient: Ingredient) {
+    setDialog({ type: "purchase", initialLine: purchaseSeedFor(ingredient) });
   }
 
   async function saveIngredient(input: IngredientInput) {
@@ -392,24 +451,28 @@ export function InventoryCenter({
           onClick={() => setTab("ingredients")}
           icon={<Boxes size={16} />}
           label="Ingredientes"
+          badge={metrics.total}
         />
         <InventoryTabButton
           active={tab === "movements"}
           onClick={() => setTab("movements")}
           icon={<ClipboardList size={16} />}
           label="Movimentações"
+          badge={movements.length}
         />
         <InventoryTabButton
           active={tab === "suppliers"}
           onClick={() => setTab("suppliers")}
           icon={<Users size={16} />}
           label="Fornecedores"
+          badge={suppliers.filter((supplier) => supplier.isActive).length}
         />
         <InventoryTabButton
           active={tab === "purchases"}
           onClick={() => setTab("purchases")}
           icon={<Truck size={16} />}
           label="Compras"
+          badge={inventorySignals.openPurchases.length}
         />
       </nav>
 
@@ -438,6 +501,25 @@ export function InventoryCenter({
           tone="info"
         />
       </div>
+
+      <InventoryOperationsPanel
+        critical={inventorySignals.critical}
+        low={inventorySignals.low}
+        openPurchases={inventorySignals.openPurchases}
+        openPurchaseTotalCents={inventorySignals.openPurchaseTotalCents}
+        recentConsumptionCount={inventorySignals.recentConsumptionCount}
+        recentConsumptionCostCents={inventorySignals.recentConsumptionCostCents}
+        onShowLow={() => {
+          setTab("ingredients");
+          setStockFilter("LOW");
+        }}
+        onShowOut={() => {
+          setTab("ingredients");
+          setStockFilter("OUT");
+        }}
+        onShowPurchases={() => setTab("purchases")}
+        onPurchaseIngredient={openPurchaseForIngredient}
+      />
 
       {tab === "ingredients" && (
         <>
@@ -596,6 +678,9 @@ export function InventoryCenter({
                   ingredientId: selectedIngredient?.id,
                 })
               }
+              onPurchase={() =>
+                selectedIngredient && openPurchaseForIngredient(selectedIngredient)
+              }
             />
           </div>
         </>
@@ -661,6 +746,7 @@ export function InventoryCenter({
         <PurchaseOrderDialog
           ingredients={ingredients}
           suppliers={suppliers}
+          initialLine={dialog.initialLine}
           saving={saving}
           onSave={savePurchase}
           onClose={() => setDialog(null)}
@@ -683,18 +769,136 @@ export function InventoryCenter({
   );
 }
 
+function InventoryOperationsPanel({
+  critical,
+  low,
+  openPurchases,
+  openPurchaseTotalCents,
+  recentConsumptionCount,
+  recentConsumptionCostCents,
+  onShowLow,
+  onShowOut,
+  onShowPurchases,
+  onPurchaseIngredient,
+}: {
+  critical: Ingredient[];
+  low: Ingredient[];
+  openPurchases: PurchaseOrder[];
+  openPurchaseTotalCents: number;
+  recentConsumptionCount: number;
+  recentConsumptionCostCents: number;
+  onShowLow: () => void;
+  onShowOut: () => void;
+  onShowPurchases: () => void;
+  onPurchaseIngredient: (ingredient: Ingredient) => void;
+}) {
+  const attention = [...critical, ...low].slice(0, 4);
+  const healthTone = critical.length
+    ? "is-danger"
+    : low.length
+      ? "is-warning"
+      : "is-ok";
+
+  return (
+    <section className="inventory-ops-panel" aria-label="Prioridades do estoque">
+      <article className={healthTone}>
+        <div>
+          <span>Prioridade agora</span>
+          <strong>
+            {critical.length
+              ? `${critical.length} ingrediente(s) zerado(s)`
+              : low.length
+                ? `${low.length} abaixo do mínimo`
+                : "Estoque dentro dos mínimos"}
+          </strong>
+          <p>
+            {critical.length
+              ? "Reponha antes de continuar vendendo itens vinculados."
+              : low.length
+                ? "Planeje reposição para evitar bloqueio no cardápio."
+                : "Nenhum ingrediente ativo exige reposição imediata."}
+          </p>
+        </div>
+        <div className="inventory-ops-actions">
+          {critical.length > 0 && (
+            <button type="button" onClick={onShowOut}>
+              Ver zerados
+            </button>
+          )}
+          {low.length > 0 && (
+            <button type="button" onClick={onShowLow}>
+              Ver baixos
+            </button>
+          )}
+        </div>
+      </article>
+
+      <article>
+        <div>
+          <span>Compras abertas</span>
+          <strong>{openPurchases.length}</strong>
+          <p>{formatInventoryMoney(openPurchaseTotalCents)} aguardando recebimento.</p>
+        </div>
+        <button type="button" onClick={onShowPurchases}>
+          Abrir compras
+        </button>
+      </article>
+
+      <article>
+        <div>
+          <span>Consumo 24h</span>
+          <strong>{recentConsumptionCount}</strong>
+          <p>{formatInventoryMoney(recentConsumptionCostCents)} baixados por venda.</p>
+        </div>
+      </article>
+
+      <article className="inventory-restock-card">
+        <div>
+          <span>Fila de reposição</span>
+          <strong>{attention.length || "Livre"}</strong>
+        </div>
+        {attention.length ? (
+          <ul>
+            {attention.map((ingredient) => (
+              <li key={ingredient.id}>
+                <span>
+                  {ingredient.name}
+                  <small>
+                    {formatQuantity(ingredient.currentStock, ingredient.unit)} / min.{" "}
+                    {formatQuantity(ingredient.minimumStock, ingredient.unit)}
+                  </small>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onPurchaseIngredient(ingredient)}
+                >
+                  Comprar
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>Sem reposição pendente com os saldos atuais.</p>
+        )}
+      </article>
+    </section>
+  );
+}
+
 function IngredientDetailPanel({
   ingredient,
   loading,
   canManage,
   onEdit,
   onAction,
+  onPurchase,
 }: {
   ingredient: Awaited<ReturnType<typeof api.ingredient>> | Ingredient | null;
   loading: boolean;
   canManage: boolean;
   onEdit: () => void;
   onAction: (mode: StockActionMode) => void;
+  onPurchase: () => void;
 }) {
   if (!ingredient) {
     return (
@@ -764,6 +968,10 @@ function IngredientDetailPanel({
           >
             <Trash2 size={15} />
             Perda
+          </button>
+          <button type="button" className="is-wide" onClick={onPurchase}>
+            <ShoppingCart size={15} />
+            Criar compra
           </button>
         </div>
       )}
@@ -861,6 +1069,11 @@ function MovementsView({
         <InventoryEmpty
           icon={<RefreshCcw size={20} />}
           title="Carregando movimentações..."
+        />
+      ) : movements.length === 0 ? (
+        <InventoryEmpty
+          icon={<ClipboardList size={20} />}
+          title="Nenhuma movimentação encontrada"
         />
       ) : (
         <div className="inventory-table-wrap">
@@ -1099,11 +1312,13 @@ function InventoryTabButton({
   onClick,
   icon,
   label,
+  badge,
 }: {
   active: boolean;
   onClick: () => void;
   icon: ReactNode;
   label: string;
+  badge?: number;
 }) {
   return (
     <button
@@ -1112,7 +1327,8 @@ function InventoryTabButton({
       onClick={onClick}
     >
       {icon}
-      {label}
+      <span>{label}</span>
+      {typeof badge === "number" && <small>{badge}</small>}
     </button>
   );
 }

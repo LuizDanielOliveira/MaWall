@@ -63,12 +63,9 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     setLastDisconnectReason(null);
 
     const socket: Socket = io(config.realtimeUrl, {
-      // Cookie httpOnly continua sendo a fonte principal. O auth payload cobre
-      // ambientes onde cookies no upgrade WebSocket ficam instáveis.
+      // A sessão real fica em cookie httpOnly; o token do contexto é apenas um
+      // marcador para o front saber que existe sessão ativa.
       withCredentials: true,
-      auth: {
-        token,
-      },
       transports: ["websocket"],
       upgrade: false,
       autoConnect: false,

@@ -12,6 +12,7 @@ import { StationsCenter } from "./StationsCenter";
 import { CategoriesSidebar } from "./CategoriesSidebar";
 import { CategoryForm } from "./CategoryForm";
 import { MenuMetrics } from "./MenuMetrics";
+import { MenuOperationsPanel } from "./MenuOperationsPanel";
 import { MenuToolbar } from "./MenuToolbar";
 import type { MenuFilters, MenuPanelState } from "./menu.types";
 import { getMenuErrorMessage } from "./menu.utils";
@@ -133,6 +134,12 @@ export function MenuCenter({
       queryClient.invalidateQueries({ queryKey: ["products"] }),
       queryClient.invalidateQueries({ queryKey: ["categories"] }),
       queryClient.invalidateQueries({ queryKey: ["kitchen-stations"] }),
+      queryClient.invalidateQueries({ queryKey: ["product-recipe"] }),
+      queryClient.invalidateQueries({ queryKey: ["report"] }),
+      queryClient.invalidateQueries({ queryKey: ["operational-alerts"] }),
+      queryClient.invalidateQueries({
+        queryKey: ["operational-alerts-summary"],
+      }),
     ]);
   }
 
@@ -192,7 +199,7 @@ export function MenuCenter({
 
     try {
       await api.updateProductAvailability(token, product.id, available);
-      await queryClient.invalidateQueries({ queryKey: ["products"] });
+      await refresh();
       setMessage(
         available
           ? `${product.name} disponível para venda.`
@@ -215,7 +222,7 @@ export function MenuCenter({
         isActive: !product.isActive,
         isAvailable: product.isActive ? false : product.isAvailable,
       });
-      await queryClient.invalidateQueries({ queryKey: ["products"] });
+      await refresh();
       setMessage(
         product.isActive
           ? "Produto inativado e preservado no histórico."
@@ -267,6 +274,7 @@ export function MenuCenter({
         >
           <PackageSearch size={16} />
           Produtos
+          <span className="menu-tab-badge">{allProducts.length}</span>
         </button>
         <button
           type="button"
@@ -282,6 +290,7 @@ export function MenuCenter({
           onClick={() => setView("stations")}
         >
           <ChefHat size={16} />
+          <span className="menu-tab-badge">{stations.length}</span>
           Estações
         </button>
       </div>
@@ -320,7 +329,32 @@ export function MenuCenter({
             }
           />
 
-          <MenuMetrics products={allProducts} categories={categories} />
+          <MenuMetrics
+            products={allProducts}
+            categories={categories}
+            stations={stations}
+          />
+
+          <MenuOperationsPanel
+            products={allProducts}
+            categories={categories}
+            stations={stations}
+            canManage={canManage}
+            onFilter={(next) =>
+              setFilters((current) => ({ ...current, ...next }))
+            }
+            onSelectProduct={(product) => {
+              setLastProductId(product.id);
+              setPanel({ mode: "detail", productId: product.id });
+            }}
+            onNewProduct={() =>
+              setPanel({ mode: "product-form", product: null })
+            }
+            onNewCategory={() =>
+              setPanel({ mode: "category-form", category: null })
+            }
+            onOpenStations={() => setView("stations")}
+          />
 
           <div className="menu-workspace">
             <CategoriesSidebar
@@ -425,6 +459,7 @@ export function MenuCenter({
                 onToggleActive={() =>
                   selectedProduct && void toggleActive(selectedProduct)
                 }
+                onOpenStations={() => setView("stations")}
                 onClose={() => setPanel({ mode: "detail", productId: null })}
               />
             )}

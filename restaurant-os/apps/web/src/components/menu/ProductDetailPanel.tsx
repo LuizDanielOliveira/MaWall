@@ -7,18 +7,28 @@ import {
   ShoppingCart,
   TriangleAlert,
   X,
-} from "lucide-react";
-import type { Product } from "../../lib/api";
-import { formatDate, formatDateTime } from "../../ui/formatters";
-import { ProductModifierGroupsPanel } from "../modifiers/ProductModifierGroupsPanel";
-import { ProductRecipePanel } from "./ProductRecipePanel";
-import { ProductStatusPill } from "./ProductStatusPill";
+} from 'lucide-react';
+import type { Product } from '../../lib/api';
+import { formatDate, formatDateTime } from '../../ui/formatters';
+import { ProductModifierGroupsPanel } from '../modifiers/ProductModifierGroupsPanel';
+import { ProductRecipePanel } from './ProductRecipePanel';
+import { ProductStatusPill } from './ProductStatusPill';
 import {
   formatMenuMoney,
   getProductMargin,
+  getProductSaleChecks,
   productCanBeSold,
   productTypeLabel,
-} from "./menu.utils";
+  type ProductSaleCheck,
+} from './menu.utils';
+
+function actionLabelForCheck(check: ProductSaleCheck, product: Product) {
+  if (check.id === 'active') return product.isActive ? 'Revisar' : 'Reativar';
+  if (check.id === 'availability') return 'Disponibilizar';
+  if (check.id === 'station-active') return 'Abrir estacoes';
+  if (check.id === 'routing') return 'Editar rota';
+  return 'Editar';
+}
 
 export function ProductDetailPanel({
   token,
@@ -30,6 +40,7 @@ export function ProductDetailPanel({
   onEdit,
   onToggleAvailability,
   onToggleActive,
+  onOpenStations,
   onClose,
 }: {
   token: string;
@@ -41,6 +52,7 @@ export function ProductDetailPanel({
   onEdit: () => void;
   onToggleAvailability: () => void;
   onToggleActive: () => void;
+  onOpenStations: () => void;
   onClose: () => void;
 }) {
   if (!product) {
@@ -48,14 +60,34 @@ export function ProductDetailPanel({
       <aside className="menu-detail is-empty">
         <ShoppingCart size={25} />
         <strong>Selecione um produto</strong>
-        <span>Preço, margem e configuração de produção aparecerão aqui.</span>
+        <span>Preco, margem e configuracao de producao aparecerao aqui.</span>
       </aside>
     );
   }
 
-  const margin = getProductMargin(product);
-  const canSell = productCanBeSold(product);
-  const needsStation = product.type !== "SERVICE" && !product.kitchenStationId;
+  const currentProduct = product;
+  const margin = getProductMargin(currentProduct);
+  const canSell = productCanBeSold(currentProduct);
+  const saleChecks = getProductSaleChecks(currentProduct);
+
+  function runCheckAction(check: ProductSaleCheck) {
+    if (check.id === 'active') {
+      onToggleActive();
+      return;
+    }
+
+    if (check.id === 'availability' && currentProduct.isActive) {
+      onToggleAvailability();
+      return;
+    }
+
+    if (check.id === 'station-active') {
+      onOpenStations();
+      return;
+    }
+
+    onEdit();
+  }
 
   return (
     <aside className="menu-detail">
@@ -86,40 +118,60 @@ export function ProductDetailPanel({
       </div>
 
       <p className="menu-detail-description">
-        {product.description || "Nenhuma descrição informada."}
+        {product.description || 'Nenhuma descricao informada.'}
       </p>
 
-      {needsStation && (
-        <div className="menu-routing-warning">
-          <TriangleAlert size={16} />
-          <span>
-            Produto sem estação não pode ser incluído em novos pedidos.
-          </span>
-        </div>
-      )}
-
-      <div className={canSell ? "menu-sale-state is-ready" : "menu-sale-state"}>
+      <div className={canSell ? 'menu-sale-state is-ready' : 'menu-sale-state'}>
         {canSell ? <CheckCircle2 size={16} /> : <TriangleAlert size={16} />}
         <div>
-          <strong>
-            {canSell ? "Visível no pedido" : "Não aparece no pedido"}
-          </strong>
+          <strong>{canSell ? 'Visivel no pedido' : 'Nao aparece no pedido'}</strong>
           <span>
             {canSell
-              ? "Ativo, disponível e com roteamento válido."
-              : "Revise status, categoria, disponibilidade ou estação."}
+              ? 'Ativo, disponivel e com rota valida para a operacao.'
+              : 'Use o diagnostico abaixo para liberar a venda sem adivinhacao.'}
           </span>
         </div>
       </div>
 
+      <section className="menu-readiness-list">
+        <header>
+          <span>Diagnostico de venda</span>
+          <strong>{canSell ? 'Pronto' : 'Revisar'}</strong>
+        </header>
+        {saleChecks.map((check) => (
+          <article
+            key={check.id}
+            className={[
+              'menu-readiness-item',
+              check.ok ? 'is-ok' : `is-${check.severity}`,
+            ].join(' ')}
+          >
+            {check.ok ? <CheckCircle2 size={14} /> : <TriangleAlert size={14} />}
+            <div>
+              <strong>{check.label}</strong>
+              <span>{check.detail}</span>
+            </div>
+            {!check.ok && canManage && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => runCheckAction(check)}
+              >
+                {actionLabelForCheck(check, product)}
+              </button>
+            )}
+          </article>
+        ))}
+      </section>
+
       <dl className="menu-detail-grid">
         <div>
           <dt>Categoria</dt>
-          <dd>{product.category?.name ?? "Sem categoria"}</dd>
+          <dd>{product.category?.name ?? 'Sem categoria'}</dd>
         </div>
         <div>
-          <dt>Estação</dt>
-          <dd>{product.kitchenStation?.name ?? "Sem estação"}</dd>
+          <dt>Estacao</dt>
+          <dd>{product.kitchenStation?.name ?? 'Sem estacao'}</dd>
         </div>
         <div>
           <dt>Tipo</dt>
@@ -127,10 +179,10 @@ export function ProductDetailPanel({
         </div>
         <div>
           <dt>SKU</dt>
-          <dd>{product.sku || "Não informado"}</dd>
+          <dd>{product.sku || 'Nao informado'}</dd>
         </div>
         <div>
-          <dt>Preço</dt>
+          <dt>Preco</dt>
           <dd>{formatMenuMoney(product.priceCents)}</dd>
         </div>
         <div>
@@ -141,7 +193,7 @@ export function ProductDetailPanel({
           <dt>Margem</dt>
           <dd>
             {formatMenuMoney(margin.valueCents)}
-            {margin.percentage === null ? "" : ` · ${margin.percentage}%`}
+            {margin.percentage === null ? '' : ` - ${margin.percentage}%`}
           </dd>
         </div>
         <div>
@@ -149,7 +201,7 @@ export function ProductDetailPanel({
           <dd>
             <Clock3 size={13} />
             {product.preparationTimeMinutes === null
-              ? "Não informado"
+              ? 'Nao informado'
               : `${product.preparationTimeMinutes} min`}
           </dd>
         </div>
@@ -184,16 +236,16 @@ export function ProductDetailPanel({
             disabled={busy || !product.isActive}
             onClick={onToggleAvailability}
           >
-            {product.isAvailable ? "Marcar indisponível" : "Marcar disponível"}
+            {product.isAvailable ? 'Marcar indisponivel' : 'Marcar disponivel'}
           </button>
           <button
             type="button"
-            className={product.isActive ? "is-danger" : ""}
+            className={product.isActive ? 'is-danger' : ''}
             disabled={busy}
             onClick={onToggleActive}
           >
             <Archive size={15} />
-            {product.isActive ? "Inativar" : "Reativar"}
+            {product.isActive ? 'Inativar' : 'Reativar'}
           </button>
         </footer>
       )}

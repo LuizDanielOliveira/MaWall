@@ -121,6 +121,13 @@ export function ProductRecipePanel({
           queryKey: ["product-recipe", product.id],
         }),
         queryClient.invalidateQueries({ queryKey: ["products"] }),
+        queryClient.invalidateQueries({ queryKey: ["ingredients"] }),
+        queryClient.invalidateQueries({ queryKey: ["stock-movements"] }),
+        queryClient.invalidateQueries({ queryKey: ["report"] }),
+        queryClient.invalidateQueries({ queryKey: ["operational-alerts"] }),
+        queryClient.invalidateQueries({
+          queryKey: ["operational-alerts-summary"],
+        }),
       ]);
       setEditing(false);
       setMessage("Ficha técnica atualizada.");
