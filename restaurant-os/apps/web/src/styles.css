@@ -1648,46 +1648,48 @@ textarea:focus-visible {
   animation: selectedPulse 1.4s ease-in-out infinite;
 }
 
+/* Cores dos nós derivam do vocabulário canônico --st-* (a assinatura do      */
+/* produto), mantendo o visual de tinta suave via color-mix.                  */
 .table-status-available {
-  --node-bg: #e8f4ec;
-  --node-border: #9bc6aa;
-  --node-text: #1f5f3d;
+  --node-bg: color-mix(in srgb, var(--st-available) 15%, #ffffff);
+  --node-border: color-mix(in srgb, var(--st-available) 52%, #ffffff);
+  --node-text: color-mix(in srgb, var(--st-available) 55%, #14181f);
 }
 
 .table-status-occupied {
-  --node-bg: #fff2e4;
-  --node-border: #e5a15a;
-  --node-text: #8a4b13;
+  --node-bg: color-mix(in srgb, var(--st-occupied) 15%, #ffffff);
+  --node-border: color-mix(in srgb, var(--st-occupied) 52%, #ffffff);
+  --node-text: color-mix(in srgb, var(--st-occupied) 55%, #14181f);
 }
 
 .table-status-waiting-service {
-  --node-bg: #fff8e7;
-  --node-border: #e6bf68;
-  --node-text: #80550f;
+  --node-bg: color-mix(in srgb, var(--st-service) 15%, #ffffff);
+  --node-border: color-mix(in srgb, var(--st-service) 52%, #ffffff);
+  --node-text: color-mix(in srgb, var(--st-service) 55%, #14181f);
 }
 
 .table-status-order-in-progress {
-  --node-bg: #e9f4ff;
-  --node-border: #83b9e8;
-  --node-text: #245f94;
+  --node-bg: color-mix(in srgb, var(--st-progress) 15%, #ffffff);
+  --node-border: color-mix(in srgb, var(--st-progress) 52%, #ffffff);
+  --node-text: color-mix(in srgb, var(--st-progress) 55%, #14181f);
 }
 
 .table-status-waiting-payment {
-  --node-bg: #f4edff;
-  --node-border: #bfa3e8;
-  --node-text: #6842a0;
+  --node-bg: color-mix(in srgb, var(--st-payment) 15%, #ffffff);
+  --node-border: color-mix(in srgb, var(--st-payment) 52%, #ffffff);
+  --node-text: color-mix(in srgb, var(--st-payment) 55%, #14181f);
 }
 
 .table-status-dirty {
-  --node-bg: #eceff3;
-  --node-border: #b6beca;
-  --node-text: #475569;
+  --node-bg: color-mix(in srgb, var(--st-dirty) 15%, #ffffff);
+  --node-border: color-mix(in srgb, var(--st-dirty) 52%, #ffffff);
+  --node-text: color-mix(in srgb, var(--st-dirty) 58%, #14181f);
 }
 
 .table-status-blocked {
-  --node-bg: #fff0f0;
-  --node-border: #e19a9a;
-  --node-text: #9a2b2b;
+  --node-bg: color-mix(in srgb, var(--st-blocked) 15%, #ffffff);
+  --node-border: color-mix(in srgb, var(--st-blocked) 52%, #ffffff);
+  --node-text: color-mix(in srgb, var(--st-blocked) 58%, #14181f);
 }
 
 .floor-inspector {
@@ -1840,28 +1842,33 @@ textarea:focus-visible {
   display: inline-block;
 }
 
+/* Pontos da legenda no mesmo vocabulário --st-* dos nós e do pulso. */
 .legend-item i.table-status-available {
-  background: var(--success);
+  background: var(--st-available);
 }
 
 .legend-item i.table-status-occupied {
-  background: #d97706;
+  background: var(--st-occupied);
+}
+
+.legend-item i.table-status-waiting-service {
+  background: var(--st-service);
 }
 
 .legend-item i.table-status-order-in-progress {
-  background: #3b9fd3;
+  background: var(--st-progress);
 }
 
 .legend-item i.table-status-waiting-payment {
-  background: #8b5cf6;
+  background: var(--st-payment);
 }
 
 .legend-item i.table-status-dirty {
-  background: #64748b;
+  background: var(--st-dirty);
 }
 
 .legend-item i.table-status-blocked {
-  background: var(--danger);
+  background: var(--st-blocked);
 }
 
 @keyframes selectedPulse {
