@@ -13,6 +13,7 @@ import {
   Map,
   Menu,
   PackageOpen,
+  RefreshCw,
   Settings,
   Siren,
   Store,
@@ -23,7 +24,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { AlertsBell } from '../alerts/AlertsBell';
-import { RealtimeStatus } from '../../ui/components';
+import { Button, RealtimeStatus } from '../../ui/components';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../auth/auth-context';
 import { useIdleLogout } from '../../lib/use-idle-logout';
@@ -374,10 +375,14 @@ export function AppShell({
             />
 
             {onRefresh && (
-              <button className="secondary-action" onClick={onRefresh}>
-                <BarChart3 size={16} />
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<RefreshCw size={16} />}
+                onClick={onRefresh}
+              >
                 {t('nav.refresh')}
-              </button>
+              </Button>
             )}
           </div>
         </header>
