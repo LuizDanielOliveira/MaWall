@@ -1,8 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatCurrency } from "../ui/formatters";
+import { MetricCard } from "../ui/components";
 import {
   Activity,
   AlertCircle,
+  BarChart3,
   Bot,
   CalendarDays,
   ChefHat,
@@ -699,6 +701,12 @@ function OverviewSection({
         onGoToCash={onGoToCash}
       />
 
+      <OverviewMetrics
+        pulse={pulse}
+        cashSummary={cashSummary}
+        avgTicketCents={avgTicketCents}
+      />
+
       <div className="cc-grid">
         <AlertsPanel
           alerts={alerts}
@@ -716,6 +724,54 @@ function OverviewSection({
           />
         </div>
       </div>
+    </div>
+  );
+}
+
+function OverviewMetrics({
+  pulse,
+  cashSummary,
+  avgTicketCents,
+}: {
+  pulse: ReturnType<typeof salonPulse>;
+  cashSummary: CashRegisterSummary | null;
+  avgTicketCents: number | null;
+}) {
+  const inUse = pulse.total - pulse.free;
+  return (
+    <div className="cc-metrics">
+      <MetricCard
+        label="Financeiro do dia"
+        value={
+          cashSummary
+            ? formatMoney(cashSummary.totals.grossPaymentsCents)
+            : "—"
+        }
+        sub={
+          cashSummary
+            ? `${cashSummary.totals.closedBillsCount} contas fechadas`
+            : "Caixa fechado"
+        }
+        icon={<CircleDollarSign size={16} />}
+      />
+      <MetricCard
+        label="Ticket médio"
+        value={avgTicketCents ? formatMoney(avgTicketCents) : "—"}
+        sub="por conta fechada"
+        icon={<BarChart3 size={16} />}
+      />
+      <MetricCard
+        label="Ocupação"
+        value={`${pulse.occupancyPct}%`}
+        sub={`${inUse} / ${pulse.total} mesas`}
+        icon={<Table2 size={16} />}
+      />
+      <MetricCard
+        label="Em preparo"
+        value={String(pulse.kitchenLoad)}
+        sub={`${pulse.barReady} prontos para entrega`}
+        icon={<ChefHat size={16} />}
+      />
     </div>
   );
 }
