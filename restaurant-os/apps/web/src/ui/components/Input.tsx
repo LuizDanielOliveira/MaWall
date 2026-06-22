@@ -49,6 +49,8 @@ type InputProps = InputHTMLAttributes<HTMLInputElement> & {
   hint?: ReactNode;
   error?: ReactNode;
   icon?: ReactNode;
+  /** Prefixo fixo à esquerda do valor (ex.: "R$"). */
+  prefix?: ReactNode;
 };
 
 export function Input({
@@ -56,6 +58,7 @@ export function Input({
   hint,
   error,
   icon,
+  prefix,
   required,
   className,
   id,
@@ -73,6 +76,7 @@ export function Input({
     >
       <span className={`ds-input ${error ? "is-error" : ""}`}>
         {icon && <span className="ds-input-icon">{icon}</span>}
+        {prefix && <span className="ds-input-prefix">{prefix}</span>}
         <input id={fieldId} className={className} {...rest} />
       </span>
     </Field>

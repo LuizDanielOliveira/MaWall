@@ -7,7 +7,7 @@ export { Modal } from "./Modal";
 export { ConfirmDialog } from "./ConfirmDialog";
 export { Field, Input, Textarea, Select } from "./Input";
 export { CurrencyInput } from "./CurrencyInput";
-export { Toggle } from "./Toggle";
+export { Toggle, Toggle as Switch } from "./Toggle";
 export { Tabs, type TabItem } from "./Tabs";
 export { RealtimeStatus, type RealtimeState } from "./RealtimeStatus";
 export { Skeleton, SkeletonText } from "./Skeleton";

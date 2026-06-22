@@ -11,7 +11,12 @@ type Size = "sm" | "md" | "lg";
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: Variant;
   size?: Size;
+  /** Ícone antes do rótulo. Alias retrocompatível de `iconLeft`. */
   icon?: ReactNode;
+  /** Ícone antes do rótulo (API canônica do Design System). */
+  iconLeft?: ReactNode;
+  /** Ícone depois do rótulo. */
+  iconRight?: ReactNode;
   block?: boolean;
 };
 
@@ -20,6 +25,8 @@ export function Button({
   variant = "secondary",
   size = "md",
   icon,
+  iconLeft,
+  iconRight,
   block = false,
   className,
   children,
@@ -38,8 +45,9 @@ export function Button({
 
   return (
     <button type={type} className={classes} {...rest}>
-      {icon}
+      {iconLeft ?? icon}
       {children}
+      {iconRight}
     </button>
   );
 }
