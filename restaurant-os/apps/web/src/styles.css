@@ -13075,7 +13075,7 @@ textarea:focus-visible {
 }
 
 .cash-live.is-active {
-  border-color: rgba(47, 122, 80, 0.24);
+  border-color: color-mix(in srgb, var(--accent) 24%, transparent);
   background: var(--accent-soft);
   color: var(--accent-strong);
 }
@@ -13249,10 +13249,10 @@ textarea:focus-visible {
   align-items: center;
   gap: 10px;
   padding: 11px 13px;
-  border: 1px solid rgba(168, 105, 24, 0.2);
+  border: 1px solid color-mix(in srgb, var(--warning) 28%, transparent);
   border-radius: 8px;
   background: var(--warning-soft);
-  color: #765017;
+  color: var(--warning);
 }
 
 .cash-unlinked-warning {
