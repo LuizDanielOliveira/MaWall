@@ -3059,7 +3059,7 @@ textarea:focus-visible {
   position: absolute;
   inset: 0 auto 0 0;
   width: 4px;
-  background: #64748b;
+  background: var(--muted);
 }
 
 .production-ticket.is-open::before {
@@ -3067,7 +3067,7 @@ textarea:focus-visible {
 }
 
 .production-ticket.is-preparing::before {
-  background: #d97706;
+  background: var(--warning);
 }
 
 .production-ticket.is-ready::before {
@@ -3075,7 +3075,7 @@ textarea:focus-visible {
 }
 
 .production-ticket.is-delivered::before {
-  background: #64748b;
+  background: var(--muted);
 }
 
 .production-ticket.is-cancelled::before {
@@ -8123,7 +8123,7 @@ textarea:focus-visible {
 }
 
 .order-status-pill.status-draft {
-  color: #5f594f;
+  color: var(--muted);
 }
 
 .order-status-pill.status-sent {
