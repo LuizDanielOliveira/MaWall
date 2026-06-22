@@ -54,7 +54,7 @@
   flex: 0 0 auto;
   font-size: 18px;
   font-weight: 950;
-  filter: drop-shadow(0 8px 16px rgba(91, 110, 224, 0.26));
+  filter: drop-shadow(0 8px 16px color-mix(in srgb, var(--accent) 26%, transparent));
   animation: wt-logo-in 0.32s ease both;
 }
 @keyframes wt-logo-in {
@@ -198,7 +198,7 @@
   gap: 4px;
   padding: 16px;
   background:
-    radial-gradient(circle at 92% 0%, rgba(91, 110, 224, 0.18), transparent 32%),
+    radial-gradient(circle at 92% 0%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 32%),
     var(--surface, #fff);
 }
 .wt-shift-card span,
@@ -529,7 +529,7 @@
   gap: 3px;
   padding: 18px;
   background:
-    linear-gradient(135deg, rgba(91, 110, 224, 0.13), rgba(255, 255, 255, 0.86)),
+    linear-gradient(135deg, color-mix(in srgb, var(--accent) 13%, transparent), rgba(255, 255, 255, 0.86)),
     var(--surface, #fff);
 }
 .wt-hero-payment {
@@ -639,18 +639,18 @@
   box-shadow: 0 0 0 4px rgba(31, 157, 87, 0.13);
 }
 .wt-timeline-row.is-current {
-  background: rgba(91, 110, 224, 0.08);
-  border-color: rgba(91, 110, 224, 0.2);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 20%, transparent);
 }
 .wt-timeline-row.is-current .wt-timeline-dot {
   background: var(--accent, #5b6ee0);
-  box-shadow: 0 0 0 4px rgba(91, 110, 224, 0.14);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
   animation: wt-pulse-dot 1.4s ease-in-out infinite;
 }
 @keyframes wt-pulse-dot {
   50% {
     transform: scale(1.25);
-    box-shadow: 0 0 0 7px rgba(91, 110, 224, 0.08);
+    box-shadow: 0 0 0 7px color-mix(in srgb, var(--accent) 8%, transparent);
   }
 }
 .wt-bill-breakdown,
@@ -687,8 +687,8 @@
   text-align: right;
 }
 .wt-bill-lines .is-strong {
-  background: rgba(91, 110, 224, 0.08);
-  border: 1px solid rgba(91, 110, 224, 0.14);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 14%, transparent);
 }
 .wt-payment-row div {
   min-width: 0;
@@ -777,7 +777,7 @@
   width: fit-content;
   padding: 3px 8px;
   border-radius: 999px;
-  background: rgba(91, 110, 224, 0.1);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
   color: var(--accent-strong, #4b5cd6);
   font-size: 11px;
   font-weight: 850;
@@ -882,17 +882,17 @@
   color: #fff;
   background: var(--accent, #5b6ee0);
   border-color: var(--accent, #5b6ee0);
-  box-shadow: 0 14px 26px rgba(91, 110, 224, 0.22);
+  box-shadow: 0 14px 26px color-mix(in srgb, var(--accent) 22%, transparent);
 }
 .wt-action-tile.is-primary svg {
   color: #fff;
 }
 .wt-action-tile.is-danger {
   border-color: rgba(210, 86, 78, 0.28);
-  color: #b33b35;
+  color: var(--danger);
 }
 .wt-action-tile.is-danger svg {
-  color: #d2564e;
+  color: var(--danger);
 }
 .wt-action-tile:active {
   transform: scale(0.985);
@@ -1067,7 +1067,7 @@
 }
 .wt-pay-method.is-active {
   border-color: var(--accent, #5b6ee0);
-  background: rgba(91, 110, 224, 0.1);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
   color: var(--accent-strong, #4b5cd6);
 }
 .wt-note-field {
@@ -1131,7 +1131,7 @@
   gap: 7px;
   border: 0;
   background: transparent;
-  color: #b33b35;
+  color: var(--danger);
   font-size: 13px;
   font-weight: 850;
   cursor: pointer;
@@ -1300,7 +1300,7 @@
 }
 .wt-modopt.is-on {
   border-color: var(--accent, #5b6ee0);
-  background: rgba(91, 110, 224, 0.08);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 .wt-modmark {
   display: grid;
