@@ -1415,39 +1415,40 @@ textarea:focus-visible {
   font-size: 13px;
 }
 
+/* --status-color = vocabulário canônico --st-* (igual aos nós e à legenda). */
 .table-available,
 .table-directory-card.table-status-available {
-  --status-color: var(--success);
+  --status-color: var(--st-available);
 }
 
 .table-occupied,
 .table-directory-card.table-status-occupied {
-  --status-color: #d97706;
+  --status-color: var(--st-occupied);
 }
 
 .table-warning,
 .table-directory-card.table-status-waiting-service {
-  --status-color: var(--warning);
+  --status-color: var(--st-service);
 }
 
 .table-progress,
 .table-directory-card.table-status-order-in-progress {
-  --status-color: var(--info);
+  --status-color: var(--st-progress);
 }
 
 .table-payment,
 .table-directory-card.table-status-waiting-payment {
-  --status-color: #7c3aed;
+  --status-color: var(--st-payment);
 }
 
 .table-dirty,
 .table-directory-card.table-status-dirty {
-  --status-color: #64748b;
+  --status-color: var(--st-dirty);
 }
 
 .table-blocked,
 .table-directory-card.table-status-blocked {
-  --status-color: var(--danger);
+  --status-color: var(--st-blocked);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -15985,7 +15986,7 @@ textarea:focus-visible {
 }
 
 .table-visual-card {
-  --status-color: var(--success);
+  --status-color: var(--st-available);
   min-width: 0;
   display: grid;
   gap: 11px;
@@ -16011,27 +16012,27 @@ textarea:focus-visible {
 }
 
 .table-visual-card.table-status-occupied {
-  --status-color: #d97706;
+  --status-color: var(--st-occupied);
 }
 
 .table-visual-card.table-status-waiting-service {
-  --status-color: var(--warning);
+  --status-color: var(--st-service);
 }
 
 .table-visual-card.table-status-order-in-progress {
-  --status-color: var(--info);
+  --status-color: var(--st-progress);
 }
 
 .table-visual-card.table-status-waiting-payment {
-  --status-color: #7c3aed;
+  --status-color: var(--st-payment);
 }
 
 .table-visual-card.table-status-dirty {
-  --status-color: #64748b;
+  --status-color: var(--st-dirty);
 }
 
 .table-visual-card.table-status-blocked {
-  --status-color: var(--danger);
+  --status-color: var(--st-blocked);
 }
 
 .table-visual-card > header {
@@ -16677,11 +16678,11 @@ textarea:focus-visible {
   }
 
   .table-visual-card.table-status-dirty {
-    --status-color: var(--warning);
+    --status-color: var(--st-dirty);
   }
 
   .table-visual-card.table-status-blocked {
-    --status-color: #64748b;
+    --status-color: var(--st-blocked);
   }
 
   .table-visual-card > header {
