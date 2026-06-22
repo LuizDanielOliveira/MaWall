@@ -10609,13 +10609,13 @@ textarea:focus-visible {
 
 .menu-pill.is-active,
 .menu-pill.is-available {
-  border-color: rgba(38, 114, 74, 0.18);
+  border-color: color-mix(in srgb, var(--success) 20%, transparent);
   background: var(--success-soft);
   color: var(--success);
 }
 
 .menu-pill.is-unavailable {
-  border-color: rgba(168, 105, 24, 0.18);
+  border-color: color-mix(in srgb, var(--warning) 20%, transparent);
   background: var(--warning-soft);
   color: var(--warning);
 }
