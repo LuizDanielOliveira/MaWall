@@ -27,7 +27,7 @@
   position: relative;
   min-width: 0;
   overflow: hidden;
-  background: #17201a;
+  background: var(--ink);
   isolation: isolate;
 }
 
@@ -419,9 +419,9 @@
 }
 
 .login-message.is-error {
-  border-color: #e6c0ba;
-  background: #fff3f1;
-  color: #9d382f;
+  border-color: color-mix(in srgb, var(--danger) 30%, #ffffff);
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
 .login-message.is-info {
@@ -470,10 +470,10 @@
 }
 
 .login-submit:disabled {
-  border-color: #d9ddd8;
-  background: #e7eae6;
+  border-color: var(--border-strong);
+  background: var(--surface-3);
   box-shadow: none;
-  color: #8a928c;
+  color: var(--muted);
   cursor: not-allowed;
 }
 
@@ -582,7 +582,7 @@
 @media (max-width: 900px) {
   .login-shell {
     overflow: auto;
-    background: #fbfaf7;
+    background: var(--bg);
   }
 
   .login-frame {
