@@ -211,12 +211,12 @@ button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 3px solid rgba(47, 122, 80, 0.18);
+  outline: 3px solid color-mix(in srgb, var(--accent) 18%, transparent);
   outline-offset: 2px;
 }
 
 ::selection {
-  background: rgba(47, 122, 80, 0.2);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
 }
 
 ::-webkit-scrollbar {
@@ -416,8 +416,8 @@ textarea:focus-visible {
 .action-step textarea:focus,
 .payment-controls input:focus,
 .payment-controls select:focus {
-  border-color: rgba(47, 122, 80, 0.42);
-  box-shadow: 0 0 0 4px rgba(47, 122, 80, 0.11);
+  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 11%, transparent);
 }
 
 .product-picker select:disabled,
@@ -548,7 +548,7 @@ textarea:focus-visible {
   display: grid;
   place-items: center;
   background: var(--accent-soft);
-  border: 1px solid rgba(47, 122, 80, 0.14);
+  border: 1px solid color-mix(in srgb, var(--accent) 14%, transparent);
   color: var(--accent);
 }
 
@@ -714,7 +714,7 @@ textarea:focus-visible {
   place-items: center;
   background: var(--accent-soft);
   color: var(--accent);
-  border: 1px solid rgba(47, 122, 80, 0.16);
+  border: 1px solid color-mix(in srgb, var(--accent) 16%, transparent);
   flex: 0 0 auto;
 }
 
@@ -795,7 +795,7 @@ textarea:focus-visible {
 .app-nav button.is-active {
   background: var(--accent-soft);
   color: var(--accent);
-  box-shadow: inset 0 0 0 1px rgba(47, 122, 80, 0.06);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 6%, transparent);
 }
 
 .app-nav-icon {
@@ -812,7 +812,7 @@ textarea:focus-visible {
 .app-nav button.is-active .app-nav-icon {
   background: #ffffff;
   color: var(--accent);
-  border-color: rgba(47, 122, 80, 0.14);
+  border-color: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
 .app-nav-copy {
@@ -1293,8 +1293,8 @@ textarea:focus-visible {
 }
 
 .table-directory-card.is-selected {
-  border-color: rgba(47, 122, 80, 0.32);
-  box-shadow: 0 0 0 4px rgba(47, 122, 80, 0.08);
+  border-color: color-mix(in srgb, var(--accent) 32%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 8%, transparent);
 }
 
 .table-directory-card .table-code {
@@ -1992,7 +1992,7 @@ textarea:focus-visible {
   border-radius: 20px;
   color: var(--accent);
   background: var(--accent-soft);
-  border: 1px solid rgba(47, 122, 80, 0.14);
+  border: 1px solid color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
 .table-action-meta-row {
@@ -2018,7 +2018,7 @@ textarea:focus-visible {
 .status-chip {
   color: var(--node-text, var(--accent)) !important;
   background: var(--node-bg, var(--accent-soft)) !important;
-  border-color: var(--node-border, rgba(47, 122, 80, 0.18)) !important;
+  border-color: var(--node-border, color-mix(in srgb, var(--accent) 18%, transparent)) !important;
 }
 
 .workflow-state-card {
@@ -2121,12 +2121,12 @@ textarea:focus-visible {
 
 .action-step:hover {
   transform: translateY(-1px);
-  border-color: rgba(47, 122, 80, 0.18);
+  border-color: color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 .action-step.is-done {
-  background: rgba(232, 243, 236, 0.74);
-  border-color: rgba(47, 122, 80, 0.2);
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 20%, transparent);
 }
 
 .action-step-icon {
@@ -2483,8 +2483,8 @@ textarea:focus-visible {
 .guided-field input:focus,
 .guided-field select:focus,
 .guided-field textarea:focus {
-  border-color: rgba(47, 122, 80, 0.42);
-  box-shadow: 0 0 0 4px rgba(47, 122, 80, 0.1);
+  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 .guided-primary-action,
@@ -2636,8 +2636,8 @@ textarea:focus-visible {
 
 .guided-item-subtotal {
   max-width: 760px;
-  border: 1px solid rgba(47, 122, 80, 0.16);
-  background: rgba(232, 243, 236, 0.7);
+  border: 1px solid color-mix(in srgb, var(--accent) 16%, transparent);
+  background: var(--accent-soft);
   color: var(--accent);
   border-radius: 14px;
   padding: 11px 13px;
@@ -2697,7 +2697,7 @@ textarea:focus-visible {
   justify-content: space-between;
   align-items: center;
   gap: 14px;
-  border: 1px solid rgba(47, 122, 80, 0.18);
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
   background: var(--accent-soft);
   color: var(--accent);
   border-radius: 16px;
@@ -2950,7 +2950,7 @@ textarea:focus-visible {
   place-items: center;
   background: var(--accent-soft);
   color: var(--accent);
-  border: 1px solid rgba(47, 122, 80, 0.14);
+  border: 1px solid color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
 .production-title h2 {
@@ -3178,7 +3178,7 @@ textarea:focus-visible {
   place-items: center;
   background: var(--accent-soft);
   color: var(--accent);
-  border: 1px solid rgba(47, 122, 80, 0.14);
+  border: 1px solid color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
 .coming-soon-panel h2 {
@@ -4990,7 +4990,7 @@ textarea:focus-visible {
 }
 
 .product-modifier-editor > div.is-selected {
-  border-color: rgba(47, 122, 80, 0.28);
+  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
   background: var(--accent-soft);
 }
 
@@ -5154,7 +5154,7 @@ textarea:focus-visible {
 
 .table-service-status {
   color: var(--node-text, var(--accent));
-  border-color: var(--node-border, rgba(47, 122, 80, 0.18));
+  border-color: var(--node-border, color-mix(in srgb, var(--accent) 18%, transparent));
   background: var(--node-bg, var(--accent-soft));
 }
 
@@ -5191,7 +5191,7 @@ textarea:focus-visible {
 
 .table-service-message {
   padding: 8px 10px;
-  border: 1px solid rgba(47, 122, 80, 0.18);
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
   border-radius: 6px;
   background: var(--accent-soft);
   color: var(--accent);
@@ -5727,7 +5727,7 @@ textarea:focus-visible {
   display: grid;
   gap: 3px;
   padding: 12px;
-  border: 1px solid rgba(47, 122, 80, 0.2);
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
   border-radius: 7px;
   background: var(--accent-soft);
 }
@@ -5943,7 +5943,7 @@ textarea:focus-visible {
 }
 
 .order-product-grid > button:hover {
-  border-color: rgba(47, 122, 80, 0.35);
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
   background: var(--accent-soft);
 }
 
@@ -6523,7 +6523,7 @@ textarea:focus-visible {
   flex: 0 0 auto;
   display: grid;
   place-items: center;
-  border: 1px solid rgba(47, 122, 80, 0.18);
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
   border-radius: 8px;
   background: var(--accent-soft);
   color: var(--accent);
@@ -9861,7 +9861,7 @@ textarea:focus-visible {
 }
 
 .menu-search:focus-within {
-  border-color: rgba(47, 122, 80, 0.4);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
   background: var(--surface);
 }
 
@@ -10450,7 +10450,7 @@ textarea:focus-visible {
 }
 
 .menu-product-card.is-selected {
-  border-color: rgba(47, 122, 80, 0.5);
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
   background: var(--accent-soft);
   box-shadow: inset 3px 0 0 var(--accent);
 }
@@ -11058,7 +11058,7 @@ textarea:focus-visible {
 .menu-product-form select:focus,
 .menu-product-form textarea:focus,
 .menu-category-form input:focus {
-  border-color: rgba(47, 122, 80, 0.4);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
   background: var(--surface);
 }
 
@@ -11876,7 +11876,7 @@ textarea:focus-visible {
 
 .inventory-table tbody tr:hover,
 .inventory-table tbody tr.is-selected {
-  background: rgba(47, 122, 80, 0.055);
+  background: color-mix(in srgb, var(--accent) 5.5%, transparent);
 }
 
 .inventory-table tbody tr.is-selected td:first-child {
@@ -13075,7 +13075,7 @@ textarea:focus-visible {
 }
 
 .cash-live.is-active {
-  border-color: rgba(47, 122, 80, 0.24);
+  border-color: color-mix(in srgb, var(--accent) 24%, transparent);
   background: var(--accent-soft);
   color: var(--accent-strong);
 }
@@ -13116,7 +13116,7 @@ textarea:focus-visible {
 .cash-status-bar {
   min-height: 62px;
   padding: 10px 14px;
-  border: 1px solid rgba(47, 122, 80, 0.18);
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
   border-radius: 8px;
   background: var(--accent-soft);
 }
@@ -13150,7 +13150,7 @@ textarea:focus-visible {
   width: 10px;
   height: 10px;
   flex: 0 0 auto;
-  border: 3px solid rgba(47, 122, 80, 0.18);
+  border: 3px solid color-mix(in srgb, var(--accent) 18%, transparent);
   border-radius: 50%;
   background: var(--accent);
   box-sizing: content-box;
@@ -13222,7 +13222,7 @@ textarea:focus-visible {
 
 .cash-metric.is-primary > span,
 .cash-metric.is-success > span {
-  background: rgba(47, 122, 80, 0.13);
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
   color: var(--accent);
 }
 
@@ -14535,7 +14535,7 @@ textarea:focus-visible {
   align-items: center;
   gap: 12px;
   padding: 11px 12px;
-  border: 1px solid rgba(47, 122, 80, 0.25);
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
   border-radius: 8px;
   background: var(--accent-strong);
   color: #fff;
@@ -16429,7 +16429,7 @@ textarea:focus-visible {
 }
 
 .order-product-select:hover:not(:disabled) {
-  border-color: rgba(47, 122, 80, 0.35);
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
   background: var(--accent-soft);
 }
 
