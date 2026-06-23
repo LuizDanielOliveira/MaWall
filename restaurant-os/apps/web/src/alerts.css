@@ -133,7 +133,7 @@
 }
 .alr-chip.tone-warning strong,
 .alr-chip.tone-warning .alr-chip-icon {
-  color: #9a6c14;
+  color: var(--warning);
 }
 .alr-chip.tone-info strong,
 .alr-chip.tone-info .alr-chip-icon {
@@ -174,7 +174,7 @@
   color: var(--danger);
 }
 .alr-metric.tone-warning strong {
-  color: #9a6c14;
+  color: var(--warning);
 }
 
 .alr-filters {
@@ -287,7 +287,7 @@
 }
 .alr-card.sev-warning .alr-card-icon {
   background: var(--warning-soft, #fbf0d9);
-  color: #9a6c14;
+  color: var(--warning);
 }
 .alr-card.sev-info .alr-card-icon {
   background: var(--info-soft, #e7f0fb);
@@ -392,7 +392,7 @@
 }
 
 .alr-actions button.is-primary:hover:not(:disabled) {
-  background: #1c6e44;
+  background: var(--accent-strong);
   color: #fff;
 }
 
