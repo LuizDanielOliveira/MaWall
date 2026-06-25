@@ -1463,6 +1463,11 @@ html.floor-focus-mode .floor-map-shell.is-command .gmap-intel {
 @media (max-width: 860px) {
   .cc-floor-page {
     height: auto;
+    /* O shell fica overflow:visible no mobile (abaixo) para empilhar o
+       inspetor; o stage espacial (escalado p/ caber) ainda projeta a
+       bounding-box além da viewport, então contemos o estouro horizontal
+       aqui, sem mexer no viewport/pan interno do digital-twin. */
+    overflow-x: clip;
   }
 
   .floor-map-shell.is-command {
