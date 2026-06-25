@@ -1922,6 +1922,16 @@ export const api = {
     return apiFetch<PlatformTenant[]>("/platform/tenants", { token });
   },
 
+  platformOverview(token: string) {
+    return apiFetch<{
+      tenants: number;
+      users: number;
+      branches: number;
+      openSessions: number;
+      openRegisters: number;
+    }>("/platform/overview", { token });
+  },
+
   provisionTenant(
     token: string,
     body: {
