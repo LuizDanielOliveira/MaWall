@@ -15,6 +15,7 @@ import { createAdapter } from '@socket.io/redis-adapter';
 import Redis from 'ioredis';
 import type { Namespace, Socket } from 'socket.io';
 import type { AuthUser, JwtPayload } from '../auth/auth.types';
+import { isSuperAdminEmail } from '../auth/super-admin';
 import { featureMode, shouldUseRealtimeRedis } from '../config/runtime-flags';
 import { UsersService } from '../users/users.service';
 import { RealtimeService } from './realtime.service';
@@ -127,6 +128,18 @@ export class RealtimeGateway
         this.realtimeService.tenantRoom(authUser.tenantId),
         this.realtimeService.userRoom(authUser.id),
       ];
+
+      // Super-admins acompanham o stream global da plataforma (console neural).
+      if (
+        isSuperAdminEmail(
+          payload.email,
+          this.configService.get<string>('SUPER_ADMIN_EMAILS'),
+        )
+      ) {
+        const platformRoom = this.realtimeService.platformRoom();
+        await client.join(platformRoom);
+        rooms.push(platformRoom);
+      }
 
       if (authUser.branchId) {
         const branchRoom = this.realtimeService.branchRoom(

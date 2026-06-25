@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
+import { PlatformActivityInterceptor } from './realtime/platform-activity.interceptor';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
@@ -82,6 +83,8 @@ import { DomainEventsModule } from './domain-events/domain-events.module';
   providers: [
     // Aplica o rate limiting a todas as rotas HTTP.
     { provide: APP_GUARD, useClass: ThrottlerGuard },
+    // Stream de atividade da plataforma (console rede neural do super-admin).
+    { provide: APP_INTERCEPTOR, useClass: PlatformActivityInterceptor },
   ],
 })
 export class AppModule {}

@@ -132,6 +132,19 @@ export class RealtimeService {
     this.emitToRoom(this.userRoom(userId), event, data);
   }
 
+  /** Sala global da plataforma — só super-admins entram (ver gateway). */
+  platformRoom() {
+    return 'platform';
+  }
+
+  /**
+   * Emite para o console da plataforma (super-admin). Alimenta o "stream de
+   * rede neural" — uma batida por requisição via PlatformActivityInterceptor.
+   */
+  emitToPlatform(event: string, data: unknown) {
+    this.emitToRoom(this.platformRoom(), event, data);
+  }
+
   private emitToRoom(
     room: string,
     event: string,

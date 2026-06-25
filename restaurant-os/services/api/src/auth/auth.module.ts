@@ -5,12 +5,13 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { PermissionGuard } from './guards/permission.guard';
+import { SuperAdminGuard } from './guards/super-admin.guard';
 
 @Global()
 @Module({
   imports: [UsersModule, JwtModule.register({})],
   controllers: [AuthController],
-  providers: [AuthService, JwtAuthGuard, PermissionGuard],
+  providers: [AuthService, JwtAuthGuard, PermissionGuard, SuperAdminGuard],
   exports: [
     AuthService,
     JwtAuthGuard,
