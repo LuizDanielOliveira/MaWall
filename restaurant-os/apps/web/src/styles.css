@@ -9723,6 +9723,7 @@ textarea:focus-visible {
 
 .menu-center {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   letter-spacing: 0;
 }
