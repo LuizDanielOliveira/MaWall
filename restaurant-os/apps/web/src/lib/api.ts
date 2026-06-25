@@ -1932,6 +1932,51 @@ export const api = {
     }>("/platform/overview", { token });
   },
 
+  platformTenantDetail(token: string, id: string) {
+    return apiFetch<{
+      id: string;
+      name: string;
+      slug: string;
+      createdAt: string;
+      branches: Array<{ id: string; name: string }>;
+      users: Array<{
+        id: string;
+        name: string;
+        email: string;
+        status: string;
+        createdAt: string;
+        roles: string[];
+      }>;
+      stats: {
+        users: number;
+        branches: number;
+        openSessions: number;
+        openRegisters: number;
+      };
+    }>(`/platform/tenants/${id}`, { token });
+  },
+
+  platformResetPassword(token: string, userId: string, newPassword: string) {
+    return apiFetch<{ success: boolean }>(
+      `/platform/users/${userId}/reset-password`,
+      { method: "POST", token, body: { newPassword } },
+    );
+  },
+
+  platformUpdateEmail(token: string, userId: string, email: string) {
+    return apiFetch<{ id: string; email: string }>(
+      `/platform/users/${userId}/email`,
+      { method: "PATCH", token, body: { email } },
+    );
+  },
+
+  impersonate(token: string, userId: string) {
+    return apiFetch<{ user: { id: string; name: string; email: string } }>(
+      "/auth/impersonate",
+      { method: "POST", token, body: { userId } },
+    );
+  },
+
   provisionTenant(
     token: string,
     body: {

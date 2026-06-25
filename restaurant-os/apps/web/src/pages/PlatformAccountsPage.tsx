@@ -4,8 +4,12 @@ import {
   ArrowLeft,
   Building2,
   Cpu,
+  KeyRound,
+  LogIn,
+  Mail,
   Radio,
   ShieldCheck,
+  X,
   Zap,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -99,6 +103,55 @@ export function PlatformAccountsPage() {
       setError(
         err instanceof ApiError ? err.message : "Não foi possível criar a conta.",
       ),
+  });
+
+  // --- drill-down + poderes de admin por cliente ---
+  const [openTenantId, setOpenTenantId] = useState<string | null>(null);
+  const [pwFor, setPwFor] = useState<string | null>(null);
+  const [pwValue, setPwValue] = useState("");
+  const [emailFor, setEmailFor] = useState<string | null>(null);
+  const [emailValue, setEmailValue] = useState("");
+  const [actionMsg, setActionMsg] = useState<string | null>(null);
+
+  const detailQuery = useQuery({
+    queryKey: ["platform-tenant", openTenantId],
+    queryFn: () => api.platformTenantDetail(token ?? "", openTenantId ?? ""),
+    enabled: Boolean(token && isSuper && openTenantId),
+  });
+
+  const resetPw = useMutation({
+    mutationFn: (vars: { userId: string; newPassword: string }) =>
+      api.platformResetPassword(token ?? "", vars.userId, vars.newPassword),
+    onSuccess: () => {
+      setActionMsg("Senha redefinida — o usuário precisa entrar de novo.");
+      setPwFor(null);
+      setPwValue("");
+    },
+    onError: (err) =>
+      setActionMsg(err instanceof ApiError ? err.message : "Falha ao redefinir senha."),
+  });
+
+  const updateEmail = useMutation({
+    mutationFn: (vars: { userId: string; email: string }) =>
+      api.platformUpdateEmail(token ?? "", vars.userId, vars.email),
+    onSuccess: () => {
+      setActionMsg("E-mail atualizado.");
+      setEmailFor(null);
+      setEmailValue("");
+      void detailQuery.refetch();
+    },
+    onError: (err) =>
+      setActionMsg(err instanceof ApiError ? err.message : "Falha ao trocar e-mail."),
+  });
+
+  const impersonate = useMutation({
+    mutationFn: (userId: string) => api.impersonate(token ?? "", userId),
+    onSuccess: () => {
+      // a sessão agora é do alvo — recarrega na raiz "como" o cliente
+      window.location.href = "/";
+    },
+    onError: (err) =>
+      setActionMsg(err instanceof ApiError ? err.message : "Falha ao impersonar."),
   });
 
   // --- socket dedicado: recebe `platform.activity` (sala platform, super-admin) ---
@@ -492,24 +545,192 @@ export function PlatformAccountsPage() {
           ) : (
             <ul className="pa-list">
               {tenants.map((tenant) => (
-                <li key={tenant.id} className="pa-row">
-                  <span className="pa-row-icon">
-                    <Building2 size={18} />
-                  </span>
-                  <div className="pa-row-main">
-                    <strong>{tenant.name}</strong>
-                    <span>{tenant.slug}</span>
-                  </div>
-                  <div className="pa-row-meta">
-                    <span>{tenant._count.users} usuário(s)</span>
-                    <span>{tenant._count.branches} filial(is)</span>
-                  </div>
+                <li key={tenant.id}>
+                  <button
+                    type="button"
+                    className="pa-row"
+                    onClick={() => {
+                      setOpenTenantId(tenant.id);
+                      setActionMsg(null);
+                    }}
+                  >
+                    <span className="pa-row-icon">
+                      <Building2 size={18} />
+                    </span>
+                    <div className="pa-row-main">
+                      <strong>{tenant.name}</strong>
+                      <span>{tenant.slug}</span>
+                    </div>
+                    <div className="pa-row-meta">
+                      <span>{tenant._count.users} usuário(s)</span>
+                      <span>{tenant._count.branches} filial(is)</span>
+                    </div>
+                  </button>
                 </li>
               ))}
             </ul>
           )}
         </section>
       </div>
+
+      {/* --- drill-down + poderes de admin por cliente --- */}
+      {openTenantId && (
+        <div
+          className="pa-drawer-backdrop"
+          onClick={() => setOpenTenantId(null)}
+        >
+          <div className="pa-drawer" onClick={(e) => e.stopPropagation()}>
+            <header className="pa-drawer-head">
+              <div>
+                <span className="pa-kicker">
+                  <Building2 size={13} /> Cliente
+                </span>
+                <strong>{detailQuery.data?.name ?? "Carregando…"}</strong>
+              </div>
+              <button
+                className="pa-back"
+                onClick={() => setOpenTenantId(null)}
+                aria-label="Fechar"
+              >
+                <X size={18} />
+              </button>
+            </header>
+
+            {detailQuery.isLoading ? (
+              <p className="pa-hint">Carregando detalhes…</p>
+            ) : detailQuery.data ? (
+              <>
+                <div className="pa-drawer-stats">
+                  <div className="pa-stat">
+                    <span>Usuários</span>
+                    <strong>{detailQuery.data.stats.users}</strong>
+                  </div>
+                  <div className="pa-stat">
+                    <span>Filiais</span>
+                    <strong>{detailQuery.data.stats.branches}</strong>
+                  </div>
+                  <div className="pa-stat">
+                    <span>Sessões abertas</span>
+                    <strong>{detailQuery.data.stats.openSessions}</strong>
+                  </div>
+                  <div className="pa-stat">
+                    <span>Caixas abertos</span>
+                    <strong>{detailQuery.data.stats.openRegisters}</strong>
+                  </div>
+                </div>
+
+                {actionMsg && <div className="pa-success">{actionMsg}</div>}
+
+                <h3 className="pa-drawer-sub">Usuários · poderes de admin</h3>
+                <ul className="pa-user-list">
+                  {detailQuery.data.users.map((u) => (
+                    <li key={u.id} className="pa-user">
+                      <div className="pa-user-top">
+                        <div className="pa-user-id">
+                          <strong>{u.name}</strong>
+                          <span>
+                            {u.email} · {u.roles.join(", ") || "sem cargo"} ·{" "}
+                            {u.status}
+                          </span>
+                        </div>
+                        <div className="pa-user-actions">
+                          <button
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  `Entrar como ${u.name} (${u.email})? Sua sessão de super-admin será substituída.`,
+                                )
+                              ) {
+                                impersonate.mutate(u.id);
+                              }
+                            }}
+                            disabled={impersonate.isPending}
+                          >
+                            <LogIn size={13} /> Entrar como
+                          </button>
+                          <button
+                            onClick={() => {
+                              setPwFor(pwFor === u.id ? null : u.id);
+                              setPwValue("");
+                              setEmailFor(null);
+                              setActionMsg(null);
+                            }}
+                          >
+                            <KeyRound size={13} /> Senha
+                          </button>
+                          <button
+                            onClick={() => {
+                              setEmailFor(emailFor === u.id ? null : u.id);
+                              setEmailValue(u.email);
+                              setPwFor(null);
+                              setActionMsg(null);
+                            }}
+                          >
+                            <Mail size={13} /> E-mail
+                          </button>
+                        </div>
+                      </div>
+
+                      {pwFor === u.id && (
+                        <form
+                          className="pa-inline-form"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            if (pwValue.length >= 8)
+                              resetPw.mutate({
+                                userId: u.id,
+                                newPassword: pwValue,
+                              });
+                          }}
+                        >
+                          <input
+                            type="text"
+                            placeholder="nova senha (mín. 8)"
+                            value={pwValue}
+                            onChange={(e) => setPwValue(e.target.value)}
+                            autoFocus
+                          />
+                          <button
+                            type="submit"
+                            disabled={pwValue.length < 8 || resetPw.isPending}
+                          >
+                            Redefinir
+                          </button>
+                        </form>
+                      )}
+
+                      {emailFor === u.id && (
+                        <form
+                          className="pa-inline-form"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            updateEmail.mutate({
+                              userId: u.id,
+                              email: emailValue,
+                            });
+                          }}
+                        >
+                          <input
+                            type="email"
+                            value={emailValue}
+                            onChange={(e) => setEmailValue(e.target.value)}
+                            autoFocus
+                          />
+                          <button type="submit" disabled={updateEmail.isPending}>
+                            Salvar
+                          </button>
+                        </form>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p className="pa-error">Não foi possível carregar o cliente.</p>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

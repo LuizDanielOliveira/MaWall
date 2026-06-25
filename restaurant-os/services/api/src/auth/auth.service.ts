@@ -164,6 +164,50 @@ export class AuthService {
   }
 
   /**
+   * Impersonação pelo super-admin: emite um par de tokens para `targetUserId`
+   * (qualquer tenant). SEMPRE auditado. O controller (super-admin guard) seta os
+   * cookies — o super-admin passa a "ser" o usuário até deslogar.
+   */
+  async impersonate(targetUserId: string, actorEmail: string) {
+    const target = await this.prisma.user.findUnique({
+      where: { id: targetUserId },
+      select: {
+        id: true,
+        tenantId: true,
+        branchId: true,
+        email: true,
+        name: true,
+        status: true,
+      },
+    });
+
+    if (!target) {
+      throw new UnauthorizedException('Usuário alvo não encontrado.');
+    }
+
+    const accessToken = await this.signAccessToken(target);
+    const refreshToken = await this.issueRefreshToken(target.id);
+
+    await this.auditLogService
+      .create({
+        tenantId: target.tenantId,
+        branchId: target.branchId,
+        userId: target.id,
+        action: 'platform.impersonation_started',
+        entity: 'User',
+        entityId: target.id,
+        metadata: { impersonatedBy: actorEmail, targetEmail: target.email },
+      })
+      .catch(() => undefined);
+
+    return {
+      accessToken,
+      refreshToken,
+      user: { id: target.id, name: target.name, email: target.email },
+    };
+  }
+
+  /**
    * Rotação de refresh token: valida o token cru, revoga o antigo e emite um par
    * novo. Token inválido/expirado/revogado → 401.
    */

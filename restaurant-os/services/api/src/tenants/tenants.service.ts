@@ -95,6 +95,145 @@ export class TenantsService {
     return { tenants, users, branches, openSessions, openRegisters };
   }
 
+  /** Drill-down de um cliente: dados, usuários (com cargos), filiais e stats. */
+  async tenantDetail(id: string) {
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        createdAt: true,
+        branches: { select: { id: true, name: true } },
+        users: {
+          orderBy: { createdAt: 'asc' },
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            status: true,
+            createdAt: true,
+            roles: { select: { role: { select: { name: true } } } },
+          },
+        },
+      },
+    });
+
+    if (!tenant) throw new NotFoundException('Cliente não encontrado.');
+
+    const [openSessions, openRegisters] = await Promise.all([
+      this.prisma.tableSession.count({
+        where: { tenantId: id, status: 'OPEN' },
+      }),
+      this.prisma.cashRegister.count({
+        where: { tenantId: id, status: 'OPEN' },
+      }),
+    ]);
+
+    return {
+      id: tenant.id,
+      name: tenant.name,
+      slug: tenant.slug,
+      createdAt: tenant.createdAt,
+      branches: tenant.branches,
+      users: tenant.users.map((u) => ({
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        status: u.status,
+        createdAt: u.createdAt,
+        roles: u.roles.map((r) => r.role.name),
+      })),
+      stats: {
+        users: tenant.users.length,
+        branches: tenant.branches.length,
+        openSessions,
+        openRegisters,
+      },
+    };
+  }
+
+  /** Super-admin redefine a senha de QUALQUER usuário (cross-tenant). Auditado. */
+  async platformResetPassword(
+    actorEmail: string,
+    userId: string,
+    newPassword: string,
+  ) {
+    if (!newPassword || newPassword.length < 8) {
+      throw new BadRequestException('A senha deve ter ao menos 8 caracteres.');
+    }
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, tenantId: true, branchId: true, email: true },
+    });
+    if (!user) throw new NotFoundException('Usuário não encontrado.');
+
+    const passwordHash = await argon2.hash(newPassword);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: userId }, data: { passwordHash } });
+      // Invalida sessões ativas — força novo login com a senha nova.
+      await tx.refreshToken.deleteMany({ where: { userId } });
+    });
+
+    await this.auditLogService
+      .create({
+        tenantId: user.tenantId,
+        branchId: user.branchId,
+        userId,
+        action: 'platform.user_password_reset',
+        entity: 'User',
+        entityId: userId,
+        metadata: { by: actorEmail, targetEmail: user.email },
+      })
+      .catch(() => undefined);
+
+    return { success: true };
+  }
+
+  /** Super-admin troca o e-mail (login) de qualquer usuário. Auditado. */
+  async platformUpdateEmail(
+    actorEmail: string,
+    userId: string,
+    email: string,
+  ) {
+    const normalized = (email ?? '').trim().toLowerCase();
+    if (!/.+@.+\..+/.test(normalized)) {
+      throw new BadRequestException('E-mail inválido.');
+    }
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, tenantId: true, branchId: true, email: true },
+    });
+    if (!user) throw new NotFoundException('Usuário não encontrado.');
+
+    const clash = await this.prisma.user.findFirst({
+      where: { email: normalized, id: { not: userId } },
+      select: { id: true },
+    });
+    if (clash) {
+      throw new ConflictException('Já existe um usuário com este e-mail.');
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data: { email: normalized },
+    });
+
+    await this.auditLogService
+      .create({
+        tenantId: user.tenantId,
+        branchId: user.branchId,
+        userId,
+        action: 'platform.user_email_changed',
+        entity: 'User',
+        entityId: userId,
+        metadata: { by: actorEmail, from: user.email, to: normalized },
+      })
+      .catch(() => undefined);
+
+    return { id: updated.id, email: updated.email };
+  }
+
   /**
    * Cria uma conta nova (tenant) completa: clona os cargos+permissões da
    * conta-modelo, cria a filial e o usuário dono. Tudo numa transação.

@@ -16,6 +16,7 @@ import type { JwtPayload } from './auth.types';
 import { CurrentUser } from './decorators/current-user.decorator';
 import { LoginDto } from './dto/login.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { SuperAdminGuard } from './guards/super-admin.guard';
 
 const ACCESS_COOKIE = 'access_token';
 const REFRESH_COOKIE = 'refresh_token';
@@ -95,6 +96,27 @@ export class AuthController {
     );
     this.setAuthCookies(res, accessToken, refreshToken, dto.remember === true);
     return { user };
+  }
+
+  /**
+   * Super-admin "entra" como um usuário de qualquer cliente (impersonação).
+   * Substitui a sessão atual pelos cookies do alvo. Sempre auditado.
+   */
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @UseGuards(JwtAuthGuard, SuperAdminGuard)
+  @Post('impersonate')
+  async impersonate(
+    @Body() body: { userId?: string },
+    @CurrentUser() actor: JwtPayload,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { accessToken, refreshToken, user } =
+      await this.authService.impersonate(
+        String(body?.userId ?? ''),
+        actor.email,
+      );
+    this.setAuthCookies(res, accessToken, refreshToken, false);
+    return { user, impersonating: true };
   }
 
   @Throttle({ default: { limit: 30, ttl: 60_000 } })

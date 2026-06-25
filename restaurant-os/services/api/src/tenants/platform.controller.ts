@@ -1,4 +1,12 @@
-import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -24,9 +32,45 @@ export class PlatformController {
     return this.tenantsService.platformOverview();
   }
 
+  /** Drill-down: detalhes de um cliente (usuários, filiais, stats). */
+  @Get('tenants/:id')
+  tenant(@Param('id') id: string) {
+    return this.tenantsService.tenantDetail(id);
+  }
+
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('tenants')
   provision(@Body() dto: ProvisionTenantDto, @CurrentUser() user: JwtPayload) {
     return this.tenantsService.provision(dto, user.email);
+  }
+
+  /** Redefine a senha de um usuário de qualquer cliente. Auditado. */
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Post('users/:id/reset-password')
+  resetPassword(
+    @Param('id') id: string,
+    @Body() dto: { newPassword?: string },
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.tenantsService.platformResetPassword(
+      user.email,
+      id,
+      String(dto?.newPassword ?? ''),
+    );
+  }
+
+  /** Troca o e-mail (login) de um usuário de qualquer cliente. Auditado. */
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Patch('users/:id/email')
+  updateEmail(
+    @Param('id') id: string,
+    @Body() dto: { email?: string },
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.tenantsService.platformUpdateEmail(
+      user.email,
+      id,
+      String(dto?.email ?? ''),
+    );
   }
 }
