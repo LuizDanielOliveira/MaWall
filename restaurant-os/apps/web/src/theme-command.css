@@ -170,6 +170,7 @@
   grid-template-columns: 1.05fr 0.95fr;
   gap: 16px;
   align-items: start;
+  min-width: 0;
 }
 
 .cc-stack {
@@ -185,6 +186,7 @@
   background: var(--surface);
   box-shadow: var(--shadow-sm);
   padding: 19px;
+  min-width: 0;
   animation: ember-rise 0.46s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 

@@ -844,6 +844,9 @@ textarea:focus-visible {
   min-width: 0;
   display: grid;
   grid-template-rows: auto 1fr;
+  /* Evita que conteúdo largo (texto sem quebra, painéis) estoure no mobile:
+     a coluna pode encolher abaixo do min-content. */
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .app-topbar {
@@ -933,6 +936,7 @@ textarea:focus-visible {
 }
 
 .app-content {
+  min-width: 0;
   padding: 26px;
 }
 
