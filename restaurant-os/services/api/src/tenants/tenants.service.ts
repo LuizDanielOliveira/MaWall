@@ -81,6 +81,20 @@ export class TenantsService {
     });
   }
 
+  /** Relatório geral: contagens agregadas de toda a plataforma. */
+  async platformOverview() {
+    const [tenants, users, branches, openSessions, openRegisters] =
+      await Promise.all([
+        this.prisma.tenant.count(),
+        this.prisma.user.count(),
+        this.prisma.branch.count(),
+        this.prisma.tableSession.count({ where: { status: 'OPEN' } }),
+        this.prisma.cashRegister.count({ where: { status: 'OPEN' } }),
+      ]);
+
+    return { tenants, users, branches, openSessions, openRegisters };
+  }
+
   /**
    * Cria uma conta nova (tenant) completa: clona os cargos+permissões da
    * conta-modelo, cria a filial e o usuário dono. Tudo numa transação.

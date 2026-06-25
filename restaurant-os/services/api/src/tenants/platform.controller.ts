@@ -18,6 +18,12 @@ export class PlatformController {
     return this.tenantsService.listAll();
   }
 
+  /** Relatório geral da plataforma (contagens agregadas de todos os clientes). */
+  @Get('overview')
+  overview() {
+    return this.tenantsService.platformOverview();
+  }
+
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('tenants')
   provision(@Body() dto: ProvisionTenantDto, @CurrentUser() user: JwtPayload) {
