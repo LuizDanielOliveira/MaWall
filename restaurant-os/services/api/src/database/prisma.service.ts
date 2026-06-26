@@ -2,6 +2,7 @@ import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { Pool } from 'pg';
 
 @Injectable()
 export class PrismaService
@@ -10,9 +11,18 @@ export class PrismaService
 {
   constructor(configService: ConfigService) {
     const connectionString = configService.getOrThrow<string>('DATABASE_URL');
+    const poolSize = configService.get<number>('DATABASE_POOL_SIZE', 10);
 
-    const adapter = new PrismaPg({
+    const pool = new Pool({
       connectionString,
+      connectionTimeoutMillis: 5_000,
+      idleTimeoutMillis: 30_000,
+      max: poolSize,
+      allowExitOnIdle: true,
+    });
+
+    const adapter = new PrismaPg(pool, {
+      disposeExternalPool: true,
     });
 
     super({

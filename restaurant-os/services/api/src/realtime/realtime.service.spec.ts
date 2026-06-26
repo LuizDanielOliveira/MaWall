@@ -4,7 +4,8 @@ describe('RealtimeService', () => {
   it('emits and logs through a Socket.IO namespace', () => {
     const emit = jest.fn();
     const to = jest.fn().mockReturnValue({ emit });
-    const room = 'tenant:tenant-1:branch:branch-1';
+    const room =
+      'tenant:tenant-1:branch:branch-1:permission:order.view';
     const namespace = {
       to,
       adapter: {
@@ -25,7 +26,7 @@ describe('RealtimeService', () => {
       }),
     ).not.toThrow();
 
-    expect(to).toHaveBeenCalledWith(room);
+    expect(to).toHaveBeenCalledWith([room]);
     expect(emit).toHaveBeenCalledWith(
       'order.sent',
       expect.objectContaining({

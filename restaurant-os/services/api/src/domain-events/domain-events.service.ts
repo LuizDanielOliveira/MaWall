@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import type { DomainEventInput } from './domain-events.types';
@@ -9,7 +10,10 @@ export class DomainEventsService {
   private readonly logger = new Logger(DomainEventsService.name);
   private missingInfrastructureWarned = false;
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly configService: ConfigService,
+  ) {}
 
   append(event: DomainEventInput) {
     return this.prisma.$transaction((tx) => this.appendWithin(tx, event));
@@ -86,6 +90,11 @@ export class DomainEventsService {
       };
     } catch (error) {
       if (this.isMissingEventInfrastructureError(error)) {
+        if (this.configService.get<string>('NODE_ENV') === 'production') {
+          throw new Error(
+            'Domain event tables are missing in production. Run prisma migrations before accepting writes.',
+          );
+        }
         this.warnMissingInfrastructure();
         return null;
       }

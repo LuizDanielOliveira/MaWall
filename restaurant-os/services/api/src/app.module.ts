@@ -36,6 +36,8 @@ import { OperationalAlertsModule } from './operational-alerts/operational-alerts
 import { DocumentsModule } from './documents/documents.module';
 import { AuditLogsModule } from './audit/audit-logs.module';
 import { DomainEventsModule } from './domain-events/domain-events.module';
+import { CsrfOriginGuard } from './auth/guards/csrf-origin.guard';
+import { RedisThrottlerOptionsFactory } from './rate-limit/redis-throttler.storage';
 
 @Module({
   imports: [
@@ -44,9 +46,11 @@ import { DomainEventsModule } from './domain-events/domain-events.module';
       envFilePath: '.env',
       validate: validateEnv,
     }),
-    // Rate limiting global: teto de 100 req/min por IP (rotas sensíveis,
-    // como /auth/login, têm limites mais rígidos via @Throttle).
-    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }]),
+    // Rate limiting global: teto de 100 req/min por IP.
+    // Rotas sensiveis, como /auth/login, tem limites via @Throttle.
+    ThrottlerModule.forRootAsync({
+      useClass: RedisThrottlerOptionsFactory,
+    }),
     DatabaseModule,
     DomainEventsModule,
     AuditModule,
@@ -81,6 +85,7 @@ import { DomainEventsModule } from './domain-events/domain-events.module';
     RealtimeModule,
   ],
   providers: [
+    { provide: APP_GUARD, useClass: CsrfOriginGuard },
     // Aplica o rate limiting a todas as rotas HTTP.
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     // Stream de atividade da plataforma (console rede neural do super-admin).

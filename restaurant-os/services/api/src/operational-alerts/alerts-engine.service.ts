@@ -45,9 +45,11 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
-    // Primeira varredura logo após o boot, depois a cada minuto.
+    // Primeira varredura logo apos o boot, depois a cada minuto.
     this.bootTimer = setTimeout(() => void this.runAllChecks(), 8_000);
     this.timer = setInterval(() => void this.runAllChecks(), SCAN_INTERVAL_MS);
+    this.bootTimer.unref?.();
+    this.timer.unref?.();
   }
 
   onModuleDestroy() {
@@ -55,7 +57,10 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
       clearTimeout(this.bootTimer);
       this.bootTimer = null;
     }
-    if (this.timer) clearInterval(this.timer);
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
   }
 
   async runAllChecks() {

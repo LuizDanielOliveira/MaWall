@@ -11,6 +11,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
 import type { CookieOptions, Request, Response } from 'express';
+import { randomBytes } from 'node:crypto';
 import { AuthService } from './auth.service';
 import type { JwtPayload } from './auth.types';
 import { CurrentUser } from './decorators/current-user.decorator';
@@ -21,6 +22,7 @@ import { SuperAdminGuard } from './guards/super-admin.guard';
 const ACCESS_COOKIE = 'access_token';
 const REFRESH_COOKIE = 'refresh_token';
 const PERSISTENCE_COOKIE = 'session_persistent';
+const CSRF_COOKIE = 'csrf_token';
 const REFRESH_PATH = '/api/auth';
 const COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -72,6 +74,12 @@ export class AuthController {
       path: REFRESH_PATH,
       ...(persistent ? { maxAge: COOKIE_MAX_AGE_MS } : {}),
     });
+    res.cookie(CSRF_COOKIE, randomBytes(32).toString('base64url'), {
+      ...base,
+      httpOnly: false,
+      path: '/',
+      ...(persistent ? { maxAge: COOKIE_MAX_AGE_MS } : {}),
+    });
   }
 
   private clearAuthCookies(res: Response) {
@@ -79,9 +87,10 @@ export class AuthController {
     res.clearCookie(ACCESS_COOKIE, { ...base, path: '/' });
     res.clearCookie(REFRESH_COOKIE, { ...base, path: REFRESH_PATH });
     res.clearCookie(PERSISTENCE_COOKIE, { ...base, path: REFRESH_PATH });
+    res.clearCookie(CSRF_COOKIE, { ...base, httpOnly: false, path: '/' });
   }
 
-  // Anti-brute-force: no máx. 5 tentativas de login por minuto por IP.
+  // Anti-brute-force: no maximo 5 tentativas de login por minuto por IP.
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post('login')
   async login(
@@ -99,8 +108,8 @@ export class AuthController {
   }
 
   /**
-   * Super-admin "entra" como um usuário de qualquer cliente (impersonação).
-   * Substitui a sessão atual pelos cookies do alvo. Sempre auditado.
+   * Super-admin "entra" como um usuario de qualquer cliente.
+   * Substitui a sessao atual pelos cookies do alvo. Sempre auditado.
    */
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @UseGuards(JwtAuthGuard, SuperAdminGuard)

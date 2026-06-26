@@ -29,6 +29,7 @@ const envSchema = z.object({
   JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
 
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
+  FRONTEND_URL: z.string().optional(),
   AUTH_COOKIE_SAME_SITE: z
     .enum(['lax', 'strict', 'none'])
     .optional(),
@@ -39,6 +40,18 @@ const envSchema = z.object({
   // Lista (separada por vírgula) de e-mails que podem provisionar novas contas
   // (tenants) pela área de plataforma. Vazio = ninguém é super-admin.
   SUPER_ADMIN_EMAILS: z.string().optional(),
+}).superRefine((env, ctx) => {
+  if (env.NODE_ENV !== 'production') return;
+
+  for (const key of ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET'] as const) {
+    if (env[key].length < 32) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [key],
+        message: `${key} deve ter pelo menos 32 caracteres em produção`,
+      });
+    }
+  }
 });
 
 export type Env = z.infer<typeof envSchema>;

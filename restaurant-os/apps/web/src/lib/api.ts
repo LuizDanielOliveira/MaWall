@@ -8,6 +8,8 @@ type ApiOptions = {
   token?: string | null;
   body?: unknown;
   query?: QueryParams;
+  headers?: Record<string, string>;
+  idempotencyKey?: string;
 };
 
 export class ApiError extends Error {
@@ -50,11 +52,36 @@ let refreshPromise: Promise<boolean> | null = null;
 let refreshBlocked = false;
 let authExpiredNotified = false;
 const AUTH_EXPIRED_EVENT = "restaurant-os:auth-expired";
+const CSRF_COOKIE = "csrf_token";
 
 function notifyAuthExpired() {
   if (authExpiredNotified || typeof window === "undefined") return;
   authExpiredNotified = true;
   window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
+}
+
+function isUnsafeMethod(method: string) {
+  return ["POST", "PUT", "PATCH", "DELETE"].includes(method.toUpperCase());
+}
+
+function cookieValue(name: string) {
+  if (typeof document === "undefined") return null;
+  const match = document.cookie
+    .split("; ")
+    .find((part) => part.startsWith(`${name}=`));
+  return match ? decodeURIComponent(match.slice(name.length + 1)) : null;
+}
+
+function csrfHeader(): Record<string, string> {
+  const token = cookieValue(CSRF_COOKIE);
+  return token ? { "X-CSRF-Token": token } : {};
+}
+
+function randomRequestKey() {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
 export function resetAuthSessionState() {
@@ -77,7 +104,7 @@ function tryRefresh(): Promise<boolean> {
     refreshPromise = fetch(buildUrl("/auth/refresh"), {
       method: "POST",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...csrfHeader() },
     })
       .then((response) => {
         if (response.ok) {
@@ -106,15 +133,29 @@ async function apiFetch<T>(
   options: ApiOptions = {},
   retried = false,
 ): Promise<T> {
+  const method = (options.method ?? "GET").toUpperCase();
+  if (
+    isUnsafeMethod(method) &&
+    !isAuthFlowPath(path) &&
+    !options.idempotencyKey
+  ) {
+    options.idempotencyKey = randomRequestKey();
+  }
+
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
+    ...(isUnsafeMethod(method) ? csrfHeader() : {}),
+    ...(options.idempotencyKey
+      ? { "Idempotency-Key": options.idempotencyKey }
+      : {}),
+    ...(options.headers ?? {}),
   };
 
   let response: Response;
 
   try {
     response = await fetch(buildUrl(path, options.query), {
-      method: options.method ?? "GET",
+      method,
       headers,
       // Envia/recebe os cookies httpOnly de autenticação.
       credentials: "include",

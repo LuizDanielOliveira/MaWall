@@ -30,6 +30,10 @@ export class RealtimeService {
     return `tenant:${tenantId}:branch:${branchId}`;
   }
 
+  permissionRoom(tenantId: string, branchId: string, permission: string) {
+    return `tenant:${tenantId}:branch:${branchId}:permission:${permission}`;
+  }
+
   userRoom(userId: string) {
     return `user:${userId}`;
   }
@@ -62,10 +66,15 @@ export class RealtimeService {
   ) {
     if (!branchId) return;
 
-    this.emitToRoom(this.branchRoom(tenantId, branchId), event, data, {
-      tenantId,
-      branchId,
-    });
+    const permissions = this.branchEventPermissions(event);
+    const rooms =
+      permissions.length > 0
+        ? permissions.map((permission) =>
+            this.permissionRoom(tenantId, branchId, permission),
+          )
+        : [this.branchRoom(tenantId, branchId)];
+
+    this.emitToRooms(rooms, event, data, { tenantId, branchId });
   }
 
   emitToTable(
@@ -132,14 +141,14 @@ export class RealtimeService {
     this.emitToRoom(this.userRoom(userId), event, data);
   }
 
-  /** Sala global da plataforma — só super-admins entram (ver gateway). */
+  /** Sala global da plataforma; so super-admins entram (ver gateway). */
   platformRoom() {
     return 'platform';
   }
 
   /**
-   * Emite para o console da plataforma (super-admin). Alimenta o "stream de
-   * rede neural" — uma batida por requisição via PlatformActivityInterceptor.
+   * Emite para o console da plataforma (super-admin). Alimenta o stream de
+   * atividade, uma batida por requisicao via PlatformActivityInterceptor.
    */
   emitToPlatform(event: string, data: unknown) {
     this.emitToRoom(this.platformRoom(), event, data);
@@ -151,16 +160,88 @@ export class RealtimeService {
     data: unknown,
     context: RealtimeContext = {},
   ) {
-    if (!this.namespace) return;
+    this.emitToRooms([room], event, data, context);
+  }
 
-    this.namespace.to(room).emit(event, this.envelope(event, data, context));
+  private emitToRooms(
+    rooms: string[],
+    event: string,
+    data: unknown,
+    context: RealtimeContext = {},
+  ) {
+    if (!this.namespace) return;
+    const targetRooms = [...new Set(rooms)].filter(Boolean);
+    if (targetRooms.length === 0) return;
+
+    this.namespace
+      .to(targetRooms)
+      .emit(event, this.envelope(event, data, context));
 
     if (this.loggedEvents.has(event)) {
-      const recipients = this.namespace.adapter.rooms.get(room)?.size ?? 0;
+      const recipients = targetRooms.reduce(
+        (total, room) =>
+          total + (this.namespace?.adapter.rooms.get(room)?.size ?? 0),
+        0,
+      );
       this.logger.log(
-        `Event emitted event=${event} room=${room} recipients=${recipients} clients=${this.connectedClientsCount()}`,
+        `Event emitted event=${event} rooms=${targetRooms.join(',')} recipients=${recipients} clients=${this.connectedClientsCount()}`,
       );
     }
+  }
+
+  private branchEventPermissions(event: string) {
+    if (event.startsWith('cash_register.') || event.startsWith('shift.')) {
+      return ['cash_register.view'];
+    }
+    if (event.startsWith('bill.') || event.includes('payment')) {
+      return ['bill.view', 'cash_register.view'];
+    }
+    if (
+      event.startsWith('stock.') ||
+      event.startsWith('inventory.') ||
+      event.startsWith('ingredient.') ||
+      event.startsWith('purchase_order.') ||
+      event.startsWith('supplier.') ||
+      event.startsWith('recipe.')
+    ) {
+      return ['inventory.view'];
+    }
+    if (
+      event.startsWith('product.') ||
+      event.startsWith('category.') ||
+      event.startsWith('modifier.') ||
+      event === 'menu.updated'
+    ) {
+      return ['product.view'];
+    }
+    if (event.startsWith('customer.')) {
+      return ['customer.view'];
+    }
+    if (event.startsWith('reservation.')) {
+      return ['reservation.manage'];
+    }
+    if (event.startsWith('waitlist.')) {
+      return ['waitlist.manage'];
+    }
+    if (event.startsWith('operational_alert.')) {
+      return ['alert.view'];
+    }
+    if (event.startsWith('user.')) {
+      return ['user.view'];
+    }
+    if (event.startsWith('role.')) {
+      return ['role.view'];
+    }
+    if (event.startsWith('settings.')) {
+      return ['settings.view'];
+    }
+    if (event.startsWith('table.') || event.startsWith('table_session.')) {
+      return ['table.view'];
+    }
+    if (event.startsWith('order.')) {
+      return ['order.view'];
+    }
+    return [];
   }
 
   private connectedClientsCount() {

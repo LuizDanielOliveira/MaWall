@@ -51,6 +51,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         this.logger.error(`Outbox relay failed: ${message}`);
       });
     }, intervalMs);
+    this.timer.unref?.();
 
     this.logger.log(`Outbox relay enabled worker=${this.workerId}`);
   }
@@ -100,31 +101,26 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     const staleLock = new Date(now.getTime() - 60_000);
 
     return this.prisma.$transaction(async (tx) => {
-      const candidates = await tx.outboxEvent.findMany({
-        where: {
-          status: {
-            in: [OutboxEventStatus.PENDING, OutboxEventStatus.FAILED],
-          },
-          availableAt: {
-            lte: now,
-          },
-          OR: [
-            { lockedAt: null },
-            { lockedAt: { lt: staleLock } },
-            { lockedBy: this.workerId },
-          ],
-        },
-        orderBy: {
-          createdAt: 'asc',
-        },
-        take: limit,
-      });
+      const lockedRows = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id"
+        FROM "OutboxEvent"
+        WHERE "status" IN ('PENDING', 'FAILED')
+          AND "availableAt" <= ${now}
+          AND (
+            "lockedAt" IS NULL
+            OR "lockedAt" < ${staleLock}
+            OR "lockedBy" = ${this.workerId}
+          )
+        ORDER BY "createdAt" ASC
+        LIMIT ${limit}
+        FOR UPDATE SKIP LOCKED
+      `;
 
-      if (candidates.length === 0) {
+      if (lockedRows.length === 0) {
         return [];
       }
 
-      const ids = candidates.map((event) => event.id);
+      const ids = lockedRows.map((event) => event.id);
 
       await tx.outboxEvent.updateMany({
         where: {

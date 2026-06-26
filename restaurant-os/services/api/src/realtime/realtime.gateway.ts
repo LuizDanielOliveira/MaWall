@@ -158,6 +158,15 @@ export class RealtimeGateway
         );
 
         await client.join(branchRoom);
+        for (const permission of authUser.permissions) {
+          const permissionRoom = this.realtimeService.permissionRoom(
+            authUser.tenantId,
+            authUser.branchId,
+            permission,
+          );
+          await client.join(permissionRoom);
+          rooms.push(permissionRoom);
+        }
 
         if (authUser.permissions.includes('kitchen.queue.view')) {
           await client.join(kitchenRoom);

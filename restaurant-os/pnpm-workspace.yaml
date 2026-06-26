@@ -2,6 +2,12 @@ packages:
   - "apps/*"
   - "services/*"
   - "packages/*"
+overrides:
+  '@hono/node-server': 1.19.13
+  hono: 4.12.25
+  js-yaml: 5.1.0
+  multer: 2.2.0
+  ws: 8.21.0
 allowBuilds:
   '@nestjs/core': true
   '@prisma/engines': true

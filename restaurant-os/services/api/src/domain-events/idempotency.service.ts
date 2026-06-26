@@ -23,9 +23,12 @@ type IdempotencyRunOptions<TResult> = {
 export class IdempotencyService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async run<TResult>(options: IdempotencyRunOptions<TResult>) {
+  async run<TResult>(
+    options: IdempotencyRunOptions<TResult>,
+  ): Promise<TResult> {
     const requestHash = this.hash(options.request);
     const expiresAt = new Date(Date.now() + (options.ttlMs ?? 24 * 60 * 60_000));
+    const now = new Date();
 
     const existing = await this.prisma.idempotencyKey.findUnique({
       where: {
@@ -48,37 +51,55 @@ export class IdempotencyService {
         return existing.response as TResult;
       }
 
-      if (existing.expiresAt > new Date()) {
+      if (
+        existing.status === IdempotencyKeyStatus.IN_PROGRESS &&
+        existing.expiresAt > now
+      ) {
         throw new ConflictException(
           'Comando idempotente ainda esta em processamento.',
         );
       }
 
-      await this.prisma.idempotencyKey.update({
-        where: { id: existing.id },
+      const acquired = await this.prisma.idempotencyKey.updateMany({
+        where: {
+          id: existing.id,
+          status: existing.status,
+          updatedAt: existing.updatedAt,
+        },
         data: {
           status: IdempotencyKeyStatus.IN_PROGRESS,
           requestHash,
           response: Prisma.JsonNull,
           expiresAt,
-          lockedAt: new Date(),
+          lockedAt: now,
           resourceType: options.resourceType ?? existing.resourceType,
           resourceId: options.resourceId ?? existing.resourceId,
         },
       });
+
+      if (acquired.count === 0) {
+        return this.run(options);
+      }
     } else {
-      await this.prisma.idempotencyKey.create({
-        data: {
-          tenantId: options.tenantId,
-          branchId: options.branchId ?? null,
-          scope: options.scope,
-          key: options.key,
-          requestHash,
-          expiresAt,
-          resourceType: options.resourceType ?? null,
-          resourceId: options.resourceId ?? null,
-        },
-      });
+      try {
+        await this.prisma.idempotencyKey.create({
+          data: {
+            tenantId: options.tenantId,
+            branchId: options.branchId ?? null,
+            scope: options.scope,
+            key: options.key,
+            requestHash,
+            expiresAt,
+            resourceType: options.resourceType ?? null,
+            resourceId: options.resourceId ?? null,
+          },
+        });
+      } catch (error) {
+        if (this.isUniqueViolation(error)) {
+          return this.run(options);
+        }
+        throw error;
+      }
     }
 
     try {
@@ -127,5 +148,12 @@ export class IdempotencyService {
 
   private toJson(value: unknown): Prisma.InputJsonValue {
     return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
+  }
+
+  private isUniqueViolation(error: unknown) {
+    return (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === 'P2002'
+    );
   }
 }
