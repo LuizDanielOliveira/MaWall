@@ -20,6 +20,7 @@ describe('RealtimeGateway', () => {
     };
     const configService = {
       getOrThrow: jest.fn().mockReturnValue('test-secret'),
+      get: jest.fn().mockReturnValue(undefined),
     };
     const usersService = {
       findAuthUserById: jest.fn().mockResolvedValue(authUser),

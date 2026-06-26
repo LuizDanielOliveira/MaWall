@@ -33,6 +33,7 @@ const STALE_OPERATIONAL_MIN = 6 * 60;
 @Injectable()
 export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(AlertsEngineService.name);
+  private bootTimer: ReturnType<typeof setTimeout> | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private running = false;
 
@@ -45,11 +46,15 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit() {
     // Primeira varredura logo após o boot, depois a cada minuto.
-    setTimeout(() => void this.runAllChecks(), 8_000);
+    this.bootTimer = setTimeout(() => void this.runAllChecks(), 8_000);
     this.timer = setInterval(() => void this.runAllChecks(), SCAN_INTERVAL_MS);
   }
 
   onModuleDestroy() {
+    if (this.bootTimer) {
+      clearTimeout(this.bootTimer);
+      this.bootTimer = null;
+    }
     if (this.timer) clearInterval(this.timer);
   }
 
