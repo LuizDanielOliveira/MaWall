@@ -705,6 +705,10 @@ function OverviewSection({
         pulse={pulse}
         cashSummary={cashSummary}
         avgTicketCents={avgTicketCents}
+        onGoToCash={onGoToCash}
+        onGoToBilling={onGoToBilling}
+        onGoToFloor={onGoToFloor}
+        onGoToKitchen={onGoToKitchen}
       />
 
       <div className="cc-grid">
@@ -732,10 +736,18 @@ function OverviewMetrics({
   pulse,
   cashSummary,
   avgTicketCents,
+  onGoToCash,
+  onGoToBilling,
+  onGoToFloor,
+  onGoToKitchen,
 }: {
   pulse: ReturnType<typeof salonPulse>;
   cashSummary: CashRegisterSummary | null;
   avgTicketCents: number | null;
+  onGoToCash: () => void;
+  onGoToBilling: () => void;
+  onGoToFloor: () => void;
+  onGoToKitchen: () => void;
 }) {
   const inUse = pulse.total - pulse.free;
   return (
@@ -745,32 +757,50 @@ function OverviewMetrics({
         value={
           cashSummary
             ? formatMoney(cashSummary.totals.grossPaymentsCents)
-            : "—"
+            : "Caixa fechado"
         }
         sub={
           cashSummary
-            ? `${cashSummary.totals.closedBillsCount} contas fechadas`
-            : "Caixa fechado"
+            ? `${cashSummary.totals.closedBillsCount} ${
+                cashSummary.totals.closedBillsCount === 1
+                  ? "conta fechada"
+                  : "contas fechadas"
+              }`
+            : "Abra o caixa para acompanhar"
         }
         icon={<CircleDollarSign size={16} />}
+        onClick={onGoToCash}
+        hint="Ir para o Caixa"
       />
       <MetricCard
         label="Ticket médio"
         value={avgTicketCents ? formatMoney(avgTicketCents) : "—"}
         sub="por conta fechada"
         icon={<BarChart3 size={16} />}
+        onClick={onGoToBilling}
+        hint="Ver as contas"
       />
       <MetricCard
         label="Ocupação"
         value={`${pulse.occupancyPct}%`}
-        sub={`${inUse} / ${pulse.total} mesas`}
+        sub={`${inUse} / ${pulse.total} mesas em uso`}
         icon={<Table2 size={16} />}
+        onClick={onGoToFloor}
+        hint="Abrir o mapa do salão"
       />
       <MetricCard
         label="Em preparo"
         value={String(pulse.kitchenLoad)}
-        sub={`${pulse.barReady} prontos para entrega`}
+        sub={
+          pulse.barReady > 0
+            ? `${pulse.barReady} ${
+                pulse.barReady === 1 ? "pronto" : "prontos"
+              } para entrega`
+            : "nenhum pronto agora"
+        }
         icon={<ChefHat size={16} />}
+        onClick={onGoToKitchen}
+        hint="Ver a Cozinha"
       />
     </div>
   );

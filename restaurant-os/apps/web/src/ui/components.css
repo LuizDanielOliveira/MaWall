@@ -204,6 +204,48 @@
   color: var(--muted);
 }
 
+/* Variante clicável: o card vira um cross-link acessível. */
+button.ds-metric-clickable {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  transition:
+    transform 0.16s var(--ease-out, ease),
+    border-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.ds-metric-clickable:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+  box-shadow: var(--shadow-md);
+}
+
+.ds-metric-clickable:hover .ds-metric-icon {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.ds-metric-clickable:active {
+  transform: translateY(0);
+}
+
+.ds-metric-clickable:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-metric-clickable {
+    transition: none;
+  }
+  .ds-metric-clickable:hover {
+    transform: none;
+  }
+}
+
 /* ----- EmptyState -------------------------------------------------------- */
 
 .ds-empty {

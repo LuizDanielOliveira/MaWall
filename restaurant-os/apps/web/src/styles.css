@@ -896,6 +896,9 @@ textarea:focus-visible {
   min-width: 0;
   display: grid;
   grid-template-rows: auto 1fr;
+  /* Evita que conteúdo largo (texto sem quebra, painéis) estoure no mobile:
+     a coluna pode encolher abaixo do min-content. */
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .app-topbar {
@@ -985,6 +988,7 @@ textarea:focus-visible {
 }
 
 .app-content {
+  min-width: 0;
   padding: 26px;
 }
 
@@ -9779,6 +9783,7 @@ textarea:focus-visible {
 
 .menu-center {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   letter-spacing: 0;
 }
@@ -11326,6 +11331,12 @@ textarea:focus-visible {
     overflow: visible;
   }
 
+  /* Rede de segurança no mobile: contém qualquer estouro horizontal residual
+     dos filhos em fluxo (toggle de visão, toolbar) sem virar área de scroll. */
+  .menu-center {
+    overflow-x: clip;
+  }
+
   .menu-product-card {
     grid-template-columns: 42px minmax(0, 1fr);
   }
@@ -11348,10 +11359,12 @@ textarea:focus-visible {
     inset: 0;
     z-index: 95;
     display: block;
+    overflow-x: clip;
     overflow-y: auto;
     border: 0;
     border-radius: 0;
     padding: 16px;
+    max-width: 100vw;
   }
 
   .menu-detail:not(.is-empty) > *,
