@@ -9,6 +9,8 @@ export class PrismaService
   extends PrismaClient
   implements OnModuleInit, OnModuleDestroy
 {
+  private readonly pgPool: Pool;
+
   constructor(configService: ConfigService) {
     const connectionString = configService.getOrThrow<string>('DATABASE_URL');
     const poolSize = configService.get<number>('DATABASE_POOL_SIZE', 10);
@@ -22,12 +24,14 @@ export class PrismaService
     });
 
     const adapter = new PrismaPg(pool, {
-      disposeExternalPool: true,
+      disposeExternalPool: false,
     });
 
     super({
       adapter,
     });
+
+    this.pgPool = pool;
   }
 
   async onModuleInit() {
@@ -36,5 +40,6 @@ export class PrismaService
 
   async onModuleDestroy() {
     await this.$disconnect();
+    await this.pgPool.end();
   }
 }

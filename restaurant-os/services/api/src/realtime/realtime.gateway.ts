@@ -87,6 +87,7 @@ export class RealtimeGateway
   }
 
   async onModuleDestroy() {
+    await this.closeSocketServer();
     await Promise.allSettled(
       this.redisClients.map((client) => client.quit()),
     );
@@ -439,5 +440,32 @@ export class RealtimeGateway
       maxRetriesPerRequest: 3,
       enableOfflineQueue: false,
     };
+  }
+
+  private closeSocketServer() {
+    const socketServer = this.server?.server;
+    if (!socketServer) {
+      return Promise.resolve();
+    }
+
+    return new Promise<void>((resolve) => {
+      try {
+        const internalServer = socketServer as unknown as {
+          engine?: { close?: () => void };
+          httpServer?: {
+            closeAllConnections?: () => void;
+            closeIdleConnections?: () => void;
+            close?: (callback?: () => void) => void;
+          };
+        };
+        internalServer.engine?.close?.();
+        internalServer.httpServer?.closeAllConnections?.();
+        internalServer.httpServer?.closeIdleConnections?.();
+        internalServer.httpServer?.close?.();
+        socketServer.close(() => resolve());
+      } catch {
+        resolve();
+      }
+    });
   }
 }
