@@ -311,28 +311,47 @@ export class OrdersService {
       return this.findOne(user, existingDraft.id);
     }
 
-    const order = await this.prisma.order.create({
-      data: {
-        tenantId: user.tenantId,
-        branchId,
-        tableSessionId: dto.tableSessionId,
-        status: OrderStatus.DRAFT,
-        createdBy: user.sub,
-      },
-    });
+    const order = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.order.create({
+        data: {
+          tenantId: user.tenantId,
+          branchId,
+          tableSessionId: dto.tableSessionId,
+          status: OrderStatus.DRAFT,
+          createdBy: user.sub,
+        },
+      });
 
-    await this.prisma.tableSessionEvent.create({
-      data: {
+      await tx.tableSessionEvent.create({
+        data: {
+          tenantId: user.tenantId,
+          branchId,
+          tableSessionId: dto.tableSessionId,
+          type: 'order.created',
+          message: 'Pedido criado',
+          createdBy: user.sub,
+          metadata: this.toJson({
+            orderId: created.id,
+          }),
+        },
+      });
+
+      await this.domainEventsService?.appendWithin(tx, {
         tenantId: user.tenantId,
         branchId,
-        tableSessionId: dto.tableSessionId,
-        type: 'order.created',
-        message: 'Pedido criado',
-        createdBy: user.sub,
-        metadata: this.toJson({
-          orderId: order.id,
+        aggregateType: 'Order',
+        aggregateId: created.id,
+        eventType: 'order.created',
+        payload: this.toJson({
+          orderId: created.id,
+          tableSessionId: dto.tableSessionId,
+          status: OrderStatus.DRAFT,
         }),
-      },
+        metadata: this.toJson({ source: 'OrdersService.create' }),
+        createdBy: user.sub,
+      });
+
+      return created;
     });
 
     await this.auditLogService.create({
@@ -509,6 +528,27 @@ export class OrdersService {
             })),
           }),
         },
+      });
+
+      await this.domainEventsService?.appendWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        aggregateType: 'Order',
+        aggregateId: orderId,
+        eventType: 'order.item.added',
+        payload: this.toJson({
+          orderId,
+          orderItemId: item.id,
+          productId: product.id,
+          quantity: dto.quantity,
+          unitPrice: unitPriceCents,
+          status: OrderItemStatus.DRAFT,
+        }),
+        metadata: this.toJson({
+          source: 'OrdersService.addItem',
+          tableSessionId: order.tableSessionId,
+        }),
+        createdBy: user.sub,
       });
 
       return item;
@@ -690,6 +730,24 @@ export class OrdersService {
             reason: dto.reason ?? null,
           }),
         },
+      });
+
+      await this.domainEventsService?.appendWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        aggregateType: 'Order',
+        aggregateId: orderId,
+        eventType: 'order.item.cancelled',
+        payload: this.toJson({
+          orderId,
+          orderItemId: itemId,
+          reason: dto.reason ?? null,
+        }),
+        metadata: this.toJson({
+          source: 'OrdersService.cancelItem',
+          tableSessionId: order.tableSessionId,
+        }),
+        createdBy: user.sub,
       });
 
       return cancelled;
@@ -938,6 +996,39 @@ export class OrdersService {
         },
       });
 
+      // Estado por-item resultante do envio, para a projeção item-level:
+      // produção → IN_PREPARATION, serviço → DELIVERED.
+      const sentItems = order.items
+        .map(
+          (
+            item,
+          ): {
+            orderItemId: string;
+            status: OrderItemStatus;
+            productId: string;
+            prepMinutes: number | null;
+          } | null => {
+            if (item.kitchenStationId) {
+              return {
+                orderItemId: item.id,
+                status: OrderItemStatus.IN_PREPARATION,
+                productId: item.productId,
+                prepMinutes: item.product.preparationTimeMinutes ?? null,
+              };
+            }
+            if (item.product.type === ProductType.SERVICE) {
+              return {
+                orderItemId: item.id,
+                status: OrderItemStatus.DELIVERED,
+                productId: item.productId,
+                prepMinutes: null,
+              };
+            }
+            return null;
+          },
+        )
+        .filter((entry) => entry !== null);
+
       await this.domainEventsService?.appendWithin(tx, {
         tenantId: user.tenantId,
         branchId,
@@ -952,6 +1043,7 @@ export class OrdersService {
           itemsCount: order.items.length,
           hasProductionItems,
           totals,
+          items: sentItems,
         }),
         metadata: this.toJson({
           source: 'OrdersService.send',

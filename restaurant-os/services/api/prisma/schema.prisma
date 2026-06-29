@@ -227,6 +227,19 @@ enum IdempotencyKeyStatus {
   FAILED
 }
 
+enum DeadlineSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum DeadlineStatus {
+  PENDING
+  RESOLVED
+  BREACHED
+}
+
 /**
  * =========================
  * TENANT / BRANCH
@@ -1658,6 +1671,10 @@ model AuditLog {
 
 model EventStoreEntry {
   id               String   @id @default(uuid())
+  // Ordem TOTAL do log (para projeções/replay determinístico). A unique por
+  // [aggregateType, aggregateId, aggregateVersion] resolve concorrência por
+  // stream; globalSequence dá a ordenação global que o projection runner lê.
+  globalSequence   BigInt   @unique @default(autoincrement())
   tenantId         String
   branchId         String?
   aggregateType    String
@@ -1681,6 +1698,81 @@ model EventStoreEntry {
   @@index([eventType])
   @@index([correlationId])
   @@index([occurredAt])
+}
+
+// Onde cada projeção parou de ler o log global (globalSequence) → habilita
+// rebuild idempotente: zerar a projeção, reaplicar o log do início, comparar.
+model ProjectionCheckpoint {
+  name          String   @id
+  lastGlobalSeq BigInt   @default(0)
+  updatedAt     DateTime @updatedAt
+
+  @@index([lastGlobalSeq])
+}
+
+// Read model (projeção) do agregado Order, reconstruído 100% do event store
+// pelo ProjectionRunner. NÃO é fonte da verdade — é derivado e descartável:
+// dropar a tabela + rebuild deve reproduzir estado idêntico (DoD da Fase 1).
+// Piloto do Caminho A (strangler-fig); demais agregados seguem o mesmo molde.
+model OrderStateView {
+  orderId        String    @id
+  tenantId       String
+  branchId       String?
+  tableSessionId String
+  status         String
+  itemCount      Int       @default(0)
+  cancelledItems Int       @default(0)
+  createdAt      DateTime
+  sentAt         DateTime?
+  cancelledAt    DateTime?
+  lastGlobalSeq  BigInt    @default(0)
+  updatedAt      DateTime  @updatedAt
+
+  @@index([tenantId, branchId, status])
+  @@index([tableSessionId])
+}
+
+// Read model item-level do agregado Order, derivado do event store. Substrato
+// para flipar leituras ricas (findOne) e para o ranking de cozinha/bar.
+// Descartável: dropar + rebuild reproduz o mesmo estado.
+model OrderItemStateView {
+  orderItemId    String   @id
+  orderId        String
+  tenantId       String
+  branchId       String?
+  productId      String?
+  quantity       Int      @default(1)
+  unitPriceCents Int      @default(0)
+  status         String
+  sentAt         DateTime?
+  lastGlobalSeq  BigInt   @default(0)
+  updatedAt      DateTime @updatedAt
+
+  @@index([orderId])
+  @@index([tenantId, branchId, status])
+}
+
+// Prazos operacionais (Fase 2): risco vira cidadão de 1ª classe. Criados/
+// resolvidos por projeção dirigida por eventos; o monitor (worker) varre os
+// PENDING vencidos e marca BREACHED + emite deadline.breached.
+model OperationalDeadline {
+  id          String           @id @default(cuid())
+  tenantId    String
+  branchId    String?
+  streamType  String // "OrderItem" | "Order" | "Bill" | ...
+  streamId    String // id do agregado/alvo do prazo
+  eventType   String // evento que RESOLVE o prazo (ex.: order.item.ready)
+  triggeredBy String // id do evento que ABRIU o prazo
+  expectedAt  DateTime
+  breachedAt  DateTime?
+  resolvedAt  DateTime?
+  severity    DeadlineSeverity @default(MEDIUM)
+  status      DeadlineStatus   @default(PENDING)
+  metadata    Json?
+
+  @@unique([streamType, streamId, eventType, triggeredBy])
+  @@index([tenantId, branchId, status, expectedAt])
+  @@index([streamType, streamId])
 }
 
 model OutboxEvent {

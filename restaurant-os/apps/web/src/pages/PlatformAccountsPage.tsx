@@ -3,27 +3,29 @@ import {
   Activity,
   ArrowLeft,
   Building2,
-  CreditCard,
-  GitBranch,
+  ChevronRight,
+  Cpu,
+  Gauge,
   KeyRound,
+  LockKeyhole,
   LogIn,
   Mail,
-  Orbit as OrbitIcon,
-  Plus,
+  Network,
+  Radio,
+  ServerCog,
   ShieldCheck,
-  Users,
+  Sparkles,
+  UsersRound,
   X,
   Zap,
 } from "lucide-react";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { io, type Socket } from "socket.io-client";
 import { useAuth } from "../auth/auth-context";
-import { api, ApiError } from "../lib/api";
+import { api, ApiError, type PlatformTenant } from "../lib/api";
 import { config } from "../lib/config";
-import { Button, EmptyState, Field, Input, RealtimeStatus } from "../ui/components";
+import { Button, EmptyState, Field, Input } from "../ui/components";
 import "./platform-accounts.css";
-
-const PlatformUniverse = lazy(() => import("./PlatformUniverse"));
 
 const empty = {
   name: "",
@@ -44,62 +46,204 @@ type ActivityEvent = {
   ts: string;
 };
 
-type Packet = {
-  tenantId: string;
-  t: number;
-  speed: number;
-  color: string;
+type PlatformNode = {
+  tenant: PlatformTenant;
+  x: number;
+  y: number;
+  depth: number;
+  total: number;
+  recent: number;
+  glow: number;
+  status?: number;
+  latest?: ActivityEvent;
 };
 
-// Cor do "fio" da sinapse pelo status HTTP — vocabulário do design system.
-function statusTone(status: number): string {
-  if (status >= 500) return "hsl(2 78% 62%)"; // 5xx — vermelho
-  if (status >= 400) return "hsl(38 92% 60%)"; // 4xx — âmbar
-  if (status >= 300) return "hsl(202 70% 52%)"; // 3xx — info
-  return "hsl(233 80% 68%)"; // 2xx — accent
+function statusTone(status?: number): string {
+  if ((status ?? 200) >= 500) return "#ef6a63";
+  if ((status ?? 200) >= 400) return "#d8a13d";
+  if ((status ?? 200) >= 300) return "#8d84ff";
+  return "#6d7df0";
 }
 
-// Estilo do pill do método HTTP no log de requisições.
-function methodStyle(method: string): React.CSSProperties {
-  switch (method) {
-    case "POST":
-      return { background: "#e8f6ef", color: "#2e9e6b" };
-    case "PATCH":
-    case "PUT":
-      return { background: "#fbf2db", color: "#a9760f" };
-    case "DELETE":
-      return { background: "#fdedeb", color: "#c2473f" };
-    default:
-      return { background: "#eaf2f8", color: "#3b7fb0" };
-  }
+function statusLabel(status?: number): string {
+  if (!status) return "ok";
+  if (status >= 500) return "5xx";
+  if (status >= 400) return "4xx";
+  if (status >= 300) return "3xx";
+  return "2xx";
 }
 
-// Cor do texto do status no log.
-function statusTextColor(status: number): string {
-  if (status >= 500) return "var(--danger)";
-  if (status >= 400) return "var(--warning)";
-  if (status >= 300) return "var(--info)";
-  return "var(--success)";
+function statusClass(status?: number): string {
+  if ((status ?? 200) >= 500) return "is-danger";
+  if ((status ?? 200) >= 400) return "is-warning";
+  if ((status ?? 200) >= 300) return "is-info";
+  return "is-ok";
 }
 
-function initials(name: string): string {
-  const parts = name
-    .replace(/[^\p{L}\s]/gu, "")
-    .trim()
-    .split(/\s+/);
-  const a = (parts[0] || "?")[0] ?? "?";
-  const b = parts[1] ? parts[1][0] : (parts[0] || "?")[1] ?? "";
-  return (a + b).toUpperCase();
+function compactNumber(value?: number): string {
+  return new Intl.NumberFormat("pt-BR").format(value ?? 0);
 }
 
-function fmtTime(ts: string): string {
-  const d = new Date(ts);
-  if (Number.isNaN(d.getTime())) return "--:--:--";
-  const p = (n: number, l = 2) => String(n).padStart(l, "0");
-  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(
-    d.getMilliseconds(),
-    3,
-  )}`;
+function formatClock(value?: string): string {
+  if (!value) return "--:--";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "--:--";
+  return new Intl.DateTimeFormat("pt-BR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).format(date);
+}
+
+function formatDate(value?: string): string {
+  if (!value) return "-";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "-";
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
+
+function initials(value: string): string {
+  const pieces = value.trim().split(/\s+/).filter(Boolean);
+  return (
+    pieces
+      .slice(0, 2)
+      .map((part) => part[0])
+      .join("")
+      .toUpperCase() || "NX"
+  );
+}
+
+function shortPath(path: string): string {
+  if (path.length <= 54) return path;
+  return `${path.slice(0, 25)}...${path.slice(-22)}`;
+}
+
+function nodePosition(index: number, total: number) {
+  if (total === 1) return { x: 50, y: 24, depth: 1 };
+  const angle = (index / Math.max(total, 1)) * Math.PI * 2 - Math.PI / 2;
+  const radiusX = total <= 4 ? 35 : 39;
+  const radiusY = total <= 4 ? 25 : 31;
+  return {
+    x: 50 + Math.cos(angle) * radiusX,
+    y: 53 + Math.sin(angle) * radiusY * 0.8,
+    depth: 0.84 + (Math.sin(angle) + 1) * 0.16,
+  };
+}
+
+function curvePath(node: PlatformNode) {
+  const cx = 50;
+  const cy = 53;
+  const controlX = cx + (node.x - cx) * 0.34;
+  const controlY = Math.min(cy, node.y) - 13;
+  const control2X = cx + (node.x - cx) * 0.74;
+  const control2Y = node.y + 10;
+  return `M ${cx} ${cy} C ${controlX} ${controlY}, ${control2X} ${control2Y}, ${node.x} ${node.y}`;
+}
+
+function PlatformOrbit({
+  nodes,
+  feed,
+  pulseRate,
+  onOpen,
+}: {
+  nodes: PlatformNode[];
+  feed: ActivityEvent[];
+  pulseRate: number;
+  onOpen: (id: string) => void;
+}) {
+  const packets = feed.slice(0, 18);
+
+  return (
+    <div className="pa-orbit">
+      <svg className="pa-orbit-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+        <g className="pa-grid-lines">
+          {Array.from({ length: 11 }).map((_, index) => (
+            <line
+              key={`h-${index}`}
+              x1="0"
+              x2="100"
+              y1={12 + index * 7.6}
+              y2={12 + index * 7.6}
+            />
+          ))}
+          {Array.from({ length: 13 }).map((_, index) => (
+            <line
+              key={`v-${index}`}
+              x1={4 + index * 8}
+              x2={4 + index * 8}
+              y1="0"
+              y2="100"
+            />
+          ))}
+        </g>
+        <ellipse className="pa-orbit-ring is-wide" cx="50" cy="54" rx="43" ry="16" />
+        <ellipse className="pa-orbit-ring" cx="50" cy="54" rx="26" ry="9" />
+        <ellipse className="pa-orbit-ring is-vertical" cx="50" cy="53" rx="6" ry="32" />
+        {nodes.map((node) => (
+          <path
+            className="pa-orbit-link"
+            d={curvePath(node)}
+            key={node.tenant.id}
+            stroke={statusTone(node.status)}
+          />
+        ))}
+        {packets.map((event, index) => {
+          const node = nodes.find((entry) => entry.tenant.id === event.tenantId);
+          if (!node) return null;
+          const delay = `${-(index % 6) * 0.55}s`;
+          return (
+            <circle
+              className="pa-orbit-packet"
+              key={`${event.ts}-${event.tenantId}-${index}`}
+              r="0.48"
+              fill={statusTone(event.status)}
+              style={{ offsetPath: `path("${curvePath(node)}")`, animationDelay: delay }}
+            />
+          );
+        })}
+      </svg>
+
+      <div className="pa-core" aria-label="Núcleo da API">
+        <span>API</span>
+        <small>{pulseRate.toFixed(1)} req/s</small>
+      </div>
+
+      {nodes.map((node) => {
+        const style = {
+          left: `${node.x}%`,
+          top: `${node.y}%`,
+          "--node-tone": statusTone(node.status),
+          "--node-glow": String(0.22 + node.glow * 0.78),
+          "--node-scale": String(node.depth),
+        } as CSSProperties;
+
+        return (
+          <button
+            className={`pa-node ${statusClass(node.status)}`}
+            key={node.tenant.id}
+            onClick={() => onOpen(node.tenant.id)}
+            style={style}
+            type="button"
+          >
+            <span className="pa-node-orb">{initials(node.tenant.name)}</span>
+            <span className="pa-node-copy">
+              <strong>{node.tenant.name}</strong>
+              <small>
+                {node.tenant._count.users} usuários · {node.tenant._count.branches} filiais ·{" "}
+                {node.total} reqs
+              </small>
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 export function PlatformAccountsPage() {
@@ -110,11 +254,16 @@ export function PlatformAccountsPage() {
   const [created, setCreated] = useState<string | null>(null);
   const [live, setLive] = useState(false);
   const [feed, setFeed] = useState<ActivityEvent[]>([]);
-  const [pulse, setPulse] = useState(0);
-  const [peak, setPeak] = useState(0);
-  const [avg, setAvg] = useState(0);
-  const [universe, setUniverse] = useState(false);
+  const [pulseRate, setPulseRate] = useState(0);
+  const [openTenantId, setOpenTenantId] = useState<string | null>(null);
+  const [pwFor, setPwFor] = useState<string | null>(null);
+  const [pwValue, setPwValue] = useState("");
+  const [emailFor, setEmailFor] = useState<string | null>(null);
+  const [emailValue, setEmailValue] = useState("");
+  const [actionMsg, setActionMsg] = useState<string | null>(null);
 
+  const countRef = useRef<Map<string, number>>(new Map());
+  const recentRef = useRef<number[]>([]);
   const isSuper = Boolean(user?.isSuperAdmin);
 
   const tenantsQuery = useQuery({
@@ -131,35 +280,16 @@ export function PlatformAccountsPage() {
   });
 
   const tenants = useMemo(() => tenantsQuery.data ?? [], [tenantsQuery.data]);
+  const tenantById = useMemo(
+    () => new Map(tenants.map((tenant) => [tenant.id, tenant])),
+    [tenants],
+  );
 
-  // --- estado mutável da animação (refs p/ não re-renderizar a cada batida) ---
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const sparkRef = useRef<HTMLCanvasElement | null>(null);
-  const glowRef = useRef<Map<string, number>>(new Map());
-  const countRef = useRef<Map<string, number>>(new Map()); // total acumulado
-  const recentRef = useRef<Map<string, number>>(new Map()); // atividade recente (decai)
-  const tickRef = useRef<Map<string, number>>(new Map()); // reqs no segundo atual
-  const particlesRef = useRef<Packet[]>([]);
-  const historyRef = useRef<number[]>([]); // req/s por segundo p/ o sparkline
-  const secondRef = useRef(0); // contador do segundo atual
-  const coreFlashRef = useRef(0);
-  // buffer de eventos por tenant p/ o Universo 3D (núcleo → ilha correta)
-  const pulseSeqRef = useRef(0);
-  const pulseBufRef = useRef<Array<{ seq: number; tenantId: string; status: number }>>([]);
-
-  // ranking de clientes por atividade recente (re-render só a cada tick)
-  const [ranking, setRanking] = useState<
-    Array<{
-      id: string;
-      name: string;
-      slug: string;
-      users: number;
-      branches: number;
-      count: number;
-      barPct: number;
-      live: boolean;
-    }>
-  >([]);
+  const detailQuery = useQuery({
+    queryKey: ["platform-tenant", openTenantId],
+    queryFn: () => api.platformTenantDetail(token ?? "", openTenantId ?? ""),
+    enabled: Boolean(token && isSuper && openTenantId),
+  });
 
   const provision = useMutation({
     mutationFn: () =>
@@ -183,25 +313,11 @@ export function PlatformAccountsPage() {
       ),
   });
 
-  // --- drill-down + poderes de admin por cliente ---
-  const [openTenantId, setOpenTenantId] = useState<string | null>(null);
-  const [pwFor, setPwFor] = useState<string | null>(null);
-  const [pwValue, setPwValue] = useState("");
-  const [emailFor, setEmailFor] = useState<string | null>(null);
-  const [emailValue, setEmailValue] = useState("");
-  const [actionMsg, setActionMsg] = useState<string | null>(null);
-
-  const detailQuery = useQuery({
-    queryKey: ["platform-tenant", openTenantId],
-    queryFn: () => api.platformTenantDetail(token ?? "", openTenantId ?? ""),
-    enabled: Boolean(token && isSuper && openTenantId),
-  });
-
   const resetPw = useMutation({
     mutationFn: (vars: { userId: string; newPassword: string }) =>
       api.platformResetPassword(token ?? "", vars.userId, vars.newPassword),
     onSuccess: () => {
-      setActionMsg("Senha redefinida — o usuário precisa entrar de novo.");
+      setActionMsg("Senha redefinida. O usuário precisa entrar novamente.");
       setPwFor(null);
       setPwValue("");
     },
@@ -225,14 +341,12 @@ export function PlatformAccountsPage() {
   const impersonate = useMutation({
     mutationFn: (userId: string) => api.impersonate(token ?? "", userId),
     onSuccess: () => {
-      // a sessão agora é do alvo — recarrega na raiz "como" o cliente
       window.location.href = "/";
     },
     onError: (err) =>
       setActionMsg(err instanceof ApiError ? err.message : "Falha ao impersonar."),
   });
 
-  // --- socket dedicado: recebe `platform.activity` (sala platform, super-admin) ---
   useEffect(() => {
     if (!isSuper) return;
     const socket: Socket = io(config.realtimeUrl, {
@@ -246,33 +360,14 @@ export function PlatformAccountsPage() {
     socket.on("realtime.connected", () => setLive(true));
     socket.on("disconnect", () => setLive(false));
     socket.on("platform.activity", (envelope: { data?: ActivityEvent }) => {
-      const a = envelope?.data;
-      if (!a?.tenantId) return;
-      glowRef.current.set(a.tenantId, 1);
-      countRef.current.set(a.tenantId, (countRef.current.get(a.tenantId) ?? 0) + 1);
-      tickRef.current.set(a.tenantId, (tickRef.current.get(a.tenantId) ?? 0) + 1);
-      secondRef.current += 1;
-      coreFlashRef.current = 1;
-      particlesRef.current.push({
-        tenantId: a.tenantId,
-        t: 0,
-        speed: 0.9 + Math.random() * 0.5,
-        color: statusTone(a.status),
-      });
-      if (particlesRef.current.length > 220) {
-        particlesRef.current.splice(0, particlesRef.current.length - 220);
-      }
-      // alimenta o Universo 3D com o evento exato (status → cor, tenant → ilha)
-      pulseSeqRef.current += 1;
-      pulseBufRef.current.push({
-        seq: pulseSeqRef.current,
-        tenantId: a.tenantId,
-        status: a.status,
-      });
-      if (pulseBufRef.current.length > 240) {
-        pulseBufRef.current.splice(0, pulseBufRef.current.length - 240);
-      }
-      setFeed((prev) => [a, ...prev].slice(0, 40));
+      const activity = envelope?.data;
+      if (!activity?.tenantId) return;
+      countRef.current.set(
+        activity.tenantId,
+        (countRef.current.get(activity.tenantId) ?? 0) + 1,
+      );
+      recentRef.current.push(Date.now());
+      setFeed((prev) => [activity, ...prev].slice(0, 36));
     });
     return () => {
       socket.removeAllListeners();
@@ -280,330 +375,66 @@ export function PlatformAccountsPage() {
     };
   }, [isSuper]);
 
-  // --- tique de 1s: histórico do sparkline, pulso, pico/média e ranking ---
   useEffect(() => {
     if (!isSuper) return;
     const id = window.setInterval(() => {
-      const sec = secondRef.current;
-      secondRef.current = 0;
-      const hist = historyRef.current;
-      hist.push(sec);
-      if (hist.length > 60) hist.shift();
-      setPulse(sec);
-      setPeak(Math.max(0, ...hist));
-      setAvg(Math.round(hist.reduce((a, b) => a + b, 0) / Math.max(1, hist.length)));
-
-      // atividade recente por cliente (decaimento exponencial)
-      tenants.forEach((t) => {
-        const decayed = (recentRef.current.get(t.id) ?? 0) * 0.5 + (tickRef.current.get(t.id) ?? 0);
-        recentRef.current.set(t.id, decayed);
-      });
-      tickRef.current.clear();
-
-      const max = Math.max(0.5, ...tenants.map((t) => recentRef.current.get(t.id) ?? 0));
-      setRanking(
-        tenants
-          .map((t) => {
-            const rec = recentRef.current.get(t.id) ?? 0;
-            return {
-              id: t.id,
-              name: t.name,
-              slug: t.slug,
-              users: t._count.users,
-              branches: t._count.branches,
-              count: countRef.current.get(t.id) ?? 0,
-              barPct: Math.round((rec / max) * 100),
-              live: rec > 0.4,
-            };
-          })
-          .sort((a, b) => b.barPct - a.barPct || b.count - a.count),
-      );
-
-      drawSpark();
-    }, 1000);
+      const cutoff = Date.now() - 5000;
+      recentRef.current = recentRef.current.filter((timestamp) => timestamp >= cutoff);
+      setPulseRate(Math.round((recentRef.current.length / 5) * 10) / 10);
+    }, 500);
     return () => clearInterval(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isSuper, tenants]);
+  }, [isSuper]);
 
-  // --- sparkline do throughput ---
-  function drawSpark() {
-    const cv = sparkRef.current;
-    if (!cv) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = cv.clientWidth || 160;
-    const h = cv.clientHeight || 22;
-    const needW = Math.max(1, Math.round(w * dpr));
-    const needH = Math.max(1, Math.round(h * dpr));
-    if (cv.width !== needW || cv.height !== needH) {
-      cv.width = needW;
-      cv.height = needH;
+  const nodes = useMemo<PlatformNode[]>(() => {
+    const recentByTenant = new Map<string, number>();
+    const latestByTenant = new Map<string, ActivityEvent>();
+
+    for (const event of feed) {
+      recentByTenant.set(event.tenantId, (recentByTenant.get(event.tenantId) ?? 0) + 1);
+      if (!latestByTenant.has(event.tenantId)) {
+        latestByTenant.set(event.tenantId, event);
+      }
     }
-    const ctx = cv.getContext("2d");
-    if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
-    const data = historyRef.current.slice(-28).concat([secondRef.current]);
-    const n = data.length;
-    if (n < 2) return;
-    const max = Math.max(6, ...data) * 1.2;
-    const X = (i: number) => (i / (n - 1)) * w;
-    const Y = (v: number) => h - 2 - (v / max) * (h - 4);
-    ctx.beginPath();
-    ctx.moveTo(X(0), Y(data[0]));
-    for (let i = 1; i < n; i++) ctx.lineTo(X(i), Y(data[i]));
-    ctx.strokeStyle = "hsl(233 68% 49%)";
-    ctx.lineWidth = 1.6;
-    ctx.lineJoin = "round";
-    ctx.stroke();
-  }
 
-  // --- loop de animação da rede neural (sinapses do núcleo aos clientes) ---
-  useEffect(() => {
-    if (!isSuper) return;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    return tenants.map((tenant, index) => {
+      const latest = latestByTenant.get(tenant.id);
+      const latestMs = latest ? new Date(latest.ts).getTime() : 0;
+      const age = latestMs > 0 && !Number.isNaN(latestMs) ? Date.now() - latestMs : Infinity;
+      const position = nodePosition(index, tenants.length);
+      return {
+        tenant,
+        ...position,
+        total: countRef.current.get(tenant.id) ?? 0,
+        recent: recentByTenant.get(tenant.id) ?? 0,
+        glow: age < 7_000 ? 1 - age / 7_000 : 0,
+        status: latest?.status,
+        latest,
+      };
+    });
+  }, [feed, pulseRate, tenants]);
 
-    let raf = 0;
-    let running = true;
-    let lastTs = performance.now();
-
-    type Node = {
-      x: number;
-      y: number;
-      ang: number;
-      cxp: number;
-      cyp: number;
-      flash: number;
-      act: number;
-      seed: number;
-      name: string;
-    };
-    const nodes = new Map<string, Node>();
-    let core = { x: 0, y: 0 };
-    let layoutKey = "";
-
-    const layout = (w: number, h: number) => {
-      const key = `${Math.round(w)}x${Math.round(h)}:${tenants.map((t) => t.id).join(",")}`;
-      if (key === layoutKey) return;
-      layoutKey = key;
-      const cx = w * 0.5;
-      const cy = h * 0.5;
-      const rx = Math.min(w * 0.4, 320);
-      const ry = Math.min(h * 0.36, 130);
-      core = { x: cx, y: cy };
-      const N = Math.max(tenants.length, 1);
-      const keep = new Set<string>();
-      tenants.forEach((t, i) => {
-        keep.add(t.id);
-        const ang = -Math.PI / 2 + (i / N) * Math.PI * 2;
-        const jitter = Math.sin(i * 12.9898) * 0.5 * 0.1;
-        const a = ang + jitter;
-        const x = cx + Math.cos(a) * rx;
-        const y = cy + Math.sin(a) * ry * (1 + (i % 2 ? 0.12 : -0.06));
-        const prev = nodes.get(t.id);
-        nodes.set(t.id, {
-          x,
-          y,
-          ang: a,
-          cxp: cx + Math.cos(a) * rx * 0.5 + Math.cos(a + Math.PI / 2) * 26,
-          cyp: cy + Math.sin(a) * ry * 0.5 + Math.sin(a + Math.PI / 2) * 26,
-          flash: prev?.flash ?? 0,
-          act: prev?.act ?? 0,
-          seed: (i * 97) % 360,
-          name: t.name,
-        });
-      });
-      for (const id of [...nodes.keys()]) if (!keep.has(id)) nodes.delete(id);
-    };
-
-    const bez = (n: Node, t: number): [number, number] => {
-      const mt = 1 - t;
-      return [
-        mt * mt * core.x + 2 * mt * t * n.cxp + t * t * n.x,
-        mt * mt * core.y + 2 * mt * t * n.cyp + t * t * n.y,
-      ];
-    };
-
-    const draw = (ts: number) => {
-      if (!running) return;
-      const dt = Math.min(0.05, (ts - lastTs) / 1000);
-      lastTs = ts;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const rect = canvas.getBoundingClientRect();
-      const w = rect.width || 700;
-      const h = rect.height || 320;
-      const needW = Math.max(1, Math.round(w * dpr));
-      const needH = Math.max(1, Math.round(h * dpr));
-      if (canvas.width !== needW || canvas.height !== needH) {
-        canvas.width = needW;
-        canvas.height = needH;
-        layoutKey = "";
-      }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, w, h);
-      layout(w, h);
-      const tsec = ts / 1000;
-
-      // decai atividade + flashes
-      nodes.forEach((n) => {
-        n.flash = Math.max(0, n.flash - dt * 2.2);
-        n.act = Math.max(0, n.act - dt * 0.45);
-      });
-      coreFlashRef.current = Math.max(0, coreFlashRef.current - dt * 2.4);
-
-      // 1) sinapses base + dendritos
-      nodes.forEach((n) => {
-        ctx.beginPath();
-        ctx.moveTo(core.x, core.y);
-        ctx.quadraticCurveTo(n.cxp, n.cyp, n.x, n.y);
-        ctx.strokeStyle = "rgba(150,170,220,0.13)";
-        ctx.lineWidth = 1;
-        ctx.stroke();
-        for (let b = 0; b < 3; b++) {
-          const ba = n.ang + (b - 1) * 0.5 + Math.sin(tsec * 0.6 + n.seed + b) * 0.08;
-          const len = 13 + (b % 2) * 8;
-          ctx.beginPath();
-          ctx.moveTo(n.x, n.y);
-          ctx.quadraticCurveTo(
-            n.x + Math.cos(ba) * len * 0.6,
-            n.y + Math.sin(ba) * len * 0.6,
-            n.x + Math.cos(ba) * len,
-            n.y + Math.sin(ba) * len,
-          );
-          ctx.strokeStyle = "rgba(150,170,220,0.10)";
-          ctx.lineWidth = 0.8;
-          ctx.stroke();
-        }
-      });
-
-      // 2) pacotes viajando pelas sinapses
-      const alive: Packet[] = [];
-      for (const pk of particlesRef.current) {
-        pk.t += dt * pk.speed;
-        const n = nodes.get(pk.tenantId);
-        if (pk.t >= 1) {
-          if (n) {
-            n.flash = 1;
-            n.act = Math.min(1.6, n.act + 0.5);
-          }
-          continue;
-        }
-        alive.push(pk);
-        if (!n) continue;
-        const segs = 10;
-        ctx.beginPath();
-        for (let s = 0; s <= segs; s++) {
-          const [x, y] = bez(n, pk.t * (s / segs));
-          if (s === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-        ctx.strokeStyle = pk.color.replace("hsl(", "hsla(").replace(")", " / 0.32)");
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
-        for (let s = 0; s < 5; s++) {
-          const [x, y] = bez(n, Math.max(0, pk.t - s * 0.045));
-          const a = (1 - s / 5) * 0.5;
-          ctx.beginPath();
-          ctx.arc(x, y, 2.2 - s * 0.25, 0, Math.PI * 2);
-          ctx.fillStyle = pk.color.replace("hsl(", "hsla(").replace(")", ` / ${a.toFixed(2)})`);
-          ctx.fill();
-        }
-        const [hx, hy] = bez(n, pk.t);
-        ctx.beginPath();
-        ctx.arc(hx, hy, 5.2, 0, Math.PI * 2);
-        ctx.fillStyle = pk.color.replace("hsl(", "hsla(").replace(")", " / 0.18)");
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(hx, hy, 2.6, 0, Math.PI * 2);
-        ctx.fillStyle = pk.color;
-        ctx.fill();
-      }
-      particlesRef.current = alive;
-
-      // 3) nós (clientes)
-      nodes.forEach((n) => {
-        const base = 6.5 + n.act * 3.2;
-        if (n.flash > 0.01) {
-          ctx.beginPath();
-          ctx.arc(n.x, n.y, base + (1 - n.flash) * 18, 0, Math.PI * 2);
-          ctx.strokeStyle = `hsla(233,80%,72%,${(n.flash * 0.5).toFixed(2)})`;
-          ctx.lineWidth = 1.5;
-          ctx.stroke();
-        }
-        const breath = 0.5 + 0.5 * Math.sin(tsec * 1.4 + n.seed);
-        ctx.beginPath();
-        ctx.arc(n.x, n.y, base + 5 + n.act * 4, 0, Math.PI * 2);
-        ctx.fillStyle = `hsla(225,55%,70%,${(0.05 + n.act * 0.1).toFixed(3)})`;
-        ctx.fill();
-        const lum = 60 + n.act * 16 + breath * 4;
-        ctx.beginPath();
-        ctx.arc(n.x, n.y, base, 0, Math.PI * 2);
-        ctx.fillStyle = `hsl(228 45% ${lum.toFixed(0)}%)`;
-        ctx.fill();
-        ctx.strokeStyle = "rgba(255,255,255,0.25)";
-        ctx.lineWidth = 1;
-        ctx.stroke();
-        ctx.font = "600 10px ui-sans-serif, system-ui";
-        ctx.textAlign = "center";
-        ctx.fillStyle = `rgba(226,232,245,${(0.45 + n.act * 0.45).toFixed(2)})`;
-        ctx.fillText(
-          n.name.length > 16 ? n.name.slice(0, 15) + "…" : n.name,
-          n.x,
-          n.y + base + 13,
-        );
-      });
-
-      // 4) núcleo (o cérebro da plataforma)
-      const cb = 0.5 + 0.5 * Math.sin(tsec * 1.1);
-      const cr = 22 + cb * 2 + coreFlashRef.current * 6;
-      const g = ctx.createRadialGradient(core.x, core.y, 4, core.x, core.y, cr + 34);
-      g.addColorStop(0, "hsla(233,80%,66%,0.30)");
-      g.addColorStop(1, "hsla(233,80%,66%,0)");
-      ctx.beginPath();
-      ctx.arc(core.x, core.y, cr + 34, 0, Math.PI * 2);
-      ctx.fillStyle = g;
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(core.x, core.y, cr, 0, Math.PI * 2);
-      ctx.strokeStyle = "hsla(233,85%,75%,0.55)";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      const cg = ctx.createRadialGradient(core.x - 6, core.y - 6, 2, core.x, core.y, cr);
-      cg.addColorStop(0, "hsl(233 82% 74%)");
-      cg.addColorStop(1, "hsl(233 70% 56%)");
-      ctx.beginPath();
-      ctx.arc(core.x, core.y, cr - 6, 0, Math.PI * 2);
-      ctx.fillStyle = cg;
-      ctx.fill();
-      ctx.fillStyle = "rgba(255,255,255,0.92)";
-      ctx.font = "700 11px ui-sans-serif, system-ui";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText("OS", core.x, core.y + 0.5);
-      ctx.textBaseline = "alphabetic";
-
-      // suaviza o glow dos nós usados pelo flash do feed
-      glowRef.current.forEach((v, k) => glowRef.current.set(k, v * 0.94));
-
-      raf = requestAnimationFrame(draw);
-    };
-    raf = requestAnimationFrame(draw);
-
-    return () => {
-      running = false;
-      cancelAnimationFrame(raf);
-    };
-  }, [isSuper, tenants]);
+  const clientActivity = useMemo(() => {
+    const max = Math.max(1, ...nodes.map((node) => node.total + node.recent));
+    return [...nodes]
+      .sort((left, right) => {
+        const scoreLeft = left.total + left.recent;
+        const scoreRight = right.total + right.recent;
+        if (scoreRight !== scoreLeft) return scoreRight - scoreLeft;
+        return left.tenant.name.localeCompare(right.tenant.name);
+      })
+      .map((node) => ({
+        ...node,
+        percent: Math.max(8, Math.round(((node.total + node.recent) / max) * 100)),
+      }));
+  }, [nodes]);
 
   if (!isSuper) {
     return (
-      <div className="pc-denied">
+      <div className="pa-denied">
         <ShieldCheck size={28} />
         <strong>Área restrita</strong>
         <p>Somente o super-admin da plataforma acessa o centro de comando.</p>
-        <a className="ds-btn ds-btn-primary ds-btn-md" href="/">
+        <a className="ds-btn ds-btn-primary" href="/">
           Voltar ao sistema
         </a>
       </div>
@@ -615,378 +446,334 @@ export function PlatformAccountsPage() {
     form.ownerName.trim().length >= 2 &&
     /.+@.+\..+/.test(form.ownerEmail) &&
     form.ownerPassword.length >= 8;
+  const overview = overviewQuery.data;
+  const errorCount = feed.filter((event) => event.status >= 400).length;
+  const avgLatency =
+    feed.length === 0
+      ? 0
+      : Math.round(feed.reduce((sum, event) => sum + event.durationMs, 0) / feed.length);
 
-  const ov = overviewQuery.data;
-  const dash = (v: number | undefined) => (v ?? v === 0 ? v : "—");
+  const metrics = [
+    {
+      label: "Clientes",
+      value: compactNumber(overview?.tenants ?? tenants.length),
+      sub: "contas isoladas",
+      icon: <Building2 size={17} />,
+    },
+    {
+      label: "Usuários",
+      value: compactNumber(overview?.users),
+      sub: "em todas as contas",
+      icon: <UsersRound size={17} />,
+    },
+    {
+      label: "Filiais",
+      value: compactNumber(overview?.branches),
+      sub: "unidades provisionadas",
+      icon: <Network size={17} />,
+    },
+    {
+      label: "Sessões",
+      value: compactNumber(overview?.openSessions),
+      sub: "abertas agora",
+      icon: <Activity size={17} />,
+    },
+    {
+      label: "Caixas",
+      value: compactNumber(overview?.openRegisters),
+      sub: "com movimento",
+      icon: <ServerCog size={17} />,
+    },
+    {
+      label: "Pulso",
+      value: pulseRate.toFixed(1),
+      sub: "req/s nos últimos 5s",
+      icon: <Zap size={17} />,
+      highlight: true,
+    },
+  ];
 
   return (
-    <div className="pc-shell">
-      {/* COMMAND BAR (contexto privilegiado) */}
-      <header className="pc-cmdbar">
-        <div className="pc-cmdbar-left">
-          <a className="pc-icon-btn" href="/" title="Voltar ao sistema">
-            <ArrowLeft size={17} />
+    <div className="pa-shell pa-platform">
+      <header className="pa-commandbar">
+        <div className="pa-command-left">
+          <a className="pa-back" href="/" title="Voltar ao sistema">
+            <ArrowLeft size={18} />
           </a>
-          <span className="pc-shield">
+          <span className="pa-brand-mark">
             <ShieldCheck size={18} />
           </span>
-          <div className="pc-titles">
-            <div className="pc-kicker">Centro de comando · Plataforma</div>
-            <div className="pc-title">Operação da plataforma</div>
+          <div>
+            <span className="pa-kicker">Centro de comando · Plataforma</span>
+            <strong>Operação da plataforma</strong>
           </div>
         </div>
-        <div className="pc-cmdbar-right">
-          <span className="pc-region">
-            <span className="pc-region-dot" />
-            PRODUÇÃO · sa-east-1
+        <div className="pa-command-right">
+          <span className="pa-env-pill">Produção</span>
+          <span className={live ? "pa-live is-on" : "pa-live"}>
+            <Radio size={14} /> {live ? "Tempo real ativo" : "Stream offline"}
           </span>
-          <RealtimeStatus
-            state={live ? "connected" : "disconnected"}
-            label={live ? "Conectado ao stream" : "Offline"}
-          />
-          <span className="pc-sa">{initials(user?.name ?? "Super Admin")}</span>
+          <span className="pa-admin-avatar">{initials(user?.name ?? "Super Admin")}</span>
         </div>
       </header>
 
-      <main className="pc-main">
-        {/* KPI STRIP */}
-        <section className="pc-kpis">
-          <div className="ds-metric">
-            <div className="ds-metric-head">
-              <span className="ds-metric-label">Clientes</span>
-              <span className="ds-metric-icon">
-                <Building2 size={15} />
-              </span>
-            </div>
-            <span className="ds-metric-value">{dash(ov?.tenants)}</span>
-            <span className="ds-metric-sub">contas ativas isoladas</span>
-          </div>
-
-          <div className="ds-metric">
-            <div className="ds-metric-head">
-              <span className="ds-metric-label">Usuários</span>
-              <span className="ds-metric-icon">
-                <Users size={15} />
-              </span>
-            </div>
-            <span className="ds-metric-value">{dash(ov?.users)}</span>
-            <span className="ds-metric-sub">em todas as contas</span>
-          </div>
-
-          <div className="ds-metric">
-            <div className="ds-metric-head">
-              <span className="ds-metric-label">Filiais</span>
-              <span className="ds-metric-icon">
-                <GitBranch size={15} />
-              </span>
-            </div>
-            <span className="ds-metric-value">{dash(ov?.branches)}</span>
-            <span className="ds-metric-sub">unidades provisionadas</span>
-          </div>
-
-          <div className="ds-metric">
-            <div className="ds-metric-head">
-              <span className="ds-metric-label">Sessões abertas</span>
-              <span className="ds-metric-icon">
-                <Activity size={15} />
-              </span>
-            </div>
-            <span className="ds-metric-value">{dash(ov?.openSessions)}</span>
-            <span className="ds-metric-sub is-up">operando agora</span>
-          </div>
-
-          <div className="ds-metric">
-            <div className="ds-metric-head">
-              <span className="ds-metric-label">Caixas abertos</span>
-              <span className="ds-metric-icon">
-                <CreditCard size={15} />
-              </span>
-            </div>
-            <span className="ds-metric-value">{dash(ov?.openRegisters)}</span>
-            <span className="ds-metric-sub">com movimento</span>
-          </div>
-
-          <div className="ds-metric pc-metric-accent">
-            <div className="ds-metric-head">
-              <span className="ds-metric-label pc-accent-label">Throughput</span>
-              <span className="ds-metric-icon">
-                <Zap size={15} />
-              </span>
-            </div>
-            <span className="ds-metric-value pc-accent-value">
-              {pulse} <span className="pc-unit">req/s</span>
+      <main className="pa-main">
+        <section className="pa-hero">
+          <div className="pa-hero-copy">
+            <span className="pa-kicker">
+              <Sparkles size={14} /> Universo operacional
             </span>
-            <canvas ref={sparkRef} className="pc-spark" />
+            <h1>Controle vivo dos clientes, acessos e tráfego da API.</h1>
+            <p>
+              Um painel único para provisionar contas, acompanhar atividade real e agir em
+              usuários sem perder isolamento entre clientes.
+            </p>
+          </div>
+          <div className="pa-hero-status">
+            <span>
+              <Gauge size={15} /> {avgLatency}ms médio
+            </span>
+            <span className={errorCount > 0 ? "is-warning" : "is-ok"}>
+              {errorCount} alerta(s)
+            </span>
           </div>
         </section>
 
-        {/* GRID PRINCIPAL */}
-        <section className="pc-grid">
-          {/* ESQUERDA: monitor ao vivo + log de requisições */}
-          <div className="ds-card pc-monitor">
-            <div className="pc-monitor-head">
+        <section className="pa-metric-grid">
+          {metrics.map((metric) => (
+            <article
+              className={`pa-metric${metric.highlight ? " is-highlight" : ""}`}
+              key={metric.label}
+            >
+              <span className="pa-metric-icon">{metric.icon}</span>
+              <span>{metric.label}</span>
+              <strong>{metric.value}</strong>
+              <small>{metric.sub}</small>
+            </article>
+          ))}
+        </section>
+
+        <section className="pa-console-grid">
+          <article className="pa-card pa-orbit-card">
+            <div className="pa-card-head">
               <div>
-                <div className="pc-live-label">
-                  <span className="pc-live-dot" />
-                  Atividade ao vivo
-                </div>
-                <div className="pc-monitor-sub">
-                  Cada requisição percorre a sinapse do núcleo até o cliente
-                </div>
+                <span className="pa-kicker">
+                  <Cpu size={14} /> Núcleo - API
+                </span>
+                <h2>Mapa de tráfego</h2>
+                <p>Requisições reais conectando o núcleo da plataforma aos clientes.</p>
               </div>
-              <div className="pc-monitor-head-right">
-                <button
-                  type="button"
-                  className="pc-universe-btn"
-                  onClick={() => setUniverse(true)}
-                  title="Explorar o universo dos clientes em 3D"
-                >
-                  <OrbitIcon size={15} /> Explorar universo
-                </button>
-                <div className="pc-monitor-rate">
-                  <div className="pc-rate-value">
-                    {pulse}
-                    <span className="pc-rate-unit"> req/s</span>
-                  </div>
-                  <div className="pc-rate-meta">
-                    pico {peak} · média {avg}
-                  </div>
-                </div>
+              <div className="pa-live-score">
+                <strong>{pulseRate.toFixed(1)}</strong>
+                <span>req/s</span>
+                <small>{avgLatency}ms médio</small>
               </div>
             </div>
 
-            <div className="pc-canvas-wrap">
-              <canvas ref={canvasRef} className="pc-canvas" />
-              <div className="pc-legend">
-                <span>
-                  <span className="pc-legend-dot" style={{ background: "hsl(233 78% 66%)" }} />
-                  2xx
+            <PlatformOrbit
+              feed={feed}
+              nodes={nodes}
+              onOpen={(id) => {
+                setOpenTenantId(id);
+                setActionMsg(null);
+              }}
+              pulseRate={pulseRate}
+            />
+          </article>
+
+          <aside className="pa-card pa-feed-card">
+            <div className="pa-card-head compact">
+              <div>
+                <span className="pa-kicker">
+                  <Activity size={14} /> Stream
                 </span>
-                <span>
-                  <span className="pc-legend-dot" style={{ background: "hsl(38 92% 60%)" }} />
-                  4xx
-                </span>
-                <span>
-                  <span className="pc-legend-dot" style={{ background: "hsl(2 78% 62%)" }} />
-                  5xx
-                </span>
+                <h2>Eventos agora</h2>
               </div>
-              <div className="pc-canvas-tag">núcleo · plataforma</div>
+              <span>{feed.length} eventos</span>
             </div>
 
-            <div className="pc-log-head">
-              <span className="pc-log-title">Log de requisições</span>
-              <span className="pc-log-count">{feed.length} eventos · ao vivo</span>
-            </div>
-            <div className="pc-log">
+            <div className="pa-request-list">
               {feed.length === 0 ? (
-                <div className="pc-log-empty">Aguardando atividade dos clientes…</div>
+                <div className="pa-empty-mini">Aguardando atividade real dos clientes.</div>
               ) : (
-                feed.map((e, i) => {
-                  const tenant = tenants.find((t) => t.id === e.tenantId);
+                feed.slice(0, 14).map((event, index) => {
+                  const tenant = tenantById.get(event.tenantId);
                   return (
-                    <div className="pc-log-row" key={`${e.ts}-${i}`}>
-                      <span className="pc-log-time">{fmtTime(e.ts)}</span>
-                      <span className="pc-log-method" style={methodStyle(e.method)}>
-                        {e.method}
-                      </span>
-                      <span className="pc-log-route">{e.path}</span>
-                      <span className="pc-log-client">
-                        {tenant?.name ?? e.tenantId.slice(0, 6)}
-                      </span>
-                      <span className="pc-log-end">
-                        <span style={{ color: statusTextColor(e.status), fontWeight: 700 }}>
-                          {e.status}
-                        </span>
-                        <span className="pc-log-ms">{e.durationMs}ms</span>
-                      </span>
-                    </div>
+                    <article
+                      className={`pa-request-row ${statusClass(event.status)}`}
+                      key={`${event.ts}-${event.path}-${index}`}
+                    >
+                      <span className="pa-request-dot" />
+                      <div>
+                        <strong>
+                          {event.method} {shortPath(event.path)}
+                        </strong>
+                        <small>
+                          {tenant?.name ?? event.email ?? "Cliente"} · {formatClock(event.ts)}
+                        </small>
+                      </div>
+                      <em>{event.status}</em>
+                      <span>{event.durationMs}ms</span>
+                    </article>
                   );
                 })
               )}
             </div>
-          </div>
-
-          {/* DIREITA: ranking de clientes ao vivo */}
-          <div className="ds-card pc-clients">
-            <div className="pc-clients-head">
-              <div className="pc-clients-title">
-                <span>Clientes</span>
-                <span className="pc-clients-count">{tenants.length} contas</span>
-              </div>
-              <span className="pc-clients-by">por atividade</span>
-            </div>
-            <div className="pc-clients-list">
-              {tenantsQuery.isLoading ? (
-                <div className="pc-log-empty">Carregando…</div>
-              ) : tenants.length === 0 ? (
-                <EmptyState
-                  title="Nenhuma conta ainda"
-                  description="Provisione o primeiro cliente abaixo."
-                />
-              ) : (
-                ranking.map((c) => (
-                  <button
-                    type="button"
-                    className="pc-client"
-                    key={c.id}
-                    onClick={() => {
-                      setOpenTenantId(c.id);
-                      setActionMsg(null);
-                    }}
-                  >
-                    <span className="pc-avatar">{initials(c.name)}</span>
-                    <div className="pc-client-main">
-                      <div className="pc-client-name">
-                        <span>{c.name}</span>
-                        {c.live && <span className="pc-client-live">●</span>}
-                      </div>
-                      <div className="pc-client-meta">
-                        {c.slug} · {c.users}u · {c.branches}f
-                      </div>
-                      <div className="pc-client-bar">
-                        <div className="pc-client-bar-fill" style={{ width: `${c.barPct}%` }} />
-                      </div>
-                    </div>
-                    <div className="pc-client-count">
-                      <div className="pc-client-count-value">{c.count}</div>
-                      <div className="pc-client-count-label">reqs</div>
-                    </div>
-                  </button>
-                ))
-              )}
-            </div>
-          </div>
+          </aside>
         </section>
 
-        {/* PROVISIONAMENTO */}
-        <section className="ds-card pc-provision">
-          <div className="pc-provision-form">
-            <div className="pc-provision-head">
-              <span className="pc-provision-icon">
-                <Plus size={16} />
-              </span>
+        <section className="pa-work-grid">
+          <article className="pa-card pa-provision-card">
+            <div className="pa-card-head">
               <div>
-                <div className="pc-provision-title">Provisionar novo cliente</div>
-                <div className="pc-provision-sub">
-                  Cria uma conta isolada com filial e dono iniciais.
-                </div>
+                <span className="pa-kicker">
+                  <LockKeyhole size={14} /> Nova conta
+                </span>
+                <h2>Provisionar cliente</h2>
+                <p>Cria tenant, filial inicial e dono com acesso total em um fluxo auditável.</p>
               </div>
             </div>
 
             <form
-              className="pc-fields"
+              className="pa-form"
               onSubmit={(event) => {
                 event.preventDefault();
-                if (valid && !provision.isPending) provision.mutate();
+                if (valid) provision.mutate();
               }}
             >
-              <div className="pc-fields-grid">
-                <Field label="Nome da conta / restaurante" required>
+              <div className="pa-form-grid">
+                <Field label="Nome da conta / restaurante">
                   <Input
                     value={form.name}
                     placeholder="Ex.: Bar do Zé"
-                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    onChange={(event) => setForm({ ...form, name: event.target.value })}
                   />
                 </Field>
                 <Field label="Filial inicial">
                   <Input
                     value={form.branchName}
                     placeholder="Matriz"
-                    onChange={(e) => setForm({ ...form, branchName: e.target.value })}
+                    onChange={(event) =>
+                      setForm({ ...form, branchName: event.target.value })
+                    }
                   />
                 </Field>
-                <Field label="Nome do dono" required>
+                <Field label="Nome do dono">
                   <Input
                     value={form.ownerName}
-                    placeholder="Nome completo"
-                    onChange={(e) => setForm({ ...form, ownerName: e.target.value })}
+                    placeholder="Ex.: José Silva"
+                    onChange={(event) =>
+                      setForm({ ...form, ownerName: event.target.value })
+                    }
                   />
                 </Field>
-                <Field label="E-mail de acesso" required>
+                <Field label="E-mail do dono">
                   <Input
                     type="email"
                     value={form.ownerEmail}
-                    placeholder="dono@conta.com"
-                    onChange={(e) => setForm({ ...form, ownerEmail: e.target.value })}
-                  />
-                </Field>
-                <Field label="Senha inicial do dono" required>
-                  <Input
-                    type="password"
-                    value={form.ownerPassword}
-                    placeholder="mín. 8 caracteres"
-                    onChange={(e) => setForm({ ...form, ownerPassword: e.target.value })}
+                    placeholder="dono@empresa.com"
+                    onChange={(event) =>
+                      setForm({ ...form, ownerEmail: event.target.value })
+                    }
                   />
                 </Field>
               </div>
+              <Field label="Senha inicial do dono">
+                <Input
+                  type="password"
+                  value={form.ownerPassword}
+                  placeholder="mín. 8 caracteres"
+                  onChange={(event) =>
+                    setForm({ ...form, ownerPassword: event.target.value })
+                  }
+                />
+              </Field>
 
-              {error && <div className="pc-error">{error}</div>}
-              {created && <div className="pc-success">Conta criada: {created}</div>}
+              {error && <div className="pa-error">{error}</div>}
+              {created && <div className="pa-success">Conta criada: {created}</div>}
 
-              <div className="pc-provision-actions">
-                <Button
-                  type="submit"
-                  variant="primary"
-                  size="md"
-                  icon={<Plus size={15} />}
-                  disabled={!valid || provision.isPending}
-                >
-                  {provision.isPending ? "Provisionando…" : "Provisionar cliente"}
-                </Button>
-                <span className="pc-provision-note">
-                  O dono recebe acesso total à conta dele. Ação auditada.
-                </span>
-              </div>
+              <Button type="submit" disabled={!valid || provision.isPending}>
+                {provision.isPending ? "Provisionando..." : "Provisionar cliente"}
+              </Button>
             </form>
-          </div>
+          </article>
 
-          <aside className="pc-isolation">
-            <div className="pc-isolation-title">Isolamento</div>
-            <ul className="pc-isolation-list">
-              <li>
-                <span className="pc-check">✓</span>Dados, mesas, produtos e usuários próprios
-              </li>
-              <li>
-                <span className="pc-check">✓</span>Nenhum dado cruza entre contas
-              </li>
-              <li>
-                <span className="pc-check">✓</span>Acesso de plataforma sempre auditado
-              </li>
-            </ul>
-          </aside>
+          <article className="pa-card pa-clients-card">
+            <div className="pa-card-head compact">
+              <div>
+                <span className="pa-kicker">
+                  <Building2 size={14} /> Clientes
+                </span>
+                <h2>Contas da plataforma</h2>
+              </div>
+              <span>{tenants.length} contas</span>
+            </div>
+
+            <div className="pa-client-list">
+              {tenantsQuery.isLoading ? (
+                <div className="pa-empty-mini">Carregando clientes...</div>
+              ) : clientActivity.length === 0 ? (
+                <EmptyState
+                  title="Nenhuma conta ainda"
+                  description="Provisione o primeiro cliente no formulário ao lado."
+                />
+              ) : (
+                clientActivity.map((node) => (
+                  <button
+                    className="pa-client-row"
+                    key={node.tenant.id}
+                    onClick={() => {
+                      setOpenTenantId(node.tenant.id);
+                      setActionMsg(null);
+                    }}
+                    type="button"
+                  >
+                    <span className="pa-client-avatar">{initials(node.tenant.name)}</span>
+                    <span className="pa-client-main">
+                      <strong>{node.tenant.name}</strong>
+                      <small>
+                        {node.tenant.slug} · {node.tenant._count.users} usuários ·{" "}
+                        {node.tenant._count.branches} filiais
+                      </small>
+                      <i style={{ width: `${node.percent}%` }} />
+                    </span>
+                    <span className={`pa-status-pill ${statusClass(node.status)}`}>
+                      {statusLabel(node.status)}
+                    </span>
+                    <ChevronRight size={16} />
+                  </button>
+                ))
+              )}
+            </div>
+          </article>
         </section>
       </main>
 
-      {/* MODO UNIVERSO — visão 3D navegável dos clientes em órbita */}
-      {universe && (
-        <Suspense fallback={<div className="pu-overlay pu-loading">Carregando universo…</div>}>
-          <PlatformUniverse
-            tenants={tenants}
-            activityRef={recentRef}
-            countRef={countRef}
-            pulseBufRef={pulseBufRef}
-            pulse={pulse}
-            live={live}
-            onExit={() => setUniverse(false)}
-          />
-        </Suspense>
-      )}
-
-      {/* DRILL-DOWN + poderes de admin por cliente */}
       {openTenantId && (
-        <div className="pc-drawer-backdrop" onClick={() => setOpenTenantId(null)}>
-          <div className="pc-drawer" onClick={(e) => e.stopPropagation()}>
-            <header className="pc-drawer-head">
+        <div
+          className="pa-drawer-backdrop"
+          onClick={() => setOpenTenantId(null)}
+          role="presentation"
+        >
+          <aside
+            className="pa-drawer"
+            onClick={(event) => event.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Detalhes do cliente"
+          >
+            <header className="pa-drawer-head">
               <div>
-                <span className="pc-kicker pc-kicker-accent">
-                  <Building2 size={13} /> Cliente
+                <span className="pa-kicker">
+                  <Building2 size={14} /> Cliente
                 </span>
-                <strong>{detailQuery.data?.name ?? "Carregando…"}</strong>
+                <strong>{detailQuery.data?.name ?? "Carregando..."}</strong>
+                {detailQuery.data && <small>{detailQuery.data.slug}</small>}
               </div>
               <button
-                className="pc-icon-btn pc-icon-btn-light"
+                className="pa-icon-button"
                 onClick={() => setOpenTenantId(null)}
+                type="button"
                 aria-label="Fechar"
               >
                 <X size={18} />
@@ -994,113 +781,134 @@ export function PlatformAccountsPage() {
             </header>
 
             {detailQuery.isLoading ? (
-              <p className="pc-hint">Carregando detalhes…</p>
+              <div className="pa-empty-mini">Carregando detalhes...</div>
             ) : detailQuery.data ? (
               <>
-                <div className="pc-drawer-stats">
-                  <div className="pc-drawer-stat">
+                <div className="pa-drawer-stats">
+                  <div className="pa-stat-box">
                     <span>Usuários</span>
                     <strong>{detailQuery.data.stats.users}</strong>
                   </div>
-                  <div className="pc-drawer-stat">
+                  <div className="pa-stat-box">
                     <span>Filiais</span>
                     <strong>{detailQuery.data.stats.branches}</strong>
                   </div>
-                  <div className="pc-drawer-stat">
-                    <span>Sessões abertas</span>
+                  <div className="pa-stat-box">
+                    <span>Sessões</span>
                     <strong>{detailQuery.data.stats.openSessions}</strong>
                   </div>
-                  <div className="pc-drawer-stat">
-                    <span>Caixas abertos</span>
+                  <div className="pa-stat-box">
+                    <span>Caixas</span>
                     <strong>{detailQuery.data.stats.openRegisters}</strong>
                   </div>
                 </div>
 
-                {actionMsg && <div className="pc-success">{actionMsg}</div>}
+                {actionMsg && <div className="pa-success">{actionMsg}</div>}
 
-                <h3 className="pc-drawer-sub">Usuários · poderes de admin</h3>
-                <ul className="pc-user-list">
-                  {detailQuery.data.users.map((u) => (
-                    <li key={u.id} className="pc-user">
-                      <div className="pc-user-top">
-                        <div className="pc-user-id">
-                          <strong>{u.name}</strong>
+                <div className="pa-section-title">
+                  <span>Usuários e acesso</span>
+                  <small>Criado em {formatDate(detailQuery.data.createdAt)}</small>
+                </div>
+                <ul className="pa-user-list">
+                  {detailQuery.data.users.map((tenantUser) => (
+                    <li key={tenantUser.id} className="pa-user">
+                      <div className="pa-user-top">
+                        <span className="pa-client-avatar">{initials(tenantUser.name)}</span>
+                        <div className="pa-user-id">
+                          <strong>{tenantUser.name}</strong>
                           <span>
-                            {u.email} · {u.roles.join(", ") || "sem cargo"} · {u.status}
+                            {tenantUser.email} ·{" "}
+                            {tenantUser.roles.join(", ") || "sem cargo"} ·{" "}
+                            {tenantUser.status}
                           </span>
                         </div>
-                        <div className="pc-user-actions">
+                        <div className="pa-user-actions">
                           <button
                             onClick={() => {
                               if (
                                 window.confirm(
-                                  `Entrar como ${u.name} (${u.email})? Sua sessão de super-admin será substituída.`,
+                                  `Entrar como ${tenantUser.name} (${tenantUser.email})? Sua sessão de super-admin será substituída.`,
                                 )
                               ) {
-                                impersonate.mutate(u.id);
+                                impersonate.mutate(tenantUser.id);
                               }
                             }}
                             disabled={impersonate.isPending}
+                            type="button"
                           >
-                            <LogIn size={13} /> Entrar como
+                            <LogIn size={13} /> Entrar
                           </button>
                           <button
                             onClick={() => {
-                              setPwFor(pwFor === u.id ? null : u.id);
+                              setPwFor(pwFor === tenantUser.id ? null : tenantUser.id);
                               setPwValue("");
                               setEmailFor(null);
                               setActionMsg(null);
                             }}
+                            type="button"
                           >
                             <KeyRound size={13} /> Senha
                           </button>
                           <button
                             onClick={() => {
-                              setEmailFor(emailFor === u.id ? null : u.id);
-                              setEmailValue(u.email);
+                              setEmailFor(
+                                emailFor === tenantUser.id ? null : tenantUser.id,
+                              );
+                              setEmailValue(tenantUser.email);
                               setPwFor(null);
                               setActionMsg(null);
                             }}
+                            type="button"
                           >
                             <Mail size={13} /> E-mail
                           </button>
                         </div>
                       </div>
 
-                      {pwFor === u.id && (
+                      {pwFor === tenantUser.id && (
                         <form
-                          className="pc-inline-form"
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            if (pwValue.length >= 8)
-                              resetPw.mutate({ userId: u.id, newPassword: pwValue });
+                          className="pa-inline-form"
+                          onSubmit={(event) => {
+                            event.preventDefault();
+                            if (pwValue.length >= 8) {
+                              resetPw.mutate({
+                                userId: tenantUser.id,
+                                newPassword: pwValue,
+                              });
+                            }
                           }}
                         >
                           <input
                             type="text"
                             placeholder="nova senha (mín. 8)"
                             value={pwValue}
-                            onChange={(e) => setPwValue(e.target.value)}
+                            onChange={(event) => setPwValue(event.target.value)}
                             autoFocus
                           />
-                          <button type="submit" disabled={pwValue.length < 8 || resetPw.isPending}>
+                          <button
+                            type="submit"
+                            disabled={pwValue.length < 8 || resetPw.isPending}
+                          >
                             Redefinir
                           </button>
                         </form>
                       )}
 
-                      {emailFor === u.id && (
+                      {emailFor === tenantUser.id && (
                         <form
-                          className="pc-inline-form"
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            updateEmail.mutate({ userId: u.id, email: emailValue });
+                          className="pa-inline-form"
+                          onSubmit={(event) => {
+                            event.preventDefault();
+                            updateEmail.mutate({
+                              userId: tenantUser.id,
+                              email: emailValue,
+                            });
                           }}
                         >
                           <input
                             type="email"
                             value={emailValue}
-                            onChange={(e) => setEmailValue(e.target.value)}
+                            onChange={(event) => setEmailValue(event.target.value)}
                             autoFocus
                           />
                           <button type="submit" disabled={updateEmail.isPending}>
@@ -1113,9 +921,9 @@ export function PlatformAccountsPage() {
                 </ul>
               </>
             ) : (
-              <p className="pc-error">Não foi possível carregar o cliente.</p>
+              <div className="pa-error">Não foi possível carregar o cliente.</div>
             )}
-          </div>
+          </aside>
         </div>
       )}
     </div>

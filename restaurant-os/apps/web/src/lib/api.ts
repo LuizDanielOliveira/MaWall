@@ -1245,6 +1245,25 @@ export type ProductionTicketQuery = {
   includeFinished?: boolean;
 };
 
+// Ranking de cozinha servido do spine (projeção item-level). Cada item traz os
+// fatores que explicam sua posição na fila — determinístico e auditável.
+export type RankedKitchenFactor = {
+  factor: "wait" | "overdue" | "quantity" | "breach";
+  points: number;
+  detail: string;
+};
+
+export type RankedKitchenItem = {
+  orderItemId: string;
+  orderId: string;
+  productName: string | null;
+  score: number;
+  waitedMinutes: number;
+  targetMinutes: number;
+  overdueMinutes: number;
+  factors: RankedKitchenFactor[];
+};
+
 export type CustomerStatus = "ACTIVE" | "BLOCKED";
 
 export type CustomerNote = {
@@ -2593,6 +2612,10 @@ export const api = {
       token,
       query,
     });
+  },
+
+  kitchenRanking(token: string) {
+    return apiFetch<RankedKitchenItem[]>("/kitchen/ranking", { token });
   },
 
   startKitchenTicket(token: string, ticketId: string) {

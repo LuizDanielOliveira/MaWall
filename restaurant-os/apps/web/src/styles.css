@@ -17621,3 +17621,93 @@ textarea:focus-visible {
     padding-inline: 9px;
   }
 }
+
+/* Fila inteligente (ranking de cozinha servido do spine event-sourced) */
+.kitchen-ranking-strip {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.kitchen-ranking-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.kitchen-ranking-head svg {
+  color: var(--accent);
+}
+
+.kitchen-ranking-head strong {
+  font-size: 14px;
+}
+
+.kitchen-ranking-sub {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.kitchen-ranking-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.kitchen-ranking-item {
+  display: grid;
+  grid-template-columns: 26px 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-soft);
+  border-radius: 12px;
+  padding: 8px 12px;
+}
+
+.kitchen-ranking-item.is-late {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.kitchen-ranking-pos {
+  font-weight: 900;
+  text-align: center;
+  color: var(--accent);
+}
+
+.kitchen-ranking-name {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kitchen-ranking-reason {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.kitchen-ranking-item.is-late .kitchen-ranking-reason {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.kitchen-ranking-reason svg {
+  color: var(--danger);
+}
+
+.kitchen-ranking-score {
+  font-variant-numeric: tabular-nums;
+  font-weight: 900;
+  min-width: 32px;
+  text-align: right;
+}

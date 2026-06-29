@@ -1,0 +1,81 @@
+import { AlertSeverity, DeadlineStatus } from '@prisma/client';
+import {
+  DEADLINE_BREACH_ALERT_TYPE,
+  DeadlineService,
+} from './deadline.service';
+
+describe('DeadlineService.scanBreaches', () => {
+  const now = new Date('2026-06-29T20:00:00.000Z');
+
+  function build(deadline: Record<string, unknown> | null) {
+    const prisma = {
+      operationalDeadline: {
+        findMany: jest.fn().mockResolvedValue(deadline ? [deadline] : []),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+    const domainEvents = { append: jest.fn().mockResolvedValue(undefined) };
+    const alerts = {
+      createOrUpdate: jest.fn().mockResolvedValue(undefined),
+      resolveByReference: jest.fn(),
+    };
+    const service = new DeadlineService(
+      prisma as never,
+      domainEvents as never,
+      alerts as never,
+    );
+    return { service, prisma, domainEvents, alerts };
+  }
+
+  const overdueDeadline = {
+    id: 'dl-1',
+    tenantId: 't1',
+    branchId: 'b1',
+    streamType: 'OrderItem',
+    streamId: 'item-1',
+    eventType: 'order.item.ready',
+    expectedAt: new Date('2026-06-29T19:50:00.000Z'),
+    severity: 'MEDIUM',
+    status: DeadlineStatus.PENDING,
+    metadata: { orderId: 'ord-1' },
+  };
+
+  it('marca BREACHED, emite deadline.breached e levanta alerta operacional', async () => {
+    const { service, prisma, domainEvents, alerts } = build(overdueDeadline);
+
+    const result = await service.scanBreaches(now);
+
+    expect(result).toEqual({ scanned: 1, breached: 1 });
+    expect(prisma.operationalDeadline.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: DeadlineStatus.BREACHED }),
+      }),
+    );
+    expect(domainEvents.append).toHaveBeenCalledWith(
+      expect.objectContaining({ eventType: 'deadline.breached', aggregateType: 'Deadline' }),
+    );
+    expect(alerts.createOrUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: DEADLINE_BREACH_ALERT_TYPE,
+        severity: AlertSeverity.WARNING,
+        entity: 'OrderItem',
+        entityId: 'item-1',
+        metadata: expect.objectContaining({ orderId: 'ord-1' }),
+      }),
+    );
+  });
+
+  it('não levanta alerta quando o prazo não tem filial (branchId null)', async () => {
+    const { service, alerts } = build({ ...overdueDeadline, branchId: null });
+    await service.scanBreaches(now);
+    expect(alerts.createOrUpdate).not.toHaveBeenCalled();
+  });
+
+  it('não faz nada quando não há prazos vencidos', async () => {
+    const { service, domainEvents, alerts } = build(null);
+    const result = await service.scanBreaches(now);
+    expect(result).toEqual({ scanned: 0, breached: 0 });
+    expect(domainEvents.append).not.toHaveBeenCalled();
+    expect(alerts.createOrUpdate).not.toHaveBeenCalled();
+  });
+});

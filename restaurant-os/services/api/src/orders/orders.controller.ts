@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -21,11 +22,42 @@ import { OrderQueryDto } from './dto/order-query.dto';
 import { SendOrderDto } from './dto/send-order.dto';
 import { UpdateOrderItemDto } from './dto/update-order-item.dto';
 import { OrdersService } from './orders.service';
+import { OrderStateQueryService } from './order-state.query';
 
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('orders')
 export class OrdersController {
-  constructor(private readonly ordersService: OrdersService) {}
+  constructor(
+    private readonly ordersService: OrdersService,
+    private readonly orderStateQuery: OrderStateQueryService,
+  ) {}
+
+  // Diagnóstico do spine: consistência do read model (OrderStateView) vs a
+  // verdade CRUD. Declarado ANTES de @Get(':id') para não casar como param.
+  @RequirePermissions('order.view')
+  @Get('projection/consistency')
+  checkProjectionConsistency(@CurrentUser() user: JwtPayload) {
+    return this.orderStateQuery.checkConsistency(
+      user.tenantId,
+      user.branchId ?? undefined,
+    );
+  }
+
+  @RequirePermissions('order.view')
+  @Get('projection/session/:tableSessionId')
+  projectionBySession(
+    @CurrentUser() user: JwtPayload,
+    @Param('tableSessionId') tableSessionId: string,
+  ) {
+    if (!user.branchId) {
+      throw new BadRequestException('Usuário sem filial ativa');
+    }
+    return this.orderStateQuery.bySession(
+      user.tenantId,
+      user.branchId,
+      tableSessionId,
+    );
+  }
 
   @RequirePermissions('order.view')
   @Get()

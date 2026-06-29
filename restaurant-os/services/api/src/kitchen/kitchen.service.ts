@@ -17,6 +17,7 @@ import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { StockService } from '../inventory/stock.service';
+import { DomainEventsService } from '../domain-events/domain-events.service';
 import { TicketActionDto } from './dto/ticket-action.dto';
 import { TicketQueryDto } from './dto/ticket-query.dto';
 
@@ -29,6 +30,7 @@ export class KitchenService {
     private readonly auditLogService: AuditLogService,
     private readonly realtimeService: RealtimeService,
     private readonly stockService: StockService,
+    private readonly domainEventsService?: DomainEventsService,
   ) {}
 
   private getBranchId(user: JwtPayload) {
@@ -296,6 +298,17 @@ export class KitchenService {
         },
       });
 
+      await this.emitItemsBatch(
+        tx,
+        user,
+        branchId,
+        ticket.orderId,
+        orderItemIds,
+        OrderItemStatus.READY,
+        'order.item.ready',
+        'KitchenService.readyTicket',
+      );
+
       await this.stockService.consumeOrderItemsAtTiming(
         tx,
         user,
@@ -391,6 +404,17 @@ export class KitchenService {
         },
       });
 
+      await this.emitItemsBatch(
+        tx,
+        user,
+        branchId,
+        ticket.orderId,
+        [orderItemId],
+        OrderItemStatus.READY,
+        'order.item.ready',
+        'KitchenService.readyItem',
+      );
+
       if (ticket.status === KitchenTicketStatus.OPEN) {
         await tx.kitchenTicket.update({
           where: { id: ticketId },
@@ -480,6 +504,17 @@ export class KitchenService {
           deliveredAt: now,
         },
       });
+
+      await this.emitItemsBatch(
+        tx,
+        user,
+        branchId,
+        ticket.orderId,
+        orderItemIds,
+        OrderItemStatus.DELIVERED,
+        'order.item.delivered',
+        'KitchenService.deliverTicket',
+      );
 
       const stockChanges = await this.stockService.consumeOrderItemsAtTiming(
         tx,
@@ -586,6 +621,33 @@ export class KitchenService {
     return ticket;
   }
 
+  // Spine: emite transição em lote de itens do Order (order.item.ready /
+  // order.item.delivered) para a projeção item-level. Append opcional.
+  private async emitItemsBatch(
+    tx: Prisma.TransactionClient,
+    user: JwtPayload,
+    branchId: string,
+    orderId: string,
+    orderItemIds: string[],
+    status: OrderItemStatus,
+    eventType: string,
+    source: string,
+  ) {
+    if (orderItemIds.length === 0) {
+      return;
+    }
+    await this.domainEventsService?.appendWithin(tx, {
+      tenantId: user.tenantId,
+      branchId,
+      aggregateType: 'Order',
+      aggregateId: orderId,
+      eventType,
+      payload: { orderId, orderItemIds, status },
+      metadata: { source },
+      createdBy: user.sub,
+    });
+  }
+
   private async recalculateOrderStatus(
     tx: Prisma.TransactionClient,
     orderId: string,
@@ -644,12 +706,30 @@ export class KitchenService {
       return order;
     }
 
-    return tx.order.update({
+    const updated = await tx.order.update({
       where: { id: orderId },
       data: {
         status: nextStatus,
       },
     });
+
+    // Spine: status pós-envio progride aqui (cozinha/bar). Emite o evento de
+    // Order para a projeção refletir o lifecycle completo, não congelar em SENT.
+    await this.domainEventsService?.appendWithin(tx, {
+      tenantId: order.tenantId,
+      branchId: order.branchId,
+      aggregateType: 'Order',
+      aggregateId: orderId,
+      eventType: 'order.status.changed',
+      payload: {
+        orderId,
+        fromStatus: order.status,
+        status: nextStatus,
+      },
+      metadata: { source: 'KitchenService.recalculateOrderStatus' },
+    });
+
+    return updated;
   }
 
   private async recalculateSessionTableStatus(

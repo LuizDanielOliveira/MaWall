@@ -48,6 +48,23 @@ export function shouldRunOutboxRelay(configService: ConfigService) {
   return shouldUseKafka(configService);
 }
 
+export function shouldRunProjectionScheduler(configService: ConfigService) {
+  // Read models do spine ficam vivos por padrão; só desliga explicitamente
+  // (ex.: instância web-only que não deve rodar o worker de projeções).
+  const mode = featureMode(
+    configService,
+    'PROJECTIONS_SCHEDULER_ENABLED',
+    'auto',
+  );
+
+  return mode !== 'false';
+}
+
+export function shouldRunDeadlineMonitor(configService: ConfigService) {
+  const mode = featureMode(configService, 'DEADLINE_MONITOR_ENABLED', 'auto');
+  return mode !== 'false';
+}
+
 export function shouldUseRealtimeRedis(configService: ConfigService) {
   const mode = featureMode(
     configService,

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -15,11 +16,26 @@ import { PermissionGuard } from '../auth/guards/permission.guard';
 import { TicketActionDto } from './dto/ticket-action.dto';
 import { TicketQueryDto } from './dto/ticket-query.dto';
 import { KitchenService } from './kitchen.service';
+import { KitchenRankingService } from './kitchen-ranking.service';
 
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('kitchen')
 export class KitchenController {
-  constructor(private readonly kitchenService: KitchenService) {}
+  constructor(
+    private readonly kitchenService: KitchenService,
+    private readonly kitchenRankingService: KitchenRankingService,
+  ) {}
+
+  // Fila priorizada (Fase 4) servida da projeção item-level: determinística e
+  // explicável (cada item traz os fatores que justificam sua posição).
+  @RequirePermissions('kitchen.queue.view')
+  @Get('ranking')
+  ranking(@CurrentUser() user: JwtPayload) {
+    if (!user.branchId) {
+      throw new BadRequestException('Usuário sem filial ativa');
+    }
+    return this.kitchenRankingService.rank(user.tenantId, user.branchId);
+  }
 
   @RequirePermissions('kitchen.queue.view')
   @Get('tickets')

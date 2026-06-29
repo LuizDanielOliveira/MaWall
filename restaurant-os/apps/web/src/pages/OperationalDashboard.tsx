@@ -40,6 +40,7 @@ import { InventoryCenter } from "../components/inventory/InventoryCenter";
 import { MenuCenter } from "../components/menu/MenuCenter";
 import { OrdersCenter } from "../components/orders/OrdersCenter";
 import { ProductionBoard } from "../components/production/ProductionBoard";
+import { KitchenRankingStrip } from "../components/production/KitchenRankingStrip";
 import { TableActionDrawer } from "../components/table-action/TableActionDrawer";
 import {
   api,
@@ -1576,6 +1577,9 @@ function ProductionSection({
 }) {
   return (
     <div className="page-stack production-page-stack">
+      {kind === "kitchen" && (
+        <KitchenRankingStrip token={token} realtimeActive={realtimeActive} />
+      )}
       <ProductionBoard
         token={token}
         kind={kind}

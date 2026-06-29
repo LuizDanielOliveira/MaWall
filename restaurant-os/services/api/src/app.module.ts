@@ -36,6 +36,8 @@ import { OperationalAlertsModule } from './operational-alerts/operational-alerts
 import { DocumentsModule } from './documents/documents.module';
 import { AuditLogsModule } from './audit/audit-logs.module';
 import { DomainEventsModule } from './domain-events/domain-events.module';
+import { ProjectionsModule } from './projections/projections.module';
+import { DeadlinesModule } from './deadlines/deadlines.module';
 import { CsrfOriginGuard } from './auth/guards/csrf-origin.guard';
 import { RedisThrottlerOptionsFactory } from './rate-limit/redis-throttler.storage';
 
@@ -53,6 +55,8 @@ import { RedisThrottlerOptionsFactory } from './rate-limit/redis-throttler.stora
     }),
     DatabaseModule,
     DomainEventsModule,
+    ProjectionsModule,
+    DeadlinesModule,
     AuditModule,
     AuditLogsModule,
     HealthModule,

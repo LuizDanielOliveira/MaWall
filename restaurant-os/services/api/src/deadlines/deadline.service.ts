@@ -1,0 +1,104 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { AlertSeverity, DeadlineStatus } from '@prisma/client';
+import { PrismaService } from '../database/prisma.service';
+import { DomainEventsService } from '../domain-events/domain-events.service';
+import { OperationalAlertsService } from '../operational-alerts/operational-alerts.service';
+
+export interface BreachScanResult {
+  scanned: number;
+  breached: number;
+}
+
+// Tipo do alerta de prazo estourado (usado p/ dedup e resolução por referência).
+export const DEADLINE_BREACH_ALERT_TYPE = 'DEADLINE_BREACHED';
+
+/**
+ * Núcleo do monitor de prazos: varre PENDING vencidos, marca BREACHED e emite
+ * `deadline.breached` no event store (stream próprio "Deadline"). Roda fora do
+ * caminho crítico. Idempotente: só toca PENDING com expectedAt < now.
+ */
+@Injectable()
+export class DeadlineService {
+  private readonly logger = new Logger(DeadlineService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly domainEvents: DomainEventsService,
+    private readonly alerts: OperationalAlertsService,
+  ) {}
+
+  async scanBreaches(now: Date = new Date(), limit = 200): Promise<BreachScanResult> {
+    const due = await this.prisma.operationalDeadline.findMany({
+      where: { status: DeadlineStatus.PENDING, expectedAt: { lt: now } },
+      take: limit,
+    });
+
+    if (due.length === 0) {
+      return { scanned: 0, breached: 0 };
+    }
+
+    let breached = 0;
+    for (const deadline of due) {
+      // marca BREACHED só se ainda PENDING (evita corrida com a resolução)
+      const updated = await this.prisma.operationalDeadline.updateMany({
+        where: { id: deadline.id, status: DeadlineStatus.PENDING },
+        data: { status: DeadlineStatus.BREACHED, breachedAt: now },
+      });
+      if (updated.count === 0) continue;
+
+      breached += 1;
+      await this.domainEvents.append({
+        tenantId: deadline.tenantId,
+        branchId: deadline.branchId,
+        aggregateType: 'Deadline',
+        aggregateId: deadline.id,
+        eventType: 'deadline.breached',
+        payload: {
+          deadlineId: deadline.id,
+          streamType: deadline.streamType,
+          streamId: deadline.streamId,
+          eventType: deadline.eventType,
+          expectedAt: deadline.expectedAt.toISOString(),
+          breachedAt: now.toISOString(),
+        },
+        metadata: { source: 'DeadlineService.scanBreaches' },
+        occurredAt: now,
+      });
+
+      // Violação vira alerta operacional (Central operacional). Dedup por
+      // referência [type, entity=streamType, entityId=streamId].
+      if (deadline.branchId) {
+        const orderId =
+          this.isJsonObject(deadline.metadata) &&
+          typeof deadline.metadata.orderId === 'string'
+            ? deadline.metadata.orderId
+            : undefined;
+        await this.alerts.createOrUpdate({
+          tenantId: deadline.tenantId,
+          branchId: deadline.branchId,
+          type: DEADLINE_BREACH_ALERT_TYPE,
+          severity:
+            deadline.severity === 'CRITICAL'
+              ? AlertSeverity.CRITICAL
+              : AlertSeverity.WARNING,
+          title: 'Prazo de preparo estourado',
+          message: `Item ${deadline.streamId} não ficou pronto no prazo.`,
+          entity: deadline.streamType,
+          entityId: deadline.streamId,
+          metadata: { deadlineId: deadline.id, orderId },
+        });
+      }
+    }
+
+    if (breached > 0) {
+      this.logger.warn(`Deadlines violados: ${breached}/${due.length}`);
+    }
+    return { scanned: due.length, breached };
+  }
+
+  private isJsonObject(
+    value: unknown,
+  ): value is Record<string, unknown> {
+    return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+  }
+}
