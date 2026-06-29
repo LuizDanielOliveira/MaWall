@@ -3,22 +3,27 @@ import {
   Activity,
   ArrowLeft,
   Building2,
-  Cpu,
+  CreditCard,
+  GitBranch,
   KeyRound,
   LogIn,
   Mail,
-  Radio,
+  Orbit as OrbitIcon,
+  Plus,
   ShieldCheck,
+  Users,
   X,
   Zap,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 import { useAuth } from "../auth/auth-context";
 import { api, ApiError } from "../lib/api";
 import { config } from "../lib/config";
-import { Button, EmptyState, Field, Input } from "../ui/components";
+import { Button, EmptyState, Field, Input, RealtimeStatus } from "../ui/components";
 import "./platform-accounts.css";
+
+const PlatformUniverse = lazy(() => import("./PlatformUniverse"));
 
 const empty = {
   name: "",
@@ -39,12 +44,62 @@ type ActivityEvent = {
   ts: string;
 };
 
-// Tom do "fio" da rede neural pelo status HTTP.
+type Packet = {
+  tenantId: string;
+  t: number;
+  speed: number;
+  color: string;
+};
+
+// Cor do "fio" da sinapse pelo status HTTP — vocabulário do design system.
 function statusTone(status: number): string {
-  if (status >= 500) return "#ff4d6d"; // erro do servidor — vermelho neon
-  if (status >= 400) return "#ffc14d"; // erro do cliente — âmbar
-  if (status >= 300) return "#8a7dff"; // redirecionar — violeta
-  return "#22e3c3"; // ok — ciano
+  if (status >= 500) return "hsl(2 78% 62%)"; // 5xx — vermelho
+  if (status >= 400) return "hsl(38 92% 60%)"; // 4xx — âmbar
+  if (status >= 300) return "hsl(202 70% 52%)"; // 3xx — info
+  return "hsl(233 80% 68%)"; // 2xx — accent
+}
+
+// Estilo do pill do método HTTP no log de requisições.
+function methodStyle(method: string): React.CSSProperties {
+  switch (method) {
+    case "POST":
+      return { background: "#e8f6ef", color: "#2e9e6b" };
+    case "PATCH":
+    case "PUT":
+      return { background: "#fbf2db", color: "#a9760f" };
+    case "DELETE":
+      return { background: "#fdedeb", color: "#c2473f" };
+    default:
+      return { background: "#eaf2f8", color: "#3b7fb0" };
+  }
+}
+
+// Cor do texto do status no log.
+function statusTextColor(status: number): string {
+  if (status >= 500) return "var(--danger)";
+  if (status >= 400) return "var(--warning)";
+  if (status >= 300) return "var(--info)";
+  return "var(--success)";
+}
+
+function initials(name: string): string {
+  const parts = name
+    .replace(/[^\p{L}\s]/gu, "")
+    .trim()
+    .split(/\s+/);
+  const a = (parts[0] || "?")[0] ?? "?";
+  const b = parts[1] ? parts[1][0] : (parts[0] || "?")[1] ?? "";
+  return (a + b).toUpperCase();
+}
+
+function fmtTime(ts: string): string {
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return "--:--:--";
+  const p = (n: number, l = 2) => String(n).padStart(l, "0");
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(
+    d.getMilliseconds(),
+    3,
+  )}`;
 }
 
 export function PlatformAccountsPage() {
@@ -55,7 +110,10 @@ export function PlatformAccountsPage() {
   const [created, setCreated] = useState<string | null>(null);
   const [live, setLive] = useState(false);
   const [feed, setFeed] = useState<ActivityEvent[]>([]);
-  const [pulseRate, setPulseRate] = useState(0);
+  const [pulse, setPulse] = useState(0);
+  const [peak, setPeak] = useState(0);
+  const [avg, setAvg] = useState(0);
+  const [universe, setUniverse] = useState(false);
 
   const isSuper = Boolean(user?.isSuperAdmin);
 
@@ -76,12 +134,32 @@ export function PlatformAccountsPage() {
 
   // --- estado mutável da animação (refs p/ não re-renderizar a cada batida) ---
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const sparkRef = useRef<HTMLCanvasElement | null>(null);
   const glowRef = useRef<Map<string, number>>(new Map());
-  const countRef = useRef<Map<string, number>>(new Map());
-  const particlesRef = useRef<
-    Array<{ tenantId: string; t: number; speed: number; color: string }>
+  const countRef = useRef<Map<string, number>>(new Map()); // total acumulado
+  const recentRef = useRef<Map<string, number>>(new Map()); // atividade recente (decai)
+  const tickRef = useRef<Map<string, number>>(new Map()); // reqs no segundo atual
+  const particlesRef = useRef<Packet[]>([]);
+  const historyRef = useRef<number[]>([]); // req/s por segundo p/ o sparkline
+  const secondRef = useRef(0); // contador do segundo atual
+  const coreFlashRef = useRef(0);
+  // buffer de eventos por tenant p/ o Universo 3D (núcleo → ilha correta)
+  const pulseSeqRef = useRef(0);
+  const pulseBufRef = useRef<Array<{ seq: number; tenantId: string; status: number }>>([]);
+
+  // ranking de clientes por atividade recente (re-render só a cada tick)
+  const [ranking, setRanking] = useState<
+    Array<{
+      id: string;
+      name: string;
+      slug: string;
+      users: number;
+      branches: number;
+      count: number;
+      barPct: number;
+      live: boolean;
+    }>
   >([]);
-  const recentRef = useRef<number[]>([]); // timestamps p/ taxa de pulso
 
   const provision = useMutation({
     mutationFn: () =>
@@ -171,21 +249,30 @@ export function PlatformAccountsPage() {
       const a = envelope?.data;
       if (!a?.tenantId) return;
       glowRef.current.set(a.tenantId, 1);
-      countRef.current.set(
-        a.tenantId,
-        (countRef.current.get(a.tenantId) ?? 0) + 1,
-      );
+      countRef.current.set(a.tenantId, (countRef.current.get(a.tenantId) ?? 0) + 1);
+      tickRef.current.set(a.tenantId, (tickRef.current.get(a.tenantId) ?? 0) + 1);
+      secondRef.current += 1;
+      coreFlashRef.current = 1;
       particlesRef.current.push({
         tenantId: a.tenantId,
         t: 0,
-        speed: 0.012 + Math.random() * 0.01,
+        speed: 0.9 + Math.random() * 0.5,
         color: statusTone(a.status),
       });
       if (particlesRef.current.length > 220) {
         particlesRef.current.splice(0, particlesRef.current.length - 220);
       }
-      recentRef.current.push(Date.now());
-      setFeed((prev) => [a, ...prev].slice(0, 26));
+      // alimenta o Universo 3D com o evento exato (status → cor, tenant → ilha)
+      pulseSeqRef.current += 1;
+      pulseBufRef.current.push({
+        seq: pulseSeqRef.current,
+        tenantId: a.tenantId,
+        status: a.status,
+      });
+      if (pulseBufRef.current.length > 240) {
+        pulseBufRef.current.splice(0, pulseBufRef.current.length - 240);
+      }
+      setFeed((prev) => [a, ...prev].slice(0, 40));
     });
     return () => {
       socket.removeAllListeners();
@@ -193,7 +280,84 @@ export function PlatformAccountsPage() {
     };
   }, [isSuper]);
 
-  // --- loop de animação da rede neural ---
+  // --- tique de 1s: histórico do sparkline, pulso, pico/média e ranking ---
+  useEffect(() => {
+    if (!isSuper) return;
+    const id = window.setInterval(() => {
+      const sec = secondRef.current;
+      secondRef.current = 0;
+      const hist = historyRef.current;
+      hist.push(sec);
+      if (hist.length > 60) hist.shift();
+      setPulse(sec);
+      setPeak(Math.max(0, ...hist));
+      setAvg(Math.round(hist.reduce((a, b) => a + b, 0) / Math.max(1, hist.length)));
+
+      // atividade recente por cliente (decaimento exponencial)
+      tenants.forEach((t) => {
+        const decayed = (recentRef.current.get(t.id) ?? 0) * 0.5 + (tickRef.current.get(t.id) ?? 0);
+        recentRef.current.set(t.id, decayed);
+      });
+      tickRef.current.clear();
+
+      const max = Math.max(0.5, ...tenants.map((t) => recentRef.current.get(t.id) ?? 0));
+      setRanking(
+        tenants
+          .map((t) => {
+            const rec = recentRef.current.get(t.id) ?? 0;
+            return {
+              id: t.id,
+              name: t.name,
+              slug: t.slug,
+              users: t._count.users,
+              branches: t._count.branches,
+              count: countRef.current.get(t.id) ?? 0,
+              barPct: Math.round((rec / max) * 100),
+              live: rec > 0.4,
+            };
+          })
+          .sort((a, b) => b.barPct - a.barPct || b.count - a.count),
+      );
+
+      drawSpark();
+    }, 1000);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isSuper, tenants]);
+
+  // --- sparkline do throughput ---
+  function drawSpark() {
+    const cv = sparkRef.current;
+    if (!cv) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = cv.clientWidth || 160;
+    const h = cv.clientHeight || 22;
+    const needW = Math.max(1, Math.round(w * dpr));
+    const needH = Math.max(1, Math.round(h * dpr));
+    if (cv.width !== needW || cv.height !== needH) {
+      cv.width = needW;
+      cv.height = needH;
+    }
+    const ctx = cv.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    const data = historyRef.current.slice(-28).concat([secondRef.current]);
+    const n = data.length;
+    if (n < 2) return;
+    const max = Math.max(6, ...data) * 1.2;
+    const X = (i: number) => (i / (n - 1)) * w;
+    const Y = (v: number) => h - 2 - (v / max) * (h - 4);
+    ctx.beginPath();
+    ctx.moveTo(X(0), Y(data[0]));
+    for (let i = 1; i < n; i++) ctx.lineTo(X(i), Y(data[i]));
+    ctx.strokeStyle = "hsl(233 68% 49%)";
+    ctx.lineWidth = 1.6;
+    ctx.lineJoin = "round";
+    ctx.stroke();
+  }
+
+  // --- loop de animação da rede neural (sinapses do núcleo aos clientes) ---
   useEffect(() => {
     if (!isSuper) return;
     const canvas = canvasRef.current;
@@ -203,133 +367,229 @@ export function PlatformAccountsPage() {
 
     let raf = 0;
     let running = true;
+    let lastTs = performance.now();
 
-    const draw = () => {
+    type Node = {
+      x: number;
+      y: number;
+      ang: number;
+      cxp: number;
+      cyp: number;
+      flash: number;
+      act: number;
+      seed: number;
+      name: string;
+    };
+    const nodes = new Map<string, Node>();
+    let core = { x: 0, y: 0 };
+    let layoutKey = "";
+
+    const layout = (w: number, h: number) => {
+      const key = `${Math.round(w)}x${Math.round(h)}:${tenants.map((t) => t.id).join(",")}`;
+      if (key === layoutKey) return;
+      layoutKey = key;
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+      const rx = Math.min(w * 0.4, 320);
+      const ry = Math.min(h * 0.36, 130);
+      core = { x: cx, y: cy };
+      const N = Math.max(tenants.length, 1);
+      const keep = new Set<string>();
+      tenants.forEach((t, i) => {
+        keep.add(t.id);
+        const ang = -Math.PI / 2 + (i / N) * Math.PI * 2;
+        const jitter = Math.sin(i * 12.9898) * 0.5 * 0.1;
+        const a = ang + jitter;
+        const x = cx + Math.cos(a) * rx;
+        const y = cy + Math.sin(a) * ry * (1 + (i % 2 ? 0.12 : -0.06));
+        const prev = nodes.get(t.id);
+        nodes.set(t.id, {
+          x,
+          y,
+          ang: a,
+          cxp: cx + Math.cos(a) * rx * 0.5 + Math.cos(a + Math.PI / 2) * 26,
+          cyp: cy + Math.sin(a) * ry * 0.5 + Math.sin(a + Math.PI / 2) * 26,
+          flash: prev?.flash ?? 0,
+          act: prev?.act ?? 0,
+          seed: (i * 97) % 360,
+          name: t.name,
+        });
+      });
+      for (const id of [...nodes.keys()]) if (!keep.has(id)) nodes.delete(id);
+    };
+
+    const bez = (n: Node, t: number): [number, number] => {
+      const mt = 1 - t;
+      return [
+        mt * mt * core.x + 2 * mt * t * n.cxp + t * t * n.x,
+        mt * mt * core.y + 2 * mt * t * n.cyp + t * t * n.y,
+      ];
+    };
+
+    const draw = (ts: number) => {
       if (!running) return;
+      const dt = Math.min(0.05, (ts - lastTs) / 1000);
+      lastTs = ts;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const rect = canvas.getBoundingClientRect();
-      const w = rect.width;
-      const h = rect.height;
-      // Sincroniza o backing store ao tamanho CSS a cada frame — robusto a
-      // qualquer mudança de layout/responsividade (sem depender de observer).
-      const needW = Math.max(1, Math.floor(w * dpr));
-      const needH = Math.max(1, Math.floor(h * dpr));
+      const w = rect.width || 700;
+      const h = rect.height || 320;
+      const needW = Math.max(1, Math.round(w * dpr));
+      const needH = Math.max(1, Math.round(h * dpr));
       if (canvas.width !== needW || canvas.height !== needH) {
         canvas.width = needW;
         canvas.height = needH;
+        layoutKey = "";
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const cx = w / 2;
-      const cy = h / 2;
-      const radius = Math.min(w, h) * 0.36;
-      const list = tenants;
-      const n = Math.max(list.length, 1);
-
       ctx.clearRect(0, 0, w, h);
+      layout(w, h);
+      const tsec = ts / 1000;
 
-      // grade de fundo
-      ctx.strokeStyle = "rgba(80, 220, 255, 0.04)";
-      ctx.lineWidth = 1;
-      const step = 28;
-      for (let x = (cx % step); x < w; x += step) {
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, h);
-        ctx.stroke();
-      }
-      for (let y = (cy % step); y < h; y += step) {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(w, y);
-        ctx.stroke();
-      }
-
-      const pos = (i: number) => {
-        const ang = (i / n) * Math.PI * 2 - Math.PI / 2;
-        return { x: cx + Math.cos(ang) * radius, y: cy + Math.sin(ang) * radius };
-      };
-
-      // fios núcleo -> nós
-      list.forEach((tenant, i) => {
-        const p = pos(i);
-        const glow = glowRef.current.get(tenant.id) ?? 0;
-        ctx.strokeStyle = `rgba(120, 230, 255, ${0.06 + glow * 0.25})`;
-        ctx.lineWidth = 1 + glow * 1.6;
-        ctx.beginPath();
-        ctx.moveTo(cx, cy);
-        ctx.lineTo(p.x, p.y);
-        ctx.stroke();
+      // decai atividade + flashes
+      nodes.forEach((n) => {
+        n.flash = Math.max(0, n.flash - dt * 2.2);
+        n.act = Math.max(0, n.act - dt * 0.45);
       });
+      coreFlashRef.current = Math.max(0, coreFlashRef.current - dt * 2.4);
 
-      // partículas viajando núcleo -> nó
-      const next: typeof particlesRef.current = [];
-      for (const part of particlesRef.current) {
-        part.t += part.speed;
-        const i = list.findIndex((t) => t.id === part.tenantId);
-        if (i < 0 || part.t >= 1) continue;
-        const p = pos(i);
-        const x = cx + (p.x - cx) * part.t;
-        const y = cy + (p.y - cy) * part.t;
-        ctx.fillStyle = part.color;
-        ctx.shadowColor = part.color;
-        ctx.shadowBlur = 12;
+      // 1) sinapses base + dendritos
+      nodes.forEach((n) => {
         ctx.beginPath();
-        ctx.arc(x, y, 2.4, 0, Math.PI * 2);
-        ctx.fill();
-        next.push(part);
-      }
-      ctx.shadowBlur = 0;
-      particlesRef.current = next;
-
-      // nós (clientes)
-      list.forEach((tenant, i) => {
-        const p = pos(i);
-        let glow = glowRef.current.get(tenant.id) ?? 0;
-        // anel de pulso
-        if (glow > 0.02) {
-          ctx.strokeStyle = `rgba(34, 227, 195, ${glow * 0.5})`;
-          ctx.lineWidth = 2;
+        ctx.moveTo(core.x, core.y);
+        ctx.quadraticCurveTo(n.cxp, n.cyp, n.x, n.y);
+        ctx.strokeStyle = "rgba(150,170,220,0.13)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        for (let b = 0; b < 3; b++) {
+          const ba = n.ang + (b - 1) * 0.5 + Math.sin(tsec * 0.6 + n.seed + b) * 0.08;
+          const len = 13 + (b % 2) * 8;
           ctx.beginPath();
-          ctx.arc(p.x, p.y, 12 + (1 - glow) * 26, 0, Math.PI * 2);
+          ctx.moveTo(n.x, n.y);
+          ctx.quadraticCurveTo(
+            n.x + Math.cos(ba) * len * 0.6,
+            n.y + Math.sin(ba) * len * 0.6,
+            n.x + Math.cos(ba) * len,
+            n.y + Math.sin(ba) * len,
+          );
+          ctx.strokeStyle = "rgba(150,170,220,0.10)";
+          ctx.lineWidth = 0.8;
           ctx.stroke();
         }
-        const r = 7 + glow * 5;
-        ctx.fillStyle = glow > 0.05 ? "#22e3c3" : "rgba(120, 200, 230, 0.55)";
-        ctx.shadowColor = "#22e3c3";
-        ctx.shadowBlur = 6 + glow * 22;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.shadowBlur = 0;
-        // rótulo
-        ctx.fillStyle = "rgba(190, 230, 245, 0.78)";
-        ctx.font = "600 10px 'Plus Jakarta Sans', sans-serif";
-        ctx.textAlign = "center";
-        const label = tenant.name.length > 14 ? tenant.name.slice(0, 13) + "…" : tenant.name;
-        ctx.fillText(label, p.x, p.y + r + 13);
-        glowRef.current.set(tenant.id, glow * 0.94);
       });
 
-      // núcleo (a plataforma)
-      const corePulse = 0.5 + 0.5 * Math.sin(Date.now() / 500);
-      ctx.fillStyle = "#7c5cff";
-      ctx.shadowColor = "#7c5cff";
-      ctx.shadowBlur = 18 + corePulse * 14;
+      // 2) pacotes viajando pelas sinapses
+      const alive: Packet[] = [];
+      for (const pk of particlesRef.current) {
+        pk.t += dt * pk.speed;
+        const n = nodes.get(pk.tenantId);
+        if (pk.t >= 1) {
+          if (n) {
+            n.flash = 1;
+            n.act = Math.min(1.6, n.act + 0.5);
+          }
+          continue;
+        }
+        alive.push(pk);
+        if (!n) continue;
+        const segs = 10;
+        ctx.beginPath();
+        for (let s = 0; s <= segs; s++) {
+          const [x, y] = bez(n, pk.t * (s / segs));
+          if (s === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = pk.color.replace("hsl(", "hsla(").replace(")", " / 0.32)");
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        for (let s = 0; s < 5; s++) {
+          const [x, y] = bez(n, Math.max(0, pk.t - s * 0.045));
+          const a = (1 - s / 5) * 0.5;
+          ctx.beginPath();
+          ctx.arc(x, y, 2.2 - s * 0.25, 0, Math.PI * 2);
+          ctx.fillStyle = pk.color.replace("hsl(", "hsla(").replace(")", ` / ${a.toFixed(2)})`);
+          ctx.fill();
+        }
+        const [hx, hy] = bez(n, pk.t);
+        ctx.beginPath();
+        ctx.arc(hx, hy, 5.2, 0, Math.PI * 2);
+        ctx.fillStyle = pk.color.replace("hsl(", "hsla(").replace(")", " / 0.18)");
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(hx, hy, 2.6, 0, Math.PI * 2);
+        ctx.fillStyle = pk.color;
+        ctx.fill();
+      }
+      particlesRef.current = alive;
+
+      // 3) nós (clientes)
+      nodes.forEach((n) => {
+        const base = 6.5 + n.act * 3.2;
+        if (n.flash > 0.01) {
+          ctx.beginPath();
+          ctx.arc(n.x, n.y, base + (1 - n.flash) * 18, 0, Math.PI * 2);
+          ctx.strokeStyle = `hsla(233,80%,72%,${(n.flash * 0.5).toFixed(2)})`;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+        const breath = 0.5 + 0.5 * Math.sin(tsec * 1.4 + n.seed);
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, base + 5 + n.act * 4, 0, Math.PI * 2);
+        ctx.fillStyle = `hsla(225,55%,70%,${(0.05 + n.act * 0.1).toFixed(3)})`;
+        ctx.fill();
+        const lum = 60 + n.act * 16 + breath * 4;
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, base, 0, Math.PI * 2);
+        ctx.fillStyle = `hsl(228 45% ${lum.toFixed(0)}%)`;
+        ctx.fill();
+        ctx.strokeStyle = "rgba(255,255,255,0.25)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.font = "600 10px ui-sans-serif, system-ui";
+        ctx.textAlign = "center";
+        ctx.fillStyle = `rgba(226,232,245,${(0.45 + n.act * 0.45).toFixed(2)})`;
+        ctx.fillText(
+          n.name.length > 16 ? n.name.slice(0, 15) + "…" : n.name,
+          n.x,
+          n.y + base + 13,
+        );
+      });
+
+      // 4) núcleo (o cérebro da plataforma)
+      const cb = 0.5 + 0.5 * Math.sin(tsec * 1.1);
+      const cr = 22 + cb * 2 + coreFlashRef.current * 6;
+      const g = ctx.createRadialGradient(core.x, core.y, 4, core.x, core.y, cr + 34);
+      g.addColorStop(0, "hsla(233,80%,66%,0.30)");
+      g.addColorStop(1, "hsla(233,80%,66%,0)");
       ctx.beginPath();
-      ctx.arc(cx, cy, 13, 0, Math.PI * 2);
+      ctx.arc(core.x, core.y, cr + 34, 0, Math.PI * 2);
+      ctx.fillStyle = g;
       ctx.fill();
-      ctx.shadowBlur = 0;
-      ctx.fillStyle = "#0a0e1a";
       ctx.beginPath();
-      ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+      ctx.arc(core.x, core.y, cr, 0, Math.PI * 2);
+      ctx.strokeStyle = "hsla(233,85%,75%,0.55)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      const cg = ctx.createRadialGradient(core.x - 6, core.y - 6, 2, core.x, core.y, cr);
+      cg.addColorStop(0, "hsl(233 82% 74%)");
+      cg.addColorStop(1, "hsl(233 70% 56%)");
+      ctx.beginPath();
+      ctx.arc(core.x, core.y, cr - 6, 0, Math.PI * 2);
+      ctx.fillStyle = cg;
       ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,0.92)";
+      ctx.font = "700 11px ui-sans-serif, system-ui";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("OS", core.x, core.y + 0.5);
+      ctx.textBaseline = "alphabetic";
+
+      // suaviza o glow dos nós usados pelo flash do feed
+      glowRef.current.forEach((v, k) => glowRef.current.set(k, v * 0.94));
 
       raf = requestAnimationFrame(draw);
     };
-    // Primeiro frame síncrono (evita canvas em branco antes do 1º rAF e
-    // garante o estado renderizado mesmo se a aba estiver oculta). draw()
-    // agenda o próximo frame via rAF.
-    draw();
+    raf = requestAnimationFrame(draw);
 
     return () => {
       running = false;
@@ -337,24 +597,13 @@ export function PlatformAccountsPage() {
     };
   }, [isSuper, tenants]);
 
-  // taxa de pulso (req/s aprox., janela de 5s) — atualiza 2x/s
-  useEffect(() => {
-    if (!isSuper) return;
-    const id = window.setInterval(() => {
-      const cutoff = Date.now() - 5000;
-      recentRef.current = recentRef.current.filter((t) => t >= cutoff);
-      setPulseRate(Math.round((recentRef.current.length / 5) * 10) / 10);
-    }, 500);
-    return () => clearInterval(id);
-  }, [isSuper]);
-
   if (!isSuper) {
     return (
-      <div className="pa-denied">
+      <div className="pc-denied">
         <ShieldCheck size={28} />
         <strong>Área restrita</strong>
         <p>Somente o super-admin da plataforma acessa o centro de comando.</p>
-        <a className="ds-btn ds-btn-primary" href="/">
+        <a className="ds-btn ds-btn-primary ds-btn-md" href="/">
           Voltar ao sistema
         </a>
       </div>
@@ -368,227 +617,375 @@ export function PlatformAccountsPage() {
     form.ownerPassword.length >= 8;
 
   const ov = overviewQuery.data;
+  const dash = (v: number | undefined) => (v ?? v === 0 ? v : "—");
 
   return (
-    <div className="pa-shell pa-cyber">
-      <header className="pa-header">
-        <a className="pa-back" href="/" title="Voltar ao sistema">
-          <ArrowLeft size={18} />
-        </a>
-        <div>
-          <span className="pa-kicker">
-            <ShieldCheck size={13} /> Centro de comando · Plataforma
+    <div className="pc-shell">
+      {/* COMMAND BAR (contexto privilegiado) */}
+      <header className="pc-cmdbar">
+        <div className="pc-cmdbar-left">
+          <a className="pc-icon-btn" href="/" title="Voltar ao sistema">
+            <ArrowLeft size={17} />
+          </a>
+          <span className="pc-shield">
+            <ShieldCheck size={18} />
           </span>
-          <strong>Rede neural operacional</strong>
+          <div className="pc-titles">
+            <div className="pc-kicker">Centro de comando · Plataforma</div>
+            <div className="pc-title">Operação da plataforma</div>
+          </div>
         </div>
-        <span className={live ? "pa-live is-on" : "pa-live"}>
-          <Radio size={14} /> {live ? "Conectado ao stream" : "Offline"}
-        </span>
+        <div className="pc-cmdbar-right">
+          <span className="pc-region">
+            <span className="pc-region-dot" />
+            PRODUÇÃO · sa-east-1
+          </span>
+          <RealtimeStatus
+            state={live ? "connected" : "disconnected"}
+            label={live ? "Conectado ao stream" : "Offline"}
+          />
+          <span className="pc-sa">{initials(user?.name ?? "Super Admin")}</span>
+        </div>
       </header>
 
-      {/* --- métricas globais --- */}
-      <div className="pa-stats">
-        <div className="pa-stat">
-          <span>Clientes</span>
-          <strong>{ov?.tenants ?? "—"}</strong>
-        </div>
-        <div className="pa-stat">
-          <span>Usuários</span>
-          <strong>{ov?.users ?? "—"}</strong>
-        </div>
-        <div className="pa-stat">
-          <span>Filiais</span>
-          <strong>{ov?.branches ?? "—"}</strong>
-        </div>
-        <div className="pa-stat">
-          <span>Sessões abertas</span>
-          <strong>{ov?.openSessions ?? "—"}</strong>
-        </div>
-        <div className="pa-stat">
-          <span>Caixas abertos</span>
-          <strong>{ov?.openRegisters ?? "—"}</strong>
-        </div>
-        <div className="pa-stat is-accent">
-          <span>
-            <Zap size={11} /> Pulso
-          </span>
-          <strong>{pulseRate}/s</strong>
-        </div>
-      </div>
-
-      <div className="pa-neural-grid">
-        {/* --- canvas da rede neural --- */}
-        <section className="pa-neural">
-          <div className="pa-neural-head">
-            <span className="pa-kicker">
-              <Cpu size={13} /> Sinapses ao vivo
-            </span>
-            <small>cada pulso = uma requisição de um cliente, em tempo real</small>
+      <main className="pc-main">
+        {/* KPI STRIP */}
+        <section className="pc-kpis">
+          <div className="ds-metric">
+            <div className="ds-metric-head">
+              <span className="ds-metric-label">Clientes</span>
+              <span className="ds-metric-icon">
+                <Building2 size={15} />
+              </span>
+            </div>
+            <span className="ds-metric-value">{dash(ov?.tenants)}</span>
+            <span className="ds-metric-sub">contas ativas isoladas</span>
           </div>
-          <canvas ref={canvasRef} className="pa-canvas" />
+
+          <div className="ds-metric">
+            <div className="ds-metric-head">
+              <span className="ds-metric-label">Usuários</span>
+              <span className="ds-metric-icon">
+                <Users size={15} />
+              </span>
+            </div>
+            <span className="ds-metric-value">{dash(ov?.users)}</span>
+            <span className="ds-metric-sub">em todas as contas</span>
+          </div>
+
+          <div className="ds-metric">
+            <div className="ds-metric-head">
+              <span className="ds-metric-label">Filiais</span>
+              <span className="ds-metric-icon">
+                <GitBranch size={15} />
+              </span>
+            </div>
+            <span className="ds-metric-value">{dash(ov?.branches)}</span>
+            <span className="ds-metric-sub">unidades provisionadas</span>
+          </div>
+
+          <div className="ds-metric">
+            <div className="ds-metric-head">
+              <span className="ds-metric-label">Sessões abertas</span>
+              <span className="ds-metric-icon">
+                <Activity size={15} />
+              </span>
+            </div>
+            <span className="ds-metric-value">{dash(ov?.openSessions)}</span>
+            <span className="ds-metric-sub is-up">operando agora</span>
+          </div>
+
+          <div className="ds-metric">
+            <div className="ds-metric-head">
+              <span className="ds-metric-label">Caixas abertos</span>
+              <span className="ds-metric-icon">
+                <CreditCard size={15} />
+              </span>
+            </div>
+            <span className="ds-metric-value">{dash(ov?.openRegisters)}</span>
+            <span className="ds-metric-sub">com movimento</span>
+          </div>
+
+          <div className="ds-metric pc-metric-accent">
+            <div className="ds-metric-head">
+              <span className="ds-metric-label pc-accent-label">Throughput</span>
+              <span className="ds-metric-icon">
+                <Zap size={15} />
+              </span>
+            </div>
+            <span className="ds-metric-value pc-accent-value">
+              {pulse} <span className="pc-unit">req/s</span>
+            </span>
+            <canvas ref={sparkRef} className="pc-spark" />
+          </div>
         </section>
 
-        {/* --- feed ao vivo --- */}
-        <aside className="pa-feed">
-          <div className="pa-neural-head">
-            <span className="pa-kicker">
-              <Activity size={13} /> Stream de eventos
-            </span>
+        {/* GRID PRINCIPAL */}
+        <section className="pc-grid">
+          {/* ESQUERDA: monitor ao vivo + log de requisições */}
+          <div className="ds-card pc-monitor">
+            <div className="pc-monitor-head">
+              <div>
+                <div className="pc-live-label">
+                  <span className="pc-live-dot" />
+                  Atividade ao vivo
+                </div>
+                <div className="pc-monitor-sub">
+                  Cada requisição percorre a sinapse do núcleo até o cliente
+                </div>
+              </div>
+              <div className="pc-monitor-head-right">
+                <button
+                  type="button"
+                  className="pc-universe-btn"
+                  onClick={() => setUniverse(true)}
+                  title="Explorar o universo dos clientes em 3D"
+                >
+                  <OrbitIcon size={15} /> Explorar universo
+                </button>
+                <div className="pc-monitor-rate">
+                  <div className="pc-rate-value">
+                    {pulse}
+                    <span className="pc-rate-unit"> req/s</span>
+                  </div>
+                  <div className="pc-rate-meta">
+                    pico {peak} · média {avg}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="pc-canvas-wrap">
+              <canvas ref={canvasRef} className="pc-canvas" />
+              <div className="pc-legend">
+                <span>
+                  <span className="pc-legend-dot" style={{ background: "hsl(233 78% 66%)" }} />
+                  2xx
+                </span>
+                <span>
+                  <span className="pc-legend-dot" style={{ background: "hsl(38 92% 60%)" }} />
+                  4xx
+                </span>
+                <span>
+                  <span className="pc-legend-dot" style={{ background: "hsl(2 78% 62%)" }} />
+                  5xx
+                </span>
+              </div>
+              <div className="pc-canvas-tag">núcleo · plataforma</div>
+            </div>
+
+            <div className="pc-log-head">
+              <span className="pc-log-title">Log de requisições</span>
+              <span className="pc-log-count">{feed.length} eventos · ao vivo</span>
+            </div>
+            <div className="pc-log">
+              {feed.length === 0 ? (
+                <div className="pc-log-empty">Aguardando atividade dos clientes…</div>
+              ) : (
+                feed.map((e, i) => {
+                  const tenant = tenants.find((t) => t.id === e.tenantId);
+                  return (
+                    <div className="pc-log-row" key={`${e.ts}-${i}`}>
+                      <span className="pc-log-time">{fmtTime(e.ts)}</span>
+                      <span className="pc-log-method" style={methodStyle(e.method)}>
+                        {e.method}
+                      </span>
+                      <span className="pc-log-route">{e.path}</span>
+                      <span className="pc-log-client">
+                        {tenant?.name ?? e.tenantId.slice(0, 6)}
+                      </span>
+                      <span className="pc-log-end">
+                        <span style={{ color: statusTextColor(e.status), fontWeight: 700 }}>
+                          {e.status}
+                        </span>
+                        <span className="pc-log-ms">{e.durationMs}ms</span>
+                      </span>
+                    </div>
+                  );
+                })
+              )}
+            </div>
           </div>
-          <ul className="pa-feed-list">
-            {feed.length === 0 ? (
-              <li className="pa-feed-empty">
-                Aguardando atividade dos clientes…
-              </li>
-            ) : (
-              feed.map((e, i) => {
-                const tenant = tenants.find((t) => t.id === e.tenantId);
-                return (
-                  <li key={`${e.ts}-${i}`} className="pa-feed-row">
-                    <span
-                      className="pa-feed-dot"
-                      style={{ background: statusTone(e.status) }}
-                    />
-                    <code className="pa-feed-method">{e.method}</code>
-                    <span className="pa-feed-path">{e.path}</span>
-                    <span className="pa-feed-meta">
-                      {tenant?.name ?? e.tenantId.slice(0, 6)} · {e.status} ·{" "}
-                      {e.durationMs}ms
-                    </span>
-                  </li>
-                );
-              })
-            )}
-          </ul>
-        </aside>
-      </div>
 
-      <div className="pa-grid">
-        {/* --- criar conta --- */}
-        <section className="pa-card">
-          <h2>Provisionar novo cliente</h2>
-          <p className="pa-hint">
-            Cada conta é isolada: dados, mesas, produtos e usuários próprios. O
-            dono já entra com acesso total à conta dele.
-          </p>
-
-          <form
-            className="pa-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (valid) provision.mutate();
-            }}
-          >
-            <Field label="Nome da conta / restaurante">
-              <Input
-                value={form.name}
-                placeholder="Ex.: Bar do Zé"
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-              />
-            </Field>
-            <Field label="Nome da filial inicial">
-              <Input
-                value={form.branchName}
-                placeholder="Matriz"
-                onChange={(e) =>
-                  setForm({ ...form, branchName: e.target.value })
-                }
-              />
-            </Field>
-            <Field label="Nome do dono">
-              <Input
-                value={form.ownerName}
-                placeholder="Ex.: José Silva"
-                onChange={(e) => setForm({ ...form, ownerName: e.target.value })}
-              />
-            </Field>
-            <Field label="E-mail do dono (login)">
-              <Input
-                type="email"
-                value={form.ownerEmail}
-                placeholder="dono@empresa.com"
-                onChange={(e) =>
-                  setForm({ ...form, ownerEmail: e.target.value })
-                }
-              />
-            </Field>
-            <Field label="Senha inicial do dono">
-              <Input
-                type="password"
-                value={form.ownerPassword}
-                placeholder="mín. 8 caracteres"
-                onChange={(e) =>
-                  setForm({ ...form, ownerPassword: e.target.value })
-                }
-              />
-            </Field>
-
-            {error && <div className="pa-error">{error}</div>}
-            {created && <div className="pa-success">Conta criada: {created}</div>}
-
-            <Button type="submit" disabled={!valid || provision.isPending}>
-              {provision.isPending ? "Provisionando…" : "Provisionar cliente"}
-            </Button>
-          </form>
-        </section>
-
-        {/* --- lista de clientes (nós da rede) --- */}
-        <section className="pa-card">
-          <h2>Clientes ({tenants.length})</h2>
-          {tenantsQuery.isLoading ? (
-            <p className="pa-hint">Carregando…</p>
-          ) : tenants.length === 0 ? (
-            <EmptyState
-              title="Nenhuma conta ainda"
-              description="Provisione o primeiro cliente ao lado."
-            />
-          ) : (
-            <ul className="pa-list">
-              {tenants.map((tenant) => (
-                <li key={tenant.id}>
+          {/* DIREITA: ranking de clientes ao vivo */}
+          <div className="ds-card pc-clients">
+            <div className="pc-clients-head">
+              <div className="pc-clients-title">
+                <span>Clientes</span>
+                <span className="pc-clients-count">{tenants.length} contas</span>
+              </div>
+              <span className="pc-clients-by">por atividade</span>
+            </div>
+            <div className="pc-clients-list">
+              {tenantsQuery.isLoading ? (
+                <div className="pc-log-empty">Carregando…</div>
+              ) : tenants.length === 0 ? (
+                <EmptyState
+                  title="Nenhuma conta ainda"
+                  description="Provisione o primeiro cliente abaixo."
+                />
+              ) : (
+                ranking.map((c) => (
                   <button
                     type="button"
-                    className="pa-row"
+                    className="pc-client"
+                    key={c.id}
                     onClick={() => {
-                      setOpenTenantId(tenant.id);
+                      setOpenTenantId(c.id);
                       setActionMsg(null);
                     }}
                   >
-                    <span className="pa-row-icon">
-                      <Building2 size={18} />
-                    </span>
-                    <div className="pa-row-main">
-                      <strong>{tenant.name}</strong>
-                      <span>{tenant.slug}</span>
+                    <span className="pc-avatar">{initials(c.name)}</span>
+                    <div className="pc-client-main">
+                      <div className="pc-client-name">
+                        <span>{c.name}</span>
+                        {c.live && <span className="pc-client-live">●</span>}
+                      </div>
+                      <div className="pc-client-meta">
+                        {c.slug} · {c.users}u · {c.branches}f
+                      </div>
+                      <div className="pc-client-bar">
+                        <div className="pc-client-bar-fill" style={{ width: `${c.barPct}%` }} />
+                      </div>
                     </div>
-                    <div className="pa-row-meta">
-                      <span>{tenant._count.users} usuário(s)</span>
-                      <span>{tenant._count.branches} filial(is)</span>
+                    <div className="pc-client-count">
+                      <div className="pc-client-count-value">{c.count}</div>
+                      <div className="pc-client-count-label">reqs</div>
                     </div>
                   </button>
-                </li>
-              ))}
-            </ul>
-          )}
+                ))
+              )}
+            </div>
+          </div>
         </section>
-      </div>
 
-      {/* --- drill-down + poderes de admin por cliente --- */}
-      {openTenantId && (
-        <div
-          className="pa-drawer-backdrop"
-          onClick={() => setOpenTenantId(null)}
-        >
-          <div className="pa-drawer" onClick={(e) => e.stopPropagation()}>
-            <header className="pa-drawer-head">
+        {/* PROVISIONAMENTO */}
+        <section className="ds-card pc-provision">
+          <div className="pc-provision-form">
+            <div className="pc-provision-head">
+              <span className="pc-provision-icon">
+                <Plus size={16} />
+              </span>
               <div>
-                <span className="pa-kicker">
+                <div className="pc-provision-title">Provisionar novo cliente</div>
+                <div className="pc-provision-sub">
+                  Cria uma conta isolada com filial e dono iniciais.
+                </div>
+              </div>
+            </div>
+
+            <form
+              className="pc-fields"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (valid && !provision.isPending) provision.mutate();
+              }}
+            >
+              <div className="pc-fields-grid">
+                <Field label="Nome da conta / restaurante" required>
+                  <Input
+                    value={form.name}
+                    placeholder="Ex.: Bar do Zé"
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  />
+                </Field>
+                <Field label="Filial inicial">
+                  <Input
+                    value={form.branchName}
+                    placeholder="Matriz"
+                    onChange={(e) => setForm({ ...form, branchName: e.target.value })}
+                  />
+                </Field>
+                <Field label="Nome do dono" required>
+                  <Input
+                    value={form.ownerName}
+                    placeholder="Nome completo"
+                    onChange={(e) => setForm({ ...form, ownerName: e.target.value })}
+                  />
+                </Field>
+                <Field label="E-mail de acesso" required>
+                  <Input
+                    type="email"
+                    value={form.ownerEmail}
+                    placeholder="dono@conta.com"
+                    onChange={(e) => setForm({ ...form, ownerEmail: e.target.value })}
+                  />
+                </Field>
+                <Field label="Senha inicial do dono" required>
+                  <Input
+                    type="password"
+                    value={form.ownerPassword}
+                    placeholder="mín. 8 caracteres"
+                    onChange={(e) => setForm({ ...form, ownerPassword: e.target.value })}
+                  />
+                </Field>
+              </div>
+
+              {error && <div className="pc-error">{error}</div>}
+              {created && <div className="pc-success">Conta criada: {created}</div>}
+
+              <div className="pc-provision-actions">
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="md"
+                  icon={<Plus size={15} />}
+                  disabled={!valid || provision.isPending}
+                >
+                  {provision.isPending ? "Provisionando…" : "Provisionar cliente"}
+                </Button>
+                <span className="pc-provision-note">
+                  O dono recebe acesso total à conta dele. Ação auditada.
+                </span>
+              </div>
+            </form>
+          </div>
+
+          <aside className="pc-isolation">
+            <div className="pc-isolation-title">Isolamento</div>
+            <ul className="pc-isolation-list">
+              <li>
+                <span className="pc-check">✓</span>Dados, mesas, produtos e usuários próprios
+              </li>
+              <li>
+                <span className="pc-check">✓</span>Nenhum dado cruza entre contas
+              </li>
+              <li>
+                <span className="pc-check">✓</span>Acesso de plataforma sempre auditado
+              </li>
+            </ul>
+          </aside>
+        </section>
+      </main>
+
+      {/* MODO UNIVERSO — visão 3D navegável dos clientes em órbita */}
+      {universe && (
+        <Suspense fallback={<div className="pu-overlay pu-loading">Carregando universo…</div>}>
+          <PlatformUniverse
+            tenants={tenants}
+            activityRef={recentRef}
+            countRef={countRef}
+            pulseBufRef={pulseBufRef}
+            pulse={pulse}
+            live={live}
+            onExit={() => setUniverse(false)}
+          />
+        </Suspense>
+      )}
+
+      {/* DRILL-DOWN + poderes de admin por cliente */}
+      {openTenantId && (
+        <div className="pc-drawer-backdrop" onClick={() => setOpenTenantId(null)}>
+          <div className="pc-drawer" onClick={(e) => e.stopPropagation()}>
+            <header className="pc-drawer-head">
+              <div>
+                <span className="pc-kicker pc-kicker-accent">
                   <Building2 size={13} /> Cliente
                 </span>
                 <strong>{detailQuery.data?.name ?? "Carregando…"}</strong>
               </div>
               <button
-                className="pa-back"
+                className="pc-icon-btn pc-icon-btn-light"
                 onClick={() => setOpenTenantId(null)}
                 aria-label="Fechar"
               >
@@ -597,43 +994,42 @@ export function PlatformAccountsPage() {
             </header>
 
             {detailQuery.isLoading ? (
-              <p className="pa-hint">Carregando detalhes…</p>
+              <p className="pc-hint">Carregando detalhes…</p>
             ) : detailQuery.data ? (
               <>
-                <div className="pa-drawer-stats">
-                  <div className="pa-stat">
+                <div className="pc-drawer-stats">
+                  <div className="pc-drawer-stat">
                     <span>Usuários</span>
                     <strong>{detailQuery.data.stats.users}</strong>
                   </div>
-                  <div className="pa-stat">
+                  <div className="pc-drawer-stat">
                     <span>Filiais</span>
                     <strong>{detailQuery.data.stats.branches}</strong>
                   </div>
-                  <div className="pa-stat">
+                  <div className="pc-drawer-stat">
                     <span>Sessões abertas</span>
                     <strong>{detailQuery.data.stats.openSessions}</strong>
                   </div>
-                  <div className="pa-stat">
+                  <div className="pc-drawer-stat">
                     <span>Caixas abertos</span>
                     <strong>{detailQuery.data.stats.openRegisters}</strong>
                   </div>
                 </div>
 
-                {actionMsg && <div className="pa-success">{actionMsg}</div>}
+                {actionMsg && <div className="pc-success">{actionMsg}</div>}
 
-                <h3 className="pa-drawer-sub">Usuários · poderes de admin</h3>
-                <ul className="pa-user-list">
+                <h3 className="pc-drawer-sub">Usuários · poderes de admin</h3>
+                <ul className="pc-user-list">
                   {detailQuery.data.users.map((u) => (
-                    <li key={u.id} className="pa-user">
-                      <div className="pa-user-top">
-                        <div className="pa-user-id">
+                    <li key={u.id} className="pc-user">
+                      <div className="pc-user-top">
+                        <div className="pc-user-id">
                           <strong>{u.name}</strong>
                           <span>
-                            {u.email} · {u.roles.join(", ") || "sem cargo"} ·{" "}
-                            {u.status}
+                            {u.email} · {u.roles.join(", ") || "sem cargo"} · {u.status}
                           </span>
                         </div>
-                        <div className="pa-user-actions">
+                        <div className="pc-user-actions">
                           <button
                             onClick={() => {
                               if (
@@ -673,14 +1069,11 @@ export function PlatformAccountsPage() {
 
                       {pwFor === u.id && (
                         <form
-                          className="pa-inline-form"
+                          className="pc-inline-form"
                           onSubmit={(e) => {
                             e.preventDefault();
                             if (pwValue.length >= 8)
-                              resetPw.mutate({
-                                userId: u.id,
-                                newPassword: pwValue,
-                              });
+                              resetPw.mutate({ userId: u.id, newPassword: pwValue });
                           }}
                         >
                           <input
@@ -690,10 +1083,7 @@ export function PlatformAccountsPage() {
                             onChange={(e) => setPwValue(e.target.value)}
                             autoFocus
                           />
-                          <button
-                            type="submit"
-                            disabled={pwValue.length < 8 || resetPw.isPending}
-                          >
+                          <button type="submit" disabled={pwValue.length < 8 || resetPw.isPending}>
                             Redefinir
                           </button>
                         </form>
@@ -701,13 +1091,10 @@ export function PlatformAccountsPage() {
 
                       {emailFor === u.id && (
                         <form
-                          className="pa-inline-form"
+                          className="pc-inline-form"
                           onSubmit={(e) => {
                             e.preventDefault();
-                            updateEmail.mutate({
-                              userId: u.id,
-                              email: emailValue,
-                            });
+                            updateEmail.mutate({ userId: u.id, email: emailValue });
                           }}
                         >
                           <input
@@ -726,7 +1113,7 @@ export function PlatformAccountsPage() {
                 </ul>
               </>
             ) : (
-              <p className="pa-error">Não foi possível carregar o cliente.</p>
+              <p className="pc-error">Não foi possível carregar o cliente.</p>
             )}
           </div>
         </div>
