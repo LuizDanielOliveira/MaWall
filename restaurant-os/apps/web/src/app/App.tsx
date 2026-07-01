@@ -1,9 +1,23 @@
+import { lazy, Suspense, type ReactNode } from 'react';
 import { useAuth } from '../auth/auth-context';
 import { LoginPage } from '../auth/LoginPage';
-import { OperationalDashboard } from '../pages/OperationalDashboard';
-import { PlatformAccountsPage } from '../pages/PlatformAccountsPage';
-import { WaiterApp } from '../waiter/WaiterApp';
 import { isWaiterOnly } from '../waiter/waiter-data';
+
+const OperationalDashboard = lazy(() =>
+  import('../pages/OperationalDashboard').then((module) => ({
+    default: module.OperationalDashboard,
+  })),
+);
+const PlatformAccountsPage = lazy(() =>
+  import('../pages/PlatformAccountsPage').then((module) => ({
+    default: module.PlatformAccountsPage,
+  })),
+);
+const WaiterApp = lazy(() =>
+  import('../waiter/WaiterApp').then((module) => ({
+    default: module.WaiterApp,
+  })),
+);
 
 function BootScreen() {
   return (
@@ -15,6 +29,10 @@ function BootScreen() {
       </div>
     </main>
   );
+}
+
+function LazyScreen({ children }: { children: ReactNode }) {
+  return <Suspense fallback={<BootScreen />}>{children}</Suspense>;
 }
 
 export function App() {
@@ -32,13 +50,21 @@ export function App() {
 
   // Área da plataforma (super-admin): criação/gestão de contas de clientes.
   if (path.startsWith('/platform')) {
-    return <PlatformAccountsPage />;
+    return (
+      <LazyScreen>
+        <PlatformAccountsPage />
+      </LazyScreen>
+    );
   }
 
   // Modo aplicativo do garçom (mobile-first, instalável). Subtree isolado —
   // o dashboard administrativo não é montado aqui.
   if (path.startsWith('/waiter')) {
-    return <WaiterApp />;
+    return (
+      <LazyScreen>
+        <WaiterApp />
+      </LazyScreen>
+    );
   }
 
   // Garçom "puro" cai direto no app de salão, sem ver o dashboard.
@@ -47,5 +73,9 @@ export function App() {
     return <BootScreen />;
   }
 
-  return <OperationalDashboard />;
+  return (
+    <LazyScreen>
+      <OperationalDashboard />
+    </LazyScreen>
+  );
 }

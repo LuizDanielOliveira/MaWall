@@ -12,6 +12,10 @@ import { CreateFloorMapDto } from './dto/create-floor-map.dto';
 import { SaveFloorMapLayoutDto } from './dto/save-floor-map-layout.dto';
 import { UpdateFloorMapDto } from './dto/update-floor-map.dto';
 
+const MAX_LAYOUT_OBJECTS = 500;
+const MAX_LAYOUT_DATA_BYTES = 100_000;
+const MAX_OBJECT_METADATA_BYTES = 16_000;
+
 @Injectable()
 export class FloorMapsService {
   constructor(
@@ -266,6 +270,7 @@ export class FloorMapsService {
       throw new NotFoundException('Mapa não encontrado');
     }
 
+    this.validateLayoutPayload(dto);
     await this.validateTableIds(user.tenantId, branchId, dto.objects);
 
     const updated = await this.prisma.$transaction(async (tx) => {
@@ -358,6 +363,50 @@ export class FloorMapsService {
 
     if (count !== uniqueIds.length) {
       throw new BadRequestException('Um ou mais objetos usam mesa inválida');
+    }
+  }
+
+  private validateLayoutPayload(dto: SaveFloorMapLayoutDto) {
+    if (dto.objects.length > MAX_LAYOUT_OBJECTS) {
+      throw new BadRequestException(
+        `Layout excede o limite de ${MAX_LAYOUT_OBJECTS} objetos`,
+      );
+    }
+
+    this.assertJsonSize('Dados do mapa', dto.data, MAX_LAYOUT_DATA_BYTES);
+
+    const tableIds = dto.objects
+      .map((object) => object.tableId)
+      .filter((tableId): tableId is string => Boolean(tableId));
+    const duplicatedTableId = tableIds.find(
+      (tableId, index) => tableIds.indexOf(tableId) !== index,
+    );
+
+    if (duplicatedTableId) {
+      throw new BadRequestException(
+        'Uma mesa nao pode aparecer duas vezes no layout',
+      );
+    }
+
+    for (const object of dto.objects) {
+      this.assertJsonSize(
+        'Metadados do objeto',
+        object.metadata,
+        MAX_OBJECT_METADATA_BYTES,
+      );
+    }
+  }
+
+  private assertJsonSize(label: string, value: unknown, maxBytes: number) {
+    if (value === undefined || value === null) {
+      return;
+    }
+
+    const bytes = Buffer.byteLength(JSON.stringify(value), 'utf8');
+    if (bytes > maxBytes) {
+      throw new BadRequestException(
+        `${label} excede o limite de ${maxBytes} bytes`,
+      );
     }
   }
 

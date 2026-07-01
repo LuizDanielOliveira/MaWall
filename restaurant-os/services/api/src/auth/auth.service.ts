@@ -185,6 +185,10 @@ export class AuthService {
       throw new UnauthorizedException('Usuário alvo não encontrado.');
     }
 
+    if (target.status !== 'ACTIVE') {
+      throw new UnauthorizedException('Usuario alvo inativo ou bloqueado.');
+    }
+
     const accessToken = await this.signAccessToken(target);
     const refreshToken = await this.issueRefreshToken(target.id);
 
@@ -232,8 +236,20 @@ export class AuthService {
       throw new UnauthorizedException('Sessão expirada');
     }
 
-    // Rotaciona: o token antigo deixa de valer imediatamente.
-    await this.prisma.refreshToken.delete({ where: { id: stored.id } });
+    // Rotaciona com compare-and-delete: refresh concorrente vira 401, nao 500.
+    const rotated = await this.prisma.refreshToken.deleteMany({
+      where: {
+        id: stored.id,
+        tokenHash,
+        revokedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+    });
+
+    if (rotated.count !== 1) {
+      throw new UnauthorizedException('Sessao expirada');
+    }
+
     const accessToken = await this.signAccessToken(authUser);
     const refreshToken = await this.issueRefreshToken(authUser.id);
 

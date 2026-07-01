@@ -9,8 +9,8 @@ const evidence: Evidence[] = [
   { ref: 'load:branch-1', kind: 'load', summary: 'OVERLOAD' },
 ];
 
-describe('guardStatements (hierarquia da verdade)', () => {
-  it('aceita afirmação com evidência válida', () => {
+describe('guardStatements (truth hierarchy)', () => {
+  it('accepts a statement with valid and aligned evidence', () => {
     const s: Statement[] = [
       { text: 'Priorize o item X', evidenceRefs: ['deadline:1'] },
     ];
@@ -20,24 +20,33 @@ describe('guardStatements (hierarquia da verdade)', () => {
     expect(r.refusedAll).toBe(false);
   });
 
-  it('RECUSA afirmação sem evidência citada', () => {
+  it('refuses a statement without cited evidence', () => {
     const s: Statement[] = [{ text: 'A cozinha vai melhorar', evidenceRefs: [] }];
     const r = guardStatements(s, evidence);
     expect(r.grounded).toHaveLength(0);
-    expect(r.refused[0].reason).toContain('sem evidência');
+    expect(r.refused[0].reason).toContain('sem evid');
     expect(r.refusedAll).toBe(true);
   });
 
-  it('RECUSA afirmação que cita evidência inexistente (alucinação)', () => {
+  it('refuses a statement with non-existent evidence', () => {
     const s: Statement[] = [
-      { text: 'Mesa 9 está sem garçom', evidenceRefs: ['fantasma:99'] },
+      { text: 'Mesa 9 esta sem garcom', evidenceRefs: ['fantasma:99'] },
     ];
     const r = guardStatements(s, evidence);
     expect(r.grounded).toHaveLength(0);
     expect(r.refused[0].reason).toContain('inexistente');
   });
 
-  it('mantém as fundamentadas e recusa as demais (mistura)', () => {
+  it('refuses a statement that cites a real ref without anchoring to it', () => {
+    const s: Statement[] = [
+      { text: 'Feche o caixa imediatamente', evidenceRefs: ['deadline:1'] },
+    ];
+    const r = guardStatements(s, evidence);
+    expect(r.grounded).toHaveLength(0);
+    expect(r.refused[0].reason).toContain('alinhamento textual');
+  });
+
+  it('keeps grounded statements and refuses the rest', () => {
     const s: Statement[] = [
       { text: 'Priorize X', evidenceRefs: ['deadline:1'] },
       { text: 'Contrate mais gente', evidenceRefs: [] },

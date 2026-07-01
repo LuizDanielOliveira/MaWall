@@ -62,7 +62,7 @@ export function composeStatements(
 
   if (statements.length === 0 && loadRef) {
     statements.push({
-      text: 'Operação sob controle, sem sinais de risco.',
+      text: `Operação sob controle. ${loadRef.summary}.`,
       evidenceRefs: [loadRef.ref],
       severity: 'info',
     });

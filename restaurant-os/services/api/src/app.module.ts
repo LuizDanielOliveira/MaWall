@@ -36,6 +36,7 @@ import { OperationalAlertsModule } from './operational-alerts/operational-alerts
 import { DocumentsModule } from './documents/documents.module';
 import { AuditLogsModule } from './audit/audit-logs.module';
 import { DomainEventsModule } from './domain-events/domain-events.module';
+import { HttpIdempotencyInterceptor } from './domain-events/http-idempotency.interceptor';
 import { ProjectionsModule } from './projections/projections.module';
 import { DeadlinesModule } from './deadlines/deadlines.module';
 import { SimulatorModule } from './simulator/simulator.module';
@@ -102,6 +103,8 @@ import { RedisThrottlerOptionsFactory } from './rate-limit/redis-throttler.stora
     { provide: APP_GUARD, useClass: CsrfOriginGuard },
     // Aplica o rate limiting a todas as rotas HTTP.
     { provide: APP_GUARD, useClass: ThrottlerGuard },
+    // Aplica Idempotency-Key a comandos HTTP autenticados e evita retries duplicados.
+    { provide: APP_INTERCEPTOR, useClass: HttpIdempotencyInterceptor },
     // Stream de atividade da plataforma (console rede neural do super-admin).
     { provide: APP_INTERCEPTOR, useClass: PlatformActivityInterceptor },
   ],

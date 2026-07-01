@@ -46,6 +46,15 @@ export class RealtimeService {
     return `tenant:${tenantId}:branch:${branchId}:session:${tableSessionId}`;
   }
 
+  sessionPermissionRoom(
+    tenantId: string,
+    branchId: string,
+    tableSessionId: string,
+    permission: string,
+  ) {
+    return `${this.sessionRoom(tenantId, branchId, tableSessionId)}:permission:${permission}`;
+  }
+
   kitchenRoom(tenantId: string, branchId: string) {
     return `tenant:${tenantId}:branch:${branchId}:kitchen`;
   }
@@ -101,12 +110,12 @@ export class RealtimeService {
   ) {
     if (!branchId) return;
 
-    this.emitToRoom(
-      this.sessionRoom(tenantId, branchId, tableSessionId),
-      event,
-      data,
-      { tenantId, branchId },
+    const permissions = this.branchEventPermissions(event);
+    const rooms = permissions.map((permission) =>
+      this.sessionPermissionRoom(tenantId, branchId, tableSessionId, permission),
     );
+
+    this.emitToRooms(rooms, event, data, { tenantId, branchId });
   }
 
   emitToKitchen(
@@ -184,7 +193,7 @@ export class RealtimeService {
         0,
       );
       this.logger.log(
-        `Event emitted event=${event} rooms=${targetRooms.join(',')} recipients=${recipients} clients=${this.connectedClientsCount()}`,
+        `Event emitted event=${event} roomCount=${targetRooms.length} recipients=${recipients} clients=${this.connectedClientsCount()}`,
       );
     }
   }

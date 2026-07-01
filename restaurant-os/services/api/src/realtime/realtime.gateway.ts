@@ -17,6 +17,7 @@ import type { Namespace, Socket } from 'socket.io';
 import type { AuthUser, JwtPayload } from '../auth/auth.types';
 import { isSuperAdminEmail } from '../auth/super-admin';
 import { featureMode, shouldUseRealtimeRedis } from '../config/runtime-flags';
+import { PrismaService } from '../database/prisma.service';
 import { UsersService } from '../users/users.service';
 import { RealtimeService } from './realtime.service';
 
@@ -50,6 +51,13 @@ const realtimeAllowedOrigins =
     ? configuredRealtimeOrigins
     : ['http://localhost:5173'];
 
+const sessionScopedPermissions = new Set([
+  'table.view',
+  'order.view',
+  'bill.view',
+  'cash_register.view',
+]);
+
 @WebSocketGateway({
   namespace: '/realtime',
   cors: {
@@ -78,6 +86,7 @@ export class RealtimeGateway
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
     private readonly usersService: UsersService,
+    private readonly prisma: PrismaService,
   ) {}
 
   async afterInit(server: Namespace) {
@@ -183,8 +192,7 @@ export class RealtimeGateway
       }
 
       client.emit('realtime.connected', {
-        user: authUser,
-        rooms,
+        ok: true,
       });
 
       this.logConnectedClient(client, authUser, rooms);
@@ -204,7 +212,7 @@ export class RealtimeGateway
 
     if (user) {
       this.logger.log(
-        `Client disconnected socket=${client.id} user=${user.id} tenant=${user.tenantId} branch=${user.branchId ?? 'none'} clients=${this.connectedClientsCount(client)}`,
+        `Client disconnected socket=${client.id} authenticated=true branch=${Boolean(user.branchId)} clients=${this.connectedClientsCount(client)}`,
       );
       return;
     }
@@ -226,6 +234,28 @@ export class RealtimeGateway
       };
     }
 
+    if (!this.hasPermission(user, 'table.view')) {
+      return {
+        ok: false,
+        message: 'Sem permissao para acompanhar a mesa',
+      };
+    }
+
+    const tableExists = await this.prisma.restaurantTable.count({
+      where: {
+        id: payload.tableId,
+        tenantId: user.tenantId,
+        branchId: user.branchId,
+      },
+    });
+
+    if (tableExists === 0) {
+      return {
+        ok: false,
+        message: 'Mesa nao encontrada',
+      };
+    }
+
     const room = this.realtimeService.tableRoom(
       user.tenantId,
       user.branchId,
@@ -236,7 +266,6 @@ export class RealtimeGateway
 
     return {
       ok: true,
-      room,
     };
   }
 
@@ -264,7 +293,6 @@ export class RealtimeGateway
 
     return {
       ok: true,
-      room,
     };
   }
 
@@ -282,17 +310,48 @@ export class RealtimeGateway
       };
     }
 
-    const room = this.realtimeService.sessionRoom(
-      user.tenantId,
-      user.branchId,
-      payload.tableSessionId,
-    );
+    const permissions = this.sessionPermissionsFor(user);
 
-    await client.join(room);
+    if (permissions.length === 0) {
+      return {
+        ok: false,
+        message: 'Sem permissao para acompanhar a sessao',
+      };
+    }
+
+    const sessionExists = await this.prisma.tableSession.count({
+      where: {
+        id: payload.tableSessionId,
+        tenantId: user.tenantId,
+        branchId: user.branchId,
+      },
+    });
+
+    if (sessionExists === 0) {
+      return {
+        ok: false,
+        message: 'Sessao nao encontrada',
+      };
+    }
+
+    const { branchId } = user;
+    const { tableSessionId } = payload;
+
+    await Promise.all(
+      permissions.map((permission) =>
+        client.join(
+          this.realtimeService.sessionPermissionRoom(
+            user.tenantId,
+            branchId,
+            tableSessionId,
+            permission,
+          ),
+        ),
+      ),
+    );
 
     return {
       ok: true,
-      room,
     };
   }
 
@@ -310,18 +369,36 @@ export class RealtimeGateway
       };
     }
 
-    const room = this.realtimeService.sessionRoom(
-      user.tenantId,
-      user.branchId,
-      payload.tableSessionId,
-    );
+    const permissions = this.sessionPermissionsFor(user);
+    const { branchId } = user;
+    const { tableSessionId } = payload;
 
-    await client.leave(room);
+    await Promise.all(
+      permissions.map((permission) =>
+        client.leave(
+          this.realtimeService.sessionPermissionRoom(
+            user.tenantId,
+            branchId,
+            tableSessionId,
+            permission,
+          ),
+        ),
+      ),
+    );
 
     return {
       ok: true,
-      room,
     };
+  }
+
+  private hasPermission(user: AuthUser, permission: string) {
+    return user.permissions.includes(permission);
+  }
+
+  private sessionPermissionsFor(user: AuthUser) {
+    return user.permissions.filter((permission) =>
+      sessionScopedPermissions.has(permission),
+    );
   }
 
   private extractToken(client: RealtimeSocket) {
@@ -367,11 +444,11 @@ export class RealtimeGateway
     this.logger.log(
       [
         `Client connected socket=${client.id}`,
-        `user=${authUser.id}`,
-        `tenant=${authUser.tenantId}`,
-        `branch=${authUser.branchId ?? 'none'}`,
+        'authenticated=true',
+        `branch=${Boolean(authUser.branchId)}`,
         `transport=${client.conn?.transport?.name ?? 'unknown'}`,
-        `rooms=${rooms.join(',')}`,
+        `roomCount=${rooms.length}`,
+        `permissionCount=${authUser.permissions.length}`,
         `clients=${this.connectedClientsCount(client)}`,
       ].join(' '),
     );
