@@ -1,0 +1,134 @@
+import { AuthController } from './auth.controller';
+
+describe('AuthController', () => {
+  const user = {
+    id: 'user-1',
+    tenantId: 'tenant-1',
+    branchId: null,
+    email: 'admin@demo.com',
+    name: 'Admin',
+    roles: ['ADMIN'],
+    permissions: [],
+  };
+
+  function setup(config: Record<string, string | undefined> = {}) {
+    const authService = {
+      login: jest.fn().mockResolvedValue({
+        accessToken: 'access-token',
+        refreshToken: 'refresh-token',
+        user,
+      }),
+      impersonate: jest.fn().mockResolvedValue({
+        accessToken: 'impersonated-access-token',
+        refreshToken: 'impersonated-refresh-token',
+        user,
+      }),
+      refresh: jest.fn().mockResolvedValue({
+        accessToken: 'new-access-token',
+        refreshToken: 'new-refresh-token',
+        user,
+      }),
+      logout: jest.fn().mockResolvedValue(undefined),
+      getMe: jest.fn().mockResolvedValue(user),
+    };
+    const configService = {
+      get: jest.fn((key: string, fallback?: string) =>
+        Object.prototype.hasOwnProperty.call(config, key)
+          ? config[key]
+          : fallback,
+      ),
+    };
+    const res = {
+      cookie: jest.fn(),
+      clearCookie: jest.fn(),
+    };
+
+    return {
+      authService,
+      controller: new AuthController(
+        authService as never,
+        configService as never,
+      ),
+      res,
+    };
+  }
+
+  it('returns the csrf token that was issued as the readable csrf cookie', async () => {
+    const { controller, res } = setup();
+
+    const result = await controller.login(
+      {
+        email: 'admin@demo.com',
+        password: '123456',
+        remember: true,
+      },
+      '127.0.0.1',
+      res as never,
+    );
+
+    const csrfCookieCall = res.cookie.mock.calls.find(
+      ([name]) => name === 'csrf_token',
+    );
+
+    expect(result.csrfToken).toEqual(expect.any(String));
+    expect(result.csrfToken).toHaveLength(43);
+    expect(csrfCookieCall?.[1]).toBe(result.csrfToken);
+    expect(csrfCookieCall?.[2]).toEqual(
+      expect.objectContaining({
+        httpOnly: false,
+        path: '/',
+        maxAge: 7 * 24 * 60 * 60 * 1000,
+      }),
+    );
+  });
+
+  it('does not use partitioned cookies in production unless explicitly enabled', async () => {
+    const { controller, res } = setup({ NODE_ENV: 'production' });
+
+    await controller.login(
+      {
+        email: 'admin@demo.com',
+        password: '123456',
+      },
+      '127.0.0.1',
+      res as never,
+    );
+
+    for (const [, , options] of res.cookie.mock.calls) {
+      expect(options).toEqual(
+        expect.not.objectContaining({ partitioned: true }),
+      );
+    }
+
+    const accessCookieCall = res.cookie.mock.calls.find(
+      ([name]) => name === 'access_token',
+    );
+
+    expect(accessCookieCall?.[2]).toEqual(
+      expect.objectContaining({
+        sameSite: 'none',
+        secure: true,
+      }),
+    );
+  });
+
+  it('allows explicit partitioned cookies for embedded deployments', async () => {
+    const { controller, res } = setup({
+      NODE_ENV: 'production',
+      AUTH_COOKIE_PARTITIONED: 'true',
+    });
+
+    await controller.login(
+      {
+        email: 'admin@demo.com',
+        password: '123456',
+      },
+      '127.0.0.1',
+      res as never,
+    );
+
+    for (const [, , options] of res.cookie.mock.calls) {
+      expect(options).toEqual(expect.objectContaining({ partitioned: true }));
+    }
+  });
+});

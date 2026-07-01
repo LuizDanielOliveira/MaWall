@@ -27,12 +27,12 @@ export class CsrfOriginGuard implements CanActivate {
       return true;
     }
 
-    this.assertTrustedOrigin(request);
+    const hasTrustedOrigin = this.assertTrustedOrigin(request);
     if (this.isAuthSessionRoute(request)) {
       return true;
     }
 
-    this.assertCsrfToken(request);
+    this.assertCsrfToken(request, hasTrustedOrigin);
 
     return true;
   }
@@ -42,15 +42,17 @@ export class CsrfOriginGuard implements CanActivate {
 
     // CLI/integracoes server-to-server com Bearer normalmente nao enviam Origin.
     if (!origin) {
-      return;
+      return false;
     }
 
     if (!this.allowedOrigins(request).has(origin)) {
       throw new ForbiddenException('Origem da requisicao nao autorizada.');
     }
+
+    return true;
   }
 
-  private assertCsrfToken(request: CookieRequest) {
+  private assertCsrfToken(request: CookieRequest, hasTrustedOrigin: boolean) {
     const usesCookieSession = Boolean(
       request.cookies?.access_token || request.cookies?.refresh_token,
     );
@@ -62,9 +64,23 @@ export class CsrfOriginGuard implements CanActivate {
     const cookieToken = request.cookies?.[CSRF_COOKIE];
     const headerToken = request.header(CSRF_HEADER);
 
-    if (!cookieToken || !headerToken || cookieToken !== headerToken) {
-      throw new ForbiddenException('Token CSRF invalido ou ausente.');
+    if (cookieToken && headerToken && cookieToken === headerToken) {
+      return;
     }
+
+    if (
+      !cookieToken &&
+      hasTrustedOrigin &&
+      this.looksLikeIssuedCsrfToken(headerToken)
+    ) {
+      return;
+    }
+
+    throw new ForbiddenException('Token CSRF invalido ou ausente.');
+  }
+
+  private looksLikeIssuedCsrfToken(token: string | undefined) {
+    return Boolean(token && /^[A-Za-z0-9_-]{32,256}$/.test(token));
   }
 
   private originFromRequest(request: Request) {

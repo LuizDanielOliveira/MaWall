@@ -40,9 +40,7 @@ export class AuthController {
     >('AUTH_COOKIE_SAME_SITE');
     const sameSite = configuredSameSite ?? (isProd ? 'none' : 'lax');
     const partitioned =
-      this.configService.get<string>('AUTH_COOKIE_PARTITIONED') === 'true' ||
-      (isProd &&
-        this.configService.get<string>('AUTH_COOKIE_PARTITIONED') !== 'false');
+      this.configService.get<string>('AUTH_COOKIE_PARTITIONED') === 'true';
 
     return {
       httpOnly: true,
@@ -59,6 +57,8 @@ export class AuthController {
     persistent: boolean,
   ) {
     const base = this.cookieBase();
+    const csrfToken = randomBytes(32).toString('base64url');
+
     res.cookie(ACCESS_COOKIE, accessToken, {
       ...base,
       path: '/',
@@ -74,12 +74,14 @@ export class AuthController {
       path: REFRESH_PATH,
       ...(persistent ? { maxAge: COOKIE_MAX_AGE_MS } : {}),
     });
-    res.cookie(CSRF_COOKIE, randomBytes(32).toString('base64url'), {
+    res.cookie(CSRF_COOKIE, csrfToken, {
       ...base,
       httpOnly: false,
       path: '/',
       ...(persistent ? { maxAge: COOKIE_MAX_AGE_MS } : {}),
     });
+
+    return csrfToken;
   }
 
   private clearAuthCookies(res: Response) {
@@ -103,8 +105,13 @@ export class AuthController {
       dto.password,
       ip,
     );
-    this.setAuthCookies(res, accessToken, refreshToken, dto.remember === true);
-    return { user };
+    const csrfToken = this.setAuthCookies(
+      res,
+      accessToken,
+      refreshToken,
+      dto.remember === true,
+    );
+    return { user, csrfToken };
   }
 
   /**
@@ -124,8 +131,13 @@ export class AuthController {
         String(body?.userId ?? ''),
         actor.email,
       );
-    this.setAuthCookies(res, accessToken, refreshToken, false);
-    return { user, impersonating: true };
+    const csrfToken = this.setAuthCookies(
+      res,
+      accessToken,
+      refreshToken,
+      false,
+    );
+    return { user, impersonating: true, csrfToken };
   }
 
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
@@ -138,8 +150,13 @@ export class AuthController {
     const persistent = req.cookies?.[PERSISTENCE_COOKIE] === '1';
     const { accessToken, refreshToken, user } =
       await this.authService.refresh(current);
-    this.setAuthCookies(res, accessToken, refreshToken, persistent);
-    return { user };
+    const csrfToken = this.setAuthCookies(
+      res,
+      accessToken,
+      refreshToken,
+      persistent,
+    );
+    return { user, csrfToken };
   }
 
   @Post('logout')

@@ -53,10 +53,13 @@ let refreshBlocked = false;
 let authExpiredNotified = false;
 const AUTH_EXPIRED_EVENT = "restaurant-os:auth-expired";
 const CSRF_COOKIE = "csrf_token";
+const CSRF_STORAGE_KEY = "restaurant-os:csrf-token";
+let csrfTokenMemory: string | null = null;
 
 function notifyAuthExpired() {
   if (authExpiredNotified || typeof window === "undefined") return;
   authExpiredNotified = true;
+  clearCsrfToken();
   window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
 }
 
@@ -72,8 +75,42 @@ function cookieValue(name: string) {
   return match ? decodeURIComponent(match.slice(name.length + 1)) : null;
 }
 
+function storedCsrfToken() {
+  if (csrfTokenMemory) return csrfTokenMemory;
+  if (typeof window === "undefined") return null;
+  try {
+    csrfTokenMemory = window.sessionStorage.getItem(CSRF_STORAGE_KEY);
+  } catch {
+    csrfTokenMemory = null;
+  }
+  return csrfTokenMemory;
+}
+
+function rememberCsrfToken(token: unknown) {
+  if (typeof token !== "string" || token.length === 0) return;
+  csrfTokenMemory = token;
+  if (typeof window !== "undefined") {
+    try {
+      window.sessionStorage.setItem(CSRF_STORAGE_KEY, token);
+    } catch {
+      // O token em memoria ainda cobre a aba atual.
+    }
+  }
+}
+
+function clearCsrfToken() {
+  csrfTokenMemory = null;
+  if (typeof window !== "undefined") {
+    try {
+      window.sessionStorage.removeItem(CSRF_STORAGE_KEY);
+    } catch {
+      // Sem acao: limpar a copia em memoria ja basta para a sessao atual.
+    }
+  }
+}
+
 function csrfHeader(): Record<string, string> {
-  const token = cookieValue(CSRF_COOKIE);
+  const token = storedCsrfToken() ?? cookieValue(CSRF_COOKIE);
   return token ? { "X-CSRF-Token": token } : {};
 }
 
@@ -106,8 +143,10 @@ function tryRefresh(): Promise<boolean> {
       credentials: "include",
       headers: { "Content-Type": "application/json", ...csrfHeader() },
     })
-      .then((response) => {
+      .then(async (response) => {
         if (response.ok) {
+          const payload = await response.json().catch(() => null);
+          rememberCsrfToken(payload?.csrfToken);
           resetAuthSessionState();
           return true;
         }
@@ -180,6 +219,7 @@ async function apiFetch<T>(
 
   const text = await response.text();
   const data = text ? JSON.parse(text) : null;
+  rememberCsrfToken(data?.csrfToken);
 
   if (!response.ok) {
     const rawMessage =
@@ -269,6 +309,7 @@ export type ProductType = "SIMPLE" | "COMBO" | "SERVICE";
 // Auth agora é por cookie httpOnly — o login só devolve o usuário.
 export type LoginResponse = {
   user: AuthUser;
+  csrfToken?: string;
 };
 
 export type AuthUser = {
@@ -2031,7 +2072,11 @@ export const api = {
   },
 
   logout() {
-    return apiFetch<{ success: boolean }>("/auth/logout", { method: "POST" });
+    return apiFetch<{ success: boolean }>("/auth/logout", {
+      method: "POST",
+    }).finally(() => {
+      clearCsrfToken();
+    });
   },
 
   platformTenants(token: string) {

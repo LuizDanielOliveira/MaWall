@@ -18,7 +18,7 @@ describe('CsrfOriginGuard', () => {
     const headers = {
       origin: 'https://app.example.com',
       host: 'api.example.com',
-      ...((overrides.headers as Record<string, string>) ?? {}),
+      ...((overrides.headers as Record<string, string | undefined>) ?? {}),
     };
     const request = {
       method: 'POST',
@@ -92,5 +92,51 @@ describe('CsrfOriginGuard', () => {
         }),
       ),
     ).not.toThrow();
+  });
+
+  it('allows body-issued csrf tokens from trusted origins when the csrf cookie is unavailable', () => {
+    expect(() =>
+      guard().canActivate(
+        context({
+          cookies: { access_token: 'access' },
+          headers: {
+            origin: 'https://app.example.com',
+            host: 'api.example.com',
+            'x-csrf-token': 'A'.repeat(43),
+          },
+        }),
+      ),
+    ).not.toThrow();
+  });
+
+  it('does not allow header-only csrf tokens without a trusted browser origin', () => {
+    expect(() =>
+      guard().canActivate(
+        context({
+          cookies: { access_token: 'access' },
+          headers: {
+            origin: undefined,
+            referer: undefined,
+            host: 'api.example.com',
+            'x-csrf-token': 'A'.repeat(43),
+          },
+        }),
+      ),
+    ).toThrow('Token CSRF invalido ou ausente.');
+  });
+
+  it('rejects mismatched csrf tokens even from trusted origins', () => {
+    expect(() =>
+      guard().canActivate(
+        context({
+          cookies: { access_token: 'access', csrf_token: 'csrf-cookie' },
+          headers: {
+            origin: 'https://app.example.com',
+            host: 'api.example.com',
+            'x-csrf-token': 'csrf-header',
+          },
+        }),
+      ),
+    ).toThrow('Token CSRF invalido ou ausente.');
   });
 });
