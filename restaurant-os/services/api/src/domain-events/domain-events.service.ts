@@ -5,6 +5,18 @@ import { PrismaService } from '../database/prisma.service';
 import type { DomainEventInput } from './domain-events.types';
 import { partitionKeyForEvent, topicForEvent } from './event-topics';
 
+/**
+ * No-op usado APENAS como default em construção manual (testes unitários que
+ * instanciam o service sem DI). Em runtime o Nest sempre injeta o real (o
+ * provider é @Global e a dependência é requerida → fail-fast se faltar).
+ * Encoda a invariante "evento é a verdade" sem quebrar os specs.
+ */
+export const NOOP_DOMAIN_EVENTS = {
+  append: async () => null,
+  appendMany: async () => [],
+  appendWithin: async () => null,
+} as unknown as DomainEventsService;
+
 @Injectable()
 export class DomainEventsService {
   private readonly logger = new Logger(DomainEventsService.name);

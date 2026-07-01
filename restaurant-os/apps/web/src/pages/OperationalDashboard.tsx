@@ -41,6 +41,8 @@ import { MenuCenter } from "../components/menu/MenuCenter";
 import { OrdersCenter } from "../components/orders/OrdersCenter";
 import { ProductionBoard } from "../components/production/ProductionBoard";
 import { KitchenRankingStrip } from "../components/production/KitchenRankingStrip";
+import { OperationalRiskBadge } from "../components/production/OperationalRiskBadge";
+import { BrainCenter } from "../components/brain/BrainCenter";
 import { TableActionDrawer } from "../components/table-action/TableActionDrawer";
 import {
   api,
@@ -524,19 +526,7 @@ export function OperationalDashboard() {
         );
 
       case "ai":
-        return (
-          <ComingSoonPanel
-            icon={<Bot size={22} />}
-            title="IA operacional"
-            description="A IA entrará como assistente de decisão, não como enfeite. Ela deve prever atrasos, sugerir ações e destacar problemas antes que virem reclamação."
-            items={[
-              "Previsão de atraso por estação",
-              "Sugestão de remanejamento de mesa",
-              "Alertas de pedido parado",
-              "Insights de produto, margem e desperdício",
-            ]}
-          />
-        );
+        return <BrainCenter token={token} realtimeActive={connected} />;
 
       case "alerts":
         return (
@@ -1578,7 +1568,10 @@ function ProductionSection({
   return (
     <div className="page-stack production-page-stack">
       {kind === "kitchen" && (
-        <KitchenRankingStrip token={token} realtimeActive={realtimeActive} />
+        <>
+          <OperationalRiskBadge token={token} realtimeActive={realtimeActive} />
+          <KitchenRankingStrip token={token} realtimeActive={realtimeActive} />
+        </>
       )}
       <ProductionBoard
         token={token}

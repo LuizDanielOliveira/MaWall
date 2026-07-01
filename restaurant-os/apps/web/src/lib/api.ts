@@ -1264,6 +1264,62 @@ export type RankedKitchenItem = {
   factors: RankedKitchenFactor[];
 };
 
+// Carga/risco operacional (Fase 3), métrica de pior caso (p95/p99).
+export type OperationalRiskLevel =
+  | "NORMAL"
+  | "ATTENTION"
+  | "OVERLOAD"
+  | "CRITICAL";
+
+export type OperationalLoadSnapshot = {
+  riskLevel: OperationalRiskLevel;
+  pendingItems: number;
+  lateItems: number;
+  breachedDeadlines: number;
+  prepP50: number | null;
+  prepP90: number | null;
+  prepP95: number | null;
+  prepP99: number | null;
+  sampleSize: number;
+};
+
+// Brain View (Fase 8): estado do cérebro operacional derivado do spine.
+export type BrainStage = { id: string; label: string; count: number };
+export type BrainEdge = { from: string; to: string; intensity: number };
+export type BrainState = {
+  capturedAt: string;
+  riskLevel: OperationalRiskLevel;
+  pulse: number;
+  stages: BrainStage[];
+  flow: BrainEdge[];
+};
+
+// CoreAI (Fase 6/7): assistente operacional + feedback.
+export type AiVerdict = "ACCEPTED" | "REJECTED" | "IGNORED";
+export type AiSeverity = "info" | "warning" | "critical";
+export type AiStatement = {
+  text: string;
+  evidenceRefs: string[];
+  severity?: AiSeverity;
+};
+export type AssistantBriefing = {
+  decisionId: string;
+  riskLevel: OperationalRiskLevel;
+  generatedAt: string;
+  source: "llm" | "deterministic";
+  evidenceCount: number;
+  recommendations: AiStatement[];
+  refused: Array<{ statement: AiStatement; reason: string }>;
+  refusedAll: boolean;
+};
+export type AssistantEval = {
+  total: number;
+  accepted: number;
+  rejected: number;
+  ignored: number;
+  acceptanceRate: number | null;
+};
+
 export type CustomerStatus = "ACTIVE" | "BLOCKED";
 
 export type CustomerNote = {
@@ -2616,6 +2672,35 @@ export const api = {
 
   kitchenRanking(token: string) {
     return apiFetch<RankedKitchenItem[]>("/kitchen/ranking", { token });
+  },
+
+  operationalLoadCurrent(token: string) {
+    return apiFetch<OperationalLoadSnapshot>("/operational-load/current", {
+      token,
+    });
+  },
+
+  brainState(token: string) {
+    return apiFetch<BrainState>("/brain/state", { token });
+  },
+
+  assistantBriefing(token: string) {
+    return apiFetch<AssistantBriefing>("/assistant/briefing", { token });
+  },
+
+  assistantFeedback(
+    token: string,
+    body: { decisionLogId: string; verdict: AiVerdict; note?: string },
+  ) {
+    return apiFetch<{ id: string }>("/assistant/feedback", {
+      method: "POST",
+      token,
+      body,
+    });
+  },
+
+  assistantEval(token: string) {
+    return apiFetch<AssistantEval>("/assistant/eval", { token });
   },
 
   startKitchenTicket(token: string, ticketId: string) {

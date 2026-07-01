@@ -2,7 +2,6 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
-  Optional,
 } from '@nestjs/common';
 import {
   BillStatus,
@@ -15,7 +14,10 @@ import {
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
-import { DomainEventsService } from '../domain-events/domain-events.service';
+import {
+  DomainEventsService,
+  NOOP_DOMAIN_EVENTS,
+} from '../domain-events/domain-events.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { CancelTableSessionDto } from './dto/cancel-table-session.dto';
 import { CloseTableSessionDto } from './dto/close-table-session.dto';
@@ -29,8 +31,7 @@ export class TableSessionsService {
     private readonly prisma: PrismaService,
     private readonly auditLogService: AuditLogService,
     private readonly realtimeService: RealtimeService,
-    @Optional()
-    private readonly domainEventsService?: DomainEventsService,
+    private readonly domainEventsService: DomainEventsService = NOOP_DOMAIN_EVENTS,
   ) {}
 
   private getBranchId(user: JwtPayload) {
@@ -270,7 +271,7 @@ export class TableSessionsService {
         },
       });
 
-      await tx.bill.create({
+      const createdBill = await tx.bill.create({
         data: {
           tenantId: user.tenantId,
           branchId,
@@ -282,6 +283,22 @@ export class TableSessionsService {
           totalCents: 0,
           paidCents: 0,
         },
+      });
+
+      // Spine (A2): abre o agregado Bill no event store.
+      await this.domainEventsService.appendWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        aggregateType: 'Bill',
+        aggregateId: createdBill.id,
+        correlationId: createdSession.id,
+        eventType: 'bill.opened',
+        payload: {
+          billId: createdBill.id,
+          tableSessionId: createdSession.id,
+        },
+        metadata: { source: 'TableSessionsService.open' },
+        createdBy: user.sub,
       });
 
       await tx.restaurantTable.update({
@@ -319,11 +336,12 @@ export class TableSessionsService {
         },
       });
 
-      await this.domainEventsService?.appendWithin(tx, {
+      await this.domainEventsService.appendWithin(tx, {
         tenantId: user.tenantId,
         branchId,
         aggregateType: 'TableSession',
         aggregateId: createdSession.id,
+        correlationId: createdSession.id,
         eventType: 'table_session.opened',
         payload: this.toJson({
           tableSessionId: createdSession.id,
@@ -588,11 +606,12 @@ export class TableSessionsService {
         },
       });
 
-      await this.domainEventsService?.appendWithin(tx, {
+      await this.domainEventsService.appendWithin(tx, {
         tenantId: user.tenantId,
         branchId,
         aggregateType: 'TableSession',
         aggregateId: id,
+        correlationId: id,
         eventType: 'table_session.closed',
         payload: this.toJson({
           tableSessionId: id,
@@ -760,11 +779,12 @@ export class TableSessionsService {
         },
       });
 
-      await this.domainEventsService?.appendWithin(tx, {
+      await this.domainEventsService.appendWithin(tx, {
         tenantId: user.tenantId,
         branchId,
         aggregateType: 'TableSession',
         aggregateId: id,
+        correlationId: id,
         eventType: 'table_session.cancelled',
         payload: this.toJson({
           tableSessionId: id,

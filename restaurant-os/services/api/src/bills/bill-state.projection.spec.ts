@@ -1,0 +1,133 @@
+import { randomUUID } from 'node:crypto';
+import { ConfigModule } from '@nestjs/config';
+import { Test, type TestingModule } from '@nestjs/testing';
+import { Prisma } from '@prisma/client';
+import { DatabaseModule } from '../database/database.module';
+import { PrismaService } from '../database/prisma.service';
+import { ProjectionsModule } from '../projections/projections.module';
+import { ProjectionRunner } from '../projections/projection.runner';
+import { BILL_AGGREGATE_TYPE, BillEventType } from './bill-events';
+import { BillStateProjection } from './bill-state.projection';
+
+/**
+ * A2 — DoD de rebuild do agregado Bill contra o event store REAL: reproduzir o
+ * stream e garantir catch-up == rebuild idêntico. Requer Postgres de dev.
+ */
+describe('BillStateProjection (rebuild DoD)', () => {
+  let moduleRef: TestingModule;
+  let prisma: PrismaService;
+  let runner: ProjectionRunner;
+  let projection: BillStateProjection;
+
+  const tenantId = 'es-bill-tenant';
+  const billId = `es-bill-${randomUUID()}`;
+  const tableSessionId = `es-bill-session-${randomUUID()}`;
+
+  beforeAll(async () => {
+    process.env.PROJECTIONS_SCHEDULER_ENABLED = 'false';
+
+    moduleRef = await Test.createTestingModule({
+      imports: [
+        ConfigModule.forRoot({ isGlobal: true, envFilePath: '.env' }),
+        DatabaseModule,
+        ProjectionsModule,
+      ],
+      providers: [BillStateProjection],
+    }).compile();
+
+    await moduleRef.init();
+    prisma = moduleRef.get(PrismaService);
+    runner = moduleRef.get(ProjectionRunner);
+    projection = moduleRef.get(BillStateProjection);
+
+    await seed();
+  });
+
+  afterAll(async () => {
+    await prisma.eventStoreEntry.deleteMany({
+      where: { aggregateType: BILL_AGGREGATE_TYPE, aggregateId: billId },
+    });
+    await prisma.billStateView.deleteMany({ where: { billId } });
+    await moduleRef.close();
+  });
+
+  async function append(
+    version: number,
+    eventType: string,
+    payload: Prisma.InputJsonValue,
+    offsetMs: number,
+  ) {
+    await prisma.eventStoreEntry.create({
+      data: {
+        tenantId,
+        aggregateType: BILL_AGGREGATE_TYPE,
+        aggregateId: billId,
+        aggregateVersion: version,
+        eventType,
+        payload,
+        occurredAt: new Date(Date.now() - 3_600_000 + offsetMs),
+        correlationId: billId,
+      },
+    });
+  }
+
+  async function seed() {
+    await append(1, BillEventType.Opened, { billId, tableSessionId }, 0);
+    await append(
+      2,
+      BillEventType.PaymentRequested,
+      { billId, tableSessionId, status: 'PAYMENT_REQUESTED', totalCents: 1000, paidCents: 0 },
+      10,
+    );
+    await append(
+      3,
+      BillEventType.PaymentRegistered,
+      { billId, tableSessionId, status: 'PAID', totalCents: 1000, paidCents: 1000 },
+      20,
+    );
+    await append(4, BillEventType.Closed, { billId, tableSessionId, status: 'CLOSED' }, 30);
+  }
+
+  function meaningful(row: {
+    status: string;
+    totalCents: number;
+    paidCents: number;
+    paidAt: Date | null;
+    closedAt: Date | null;
+    lastGlobalSeq: bigint;
+  } | null) {
+    expect(row).not.toBeNull();
+    return {
+      status: row!.status,
+      totalCents: row!.totalCents,
+      paidCents: row!.paidCents,
+      paidAt: row!.paidAt?.toISOString() ?? null,
+      closedAt: row!.closedAt?.toISOString() ?? null,
+      lastGlobalSeq: row!.lastGlobalSeq.toString(),
+    };
+  }
+
+  it('catch-up reconstrói o lifecycle do Bill (aberto→pago→fechado)', async () => {
+    await runner.catchUp(projection);
+    const row = await prisma.billStateView.findUnique({ where: { billId } });
+    expect(meaningful(row)).toMatchObject({
+      status: 'CLOSED',
+      totalCents: 1000,
+      paidCents: 1000,
+    });
+    expect(row!.paidAt).not.toBeNull();
+    expect(row!.closedAt).not.toBeNull();
+  });
+
+  it('rebuild produz estado idêntico ao catch-up', async () => {
+    await runner.catchUp(projection);
+    const incremental = meaningful(
+      await prisma.billStateView.findUnique({ where: { billId } }),
+    );
+    await runner.rebuild(projection);
+    const rebuilt = meaningful(
+      await prisma.billStateView.findUnique({ where: { billId } }),
+    );
+    expect(rebuilt).toEqual(incremental);
+  });
+});

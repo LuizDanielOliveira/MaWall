@@ -40,6 +40,11 @@ const envSchema = z.object({
   // Lista (separada por vírgula) de e-mails que podem provisionar novas contas
   // (tenants) pela área de plataforma. Vazio = ninguém é super-admin.
   SUPER_ADMIN_EMAILS: z.string().optional(),
+
+  // CoreAI (Fase 6/parte 2): chave da Anthropic. Ausente = assistente roda no
+  // modo determinístico (degradação graciosa). Modelo configurável.
+  ANTHROPIC_API_KEY: z.string().optional(),
+  ANTHROPIC_MODEL: z.string().default('claude-sonnet-4-6'),
 }).superRefine((env, ctx) => {
   if (env.NODE_ENV !== 'production') return;
 

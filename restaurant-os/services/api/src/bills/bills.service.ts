@@ -19,7 +19,10 @@ import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { SettingsService } from '../settings/settings.service';
 import { StockService } from '../inventory/stock.service';
-import { DomainEventsService } from '../domain-events/domain-events.service';
+import {
+  DomainEventsService,
+  NOOP_DOMAIN_EVENTS,
+} from '../domain-events/domain-events.service';
 import { IdempotencyService } from '../domain-events/idempotency.service';
 import { ApplyDiscountDto } from './dto/apply-discount.dto';
 import { BillQueryDto, BillSortMode } from './dto/bill-query.dto';
@@ -45,8 +48,7 @@ export class BillsService {
     private readonly realtimeService: RealtimeService,
     private readonly settingsService: SettingsService,
     private readonly stockService: StockService,
-    @Optional()
-    private readonly domainEventsService?: DomainEventsService,
+    private readonly domainEventsService: DomainEventsService = NOOP_DOMAIN_EVENTS,
     @Optional()
     private readonly idempotencyService?: IdempotencyService,
   ) {}
@@ -409,6 +411,24 @@ export class BillsService {
         },
       });
 
+      await this.domainEventsService.appendWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        aggregateType: 'Bill',
+        aggregateId: bill.id,
+        correlationId: bill.tableSessionId,
+        eventType: 'bill.payment_requested',
+        payload: this.toJson({
+          billId: bill.id,
+          tableSessionId: bill.tableSessionId,
+          status: nextStatus,
+          totalCents: recalculated.totalCents,
+          paidCents: recalculated.paidCents,
+        }),
+        metadata: this.toJson({ source: 'BillsService.requestPayment' }),
+        createdBy: user.sub,
+      });
+
       return {
         ...recalculated,
         status: nextStatus,
@@ -506,6 +526,22 @@ export class BillsService {
             previousStatus: bill.status,
           }),
         },
+      });
+
+      await this.domainEventsService.appendWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        aggregateType: 'Bill',
+        aggregateId: bill.id,
+        correlationId: bill.tableSessionId,
+        eventType: 'bill.resumed',
+        payload: this.toJson({
+          billId: bill.id,
+          tableSessionId: bill.tableSessionId,
+          previousStatus: bill.status,
+        }),
+        metadata: this.toJson({ source: 'BillsService.resume' }),
+        createdBy: user.sub,
       });
 
       return resumedBill;
@@ -801,11 +837,12 @@ export class BillsService {
         },
       });
 
-      await this.domainEventsService?.appendWithin(tx, {
+      await this.domainEventsService.appendWithin(tx, {
         tenantId: user.tenantId,
         branchId,
         aggregateType: 'Bill',
         aggregateId: bill.id,
+        correlationId: bill.tableSessionId,
         eventType: 'bill.payment_registered',
         payload: this.toJson({
           billId: bill.id,
@@ -953,11 +990,12 @@ export class BillsService {
         },
       });
 
-      await this.domainEventsService?.appendWithin(tx, {
+      await this.domainEventsService.appendWithin(tx, {
         tenantId: user.tenantId,
         branchId,
         aggregateType: 'Bill',
         aggregateId: bill.id,
+        correlationId: bill.tableSessionId,
         eventType: 'bill.closed',
         payload: this.toJson({
           billId: bill.id,

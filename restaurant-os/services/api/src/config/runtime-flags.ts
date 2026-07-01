@@ -65,6 +65,11 @@ export function shouldRunDeadlineMonitor(configService: ConfigService) {
   return mode !== 'false';
 }
 
+export function shouldRunLoadMonitor(configService: ConfigService) {
+  const mode = featureMode(configService, 'LOAD_MONITOR_ENABLED', 'auto');
+  return mode !== 'false';
+}
+
 export function shouldUseRealtimeRedis(configService: ConfigService) {
   const mode = featureMode(
     configService,

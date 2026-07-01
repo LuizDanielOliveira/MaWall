@@ -1,0 +1,149 @@
+import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../../database/prisma.service';
+import { EvidenceService } from '../retrieval/evidence.service';
+import { AnthropicComposer } from './anthropic-composer';
+import {
+  guardStatements,
+  type Evidence,
+  type Statement,
+} from '../guard/truth-guard';
+
+export interface Briefing {
+  decisionId: string;
+  riskLevel: string;
+  generatedAt: Date;
+  source: 'llm' | 'deterministic';
+  evidenceCount: number;
+  recommendations: Statement[];
+  refused: Array<{ statement: Statement; reason: string }>;
+  refusedAll: boolean;
+}
+
+/**
+ * Compõe afirmações candidatas a partir da EVIDÊNCIA (reasoning determinístico).
+ * É o ponto de inserção do LLM: um modelo Claude receberia (evidence, riskLevel)
+ * e devolveria as frases COM refs; a saída passaria pelo MESMO guard. Como as
+ * frases nascem da evidência, elas já são fundamentadas por construção — o guard
+ * é a rede que pega qualquer ref inventada (por humano ou LLM).
+ */
+export function composeStatements(
+  evidence: Evidence[],
+  riskLevel: string,
+): Statement[] {
+  const statements: Statement[] = [];
+  const loadRef = evidence.find((e) => e.kind === 'load');
+  const breaches = evidence.filter((e) => e.kind === 'deadline_breach');
+  const ranked = evidence.filter((e) => e.kind === 'ranking');
+
+  if ((riskLevel === 'OVERLOAD' || riskLevel === 'CRITICAL') && loadRef) {
+    statements.push({
+      text: `Operação em ${riskLevel}. ${loadRef.summary}.`,
+      evidenceRefs: [loadRef.ref],
+      severity: 'critical',
+    });
+  }
+
+  for (const breach of breaches) {
+    statements.push({
+      text: `Priorize agora: ${breach.summary}.`,
+      evidenceRefs: [breach.ref],
+      severity: 'critical',
+    });
+  }
+
+  if (breaches.length === 0 && ranked[0]) {
+    statements.push({
+      text: `Próximo a sair: ${ranked[0].summary}.`,
+      evidenceRefs: [ranked[0].ref],
+      severity: 'warning',
+    });
+  }
+
+  if (statements.length === 0 && loadRef) {
+    statements.push({
+      text: 'Operação sob controle, sem sinais de risco.',
+      evidenceRefs: [loadRef.ref],
+      severity: 'info',
+    });
+  }
+
+  return statements;
+}
+
+/**
+ * Loop de raciocínio operacional (Fase 6): observar → recuperar evidência →
+ * recomendar → GUARD → registrar decisão. Só recomenda; humano decide.
+ */
+@Injectable()
+export class AssistantService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly evidenceService: EvidenceService,
+    private readonly llm: AnthropicComposer,
+  ) {}
+
+  async briefing(
+    tenantId: string,
+    branchId: string,
+    now: Date = new Date(),
+  ): Promise<Briefing> {
+    const { riskLevel, evidence } = await this.evidenceService.gather(
+      tenantId,
+      branchId,
+      now,
+    );
+
+    // Claude (se habilitado) redige a partir da evidência; senão, determinístico.
+    // Em ambos os casos a saída passa pelo MESMO guard.
+    let source: 'llm' | 'deterministic' = 'deterministic';
+    let candidates: Statement[] | null = null;
+    if (this.llm.enabled) {
+      candidates = await this.llm.compose(evidence, riskLevel);
+      if (candidates && candidates.length > 0) source = 'llm';
+    }
+    if (!candidates || candidates.length === 0) {
+      candidates = composeStatements(evidence, riskLevel);
+      source = 'deterministic';
+    }
+
+    const guarded = guardStatements(candidates, evidence);
+
+    const decisionId = await this.logDecision(tenantId, branchId, {
+      source,
+      riskLevel,
+      evidence,
+      grounded: guarded.grounded,
+      refused: guarded.refused,
+    });
+
+    return {
+      decisionId,
+      riskLevel,
+      generatedAt: now,
+      source,
+      evidenceCount: evidence.length,
+      recommendations: guarded.grounded,
+      refused: guarded.refused,
+      refusedAll: guarded.refusedAll,
+    };
+  }
+
+  private async logDecision(
+    tenantId: string,
+    branchId: string,
+    data: Record<string, unknown>,
+  ): Promise<string> {
+    // AiDecisionLog é dataset/observabilidade (alimenta a Fase 7 de feedback).
+    const log = await this.prisma.aiDecisionLog.create({
+      data: {
+        tenantId,
+        branchId,
+        decisionType: 'operational_briefing',
+        decisionData: data as unknown as Prisma.InputJsonValue,
+      },
+      select: { id: true },
+    });
+    return log.id;
+  }
+}

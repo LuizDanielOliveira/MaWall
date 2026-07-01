@@ -3,7 +3,6 @@ import {
   Injectable,
   Logger,
   NotFoundException,
-  Optional,
 } from '@nestjs/common';
 import {
   BillStatus,
@@ -22,7 +21,10 @@ import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { SettingsService } from '../settings/settings.service';
 import { StockService } from '../inventory/stock.service';
-import { DomainEventsService } from '../domain-events/domain-events.service';
+import {
+  DomainEventsService,
+  NOOP_DOMAIN_EVENTS,
+} from '../domain-events/domain-events.service';
 import { AddOrderItemDto } from './dto/add-order-item.dto';
 import { CancelOrderDto } from './dto/cancel-order.dto';
 import { CancelOrderItemDto } from './dto/cancel-order-item.dto';
@@ -41,8 +43,7 @@ export class OrdersService {
     private readonly realtimeService: RealtimeService,
     private readonly settingsService: SettingsService,
     private readonly stockService: StockService,
-    @Optional()
-    private readonly domainEventsService?: DomainEventsService,
+    private readonly domainEventsService: DomainEventsService = NOOP_DOMAIN_EVENTS,
   ) {}
 
   private getBranchId(user: JwtPayload) {
@@ -336,11 +337,12 @@ export class OrdersService {
         },
       });
 
-      await this.domainEventsService?.appendWithin(tx, {
+      await this.domainEventsService.appendWithin(tx, {
         tenantId: user.tenantId,
         branchId,
         aggregateType: 'Order',
         aggregateId: created.id,
+        correlationId: dto.tableSessionId,
         eventType: 'order.created',
         payload: this.toJson({
           orderId: created.id,
@@ -530,11 +532,12 @@ export class OrdersService {
         },
       });
 
-      await this.domainEventsService?.appendWithin(tx, {
+      await this.domainEventsService.appendWithin(tx, {
         tenantId: user.tenantId,
         branchId,
         aggregateType: 'Order',
         aggregateId: orderId,
+        correlationId: order.tableSessionId,
         eventType: 'order.item.added',
         payload: this.toJson({
           orderId,
@@ -732,11 +735,12 @@ export class OrdersService {
         },
       });
 
-      await this.domainEventsService?.appendWithin(tx, {
+      await this.domainEventsService.appendWithin(tx, {
         tenantId: user.tenantId,
         branchId,
         aggregateType: 'Order',
         aggregateId: orderId,
+        correlationId: order.tableSessionId,
         eventType: 'order.item.cancelled',
         payload: this.toJson({
           orderId,
@@ -1029,11 +1033,12 @@ export class OrdersService {
         )
         .filter((entry) => entry !== null);
 
-      await this.domainEventsService?.appendWithin(tx, {
+      await this.domainEventsService.appendWithin(tx, {
         tenantId: user.tenantId,
         branchId,
         aggregateType: 'Order',
         aggregateId: orderId,
+        correlationId: order.tableSessionId,
         eventType: 'order.sent',
         payload: this.toJson({
           orderId,
@@ -1327,11 +1332,12 @@ export class OrdersService {
         },
       });
 
-      await this.domainEventsService?.appendWithin(tx, {
+      await this.domainEventsService.appendWithin(tx, {
         tenantId: user.tenantId,
         branchId,
         aggregateType: 'Order',
         aggregateId: order.id,
+        correlationId: order.tableSessionId,
         eventType: 'order.cancelled',
         payload: this.toJson({
           orderId: order.id,

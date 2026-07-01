@@ -9,6 +9,6 @@ import { InventoryModule } from '../inventory/inventory.module';
   imports: [AuthModule, InventoryModule],
   controllers: [KitchenController],
   providers: [KitchenService, KitchenRankingService],
-  exports: [KitchenService],
+  exports: [KitchenService, KitchenRankingService],
 })
 export class KitchenModule {}

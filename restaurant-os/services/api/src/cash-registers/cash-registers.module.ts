@@ -4,11 +4,12 @@ import { OperationalAlertsModule } from '../operational-alerts/operational-alert
 import { SettingsModule } from '../settings/settings.module';
 import { CashRegistersController } from './cash-registers.controller';
 import { CashRegistersService } from './cash-registers.service';
+import { CashRegisterStateProjection } from './cash-register-state.projection';
 
 @Module({
   imports: [AuthModule, SettingsModule, OperationalAlertsModule],
   controllers: [CashRegistersController],
-  providers: [CashRegistersService],
-  exports: [CashRegistersService],
+  providers: [CashRegistersService, CashRegisterStateProjection],
+  exports: [CashRegistersService, CashRegisterStateProjection],
 })
 export class CashRegistersModule {}

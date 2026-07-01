@@ -1,0 +1,98 @@
+import Anthropic from '@anthropic-ai/sdk';
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { Evidence, Statement } from '../guard/truth-guard';
+
+/**
+ * Passo do LLM (Claude) do CoreAI. Recebe a EVIDÊNCIA e devolve as frases COM
+ * refs. A saída passa pelo MESMO guard do reasoning — se o modelo citar uma ref
+ * que não existe, o guard recusa. Sem chave (ANTHROPIC_API_KEY) ou em erro,
+ * `compose` devolve null → o assistente cai no modo determinístico.
+ */
+@Injectable()
+export class AnthropicComposer {
+  private readonly logger = new Logger(AnthropicComposer.name);
+  private readonly client: Anthropic | null;
+  private readonly model: string;
+
+  constructor(configService: ConfigService) {
+    const apiKey = configService.get<string>('ANTHROPIC_API_KEY');
+    this.model = configService.get<string>('ANTHROPIC_MODEL', 'claude-sonnet-4-6');
+    this.client = apiKey ? new Anthropic({ apiKey }) : null;
+  }
+
+  get enabled(): boolean {
+    return this.client !== null;
+  }
+
+  async compose(
+    evidence: Evidence[],
+    riskLevel: string,
+  ): Promise<Statement[] | null> {
+    if (!this.client) return null;
+
+    const evidenceBlock = evidence
+      .map((e) => `- ref="${e.ref}" (${e.kind}): ${e.summary}`)
+      .join('\n');
+
+    const system =
+      'Você é um assistente operacional de restaurante. REGRA ABSOLUTA: só ' +
+      'pode afirmar o que a EVIDÊNCIA fornecida sustenta. Cada afirmação DEVE ' +
+      'citar um ou mais "ref" da lista; NUNCA invente refs nem afirme algo sem ' +
+      'evidência. Seja conciso e acionável (o humano decide). Responda APENAS ' +
+      'com um array JSON de objetos {text, evidenceRefs, severity} onde ' +
+      'severity ∈ {"info","warning","critical"}. Sem texto fora do JSON.';
+
+    const user =
+      `Risco atual: ${riskLevel}\nEvidência disponível:\n${evidenceBlock}\n\n` +
+      'Gere as recomendações operacionais fundamentadas.';
+
+    try {
+      const response = await this.client.messages.create({
+        model: this.model,
+        max_tokens: 700,
+        system,
+        messages: [{ role: 'user', content: user }],
+      });
+      const text = response.content
+        .map((block) => (block.type === 'text' ? block.text : ''))
+        .join('');
+      return this.parseStatements(text);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`Claude indisponível, usando modo determinístico: ${message}`);
+      return null;
+    }
+  }
+
+  /** Extrai o array JSON da resposta de forma defensiva. */
+  private parseStatements(text: string): Statement[] | null {
+    const start = text.indexOf('[');
+    const end = text.lastIndexOf(']');
+    if (start === -1 || end === -1 || end <= start) return null;
+
+    try {
+      const raw = JSON.parse(text.slice(start, end + 1)) as unknown;
+      if (!Array.isArray(raw)) return null;
+
+      const statements: Statement[] = [];
+      for (const item of raw) {
+        if (!item || typeof item !== 'object') continue;
+        const obj = item as Record<string, unknown>;
+        const textValue = typeof obj.text === 'string' ? obj.text : null;
+        const refs = Array.isArray(obj.evidenceRefs)
+          ? obj.evidenceRefs.filter((r): r is string => typeof r === 'string')
+          : [];
+        if (!textValue) continue;
+        const severity =
+          obj.severity === 'critical' || obj.severity === 'warning'
+            ? obj.severity
+            : 'info';
+        statements.push({ text: textValue, evidenceRefs: refs, severity });
+      }
+      return statements;
+    } catch {
+      return null;
+    }
+  }
+}

@@ -17,7 +17,10 @@ import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { StockService } from '../inventory/stock.service';
-import { DomainEventsService } from '../domain-events/domain-events.service';
+import {
+  DomainEventsService,
+  NOOP_DOMAIN_EVENTS,
+} from '../domain-events/domain-events.service';
 import { TicketActionDto } from './dto/ticket-action.dto';
 import { TicketQueryDto } from './dto/ticket-query.dto';
 
@@ -30,7 +33,7 @@ export class KitchenService {
     private readonly auditLogService: AuditLogService,
     private readonly realtimeService: RealtimeService,
     private readonly stockService: StockService,
-    private readonly domainEventsService?: DomainEventsService,
+    private readonly domainEventsService: DomainEventsService = NOOP_DOMAIN_EVENTS,
   ) {}
 
   private getBranchId(user: JwtPayload) {
@@ -303,6 +306,7 @@ export class KitchenService {
         user,
         branchId,
         ticket.orderId,
+        ticket.order.tableSessionId,
         orderItemIds,
         OrderItemStatus.READY,
         'order.item.ready',
@@ -409,6 +413,7 @@ export class KitchenService {
         user,
         branchId,
         ticket.orderId,
+        ticket.order.tableSessionId,
         [orderItemId],
         OrderItemStatus.READY,
         'order.item.ready',
@@ -510,6 +515,7 @@ export class KitchenService {
         user,
         branchId,
         ticket.orderId,
+        ticket.order.tableSessionId,
         orderItemIds,
         OrderItemStatus.DELIVERED,
         'order.item.delivered',
@@ -628,6 +634,7 @@ export class KitchenService {
     user: JwtPayload,
     branchId: string,
     orderId: string,
+    tableSessionId: string,
     orderItemIds: string[],
     status: OrderItemStatus,
     eventType: string,
@@ -636,11 +643,12 @@ export class KitchenService {
     if (orderItemIds.length === 0) {
       return;
     }
-    await this.domainEventsService?.appendWithin(tx, {
+    await this.domainEventsService.appendWithin(tx, {
       tenantId: user.tenantId,
       branchId,
       aggregateType: 'Order',
       aggregateId: orderId,
+      correlationId: tableSessionId,
       eventType,
       payload: { orderId, orderItemIds, status },
       metadata: { source },
@@ -715,11 +723,12 @@ export class KitchenService {
 
     // Spine: status pós-envio progride aqui (cozinha/bar). Emite o evento de
     // Order para a projeção refletir o lifecycle completo, não congelar em SENT.
-    await this.domainEventsService?.appendWithin(tx, {
+    await this.domainEventsService.appendWithin(tx, {
       tenantId: order.tenantId,
       branchId: order.branchId,
       aggregateType: 'Order',
       aggregateId: orderId,
+      correlationId: order.tableSessionId,
       eventType: 'order.status.changed',
       payload: {
         orderId,

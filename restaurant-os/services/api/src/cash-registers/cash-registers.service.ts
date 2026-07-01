@@ -3,7 +3,6 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
-  Optional,
 } from '@nestjs/common';
 import {
   AlertSeverity,
@@ -18,7 +17,10 @@ import {
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
-import { DomainEventsService } from '../domain-events/domain-events.service';
+import {
+  DomainEventsService,
+  NOOP_DOMAIN_EVENTS,
+} from '../domain-events/domain-events.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { OperationalAlertsService } from '../operational-alerts/operational-alerts.service';
 import { SettingsService } from '../settings/settings.service';
@@ -50,8 +52,7 @@ export class CashRegistersService {
     private readonly realtimeService: RealtimeService,
     private readonly settingsService: SettingsService,
     private readonly alertsService: OperationalAlertsService,
-    @Optional()
-    private readonly domainEventsService?: DomainEventsService,
+    private readonly domainEventsService: DomainEventsService = NOOP_DOMAIN_EVENTS,
   ) {}
 
   async findCurrent(user: JwtPayload) {
@@ -378,7 +379,7 @@ export class CashRegistersService {
           },
         });
 
-        await this.domainEventsService?.appendWithin(tx, {
+        await this.domainEventsService.appendWithin(tx, {
           tenantId: user.tenantId,
           branchId,
           aggregateType: 'CashRegister',
@@ -477,7 +478,7 @@ export class CashRegistersService {
         },
       });
 
-      await this.domainEventsService?.appendWithin(tx, {
+      await this.domainEventsService.appendWithin(tx, {
         tenantId: user.tenantId,
         branchId,
         aggregateType: 'CashMovement',
@@ -624,7 +625,7 @@ export class CashRegistersService {
         },
       });
 
-      await this.domainEventsService?.appendWithin(tx, {
+      await this.domainEventsService.appendWithin(tx, {
         tenantId: user.tenantId,
         branchId,
         aggregateType: 'CashRegister',
@@ -728,7 +729,7 @@ export class CashRegistersService {
       await tx.cashMovement.deleteMany({
         where: { cashRegisterId: id, type: CashMovementType.CLOSING },
       });
-      return tx.cashRegister.update({
+      const updated = await tx.cashRegister.update({
         where: { id },
         data: {
           status: CashRegisterStatus.OPEN,
@@ -739,6 +740,19 @@ export class CashRegistersService {
           differenceCents: null,
         },
       });
+
+      await this.domainEventsService.appendWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        aggregateType: 'CashRegister',
+        aggregateId: id,
+        eventType: 'cash_register.reopened',
+        payload: this.toJson({ cashRegisterId: id }),
+        metadata: this.toJson({ source: 'CashRegistersService.reopen' }),
+        createdBy: user.sub,
+      });
+
+      return updated;
     });
 
     await this.auditLogService.create({

@@ -194,6 +194,12 @@ enum AiRecommendationStatus {
   EXPIRED
 }
 
+enum AiFeedbackVerdict {
+  ACCEPTED
+  REJECTED
+  IGNORED
+}
+
 enum AlertSeverity {
   INFO
   WARNING
@@ -238,6 +244,26 @@ enum DeadlineStatus {
   PENDING
   RESOLVED
   BREACHED
+}
+
+// Snapshot de carga/risco por filial (Fase 3), gravado pelo worker. Métrica de
+// PIOR CASO (p95/p99), não só média.
+model OperationalMetricSnapshot {
+  id                String   @id @default(cuid())
+  tenantId          String
+  branchId          String
+  capturedAt        DateTime @default(now())
+  riskLevel         String
+  pendingItems      Int      @default(0)
+  lateItems         Int      @default(0)
+  breachedDeadlines Int      @default(0)
+  prepP50           Float?
+  prepP90           Float?
+  prepP95           Float?
+  prepP99           Float?
+  sampleSize        Int      @default(0)
+
+  @@index([tenantId, branchId, capturedAt])
 }
 
 /**
@@ -1581,11 +1607,30 @@ model AiDecisionLog {
   decidedBy        String?
   createdAt        DateTime @default(now())
 
-  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  branch   Branch       @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  feedback AiFeedback[]
 
   @@index([tenantId, branchId])
   @@index([recommendationId])
   @@index([createdAt])
+}
+
+// Feedback humano sobre decisões da IA (Fase 7). É DATASET + observabilidade
+// (alimenta re-ranking / few-shot), NÃO fine-tuning de policy. Loop de avaliação.
+model AiFeedback {
+  id            String            @id @default(uuid())
+  tenantId      String
+  branchId      String
+  decisionLogId String
+  verdict       AiFeedbackVerdict
+  note          String?
+  createdBy     String?
+  createdAt     DateTime          @default(now())
+
+  decisionLog AiDecisionLog @relation(fields: [decisionLogId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, branchId, createdAt])
+  @@index([decisionLogId])
 }
 
 /**
@@ -1749,6 +1794,68 @@ model OrderItemStateView {
   updatedAt      DateTime @updatedAt
 
   @@index([orderId])
+  @@index([tenantId, branchId, status])
+}
+
+// Read model do agregado Bill (A2), derivado do event store. Descartável:
+// dropar + rebuild reproduz o mesmo estado. Mesmo molde da OrderStateView.
+model BillStateView {
+  billId             String    @id
+  tenantId           String
+  branchId           String?
+  tableSessionId     String
+  status             String
+  totalCents         Int       @default(0)
+  paidCents          Int       @default(0)
+  openedAt           DateTime
+  paymentRequestedAt DateTime?
+  paidAt             DateTime?
+  closedAt           DateTime?
+  cancelledAt        DateTime?
+  lastGlobalSeq      BigInt    @default(0)
+  updatedAt          DateTime  @updatedAt
+
+  @@index([tenantId, branchId, status])
+  @@index([tableSessionId])
+}
+
+// Read model do agregado TableSession (A3), derivado do event store.
+model TableSessionStateView {
+  tableSessionId String    @id
+  tenantId       String
+  branchId       String?
+  tableId        String
+  tableCode      String?
+  customerId     String?
+  partySize      Int?
+  waiterId       String?
+  status         String
+  openedAt       DateTime
+  closedAt       DateTime?
+  cancelledAt    DateTime?
+  lastGlobalSeq  BigInt    @default(0)
+  updatedAt      DateTime  @updatedAt
+
+  @@index([tenantId, branchId, status])
+  @@index([tableId])
+}
+
+// Read model do agregado CashRegister (A4), derivado do event store.
+model CashRegisterStateView {
+  cashRegisterId    String    @id
+  tenantId          String
+  branchId          String?
+  shiftId           String?
+  status            String
+  openingAmountCents Int      @default(0)
+  expectedCashCents Int?
+  countedCashCents  Int?
+  differenceCents   Int?
+  openedAt          DateTime
+  closedAt          DateTime?
+  lastGlobalSeq     BigInt    @default(0)
+  updatedAt         DateTime  @updatedAt
+
   @@index([tenantId, branchId, status])
 }
 

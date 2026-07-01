@@ -38,6 +38,11 @@ import { AuditLogsModule } from './audit/audit-logs.module';
 import { DomainEventsModule } from './domain-events/domain-events.module';
 import { ProjectionsModule } from './projections/projections.module';
 import { DeadlinesModule } from './deadlines/deadlines.module';
+import { SimulatorModule } from './simulator/simulator.module';
+import { ForensicsModule } from './forensics/forensics.module';
+import { OperationalLoadModule } from './operational-load/operational-load.module';
+import { CoreAiModule } from './core-ai/core-ai.module';
+import { BrainModule } from './brain/brain.module';
 import { CsrfOriginGuard } from './auth/guards/csrf-origin.guard';
 import { RedisThrottlerOptionsFactory } from './rate-limit/redis-throttler.storage';
 
@@ -57,6 +62,11 @@ import { RedisThrottlerOptionsFactory } from './rate-limit/redis-throttler.stora
     DomainEventsModule,
     ProjectionsModule,
     DeadlinesModule,
+    SimulatorModule,
+    ForensicsModule,
+    OperationalLoadModule,
+    CoreAiModule,
+    BrainModule,
     AuditModule,
     AuditLogsModule,
     HealthModule,
