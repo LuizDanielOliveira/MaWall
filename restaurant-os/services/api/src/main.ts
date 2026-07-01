@@ -13,9 +13,21 @@ async function bootstrap() {
 
   const port = configService.get<number>('PORT', 3333);
 
-  const corsOrigin = configService.get<string>('CORS_ORIGIN', '');
-  const allowedOrigins = corsOrigin
-    .split(',')
+  const railwayPublicDomain = configService.get<string>(
+    'RAILWAY_PUBLIC_DOMAIN',
+    '',
+  );
+  const configuredOrigins = [
+    configService.get<string>('CORS_ORIGIN', ''),
+    configService.get<string>('FRONTEND_URL', ''),
+    railwayPublicDomain
+      ? railwayPublicDomain.startsWith('http')
+        ? railwayPublicDomain
+        : `https://${railwayPublicDomain}`
+      : '',
+  ];
+  const allowedOrigins = configuredOrigins
+    .flatMap((origin) => origin.split(','))
     .map((origin) => origin.trim())
     .filter(Boolean);
 

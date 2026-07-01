@@ -28,6 +28,10 @@ export class CsrfOriginGuard implements CanActivate {
     }
 
     this.assertTrustedOrigin(request);
+    if (this.isAuthSessionRoute(request)) {
+      return true;
+    }
+
     this.assertCsrfToken(request);
 
     return true;
@@ -79,6 +83,17 @@ export class CsrfOriginGuard implements CanActivate {
     } catch {
       return null;
     }
+  }
+
+  private isAuthSessionRoute(request: Request) {
+    const path =
+      request.path ?? request.originalUrl?.split('?')[0] ?? request.url ?? '';
+
+    return (
+      path.endsWith('/auth/login') ||
+      path.endsWith('/auth/refresh') ||
+      path.endsWith('/auth/logout')
+    );
   }
 
   private allowedOrigins(request: Request) {
