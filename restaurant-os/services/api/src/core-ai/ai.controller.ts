@@ -13,6 +13,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { AssistantService } from './reasoning/assistant.service';
 import { FeedbackService } from './feedback/feedback.service';
+import { LearningService } from './learning/learning.service';
 import { AiFeedbackDto } from './dto/ai-feedback.dto';
 
 @UseGuards(JwtAuthGuard, PermissionGuard)
@@ -21,6 +22,7 @@ export class AiController {
   constructor(
     private readonly assistant: AssistantService,
     private readonly feedback: FeedbackService,
+    private readonly learning: LearningService,
   ) {}
 
   // Briefing operacional: só recomenda a partir de evidência do spine; sem
@@ -53,6 +55,15 @@ export class AiController {
   evaluation(@CurrentUser() user: JwtPayload) {
     const branchId = this.requireBranch(user);
     return this.feedback.evaluate(user.tenantId, branchId);
+  }
+
+  // Memória de aprendizado da IA: o que o feedback humano ensinou por filial
+  // (aceitação por tipo, notas do gestor, ajustes aplicados no último briefing).
+  @RequirePermissions('report.view')
+  @Get('learning')
+  learningProfile(@CurrentUser() user: JwtPayload) {
+    const branchId = this.requireBranch(user);
+    return this.learning.profile(user.tenantId, branchId);
   }
 
   private requireBranch(user: JwtPayload): string {

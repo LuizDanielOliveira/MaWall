@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { EvidenceService } from '../retrieval/evidence.service';
+import { LearningService } from '../learning/learning.service';
 import { AnthropicComposer } from './anthropic-composer';
 import {
   guardStatements,
@@ -81,6 +82,7 @@ export class AssistantService {
     private readonly prisma: PrismaService,
     private readonly evidenceService: EvidenceService,
     private readonly llm: AnthropicComposer,
+    private readonly learning: LearningService,
   ) {}
 
   async briefing(
@@ -88,18 +90,19 @@ export class AssistantService {
     branchId: string,
     now: Date = new Date(),
   ): Promise<Briefing> {
-    const { riskLevel, evidence } = await this.evidenceService.gather(
-      tenantId,
-      branchId,
-      now,
-    );
+    const [{ riskLevel, evidence }, learningProfile] = await Promise.all([
+      this.evidenceService.gather(tenantId, branchId, now),
+      this.learning.profile(tenantId, branchId),
+    ]);
 
-    // Claude (se habilitado) redige a partir da evidência; senão, determinístico.
-    // Em ambos os casos a saída passa pelo MESMO guard.
+    // Claude (se habilitado) redige a partir da evidência + APRENDIZADO da
+    // filial (feedback humano acumulado); senão, determinístico. Em ambos os
+    // casos a saída passa pelo MESMO guard.
+    const learningContext = this.learning.promptContext(learningProfile);
     let source: 'llm' | 'deterministic' = 'deterministic';
     let candidates: Statement[] | null = null;
     if (this.llm.enabled) {
-      candidates = await this.llm.compose(evidence, riskLevel);
+      candidates = await this.llm.compose(evidence, riskLevel, learningContext);
       if (candidates && candidates.length > 0) source = 'llm';
     }
     if (!candidates || candidates.length === 0) {
@@ -109,12 +112,21 @@ export class AssistantService {
 
     const guarded = guardStatements(candidates, evidence);
 
+    // Aprendizado aplicado APÓS o guard: re-ranking por aceitação humana,
+    // auditável (os ajustes ficam gravados na própria decisão).
+    const applied = this.learning.applyLearning(guarded.grounded, learningProfile);
+
     const decisionId = await this.logDecision(tenantId, branchId, {
       source,
       riskLevel,
       evidence,
-      grounded: guarded.grounded,
+      grounded: applied.statements,
       refused: guarded.refused,
+      learning: {
+        adjustments: applied.adjustments,
+        promptContextUsed: Boolean(learningContext),
+        memorySize: learningProfile.memorySize,
+      },
     });
 
     return {
@@ -123,7 +135,7 @@ export class AssistantService {
       generatedAt: now,
       source,
       evidenceCount: evidence.length,
-      recommendations: guarded.grounded,
+      recommendations: applied.statements,
       refused: guarded.refused,
       refusedAll: guarded.refusedAll,
     };

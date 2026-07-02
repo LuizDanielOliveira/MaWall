@@ -294,6 +294,9 @@ export function OperationalDashboard() {
       queryClient.invalidateQueries({ queryKey: ["cash-register-summary"] }),
       queryClient.invalidateQueries({ queryKey: ["shift-current"] }),
       queryClient.invalidateQueries({ queryKey: ["shifts"] }),
+      queryClient.invalidateQueries({ queryKey: ["brain"] }),
+      queryClient.invalidateQueries({ queryKey: ["assistant"] }),
+      queryClient.invalidateQueries({ queryKey: ["ai-learning"] }),
     ]);
   }
 

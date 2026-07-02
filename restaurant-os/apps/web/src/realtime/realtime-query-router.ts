@@ -95,6 +95,8 @@ export function invalidateOperationalQueries(
 
     if (tableEvent || orderEvent || productionEvent || billEvent) {
       tableKeys.forEach((key) => keys.add(key));
+      // Cérebro Operacional: o estado neural deriva desses mesmos eventos.
+      keys.add("brain");
     }
 
     if (orderEvent || productionEvent) {
@@ -120,8 +122,8 @@ export function invalidateOperationalQueries(
     }
 
     if (alertEvent) {
-      ["operational-alerts", "operational-alerts-summary"].forEach((key) =>
-        keys.add(key),
+      ["operational-alerts", "operational-alerts-summary", "ai-learning"].forEach(
+        (key) => keys.add(key),
       );
     }
 

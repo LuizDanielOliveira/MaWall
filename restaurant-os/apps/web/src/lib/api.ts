@@ -1361,6 +1361,25 @@ export type AssistantEval = {
   acceptanceRate: number | null;
 };
 
+// Memória de aprendizado da IA (Fase 7.5): o que o feedback humano ensinou.
+export type AssistantLearningKind = {
+  kind: "load" | "deadline_breach" | "ranking" | "other";
+  accepted: number;
+  rejected: number;
+  ignored: number;
+  total: number;
+  acceptanceRate: number | null;
+};
+export type AssistantLearning = {
+  windowDays: number;
+  decisions: number;
+  feedbacks: number;
+  memorySize: number;
+  kinds: AssistantLearningKind[];
+  recentNotes: Array<{ verdict: AiVerdict; note: string; createdAt: string }>;
+  lastAdjustments: string[];
+};
+
 export type CustomerStatus = "ACTIVE" | "BLOCKED";
 
 export type CustomerNote = {
@@ -2746,6 +2765,10 @@ export const api = {
 
   assistantEval(token: string) {
     return apiFetch<AssistantEval>("/assistant/eval", { token });
+  },
+
+  assistantLearning(token: string) {
+    return apiFetch<AssistantLearning>("/assistant/learning", { token });
   },
 
   startKitchenTicket(token: string, ticketId: string) {

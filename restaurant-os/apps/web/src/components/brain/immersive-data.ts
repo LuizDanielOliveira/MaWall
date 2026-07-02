@@ -1,0 +1,477 @@
+/* -------------------------------------------------------------------------- */
+/* Cérebro Imersivo — camada de dados.                                         */
+/* Traduz entidades reais (mesas, pedidos, produção, caixa, estoque, reservas) */
+/* em "hubs" 3D + arestas de relação, sem nenhum dado fictício. Cada hub carrega*/
+/* o id real da entidade que representa, então nada aqui é encenado.          */
+/* -------------------------------------------------------------------------- */
+
+import { useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "../../auth/auth-context";
+import {
+  api,
+  type AssistantBriefing,
+  type BrainState,
+  type KitchenTicket,
+  type RestaurantTable,
+} from "../../lib/api";
+import { formatCurrency, formatTime } from "../../ui/formatters";
+import { salonPulse, tableMeta, tableRisk } from "../../lib/floor-intel";
+import { getTicketElapsedSeconds } from "../production/production.utils";
+
+export type HubTone = "danger" | "warn" | "ok" | "neutral" | "bar";
+export type RegionKey = "salao" | "cozinha" | "bar" | "caixa" | "estoque" | "reservas";
+
+export type Hub = {
+  id: string;
+  name: string;
+  region: RegionKey;
+  message: string;
+  tone: HubTone;
+  progress: number;
+};
+
+export type Edge = { from: string; to: string };
+
+export type Region = {
+  key: RegionKey;
+  name: string;
+  color: string;
+  center: [number, number, number];
+};
+
+export type ImmersiveOrb = {
+  key: string;
+  label: string;
+  value: number;
+  unit: string;
+  color: string;
+};
+
+export const REGIONS: Region[] = [
+  { key: "salao", name: "Salão", color: "#7fb2ff", center: [-1.7, 0.55, 0.5] },
+  { key: "cozinha", name: "Cozinha", color: "#ffcf72", center: [1.55, 0.35, -0.15] },
+  { key: "bar", name: "Bar", color: "#b79cff", center: [0.35, 1.35, 0.7] },
+  { key: "caixa", name: "Caixa", color: "#5fe6a6", center: [0.1, -1.25, 0.55] },
+  { key: "estoque", name: "Estoque", color: "#f0a35a", center: [1.4, -0.55, -1.45] },
+  { key: "reservas", name: "Reservas", color: "#8f9dff", center: [-1.35, -0.7, -1.15] },
+];
+
+function localDate(date: Date): string {
+  const offset = date.getTimezoneOffset() * 60000;
+  return new Date(date.getTime() - offset).toISOString().slice(0, 10);
+}
+
+function shortId(id: string): string {
+  return id.slice(-4).toUpperCase();
+}
+
+/** Hubs de mesas (salão): só mesas com sessão viva, priorizadas por risco. */
+function buildTableHubs(tables: RestaurantTable[]) {
+  const hubs: Hub[] = [];
+  const edges: Edge[] = [];
+  const tableHubId = new Map<string, string>();
+
+  const withMeta = tables
+    .filter((t) => t.sessions?.[0])
+    .map((t) => ({ table: t, meta: tableMeta(t), risk: tableRisk(t, tableMeta(t)) }))
+    .sort((a, b) => b.risk.score - a.risk.score)
+    .slice(0, 6);
+
+  for (const { table, meta } of withMeta) {
+    const id = `table:${table.id}`;
+    tableHubId.set(table.id, id);
+    const name = table.name || `Mesa ${table.code}`;
+
+    let message = "ocupada";
+    let tone: HubTone = "neutral";
+    if (table.status === "WAITING_SERVICE") {
+      message = "chamando";
+      tone = "danger";
+    } else if (table.status === "WAITING_PAYMENT") {
+      message = "conta";
+      tone = "ok";
+    } else if (meta.ready > 0) {
+      message = "pronto p/ servir";
+      tone = "ok";
+    } else if (meta.preparing > 0) {
+      message = "em preparo";
+      tone = "warn";
+    } else if (meta.orders > 0) {
+      message = "pedido enviado";
+      tone = "neutral";
+    }
+
+    hubs.push({
+      id,
+      name,
+      region: "salao",
+      message,
+      tone,
+      progress: Math.min(1, meta.elapsedMin / 60),
+    });
+  }
+
+  return { hubs, edges, tableHubId };
+}
+
+type EmbeddedSession = NonNullable<RestaurantTable["sessions"]>[number];
+type EmbeddedOrder = NonNullable<EmbeddedSession["orders"]>[number];
+
+/** Hubs de pedidos ativos (ligados à mesa de origem). */
+function buildOrderHubs(tables: RestaurantTable[], tableHubId: Map<string, string>) {
+  const hubs: Hub[] = [];
+  const edges: Edge[] = [];
+  const orderHubId = new Map<string, string>();
+
+  const activeOrders: Array<{ tableId: string; order: EmbeddedOrder }> = [];
+  for (const table of tables) {
+    const session = table.sessions?.[0];
+    if (!session) continue;
+    for (const order of session.orders ?? []) {
+      if (order.status === "DRAFT" || order.status === "CANCELLED" || order.status === "DELIVERED") continue;
+      activeOrders.push({ tableId: table.id, order });
+    }
+  }
+  activeOrders.sort((a, b) => (a.order.createdAt < b.order.createdAt ? 1 : -1));
+
+  for (const { tableId, order } of activeOrders.slice(0, 4)) {
+    const id = `order:${order.id}`;
+    orderHubId.set(order.id, id);
+    const items = order.items ?? [];
+    const readyItems = items.filter((i) => i.status === "READY" || i.status === "DELIVERED").length;
+
+    let message = "recebido";
+    let tone: HubTone = "neutral";
+    if (order.status === "READY") {
+      message = "pronto";
+      tone = "ok";
+    } else if (order.status === "PARTIALLY_READY") {
+      message = "parcialmente pronto";
+      tone = "warn";
+    } else if (order.status === "IN_PREPARATION") {
+      message = "em preparo";
+      tone = "warn";
+    }
+
+    hubs.push({
+      id,
+      name: `Pedido #${shortId(order.id)}`,
+      region: "salao",
+      message,
+      tone,
+      progress: items.length ? readyItems / items.length : 0,
+    });
+
+    const tableHub = tableHubId.get(tableId);
+    if (tableHub) edges.push({ from: tableHub, to: id });
+  }
+
+  return { hubs, edges, orderHubId };
+}
+
+/** Hubs de produção (cozinha ou bar) a partir de tickets ativos. */
+function buildProductionHubs(
+  tickets: KitchenTicket[],
+  region: "cozinha" | "bar",
+  orderHubId: Map<string, string>,
+  tableHubId: Map<string, string>,
+) {
+  const hubs: Hub[] = [];
+  const edges: Edge[] = [];
+
+  const rows: Array<{ ticket: KitchenTicket; name: string; qty: number; elapsedMin: number; targetMin: number }> = [];
+  for (const ticket of tickets) {
+    if (ticket.status === "DELIVERED" || ticket.status === "CANCELLED") continue;
+    const elapsedMin = Math.round(getTicketElapsedSeconds(ticket) / 60);
+    for (const item of ticket.items ?? []) {
+      const product = item.orderItem?.product;
+      if (!product) continue;
+      rows.push({
+        ticket,
+        name: product.name,
+        qty: item.orderItem?.quantity ?? 1,
+        elapsedMin,
+        targetMin: product.preparationTimeMinutes ?? 12,
+      });
+    }
+  }
+  rows.sort((a, b) => b.elapsedMin - a.elapsedMin);
+
+  for (const row of rows.slice(0, region === "cozinha" ? 6 : 4)) {
+    const { ticket, name, qty, elapsedMin, targetMin } = row;
+    const id = `prod:${ticket.id}:${name}`;
+
+    let message = `em preparo · ${elapsedMin}min`;
+    let tone: HubTone = region === "bar" ? "bar" : "warn";
+    if (ticket.status === "READY") {
+      message = "pronto";
+      tone = "ok";
+    } else if (ticket.status === "OPEN") {
+      message = "na fila";
+      tone = "neutral";
+    } else if (elapsedMin > targetMin) {
+      tone = "danger";
+    }
+
+    hubs.push({
+      id,
+      name: qty > 1 ? `${name} x${qty}` : name,
+      region,
+      message,
+      tone,
+      progress: Math.min(1, elapsedMin / Math.max(1, targetMin)),
+    });
+
+    const tableId = ticket.order?.session?.table?.id;
+    const orderHub = ticket.orderId ? orderHubId.get(ticket.orderId) : undefined;
+    const tableHub = tableId ? tableHubId.get(tableId) : undefined;
+    if (orderHub) edges.push({ from: orderHub, to: id });
+    else if (tableHub) edges.push({ from: tableHub, to: id });
+  }
+
+  return { hubs, edges };
+}
+
+/** Hubs de caixa: contas aguardando pagamento + caixas abertos. */
+function buildCaixaHubs(
+  tables: RestaurantTable[],
+  registers: Awaited<ReturnType<typeof api.cashRegisters>>["data"] | undefined,
+  tableHubId: Map<string, string>,
+) {
+  const hubs: Hub[] = [];
+  const edges: Edge[] = [];
+
+  const waiting = tables
+    .filter((t) => {
+      const bill = t.sessions?.[0]?.bill;
+      return t.status === "WAITING_PAYMENT" || bill?.status === "PAYMENT_REQUESTED" || bill?.status === "PARTIALLY_PAID";
+    })
+    .slice(0, 4);
+
+  for (const table of waiting) {
+    const bill = table.sessions?.[0]?.bill;
+    const remaining = Math.max(0, (bill?.totalCents ?? 0) - (bill?.paidCents ?? 0));
+    const elapsedMin = tableMeta(table).elapsedMin;
+    const id = `bill:${table.id}`;
+    hubs.push({
+      id,
+      name: formatCurrency(remaining),
+      region: "caixa",
+      message: `aguardando · ${elapsedMin}min`,
+      tone: elapsedMin > 10 ? "danger" : "warn",
+      progress: Math.min(1, elapsedMin / 20),
+    });
+    const tableHub = tableHubId.get(table.id);
+    if (tableHub) edges.push({ from: tableHub, to: id });
+  }
+
+  for (const summary of (registers ?? []).slice(0, 3)) {
+    const reg = summary.cashRegister;
+    hubs.push({
+      id: `register:${reg.id}`,
+      name: reg.name || "Caixa",
+      region: "caixa",
+      message: formatCurrency(summary.cash.expectedCashCents),
+      tone: "neutral",
+      progress: 0.6,
+    });
+  }
+
+  return { hubs, edges };
+}
+
+/** Hubs de estoque: ingredientes em baixa ou zerados. */
+function buildEstoqueHubs(ingredients: Awaited<ReturnType<typeof api.ingredients>>["data"] | undefined) {
+  const hubs: Hub[] = [];
+  for (const ingredient of (ingredients ?? []).slice(0, 4)) {
+    hubs.push({
+      id: `stock:${ingredient.id}`,
+      name: ingredient.name,
+      region: "estoque",
+      message:
+        ingredient.stockStatus === "OUT"
+          ? "esgotado"
+          : `baixo · ${ingredient.currentStock}${ingredient.unit.toLowerCase()}`,
+      tone: ingredient.stockStatus === "OUT" ? "danger" : "warn",
+      progress: ingredient.minimumStock > 0 ? Math.min(1, ingredient.currentStock / ingredient.minimumStock) : 0,
+    });
+  }
+  return { hubs };
+}
+
+/** Hubs de reservas próximas (ligadas à mesa quando já atribuída). */
+function buildReservasHubs(
+  reservations: Awaited<ReturnType<typeof api.reservations>> | undefined,
+  tableHubId: Map<string, string>,
+) {
+  const hubs: Hub[] = [];
+  const edges: Edge[] = [];
+  const now = Date.now();
+  const upcoming = (reservations ?? [])
+    .filter((r) => r.status === "PENDING" || r.status === "CONFIRMED" || r.status === "SEATED")
+    .filter((r) => {
+      const startsAt = new Date(r.startsAt).getTime();
+      return startsAt > now - 30 * 60000 && startsAt < now + 4 * 3600000;
+    })
+    .sort((a, b) => (a.startsAt < b.startsAt ? -1 : 1))
+    .slice(0, 4);
+
+  for (const r of upcoming) {
+    const id = `reservation:${r.id}`;
+    hubs.push({
+      id,
+      name: r.name || "Reserva",
+      region: "reservas",
+      message: `${formatTime(r.startsAt)} · ${r.partySize} lugares`,
+      tone: r.status === "SEATED" ? "ok" : r.status === "CONFIRMED" ? "neutral" : "warn",
+      progress: 0.5,
+    });
+    const tableHub = r.tableId ? tableHubId.get(r.tableId) : undefined;
+    if (tableHub) edges.push({ from: id, to: tableHub });
+  }
+
+  return { hubs, edges };
+}
+
+export type ImmersiveUniverse = {
+  regions: Region[];
+  hubs: Hub[];
+  edges: Edge[];
+  orbs: ImmersiveOrb[];
+  thoughts: string[];
+  isLoading: boolean;
+};
+
+export function useImmersiveUniverse(
+  token: string | null,
+  enabled: boolean,
+  brain: BrainState | null,
+  briefing: AssistantBriefing | null,
+  realtimeActive = false,
+): ImmersiveUniverse {
+  const { user } = useAuth();
+  const permissions = user?.permissions ?? [];
+  const has = (perm: string) => permissions.includes(perm);
+
+  // Com socket ativo, a invalidação por evento manda; polling é só fallback.
+  const poll = (ms: number) => (enabled ? (realtimeActive ? false : ms) : false);
+
+  const tablesQuery = useQuery({
+    queryKey: ["tables"],
+    queryFn: () => api.tables(token as string),
+    enabled: Boolean(token && enabled && has("table.view")),
+    refetchInterval: poll(4_000),
+  });
+  const kitchenQuery = useQuery({
+    queryKey: ["kitchen", "tickets"],
+    queryFn: () => api.kitchenTickets(token as string),
+    enabled: Boolean(token && enabled && has("kitchen.queue.view")),
+    refetchInterval: poll(4_000),
+  });
+  const barQuery = useQuery({
+    queryKey: ["bar", "tickets"],
+    queryFn: () => api.barTickets(token as string),
+    enabled: Boolean(token && enabled && has("bar.queue.view")),
+    refetchInterval: poll(4_000),
+  });
+  const registersQuery = useQuery({
+    queryKey: ["cash-registers", "open"],
+    queryFn: () => api.cashRegisters(token as string, { status: "OPEN", limit: 5 }),
+    enabled: Boolean(token && enabled && has("cash_register.view")),
+    refetchInterval: poll(8_000),
+  });
+  const ingredientsQuery = useQuery({
+    queryKey: ["ingredients", "low-stock"],
+    queryFn: () => api.ingredients(token as string, { lowStock: true, sort: "low-stock", limit: 5 }),
+    enabled: Boolean(token && enabled && has("ingredient.view")),
+    refetchInterval: poll(15_000),
+  });
+  const reservationsQuery = useQuery({
+    queryKey: ["reservations", "immersive"],
+    queryFn: () => api.reservations(token as string),
+    enabled: Boolean(token && enabled && (has("reservation.view") || has("reservation.manage"))),
+    refetchInterval: poll(15_000),
+  });
+  const revenueQuery = useQuery({
+    queryKey: ["report", "overview", "today-immersive"],
+    queryFn: () => api.reportOverview(token as string, { from: localDate(new Date()), to: localDate(new Date()) }),
+    enabled: Boolean(token && enabled && has("report.view")),
+    refetchInterval: enabled ? 30_000 : false,
+  });
+
+  return useMemo(() => {
+    const tables = tablesQuery.data ?? [];
+    const { hubs: tableHubs, tableHubId } = buildTableHubs(tables);
+    const { hubs: orderHubs, edges: orderEdges, orderHubId } = buildOrderHubs(tables, tableHubId);
+    const { hubs: kitchenHubs, edges: kitchenEdges } = buildProductionHubs(
+      kitchenQuery.data ?? [],
+      "cozinha",
+      orderHubId,
+      tableHubId,
+    );
+    const { hubs: barHubs, edges: barEdges } = buildProductionHubs(
+      barQuery.data ?? [],
+      "bar",
+      orderHubId,
+      tableHubId,
+    );
+    const { hubs: caixaHubs, edges: caixaEdges } = buildCaixaHubs(
+      tables,
+      registersQuery.data?.data,
+      tableHubId,
+    );
+    const { hubs: estoqueHubs } = buildEstoqueHubs(ingredientsQuery.data?.data);
+    const { hubs: reservasHubs, edges: reservasEdges } = buildReservasHubs(
+      reservationsQuery.data,
+      tableHubId,
+    );
+
+    const hubs = [...tableHubs, ...orderHubs, ...kitchenHubs, ...barHubs, ...caixaHubs, ...estoqueHubs, ...reservasHubs];
+    const edges = [...orderEdges, ...kitchenEdges, ...barEdges, ...caixaEdges, ...reservasEdges];
+
+    const stageCount = (id: string) => brain?.stages.find((s) => s.id === id)?.count ?? 0;
+    const pulse = salonPulse(tables);
+    const grossCents = revenueQuery.data?.sales.grossSalesCents ?? 0;
+
+    const orbs: ImmersiveOrb[] = [
+      { key: "mesas", label: "Mesas", value: stageCount("mesas") || pulse.occupied + pulse.service + pulse.payment, unit: "", color: "#9fb0c4" },
+      { key: "pedidos", label: "Pedidos", value: stageCount("pedidos"), unit: "", color: "#9fb0c4" },
+      { key: "carga", label: "Cozinha", value: Math.min(100, stageCount("cozinha") * 12 + stageCount("prontos") * 6), unit: "%", color: "#ffcf72" },
+      { key: "pag", label: "Pgto", value: stageCount("contas"), unit: "", color: "#9fb0c4" },
+      { key: "fat", label: "Faturam.", value: Math.round(grossCents / 100) / 10, unit: "k", color: "#5fe6a6" },
+    ];
+
+    const thoughts =
+      briefing?.recommendations.length
+        ? briefing.recommendations.map((r) => r.text)
+        : [
+            pulse.total > 0
+              ? `Salão com ${pulse.occupancyPct}% de ocupação — ${pulse.guests} pessoas na casa agora.`
+              : "Nenhuma mesa aberta no momento — operação em repouso.",
+            pulse.kitchenLoad > 0 || pulse.barReady > 0
+              ? `Produção: ${pulse.kitchenLoad} item(ns) em preparo, ${pulse.barReady} pronto(s) para entrega.`
+              : "Cozinha e bar sem fila no momento.",
+          ];
+
+    const isLoading =
+      enabled &&
+      (tablesQuery.isLoading || kitchenQuery.isLoading || barQuery.isLoading);
+
+    return { regions: REGIONS, hubs, edges, orbs, thoughts, isLoading };
+  }, [
+    tablesQuery.data,
+    tablesQuery.isLoading,
+    kitchenQuery.data,
+    kitchenQuery.isLoading,
+    barQuery.data,
+    barQuery.isLoading,
+    registersQuery.data,
+    ingredientsQuery.data,
+    reservationsQuery.data,
+    revenueQuery.data,
+    brain,
+    briefing,
+    enabled,
+  ]);
+}
