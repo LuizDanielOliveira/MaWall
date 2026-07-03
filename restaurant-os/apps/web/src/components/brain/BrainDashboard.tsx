@@ -12,17 +12,25 @@ import {
   Search,
   Sparkles,
   SlidersHorizontal,
+  TrendingUp,
   TriangleAlert,
+  X,
+  Zap,
 } from "lucide-react";
 import {
   api,
+  type AiRecommendationAction,
   type AiVerdict,
   type AssistantBriefing,
   type AssistantLearning,
+  type AssistantResolution,
+  type BrainOccupancyForecast,
+  type BrainOperatingProfile,
   type BrainState,
   type OperationalRiskLevel,
 } from "../../lib/api";
-import { formatCurrency } from "../../ui/formatters";
+import { formatCurrency, formatElapsed } from "../../ui/formatters";
+import { usePermissions } from "../../auth/permissions";
 import { Badge, Button, EmptyState, MetricCard, PageHeader } from "../../ui/components";
 import { Gauge } from "./Gauge";
 import { useBrainDashboard, type FlowTicket } from "./brain-dashboard-data";
@@ -51,6 +59,8 @@ const LEARNING_KIND_LABEL: Record<string, string> = {
   load: "Carga operacional",
   deadline_breach: "Prazos estourados",
   ranking: "Fila de preparo",
+  table: "Mesas do salão",
+  salon: "Salão (padrões/previsão)",
   other: "Outros",
 };
 
@@ -61,6 +71,19 @@ function loadColor(pct: number): string {
   return "var(--st-available)";
 }
 
+const ACTION_PERMISSION: Record<string, string> = {
+  "table.request_bill": "bill.request_payment",
+  "table.mark_clean": "table.manage",
+};
+
+const DAYPART_LABEL: Record<string, string> = {
+  manha: "Manhã",
+  almoco: "Almoço",
+  tarde: "Tarde",
+  jantar: "Jantar",
+  noite: "Noite",
+};
+
 export function BrainDashboard({
   token,
   realtimeActive,
@@ -68,6 +91,14 @@ export function BrainDashboard({
   briefing,
   learning,
   acceptanceRate,
+  resolution,
+  profile,
+  forecast,
+  actionRecommendations,
+  actionBusy,
+  actionError,
+  onApplyAction,
+  onDismissAction,
   givenVerdict,
   feedbackPending,
   onFeedback,
@@ -79,11 +110,20 @@ export function BrainDashboard({
   briefing: AssistantBriefing | null;
   learning: AssistantLearning | null;
   acceptanceRate: number | null;
+  resolution: AssistantResolution | null;
+  profile: BrainOperatingProfile | null;
+  forecast: BrainOccupancyForecast | null;
+  actionRecommendations: AiRecommendationAction[];
+  actionBusy: boolean;
+  actionError: string | null;
+  onApplyAction: (id: string) => void;
+  onDismissAction: (id: string) => void;
   givenVerdict?: AiVerdict;
   feedbackPending: boolean;
   onFeedback: (verdict: AiVerdict) => void;
   onEnterCerebro: () => void;
 }) {
+  const { can } = usePermissions();
   const data = useBrainDashboard(token, brain, realtimeActive);
   const risk = brain?.riskLevel ?? "NORMAL";
   const [clock, setClock] = useState(() => new Date().toLocaleTimeString("pt-BR"));
@@ -191,6 +231,12 @@ export function BrainDashboard({
               <strong>{acceptanceRate != null ? `${Math.round(acceptanceRate * 100)}%` : "—"}</strong>
               <span>aceitação IA</span>
             </div>
+            <div className="bd-stat-chip is-success">
+              <strong>
+                {resolution?.rate != null ? `${Math.round(resolution.rate * 100)}%` : "—"}
+              </strong>
+              <span>resolvidas no mundo real</span>
+            </div>
           </div>
         }
       />
@@ -265,6 +311,66 @@ export function BrainDashboard({
 
           <section className="bd-panel">
             <header className="bd-panel-head">
+              <TrendingUp size={16} />
+              <strong>Previsão do salão</strong>
+              <span className="bd-panel-updated">
+                {forecast ? (
+                  <Badge tone={forecast.fillsInMin !== null ? "warning" : "success"} dot>
+                    {forecast.fillsInMin !== null
+                      ? `lota em ~${forecast.fillsInMin}min`
+                      : "sem aperto previsto"}
+                  </Badge>
+                ) : (
+                  "coletando padrão…"
+                )}
+              </span>
+            </header>
+            {forecast ? (
+              <div className="bd-forecast">
+                <div className="bd-forecast-windows">
+                  {forecast.windows.map((window) => {
+                    const pct = forecast.totalTables
+                      ? Math.round((window.expectedActive / forecast.totalTables) * 100)
+                      : 0;
+                    return (
+                      <div key={window.atMin} className="bd-forecast-window">
+                        <span className="bd-forecast-at">+{window.atMin}min</span>
+                        <div className="bd-forecast-bar">
+                          <span
+                            style={{
+                              width: `${pct}%`,
+                              background:
+                                window.expectedFree <= 1
+                                  ? "var(--danger)"
+                                  : window.expectedFree <= 3
+                                    ? "var(--warning)"
+                                    : "var(--success)",
+                            }}
+                          />
+                        </div>
+                        <span className="bd-forecast-detail">
+                          {window.expectedActive}/{forecast.totalTables} · {window.expectedFree} livre
+                          {window.expectedFree === 1 ? "" : "s"}
+                          {window.reservations > 0 && ` · ${window.reservations} reserva(s)`}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+                <p className="bd-forecast-foot">
+                  Perfil aprendido + reservas confirmadas + giro atual · confiança{" "}
+                  {Math.round(forecast.confidence * 100)}% ({forecast.activeNow} ativas agora)
+                </p>
+              </div>
+            ) : (
+              <p className="bd-learning-empty">
+                A previsão nasce do histórico da casa — o monitor de padrões ainda está coletando.
+              </p>
+            )}
+          </section>
+
+          <section className="bd-panel">
+            <header className="bd-panel-head">
               <ChefHat size={16} />
               <strong>Fluxo da cozinha</strong>
               <span className="bd-panel-updated">
@@ -304,6 +410,56 @@ export function BrainDashboard({
                   <span>vereditos humanos</span>
                 </div>
               </div>
+              {learning?.resolution && learning.resolution.observed > 0 && (
+                <p className="bd-learning-resolution">
+                  Desfecho real: <strong>
+                    {learning.resolution.rate !== null
+                      ? `${Math.round(learning.resolution.rate * 100)}%`
+                      : "—"}
+                  </strong>{" "}
+                  das recomendações de mesa resolvidas
+                  {learning.resolution.avgMinutes
+                    ? ` em ~${learning.resolution.avgMinutes}min`
+                    : ""}{" "}
+                  ({learning.resolution.observed} observada
+                  {learning.resolution.observed === 1 ? "" : "s"} · sem clique humano)
+                </p>
+              )}
+              {profile && profile.sessionsSampled > 0 && (
+                <div className="bd-profile">
+                  <span className="bd-profile-label">
+                    O normal da casa <em>({profile.sessionsSampled} sessões · {profile.windowDays}d)</em>
+                  </span>
+                  <div className="bd-profile-chips">
+                    {profile.stayOverallMin != null && (
+                      <span className="bd-profile-chip">
+                        Permanência <strong>{formatElapsed(profile.stayOverallMin)}</strong>
+                      </span>
+                    )}
+                    {profile.cleaningMedianMin != null && (
+                      <span className="bd-profile-chip">
+                        Limpeza <strong>{profile.cleaningMedianMin}min</strong>
+                      </span>
+                    )}
+                    {profile.paymentMedianMin != null && (
+                      <span className="bd-profile-chip">
+                        Espera pgto <strong>{formatElapsed(profile.paymentMedianMin)}</strong>
+                      </span>
+                    )}
+                    {Object.entries(profile.prepByStation).map(([station, stat]) => (
+                      <span key={station} className="bd-profile-chip">
+                        Preparo {station === "BAR" ? "bar" : "cozinha"} <strong>{stat.medianMin}min</strong>
+                      </span>
+                    ))}
+                    {Object.entries(profile.ticketByDaypart).map(([daypart, stat]) => (
+                      <span key={daypart} className="bd-profile-chip">
+                        Ticket {DAYPART_LABEL[daypart] ?? daypart}{" "}
+                        <strong>{formatCurrency(stat.avgCents)}</strong>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
               {learnedKinds.length > 0 ? (
                 <div className="bd-learning-kinds">
                   {learnedKinds.map((kind) => {
@@ -398,6 +554,47 @@ export function BrainDashboard({
               <span className="bd-reasoning-caret" />
             </div>
           </div>
+
+          {actionRecommendations.length > 0 && (
+            <div className="bd-actions">
+              <span className="bd-recos-label">
+                <Zap size={12} /> Ações prontas · 1 clique · auditado
+              </span>
+              {actionRecommendations.slice(0, 3).map((action) => {
+                const allowed = can(ACTION_PERMISSION[action.actionKey] ?? "report.view");
+                return (
+                  <div key={action.id} className="bd-action">
+                    <div className="bd-action-copy">
+                      <strong>{action.title}</strong>
+                      <small>{action.description}</small>
+                    </div>
+                    <div className="bd-action-buttons">
+                      {allowed && (
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          disabled={actionBusy}
+                          onClick={() => onApplyAction(action.id)}
+                        >
+                          Aplicar
+                        </Button>
+                      )}
+                      <button
+                        type="button"
+                        className="bd-action-dismiss"
+                        title="Descartar (a IA aprende)"
+                        disabled={actionBusy}
+                        onClick={() => onDismissAction(action.id)}
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+              {actionError && <span className="bd-action-error">{actionError}</span>}
+            </div>
+          )}
 
           <div className="bd-recos">
             <span className="bd-recos-label">Recomendações priorizadas</span>

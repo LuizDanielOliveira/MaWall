@@ -1335,6 +1335,41 @@ export type BrainState = {
   flow: BrainEdge[];
 };
 
+// Fase 8-A: perfil operacional aprendido do histórico da filial.
+export type BrainBucketStat = { medianMin: number; sample: number };
+export type BrainOperatingProfile = {
+  version: number;
+  computedAt: string;
+  windowDays: number;
+  sessionsSampled: number;
+  stayByBucket: Record<string, BrainBucketStat>;
+  stayOverallMin: number | null;
+  cleaningMedianMin: number | null;
+  paymentMedianMin: number | null;
+  prepByStation: Record<string, BrainBucketStat>;
+  ticketByDaypart: Record<string, { avgCents: number; sample: number }>;
+  occupancyCurve: Record<string, { avgActive: number; sample: number }>;
+};
+
+// Fase 8-A: previsão de ocupação (janelas de 30min, 120min de horizonte).
+export type BrainForecastWindow = {
+  atMin: number;
+  expectedActive: number;
+  expectedFree: number;
+  departures: number;
+  reservations: number;
+  walkins: number;
+};
+export type BrainOccupancyForecast = {
+  generatedAt: string;
+  totalTables: number;
+  activeNow: number;
+  windows: BrainForecastWindow[];
+  fillsInMin: number | null;
+  freeingBeforeFill: number;
+  confidence: number;
+};
+
 // CoreAI (Fase 6/7): assistente operacional + feedback.
 export type AiVerdict = "ACCEPTED" | "REJECTED" | "IGNORED";
 export type AiSeverity = "info" | "warning" | "critical";
@@ -1353,12 +1388,37 @@ export type AssistantBriefing = {
   refused: Array<{ statement: AiStatement; reason: string }>;
   refusedAll: boolean;
 };
+// Fase 8-B: desfecho OBSERVADO das recomendações no mundo real.
+export type AssistantResolution = {
+  observed: number;
+  resolved: number;
+  rate: number | null;
+  avgMinutes: number | null;
+  byKind: Record<
+    string,
+    { observed: number; resolved: number; rate: number | null }
+  >;
+};
+
 export type AssistantEval = {
   total: number;
   accepted: number;
   rejected: number;
   ignored: number;
   acceptanceRate: number | null;
+  resolution: AssistantResolution;
+};
+
+// Fase 8-C: recomendação executável (catálogo fechado, 1 clique).
+export type AiRecommendationAction = {
+  id: string;
+  title: string;
+  description: string;
+  actionKey: "table.request_bill" | "table.mark_clean";
+  actionData: { tableId: string; ref: string; decisionId: string };
+  status: "PENDING" | "APPLIED" | "DISMISSED" | "EXPIRED";
+  expiresAt: string | null;
+  createdAt: string;
 };
 
 // Memória de aprendizado da IA (Fase 7.5): o que o feedback humano ensinou.
@@ -1378,6 +1438,7 @@ export type AssistantLearning = {
   kinds: AssistantLearningKind[];
   recentNotes: Array<{ verdict: AiVerdict; note: string; createdAt: string }>;
   lastAdjustments: string[];
+  resolution: AssistantResolution;
 };
 
 export type CustomerStatus = "ACTIVE" | "BLOCKED";
@@ -2748,6 +2809,14 @@ export const api = {
     return apiFetch<BrainState>("/brain/state", { token });
   },
 
+  brainProfile(token: string) {
+    return apiFetch<BrainOperatingProfile | null>("/brain/profile", { token });
+  },
+
+  brainForecast(token: string) {
+    return apiFetch<BrainOccupancyForecast | null>("/brain/forecast", { token });
+  },
+
   assistantBriefing(token: string) {
     return apiFetch<AssistantBriefing>("/assistant/briefing", { token });
   },
@@ -2769,6 +2838,26 @@ export const api = {
 
   assistantLearning(token: string) {
     return apiFetch<AssistantLearning>("/assistant/learning", { token });
+  },
+
+  assistantRecommendations(token: string) {
+    return apiFetch<AiRecommendationAction[]>("/assistant/recommendations", {
+      token,
+    });
+  },
+
+  applyAssistantRecommendation(token: string, id: string) {
+    return apiFetch<{ id: string; status: "APPLIED" }>(
+      `/assistant/recommendations/${id}/apply`,
+      { method: "POST", token },
+    );
+  },
+
+  dismissAssistantRecommendation(token: string, id: string) {
+    return apiFetch<{ id: string; status: "DISMISSED" }>(
+      `/assistant/recommendations/${id}/dismiss`,
+      { method: "POST", token },
+    );
   },
 
   startKitchenTicket(token: string, ticketId: string) {

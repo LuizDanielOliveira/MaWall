@@ -1,7 +1,22 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../../database/prisma.service';
 import type { Evidence, Statement } from '../guard/truth-guard';
+
+/** Contexto p/ observabilidade (AiPromptLog) — opcional, nunca bloqueia. */
+export interface ComposeContext {
+  tenantId: string;
+  branchId: string;
+}
+
+/** Estimativa de custo (centavos) — preços de referência do Sonnet. */
+function estimateCostCents(inputTokens: number, outputTokens: number): number {
+  const inputUsd = (inputTokens / 1_000_000) * 3;
+  const outputUsd = (outputTokens / 1_000_000) * 15;
+  return Math.round((inputUsd + outputUsd) * 100);
+}
 
 /**
  * Passo do LLM (Claude) do CoreAI. Recebe a EVIDÊNCIA e devolve as frases COM
@@ -15,7 +30,10 @@ export class AnthropicComposer {
   private readonly client: Anthropic | null;
   private readonly model: string;
 
-  constructor(configService: ConfigService) {
+  constructor(
+    configService: ConfigService,
+    private readonly prisma: PrismaService,
+  ) {
     const apiKey = configService.get<string>('ANTHROPIC_API_KEY');
     this.model = configService.get<string>('ANTHROPIC_MODEL', 'claude-sonnet-4-6');
     this.client = apiKey ? new Anthropic({ apiKey }) : null;
@@ -29,8 +47,10 @@ export class AnthropicComposer {
     evidence: Evidence[],
     riskLevel: string,
     learningContext: string | null = null,
+    ctx: ComposeContext | null = null,
   ): Promise<Statement[] | null> {
     if (!this.client) return null;
+    const startedAt = Date.now();
 
     const evidenceBlock = JSON.stringify(
       evidence.map((e) => ({
@@ -70,12 +90,88 @@ export class AnthropicComposer {
       const text = response.content
         .map((block) => (block.type === 'text' ? block.text : ''))
         .join('');
-      return this.parseStatements(text);
+      const statements = this.parseStatements(text);
+      this.logPrompt(ctx, {
+        startedAt,
+        inputTokens: response.usage?.input_tokens ?? 0,
+        outputTokens: response.usage?.output_tokens ?? 0,
+        evidenceCount: evidence.length,
+        riskLevel,
+        learningUsed: Boolean(learningContext),
+        statements: statements?.length ?? 0,
+        rawOutput: text.slice(0, 4_000),
+        error: null,
+      });
+      return statements;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.warn(`Claude indisponível, usando modo determinístico: ${message}`);
+      this.logPrompt(ctx, {
+        startedAt,
+        inputTokens: 0,
+        outputTokens: 0,
+        evidenceCount: evidence.length,
+        riskLevel,
+        learningUsed: Boolean(learningContext),
+        statements: 0,
+        rawOutput: null,
+        error: message.slice(0, 500),
+      });
       return null;
     }
+  }
+
+  /**
+   * Observabilidade (Fase 8-T1): cada chamada ao Claude vira uma linha em
+   * AiPromptLog com latência e custo estimado. Fire-and-forget — nunca
+   * atrasa nem derruba o briefing.
+   */
+  private logPrompt(
+    ctx: ComposeContext | null,
+    entry: {
+      startedAt: number;
+      inputTokens: number;
+      outputTokens: number;
+      evidenceCount: number;
+      riskLevel: string;
+      learningUsed: boolean;
+      statements: number;
+      rawOutput: string | null;
+      error: string | null;
+    },
+  ): void {
+    if (!ctx) return;
+    void this.prisma.aiPromptLog
+      .create({
+        data: {
+          tenantId: ctx.tenantId,
+          branchId: ctx.branchId,
+          provider: 'anthropic',
+          model: this.model,
+          promptVersion: 'briefing-v1',
+          input: {
+            riskLevel: entry.riskLevel,
+            evidenceCount: entry.evidenceCount,
+            learningUsed: entry.learningUsed,
+          } as Prisma.InputJsonValue,
+          output:
+            entry.error === null
+              ? ({
+                  statements: entry.statements,
+                  inputTokens: entry.inputTokens,
+                  outputTokens: entry.outputTokens,
+                  raw: entry.rawOutput,
+                } as Prisma.InputJsonValue)
+              : Prisma.JsonNull,
+          latencyMs: Date.now() - entry.startedAt,
+          costCents: estimateCostCents(entry.inputTokens, entry.outputTokens),
+          error: entry.error,
+        },
+      })
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        this.logger.warn(`AiPromptLog falhou: ${message}`);
+      });
   }
 
   /** Extrai o array JSON da resposta de forma defensiva. */

@@ -1,0 +1,129 @@
+import {
+  buildProfile,
+  daypartOf,
+  expectedStayMin,
+  median,
+  sizeBandOf,
+  MIN_SAMPLE,
+  PROFILE_VERSION,
+} from './pattern.service';
+
+/** Sessão sintética: aberta em `openedAt`, durando `minutes`. */
+function session(openedAt: Date, minutes: number, partySize = 4) {
+  return {
+    openedAt,
+    closedAt: new Date(openedAt.getTime() + minutes * 60_000),
+    partySize,
+  };
+}
+
+/** Quinta-feira 20h (jantar). */
+function thursdayDinner(offsetDays = 0): Date {
+  const date = new Date(2026, 5, 25, 20, 0, 0); // 2026-06-25 é quinta
+  date.setDate(date.getDate() + offsetDays * 7);
+  return date;
+}
+
+describe('pattern.service (núcleo puro)', () => {
+  it('median: vazio → null; ímpar/par corretos', () => {
+    expect(median([])).toBeNull();
+    expect(median([10, 30, 20])).toBe(20);
+    expect(median([10, 20, 30, 40])).toBe(25);
+  });
+
+  it('daypart e faixa de grupo classificam como o plano', () => {
+    expect(daypartOf(new Date(2026, 0, 1, 12))).toBe('almoco');
+    expect(daypartOf(new Date(2026, 0, 1, 20))).toBe('jantar');
+    expect(daypartOf(new Date(2026, 0, 1, 2))).toBe('noite');
+    expect(sizeBandOf(2)).toBe('1-2');
+    expect(sizeBandOf(4)).toBe('3-4');
+    expect(sizeBandOf(6)).toBe('5+');
+  });
+
+  it('buildProfile: mediana por bucket + corte de outliers (>12h e <2min)', () => {
+    const sessions = [
+      // 6 jantares de quinta, grupo 3-4: medianas devem sair de [60..110]
+      ...Array.from({ length: 6 }, (_, index) =>
+        session(thursdayDinner(-index), 60 + index * 10),
+      ),
+      // outliers: sessão de 20h (seed antigo) e de 1min — descartadas
+      session(thursdayDinner(-1), 20 * 60),
+      session(thursdayDinner(-2), 1),
+    ];
+
+    const profile = buildProfile({
+      now: new Date(2026, 5, 26),
+      windowDays: 60,
+      sessions,
+      statusHistory: [],
+      prepTimes: [],
+      closedBills: [],
+    });
+
+    expect(profile.version).toBe(PROFILE_VERSION);
+    expect(profile.sessionsSampled).toBe(6);
+    const bucket = profile.stayByBucket['4|jantar|3-4']; // quinta = 4
+    expect(bucket).toBeDefined();
+    expect(bucket.sample).toBe(6);
+    expect(bucket.medianMin).toBe(85); // mediana de 60..110
+    expect(profile.stayOverallMin).toBe(85);
+  });
+
+  it('expectedStayMin: cadeia de fallback honesta (bucket → any → global → null)', () => {
+    const openedAt = thursdayDinner();
+    const profile = buildProfile({
+      now: new Date(2026, 5, 26),
+      windowDays: 60,
+      sessions: Array.from({ length: MIN_SAMPLE }, (_, index) =>
+        session(thursdayDinner(-index), 90),
+      ),
+      statusHistory: [],
+      prepTimes: [],
+      closedBills: [],
+    });
+
+    // bucket exato tem amostra suficiente
+    expect(expectedStayMin(profile, openedAt, 4)).toBe(90);
+    // grupo sem amostra no bucket → cai para a mediana global
+    expect(expectedStayMin(profile, openedAt, 8)).toBe(90);
+    // sem perfil → null (chamador usa o fallback fixo)
+    expect(expectedStayMin(null, openedAt, 4)).toBeNull();
+  });
+
+  it('limpeza e espera de pagamento saem do pareamento do TableStatusHistory', () => {
+    const base = new Date(2026, 5, 25, 20, 0, 0);
+    const at = (minutes: number) => new Date(base.getTime() + minutes * 60_000);
+    const profile = buildProfile({
+      now: new Date(2026, 5, 26),
+      windowDays: 60,
+      sessions: [],
+      statusHistory: [
+        // Mesa A: suja às 0min, limpa às 8min → limpeza 8min
+        { tableId: 'a', fromStatus: 'OCCUPIED', toStatus: 'DIRTY', createdAt: at(0) },
+        { tableId: 'a', fromStatus: 'DIRTY', toStatus: 'AVAILABLE', createdAt: at(8) },
+        // Mesa B: pagamento às 10min, liberou às 22min → espera 12min
+        { tableId: 'b', fromStatus: 'OCCUPIED', toStatus: 'WAITING_PAYMENT', createdAt: at(10) },
+        { tableId: 'b', fromStatus: 'WAITING_PAYMENT', toStatus: 'DIRTY', createdAt: at(22) },
+      ],
+      prepTimes: [],
+      closedBills: [],
+    });
+
+    expect(profile.cleaningMedianMin).toBe(8);
+    expect(profile.paymentMedianMin).toBe(12);
+  });
+
+  it('curva de ocupação: sessão de 2h conta nos slots que atravessa', () => {
+    const profile = buildProfile({
+      now: new Date(2026, 5, 26),
+      windowDays: 60,
+      sessions: [session(thursdayDinner(), 120)], // 20h→22h de quinta
+      statusHistory: [],
+      prepTimes: [],
+      closedBills: [],
+    });
+
+    expect(profile.occupancyCurve['4|20']).toEqual({ avgActive: 1, sample: 1 });
+    expect(profile.occupancyCurve['4|21']).toEqual({ avgActive: 1, sample: 1 });
+  });
+});

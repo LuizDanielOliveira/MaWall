@@ -2,6 +2,18 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { KitchenRankingService } from '../../kitchen/kitchen-ranking.service';
 import type { Evidence } from '../guard/truth-guard';
+import { PatternService, curveAverage } from '../patterns/pattern.service';
+import { ForecastService } from '../patterns/forecast.service';
+
+const WEEKDAY_NAMES = [
+  'domingo',
+  'segunda',
+  'terça',
+  'quarta',
+  'quinta',
+  'sexta',
+  'sábado',
+];
 
 export interface RetrievedEvidence {
   riskLevel: string;
@@ -18,6 +30,8 @@ export class EvidenceService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ranking: KitchenRankingService,
+    private readonly patterns: PatternService,
+    private readonly forecastService: ForecastService,
   ) {}
 
   async gather(
@@ -66,8 +80,61 @@ export class EvidenceService {
     }
 
     evidence.push(...this.buildTableEvidence(branchId, tables, now));
+    evidence.push(...(await this.buildTemporalEvidence(tenantId, branchId, tables, now)));
 
     return { riskLevel, evidence };
+  }
+
+  /**
+   * Evidência TEMPORAL (Fase 8-A): desvio contra o padrão histórico da filial
+   * e previsão de lotação — o cérebro deixa de raciocinar só sobre o agora.
+   * Falha silenciosa: sem perfil/forecast, simplesmente não há evidência.
+   */
+  private async buildTemporalEvidence(
+    tenantId: string,
+    branchId: string,
+    tables: Awaited<ReturnType<EvidenceService['gatherTables']>>,
+    now: Date,
+  ): Promise<Evidence[]> {
+    const evidence: Evidence[] = [];
+    const activeStatuses = new Set([
+      'OCCUPIED',
+      'WAITING_SERVICE',
+      'ORDER_IN_PROGRESS',
+      'WAITING_PAYMENT',
+    ]);
+    const active = tables.filter((table) => activeStatuses.has(table.status)).length;
+
+    try {
+      const [profile, forecast] = await Promise.all([
+        this.patterns.getProfile(tenantId, branchId, now),
+        this.forecastService.latest(tenantId, branchId, now),
+      ]);
+
+      const curve = curveAverage(profile, now.getDay(), now.getHours());
+      if (curve && curve.avgActive > 0 && active >= 2) {
+        const deviationPct = Math.round((active / curve.avgActive - 1) * 100);
+        if (deviationPct >= 25 && active - curve.avgActive >= 2) {
+          evidence.push({
+            ref: `pattern:${branchId}`,
+            kind: 'pattern_deviation',
+            summary: `Movimento ${deviationPct}% acima do padrão de ${WEEKDAY_NAMES[now.getDay()]} às ${now.getHours()}h (${active} mesas ativas vs média ${curve.avgActive})`,
+          });
+        }
+      }
+
+      if (forecast && forecast.fillsInMin !== null) {
+        evidence.push({
+          ref: `forecast:${branchId}`,
+          kind: 'forecast',
+          summary: `Previsão: salão lota em ~${forecast.fillsInMin}min (${forecast.freeingBeforeFill} mesa(s) devem liberar antes; confiança ${Math.round(forecast.confidence * 100)}%)`,
+        });
+      }
+    } catch {
+      // Perfil/forecast são enriquecimento — nunca derrubam o briefing.
+    }
+
+    return evidence;
   }
 
   /**

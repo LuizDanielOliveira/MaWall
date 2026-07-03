@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Get,
+  Param,
   Post,
   UseGuards,
 } from '@nestjs/common';
@@ -14,6 +15,7 @@ import { PermissionGuard } from '../auth/guards/permission.guard';
 import { AssistantService } from './reasoning/assistant.service';
 import { FeedbackService } from './feedback/feedback.service';
 import { LearningService } from './learning/learning.service';
+import { ActionService } from './actions/action.service';
 import { AiFeedbackDto } from './dto/ai-feedback.dto';
 
 @UseGuards(JwtAuthGuard, PermissionGuard)
@@ -23,6 +25,7 @@ export class AiController {
     private readonly assistant: AssistantService,
     private readonly feedback: FeedbackService,
     private readonly learning: LearningService,
+    private readonly actions: ActionService,
   ) {}
 
   // Briefing operacional: só recomenda a partir de evidência do spine; sem
@@ -64,6 +67,35 @@ export class AiController {
   learningProfile(@CurrentUser() user: JwtPayload) {
     const branchId = this.requireBranch(user);
     return this.learning.profile(user.tenantId, branchId);
+  }
+
+  // Recomendações executáveis (Fase 8-C): PENDING vivas do catálogo fechado.
+  @RequirePermissions('report.view')
+  @Get('recommendations')
+  recommendations(@CurrentUser() user: JwtPayload) {
+    const branchId = this.requireBranch(user);
+    return this.actions.pending(user.tenantId, branchId);
+  }
+
+  // Aplica com 1 clique: revalida estado + permissão do USUÁRIO no momento.
+  @RequirePermissions('report.view')
+  @Post('recommendations/:id/apply')
+  applyRecommendation(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+  ) {
+    this.requireBranch(user);
+    return this.actions.apply(user, id);
+  }
+
+  @RequirePermissions('report.view')
+  @Post('recommendations/:id/dismiss')
+  dismissRecommendation(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+  ) {
+    this.requireBranch(user);
+    return this.actions.dismiss(user, id);
   }
 
   private requireBranch(user: JwtPayload): string {

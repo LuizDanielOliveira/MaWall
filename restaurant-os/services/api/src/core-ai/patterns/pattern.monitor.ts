@@ -1,0 +1,77 @@
+import {
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { PrismaService } from '../../database/prisma.service';
+import { PatternService } from './pattern.service';
+import { ForecastService } from './forecast.service';
+
+/**
+ * Worker da Fase 8-A: recalcula o perfil operacional e a previsão de ocupação
+ * por filial em intervalo. Mesmo padrão do LoadMonitor/DeadlineMonitor:
+ * setInterval + unref, reentrância protegida, fora do caminho crítico e
+ * 100% determinístico (nenhuma chamada a LLM aqui).
+ */
+@Injectable()
+export class PatternMonitor implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(PatternMonitor.name);
+  private timer: NodeJS.Timeout | null = null;
+  private running = false;
+
+  constructor(
+    private readonly configService: ConfigService,
+    private readonly prisma: PrismaService,
+    private readonly patterns: PatternService,
+    private readonly forecast: ForecastService,
+  ) {}
+
+  onModuleInit() {
+    const enabled =
+      this.configService.get<string>('PATTERN_MONITOR_ENABLED', 'auto') !==
+      'false';
+    if (!enabled) {
+      this.logger.log('Pattern monitor desabilitado (flag)');
+      return;
+    }
+    const intervalMs = this.configService.get<number>(
+      'PATTERN_MONITOR_INTERVAL_MS',
+      30 * 60_000,
+    );
+    this.timer = setInterval(() => void this.tick(), intervalMs);
+    this.timer.unref?.();
+    // Primeiro cálculo logo após o boot (fora do caminho de startup).
+    setTimeout(() => void this.tick(), 15_000).unref?.();
+    this.logger.log(`Pattern monitor ativo (intervalo=${intervalMs}ms)`);
+  }
+
+  onModuleDestroy() {
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
+  }
+
+  async tick(now: Date = new Date()): Promise<void> {
+    if (this.running) return;
+    this.running = true;
+    try {
+      const branches = await this.prisma.branch.findMany({
+        select: { id: true, tenantId: true },
+      });
+      for (const branch of branches) {
+        try {
+          await this.patterns.computeAndStore(branch.tenantId, branch.id, now);
+          await this.forecast.computeAndStore(branch.tenantId, branch.id, now);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          this.logger.error(`Pattern tick falhou branch=${branch.id}: ${message}`);
+        }
+      }
+    } finally {
+      this.running = false;
+    }
+  }
+}

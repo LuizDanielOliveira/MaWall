@@ -1,12 +1,21 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { KitchenModule } from '../kitchen/kitchen.module';
+import { TablesModule } from '../tables/tables.module';
+import { BillsModule } from '../bills/bills.module';
+import { UsersModule } from '../users/users.module';
 import { AiController } from './ai.controller';
 import { EvidenceService } from './retrieval/evidence.service';
 import { AssistantService } from './reasoning/assistant.service';
 import { AnthropicComposer } from './reasoning/anthropic-composer';
 import { FeedbackService } from './feedback/feedback.service';
 import { LearningService } from './learning/learning.service';
+import { PatternService } from './patterns/pattern.service';
+import { ForecastService } from './patterns/forecast.service';
+import { PatternMonitor } from './patterns/pattern.monitor';
+import { OutcomeService } from './outcomes/outcome.service';
+import { OutcomeMonitor } from './outcomes/outcome.monitor';
+import { ActionService } from './actions/action.service';
 
 /**
  * CoreAI (Fase 6): retrieval de evidência do spine + reasoning + guard da
@@ -14,9 +23,12 @@ import { LearningService } from './learning/learning.service';
  * último passo plugável; a saída dele passaria pelo mesmo guard.
  * Fase 7.5 (learning): o feedback humano vira memória por filial e re-calibra
  * os briefings seguintes (re-ranking + contexto de prompt), sempre auditável.
+ * Fase 8-A (memória temporal): PatternService destila o histórico em perfil
+ * operacional (AiInsight) e ForecastService antecipa a ocupação (AiForecast);
+ * PatternMonitor mantém ambos vivos — tudo determinístico, sem LLM.
  */
 @Module({
-  imports: [AuthModule, KitchenModule],
+  imports: [AuthModule, KitchenModule, TablesModule, BillsModule, UsersModule],
   controllers: [AiController],
   providers: [
     EvidenceService,
@@ -24,7 +36,20 @@ import { LearningService } from './learning/learning.service';
     AnthropicComposer,
     FeedbackService,
     LearningService,
+    PatternService,
+    ForecastService,
+    PatternMonitor,
+    OutcomeService,
+    OutcomeMonitor,
+    ActionService,
   ],
-  exports: [AssistantService, FeedbackService, LearningService],
+  exports: [
+    AssistantService,
+    FeedbackService,
+    LearningService,
+    PatternService,
+    ForecastService,
+    OutcomeService,
+  ],
 })
 export class CoreAiModule {}

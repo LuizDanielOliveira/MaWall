@@ -10,7 +10,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "../../auth/auth-context";
 import {
   api,
+  type AiRecommendationAction,
   type AssistantBriefing,
+  type BrainOccupancyForecast,
   type BrainState,
   type KitchenTicket,
   type RestaurantTable,
@@ -20,7 +22,14 @@ import { salonPulse, tableMeta, tableRisk } from "../../lib/floor-intel";
 import { getTicketElapsedSeconds } from "../production/production.utils";
 
 export type HubTone = "danger" | "warn" | "ok" | "neutral" | "bar";
-export type RegionKey = "salao" | "cozinha" | "bar" | "caixa" | "estoque" | "reservas";
+export type RegionKey =
+  | "salao"
+  | "cozinha"
+  | "bar"
+  | "caixa"
+  | "estoque"
+  | "reservas"
+  | "previsao";
 
 export type Hub = {
   id: string;
@@ -55,6 +64,9 @@ export const REGIONS: Region[] = [
   { key: "caixa", name: "Caixa", color: "#5fe6a6", center: [0.1, -1.25, 0.55] },
   { key: "estoque", name: "Estoque", color: "#f0a35a", center: [1.4, -0.55, -1.45] },
   { key: "reservas", name: "Reservas", color: "#8f9dff", center: [-1.35, -0.7, -1.15] },
+  // Fase 8-A dentro do cérebro: o FUTURO como região — a linha do tempo da
+  // ocupação prevista (perfil aprendido + reservas + giro atual).
+  { key: "previsao", name: "Previsão", color: "#6fd8e6", center: [-0.35, 1.9, -0.95] },
 ];
 
 function localDate(date: Date): string {
@@ -334,6 +346,48 @@ function buildReservasHubs(
   return { hubs, edges };
 }
 
+/**
+ * Hubs da região PREVISÃO (Fase 8-A): a linha do tempo da ocupação prevista.
+ * Cada janela vira uma ilha encadeada (+30 → +60 → +90 → +120); quando a
+ * previsão diz que o salão lota, nasce um hub de alerta no fim da linha.
+ */
+function buildForecastHubs(forecast: BrainOccupancyForecast | null | undefined) {
+  const hubs: Hub[] = [];
+  const edges: Edge[] = [];
+  if (!forecast || forecast.totalTables === 0) return { hubs, edges };
+
+  let previous: string | null = null;
+  for (const window of forecast.windows) {
+    const id = `forecast:${window.atMin}`;
+    const free = window.expectedFree;
+    hubs.push({
+      id,
+      name: `+${window.atMin}min`,
+      region: "previsao",
+      message: `${window.expectedActive}/${forecast.totalTables} mesas · ${free} livre${free === 1 ? "" : "s"}`,
+      tone: free <= 1 ? "danger" : free <= 3 ? "warn" : "neutral",
+      progress: Math.min(1, window.expectedActive / forecast.totalTables),
+    });
+    if (previous) edges.push({ from: previous, to: id });
+    previous = id;
+  }
+
+  if (forecast.fillsInMin !== null) {
+    const id = "forecast:fill";
+    hubs.push({
+      id,
+      name: `Lota em ~${forecast.fillsInMin}min`,
+      region: "previsao",
+      message: `${forecast.freeingBeforeFill} mesa(s) liberam antes · ${Math.round(forecast.confidence * 100)}% confiança`,
+      tone: "danger",
+      progress: 1,
+    });
+    if (previous) edges.push({ from: previous, to: id });
+  }
+
+  return { hubs, edges };
+}
+
 export type ImmersiveUniverse = {
   regions: Region[];
   hubs: Hub[];
@@ -399,6 +453,21 @@ export function useImmersiveUniverse(
     enabled: Boolean(token && enabled && has("report.view")),
     refetchInterval: enabled ? 30_000 : false,
   });
+  // Fase 8: previsão de ocupação + ações executáveis dentro do cérebro.
+  const forecastQuery = useQuery({
+    queryKey: ["brain", "forecast"],
+    queryFn: () => api.brainForecast(token as string),
+    enabled: Boolean(token && enabled && has("report.view")),
+    refetchInterval: poll(60_000),
+    staleTime: 60_000,
+  });
+  const actionRecsQuery = useQuery({
+    queryKey: ["assistant", "recommendations"],
+    queryFn: () => api.assistantRecommendations(token as string),
+    enabled: Boolean(token && enabled && has("report.view")),
+    refetchInterval: poll(30_000),
+    staleTime: 20_000,
+  });
 
   return useMemo(() => {
     const tables = tablesQuery.data ?? [];
@@ -426,13 +495,28 @@ export function useImmersiveUniverse(
       reservationsQuery.data,
       tableHubId,
     );
+    const { hubs: forecastHubs, edges: forecastEdges } = buildForecastHubs(
+      forecastQuery.data,
+    );
 
-    const hubs = [...tableHubs, ...orderHubs, ...kitchenHubs, ...barHubs, ...caixaHubs, ...estoqueHubs, ...reservasHubs];
-    const edges = [...orderEdges, ...kitchenEdges, ...barEdges, ...caixaEdges, ...reservasEdges];
+    const hubs = [
+      ...tableHubs,
+      ...orderHubs,
+      ...kitchenHubs,
+      ...barHubs,
+      ...caixaHubs,
+      ...estoqueHubs,
+      ...reservasHubs,
+      ...forecastHubs,
+    ];
+    const edges = [...orderEdges, ...kitchenEdges, ...barEdges, ...caixaEdges, ...reservasEdges, ...forecastEdges];
 
     const stageCount = (id: string) => brain?.stages.find((s) => s.id === id)?.count ?? 0;
     const pulse = salonPulse(tables);
     const grossCents = revenueQuery.data?.sales.grossSalesCents ?? 0;
+
+    const pendingActions: AiRecommendationAction[] = actionRecsQuery.data ?? [];
+    const forecast = forecastQuery.data ?? null;
 
     const orbs: ImmersiveOrb[] = [
       { key: "mesas", label: "Mesas", value: stageCount("mesas") || pulse.occupied + pulse.service + pulse.payment, unit: "", color: "#9fb0c4" },
@@ -440,9 +524,28 @@ export function useImmersiveUniverse(
       { key: "carga", label: "Cozinha", value: Math.min(100, stageCount("cozinha") * 12 + stageCount("prontos") * 6), unit: "%", color: "#ffcf72" },
       { key: "pag", label: "Pgto", value: stageCount("contas"), unit: "", color: "#9fb0c4" },
       { key: "fat", label: "Faturam.", value: Math.round(grossCents / 100) / 10, unit: "k", color: "#5fe6a6" },
+      // Fase 8-C: quantas ações executáveis o cérebro tem prontas agora.
+      { key: "acoes", label: "Ações 1-clique", value: pendingActions.length, unit: "", color: "#8f9dff" },
+      // Fase 8-A: livres previstas em +60min (o futuro no HUD).
+      ...(forecast && forecast.windows.length >= 2
+        ? [{
+            key: "prev60",
+            label: "Livres +60min",
+            value: forecast.windows[1].expectedFree,
+            unit: "",
+            color: "#6fd8e6",
+          }]
+        : []),
     ];
 
-    const thoughts =
+    const actionThoughts = pendingActions.map(
+      (action) => `Ação pronta (1 clique): ${action.title} — ${action.description}`,
+    );
+    const forecastThought =
+      forecast && forecast.fillsInMin !== null
+        ? [`Previsão: o salão lota em ~${forecast.fillsInMin}min — ${forecast.freeingBeforeFill} mesa(s) devem liberar antes.`]
+        : [];
+    const baseThoughts =
       briefing?.recommendations.length
         ? briefing.recommendations.map((r) => r.text)
         : [
@@ -453,6 +556,7 @@ export function useImmersiveUniverse(
               ? `Produção: ${pulse.kitchenLoad} item(ns) em preparo, ${pulse.barReady} pronto(s) para entrega.`
               : "Cozinha e bar sem fila no momento.",
           ];
+    const thoughts = [...actionThoughts, ...forecastThought, ...baseThoughts];
 
     const isLoading =
       enabled &&
@@ -470,6 +574,8 @@ export function useImmersiveUniverse(
     ingredientsQuery.data,
     reservationsQuery.data,
     revenueQuery.data,
+    forecastQuery.data,
+    actionRecsQuery.data,
     brain,
     briefing,
     enabled,

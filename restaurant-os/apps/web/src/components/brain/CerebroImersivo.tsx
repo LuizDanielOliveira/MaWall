@@ -46,6 +46,11 @@ export type BrainMemory = {
   decisions: number;
   feedbacks: number;
   acceptanceRate: number | null;
+  /** Fase 8-B: % das recomendações resolvidas no mundo real (sem clique). */
+  resolutionRate: number | null;
+  avgResolutionMin: number | null;
+  /** Fase 8-A: permanência mediana aprendida da casa (min). */
+  stayMedianMin: number | null;
 };
 
 export function CerebroImersivo({
@@ -359,7 +364,15 @@ export function CerebroImersivo({
         return;
       }
       const acc = mem.acceptanceRate != null ? ` · ${Math.round(mem.acceptanceRate * 100)}% aceitação` : "";
-      memLabel.innerHTML = `MEMÓRIA VIVA<span>${mem.size.toLocaleString("pt-BR")} registros (${mem.decisions.toLocaleString("pt-BR")} decisões · ${mem.feedbacks.toLocaleString("pt-BR")} vereditos)${acc}</span>`;
+      const resolution =
+        mem.resolutionRate != null
+          ? `<span>${Math.round(mem.resolutionRate * 100)}% resolvidas no mundo real${mem.avgResolutionMin ? ` em ~${mem.avgResolutionMin}min` : ""} · sem clique humano</span>`
+          : "";
+      const pattern =
+        mem.stayMedianMin != null
+          ? `<span>normal da casa: permanência mediana de ${mem.stayMedianMin}min</span>`
+          : "";
+      memLabel.innerHTML = `MEMÓRIA VIVA<span>${mem.size.toLocaleString("pt-BR")} registros (${mem.decisions.toLocaleString("pt-BR")} decisões · ${mem.feedbacks.toLocaleString("pt-BR")} vereditos)${acc}</span>${resolution}${pattern}`;
     };
     updateMemLabel();
 

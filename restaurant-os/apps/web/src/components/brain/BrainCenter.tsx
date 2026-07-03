@@ -47,6 +47,45 @@ export function BrainCenter({
     refetchInterval: realtimeActive ? 60_000 : 30_000,
   });
 
+  // Fase 8: perfil aprendido, previsão de ocupação e ações executáveis.
+  const profileQuery = useQuery({
+    queryKey: ["brain", "profile"],
+    queryFn: () => api.brainProfile(token as string),
+    enabled: Boolean(token),
+    staleTime: 5 * 60_000,
+  });
+  const forecastQuery = useQuery({
+    queryKey: ["brain", "forecast"],
+    queryFn: () => api.brainForecast(token as string),
+    enabled: Boolean(token),
+    staleTime: 60_000,
+    refetchInterval: 5 * 60_000,
+  });
+  const actionRecsQuery = useQuery({
+    queryKey: ["assistant", "recommendations"],
+    queryFn: () => api.assistantRecommendations(token as string),
+    enabled: Boolean(token),
+    staleTime: 20_000,
+    refetchInterval: 60_000,
+  });
+
+  const applyActionMutation = useMutation({
+    mutationFn: (id: string) => api.applyAssistantRecommendation(token as string, id),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["assistant"] });
+      queryClient.invalidateQueries({ queryKey: ["tables"] });
+      queryClient.invalidateQueries({ queryKey: ["bills"] });
+      queryClient.invalidateQueries({ queryKey: ["ai-learning"] });
+    },
+  });
+  const dismissActionMutation = useMutation({
+    mutationFn: (id: string) => api.dismissAssistantRecommendation(token as string, id),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["assistant"] });
+      queryClient.invalidateQueries({ queryKey: ["ai-learning"] });
+    },
+  });
+
   const feedbackMutation = useMutation({
     mutationFn: (input: { decisionLogId: string; verdict: AiVerdict }) =>
       api.assistantFeedback(token as string, input),
@@ -85,6 +124,9 @@ export function BrainCenter({
                 decisions: learning.decisions,
                 feedbacks: learning.feedbacks,
                 acceptanceRate: evalQuery.data?.acceptanceRate ?? null,
+                resolutionRate: evalQuery.data?.resolution?.rate ?? null,
+                avgResolutionMin: evalQuery.data?.resolution?.avgMinutes ?? null,
+                stayMedianMin: profileQuery.data?.stayOverallMin ?? null,
               }
             : null
         }
@@ -101,6 +143,20 @@ export function BrainCenter({
       briefing={briefing}
       learning={learning}
       acceptanceRate={evalQuery.data?.acceptanceRate ?? null}
+      resolution={evalQuery.data?.resolution ?? null}
+      profile={profileQuery.data ?? null}
+      forecast={forecastQuery.data ?? null}
+      actionRecommendations={actionRecsQuery.data ?? []}
+      actionBusy={applyActionMutation.isPending || dismissActionMutation.isPending}
+      actionError={
+        applyActionMutation.isError
+          ? applyActionMutation.error instanceof Error
+            ? applyActionMutation.error.message
+            : "Não foi possível aplicar — o salão mudou."
+          : null
+      }
+      onApplyAction={(id) => applyActionMutation.mutate(id)}
+      onDismissAction={(id) => dismissActionMutation.mutate(id)}
       givenVerdict={givenVerdict}
       feedbackPending={feedbackMutation.isPending}
       onFeedback={handleFeedback}

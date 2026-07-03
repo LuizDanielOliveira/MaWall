@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { EvidenceService } from '../retrieval/evidence.service';
 import { LearningService } from '../learning/learning.service';
+import { ActionService } from '../actions/action.service';
 import { AnthropicComposer } from './anthropic-composer';
 import {
   guardStatements,
@@ -39,6 +40,8 @@ export function composeStatements(
   const tableService = evidence.filter((e) => e.kind === 'table_service');
   const tablePayment = evidence.filter((e) => e.kind === 'table_payment');
   const tableDirty = evidence.filter((e) => e.kind === 'table_dirty');
+  const patternDeviation = evidence.find((e) => e.kind === 'pattern_deviation');
+  const forecast = evidence.find((e) => e.kind === 'forecast');
 
   if ((riskLevel === 'OVERLOAD' || riskLevel === 'CRITICAL') && loadRef) {
     statements.push({
@@ -90,6 +93,23 @@ export function composeStatements(
     });
   }
 
+  // Memória temporal (Fase 8-A): antecipação vem antes do "sob controle".
+  if (forecast) {
+    statements.push({
+      text: `Prepare o salão: ${forecast.summary}.`,
+      evidenceRefs: [forecast.ref],
+      severity: 'warning',
+    });
+  }
+
+  if (patternDeviation) {
+    statements.push({
+      text: `Fora do padrão: ${patternDeviation.summary}. Reforce salão e produção.`,
+      evidenceRefs: [patternDeviation.ref],
+      severity: 'warning',
+    });
+  }
+
   if (statements.length === 0 && loadRef) {
     statements.push({
       text: `Operação sob controle. ${loadRef.summary}.`,
@@ -112,6 +132,7 @@ export class AssistantService {
     private readonly evidenceService: EvidenceService,
     private readonly llm: AnthropicComposer,
     private readonly learning: LearningService,
+    private readonly actions: ActionService,
   ) {}
 
   async briefing(
@@ -131,7 +152,10 @@ export class AssistantService {
     let source: 'llm' | 'deterministic' = 'deterministic';
     let candidates: Statement[] | null = null;
     if (this.llm.enabled) {
-      candidates = await this.llm.compose(evidence, riskLevel, learningContext);
+      candidates = await this.llm.compose(evidence, riskLevel, learningContext, {
+        tenantId,
+        branchId,
+      });
       if (candidates && candidates.length > 0) source = 'llm';
     }
     if (!candidates || candidates.length === 0) {
@@ -157,6 +181,17 @@ export class AssistantService {
         memorySize: learningProfile.memorySize,
       },
     });
+
+    // Fase 8-C: afirmações com ação mapeável viram AiRecommendation
+    // executável (catálogo fechado, dedupe, expira em 15min). Nunca bloqueia.
+    await this.actions.materializeFromBriefing(
+      tenantId,
+      branchId,
+      decisionId,
+      applied.statements,
+      evidence,
+      now,
+    );
 
     return {
       decisionId,

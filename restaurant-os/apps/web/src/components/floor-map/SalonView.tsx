@@ -27,7 +27,7 @@ import {
   Wine,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import {
   api,
   type AiVerdict,
@@ -38,15 +38,18 @@ import { usePermissions } from "../../auth/permissions";
 import {
   buildFloorCockpit,
   buildSalonInsights,
+  expectedStayFromProfile,
   salonKpis,
   tableHeatBy,
   heatModeLabel,
   tableMeta,
   tableRisk,
   tableTurnPrediction,
+  EXPECTED_STAY_MIN,
   type FloorCockpitAction,
   type FloorPriority,
   type HeatMode,
+  type TableMeta,
 } from "../../lib/floor-intel";
 import { formatCurrency, formatElapsed } from "../../ui/formatters";
 import { useBranchSettingsContext } from "../../app/settings-context";
@@ -144,6 +147,72 @@ export function SalonView({
     staleTime: 60_000,
   });
 
+  // Memória temporal (Fase 8-A): perfil aprendido + previsão de ocupação.
+  const profileQuery = useQuery({
+    queryKey: ["brain", "profile"],
+    queryFn: () => api.brainProfile(token as string),
+    enabled: Boolean(token) && canUseAi,
+    staleTime: 5 * 60_000,
+  });
+  const forecastQuery = useQuery({
+    queryKey: ["brain", "forecast"],
+    queryFn: () => api.brainForecast(token as string),
+    enabled: Boolean(token) && canUseAi,
+    staleTime: 60_000,
+    refetchInterval: 5 * 60_000,
+  });
+  const operatingProfile = profileQuery.data ?? null;
+  const occupancyForecast = forecastQuery.data ?? null;
+
+  // Ações com um clique (Fase 8-C): recomendações executáveis do catálogo.
+  const recommendationsQuery = useQuery({
+    queryKey: ["assistant", "recommendations"],
+    queryFn: () => api.assistantRecommendations(token as string),
+    enabled: Boolean(token) && canUseAi,
+    staleTime: 20_000,
+    refetchInterval: 60_000,
+  });
+  const actionRecommendations = recommendationsQuery.data ?? [];
+
+  const actionPermission: Record<string, string> = {
+    "table.request_bill": "bill.request_payment",
+    "table.mark_clean": "table.manage",
+  };
+
+  const applyMutation = useMutation({
+    mutationFn: (id: string) => api.applyAssistantRecommendation(token as string, id),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["assistant"] });
+      queryClient.invalidateQueries({ queryKey: ["tables"] });
+      queryClient.invalidateQueries({ queryKey: ["bills"] });
+      queryClient.invalidateQueries({ queryKey: ["ai-learning"] });
+    },
+  });
+  const dismissMutation = useMutation({
+    mutationFn: (id: string) =>
+      api.dismissAssistantRecommendation(token as string, id),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["assistant"] });
+      queryClient.invalidateQueries({ queryKey: ["ai-learning"] });
+    },
+  });
+  const actionBusy = applyMutation.isPending || dismissMutation.isPending;
+
+  // Permanência esperada da mesa: mediana APRENDIDA do bucket (dia×hora×grupo);
+  // sem perfil/amostra, cai no baseline fixo.
+  const expectedStayFor = useCallback(
+    (table: RestaurantTable, meta: TableMeta) => {
+      const session = table.sessions?.[0];
+      if (!session) return null;
+      return expectedStayFromProfile(
+        operatingProfile,
+        new Date(session.openedAt),
+        meta.partySize || table.capacity,
+      );
+    },
+    [operatingProfile],
+  );
+
   const briefing = canUseAi ? (briefingQuery.data ?? null) : null;
   const decisionId = briefing?.decisionId ?? null;
   const givenVerdict = decisionId ? verdictByDecision[decisionId] : undefined;
@@ -198,13 +267,20 @@ export function SalonView({
           meta,
           risk: tableRisk(table, meta),
           heat: tableHeatBy(table, meta, heatMode),
-          prediction: tableTurnPrediction(table, meta),
+          prediction: tableTurnPrediction(
+            table,
+            meta,
+            expectedStayFor(table, meta) ?? EXPECTED_STAY_MIN,
+          ),
         };
       }),
-    [sortedTables, heatMode],
+    [sortedTables, heatMode, expectedStayFor],
   );
 
-  const kpis = useMemo(() => salonKpis(tables), [tables]);
+  const kpis = useMemo(
+    () => salonKpis(tables, expectedStayFor),
+    [tables, expectedStayFor],
+  );
   const cockpit = useMemo(() => buildFloorCockpit(tables), [tables]);
 
   // Hero: recomendações REAIS do cérebro (guard + aprendizado aplicados);
@@ -402,6 +478,23 @@ export function SalonView({
               </div>
             </div>
           </div>
+
+          {occupancyForecast && occupancyForecast.fillsInMin !== null && (
+            <div
+              className="salon-forecast"
+              title={`Previsão do cérebro (confiança ${Math.round(occupancyForecast.confidence * 100)}%): reservas confirmadas + giro esperado do perfil da casa`}
+            >
+              <BrainCircuit size={14} />
+              <strong>Salão lota em ~{occupancyForecast.fillsInMin}min</strong>
+              <span>
+                {occupancyForecast.freeingBeforeFill}{" "}
+                {occupancyForecast.freeingBeforeFill === 1
+                  ? "mesa deve liberar"
+                  : "mesas devem liberar"}{" "}
+                antes · confiança {Math.round(occupancyForecast.confidence * 100)}%
+              </span>
+            </div>
+          )}
 
           <div className="salon-floor-body">
             <div className="salon-grid">
@@ -687,9 +780,80 @@ export function SalonView({
                 {learningQuery.data.feedbacks} vereditos
                 {evalQuery.data?.acceptanceRate != null &&
                   ` · ${Math.round(evalQuery.data.acceptanceRate * 100)}% aceitação`}
+                {evalQuery.data?.resolution &&
+                  evalQuery.data.resolution.rate !== null &&
+                  ` · ${Math.round(evalQuery.data.resolution.rate * 100)}% resolvidas${
+                    evalQuery.data.resolution.avgMinutes
+                      ? ` em ~${evalQuery.data.resolution.avgMinutes}min`
+                      : ""
+                  }`}
               </div>
             )}
           </div>
+
+          {canUseAi && actionRecommendations.length > 0 && (
+            <div className="salon-card salon-actions-card">
+              <div className="salon-card-head">
+                <span className="salon-card-kicker is-accent">
+                  <BrainCircuit size={12} />
+                  Ações do cérebro
+                </span>
+                <span className="salon-actions-hint">1 clique · auditado</span>
+              </div>
+              <div className="salon-card-rows">
+                {actionRecommendations.slice(0, 3).map((recommendation) => {
+                  const allowed = can(
+                    actionPermission[recommendation.actionKey] ?? "report.view",
+                  );
+                  return (
+                    <div key={recommendation.id} className="salon-action-row">
+                      <button
+                        type="button"
+                        className="salon-action-copy"
+                        onClick={() =>
+                          onOpenTable(recommendation.actionData.tableId, {
+                            decisionId: recommendation.actionData.decisionId,
+                          })
+                        }
+                        title="Abrir a mesa"
+                      >
+                        <strong>{recommendation.title}</strong>
+                        <small>{recommendation.description}</small>
+                      </button>
+                      <span className="salon-action-buttons">
+                        {allowed && (
+                          <button
+                            type="button"
+                            className="ds-btn ds-btn-primary ds-btn-sm"
+                            disabled={actionBusy}
+                            onClick={() => applyMutation.mutate(recommendation.id)}
+                          >
+                            Aplicar
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="salon-action-dismiss"
+                          title="Descartar (a IA aprende)"
+                          disabled={actionBusy}
+                          onClick={() => dismissMutation.mutate(recommendation.id)}
+                        >
+                          <X size={14} />
+                        </button>
+                      </span>
+                    </div>
+                  );
+                })}
+                {applyMutation.isError && (
+                  <div className="salon-card-empty">
+                    {applyMutation.error instanceof Error
+                      ? applyMutation.error.message
+                      : "Não foi possível aplicar — o salão mudou."}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
           <div className="salon-card">
             <div className="salon-card-head">

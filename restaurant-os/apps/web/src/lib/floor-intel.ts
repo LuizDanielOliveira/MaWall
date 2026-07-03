@@ -631,8 +631,51 @@ function makeAlert(
 /* KPIs agregados e insights rotativos — tudo derivado das mesas reais.        */
 /* -------------------------------------------------------------------------- */
 
-/** Permanência esperada de uma mesa (min) — baseline do preditor de giro. */
+/** Permanência esperada (min) — FALLBACK quando não há perfil aprendido. */
 export const EXPECTED_STAY_MIN = 85;
+
+/** Espelho do perfil operacional do backend (Fase 8-A) — só o que o preditor usa. */
+export type OperatingProfileLike = {
+  stayByBucket: Record<string, { medianMin: number; sample: number }>;
+  stayOverallMin: number | null;
+};
+
+const PROFILE_MIN_SAMPLE = 5;
+
+function daypartOf(date: Date): string {
+  const hour = date.getHours();
+  if (hour >= 5 && hour <= 10) return 'manha';
+  if (hour >= 11 && hour <= 14) return 'almoco';
+  if (hour >= 15 && hour <= 17) return 'tarde';
+  if (hour >= 18 && hour <= 22) return 'jantar';
+  return 'noite';
+}
+
+function sizeBandOf(partySize: number): string {
+  if (partySize <= 2) return '1-2';
+  if (partySize <= 4) return '3-4';
+  return '5+';
+}
+
+/**
+ * Permanência esperada APRENDIDA (mediana do bucket dia×horário×grupo do
+ * perfil da filial). Cadeia de fallback honesta: bucket exato → sem dia da
+ * semana → mediana global → null (chamador usa EXPECTED_STAY_MIN).
+ */
+export function expectedStayFromProfile(
+  profile: OperatingProfileLike | null | undefined,
+  openedAt: Date,
+  partySize: number,
+): number | null {
+  if (!profile) return null;
+  const daypart = daypartOf(openedAt);
+  const band = sizeBandOf(Math.max(1, partySize));
+  const exact = profile.stayByBucket[`${openedAt.getDay()}|${daypart}|${band}`];
+  if (exact && exact.sample >= PROFILE_MIN_SAMPLE) return exact.medianMin;
+  const byDaypart = profile.stayByBucket[`any|${daypart}|${band}`];
+  if (byDaypart && byDaypart.sample >= PROFILE_MIN_SAMPLE) return byDaypart.medianMin;
+  return profile.stayOverallMin;
+}
 
 export type TurnPrediction = {
   /** Rótulo curto exibido no card ("girando · libera logo", "libera em ~12min"...). */
@@ -645,6 +688,7 @@ export type TurnPrediction = {
 export function tableTurnPrediction(
   table: RestaurantTable,
   meta = tableMeta(table),
+  expectedStay: number = EXPECTED_STAY_MIN,
 ): TurnPrediction | null {
   if (!meta.occupied) return null;
 
@@ -656,7 +700,7 @@ export function tableTurnPrediction(
     return { label: 'aguardando 1º pedido', releasingSoon: false };
   }
 
-  const remaining = EXPECTED_STAY_MIN - meta.elapsedMin;
+  const remaining = expectedStay - meta.elapsedMin;
   if (remaining <= 8) return { label: 'girando · libera logo', releasingSoon: true };
   if (remaining <= 25) {
     return {
@@ -684,12 +728,23 @@ export type SalonKpis = {
 };
 
 /** KPIs vivos do salão — alimentam o hero de inteligência e a ocupação. */
-export function salonKpis(tables: RestaurantTable[]): SalonKpis {
+export function salonKpis(
+  tables: RestaurantTable[],
+  expectedStayFor?: (table: RestaurantTable, meta: TableMeta) => number | null,
+): SalonKpis {
   const activeRows = tables
     .filter((table) => activeStatuses.includes(table.status))
     .map((table) => {
       const meta = tableMeta(table);
-      return { table, meta, prediction: tableTurnPrediction(table, meta) };
+      return {
+        table,
+        meta,
+        prediction: tableTurnPrediction(
+          table,
+          meta,
+          expectedStayFor?.(table, meta) ?? EXPECTED_STAY_MIN,
+        ),
+      };
     });
 
   const active = activeRows.length;

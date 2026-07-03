@@ -13,7 +13,10 @@ describe('statementKind', () => {
 describe('LearningService.applyLearning', () => {
   const service = new LearningService(null as never);
 
-  const profileWith = (kinds: LearningProfile['kinds']): LearningProfile => ({
+  const profileWith = (
+    kinds: LearningProfile['kinds'],
+    resolution: Partial<LearningProfile['resolution']> = {},
+  ): LearningProfile => ({
     windowDays: 30,
     decisions: 10,
     feedbacks: kinds.reduce((s, k) => s + k.total, 0),
@@ -21,6 +24,14 @@ describe('LearningService.applyLearning', () => {
     kinds,
     recentNotes: [],
     lastAdjustments: [],
+    resolution: {
+      observed: 0,
+      resolved: 0,
+      rate: null,
+      avgMinutes: null,
+      byKind: {},
+      ...resolution,
+    },
   });
 
   it('não ajusta nada sem rejeição consistente (<3 vereditos)', () => {
@@ -49,6 +60,35 @@ describe('LearningService.applyLearning', () => {
     expect(result.adjustments).toHaveLength(1);
     expect(result.adjustments[0]).toContain('ranking');
     expect(result.adjustments[0]).toContain('20%');
+  });
+
+  it('PROMOVE mesa com alta resolução observada (≥5 desfechos, ≥66%), criticals na frente', () => {
+    const statements: Statement[] = [
+      { text: 'critico', evidenceRefs: ['deadline:d1'], severity: 'critical' },
+      { text: 'ranking', evidenceRefs: ['rank:i1'], severity: 'warning' },
+      { text: 'mesa', evidenceRefs: ['table:t1'], severity: 'warning' },
+    ];
+    const profile = profileWith([], { observed: 6, resolved: 5, rate: 0.83 });
+    const result = service.applyLearning(statements, profile);
+    expect(result.statements.map((s) => s.text)).toEqual(['critico', 'mesa', 'ranking']);
+    expect(result.adjustments.some((a) => a.includes('83%'))).toBe(true);
+  });
+
+  it('resolução baixa/amostra curta NÃO promove', () => {
+    const statements: Statement[] = [
+      { text: 'ranking', evidenceRefs: ['rank:i1'], severity: 'warning' },
+      { text: 'mesa', evidenceRefs: ['table:t1'], severity: 'warning' },
+    ];
+    const shortSample = service.applyLearning(
+      statements,
+      profileWith([], { observed: 3, resolved: 3, rate: 1 }),
+    );
+    expect(shortSample.statements.map((s) => s.text)).toEqual(['ranking', 'mesa']);
+    const lowRate = service.applyLearning(
+      statements,
+      profileWith([], { observed: 10, resolved: 3, rate: 0.3 }),
+    );
+    expect(lowRate.statements.map((s) => s.text)).toEqual(['ranking', 'mesa']);
   });
 
   it('NUNCA toca em afirmações critical (segurança acima de preferência)', () => {

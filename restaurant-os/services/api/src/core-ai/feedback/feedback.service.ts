@@ -2,6 +2,15 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { AiFeedbackVerdict } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { computeAcceptance, type EvaluationSummary } from './evaluation';
+import {
+  aggregateResolution,
+  type ResolutionSummary,
+} from '../outcomes/outcome.service';
+
+/** Eval completo: aceitação humana (Fase 7) + resolução observada (Fase 8-B). */
+export type EvaluationWithResolution = EvaluationSummary & {
+  resolution: ResolutionSummary;
+};
 
 /**
  * Registro e avaliação do feedback humano sobre decisões da IA (Fase 7).
@@ -45,12 +54,29 @@ export class FeedbackService {
     tenantId: string,
     branchId: string,
     sinceDays = 7,
-  ): Promise<EvaluationSummary> {
+  ): Promise<EvaluationWithResolution> {
     const since = new Date(Date.now() - sinceDays * 24 * 60 * 60 * 1000);
-    const rows = await this.prisma.aiFeedback.findMany({
-      where: { tenantId, branchId, createdAt: { gte: since } },
-      select: { verdict: true },
-    });
-    return computeAcceptance(rows);
+    const [rows, decisions] = await Promise.all([
+      this.prisma.aiFeedback.findMany({
+        where: { tenantId, branchId, createdAt: { gte: since } },
+        select: { verdict: true },
+      }),
+      // Desfechos observados (Fase 8-B); filtro de outcome em JS, take limita.
+      this.prisma.aiDecisionLog.findMany({
+        where: {
+          tenantId,
+          branchId,
+          decisionType: 'operational_briefing',
+          createdAt: { gte: since },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 300,
+        select: { decisionData: true },
+      }),
+    ]);
+    return {
+      ...computeAcceptance(rows),
+      resolution: aggregateResolution(decisions.map((row) => row.decisionData)),
+    };
   }
 }

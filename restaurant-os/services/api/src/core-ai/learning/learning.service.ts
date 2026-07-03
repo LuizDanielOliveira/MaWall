@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import type { Statement } from '../guard/truth-guard';
+import {
+  aggregateResolution,
+  type ResolutionSummary,
+} from '../outcomes/outcome.service';
 
 /**
  * Aprendizado do CoreAI (Fase 7.5): transforma o dataset de feedback humano
@@ -35,6 +39,8 @@ export interface LearningProfile {
   kinds: KindLearning[];
   recentNotes: Array<{ verdict: string; note: string; createdAt: Date }>;
   lastAdjustments: string[];
+  /** Fase 8-B: desfecho OBSERVADO no mundo real (sem clique humano). */
+  resolution: ResolutionSummary;
 }
 
 /** Extrai o "tipo" estável de uma afirmação a partir do prefixo das refs. */
@@ -45,7 +51,11 @@ export function statementKind(statement: Statement): LearningKind {
   if (prefix === 'deadline') return 'deadline_breach';
   if (prefix === 'rank') return 'ranking';
   if (prefix === 'table') return 'table';
-  if (prefix === 'salon') return 'salon';
+  // pattern:/forecast: são sinais de salão em nível agregado — mesmo balde
+  // de aprendizado (o gestor aceita/rejeita "inteligência de salão").
+  if (prefix === 'salon' || prefix === 'pattern' || prefix === 'forecast') {
+    return 'salon';
+  }
   return 'other';
 }
 
@@ -70,26 +80,43 @@ export class LearningService {
     const since = new Date(Date.now() - windowDays * 24 * 60 * 60 * 1000);
     const where = { tenantId, branchId } as const;
 
-    const [decisions, feedbacks, rows, lastDecision] = await Promise.all([
-      this.prisma.aiDecisionLog.count({ where }),
-      this.prisma.aiFeedback.count({ where }),
-      this.prisma.aiFeedback.findMany({
-        where: { ...where, createdAt: { gte: since } },
-        orderBy: { createdAt: 'desc' },
-        take: 200,
-        select: {
-          verdict: true,
-          note: true,
-          createdAt: true,
-          decisionLog: { select: { decisionData: true } },
-        },
-      }),
-      this.prisma.aiDecisionLog.findFirst({
-        where: { ...where, decisionType: 'operational_briefing' },
-        orderBy: { createdAt: 'desc' },
-        select: { decisionData: true },
-      }),
-    ]);
+    const [decisions, feedbacks, rows, lastDecision, recentDecisions] =
+      await Promise.all([
+        this.prisma.aiDecisionLog.count({ where }),
+        this.prisma.aiFeedback.count({ where }),
+        this.prisma.aiFeedback.findMany({
+          where: { ...where, createdAt: { gte: since } },
+          orderBy: { createdAt: 'desc' },
+          take: 200,
+          select: {
+            verdict: true,
+            note: true,
+            createdAt: true,
+            decisionLog: { select: { decisionData: true } },
+          },
+        }),
+        this.prisma.aiDecisionLog.findFirst({
+          where: { ...where, decisionType: 'operational_briefing' },
+          orderBy: { createdAt: 'desc' },
+          select: { decisionData: true },
+        }),
+        // Desfechos observados (Fase 8-B): o filtro por outcome é em JS —
+        // Json path filter no Prisma é frágil; o take limita o custo.
+        this.prisma.aiDecisionLog.findMany({
+          where: {
+            ...where,
+            decisionType: 'operational_briefing',
+            createdAt: { gte: since },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 300,
+          select: { decisionData: true },
+        }),
+      ]);
+
+    const resolution = aggregateResolution(
+      recentDecisions.map((row) => row.decisionData),
+    );
 
     // Um veredito vale para cada tipo de afirmação presente naquele briefing
     // (o humano avaliou o briefing inteiro — atribuição honesta, não inventada).
@@ -133,6 +160,7 @@ export class LearningService {
       kinds: [...byKind.values()].filter((k) => k.total > 0 || k.kind !== 'other'),
       recentNotes,
       lastAdjustments,
+      resolution,
     };
   }
 
@@ -154,7 +182,16 @@ export class LearningService {
         lowKinds.set(kind.kind, kind);
       }
     }
-    if (lowKinds.size === 0) return { statements, adjustments: [] };
+
+    // Fase 8-B (regra simétrica): recomendações de MESA com alta resolução
+    // OBSERVADA no mundo real (≥5 desfechos, ≥66% resolvidas) sobem na fila.
+    const resolution = profile.resolution;
+    const promoteTable =
+      resolution.observed >= 5 && (resolution.rate ?? 0) >= 0.66;
+
+    if (lowKinds.size === 0 && !promoteTable) {
+      return { statements, adjustments: [] };
+    }
 
     const adjustments: string[] = [];
     const kept: Statement[] = [];
@@ -177,7 +214,31 @@ export class LearningService {
         );
       }
     }
-    return { statements: [...kept, ...demoted], adjustments };
+
+    // Promoção estável: criticals mantêm a dianteira; entre os demais,
+    // afirmações de mesa vêm antes (ordem relativa preservada).
+    let ordered = kept;
+    if (promoteTable) {
+      const criticals = kept.filter((s) => s.severity === 'critical');
+      const tables = kept.filter(
+        (s) => s.severity !== 'critical' && statementKind(s) === 'table',
+      );
+      const others = kept.filter(
+        (s) => s.severity !== 'critical' && statementKind(s) !== 'table',
+      );
+      const reordered = [...criticals, ...tables, ...others];
+      const moved =
+        tables.length > 0 &&
+        reordered.some((statement, index) => statement !== kept[index]);
+      if (moved) {
+        ordered = reordered;
+        adjustments.push(
+          `table: ${Math.round((resolution.rate ?? 0) * 100)}% de resolução observada em ${resolution.observed} desfecho(s) → prioridade elevada`,
+        );
+      }
+    }
+
+    return { statements: [...ordered, ...demoted], adjustments };
   }
 
   /** Resumo compacto do aprendizado para o prompt do Claude. */
@@ -191,6 +252,23 @@ export class LearningService {
         );
       }
     }
+
+    // Fase 8-B: o que o MUNDO fez com as recomendações (desfecho observado).
+    const resolution = profile.resolution;
+    if (resolution.observed >= 3 && resolution.rate !== null) {
+      const avg = resolution.avgMinutes ? ` em ~${resolution.avgMinutes}min` : '';
+      lines.push(
+        `- Desfecho real: ${Math.round(resolution.rate * 100)}% das recomendações de mesa foram resolvidas${avg} (${resolution.observed} observada(s))`,
+      );
+      for (const [kind, stats] of Object.entries(resolution.byKind)) {
+        if (stats.observed >= 3 && stats.rate !== null) {
+          lines.push(
+            `- "${kind}": ${Math.round(stats.rate * 100)}% resolvidas no mundo real`,
+          );
+        }
+      }
+    }
+
     for (const note of profile.recentNotes.slice(0, 3)) {
       lines.push(`- Nota do gestor (${note.verdict}): "${note.note}"`);
     }
