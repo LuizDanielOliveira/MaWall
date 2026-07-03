@@ -77,6 +77,8 @@ type FloorMapCanvasProps = {
   onRefresh: () => Promise<void> | void;
   canEdit?: boolean;
   onEditorModeChange?: (editing: boolean) => void;
+  /** Abre já no modo edição (o SalonView usa o canvas só como editor de layout). */
+  defaultEditorMode?: boolean;
 };
 
 type TableLayout = {
@@ -318,6 +320,7 @@ export function FloorMapCanvas({
   onRefresh,
   canEdit = false,
   onEditorModeChange,
+  defaultEditorMode = false,
 }: FloorMapCanvasProps) {
   const queryClient = useQueryClient();
   const pointerRef = useRef<PointerDraft | null>(null);
@@ -326,7 +329,7 @@ export function FloorMapCanvas({
 
   const { settings: branchSettings } = useBranchSettingsContext();
 
-  const [editorMode, setEditorMode] = useState(false);
+  const [editorMode, setEditorMode] = useState(defaultEditorMode);
   const [viewMode, setViewMode] = useState<FloorViewMode>('operation');
   const [autoFit, setAutoFit] = useState(true);
   const [editorTool, setEditorTool] = useState<EditorTool>('select');

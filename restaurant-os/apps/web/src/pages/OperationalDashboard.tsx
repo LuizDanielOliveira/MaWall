@@ -35,6 +35,7 @@ import { SettingsCenter } from "../components/settings/SettingsCenter";
 import { ReportsCenter } from "../components/reports/ReportsCenter";
 import { AlertsCenter } from "../components/alerts/AlertsCenter";
 import { FloorMapCanvas } from "../components/floor-map/FloorMapCanvas";
+import { SalonView } from "../components/floor-map/SalonView";
 import { AppShell, type AppSection } from "../components/layout/AppShell";
 import { InventoryCenter } from "../components/inventory/InventoryCenter";
 import { MenuCenter } from "../components/menu/MenuCenter";
@@ -43,7 +44,7 @@ import { ProductionBoard } from "../components/production/ProductionBoard";
 import { KitchenRankingStrip } from "../components/production/KitchenRankingStrip";
 import { OperationalRiskBadge } from "../components/production/OperationalRiskBadge";
 import { BrainCenter } from "../components/brain/BrainCenter";
-import { TableActionDrawer } from "../components/table-action/TableActionDrawer";
+import { TableOperationModal } from "../components/table-action/TableOperationModal";
 import {
   api,
   ApiError,
@@ -597,7 +598,7 @@ export function OperationalDashboard() {
       </AppShell>
 
       {tableServiceOpen && selectedTable && (
-        <TableServiceModal
+        <TableOperationModal
           token={token}
           table={selectedTable}
           products={products}
@@ -1176,87 +1177,34 @@ function FloorSection({
     );
   }
 
+  if (editingMap) {
+    return (
+      <div className="cc-floor-page is-editing">
+        <FloorMapCanvas
+          token={token}
+          tables={tables}
+          selectedTableId={selectedTableId}
+          onSelectTable={onSelectTable}
+          onOpenTable={onOpenTable}
+          onChangeStatus={onChangeStatus}
+          onRefresh={onRefresh}
+          canEdit={canEditMap}
+          defaultEditorMode
+          onEditorModeChange={setEditingMap}
+        />
+      </div>
+    );
+  }
+
   return (
-    <div
-      className={
-        editingMap ? "cc-floor-page is-editing" : "cc-floor-page"
-      }
-    >
-      <FloorMapCanvas
+    <div className="cc-floor-page">
+      <SalonView
         token={token}
         tables={tables}
-        selectedTableId={selectedTableId}
-        onSelectTable={onSelectTable}
-        onOpenTable={onOpenTable}
-        onChangeStatus={onChangeStatus}
-        onRefresh={onRefresh}
         canEdit={canEditMap}
-        onEditorModeChange={setEditingMap}
+        onOpenTable={onOpenTable}
+        onEditMap={() => setEditingMap(true)}
       />
-    </div>
-  );
-}
-
-function TableServiceModal({
-  token,
-  table,
-  products,
-  onClose,
-  onRefresh,
-}: {
-  token: string | null;
-  table: RestaurantTable;
-  products: Awaited<ReturnType<typeof api.products>>;
-  onClose: () => void;
-  onRefresh: () => Promise<void>;
-}) {
-  useEffect(() => {
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
-    }
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [onClose]);
-
-  return (
-    <div className="table-service-modal-backdrop" onMouseDown={onClose}>
-      <section
-        className="table-service-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Atendimento de ${table.name ?? `Mesa ${table.code}`}`}
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <header className="table-service-modal-topbar">
-          <div>
-            <span>Operação da mesa</span>
-            <strong>{table.floorArea?.name ?? "Salão principal"}</strong>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar atendimento"
-          >
-            <X size={20} />
-          </button>
-        </header>
-
-        <div className="table-service-modal-body">
-          <TableActionDrawer
-            token={token}
-            table={table}
-            products={products}
-            onRefresh={onRefresh}
-          />
-        </div>
-      </section>
     </div>
   );
 }

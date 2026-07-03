@@ -5,6 +5,7 @@ import { Providers } from './app/providers';
 import './styles.css';
 import './theme-ember.css';
 import './theme-command.css';
+import './components/floor-map/salon.css';
 import './customers.css';
 import './admin.css';
 import './settings.css';

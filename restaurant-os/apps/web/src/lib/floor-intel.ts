@@ -312,7 +312,7 @@ export function buildAlerts(tables: RestaurantTable[]): FloorAlert[] {
     }
     if (meta.occupied && meta.orders === 0 && meta.elapsedMin > 7) {
       alerts.push(
-        makeAlert('service', table, label, `${meta.elapsedMin}min sentado sem pedido.`, risk.score + 15),
+        makeAlert('service', table, label, `${meta.elapsedLabel} sentado sem pedido.`, risk.score + 15),
       );
     }
     if (table.status === 'DIRTY') {
@@ -624,6 +624,189 @@ function makeAlert(
     kind,
     score,
   };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Camada do "Salão vivo" (redesign 2026-07): predição de giro por mesa,       */
+/* KPIs agregados e insights rotativos — tudo derivado das mesas reais.        */
+/* -------------------------------------------------------------------------- */
+
+/** Permanência esperada de uma mesa (min) — baseline do preditor de giro. */
+export const EXPECTED_STAY_MIN = 85;
+
+export type TurnPrediction = {
+  /** Rótulo curto exibido no card ("girando · libera logo", "libera em ~12min"...). */
+  label: string;
+  /** True quando a mesa deve liberar nos próximos ~15 minutos. */
+  releasingSoon: boolean;
+};
+
+/** Predição de giro da mesa — regra determinística sobre dados reais. */
+export function tableTurnPrediction(
+  table: RestaurantTable,
+  meta = tableMeta(table),
+): TurnPrediction | null {
+  if (!meta.occupied) return null;
+
+  if (table.status === 'WAITING_PAYMENT') {
+    return { label: 'girando · libera logo', releasingSoon: true };
+  }
+
+  if (meta.orders === 0) {
+    return { label: 'aguardando 1º pedido', releasingSoon: false };
+  }
+
+  const remaining = EXPECTED_STAY_MIN - meta.elapsedMin;
+  if (remaining <= 8) return { label: 'girando · libera logo', releasingSoon: true };
+  if (remaining <= 25) {
+    return {
+      label: `libera em ~${Math.max(1, Math.round(remaining))}min`,
+      releasingSoon: remaining <= 15,
+    };
+  }
+  return { label: 'no tempo ideal', releasingSoon: false };
+}
+
+export type SalonKpis = {
+  totalTables: number;
+  activeTables: number;
+  freeTables: number;
+  freeSeats: number;
+  dirtyTables: number;
+  occupancyPct: number;
+  guests: number;
+  /** Ticket médio (centavos) entre as mesas ativas agora. */
+  avgTicketCents: number;
+  /** Tempo médio de permanência (min) entre as mesas ativas agora. */
+  avgStayMin: number;
+  /** Mesas que devem liberar nos próximos ~15 minutos. */
+  releasingSoon: number;
+};
+
+/** KPIs vivos do salão — alimentam o hero de inteligência e a ocupação. */
+export function salonKpis(tables: RestaurantTable[]): SalonKpis {
+  const activeRows = tables
+    .filter((table) => activeStatuses.includes(table.status))
+    .map((table) => {
+      const meta = tableMeta(table);
+      return { table, meta, prediction: tableTurnPrediction(table, meta) };
+    });
+
+  const active = activeRows.length;
+  const freeRows = tables.filter((table) => table.status === 'AVAILABLE');
+  const totalBill = activeRows.reduce((sum, row) => sum + row.meta.billCents, 0);
+  const totalStay = activeRows.reduce((sum, row) => sum + row.meta.elapsedMin, 0);
+
+  return {
+    totalTables: tables.length,
+    activeTables: active,
+    freeTables: freeRows.length,
+    freeSeats: freeRows.reduce((sum, table) => sum + table.capacity, 0),
+    dirtyTables: tables.filter((table) => table.status === 'DIRTY').length,
+    occupancyPct: tables.length ? Math.round((active / tables.length) * 100) : 0,
+    guests: activeRows.reduce((sum, row) => sum + row.meta.partySize, 0),
+    avgTicketCents: active ? Math.round(totalBill / active) : 0,
+    avgStayMin: active ? Math.round(totalStay / active) : 0,
+    releasingSoon: activeRows.filter((row) => row.prediction?.releasingSoon).length,
+  };
+}
+
+export type SalonInsight = {
+  id: string;
+  text: string;
+  cta: string | null;
+  tableId: string | null;
+};
+
+/** Recomendações rotativas do hero "Inteligência ao vivo" — regras reais. */
+export function buildSalonInsights(
+  tables: RestaurantTable[],
+  kpis = salonKpis(tables),
+): SalonInsight[] {
+  const insights: SalonInsight[] = [];
+  const label = (table: RestaurantTable) => table.name ?? `Mesa ${table.code}`;
+
+  const calling = tables
+    .map((table) => ({ table, meta: tableMeta(table) }))
+    .find(
+      ({ table, meta }) =>
+        table.status === 'WAITING_SERVICE' ||
+        (meta.occupied && meta.orders === 0 && meta.elapsedMin > 7),
+    );
+  if (calling) {
+    insights.push({
+      id: `call-${calling.table.id}`,
+      text: `${label(calling.table)} está há ${calling.meta.elapsedLabel} sem pedido. Envie um garçom.`,
+      cta: 'Atender',
+      tableId: calling.table.id,
+    });
+  }
+
+  const payment = tables.find((table) => table.status === 'WAITING_PAYMENT');
+  if (payment) {
+    const bill = payment.sessions?.[0]?.bill;
+    const remaining = Math.max(0, (bill?.totalCents ?? 0) - (bill?.paidCents ?? 0));
+    insights.push({
+      id: `pay-${payment.id}`,
+      text: `${label(payment)} pronta para fechar — ${formatMoneyShort(remaining)} a receber.`,
+      cta: 'Abrir conta',
+      tableId: payment.id,
+    });
+  }
+
+  if (kpis.releasingSoon > 0) {
+    insights.push({
+      id: 'releasing',
+      text:
+        kpis.releasingSoon === 1
+          ? '1 mesa deve liberar nos próximos 15 min.'
+          : `${kpis.releasingSoon} mesas devem liberar nos próximos 15 min.`,
+      cta: null,
+      tableId: null,
+    });
+  }
+
+  if (kpis.freeTables > 0) {
+    insights.push({
+      id: 'free',
+      text:
+        kpis.freeTables === 1
+          ? '1 mesa livre agora — bom momento para encaixe.'
+          : `${kpis.freeTables} mesas livres agora — bom momento para encaixe.`,
+      cta: null,
+      tableId: null,
+    });
+  }
+
+  if (kpis.avgTicketCents > 0) {
+    insights.push({
+      id: 'ticket',
+      text: `Ticket médio em ${formatMoneyShort(kpis.avgTicketCents)} no salão agora.`,
+      cta: null,
+      tableId: null,
+    });
+  }
+
+  const dirty = tables.find((table) => table.status === 'DIRTY');
+  if (dirty) {
+    insights.push({
+      id: `dirty-${dirty.id}`,
+      text: `${label(dirty)} aguardando limpeza para girar.`,
+      cta: 'Liberar',
+      tableId: dirty.id,
+    });
+  }
+
+  if (insights.length === 0) {
+    insights.push({
+      id: 'calm',
+      text: 'Operação fluindo. Nenhuma ação urgente agora.',
+      cta: null,
+      tableId: null,
+    });
+  }
+
+  return insights;
 }
 
 export type DaySummaryInput = {
