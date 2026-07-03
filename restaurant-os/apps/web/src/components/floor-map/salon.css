@@ -35,6 +35,14 @@
 }
 
 /* ----- Página ------------------------------------------------------------ */
+/* A tela é fit-viewport (como o design, 100vh sem scroll de documento):
+   .cc-floor-page já tem altura calc(100dvh - 142px) no theme-command; aqui
+   viramos flex para o salão preencher e rolar POR DENTRO (grade e trilho). */
+.cc-floor-page:not(.is-editing) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
 .salon-page {
   display: flex;
   flex-direction: column;
@@ -202,6 +210,12 @@
   grid-auto-rows: minmax(104px, 1fr);
   gap: 12px;
   align-content: start;
+  /* Salões grandes rolam DENTRO do piso — a página não cresce. */
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.salon-grid::-webkit-scrollbar {
+  width: 9px;
 }
 .salon-cell {
   position: relative;
@@ -282,6 +296,11 @@
   border-radius: 50%;
   background: var(--tone, var(--muted));
 }
+.salon-tcard-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 .salon-tcard-seats {
   display: inline-flex;
   align-items: center;
@@ -289,6 +308,19 @@
   font-size: 11px;
   font-weight: 700;
   color: var(--muted);
+  white-space: nowrap;
+}
+.salon-tcard-ai {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
   white-space: nowrap;
 }
 .salon-tcard-customer {
@@ -568,10 +600,29 @@
   background: #fff;
   animation: salon-livepulse 1.6s ease-in-out infinite;
 }
+.salon-hero-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 .salon-hero-pill {
   font-size: 11px;
   font-weight: 800;
   background: rgba(255, 255, 255, 0.18);
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.salon-hero-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--accent-strong);
   padding: 3px 9px;
   border-radius: 999px;
   white-space: nowrap;
@@ -599,6 +650,59 @@
   font-weight: 700;
   line-height: 1.35;
   letter-spacing: -0.01em;
+}
+.salon-hero-radar.severity-critical {
+  background: rgba(210, 86, 78, 0.55);
+}
+.salon-hero-radar.severity-warning {
+  background: rgba(255, 255, 255, 0.28);
+}
+.salon-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.salon-hero-verdicts {
+  display: inline-flex;
+  gap: 6px;
+}
+.salon-hero-verdicts button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  background: transparent;
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 750;
+  cursor: pointer;
+}
+.salon-hero-verdicts button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+}
+.salon-hero-verdicts button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.salon-hero-verdict-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  opacity: 0.88;
+}
+.salon-hero-memory {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 11px;
+  font-size: 10.5px;
+  font-weight: 700;
+  opacity: 0.8;
 }
 .salon-hero-cta {
   margin-top: 2px;
@@ -1801,9 +1905,12 @@
   .salon-rail { flex-basis: 310px; }
 }
 @media (max-width: 1240px) {
+  /* Em telas estreitas o fit-viewport não cabe: a página volta a crescer e
+     rolar como documento (sidebar segue sticky, comportamento padrão do app). */
+  .cc-floor-page:not(.is-editing) { height: auto; min-height: 0; overflow: visible; }
   .salon-body { flex-direction: column; }
   .salon-rail { flex: 0 0 auto; overflow: visible; }
-  .salon-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .salon-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; }
 }
 @media (max-width: 960px) {
   .salon-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

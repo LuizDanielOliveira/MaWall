@@ -1363,7 +1363,7 @@ export type AssistantEval = {
 
 // Memória de aprendizado da IA (Fase 7.5): o que o feedback humano ensinou.
 export type AssistantLearningKind = {
-  kind: "load" | "deadline_breach" | "ranking" | "other";
+  kind: "load" | "deadline_breach" | "ranking" | "table" | "salon" | "other";
   accepted: number;
   rejected: number;
   ignored: number;

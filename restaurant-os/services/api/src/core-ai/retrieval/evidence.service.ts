@@ -25,7 +25,7 @@ export class EvidenceService {
     branchId: string,
     now: Date = new Date(),
   ): Promise<RetrievedEvidence> {
-    const [snapshot, breached, ranked] = await Promise.all([
+    const [snapshot, breached, ranked, tables] = await Promise.all([
       this.prisma.operationalMetricSnapshot.findFirst({
         where: { tenantId, branchId },
         orderBy: { capturedAt: 'desc' },
@@ -36,6 +36,7 @@ export class EvidenceService {
         take: 10,
       }),
       this.ranking.rank(tenantId, branchId, now),
+      this.gatherTables(tenantId, branchId),
     ]);
 
     const evidence: Evidence[] = [];
@@ -64,6 +65,154 @@ export class EvidenceService {
       });
     }
 
+    evidence.push(...this.buildTableEvidence(branchId, tables, now));
+
     return { riskLevel, evidence };
   }
+
+  /**
+   * Evidência do SALÃO (redesign 2026-07): mesas com sessão aberta, conta e
+   * pedidos — dá olhos ao cérebro sobre o que o Mapa do salão mostra. Cada ref
+   * `table:<id>` é rastreável e o guard impede o modelo de citar mesa que
+   * não veio daqui.
+   */
+  private gatherTables(tenantId: string, branchId: string) {
+    return this.prisma.restaurantTable.findMany({
+      where: { tenantId, branchId },
+      orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }],
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        status: true,
+        capacity: true,
+        sessions: {
+          where: { status: 'OPEN' },
+          take: 1,
+          orderBy: { openedAt: 'desc' },
+          select: {
+            openedAt: true,
+            bill: {
+              select: { status: true, totalCents: true, paidCents: true },
+            },
+            orders: { select: { status: true } },
+          },
+        },
+      },
+    });
+  }
+
+  private buildTableEvidence(
+    branchId: string,
+    tables: Awaited<ReturnType<EvidenceService['gatherTables']>>,
+    now: Date,
+  ): Evidence[] {
+    type TableSignal = { urgency: number; evidence: Evidence };
+    const signals: TableSignal[] = [];
+
+    let active = 0;
+    let free = 0;
+    let freeSeats = 0;
+    let dirty = 0;
+
+    for (const table of tables) {
+      const label = table.name ?? `Mesa ${table.code}`;
+      const session = table.sessions[0] ?? null;
+      const elapsedMin = session
+        ? Math.max(0, Math.floor((now.getTime() - session.openedAt.getTime()) / 60_000))
+        : 0;
+      const sentOrders = session
+        ? session.orders.filter((order) => order.status !== 'DRAFT' && order.status !== 'CANCELLED').length
+        : 0;
+      const remainingCents = session?.bill
+        ? Math.max(0, session.bill.totalCents - session.bill.paidCents)
+        : 0;
+
+      if (table.status === 'AVAILABLE') {
+        free += 1;
+        freeSeats += table.capacity;
+      } else if (table.status === 'DIRTY') {
+        dirty += 1;
+        signals.push({
+          urgency: 20,
+          evidence: {
+            ref: `table:${table.id}`,
+            kind: 'table_dirty',
+            summary: `${label} suja aguardando limpeza (segura o giro do salão)`,
+          },
+        });
+        continue;
+      }
+
+      if (session) active += 1;
+
+      if (table.status === 'WAITING_SERVICE') {
+        signals.push({
+          urgency: 100 + elapsedMin,
+          evidence: {
+            ref: `table:${table.id}`,
+            kind: 'table_service',
+            summary: `${label} chamando atendimento há ${formatMinutes(elapsedMin)}`,
+          },
+        });
+        continue;
+      }
+
+      if (session && sentOrders === 0 && elapsedMin > 7) {
+        signals.push({
+          urgency: 90 + elapsedMin,
+          evidence: {
+            ref: `table:${table.id}`,
+            kind: 'table_service',
+            summary: `${label}: cliente sentado há ${formatMinutes(elapsedMin)} sem nenhum pedido`,
+          },
+        });
+        continue;
+      }
+
+      const billWaiting =
+        table.status === 'WAITING_PAYMENT' ||
+        session?.bill?.status === 'PAYMENT_REQUESTED' ||
+        session?.bill?.status === 'PARTIALLY_PAID';
+      if (session && billWaiting) {
+        signals.push({
+          urgency: 60 + elapsedMin / 10,
+          evidence: {
+            ref: `table:${table.id}`,
+            kind: 'table_payment',
+            summary: `${label} aguardando fechamento há ${formatMinutes(elapsedMin)}${
+              remainingCents > 0 ? ` — ${formatCents(remainingCents)} a receber` : ''
+            }`,
+          },
+        });
+      }
+    }
+
+    const evidence = signals
+      .sort((a, b) => b.urgency - a.urgency)
+      .slice(0, 8)
+      .map((signal) => signal.evidence);
+
+    if (tables.length > 0) {
+      const occupancyPct = Math.round((active / tables.length) * 100);
+      evidence.push({
+        ref: `salon:${branchId}`,
+        kind: 'salon',
+        summary: `Salão: ${active} de ${tables.length} mesas ativas (${occupancyPct}%), ${free} livres (${freeSeats} lugares), ${dirty} em limpeza`,
+      });
+    }
+
+    return evidence;
+  }
+}
+
+function formatMinutes(minutes: number): string {
+  if (minutes < 60) return `${minutes}min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours >= 24) return `mais de ${Math.floor(hours / 24)} dia(s)`;
+  return `${hours}h${String(minutes % 60).padStart(2, '0')}`;
+}
+
+function formatCents(cents: number): string {
+  return `R$ ${(cents / 100).toFixed(2).replace('.', ',')}`;
 }

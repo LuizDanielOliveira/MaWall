@@ -138,6 +138,8 @@ export function OperationalDashboard() {
   );
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
   const [tableServiceOpen, setTableServiceOpen] = useState(false);
+  // Recomendação da IA que originou a abertura do modal (feedback implícito).
+  const [tableServiceAiDecisionId, setTableServiceAiDecisionId] = useState<string | null>(null);
   const [focusedAlertId, setFocusedAlertId] = useState<string | null>(null);
   const [operationTarget, setOperationTarget] =
     useState<OperationalAlertTarget | null>(null);
@@ -317,8 +319,9 @@ export function OperationalDashboard() {
     await refreshOperationalData();
   }
 
-  function openTableService(tableId: string) {
+  function openTableService(tableId: string, ai?: { decisionId: string }) {
     setSelectedTableId(tableId);
+    setTableServiceAiDecisionId(ai?.decisionId ?? null);
     setTableServiceOpen(true);
   }
 
@@ -602,7 +605,11 @@ export function OperationalDashboard() {
           token={token}
           table={selectedTable}
           products={products}
-          onClose={() => setTableServiceOpen(false)}
+          aiDecisionId={tableServiceAiDecisionId}
+          onClose={() => {
+            setTableServiceOpen(false);
+            setTableServiceAiDecisionId(null);
+          }}
           onRefresh={refreshOperationalData}
         />
       )}
@@ -1120,7 +1127,7 @@ function FloorSection({
   token: string | null;
   canEditMap: boolean;
   onSelectTable: (tableId: string | null) => void;
-  onOpenTable: (tableId: string) => void;
+  onOpenTable: (tableId: string, ai?: { decisionId: string }) => void;
   onChangeStatus: (
     table: RestaurantTable,
     status: TableStatus,

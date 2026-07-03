@@ -6,10 +6,11 @@
 /* O editor espacial continua no FloorMapCanvas ("Editar mapa").               */
 /* -------------------------------------------------------------------------- */
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
   Banknote,
+  BrainCircuit,
   CalendarClock,
   Check,
   ChefHat,
@@ -24,9 +25,16 @@ import {
   ScanLine,
   Users,
   Wine,
+  X,
 } from "lucide-react";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { api, type RestaurantTable, type TableStatus } from "../../lib/api";
+import {
+  api,
+  type AiVerdict,
+  type RestaurantTable,
+  type TableStatus,
+} from "../../lib/api";
+import { usePermissions } from "../../auth/permissions";
 import {
   buildFloorCockpit,
   buildSalonInsights,
@@ -50,9 +58,25 @@ type SalonViewProps = {
   token: string | null;
   tables: RestaurantTable[];
   canEdit: boolean;
-  onOpenTable: (tableId: string) => void;
+  /** `ai.decisionId` presente = abertura veio de uma recomendação do cérebro. */
+  onOpenTable: (tableId: string, ai?: { decisionId: string }) => void;
   onEditMap: () => void;
 };
+
+/** Item do hero: recomendação do cérebro (briefing) ou insight local (fallback). */
+type HeroItem = {
+  id: string;
+  text: string;
+  cta: string | null;
+  tableId: string | null;
+  severity: "info" | "warning" | "critical";
+  fromAi: boolean;
+};
+
+function extractTableRef(evidenceRefs: string[]): string | null {
+  const ref = evidenceRefs.find((item) => item.startsWith("table:"));
+  return ref ? ref.slice("table:".length) : null;
+}
 
 const statusLabel: Record<TableStatus, string> = {
   AVAILABLE: "Livre",
@@ -90,9 +114,49 @@ export function SalonView({
   onEditMap,
 }: SalonViewProps) {
   const { settings: branchSettings } = useBranchSettingsContext();
+  const { can } = usePermissions();
+  const queryClient = useQueryClient();
   const [viewMode, setViewMode] = useState<SalonViewMode>("operation");
   const [heatMode, setHeatMode] = useState<HeatMode>("consumo");
   const [insightIdx, setInsightIdx] = useState(0);
+  const [verdictByDecision, setVerdictByDecision] = useState<Record<string, AiVerdict>>({});
+
+  // Cérebro operacional: mesmo queryKey da aba IA → decisão compartilhada,
+  // sem duplicar chamadas ao Claude nem inflar o AiDecisionLog.
+  const canUseAi = can("report.view");
+  const briefingQuery = useQuery({
+    queryKey: ["assistant", "briefing"],
+    queryFn: () => api.assistantBriefing(token as string),
+    enabled: Boolean(token) && canUseAi,
+    staleTime: 45_000,
+    refetchInterval: 60_000,
+  });
+  const learningQuery = useQuery({
+    queryKey: ["ai-learning"],
+    queryFn: () => api.assistantLearning(token as string),
+    enabled: Boolean(token) && canUseAi,
+    staleTime: 60_000,
+  });
+  const evalQuery = useQuery({
+    queryKey: ["assistant", "eval"],
+    queryFn: () => api.assistantEval(token as string),
+    enabled: Boolean(token) && canUseAi,
+    staleTime: 60_000,
+  });
+
+  const briefing = canUseAi ? (briefingQuery.data ?? null) : null;
+  const decisionId = briefing?.decisionId ?? null;
+  const givenVerdict = decisionId ? verdictByDecision[decisionId] : undefined;
+
+  const feedbackMutation = useMutation({
+    mutationFn: (input: { decisionLogId: string; verdict: AiVerdict }) =>
+      api.assistantFeedback(token as string, input),
+    onSuccess: (_data, input) => {
+      setVerdictByDecision((prev) => ({ ...prev, [input.decisionLogId]: input.verdict }));
+      queryClient.invalidateQueries({ queryKey: ["assistant", "eval"] });
+      queryClient.invalidateQueries({ queryKey: ["ai-learning"] });
+    },
+  });
 
   // Relógio de 30s: mantém tempos ("2h13") vivos mesmo sem evento novo.
   const [, setClockTick] = useState(0);
@@ -142,11 +206,46 @@ export function SalonView({
 
   const kpis = useMemo(() => salonKpis(tables), [tables]);
   const cockpit = useMemo(() => buildFloorCockpit(tables), [tables]);
-  const insights = useMemo(
-    () => buildSalonInsights(tables, kpis),
-    [tables, kpis],
-  );
-  const insight = insights[insightIdx % insights.length];
+
+  // Hero: recomendações REAIS do cérebro (guard + aprendizado aplicados);
+  // regras locais entram só como fallback quando o briefing não tem nada.
+  const heroItems = useMemo<HeroItem[]>(() => {
+    const tableIds = new Set(tables.map((table) => table.id));
+    const fromAi: HeroItem[] = (briefing?.recommendations ?? []).map(
+      (statement, index) => {
+        const tableId = extractTableRef(statement.evidenceRefs);
+        return {
+          id: `ai-${briefing?.decisionId}-${index}`,
+          text: statement.text,
+          cta: tableId ? "Ir até a mesa" : null,
+          tableId: tableId && tableIds.has(tableId) ? tableId : null,
+          severity: statement.severity ?? "info",
+          fromAi: true,
+        };
+      },
+    );
+    if (fromAi.length > 0) return fromAi;
+    return buildSalonInsights(tables, kpis).map((insight) => ({
+      id: insight.id,
+      text: insight.text,
+      cta: insight.cta,
+      tableId: insight.tableId,
+      severity: "info" as const,
+      fromAi: false,
+    }));
+  }, [briefing, tables, kpis]);
+  const insight = heroItems[insightIdx % heroItems.length];
+
+  // Mesas citadas pelo cérebro no briefing atual → selo "IA" no card.
+  const aiTableIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const statement of briefing?.recommendations ?? []) {
+      const tableId = extractTableRef(statement.evidenceRefs);
+      if (tableId) ids.add(tableId);
+    }
+    return ids;
+  }, [briefing]);
+
   const activity = useSalonActivity(tables);
 
   const priorities = cockpit.actions.filter((action) => action.priority === "high");
@@ -350,9 +449,20 @@ export function SalonView({
                             {statusLabel[table.status]}
                           </span>
                         </div>
-                        <span className="salon-tcard-seats">
-                          <Users size={13} />
-                          {table.capacity}
+                        <span className="salon-tcard-badges">
+                          {aiTableIds.has(table.id) && (
+                            <span
+                              className="salon-tcard-ai"
+                              title="O cérebro operacional citou esta mesa no briefing atual"
+                            >
+                              <BrainCircuit size={11} />
+                              IA
+                            </span>
+                          )}
+                          <span className="salon-tcard-seats">
+                            <Users size={13} />
+                            {table.capacity}
+                          </span>
                         </span>
                       </div>
 
@@ -470,27 +580,89 @@ export function SalonView({
                 <i aria-hidden="true" />
                 Inteligência ao vivo
               </span>
-              <span className="salon-hero-pill">
-                {actionCount} {actionCount === 1 ? "ação" : "ações"}
+              <span className="salon-hero-badges">
+                {insight?.fromAi && (
+                  <span
+                    className="salon-hero-source"
+                    title={
+                      briefing?.source === "llm"
+                        ? "Recomendação redigida pelo Claude sobre evidência real, validada pelo guard"
+                        : "Recomendação determinística sobre evidência real, validada pelo guard"
+                    }
+                  >
+                    <BrainCircuit size={12} />
+                    {briefing?.source === "llm" ? "IA · Claude" : "IA · regras"}
+                  </span>
+                )}
+                <span className="salon-hero-pill">
+                  {actionCount} {actionCount === 1 ? "ação" : "ações"}
+                </span>
               </span>
             </div>
             <div className="salon-hero-insight">
-              <span className="salon-hero-radar" aria-hidden="true">
+              <span
+                className={`salon-hero-radar severity-${insight?.severity ?? "info"}`}
+                aria-hidden="true"
+              >
                 <Radar size={17} />
               </span>
-              <p>{insight.text}</p>
+              <p>{insight?.text}</p>
             </div>
-            <button
-              type="button"
-              className="salon-hero-cta"
-              onClick={() => {
-                if (insight.tableId) onOpenTable(insight.tableId);
-              }}
-              disabled={!insight.tableId}
-            >
-              {insight.cta ?? "Ver no salão"}
-              <ArrowRight size={14} />
-            </button>
+            <div className="salon-hero-actions">
+              <button
+                type="button"
+                className="salon-hero-cta"
+                onClick={() => {
+                  if (!insight?.tableId) return;
+                  onOpenTable(
+                    insight.tableId,
+                    insight.fromAi && decisionId ? { decisionId } : undefined,
+                  );
+                }}
+                disabled={!insight?.tableId}
+              >
+                {insight?.cta ?? "Ver no salão"}
+                <ArrowRight size={14} />
+              </button>
+              {insight?.fromAi && decisionId && !givenVerdict && (
+                <span className="salon-hero-verdicts">
+                  <button
+                    type="button"
+                    title="A recomendação foi útil e será resolvida"
+                    disabled={feedbackMutation.isPending}
+                    onClick={() =>
+                      feedbackMutation.mutate({
+                        decisionLogId: decisionId,
+                        verdict: "ACCEPTED",
+                      })
+                    }
+                  >
+                    <Check size={13} />
+                    Resolver
+                  </button>
+                  <button
+                    type="button"
+                    title="A recomendação não se aplica agora"
+                    disabled={feedbackMutation.isPending}
+                    onClick={() =>
+                      feedbackMutation.mutate({
+                        decisionLogId: decisionId,
+                        verdict: "REJECTED",
+                      })
+                    }
+                  >
+                    <X size={13} />
+                    Ignorar
+                  </button>
+                </span>
+              )}
+              {insight?.fromAi && givenVerdict && (
+                <span className="salon-hero-verdict-done">
+                  <Check size={12} />
+                  {givenVerdict === "ACCEPTED" ? "Marcada para resolver" : "Ignorada"} · a IA aprende
+                </span>
+              )}
+            </div>
             <div className="salon-hero-divider" aria-hidden="true" />
             <div className="salon-hero-kpis">
               <div>
@@ -508,6 +680,15 @@ export function SalonView({
                 </strong>
               </div>
             </div>
+            {canUseAi && learningQuery.data && (
+              <div className="salon-hero-memory">
+                <BrainCircuit size={12} />
+                Memória da filial: {learningQuery.data.decisions} decisões ·{" "}
+                {learningQuery.data.feedbacks} vereditos
+                {evalQuery.data?.acceptanceRate != null &&
+                  ` · ${Math.round(evalQuery.data.acceptanceRate * 100)}% aceitação`}
+              </div>
+            )}
           </div>
 
           <div className="salon-card">

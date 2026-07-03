@@ -67,6 +67,8 @@ type TableOperationModalProps = {
   token: string | null;
   table: RestaurantTable;
   products: Product[];
+  /** Decisão da IA que trouxe o operador até aqui → ação concluída vira ACCEPTED. */
+  aiDecisionId?: string | null;
   onClose: () => void;
   onRefresh: () => Promise<void> | void;
 };
@@ -130,6 +132,7 @@ export function TableOperationModal({
   token,
   table,
   products,
+  aiDecisionId = null,
   onClose,
   onRefresh,
 }: TableOperationModalProps) {
@@ -392,6 +395,29 @@ export function TableOperationModal({
     ]);
   }
 
+  // Feedback IMPLÍCITO para a IA: se a abertura veio de uma recomendação do
+  // cérebro e o operador concluiu uma ação resolutiva aqui, a decisão vira
+  // ACCEPTED — é assim que a operação real ensina o aprendizado da filial.
+  const aiFeedbackSentRef = useRef(false);
+  function recordAiResolution() {
+    if (!aiDecisionId || aiFeedbackSentRef.current || !token) return;
+    if (!can("report.view")) return;
+    aiFeedbackSentRef.current = true;
+    api
+      .assistantFeedback(token, {
+        decisionLogId: aiDecisionId,
+        verdict: "ACCEPTED",
+        note: `Resolvido pela operação no mapa do salão (${tableName})`,
+      })
+      .then(() => {
+        queryClient.invalidateQueries({ queryKey: ["assistant", "eval"] });
+        queryClient.invalidateQueries({ queryKey: ["ai-learning"] });
+      })
+      .catch(() => {
+        aiFeedbackSentRef.current = false;
+      });
+  }
+
   async function runAction<T>(action: () => Promise<T>): Promise<T | null> {
     if (!token) {
       setToast("Sessão expirada. Faça login novamente.");
@@ -421,6 +447,7 @@ export function TableOperationModal({
       }),
     );
     if (!created) return;
+    recordAiResolution();
     setActiveSessionId(created.id);
     setWorkTab("comanda");
     setToast("Mesa aberta · pronto para o pedido");
@@ -458,6 +485,7 @@ export function TableOperationModal({
       api.updateTableStatus(token as string, table.id, status, message),
     );
     if (!updated) return;
+    if (status === "AVAILABLE") recordAiResolution();
     setToast(message);
     if (status === "AVAILABLE" && (table.status === "DIRTY" || table.status === "BLOCKED")) {
       onClose();
@@ -550,7 +578,10 @@ export function TableOperationModal({
     const sent = await runAction(() =>
       api.sendOrder(token as string, draftOrder.id, "Pedido enviado pelo mapa operacional"),
     );
-    if (sent) setToast("Pedido enviado para a cozinha");
+    if (sent) {
+      recordAiResolution();
+      setToast("Pedido enviado para a cozinha");
+    }
   }
 
   async function deliverReadyItems() {
@@ -566,6 +597,7 @@ export function TableOperationModal({
       return true;
     });
     if (delivered) {
+      recordAiResolution();
       setToast(
         readyItemCount === 1
           ? "Item entregue à mesa."
@@ -603,6 +635,7 @@ export function TableOperationModal({
       }),
     );
     if (updated) {
+      recordAiResolution();
       setPaymentAmount("");
       setToast("Fechamento aberto. Registre o pagamento para concluir.");
     }
@@ -629,6 +662,7 @@ export function TableOperationModal({
       }),
     );
     if (updated) {
+      recordAiResolution();
       setPaymentAmount("");
       setToast("Pagamento registrado");
     }
@@ -647,7 +681,10 @@ export function TableOperationModal({
   async function closeBill() {
     if (!bill?.id) return;
     const updated = await runAction(() => api.closeBill(token as string, bill.id));
-    if (updated) setToast("Conta fechada. Encerre o atendimento.");
+    if (updated) {
+      recordAiResolution();
+      setToast("Conta fechada. Encerre o atendimento.");
+    }
   }
 
   async function closeSession() {
@@ -658,6 +695,7 @@ export function TableOperationModal({
       }),
     );
     if (!updated) return;
+    recordAiResolution();
     setToast("Mesa liberada · marcada para limpeza");
     onClose();
   }

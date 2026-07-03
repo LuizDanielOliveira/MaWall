@@ -9,7 +9,13 @@ import type { Statement } from '../guard/truth-guard';
  * 100% auditável (cada ajuste aplicado fica registrado na própria decisão).
  */
 
-export type LearningKind = 'load' | 'deadline_breach' | 'ranking' | 'other';
+export type LearningKind =
+  | 'load'
+  | 'deadline_breach'
+  | 'ranking'
+  | 'table'
+  | 'salon'
+  | 'other';
 
 export interface KindLearning {
   kind: LearningKind;
@@ -38,10 +44,19 @@ export function statementKind(statement: Statement): LearningKind {
   if (prefix === 'load') return 'load';
   if (prefix === 'deadline') return 'deadline_breach';
   if (prefix === 'rank') return 'ranking';
+  if (prefix === 'table') return 'table';
+  if (prefix === 'salon') return 'salon';
   return 'other';
 }
 
-const KIND_ORDER: LearningKind[] = ['load', 'deadline_breach', 'ranking', 'other'];
+const KIND_ORDER: LearningKind[] = [
+  'load',
+  'deadline_breach',
+  'ranking',
+  'table',
+  'salon',
+  'other',
+];
 
 @Injectable()
 export class LearningService {

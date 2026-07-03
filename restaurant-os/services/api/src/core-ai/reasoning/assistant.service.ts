@@ -36,6 +36,9 @@ export function composeStatements(
   const loadRef = evidence.find((e) => e.kind === 'load');
   const breaches = evidence.filter((e) => e.kind === 'deadline_breach');
   const ranked = evidence.filter((e) => e.kind === 'ranking');
+  const tableService = evidence.filter((e) => e.kind === 'table_service');
+  const tablePayment = evidence.filter((e) => e.kind === 'table_payment');
+  const tableDirty = evidence.filter((e) => e.kind === 'table_dirty');
 
   if ((riskLevel === 'OVERLOAD' || riskLevel === 'CRITICAL') && loadRef) {
     statements.push({
@@ -53,11 +56,37 @@ export function composeStatements(
     });
   }
 
+  // Salão (redesign 2026-07): cliente esperando vem antes de fila de produção —
+  // é o sinal com maior custo de experiência.
+  for (const service of tableService.slice(0, 3)) {
+    statements.push({
+      text: `Atenda agora: ${service.summary}. Envie um garçom.`,
+      evidenceRefs: [service.ref],
+      severity: 'warning',
+    });
+  }
+
+  for (const payment of tablePayment.slice(0, 2)) {
+    statements.push({
+      text: `Feche a conta: ${payment.summary}.`,
+      evidenceRefs: [payment.ref],
+      severity: 'warning',
+    });
+  }
+
   if (breaches.length === 0 && ranked[0]) {
     statements.push({
       text: `Próximo a sair: ${ranked[0].summary}.`,
       evidenceRefs: [ranked[0].ref],
       severity: 'warning',
+    });
+  }
+
+  if (tableDirty[0]) {
+    statements.push({
+      text: `Libere o giro: ${tableDirty[0].summary}.`,
+      evidenceRefs: [tableDirty[0].ref],
+      severity: 'info',
     });
   }
 
