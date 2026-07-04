@@ -218,8 +218,11 @@ export function SalonView({
   const givenVerdict = decisionId ? verdictByDecision[decisionId] : undefined;
 
   const feedbackMutation = useMutation({
-    mutationFn: (input: { decisionLogId: string; verdict: AiVerdict }) =>
-      api.assistantFeedback(token as string, input),
+    mutationFn: (input: {
+      decisionLogId: string;
+      verdict: AiVerdict;
+      statementRef?: string;
+    }) => api.assistantFeedback(token as string, input),
     onSuccess: (_data, input) => {
       setVerdictByDecision((prev) => ({ ...prev, [input.decisionLogId]: input.verdict }));
       queryClient.invalidateQueries({ queryKey: ["assistant", "eval"] });
@@ -482,7 +485,11 @@ export function SalonView({
           {occupancyForecast && occupancyForecast.fillsInMin !== null && (
             <div
               className="salon-forecast"
-              title={`Previsão do cérebro (confiança ${Math.round(occupancyForecast.confidence * 100)}%): reservas confirmadas + giro esperado do perfil da casa`}
+              title={`Previsão do cérebro (confiança ${Math.round(occupancyForecast.confidence * 100)}%): reservas confirmadas + giro esperado do perfil da casa${
+                occupancyForecast.accuracy?.maeMesas != null
+                  ? ` · mira medida ±${occupancyForecast.accuracy.maeMesas} mesas`
+                  : ""
+              }`}
             >
               <BrainCircuit size={14} />
               <strong>Salão lota em ~{occupancyForecast.fillsInMin}min</strong>
@@ -727,6 +734,9 @@ export function SalonView({
                       feedbackMutation.mutate({
                         decisionLogId: decisionId,
                         verdict: "ACCEPTED",
+                        statementRef: insight.tableId
+                          ? `table:${insight.tableId}`
+                          : undefined,
                       })
                     }
                   >
@@ -741,6 +751,9 @@ export function SalonView({
                       feedbackMutation.mutate({
                         decisionLogId: decisionId,
                         verdict: "REJECTED",
+                        statementRef: insight.tableId
+                          ? `table:${insight.tableId}`
+                          : undefined,
                       })
                     }
                   >

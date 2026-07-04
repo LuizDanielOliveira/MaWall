@@ -12,6 +12,7 @@ import { PermissionGuard } from '../auth/guards/permission.guard';
 import { BrainService } from './brain.service';
 import { PatternService } from '../core-ai/patterns/pattern.service';
 import { ForecastService } from '../core-ai/patterns/forecast.service';
+import { ForecastAccuracyService } from '../core-ai/patterns/forecast-accuracy.service';
 
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('brain')
@@ -20,6 +21,7 @@ export class BrainController {
     private readonly brain: BrainService,
     private readonly patterns: PatternService,
     private readonly forecast: ForecastService,
+    private readonly forecastAccuracy: ForecastAccuracyService,
   ) {}
 
   // Estado do cérebro operacional (estágios + fluxo neural), derivado do spine.
@@ -36,11 +38,17 @@ export class BrainController {
     return this.patterns.getProfile(user.tenantId, this.requireBranch(user));
   }
 
-  // Previsão de ocupação dos próximos 120min (Fase 8-A).
+  // Previsão de ocupação dos próximos 120min (Fase 8-A) + mira medida (D1).
   @RequirePermissions('report.view')
   @Get('forecast')
-  occupancyForecast(@CurrentUser() user: JwtPayload) {
-    return this.forecast.latest(user.tenantId, this.requireBranch(user));
+  async occupancyForecast(@CurrentUser() user: JwtPayload) {
+    const branchId = this.requireBranch(user);
+    const [forecast, accuracy] = await Promise.all([
+      this.forecast.latest(user.tenantId, branchId),
+      this.forecastAccuracy.latest(user.tenantId, branchId),
+    ]);
+    if (!forecast) return null;
+    return { ...forecast, accuracy };
   }
 
   private requireBranch(user: JwtPayload): string {

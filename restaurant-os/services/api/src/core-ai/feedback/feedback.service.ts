@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { AiFeedbackVerdict } from '@prisma/client';
+import { AiFeedbackVerdict, Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { computeAcceptance, type EvaluationSummary } from './evaluation';
 import {
@@ -28,17 +28,18 @@ export class FeedbackService {
     verdict: AiFeedbackVerdict,
     note: string | undefined,
     createdBy: string | undefined,
+    statementRef?: string,
   ) {
     // A decisão precisa existir e ser da mesma filial (isolamento de tenant).
     const decision = await this.prisma.aiDecisionLog.findFirst({
       where: { id: decisionLogId, tenantId, branchId },
-      select: { id: true },
+      select: { id: true, decisionData: true },
     });
     if (!decision) {
       throw new NotFoundException('Decisão da IA não encontrada');
     }
 
-    return this.prisma.aiFeedback.create({
+    const created = await this.prisma.aiFeedback.create({
       data: {
         tenantId,
         branchId,
@@ -48,6 +49,27 @@ export class FeedbackService {
         createdBy: createdBy ?? null,
       },
     });
+
+    // Feedback GRANULAR (D1): guarda o veredito por recomendação na própria
+    // decisão, sem migração. O learning prefere isso à atribuição por briefing.
+    if (statementRef) {
+      const data = (decision.decisionData ?? {}) as Record<string, unknown>;
+      const statementFeedback = {
+        ...((data.statementFeedback as Record<string, string>) ?? {}),
+        [statementRef]: verdict,
+      };
+      await this.prisma.aiDecisionLog.update({
+        where: { id: decisionLogId },
+        data: {
+          decisionData: {
+            ...data,
+            statementFeedback,
+          } as unknown as Prisma.InputJsonValue,
+        },
+      });
+    }
+
+    return created;
   }
 
   async evaluate(

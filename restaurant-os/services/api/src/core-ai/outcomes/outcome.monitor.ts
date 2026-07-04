@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OutcomeService } from './outcome.service';
+import { AutopilotService } from '../actions/autopilot.service';
 
 /**
  * Worker da Fase 8-B: avalia em intervalo o desfecho real das decisões do
@@ -21,6 +22,7 @@ export class OutcomeMonitor implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly configService: ConfigService,
     private readonly outcomes: OutcomeService,
+    private readonly autopilot: AutopilotService,
   ) {}
 
   onModuleInit() {
@@ -55,6 +57,11 @@ export class OutcomeMonitor implements OnModuleInit, OnModuleDestroy {
       const written = await this.outcomes.tick();
       if (written > 0) {
         this.logger.log(`Desfechos avaliados: ${written} decisão(ões)`);
+      }
+      // Piloto automático (Degrau 2): executa ações LIGADAS pela filial.
+      const executed = await this.autopilot.run();
+      if (executed > 0) {
+        this.logger.log(`Autopilot: ${executed} ação(ões) aplicada(s)`);
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

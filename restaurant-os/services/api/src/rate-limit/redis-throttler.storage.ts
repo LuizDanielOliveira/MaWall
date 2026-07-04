@@ -150,13 +150,6 @@ export class RedisThrottlerOptionsFactory
         ip?: string;
         socket?: { remoteAddress?: string };
       }) => {
-        const forwardedFor = req.headers?.['x-forwarded-for'];
-        if (typeof forwardedFor === 'string' && forwardedFor.trim()) {
-          return forwardedFor.split(',')[0].trim();
-        }
-        if (Array.isArray(forwardedFor) && forwardedFor[0]) {
-          return forwardedFor[0].split(',')[0].trim();
-        }
         return String(req.ip ?? req.socket?.remoteAddress ?? 'unknown');
       },
       throttlers: [{ ttl: 60_000, limit: 100 }],

@@ -438,7 +438,7 @@ export function useImmersiveUniverse(
   const ingredientsQuery = useQuery({
     queryKey: ["ingredients", "low-stock"],
     queryFn: () => api.ingredients(token as string, { lowStock: true, sort: "low-stock", limit: 5 }),
-    enabled: Boolean(token && enabled && has("ingredient.view")),
+    enabled: Boolean(token && enabled && has("inventory.view")),
     refetchInterval: poll(15_000),
   });
   const reservationsQuery = useQuery({

@@ -60,6 +60,19 @@ export function actionKeyForKind(kind: string | undefined): ActionKey | null {
 
 export const RECOMMENDATION_TTL_MIN = 15;
 
+/** Ator gravado quando a IA aplica sozinha (Degrau 2). */
+export const AUTOPILOT_ACTOR = 'ai-autopilot';
+
+/** Ator-sistema para o executor autônomo (satisfaz o que os serviços usam). */
+function systemUser(tenantId: string, branchId: string): JwtPayload {
+  return {
+    sub: AUTOPILOT_ACTOR,
+    tenantId,
+    branchId,
+    email: 'autopilot@system',
+  };
+}
+
 type ActionData = {
   tableId: string;
   ref: string;
@@ -187,7 +200,8 @@ export class ActionService {
 
   async apply(user: JwtPayload, recommendationId: string) {
     const { recommendation, data, catalog } = await this.loadPending(
-      user,
+      user.tenantId,
+      user.branchId ?? undefined,
       recommendationId,
     );
     await this.requireUserPermission(user, catalog.permission);
@@ -230,9 +244,72 @@ export class ActionService {
     return { id: recommendation.id, status: 'APPLIED' as const };
   }
 
+  /**
+   * Execução AUTÔNOMA (Degrau 2): mesmo caminho do apply manual, porém sem
+   * usuário — o ator é o próprio sistema ("ai-autopilot"). A permissão NÃO é
+   * de usuário: quem autoriza é o toggle de governança da filial (Autopilot
+   * Service já validou antes de ligar). Estado é revalidado no claim/execute.
+   */
+  async autoApply(tenantId: string, branchId: string, recommendationId: string) {
+    const { recommendation, data, catalog } = await this.loadPending(
+      tenantId,
+      branchId,
+      recommendationId,
+    );
+
+    const systemActor = systemUser(tenantId, branchId);
+
+    const claimed = await this.prisma.aiRecommendation.updateMany({
+      where: { id: recommendation.id, status: 'PENDING' },
+      data: {
+        status: 'APPLIED',
+        appliedBy: AUTOPILOT_ACTOR,
+        appliedAt: new Date(),
+      },
+    });
+    if (claimed.count === 0) {
+      throw new ConflictException('Recomendação já foi aplicada ou descartada.');
+    }
+
+    try {
+      await this.execute(systemActor, data);
+    } catch (error) {
+      await this.prisma.aiRecommendation.updateMany({
+        where: { id: recommendation.id, status: 'APPLIED' },
+        data: { status: 'PENDING', appliedBy: null, appliedAt: null },
+      });
+      throw error;
+    }
+
+    await this.audit.create({
+      tenantId,
+      branchId,
+      userId: null,
+      action: 'ai.autopilot.apply',
+      entity: 'AiRecommendation',
+      entityId: recommendation.id,
+      metadata: {
+        actionKey: data.actionKey,
+        tableId: data.tableId,
+        decisionId: data.decisionId,
+        label: catalog.label,
+      },
+    });
+    await this.recordVerdict(systemActor, data.decisionId, 'ACCEPTED', catalog.label);
+
+    return {
+      id: recommendation.id,
+      status: 'APPLIED' as const,
+      actionKey: data.actionKey,
+      tableId: data.tableId,
+      label: catalog.label,
+    };
+  }
+
   async dismiss(user: JwtPayload, recommendationId: string) {
     const { recommendation, data, catalog } = await this.loadPending(
-      user,
+      user.tenantId,
+      user.branchId ?? undefined,
       recommendationId,
     );
 
@@ -260,12 +337,16 @@ export class ActionService {
 
   /* ----- internos ----------------------------------------------------------- */
 
-  private async loadPending(user: JwtPayload, recommendationId: string) {
+  private async loadPending(
+    tenantId: string,
+    branchId: string | undefined,
+    recommendationId: string,
+  ) {
     const recommendation = await this.prisma.aiRecommendation.findFirst({
       where: {
         id: recommendationId,
-        tenantId: user.tenantId,
-        branchId: user.branchId ?? undefined,
+        tenantId,
+        branchId: branchId ?? undefined,
       },
     });
     if (!recommendation) {
@@ -345,6 +426,7 @@ export class ActionService {
     verdict: 'ACCEPTED' | 'REJECTED',
     label: string,
   ) {
+    const auto = user.sub === AUTOPILOT_ACTOR;
     try {
       const decision = await this.prisma.aiDecisionLog.findFirst({
         where: { id: decisionId, tenantId: user.tenantId },
@@ -358,9 +440,11 @@ export class ActionService {
           decisionLogId: decisionId,
           verdict,
           note:
-            verdict === 'ACCEPTED'
-              ? `Ação aplicada com 1 clique: ${label}`
-              : `Ação descartada: ${label}`,
+            verdict === 'REJECTED'
+              ? `Ação descartada: ${label}`
+              : auto
+                ? `Ação aplicada pelo piloto automático: ${label}`
+                : `Ação aplicada com 1 clique: ${label}`,
           createdBy: user.sub,
         },
       });

@@ -1,0 +1,40 @@
+import { ACTION_CATALOG, type ActionKey } from './action.service';
+import { AUTOPILOT_MIN_MANUAL } from './autopilot.service';
+
+/**
+ * O gate do autopilot é a regra de segurança central do Degrau 2:
+ * uma ação só fica ELEGÍVEL depois de N aplicações manuais.
+ * Testamos a regra pura (a service faz I/O; a decisão é isto).
+ */
+function isEligible(manualApplied: number): boolean {
+  return manualApplied >= AUTOPILOT_MIN_MANUAL;
+}
+
+/** Espelha getGovernance: enabled = config ligado E elegível. */
+function effectiveEnabled(configOn: boolean, manualApplied: number): boolean {
+  return configOn && isEligible(manualApplied);
+}
+
+describe('autopilot gate (Degrau 2 — segurança)', () => {
+  it('não é elegível antes do mínimo de aplicações manuais', () => {
+    expect(isEligible(0)).toBe(false);
+    expect(isEligible(AUTOPILOT_MIN_MANUAL - 1)).toBe(false);
+    expect(isEligible(AUTOPILOT_MIN_MANUAL)).toBe(true);
+  });
+
+  it('ligar no config NÃO basta: sem elegibilidade, fica desligado de fato', () => {
+    expect(effectiveEnabled(true, 2)).toBe(false); // operador ligou cedo demais
+    expect(effectiveEnabled(true, AUTOPILOT_MIN_MANUAL)).toBe(true);
+    expect(effectiveEnabled(false, 99)).toBe(false); // elegível mas não ligado
+  });
+
+  it('o catálogo do autopilot é o MESMO catálogo fechado de ações (sem financeiro)', () => {
+    const keys = Object.keys(ACTION_CATALOG) as ActionKey[];
+    expect(keys.length).toBeGreaterThan(0);
+    for (const key of keys) {
+      expect(key.startsWith('table.')).toBe(true);
+      expect(key).not.toContain('payment.register');
+      expect(key).not.toContain('cash');
+    }
+  });
+});

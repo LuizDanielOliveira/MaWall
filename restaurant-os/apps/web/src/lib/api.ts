@@ -1360,6 +1360,18 @@ export type BrainForecastWindow = {
   reservations: number;
   walkins: number;
 };
+// Degrau 1: mira medida do forecast (backtest contra a ocupação realizada).
+export type BrainForecastAccuracy = {
+  version: number;
+  computedAt: string;
+  samples: number;
+  forecasts: number;
+  maeMesas: number | null;
+  bias: number | null;
+  directionalRate: number | null;
+  byHorizon: Record<string, { mae: number; samples: number }>;
+};
+
 export type BrainOccupancyForecast = {
   generatedAt: string;
   totalTables: number;
@@ -1368,6 +1380,7 @@ export type BrainOccupancyForecast = {
   fillsInMin: number | null;
   freeingBeforeFill: number;
   confidence: number;
+  accuracy?: BrainForecastAccuracy | null;
 };
 
 // CoreAI (Fase 6/7): assistente operacional + feedback.
@@ -1407,6 +1420,31 @@ export type AssistantEval = {
   ignored: number;
   acceptanceRate: number | null;
   resolution: AssistantResolution;
+};
+
+// Degrau 3: "Pergunte ao cérebro" (chat com tool-use, read-only).
+export type ChatMessage = { role: "user" | "assistant"; content: string };
+export type ChatSource = { ref: string; label: string };
+export type ChatReply = {
+  answer: string;
+  source: "llm" | "deterministic";
+  toolsUsed: string[];
+  sources: ChatSource[];
+};
+
+// Degrau 2: governança do piloto automático (autonomia graduada, opt-in).
+export type AutopilotActionGovernance = {
+  actionKey: "table.request_bill" | "table.mark_clean";
+  label: string;
+  enabled: boolean;
+  eligible: boolean;
+  manualApplied: number;
+  autoApplied: number;
+  minManual: number;
+};
+export type AutopilotGovernance = {
+  killSwitch: boolean;
+  actions: AutopilotActionGovernance[];
 };
 
 // Fase 8-C: recomendação executável (catálogo fechado, 1 clique).
@@ -2823,7 +2861,12 @@ export const api = {
 
   assistantFeedback(
     token: string,
-    body: { decisionLogId: string; verdict: AiVerdict; note?: string },
+    body: {
+      decisionLogId: string;
+      verdict: AiVerdict;
+      note?: string;
+      statementRef?: string;
+    },
   ) {
     return apiFetch<{ id: string }>("/assistant/feedback", {
       method: "POST",
@@ -2858,6 +2901,32 @@ export const api = {
       `/assistant/recommendations/${id}/dismiss`,
       { method: "POST", token },
     );
+  },
+
+  assistantChat(
+    token: string,
+    body: { question: string; history?: ChatMessage[] },
+  ) {
+    return apiFetch<ChatReply>("/assistant/chat", {
+      method: "POST",
+      token,
+      body,
+    });
+  },
+
+  autopilotGovernance(token: string) {
+    return apiFetch<AutopilotGovernance>("/assistant/autopilot", { token });
+  },
+
+  setAutopilot(
+    token: string,
+    body: { actionKey: string; enabled: boolean },
+  ) {
+    return apiFetch<AutopilotGovernance>("/assistant/autopilot", {
+      method: "POST",
+      token,
+      body,
+    });
   },
 
   startKitchenTicket(token: string, ticketId: string) {

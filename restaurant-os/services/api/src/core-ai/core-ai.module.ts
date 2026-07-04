@@ -12,10 +12,13 @@ import { FeedbackService } from './feedback/feedback.service';
 import { LearningService } from './learning/learning.service';
 import { PatternService } from './patterns/pattern.service';
 import { ForecastService } from './patterns/forecast.service';
+import { ForecastAccuracyService } from './patterns/forecast-accuracy.service';
 import { PatternMonitor } from './patterns/pattern.monitor';
 import { OutcomeService } from './outcomes/outcome.service';
 import { OutcomeMonitor } from './outcomes/outcome.monitor';
 import { ActionService } from './actions/action.service';
+import { AutopilotService } from './actions/autopilot.service';
+import { AssistantChatService } from './chat/assistant-chat.service';
 
 /**
  * CoreAI (Fase 6): retrieval de evidência do spine + reasoning + guard da
@@ -38,10 +41,13 @@ import { ActionService } from './actions/action.service';
     LearningService,
     PatternService,
     ForecastService,
+    ForecastAccuracyService,
     PatternMonitor,
     OutcomeService,
     OutcomeMonitor,
     ActionService,
+    AutopilotService,
+    AssistantChatService,
   ],
   exports: [
     AssistantService,
@@ -49,7 +55,9 @@ import { ActionService } from './actions/action.service';
     LearningService,
     PatternService,
     ForecastService,
+    ForecastAccuracyService,
     OutcomeService,
+    AutopilotService,
   ],
 })
 export class CoreAiModule {}

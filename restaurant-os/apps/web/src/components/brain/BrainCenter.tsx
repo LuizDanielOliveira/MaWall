@@ -2,19 +2,24 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type AiVerdict } from "../../lib/api";
 import { BrainDashboard } from "./BrainDashboard";
+import { BrainChat } from "./BrainChat";
 import { CerebroImersivo } from "./CerebroImersivo";
 import { useImmersiveUniverse } from "./immersive-data";
 
 export function BrainCenter({
   token,
   realtimeActive,
+  onOpenTable,
 }: {
   token: string | null;
   realtimeActive: boolean;
+  /** Leva o gestor do chat/painel direto à mesa no salão (mesmo pulmão). */
+  onOpenTable?: (tableId: string) => void;
 }) {
   const queryClient = useQueryClient();
   const [feedbackGiven, setFeedbackGiven] = useState<Record<string, AiVerdict>>({});
   const [immersiveOpen, setImmersiveOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
 
   // Estado neural: invalidado por evento via socket (realtime-query-router);
   // o intervalo é só heartbeat (o pulso de 10min desliza mesmo sem eventos).
@@ -69,6 +74,21 @@ export function BrainCenter({
     refetchInterval: 60_000,
   });
 
+  // Degrau 2: governança do piloto automático (opt-in, gate por dados).
+  const autopilotQuery = useQuery({
+    queryKey: ["assistant", "autopilot"],
+    queryFn: () => api.autopilotGovernance(token as string),
+    enabled: Boolean(token),
+    refetchInterval: 60_000,
+  });
+  const autopilotMutation = useMutation({
+    mutationFn: (input: { actionKey: string; enabled: boolean }) =>
+      api.setAutopilot(token as string, input),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["assistant", "autopilot"] });
+    },
+  });
+
   const applyActionMutation = useMutation({
     mutationFn: (id: string) => api.applyAssistantRecommendation(token as string, id),
     onSettled: () => {
@@ -109,6 +129,16 @@ export function BrainCenter({
     feedbackMutation.mutate({ decisionLogId: decisionId, verdict });
   }
 
+  if (chatOpen) {
+    return (
+      <BrainChat
+        token={token}
+        onBack={() => setChatOpen(false)}
+        onOpenTable={onOpenTable}
+      />
+    );
+  }
+
   if (immersiveOpen) {
     return (
       <CerebroImersivo
@@ -147,6 +177,18 @@ export function BrainCenter({
       profile={profileQuery.data ?? null}
       forecast={forecastQuery.data ?? null}
       actionRecommendations={actionRecsQuery.data ?? []}
+      autopilot={autopilotQuery.data ?? null}
+      autopilotBusy={autopilotMutation.isPending}
+      onToggleAutopilot={(actionKey, enabled) =>
+        autopilotMutation.mutate({ actionKey, enabled })
+      }
+      autopilotError={
+        autopilotMutation.isError
+          ? autopilotMutation.error instanceof Error
+            ? autopilotMutation.error.message
+            : "Não foi possível alterar o piloto automático."
+          : null
+      }
       actionBusy={applyActionMutation.isPending || dismissActionMutation.isPending}
       actionError={
         applyActionMutation.isError
@@ -161,6 +203,7 @@ export function BrainCenter({
       feedbackPending={feedbackMutation.isPending}
       onFeedback={handleFeedback}
       onEnterCerebro={() => setImmersiveOpen(true)}
+      onEnterChat={() => setChatOpen(true)}
     />
   );
 }

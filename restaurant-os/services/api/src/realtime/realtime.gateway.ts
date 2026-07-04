@@ -35,21 +35,36 @@ type RealtimeSocket = Omit<Socket, 'data'> & {
   };
 };
 
-const configuredRealtimeOrigins = [
-  process.env.CORS_ORIGIN,
-  process.env.FRONTEND_URL,
-]
-  .filter((value): value is string => Boolean(value))
-  .flatMap((value) => value.split(','))
-  .map((value) => value.trim())
-  .filter(Boolean);
+function configuredRealtimeOrigins() {
+  const railwayPublicDomain = process.env.RAILWAY_PUBLIC_DOMAIN ?? '';
+  const railwayOrigin = railwayPublicDomain
+    ? railwayPublicDomain.startsWith('http')
+      ? railwayPublicDomain
+      : `https://${railwayPublicDomain}`
+    : '';
+
+  const origins = [
+    process.env.CORS_ORIGIN,
+    process.env.FRONTEND_URL,
+    railwayOrigin,
+  ]
+    .filter((value): value is string => Boolean(value))
+    .flatMap((value) => value.split(','))
+    .map((value) => value.trim())
+    .filter(Boolean);
+
+  return origins.length > 0 ? origins : ['http://localhost:5173'];
+}
 
 // Nunca usar wildcard (`origin: true`) com credenciais. Sem origem configurada,
 // cai para o frontend de desenvolvimento — sempre uma allowlist explícita.
-const realtimeAllowedOrigins =
-  configuredRealtimeOrigins.length > 0
-    ? configuredRealtimeOrigins
-    : ['http://localhost:5173'];
+function isRealtimeOriginAllowed(origin?: string) {
+  if (!origin) {
+    return true;
+  }
+
+  return configuredRealtimeOrigins().includes(origin);
+}
 
 const sessionScopedPermissions = new Set([
   'table.view',
@@ -61,7 +76,13 @@ const sessionScopedPermissions = new Set([
 @WebSocketGateway({
   namespace: '/realtime',
   cors: {
-    origin: realtimeAllowedOrigins,
+    origin: (origin, callback) => {
+      const allowed = isRealtimeOriginAllowed(origin);
+      callback(
+        allowed ? null : new Error('Origin not allowed by realtime CORS'),
+        allowed,
+      );
+    },
     credentials: true,
   },
   transports: ['websocket'],

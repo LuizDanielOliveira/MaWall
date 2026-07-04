@@ -23,6 +23,15 @@ if (!connectionString) {
   throw new Error('DATABASE_URL não foi encontrada no .env');
 }
 
+if (
+  process.env.NODE_ENV === 'production' &&
+  process.env.ALLOW_DEMO_SEED !== 'true'
+) {
+  throw new Error(
+    'Seed demo bloqueado em producao. Defina ALLOW_DEMO_SEED=true apenas se tiver certeza.',
+  );
+}
+
 const adapter = new PrismaPg({
   connectionString,
 });

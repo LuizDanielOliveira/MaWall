@@ -18,6 +18,25 @@ function estimateCostCents(inputTokens: number, outputTokens: number): number {
   return Math.round((inputUsd + outputUsd) * 100);
 }
 
+/** Chave de cache: evidência (ref+resumo) + risco + presença de aprendizado. */
+export function evidenceCacheKey(
+  evidence: Evidence[],
+  riskLevel: string,
+  learningContext: string | null,
+): string {
+  const payload =
+    evidence
+      .map((item) => `${item.ref}=${item.summary}`)
+      .sort()
+      .join('|') +
+    `#${riskLevel}#${learningContext ? 'L' : '-'}`;
+  let hash = 5381;
+  for (let index = 0; index < payload.length; index += 1) {
+    hash = ((hash << 5) + hash + payload.charCodeAt(index)) | 0;
+  }
+  return `${hash}:${evidence.length}`;
+}
+
 /**
  * Passo do LLM (Claude) do CoreAI. Recebe a EVIDÊNCIA e devolve as frases COM
  * refs. A saída passa pelo MESMO guard do reasoning — se o modelo citar uma ref
@@ -30,6 +49,11 @@ export class AnthropicComposer {
   private readonly client: Anthropic | null;
   private readonly model: string;
 
+  /** Cache por hash de evidência (Degrau 1): mesma evidência → mesma saída,
+   *  sem repetir a chamada (e o custo) ao Claude dentro da janela. Por processo. */
+  private readonly cache = new Map<string, { statements: Statement[]; expiresAt: number }>();
+  private readonly cacheTtlMs: number;
+
   constructor(
     configService: ConfigService,
     private readonly prisma: PrismaService,
@@ -37,6 +61,7 @@ export class AnthropicComposer {
     const apiKey = configService.get<string>('ANTHROPIC_API_KEY');
     this.model = configService.get<string>('ANTHROPIC_MODEL', 'claude-sonnet-4-6');
     this.client = apiKey ? new Anthropic({ apiKey }) : null;
+    this.cacheTtlMs = configService.get<number>('EVIDENCE_CACHE_TTL_MS', 180_000);
   }
 
   get enabled(): boolean {
@@ -51,6 +76,26 @@ export class AnthropicComposer {
   ): Promise<Statement[] | null> {
     if (!this.client) return null;
     const startedAt = Date.now();
+
+    // Cache-hit: evidência idêntica na janela → devolve a última redação do
+    // Claude sem chamar a rede. O briefing SEGUE passando por guard/learning.
+    const cacheKey = evidenceCacheKey(evidence, riskLevel, learningContext);
+    const cached = this.cache.get(cacheKey);
+    if (cached && cached.expiresAt > startedAt) {
+      this.logPrompt(ctx, {
+        startedAt,
+        inputTokens: 0,
+        outputTokens: 0,
+        evidenceCount: evidence.length,
+        riskLevel,
+        learningUsed: Boolean(learningContext),
+        statements: cached.statements.length,
+        rawOutput: null,
+        error: null,
+        cacheHit: true,
+      });
+      return cached.statements;
+    }
 
     const evidenceBlock = JSON.stringify(
       evidence.map((e) => ({
@@ -91,6 +136,12 @@ export class AnthropicComposer {
         .map((block) => (block.type === 'text' ? block.text : ''))
         .join('');
       const statements = this.parseStatements(text);
+      if (statements && statements.length > 0) {
+        this.cache.set(cacheKey, {
+          statements,
+          expiresAt: Date.now() + this.cacheTtlMs,
+        });
+      }
       this.logPrompt(ctx, {
         startedAt,
         inputTokens: response.usage?.input_tokens ?? 0,
@@ -101,6 +152,7 @@ export class AnthropicComposer {
         statements: statements?.length ?? 0,
         rawOutput: text.slice(0, 4_000),
         error: null,
+        cacheHit: false,
       });
       return statements;
     } catch (error) {
@@ -116,6 +168,7 @@ export class AnthropicComposer {
         statements: 0,
         rawOutput: null,
         error: message.slice(0, 500),
+        cacheHit: false,
       });
       return null;
     }
@@ -138,6 +191,7 @@ export class AnthropicComposer {
       statements: number;
       rawOutput: string | null;
       error: string | null;
+      cacheHit: boolean;
     },
   ): void {
     if (!ctx) return;
@@ -146,13 +200,14 @@ export class AnthropicComposer {
         data: {
           tenantId: ctx.tenantId,
           branchId: ctx.branchId,
-          provider: 'anthropic',
+          provider: entry.cacheHit ? 'anthropic-cache' : 'anthropic',
           model: this.model,
           promptVersion: 'briefing-v1',
           input: {
             riskLevel: entry.riskLevel,
             evidenceCount: entry.evidenceCount,
             learningUsed: entry.learningUsed,
+            cacheHit: entry.cacheHit,
           } as Prisma.InputJsonValue,
           output:
             entry.error === null

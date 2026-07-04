@@ -184,8 +184,12 @@ export class UsersService {
     await this.assertPasswordStrength(actor, dto.password);
 
     const branch = await this.prisma.branch.findFirst({
-      where: { tenantId: actor.tenantId },
+      where: {
+        tenantId: actor.tenantId,
+        ...(actor.branchId ? { id: actor.branchId } : {}),
+      },
       select: { id: true },
+      orderBy: { createdAt: 'asc' },
     });
     if (!branch) throw new BadRequestException('Filial não encontrada.');
 

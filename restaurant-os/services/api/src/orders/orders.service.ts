@@ -54,6 +54,36 @@ export class OrdersService {
     return user.branchId;
   }
 
+  private assertRecipeStockAvailable(
+    blockSaleWithoutStock: boolean,
+    product: {
+      name: string;
+      recipe: {
+        items: Array<{
+          quantity: Prisma.Decimal;
+          ingredient: {
+            name: string;
+            currentStock: Prisma.Decimal;
+          };
+        }>;
+      } | null;
+    },
+    quantity: number,
+  ) {
+    if (!blockSaleWithoutStock || !product.recipe) {
+      return;
+    }
+
+    for (const recipeItem of product.recipe.items) {
+      const required = recipeItem.quantity.mul(quantity);
+      if (recipeItem.ingredient.currentStock.lessThan(required)) {
+        throw new BadRequestException(
+          `Estoque insuficiente de "${recipeItem.ingredient.name}" para vender ${quantity}x "${product.name}".`,
+        );
+      }
+    }
+  }
+
   async findAll(user: JwtPayload, query: OrderQueryDto = new OrderQueryDto()) {
     const branchId = this.getBranchId(user);
     const page = query.page ?? 1;
@@ -453,16 +483,11 @@ export class OrdersService {
       user.tenantId,
       branchId,
     );
-    if (settings.blockSaleWithoutStock && product.recipe) {
-      for (const recipeItem of product.recipe.items) {
-        const required = recipeItem.quantity.mul(dto.quantity);
-        if (recipeItem.ingredient.currentStock.lessThan(required)) {
-          throw new BadRequestException(
-            `Estoque insuficiente de "${recipeItem.ingredient.name}" para vender ${dto.quantity}x "${product.name}".`,
-          );
-        }
-      }
-    }
+    this.assertRecipeStockAvailable(
+      settings.blockSaleWithoutStock,
+      product,
+      dto.quantity,
+    );
 
     const requestedModifiers = dto.modifiers ?? [];
     const validatedModifiers = this.validateModifierSelections(
@@ -623,6 +648,17 @@ export class OrdersService {
         tenantId: user.tenantId,
         branchId,
       },
+      include: {
+        product: {
+          include: {
+            recipe: {
+              include: {
+                items: { include: { ingredient: true } },
+              },
+            },
+          },
+        },
+      },
     });
 
     if (!item) {
@@ -631,6 +667,20 @@ export class OrdersService {
 
     if (item.status !== OrderItemStatus.DRAFT) {
       throw new BadRequestException('Apenas itens em draft podem ser editados');
+    }
+
+    const { product, ...itemBefore } = item;
+
+    if (dto.quantity !== undefined && dto.quantity !== item.quantity) {
+      const settings = await this.settingsService.ensureBranchSettings(
+        user.tenantId,
+        branchId,
+      );
+      this.assertRecipeStockAvailable(
+        settings.blockSaleWithoutStock,
+        product,
+        dto.quantity,
+      );
     }
 
     const updated = await this.prisma.orderItem.update({
@@ -648,7 +698,7 @@ export class OrdersService {
       action: 'order.item_updated',
       entity: 'OrderItem',
       entityId: itemId,
-      before: this.toJson(item),
+      before: this.toJson(itemBefore),
       after: this.toJson(updated),
     });
 

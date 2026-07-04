@@ -1,6 +1,8 @@
 import {
   BillStatus,
+  OrderItemStatus,
   OrderStatus,
+  Prisma,
   ProductType,
   TableSessionStatus,
   TableStatus,
@@ -701,5 +703,95 @@ describe('OrdersService workflow guards', () => {
       ['item-service'],
       'ON_ORDER_SENT',
     );
+  });
+
+  it('blocks draft quantity updates that would exceed recipe stock', async () => {
+    const order = {
+      id: 'order-1',
+      tenantId: user.tenantId,
+      branchId: user.branchId,
+      tableSessionId: 'session-1',
+      status: OrderStatus.DRAFT,
+      session: {
+        status: TableSessionStatus.OPEN,
+        tableId: 'table-1',
+        table: {
+          status: TableStatus.OCCUPIED,
+        },
+        bill: {
+          status: BillStatus.OPEN,
+          closedAt: null,
+        },
+      },
+    };
+    const orderItem = {
+      id: 'item-1',
+      tenantId: user.tenantId,
+      branchId: user.branchId,
+      orderId: order.id,
+      productId: 'product-1',
+      kitchenStationId: 'station-1',
+      quantity: 1,
+      unitPriceCents: 1000,
+      notes: null,
+      course: null,
+      status: OrderItemStatus.DRAFT,
+      sentAt: null,
+      startedAt: null,
+      readyAt: null,
+      deliveredAt: null,
+      stockConsumedAt: null,
+      cancelledAt: null,
+      cancelledBy: null,
+      cancelReason: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      product: {
+        name: 'Burger',
+        recipe: {
+          items: [
+            {
+              quantity: new Prisma.Decimal(2),
+              ingredient: {
+                name: 'Pao',
+                currentStock: new Prisma.Decimal(3),
+              },
+            },
+          ],
+        },
+      },
+    };
+    const prisma = {
+      order: {
+        findFirst: jest.fn().mockResolvedValue(order),
+      },
+      orderItem: {
+        findFirst: jest.fn().mockResolvedValue(orderItem),
+        update: jest.fn(),
+      },
+    };
+    const settings = {
+      ensureBranchSettings: jest
+        .fn()
+        .mockResolvedValue({ blockSaleWithoutStock: true }),
+    };
+    const service = new OrdersService(
+      prisma as never,
+      { create: jest.fn() } as never,
+      {} as never,
+      settings as never,
+    );
+
+    await expect(
+      service.updateItem(user as never, order.id, orderItem.id, {
+        quantity: 2,
+      }),
+    ).rejects.toThrow('Estoque insuficiente');
+
+    expect(settings.ensureBranchSettings).toHaveBeenCalledWith(
+      user.tenantId,
+      user.branchId,
+    );
+    expect(prisma.orderItem.update).not.toHaveBeenCalled();
   });
 });

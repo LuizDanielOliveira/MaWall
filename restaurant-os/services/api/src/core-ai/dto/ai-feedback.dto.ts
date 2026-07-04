@@ -12,4 +12,10 @@ export class AiFeedbackDto {
   @IsString()
   @MaxLength(500)
   note?: string;
+
+  /** Ref da recomendação avaliada (ex.: "table:<id>") — feedback granular (D1). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  statementRef?: string;
 }

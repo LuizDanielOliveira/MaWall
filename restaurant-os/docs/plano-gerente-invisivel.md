@@ -258,3 +258,126 @@ se rodando `node dist/main`, rebuild + restart na 3333) → verificar no preview
 3. Erro médio do forecast de ocupação (previsto vs realizado por janela).
 4. % de ações "Aplicar" não revertidas em 15min (Fase C).
 5. Custo por briefing (PromptLog) — a inteligência tem que caber no bolso.
+
+---
+
+# PROGRAMA "SUBIR OS 5 DEGRAUS" (2026-07-03) — de gerente a copiloto estratégico
+
+> Pedido do dono: os 5 degraus FEITOS, detalhe por detalhe, tudo linkado
+> "respirando o mesmo pulmão". Pulmão = a espinha única
+> `evidência(ref) → guard → briefing → aprendizado → desfecho`. Toda capacidade
+> nova ENTRA por essa espinha; nada é parafusado por fora. Ordem obrigatória:
+> um degrau habilita o próximo (backtest antes de autonomia; espinha antes do
+> chat). Sem migração — os enums `AiInsightType` (MENU_ENGINEERING, STOCK_RISK,
+> DEMAND_FORECAST, UPSELL, ANOMALY, DAILY_SUMMARY) já apontam o caminho.
+
+## Degrau 1 — Confiabilidade e Custo ✅ ENTREGUE 2026-07-03
+Fundação medível de tudo que vem depois.
+- **Backtest do forecast** (`patterns/forecast-accuracy.service.ts`): núcleo puro
+  `scoreForecasts(forecasts, sessions, now)` + `realizedActiveAt`; compara cada
+  janela vencida do `AiForecast` com a ocupação realizada (sessões que estavam
+  abertas no instante-alvo). Métricas: MAE em mesas, viés, acerto direcional,
+  MAE por horizonte. Grava `AiInsight` GENERAL 'forecast-accuracy'. Roda no
+  PatternMonitor. Exposto em `GET /brain/forecast` (`{...forecast, accuracy}`);
+  UI: "Mira medida: erra ±X mesas · acerta direção Y%" no painel Previsão +
+  tooltip da faixa do salão. Specs 3.
+- **Cache de evidência** (`anthropic-composer.ts`): `evidenceCacheKey(evidence,
+  risk, learning)` (hash djb2 estável por ref+resumo). Evidência idêntica na
+  janela (`EVIDENCE_CACHE_TTL_MS`, 180s) → devolve a última redação do Claude
+  SEM chamar a rede; segue por guard/learning. `AiPromptLog` registra o hit
+  (`provider: 'anthropic-cache'`, custo 0). Specs 3.
+- **Feedback granular** (`ai-feedback.dto.ts` + `feedback.service.ts`): dto ganhou
+  `statementRef`; o veredito grava `decisionData.statementFeedback[ref]=verdict`
+  (sem migração). SalonView manda `table:<id>` no Resolver/Ignorar do hero.
+  Próximo consumidor: LearningService preferir statementFeedback à atribuição
+  por briefing (deixado para D-futuro; dado já está sendo coletado).
+
+## Degrau 2 — Autonomia Graduada ✅ ENGINE ENTREGUE 2026-07-03
+> Motor de autonomia governado + verificado ao vivo: gate por dados, toggle
+> por ação, kill-switch, execução autônoma pela via real, AuditLog +
+> Notification + AiFeedback. Catálogo v2 (menu.pause_item etc.) fica com o
+> Degrau 4, quando a evidência de estoque/menu existir. Config sem migração
+> (AiInsight 'autopilot-config'); ator 'ai-autopilot' (JwtPayload sintético).
+> Specs 49/49. Provado ao vivo: mark_clean subiu a 5 aplicações manuais →
+> elegível → ligado → OutcomeMonitor executou sozinho → mesa DIRTY→AVAILABLE,
+> appliedBy 'ai-autopilot', audit + notificação "A IA agiu sozinha"; gate
+> rejeita ligar cedo (400). Painel de governança na aba IA.
+
+**SEGURANÇA É O PRODUTO.** Default de TUDO = OFF. Nada auto-executa sem o
+operador destravar explicitamente por tipo de ação, e só quando os dados de
+outcome provarem que aquele tipo é confiável.
+- **BranchSettings** (JSON já flexível): `aiAutopilot: { [actionKey]: boolean }`.
+  UI em Configurações → seção "Piloto automático da IA": um toggle por ação do
+  catálogo, DESABILITADO até o tipo ter ≥N execuções manuais e ≥X% não
+  revertidas (gate lido de `aggregateResolution`/outcome + histórico de apply).
+  Cada toggle mostra a régua ("liberado: 12 aplicações, 92% mantidas").
+- **Executor autônomo**: um `AutopilotService` roda no OutcomeMonitor: para cada
+  `AiRecommendation` PENDING cujo `actionKey` está com autopilot ON na filial,
+  revalida estado + executa pelo serviço real (mesmo caminho do apply manual),
+  marca `appliedBy: 'ai-autopilot'`, AuditLog `ai.autopilot.apply`, e cria
+  AiFeedback ACCEPTED. Kill-switch global (`AUTOPILOT_ENABLED=false`) + por
+  filial. Ação crítica/financeira NUNCA entra no autopilot (whitelist do
+  whitelist). Notificação ao gestor a cada auto-execução (Notification model).
+- **Catálogo v2**: `menu.pause_item` (estoque zerou → pausa disponibilidade via
+  ProductsService — evita vender o que não sai; evidência nova `stock:<id>`),
+  `kitchen.prioritize_ticket` (boost no ranking), `reservation.suggest_table`
+  (reserva chegando + mesa livre compatível). Cada um: pré-condição, permissão,
+  executor real, spec.
+- **Métrica-chave**: % de auto-execuções revertidas em 15min (tem que ser ~0).
+
+## Degrau 3 — "Pergunte ao cérebro" ✅ ENTREGUE 2026-07-03
+O maior salto de percepção de valor. NÃO é um chatbot solto: é o Claude com
+**tool-use sobre os MESMOS serviços de evidência**, e cada resposta citando
+refs verificáveis (o guard vale para o chat também).
+- **Backend** `core-ai/chat/`: `POST /assistant/chat { question, history }`.
+  `AssistantChatService` monta ferramentas (tools) que expõem, só-leitura:
+  `getSalonState` (mesas+meta), `getForecast`, `getProfile`, `getEval`
+  (aceitação+resolução), `getEvidence` (o gather atual), `getRecommendations`.
+  O Claude escolhe as tools, recebe os dados REAIS, responde em PT-BR citando
+  os refs. Resposta passa por um guard leve (toda afirmação factual deve ter
+  vindo de uma tool). Grava `AiPromptLog` (custo do chat) e `AiDecisionLog`
+  (decisionType 'chat') para o mesmo loop de feedback.
+- **Frontend**: painel de chat no BrainDashboard (aba/coluna) e um atalho
+  "Perguntar" no salão. Perguntas-semente: "por que fechar a Mesa 8?", "como
+  está vs a média de quinta?", "o que faço agora?". Cada resposta com chips de
+  ref clicáveis (abrem a mesa/painel). Sem API key → cai num modo determinístico
+  que responde do estado (nunca inventa).
+- **Guard-rail**: read-only. O chat NÃO executa ação — se o usuário pede uma
+  ação, ele devolve o card de recomendação (Degrau 2) para 1 clique.
+
+## Degrau 4 — Além do salão: cardápio, estoque, demanda, clientes
+Reusa a espinha; cada um vira evidência + insight + (quando cabe) ação/forecast.
+- **Menu engineering** (`menu-intel.service.ts`, `AiInsight` MENU_ENGINEERING):
+  margem (Recipe/ProductComponent/custo) × popularidade (itens vendidos na
+  janela) → matriz estrela/quebra-cabeça/cavalo-de-carga/abacaxi. Evidência
+  `menu:<productId>` p/ o briefing ("prato X: alto custo, baixa saída");
+  tela nova em Cardápio + hub no cérebro.
+- **Demanda + compra** (`demand.service.ts`, `AiForecast` targetType 'demand'):
+  previsão de consumo por produto/ingrediente pela curva histórica → risco de
+  ruptura ANTES do turno (`stock:<id>`, STOCK_RISK) e sugestão de PurchaseOrder
+  (ação `purchase.suggest` no catálogo, com backtest próprio no D1-engine).
+- **Clientes/CRM**: reserva de cliente recorrente/VIP chegando (visitas+ticket
+  do CustomerHistory) → evidência `customer:<id>` no briefing ("VIP às 20h,
+  ticket médio R$X, mesa favorita Y").
+- Cada fonte entra no `EvidenceService.gather` (mesmo guard) e no
+  ForecastAccuracy quando for previsão — nada fora da espinha.
+
+## Degrau 5 — Estratégico: narrativa e benchmark
+- **Resumo do dia** (`daily-summary.service.ts`, `AiInsight` DAILY_SUMMARY): no
+  fechamento do caixa/turno, o Claude escreve o dia a partir do que a IA viu,
+  recomendou e do que foi resolvido (faturamento vs padrão do perfil, giro,
+  tempos, aceitação, resolução, custo de IA do dia via AiPromptLog). Fica no
+  histórico → a memória vira narrativa gerencial. Cron no fim do turno.
+- **Benchmark multi-filial** (super-admin/dono da conta): agrega os perfis
+  ('branch-operating-profile') e evals de todas as filiais do tenant →
+  "Filial A gira 18% mais rápido; B tem melhor aceitação de IA". Só leitura,
+  agregação — a infra (perfil por filial) já existe.
+- **Norte**: `reativo → preditivo → prescritivo → autônomo supervisionado`.
+  Cada decisão que hoje o gerente toma correndo atrás do fato, o sistema
+  executa dentro das correias OU entrega mastigada com prova — e cada uma
+  deixa rastro que melhora a IA na semana seguinte.
+
+## Métricas do programa (todas deriváveis do que já é gravado)
+mira do forecast (MAE) · custo por briefing (com % cache-hit) · % resolvidas
+<10min · % auto-execuções revertidas · tempo "mesa chamando"→1º pedido
+antes/depois · adoção do chat (perguntas/dia).

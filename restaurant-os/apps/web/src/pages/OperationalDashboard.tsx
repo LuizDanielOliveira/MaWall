@@ -533,7 +533,16 @@ export function OperationalDashboard() {
         );
 
       case "ai":
-        return <BrainCenter token={token} realtimeActive={connected} />;
+        return (
+          <BrainCenter
+            token={token}
+            realtimeActive={connected}
+            onOpenTable={(tableId) => {
+              setActiveSection("floor");
+              openTableService(tableId);
+            }}
+          />
+        );
 
       case "alerts":
         return (

@@ -31,6 +31,7 @@ const envSchema = z.object({
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
   FRONTEND_URL: z.string().optional(),
   RAILWAY_PUBLIC_DOMAIN: z.string().optional(),
+  TRUST_PROXY: z.string().optional(),
   AUTH_COOKIE_SAME_SITE: z
     .enum(['lax', 'strict', 'none'])
     .optional(),

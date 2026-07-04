@@ -16,7 +16,11 @@ import { AssistantService } from './reasoning/assistant.service';
 import { FeedbackService } from './feedback/feedback.service';
 import { LearningService } from './learning/learning.service';
 import { ActionService } from './actions/action.service';
+import { AutopilotService } from './actions/autopilot.service';
+import { AssistantChatService } from './chat/assistant-chat.service';
 import { AiFeedbackDto } from './dto/ai-feedback.dto';
+import { AutopilotToggleDto } from './dto/autopilot-toggle.dto';
+import { AssistantChatDto } from './dto/assistant-chat.dto';
 
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('assistant')
@@ -26,6 +30,8 @@ export class AiController {
     private readonly feedback: FeedbackService,
     private readonly learning: LearningService,
     private readonly actions: ActionService,
+    private readonly autopilot: AutopilotService,
+    private readonly chat: AssistantChatService,
   ) {}
 
   // Briefing operacional: só recomenda a partir de evidência do spine; sem
@@ -49,6 +55,7 @@ export class AiController {
       dto.verdict,
       dto.note,
       user.sub,
+      dto.statementRef,
     );
   }
 
@@ -96,6 +103,30 @@ export class AiController {
   ) {
     this.requireBranch(user);
     return this.actions.dismiss(user, id);
+  }
+
+  // Governança do piloto automático (Degrau 2): estado + régua por ação.
+  @RequirePermissions('report.view')
+  @Get('autopilot')
+  autopilotGovernance(@CurrentUser() user: JwtPayload) {
+    const branchId = this.requireBranch(user);
+    return this.autopilot.getGovernance(user.tenantId, branchId);
+  }
+
+  // Liga/desliga a autonomia de uma ação. Exige gestão da operação + gate.
+  @RequirePermissions('table.manage')
+  @Post('autopilot')
+  setAutopilot(@CurrentUser() user: JwtPayload, @Body() dto: AutopilotToggleDto) {
+    this.requireBranch(user);
+    return this.autopilot.setEnabled(user, dto.actionKey, dto.enabled);
+  }
+
+  // "Pergunte ao cérebro" (Degrau 3): chat com tool-use sobre a evidência real.
+  @RequirePermissions('report.view')
+  @Post('chat')
+  askChat(@CurrentUser() user: JwtPayload, @Body() dto: AssistantChatDto) {
+    const branchId = this.requireBranch(user);
+    return this.chat.ask(user.tenantId, branchId, dto.question, dto.history ?? []);
   }
 
   private requireBranch(user: JwtPayload): string {

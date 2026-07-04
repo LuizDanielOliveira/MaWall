@@ -24,6 +24,7 @@ import {
   type AssistantBriefing,
   type AssistantLearning,
   type AssistantResolution,
+  type AutopilotGovernance,
   type BrainOccupancyForecast,
   type BrainOperatingProfile,
   type BrainState,
@@ -31,7 +32,7 @@ import {
 } from "../../lib/api";
 import { formatCurrency, formatElapsed } from "../../ui/formatters";
 import { usePermissions } from "../../auth/permissions";
-import { Badge, Button, EmptyState, MetricCard, PageHeader } from "../../ui/components";
+import { Badge, Button, EmptyState, MetricCard, PageHeader, Toggle } from "../../ui/components";
 import { Gauge } from "./Gauge";
 import { useBrainDashboard, type FlowTicket } from "./brain-dashboard-data";
 
@@ -95,6 +96,10 @@ export function BrainDashboard({
   profile,
   forecast,
   actionRecommendations,
+  autopilot,
+  autopilotBusy,
+  autopilotError,
+  onToggleAutopilot,
   actionBusy,
   actionError,
   onApplyAction,
@@ -103,6 +108,7 @@ export function BrainDashboard({
   feedbackPending,
   onFeedback,
   onEnterCerebro,
+  onEnterChat,
 }: {
   token: string | null;
   realtimeActive: boolean;
@@ -114,6 +120,10 @@ export function BrainDashboard({
   profile: BrainOperatingProfile | null;
   forecast: BrainOccupancyForecast | null;
   actionRecommendations: AiRecommendationAction[];
+  autopilot: AutopilotGovernance | null;
+  autopilotBusy: boolean;
+  autopilotError: string | null;
+  onToggleAutopilot: (actionKey: string, enabled: boolean) => void;
   actionBusy: boolean;
   actionError: string | null;
   onApplyAction: (id: string) => void;
@@ -122,6 +132,7 @@ export function BrainDashboard({
   feedbackPending: boolean;
   onFeedback: (verdict: AiVerdict) => void;
   onEnterCerebro: () => void;
+  onEnterChat: () => void;
 }) {
   const { can } = usePermissions();
   const data = useBrainDashboard(token, brain, realtimeActive);
@@ -201,6 +212,9 @@ export function BrainDashboard({
           {branchQuery.data?.name ?? "Filial"} <i>·</i> {clock}
         </span>
         <div className="bd-toolbar-actions">
+          <Button variant="secondary" icon={<Sparkles size={15} />} onClick={onEnterChat}>
+            Pergunte ao cérebro
+          </Button>
           <Button variant="primary" icon={<BrainCircuit size={15} />} onClick={onEnterCerebro}>
             Entrar no Cérebro
           </Button>
@@ -361,6 +375,15 @@ export function BrainDashboard({
                   Perfil aprendido + reservas confirmadas + giro atual · confiança{" "}
                   {Math.round(forecast.confidence * 100)}% ({forecast.activeNow} ativas agora)
                 </p>
+                {forecast.accuracy && forecast.accuracy.maeMesas !== null && (
+                  <p className="bd-forecast-accuracy">
+                    <Check size={12} /> Mira medida: erra ±{forecast.accuracy.maeMesas} mesa
+                    {forecast.accuracy.maeMesas === 1 ? "" : "s"} em média
+                    {forecast.accuracy.directionalRate !== null &&
+                      ` · acerta a direção ${Math.round(forecast.accuracy.directionalRate * 100)}%`}{" "}
+                    ({forecast.accuracy.samples} previsões medidas)
+                  </p>
+                )}
               </div>
             ) : (
               <p className="bd-learning-empty">
@@ -593,6 +616,43 @@ export function BrainDashboard({
                 );
               })}
               {actionError && <span className="bd-action-error">{actionError}</span>}
+            </div>
+          )}
+
+          {autopilot && autopilot.actions.length > 0 && can("table.manage") && (
+            <div className="bd-autopilot">
+              <div className="bd-autopilot-head">
+                <span className="bd-recos-label">
+                  <Zap size={12} /> Piloto automático
+                </span>
+                {!autopilot.killSwitch && (
+                  <span className="bd-autopilot-kill">parada de emergência ativa</span>
+                )}
+              </div>
+              <p className="bd-autopilot-hint">
+                A IA age sozinha só no que você liberar — e cada tipo destrava
+                depois de você aplicá-lo à mão algumas vezes.
+              </p>
+              {autopilot.actions.map((action) => (
+                <div key={action.actionKey} className="bd-autopilot-row">
+                  <div className="bd-autopilot-copy">
+                    <strong>{action.label}</strong>
+                    <small>
+                      {action.eligible
+                        ? action.autoApplied > 0
+                          ? `Liberado · ${action.autoApplied} auto-aplicações`
+                          : `Liberado · ${action.manualApplied} aplicações manuais`
+                        : `Trava: ${action.manualApplied}/${action.minManual} aplicações manuais`}
+                    </small>
+                  </div>
+                  <Toggle
+                    checked={action.enabled}
+                    disabled={!action.eligible || !autopilot.killSwitch || autopilotBusy}
+                    onChange={(next) => onToggleAutopilot(action.actionKey, next)}
+                  />
+                </div>
+              ))}
+              {autopilotError && <span className="bd-action-error">{autopilotError}</span>}
             </div>
           )}
 
