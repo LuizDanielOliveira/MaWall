@@ -108,7 +108,7 @@ export class AssistantChatService {
     private readonly actions: ActionService,
   ) {
     const apiKey = configService.get<string>('ANTHROPIC_API_KEY');
-    this.model = configService.get<string>('ANTHROPIC_MODEL', 'claude-sonnet-4-6');
+    this.model = configService.get<string>('ANTHROPIC_MODEL', 'claude-sonnet-5');
     this.client = apiKey ? new Anthropic({ apiKey }) : null;
   }
 

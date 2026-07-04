@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../database/prisma.service';
 import { EvidenceService } from '../retrieval/evidence.service';
 import { PatternService } from '../patterns/pattern.service';
@@ -31,7 +32,13 @@ export interface AgentStatus {
 export class AgentsService {
   private readonly logger = new Logger(AgentsService.name);
 
+  /** A Sinapse só pensa "de verdade" (Claude) com a chave configurada.
+   * Sem ela, cai em modo determinístico — é o que faz "a IA não ficar boa
+   * no deploy" quando ANTHROPIC_API_KEY não está setada no Railway. */
+  private readonly llmConfigured: boolean;
+
   constructor(
+    config: ConfigService,
     private readonly prisma: PrismaService,
     private readonly evidence: EvidenceService,
     private readonly patterns: PatternService,
@@ -40,7 +47,9 @@ export class AgentsService {
     private readonly feedback: FeedbackService,
     private readonly autopilot: AutopilotService,
     private readonly actions: ActionService,
-  ) {}
+  ) {
+    this.llmConfigured = Boolean(config.get<string>('ANTHROPIC_API_KEY'));
+  }
 
   async roster(tenantId: string, branchId: string): Promise<AgentStatus[]> {
     const now = new Date();
@@ -250,15 +259,18 @@ export class AgentsService {
         name: 'Zelador',
         role: 'Saúde do sistema',
         tone: 'info',
-        state: promptErrors > 0 ? 'alert' : 'working',
-        metric:
-          promptErrors > 0
+        // Prioridade máxima: sem a chave, a Sinapse inteira pensa "no seco".
+        state: !this.llmConfigured || promptErrors > 0 ? 'alert' : 'working',
+        metric: !this.llmConfigured
+          ? 'IA em modo local'
+          : promptErrors > 0
             ? `${promptErrors} falha(s) IA`
             : profile && forecast
               ? 'tudo saudável'
               : 'aquecendo',
-        detail:
-          promptErrors > 0
+        detail: !this.llmConfigured
+          ? 'Sem ANTHROPIC_API_KEY — a Sinapse responde por regras. Configure a chave no deploy (Railway) para ligar o raciocínio do Claude.'
+          : promptErrors > 0
             ? 'Chamadas de IA falharam nas últimas 24h — vigiando'
             : `perfil ${profile ? 'ok' : 'coletando'} · previsão ${forecast ? 'ok' : 'coletando'} · mira ${accuracy?.maeMesas != null ? 'medida' : 'aguardando'}`,
       },

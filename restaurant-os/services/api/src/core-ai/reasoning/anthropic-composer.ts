@@ -59,7 +59,7 @@ export class AnthropicComposer {
     private readonly prisma: PrismaService,
   ) {
     const apiKey = configService.get<string>('ANTHROPIC_API_KEY');
-    this.model = configService.get<string>('ANTHROPIC_MODEL', 'claude-sonnet-4-6');
+    this.model = configService.get<string>('ANTHROPIC_MODEL', 'claude-sonnet-5');
     this.client = apiKey ? new Anthropic({ apiKey }) : null;
     this.cacheTtlMs = configService.get<number>('EVIDENCE_CACHE_TTL_MS', 180_000);
   }

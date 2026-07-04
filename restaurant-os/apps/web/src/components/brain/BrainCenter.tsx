@@ -174,6 +174,7 @@ export function BrainCenter({
         orbs={universe.orbs}
         thoughts={universe.thoughts}
         agents={agentsQuery.data ?? []}
+        council={councilQuery.data ?? null}
         memory={
           learning
             ? {

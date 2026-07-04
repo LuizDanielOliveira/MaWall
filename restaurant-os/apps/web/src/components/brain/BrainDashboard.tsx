@@ -1,17 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
   BrainCircuit,
   Check,
-  ChefHat,
   Database,
-  Download,
   GraduationCap,
-  Lightbulb,
-  Search,
   Sparkles,
-  SlidersHorizontal,
   TrendingUp,
   TriangleAlert,
   X,
@@ -35,9 +30,9 @@ import {
 import { RefreshCw, Table2, Users } from "lucide-react";
 import { formatCurrency, formatElapsed } from "../../ui/formatters";
 import { usePermissions } from "../../auth/permissions";
-import { Badge, Button, EmptyState, MetricCard, PageHeader, Toggle } from "../../ui/components";
+import { Badge, Button, EmptyState, Modal, PageHeader, Toggle } from "../../ui/components";
 import { Gauge } from "./Gauge";
-import { useBrainDashboard, type FlowTicket } from "./brain-dashboard-data";
+import { useBrainDashboard } from "./brain-dashboard-data";
 import {
   AGENT_COLOR,
   AGENT_FALLBACK_ICON,
@@ -59,13 +54,6 @@ const RISK_CLASS: Record<OperationalRiskLevel, string> = {
   OVERLOAD: "is-danger",
   CRITICAL: "is-danger",
 };
-
-const PIPELINE_STAGES = [
-  { key: "ingerir", label: "Ingerir", icon: Download },
-  { key: "detectar", label: "Detectar", icon: Search },
-  { key: "priorizar", label: "Priorizar", icon: SlidersHorizontal },
-  { key: "recomendar", label: "Recomendar", icon: Lightbulb },
-] as const;
 
 const LEARNING_KIND_LABEL: Record<string, string> = {
   load: "Carga operacional",
@@ -159,18 +147,11 @@ export function BrainDashboard({
   const data = useBrainDashboard(token, brain, realtimeActive);
   const risk = brain?.riskLevel ?? "NORMAL";
   const [clock, setClock] = useState(() => new Date().toLocaleTimeString("pt-BR"));
-  const [pipelineCurrent, setPipelineCurrent] = useState(0);
-  const reasoningRef = useRef<HTMLParagraphElement | null>(null);
+  const [councilOpen, setCouncilOpen] = useState(false);
 
   // Relógio com segundos, como no design.
   useEffect(() => {
     const timer = window.setInterval(() => setClock(new Date().toLocaleTimeString("pt-BR")), 1_000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  // Esteira do pipeline: destaque cíclico (a IA "trabalhando").
-  useEffect(() => {
-    const timer = window.setInterval(() => setPipelineCurrent((i) => (i + 1) % PIPELINE_STAGES.length), 1_600);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -182,49 +163,7 @@ export function BrainDashboard({
   });
 
   const recommendations = briefing?.recommendations ?? [];
-  const signalCount = recommendations.length + (briefing?.refused.length ?? 0);
-  const pipelineActive = Boolean(briefing);
   const learnedKinds = (learning?.kinds ?? []).filter((k) => k.accepted + k.rejected > 0);
-
-  // Raciocínio ao vivo: typewriter sobre os textos REAIS das recomendações.
-  const thoughts = recommendations.length
-    ? recommendations.map((r) => r.text)
-    : ["Nenhum sinal crítico no momento — operação sob controle."];
-  const thoughtsKey = thoughts.join("\n");
-  useEffect(() => {
-    let ti = 0;
-    let ci = 0;
-    let phase: "typing" | "hold" | "clear" = "typing";
-    let hold = 0;
-    const timer = window.setInterval(() => {
-      const el = reasoningRef.current;
-      if (!el) return;
-      const text = thoughts[ti % thoughts.length];
-      if (phase === "typing") {
-        ci++;
-        el.textContent = text.slice(0, ci);
-        if (ci >= text.length) {
-          phase = "hold";
-          hold = 0;
-        }
-      } else if (phase === "hold") {
-        hold++;
-        if (hold > 70) phase = "clear";
-      } else {
-        ci -= 4;
-        if (ci <= 0) {
-          ci = 0;
-          ti = (ti + 1) % thoughts.length;
-          phase = "typing";
-        }
-        el.textContent = text.slice(0, Math.max(0, ci));
-      }
-    }, 35);
-    return () => window.clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [thoughtsKey]);
-
-  const overdue = data.metrics.emPreparo - data.metrics.emPreparoNoPrazo;
 
   return (
     <div className="brain-dash">
@@ -233,6 +172,11 @@ export function BrainDashboard({
           {branchQuery.data?.name ?? "Filial"} <i>·</i> {clock}
         </span>
         <div className="bd-toolbar-actions">
+          {council && (
+            <Button variant="secondary" icon={<Users size={15} />} onClick={() => setCouncilOpen(true)}>
+              Conselho
+            </Button>
+          )}
           <Button variant="secondary" icon={<Sparkles size={15} />} onClick={onEnterChat}>
             Pergunte ao cérebro
           </Button>
@@ -246,7 +190,7 @@ export function BrainDashboard({
         kicker={`${SINAPSE_NAME.toUpperCase()} · IA OPERACIONAL`}
         kickerIcon={<Sparkles size={13} />}
         title="Sinapse"
-        subtitle="A inteligência viva do Restaurant OS — seis agentes lendo a operação em tempo real, rastreáveis à verdade do salão."
+        subtitle="A inteligência viva do Restaurant OS — dez agentes lendo a operação em tempo real, rastreáveis à verdade do salão."
         actions={
           <div className="bd-header-stats">
             <div className={`bd-risk-card ${RISK_CLASS[risk]}`}>
@@ -276,13 +220,15 @@ export function BrainDashboard({
         }
       />
 
-      {council && (
-        <CouncilThread
-          council={council}
-          loading={councilLoading}
-          onDeliberate={onDeliberate}
-          onOpenTable={onOpenTable}
-        />
+      {agents.some((a) => a.key === "zelador" && a.metric === "IA em modo local") && (
+        <div className="bd-llm-banner">
+          <TriangleAlert size={16} />
+          <p>
+            <strong>Sinapse em modo local.</strong> Sem a chave do Claude
+            (<code>ANTHROPIC_API_KEY</code>), a IA responde por regras — sem o raciocínio
+            completo. Configure a chave no deploy (Railway) para ligar a inteligência de verdade.
+          </p>
+        </div>
       )}
 
       {agents.length > 0 && (
@@ -316,74 +262,46 @@ export function BrainDashboard({
         </div>
       )}
 
-      <div className="bd-metrics">
-        <MetricCard className="bd-m bd-m-accent" label="Mesas abertas" value={data.metrics.mesasAbertas} sub={`${data.metrics.mesasEmAtencao} em atenção`} />
-        <MetricCard className="bd-m bd-m-info" label="Pedidos ativos" value={data.metrics.pedidosAtivos} sub={data.metrics.pedidosSubLabel} />
-        <MetricCard
-          className={`bd-m ${overdue > 0 ? "bd-m-danger" : "bd-m-warning"}`}
-          label="Em preparo"
-          value={data.metrics.emPreparo}
-          sub={overdue > 0 ? `${overdue} fora do prazo` : "no prazo"}
-        />
-        <MetricCard className="bd-m bd-m-success" label="Prontos" value={data.metrics.prontos} sub={data.metrics.prontosSubLabel} />
-        <MetricCard
-          className="bd-m bd-m-payment"
-          label="Aguard. pgto"
-          value={data.metrics.aguardPgto}
-          sub={`${formatCurrency(data.metrics.aguardPgtoCents)} em aberto`}
-        />
-        <MetricCard
-          className="bd-m bd-m-accent"
-          label="Faturamento"
-          value={formatCurrency(data.metrics.faturamentoCents, undefined, { maximumFractionDigits: 0 })}
-          sub={
-            data.metrics.faturamentoVsMediaPct != null
-              ? `turno · ${data.metrics.faturamentoVsMediaPct >= 0 ? "+" : ""}${data.metrics.faturamentoVsMediaPct}% vs média`
-              : "turno atual"
-          }
-        />
-      </div>
+      <section className="bd-panel bd-vitals">
+        <header className="bd-panel-head">
+          <Activity size={16} />
+          <strong>Sinais vitais</strong>
+          <span className="bd-panel-updated">{realtimeActive ? "ao vivo · eventos do salão" : "atualizando por intervalo"}</span>
+        </header>
+        <div className="bd-gauges">
+          <Gauge
+            pct={data.vitals.cargaCozinhaPct}
+            value={`${Math.round(data.vitals.cargaCozinhaPct)}%`}
+            label="Carga cozinha"
+            sub={`${data.vitals.pratosAtivos} prato(s) ativo(s)`}
+            color={loadColor(data.vitals.cargaCozinhaPct)}
+          />
+          <Gauge
+            pct={data.vitals.ocupacaoSalaoPct}
+            value={`${data.vitals.ocupacaoSalaoPct}%`}
+            label="Ocupação salão"
+            sub={`${data.vitals.guests} de ${data.vitals.totalSeats} lugares`}
+            color={loadColor(data.vitals.ocupacaoSalaoPct)}
+          />
+          <Gauge
+            pct={Math.min(100, data.vitals.filaPagamento * 25)}
+            value={String(data.vitals.filaPagamento)}
+            label="Fila pagamento"
+            sub={`${data.vitals.filaPagamento} mesa(s)`}
+            color={data.vitals.filaPagamento >= 3 ? "var(--danger)" : "var(--st-available)"}
+          />
+          <Gauge
+            pct={Math.min(100, data.vitals.ritmoPedidos * 8)}
+            value={`${data.vitals.ritmoPedidos}/h`}
+            label="Ritmo pedidos"
+            sub="última hora"
+            color="var(--st-progress)"
+          />
+        </div>
+      </section>
 
       <div className="bd-grid">
         <div className="bd-stack">
-          <section className="bd-panel">
-            <header className="bd-panel-head">
-              <Activity size={16} />
-              <strong>Sinais vitais</strong>
-              <span className="bd-panel-updated">{realtimeActive ? "ao vivo · eventos do salão" : "atualizando por intervalo"}</span>
-            </header>
-            <div className="bd-gauges">
-              <Gauge
-                pct={data.vitals.cargaCozinhaPct}
-                value={`${Math.round(data.vitals.cargaCozinhaPct)}%`}
-                label="Carga cozinha"
-                sub={`${data.vitals.pratosAtivos} prato(s) ativo(s)`}
-                color={loadColor(data.vitals.cargaCozinhaPct)}
-              />
-              <Gauge
-                pct={data.vitals.ocupacaoSalaoPct}
-                value={`${data.vitals.ocupacaoSalaoPct}%`}
-                label="Ocupação salão"
-                sub={`${data.vitals.guests} de ${data.vitals.totalSeats} lugares`}
-                color={loadColor(data.vitals.ocupacaoSalaoPct)}
-              />
-              <Gauge
-                pct={Math.min(100, data.vitals.filaPagamento * 25)}
-                value={String(data.vitals.filaPagamento)}
-                label="Fila pagamento"
-                sub={`${data.vitals.filaPagamento} mesa(s)`}
-                color={data.vitals.filaPagamento >= 3 ? "var(--danger)" : "var(--st-available)"}
-              />
-              <Gauge
-                pct={Math.min(100, data.vitals.ritmoPedidos * 8)}
-                value={`${data.vitals.ritmoPedidos}/h`}
-                label="Ritmo pedidos"
-                sub="última hora"
-                color="var(--st-progress)"
-              />
-            </div>
-          </section>
-
           <section className="bd-panel">
             <header className="bd-panel-head">
               <TrendingUp size={16} />
@@ -451,24 +369,6 @@ export function BrainDashboard({
                 A previsão nasce do histórico da casa — o monitor de padrões ainda está coletando.
               </p>
             )}
-          </section>
-
-          <section className="bd-panel">
-            <header className="bd-panel-head">
-              <ChefHat size={16} />
-              <strong>Fluxo da cozinha</strong>
-              <span className="bd-panel-updated">
-                <Badge tone={overdue > 0 ? "danger" : "success"} dot>
-                  {overdue} prazo(s) estourado(s)
-                </Badge>
-              </span>
-            </header>
-            <div className="bd-kanban">
-              <BdColumn title="Fila" tickets={data.kitchenFlow.fila} />
-              <BdColumn title="Em preparo" tickets={data.kitchenFlow.emPreparo} tone="warning" />
-              <BdColumn title="Pronto" tickets={data.kitchenFlow.pronto} tone="success" />
-              <BdColumn title="Servido" tickets={data.kitchenFlow.servido} muted />
-            </div>
           </section>
 
           <section className="bd-panel">
@@ -591,53 +491,6 @@ export function BrainDashboard({
               <Sparkles size={11} /> {briefing?.source === "llm" ? "CLAUDE" : "REGRAS"}
             </Badge>
           </header>
-
-          <div className="bd-pipeline">
-            {PIPELINE_STAGES.map((stage, i) => {
-              const Icon = stage.icon;
-              const active =
-                pipelineActive &&
-                (i === 0 ||
-                  (i === 1 && (briefing?.evidenceCount ?? 0) > 0) ||
-                  (i >= 2 && recommendations.length > 0));
-              return (
-                <div
-                  key={stage.key}
-                  className={`bd-pipeline-stage ${active ? "is-active" : ""} ${i === pipelineCurrent ? "is-current" : ""}`}
-                >
-                  <span className="bd-pipeline-icon">
-                    <Icon size={16} />
-                  </span>
-                  <span className="bd-pipeline-label">{stage.label}</span>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="bd-assistant-stats">
-            <div>
-              <strong>{(briefing?.evidenceCount ?? 0).toLocaleString("pt-BR")}</strong>
-              <span>eventos lidos</span>
-            </div>
-            <div>
-              <strong className="is-warning">{signalCount}</strong>
-              <span>sinais</span>
-            </div>
-            <div>
-              <strong className="is-accent">{recommendations.length}</strong>
-              <span>ações</span>
-            </div>
-          </div>
-
-          <div className="bd-reasoning">
-            <span className="bd-reasoning-label">
-              <Activity size={12} /> Raciocínio
-            </span>
-            <div className="bd-reasoning-body">
-              <p ref={reasoningRef} />
-              <span className="bd-reasoning-caret" />
-            </div>
-          </div>
 
           {actionRecommendations.length > 0 && (
             <div className="bd-actions">
@@ -778,43 +631,49 @@ export function BrainDashboard({
           </div>
         </aside>
       </div>
+
+      {councilOpen && council && (
+        <Modal
+          title={`Conselho da ${SINAPSE_NAME}`}
+          subtitle={council.question}
+          icon={<Users size={18} />}
+          size="lg"
+          onClose={() => setCouncilOpen(false)}
+          footer={
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<RefreshCw size={14} className={councilLoading ? "bd-spin" : undefined} />}
+              disabled={councilLoading}
+              onClick={onDeliberate}
+            >
+              {councilLoading ? "Deliberando…" : "Deliberar de novo"}
+            </Button>
+          }
+        >
+          <CouncilBody council={council} onOpenTable={onOpenTable} />
+        </Modal>
+      )}
     </div>
   );
 }
 
-function CouncilThread({
+/** Conteúdo do Conselho dentro do modal: conclusão + raciocínio completo
+ * (agente a agente, com quem responde a quem e as refs clicáveis). O cabeçalho
+ * e o "Deliberar de novo" ficam por conta do Modal que o embrulha. */
+function CouncilBody({
   council,
-  loading,
-  onDeliberate,
   onOpenTable,
 }: {
   council: Deliberation;
-  loading: boolean;
-  onDeliberate: () => void;
   onOpenTable?: (tableId: string) => void;
 }) {
   return (
-    <section className="bd-council">
-      <header className="bd-council-head">
-        <div className="bd-council-title">
-          <span className="bd-council-icon">
-            <Users size={16} />
-          </span>
-          <div>
-            <strong>Conselho da {SINAPSE_NAME}</strong>
-            <span>{council.question}</span>
-          </div>
-        </div>
-        <Button
-          variant="secondary"
-          size="sm"
-          icon={<RefreshCw size={14} className={loading ? "bd-spin" : undefined} />}
-          disabled={loading}
-          onClick={onDeliberate}
-        >
-          {loading ? "Deliberando…" : "Deliberar de novo"}
-        </Button>
-      </header>
+    <div className="bd-council-modal">
+      <div className="bd-council-conclusion">
+        <span>Conclusão do conselho</span>
+        <strong>{council.conclusion}</strong>
+      </div>
 
       <div className="bd-council-thread">
         {council.steps.map((step, i) => {
@@ -824,10 +683,10 @@ function CouncilThread({
             <div
               key={i}
               className="bd-council-step"
-              style={{ "--agent": color, animationDelay: `${i * 70}ms` } as React.CSSProperties}
+              style={{ "--agent": color, animationDelay: `${i * 45}ms` } as React.CSSProperties}
             >
               <span className="bd-council-avatar">
-                <Icon size={14} />
+                <Icon size={13} />
               </span>
               <div className="bd-council-bubble">
                 <div className="bd-council-meta">
@@ -865,55 +724,10 @@ function CouncilThread({
           );
         })}
       </div>
-
-      <div className="bd-council-conclusion">
-        <span>Conclusão</span>
-        <strong>{council.conclusion}</strong>
-      </div>
-    </section>
+    </div>
   );
 }
 
 function capitalize(value: string) {
   return value.charAt(0).toUpperCase() + value.slice(1);
-}
-
-function BdColumn({
-  title,
-  tickets,
-  tone,
-  muted,
-}: {
-  title: string;
-  tickets: FlowTicket[];
-  tone?: "warning" | "success";
-  muted?: boolean;
-}) {
-  return (
-    <div className={`bd-column ${tone ? `is-${tone}` : ""} ${muted ? "is-muted" : ""}`}>
-      <header>
-        <strong>{title}</strong>
-        <span>{tickets.length}</span>
-      </header>
-      <div className="bd-column-list">
-        {tickets.length === 0 ? (
-          <div className="bd-column-empty">—</div>
-        ) : (
-          tickets.map((ticket) => (
-            <div key={ticket.id} className="bd-ticket">
-              <div className="bd-ticket-head">
-                <span className="bd-ticket-code">{ticket.code}</span>
-                <span className="bd-ticket-time">{ticket.elapsedLabel}</span>
-              </div>
-              <div className="bd-ticket-name">{ticket.name}</div>
-              <div className="bd-ticket-table">{ticket.table}</div>
-              <div className="bd-ticket-bar">
-                <span style={{ width: `${Math.round(ticket.progress * 100)}%` }} />
-              </div>
-            </div>
-          ))
-        )}
-      </div>
-    </div>
-  );
 }

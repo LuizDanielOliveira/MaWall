@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { BrainCircuit, Sparkles, X } from "lucide-react";
 import type { Edge, Hub, HubTone, ImmersiveOrb, Region } from "./immersive-data";
-import type { AgentStatus } from "../../lib/api";
+import type { AgentStatus, Deliberation } from "../../lib/api";
 
 const TONE_COLOR: Record<HubTone, string> = {
   danger: "#ff7368",
@@ -20,6 +20,7 @@ const AGENT_HEX: Record<string, string> = {
   accent: "#8f9dff",
   amber: "#ffcf72",
   success: "#5fe6a6",
+  danger: "#ff7368",
 };
 
 /** Para onde cada agente projeta seu "nervo" (região que ele observa/age). */
@@ -82,6 +83,7 @@ export function CerebroImersivo({
   thoughts,
   memory,
   agents,
+  council,
   onExit,
 }: {
   regions: Region[];
@@ -91,6 +93,7 @@ export function CerebroImersivo({
   thoughts: string[];
   memory: BrainMemory | null;
   agents: AgentStatus[];
+  council: Deliberation | null;
   onExit: () => void;
 }) {
   const [chipsVisible, setChipsVisible] = useState(false);
@@ -101,16 +104,19 @@ export function CerebroImersivo({
   const labelsRef = useRef<HTMLDivElement | null>(null);
   const flashRef = useRef<HTMLDivElement | null>(null);
   const thoughtRef = useRef<HTMLSpanElement | null>(null);
+  const deliberationRef = useRef<HTMLDivElement | null>(null);
 
   // Dados vivos: refs (não disparam nem esperam re-render da cena 3D).
   const hubsRef = useRef<Hub[]>(hubs);
   const edgesRef = useRef<Edge[]>(edges);
   const memoryRef = useRef<BrainMemory | null>(memory);
   const agentsRef = useRef<AgentStatus[]>(agents);
+  const councilRef = useRef<Deliberation | null>(council);
   hubsRef.current = hubs;
   edgesRef.current = edges;
   memoryRef.current = memory;
   agentsRef.current = agents;
+  councilRef.current = council;
 
   const enterRef = useRef<() => void>(() => {});
   const starsWarpRef = useRef<() => void>(() => {});
@@ -361,6 +367,29 @@ export function CerebroImersivo({
       return 0.34 + Math.min(0.85, Math.log10(1 + size) * 0.3);
     };
 
+    // ---- CORPO DO CÉREBRO: osso (esqueleto de lattice) + carne (membrana
+    // translúcida). O organismo ganha VOLUME — não é mais só um ponto de luz.
+    // A carne respira com o coração; o esqueleto gira devagar, vivo.
+    const brainBody = new THREE.Group();
+    brainBody.rotation.z = 0.25;
+    scene.add(brainBody);
+
+    // Osso: duas cascas de lattice (o esqueleto que sustenta a memória).
+    const boneMatA = new THREE.LineBasicMaterial({ color: 0x9aa6ff, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false });
+    const boneMatB = new THREE.LineBasicMaterial({ color: 0x7f8fe0, transparent: true, opacity: 0.14, blending: THREE.AdditiveBlending, depthWrite: false });
+    const boneGeoA = new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(0.62, 1));
+    const boneA = new THREE.LineSegments(boneGeoA, boneMatA);
+    const boneGeoB = new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(0.5, 1));
+    const boneB = new THREE.LineSegments(boneGeoB, boneMatB);
+    boneB.rotation.y = 0.7;
+    brainBody.add(boneA, boneB);
+
+    // Carne: membrana que envolve o esqueleto e pulsa com o batimento.
+    const fleshMat = new THREE.MeshBasicMaterial({ color: 0x6f9bff, transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.BackSide });
+    const fleshGeo = new THREE.IcosahedronGeometry(0.74, 3);
+    const flesh = new THREE.Mesh(fleshGeo, fleshMat);
+    brainBody.add(flesh);
+
     // Pacotes de ingestão: cada dado usado viaja do seu hub até o núcleo.
     const ING = 120;
     const ingestion = Array.from({ length: ING }, () => ({ h: 0, t: Math.random(), sp: 0.003 + Math.random() * 0.007 }));
@@ -445,23 +474,11 @@ export function CerebroImersivo({
     const agentSig = () => agentsRef.current.map((a) => `${a.key}:${a.state}:${a.metric}`).join("|");
     let lastAgentSig = agentSig();
 
-    // ---- Coração: o núcleo bate num ritmo; a cada batida um anel de pulso
-    // expande pelo organismo (o batimento visível) e acelera o sangue.
+    // ---- Coração: o núcleo bate num ritmo. A batida pulsa o próprio núcleo e
+    // dá um empurrão no sangue (sem anel expandindo — só o pulso interno).
     const HEART_PERIOD = 1.5;
     let lastBeat = -HEART_PERIOD;
     let beatPulse = 0;
-    const RINGS = 3;
-    const ringMeshes = Array.from({ length: RINGS }, () => {
-      const m = new THREE.Mesh(
-        new THREE.RingGeometry(0.9, 0.94, 72),
-        new THREE.MeshBasicMaterial({ color: 0xbfd4ff, transparent: true, opacity: 0, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }),
-      );
-      m.rotation.x = Math.PI / 2.35;
-      scene.add(m);
-      return m;
-    });
-    const ringState = ringMeshes.map(() => ({ t: 1 }));
-    let nextRing = 0;
 
     // ---- Nervos: fluxo agente → núcleo (o agente alimentando a memória).
     const NERVE = 96;
@@ -477,6 +494,39 @@ export function CerebroImersivo({
         new THREE.PointsMaterial({ size: 0.075, map: sprite, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true, opacity: 0.95 }),
       ),
     );
+
+    // ---- CONSELHO ao vivo: a deliberação REAL acontecendo no organismo.
+    // Percorre os passos em ordem; o agente que "fala" acende, e quando ele
+    // responde a outro (addressed) um arco de sinapse liga os dois com um
+    // pulso viajando. É literalmente ver os agentes trabalhando juntos.
+    const COUNCIL_STEP_MS = 2400;
+    let councilIdx = 0;
+    let councilStepAt = performance.now();
+    let councilSig = "";
+    let lastCaptionIdx = -1;
+    const ARC_SEG = 26;
+    const arcPos = new Float32Array(ARC_SEG * 3);
+    const arcGeo = new THREE.BufferGeometry();
+    arcGeo.setAttribute("position", new THREE.BufferAttribute(arcPos, 3));
+    const arcLine = new THREE.Line(
+      arcGeo,
+      new THREE.LineBasicMaterial({ color: 0xdfeaff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }),
+    );
+    scene.add(arcLine);
+    const arcPulse = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: sprite, color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }),
+    );
+    arcPulse.scale.setScalar(0.16);
+    scene.add(arcPulse);
+    const arcTmpMid = new THREE.Vector3();
+    const bezier = (out: THREE.Vector3, a: THREE.Vector3, m: THREE.Vector3, b: THREE.Vector3, t: number) => {
+      const it = 1 - t;
+      out.set(
+        it * it * a.x + 2 * it * t * m.x + t * t * b.x,
+        it * it * a.y + 2 * it * t * m.y + t * t * b.y,
+        it * it * a.z + 2 * it * t * m.z + t * t * b.z,
+      );
+    };
 
     // Rótulo da memória (HTML projetado, atualizado com dados reais).
     const memLabel = document.createElement("div");
@@ -816,31 +866,51 @@ export function CerebroImersivo({
       igeo.attributes.position.needsUpdate = true;
       igeo.attributes.color.needsUpdate = true;
 
-      // ---- CORAÇÃO: batida rítmica. A cada batida um anel expande e o sangue
-      // ganha um empurrão (o organismo pulsa como um todo).
+      // ---- CORAÇÃO: batida rítmica. A cada batida o núcleo pulsa e o sangue
+      // ganha um empurrão (o organismo pulsa como um todo — sem anel).
       const tSec = now / 1000;
       if (tSec - lastBeat >= HEART_PERIOD) {
         lastBeat = tSec;
         beatPulse = 1;
-        const rs = ringState[nextRing];
-        rs.t = 0;
-        nextRing = (nextRing + 1) % RINGS;
         memPulse = Math.min(1.6, memPulse + 0.5);
       }
       beatPulse = Math.max(0, beatPulse - dt * 1.7);
-      for (let i = 0; i < ringMeshes.length; i++) {
-        const rs = ringState[i];
-        if (rs.t >= 1) {
-          (ringMeshes[i].material as THREE.MeshBasicMaterial).opacity = 0;
-          continue;
+
+      // ---- CONSELHO ao vivo: qual agente está "falando" agora e a quem responde.
+      const council = councilRef.current;
+      let speakerKey: string | null = null;
+      let addressedKey: string | null = null;
+      let stepLocalT = 0;
+      if (council && council.steps.length) {
+        const sig = council.steps.map((s) => s.agentKey).join(">");
+        if (sig !== councilSig) {
+          councilSig = sig;
+          councilIdx = 0;
+          councilStepAt = now;
+          lastCaptionIdx = -1;
         }
-        rs.t = Math.min(1, rs.t + dt * 0.7);
-        const scale = 0.6 + rs.t * 3.6;
-        ringMeshes[i].scale.setScalar(scale);
-        (ringMeshes[i].material as THREE.MeshBasicMaterial).opacity = (1 - rs.t) * 0.32;
+        if (now - councilStepAt > COUNCIL_STEP_MS) {
+          councilIdx = (councilIdx + 1) % council.steps.length;
+          councilStepAt = now;
+        }
+        stepLocalT = Math.min(1, (now - councilStepAt) / COUNCIL_STEP_MS);
+        const step = council.steps[councilIdx];
+        speakerKey = step.agentKey;
+        addressedKey = step.addressed ?? null;
+        // Legenda sincronizada (atualiza só na virada do passo, não a cada frame).
+        if (councilIdx !== lastCaptionIdx && deliberationRef.current) {
+          lastCaptionIdx = councilIdx;
+          const hex = AGENT_HEX[step.tone] ?? "#8f9dff";
+          const to = step.addressed ? ` <u>→ ${step.addressed}</u>` : "";
+          deliberationRef.current.innerHTML =
+            `<i style="background:${hex};box-shadow:0 0 10px ${hex}"></i>` +
+            `<b style="color:${hex}">${step.agentName}</b> <em>${step.act}</em>${to}` +
+            `<span>${step.text}</span>`;
+        }
       }
 
       // ---- AGENTES: orbitam o núcleo; alert = mais rápido e mais brilhante.
+      // O agente que fala no Conselho ganha um destaque forte (pulso vivo).
       for (const ag of agentEntities) {
         const speed = ag.state === "alert" ? 0.5 : ag.state === "working" ? 0.28 : 0.12;
         ag.angle += speed * dt;
@@ -850,14 +920,45 @@ export function CerebroImersivo({
           memCenter.y + bob,
           memCenter.z + Math.sin(ag.angle) * AGENT_ORBIT_R,
         );
-        const beat = 1 + beatPulse * (ag.state === "alert" ? 0.5 : 0.2);
+        const isSpeaking = ag.key === speakerKey;
+        const isAddressed = ag.key === addressedKey;
+        const speakBoost = isSpeaking ? 0.5 : isAddressed ? 0.28 : 0;
+        const beat = 1 + speakBoost;
         const bright = ag.state === "idle" ? 0.5 : ag.state === "alert" ? 1 : 0.8;
         ag.core.position.copy(ag.pos);
         ag.halo.position.copy(ag.pos);
         ag.core.scale.setScalar(0.17 * beat);
         ag.halo.scale.setScalar(0.5 * beat);
-        (ag.core.material as THREE.SpriteMaterial).opacity = 0.7 + bright * 0.25;
-        (ag.halo.material as THREE.SpriteMaterial).opacity = 0.14 + bright * 0.2;
+        (ag.core.material as THREE.SpriteMaterial).opacity = Math.min(1, 0.7 + bright * 0.25 + speakBoost * 0.4);
+        (ag.halo.material as THREE.SpriteMaterial).opacity = 0.14 + bright * 0.2 + speakBoost * 0.35;
+        if (ag.labelEl) ag.labelEl.classList.toggle("is-speaking", isSpeaking);
+      }
+
+      // Arco de sinapse: liga quem fala a quem ele responde (a colaboração
+      // visível), com um pulso branco viajando de um agente ao outro.
+      const arcMat = arcLine.material as THREE.LineBasicMaterial;
+      const pulseMat = arcPulse.material as THREE.SpriteMaterial;
+      const speaker = speakerKey ? agentEntities.find((a) => a.key === speakerKey) : null;
+      const addressed = addressedKey ? agentEntities.find((a) => a.key === addressedKey) : null;
+      if (speaker && addressed) {
+        arcTmpMid.copy(speaker.pos).add(addressed.pos).multiplyScalar(0.5).multiplyScalar(1.4);
+        for (let s = 0; s < ARC_SEG; s++) {
+          bezier(tmp, speaker.pos, arcTmpMid, addressed.pos, s / (ARC_SEG - 1));
+          arcPos[s * 3] = tmp.x;
+          arcPos[s * 3 + 1] = tmp.y;
+          arcPos[s * 3 + 2] = tmp.z;
+        }
+        arcGeo.setDrawRange(0, ARC_SEG);
+        arcGeo.attributes.position.needsUpdate = true;
+        const fade = Math.sin(Math.min(1, stepLocalT * 1.3) * Math.PI);
+        arcMat.opacity = 0.55 * fade;
+        const pt = Math.min(1, stepLocalT * 1.25);
+        bezier(tmp, speaker.pos, arcTmpMid, addressed.pos, pt);
+        arcPulse.position.copy(tmp);
+        pulseMat.opacity = 0.9 * fade;
+      } else {
+        arcMat.opacity *= 0.86;
+        pulseMat.opacity *= 0.86;
       }
 
       // ---- NERVOS: sangue do agente → núcleo (alimenta a memória).
@@ -887,15 +988,26 @@ export function CerebroImersivo({
       nvgeo.attributes.position.needsUpdate = true;
       nvgeo.attributes.color.needsUpdate = true;
 
-      // Núcleo: respiração + batida do coração + pulso de ingestão.
+      // Núcleo (MEMÓRIA VIVA): ESTÁVEL — cresce só com o tamanho real da
+      // memória, sem pulsar (o batimento saiu a pedido do usuário).
       memPulse = Math.max(0, memPulse - dt * 1.6);
       const base = memBaseScale();
-      const heartKick = beatPulse * beatPulse * 0.28;
-      const breathe = 1 + Math.sin(now / 900) * 0.03 + memPulse * 0.18 + heartKick;
-      memCore.scale.setScalar(base * 0.8 * breathe);
-      memMid.scale.setScalar(base * 1.9 * breathe);
-      memOuter.scale.setScalar(base * 3.4 * (1 + memPulse * 0.3 + heartKick));
-      (memCore.material as THREE.SpriteMaterial).opacity = 0.85 + Math.max(memPulse, heartKick) * 0.15;
+      memCore.scale.setScalar(base * 0.8);
+      memMid.scale.setScalar(base * 1.9);
+      memOuter.scale.setScalar(base * 3.4);
+      (memCore.material as THREE.SpriteMaterial).opacity = 0.9;
+
+      // Corpo: o esqueleto (osso) gira devagar; a carne (membrana) fica
+      // ESTÁVEL — sem respirar/pulsar (só o giro é vivo).
+      brainBody.rotation.y += dt * 0.12;
+      boneB.rotation.y -= dt * 0.09;
+      boneB.rotation.x += dt * 0.05;
+      // Fica sempre confortavelmente dentro da órbita dos agentes (1.05).
+      const bodyScale = Math.min(1.18, base * 1.12);
+      brainBody.scale.setScalar(bodyScale);
+      flesh.scale.setScalar(1);
+      fleshMat.opacity = 0.06;
+      boneMatA.opacity = 0.22;
 
       renderer.render(scene, camera);
 
@@ -977,6 +1089,11 @@ export function CerebroImersivo({
       lgeo.dispose();
       pgeo.dispose();
       igeo.dispose();
+      nvgeo.dispose();
+      boneGeoA.dispose();
+      boneGeoB.dispose();
+      fleshGeo.dispose();
+      arcGeo.dispose();
       renderer.dispose();
     };
     // Cena montada uma vez; dados vivos chegam via refs (hubsRef/edgesRef).
@@ -1045,7 +1162,7 @@ export function CerebroImersivo({
               <Sparkles size={12} />
             </span>
             <span className="bi-console-title">Sinapse · raciocínio ao vivo</span>
-            <span className="bi-console-tag">6 agentes · tempo real</span>
+            <span className="bi-console-tag">10 agentes · tempo real</span>
           </div>
           <div className="bi-console-body">
             <span ref={thoughtRef} />

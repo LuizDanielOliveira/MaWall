@@ -18039,11 +18039,12 @@ textarea:focus-visible {
   box-shadow: 0 0 10px var(--agent, #8f9dff);
   flex: 0 0 auto;
 }
-.bi-agent-lbl.state-alert b { animation: bi-agent-blink 1s ease-in-out infinite; }
-@keyframes bi-agent-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+.bi-agent-lbl.state-alert b { box-shadow: 0 0 14px var(--agent, #8f9dff); }
 .bi-agent-nm { font-family: var(--font-display, sans-serif); font-weight: 800; font-size: 12px; letter-spacing: -0.01em; color: #eef4fb; }
 .bi-agent-rl { font-family: var(--bi-mono); font-size: 9.5px; color: #9fb0c4; text-transform: lowercase; }
 .bi-agent-lbl.state-idle { opacity: 0.6; }
+/* O agente que "fala" no Conselho: destaque forte (está trabalhando agora). */
+.bi-agent-lbl.is-speaking { opacity: 1 !important; border-color: var(--agent, #8f9dff); background: color-mix(in srgb, var(--agent, #8f9dff) 26%, rgba(12, 17, 28, 0.72)); box-shadow: 0 0 20px color-mix(in srgb, var(--agent, #8f9dff) 55%, transparent); z-index: 1300 !important; }
 .bi-caret {
   display: inline-block;
   width: 8px;
@@ -18272,59 +18273,90 @@ textarea:focus-visible {
 @keyframes sinapse-fab-halo { 0%, 100% { opacity: 0.35; } 50% { opacity: 0.6; } }
 @media (max-width: 720px) { .sinapse-fab span { display: none; } .sinapse-fab { padding: 14px; right: 16px; bottom: 84px; } }
 
-/* SINAPSE: o Conselho — os agentes deliberando ao vivo */
+/* SINAPSE em modo local (sem ANTHROPIC_API_KEY) — o porquê de "a IA não
+   estar boa no deploy", dito na cara e com o caminho da correção. */
+.bd-llm-banner { display: flex; align-items: center; gap: 11px; padding: 11px 14px; border-radius: var(--radius-lg); border: 1px solid color-mix(in srgb, var(--warning) 40%, var(--border)); background: var(--warning-soft, color-mix(in srgb, var(--warning) 12%, var(--surface))); color: var(--warning); }
+.bd-llm-banner svg { flex: 0 0 auto; }
+.bd-llm-banner p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-soft); }
+.bd-llm-banner strong { color: var(--text); font-weight: 800; }
+.bd-llm-banner code { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11.5px; padding: 1px 5px; border-radius: 5px; background: var(--surface-2); color: var(--warning); }
+
+/* SINAPSE: o Conselho — compacto por padrão (a tela IA não vira um rolo).
+   Cabeçalho + trilha horizontal dos agentes + conclusão. O raciocínio
+   completo (bolhas) abre sob demanda no "Ver raciocínio". */
 .bd-council {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 16px 18px;
+  gap: 10px;
+  padding: 12px 14px;
   border-radius: var(--radius-lg);
   border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border));
   background: linear-gradient(180deg, var(--surface), var(--bg-soft));
   box-shadow: var(--shadow-sm);
 }
 .bd-council-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.bd-council-title { display: flex; align-items: center; gap: 11px; }
-.bd-council-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; background: linear-gradient(140deg, var(--accent), var(--accent-strong)); color: #fff; box-shadow: var(--glow-accent); }
-.bd-council-title strong { display: block; font-size: 14.5px; font-weight: 800; color: var(--text); }
-.bd-council-title span { font-size: 12px; color: var(--muted); }
+.bd-council-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.bd-council-icon { display: grid; place-items: center; width: 30px; height: 30px; flex: 0 0 auto; border-radius: 9px; background: linear-gradient(140deg, var(--accent), var(--accent-strong)); color: #fff; box-shadow: var(--glow-accent); }
+.bd-council-title > div { min-width: 0; }
+.bd-council-title strong { display: block; font-size: 13.5px; font-weight: 800; color: var(--text); }
+.bd-council-title span { display: block; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bd-council-tools { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.bd-council-toggle { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-soft); font-size: 11.5px; font-weight: 700; cursor: pointer; transition: border-color 0.16s ease, color 0.16s ease; }
+.bd-council-toggle:hover { border-color: var(--accent); color: var(--accent-strong); }
+.bd-council-toggle svg { transition: transform 0.2s ease; }
+.bd-council-toggle.is-open svg { transform: rotate(180deg); }
+.bd-council-refresh { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-soft); cursor: pointer; transition: border-color 0.16s ease, color 0.16s ease; }
+.bd-council-refresh:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-strong); }
+.bd-council-refresh:disabled { opacity: 0.6; cursor: default; }
 .bd-spin { animation: spin 0.9s linear infinite; }
 
-.bd-council-thread { display: flex; flex-direction: column; gap: 8px; }
-.bd-council-step { display: flex; gap: 10px; animation: bchat-turn-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
-.bd-council-avatar { display: grid; place-items: center; width: 30px; height: 30px; flex: 0 0 auto; border-radius: 9px; margin-top: 2px; background: color-mix(in srgb, var(--agent, var(--accent)) 16%, var(--surface)); color: var(--agent, var(--accent-strong)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--agent) 40%, transparent); }
-.bd-council-bubble { flex: 1; min-width: 0; padding: 9px 12px; border-radius: 13px; background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--agent, var(--accent)); }
+/* Conteúdo do Conselho dentro do modal (conclusão + raciocínio completo) */
+.bd-council-modal { display: flex; flex-direction: column; gap: 14px; }
+.bd-council-modal .bd-council-conclusion { padding: 13px 16px; gap: 3px; }
+.bd-council-modal .bd-council-conclusion strong { font-size: 14.5px; }
+.bd-council-modal .bd-council-thread { gap: 9px; padding-top: 0; }
+.bd-council-modal .bd-council-bubble p { font-size: 13px; line-height: 1.5; }
+
+/* Raciocínio completo (expandido) */
+.bd-council-thread { display: flex; flex-direction: column; gap: 7px; padding-top: 2px; }
+.bd-council-step { display: flex; gap: 10px; animation: bchat-turn-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.bd-council-step.is-focus .bd-council-bubble { border-color: var(--agent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--agent) 45%, transparent); }
+.bd-council-avatar { display: grid; place-items: center; width: 28px; height: 28px; flex: 0 0 auto; border-radius: 9px; margin-top: 1px; background: color-mix(in srgb, var(--agent, var(--accent)) 16%, var(--surface)); color: var(--agent, var(--accent-strong)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--agent) 40%, transparent); }
+.bd-council-bubble { flex: 1; min-width: 0; padding: 8px 11px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--agent, var(--accent)); }
 .bd-council-meta { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-bottom: 3px; }
-.bd-council-meta strong { font-size: 12.5px; font-weight: 800; color: var(--text); }
-.bd-council-act { font-size: 9.5px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--agent, var(--accent)) 14%, var(--surface)); color: var(--agent, var(--accent-strong)); }
+.bd-council-meta strong { font-size: 12px; font-weight: 800; color: var(--text); }
+.bd-council-act { font-size: 9px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--agent, var(--accent)) 14%, var(--surface)); color: var(--agent, var(--accent-strong)); }
 .bd-council-to { font-size: 10.5px; font-weight: 700; color: var(--muted-2); }
-.bd-council-bubble p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-soft); }
+.bd-council-bubble p { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-soft); }
 .bd-council-refs { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
 .bd-council-ref { display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--accent-strong); font-family: var(--font-mono, ui-monospace, monospace); font-size: 9.5px; font-weight: 600; cursor: pointer; }
 .bd-council-ref:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--accent); }
 .bd-council-ref:disabled { cursor: default; color: var(--muted); }
-.bd-council-conclusion { display: flex; flex-direction: column; gap: 2px; padding: 11px 14px; border-radius: 13px; background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); }
-.bd-council-conclusion span { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent-strong); }
-.bd-council-conclusion strong { font-size: 13.5px; font-weight: 750; color: var(--text); }
+.bd-council-conclusion { display: flex; flex-direction: column; gap: 1px; padding: 9px 12px; border-radius: 12px; background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); }
+.bd-council-conclusion span { font-size: 9.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent-strong); }
+.bd-council-conclusion strong { font-size: 13px; font-weight: 750; line-height: 1.35; color: var(--text); }
 
 /* SINAPSE: faixa dos 6 agentes vivos */
 .bd-agents {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 12px;
 }
-@media (max-width: 1100px) { .bd-agents { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 640px) { .bd-agents { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1280px) { .bd-agents { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 900px) { .bd-agents { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .bd-agents { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .bd-agent {
   display: flex;
-  gap: 10px;
-  padding: 12px;
+  align-items: center;
+  gap: 11px;
+  padding: 12px 14px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
   background: var(--surface);
   box-shadow: var(--shadow-sm);
   position: relative;
   overflow: hidden;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
 }
 .bd-agent::before {
   content: "";
@@ -18333,28 +18365,31 @@ textarea:focus-visible {
   width: 3px;
   background: var(--agent, var(--accent));
 }
-.bd-agent.state-idle { opacity: 0.72; }
+.bd-agent:hover { transform: translateY(-1px); box-shadow: var(--shadow-md, var(--shadow-sm)); border-color: color-mix(in srgb, var(--agent) 40%, var(--border)); }
+.bd-agent.state-idle { opacity: 0.9; }
+.bd-agent.state-idle .bd-agent-icon { background: var(--surface-2); color: var(--muted); }
+.bd-agent.state-idle::before { opacity: 0.4; }
 .bd-agent-icon {
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
+  width: 38px;
+  height: 38px;
   flex: 0 0 auto;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--agent, var(--accent)) 14%, var(--surface));
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--agent, var(--accent)) 20%, var(--surface));
   color: var(--agent, var(--accent-strong));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--agent, var(--accent)) 30%, transparent);
 }
-.bd-agent.state-alert .bd-agent-icon { animation: bd-agent-pulse 1.6s ease-in-out infinite; }
-@keyframes bd-agent-pulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--agent) 50%, transparent); } 60% { box-shadow: 0 0 0 7px transparent; } }
-.bd-agent-body { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.bd-agent-top { display: flex; align-items: center; gap: 6px; }
-.bd-agent-top strong { font-size: 12.5px; font-weight: 800; color: var(--text); }
-.bd-agent-state { font-size: 8.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; padding: 1px 6px; border-radius: 999px; }
+.bd-agent.state-alert .bd-agent-icon { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--agent) 45%, transparent), 0 0 0 3px color-mix(in srgb, var(--agent) 18%, transparent); }
+.bd-agent-body { min-width: 0; display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.bd-agent-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.bd-agent-top strong { font-size: 13px; font-weight: 800; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bd-agent-state { flex: 0 0 auto; font-size: 8px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; padding: 2px 6px; border-radius: 999px; }
 .bd-agent-state.state-alert { background: var(--danger-soft); color: var(--danger); }
 .bd-agent-state.state-working { background: var(--success-soft); color: var(--success); }
 .bd-agent-state.state-idle { background: var(--surface-2); color: var(--muted); }
-.bd-agent-role { font-size: 10px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted-2); }
-.bd-agent-metric { font-size: 12px; font-weight: 750; color: var(--agent, var(--accent-strong)); font-variant-numeric: tabular-nums; margin-top: 2px; }
+.bd-agent-role { font-size: 9.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted-2); }
+.bd-agent-metric { font-size: 12.5px; font-weight: 750; color: var(--agent, var(--accent-strong)); font-variant-numeric: tabular-nums; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .bd-metrics {
   display: grid;
@@ -18405,12 +18440,21 @@ textarea:focus-visible {
 .bd-panel-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   margin-bottom: 16px;
   color: var(--text);
 }
 .bd-panel-head strong { font-size: 14.5px; font-weight: 800; }
-.bd-panel-head svg { color: var(--accent-strong); }
+.bd-panel-head > svg {
+  color: var(--accent-strong);
+  width: 30px;
+  height: 30px;
+  padding: 7px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  flex: 0 0 auto;
+}
 .bd-panel-updated { margin-left: auto; font-size: 11.5px; color: var(--muted); font-weight: 600; }
 
 .bd-gauges {
