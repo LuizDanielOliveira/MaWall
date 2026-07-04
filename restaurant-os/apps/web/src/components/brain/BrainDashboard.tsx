@@ -29,8 +29,10 @@ import {
   type BrainOccupancyForecast,
   type BrainOperatingProfile,
   type BrainState,
+  type Deliberation,
   type OperationalRiskLevel,
 } from "../../lib/api";
+import { RefreshCw, Table2, Users } from "lucide-react";
 import { formatCurrency, formatElapsed } from "../../ui/formatters";
 import { usePermissions } from "../../auth/permissions";
 import { Badge, Button, EmptyState, MetricCard, PageHeader, Toggle } from "../../ui/components";
@@ -41,6 +43,7 @@ import {
   AGENT_FALLBACK_ICON,
   AGENT_ICON,
   AGENT_STATE_LABEL,
+  COUNCIL_ACT_LABEL,
   SINAPSE_NAME,
 } from "./agents";
 
@@ -105,6 +108,10 @@ export function BrainDashboard({
   forecast,
   actionRecommendations,
   agents,
+  council,
+  councilLoading,
+  onDeliberate,
+  onOpenTable,
   autopilot,
   autopilotBusy,
   autopilotError,
@@ -130,6 +137,10 @@ export function BrainDashboard({
   forecast: BrainOccupancyForecast | null;
   actionRecommendations: AiRecommendationAction[];
   agents: AgentStatus[];
+  council: Deliberation | null;
+  councilLoading: boolean;
+  onDeliberate: () => void;
+  onOpenTable?: (tableId: string) => void;
   autopilot: AutopilotGovernance | null;
   autopilotBusy: boolean;
   autopilotError: string | null;
@@ -264,6 +275,15 @@ export function BrainDashboard({
           </div>
         }
       />
+
+      {council && (
+        <CouncilThread
+          council={council}
+          loading={councilLoading}
+          onDeliberate={onDeliberate}
+          onOpenTable={onOpenTable}
+        />
+      )}
 
       {agents.length > 0 && (
         <div className="bd-agents">
@@ -760,6 +780,102 @@ export function BrainDashboard({
       </div>
     </div>
   );
+}
+
+function CouncilThread({
+  council,
+  loading,
+  onDeliberate,
+  onOpenTable,
+}: {
+  council: Deliberation;
+  loading: boolean;
+  onDeliberate: () => void;
+  onOpenTable?: (tableId: string) => void;
+}) {
+  return (
+    <section className="bd-council">
+      <header className="bd-council-head">
+        <div className="bd-council-title">
+          <span className="bd-council-icon">
+            <Users size={16} />
+          </span>
+          <div>
+            <strong>Conselho da {SINAPSE_NAME}</strong>
+            <span>{council.question}</span>
+          </div>
+        </div>
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={<RefreshCw size={14} className={loading ? "bd-spin" : undefined} />}
+          disabled={loading}
+          onClick={onDeliberate}
+        >
+          {loading ? "Deliberando…" : "Deliberar de novo"}
+        </Button>
+      </header>
+
+      <div className="bd-council-thread">
+        {council.steps.map((step, i) => {
+          const Icon = AGENT_ICON[step.agentKey] ?? AGENT_FALLBACK_ICON;
+          const color = AGENT_COLOR[step.tone] ?? "var(--accent-strong)";
+          return (
+            <div
+              key={i}
+              className="bd-council-step"
+              style={{ "--agent": color, animationDelay: `${i * 70}ms` } as React.CSSProperties}
+            >
+              <span className="bd-council-avatar">
+                <Icon size={14} />
+              </span>
+              <div className="bd-council-bubble">
+                <div className="bd-council-meta">
+                  <strong>{step.agentName}</strong>
+                  <span className="bd-council-act">{COUNCIL_ACT_LABEL[step.act] ?? step.act}</span>
+                  {step.addressed && (
+                    <span className="bd-council-to">→ {capitalize(step.addressed)}</span>
+                  )}
+                </div>
+                <p>{step.text}</p>
+                {step.refs.length > 0 && (
+                  <div className="bd-council-refs">
+                    {step.refs.slice(0, 4).map((ref) => {
+                      const tableId = ref.startsWith("table:")
+                        ? ref.slice("table:".length)
+                        : null;
+                      return (
+                        <button
+                          key={ref}
+                          type="button"
+                          className="bd-council-ref"
+                          disabled={!tableId || !onOpenTable}
+                          title={tableId ? "Abrir a mesa no salão" : ref}
+                          onClick={() => tableId && onOpenTable?.(tableId)}
+                        >
+                          {tableId && <Table2 size={10} />}
+                          {ref}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="bd-council-conclusion">
+        <span>Conclusão</span>
+        <strong>{council.conclusion}</strong>
+      </div>
+    </section>
+  );
+}
+
+function capitalize(value: string) {
+  return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
 function BdColumn({

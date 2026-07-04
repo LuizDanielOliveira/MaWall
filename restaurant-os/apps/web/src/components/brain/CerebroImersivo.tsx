@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { BrainCircuit, Sparkles, X } from "lucide-react";
 import type { Edge, Hub, HubTone, ImmersiveOrb, Region } from "./immersive-data";
+import type { AgentStatus } from "../../lib/api";
 
 const TONE_COLOR: Record<HubTone, string> = {
   danger: "#ff7368",
@@ -9,6 +10,26 @@ const TONE_COLOR: Record<HubTone, string> = {
   ok: "#5fe6a6",
   neutral: "#8fb0ff",
   bar: "#b79cff",
+};
+
+/** Cor 3D de cada agente da Sinapse (hex — CSS var não vale no WebGL). */
+const AGENT_HEX: Record<string, string> = {
+  info: "#5aa9d6",
+  violet: "#b79cff",
+  cyan: "#6fd8e6",
+  accent: "#8f9dff",
+  amber: "#ffcf72",
+  success: "#5fe6a6",
+};
+
+/** Para onde cada agente projeta seu "nervo" (região que ele observa/age). */
+const AGENT_REGION: Record<string, string | null> = {
+  sentinela: "salao",
+  cronista: null, // alimenta o próprio núcleo (memória)
+  oraculo: "previsao",
+  estrategista: "cozinha",
+  piloto: "caixa",
+  auditor: "salao",
 };
 
 type HubNode = { hub: Hub; pos: THREE.Vector3 };
@@ -60,6 +81,7 @@ export function CerebroImersivo({
   orbs,
   thoughts,
   memory,
+  agents,
   onExit,
 }: {
   regions: Region[];
@@ -68,6 +90,7 @@ export function CerebroImersivo({
   orbs: ImmersiveOrb[];
   thoughts: string[];
   memory: BrainMemory | null;
+  agents: AgentStatus[];
   onExit: () => void;
 }) {
   const [chipsVisible, setChipsVisible] = useState(false);
@@ -83,9 +106,11 @@ export function CerebroImersivo({
   const hubsRef = useRef<Hub[]>(hubs);
   const edgesRef = useRef<Edge[]>(edges);
   const memoryRef = useRef<BrainMemory | null>(memory);
+  const agentsRef = useRef<AgentStatus[]>(agents);
   hubsRef.current = hubs;
   edgesRef.current = edges;
   memoryRef.current = memory;
+  agentsRef.current = agents;
 
   const enterRef = useRef<() => void>(() => {});
   const starsWarpRef = useRef<() => void>(() => {});
@@ -352,6 +377,107 @@ export function CerebroImersivo({
     );
     const whiteColor = new THREE.Color(0xffffff);
 
+    // ---- AGENTES da Sinapse: 6 entidades vivas orbitando o núcleo. Cada uma
+    // é um serviço real; o estado (alert/working/idle) vem do backend e muda
+    // o brilho, a velocidade da órbita e a intensidade do nervo até o núcleo.
+    type AgentEntity = {
+      key: string;
+      core: THREE.Sprite;
+      halo: THREE.Sprite;
+      labelEl: HTMLDivElement;
+      angle: number;
+      color: THREE.Color;
+      pos: THREE.Vector3;
+      region: THREE.Vector3 | null;
+      state: AgentStatus["state"];
+    };
+    const AGENT_ORBIT_R = 1.05;
+    const agentEntities: AgentEntity[] = [];
+
+    const orbitRing = new THREE.Mesh(
+      new THREE.TorusGeometry(AGENT_ORBIT_R, 0.004, 8, 120),
+      new THREE.MeshBasicMaterial({ color: 0x8f9dff, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false }),
+    );
+    orbitRing.rotation.x = Math.PI / 2.35;
+    scene.add(orbitRing);
+
+    const buildAgents = () => {
+      for (const a of agentEntities) {
+        scene.remove(a.core, a.halo);
+        a.labelEl.remove();
+      }
+      agentEntities.length = 0;
+      const list = agentsRef.current;
+      list.forEach((agent, i) => {
+        const hex = AGENT_HEX[agent.tone] ?? "#8f9dff";
+        const color = new THREE.Color(hex);
+        const core = new THREE.Sprite(
+          new THREE.SpriteMaterial({ map: sprite, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.95 }),
+        );
+        const halo = new THREE.Sprite(
+          new THREE.SpriteMaterial({ map: sprite, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.3 }),
+        );
+        scene.add(core, halo);
+        const el = document.createElement("div");
+        el.className = `bi-agent-lbl state-${agent.state}`;
+        el.style.color = hex;
+        el.style.setProperty("--agent", hex);
+        el.innerHTML = `<b></b><span class="bi-agent-nm"></span><span class="bi-agent-rl"></span>`;
+        labelsHost.appendChild(el);
+        el.querySelector<HTMLElement>(".bi-agent-nm")!.textContent = agent.name;
+        el.querySelector<HTMLElement>(".bi-agent-rl")!.textContent = `${agent.role} · ${agent.metric}`;
+        const regionKey = AGENT_REGION[agent.key] ?? null;
+        const regionPos = regionKey ? regions3D.find((r) => r.key === regionKey)?.pos ?? null : null;
+        agentEntities.push({
+          key: agent.key,
+          core,
+          halo,
+          labelEl: el,
+          angle: (i / Math.max(1, list.length)) * Math.PI * 2,
+          color,
+          pos: new THREE.Vector3(),
+          region: regionPos ? regionPos.clone() : null,
+          state: agent.state,
+        });
+      });
+    };
+    buildAgents();
+    const agentSig = () => agentsRef.current.map((a) => `${a.key}:${a.state}:${a.metric}`).join("|");
+    let lastAgentSig = agentSig();
+
+    // ---- Coração: o núcleo bate num ritmo; a cada batida um anel de pulso
+    // expande pelo organismo (o batimento visível) e acelera o sangue.
+    const HEART_PERIOD = 1.5;
+    let lastBeat = -HEART_PERIOD;
+    let beatPulse = 0;
+    const RINGS = 3;
+    const ringMeshes = Array.from({ length: RINGS }, () => {
+      const m = new THREE.Mesh(
+        new THREE.RingGeometry(0.9, 0.94, 72),
+        new THREE.MeshBasicMaterial({ color: 0xbfd4ff, transparent: true, opacity: 0, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }),
+      );
+      m.rotation.x = Math.PI / 2.35;
+      scene.add(m);
+      return m;
+    });
+    const ringState = ringMeshes.map(() => ({ t: 1 }));
+    let nextRing = 0;
+
+    // ---- Nervos: fluxo agente → núcleo (o agente alimentando a memória).
+    const NERVE = 96;
+    const nerve = Array.from({ length: NERVE }, () => ({ a: 0, t: Math.random(), sp: 0.012 + Math.random() * 0.02 }));
+    const nvpos = new Float32Array(NERVE * 3);
+    const nvcol = new Float32Array(NERVE * 3);
+    const nvgeo = new THREE.BufferGeometry();
+    nvgeo.setAttribute("position", new THREE.BufferAttribute(nvpos, 3));
+    nvgeo.setAttribute("color", new THREE.BufferAttribute(nvcol, 3));
+    scene.add(
+      new THREE.Points(
+        nvgeo,
+        new THREE.PointsMaterial({ size: 0.075, map: sprite, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true, opacity: 0.95 }),
+      ),
+    );
+
     // Rótulo da memória (HTML projetado, atualizado com dados reais).
     const memLabel = document.createElement("div");
     memLabel.className = "bi-mem-lbl";
@@ -389,7 +515,7 @@ export function CerebroImersivo({
     }
 
     let nodes: HubNode[] = hubsRef.current.map(nodeFor);
-    const MAX_HUBS = 40;
+    const MAX_HUBS = 64;
     const hpos = new Float32Array(MAX_HUBS * 3);
     const hcol = new Float32Array(MAX_HUBS * 3);
     const hgeo = new THREE.BufferGeometry();
@@ -406,7 +532,7 @@ export function CerebroImersivo({
     scene.add(hubPoints, hubHalo);
 
     // Arestas + pacotes de eventos fluindo entre hubs.
-    const MAX_EDGES = 60;
+    const MAX_EDGES = 96;
     const lpos = new Float32Array(MAX_EDGES * 6);
     const lcol = new Float32Array(MAX_EDGES * 6);
     const lgeo = new THREE.BufferGeometry();
@@ -418,7 +544,7 @@ export function CerebroImersivo({
     );
     scene.add(lines);
 
-    const P = 140;
+    const P = 240;
     const packets = Array.from({ length: P }, () => ({ e: 0, t: Math.random(), sp: 0.004 + Math.random() * 0.012 }));
     const ppos = new Float32Array(P * 3);
     const pcol = new Float32Array(P * 3);
@@ -576,6 +702,11 @@ export function CerebroImersivo({
 
       rebuildLabels();
       updateMemLabel();
+      const sig = agentSig();
+      if (sig !== lastAgentSig) {
+        buildAgents();
+        lastAgentSig = sig;
+      }
       return validEdges;
     };
     let currentEdges = syncFromData();
@@ -685,14 +816,86 @@ export function CerebroImersivo({
       igeo.attributes.position.needsUpdate = true;
       igeo.attributes.color.needsUpdate = true;
 
-      // Núcleo: respiração + pulso de ingestão, escala pelo conhecimento real.
+      // ---- CORAÇÃO: batida rítmica. A cada batida um anel expande e o sangue
+      // ganha um empurrão (o organismo pulsa como um todo).
+      const tSec = now / 1000;
+      if (tSec - lastBeat >= HEART_PERIOD) {
+        lastBeat = tSec;
+        beatPulse = 1;
+        const rs = ringState[nextRing];
+        rs.t = 0;
+        nextRing = (nextRing + 1) % RINGS;
+        memPulse = Math.min(1.6, memPulse + 0.5);
+      }
+      beatPulse = Math.max(0, beatPulse - dt * 1.7);
+      for (let i = 0; i < ringMeshes.length; i++) {
+        const rs = ringState[i];
+        if (rs.t >= 1) {
+          (ringMeshes[i].material as THREE.MeshBasicMaterial).opacity = 0;
+          continue;
+        }
+        rs.t = Math.min(1, rs.t + dt * 0.7);
+        const scale = 0.6 + rs.t * 3.6;
+        ringMeshes[i].scale.setScalar(scale);
+        (ringMeshes[i].material as THREE.MeshBasicMaterial).opacity = (1 - rs.t) * 0.32;
+      }
+
+      // ---- AGENTES: orbitam o núcleo; alert = mais rápido e mais brilhante.
+      for (const ag of agentEntities) {
+        const speed = ag.state === "alert" ? 0.5 : ag.state === "working" ? 0.28 : 0.12;
+        ag.angle += speed * dt;
+        const bob = Math.sin(ag.angle * 2 + tSec) * 0.12;
+        ag.pos.set(
+          memCenter.x + Math.cos(ag.angle) * AGENT_ORBIT_R,
+          memCenter.y + bob,
+          memCenter.z + Math.sin(ag.angle) * AGENT_ORBIT_R,
+        );
+        const beat = 1 + beatPulse * (ag.state === "alert" ? 0.5 : 0.2);
+        const bright = ag.state === "idle" ? 0.5 : ag.state === "alert" ? 1 : 0.8;
+        ag.core.position.copy(ag.pos);
+        ag.halo.position.copy(ag.pos);
+        ag.core.scale.setScalar(0.17 * beat);
+        ag.halo.scale.setScalar(0.5 * beat);
+        (ag.core.material as THREE.SpriteMaterial).opacity = 0.7 + bright * 0.25;
+        (ag.halo.material as THREE.SpriteMaterial).opacity = 0.14 + bright * 0.2;
+      }
+
+      // ---- NERVOS: sangue do agente → núcleo (alimenta a memória).
+      for (let i = 0; i < nerve.length; i++) {
+        const nv = nerve[i];
+        if (agentEntities.length === 0) break;
+        nv.t += nv.sp;
+        if (nv.t >= 1) {
+          nv.t = 0;
+          nv.a = Math.floor(Math.random() * agentEntities.length);
+          nv.sp = 0.012 + Math.random() * 0.02;
+        }
+        const ag = agentEntities[nv.a % agentEntities.length];
+        // agentes em espera quase não emitem; alert emitem forte.
+        const emit = ag.state === "idle" ? 0.15 : ag.state === "alert" ? 1 : 0.6;
+        const t = nv.t;
+        const arc = Math.sin(t * Math.PI) * 0.12;
+        nvpos[i * 3] = ag.pos.x + (memCenter.x - ag.pos.x) * t;
+        nvpos[i * 3 + 1] = ag.pos.y + (memCenter.y - ag.pos.y) * t + arc;
+        nvpos[i * 3 + 2] = ag.pos.z + (memCenter.z - ag.pos.z) * t;
+        const c = ag.color.clone().lerp(whiteColor, t * 0.8).multiplyScalar(emit);
+        nvcol[i * 3] = c.r;
+        nvcol[i * 3 + 1] = c.g;
+        nvcol[i * 3 + 2] = c.b;
+      }
+      nvgeo.setDrawRange(0, agentEntities.length ? nerve.length : 0);
+      nvgeo.attributes.position.needsUpdate = true;
+      nvgeo.attributes.color.needsUpdate = true;
+
+      // Núcleo: respiração + batida do coração + pulso de ingestão.
       memPulse = Math.max(0, memPulse - dt * 1.6);
       const base = memBaseScale();
-      const breathe = 1 + Math.sin(now / 900) * 0.04 + memPulse * 0.22;
+      const heartKick = beatPulse * beatPulse * 0.28;
+      const breathe = 1 + Math.sin(now / 900) * 0.03 + memPulse * 0.18 + heartKick;
       memCore.scale.setScalar(base * 0.8 * breathe);
       memMid.scale.setScalar(base * 1.9 * breathe);
-      memOuter.scale.setScalar(base * 3.4 * (1 + memPulse * 0.3));
-      (memCore.material as THREE.SpriteMaterial).opacity = 0.85 + memPulse * 0.15;
+      memOuter.scale.setScalar(base * 3.4 * (1 + memPulse * 0.3 + heartKick));
+      (memCore.material as THREE.SpriteMaterial).opacity = 0.85 + Math.max(memPulse, heartKick) * 0.15;
 
       renderer.render(scene, camera);
 
@@ -727,6 +930,23 @@ export function CerebroImersivo({
         l.el.style.transform = `translate(-50%,-50%) translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${sc.toFixed(2)})`;
         l.el.style.opacity = op.toFixed(2);
       }
+      // Rótulos dos agentes (nome + papel + métrica), projetados por frame.
+      for (const ag of agentEntities) {
+        tmp.copy(ag.pos).project(camera);
+        if (tmp.z > 1) {
+          ag.labelEl.style.opacity = "0";
+          continue;
+        }
+        const x = (tmp.x * 0.5 + 0.5) * Wd;
+        const y = (-tmp.y * 0.5 + 0.5) * Hd;
+        const dist = camera.position.distanceTo(ag.pos);
+        const op = Math.max(0, Math.min(1, 1.7 - dist * 0.28));
+        const sc = Math.max(0.55, Math.min(1.15, 1.3 - dist * 0.14));
+        ag.labelEl.style.transform = `translate(-50%,-50%) translate(${x.toFixed(1)}px,${(y - 20).toFixed(1)}px) scale(${sc.toFixed(2)})`;
+        ag.labelEl.style.opacity = op.toFixed(2);
+        ag.labelEl.style.zIndex = String(1200 - Math.round(dist * 100));
+      }
+
       tmp.copy(memLabelPos).project(camera);
       if (tmp.z > 1) {
         memLabel.style.opacity = "0";

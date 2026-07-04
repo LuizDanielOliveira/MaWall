@@ -45,6 +45,9 @@ export class AgentsService {
   async roster(tenantId: string, branchId: string): Promise<AgentStatus[]> {
     const now = new Date();
 
+    const dayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+    const soon = new Date(now.getTime() + 2 * 60 * 60 * 1000);
+
     const [
       situation,
       profile,
@@ -54,7 +57,8 @@ export class AgentsService {
       governance,
       pending,
       lastBriefing,
-      chatCount,
+      upcomingReservations,
+      promptErrors,
     ] = await Promise.all([
       this.evidence.gather(tenantId, branchId, now).catch(() => null),
       this.patterns.getProfile(tenantId, branchId, now).catch(() => null),
@@ -70,14 +74,19 @@ export class AgentsService {
           select: { decisionData: true },
         })
         .catch(() => null),
-      this.prisma.aiDecisionLog
+      this.prisma.reservation
         .count({
           where: {
             tenantId,
             branchId,
-            decisionType: 'chat',
-            createdAt: { gte: new Date(now.getTime() - 24 * 60 * 60 * 1000) },
+            status: 'CONFIRMED',
+            startsAt: { gte: new Date(now.getTime() - 15 * 60_000), lte: soon },
           },
+        })
+        .catch(() => 0),
+      this.prisma.aiPromptLog
+        .count({
+          where: { tenantId, branchId, error: { not: null }, createdAt: { gte: dayAgo } },
         })
         .catch(() => 0),
     ]);
@@ -86,13 +95,21 @@ export class AgentsService {
     const riskLevel = situation?.riskLevel ?? 'NORMAL';
     const tableSignals =
       situation?.evidence.filter((e) => e.ref.startsWith('table:')).length ?? 0;
+    const paymentSignals =
+      situation?.evidence.filter((e) => e.kind === 'table_payment').length ?? 0;
+    const anomalies =
+      situation?.evidence.filter((e) => /mais de \d+ dia/i.test(e.summary)).length ?? 0;
 
     const briefingData = (lastBriefing?.decisionData ?? null) as {
       grounded?: unknown[];
+      refused?: unknown[];
       source?: string;
     } | null;
     const recCount = Array.isArray(briefingData?.grounded)
       ? briefingData.grounded.length
+      : 0;
+    const refusedCount = Array.isArray(briefingData?.refused)
+      ? briefingData.refused.length
       : 0;
     const source = briefingData?.source === 'llm' ? 'Claude' : 'regras';
 
@@ -185,6 +202,65 @@ export class AgentsService {
           acceptanceRate != null
             ? `${Math.round(acceptanceRate * 100)}% aceitação · confere o mundo real`
             : 'Medindo o que deu certo',
+      },
+      {
+        key: 'guardiao',
+        name: 'Guardião',
+        role: 'Integridade',
+        tone: 'danger',
+        state: anomalies > 0 ? 'alert' : refusedCount > 0 ? 'working' : 'idle',
+        metric: anomalies > 0 ? `${anomalies} anomalia(s)` : 'guard ok',
+        detail:
+          anomalies > 0
+            ? 'Sinais fora da realidade — protege contra dado sujo'
+            : `${refusedCount} afirmação(ões) barrada(s) por falta de evidência`,
+      },
+      {
+        key: 'tesoureiro',
+        name: 'Tesoureiro',
+        role: 'Caixa',
+        tone: 'success',
+        state: paymentSignals > 0 ? 'alert' : 'idle',
+        metric:
+          paymentSignals > 0
+            ? `${paymentSignals} conta(s)`
+            : 'sem pendência',
+        detail:
+          paymentSignals > 0
+            ? 'Contas aguardando fechamento — olho no caixa'
+            : 'Nenhuma conta esperando pagamento',
+      },
+      {
+        key: 'anfitriao',
+        name: 'Anfitrião',
+        role: 'Reservas',
+        tone: 'violet',
+        state: upcomingReservations > 0 ? 'working' : 'idle',
+        metric:
+          upcomingReservations > 0
+            ? `${upcomingReservations} chegando`
+            : 'agenda livre',
+        detail:
+          upcomingReservations > 0
+            ? 'Reservas confirmadas nas próximas 2h — prepare a mesa'
+            : 'Sem reservas próximas',
+      },
+      {
+        key: 'zelador',
+        name: 'Zelador',
+        role: 'Saúde do sistema',
+        tone: 'info',
+        state: promptErrors > 0 ? 'alert' : 'working',
+        metric:
+          promptErrors > 0
+            ? `${promptErrors} falha(s) IA`
+            : profile && forecast
+              ? 'tudo saudável'
+              : 'aquecendo',
+        detail:
+          promptErrors > 0
+            ? 'Chamadas de IA falharam nas últimas 24h — vigiando'
+            : `perfil ${profile ? 'ok' : 'coletando'} · previsão ${forecast ? 'ok' : 'coletando'} · mira ${accuracy?.maeMesas != null ? 'medida' : 'aguardando'}`,
       },
     ];
   }

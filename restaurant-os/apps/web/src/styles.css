@@ -18015,6 +18015,35 @@ textarea:focus-visible {
 .bi-console-title { font-size: 11px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: #cdd8e4; }
 .bi-console-tag { margin-left: auto; font-family: var(--bi-mono); font-size: 10.5px; color: #8ea0b2; }
 .bi-console-body { font-family: var(--bi-mono); font-size: 14px; line-height: 1.6; color: #eaf2fa; min-height: 44px; }
+
+/* Rótulos dos AGENTES orbitando o núcleo (Sinapse · Organismo) */
+.bi-agent-lbl {
+  position: absolute;
+  top: 0; left: 0;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 8px;
+  border-radius: 999px;
+  background: rgba(12, 17, 28, 0.62);
+  border: 1px solid color-mix(in srgb, var(--agent, #8f9dff) 45%, transparent);
+  backdrop-filter: blur(6px);
+  white-space: nowrap;
+  transition: opacity 0.2s ease;
+  will-change: transform, opacity;
+}
+.bi-agent-lbl b {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--agent, #8f9dff);
+  box-shadow: 0 0 10px var(--agent, #8f9dff);
+  flex: 0 0 auto;
+}
+.bi-agent-lbl.state-alert b { animation: bi-agent-blink 1s ease-in-out infinite; }
+@keyframes bi-agent-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+.bi-agent-nm { font-family: var(--font-display, sans-serif); font-weight: 800; font-size: 12px; letter-spacing: -0.01em; color: #eef4fb; }
+.bi-agent-rl { font-family: var(--bi-mono); font-size: 9.5px; color: #9fb0c4; text-transform: lowercase; }
+.bi-agent-lbl.state-idle { opacity: 0.6; }
 .bi-caret {
   display: inline-block;
   width: 8px;
@@ -18242,6 +18271,41 @@ textarea:focus-visible {
 @keyframes sinapse-fab-in { from { opacity: 0; transform: translateY(16px) scale(0.9); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes sinapse-fab-halo { 0%, 100% { opacity: 0.35; } 50% { opacity: 0.6; } }
 @media (max-width: 720px) { .sinapse-fab span { display: none; } .sinapse-fab { padding: 14px; right: 16px; bottom: 84px; } }
+
+/* SINAPSE: o Conselho — os agentes deliberando ao vivo */
+.bd-council {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: var(--radius-lg);
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border));
+  background: linear-gradient(180deg, var(--surface), var(--bg-soft));
+  box-shadow: var(--shadow-sm);
+}
+.bd-council-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.bd-council-title { display: flex; align-items: center; gap: 11px; }
+.bd-council-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; background: linear-gradient(140deg, var(--accent), var(--accent-strong)); color: #fff; box-shadow: var(--glow-accent); }
+.bd-council-title strong { display: block; font-size: 14.5px; font-weight: 800; color: var(--text); }
+.bd-council-title span { font-size: 12px; color: var(--muted); }
+.bd-spin { animation: spin 0.9s linear infinite; }
+
+.bd-council-thread { display: flex; flex-direction: column; gap: 8px; }
+.bd-council-step { display: flex; gap: 10px; animation: bchat-turn-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.bd-council-avatar { display: grid; place-items: center; width: 30px; height: 30px; flex: 0 0 auto; border-radius: 9px; margin-top: 2px; background: color-mix(in srgb, var(--agent, var(--accent)) 16%, var(--surface)); color: var(--agent, var(--accent-strong)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--agent) 40%, transparent); }
+.bd-council-bubble { flex: 1; min-width: 0; padding: 9px 12px; border-radius: 13px; background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--agent, var(--accent)); }
+.bd-council-meta { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-bottom: 3px; }
+.bd-council-meta strong { font-size: 12.5px; font-weight: 800; color: var(--text); }
+.bd-council-act { font-size: 9.5px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--agent, var(--accent)) 14%, var(--surface)); color: var(--agent, var(--accent-strong)); }
+.bd-council-to { font-size: 10.5px; font-weight: 700; color: var(--muted-2); }
+.bd-council-bubble p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-soft); }
+.bd-council-refs { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.bd-council-ref { display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--accent-strong); font-family: var(--font-mono, ui-monospace, monospace); font-size: 9.5px; font-weight: 600; cursor: pointer; }
+.bd-council-ref:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--accent); }
+.bd-council-ref:disabled { cursor: default; color: var(--muted); }
+.bd-council-conclusion { display: flex; flex-direction: column; gap: 2px; padding: 11px 14px; border-radius: 13px; background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); }
+.bd-council-conclusion span { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent-strong); }
+.bd-council-conclusion strong { font-size: 13.5px; font-weight: 750; color: var(--text); }
 
 /* SINAPSE: faixa dos 6 agentes vivos */
 .bd-agents {

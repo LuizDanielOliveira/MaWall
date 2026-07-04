@@ -84,12 +84,20 @@ export function BrainCenter({
     staleTime: 20_000,
     refetchInterval: 60_000,
   });
-  // SINAPSE: status vivo dos 6 agentes reais.
+  // SINAPSE: status vivo dos agentes reais.
   const agentsQuery = useQuery({
     queryKey: ["brain", "agents"],
     queryFn: () => api.brainAgents(token as string),
     enabled: Boolean(token),
     refetchInterval: realtimeActive ? 30_000 : 15_000,
+  });
+  // O Conselho: deliberação multi-agente (registra decisão → não poluir).
+  const councilQuery = useQuery({
+    queryKey: ["brain", "council"],
+    queryFn: () => api.brainCouncil(token as string),
+    enabled: Boolean(token),
+    staleTime: 60_000,
+    refetchInterval: 3 * 60_000,
   });
 
   // Degrau 2: governança do piloto automático (opt-in, gate por dados).
@@ -165,6 +173,7 @@ export function BrainCenter({
         edges={universe.edges}
         orbs={universe.orbs}
         thoughts={universe.thoughts}
+        agents={agentsQuery.data ?? []}
         memory={
           learning
             ? {
@@ -196,6 +205,10 @@ export function BrainCenter({
       forecast={forecastQuery.data ?? null}
       actionRecommendations={actionRecsQuery.data ?? []}
       agents={agentsQuery.data ?? []}
+      council={councilQuery.data ?? null}
+      councilLoading={councilQuery.isFetching}
+      onDeliberate={() => councilQuery.refetch()}
+      onOpenTable={onOpenTable}
       autopilot={autopilotQuery.data ?? null}
       autopilotBusy={autopilotMutation.isPending}
       onToggleAutopilot={(actionKey, enabled) =>

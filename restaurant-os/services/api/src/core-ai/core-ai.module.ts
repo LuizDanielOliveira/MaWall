@@ -20,6 +20,7 @@ import { ActionService } from './actions/action.service';
 import { AutopilotService } from './actions/autopilot.service';
 import { AssistantChatService } from './chat/assistant-chat.service';
 import { AgentsService } from './agents/agents.service';
+import { CouncilService } from './council/council.service';
 
 /**
  * CoreAI (Fase 6): retrieval de evidência do spine + reasoning + guard da
@@ -50,6 +51,7 @@ import { AgentsService } from './agents/agents.service';
     AutopilotService,
     AssistantChatService,
     AgentsService,
+    CouncilService,
   ],
   exports: [
     AssistantService,
@@ -61,6 +63,7 @@ import { AgentsService } from './agents/agents.service';
     OutcomeService,
     AutopilotService,
     AgentsService,
+    CouncilService,
   ],
 })
 export class CoreAiModule {}

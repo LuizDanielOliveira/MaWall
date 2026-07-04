@@ -1,8 +1,12 @@
 import {
   Activity,
   BrainCog,
+  CalendarClock,
   ClipboardCheck,
+  Coins,
+  HeartPulse,
   Radar,
+  ShieldCheck,
   Sparkles,
   TrendingUp,
   Zap,
@@ -24,9 +28,24 @@ export const AGENT_ICON: Record<string, LucideIcon> = {
   estrategista: Sparkles,
   piloto: Zap,
   auditor: ClipboardCheck,
+  guardiao: ShieldCheck,
+  tesoureiro: Coins,
+  anfitriao: CalendarClock,
+  zelador: HeartPulse,
 };
 
 export const AGENT_FALLBACK_ICON = Activity;
+
+/** Como a UI nomeia cada ato da deliberação (verbo do agente). */
+export const COUNCIL_ACT_LABEL: Record<string, string> = {
+  observa: "observa",
+  contextualiza: "contextualiza",
+  antecipa: "antecipa",
+  propoe: "propõe",
+  questiona: "questiona",
+  protege: "protege",
+  decide: "decide",
+};
 
 /** Cor de cada agente (tokens do DS). */
 export const AGENT_COLOR: Record<string, string> = {
@@ -36,6 +55,7 @@ export const AGENT_COLOR: Record<string, string> = {
   accent: "var(--accent-strong)",
   amber: "var(--warning)",
   success: "var(--success)",
+  danger: "var(--danger)",
 };
 
 export const AGENT_STATE_LABEL: Record<string, string> = {

@@ -1434,6 +1434,32 @@ export type AgentStatus = {
   detail: string;
 };
 
+// SINAPSE: o Conselho — a deliberação multi-agente ao vivo.
+export type CouncilAct =
+  | "observa"
+  | "contextualiza"
+  | "antecipa"
+  | "propoe"
+  | "questiona"
+  | "protege"
+  | "decide";
+export type DeliberationStep = {
+  agentKey: string;
+  agentName: string;
+  tone: string;
+  act: CouncilAct;
+  text: string;
+  refs: string[];
+  addressed?: string;
+};
+export type Deliberation = {
+  generatedAt: string;
+  question: string;
+  steps: DeliberationStep[];
+  conclusion: string;
+  decisionId: string | null;
+};
+
 // Degrau 3: "Pergunte ao cérebro" (chat com tool-use, read-only).
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 export type ChatSource = { ref: string; label: string };
@@ -2869,6 +2895,10 @@ export const api = {
 
   brainAgents(token: string) {
     return apiFetch<AgentStatus[]>("/brain/agents", { token });
+  },
+
+  brainCouncil(token: string) {
+    return apiFetch<Deliberation>("/brain/council", { token });
   },
 
   assistantBriefing(token: string) {

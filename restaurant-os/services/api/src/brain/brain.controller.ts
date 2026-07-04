@@ -14,6 +14,7 @@ import { PatternService } from '../core-ai/patterns/pattern.service';
 import { ForecastService } from '../core-ai/patterns/forecast.service';
 import { ForecastAccuracyService } from '../core-ai/patterns/forecast-accuracy.service';
 import { AgentsService } from '../core-ai/agents/agents.service';
+import { CouncilService } from '../core-ai/council/council.service';
 
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('brain')
@@ -24,6 +25,7 @@ export class BrainController {
     private readonly forecast: ForecastService,
     private readonly forecastAccuracy: ForecastAccuracyService,
     private readonly agents: AgentsService,
+    private readonly council: CouncilService,
   ) {}
 
   // Estado do cérebro operacional (estágios + fluxo neural), derivado do spine.
@@ -53,11 +55,18 @@ export class BrainController {
     return { ...forecast, accuracy };
   }
 
-  // SINAPSE: status vivo dos 6 agentes reais da inteligência.
+  // SINAPSE: status vivo dos agentes reais da inteligência.
   @RequirePermissions('report.view')
   @Get('agents')
   agentsRoster(@CurrentUser() user: JwtPayload) {
     return this.agents.roster(user.tenantId, this.requireBranch(user));
+  }
+
+  // CONSELHO: a deliberação multi-agente ao vivo (os agentes debatendo).
+  @RequirePermissions('report.view')
+  @Get('council')
+  councilDeliberation(@CurrentUser() user: JwtPayload) {
+    return this.council.deliberate(user.tenantId, this.requireBranch(user));
   }
 
   private requireBranch(user: JwtPayload): string {
