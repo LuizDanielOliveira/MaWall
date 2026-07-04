@@ -175,14 +175,20 @@ export class ActionService {
     }
   }
 
-  /** PENDING vivas (expira as vencidas de forma preguiçosa). */
+  /** PENDING vivas (expira as vencidas). SÓ ações do catálogo executável —
+   *  nada cosmético: todo botão "Aplicar" que aparece REALMENTE executa. */
   async pending(tenantId: string, branchId: string, now: Date = new Date()) {
     await this.prisma.aiRecommendation.updateMany({
       where: { tenantId, branchId, status: 'PENDING', expiresAt: { lte: now } },
       data: { status: 'EXPIRED' },
     });
     return this.prisma.aiRecommendation.findMany({
-      where: { tenantId, branchId, status: 'PENDING' },
+      where: {
+        tenantId,
+        branchId,
+        status: 'PENDING',
+        actionKey: { in: Object.keys(ACTION_CATALOG) },
+      },
       orderBy: { createdAt: 'desc' },
       take: 10,
       select: {

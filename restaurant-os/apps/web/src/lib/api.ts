@@ -1422,6 +1422,18 @@ export type AssistantEval = {
   resolution: AssistantResolution;
 };
 
+// SINAPSE: status vivo dos agentes reais da inteligência.
+export type AgentState = "alert" | "working" | "idle";
+export type AgentStatus = {
+  key: string;
+  name: string;
+  role: string;
+  tone: string;
+  state: AgentState;
+  metric: string;
+  detail: string;
+};
+
 // Degrau 3: "Pergunte ao cérebro" (chat com tool-use, read-only).
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 export type ChatSource = { ref: string; label: string };
@@ -2853,6 +2865,10 @@ export const api = {
 
   brainForecast(token: string) {
     return apiFetch<BrainOccupancyForecast | null>("/brain/forecast", { token });
+  },
+
+  brainAgents(token: string) {
+    return apiFetch<AgentStatus[]>("/brain/agents", { token });
   },
 
   assistantBriefing(token: string) {

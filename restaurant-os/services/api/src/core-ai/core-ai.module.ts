@@ -19,6 +19,7 @@ import { OutcomeMonitor } from './outcomes/outcome.monitor';
 import { ActionService } from './actions/action.service';
 import { AutopilotService } from './actions/autopilot.service';
 import { AssistantChatService } from './chat/assistant-chat.service';
+import { AgentsService } from './agents/agents.service';
 
 /**
  * CoreAI (Fase 6): retrieval de evidência do spine + reasoning + guard da
@@ -48,6 +49,7 @@ import { AssistantChatService } from './chat/assistant-chat.service';
     ActionService,
     AutopilotService,
     AssistantChatService,
+    AgentsService,
   ],
   exports: [
     AssistantService,
@@ -58,6 +60,7 @@ import { AssistantChatService } from './chat/assistant-chat.service';
     ForecastAccuracyService,
     OutcomeService,
     AutopilotService,
+    AgentsService,
   ],
 })
 export class CoreAiModule {}

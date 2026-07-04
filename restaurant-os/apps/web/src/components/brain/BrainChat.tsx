@@ -1,26 +1,38 @@
-import { useMutation } from "@tanstack/react-query";
-import {
-  ArrowLeft,
-  ArrowUp,
-  BrainCircuit,
-  Sparkles,
-  Table2,
-} from "lucide-react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { ArrowLeft, ArrowUp, Sparkles, Table2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type ChatMessage, type ChatSource } from "../../lib/api";
+import { Markdown } from "./Markdown";
+import {
+  AGENT_COLOR,
+  AGENT_FALLBACK_ICON,
+  AGENT_ICON,
+  SINAPSE_NAME,
+} from "./agents";
 
 /**
- * "Pergunte ao cérebro" (Degrau 3). Chat sobre a MESMA verdade do briefing:
- * cada resposta vem de tool-use nos serviços de evidência e cita refs. Os
- * chips de ref levam o gestor direto à mesa no salão — mesmo pulmão.
+ * "Pergunte à Sinapse" (Degrau 3, redesenho). Chat sobre a MESMA verdade do
+ * briefing: cada resposta vem de tool-use nos serviços de evidência, renderizada
+ * em markdown, com o TRACE real dos agentes consultados. Os chips de ref levam
+ * o gestor direto à mesa no salão — mesmo pulmão.
  */
 
 type Turn = ChatMessage & {
   id: string;
   source?: "llm" | "deterministic";
   sources?: ChatSource[];
+  toolsUsed?: string[];
   pending?: boolean;
   error?: boolean;
+};
+
+/** tool do backend → agente que a executa (trace da Sinapse). */
+const TOOL_AGENT: Record<string, { key: string; name: string }> = {
+  get_current_situation: { key: "sentinela", name: "Sentinela" },
+  get_forecast: { key: "oraculo", name: "Oráculo" },
+  get_operating_profile: { key: "cronista", name: "Cronista" },
+  get_ai_performance: { key: "auditor", name: "Auditor" },
+  get_pending_actions: { key: "estrategista", name: "Estrategista" },
 };
 
 const SUGGESTIONS = [
@@ -43,6 +55,13 @@ export function BrainChat({
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState("");
   const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  const agentsQuery = useQuery({
+    queryKey: ["brain", "agents"],
+    queryFn: () => api.brainAgents(token as string),
+    enabled: Boolean(token),
+    refetchInterval: 30_000,
+  });
 
   const history = useMemo<ChatMessage[]>(
     () =>
@@ -83,6 +102,7 @@ export function BrainChat({
                   content: reply.answer,
                   source: reply.source,
                   sources: reply.sources,
+                  toolsUsed: reply.toolsUsed,
                   pending: false,
                 }
               : t,
@@ -96,9 +116,7 @@ export function BrainChat({
               ? {
                   ...t,
                   content:
-                    error instanceof Error
-                      ? error.message
-                      : "Não consegui responder agora.",
+                    error instanceof Error ? error.message : "Não consegui responder agora.",
                   pending: false,
                   error: true,
                 }
@@ -109,37 +127,63 @@ export function BrainChat({
     });
   }
 
+  const agents = agentsQuery.data ?? [];
+
   return (
     <div className="brain-chat">
+      <div className="bchat-aurora" aria-hidden="true" />
       <header className="bchat-head">
         <button type="button" className="bchat-back" onClick={onBack}>
-          <ArrowLeft size={16} /> Voltar ao painel
+          <ArrowLeft size={16} /> Painel
         </button>
         <div className="bchat-title">
           <span className="bchat-title-icon">
-            <BrainCircuit size={18} />
+            <Sparkles size={18} />
           </span>
           <div>
-            <strong>Pergunte ao cérebro</strong>
-            <span>Respostas fundamentadas na verdade viva do salão · somente leitura</span>
+            <strong>Pergunte à {SINAPSE_NAME}</strong>
+            <span>fundamentado na verdade viva do salão · somente leitura</span>
           </div>
         </div>
+        {agents.length > 0 && (
+          <div className="bchat-agents" title="Os agentes que sustentam cada resposta">
+            {agents.map((agent) => {
+              const Icon = AGENT_ICON[agent.key] ?? AGENT_FALLBACK_ICON;
+              return (
+                <span
+                  key={agent.key}
+                  className={`bchat-agent state-${agent.state}`}
+                  style={{ "--agent": AGENT_COLOR[agent.tone] } as React.CSSProperties}
+                  title={`${agent.name} · ${agent.role} — ${agent.detail}`}
+                >
+                  <Icon size={13} />
+                </span>
+              );
+            })}
+          </div>
+        )}
       </header>
 
       <div className="bchat-scroll" ref={scrollRef}>
         {turns.length === 0 ? (
           <div className="bchat-empty">
             <span className="bchat-empty-icon">
-              <Sparkles size={26} />
+              <Sparkles size={28} />
             </span>
-            <strong>O cérebro conhece a operação inteira.</strong>
+            <strong>A {SINAPSE_NAME} conhece a operação inteira.</strong>
             <p>
               Pergunte sobre o salão, a previsão, o padrão da casa ou o que fazer
-              agora. Cada resposta cita a evidência que a sustenta.
+              agora. Seis agentes leem a verdade viva e cada resposta cita a
+              evidência que a sustenta.
             </p>
             <div className="bchat-suggestions">
-              {SUGGESTIONS.map((q) => (
-                <button key={q} type="button" onClick={() => send(q)}>
+              {SUGGESTIONS.map((q, i) => (
+                <button
+                  key={q}
+                  type="button"
+                  style={{ animationDelay: `${i * 60}ms` }}
+                  onClick={() => send(q)}
+                >
                   {q}
                 </button>
               ))}
@@ -150,16 +194,38 @@ export function BrainChat({
             <div key={turn.id} className={`bchat-turn is-${turn.role}`}>
               {turn.role === "assistant" && (
                 <span className="bchat-avatar">
-                  <BrainCircuit size={15} />
+                  <Sparkles size={14} />
                 </span>
               )}
               <div className="bchat-bubble">
+                {turn.role === "assistant" &&
+                  !turn.pending &&
+                  turn.toolsUsed &&
+                  turn.toolsUsed.length > 0 && (
+                    <div className="bchat-trace">
+                      {turn.toolsUsed
+                        .map((tool) => TOOL_AGENT[tool])
+                        .filter(Boolean)
+                        .map((agent) => {
+                          const Icon = AGENT_ICON[agent.key] ?? AGENT_FALLBACK_ICON;
+                          return (
+                            <span key={agent.key} className="bchat-trace-agent">
+                              <Icon size={11} />
+                              {agent.name}
+                            </span>
+                          );
+                        })}
+                      <span className="bchat-trace-label">consultados</span>
+                    </div>
+                  )}
                 {turn.pending ? (
                   <span className="bchat-typing">
                     <i />
                     <i />
                     <i />
                   </span>
+                ) : turn.role === "assistant" && !turn.error ? (
+                  <Markdown text={turn.content} />
                 ) : (
                   <p className={turn.error ? "bchat-text is-error" : "bchat-text"}>
                     {turn.content}
@@ -189,7 +255,9 @@ export function BrainChat({
                 )}
                 {turn.role === "assistant" && !turn.pending && turn.source && (
                   <span className="bchat-source-tag">
-                    {turn.source === "llm" ? "Claude · sobre evidência real" : "Modo determinístico"}
+                    {turn.source === "llm"
+                      ? "Claude · sobre evidência real"
+                      : "Modo determinístico"}
                   </span>
                 )}
               </div>
@@ -208,7 +276,7 @@ export function BrainChat({
         <input
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
-          placeholder="Pergunte ao cérebro operacional…"
+          placeholder={`Pergunte à ${SINAPSE_NAME}…`}
           disabled={askMutation.isPending}
         />
         <button type="submit" disabled={askMutation.isPending || !draft.trim()}>

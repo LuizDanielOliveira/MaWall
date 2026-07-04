@@ -88,7 +88,7 @@ function buildTableHubs(tables: RestaurantTable[]) {
     .filter((t) => t.sessions?.[0])
     .map((t) => ({ table: t, meta: tableMeta(t), risk: tableRisk(t, tableMeta(t)) }))
     .sort((a, b) => b.risk.score - a.risk.score)
-    .slice(0, 6);
+    .slice(0, 12);
 
   for (const { table, meta } of withMeta) {
     const id = `table:${table.id}`;
@@ -147,7 +147,7 @@ function buildOrderHubs(tables: RestaurantTable[], tableHubId: Map<string, strin
   }
   activeOrders.sort((a, b) => (a.order.createdAt < b.order.createdAt ? 1 : -1));
 
-  for (const { tableId, order } of activeOrders.slice(0, 4)) {
+  for (const { tableId, order } of activeOrders.slice(0, 10)) {
     const id = `order:${order.id}`;
     orderHubId.set(order.id, id);
     const items = order.items ?? [];
@@ -210,7 +210,7 @@ function buildProductionHubs(
   }
   rows.sort((a, b) => b.elapsedMin - a.elapsedMin);
 
-  for (const row of rows.slice(0, region === "cozinha" ? 6 : 4)) {
+  for (const row of rows.slice(0, region === "cozinha" ? 10 : 8)) {
     const { ticket, name, qty, elapsedMin, targetMin } = row;
     const id = `prod:${ticket.id}:${name}`;
 
@@ -259,7 +259,7 @@ function buildCaixaHubs(
       const bill = t.sessions?.[0]?.bill;
       return t.status === "WAITING_PAYMENT" || bill?.status === "PAYMENT_REQUESTED" || bill?.status === "PARTIALLY_PAID";
     })
-    .slice(0, 4);
+    .slice(0, 8);
 
   for (const table of waiting) {
     const bill = table.sessions?.[0]?.bill;
@@ -296,7 +296,7 @@ function buildCaixaHubs(
 /** Hubs de estoque: ingredientes em baixa ou zerados. */
 function buildEstoqueHubs(ingredients: Awaited<ReturnType<typeof api.ingredients>>["data"] | undefined) {
   const hubs: Hub[] = [];
-  for (const ingredient of (ingredients ?? []).slice(0, 4)) {
+  for (const ingredient of (ingredients ?? []).slice(0, 8)) {
     hubs.push({
       id: `stock:${ingredient.id}`,
       name: ingredient.name,
@@ -327,7 +327,7 @@ function buildReservasHubs(
       return startsAt > now - 30 * 60000 && startsAt < now + 4 * 3600000;
     })
     .sort((a, b) => (a.startsAt < b.startsAt ? -1 : 1))
-    .slice(0, 4);
+    .slice(0, 8);
 
   for (const r of upcoming) {
     const id = `reservation:${r.id}`;

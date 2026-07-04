@@ -138,6 +138,8 @@ export function OperationalDashboard() {
   );
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
   const [tableServiceOpen, setTableServiceOpen] = useState(false);
+  // Launcher global da Sinapse: um nonce que sinaliza "abra o chat" ao BrainCenter.
+  const [sinapseChatNonce, setSinapseChatNonce] = useState(0);
   // Recomendação da IA que originou a abertura do modal (feedback implícito).
   const [tableServiceAiDecisionId, setTableServiceAiDecisionId] = useState<string | null>(null);
   const [focusedAlertId, setFocusedAlertId] = useState<string | null>(null);
@@ -537,6 +539,7 @@ export function OperationalDashboard() {
           <BrainCenter
             token={token}
             realtimeActive={connected}
+            openChatSignal={sinapseChatNonce}
             onOpenTable={(tableId) => {
               setActiveSection("floor");
               openTableService(tableId);
@@ -604,6 +607,10 @@ export function OperationalDashboard() {
         onOpenAlerts={(alertId) => {
           setFocusedAlertId(alertId ?? null);
           setActiveSection("alerts");
+        }}
+        onAskSinapse={() => {
+          setActiveSection("ai");
+          setSinapseChatNonce((n) => n + 1);
         }}
       >
         {renderActiveSection()}

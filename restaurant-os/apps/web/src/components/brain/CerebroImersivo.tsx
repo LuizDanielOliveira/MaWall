@@ -337,7 +337,7 @@ export function CerebroImersivo({
     };
 
     // Pacotes de ingestão: cada dado usado viaja do seu hub até o núcleo.
-    const ING = 46;
+    const ING = 120;
     const ingestion = Array.from({ length: ING }, () => ({ h: 0, t: Math.random(), sp: 0.003 + Math.random() * 0.007 }));
     const ipos = new Float32Array(ING * 3);
     const icol = new Float32Array(ING * 3);
@@ -778,8 +778,8 @@ export function CerebroImersivo({
             <BrainCircuit size={21} />
           </div>
           <div>
-            <div className="bi-brand-title">Cérebro Operacional</div>
-            <div className="bi-brand-sub">dentro do sistema · dados vivos</div>
+            <div className="bi-brand-title">Sinapse · Organismo</div>
+            <div className="bi-brand-sub">dentro do sistema · o sangue correndo</div>
           </div>
         </div>
         <div className="bi-header-actions">
@@ -824,8 +824,8 @@ export function CerebroImersivo({
             <span className="bi-console-icon">
               <Sparkles size={12} />
             </span>
-            <span className="bi-console-title">A IA está observando</span>
-            <span className="bi-console-tag">claude · tempo real</span>
+            <span className="bi-console-title">Sinapse · raciocínio ao vivo</span>
+            <span className="bi-console-tag">6 agentes · tempo real</span>
           </div>
           <div className="bi-console-body">
             <span ref={thoughtRef} />

@@ -16,6 +16,7 @@ import {
   RefreshCw,
   Settings,
   Siren,
+  Sparkles,
   Store,
   Table2,
   Users,
@@ -75,6 +76,8 @@ type AppShellProps = {
   onRefresh?: () => void;
   onLogout?: () => void;
   onOpenAlerts?: (alertId?: string) => void;
+  /** Launcher global da Sinapse — presente em toda tela (o sangue do sistema). */
+  onAskSinapse?: () => void;
   children: ReactNode;
 };
 
@@ -215,6 +218,7 @@ export function AppShell({
   onRefresh,
   onLogout,
   onOpenAlerts,
+  onAskSinapse,
   children,
 }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -389,6 +393,19 @@ export function AppShell({
 
         <div className="app-content">{children}</div>
       </main>
+
+      {onAskSinapse && activeSection !== 'ai' && (
+        <button
+          type="button"
+          className="sinapse-fab"
+          onClick={onAskSinapse}
+          title="Pergunte à Sinapse — a inteligência do sistema"
+          aria-label="Pergunte à Sinapse"
+        >
+          <Sparkles size={18} />
+          <span>Pergunte à Sinapse</span>
+        </button>
+      )}
 
       {focused && visibleSections.length > 1 && (
         <nav className="role-mobile-dock" aria-label="Atalhos do perfil">

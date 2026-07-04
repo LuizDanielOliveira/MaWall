@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type AiVerdict } from "../../lib/api";
 import { BrainDashboard } from "./BrainDashboard";
@@ -10,16 +10,27 @@ export function BrainCenter({
   token,
   realtimeActive,
   onOpenTable,
+  openChatSignal,
 }: {
   token: string | null;
   realtimeActive: boolean;
   /** Leva o gestor do chat/painel direto à mesa no salão (mesmo pulmão). */
   onOpenTable?: (tableId: string) => void;
+  /** Nonce do launcher global: muda → abre o chat da Sinapse. */
+  openChatSignal?: number;
 }) {
   const queryClient = useQueryClient();
   const [feedbackGiven, setFeedbackGiven] = useState<Record<string, AiVerdict>>({});
   const [immersiveOpen, setImmersiveOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+
+  // Launcher global: qualquer tela pode chamar a Sinapse e cair direto no chat.
+  useEffect(() => {
+    if (openChatSignal && openChatSignal > 0) {
+      setImmersiveOpen(false);
+      setChatOpen(true);
+    }
+  }, [openChatSignal]);
 
   // Estado neural: invalidado por evento via socket (realtime-query-router);
   // o intervalo é só heartbeat (o pulso de 10min desliza mesmo sem eventos).
@@ -72,6 +83,13 @@ export function BrainCenter({
     enabled: Boolean(token),
     staleTime: 20_000,
     refetchInterval: 60_000,
+  });
+  // SINAPSE: status vivo dos 6 agentes reais.
+  const agentsQuery = useQuery({
+    queryKey: ["brain", "agents"],
+    queryFn: () => api.brainAgents(token as string),
+    enabled: Boolean(token),
+    refetchInterval: realtimeActive ? 30_000 : 15_000,
   });
 
   // Degrau 2: governança do piloto automático (opt-in, gate por dados).
@@ -177,6 +195,7 @@ export function BrainCenter({
       profile={profileQuery.data ?? null}
       forecast={forecastQuery.data ?? null}
       actionRecommendations={actionRecsQuery.data ?? []}
+      agents={agentsQuery.data ?? []}
       autopilot={autopilotQuery.data ?? null}
       autopilotBusy={autopilotMutation.isPending}
       onToggleAutopilot={(actionKey, enabled) =>

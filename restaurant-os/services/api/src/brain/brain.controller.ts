@@ -13,6 +13,7 @@ import { BrainService } from './brain.service';
 import { PatternService } from '../core-ai/patterns/pattern.service';
 import { ForecastService } from '../core-ai/patterns/forecast.service';
 import { ForecastAccuracyService } from '../core-ai/patterns/forecast-accuracy.service';
+import { AgentsService } from '../core-ai/agents/agents.service';
 
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('brain')
@@ -22,6 +23,7 @@ export class BrainController {
     private readonly patterns: PatternService,
     private readonly forecast: ForecastService,
     private readonly forecastAccuracy: ForecastAccuracyService,
+    private readonly agents: AgentsService,
   ) {}
 
   // Estado do cérebro operacional (estágios + fluxo neural), derivado do spine.
@@ -49,6 +51,13 @@ export class BrainController {
     ]);
     if (!forecast) return null;
     return { ...forecast, accuracy };
+  }
+
+  // SINAPSE: status vivo dos 6 agentes reais da inteligência.
+  @RequirePermissions('report.view')
+  @Get('agents')
+  agentsRoster(@CurrentUser() user: JwtPayload) {
+    return this.agents.roster(user.tenantId, this.requireBranch(user));
   }
 
   private requireBranch(user: JwtPayload): string {

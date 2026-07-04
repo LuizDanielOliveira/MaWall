@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import {
   api,
+  type AgentStatus,
   type AiRecommendationAction,
   type AiVerdict,
   type AssistantBriefing,
@@ -35,6 +36,13 @@ import { usePermissions } from "../../auth/permissions";
 import { Badge, Button, EmptyState, MetricCard, PageHeader, Toggle } from "../../ui/components";
 import { Gauge } from "./Gauge";
 import { useBrainDashboard, type FlowTicket } from "./brain-dashboard-data";
+import {
+  AGENT_COLOR,
+  AGENT_FALLBACK_ICON,
+  AGENT_ICON,
+  AGENT_STATE_LABEL,
+  SINAPSE_NAME,
+} from "./agents";
 
 const RISK_LABEL: Record<OperationalRiskLevel, string> = {
   NORMAL: "Normal",
@@ -96,6 +104,7 @@ export function BrainDashboard({
   profile,
   forecast,
   actionRecommendations,
+  agents,
   autopilot,
   autopilotBusy,
   autopilotError,
@@ -120,6 +129,7 @@ export function BrainDashboard({
   profile: BrainOperatingProfile | null;
   forecast: BrainOccupancyForecast | null;
   actionRecommendations: AiRecommendationAction[];
+  agents: AgentStatus[];
   autopilot: AutopilotGovernance | null;
   autopilotBusy: boolean;
   autopilotError: string | null;
@@ -222,10 +232,10 @@ export function BrainDashboard({
       </div>
 
       <PageHeader
-        kicker="IA OPERACIONAL"
-        kickerIcon={<BrainCircuit size={13} />}
-        title="Cérebro Operacional"
-        subtitle="A operação como sistema vivo — cada pulso é um evento real, rastreável à verdade do salão."
+        kicker={`${SINAPSE_NAME.toUpperCase()} · IA OPERACIONAL`}
+        kickerIcon={<Sparkles size={13} />}
+        title="Sinapse"
+        subtitle="A inteligência viva do Restaurant OS — seis agentes lendo a operação em tempo real, rastreáveis à verdade do salão."
         actions={
           <div className="bd-header-stats">
             <div className={`bd-risk-card ${RISK_CLASS[risk]}`}>
@@ -254,6 +264,37 @@ export function BrainDashboard({
           </div>
         }
       />
+
+      {agents.length > 0 && (
+        <div className="bd-agents">
+          {agents.map((agent) => {
+            const Icon = AGENT_ICON[agent.key] ?? AGENT_FALLBACK_ICON;
+            const color = AGENT_COLOR[agent.tone] ?? "var(--accent-strong)";
+            return (
+              <div
+                key={agent.key}
+                className={`bd-agent state-${agent.state}`}
+                style={{ "--agent": color } as React.CSSProperties}
+                title={agent.detail}
+              >
+                <span className="bd-agent-icon">
+                  <Icon size={16} />
+                </span>
+                <div className="bd-agent-body">
+                  <div className="bd-agent-top">
+                    <strong>{agent.name}</strong>
+                    <span className={`bd-agent-state state-${agent.state}`}>
+                      {AGENT_STATE_LABEL[agent.state] ?? agent.state}
+                    </span>
+                  </div>
+                  <span className="bd-agent-role">{agent.role}</span>
+                  <span className="bd-agent-metric">{agent.metric}</span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       <div className="bd-metrics">
         <MetricCard className="bd-m bd-m-accent" label="Mesas abertas" value={data.metrics.mesasAbertas} sub={`${data.metrics.mesasEmAtencao} em atenção`} />
