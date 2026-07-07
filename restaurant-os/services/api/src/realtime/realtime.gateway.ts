@@ -35,30 +35,11 @@ type RealtimeSocket = Omit<Socket, 'data'> & {
   };
 };
 
-const PUBLIC_FRONTEND_ORIGIN = 'https://restaurante-os.up.railway.app';
-const REALTIME_CORS_ALLOWED_HEADERS = [
-  'Origin',
-  'X-Requested-With',
-  'Content-Type',
-  'Accept',
-  'Authorization',
-  'X-CSRF-Token',
-  'Idempotency-Key',
-];
-
-function normalizeOrigin(value: string) {
-  try {
-    return new URL(value).origin;
-  } catch {
-    return value.trim().replace(/\/+$/, '');
-  }
-}
-
 const parseOrigins = (...values: Array<string | undefined>) => {
   return values
     .filter(Boolean)
     .flatMap((value) => String(value).split(','))
-    .map((origin) => normalizeOrigin(origin.trim()))
+    .map((origin) => origin.trim())
     .filter(Boolean);
 };
 
@@ -70,7 +51,7 @@ function configuredRealtimeOrigins() {
         process.env.CORS_ORIGEM,
         process.env.FRONTEND_URL,
       ),
-      PUBLIC_FRONTEND_ORIGIN,
+      'https://restaurante-os.up.railway.app',
       ...(process.env.NODE_ENV === 'production'
         ? []
         : ['http://localhost:5173']),
@@ -85,7 +66,7 @@ function isRealtimeOriginAllowed(origin?: string) {
     return true;
   }
 
-  return configuredRealtimeOrigins().includes(normalizeOrigin(origin));
+  return configuredRealtimeOrigins().includes(origin);
 }
 
 const sessionScopedPermissions = new Set([
@@ -107,7 +88,13 @@ const sessionScopedPermissions = new Set([
     },
     credentials: true,
     methods: ['GET', 'POST', 'OPTIONS'],
-    allowedHeaders: REALTIME_CORS_ALLOWED_HEADERS,
+    allowedHeaders: [
+      'Origin',
+      'X-Requested-With',
+      'Content-Type',
+      'Accept',
+      'Authorization',
+    ],
   },
   transports: ['websocket'],
   pingInterval: 20_000,

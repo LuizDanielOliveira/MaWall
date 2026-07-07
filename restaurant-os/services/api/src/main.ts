@@ -7,18 +7,6 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 
-const PUBLIC_FRONTEND_ORIGIN = 'https://restaurante-os.up.railway.app';
-const CORS_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
-const CORS_ALLOWED_HEADERS = [
-  'Origin',
-  'X-Requested-With',
-  'Content-Type',
-  'Accept',
-  'Authorization',
-  'X-CSRF-Token',
-  'Idempotency-Key',
-];
-
 function parseTrustProxy(value: string) {
   const normalized = value.trim().toLowerCase();
   if (!normalized || normalized === 'false') return false;
@@ -30,19 +18,11 @@ function parseTrustProxy(value: string) {
   return value;
 }
 
-function normalizeOrigin(value: string) {
-  try {
-    return new URL(value).origin;
-  } catch {
-    return value.trim().replace(/\/+$/, '');
-  }
-}
-
 const parseOrigins = (...values: Array<string | undefined>) => {
   return values
     .filter(Boolean)
     .flatMap((value) => String(value).split(','))
-    .map((origin) => normalizeOrigin(origin.trim()))
+    .map((origin) => origin.trim())
     .filter(Boolean);
 };
 
@@ -64,7 +44,7 @@ async function bootstrap() {
         process.env.CORS_ORIGEM,
         process.env.FRONTEND_URL,
       ),
-      PUBLIC_FRONTEND_ORIGIN,
+      'https://restaurante-os.up.railway.app',
     ]),
   );
 
@@ -76,7 +56,7 @@ async function bootstrap() {
         return callback(null, true);
       }
 
-      if (allowedOrigins.includes(normalizeOrigin(origin))) {
+      if (allowedOrigins.includes(origin)) {
         return callback(null, true);
       }
 
@@ -86,11 +66,16 @@ async function bootstrap() {
       );
     },
     credentials: true,
-    methods: CORS_METHODS,
-    allowedHeaders: CORS_ALLOWED_HEADERS,
+    methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: [
+      'Origin',
+      'X-Requested-With',
+      'Content-Type',
+      'Accept',
+      'Authorization',
+    ],
     exposedHeaders: ['Content-Length'],
     optionsSuccessStatus: 204,
-    preflightContinue: false,
   });
 
   app.use(helmet());
