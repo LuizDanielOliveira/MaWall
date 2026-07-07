@@ -2,6 +2,21 @@ import type { ExecutionContext } from '@nestjs/common';
 import { CsrfOriginGuard } from './csrf-origin.guard';
 
 describe('CsrfOriginGuard', () => {
+  const originalCorsOrigem = process.env.CORS_ORIGEM;
+
+  beforeEach(() => {
+    process.env.CORS_ORIGEM = 'https://pt.example.com';
+  });
+
+  afterEach(() => {
+    if (originalCorsOrigem === undefined) {
+      delete process.env.CORS_ORIGEM;
+      return;
+    }
+
+    process.env.CORS_ORIGEM = originalCorsOrigem;
+  });
+
   function guard() {
     const configService = {
       get: jest.fn((key: string) => {
@@ -15,7 +30,7 @@ describe('CsrfOriginGuard', () => {
   }
 
   function context(overrides: Record<string, unknown> = {}) {
-    const headers = {
+    const headers: Record<string, string | undefined> = {
       origin: 'https://app.example.com',
       host: 'api.example.com',
       ...((overrides.headers as Record<string, string | undefined>) ?? {}),
@@ -28,7 +43,9 @@ describe('CsrfOriginGuard', () => {
       protocol: 'https',
       secure: true,
       cookies: {},
-      header: jest.fn((name: string) => headers[name.toLowerCase()]),
+      header: jest.fn(
+        (name: string): string | undefined => headers[name.toLowerCase()],
+      ),
       ...overrides,
     };
 
@@ -86,6 +103,21 @@ describe('CsrfOriginGuard', () => {
           cookies: { access_token: 'access', csrf_token: 'csrf' },
           headers: {
             origin: 'https://app.example.com',
+            host: 'api.example.com',
+            'x-csrf-token': 'csrf',
+          },
+        }),
+      ),
+    ).not.toThrow();
+  });
+
+  it('allows origins configured through CORS_ORIGEM', () => {
+    expect(() =>
+      guard().canActivate(
+        context({
+          cookies: { access_token: 'access', csrf_token: 'csrf' },
+          headers: {
+            origin: 'https://pt.example.com',
             host: 'api.example.com',
             'x-csrf-token': 'csrf',
           },
