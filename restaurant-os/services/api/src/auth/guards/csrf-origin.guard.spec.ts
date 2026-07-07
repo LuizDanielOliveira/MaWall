@@ -2,25 +2,11 @@ import type { ExecutionContext } from '@nestjs/common';
 import { CsrfOriginGuard } from './csrf-origin.guard';
 
 describe('CsrfOriginGuard', () => {
-  const originalCorsOrigem = process.env.CORS_ORIGEM;
-
-  beforeEach(() => {
-    process.env.CORS_ORIGEM = 'https://pt.example.com';
-  });
-
-  afterEach(() => {
-    if (originalCorsOrigem === undefined) {
-      delete process.env.CORS_ORIGEM;
-      return;
-    }
-
-    process.env.CORS_ORIGEM = originalCorsOrigem;
-  });
-
   function guard() {
     const configService = {
       get: jest.fn((key: string) => {
         if (key === 'CORS_ORIGIN') return 'https://app.example.com';
+        if (key === 'CORS_ORIGEM') return 'https://pt.example.com';
         if (key === 'FRONTEND_URL') return 'https://front.example.com';
         return '';
       }),

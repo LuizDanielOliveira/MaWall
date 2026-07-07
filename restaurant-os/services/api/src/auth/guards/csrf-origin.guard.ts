@@ -119,7 +119,7 @@ export class CsrfOriginGuard implements CanActivate {
     const out = new Set<string>();
     const configured = [
       this.configService.get<string>('CORS_ORIGIN', ''),
-      process.env.CORS_ORIGEM,
+      this.configService.get<string>('CORS_ORIGEM', ''),
       this.configService.get<string>('FRONTEND_URL', ''),
       'https://restaurante-os.up.railway.app',
     ];

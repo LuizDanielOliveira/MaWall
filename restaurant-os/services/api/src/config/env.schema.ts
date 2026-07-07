@@ -48,6 +48,7 @@ const envSchema = z
     JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
 
     CORS_ORIGIN: z.string().default('http://localhost:5173'),
+    CORS_ORIGEM: z.string().optional(),
     FRONTEND_URL: z.string().optional(),
     RAILWAY_PUBLIC_DOMAIN: z.string().optional(),
     TRUST_PROXY: z.string().optional(),
