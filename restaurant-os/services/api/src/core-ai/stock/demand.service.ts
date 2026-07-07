@@ -51,19 +51,11 @@ export class DemandService {
       }),
       this.prisma.recipe.findMany({
         where: { tenantId, branchId },
-        select: {
-          productId: true,
-          items: { select: { ingredientId: true, quantity: true } },
-        },
+        select: { productId: true, items: { select: { ingredientId: true, quantity: true } } },
       }),
       this.prisma.orderItem.groupBy({
         by: ['productId'],
-        where: {
-          tenantId,
-          branchId,
-          cancelledAt: null,
-          createdAt: { gte: since },
-        },
+        where: { tenantId, branchId, cancelledAt: null, createdAt: { gte: since } },
         _sum: { quantity: true },
       }),
     ]);

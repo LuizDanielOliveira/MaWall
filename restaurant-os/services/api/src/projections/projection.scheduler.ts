@@ -62,8 +62,7 @@ export class ProjectionScheduler implements OnModuleInit, OnModuleDestroy {
         try {
           await this.runner.catchUp(projection);
         } catch (error) {
-          const message =
-            error instanceof Error ? error.message : String(error);
+          const message = error instanceof Error ? error.message : String(error);
           this.logger.error(
             `Catch-up falhou para "${projection.name}": ${message}`,
           );

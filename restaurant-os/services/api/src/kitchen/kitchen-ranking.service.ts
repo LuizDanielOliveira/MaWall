@@ -38,9 +38,7 @@ export class KitchenRankingService {
 
     // Junta tempo de preparo + nome do produto (leitura off-critical-path).
     const productIds = [
-      ...new Set(
-        items.map((i) => i.productId).filter((id): id is string => !!id),
-      ),
+      ...new Set(items.map((i) => i.productId).filter((id): id is string => !!id)),
     ];
     const products = await this.prisma.product.findMany({
       where: { id: { in: productIds } },

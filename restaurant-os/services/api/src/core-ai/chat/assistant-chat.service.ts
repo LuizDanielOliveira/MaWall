@@ -108,10 +108,7 @@ export class AssistantChatService {
     private readonly actions: ActionService,
   ) {
     const apiKey = configService.get<string>('ANTHROPIC_API_KEY');
-    this.model = configService.get<string>(
-      'ANTHROPIC_MODEL',
-      'claude-sonnet-5',
-    );
+    this.model = configService.get<string>('ANTHROPIC_MODEL', 'claude-sonnet-5');
     this.client = apiKey ? new Anthropic({ apiKey }) : null;
   }
 
@@ -131,11 +128,7 @@ export class AssistantChatService {
       const now = new Date();
       switch (name) {
         case 'get_current_situation': {
-          const { riskLevel, evidence } = await this.evidence.gather(
-            tenantId,
-            branchId,
-            now,
-          );
+          const { riskLevel, evidence } = await this.evidence.gather(tenantId, branchId, now);
           for (const item of evidence) sourceRefs.set(item.ref, item.summary);
           return { riskLevel, evidence };
         }
@@ -144,18 +137,13 @@ export class AssistantChatService {
             this.forecast.latest(tenantId, branchId, now),
             this.forecastAccuracy.latest(tenantId, branchId),
           ]);
-          if (forecast)
-            sourceRefs.set(`forecast:${branchId}`, 'Previsão de ocupação');
+          if (forecast) sourceRefs.set(`forecast:${branchId}`, 'Previsão de ocupação');
           return { forecast, accuracy };
         }
         case 'get_operating_profile':
-          return {
-            profile: await this.patterns.getProfile(tenantId, branchId, now),
-          };
+          return { profile: await this.patterns.getProfile(tenantId, branchId, now) };
         case 'get_ai_performance':
-          return {
-            performance: await this.feedback.evaluate(tenantId, branchId),
-          };
+          return { performance: await this.feedback.evaluate(tenantId, branchId) };
         case 'get_pending_actions': {
           const pending = await this.actions.pending(tenantId, branchId, now);
           for (const rec of pending) {
@@ -184,9 +172,7 @@ export class AssistantChatService {
         outputTokens = result.outputTokens;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        this.logger.warn(
-          `Chat LLM falhou, caindo no determinístico: ${message}`,
-        );
+        this.logger.warn(`Chat LLM falhou, caindo no determinístico: ${message}`);
         answer = await this.deterministicAnswer(runTool);
         source = 'deterministic';
       }
@@ -260,11 +246,7 @@ export class AssistantChatService {
           .map((block) => (block.type === 'text' ? block.text : ''))
           .join('')
           .trim();
-        return {
-          answer: text || 'Não consegui formular uma resposta.',
-          inputTokens,
-          outputTokens,
-        };
+        return { answer: text || 'Não consegui formular uma resposta.', inputTokens, outputTokens };
       }
 
       messages.push({ role: 'assistant', content: response.content });
@@ -296,11 +278,7 @@ export class AssistantChatService {
       .map((block) => (block.type === 'text' ? block.text : ''))
       .join('')
       .trim();
-    return {
-      answer: text || 'Não consegui concluir a análise.',
-      inputTokens,
-      outputTokens,
-    };
+    return { answer: text || 'Não consegui concluir a análise.', inputTokens, outputTokens };
   }
 
   /** Fallback sem LLM: resume a situação a partir das ferramentas (honesto). */
@@ -311,10 +289,7 @@ export class AssistantChatService {
       riskLevel: string;
       evidence: Array<{ summary: string }>;
     };
-    const top = situation.evidence
-      .slice(0, 4)
-      .map((e) => `• ${e.summary}`)
-      .join('\n');
+    const top = situation.evidence.slice(0, 4).map((e) => `• ${e.summary}`).join('\n');
     return (
       `IA textual indisponível (sem chave de LLM). Situação atual — risco ${situation.riskLevel}:\n` +
       (top || 'Sem sinais operacionais no momento.')
@@ -347,7 +322,7 @@ export class AssistantChatService {
             source: entry.source,
             toolsUsed: entry.toolsUsed,
             refs: entry.refs,
-          },
+          } as unknown as Prisma.InputJsonValue,
         },
       });
       if (entry.source === 'llm') {
@@ -360,11 +335,11 @@ export class AssistantChatService {
             provider: 'anthropic',
             model: this.model,
             promptVersion: 'chat-v1',
-            input: { toolsUsed: entry.toolsUsed },
+            input: { toolsUsed: entry.toolsUsed } as unknown as Prisma.InputJsonValue,
             output: {
               inputTokens: entry.inputTokens,
               outputTokens: entry.outputTokens,
-            },
+            } as unknown as Prisma.InputJsonValue,
             latencyMs: entry.latencyMs,
             costCents: Math.round((inputUsd + outputUsd) * 100),
           },

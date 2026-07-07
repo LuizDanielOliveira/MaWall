@@ -27,10 +27,7 @@ export class DeadlineService {
     private readonly alerts: OperationalAlertsService,
   ) {}
 
-  async scanBreaches(
-    now: Date = new Date(),
-    limit = 200,
-  ): Promise<BreachScanResult> {
+  async scanBreaches(now: Date = new Date(), limit = 200): Promise<BreachScanResult> {
     const due = await this.prisma.operationalDeadline.findMany({
       where: { status: DeadlineStatus.PENDING, expectedAt: { lt: now } },
       take: limit,
@@ -99,7 +96,9 @@ export class DeadlineService {
     return { scanned: due.length, breached };
   }
 
-  private isJsonObject(value: unknown): value is Record<string, unknown> {
+  private isJsonObject(
+    value: unknown,
+  ): value is Record<string, unknown> {
     return Boolean(value && typeof value === 'object' && !Array.isArray(value));
   }
 }

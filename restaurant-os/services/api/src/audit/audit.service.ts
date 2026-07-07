@@ -61,9 +61,7 @@ export class AuditLogService {
     });
 
     const userIds = [
-      ...new Set(
-        logs.map((log) => log.userId).filter((id): id is string => Boolean(id)),
-      ),
+      ...new Set(logs.map((log) => log.userId).filter((id): id is string => Boolean(id))),
     ];
     const users = await this.prisma.user.findMany({
       where: { id: { in: userIds } },

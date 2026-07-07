@@ -52,10 +52,7 @@ describe('DeadlineService.scanBreaches', () => {
       }),
     );
     expect(domainEvents.append).toHaveBeenCalledWith(
-      expect.objectContaining({
-        eventType: 'deadline.breached',
-        aggregateType: 'Deadline',
-      }),
+      expect.objectContaining({ eventType: 'deadline.breached', aggregateType: 'Deadline' }),
     );
     expect(alerts.createOrUpdate).toHaveBeenCalledWith(
       expect.objectContaining({

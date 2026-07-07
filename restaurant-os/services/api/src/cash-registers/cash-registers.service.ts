@@ -121,11 +121,7 @@ export class CashRegistersService {
   }
 
   /** Vincula pagamentos órfãos (sem caixa) a um caixa para conferência. */
-  async linkPayments(
-    user: JwtPayload,
-    cashRegisterId: string,
-    paymentIds: string[],
-  ) {
+  async linkPayments(user: JwtPayload, cashRegisterId: string, paymentIds: string[]) {
     const branchId = this.getBranchId(user);
     const cashRegister = await this.getCashRegister(user, cashRegisterId);
 
@@ -188,11 +184,7 @@ export class CashRegistersService {
         .filter((m) => m.type === type)
         .reduce((s, m) => s + m.amountCents, 0);
     const expected =
-      reg.openingAmountCents +
-      cash +
-      sum('IN') -
-      sum('OUT') -
-      sum('WITHDRAWAL');
+      reg.openingAmountCents + cash + sum('IN') - sum('OUT') - sum('WITHDRAWAL');
     const difference = reg.closingAmountCents - expected;
     await this.prisma.cashRegister.update({
       where: { id },
@@ -688,17 +680,12 @@ export class CashRegistersService {
         tenantId: user.tenantId,
         branchId,
         type: 'CASH_REGISTER_DIFFERENCE',
-        severity:
-          absDiff >= 5000 ? AlertSeverity.CRITICAL : AlertSeverity.WARNING,
+        severity: absDiff >= 5000 ? AlertSeverity.CRITICAL : AlertSeverity.WARNING,
         title: 'Caixa fechado com diferença',
         message: `Caixa fechado com ${differenceCents < 0 ? 'falta' : 'sobra'} de ${this.formatMoney(absDiff)}.`,
         entity: 'CashRegister',
         entityId: id,
-        metadata: {
-          differenceCents,
-          expectedCashCents,
-          countedCashCents: dto.countedCashCents,
-        },
+        metadata: { differenceCents, expectedCashCents, countedCashCents: dto.countedCashCents },
       });
     }
 
@@ -968,7 +955,8 @@ export class CashRegistersService {
         paymentRecordsCount: paymentRecords.length,
         closedBillsCount,
         openBillsCount,
-        pendingBillsCount: paymentRequestedBillsCount + partiallyPaidBillsCount,
+        pendingBillsCount:
+          paymentRequestedBillsCount + partiallyPaidBillsCount,
         paymentRequestedBillsCount,
         partiallyPaidBillsCount,
         paidUnclosedBillsCount,

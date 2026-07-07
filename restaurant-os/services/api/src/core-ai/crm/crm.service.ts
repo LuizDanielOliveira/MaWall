@@ -1,10 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
-import {
-  crmEvidence,
-  type CrmEvidenceItem,
-  type GuestArrival,
-} from './crm-intel';
+import { crmEvidence, type CrmEvidenceItem, type GuestArrival } from './crm-intel';
 
 /**
  * CRM (Degrau 4) — serviço. Para as reservas confirmadas chegando na próxima
@@ -50,21 +46,12 @@ export class CrmService {
     if (reservations.length === 0) return [];
 
     const customerIds = [
-      ...new Set(
-        reservations
-          .map((r) => r.customerId)
-          .filter((id): id is string => !!id),
-      ),
+      ...new Set(reservations.map((r) => r.customerId).filter((id): id is string => !!id)),
     ];
 
     // Histórico real: sessões fechadas de cada cliente (visitas + ticket + mesa).
     const sessions = await this.prisma.tableSession.findMany({
-      where: {
-        tenantId,
-        branchId,
-        status: 'CLOSED',
-        customerId: { in: customerIds },
-      },
+      where: { tenantId, branchId, status: 'CLOSED', customerId: { in: customerIds } },
       select: {
         customerId: true,
         bill: { select: { totalCents: true } },
@@ -81,19 +68,15 @@ export class CrmService {
     const byCustomer = new Map<string, Agg>();
     for (const s of sessions) {
       if (!s.customerId) continue;
-      const agg = byCustomer.get(s.customerId) ?? {
-        visits: 0,
-        ticketSum: 0,
-        ticketCount: 0,
-        tableFreq: new Map<string, number>(),
-      };
+      const agg =
+        byCustomer.get(s.customerId) ??
+        { visits: 0, ticketSum: 0, ticketCount: 0, tableFreq: new Map<string, number>() };
       agg.visits += 1;
       if (s.bill?.totalCents != null && s.bill.totalCents > 0) {
         agg.ticketSum += s.bill.totalCents;
         agg.ticketCount += 1;
       }
-      const label =
-        s.table?.name ?? (s.table?.code ? `Mesa ${s.table.code}` : null);
+      const label = s.table?.name ?? (s.table?.code ? `Mesa ${s.table.code}` : null);
       if (label) agg.tableFreq.set(label, (agg.tableFreq.get(label) ?? 0) + 1);
       byCustomer.set(s.customerId, agg);
     }
@@ -105,15 +88,11 @@ export class CrmService {
         reservationId: r.id,
         customerId: r.customerId as string,
         name: r.customer?.name ?? 'Cliente',
-        minutesUntil: Math.round(
-          (r.startsAt.getTime() - now.getTime()) / 60_000,
-        ),
+        minutesUntil: Math.round((r.startsAt.getTime() - now.getTime()) / 60_000),
         partySize: r.partySize,
         visits: agg?.visits ?? 0,
         avgTicketCents:
-          agg && agg.ticketCount > 0
-            ? Math.round(agg.ticketSum / agg.ticketCount)
-            : 0,
+          agg && agg.ticketCount > 0 ? Math.round(agg.ticketSum / agg.ticketCount) : 0,
         favoriteTable,
       };
     });

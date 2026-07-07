@@ -27,9 +27,7 @@ export class IdempotencyService {
     options: IdempotencyRunOptions<TResult>,
   ): Promise<TResult> {
     const requestHash = this.hash(options.request);
-    const expiresAt = new Date(
-      Date.now() + (options.ttlMs ?? 24 * 60 * 60_000),
-    );
+    const expiresAt = new Date(Date.now() + (options.ttlMs ?? 24 * 60 * 60_000));
     const now = new Date();
 
     const existing = await this.prisma.idempotencyKey.findUnique({
@@ -143,7 +141,9 @@ export class IdempotencyService {
   }
 
   private hash(value: unknown) {
-    return createHash('sha256').update(JSON.stringify(value)).digest('hex');
+    return createHash('sha256')
+      .update(JSON.stringify(value))
+      .digest('hex');
   }
 
   private toJson(value: unknown): Prisma.InputJsonValue {

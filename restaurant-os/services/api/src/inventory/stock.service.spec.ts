@@ -29,13 +29,7 @@ describe('StockService', () => {
       settingsService as never,
     );
 
-    return {
-      service,
-      prisma,
-      auditLogService,
-      realtimeService,
-      settingsService,
-    };
+    return { service, prisma, auditLogService, realtimeService, settingsService };
   }
 
   it('consumes each recipe ingredient proportionally to the delivered item', async () => {

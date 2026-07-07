@@ -16,7 +16,8 @@ export const BillEventType = {
   Cancelled: 'bill.cancelled',
 } as const;
 
-export type BillEventType = (typeof BillEventType)[keyof typeof BillEventType];
+export type BillEventType =
+  (typeof BillEventType)[keyof typeof BillEventType];
 
 export interface BillOpenedPayload {
   billId: string;

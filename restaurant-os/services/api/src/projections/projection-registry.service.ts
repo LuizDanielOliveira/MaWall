@@ -13,9 +13,7 @@ export class ProjectionRegistry {
 
   register(projection: Projection): void {
     if (this.projections.has(projection.name)) {
-      this.logger.warn(
-        `Projection "${projection.name}" já registrada; ignorando duplicata`,
-      );
+      this.logger.warn(`Projection "${projection.name}" já registrada; ignorando duplicata`);
       return;
     }
     this.projections.set(projection.name, projection);

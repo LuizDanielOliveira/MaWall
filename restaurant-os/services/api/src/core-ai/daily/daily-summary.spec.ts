@@ -1,8 +1,4 @@
-import {
-  assembleDaily,
-  dailySummaryText,
-  type DailyInputs,
-} from './daily-summary';
+import { assembleDaily, dailySummaryText, type DailyInputs } from './daily-summary';
 
 const NOW = new Date('2026-07-06T23:30:00Z');
 
@@ -32,12 +28,7 @@ function inputs(over: Partial<DailyInputs> = {}): DailyInputs {
 describe('daily-summary (núcleo puro)', () => {
   it('monta faturamento, ticket médio e "vs padrão"', () => {
     const s = assembleDaily(
-      inputs({
-        revenueCents: 100000,
-        bills: 20,
-        avgTicketCents: undefined,
-        avgTicketRefCents: 4000,
-      }),
+      inputs({ revenueCents: 100000, bills: 20, avgTicketCents: undefined, avgTicketRefCents: 4000 }),
       NOW,
     );
     expect(s.revenue.avgTicketCents).toBe(5000); // 100000/20
@@ -75,12 +66,7 @@ describe('daily-summary (núcleo puro)', () => {
   });
 
   it('resumo curto para o AiInsight.summary', () => {
-    const s = assembleDaily(
-      inputs({ revenueCents: 50000, sessionsClosed: 8, aiDecisions: 5 }),
-      NOW,
-    );
-    expect(dailySummaryText(s)).toBe(
-      '2026-07-06: R$ 500,00 · 8 mesas · 5 decisões IA',
-    );
+    const s = assembleDaily(inputs({ revenueCents: 50000, sessionsClosed: 8, aiDecisions: 5 }), NOW);
+    expect(dailySummaryText(s)).toBe('2026-07-06: R$ 500,00 · 8 mesas · 5 decisões IA');
   });
 });

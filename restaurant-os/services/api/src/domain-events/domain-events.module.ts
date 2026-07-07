@@ -32,7 +32,8 @@ import { OutboxService } from './outbox.service';
         configService: ConfigService,
         kafkaPublisher: KafkaIntegrationEventPublisher,
         noopPublisher: NoopIntegrationEventPublisher,
-      ) => (shouldUseKafka(configService) ? kafkaPublisher : noopPublisher),
+      ) =>
+        shouldUseKafka(configService) ? kafkaPublisher : noopPublisher,
     },
   ],
   exports: [

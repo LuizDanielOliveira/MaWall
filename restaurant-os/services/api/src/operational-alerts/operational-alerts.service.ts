@@ -181,9 +181,7 @@ export class OperationalAlertsService {
         branchId,
         type: { in: types },
         status: { in: ACTIVE },
-        entityId: {
-          notIn: activeEntityIds.length ? activeEntityIds : ['__none__'],
-        },
+        entityId: { notIn: activeEntityIds.length ? activeEntityIds : ['__none__'] },
       },
       data: { status: AlertStatus.RESOLVED, resolvedAt: new Date() },
     });
@@ -208,9 +206,7 @@ export class OperationalAlertsService {
       where: {
         tenantId: user.tenantId,
         branchId,
-        ...(query.status
-          ? { status: query.status }
-          : { status: { in: ACTIVE } }),
+        ...(query.status ? { status: query.status } : { status: { in: ACTIVE } }),
         ...(query.severity ? { severity: query.severity } : {}),
       },
       orderBy: { createdAt: 'desc' },
@@ -259,16 +255,10 @@ export class OperationalAlertsService {
   }
 
   async acknowledge(user: JwtPayload, id: string) {
-    return this.transition(
-      user,
-      id,
-      AlertStatus.ACKNOWLEDGED,
-      'alert.acknowledged',
-      {
-        acknowledgedBy: user.sub,
-        acknowledgedAt: new Date(),
-      },
-    );
+    return this.transition(user, id, AlertStatus.ACKNOWLEDGED, 'alert.acknowledged', {
+      acknowledgedBy: user.sub,
+      acknowledgedAt: new Date(),
+    });
   }
 
   async context(user: JwtPayload, id: string): Promise<AlertContext> {
@@ -288,16 +278,10 @@ export class OperationalAlertsService {
       };
     }
 
-    const updated = await this.transition(
-      user,
-      id,
-      AlertStatus.RESOLVED,
-      'alert.resolved',
-      {
-        resolvedBy: user.sub,
-        resolvedAt: new Date(),
-      },
-    );
+    const updated = await this.transition(user, id, AlertStatus.RESOLVED, 'alert.resolved', {
+      resolvedBy: user.sub,
+      resolvedAt: new Date(),
+    });
     return {
       ...inspection,
       alert: updated,
@@ -353,9 +337,7 @@ export class OperationalAlertsService {
         statusAfter: status,
       }),
     });
-    this.emit(user.tenantId, branchId, 'operational_alert.updated', {
-      alertId: id,
-    });
+    this.emit(user.tenantId, branchId, 'operational_alert.updated', { alertId: id });
     return this.serialize(updated);
   }
 
@@ -413,9 +395,9 @@ export class OperationalAlertsService {
       const elapsedMinutes = ticket ? minutesSince(ticket.createdAt) : 0;
       conditionActive = Boolean(
         ticket &&
-        (ticket.status === KitchenTicketStatus.OPEN ||
-          ticket.status === KitchenTicketStatus.IN_PREPARATION) &&
-        elapsedMinutes >= threshold,
+          (ticket.status === KitchenTicketStatus.OPEN ||
+            ticket.status === KitchenTicketStatus.IN_PREPARATION) &&
+          elapsedMinutes >= threshold,
       );
       details = {
         status: ticket?.status ?? null,
@@ -455,9 +437,9 @@ export class OperationalAlertsService {
       if (alert.type === 'TABLE_WAITING_PAYMENT_TOO_LONG') {
         conditionActive = Boolean(
           table &&
-          table.status === TableStatus.WAITING_PAYMENT &&
-          settings.waitingPaymentAlertMinutes > 0 &&
-          minutesSince(table.updatedAt) >= settings.waitingPaymentAlertMinutes,
+            table.status === TableStatus.WAITING_PAYMENT &&
+            settings.waitingPaymentAlertMinutes > 0 &&
+            minutesSince(table.updatedAt) >= settings.waitingPaymentAlertMinutes,
         );
         message = conditionActive
           ? 'A conta continua aguardando pagamento. Abra a mesa para registrar o recebimento ou concluir o fechamento.'
@@ -465,9 +447,9 @@ export class OperationalAlertsService {
       } else if (alert.type === 'TABLE_DIRTY_TOO_LONG') {
         conditionActive = Boolean(
           table &&
-          table.status === TableStatus.DIRTY &&
-          settings.dirtyTableAlertMinutes > 0 &&
-          minutesSince(table.updatedAt) >= settings.dirtyTableAlertMinutes,
+            table.status === TableStatus.DIRTY &&
+            settings.dirtyTableAlertMinutes > 0 &&
+            minutesSince(table.updatedAt) >= settings.dirtyTableAlertMinutes,
         );
         message = conditionActive
           ? 'A mesa continua marcada como suja. Abra a mesa e confirme a liberação após a limpeza.'
@@ -475,9 +457,9 @@ export class OperationalAlertsService {
       } else {
         conditionActive = Boolean(
           table &&
-          openedAt &&
-          settings.occupiedTableAlertMinutes > 0 &&
-          minutesSince(openedAt) >= settings.occupiedTableAlertMinutes,
+            openedAt &&
+            settings.occupiedTableAlertMinutes > 0 &&
+            minutesSince(openedAt) >= settings.occupiedTableAlertMinutes,
         );
         message = conditionActive
           ? 'O atendimento continua aberto acima do tempo configurado. Revise a mesa antes de encerrar o alerta.'
@@ -509,10 +491,10 @@ export class OperationalAlertsService {
       const minimum = ingredient ? Number(ingredient.minimumStock) : 0;
       conditionActive = Boolean(
         settings.lowStockAlertEnabled &&
-        ingredient?.isActive &&
-        (alert.type === 'OUT_OF_STOCK'
-          ? current <= 0
-          : current > 0 && current <= minimum),
+          ingredient?.isActive &&
+          (alert.type === 'OUT_OF_STOCK'
+            ? current <= 0
+            : current > 0 && current <= minimum),
       );
       details = {
         ingredient: ingredient?.name ?? null,
@@ -546,19 +528,19 @@ export class OperationalAlertsService {
       if (alert.type === 'RESERVATION_UPCOMING') {
         conditionActive = Boolean(
           reservation?.status === ReservationStatus.CONFIRMED &&
-          diffMinutes >= 0 &&
-          diffMinutes <= 30,
+            diffMinutes >= 0 &&
+            diffMinutes <= 30,
         );
       } else if (alert.type === 'RESERVATION_ARRIVAL_DELAYED') {
         conditionActive = Boolean(
           reservation?.status === ReservationStatus.CONFIRMED &&
-          lateBy >= settings.reservationArrivalToleranceMinutes &&
-          lateBy < settings.reservationNoShowAfterMinutes,
+            lateBy >= settings.reservationArrivalToleranceMinutes &&
+            lateBy < settings.reservationNoShowAfterMinutes,
         );
       } else {
         conditionActive = Boolean(
           reservation?.status === ReservationStatus.CONFIRMED &&
-          lateBy >= settings.reservationNoShowAfterMinutes,
+            lateBy >= settings.reservationNoShowAfterMinutes,
         );
       }
       details = {
@@ -590,7 +572,7 @@ export class OperationalAlertsService {
       const quotedMinutes = entry?.quotedWaitMinutes ?? 30;
       conditionActive = Boolean(
         entry?.status === WaitlistStatus.WAITING &&
-        waitedMinutes >= quotedMinutes,
+          waitedMinutes >= quotedMinutes,
       );
       details = {
         customer: entry?.name ?? null,
@@ -645,35 +627,19 @@ export class OperationalAlertsService {
     };
     switch (moduleOfType(alert.type)) {
       case 'KITCHEN':
-        return {
-          ...base,
-          section: 'kitchen',
-          label: 'Abrir ticket na Cozinha',
-        };
+        return { ...base, section: 'kitchen', label: 'Abrir ticket na Cozinha' };
       case 'BAR':
         return { ...base, section: 'bar', label: 'Abrir ticket no Bar' };
       case 'TABLES':
       case 'BILLS':
         return { ...base, section: 'floor', label: 'Abrir mesa no mapa' };
       case 'CASH':
-        return {
-          ...base,
-          section: 'cash',
-          label: 'Abrir conferência do caixa',
-        };
+        return { ...base, section: 'cash', label: 'Abrir conferência do caixa' };
       case 'INVENTORY':
-        return {
-          ...base,
-          section: 'inventory',
-          label: 'Abrir ingrediente no estoque',
-        };
+        return { ...base, section: 'inventory', label: 'Abrir ingrediente no estoque' };
       case 'RESERVATIONS':
       case 'WAITLIST':
-        return {
-          ...base,
-          section: 'reservations',
-          label: 'Abrir registro em Reservas e fila',
-        };
+        return { ...base, section: 'reservations', label: 'Abrir registro em Reservas e fila' };
       default:
         return { ...base, section: 'alerts', label: 'Abrir ocorrência' };
     }
@@ -691,11 +657,7 @@ export class OperationalAlertsService {
     const roles = await this.prisma.userRole.findMany({
       where: { userId },
       select: {
-        role: {
-          select: {
-            permissions: { select: { permission: { select: { key: true } } } },
-          },
-        },
+        role: { select: { permissions: { select: { permission: { select: { key: true } } } } } },
       },
     });
     const set = new Set<string>();

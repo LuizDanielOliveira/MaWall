@@ -161,11 +161,7 @@ export class DomainEventsService {
     if (!error || typeof error !== 'object') return false;
     const candidate = error as {
       code?: string;
-      meta?: {
-        modelName?: string;
-        cause?: unknown;
-        driverAdapterError?: unknown;
-      };
+      meta?: { modelName?: string; cause?: unknown; driverAdapterError?: unknown };
       message?: string;
     };
     const modelName = candidate.meta?.modelName;

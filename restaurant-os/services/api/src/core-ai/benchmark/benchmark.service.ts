@@ -2,11 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { PatternService } from '../patterns/pattern.service';
 import { FeedbackService } from '../feedback/feedback.service';
-import {
-  buildBenchmark,
-  type Benchmark,
-  type BranchMetrics,
-} from './benchmark';
+import { buildBenchmark, type Benchmark, type BranchMetrics } from './benchmark';
 
 /**
  * Benchmark multi-filial (Degrau 5) — serviço. Agrega o perfil operacional
@@ -53,15 +49,11 @@ export class BenchmarkService {
   }
 }
 
-function avgTicket(
-  profile: {
-    ticketByDaypart?: Record<string, { avgCents: number; sample: number }>;
-  } | null,
-): number | null {
+function avgTicket(profile: {
+  ticketByDaypart?: Record<string, { avgCents: number; sample: number }>;
+} | null): number | null {
   if (!profile?.ticketByDaypart) return null;
-  const vals = Object.values(profile.ticketByDaypart).filter(
-    (t) => t.sample > 0,
-  );
+  const vals = Object.values(profile.ticketByDaypart).filter((t) => t.sample > 0);
   if (!vals.length) return null;
   return Math.round(vals.reduce((s, t) => s + t.avgCents, 0) / vals.length);
 }

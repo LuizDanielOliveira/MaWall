@@ -11,11 +11,7 @@ describe('composeStatements (reasoning grounded)', () => {
   it('em OVERLOAD + prazo estourado → recomenda priorizar, tudo fundamentado', () => {
     const evidence: Evidence[] = [
       loadEv('OVERLOAD'),
-      {
-        ref: 'deadline:1',
-        kind: 'deadline_breach',
-        summary: 'Prazo estourado no item X',
-      },
+      { ref: 'deadline:1', kind: 'deadline_breach', summary: 'Prazo estourado no item X' },
       { ref: 'rank:z', kind: 'ranking', summary: 'Prato (score 90)' },
     ];
     const statements = composeStatements(evidence, 'OVERLOAD');

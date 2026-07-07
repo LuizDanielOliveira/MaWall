@@ -1,9 +1,4 @@
-import {
-  Injectable,
-  Logger,
-  OnModuleDestroy,
-  OnModuleInit,
-} from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../database/prisma.service';
 import { InitiativeService } from './initiative.service';
@@ -27,16 +22,11 @@ export class InitiativeMonitor implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
-    if (
-      this.config.get<string>('INITIATIVE_MONITOR_ENABLED', 'auto') === 'false'
-    ) {
+    if (this.config.get<string>('INITIATIVE_MONITOR_ENABLED', 'auto') === 'false') {
       this.logger.log('Initiative monitor desabilitado (flag)');
       return;
     }
-    const intervalMs = this.config.get<number>(
-      'INITIATIVE_INTERVAL_MS',
-      10 * 60_000,
-    );
+    const intervalMs = this.config.get<number>('INITIATIVE_INTERVAL_MS', 10 * 60_000);
     this.timer = setInterval(() => void this.tick(), intervalMs);
     this.timer.unref?.();
     // Primeiro ciclo logo após o boot (fora do caminho de startup).
@@ -62,11 +52,8 @@ export class InitiativeMonitor implements OnModuleInit, OnModuleDestroy {
         try {
           await this.initiative.run(branch.tenantId, branch.id, now);
         } catch (error) {
-          const message =
-            error instanceof Error ? error.message : String(error);
-          this.logger.error(
-            `Iniciativa falhou branch=${branch.id}: ${message}`,
-          );
+          const message = error instanceof Error ? error.message : String(error);
+          this.logger.error(`Iniciativa falhou branch=${branch.id}: ${message}`);
         }
       }
     } finally {

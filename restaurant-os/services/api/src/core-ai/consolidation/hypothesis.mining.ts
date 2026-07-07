@@ -49,15 +49,7 @@ const DAYPART_PT: Record<string, string> = {
   jantar: 'jantar',
   noite: 'noite',
 };
-const WEEKDAY_PT = [
-  'domingo',
-  'segunda',
-  'terça',
-  'quarta',
-  'quinta',
-  'sexta',
-  'sábado',
-];
+const WEEKDAY_PT = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 
 function confidenceOf(sample: number, effectPct: number): number {
   const sampleFactor = Math.min(0.4, sample / 100);
@@ -74,8 +66,7 @@ export function mineHypotheses(profile: ProfileLike): HypothesisCore[] {
     ([, v]) => v.sample >= HYPO_MIN_SAMPLE && v.avgCents > 0,
   );
   if (tickets.length >= 2) {
-    const mean =
-      tickets.reduce((s, [, v]) => s + v.avgCents, 0) / tickets.length;
+    const mean = tickets.reduce((s, [, v]) => s + v.avgCents, 0) / tickets.length;
     for (const [dp, v] of tickets) {
       const effect = (v.avgCents - mean) / mean;
       if (Math.abs(effect) >= EFFECT_THRESHOLD) {
@@ -110,13 +101,7 @@ export function mineHypotheses(profile: ProfileLike): HypothesisCore[] {
   };
   const big = bandStat('5+');
   const small = bandStat('1-2');
-  if (
-    big &&
-    small &&
-    big.sample >= HYPO_MIN_SAMPLE &&
-    small.sample >= HYPO_MIN_SAMPLE &&
-    small.median > 0
-  ) {
+  if (big && small && big.sample >= HYPO_MIN_SAMPLE && small.sample >= HYPO_MIN_SAMPLE && small.median > 0) {
     const effect = (big.median - small.median) / small.median;
     if (Math.abs(effect) >= EFFECT_THRESHOLD) {
       const dir = effect > 0 ? 'up' : 'down';
@@ -135,15 +120,12 @@ export function mineHypotheses(profile: ProfileLike): HypothesisCore[] {
   }
 
   // 3) PICO DE OCUPAÇÃO: o (dia×hora) de maior movimento vs a média.
-  const curve = Object.entries(profile.occupancyCurve ?? {}).filter(
-    ([, v]) => v.sample >= HYPO_MIN_SAMPLE,
-  );
+  const curve = Object.entries(profile.occupancyCurve ?? {}).filter(([, v]) => v.sample >= HYPO_MIN_SAMPLE);
   if (curve.length >= 3) {
     const mean = curve.reduce((s, [, v]) => s + v.avgActive, 0) / curve.length;
     let peak: { key: string; avg: number; sample: number } | null = null;
     for (const [k, v] of curve) {
-      if (!peak || v.avgActive > peak.avg)
-        peak = { key: k, avg: v.avgActive, sample: v.sample };
+      if (!peak || v.avgActive > peak.avg) peak = { key: k, avg: v.avgActive, sample: v.sample };
     }
     if (peak && mean > 0) {
       const effect = (peak.avg - mean) / mean;
@@ -190,14 +172,14 @@ export function mergeHypotheses(
         version: HYPOTHESIS_VERSION,
         seenCount,
         lastSeen: iso,
-        status: seenCount >= 2 ? 'supported' : 'proposed',
+        status: (seenCount >= 2 ? 'supported' : 'proposed') as HypothesisStatus,
       };
     }
     return {
       ...core,
       kind: 'hypothesis' as const,
       version: HYPOTHESIS_VERSION,
-      status: 'proposed',
+      status: 'proposed' as HypothesisStatus,
       seenCount: 1,
       firstSeen: iso,
       lastSeen: iso,
@@ -211,16 +193,10 @@ export interface HypothesisEvidenceItem {
 }
 
 /** Evidência `hypothesis:` para o briefing — só as APOIADAS (revalidadas). */
-export function hypothesisEvidence(
-  hypotheses: Hypothesis[],
-  limit = 2,
-): HypothesisEvidenceItem[] {
+export function hypothesisEvidence(hypotheses: Hypothesis[], limit = 2): HypothesisEvidenceItem[] {
   return hypotheses
     .filter((h) => h.status === 'supported')
     .sort((a, b) => b.confidence - a.confidence)
     .slice(0, limit)
-    .map((h) => ({
-      ref: `hypothesis:${h.key}`,
-      summary: `Padrão aprendido: ${h.statement}`,
-    }));
+    .map((h) => ({ ref: `hypothesis:${h.key}`, summary: `Padrão aprendido: ${h.statement}` }));
 }

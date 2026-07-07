@@ -463,13 +463,7 @@ export class KitchenService {
     });
 
     const fullTicket = await this.findOne(user, scope, ticketId);
-    this.emitTicketRealtime(
-      user,
-      branchId,
-      scope,
-      'ticket.updated',
-      fullTicket,
-    );
+    this.emitTicketRealtime(user, branchId, scope, 'ticket.updated', fullTicket);
     return fullTicket;
   }
 

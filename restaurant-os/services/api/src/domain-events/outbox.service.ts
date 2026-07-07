@@ -1,10 +1,4 @@
-import {
-  Inject,
-  Injectable,
-  Logger,
-  OnModuleDestroy,
-  OnModuleInit,
-} from '@nestjs/common';
+import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OutboxEventStatus, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
@@ -178,10 +172,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
 
     const attempts = event?.attempts ?? 1;
     const deadLetter = attempts >= 10;
-    const retryDelayMs = Math.min(
-      60_000,
-      1000 * 2 ** Math.max(attempts - 1, 0),
-    );
+    const retryDelayMs = Math.min(60_000, 1000 * 2 ** Math.max(attempts - 1, 0));
     const message = error instanceof Error ? error.message : String(error);
 
     await this.prisma.outboxEvent.update({

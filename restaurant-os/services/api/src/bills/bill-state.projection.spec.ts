@@ -76,45 +76,26 @@ describe('BillStateProjection (rebuild DoD)', () => {
     await append(
       2,
       BillEventType.PaymentRequested,
-      {
-        billId,
-        tableSessionId,
-        status: 'PAYMENT_REQUESTED',
-        totalCents: 1000,
-        paidCents: 0,
-      },
+      { billId, tableSessionId, status: 'PAYMENT_REQUESTED', totalCents: 1000, paidCents: 0 },
       10,
     );
     await append(
       3,
       BillEventType.PaymentRegistered,
-      {
-        billId,
-        tableSessionId,
-        status: 'PAID',
-        totalCents: 1000,
-        paidCents: 1000,
-      },
+      { billId, tableSessionId, status: 'PAID', totalCents: 1000, paidCents: 1000 },
       20,
     );
-    await append(
-      4,
-      BillEventType.Closed,
-      { billId, tableSessionId, status: 'CLOSED' },
-      30,
-    );
+    await append(4, BillEventType.Closed, { billId, tableSessionId, status: 'CLOSED' }, 30);
   }
 
-  function meaningful(
-    row: {
-      status: string;
-      totalCents: number;
-      paidCents: number;
-      paidAt: Date | null;
-      closedAt: Date | null;
-      lastGlobalSeq: bigint;
-    } | null,
-  ) {
+  function meaningful(row: {
+    status: string;
+    totalCents: number;
+    paidCents: number;
+    paidAt: Date | null;
+    closedAt: Date | null;
+    lastGlobalSeq: bigint;
+  } | null) {
     expect(row).not.toBeNull();
     return {
       status: row!.status,

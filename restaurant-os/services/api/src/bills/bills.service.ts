@@ -707,8 +707,7 @@ export class BillsService {
         },
         resourceType: 'Bill',
         resourceId: billId,
-        handler: () =>
-          this.registerPaymentInternal(user, billId, dto, branchId),
+        handler: () => this.registerPaymentInternal(user, billId, dto, branchId),
       });
     }
 
@@ -794,7 +793,10 @@ export class BillsService {
       }
 
       // Config da filial: pagamento parcial só se habilitado.
-      if (dto.amountCents < remainingCents && !settings.allowPartialPayments) {
+      if (
+        dto.amountCents < remainingCents &&
+        !settings.allowPartialPayments
+      ) {
         throw new BadRequestException(
           `Pagamento parcial está desabilitado. Registre o valor total. Restante: ${this.formatMoney(remainingCents)}.`,
         );
@@ -1123,16 +1125,15 @@ export class BillsService {
     const status =
       bill.status === BillStatus.OPEN
         ? BillStatus.OPEN
-        : bill.status === BillStatus.PAYMENT_REQUESTED &&
-            totalCents <= paidCents
-          ? BillStatus.PAID
-          : paidCents <= 0
-            ? bill.status === BillStatus.PAYMENT_REQUESTED
-              ? BillStatus.PAYMENT_REQUESTED
-              : BillStatus.OPEN
-            : paidCents < totalCents
-              ? BillStatus.PARTIALLY_PAID
-              : BillStatus.PAID;
+        : bill.status === BillStatus.PAYMENT_REQUESTED && totalCents <= paidCents
+        ? BillStatus.PAID
+        : paidCents <= 0
+          ? bill.status === BillStatus.PAYMENT_REQUESTED
+            ? BillStatus.PAYMENT_REQUESTED
+            : BillStatus.OPEN
+          : paidCents < totalCents
+            ? BillStatus.PARTIALLY_PAID
+            : BillStatus.PAID;
 
     return tx.bill.update({
       where: { id: billId },

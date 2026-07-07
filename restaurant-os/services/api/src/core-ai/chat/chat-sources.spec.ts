@@ -36,10 +36,7 @@ describe('chat sources (guard leve — Degrau 3)', () => {
 
   it('limita a 8 fontes', () => {
     const refs = new Map(
-      Array.from(
-        { length: 20 },
-        (_, i) => [`salon:${i}`, `S${i}`] as [string, string],
-      ),
+      Array.from({ length: 20 }, (_, i) => [`salon:${i}`, `S${i}`] as [string, string]),
     );
     expect(pickSources(refs, 'x').length).toBe(8);
   });

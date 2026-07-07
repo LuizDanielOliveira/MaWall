@@ -127,12 +127,7 @@ export class BrainController {
   @RequirePermissions('report.view')
   @Get('memory/recall')
   memoryRecall(@CurrentUser() user: JwtPayload) {
-    return this.episodes.recall(
-      user.tenantId,
-      this.requireBranch(user),
-      new Date(),
-      3,
-    );
+    return this.episodes.recall(user.tenantId, this.requireBranch(user), new Date(), 3);
   }
 
   // Metacognição (Fase 9): a autoavaliação da IA — o que ela sabe e não sabe.
@@ -163,11 +158,7 @@ export class BrainController {
     @CurrentUser() user: JwtPayload,
     @Body() body: InitiativeConfigDto,
   ) {
-    return this.initiative.setConfig(
-      user.tenantId,
-      this.requireBranch(user),
-      body,
-    );
+    return this.initiative.setConfig(user.tenantId, this.requireBranch(user), body);
   }
 
   private requireBranch(user: JwtPayload): string {

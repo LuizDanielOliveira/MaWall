@@ -112,12 +112,7 @@ export class RealtimeService {
 
     const permissions = this.branchEventPermissions(event);
     const rooms = permissions.map((permission) =>
-      this.sessionPermissionRoom(
-        tenantId,
-        branchId,
-        tableSessionId,
-        permission,
-      ),
+      this.sessionPermissionRoom(tenantId, branchId, tableSessionId, permission),
     );
 
     this.emitToRooms(rooms, event, data, { tenantId, branchId });

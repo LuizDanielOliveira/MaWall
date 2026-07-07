@@ -1,14 +1,19 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { DeadlineStatus, Prisma } from '@prisma/client';
 import { ProjectionRegistry } from '../projections/projection-registry.service';
-import type { Projection, StoredEvent } from '../projections/projection.types';
+import type {
+  Projection,
+  StoredEvent,
+} from '../projections/projection.types';
 import {
   ORDER_AGGREGATE_TYPE,
   OrderEventType,
   type OrderItemsBatchStatusPayload,
   type OrderSentPayload,
 } from '../orders/order-events';
-import { DEADLINE_BREACH_ALERT_TYPE } from './deadline.service';
+import {
+  DEADLINE_BREACH_ALERT_TYPE,
+} from './deadline.service';
 import { OperationalAlertsService } from '../operational-alerts/operational-alerts.service';
 
 // Prazo de preparo default (min) quando o produto não define um.
@@ -90,7 +95,10 @@ export class DeadlineProjection implements Projection, OnModuleInit {
     }
   }
 
-  private async resolveItems(event: StoredEvent, tx: Prisma.TransactionClient) {
+  private async resolveItems(
+    event: StoredEvent,
+    tx: Prisma.TransactionClient,
+  ) {
     const payload = event.payload as unknown as OrderItemsBatchStatusPayload;
     await this.resolve(tx, payload.orderItemIds, event.occurredAt);
     await this.resolveAlerts(event, payload.orderItemIds);

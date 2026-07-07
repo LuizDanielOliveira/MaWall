@@ -35,28 +35,25 @@ type RealtimeSocket = Omit<Socket, 'data'> & {
   };
 };
 
-const parseOrigins = (...values: Array<string | undefined>) => {
-  return values
-    .filter(Boolean)
-    .flatMap((value) => String(value).split(','))
-    .map((origin) => origin.trim())
-    .filter(Boolean);
-};
-
 function configuredRealtimeOrigins() {
-  return Array.from(
-    new Set([
-      ...parseOrigins(
-        process.env.CORS_ORIGIN,
-        process.env.CORS_ORIGEM,
-        process.env.FRONTEND_URL,
-      ),
-      'https://restaurante-os.up.railway.app',
-      ...(process.env.NODE_ENV === 'production'
-        ? []
-        : ['http://localhost:5173']),
-    ]),
-  );
+  const railwayPublicDomain = process.env.RAILWAY_PUBLIC_DOMAIN ?? '';
+  const railwayOrigin = railwayPublicDomain
+    ? railwayPublicDomain.startsWith('http')
+      ? railwayPublicDomain
+      : `https://${railwayPublicDomain}`
+    : '';
+
+  const origins = [
+    process.env.CORS_ORIGIN,
+    process.env.FRONTEND_URL,
+    railwayOrigin,
+  ]
+    .filter((value): value is string => Boolean(value))
+    .flatMap((value) => value.split(','))
+    .map((value) => value.trim())
+    .filter(Boolean);
+
+  return origins.length > 0 ? origins : ['http://localhost:5173'];
 }
 
 // Nunca usar wildcard (`origin: true`) com credenciais. Sem origem configurada,
@@ -87,14 +84,6 @@ const sessionScopedPermissions = new Set([
       );
     },
     credentials: true,
-    methods: ['GET', 'POST', 'OPTIONS'],
-    allowedHeaders: [
-      'Origin',
-      'X-Requested-With',
-      'Content-Type',
-      'Accept',
-      'Authorization',
-    ],
   },
   transports: ['websocket'],
   pingInterval: 20_000,

@@ -74,17 +74,11 @@ export class OutcomeMonitor implements OnModuleInit, OnModuleDestroy {
       });
       let captured = 0;
       for (const branch of branches) {
-        const ep = await this.episodes.captureSnapshot(
-          branch.tenantId,
-          branch.id,
-          now,
-        );
+        const ep = await this.episodes.captureSnapshot(branch.tenantId, branch.id, now);
         if (ep) captured += 1;
       }
       if (captured > 0) {
-        this.logger.log(
-          `Memória: ${captured} episódio(s) notável(is) capturado(s)`,
-        );
+        this.logger.log(`Memória: ${captured} episódio(s) notável(is) capturado(s)`);
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

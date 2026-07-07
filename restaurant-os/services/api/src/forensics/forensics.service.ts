@@ -67,12 +67,7 @@ export class ForensicsService {
           },
         ],
       },
-      select: {
-        aggregateType: true,
-        eventType: true,
-        occurredAt: true,
-        payload: true,
-      },
+      select: { aggregateType: true, eventType: true, occurredAt: true, payload: true },
     });
 
     return rows.map((r) => ({

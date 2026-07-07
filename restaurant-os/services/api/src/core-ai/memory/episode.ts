@@ -94,10 +94,7 @@ export function occupancyBandOf(pct: number): OccupancyBand {
   return 'full';
 }
 
-export function kitchenLoadBandOf(
-  prepQueue: number,
-  overdue: number,
-): KitchenLoadBand {
+export function kitchenLoadBandOf(prepQueue: number, overdue: number): KitchenLoadBand {
   if (overdue > 0 || prepQueue >= 8) return 'slammed';
   if (prepQueue >= 3) return 'busy';
   return 'idle';
@@ -162,17 +159,12 @@ const OCC_PT: Record<OccupancyBand, string> = {
 };
 
 /** Nota legível e determinística do que estava acontecendo. */
-export function episodeNote(
-  sig: EpisodeSignature,
-  ctx: EpisodeContext,
-): string {
+export function episodeNote(sig: EpisodeSignature, ctx: EpisodeContext): string {
   const parts = [`${OCC_PT[sig.occupancyBand]} no ${DAYPART_PT[sig.daypart]}`];
   if (sig.kitchenLoadBand === 'slammed') parts.push('cozinha estourando');
   else if (sig.kitchenLoadBand === 'busy') parts.push('cozinha ocupada');
   if (ctx.overdue > 0) parts.push(`${ctx.overdue} prazo(s) estourado(s)`);
-  if (ctx.waitingPayment > 0)
-    parts.push(`${ctx.waitingPayment} conta(s) esperando`);
-  if (sig.riskLevel !== 'NORMAL')
-    parts.push(`risco ${sig.riskLevel.toLowerCase()}`);
+  if (ctx.waitingPayment > 0) parts.push(`${ctx.waitingPayment} conta(s) esperando`);
+  if (sig.riskLevel !== 'NORMAL') parts.push(`risco ${sig.riskLevel.toLowerCase()}`);
   return parts.join(', ');
 }

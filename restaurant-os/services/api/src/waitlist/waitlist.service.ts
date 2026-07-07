@@ -84,9 +84,7 @@ export class WaitlistService {
     }
 
     if (!name) {
-      throw new BadRequestException(
-        'Informe o cliente ou um nome para a fila.',
-      );
+      throw new BadRequestException('Informe o cliente ou um nome para a fila.');
     }
 
     const entry = await this.prisma.waitlistEntry.create({
@@ -151,9 +149,7 @@ export class WaitlistService {
   async call(user: JwtPayload, id: string) {
     const entry = await this.getEntry(user, id);
     if (entry.status !== WaitlistStatus.WAITING) {
-      throw new BadRequestException(
-        'Só é possível chamar quem está aguardando.',
-      );
+      throw new BadRequestException('Só é possível chamar quem está aguardando.');
     }
     const updated = await this.prisma.waitlistEntry.update({
       where: { id: entry.id },
@@ -241,10 +237,7 @@ export class WaitlistService {
       where: { id: entry.id },
       data: { status, ...extra },
     });
-    await this.audit(user, action, updated.id, {
-      before: entry,
-      after: updated,
-    });
+    await this.audit(user, action, updated.id, { before: entry, after: updated });
     this.emit(user, 'waitlist.cancelled', { waitlistId: updated.id });
     return this.getEntry(user, updated.id);
   }

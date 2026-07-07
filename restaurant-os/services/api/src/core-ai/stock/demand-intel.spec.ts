@@ -7,9 +7,7 @@ import {
 
 const NOW = new Date('2026-07-04T20:00:00Z');
 
-function ing(
-  over: Partial<IngredientInput> & { ingredientId: string },
-): IngredientInput {
+function ing(over: Partial<IngredientInput> & { ingredientId: string }): IngredientInput {
   return {
     name: over.ingredientId,
     unit: 'kg',
@@ -51,14 +49,7 @@ describe('demand-intel (núcleo puro)', () => {
 
   it('honestidade: sem consumo não vira ruptura por giro — só alerta abaixo do mínimo', () => {
     const semGiro = assessStock(
-      [
-        ing({
-          ingredientId: 'raro',
-          currentStock: 50,
-          minimumStock: 10,
-          consumedInWindow: 0,
-        }),
-      ],
+      [ing({ ingredientId: 'raro', currentStock: 50, minimumStock: 10, consumedInWindow: 0 })],
       30,
       NOW,
     );
@@ -66,14 +57,7 @@ describe('demand-intel (núcleo puro)', () => {
     expect(semGiro.items[0].risk).toBe('ok');
 
     const abaixoMin = assessStock(
-      [
-        ing({
-          ingredientId: 'baixo',
-          currentStock: 5,
-          minimumStock: 10,
-          consumedInWindow: 0,
-        }),
-      ],
+      [ing({ ingredientId: 'baixo', currentStock: 5, minimumStock: 10, consumedInWindow: 0 })],
       30,
       NOW,
     );

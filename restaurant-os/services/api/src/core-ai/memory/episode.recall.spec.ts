@@ -46,32 +46,16 @@ describe('episode.recall (núcleo puro)', () => {
     expect(similarity(sig(), sig())).toBeCloseTo(1, 5);
     const oposto = similarity(
       sig(),
-      sig({
-        daypart: 'lunch',
-        occupancyBand: 'empty',
-        kitchenLoadBand: 'idle',
-        riskLevel: 'NORMAL',
-        weekday: 2,
-      }),
+      sig({ daypart: 'lunch', occupancyBand: 'empty', kitchenLoadBand: 'idle', riskLevel: 'NORMAL', weekday: 2 }),
     );
     expect(oposto).toBeLessThan(0.3);
   });
 
   it('rankeia por similaridade × saliência × recência e respeita o corte', () => {
-    const parecido = episode({
-      id: 'parecido',
-      signature: sig(),
-      at: '2026-06-30T20:00:00Z',
-    });
+    const parecido = episode({ id: 'parecido', signature: sig(), at: '2026-06-30T20:00:00Z' });
     const diferente = episode({
       id: 'diferente',
-      signature: sig({
-        daypart: 'lunch',
-        occupancyBand: 'empty',
-        kitchenLoadBand: 'idle',
-        riskLevel: 'NORMAL',
-        weekday: 2,
-      }),
+      signature: sig({ daypart: 'lunch', occupancyBand: 'empty', kitchenLoadBand: 'idle', riskLevel: 'NORMAL', weekday: 2 }),
     });
     const ranked = rankEpisodes(sig(), [parecido, diferente], NOW, 3);
     expect(ranked.length).toBe(1); // o diferente cai abaixo do corte

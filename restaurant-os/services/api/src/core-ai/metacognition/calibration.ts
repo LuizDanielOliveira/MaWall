@@ -79,22 +79,14 @@ export function assessCalibration(
   const blind = domains.filter((d) => d.trust === 'blind');
 
   const gaps = blind.map((d) => d.label);
-  const curiosities = blind.map(
-    (d) => `Preciso de mais dados de "${d.label}" para confiar.`,
-  );
+  const curiosities = blind.map((d) => `Preciso de mais dados de "${d.label}" para confiar.`);
 
   // Confiança agregada: média ponderada por amostra dos domínios com métrica.
-  const measured = domains.filter(
-    (d) => d.accuracy != null && d.sample >= minSample,
-  );
+  const measured = domains.filter((d) => d.accuracy != null && d.sample >= minSample);
   const weight = measured.reduce((s, d) => s + d.sample, 0);
   const overallConfidence =
     weight > 0
-      ? Math.round(
-          (measured.reduce((s, d) => s + (d.accuracy as number) * d.sample, 0) /
-            weight) *
-            100,
-        ) / 100
+      ? Math.round((measured.reduce((s, d) => s + (d.accuracy as number) * d.sample, 0) / weight) * 100) / 100
       : null;
 
   return {
@@ -111,10 +103,7 @@ export function assessCalibration(
   };
 }
 
-function buildHeadline(
-  trusted: DomainAssessment[],
-  blind: DomainAssessment[],
-): string {
+function buildHeadline(trusted: DomainAssessment[], blind: DomainAssessment[]): string {
   const t = trusted.map((d) => d.label.toLowerCase());
   const b = blind.map((d) => d.label.toLowerCase());
   if (t.length === 0 && b.length > 0) {
@@ -137,8 +126,6 @@ function list(items: string[]): string {
 
 /** Nota curta e honesta para injetar no prompt do Claude / no Auditor. */
 export function calibrationNote(a: SelfAssessment): string {
-  const gap = a.gaps.length
-    ? ` Onde não confiar: ${list(a.gaps.map((g) => g.toLowerCase()))}.`
-    : '';
+  const gap = a.gaps.length ? ` Onde não confiar: ${list(a.gaps.map((g) => g.toLowerCase()))}.` : '';
   return `Autoavaliação: ${a.headline}${gap}`;
 }

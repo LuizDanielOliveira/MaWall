@@ -1,15 +1,13 @@
-import { buildSessionForensics, type ForensicEvent } from './session-forensics';
+import {
+  buildSessionForensics,
+  type ForensicEvent,
+} from './session-forensics';
 
 const t0 = new Date('2026-06-29T19:00:00.000Z');
 const at = (min: number) => new Date(t0.getTime() + min * 60000);
 
 const events: ForensicEvent[] = [
-  {
-    aggregateType: 'TableSession',
-    eventType: 'table_session.opened',
-    occurredAt: at(0),
-    payload: {},
-  },
+  { aggregateType: 'TableSession', eventType: 'table_session.opened', occurredAt: at(0), payload: {} },
   {
     aggregateType: 'Order',
     eventType: 'order.sent',
@@ -21,36 +19,11 @@ const events: ForensicEvent[] = [
       ],
     },
   },
-  {
-    aggregateType: 'Order',
-    eventType: 'order.item.ready',
-    occurredAt: at(13),
-    payload: { orderItemIds: ['i2'] },
-  }, // 8min ok
-  {
-    aggregateType: 'Order',
-    eventType: 'order.item.ready',
-    occurredAt: at(40),
-    payload: { orderItemIds: ['i1'] },
-  }, // 35min, atrasado
-  {
-    aggregateType: 'Bill',
-    eventType: 'bill.payment_requested',
-    occurredAt: at(45),
-    payload: {},
-  },
-  {
-    aggregateType: 'Bill',
-    eventType: 'bill.payment_registered',
-    occurredAt: at(58),
-    payload: {},
-  },
-  {
-    aggregateType: 'TableSession',
-    eventType: 'table_session.closed',
-    occurredAt: at(60),
-    payload: {},
-  },
+  { aggregateType: 'Order', eventType: 'order.item.ready', occurredAt: at(13), payload: { orderItemIds: ['i2'] } }, // 8min ok
+  { aggregateType: 'Order', eventType: 'order.item.ready', occurredAt: at(40), payload: { orderItemIds: ['i1'] } }, // 35min, atrasado
+  { aggregateType: 'Bill', eventType: 'bill.payment_requested', occurredAt: at(45), payload: {} },
+  { aggregateType: 'Bill', eventType: 'bill.payment_registered', occurredAt: at(58), payload: {} },
+  { aggregateType: 'TableSession', eventType: 'table_session.closed', occurredAt: at(60), payload: {} },
 ];
 
 describe('buildSessionForensics', () => {
@@ -75,32 +48,16 @@ describe('buildSessionForensics', () => {
 
   it('sem atrasos relevantes → poucos/nenhum achado', () => {
     const fast: ForensicEvent[] = [
-      {
-        aggregateType: 'TableSession',
-        eventType: 'table_session.opened',
-        occurredAt: at(0),
-        payload: {},
-      },
+      { aggregateType: 'TableSession', eventType: 'table_session.opened', occurredAt: at(0), payload: {} },
       {
         aggregateType: 'Order',
         eventType: 'order.sent',
         occurredAt: at(1),
-        payload: {
-          items: [
-            { orderItemId: 'x', status: 'IN_PREPARATION', prepMinutes: 10 },
-          ],
-        },
+        payload: { items: [{ orderItemId: 'x', status: 'IN_PREPARATION', prepMinutes: 10 }] },
       },
-      {
-        aggregateType: 'Order',
-        eventType: 'order.item.ready',
-        occurredAt: at(6),
-        payload: { orderItemIds: ['x'] },
-      },
+      { aggregateType: 'Order', eventType: 'order.item.ready', occurredAt: at(6), payload: { orderItemIds: ['x'] } },
     ];
     const f = buildSessionForensics('s2', fast);
-    expect(f.findings.filter((x) => x.kind === 'item_prep_late')).toHaveLength(
-      0,
-    );
+    expect(f.findings.filter((x) => x.kind === 'item_prep_late')).toHaveLength(0);
   });
 });

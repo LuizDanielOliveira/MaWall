@@ -76,8 +76,7 @@ export interface DeliberationInput {
 function kindOf(refs: string[]): string {
   const prefix = (refs[0] ?? '').split(':')[0];
   if (prefix === 'table') return 'table';
-  if (prefix === 'salon' || prefix === 'pattern' || prefix === 'forecast')
-    return 'salon';
+  if (prefix === 'salon' || prefix === 'pattern' || prefix === 'forecast') return 'salon';
   if (prefix === 'load') return 'load';
   if (prefix === 'deadline') return 'deadline_breach';
   if (prefix === 'rank') return 'ranking';
@@ -97,9 +96,7 @@ const KIND_LABEL: Record<string, string> = {
  * Núcleo PURO da deliberação. Recebe o que os serviços apuraram e devolve o
  * debate + a conclusão. Testável, sem I/O.
  */
-export function buildDeliberation(
-  input: DeliberationInput,
-): Omit<Deliberation, 'decisionId' | 'generatedAt'> {
+export function buildDeliberation(input: DeliberationInput): Omit<Deliberation, 'decisionId' | 'generatedAt'> {
   const steps: DeliberationStep[] = [];
 
   // 1) SENTINELA observa a verdade viva.
@@ -184,13 +181,9 @@ export function buildDeliberation(
     if (!stat || stat.observed < 3 || stat.rate == null) continue;
     const pct = Math.round(stat.rate * 100);
     if (stat.rate >= 0.66) {
-      critiques.push(
-        `Apoio ${KIND_LABEL[kind]}: resolvemos ${pct}% no mundo real — pode ir primeiro.`,
-      );
+      critiques.push(`Apoio ${KIND_LABEL[kind]}: resolvemos ${pct}% no mundo real — pode ir primeiro.`);
     } else if (stat.rate < 0.34) {
-      critiques.push(
-        `Cuidado com ${KIND_LABEL[kind]}: só ${pct}% resolveram de fato — deixo por último.`,
-      );
+      critiques.push(`Cuidado com ${KIND_LABEL[kind]}: só ${pct}% resolveram de fato — deixo por último.`);
     }
   }
   // reordenação real: kinds bem resolvidos sobem; mal resolvidos descem.
@@ -230,12 +223,8 @@ export function buildDeliberation(
 
   // 7) PILOTO diz o que pode executar sozinho.
   const topProposal = reordered[0];
-  const topActionKey = topProposal
-    ? actionKeyForKind(topSignalKind(input, topProposal))
-    : null;
-  const canAuto = topActionKey
-    ? input.autopilotEnabled.includes(topActionKey)
-    : false;
+  const topActionKey = topProposal ? actionKeyForKind(topSignalKind(input, topProposal)) : null;
+  const canAuto = topActionKey ? input.autopilotEnabled.includes(topActionKey) : false;
   steps.push({
     agentKey: 'piloto',
     agentName: 'Piloto',
@@ -274,10 +263,7 @@ function rankKind(input: DeliberationInput, p: Proposal): number {
 }
 
 /** Kind da evidência do topo (para mapear a ação executável). */
-function topSignalKind(
-  input: DeliberationInput,
-  p: Proposal,
-): string | undefined {
+function topSignalKind(input: DeliberationInput, p: Proposal): string | undefined {
   const ref = p.refs.find((r) => r.startsWith('table:'));
   if (!ref) return undefined;
   return input.topSignals.find((s) => s.ref === ref)?.kind;
@@ -299,29 +285,21 @@ export class CouncilService {
 
   async deliberate(tenantId: string, branchId: string): Promise<Deliberation> {
     const now = new Date();
-    const [
-      { riskLevel, evidence },
-      profile,
-      forecast,
-      evaluation,
-      governance,
-      activeCount,
-      totalTables,
-      calibrationNote,
-    ] = await Promise.all([
-      this.evidence.gather(tenantId, branchId, now),
-      this.patterns.getProfile(tenantId, branchId, now),
-      this.forecast.latest(tenantId, branchId, now),
-      this.feedback.evaluate(tenantId, branchId),
-      this.autopilot.getGovernance(tenantId, branchId).catch(() => null),
-      this.prisma.tableSession.count({
-        where: { tenantId, branchId, status: 'OPEN' },
-      }),
-      this.prisma.restaurantTable.count({
-        where: { tenantId, branchId, status: { not: 'BLOCKED' } },
-      }),
-      this.calibration.note(tenantId, branchId, now).catch(() => null),
-    ]);
+    const [{ riskLevel, evidence }, profile, forecast, evaluation, governance, activeCount, totalTables, calibrationNote] =
+      await Promise.all([
+        this.evidence.gather(tenantId, branchId, now),
+        this.patterns.getProfile(tenantId, branchId, now),
+        this.forecast.latest(tenantId, branchId, now),
+        this.feedback.evaluate(tenantId, branchId),
+        this.autopilot.getGovernance(tenantId, branchId).catch(() => null),
+        this.prisma.tableSession.count({
+          where: { tenantId, branchId, status: 'OPEN' },
+        }),
+        this.prisma.restaurantTable.count({
+          where: { tenantId, branchId, status: { not: 'BLOCKED' } },
+        }),
+        this.calibration.note(tenantId, branchId, now).catch(() => null),
+      ]);
 
     const curve = curveAverage(profile, now.getDay(), now.getHours());
     const deviationPct =
@@ -337,10 +315,7 @@ export class CouncilService {
     }));
 
     const topSignals = evidence
-      .filter(
-        (e: Evidence) =>
-          e.ref.startsWith('table:') || e.kind === 'deadline_breach',
-      )
+      .filter((e: Evidence) => e.ref.startsWith('table:') || e.kind === 'deadline_breach')
       .slice(0, 6)
       .map((e) => ({ ref: e.ref, kind: e.kind, summary: e.summary }));
 
@@ -355,15 +330,11 @@ export class CouncilService {
     }
     const resolutionForCouncil: DeliberationInput['resolutionByKind'] = {
       ...Object.fromEntries(
-        Object.entries(resolutionByKind).map(([k, v]) => [
-          k,
-          { rate: v.rate, observed: v.observed },
-        ]),
+        Object.entries(resolutionByKind).map(([k, v]) => [k, { rate: v.rate, observed: v.observed }]),
       ),
       table: {
         observed: aggTable.observed,
-        rate:
-          aggTable.observed > 0 ? aggTable.resolved / aggTable.observed : null,
+        rate: aggTable.observed > 0 ? aggTable.resolved / aggTable.observed : null,
       },
     };
 
@@ -376,8 +347,7 @@ export class CouncilService {
     }
 
     const autopilotEnabled =
-      governance?.actions.filter((a) => a.enabled).map((a) => a.actionKey) ??
-      [];
+      governance?.actions.filter((a) => a.enabled).map((a) => a.actionKey) ?? [];
 
     // Fase 9: o episódio que a memória já trouxe no gather (evidência episode:).
     const memo = evidence.find((e: Evidence) => e.kind === 'episode');
@@ -387,10 +357,7 @@ export class CouncilService {
       topSignals,
       deviationPct,
       forecast: forecast
-        ? {
-            fillsInMin: forecast.fillsInMin,
-            freeingBeforeFill: forecast.freeingBeforeFill,
-          }
+        ? { fillsInMin: forecast.fillsInMin, freeingBeforeFill: forecast.freeingBeforeFill }
         : null,
       proposals,
       resolutionByKind: resolutionForCouncil,
@@ -412,12 +379,8 @@ export class CouncilService {
           decisionData: {
             question: core.question,
             conclusion: core.conclusion,
-            steps: core.steps.map((s) => ({
-              agent: s.agentKey,
-              act: s.act,
-              text: s.text,
-            })),
-          },
+            steps: core.steps.map((s) => ({ agent: s.agentKey, act: s.act, text: s.text })),
+          } as unknown as Prisma.InputJsonValue,
         },
         select: { id: true },
       });

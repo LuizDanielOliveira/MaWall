@@ -68,9 +68,7 @@ export class CustomersService {
           select: {
             customerId: true,
             openedAt: true,
-            bill: {
-              select: { status: true, paidCents: true, totalCents: true },
-            },
+            bill: { select: { status: true, paidCents: true, totalCents: true } },
           },
         })
       : [];
@@ -81,12 +79,9 @@ export class CustomersService {
     >();
     for (const session of sessions) {
       if (!session.customerId) continue;
-      const acc = byCustomer.get(session.customerId) ?? {
-        visits: 0,
-        spent: 0,
-        closed: 0,
-        last: null,
-      };
+      const acc =
+        byCustomer.get(session.customerId) ??
+        { visits: 0, spent: 0, closed: 0, last: null };
       acc.visits += 1;
       if (!acc.last || session.openedAt > acc.last) acc.last = session.openedAt;
       if (session.bill && session.bill.status === BillStatus.CLOSED) {
@@ -132,7 +127,10 @@ export class CustomersService {
         where: {
           tenantId: user.tenantId,
           branchId,
-          OR: [...(phone ? [{ phone }] : []), ...(email ? [{ email }] : [])],
+          OR: [
+            ...(phone ? [{ phone }] : []),
+            ...(email ? [{ email }] : []),
+          ],
         },
         select: { id: true, name: true, phone: true, email: true },
       });

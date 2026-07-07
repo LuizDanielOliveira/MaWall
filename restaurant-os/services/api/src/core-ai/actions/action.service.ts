@@ -108,11 +108,7 @@ export class ActionService {
     now: Date = new Date(),
   ): Promise<void> {
     try {
-      const candidates: Array<{
-        description: string;
-        tableId: string;
-        actionKey: ActionKey;
-      }> = [];
+      const candidates: Array<{ description: string; tableId: string; actionKey: ActionKey }> = [];
       const seen = new Set<string>();
 
       for (const item of evidence) {
@@ -167,11 +163,9 @@ export class ActionService {
               ref: `table:${candidate.tableId}`,
               decisionId,
               actionKey: candidate.actionKey,
-            },
+            } as unknown as Prisma.InputJsonValue,
             status: 'PENDING',
-            expiresAt: new Date(
-              now.getTime() + RECOMMENDATION_TTL_MIN * 60_000,
-            ),
+            expiresAt: new Date(now.getTime() + RECOMMENDATION_TTL_MIN * 60_000),
           },
         });
       }
@@ -224,9 +218,7 @@ export class ActionService {
       data: { status: 'APPLIED', appliedBy: user.sub, appliedAt: new Date() },
     });
     if (claimed.count === 0) {
-      throw new ConflictException(
-        'Recomendação já foi aplicada ou descartada.',
-      );
+      throw new ConflictException('Recomendação já foi aplicada ou descartada.');
     }
 
     try {
@@ -264,11 +256,7 @@ export class ActionService {
    * de usuário: quem autoriza é o toggle de governança da filial (Autopilot
    * Service já validou antes de ligar). Estado é revalidado no claim/execute.
    */
-  async autoApply(
-    tenantId: string,
-    branchId: string,
-    recommendationId: string,
-  ) {
+  async autoApply(tenantId: string, branchId: string, recommendationId: string) {
     const { recommendation, data, catalog } = await this.loadPending(
       tenantId,
       branchId,
@@ -286,9 +274,7 @@ export class ActionService {
       },
     });
     if (claimed.count === 0) {
-      throw new ConflictException(
-        'Recomendação já foi aplicada ou descartada.',
-      );
+      throw new ConflictException('Recomendação já foi aplicada ou descartada.');
     }
 
     try {
@@ -315,12 +301,7 @@ export class ActionService {
         label: catalog.label,
       },
     });
-    await this.recordVerdict(
-      systemActor,
-      data.decisionId,
-      'ACCEPTED',
-      catalog.label,
-    );
+    await this.recordVerdict(systemActor, data.decisionId, 'ACCEPTED', catalog.label);
 
     return {
       id: recommendation.id,
@@ -340,16 +321,10 @@ export class ActionService {
 
     const claimed = await this.prisma.aiRecommendation.updateMany({
       where: { id: recommendation.id, status: 'PENDING' },
-      data: {
-        status: 'DISMISSED',
-        dismissedBy: user.sub,
-        dismissedAt: new Date(),
-      },
+      data: { status: 'DISMISSED', dismissedBy: user.sub, dismissedAt: new Date() },
     });
     if (claimed.count === 0) {
-      throw new ConflictException(
-        'Recomendação já foi aplicada ou descartada.',
-      );
+      throw new ConflictException('Recomendação já foi aplicada ou descartada.');
     }
 
     await this.audit.create({
@@ -384,9 +359,7 @@ export class ActionService {
       throw new NotFoundException('Recomendação não encontrada.');
     }
     if (recommendation.status !== 'PENDING') {
-      throw new ConflictException(
-        'Recomendação já foi aplicada ou descartada.',
-      );
+      throw new ConflictException('Recomendação já foi aplicada ou descartada.');
     }
     if (recommendation.expiresAt && recommendation.expiresAt <= new Date()) {
       await this.prisma.aiRecommendation.update({
@@ -408,7 +381,9 @@ export class ActionService {
   private async requireUserPermission(user: JwtPayload, permission: string) {
     const authUser = await this.users.findAuthUserById(user.sub);
     if (!authUser || !authUser.permissions.includes(permission)) {
-      throw new ForbiddenException(`Ação exige a permissão "${permission}".`);
+      throw new ForbiddenException(
+        `Ação exige a permissão "${permission}".`,
+      );
     }
   }
 
@@ -420,9 +395,7 @@ export class ActionService {
         select: { status: true },
       });
       if (table?.status !== 'DIRTY') {
-        throw new BadRequestException(
-          'A mesa não está mais aguardando limpeza.',
-        );
+        throw new BadRequestException('A mesa não está mais aguardando limpeza.');
       }
       await this.tables.updateStatus(user, data.tableId, {
         status: 'AVAILABLE',
@@ -433,11 +406,7 @@ export class ActionService {
 
     if (data.actionKey === 'table.request_bill') {
       const session = await this.prisma.tableSession.findFirst({
-        where: {
-          tenantId: user.tenantId,
-          tableId: data.tableId,
-          status: 'OPEN',
-        },
+        where: { tenantId: user.tenantId, tableId: data.tableId, status: 'OPEN' },
         orderBy: { openedAt: 'desc' },
         select: { bill: { select: { id: true, status: true } } },
       });

@@ -91,16 +91,10 @@ export class EvidenceService {
     }
 
     evidence.push(...this.buildTableEvidence(branchId, tables, now));
-    evidence.push(
-      ...(await this.buildTemporalEvidence(tenantId, branchId, tables, now)),
-    );
+    evidence.push(...(await this.buildTemporalEvidence(tenantId, branchId, tables, now)));
     evidence.push(...(await this.buildHypothesisEvidence(tenantId, branchId)));
-    evidence.push(
-      ...(await this.buildEpisodeEvidence(tenantId, branchId, now)),
-    );
-    evidence.push(
-      ...(await this.buildCustomerEvidence(tenantId, branchId, now)),
-    );
+    evidence.push(...(await this.buildEpisodeEvidence(tenantId, branchId, now)));
+    evidence.push(...(await this.buildCustomerEvidence(tenantId, branchId, now)));
     evidence.push(...(await this.buildStockEvidence(tenantId, branchId, now)));
     evidence.push(...(await this.buildMenuEvidence(tenantId, branchId, now)));
 
@@ -160,11 +154,7 @@ export class EvidenceService {
     now: Date,
   ): Promise<Evidence[]> {
     try {
-      const items = await this.crm.upcomingGuestEvidence(
-        tenantId,
-        branchId,
-        now,
-      );
+      const items = await this.crm.upcomingGuestEvidence(tenantId, branchId, now);
       return items.map((i) => ({
         ref: i.ref,
         kind: 'customer',
@@ -238,9 +228,7 @@ export class EvidenceService {
       'ORDER_IN_PROGRESS',
       'WAITING_PAYMENT',
     ]);
-    const active = tables.filter((table) =>
-      activeStatuses.has(table.status),
-    ).length;
+    const active = tables.filter((table) => activeStatuses.has(table.status)).length;
 
     try {
       const [profile, forecast] = await Promise.all([
@@ -323,15 +311,10 @@ export class EvidenceService {
       const label = table.name ?? `Mesa ${table.code}`;
       const session = table.sessions[0] ?? null;
       const elapsedMin = session
-        ? Math.max(
-            0,
-            Math.floor((now.getTime() - session.openedAt.getTime()) / 60_000),
-          )
+        ? Math.max(0, Math.floor((now.getTime() - session.openedAt.getTime()) / 60_000))
         : 0;
       const sentOrders = session
-        ? session.orders.filter(
-            (order) => order.status !== 'DRAFT' && order.status !== 'CANCELLED',
-          ).length
+        ? session.orders.filter((order) => order.status !== 'DRAFT' && order.status !== 'CANCELLED').length
         : 0;
       const remainingCents = session?.bill
         ? Math.max(0, session.bill.totalCents - session.bill.paidCents)
@@ -390,9 +373,7 @@ export class EvidenceService {
             ref: `table:${table.id}`,
             kind: 'table_payment',
             summary: `${label} aguardando fechamento há ${formatMinutes(elapsedMin)}${
-              remainingCents > 0
-                ? ` — ${formatCents(remainingCents)} a receber`
-                : ''
+              remainingCents > 0 ? ` — ${formatCents(remainingCents)} a receber` : ''
             }`,
           },
         });

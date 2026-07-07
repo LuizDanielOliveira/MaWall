@@ -116,10 +116,7 @@ export class AiController {
   // Liga/desliga a autonomia de uma ação. Exige gestão da operação + gate.
   @RequirePermissions('table.manage')
   @Post('autopilot')
-  setAutopilot(
-    @CurrentUser() user: JwtPayload,
-    @Body() dto: AutopilotToggleDto,
-  ) {
+  setAutopilot(@CurrentUser() user: JwtPayload, @Body() dto: AutopilotToggleDto) {
     this.requireBranch(user);
     return this.autopilot.setEnabled(user, dto.actionKey, dto.enabled);
   }
@@ -129,12 +126,7 @@ export class AiController {
   @Post('chat')
   askChat(@CurrentUser() user: JwtPayload, @Body() dto: AssistantChatDto) {
     const branchId = this.requireBranch(user);
-    return this.chat.ask(
-      user.tenantId,
-      branchId,
-      dto.question,
-      dto.history ?? [],
-    );
+    return this.chat.ask(user.tenantId, branchId, dto.question, dto.history ?? []);
   }
 
   private requireBranch(user: JwtPayload): string {

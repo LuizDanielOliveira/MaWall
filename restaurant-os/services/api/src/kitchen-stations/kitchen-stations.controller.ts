@@ -1,12 +1,4 @@
-import {
-  Body,
-  Controller,
-  Get,
-  Param,
-  Patch,
-  Post,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
@@ -19,9 +11,7 @@ import { KitchenStationsService } from './kitchen-stations.service';
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('kitchen-stations')
 export class KitchenStationsController {
-  constructor(
-    private readonly kitchenStationsService: KitchenStationsService,
-  ) {}
+  constructor(private readonly kitchenStationsService: KitchenStationsService) {}
 
   @RequirePermissions('product.view')
   @Get()

@@ -2,9 +2,7 @@ import { buildBenchmark, type BranchMetrics } from './benchmark';
 
 const NOW = new Date('2026-07-06T20:00:00Z');
 
-function branch(
-  over: Partial<BranchMetrics> & { branchId: string; name: string },
-): BranchMetrics {
+function branch(over: Partial<BranchMetrics> & { branchId: string; name: string }): BranchMetrics {
   return {
     stayOverallMin: null,
     avgTicketCents: null,
@@ -34,29 +32,13 @@ describe('benchmark (núcleo puro)', () => {
   it('destaca a filial mais rápida e a de melhor aceitação', () => {
     const b = buildBenchmark(
       [
-        branch({
-          branchId: 'a',
-          name: 'Matriz',
-          stayOverallMin: 60,
-          acceptanceRate: 0.9,
-        }),
-        branch({
-          branchId: 'b',
-          name: 'Filial B',
-          stayOverallMin: 100,
-          acceptanceRate: 0.4,
-        }),
+        branch({ branchId: 'a', name: 'Matriz', stayOverallMin: 60, acceptanceRate: 0.9 }),
+        branch({ branchId: 'b', name: 'Filial B', stayOverallMin: 100, acceptanceRate: 0.4 }),
       ],
       NOW,
     );
-    expect(
-      b.highlights.some(
-        (h) => h.includes('Matriz') && h.includes('mais rápido'),
-      ),
-    ).toBe(true);
-    expect(
-      b.highlights.some((h) => h.includes('Matriz') && h.includes('aceitação')),
-    ).toBe(true);
+    expect(b.highlights.some((h) => h.includes('Matriz') && h.includes('mais rápido'))).toBe(true);
+    expect(b.highlights.some((h) => h.includes('Matriz') && h.includes('aceitação'))).toBe(true);
   });
 
   it('filial sem perfil não entra na média nem no ranking (honesto)', () => {

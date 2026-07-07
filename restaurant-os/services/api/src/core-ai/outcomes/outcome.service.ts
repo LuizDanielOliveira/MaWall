@@ -68,22 +68,14 @@ export function evaluateDecisionOutcome(input: {
 
   const inWindow = (at: Date) => at > input.decidedAt && at <= cutoff;
   const minutesAfter = (at: Date) =>
-    Math.max(
-      1,
-      Math.round((at.getTime() - input.decidedAt.getTime()) / 60_000),
-    );
+    Math.max(1, Math.round((at.getTime() - input.decidedAt.getTime()) / 60_000));
 
   const perRef: OutcomeRefResult[] = input.refs.map((entry) => {
     const changes = input.statusChanges
-      .filter(
-        (change) =>
-          change.tableId === entry.tableId && inWindow(change.createdAt),
-      )
+      .filter((change) => change.tableId === entry.tableId && inWindow(change.createdAt))
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
     const firstOrder = input.orders
-      .filter(
-        (order) => order.tableId === entry.tableId && inWindow(order.createdAt),
-      )
+      .filter((order) => order.tableId === entry.tableId && inWindow(order.createdAt))
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())[0];
 
     let resolvedAt: Date | null = null;
@@ -95,8 +87,7 @@ export function evaluateDecisionOutcome(input: {
       const candidates = [firstOrder?.createdAt, attended?.createdAt].filter(
         (value): value is Date => Boolean(value),
       );
-      resolvedAt =
-        candidates.sort((a, b) => a.getTime() - b.getTime())[0] ?? null;
+      resolvedAt = candidates.sort((a, b) => a.getTime() - b.getTime())[0] ?? null;
     } else if (entry.kind === 'table_payment') {
       resolvedAt =
         changes.find((change) =>
@@ -127,8 +118,7 @@ export function evaluateDecisionOutcome(input: {
     windowMin: OUTCOME_MAX_AGE_MIN,
     observed,
     resolved,
-    resolvedRate:
-      observed > 0 ? Math.round((resolved / observed) * 100) / 100 : null,
+    resolvedRate: observed > 0 ? Math.round((resolved / observed) * 100) / 100 : null,
     perRef,
   };
 }
@@ -260,10 +250,7 @@ export interface ResolutionSummary {
   resolved: number;
   rate: number | null;
   avgMinutes: number | null;
-  byKind: Record<
-    string,
-    { observed: number; resolved: number; rate: number | null }
-  >;
+  byKind: Record<string, { observed: number; resolved: number; rate: number | null }>;
 }
 
 /** Agrega os `decisionData.outcome` de um lote de decisões (PURO). */
@@ -308,9 +295,7 @@ export function aggregateResolution(dataList: unknown[]): ResolutionSummary {
     rate: observed > 0 ? Math.round((resolved / observed) * 100) / 100 : null,
     avgMinutes:
       minutes.length > 0
-        ? Math.round(
-            minutes.reduce((sum, value) => sum + value, 0) / minutes.length,
-          )
+        ? Math.round(minutes.reduce((sum, value) => sum + value, 0) / minutes.length)
         : null,
     byKind: byKindOut,
   };
@@ -322,8 +307,7 @@ export function extractTableRefs(
 ): Array<{ ref: string; kind: string; tableId: string }> {
   const kindByRef = new Map<string, string>();
   for (const evidence of data.evidence ?? []) {
-    if (evidence?.ref && evidence.kind)
-      kindByRef.set(evidence.ref, evidence.kind);
+    if (evidence?.ref && evidence.kind) kindByRef.set(evidence.ref, evidence.kind);
   }
 
   const seen = new Set<string>();

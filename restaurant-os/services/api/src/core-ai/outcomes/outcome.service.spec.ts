@@ -22,19 +22,9 @@ describe('evaluateDecisionOutcome (núcleo puro)', () => {
       refs,
       statusChanges: [
         // mesa b liberou (conta encerrada → suja) aos 12min
-        {
-          tableId: 'b',
-          fromStatus: 'WAITING_PAYMENT',
-          toStatus: 'DIRTY',
-          createdAt: at(12),
-        },
+        { tableId: 'b', fromStatus: 'WAITING_PAYMENT', toStatus: 'DIRTY', createdAt: at(12) },
         // mesa c foi limpa aos 20min
-        {
-          tableId: 'c',
-          fromStatus: 'DIRTY',
-          toStatus: 'AVAILABLE',
-          createdAt: at(20),
-        },
+        { tableId: 'c', fromStatus: 'DIRTY', toStatus: 'AVAILABLE', createdAt: at(20) },
       ],
       orders: [{ tableId: 'a', createdAt: at(6) }],
     });
@@ -53,12 +43,7 @@ describe('evaluateDecisionOutcome (núcleo puro)', () => {
       now: at(30),
       refs: [refs[0]],
       statusChanges: [
-        {
-          tableId: 'a',
-          fromStatus: 'WAITING_SERVICE',
-          toStatus: 'OCCUPIED',
-          createdAt: at(4),
-        },
+        { tableId: 'a', fromStatus: 'WAITING_SERVICE', toStatus: 'OCCUPIED', createdAt: at(4) },
       ],
       orders: [],
     });
@@ -72,12 +57,7 @@ describe('evaluateDecisionOutcome (núcleo puro)', () => {
       refs: [refs[0], refs[2]],
       statusChanges: [
         // limpeza só aos 50min → fora da janela de 45
-        {
-          tableId: 'c',
-          fromStatus: 'DIRTY',
-          toStatus: 'AVAILABLE',
-          createdAt: at(OUTCOME_MAX_AGE_MIN + 5),
-        },
+        { tableId: 'c', fromStatus: 'DIRTY', toStatus: 'AVAILABLE', createdAt: at(OUTCOME_MAX_AGE_MIN + 5) },
       ],
       orders: [
         // pedido ANTES da decisão não é desfecho dela
@@ -114,44 +94,18 @@ describe('aggregateResolution', () => {
     const summary = aggregateResolution([
       {
         outcome: {
-          checkedAt: '',
-          windowMin: 45,
-          observed: 2,
-          resolved: 1,
-          resolvedRate: 0.5,
+          checkedAt: '', windowMin: 45, observed: 2, resolved: 1, resolvedRate: 0.5,
           perRef: [
-            {
-              ref: 'table:a',
-              kind: 'table_service',
-              tableId: 'a',
-              resolved: true,
-              minutes: 6,
-            },
-            {
-              ref: 'table:b',
-              kind: 'table_payment',
-              tableId: 'b',
-              resolved: false,
-              minutes: null,
-            },
+            { ref: 'table:a', kind: 'table_service', tableId: 'a', resolved: true, minutes: 6 },
+            { ref: 'table:b', kind: 'table_payment', tableId: 'b', resolved: false, minutes: null },
           ],
         },
       },
       {
         outcome: {
-          checkedAt: '',
-          windowMin: 45,
-          observed: 1,
-          resolved: 1,
-          resolvedRate: 1,
+          checkedAt: '', windowMin: 45, observed: 1, resolved: 1, resolvedRate: 1,
           perRef: [
-            {
-              ref: 'table:c',
-              kind: 'table_service',
-              tableId: 'c',
-              resolved: true,
-              minutes: 10,
-            },
+            { ref: 'table:c', kind: 'table_service', tableId: 'c', resolved: true, minutes: 10 },
           ],
         },
       },
@@ -163,25 +117,12 @@ describe('aggregateResolution', () => {
     expect(summary.resolved).toBe(2);
     expect(summary.rate).toBe(0.67);
     expect(summary.avgMinutes).toBe(8);
-    expect(summary.byKind.table_service).toMatchObject({
-      observed: 2,
-      resolved: 2,
-      rate: 1,
-    });
-    expect(summary.byKind.table_payment).toMatchObject({
-      observed: 1,
-      resolved: 0,
-      rate: 0,
-    });
+    expect(summary.byKind.table_service).toMatchObject({ observed: 2, resolved: 2, rate: 1 });
+    expect(summary.byKind.table_payment).toMatchObject({ observed: 1, resolved: 0, rate: 0 });
   });
 
   it('sem desfechos → resumo vazio honesto', () => {
     const summary = aggregateResolution([{}, null]);
-    expect(summary).toMatchObject({
-      observed: 0,
-      resolved: 0,
-      rate: null,
-      avgMinutes: null,
-    });
+    expect(summary).toMatchObject({ observed: 0, resolved: 0, rate: null, avgMinutes: null });
   });
 });

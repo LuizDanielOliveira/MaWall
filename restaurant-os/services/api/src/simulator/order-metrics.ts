@@ -57,14 +57,9 @@ export function computeOrderMetrics(events: SimEvent[]): OrderSimMetrics {
   for (const event of ordered) {
     switch (event.eventType) {
       case 'order.sent': {
-        const sentItems =
-          (event.payload.items as
-            | Array<{
-                orderItemId: string;
-                status: string;
-                prepMinutes?: number | null;
-              }>
-            | undefined) ?? [];
+        const sentItems = (event.payload.items as
+          | Array<{ orderItemId: string; status: string; prepMinutes?: number | null }>
+          | undefined) ?? [];
         for (const item of sentItems) {
           if (item.status !== 'IN_PREPARATION') continue;
           const t = track(item.orderItemId);
@@ -156,10 +151,7 @@ export function applyCounterfactual(
 ): SimEvent[] {
   let forked: SimEvent[] = events.map((e) => ({ ...e }));
 
-  if (
-    options.shiftReadyEarlierMinutes &&
-    options.shiftReadyEarlierMinutes > 0
-  ) {
+  if (options.shiftReadyEarlierMinutes && options.shiftReadyEarlierMinutes > 0) {
     const shiftMs = options.shiftReadyEarlierMinutes * 60000;
     forked = forked.map((e) =>
       e.eventType === 'order.item.ready'

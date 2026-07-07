@@ -15,7 +15,10 @@ export class CommandBus {
     commandName: string,
     handler: ApplicationHandler<TCommand, TResult>,
   ) {
-    this.handlers.set(commandName, handler);
+    this.handlers.set(
+      commandName,
+      handler as ApplicationHandler<unknown, unknown>,
+    );
   }
 
   async execute<TCommand, TResult>(commandName: string, command: TCommand) {
@@ -40,7 +43,7 @@ export class QueryBus {
     queryName: string,
     handler: ApplicationHandler<TQuery, TResult>,
   ) {
-    this.handlers.set(queryName, handler);
+    this.handlers.set(queryName, handler as ApplicationHandler<unknown, unknown>);
   }
 
   async execute<TQuery, TResult>(queryName: string, query: TQuery) {

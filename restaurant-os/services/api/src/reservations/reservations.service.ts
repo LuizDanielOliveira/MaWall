@@ -72,9 +72,7 @@ export class ReservationsService {
       orderBy: { startsAt: 'asc' },
       take: 200,
       include: {
-        customer: {
-          select: { id: true, name: true, phone: true, email: true },
-        },
+        customer: { select: { id: true, name: true, phone: true, email: true } },
         table: { select: { id: true, code: true, name: true, capacity: true } },
       },
     });
@@ -102,9 +100,7 @@ export class ReservationsService {
     }
 
     if (!name) {
-      throw new BadRequestException(
-        'Informe o cliente ou um nome para a reserva.',
-      );
+      throw new BadRequestException('Informe o cliente ou um nome para a reserva.');
     }
 
     const startsAt = new Date(dto.startsAt);
@@ -167,9 +163,7 @@ export class ReservationsService {
       );
     }
 
-    const startsAt = dto.startsAt
-      ? new Date(dto.startsAt)
-      : reservation.startsAt;
+    const startsAt = dto.startsAt ? new Date(dto.startsAt) : reservation.startsAt;
     const duration = dto.durationMinutes;
     const endsAt = duration
       ? new Date(startsAt.getTime() + duration * 60_000)
@@ -189,8 +183,7 @@ export class ReservationsService {
         user,
         tableId,
         startsAt,
-        endsAt ??
-          new Date(startsAt.getTime() + DEFAULT_DURATION_MINUTES * 60_000),
+        endsAt ?? new Date(startsAt.getTime() + DEFAULT_DURATION_MINUTES * 60_000),
         reservation.id,
       );
     }
@@ -198,19 +191,13 @@ export class ReservationsService {
     const updated = await this.prisma.reservation.update({
       where: { id: reservation.id },
       data: {
-        ...(dto.name !== undefined
-          ? { name: this.normalizeText(dto.name) ?? reservation.name }
-          : {}),
-        ...(dto.phone !== undefined
-          ? { phone: this.normalizeText(dto.phone) }
-          : {}),
+        ...(dto.name !== undefined ? { name: this.normalizeText(dto.name) ?? reservation.name } : {}),
+        ...(dto.phone !== undefined ? { phone: this.normalizeText(dto.phone) } : {}),
         ...(dto.tableId !== undefined ? { tableId: dto.tableId } : {}),
         ...(dto.partySize !== undefined ? { partySize: dto.partySize } : {}),
         ...(dto.startsAt !== undefined ? { startsAt } : {}),
         ...(endsAt !== undefined ? { endsAt } : {}),
-        ...(dto.notes !== undefined
-          ? { notes: this.normalizeText(dto.notes) }
-          : {}),
+        ...(dto.notes !== undefined ? { notes: this.normalizeText(dto.notes) } : {}),
       },
     });
 
@@ -223,42 +210,23 @@ export class ReservationsService {
   }
 
   async confirm(user: JwtPayload, id: string) {
-    return this.setStatus(
-      user,
-      id,
-      ReservationStatus.CONFIRMED,
-      'reservation.confirmed',
-    );
+    return this.setStatus(user, id, ReservationStatus.CONFIRMED, 'reservation.confirmed');
   }
 
   async cancel(user: JwtPayload, id: string) {
     const reservation = await this.getReservation(user, id);
     if (reservation.status === ReservationStatus.SEATED) {
-      throw new BadRequestException(
-        'Reserva já sentada não pode ser cancelada.',
-      );
+      throw new BadRequestException('Reserva já sentada não pode ser cancelada.');
     }
-    return this.setStatus(
-      user,
-      id,
-      ReservationStatus.CANCELLED,
-      'reservation.cancelled',
-    );
+    return this.setStatus(user, id, ReservationStatus.CANCELLED, 'reservation.cancelled');
   }
 
   async noShow(user: JwtPayload, id: string) {
     const reservation = await this.getReservation(user, id);
     if (reservation.status === ReservationStatus.SEATED) {
-      throw new BadRequestException(
-        'Reserva já sentada não pode virar no-show.',
-      );
+      throw new BadRequestException('Reserva já sentada não pode virar no-show.');
     }
-    return this.setStatus(
-      user,
-      id,
-      ReservationStatus.NO_SHOW,
-      'reservation.no_show',
-    );
+    return this.setStatus(user, id, ReservationStatus.NO_SHOW, 'reservation.no_show');
   }
 
   async seat(user: JwtPayload, id: string, dto: SeatReservationDto) {
@@ -295,11 +263,7 @@ export class ReservationsService {
     await this.audit(user, 'reservation.seated', updated.id, {
       before: reservation,
       after: updated,
-      metadata: {
-        tableId,
-        sessionId: session.id,
-        partySize: reservation.partySize,
-      },
+      metadata: { tableId, sessionId: session.id, partySize: reservation.partySize },
     });
     await this.audit(
       user,
@@ -312,10 +276,7 @@ export class ReservationsService {
       sessionId: session.id,
     });
 
-    return {
-      reservation: await this.getReservation(user, updated.id),
-      session,
-    };
+    return { reservation: await this.getReservation(user, updated.id), session };
   }
 
   async suggestTables(user: JwtPayload, query: SuggestTablesQueryDto) {
@@ -361,9 +322,7 @@ export class ReservationsService {
         fitScore: table.capacity - query.partySize,
       }))
       .filter((table) => !table.hasConflict)
-      .sort(
-        (a, b) => a.fitScore - b.fitScore || Number(b.free) - Number(a.free),
-      )
+      .sort((a, b) => a.fitScore - b.fitScore || Number(b.free) - Number(a.free))
       .slice(0, 8);
   }
 
@@ -429,9 +388,7 @@ export class ReservationsService {
     const reservation = await this.prisma.reservation.findFirst({
       where: { id, tenantId: user.tenantId, branchId },
       include: {
-        customer: {
-          select: { id: true, name: true, phone: true, email: true },
-        },
+        customer: { select: { id: true, name: true, phone: true, email: true } },
         table: { select: { id: true, code: true, name: true, capacity: true } },
       },
     });

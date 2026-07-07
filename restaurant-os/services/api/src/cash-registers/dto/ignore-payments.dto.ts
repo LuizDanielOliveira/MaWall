@@ -1,10 +1,4 @@
-import {
-  ArrayNotEmpty,
-  IsArray,
-  IsString,
-  IsUUID,
-  MinLength,
-} from 'class-validator';
+import { ArrayNotEmpty, IsArray, IsString, IsUUID, MinLength } from 'class-validator';
 
 export class IgnorePaymentsDto {
   @IsArray()

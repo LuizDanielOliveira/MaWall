@@ -95,12 +95,7 @@ export class AgentsService {
         .catch(() => 0),
       this.prisma.aiPromptLog
         .count({
-          where: {
-            tenantId,
-            branchId,
-            error: { not: null },
-            createdAt: { gte: dayAgo },
-          },
+          where: { tenantId, branchId, error: { not: null }, createdAt: { gte: dayAgo } },
         })
         .catch(() => 0),
     ]);
@@ -112,8 +107,7 @@ export class AgentsService {
     const paymentSignals =
       situation?.evidence.filter((e) => e.kind === 'table_payment').length ?? 0;
     const anomalies =
-      situation?.evidence.filter((e) => /mais de \d+ dia/i.test(e.summary))
-        .length ?? 0;
+      situation?.evidence.filter((e) => /mais de \d+ dia/i.test(e.summary)).length ?? 0;
 
     const briefingData = (lastBriefing?.decisionData ?? null) as {
       grounded?: unknown[];
@@ -142,12 +136,7 @@ export class AgentsService {
         name: 'Sentinela',
         role: 'Percepção',
         tone: 'info',
-        state:
-          riskLevel !== 'NORMAL'
-            ? 'alert'
-            : evidenceCount > 0
-              ? 'working'
-              : 'idle',
+        state: riskLevel !== 'NORMAL' ? 'alert' : evidenceCount > 0 ? 'working' : 'idle',
         metric: `${evidenceCount} sinais`,
         detail:
           tableSignals > 0
@@ -171,11 +160,7 @@ export class AgentsService {
         role: 'Previsão',
         tone: 'cyan',
         state:
-          forecast?.fillsInMin != null
-            ? 'alert'
-            : forecast
-              ? 'working'
-              : 'idle',
+          forecast?.fillsInMin != null ? 'alert' : forecast ? 'working' : 'idle',
         metric:
           forecast?.fillsInMin != null
             ? `lota ~${forecast.fillsInMin}min`
@@ -246,7 +231,9 @@ export class AgentsService {
         tone: 'success',
         state: paymentSignals > 0 ? 'alert' : 'idle',
         metric:
-          paymentSignals > 0 ? `${paymentSignals} conta(s)` : 'sem pendência',
+          paymentSignals > 0
+            ? `${paymentSignals} conta(s)`
+            : 'sem pendência',
         detail:
           paymentSignals > 0
             ? 'Contas aguardando fechamento — olho no caixa'

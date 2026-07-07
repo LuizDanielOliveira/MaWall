@@ -44,36 +44,18 @@ export class BrainService {
       snapshot,
       recentEvents,
     ] = await Promise.all([
-      this.prisma.tableSessionStateView.count({
-        where: { ...where, status: 'OPEN' },
-      }),
+      this.prisma.tableSessionStateView.count({ where: { ...where, status: 'OPEN' } }),
       this.prisma.orderStateView.count({
-        where: {
-          ...where,
-          status: {
-            in: ['SENT', 'IN_PREPARATION', 'PARTIALLY_READY', 'READY'],
-          },
-        },
+        where: { ...where, status: { in: ['SENT', 'IN_PREPARATION', 'PARTIALLY_READY', 'READY'] } },
       }),
-      this.prisma.orderItemStateView.count({
-        where: { ...where, status: 'IN_PREPARATION' },
-      }),
-      this.prisma.orderItemStateView.count({
-        where: { ...where, status: 'READY' },
-      }),
+      this.prisma.orderItemStateView.count({ where: { ...where, status: 'IN_PREPARATION' } }),
+      this.prisma.orderItemStateView.count({ where: { ...where, status: 'READY' } }),
       this.prisma.billStateView.count({
-        where: {
-          ...where,
-          status: { in: ['PAYMENT_REQUESTED', 'PARTIALLY_PAID'] },
-        },
+        where: { ...where, status: { in: ['PAYMENT_REQUESTED', 'PARTIALLY_PAID'] } },
       }),
-      this.prisma.cashRegisterStateView.count({
-        where: { ...where, status: 'OPEN' },
-      }),
+      this.prisma.cashRegisterStateView.count({ where: { ...where, status: 'OPEN' } }),
       this.prisma.operationalMetricSnapshot.findFirst({
-        where,
-        orderBy: { capturedAt: 'desc' },
-        select: { riskLevel: true },
+        where, orderBy: { capturedAt: 'desc' }, select: { riskLevel: true },
       }),
       this.prisma.eventStoreEntry.groupBy({
         by: ['eventType'],
@@ -83,10 +65,7 @@ export class BrainService {
     ]);
 
     const flow = buildBrainFlow(
-      recentEvents.map((e) => ({
-        eventType: e.eventType,
-        count: e._count.eventType,
-      })),
+      recentEvents.map((e) => ({ eventType: e.eventType, count: e._count.eventType })),
     );
 
     return {

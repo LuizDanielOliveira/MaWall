@@ -22,16 +22,8 @@ const stream: SimEvent[] = [
       ],
     },
   },
-  {
-    eventType: 'order.item.ready',
-    occurredAt: at(5),
-    payload: { orderItemIds: ['item-2'] },
-  },
-  {
-    eventType: 'order.item.ready',
-    occurredAt: at(20),
-    payload: { orderItemIds: ['item-1'] },
-  },
+  { eventType: 'order.item.ready', occurredAt: at(5), payload: { orderItemIds: ['item-2'] } },
+  { eventType: 'order.item.ready', occurredAt: at(20), payload: { orderItemIds: ['item-1'] } },
   {
     eventType: 'order.item.delivered',
     occurredAt: at(22),
@@ -69,11 +61,7 @@ describe('simulateWhatIf (fork + contrafactual + diff)', () => {
 
   it('injeção de evento contrafactual entra no fork sem mutar o baseline', () => {
     const inject: SimEvent[] = [
-      {
-        eventType: 'order.item.cancelled',
-        occurredAt: at(1),
-        payload: { orderItemId: 'item-1' },
-      },
+      { eventType: 'order.item.cancelled', occurredAt: at(1), payload: { orderItemId: 'item-1' } },
     ];
     const forked = applyCounterfactual(stream, { inject });
     expect(forked.length).toBe(stream.length + 1);

@@ -191,7 +191,11 @@ export class TenantsService {
   }
 
   /** Super-admin troca o e-mail (login) de qualquer usuário. Auditado. */
-  async platformUpdateEmail(actorEmail: string, userId: string, email: string) {
+  async platformUpdateEmail(
+    actorEmail: string,
+    userId: string,
+    email: string,
+  ) {
     const normalized = (email ?? '').trim().toLowerCase();
     if (!/.+@.+\..+/.test(normalized)) {
       throw new BadRequestException('E-mail inválido.');
@@ -241,9 +245,7 @@ export class TenantsService {
       throw new BadRequestException('Nome da conta muito curto.');
     }
 
-    const existingUser = await this.prisma.user.findUnique({
-      where: { email },
-    });
+    const existingUser = await this.prisma.user.findUnique({ where: { email } });
     if (existingUser) {
       throw new ConflictException('Já existe um usuário com esse e-mail.');
     }
@@ -335,11 +337,7 @@ export class TenantsService {
         action: 'platform.tenant_provisioned',
         entity: 'Tenant',
         entityId: result.tenant.id,
-        metadata: {
-          name: result.tenant.name,
-          ownerEmail: email,
-          by: actorEmail,
-        },
+        metadata: { name: result.tenant.name, ownerEmail: email, by: actorEmail },
       })
       .catch(() => {
         /* auditoria best-effort */

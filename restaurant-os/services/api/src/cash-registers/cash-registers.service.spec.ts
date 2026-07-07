@@ -216,6 +216,8 @@ describe('CashRegistersService', () => {
       service.close(user as never, cashRegister.id, {
         countedCashCents: 19_000,
       }),
-    ).rejects.toThrow('Explique a diferença da gaveta antes de fechar o caixa');
+    ).rejects.toThrow(
+      'Explique a diferença da gaveta antes de fechar o caixa',
+    );
   });
 });

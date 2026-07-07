@@ -64,7 +64,7 @@ export class FeedbackService {
           decisionData: {
             ...data,
             statementFeedback,
-          },
+          } as unknown as Prisma.InputJsonValue,
         },
       });
     }

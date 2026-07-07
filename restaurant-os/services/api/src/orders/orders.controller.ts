@@ -61,7 +61,10 @@ export class OrdersController {
 
   @RequirePermissions('order.view')
   @Get()
-  findAll(@CurrentUser() user: JwtPayload, @Query() query: OrderQueryDto) {
+  findAll(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: OrderQueryDto,
+  ) {
     return this.ordersService.findAll(user, query);
   }
 

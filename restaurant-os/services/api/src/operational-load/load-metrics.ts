@@ -4,7 +4,11 @@
  * determinístico e explicável a partir de contagens derivadas das projeções.
  */
 
-export type LoadState = 'NORMAL' | 'ATTENTION' | 'OVERLOAD' | 'CRITICAL';
+export type LoadState =
+  | 'NORMAL'
+  | 'ATTENTION'
+  | 'OVERLOAD'
+  | 'CRITICAL';
 
 // Limiares (config por filial no futuro — hoje constantes, documentadas).
 const THRESHOLDS = {
@@ -108,13 +112,11 @@ export function extractPrepDurations(events: SimEvent[]): number[] {
 
   for (const e of ordered) {
     if (e.eventType === 'order.sent') {
-      const items =
-        (e.payload.items as
-          | Array<{ orderItemId: string; status: string }>
-          | undefined) ?? [];
+      const items = (e.payload.items as
+        | Array<{ orderItemId: string; status: string }>
+        | undefined) ?? [];
       for (const item of items) {
-        if (item.status === 'IN_PREPARATION')
-          sentAt.set(item.orderItemId, e.occurredAt);
+        if (item.status === 'IN_PREPARATION') sentAt.set(item.orderItemId, e.occurredAt);
       }
     } else if (e.eventType === 'order.item.ready') {
       const ids = Array.isArray(e.payload.orderItemIds)

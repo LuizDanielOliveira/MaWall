@@ -1,7 +1,10 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { ProjectionRegistry } from '../projections/projection-registry.service';
-import type { Projection, StoredEvent } from '../projections/projection.types';
+import type {
+  Projection,
+  StoredEvent,
+} from '../projections/projection.types';
 import {
   ORDER_AGGREGATE_TYPE,
   OrderEventType,
@@ -121,10 +124,7 @@ export class OrderStateProjection implements Projection, OnModuleInit {
     event: StoredEvent,
     tx: Prisma.TransactionClient,
   ) {
-    const payload = event.payload as unknown as {
-      orderId: string;
-      status: string;
-    };
+    const payload = event.payload as unknown as { orderId: string; status: string };
     await tx.orderStateView.updateMany({
       where: { orderId: payload.orderId },
       data: {

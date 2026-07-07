@@ -25,9 +25,7 @@ export class SimulatorService {
     branchId: string,
     until?: Date,
   ): Promise<OrderSimMetrics> {
-    return computeOrderMetrics(
-      await this.loadOrderEvents(tenantId, branchId, until),
-    );
+    return computeOrderMetrics(await this.loadOrderEvents(tenantId, branchId, until));
   }
 
   /** Replay + fork + injeção contrafactual + diff de métricas. */
@@ -36,11 +34,7 @@ export class SimulatorService {
     branchId: string,
     options: WhatIfOptions & { until?: Date },
   ): Promise<WhatIfResult> {
-    const events = await this.loadOrderEvents(
-      tenantId,
-      branchId,
-      options.until,
-    );
+    const events = await this.loadOrderEvents(tenantId, branchId, options.until);
     return simulateWhatIf(events, options);
   }
 

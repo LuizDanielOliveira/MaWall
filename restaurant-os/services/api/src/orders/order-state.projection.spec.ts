@@ -96,40 +96,19 @@ describe('OrderStateProjection (rebuild DoD)', () => {
     await appendEvent(
       2,
       OrderEventType.ItemAdded,
-      {
-        orderId,
-        orderItemId: items[0],
-        productId: 'p1',
-        quantity: 1,
-        unitPrice: 10,
-        status: 'DRAFT',
-      },
+      { orderId, orderItemId: items[0], productId: 'p1', quantity: 1, unitPrice: 10, status: 'DRAFT' },
       at(10),
     );
     await appendEvent(
       3,
       OrderEventType.ItemAdded,
-      {
-        orderId,
-        orderItemId: items[1],
-        productId: 'p2',
-        quantity: 1,
-        unitPrice: 20,
-        status: 'DRAFT',
-      },
+      { orderId, orderItemId: items[1], productId: 'p2', quantity: 1, unitPrice: 20, status: 'DRAFT' },
       at(20),
     );
     await appendEvent(
       4,
       OrderEventType.ItemAdded,
-      {
-        orderId,
-        orderItemId: items[2],
-        productId: 'p3',
-        quantity: 1,
-        unitPrice: 30,
-        status: 'DRAFT',
-      },
+      { orderId, orderItemId: items[2], productId: 'p3', quantity: 1, unitPrice: 30, status: 'DRAFT' },
       at(30),
     );
     await appendEvent(
@@ -177,16 +156,14 @@ describe('OrderStateProjection (rebuild DoD)', () => {
     );
   }
 
-  function meaningful(
-    row: {
-      status: string;
-      itemCount: number;
-      cancelledItems: number;
-      sentAt: Date | null;
-      cancelledAt: Date | null;
-      lastGlobalSeq: bigint;
-    } | null,
-  ) {
+  function meaningful(row: {
+    status: string;
+    itemCount: number;
+    cancelledItems: number;
+    sentAt: Date | null;
+    cancelledAt: Date | null;
+    lastGlobalSeq: bigint;
+  } | null) {
     expect(row).not.toBeNull();
     return {
       status: row!.status,

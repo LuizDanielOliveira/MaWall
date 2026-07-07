@@ -39,7 +39,10 @@ export class KitchenController {
 
   @RequirePermissions('kitchen.queue.view')
   @Get('tickets')
-  findTickets(@CurrentUser() user: JwtPayload, @Query() query: TicketQueryDto) {
+  findTickets(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: TicketQueryDto,
+  ) {
     return this.kitchenService.findTickets(user, 'kitchen', query);
   }
 

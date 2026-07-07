@@ -64,11 +64,7 @@ export class ReportsService {
         this.prisma.orderItem.aggregate({
           where: {
             ...where,
-            order: {
-              session: {
-                bill: { ...CLOSED_BILL, closedAt: this.between(range) },
-              },
-            },
+            order: { session: { bill: { ...CLOSED_BILL, closedAt: this.between(range) } } },
           },
           _sum: { quantity: true },
         }),
@@ -78,11 +74,7 @@ export class ReportsService {
     const netSalesCents = bills._sum.totalCents ?? 0;
     const grossSalesCents = bills._sum.subtotalCents ?? 0;
     const ticketProd = await this.prisma.kitchenTicket.aggregate({
-      where: {
-        ...where,
-        createdAt: this.between(range),
-        deliveredAt: { not: null },
-      },
+      where: { ...where, createdAt: this.between(range), deliveredAt: { not: null } },
       _count: { _all: true },
     });
 
@@ -95,18 +87,12 @@ export class ReportsService {
       .map((s) => (s.closedAt!.getTime() - s.openedAt.getTime()) / 60_000);
     const avgSession =
       sessionMinutes.length > 0
-        ? Math.round(
-            sessionMinutes.reduce((a, b) => a + b, 0) / sessionMinutes.length,
-          )
+        ? Math.round(sessionMinutes.reduce((a, b) => a + b, 0) / sessionMinutes.length)
         : 0;
 
-    const reservationsCount = reservations.reduce(
-      (t, r) => t + r._count._all,
-      0,
-    );
+    const reservationsCount = reservations.reduce((t, r) => t + r._count._all, 0);
     const noShowCount =
-      reservations.find((r) => r.status === ReservationStatus.NO_SHOW)?._count
-        ._all ?? 0;
+      reservations.find((r) => r.status === ReservationStatus.NO_SHOW)?._count._all ?? 0;
     const paymentTotals = this.paymentTotals(payments);
     const grossMarginPercent =
       netSalesCents > 0
@@ -117,22 +103,16 @@ export class ReportsService {
         ? Math.round((paymentTotals.totalCents / netSalesCents) * 1000) / 10
         : 0;
     const noShowRate =
-      reservationsCount > 0
-        ? Math.round((noShowCount / reservationsCount) * 1000) / 10
-        : 0;
+      reservationsCount > 0 ? Math.round((noShowCount / reservationsCount) * 1000) / 10 : 0;
     const indicators = {
       paymentCoveragePercent,
       grossMarginPercent,
       serviceFeePercent:
         grossSalesCents > 0
-          ? Math.round(
-              ((bills._sum.serviceFeeCents ?? 0) / grossSalesCents) * 1000,
-            ) / 10
+          ? Math.round(((bills._sum.serviceFeeCents ?? 0) / grossSalesCents) * 1000) / 10
           : 0,
       averageItemsPerBill:
-        billsClosed > 0
-          ? Math.round(((itemsAgg._sum.quantity ?? 0) / billsClosed) * 10) / 10
-          : 0,
+        billsClosed > 0 ? Math.round(((itemsAgg._sum.quantity ?? 0) / billsClosed) * 10) / 10 : 0,
       receiptsVsClosedBillsDeltaCents: paymentTotals.totalCents - netSalesCents,
       noShowRate,
     };
@@ -146,8 +126,7 @@ export class ReportsService {
         discountCents: bills._sum.discountCents ?? 0,
         billsClosed,
         itemsSold: itemsAgg._sum.quantity ?? 0,
-        averageTicketCents:
-          billsClosed > 0 ? Math.round(netSalesCents / billsClosed) : 0,
+        averageTicketCents: billsClosed > 0 ? Math.round(netSalesCents / billsClosed) : 0,
       },
       payments: paymentTotals,
       operations: {
@@ -160,10 +139,7 @@ export class ReportsService {
       },
       inventory: {
         cmvCents,
-        cmvPercent:
-          netSalesCents > 0
-            ? Math.round((cmvCents / netSalesCents) * 1000) / 10
-            : 0,
+        cmvPercent: netSalesCents > 0 ? Math.round((cmvCents / netSalesCents) * 1000) / 10 : 0,
         marginCents: netSalesCents - cmvCents,
         wasteCostCents: wasteCents,
         purchasesCents,
@@ -176,10 +152,7 @@ export class ReportsService {
         grossSalesCents,
         paymentsTotalCents: paymentTotals.totalCents,
         cmvCents,
-        cmvPercent:
-          netSalesCents > 0
-            ? Math.round((cmvCents / netSalesCents) * 1000) / 10
-            : 0,
+        cmvPercent: netSalesCents > 0 ? Math.round((cmvCents / netSalesCents) * 1000) / 10 : 0,
         grossMarginPercent,
         paymentCoveragePercent,
         averageSessionMinutes: avgSession,
@@ -202,39 +175,38 @@ export class ReportsService {
       branchId,
       createdAt: this.between(range),
     };
-    const [grouped, inCash, reviewedOutside, pendingOutside] =
-      await Promise.all([
-        this.prisma.externalPaymentRecord.groupBy({
-          by: ['method'],
-          where: base,
-          _sum: { amountCents: true },
-          _count: { _all: true },
-        }),
-        this.prisma.externalPaymentRecord.aggregate({
-          where: { ...base, cashRegisterId: { not: null } },
-          _sum: { amountCents: true },
-        }),
-        this.prisma.externalPaymentRecord.aggregate({
-          where: {
-            ...base,
-            cashRegisterId: null,
-            OR: [
-              { reviewedOutsideCashAt: { not: null } },
-              { ignoredAt: { not: null } },
-            ],
-          },
-          _sum: { amountCents: true },
-        }),
-        this.prisma.externalPaymentRecord.aggregate({
-          where: {
-            ...base,
-            cashRegisterId: null,
-            reviewedOutsideCashAt: null,
-            ignoredAt: null,
-          },
-          _sum: { amountCents: true },
-        }),
-      ]);
+    const [grouped, inCash, reviewedOutside, pendingOutside] = await Promise.all([
+      this.prisma.externalPaymentRecord.groupBy({
+        by: ['method'],
+        where: base,
+        _sum: { amountCents: true },
+        _count: { _all: true },
+      }),
+      this.prisma.externalPaymentRecord.aggregate({
+        where: { ...base, cashRegisterId: { not: null } },
+        _sum: { amountCents: true },
+      }),
+      this.prisma.externalPaymentRecord.aggregate({
+        where: {
+          ...base,
+          cashRegisterId: null,
+          OR: [
+            { reviewedOutsideCashAt: { not: null } },
+            { ignoredAt: { not: null } },
+          ],
+        },
+        _sum: { amountCents: true },
+      }),
+      this.prisma.externalPaymentRecord.aggregate({
+        where: {
+          ...base,
+          cashRegisterId: null,
+          reviewedOutsideCashAt: null,
+          ignoredAt: null,
+        },
+        _sum: { amountCents: true },
+      }),
+    ]);
     const total = grouped.reduce((t, g) => t + (g._sum.amountCents ?? 0), 0);
     const inCashCents = inCash._sum.amountCents ?? 0;
     const reviewedOutsideCents = reviewedOutside._sum.amountCents ?? 0;
@@ -250,18 +222,16 @@ export class ReportsService {
         reviewedOutsideCents,
         pendingOutsideCents,
       },
-      methods: Object.values(PaymentMethod)
-        .map((method) => {
-          const row = grouped.find((g) => g.method === method);
-          const amount = row?._sum.amountCents ?? 0;
-          return {
-            method,
-            count: row?._count._all ?? 0,
-            amountCents: amount,
-            percent: total > 0 ? Math.round((amount / total) * 1000) / 10 : 0,
-          };
-        })
-        .filter((m) => m.amountCents > 0 || m.count > 0),
+      methods: Object.values(PaymentMethod).map((method) => {
+        const row = grouped.find((g) => g.method === method);
+        const amount = row?._sum.amountCents ?? 0;
+        return {
+          method,
+          count: row?._count._all ?? 0,
+          amountCents: amount,
+          percent: total > 0 ? Math.round((amount / total) * 1000) / 10 : 0,
+        };
+      }).filter((m) => m.amountCents > 0 || m.count > 0),
     };
   }
 
@@ -298,9 +268,7 @@ export class ReportsService {
         bill.totalCents
       )
         formulaBad += 1;
-      if (
-        bill.items.reduce((s, i) => s + i.totalCents, 0) !== bill.subtotalCents
-      )
+      if (bill.items.reduce((s, i) => s + i.totalCents, 0) !== bill.subtotalCents)
         itemsBad += 1;
       if (bill.paidCents !== bill.totalCents) paidVsTotalBad += 1;
     }
@@ -341,11 +309,7 @@ export class ReportsService {
           .filter((m) => m.type === type)
           .reduce((s, m) => s + m.amountCents, 0);
       const expected =
-        reg.openingAmountCents +
-        cash +
-        sum('IN') -
-        sum('OUT') -
-        sum('WITHDRAWAL');
+        reg.openingAmountCents + cash + sum('IN') - sum('OUT') - sum('WITHDRAWAL');
       if (reg.expectedCashCents != null && reg.expectedCashCents !== expected) {
         cashDriftCount += 1;
         cashDriftCents += Math.abs(reg.expectedCashCents - expected);
@@ -356,11 +320,7 @@ export class ReportsService {
     const stockSum = async (type: string) =>
       (
         await this.prisma.stockMovement.aggregate({
-          where: {
-            ...where,
-            type: type as never,
-            createdAt: this.between(range),
-          },
+          where: { ...where, type: type as never, createdAt: this.between(range) },
           _sum: { totalCostCents: true },
         })
       )._sum.totalCostCents ?? 0;
@@ -370,8 +330,7 @@ export class ReportsService {
       stockSum('PURCHASE'),
     ]);
 
-    const billsIntegrityOk =
-      formulaBad === 0 && itemsBad === 0 && paidVsTotalBad === 0;
+    const billsIntegrityOk = formulaBad === 0 && itemsBad === 0 && paidVsTotalBad === 0;
     const checks = [
       {
         key: 'bills_integrity',
@@ -418,16 +377,8 @@ export class ReportsService {
       allOk: checks.every((c) => c.ok),
       checks,
       summary: {
-        sales: {
-          closedBills: bills.length,
-          totalCents: billTotal,
-          paidCents: billPaid,
-        },
-        payments: {
-          totalCents: payTotal,
-          inCashCents: inCash,
-          outCashCents: outCash,
-        },
+        sales: { closedBills: bills.length, totalCents: billTotal, paidCents: billPaid },
+        payments: { totalCents: payTotal, inCashCents: inCash, outCashCents: outCash },
         cost: { cmvCents, wasteCents, purchasesCents },
         cash: {
           closedRegisters: registers.length,
@@ -447,42 +398,32 @@ export class ReportsService {
       where: {
         tenantId: user.tenantId,
         branchId,
-        order: {
-          session: { bill: { ...CLOSED_BILL, closedAt: this.between(range) } },
-        },
+        order: { session: { bill: { ...CLOSED_BILL, closedAt: this.between(range) } } },
       },
       select: {
         quantity: true,
         unitPriceCents: true,
         productId: true,
         product: {
-          select: {
-            name: true,
-            costCents: true,
-            category: { select: { name: true } },
-          },
+          select: { name: true, costCents: true, category: { select: { name: true } } },
         },
       },
     });
 
     const map = new Map<
       string,
-      {
-        name: string;
-        category: string;
-        quantity: number;
-        revenue: number;
-        cost: number;
-      }
+      { name: string; category: string; quantity: number; revenue: number; cost: number }
     >();
     for (const item of items) {
-      const acc = map.get(item.productId) ?? {
-        name: item.product.name,
-        category: item.product.category?.name ?? 'Sem categoria',
-        quantity: 0,
-        revenue: 0,
-        cost: 0,
-      };
+      const acc =
+        map.get(item.productId) ??
+        {
+          name: item.product.name,
+          category: item.product.category?.name ?? 'Sem categoria',
+          quantity: 0,
+          revenue: 0,
+          cost: 0,
+        };
       acc.quantity += item.quantity;
       acc.revenue += item.unitPriceCents * item.quantity;
       acc.cost += (item.product.costCents ?? 0) * item.quantity;
@@ -498,10 +439,7 @@ export class ReportsService {
         revenueCents: v.revenue,
         costCents: v.cost,
         marginCents: v.revenue - v.cost,
-        marginPercent:
-          v.revenue > 0
-            ? Math.round(((v.revenue - v.cost) / v.revenue) * 1000) / 10
-            : 0,
+        marginPercent: v.revenue > 0 ? Math.round(((v.revenue - v.cost) / v.revenue) * 1000) / 10 : 0,
       }))
       .sort((a, b) => b.revenueCents - a.revenueCents);
 
@@ -510,10 +448,7 @@ export class ReportsService {
 
   async categories(user: JwtPayload, query: ReportQueryDto) {
     const data = await this.products(user, query);
-    const map = new Map<
-      string,
-      { quantity: number; revenue: number; margin: number }
-    >();
+    const map = new Map<string, { quantity: number; revenue: number; margin: number }>();
     for (const p of data.products) {
       const acc = map.get(p.category) ?? { quantity: 0, revenue: 0, margin: 0 };
       acc.quantity += p.quantitySold;
@@ -542,11 +477,7 @@ export class ReportsService {
     const branchId = this.getBranchId(user);
     const range = this.resolveRange(query);
     const registers = await this.prisma.cashRegister.findMany({
-      where: {
-        tenantId: user.tenantId,
-        branchId,
-        closedAt: this.between(range),
-      },
+      where: { tenantId: user.tenantId, branchId, closedAt: this.between(range) },
       orderBy: { closedAt: 'desc' },
       include: {
         movements: { select: { type: true, amountCents: true } },
@@ -555,9 +486,7 @@ export class ReportsService {
 
     const userIds = [
       ...new Set(
-        registers
-          .flatMap((r) => [r.openedBy, r.closedBy])
-          .filter((id): id is string => Boolean(id)),
+        registers.flatMap((r) => [r.openedBy, r.closedBy]).filter((id): id is string => Boolean(id)),
       ),
     ];
     const users = await this.prisma.user.findMany({
@@ -586,12 +515,8 @@ export class ReportsService {
       registers: rows,
       summary: {
         closedCount: rows.length,
-        positiveDifferenceCents: rows
-          .filter((r) => r.differenceCents > 0)
-          .reduce((t, r) => t + r.differenceCents, 0),
-        negativeDifferenceCents: rows
-          .filter((r) => r.differenceCents < 0)
-          .reduce((t, r) => t + r.differenceCents, 0),
+        positiveDifferenceCents: rows.filter((r) => r.differenceCents > 0).reduce((t, r) => t + r.differenceCents, 0),
+        negativeDifferenceCents: rows.filter((r) => r.differenceCents < 0).reduce((t, r) => t + r.differenceCents, 0),
         withdrawalsCents: rows.reduce((t, r) => t + r.withdrawalsCents, 0),
         manualInCents: rows.reduce((t, r) => t + r.manualInCents, 0),
         manualOutCents: rows.reduce((t, r) => t + r.manualOutCents, 0),
@@ -605,11 +530,7 @@ export class ReportsService {
     const branchId = this.getBranchId(user);
     const range = this.resolveRange(query);
     const sessions = await this.prisma.tableSession.findMany({
-      where: {
-        tenantId: user.tenantId,
-        branchId,
-        closedAt: this.between(range),
-      },
+      where: { tenantId: user.tenantId, branchId, closedAt: this.between(range) },
       select: {
         openedAt: true,
         closedAt: true,
@@ -625,17 +546,10 @@ export class ReportsService {
     >();
     for (const s of sessions) {
       const label = s.table.name ?? `Mesa ${s.table.code}`;
-      const acc = map.get(s.tableId) ?? {
-        label,
-        sessions: 0,
-        revenue: 0,
-        minutes: 0,
-      };
+      const acc = map.get(s.tableId) ?? { label, sessions: 0, revenue: 0, minutes: 0 };
       acc.sessions += 1;
-      if (s.bill?.status === BillStatus.CLOSED)
-        acc.revenue += s.bill.totalCents;
-      if (s.closedAt)
-        acc.minutes += (s.closedAt.getTime() - s.openedAt.getTime()) / 60_000;
+      if (s.bill?.status === BillStatus.CLOSED) acc.revenue += s.bill.totalCents;
+      if (s.closedAt) acc.minutes += (s.closedAt.getTime() - s.openedAt.getTime()) / 60_000;
       map.set(s.tableId, acc);
     }
 
@@ -647,10 +561,8 @@ export class ReportsService {
           label: v.label,
           sessions: v.sessions,
           revenueCents: v.revenue,
-          averageTicketCents:
-            v.sessions > 0 ? Math.round(v.revenue / v.sessions) : 0,
-          averageMinutes:
-            v.sessions > 0 ? Math.round(v.minutes / v.sessions) : 0,
+          averageTicketCents: v.sessions > 0 ? Math.round(v.revenue / v.sessions) : 0,
+          averageMinutes: v.sessions > 0 ? Math.round(v.minutes / v.sessions) : 0,
         }))
         .sort((a, b) => b.revenueCents - a.revenueCents),
     };
@@ -662,11 +574,7 @@ export class ReportsService {
     const branchId = this.getBranchId(user);
     const range = this.resolveRange(query);
     const tickets = await this.prisma.kitchenTicket.findMany({
-      where: {
-        tenantId: user.tenantId,
-        branchId,
-        createdAt: this.between(range),
-      },
+      where: { tenantId: user.tenantId, branchId, createdAt: this.between(range) },
       select: {
         status: true,
         createdAt: true,
@@ -681,15 +589,10 @@ export class ReportsService {
       a && b ? (a.getTime() - b.getTime()) / 60_000 : null;
     const avg = (values: (number | null)[]) => {
       const v = values.filter((x): x is number => x !== null && x >= 0);
-      return v.length
-        ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10
-        : 0;
+      return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : 0;
     };
 
-    const byStation = new Map<
-      string,
-      { count: number; prep: (number | null)[] }
-    >();
+    const byStation = new Map<string, { count: number; prep: (number | null)[] }>();
     for (const t of tickets) {
       const name = t.kitchenStation?.name ?? 'Sem estação';
       const acc = byStation.get(name) ?? { count: 0, prep: [] };
@@ -704,12 +607,8 @@ export class ReportsService {
         ticketsCreated: tickets.length,
         ticketsDelivered: tickets.filter((t) => t.deliveredAt).length,
         avgPrepMinutes: avg(tickets.map((t) => diff(t.readyAt, t.startedAt))),
-        avgToReadyMinutes: avg(
-          tickets.map((t) => diff(t.readyAt, t.createdAt)),
-        ),
-        avgToDeliverMinutes: avg(
-          tickets.map((t) => diff(t.deliveredAt, t.createdAt)),
-        ),
+        avgToReadyMinutes: avg(tickets.map((t) => diff(t.readyAt, t.createdAt))),
+        avgToDeliverMinutes: avg(tickets.map((t) => diff(t.deliveredAt, t.createdAt))),
       },
       stations: [...byStation.entries()].map(([station, v]) => ({
         station,
@@ -729,11 +628,7 @@ export class ReportsService {
         ingredient: { tenantId: user.tenantId, branchId },
         createdAt: this.between(range),
         type: {
-          in: [
-            StockMovementType.SALE_CONSUMPTION,
-            StockMovementType.WASTE,
-            StockMovementType.PURCHASE,
-          ],
+          in: [StockMovementType.SALE_CONSUMPTION, StockMovementType.WASTE, StockMovementType.PURCHASE],
         },
       },
       select: {
@@ -744,15 +639,9 @@ export class ReportsService {
       },
     });
 
-    const consumption = this.groupIngredient(
-      movements,
-      StockMovementType.SALE_CONSUMPTION,
-    );
+    const consumption = this.groupIngredient(movements, StockMovementType.SALE_CONSUMPTION);
     const waste = this.groupIngredient(movements, StockMovementType.WASTE);
-    const purchases = this.groupIngredient(
-      movements,
-      StockMovementType.PURCHASE,
-    );
+    const purchases = this.groupIngredient(movements, StockMovementType.PURCHASE);
     const cmv = consumption.reduce((t, r) => t + r.costCents, 0);
 
     return {
@@ -786,22 +675,13 @@ export class ReportsService {
       },
     });
 
-    const map = new Map<
-      string,
-      { name: string; visits: number; spent: number; last: Date | null }
-    >();
+    const map = new Map<string, { name: string; visits: number; spent: number; last: Date | null }>();
     for (const s of sessions) {
       if (!s.customerId) continue;
-      const acc = map.get(s.customerId) ?? {
-        name: s.customer?.name ?? '—',
-        visits: 0,
-        spent: 0,
-        last: null,
-      };
+      const acc = map.get(s.customerId) ?? { name: s.customer?.name ?? '—', visits: 0, spent: 0, last: null };
       acc.visits += 1;
       if (s.bill?.status === BillStatus.CLOSED) acc.spent += s.bill.totalCents;
-      if (!acc.last || (s.closedAt && s.closedAt > acc.last))
-        acc.last = s.closedAt;
+      if (!acc.last || (s.closedAt && s.closedAt > acc.last)) acc.last = s.closedAt;
       map.set(s.customerId, acc);
     }
 
@@ -827,11 +707,7 @@ export class ReportsService {
     const range = this.resolveRange(query);
     const grouped = await this.prisma.reservation.groupBy({
       by: ['status'],
-      where: {
-        tenantId: user.tenantId,
-        branchId,
-        startsAt: this.between(range),
-      },
+      where: { tenantId: user.tenantId, branchId, startsAt: this.between(range) },
       _count: { _all: true },
     });
     const count = (status: ReservationStatus) =>
@@ -889,8 +765,7 @@ export class ReportsService {
         message: `Diferenca de R$ ${(paymentDelta / 100).toFixed(2)} entre recebido e vendas liquidas.`,
         reason:
           'Compara pagamentos criados no periodo contra contas fechadas no periodo. Diferenca pode indicar recebimento fora do intervalo, conta fechada depois do pagamento ou pagamento pendente de caixa.',
-        action:
-          'Abrir Reconciliação e Pagamentos antes de tomar decisao financeira.',
+        action: 'Abrir Reconciliação e Pagamentos antes de tomar decisao financeira.',
         source: 'Bill.closedAt + ExternalPaymentRecord.createdAt',
       });
     }
@@ -900,12 +775,10 @@ export class ReportsService {
         key: 'no_closed_bills',
         severity: 'LOW',
         title: 'Sem contas fechadas no periodo',
-        message:
-          'A visao financeira ainda nao tem base suficiente para leitura de venda.',
+        message: 'A visao financeira ainda nao tem base suficiente para leitura de venda.',
         reason:
           'Vendas liquidas, ticket medio e margem dependem de contas fechadas para evitar contar mesas ainda abertas.',
-        action:
-          'Use a Central de pedidos, Mesas e Caixa para acompanhar o turno em aberto.',
+        action: 'Use a Central de pedidos, Mesas e Caixa para acompanhar o turno em aberto.',
         source: 'Bill.status = CLOSED',
       });
     }
@@ -955,8 +828,7 @@ export class ReportsService {
         message: `Media de ${input.averageSessionMinutes} min por sessao fechada.`,
         reason:
           'Tempo medio usa abertura e fechamento real da sessao. Alto demais reduz giro de mesas e pode esconder mesa esquecida aberta.',
-        action:
-          'Abrir Mesas e verificar atendimentos antigos ou fechamento pendente.',
+        action: 'Abrir Mesas e verificar atendimentos antigos ou fechamento pendente.',
         source: 'TableSession.openedAt + TableSession.closedAt',
       });
     }
@@ -1005,20 +877,15 @@ export class ReportsService {
         key: 'healthy_period',
         severity: 'LOW',
         title: 'Periodo sem alerta operacional relevante',
-        message:
-          'Vendas, pagamentos, margem, estoque e operacao estao dentro dos limites basicos.',
+        message: 'Vendas, pagamentos, margem, estoque e operacao estao dentro dos limites basicos.',
         reason:
           'Nenhum indicador calculado passou dos limites de atencao definidos para a visao geral.',
         action: 'Use as abas especificas para auditoria detalhada.',
-        source:
-          'Resumo cruzado de contas, pagamentos, estoque, mesas e reservas',
+        source: 'Resumo cruzado de contas, pagamentos, estoque, mesas e reservas',
       });
     }
 
-    const worst = items.reduce(
-      (max, item) => Math.max(max, this.diagnosticRank(item.severity)),
-      0,
-    );
+    const worst = items.reduce((max, item) => Math.max(max, this.diagnosticRank(item.severity)), 0);
     return {
       status: worst >= 3 ? 'CRITICAL' : worst >= 2 ? 'ATTENTION' : 'OK',
       title:
@@ -1044,69 +911,40 @@ export class ReportsService {
       where: { tenantId, branchId },
       select: { currentStock: true, minimumStock: true },
     });
-    return ingredients.filter(
-      (i) => Number(i.currentStock) <= Number(i.minimumStock),
-    ).length;
+    return ingredients.filter((i) => Number(i.currentStock) <= Number(i.minimumStock)).length;
   }
 
   private groupIngredient(
-    movements: Array<{
-      type: StockMovementType;
-      quantity: unknown;
-      totalCostCents: number | null;
-      ingredient: { name: string; unit: string };
-    }>,
+    movements: Array<{ type: StockMovementType; quantity: unknown; totalCostCents: number | null; ingredient: { name: string; unit: string } }>,
     type: StockMovementType,
   ) {
-    const map = new Map<
-      string,
-      { unit: string; quantity: number; costCents: number }
-    >();
+    const map = new Map<string, { unit: string; quantity: number; costCents: number }>();
     for (const m of movements.filter((x) => x.type === type)) {
-      const acc = map.get(m.ingredient.name) ?? {
-        unit: m.ingredient.unit,
-        quantity: 0,
-        costCents: 0,
-      };
+      const acc = map.get(m.ingredient.name) ?? { unit: m.ingredient.unit, quantity: 0, costCents: 0 };
       acc.quantity += Math.abs(Number(m.quantity));
       acc.costCents += m.totalCostCents ?? 0;
       map.set(m.ingredient.name, acc);
     }
     return [...map.entries()]
-      .map(([name, v]) => ({
-        name,
-        unit: v.unit,
-        quantity: Math.round(v.quantity * 1000) / 1000,
-        costCents: v.costCents,
-      }))
+      .map(([name, v]) => ({ name, unit: v.unit, quantity: Math.round(v.quantity * 1000) / 1000, costCents: v.costCents }))
       .sort((a, b) => b.costCents - a.costCents);
   }
 
   private sumStock(
-    grouped: Array<{
-      type: StockMovementType;
-      _sum: { totalCostCents: number | null };
-    }>,
+    grouped: Array<{ type: StockMovementType; _sum: { totalCostCents: number | null } }>,
     type: StockMovementType,
   ) {
     return grouped.find((g) => g.type === type)?._sum.totalCostCents ?? 0;
   }
 
-  private sumMovements(
-    movements: Array<{ type: string; amountCents: number }>,
-    type: string,
-  ) {
+  private sumMovements(movements: Array<{ type: string; amountCents: number }>, type: string) {
     return movements
       .filter((m) => m.type === type)
       .reduce((t, m) => t + Math.abs(m.amountCents), 0);
   }
 
   private paymentTotals(
-    grouped: Array<{
-      method: PaymentMethod;
-      _sum: { amountCents: number | null };
-      _count: { _all: number };
-    }>,
+    grouped: Array<{ method: PaymentMethod; _sum: { amountCents: number | null }; _count: { _all: number } }>,
   ) {
     const get = (method: PaymentMethod) =>
       grouped.find((g) => g.method === method)?._sum.amountCents ?? 0;
@@ -1137,9 +975,7 @@ export class ReportsService {
       throw new BadRequestException('Período inválido.');
     }
     if (start > end) {
-      throw new BadRequestException(
-        'A data inicial não pode ser depois da final.',
-      );
+      throw new BadRequestException('A data inicial não pode ser depois da final.');
     }
     return { start, end, from, to };
   }

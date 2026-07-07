@@ -7,9 +7,7 @@ import {
 
 const NOW = new Date('2026-07-04T20:00:00Z');
 
-function item(
-  over: Partial<MenuItemInput> & { productId: string },
-): MenuItemInput {
+function item(over: Partial<MenuItemInput> & { productId: string }): MenuItemInput {
   return {
     name: over.productId,
     categoryId: null,
@@ -25,37 +23,16 @@ describe('menu-intel (núcleo puro)', () => {
     // avgMargin será a média das contribuições unitárias dos 4 com custo.
     const inputs: MenuItemInput[] = [
       // margem alta (700) + muito vendido → estrela
-      item({
-        productId: 'star',
-        priceCents: 1000,
-        costCents: 300,
-        unitsSold: 100,
-      }),
+      item({ productId: 'star', priceCents: 1000, costCents: 300, unitsSold: 100 }),
       // margem baixa (100) + muito vendido → cavalo-de-carga
-      item({
-        productId: 'plow',
-        priceCents: 1000,
-        costCents: 900,
-        unitsSold: 100,
-      }),
+      item({ productId: 'plow', priceCents: 1000, costCents: 900, unitsSold: 100 }),
       // margem alta (700) + pouco vendido → quebra-cabeça
-      item({
-        productId: 'puzzle',
-        priceCents: 1000,
-        costCents: 300,
-        unitsSold: 1,
-      }),
+      item({ productId: 'puzzle', priceCents: 1000, costCents: 300, unitsSold: 1 }),
       // margem baixa (100) + pouco vendido → abacaxi
-      item({
-        productId: 'dog',
-        priceCents: 1000,
-        costCents: 900,
-        unitsSold: 1,
-      }),
+      item({ productId: 'dog', priceCents: 1000, costCents: 900, unitsSold: 1 }),
     ];
     const m = classifyMenu(inputs, 30, NOW);
-    const cls = (id: string) =>
-      m.items.find((i) => i.productId === id)!.classification;
+    const cls = (id: string) => m.items.find((i) => i.productId === id)!.classification;
     expect(cls('star')).toBe('star');
     expect(cls('plow')).toBe('plowhorse');
     expect(cls('puzzle')).toBe('puzzle');
@@ -92,24 +69,9 @@ describe('menu-intel (núcleo puro)', () => {
 
   it('menuEvidence traz os pratos acionáveis com ref menu: e severidade', () => {
     const inputs: MenuItemInput[] = [
-      item({
-        productId: 'star',
-        priceCents: 1000,
-        costCents: 300,
-        unitsSold: 100,
-      }),
-      item({
-        productId: 'plow',
-        priceCents: 1000,
-        costCents: 900,
-        unitsSold: 100,
-      }),
-      item({
-        productId: 'dog',
-        priceCents: 1000,
-        costCents: 900,
-        unitsSold: 2,
-      }),
+      item({ productId: 'star', priceCents: 1000, costCents: 300, unitsSold: 100 }),
+      item({ productId: 'plow', priceCents: 1000, costCents: 900, unitsSold: 100 }),
+      item({ productId: 'dog', priceCents: 1000, costCents: 900, unitsSold: 2 }),
     ];
     const m = classifyMenu(inputs, 30, NOW);
     const ev = menuEvidence(m, 3);

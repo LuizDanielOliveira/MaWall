@@ -107,9 +107,10 @@ describe('RealtimeGateway', () => {
     ).resolves.toBeUndefined();
 
     expect(client.disconnect).not.toHaveBeenCalled();
-    expect(client.emit).toHaveBeenCalledWith('realtime.connected', {
-      ok: true,
-    });
+    expect(client.emit).toHaveBeenCalledWith(
+      'realtime.connected',
+      { ok: true },
+    );
     expect(client.emit).not.toHaveBeenCalledWith(
       'realtime.connected',
       expect.objectContaining({

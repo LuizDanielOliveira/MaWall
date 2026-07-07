@@ -18,14 +18,6 @@ function parseTrustProxy(value: string) {
   return value;
 }
 
-const parseOrigins = (...values: Array<string | undefined>) => {
-  return values
-    .filter(Boolean)
-    .flatMap((value) => String(value).split(','))
-    .map((origin) => origin.trim())
-    .filter(Boolean);
-};
-
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
@@ -37,45 +29,29 @@ async function bootstrap() {
     app.set('trust proxy', parseTrustProxy(trustProxy));
   }
 
-  const allowedOrigins = Array.from(
-    new Set([
-      ...parseOrigins(
-        process.env.CORS_ORIGIN,
-        process.env.CORS_ORIGEM,
-        process.env.FRONTEND_URL,
-      ),
-      'https://restaurante-os.up.railway.app',
-    ]),
+  const railwayPublicDomain = configService.get<string>(
+    'RAILWAY_PUBLIC_DOMAIN',
+    '',
   );
+  const configuredOrigins = [
+    configService.get<string>('CORS_ORIGIN', ''),
+    configService.get<string>('FRONTEND_URL', ''),
+    railwayPublicDomain
+      ? railwayPublicDomain.startsWith('http')
+        ? railwayPublicDomain
+        : `https://${railwayPublicDomain}`
+      : '',
+  ];
+  const allowedOrigins = configuredOrigins
+    .flatMap((origin) => origin.split(','))
+    .map((origin) => origin.trim())
+    .filter(Boolean);
 
   app.setGlobalPrefix('api');
 
   app.enableCors({
-    origin: (origin, callback) => {
-      if (!origin) {
-        return callback(null, true);
-      }
-
-      if (allowedOrigins.includes(origin)) {
-        return callback(null, true);
-      }
-
-      return callback(
-        new Error(`Origin not allowed by CORS: ${origin}`),
-        false,
-      );
-    },
+    origin: allowedOrigins,
     credentials: true,
-    methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: [
-      'Origin',
-      'X-Requested-With',
-      'Content-Type',
-      'Accept',
-      'Authorization',
-    ],
-    exposedHeaders: ['Content-Length'],
-    optionsSuccessStatus: 204,
   });
 
   app.use(helmet());
@@ -90,13 +66,9 @@ async function bootstrap() {
     }),
   );
 
-  console.log('[BOOT] CORS allowed origins:', allowedOrigins);
-  console.log('[BOOT] NODE_ENV:', process.env.NODE_ENV);
-  console.log('[BOOT] PORT:', process.env.PORT);
-
   await app.listen(port, '0.0.0.0');
 
   console.log(`API running on http://localhost:${port}/api`);
 }
 
-void bootstrap();
+bootstrap();

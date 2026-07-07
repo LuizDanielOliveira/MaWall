@@ -85,10 +85,7 @@ export function assessStock(
     let risk: StockRiskLevel = 'ok';
     if (daysOfStock !== null && daysOfStock < ruptureDays) {
       risk = 'rupture';
-    } else if (
-      (daysOfStock !== null && daysOfStock < watchDays) ||
-      belowMinimum
-    ) {
+    } else if ((daysOfStock !== null && daysOfStock < watchDays) || belowMinimum) {
       risk = 'watch';
     }
 
@@ -116,8 +113,7 @@ export function assessStock(
   });
 
   // Mais urgente primeiro: ruptura antes de watch; dentro, menos dias primeiro.
-  const rank = (r: StockRiskLevel) =>
-    r === 'rupture' ? 0 : r === 'watch' ? 1 : 2;
+  const rank = (r: StockRiskLevel) => (r === 'rupture' ? 0 : r === 'watch' ? 1 : 2);
   items.sort(
     (a, b) =>
       rank(a.risk) - rank(b.risk) ||
@@ -143,10 +139,7 @@ export interface StockEvidenceItem {
 }
 
 /** Evidência `stock:` para o briefing — os ingredientes em risco. */
-export function stockEvidence(
-  forecast: StockForecast,
-  limit = 3,
-): StockEvidenceItem[] {
+export function stockEvidence(forecast: StockForecast, limit = 3): StockEvidenceItem[] {
   const money = (cents: number) =>
     `R$ ${(cents / 100).toLocaleString('pt-BR', {
       minimumFractionDigits: 2,
