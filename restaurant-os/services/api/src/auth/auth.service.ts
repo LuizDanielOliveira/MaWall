@@ -40,7 +40,9 @@ export class AuthService {
     ip?: string,
     user?: { id: string; tenantId: string; branchId: string | null } | null,
   ) {
-    this.logger.warn(`Login falhou (${reason}) para "${email}" de ${ip ?? '?'}`);
+    this.logger.warn(
+      `Login falhou (${reason}) para "${email}" de ${ip ?? '?'}`,
+    );
     if (!user) return;
     await this.auditLogService
       .create({

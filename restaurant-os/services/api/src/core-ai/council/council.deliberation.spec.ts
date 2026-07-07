@@ -32,9 +32,19 @@ describe('buildDeliberation (Conselho da Sinapse — deliberação pura)', () =>
       ],
       proposals: [
         // serviço (mal resolvido) proposto primeiro
-        { text: 'Atenda a Mesa 2', refs: ['table:b'], kind: 'table', severity: 'warning' },
+        {
+          text: 'Atenda a Mesa 2',
+          refs: ['table:b'],
+          kind: 'table',
+          severity: 'warning',
+        },
         // limpeza (bem resolvida) proposta depois
-        { text: 'Libere a Mesa 1', refs: ['table:a'], kind: 'table', severity: 'warning' },
+        {
+          text: 'Libere a Mesa 1',
+          refs: ['table:a'],
+          kind: 'table',
+          severity: 'warning',
+        },
       ],
       resolutionByKind: { table: { rate: 0.9, observed: 10 } },
       acceptanceRate: 0.8,
@@ -51,8 +61,21 @@ describe('buildDeliberation (Conselho da Sinapse — deliberação pura)', () =>
     const d = buildDeliberation({
       ...base,
       anomalies: ['Mesa 8 aguardando há mais de 8 dias'],
-      topSignals: [{ ref: 'table:x', kind: 'table_payment', summary: 'Mesa 8 aguardando há mais de 8 dias' }],
-      proposals: [{ text: 'Feche a Mesa 8', refs: ['table:x'], kind: 'table', severity: 'warning' }],
+      topSignals: [
+        {
+          ref: 'table:x',
+          kind: 'table_payment',
+          summary: 'Mesa 8 aguardando há mais de 8 dias',
+        },
+      ],
+      proposals: [
+        {
+          text: 'Feche a Mesa 8',
+          refs: ['table:x'],
+          kind: 'table',
+          severity: 'warning',
+        },
+      ],
     });
     const guard = d.steps.find((s) => s.agentKey === 'guardiao');
     expect(guard!.text.toLowerCase()).toContain('anomalia');
@@ -70,11 +93,23 @@ describe('buildDeliberation (Conselho da Sinapse — deliberação pura)', () =>
   it('o PILOTO só oferece auto-execução do que o gestor liberou', () => {
     const withTable = {
       ...base,
-      topSignals: [{ ref: 'table:a', kind: 'table_dirty', summary: 'Mesa 1 suja' }],
-      proposals: [{ text: 'Libere a Mesa 1', refs: ['table:a'], kind: 'table', severity: 'info' as const }],
+      topSignals: [
+        { ref: 'table:a', kind: 'table_dirty', summary: 'Mesa 1 suja' },
+      ],
+      proposals: [
+        {
+          text: 'Libere a Mesa 1',
+          refs: ['table:a'],
+          kind: 'table',
+          severity: 'info' as const,
+        },
+      ],
     };
     const off = buildDeliberation(withTable);
-    const on = buildDeliberation({ ...withTable, autopilotEnabled: ['table.mark_clean'] });
+    const on = buildDeliberation({
+      ...withTable,
+      autopilotEnabled: ['table.mark_clean'],
+    });
     const pilotoOff = off.steps.find((s) => s.agentKey === 'piloto')!;
     const pilotoOn = on.steps.find((s) => s.agentKey === 'piloto')!;
     expect(pilotoOff.text.toLowerCase()).toContain('me libere');

@@ -72,14 +72,21 @@ export class PatternMonitor implements OnModuleInit, OnModuleDestroy {
           await this.patterns.computeAndStore(branch.tenantId, branch.id, now);
           await this.forecast.computeAndStore(branch.tenantId, branch.id, now);
           // Backtest: mede a mira das previsões já vencidas (Degrau 1).
-          await this.forecastAccuracy.computeAndStore(branch.tenantId, branch.id, now);
+          await this.forecastAccuracy.computeAndStore(
+            branch.tenantId,
+            branch.id,
+            now,
+          );
           // Engenharia de cardápio (Degrau 4): recomputa só quando >6h (cache).
           await this.menu.latest(branch.tenantId, branch.id, now);
           // Demanda/estoque (Degrau 4): risco de ruptura (mesmo cache de 6h).
           await this.demand.latest(branch.tenantId, branch.id, now);
         } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
-          this.logger.error(`Pattern tick falhou branch=${branch.id}: ${message}`);
+          const message =
+            error instanceof Error ? error.message : String(error);
+          this.logger.error(
+            `Pattern tick falhou branch=${branch.id}: ${message}`,
+          );
         }
       }
     } finally {

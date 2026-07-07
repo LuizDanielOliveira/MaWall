@@ -71,7 +71,9 @@ export function buildOccupancyForecast(input: {
   const nowCurve = curveAverage(profile, now.getDay(), now.getHours());
 
   const windows: ForecastWindow[] = FORECAST_WINDOWS_MIN.map((atMin) => {
-    const departures = departureOffsets.filter((offset) => offset <= atMin).length;
+    const departures = departureOffsets.filter(
+      (offset) => offset <= atMin,
+    ).length;
 
     const reservations = input.reservations.filter((reservation) => {
       const offset = (reservation.startsAt.getTime() - now.getTime()) / 60_000;
@@ -80,7 +82,11 @@ export function buildOccupancyForecast(input: {
 
     // Walk-in: delta do padrão histórico entre o slot futuro e o atual.
     const target = new Date(now.getTime() + atMin * 60_000);
-    const targetCurve = curveAverage(profile, target.getDay(), target.getHours());
+    const targetCurve = curveAverage(
+      profile,
+      target.getDay(),
+      target.getHours(),
+    );
     const walkins =
       targetCurve && nowCurve
         ? Math.max(0, Math.round(targetCurve.avgActive - nowCurve.avgActive))
@@ -102,9 +108,13 @@ export function buildOccupancyForecast(input: {
   });
 
   const fillThreshold = Math.max(1, Math.ceil(totalTables * 0.95));
-  const fillWindow = windows.find((window) => window.expectedActive >= fillThreshold);
+  const fillWindow = windows.find(
+    (window) => window.expectedActive >= fillThreshold,
+  );
   const fillsInMin = fillWindow ? fillWindow.atMin : null;
-  const freeingBeforeFill = fillWindow ? fillWindow.departures : windows[windows.length - 1]?.departures ?? 0;
+  const freeingBeforeFill = fillWindow
+    ? fillWindow.departures
+    : (windows[windows.length - 1]?.departures ?? 0);
 
   // Confiança honesta: cresce com a amostra do perfil, teto 0.85.
   const sampled = profile?.sessionsSampled ?? 0;
@@ -139,25 +149,29 @@ export class ForecastService {
   ): Promise<OccupancyForecast> {
     const horizon = new Date(now.getTime() + 120 * 60_000);
 
-    const [totalTables, activeSessions, reservations, profile] = await Promise.all([
-      this.prisma.restaurantTable.count({
-        where: { tenantId, branchId, status: { not: 'BLOCKED' } },
-      }),
-      this.prisma.tableSession.findMany({
-        where: { tenantId, branchId, status: 'OPEN' },
-        select: { openedAt: true, partySize: true },
-      }),
-      this.prisma.reservation.findMany({
-        where: {
-          tenantId,
-          branchId,
-          status: 'CONFIRMED',
-          startsAt: { gte: new Date(now.getTime() - 15 * 60_000), lte: horizon },
-        },
-        select: { startsAt: true },
-      }),
-      this.patterns.getProfile(tenantId, branchId, now),
-    ]);
+    const [totalTables, activeSessions, reservations, profile] =
+      await Promise.all([
+        this.prisma.restaurantTable.count({
+          where: { tenantId, branchId, status: { not: 'BLOCKED' } },
+        }),
+        this.prisma.tableSession.findMany({
+          where: { tenantId, branchId, status: 'OPEN' },
+          select: { openedAt: true, partySize: true },
+        }),
+        this.prisma.reservation.findMany({
+          where: {
+            tenantId,
+            branchId,
+            status: 'CONFIRMED',
+            startsAt: {
+              gte: new Date(now.getTime() - 15 * 60_000),
+              lte: horizon,
+            },
+          },
+          select: { startsAt: true },
+        }),
+        this.patterns.getProfile(tenantId, branchId, now),
+      ]);
 
     const forecast = buildOccupancyForecast({
       now,

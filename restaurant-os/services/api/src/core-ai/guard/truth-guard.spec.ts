@@ -1,8 +1,4 @@
-import {
-  guardStatements,
-  type Evidence,
-  type Statement,
-} from './truth-guard';
+import { guardStatements, type Evidence, type Statement } from './truth-guard';
 
 const evidence: Evidence[] = [
   { ref: 'deadline:1', kind: 'deadline_breach', summary: 'item X estourou' },
@@ -21,7 +17,9 @@ describe('guardStatements (truth hierarchy)', () => {
   });
 
   it('refuses a statement without cited evidence', () => {
-    const s: Statement[] = [{ text: 'A cozinha vai melhorar', evidenceRefs: [] }];
+    const s: Statement[] = [
+      { text: 'A cozinha vai melhorar', evidenceRefs: [] },
+    ];
     const r = guardStatements(s, evidence);
     expect(r.grounded).toHaveLength(0);
     expect(r.refused[0].reason).toContain('sem evid');

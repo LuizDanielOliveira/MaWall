@@ -99,11 +99,31 @@ describe('pattern.service (núcleo puro)', () => {
       sessions: [],
       statusHistory: [
         // Mesa A: suja às 0min, limpa às 8min → limpeza 8min
-        { tableId: 'a', fromStatus: 'OCCUPIED', toStatus: 'DIRTY', createdAt: at(0) },
-        { tableId: 'a', fromStatus: 'DIRTY', toStatus: 'AVAILABLE', createdAt: at(8) },
+        {
+          tableId: 'a',
+          fromStatus: 'OCCUPIED',
+          toStatus: 'DIRTY',
+          createdAt: at(0),
+        },
+        {
+          tableId: 'a',
+          fromStatus: 'DIRTY',
+          toStatus: 'AVAILABLE',
+          createdAt: at(8),
+        },
         // Mesa B: pagamento às 10min, liberou às 22min → espera 12min
-        { tableId: 'b', fromStatus: 'OCCUPIED', toStatus: 'WAITING_PAYMENT', createdAt: at(10) },
-        { tableId: 'b', fromStatus: 'WAITING_PAYMENT', toStatus: 'DIRTY', createdAt: at(22) },
+        {
+          tableId: 'b',
+          fromStatus: 'OCCUPIED',
+          toStatus: 'WAITING_PAYMENT',
+          createdAt: at(10),
+        },
+        {
+          tableId: 'b',
+          fromStatus: 'WAITING_PAYMENT',
+          toStatus: 'DIRTY',
+          createdAt: at(22),
+        },
       ],
       prepTimes: [],
       closedBills: [],

@@ -23,10 +23,7 @@ export class BarController {
 
   @RequirePermissions('bar.queue.view')
   @Get('tickets')
-  findTickets(
-    @CurrentUser() user: JwtPayload,
-    @Query() query: TicketQueryDto,
-  ) {
+  findTickets(@CurrentUser() user: JwtPayload, @Query() query: TicketQueryDto) {
     return this.kitchenService.findTickets(user, 'bar', query);
   }
 

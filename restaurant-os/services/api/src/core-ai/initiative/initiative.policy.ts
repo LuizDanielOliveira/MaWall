@@ -25,7 +25,13 @@ export interface Nudge {
 
 export interface SuppressedNudge {
   nudge: Nudge;
-  reason: 'quiet' | 'min-priority' | 'muted' | 'rate-limit' | 'dismiss-learned' | 'low-confidence';
+  reason:
+    | 'quiet'
+    | 'min-priority'
+    | 'muted'
+    | 'rate-limit'
+    | 'dismiss-learned'
+    | 'low-confidence';
 }
 
 export interface InitiativeSignals {
@@ -90,13 +96,20 @@ export function detectNudges(s: InitiativeSignals): Nudge[] {
   const out: Nudge[] = [];
 
   // 1) SURGE — vai lotar e a produção pode não acompanhar.
-  if (s.forecast && s.forecast.fillsInMin !== null && s.forecast.confidence >= 0.35) {
+  if (
+    s.forecast &&
+    s.forecast.fillsInMin !== null &&
+    s.forecast.confidence >= 0.35
+  ) {
     const mins = s.forecast.fillsInMin;
     if (mins <= 45) {
       const urgency = 45 - mins; // 0..45
       const busyKitchen = s.kitchenPending >= 5;
       const priority = clampPriority(
-        60 + urgency * 0.6 + (busyKitchen ? 15 : 0) + s.forecast.confidence * 10,
+        60 +
+          urgency * 0.6 +
+          (busyKitchen ? 15 : 0) +
+          s.forecast.confidence * 10,
       );
       const kitchenNote = busyKitchen
         ? ` A cozinha já tem ${s.kitchenPending} em preparo — reforce a escala e segure os couvert.`
@@ -129,7 +142,9 @@ export function detectNudges(s: InitiativeSignals): Nudge[] {
 
   // 3) DRIFT — movimento muito abaixo do normal para o horário.
   if (s.drift && s.drift.deviationPct <= -30 && s.drift.expected >= 3) {
-    const priority = clampPriority(50 + Math.min(30, Math.abs(s.drift.deviationPct) - 30));
+    const priority = clampPriority(
+      50 + Math.min(30, Math.abs(s.drift.deviationPct) - 30),
+    );
     out.push({
       category: 'drift',
       priority,
@@ -181,7 +196,13 @@ export function applyGovernance(
   const suppressed: SuppressedNudge[] = [];
 
   if (!config.enabled) {
-    return { fired, suppressed: candidates.map((nudge) => ({ nudge, reason: 'muted' as const })) };
+    return {
+      fired,
+      suppressed: candidates.map((nudge) => ({
+        nudge,
+        reason: 'muted' as const,
+      })),
+    };
   }
 
   const quiet = config.quietHours.includes(ctx.hour);
@@ -206,11 +227,13 @@ export function applyGovernance(
     // Aprende-com-descarte: categoria descartada seguidamente pede muito mais.
     const streak = ctx.dismissStreak[nudge.category] ?? 0;
     const effectiveMin =
-      config.minPriority + (streak >= DISMISS_DAMPEN_AT ? DISMISS_DAMPEN_BONUS : 0);
+      config.minPriority +
+      (streak >= DISMISS_DAMPEN_AT ? DISMISS_DAMPEN_BONUS : 0);
     if (nudge.priority < effectiveMin) {
       suppressed.push({
         nudge,
-        reason: streak >= DISMISS_DAMPEN_AT ? 'dismiss-learned' : 'min-priority',
+        reason:
+          streak >= DISMISS_DAMPEN_AT ? 'dismiss-learned' : 'min-priority',
       });
       continue;
     }

@@ -80,7 +80,8 @@ export function rankEpisodes(
   return episodes
     .map((episode) => {
       const sim = similarity(current, episode.signature);
-      const score = sim * Math.max(0.1, episode.salience) * recencyDecay(episode.at, now);
+      const score =
+        sim * Math.max(0.1, episode.salience) * recencyDecay(episode.at, now);
       return { episode, similarity: sim, score };
     })
     .filter((r) => r.similarity >= minSimilarity)
@@ -97,13 +98,12 @@ export function recallSummary(r: RankedEpisode): string {
     e.action && e.action.by !== 'none'
       ? ` — ${e.action.title ?? e.action.kind}`
       : '';
-  const result =
-    e.outcome.resolved
-      ? e.outcome.minutesToResolve
-        ? `, resolveu em ${e.outcome.minutesToResolve}min`
-        : ', resolveu'
-      : e.outcome.verdict === 'bad'
-        ? ', não deu certo'
-        : '';
+  const result = e.outcome.resolved
+    ? e.outcome.minutesToResolve
+      ? `, resolveu em ${e.outcome.minutesToResolve}min`
+      : ', resolveu'
+    : e.outcome.verdict === 'bad'
+      ? ', não deu certo'
+      : '';
   return `Isso lembra ${when} (${sim}% parecido): ${e.context.note}${did}${result}.`;
 }

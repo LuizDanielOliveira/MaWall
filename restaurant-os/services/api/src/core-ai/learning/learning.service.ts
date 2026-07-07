@@ -122,10 +122,19 @@ export class LearningService {
     // (o humano avaliou o briefing inteiro — atribuição honesta, não inventada).
     const byKind = new Map<LearningKind, KindLearning>();
     for (const kind of KIND_ORDER) {
-      byKind.set(kind, { kind, accepted: 0, rejected: 0, ignored: 0, total: 0, acceptanceRate: null });
+      byKind.set(kind, {
+        kind,
+        accepted: 0,
+        rejected: 0,
+        ignored: 0,
+        total: 0,
+        acceptanceRate: null,
+      });
     }
     for (const row of rows) {
-      const data = row.decisionLog?.decisionData as { grounded?: Statement[] } | null;
+      const data = row.decisionLog?.decisionData as {
+        grounded?: Statement[];
+      } | null;
       const grounded = Array.isArray(data?.grounded) ? data.grounded : [];
       const kinds = new Set<LearningKind>(grounded.map(statementKind));
       if (kinds.size === 0) kinds.add('other');
@@ -145,11 +154,19 @@ export class LearningService {
     const recentNotes = rows
       .filter((row) => row.note && row.note.trim().length > 0)
       .slice(0, 5)
-      .map((row) => ({ verdict: row.verdict, note: row.note!.trim(), createdAt: row.createdAt }));
+      .map((row) => ({
+        verdict: row.verdict,
+        note: row.note!.trim(),
+        createdAt: row.createdAt,
+      }));
 
-    const lastData = lastDecision?.decisionData as { learning?: { adjustments?: string[] } } | null;
+    const lastData = lastDecision?.decisionData as {
+      learning?: { adjustments?: string[] };
+    } | null;
     const lastAdjustments = Array.isArray(lastData?.learning?.adjustments)
-      ? lastData.learning.adjustments.filter((a): a is string => typeof a === 'string')
+      ? lastData.learning.adjustments.filter(
+          (a): a is string => typeof a === 'string',
+        )
       : [];
 
     return {
@@ -157,7 +174,9 @@ export class LearningService {
       decisions,
       feedbacks,
       memorySize: decisions + feedbacks,
-      kinds: [...byKind.values()].filter((k) => k.total > 0 || k.kind !== 'other'),
+      kinds: [...byKind.values()].filter(
+        (k) => k.total > 0 || k.kind !== 'other',
+      ),
       recentNotes,
       lastAdjustments,
       resolution,
@@ -178,7 +197,11 @@ export class LearningService {
     const lowKinds = new Map<LearningKind, KindLearning>();
     for (const kind of profile.kinds) {
       const judged = kind.accepted + kind.rejected;
-      if (judged >= 3 && kind.acceptanceRate !== null && kind.acceptanceRate < 0.34) {
+      if (
+        judged >= 3 &&
+        kind.acceptanceRate !== null &&
+        kind.acceptanceRate < 0.34
+      ) {
         lowKinds.set(kind.kind, kind);
       }
     }
@@ -204,7 +227,9 @@ export class LearningService {
         continue;
       }
       demoted.push(
-        statement.severity === 'warning' ? { ...statement, severity: 'info' } : statement,
+        statement.severity === 'warning'
+          ? { ...statement, severity: 'info' }
+          : statement,
       );
     }
     for (const [kind, stats] of lowKinds) {
@@ -256,7 +281,9 @@ export class LearningService {
     // Fase 8-B: o que o MUNDO fez com as recomendações (desfecho observado).
     const resolution = profile.resolution;
     if (resolution.observed >= 3 && resolution.rate !== null) {
-      const avg = resolution.avgMinutes ? ` em ~${resolution.avgMinutes}min` : '';
+      const avg = resolution.avgMinutes
+        ? ` em ~${resolution.avgMinutes}min`
+        : '';
       lines.push(
         `- Desfecho real: ${Math.round(resolution.rate * 100)}% das recomendações de mesa foram resolvidas${avg} (${resolution.observed} observada(s))`,
       );
@@ -275,7 +302,8 @@ export class LearningService {
     if (lines.length === 0) return null;
     return (
       'Aprendizado do feedback humano DESTA filial (adapte tom e prioridade; ' +
-      'nunca omita riscos críticos):\n' + lines.join('\n')
+      'nunca omita riscos críticos):\n' +
+      lines.join('\n')
     );
   }
 }

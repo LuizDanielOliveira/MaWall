@@ -14,7 +14,13 @@ export class PermissionsController {
   findAll() {
     return this.prisma.permission.findMany({
       orderBy: [{ module: 'asc' }, { key: 'asc' }],
-      select: { id: true, key: true, name: true, description: true, module: true },
+      select: {
+        id: true,
+        key: true,
+        name: true,
+        description: true,
+        module: true,
+      },
     });
   }
 }

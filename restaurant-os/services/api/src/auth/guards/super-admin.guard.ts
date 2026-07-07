@@ -26,7 +26,10 @@ export class SuperAdminGuard implements CanActivate {
     }
 
     if (
-      !isSuperAdminEmail(email, this.configService.get<string>('SUPER_ADMIN_EMAILS'))
+      !isSuperAdminEmail(
+        email,
+        this.configService.get<string>('SUPER_ADMIN_EMAILS'),
+      )
     ) {
       throw new ForbiddenException(
         'Acesso restrito ao super-admin da plataforma',

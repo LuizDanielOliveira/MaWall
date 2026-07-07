@@ -17,7 +17,11 @@ const view = (
 
 const source = (over: Partial<OrderSourceRow> = {}): OrderSourceRow => ({
   status: 'SENT',
-  items: [{ status: 'IN_PREPARATION' }, { status: 'DELIVERED' }, { status: 'CANCELLED' }],
+  items: [
+    { status: 'IN_PREPARATION' },
+    { status: 'DELIVERED' },
+    { status: 'CANCELLED' },
+  ],
   ...over,
 });
 
@@ -29,17 +33,27 @@ describe('diffOrderState', () => {
   it('acusa missing_in_source quando não há linha na tabela Order', () => {
     const drift = diffOrderState(view(), null);
     expect(drift).toHaveLength(1);
-    expect(drift[0]).toMatchObject({ kind: 'missing_in_source', knownGap: false });
+    expect(drift[0]).toMatchObject({
+      kind: 'missing_in_source',
+      knownGap: false,
+    });
   });
 
   it('contagem de itens divergente é BUG (knownGap=false)', () => {
     const drift = diffOrderState(view({ itemCount: 5 }), source());
     const itemDrift = drift.find((d) => d.kind === 'item_count');
-    expect(itemDrift).toMatchObject({ expected: 2, actual: 5, knownGap: false });
+    expect(itemDrift).toMatchObject({
+      expected: 2,
+      actual: 5,
+      knownGap: false,
+    });
   });
 
   it('status pós-send (projeção SENT, fonte READY) é gap CONHECIDO', () => {
-    const drift = diffOrderState(view({ status: 'SENT' }), source({ status: 'READY' }));
+    const drift = diffOrderState(
+      view({ status: 'SENT' }),
+      source({ status: 'READY' }),
+    );
     const statusDrift = drift.find((d) => d.kind === 'status');
     expect(statusDrift).toMatchObject({
       expected: 'READY',

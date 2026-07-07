@@ -197,25 +197,34 @@ export class AssistantService {
     branchId: string,
     now: Date = new Date(),
   ): Promise<Briefing> {
-    const [{ riskLevel, evidence }, learningProfile, calibrationNote] = await Promise.all([
-      this.evidenceService.gather(tenantId, branchId, now),
-      this.learning.profile(tenantId, branchId),
-      this.calibration.note(tenantId, branchId, now).catch(() => null),
-    ]);
+    const [{ riskLevel, evidence }, learningProfile, calibrationNote] =
+      await Promise.all([
+        this.evidenceService.gather(tenantId, branchId, now),
+        this.learning.profile(tenantId, branchId),
+        this.calibration.note(tenantId, branchId, now).catch(() => null),
+      ]);
 
     // Claude (se habilitado) redige a partir da evidência + APRENDIZADO +
     // AUTOAVALIAÇÃO (a IA admite onde não confia); senão, determinístico. Em
     // ambos os casos a saída passa pelo MESMO guard.
-    const learningContext = [this.learning.promptContext(learningProfile), calibrationNote]
+    const learningContext = [
+      this.learning.promptContext(learningProfile),
+      calibrationNote,
+    ]
       .filter(Boolean)
       .join(' ');
     let source: 'llm' | 'deterministic' = 'deterministic';
     let candidates: Statement[] | null = null;
     if (this.llm.enabled) {
-      candidates = await this.llm.compose(evidence, riskLevel, learningContext, {
-        tenantId,
-        branchId,
-      });
+      candidates = await this.llm.compose(
+        evidence,
+        riskLevel,
+        learningContext,
+        {
+          tenantId,
+          branchId,
+        },
+      );
       if (candidates && candidates.length > 0) source = 'llm';
     }
     if (!candidates || candidates.length === 0) {
@@ -227,7 +236,10 @@ export class AssistantService {
 
     // Aprendizado aplicado APÓS o guard: re-ranking por aceitação humana,
     // auditável (os ajustes ficam gravados na própria decisão).
-    const applied = this.learning.applyLearning(guarded.grounded, learningProfile);
+    const applied = this.learning.applyLearning(
+      guarded.grounded,
+      learningProfile,
+    );
 
     const decisionId = await this.logDecision(tenantId, branchId, {
       source,

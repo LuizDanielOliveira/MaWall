@@ -920,7 +920,7 @@ export class OrdersService {
           continue;
         }
 
-        const stationId = item.kitchenStationId as string;
+        const stationId = item.kitchenStationId;
         const currentItems = groupedByStation.get(stationId) ?? [];
         currentItems.push(item);
         groupedByStation.set(stationId, currentItems);
@@ -1188,14 +1188,9 @@ export class OrdersService {
       },
     );
 
-    this.realtimeService.emitToBranch(
-      user.tenantId,
-      branchId,
-      'bill.updated',
-      {
-        bill: fullOrder.session.bill,
-      },
-    );
+    this.realtimeService.emitToBranch(user.tenantId, branchId, 'bill.updated', {
+      bill: fullOrder.session.bill,
+    });
 
     this.logger.log(
       `Order sent order=${orderId} tenant=${user.tenantId} branch=${branchId} kitchen=${hasKitchenItems} bar=${hasBarItems} durationMs=${Date.now() - startedAt}`,
@@ -1667,12 +1662,12 @@ export class OrdersService {
       bill.status === BillStatus.OPEN
         ? BillStatus.OPEN
         : bill.paidCents <= 0
-        ? bill.status === BillStatus.PAYMENT_REQUESTED
-          ? BillStatus.PAYMENT_REQUESTED
-          : BillStatus.OPEN
-        : bill.paidCents < totalCents
-          ? BillStatus.PARTIALLY_PAID
-          : BillStatus.PAID;
+          ? bill.status === BillStatus.PAYMENT_REQUESTED
+            ? BillStatus.PAYMENT_REQUESTED
+            : BillStatus.OPEN
+          : bill.paidCents < totalCents
+            ? BillStatus.PARTIALLY_PAID
+            : BillStatus.PAID;
 
     await tx.bill.update({
       where: { id: billId },

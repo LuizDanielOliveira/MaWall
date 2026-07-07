@@ -445,7 +445,9 @@ export class TableSessionsService {
         tenantId: user.tenantId,
         branchId,
         tableSessionId: id,
-        type: customerId ? 'session.customer_linked' : 'session.customer_unlinked',
+        type: customerId
+          ? 'session.customer_linked'
+          : 'session.customer_unlinked',
         message: customerId
           ? `Cliente vinculado: ${customerName}`
           : 'Cliente desvinculado',

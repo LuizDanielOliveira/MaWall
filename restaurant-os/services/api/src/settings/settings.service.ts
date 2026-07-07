@@ -64,9 +64,11 @@ export class SettingsService {
     const branchId = this.getBranchId(user);
     const current = await this.ensureBranchSettings(user.tenantId, branchId);
 
-    const late = dto.lateOrderThresholdMinutes ?? current.lateOrderThresholdMinutes;
+    const late =
+      dto.lateOrderThresholdMinutes ?? current.lateOrderThresholdMinutes;
     const critical =
-      dto.criticalOrderThresholdMinutes ?? current.criticalOrderThresholdMinutes;
+      dto.criticalOrderThresholdMinutes ??
+      current.criticalOrderThresholdMinutes;
     if (critical < late) {
       throw new BadRequestException(
         'O tempo de pedido crítico deve ser maior ou igual ao tempo de atraso.',

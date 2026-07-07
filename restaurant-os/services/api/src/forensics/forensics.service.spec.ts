@@ -58,18 +58,52 @@ describe('ForensicsService (correlationId completude)', () => {
         },
       });
 
-    await ev(1, 'TableSession', sessionId, 'table_session.opened', { tableSessionId: sessionId, tableId: 't' }, 0);
-    await ev(1, 'Order', orderId, 'order.sent', {
-      orderId, tableSessionId: sessionId, billId: 'b',
-      items: [{ orderItemId: itemId, status: 'IN_PREPARATION', prepMinutes: 10 }],
-    }, 2);
+    await ev(
+      1,
+      'TableSession',
+      sessionId,
+      'table_session.opened',
+      { tableSessionId: sessionId, tableId: 't' },
+      0,
+    );
+    await ev(
+      1,
+      'Order',
+      orderId,
+      'order.sent',
+      {
+        orderId,
+        tableSessionId: sessionId,
+        billId: 'b',
+        items: [
+          { orderItemId: itemId, status: 'IN_PREPARATION', prepMinutes: 10 },
+        ],
+      },
+      2,
+    );
     // SEM tableSessionId no payload — só alcançável por correlationId.
-    await ev(2, 'Order', orderId, 'order.item.ready', { orderId, orderItemIds: [itemId], status: 'READY' }, 40);
-    await ev(2, 'TableSession', sessionId, 'table_session.closed', { tableSessionId: sessionId }, 55);
+    await ev(
+      2,
+      'Order',
+      orderId,
+      'order.item.ready',
+      { orderId, orderItemIds: [itemId], status: 'READY' },
+      40,
+    );
+    await ev(
+      2,
+      'TableSession',
+      sessionId,
+      'table_session.closed',
+      { tableSessionId: sessionId },
+      55,
+    );
   });
 
   afterAll(async () => {
-    await prisma.eventStoreEntry.deleteMany({ where: { correlationId: sessionId } });
+    await prisma.eventStoreEntry.deleteMany({
+      where: { correlationId: sessionId },
+    });
     await moduleRef.close();
   });
 

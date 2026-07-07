@@ -25,10 +25,7 @@ export class CategoriesController {
 
   @RequirePermissions('product.view')
   @Get()
-  findAll(
-    @CurrentUser() user: JwtPayload,
-    @Query() query: CategoryQueryDto,
-  ) {
+  findAll(@CurrentUser() user: JwtPayload, @Query() query: CategoryQueryDto) {
     return this.categoriesService.findAll(user, query);
   }
 

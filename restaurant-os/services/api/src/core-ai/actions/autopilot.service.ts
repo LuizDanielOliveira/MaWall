@@ -1,8 +1,4 @@
-import {
-  BadRequestException,
-  Injectable,
-  Logger,
-} from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import type { JwtPayload } from '../../auth/auth.types';
@@ -64,9 +60,17 @@ export class AutopilotService {
     return this.config.get<string>('AUTOPILOT_ENABLED', 'true') !== 'false';
   }
 
-  async getConfig(tenantId: string, branchId: string): Promise<AutopilotConfig> {
+  async getConfig(
+    tenantId: string,
+    branchId: string,
+  ): Promise<AutopilotConfig> {
     const row = await this.prisma.aiInsight.findFirst({
-      where: { tenantId, branchId, type: 'GENERAL', title: AUTOPILOT_CONFIG_TITLE },
+      where: {
+        tenantId,
+        branchId,
+        type: 'GENERAL',
+        title: AUTOPILOT_CONFIG_TITLE,
+      },
       orderBy: { createdAt: 'desc' },
       select: { data: true },
     });
@@ -80,7 +84,9 @@ export class AutopilotService {
     branchId: string,
   ): Promise<AutopilotGovernance> {
     const config = await this.getConfig(tenantId, branchId);
-    const since = new Date(Date.now() - GOVERNANCE_WINDOW_DAYS * 24 * 60 * 60 * 1000);
+    const since = new Date(
+      Date.now() - GOVERNANCE_WINDOW_DAYS * 24 * 60 * 60 * 1000,
+    );
     const keys = Object.keys(ACTION_CATALOG) as ActionKey[];
 
     const actions = await Promise.all(
@@ -150,7 +156,12 @@ export class AutopilotService {
     const next = { ...config, [key]: enabled };
 
     const existing = await this.prisma.aiInsight.findFirst({
-      where: { tenantId, branchId, type: 'GENERAL', title: AUTOPILOT_CONFIG_TITLE },
+      where: {
+        tenantId,
+        branchId,
+        type: 'GENERAL',
+        title: AUTOPILOT_CONFIG_TITLE,
+      },
       orderBy: { createdAt: 'desc' },
       select: { id: true },
     });
@@ -161,9 +172,14 @@ export class AutopilotService {
       data: next as unknown as Prisma.InputJsonValue,
     };
     if (existing) {
-      await this.prisma.aiInsight.update({ where: { id: existing.id }, data: payload });
+      await this.prisma.aiInsight.update({
+        where: { id: existing.id },
+        data: payload,
+      });
     } else {
-      await this.prisma.aiInsight.create({ data: { tenantId, branchId, ...payload } });
+      await this.prisma.aiInsight.create({
+        data: { tenantId, branchId, ...payload },
+      });
     }
 
     await this.audit.create({
@@ -226,7 +242,8 @@ export class AutopilotService {
             );
           } catch (error) {
             // Estado mudou entre a leitura e o apply → ignora silenciosamente.
-            const message = error instanceof Error ? error.message : String(error);
+            const message =
+              error instanceof Error ? error.message : String(error);
             this.logger.debug(`Autopilot pulou ${rec.id}: ${message}`);
           }
         }
@@ -255,7 +272,7 @@ export class AutopilotService {
           source: 'ai-autopilot',
           actionKey: result.actionKey,
           tableId: result.tableId,
-        } as unknown as Prisma.InputJsonValue,
+        },
       },
     });
   }
