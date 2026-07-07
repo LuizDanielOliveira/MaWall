@@ -34,7 +34,8 @@ export class OperationalConsistencyService {
   constructor(private readonly prisma: PrismaService) {}
 
   private getBranchId(user: JwtPayload) {
-    if (!user.branchId) throw new BadRequestException('Usuário sem filial ativa');
+    if (!user.branchId)
+      throw new BadRequestException('Usuário sem filial ativa');
     return user.branchId;
   }
 
@@ -66,7 +67,11 @@ export class OperationalConsistencyService {
     });
 
     const availableWithSession = await this.prisma.restaurantTable.count({
-      where: { ...where, status: 'AVAILABLE', sessions: { some: { status: 'OPEN' } } },
+      where: {
+        ...where,
+        status: 'AVAILABLE',
+        sessions: { some: { status: 'OPEN' } },
+      },
     });
     checks.push({
       key: 'tables_available_with_session',
@@ -99,7 +104,9 @@ export class OperationalConsistencyService {
       where: { ...where, status: 'CLOSED' },
       select: { paidCents: true, totalCents: true },
     });
-    const billsRemaining = closedBills.filter((b) => b.paidCents < b.totalCents).length;
+    const billsRemaining = closedBills.filter(
+      (b) => b.paidCents < b.totalCents,
+    ).length;
     checks.push({
       key: 'bills_closed_with_remaining',
       label: 'Contas fechadas com saldo a pagar',
@@ -145,10 +152,17 @@ export class OperationalConsistencyService {
         .filter((p) => p.method === 'CASH')
         .reduce((s, p) => s + p.amountCents, 0);
       const sum = (t: string) =>
-        reg.movements.filter((m) => m.type === t).reduce((s, m) => s + m.amountCents, 0);
+        reg.movements
+          .filter((m) => m.type === t)
+          .reduce((s, m) => s + m.amountCents, 0);
       const expected =
-        reg.openingAmountCents + cash + sum('IN') - sum('OUT') - sum('WITHDRAWAL');
-      if (reg.expectedCashCents != null && reg.expectedCashCents !== expected) cashDrift += 1;
+        reg.openingAmountCents +
+        cash +
+        sum('IN') -
+        sum('OUT') -
+        sum('WITHDRAWAL');
+      if (reg.expectedCashCents != null && reg.expectedCashCents !== expected)
+        cashDrift += 1;
     }
     checks.push({
       key: 'cash_expected_drift',
@@ -218,7 +232,11 @@ export class OperationalConsistencyService {
     });
 
     const staleWaitlist = await this.prisma.waitlistEntry.count({
-      where: { ...where, status: { in: ['WAITING', 'CALLED'] }, createdAt: { lte: staleCutoff } },
+      where: {
+        ...where,
+        status: { in: ['WAITING', 'CALLED'] },
+        createdAt: { lte: staleCutoff },
+      },
     });
     checks.push({
       key: 'waitlist_stale',

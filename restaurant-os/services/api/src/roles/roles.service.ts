@@ -110,7 +110,10 @@ export class RolesService {
           : {}),
       },
     });
-    await this.audit(actor, 'role.updated', id, { before: role, after: updated });
+    await this.audit(actor, 'role.updated', id, {
+      before: role,
+      after: updated,
+    });
     this.emit(actor, 'role.updated', { roleId: id });
     return this.findOne(actor.tenantId, id);
   }

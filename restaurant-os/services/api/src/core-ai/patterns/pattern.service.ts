@@ -167,10 +167,12 @@ export function buildProfile(input: {
   const stayByBucket: Record<string, BucketStat> = {};
   for (const [key, values] of stayBuckets) {
     const med = median(values);
-    if (med !== null) stayByBucket[key] = { medianMin: med, sample: values.length };
+    if (med !== null)
+      stayByBucket[key] = { medianMin: med, sample: values.length };
   }
 
-  const occupancyCurve: Record<string, { avgActive: number; sample: number }> = {};
+  const occupancyCurve: Record<string, { avgActive: number; sample: number }> =
+    {};
   for (const [slot, total] of occupancyHours) {
     const weekday = Number(slot.split('|')[0]);
     const sample = datesByWeekday.get(weekday)?.size ?? 0;
@@ -222,7 +224,8 @@ export function buildProfile(input: {
   const prepByStation: Record<string, BucketStat> = {};
   for (const [station, values] of prepBuckets) {
     const med = median(values);
-    if (med !== null) prepByStation[station] = { medianMin: med, sample: values.length };
+    if (med !== null)
+      prepByStation[station] = { medianMin: med, sample: values.length };
   }
 
   const ticketBuckets = new Map<string, number[]>();
@@ -233,10 +236,13 @@ export function buildProfile(input: {
     bucket.push(bill.totalCents);
     ticketBuckets.set(daypart, bucket);
   }
-  const ticketByDaypart: Record<string, { avgCents: number; sample: number }> = {};
+  const ticketByDaypart: Record<string, { avgCents: number; sample: number }> =
+    {};
   for (const [daypart, values] of ticketBuckets) {
     ticketByDaypart[daypart] = {
-      avgCents: Math.round(values.reduce((sum, v) => sum + v, 0) / values.length),
+      avgCents: Math.round(
+        values.reduce((sum, v) => sum + v, 0) / values.length,
+      ),
       sample: values.length,
     };
   }
@@ -273,7 +279,12 @@ export class PatternService {
 
     const [sessions, statusHistory, tickets, bills] = await Promise.all([
       this.prisma.tableSession.findMany({
-        where: { tenantId, branchId, closedAt: { not: null }, openedAt: { gte: since } },
+        where: {
+          tenantId,
+          branchId,
+          closedAt: { not: null },
+          openedAt: { gte: since },
+        },
         orderBy: { openedAt: 'desc' },
         take: HISTORY_ROW_CAP,
         select: { openedAt: true, closedAt: true, partySize: true },
@@ -282,10 +293,20 @@ export class PatternService {
         where: { tenantId, branchId, createdAt: { gte: since } },
         orderBy: { createdAt: 'desc' },
         take: HISTORY_ROW_CAP,
-        select: { tableId: true, fromStatus: true, toStatus: true, createdAt: true },
+        select: {
+          tableId: true,
+          fromStatus: true,
+          toStatus: true,
+          createdAt: true,
+        },
       }),
       this.prisma.kitchenTicket.findMany({
-        where: { tenantId, branchId, createdAt: { gte: since }, readyAt: { not: null } },
+        where: {
+          tenantId,
+          branchId,
+          createdAt: { gte: since },
+          readyAt: { not: null },
+        },
         orderBy: { createdAt: 'desc' },
         take: HISTORY_ROW_CAP,
         select: {
@@ -295,7 +316,12 @@ export class PatternService {
         },
       }),
       this.prisma.bill.findMany({
-        where: { tenantId, branchId, closedAt: { not: null, gte: since }, totalCents: { gt: 0 } },
+        where: {
+          tenantId,
+          branchId,
+          closedAt: { not: null, gte: since },
+          totalCents: { gt: 0 },
+        },
         orderBy: { closedAt: 'desc' },
         take: HISTORY_ROW_CAP,
         select: { closedAt: true, totalCents: true },
@@ -310,7 +336,8 @@ export class PatternService {
       prepTimes: tickets.map((ticket) => ({
         stationType: ticket.kitchenStation?.type ?? 'KITCHEN',
         minutes: Math.round(
-          ((ticket.readyAt as Date).getTime() - ticket.createdAt.getTime()) / 60_000,
+          ((ticket.readyAt as Date).getTime() - ticket.createdAt.getTime()) /
+            60_000,
         ),
       })),
       closedBills: bills.map((bill) => ({
@@ -367,7 +394,9 @@ export class PatternService {
       return await this.computeAndStore(tenantId, branchId, now);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      this.logger.warn(`Recalculo de perfil falhou branch=${branchId}: ${message}`);
+      this.logger.warn(
+        `Recalculo de perfil falhou branch=${branchId}: ${message}`,
+      );
       return parsed;
     }
   }
@@ -381,6 +410,8 @@ function parseProfile(data: unknown): OperatingProfile | null {
 }
 
 function profileSummary(profile: OperatingProfile): string {
-  const stay = profile.stayOverallMin ? `${profile.stayOverallMin}min` : 'sem dados';
+  const stay = profile.stayOverallMin
+    ? `${profile.stayOverallMin}min`
+    : 'sem dados';
   return `Perfil operacional: permanência mediana ${stay} em ${profile.sessionsSampled} sessões (janela ${profile.windowDays}d)`;
 }

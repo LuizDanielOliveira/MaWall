@@ -89,7 +89,11 @@ export class CashRegistersController {
     @CurrentUser() user: JwtPayload,
     @Body() dto: IgnorePaymentsDto,
   ) {
-    return this.cashRegistersService.ignorePayments(user, dto.paymentIds, dto.note);
+    return this.cashRegistersService.ignorePayments(
+      user,
+      dto.paymentIds,
+      dto.note,
+    );
   }
 
   @RequirePermissions('cash_register.manage')

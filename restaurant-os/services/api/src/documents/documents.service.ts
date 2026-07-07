@@ -172,7 +172,14 @@ export class DocumentsService {
     return bill;
   }
 
-  private billItems(items: { quantity: number; nameSnapshot: string; unitPriceCents: number; totalCents: number }[]) {
+  private billItems(
+    items: {
+      quantity: number;
+      nameSnapshot: string;
+      unitPriceCents: number;
+      totalCents: number;
+    }[],
+  ) {
     return items.map((item) => ({
       quantity: item.quantity,
       name: item.nameSnapshot,

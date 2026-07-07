@@ -57,7 +57,7 @@ export class OrderStateQueryService {
       const source: OrderSourceRow | null = order
         ? { status: order.status, items: order.items }
         : null;
-      return { view: view as OrderStateProjectionRow, source };
+      return { view: view, source };
     });
 
     return summarizeConsistency(pairs);

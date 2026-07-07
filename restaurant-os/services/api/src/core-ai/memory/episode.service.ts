@@ -65,7 +65,8 @@ export class EpisodeService {
         anomaly: opts.anomaly,
       });
       if (salience < EPISODE_MIN_SALIENCE) return null;
-      if (await this.hasRecentSameSignature(tenantId, branchId, signature, now)) return null;
+      if (await this.hasRecentSameSignature(tenantId, branchId, signature, now))
+        return null;
 
       const context = {
         activeTables: snap.active,
@@ -108,7 +109,9 @@ export class EpisodeService {
         select: { id: true },
       });
       episode.id = row.id;
-      this.logger.debug(`Episódio capturado (${salience.toFixed(2)}): ${context.note}`);
+      this.logger.debug(
+        `Episódio capturado (${salience.toFixed(2)}): ${context.note}`,
+      );
       return episode;
     } catch (error) {
       this.logger.warn(
@@ -119,7 +122,11 @@ export class EpisodeService {
   }
 
   /** Últimos episódios (para a timeline / debug). */
-  async list(tenantId: string, branchId: string, limit = 50): Promise<Episode[]> {
+  async list(
+    tenantId: string,
+    branchId: string,
+    limit = 50,
+  ): Promise<Episode[]> {
     const rows = await this.prisma.aiInsight.findMany({
       where: { tenantId, branchId, type: 'GENERAL', title: EPISODE_TITLE },
       orderBy: { createdAt: 'desc' },
@@ -183,13 +190,18 @@ export class EpisodeService {
             take: 1,
             select: {
               partySize: true,
-              bill: { select: { status: true, totalCents: true, paidCents: true } },
+              bill: {
+                select: { status: true, totalCents: true, paidCents: true },
+              },
             },
           },
         },
       }),
       this.prisma.operationalMetricSnapshot
-        .findFirst({ where: { tenantId, branchId }, orderBy: { capturedAt: 'desc' } })
+        .findFirst({
+          where: { tenantId, branchId },
+          orderBy: { capturedAt: 'desc' },
+        })
         .catch(() => null),
     ]);
 
@@ -241,9 +253,19 @@ export class EpisodeService {
     const since = new Date(now.getTime() - 45 * 60_000);
     const rec = await this.prisma.aiRecommendation
       .findFirst({
-        where: { tenantId, branchId, status: 'APPLIED', appliedAt: { gte: since } },
+        where: {
+          tenantId,
+          branchId,
+          status: 'APPLIED',
+          appliedAt: { gte: since },
+        },
         orderBy: { appliedAt: 'desc' },
-        select: { actionKey: true, title: true, appliedBy: true, actionData: true },
+        select: {
+          actionKey: true,
+          title: true,
+          appliedBy: true,
+          actionData: true,
+        },
       })
       .catch(() => null);
     if (!rec) return null;
@@ -288,7 +310,10 @@ export class EpisodeService {
   private async bumpRecalled(ids: string[]): Promise<void> {
     for (const id of ids) {
       try {
-        const row = await this.prisma.aiInsight.findUnique({ where: { id }, select: { data: true } });
+        const row = await this.prisma.aiInsight.findUnique({
+          where: { id },
+          select: { data: true },
+        });
         const e = this.parse(row?.data, id);
         if (!e) continue;
         e.recalledCount += 1;
@@ -305,7 +330,8 @@ export class EpisodeService {
   private parse(data: unknown, id: string): Episode | null {
     if (!data || typeof data !== 'object') return null;
     const e = data as Episode;
-    if (e.kind !== 'episode' || e.version !== EPISODE_VERSION || !e.signature) return null;
+    if (e.kind !== 'episode' || e.version !== EPISODE_VERSION || !e.signature)
+      return null;
     return { ...e, id: id || e.id };
   }
 }

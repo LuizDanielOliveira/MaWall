@@ -1,10 +1,7 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { ProjectionRegistry } from '../projections/projection-registry.service';
-import type {
-  Projection,
-  StoredEvent,
-} from '../projections/projection.types';
+import type { Projection, StoredEvent } from '../projections/projection.types';
 import {
   TABLE_SESSION_AGGREGATE_TYPE,
   TableSessionEventType,

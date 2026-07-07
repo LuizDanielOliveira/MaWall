@@ -12,12 +12,6 @@ import { SuperAdminGuard } from './guards/super-admin.guard';
   imports: [UsersModule, JwtModule.register({})],
   controllers: [AuthController],
   providers: [AuthService, JwtAuthGuard, PermissionGuard, SuperAdminGuard],
-  exports: [
-    AuthService,
-    JwtAuthGuard,
-    PermissionGuard,
-    JwtModule,
-    UsersModule,
-  ],
+  exports: [AuthService, JwtAuthGuard, PermissionGuard, JwtModule, UsersModule],
 })
 export class AuthModule {}

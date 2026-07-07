@@ -1,8 +1,14 @@
-import { assessCalibration, calibrationNote, type DomainInput } from './calibration';
+import {
+  assessCalibration,
+  calibrationNote,
+  type DomainInput,
+} from './calibration';
 
 const NOW = new Date('2026-07-06T20:00:00Z');
 
-function dom(over: Partial<DomainInput> & { domain: string; label: string }): DomainInput {
+function dom(
+  over: Partial<DomainInput> & { domain: string; label: string },
+): DomainInput {
   return { sample: 10, accuracy: 0.8, metricLabel: 'resolvidas', ...over };
 }
 
@@ -10,8 +16,18 @@ describe('calibration (núcleo puro)', () => {
   it('confia com amostra + boa acurácia; é cego com pouca amostra', () => {
     const a = assessCalibration(
       [
-        dom({ domain: 'forecast', label: 'Previsão', sample: 200, accuracy: 0.75 }),
-        dom({ domain: 'rec:table', label: 'Ações de mesa', sample: 2, accuracy: 0.9 }),
+        dom({
+          domain: 'forecast',
+          label: 'Previsão',
+          sample: 200,
+          accuracy: 0.75,
+        }),
+        dom({
+          domain: 'rec:table',
+          label: 'Ações de mesa',
+          sample: 2,
+          accuracy: 0.9,
+        }),
       ],
       NOW,
     );
@@ -24,7 +40,10 @@ describe('calibration (núcleo puro)', () => {
   });
 
   it('acurácia medíocre com amostra vira "tentative" (ainda calibrando)', () => {
-    const a = assessCalibration([dom({ domain: 'x', label: 'X', sample: 20, accuracy: 0.4 })], NOW);
+    const a = assessCalibration(
+      [dom({ domain: 'x', label: 'X', sample: 20, accuracy: 0.4 })],
+      NOW,
+    );
     expect(a.domains[0].trust).toBe('tentative');
     expect(a.domains[0].note).toContain('ainda calibrando');
   });
@@ -32,8 +51,18 @@ describe('calibration (núcleo puro)', () => {
   it('headline honesta reflete o que confia e o que não sabe', () => {
     const a = assessCalibration(
       [
-        dom({ domain: 'forecast', label: 'Previsão', sample: 100, accuracy: 0.8 }),
-        dom({ domain: 'rec:pay', label: 'Ações de pagamento', sample: 1, accuracy: null }),
+        dom({
+          domain: 'forecast',
+          label: 'Previsão',
+          sample: 100,
+          accuracy: 0.8,
+        }),
+        dom({
+          domain: 'rec:pay',
+          label: 'Ações de pagamento',
+          sample: 1,
+          accuracy: null,
+        }),
       ],
       NOW,
     );
@@ -55,7 +84,10 @@ describe('calibration (núcleo puro)', () => {
   });
 
   it('tudo com pouca amostra → assume que está aprendendo', () => {
-    const a = assessCalibration([dom({ domain: 'a', label: 'A', sample: 1 })], NOW);
+    const a = assessCalibration(
+      [dom({ domain: 'a', label: 'A', sample: 1 })],
+      NOW,
+    );
     expect(a.blindCount).toBe(1);
     expect(a.overallConfidence).toBeNull();
     expect(a.headline.toLowerCase()).toContain('aprendendo');

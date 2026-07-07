@@ -214,7 +214,9 @@ export class UsersService {
       return created;
     });
 
-    await this.audit(actor, 'user.created', user.id, { after: this.safe(user) });
+    await this.audit(actor, 'user.created', user.id, {
+      after: this.safe(user),
+    });
     this.emit(actor, 'user.created', { userId: user.id });
     return this.findOneDetail(actor.tenantId, user.id);
   }
@@ -227,7 +229,8 @@ export class UsersService {
         where: { email, id: { not: id } },
         select: { id: true },
       });
-      if (clash) throw new ConflictException('Já existe um usuário com este email.');
+      if (clash)
+        throw new ConflictException('Já existe um usuário com este email.');
     }
     const updated = await this.prisma.user.update({
       where: { id },
@@ -287,7 +290,10 @@ export class UsersService {
     const user = await this.getUser(actor.tenantId, id);
     await this.assertRolesInTenant(actor.tenantId, dto.roleIds);
 
-    const willBeOwner = await this.roleIdsIncludeOwner(actor.tenantId, dto.roleIds);
+    const willBeOwner = await this.roleIdsIncludeOwner(
+      actor.tenantId,
+      dto.roleIds,
+    );
     if (!willBeOwner) {
       await this.assertNotLastOwner(actor.tenantId, id);
     }

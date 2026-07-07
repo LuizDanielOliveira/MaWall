@@ -28,12 +28,18 @@ export interface CrmThresholds {
   recurringVisits?: number;
 }
 
-export function classifyGuest(g: GuestArrival, t: CrmThresholds = {}): CustomerTier {
+export function classifyGuest(
+  g: GuestArrival,
+  t: CrmThresholds = {},
+): CustomerTier {
   const vipVisits = t.vipVisits ?? 6;
   const vipTicketCents = t.vipTicketCents ?? 15000; // R$ 150
   const recurringVisits = t.recurringVisits ?? 3;
 
-  if (g.visits >= vipVisits || (g.visits >= recurringVisits && g.avgTicketCents >= vipTicketCents)) {
+  if (
+    g.visits >= vipVisits ||
+    (g.visits >= recurringVisits && g.avgTicketCents >= vipTicketCents)
+  ) {
     return 'vip';
   }
   if (g.visits >= recurringVisits) return 'recorrente';

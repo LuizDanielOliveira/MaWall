@@ -73,11 +73,17 @@ export class InitiativeService {
   ) {}
 
   /** Um ciclo de proatividade: percebe → governa → entrega. */
-  async run(tenantId: string, branchId: string, now: Date = new Date()): Promise<Nudge[]> {
+  async run(
+    tenantId: string,
+    branchId: string,
+    now: Date = new Date(),
+  ): Promise<Nudge[]> {
     const config = await this.getConfig(tenantId, branchId);
     if (!config.enabled) return [];
 
-    const signals = await this.gatherSignals(tenantId, branchId, now).catch(() => null);
+    const signals = await this.gatherSignals(tenantId, branchId, now).catch(
+      () => null,
+    );
     if (!signals) return [];
 
     const candidates = detectNudges(signals);
@@ -125,7 +131,10 @@ export class InitiativeService {
     return { config, nudges };
   }
 
-  async getConfig(tenantId: string, branchId: string): Promise<InitiativeConfig> {
+  async getConfig(
+    tenantId: string,
+    branchId: string,
+  ): Promise<InitiativeConfig> {
     const row = await this.prisma.aiInsight
       .findFirst({
         where: { tenantId, branchId, type: 'GENERAL', title: CONFIG_TITLE },
@@ -150,7 +159,10 @@ export class InitiativeService {
       select: { id: true },
     });
     if (existing) {
-      await this.prisma.aiInsight.update({ where: { id: existing.id }, data: { data } });
+      await this.prisma.aiInsight.update({
+        where: { id: existing.id },
+        data: { data },
+      });
     } else {
       await this.prisma.aiInsight.create({
         data: {
@@ -166,7 +178,12 @@ export class InitiativeService {
     return next;
   }
 
-  private async deliver(tenantId: string, branchId: string, nudge: Nudge, now: Date): Promise<void> {
+  private async deliver(
+    tenantId: string,
+    branchId: string,
+    nudge: Nudge,
+    now: Date,
+  ): Promise<void> {
     try {
       await this.alerts.createOrUpdate({
         tenantId,
@@ -195,12 +212,14 @@ export class InitiativeService {
             severity: nudge.severity,
             refs: nudge.refs,
             firedAt: now.toISOString(),
-          } as unknown as Prisma.InputJsonValue,
+          },
         },
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      this.logger.error(`Falha ao entregar nudge ${nudge.category}: ${message}`);
+      this.logger.error(
+        `Falha ao entregar nudge ${nudge.category}: ${message}`,
+      );
     }
   }
 
@@ -223,7 +242,9 @@ export class InitiativeService {
       this.calibration.assess(tenantId, branchId, now).catch(() => null),
     ]);
 
-    const active = tables.filter((t) => ACTIVE_TABLE_STATUSES.has(t.status)).length;
+    const active = tables.filter((t) =>
+      ACTIVE_TABLE_STATUSES.has(t.status),
+    ).length;
 
     // Drift: quanto o agora foge do normal deste dia×hora (perfil aprendido).
     let drift: InitiativeSignals['drift'] = null;
@@ -278,7 +299,11 @@ export class InitiativeService {
     };
   }
 
-  private async recentNudgeCount(tenantId: string, branchId: string, now: Date): Promise<number> {
+  private async recentNudgeCount(
+    tenantId: string,
+    branchId: string,
+    now: Date,
+  ): Promise<number> {
     return this.prisma.operationalAlert.count({
       where: {
         tenantId,
@@ -331,7 +356,7 @@ export class InitiativeService {
     const meta = (row.metadata ?? {}) as Record<string, unknown>;
     return {
       id: row.id,
-      category: (row.entityId ?? 'risk') as NudgeCategory,
+      category: row.entityId ?? 'risk',
       severity: row.severity,
       priority: typeof meta.priority === 'number' ? meta.priority : 0,
       title: row.title,
@@ -342,8 +367,12 @@ export class InitiativeService {
   }
 
   private parseConfig(data: unknown): InitiativeConfig {
-    if (!data || typeof data !== 'object') return { ...DEFAULT_INITIATIVE_CONFIG };
-    return this.sanitizeConfig({ ...DEFAULT_INITIATIVE_CONFIG, ...(data as Partial<InitiativeConfig>) });
+    if (!data || typeof data !== 'object')
+      return { ...DEFAULT_INITIATIVE_CONFIG };
+    return this.sanitizeConfig({
+      ...DEFAULT_INITIATIVE_CONFIG,
+      ...(data as Partial<InitiativeConfig>),
+    });
   }
 
   private sanitizeConfig(cfg: InitiativeConfig): InitiativeConfig {
@@ -351,13 +380,22 @@ export class InitiativeService {
     return {
       version: INITIATIVE_VERSION,
       enabled: Boolean(cfg.enabled),
-      minPriority: Math.max(0, Math.min(100, Math.round(cfg.minPriority ?? 55))),
+      minPriority: Math.max(
+        0,
+        Math.min(100, Math.round(cfg.minPriority ?? 55)),
+      ),
       maxPerHour: Math.max(0, Math.min(20, Math.round(cfg.maxPerHour ?? 3))),
       quietHours: Array.from(
-        new Set((cfg.quietHours ?? []).filter((h) => Number.isInteger(h) && h >= 0 && h <= 23)),
+        new Set(
+          (cfg.quietHours ?? []).filter(
+            (h) => Number.isInteger(h) && h >= 0 && h <= 23,
+          ),
+        ),
       ).sort((a, b) => a - b),
       mutedCategories: Array.from(
-        new Set((cfg.mutedCategories ?? []).filter((c) => validCats.includes(c))),
+        new Set(
+          (cfg.mutedCategories ?? []).filter((c) => validCats.includes(c)),
+        ),
       ),
     };
   }

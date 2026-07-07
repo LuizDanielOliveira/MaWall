@@ -74,13 +74,18 @@ const money = (cents: number) =>
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
 export function assembleDaily(inputs: DailyInputs, now: Date): DailySummary {
-  const avgTicketCents = inputs.bills > 0 ? Math.round(inputs.revenueCents / inputs.bills) : 0;
+  const avgTicketCents =
+    inputs.bills > 0 ? Math.round(inputs.revenueCents / inputs.bills) : 0;
   const vsRefPct =
-    inputs.avgTicketRefCents && inputs.avgTicketRefCents > 0 && avgTicketCents > 0
+    inputs.avgTicketRefCents &&
+    inputs.avgTicketRefCents > 0 &&
+    avgTicketCents > 0
       ? Math.round((avgTicketCents / inputs.avgTicketRefCents - 1) * 100)
       : null;
-  const acceptanceRate = inputs.aiFeedbacks > 0 ? inputs.aiAccepted / inputs.aiFeedbacks : null;
-  const cacheHitRate = inputs.aiCalls > 0 ? inputs.aiCacheHits / inputs.aiCalls : null;
+  const acceptanceRate =
+    inputs.aiFeedbacks > 0 ? inputs.aiAccepted / inputs.aiFeedbacks : null;
+  const cacheHitRate =
+    inputs.aiCalls > 0 ? inputs.aiCacheHits / inputs.aiCalls : null;
 
   const highlights: string[] = [];
   if (vsRefPct !== null && Math.abs(vsRefPct) >= 10) {
@@ -98,13 +103,24 @@ export function assembleDaily(inputs: DailyInputs, now: Date): DailySummary {
     highlights.push(`Permanência média de ${inputs.avgStayMin}min`);
   }
 
-  const narrative = buildNarrative(inputs, avgTicketCents, vsRefPct, acceptanceRate, cacheHitRate);
+  const narrative = buildNarrative(
+    inputs,
+    avgTicketCents,
+    vsRefPct,
+    acceptanceRate,
+    cacheHitRate,
+  );
 
   return {
     version: DAILY_VERSION,
     date: inputs.date,
     computedAt: now.toISOString(),
-    revenue: { cents: inputs.revenueCents, bills: inputs.bills, avgTicketCents, vsRefPct },
+    revenue: {
+      cents: inputs.revenueCents,
+      bills: inputs.bills,
+      avgTicketCents,
+      vsRefPct,
+    },
     operation: {
       sessionsClosed: inputs.sessionsClosed,
       guests: inputs.guests,
@@ -150,7 +166,9 @@ function buildNarrative(
         : avgTicketCents > 0
           ? ` (ticket médio ${money(avgTicketCents)})`
           : '';
-    parts.push(`faturamento de ${money(i.revenueCents)} em ${i.bills} conta${i.bills === 1 ? '' : 's'}${vs}`);
+    parts.push(
+      `faturamento de ${money(i.revenueCents)} em ${i.bills} conta${i.bills === 1 ? '' : 's'}${vs}`,
+    );
   }
 
   if (i.sessionsClosed > 0) {
@@ -164,13 +182,17 @@ function buildNarrative(
 
   if (i.itemsMade > 0) {
     const prep = i.avgPrepMin ? `, preparo médio ${i.avgPrepMin}min` : '';
-    parts.push(`${i.itemsMade} item${i.itemsMade === 1 ? '' : 's'} preparado${i.itemsMade === 1 ? '' : 's'} na cozinha${prep}`);
+    parts.push(
+      `${i.itemsMade} item${i.itemsMade === 1 ? '' : 's'} preparado${i.itemsMade === 1 ? '' : 's'} na cozinha${prep}`,
+    );
   }
 
   const aiBits: string[] = [];
   if (i.aiDecisions > 0) aiBits.push(`${i.aiDecisions} decisão(ões)`);
-  if (i.aiFeedbacks > 0 && acceptanceRate !== null) aiBits.push(`${pct(acceptanceRate)} de aceitação`);
-  if (i.aiResolutionRate !== null) aiBits.push(`${pct(i.aiResolutionRate)} resolvidas no mundo real`);
+  if (i.aiFeedbacks > 0 && acceptanceRate !== null)
+    aiBits.push(`${pct(acceptanceRate)} de aceitação`);
+  if (i.aiResolutionRate !== null)
+    aiBits.push(`${pct(i.aiResolutionRate)} resolvidas no mundo real`);
   const cost =
     i.aiCostCents > 0
       ? ` custando ${money(i.aiCostCents)}${cacheHitRate !== null ? ` (${pct(cacheHitRate)} de cache)` : ''}`
@@ -181,7 +203,9 @@ function buildNarrative(
       ? `A IA custou ${money(i.aiCostCents)} no dia.`
       : '';
 
-  const head = parts.length ? `Dia ${i.date}: ${parts.join('; ')}.` : `Dia ${i.date}.`;
+  const head = parts.length
+    ? `Dia ${i.date}: ${parts.join('; ')}.`
+    : `Dia ${i.date}.`;
   return aiSentence ? `${head} ${aiSentence}` : head;
 }
 

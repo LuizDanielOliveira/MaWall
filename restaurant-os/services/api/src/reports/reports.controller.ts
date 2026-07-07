@@ -87,7 +87,10 @@ export class ReportsController {
 
   @RequirePermissions('report.view')
   @Get('reservations')
-  reservations(@CurrentUser() user: JwtPayload, @Query() query: ReportQueryDto) {
+  reservations(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: ReportQueryDto,
+  ) {
     return this.reportsService.reservations(user, query);
   }
 }

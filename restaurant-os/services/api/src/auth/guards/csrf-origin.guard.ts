@@ -61,7 +61,10 @@ export class CsrfOriginGuard implements CanActivate {
       return;
     }
 
-    const cookieToken = request.cookies?.[CSRF_COOKIE];
+    const cookies = request.cookies as
+      | Record<string, string | undefined>
+      | undefined;
+    const cookieToken = cookies?.[CSRF_COOKIE];
     const headerToken = request.header(CSRF_HEADER);
 
     if (cookieToken && headerToken && cookieToken === headerToken) {
@@ -116,7 +119,9 @@ export class CsrfOriginGuard implements CanActivate {
     const out = new Set<string>();
     const configured = [
       this.configService.get<string>('CORS_ORIGIN', ''),
+      process.env.CORS_ORIGEM,
       this.configService.get<string>('FRONTEND_URL', ''),
+      'https://restaurante-os.up.railway.app',
     ];
 
     for (const raw of configured) {

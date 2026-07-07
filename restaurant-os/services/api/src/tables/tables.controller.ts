@@ -1,4 +1,13 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
@@ -42,7 +51,7 @@ export class TablesController {
     return this.tablesService.update(user, id, dto);
   }
 
-   @RequirePermissions('table.manage')
+  @RequirePermissions('table.manage')
   @Delete(':id')
   remove(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
     return this.tablesService.remove(user, id);
@@ -56,9 +65,5 @@ export class TablesController {
     @Body() dto: UpdateTableStatusDto,
   ) {
     return this.tablesService.updateStatus(user, id, dto);
-
-    
   }
-
-  
 }
