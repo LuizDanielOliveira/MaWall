@@ -9,6 +9,8 @@ import { PrismaService } from '../../database/prisma.service';
 import { PatternService } from './pattern.service';
 import { ForecastService } from './forecast.service';
 import { ForecastAccuracyService } from './forecast-accuracy.service';
+import { MenuIntelService } from '../menu/menu-intel.service';
+import { DemandService } from '../stock/demand.service';
 
 /**
  * Worker da Fase 8-A: recalcula o perfil operacional e a previsão de ocupação
@@ -28,6 +30,8 @@ export class PatternMonitor implements OnModuleInit, OnModuleDestroy {
     private readonly patterns: PatternService,
     private readonly forecast: ForecastService,
     private readonly forecastAccuracy: ForecastAccuracyService,
+    private readonly menu: MenuIntelService,
+    private readonly demand: DemandService,
   ) {}
 
   onModuleInit() {
@@ -69,6 +73,10 @@ export class PatternMonitor implements OnModuleInit, OnModuleDestroy {
           await this.forecast.computeAndStore(branch.tenantId, branch.id, now);
           // Backtest: mede a mira das previsões já vencidas (Degrau 1).
           await this.forecastAccuracy.computeAndStore(branch.tenantId, branch.id, now);
+          // Engenharia de cardápio (Degrau 4): recomputa só quando >6h (cache).
+          await this.menu.latest(branch.tenantId, branch.id, now);
+          // Demanda/estoque (Degrau 4): risco de ruptura (mesmo cache de 6h).
+          await this.demand.latest(branch.tenantId, branch.id, now);
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
           this.logger.error(`Pattern tick falhou branch=${branch.id}: ${message}`);

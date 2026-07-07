@@ -23,15 +23,28 @@ import {
   type AutopilotGovernance,
   type BrainOccupancyForecast,
   type BrainOperatingProfile,
+  type Benchmark as BenchmarkData,
   type BrainState,
+  type DailySummary as DailySummaryData,
   type Deliberation,
+  type Episode,
+  type MenuMatrix,
   type OperationalRiskLevel,
+  type RankedEpisode,
+  type SelfAssessment,
+  type StockForecast,
 } from "../../lib/api";
-import { RefreshCw, Table2, Users } from "lucide-react";
+import { BarChart3, Boxes, BrainCog, CalendarDays, Gauge as GaugeIcon, RefreshCw, Table2, UtensilsCrossed, Users } from "lucide-react";
 import { formatCurrency, formatElapsed } from "../../ui/formatters";
 import { usePermissions } from "../../auth/permissions";
 import { Badge, Button, EmptyState, Modal, PageHeader, Toggle } from "../../ui/components";
 import { Gauge } from "./Gauge";
+import { MenuEngineering } from "./MenuEngineering";
+import { StockRisk } from "./StockRisk";
+import { DailySummary } from "./DailySummary";
+import { Benchmark } from "./Benchmark";
+import { MemoryTimeline } from "./MemoryTimeline";
+import { Metacognition } from "./Metacognition";
 import { useBrainDashboard } from "./brain-dashboard-data";
 import {
   AGENT_COLOR,
@@ -99,6 +112,13 @@ export function BrainDashboard({
   council,
   councilLoading,
   onDeliberate,
+  menu,
+  stock,
+  daily,
+  benchmark,
+  episodes,
+  recall,
+  metacognition,
   onOpenTable,
   autopilot,
   autopilotBusy,
@@ -128,6 +148,13 @@ export function BrainDashboard({
   council: Deliberation | null;
   councilLoading: boolean;
   onDeliberate: () => void;
+  menu: MenuMatrix | null;
+  stock: StockForecast | null;
+  daily: DailySummaryData | null;
+  benchmark: BenchmarkData | null;
+  episodes: Episode[];
+  recall: RankedEpisode[];
+  metacognition: SelfAssessment | null;
   onOpenTable?: (tableId: string) => void;
   autopilot: AutopilotGovernance | null;
   autopilotBusy: boolean;
@@ -148,6 +175,12 @@ export function BrainDashboard({
   const risk = brain?.riskLevel ?? "NORMAL";
   const [clock, setClock] = useState(() => new Date().toLocaleTimeString("pt-BR"));
   const [councilOpen, setCouncilOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [stockOpen, setStockOpen] = useState(false);
+  const [dailyOpen, setDailyOpen] = useState(false);
+  const [benchmarkOpen, setBenchmarkOpen] = useState(false);
+  const [memoryOpen, setMemoryOpen] = useState(false);
+  const [metacogOpen, setMetacogOpen] = useState(false);
 
   // Relógio com segundos, como no design.
   useEffect(() => {
@@ -175,6 +208,41 @@ export function BrainDashboard({
           {council && (
             <Button variant="secondary" icon={<Users size={15} />} onClick={() => setCouncilOpen(true)}>
               Conselho
+            </Button>
+          )}
+          {menu && menu.itemsSampled > 0 && (
+            <Button variant="secondary" icon={<UtensilsCrossed size={15} />} onClick={() => setMenuOpen(true)}>
+              Cardápio
+            </Button>
+          )}
+          {stock && stock.ingredientsSampled > 0 && (
+            <Button variant="secondary" icon={<Boxes size={15} />} onClick={() => setStockOpen(true)}>
+              Estoque
+            </Button>
+          )}
+          {daily && (
+            <Button variant="secondary" icon={<CalendarDays size={15} />} onClick={() => setDailyOpen(true)}>
+              Resumo do dia
+            </Button>
+          )}
+          {benchmark && benchmark.branches > 1 && (
+            <Button variant="secondary" icon={<BarChart3 size={15} />} onClick={() => setBenchmarkOpen(true)}>
+              Benchmark
+            </Button>
+          )}
+          {(episodes.length > 0 || recall.length > 0) && (
+            <Button
+              variant="secondary"
+              icon={<BrainCog size={15} />}
+              className={recall.length > 0 ? "bd-btn-recall" : undefined}
+              onClick={() => setMemoryOpen(true)}
+            >
+              Memória{recall.length > 0 ? " · lembra" : ""}
+            </Button>
+          )}
+          {metacognition && (
+            <Button variant="secondary" icon={<GaugeIcon size={15} />} onClick={() => setMetacogOpen(true)}>
+              Autoconsciência
             </Button>
           )}
           <Button variant="secondary" icon={<Sparkles size={15} />} onClick={onEnterChat}>
@@ -652,6 +720,78 @@ export function BrainDashboard({
           }
         >
           <CouncilBody council={council} onOpenTable={onOpenTable} />
+        </Modal>
+      )}
+
+      {menuOpen && menu && (
+        <Modal
+          title="Engenharia de cardápio"
+          subtitle="Margem × popularidade — dados reais das vendas"
+          icon={<UtensilsCrossed size={18} />}
+          size="lg"
+          onClose={() => setMenuOpen(false)}
+        >
+          <MenuEngineering matrix={menu} />
+        </Modal>
+      )}
+
+      {stockOpen && stock && (
+        <Modal
+          title="Demanda & estoque"
+          subtitle="Risco de ruptura pela curva de consumo — dados reais"
+          icon={<Boxes size={18} />}
+          size="lg"
+          onClose={() => setStockOpen(false)}
+        >
+          <StockRisk forecast={stock} />
+        </Modal>
+      )}
+
+      {dailyOpen && daily && (
+        <Modal
+          title="Resumo do dia"
+          subtitle={daily.date}
+          icon={<CalendarDays size={18} />}
+          size="lg"
+          onClose={() => setDailyOpen(false)}
+        >
+          <DailySummary summary={daily} />
+        </Modal>
+      )}
+
+      {benchmarkOpen && benchmark && (
+        <Modal
+          title="Benchmark da rede"
+          subtitle={`${benchmark.branches} filiais do grupo`}
+          icon={<BarChart3 size={18} />}
+          size="lg"
+          onClose={() => setBenchmarkOpen(false)}
+        >
+          <Benchmark data={benchmark} />
+        </Modal>
+      )}
+
+      {memoryOpen && (
+        <Modal
+          title="Memória episódica"
+          subtitle="Os casos que a Sinapse viveu — e o que ela recorda agora"
+          icon={<BrainCog size={18} />}
+          size="lg"
+          onClose={() => setMemoryOpen(false)}
+        >
+          <MemoryTimeline episodes={episodes} recall={recall} />
+        </Modal>
+      )}
+
+      {metacogOpen && metacognition && (
+        <Modal
+          title="O que a IA sabe (e não sabe)"
+          subtitle="A autoavaliação honesta da Sinapse"
+          icon={<GaugeIcon size={18} />}
+          size="lg"
+          onClose={() => setMetacogOpen(false)}
+        >
+          <Metacognition data={metacognition} />
         </Modal>
       )}
     </div>

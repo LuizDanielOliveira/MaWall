@@ -21,6 +21,13 @@ import { AutopilotService } from './actions/autopilot.service';
 import { AssistantChatService } from './chat/assistant-chat.service';
 import { AgentsService } from './agents/agents.service';
 import { CouncilService } from './council/council.service';
+import { MenuIntelService } from './menu/menu-intel.service';
+import { DemandService } from './stock/demand.service';
+import { CrmService } from './crm/crm.service';
+import { DailySummaryService } from './daily/daily-summary.service';
+import { BenchmarkService } from './benchmark/benchmark.service';
+import { EpisodeService } from './memory/episode.service';
+import { CalibrationService } from './metacognition/calibration.service';
 
 /**
  * CoreAI (Fase 6): retrieval de evidência do spine + reasoning + guard da
@@ -52,6 +59,13 @@ import { CouncilService } from './council/council.service';
     AssistantChatService,
     AgentsService,
     CouncilService,
+    MenuIntelService,
+    DemandService,
+    CrmService,
+    DailySummaryService,
+    BenchmarkService,
+    EpisodeService,
+    CalibrationService,
   ],
   exports: [
     AssistantService,
@@ -64,6 +78,12 @@ import { CouncilService } from './council/council.service';
     AutopilotService,
     AgentsService,
     CouncilService,
+    MenuIntelService,
+    DemandService,
+    DailySummaryService,
+    BenchmarkService,
+    EpisodeService,
+    CalibrationService,
   ],
 })
 export class CoreAiModule {}

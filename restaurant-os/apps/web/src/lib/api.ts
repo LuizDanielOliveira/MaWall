@@ -1460,6 +1460,184 @@ export type Deliberation = {
   decisionId: string | null;
 };
 
+// Degrau 4: engenharia de cardápio (matriz margem × popularidade).
+export type MenuClass = "star" | "plowhorse" | "puzzle" | "dog" | "unknown";
+export type MenuItemScore = {
+  productId: string;
+  name: string;
+  categoryId: string | null;
+  priceCents: number;
+  costCents: number;
+  unitsSold: number;
+  marginCents: number;
+  marginPct: number | null;
+  hasCost: boolean;
+  popularityShare: number;
+  highPop: boolean;
+  highMargin: boolean;
+  classification: MenuClass;
+  revenueCents: number;
+  marginTotalCents: number;
+};
+export type MenuMatrix = {
+  version: number;
+  computedAt: string;
+  windowDays: number;
+  itemsSampled: number;
+  totalUnits: number;
+  withCost: number;
+  avgMarginCents: number;
+  popularityThreshold: number;
+  items: MenuItemScore[];
+  byClass: Record<MenuClass, number>;
+};
+
+// Degrau 4: demanda + estoque (risco de ruptura + sugestão de compra).
+export type StockRiskLevel = "ok" | "watch" | "rupture";
+export type IngredientRisk = {
+  ingredientId: string;
+  name: string;
+  unit: string;
+  currentStock: number;
+  minimumStock: number;
+  averageCostCents: number;
+  dailyRate: number;
+  daysOfStock: number | null;
+  belowMinimum: boolean;
+  risk: StockRiskLevel;
+  suggestQty: number;
+  suggestCostCents: number;
+};
+export type StockForecast = {
+  version: number;
+  computedAt: string;
+  windowDays: number;
+  ingredientsSampled: number;
+  atRisk: number;
+  ruptureDays: number;
+  targetDays: number;
+  items: IngredientRisk[];
+};
+
+// Degrau 5: resumo do dia (narrativa gerencial + custo da própria IA).
+export type DailySummary = {
+  version: number;
+  date: string;
+  computedAt: string;
+  revenue: { cents: number; bills: number; avgTicketCents: number; vsRefPct: number | null };
+  operation: {
+    sessionsClosed: number;
+    guests: number;
+    avgStayMin: number | null;
+    itemsMade: number;
+    avgPrepMin: number | null;
+  };
+  ai: {
+    decisions: number;
+    feedbacks: number;
+    acceptanceRate: number | null;
+    resolutionRate: number | null;
+    briefings: number;
+    costCents: number;
+    calls: number;
+    cacheHitRate: number | null;
+  };
+  highlights: string[];
+  narrative: string;
+  source: "llm" | "deterministic";
+};
+
+// Degrau 5: benchmark multi-filial.
+export type BenchmarkRow = {
+  branchId: string;
+  name: string;
+  stayOverallMin: number | null;
+  avgTicketCents: number | null;
+  acceptanceRate: number | null;
+  resolutionRate: number | null;
+  sessionsSampled: number;
+  stayRank: number | null;
+  vsNetworkStayPct: number | null;
+  vsNetworkTicketPct: number | null;
+};
+export type Benchmark = {
+  version: number;
+  computedAt: string;
+  branches: number;
+  withData: number;
+  network: {
+    avgStayMin: number | null;
+    avgTicketCents: number | null;
+    avgAcceptance: number | null;
+    avgResolution: number | null;
+  };
+  rows: BenchmarkRow[];
+  highlights: string[];
+};
+
+// Fase 9: memória episódica (a IA recorda casos parecidos).
+export type Episode = {
+  kind: "episode";
+  version: number;
+  id: string;
+  at: string;
+  trigger: string;
+  signature: {
+    weekday: number;
+    daypart: string;
+    occupancyBand: string;
+    kitchenLoadBand: string;
+    riskLevel: string;
+  };
+  context: {
+    activeTables: number;
+    freeTables: number;
+    guests: number;
+    prepQueue: number;
+    overdue: number;
+    waitingPayment: number;
+    revenueCents: number;
+    evidenceRefs: string[];
+    note: string;
+  };
+  action: { kind: string; ref?: string; title?: string; by: string } | null;
+  outcome: {
+    resolved: boolean;
+    minutesToResolve?: number;
+    delta?: Record<string, number>;
+    verdict: "good" | "bad" | "neutral" | "pending";
+  };
+  salience: number;
+  recalledCount: number;
+  tags: string[];
+};
+export type RankedEpisode = { episode: Episode; similarity: number; score: number };
+
+// Fase 9 (Salto 4): metacognição — a IA sabe o que sabe e o que não sabe.
+export type TrustLevel = "trusted" | "tentative" | "blind";
+export type CalibrationDomain = {
+  domain: string;
+  label: string;
+  sample: number;
+  accuracy: number | null;
+  metricLabel: string;
+  detail?: string;
+  trust: TrustLevel;
+  note: string;
+};
+export type SelfAssessment = {
+  version: number;
+  computedAt: string;
+  domains: CalibrationDomain[];
+  gaps: string[];
+  curiosities: string[];
+  trustedCount: number;
+  tentativeCount: number;
+  blindCount: number;
+  overallConfidence: number | null;
+  headline: string;
+};
+
 // Degrau 3: "Pergunte ao cérebro" (chat com tool-use, read-only).
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 export type ChatSource = { ref: string; label: string };
@@ -2899,6 +3077,34 @@ export const api = {
 
   brainCouncil(token: string) {
     return apiFetch<Deliberation>("/brain/council", { token });
+  },
+
+  brainMenu(token: string) {
+    return apiFetch<MenuMatrix | null>("/brain/menu", { token });
+  },
+
+  brainStock(token: string) {
+    return apiFetch<StockForecast | null>("/brain/stock", { token });
+  },
+
+  brainDaily(token: string) {
+    return apiFetch<DailySummary | null>("/brain/daily", { token });
+  },
+
+  brainBenchmark(token: string) {
+    return apiFetch<Benchmark>("/brain/benchmark", { token });
+  },
+
+  brainEpisodes(token: string) {
+    return apiFetch<Episode[]>("/brain/episodes", { token });
+  },
+
+  brainRecall(token: string) {
+    return apiFetch<RankedEpisode[]>("/brain/memory/recall", { token });
+  },
+
+  brainMetacognition(token: string) {
+    return apiFetch<SelfAssessment>("/brain/metacognition", { token });
   },
 
   assistantBriefing(token: string) {

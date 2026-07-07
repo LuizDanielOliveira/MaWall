@@ -14,8 +14,13 @@ import {
   type AssistantBriefing,
   type BrainOccupancyForecast,
   type BrainState,
+  type DailySummary,
   type KitchenTicket,
+  type MenuMatrix,
+  type RankedEpisode,
   type RestaurantTable,
+  type SelfAssessment,
+  type StockForecast,
 } from "../../lib/api";
 import { formatCurrency, formatTime } from "../../ui/formatters";
 import { salonPulse, tableMeta, tableRisk } from "../../lib/floor-intel";
@@ -29,7 +34,8 @@ export type RegionKey =
   | "caixa"
   | "estoque"
   | "reservas"
-  | "previsao";
+  | "previsao"
+  | "cardapio";
 
 export type Hub = {
   id: string;
@@ -67,6 +73,9 @@ export const REGIONS: Region[] = [
   // Fase 8-A dentro do cérebro: o FUTURO como região — a linha do tempo da
   // ocupação prevista (perfil aprendido + reservas + giro atual).
   { key: "previsao", name: "Previsão", color: "#6fd8e6", center: [-0.35, 1.9, -0.95] },
+  // Degrau 4: o CARDÁPIO como região — a engenharia de menu (estrelas/abacaxis)
+  // vive no organismo, não só numa tela.
+  { key: "cardapio", name: "Cardápio", color: "#ff9db0", center: [1.85, 1.15, 0.95] },
 ];
 
 function localDate(date: Date): string {
@@ -388,6 +397,66 @@ function buildForecastHubs(forecast: BrainOccupancyForecast | null | undefined) 
   return { hubs, edges };
 }
 
+/** Hubs de CARDÁPIO (Degrau 4): os pratos que a engenharia de menu destaca. */
+const MENU_CLASS_PT: Record<string, string> = {
+  star: "estrela",
+  plowhorse: "cavalo de carga",
+  puzzle: "quebra-cabeça",
+  dog: "abacaxi",
+  unknown: "sem custo",
+};
+function buildMenuHubs(matrix: MenuMatrix | null | undefined) {
+  const hubs: Hub[] = [];
+  if (!matrix || matrix.itemsSampled === 0) return { hubs };
+  const toneOf = (c: string): HubTone =>
+    c === "star" ? "ok" : c === "plowhorse" ? "warn" : c === "dog" ? "danger" : "neutral";
+
+  const notable = matrix.items.filter(
+    (i) =>
+      i.hasCost &&
+      (i.classification === "dog" || i.classification === "plowhorse" || i.classification === "puzzle"),
+  );
+  const stars = matrix.items.filter((i) => i.classification === "star");
+  const seen = new Set<string>();
+  for (const i of [...stars.slice(0, 3), ...notable.slice(0, 5)]) {
+    if (seen.has(i.productId)) continue;
+    seen.add(i.productId);
+    hubs.push({
+      id: `menu:${i.productId}`,
+      name: i.name,
+      region: "cardapio",
+      message:
+        MENU_CLASS_PT[i.classification] +
+        (i.hasCost && i.marginPct != null ? ` · ${Math.round(i.marginPct * 100)}% margem` : ""),
+      tone: toneOf(i.classification),
+      progress: Math.min(1, i.popularityShare * 5),
+    });
+  }
+  return { hubs };
+}
+
+/** Hubs de ESTOQUE — o veredito de RUPTURA da IA (Degrau 4), no organismo. */
+function buildStockRiskHubs(forecast: StockForecast | null | undefined) {
+  const hubs: Hub[] = [];
+  if (!forecast) return { hubs };
+  for (const i of forecast.items.filter((x) => x.risk !== "ok").slice(0, 6)) {
+    hubs.push({
+      id: `srisk:${i.ingredientId}`,
+      name: i.name,
+      region: "estoque",
+      message:
+        i.risk === "rupture"
+          ? i.daysOfStock != null
+            ? `ruptura · ~${i.daysOfStock.toFixed(1)}d`
+            : "abaixo do mínimo"
+          : "vigiar",
+      tone: i.risk === "rupture" ? "danger" : "warn",
+      progress: i.daysOfStock != null ? Math.min(1, i.daysOfStock / 7) : 0.3,
+    });
+  }
+  return { hubs };
+}
+
 export type ImmersiveUniverse = {
   regions: Region[];
   hubs: Hub[];
@@ -468,6 +537,39 @@ export function useImmersiveUniverse(
     refetchInterval: poll(30_000),
     staleTime: 20_000,
   });
+  // Degrau 4/5 dentro do cérebro: cardápio, estoque (ruptura) e o resumo do dia.
+  const menuQuery = useQuery({
+    queryKey: ["brain", "menu"],
+    queryFn: () => api.brainMenu(token as string),
+    enabled: Boolean(token && enabled && has("report.view")),
+    staleTime: 10 * 60_000,
+  });
+  const stockRiskQuery = useQuery({
+    queryKey: ["brain", "stock"],
+    queryFn: () => api.brainStock(token as string),
+    enabled: Boolean(token && enabled && has("report.view")),
+    staleTime: 10 * 60_000,
+  });
+  const dailyQuery = useQuery({
+    queryKey: ["brain", "daily"],
+    queryFn: () => api.brainDaily(token as string),
+    enabled: Boolean(token && enabled && has("report.view")),
+    staleTime: 15 * 60_000,
+  });
+  // Fase 9: o que a memória recorda agora (entra no raciocínio do organismo).
+  const recallQuery = useQuery({
+    queryKey: ["brain", "recall"],
+    queryFn: () => api.brainRecall(token as string),
+    enabled: Boolean(token && enabled && has("report.view")),
+    staleTime: 60_000,
+  });
+  // Fase 9 (Salto 4): a autoavaliação (o cérebro sabendo o que não sabe).
+  const metacognitionQuery = useQuery({
+    queryKey: ["brain", "metacognition"],
+    queryFn: () => api.brainMetacognition(token as string),
+    enabled: Boolean(token && enabled && has("report.view")),
+    staleTime: 5 * 60_000,
+  });
 
   return useMemo(() => {
     const tables = tablesQuery.data ?? [];
@@ -498,6 +600,8 @@ export function useImmersiveUniverse(
     const { hubs: forecastHubs, edges: forecastEdges } = buildForecastHubs(
       forecastQuery.data,
     );
+    const { hubs: menuHubs } = buildMenuHubs(menuQuery.data);
+    const { hubs: stockRiskHubs } = buildStockRiskHubs(stockRiskQuery.data);
 
     const hubs = [
       ...tableHubs,
@@ -506,8 +610,10 @@ export function useImmersiveUniverse(
       ...barHubs,
       ...caixaHubs,
       ...estoqueHubs,
+      ...stockRiskHubs,
       ...reservasHubs,
       ...forecastHubs,
+      ...menuHubs,
     ];
     const edges = [...orderEdges, ...kitchenEdges, ...barEdges, ...caixaEdges, ...reservasEdges, ...forecastEdges];
 
@@ -517,6 +623,9 @@ export function useImmersiveUniverse(
 
     const pendingActions: AiRecommendationAction[] = actionRecsQuery.data ?? [];
     const forecast = forecastQuery.data ?? null;
+    const daily: DailySummary | null = dailyQuery.data ?? null;
+    const menu: MenuMatrix | null = menuQuery.data ?? null;
+    const stockRisk: StockForecast | null = stockRiskQuery.data ?? null;
 
     const orbs: ImmersiveOrb[] = [
       { key: "mesas", label: "Mesas", value: stageCount("mesas") || pulse.occupied + pulse.service + pulse.payment, unit: "", color: "#9fb0c4" },
@@ -534,6 +643,20 @@ export function useImmersiveUniverse(
             value: forecast.windows[1].expectedFree,
             unit: "",
             color: "#6fd8e6",
+          }]
+        : []),
+      // Degrau 5: o cérebro medindo a si mesmo — decisões que tomou hoje.
+      ...(daily
+        ? [{ key: "ia-dia", label: "Decisões IA hoje", value: daily.ai.decisions, unit: "", color: "#8f9dff" }]
+        : []),
+      // Degrau 4: pratos em risco no cardápio (cavalo/abacaxi).
+      ...(menu && menu.itemsSampled > 0
+        ? [{
+            key: "menu-risco",
+            label: "Pratos a rever",
+            value: menu.byClass.plowhorse + menu.byClass.dog,
+            unit: "",
+            color: "#ff9db0",
           }]
         : []),
     ];
@@ -556,7 +679,40 @@ export function useImmersiveUniverse(
               ? `Produção: ${pulse.kitchenLoad} item(ns) em preparo, ${pulse.barReady} pronto(s) para entrega.`
               : "Cozinha e bar sem fila no momento.",
           ];
-    const thoughts = [...actionThoughts, ...forecastThought, ...baseThoughts];
+    // Degrau 4/5: a inteligência estratégica também "pensa" no organismo.
+    const stockThought =
+      stockRisk && stockRisk.atRisk > 0
+        ? [`Estoque: ${stockRisk.atRisk} ingrediente(s) em risco de ruptura pela curva de consumo.`]
+        : [];
+    const menuThought =
+      menu && menu.itemsSampled > 0 && menu.byClass.plowhorse + menu.byClass.dog > 0
+        ? [
+            `Cardápio: ${menu.byClass.star} estrela(s), ${menu.byClass.plowhorse} cavalo(s) de carga, ${menu.byClass.dog} abacaxi(s) — margem × popularidade.`,
+          ]
+        : [];
+    const dailyThought =
+      daily && daily.narrative ? [`Resumo do dia — ${daily.narrative}`] : [];
+
+    // Fase 9: a memória "acende" — o caso passado que a situação atual evoca.
+    const recalled: RankedEpisode[] = recallQuery.data ?? [];
+    const recallThought = recalled.length
+      ? [`Memória: isso lembra ${new Date(recalled[0].episode.at).toLocaleDateString("pt-BR")} (${Math.round(recalled[0].similarity * 100)}% parecido) — ${recalled[0].episode.context.note}.`]
+      : [];
+
+    // Fase 9 (Salto 4): a IA admitindo o que sabe e o que não sabe.
+    const meta: SelfAssessment | null = metacognitionQuery.data ?? null;
+    const metaThought = meta?.headline ? [`Autoavaliação: ${meta.headline}`] : [];
+
+    const thoughts = [
+      ...recallThought,
+      ...metaThought,
+      ...actionThoughts,
+      ...forecastThought,
+      ...stockThought,
+      ...menuThought,
+      ...baseThoughts,
+      ...dailyThought,
+    ];
 
     const isLoading =
       enabled &&
@@ -576,6 +732,11 @@ export function useImmersiveUniverse(
     revenueQuery.data,
     forecastQuery.data,
     actionRecsQuery.data,
+    menuQuery.data,
+    stockRiskQuery.data,
+    dailyQuery.data,
+    recallQuery.data,
+    metacognitionQuery.data,
     brain,
     briefing,
     enabled,

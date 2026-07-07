@@ -5,8 +5,10 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { PrismaService } from '../../database/prisma.service';
 import { OutcomeService } from './outcome.service';
 import { AutopilotService } from '../actions/autopilot.service';
+import { EpisodeService } from '../memory/episode.service';
 
 /**
  * Worker da Fase 8-B: avalia em intervalo o desfecho real das decisões do
@@ -21,8 +23,10 @@ export class OutcomeMonitor implements OnModuleInit, OnModuleDestroy {
 
   constructor(
     private readonly configService: ConfigService,
+    private readonly prisma: PrismaService,
     private readonly outcomes: OutcomeService,
     private readonly autopilot: AutopilotService,
+    private readonly episodes: EpisodeService,
   ) {}
 
   onModuleInit() {
@@ -62,6 +66,19 @@ export class OutcomeMonitor implements OnModuleInit, OnModuleDestroy {
       const executed = await this.autopilot.run();
       if (executed > 0) {
         this.logger.log(`Autopilot: ${executed} ação(ões) aplicada(s)`);
+      }
+      // Memória episódica (Fase 9): guarda a situação atual SE for memorável.
+      const now = new Date();
+      const branches = await this.prisma.branch.findMany({
+        select: { id: true, tenantId: true },
+      });
+      let captured = 0;
+      for (const branch of branches) {
+        const ep = await this.episodes.captureSnapshot(branch.tenantId, branch.id, now);
+        if (ep) captured += 1;
+      }
+      if (captured > 0) {
+        this.logger.log(`Memória: ${captured} episódio(s) notável(is) capturado(s)`);
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

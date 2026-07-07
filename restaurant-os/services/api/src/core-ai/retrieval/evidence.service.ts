@@ -4,6 +4,11 @@ import { KitchenRankingService } from '../../kitchen/kitchen-ranking.service';
 import type { Evidence } from '../guard/truth-guard';
 import { PatternService, curveAverage } from '../patterns/pattern.service';
 import { ForecastService } from '../patterns/forecast.service';
+import { MenuIntelService } from '../menu/menu-intel.service';
+import { DemandService } from '../stock/demand.service';
+import { CrmService } from '../crm/crm.service';
+import { EpisodeService } from '../memory/episode.service';
+import { recallSummary } from '../memory/episode.recall';
 
 const WEEKDAY_NAMES = [
   'domingo',
@@ -32,6 +37,10 @@ export class EvidenceService {
     private readonly ranking: KitchenRankingService,
     private readonly patterns: PatternService,
     private readonly forecastService: ForecastService,
+    private readonly menu: MenuIntelService,
+    private readonly demand: DemandService,
+    private readonly crm: CrmService,
+    private readonly episodes: EpisodeService,
   ) {}
 
   async gather(
@@ -81,8 +90,100 @@ export class EvidenceService {
 
     evidence.push(...this.buildTableEvidence(branchId, tables, now));
     evidence.push(...(await this.buildTemporalEvidence(tenantId, branchId, tables, now)));
+    evidence.push(...(await this.buildEpisodeEvidence(tenantId, branchId, now)));
+    evidence.push(...(await this.buildCustomerEvidence(tenantId, branchId, now)));
+    evidence.push(...(await this.buildStockEvidence(tenantId, branchId, now)));
+    evidence.push(...(await this.buildMenuEvidence(tenantId, branchId, now)));
 
     return { riskLevel, evidence };
+  }
+
+  /**
+   * MEMÓRIA EPISÓDICA (Fase 9): recorda situações passadas parecidas com a de
+   * agora — "isso lembra a sexta 20/06". Cada `episode:<id>` é rastreável, então
+   * o Claude só pode citar uma memória que o recall REALMENTE trouxe (guard).
+   */
+  private async buildEpisodeEvidence(
+    tenantId: string,
+    branchId: string,
+    now: Date,
+  ): Promise<Evidence[]> {
+    try {
+      const recalled = await this.episodes.recall(tenantId, branchId, now, 2);
+      return recalled.map((r) => ({
+        ref: `episode:${r.episode.id}`,
+        kind: 'episode',
+        summary: recallSummary(r),
+      }));
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Evidência de CRM (Degrau 4): cliente VIP/recorrente chegando na próxima ~2h
+   * — a Sinapse avisa a recepção antes. Tempo real, só leitura, fail-silent.
+   */
+  private async buildCustomerEvidence(
+    tenantId: string,
+    branchId: string,
+    now: Date,
+  ): Promise<Evidence[]> {
+    try {
+      const items = await this.crm.upcomingGuestEvidence(tenantId, branchId, now);
+      return items.map((i) => ({
+        ref: i.ref,
+        kind: 'customer',
+        summary: i.summary,
+      }));
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Evidência de ESTOQUE (Degrau 4): ingredientes em risco de ruptura antes do
+   * turno (com sugestão de compra advisória). Só leitura; falha silenciosa.
+   * Cada `stock:<id>` é rastreável para o guard.
+   */
+  private async buildStockEvidence(
+    tenantId: string,
+    branchId: string,
+    now: Date,
+  ): Promise<Evidence[]> {
+    try {
+      const items = await this.demand.evidence(tenantId, branchId, now, 3);
+      return items.map((i) => ({
+        ref: i.ref,
+        kind: 'stock',
+        summary: i.summary,
+      }));
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Evidência ESTRATÉGICA de cardápio (Degrau 4): os pratos que pedem ação
+   * (cavalo-de-carga/abacaxi/quebra-cabeça). Entra depois da operacional — o
+   * urgente vem primeiro. Só leitura (o PatternMonitor mantém a matriz fresca);
+   * falha silenciosa. Cada `menu:<id>` é rastreável para o guard.
+   */
+  private async buildMenuEvidence(
+    tenantId: string,
+    branchId: string,
+    now: Date,
+  ): Promise<Evidence[]> {
+    try {
+      const items = await this.menu.evidence(tenantId, branchId, now, 2);
+      return items.map((i) => ({
+        ref: i.ref,
+        kind: 'menu',
+        summary: i.summary,
+      }));
+    } catch {
+      return [];
+    }
   }
 
   /**

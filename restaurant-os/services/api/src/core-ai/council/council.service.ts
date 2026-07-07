@@ -6,6 +6,7 @@ import { PatternService, curveAverage } from '../patterns/pattern.service';
 import { ForecastService } from '../patterns/forecast.service';
 import { FeedbackService } from '../feedback/feedback.service';
 import { AutopilotService } from '../actions/autopilot.service';
+import { CalibrationService } from '../metacognition/calibration.service';
 import { actionKeyForKind, ACTION_CATALOG } from '../actions/action.service';
 import { composeStatements } from '../reasoning/assistant.service';
 import type { Evidence } from '../guard/truth-guard';
@@ -65,6 +66,10 @@ export interface DeliberationInput {
   acceptanceRate: number | null;
   autopilotEnabled: string[];
   anomalies: string[];
+  /** Fase 9: o caso passado que a memória recordou ("isso lembra…"). */
+  recall?: { summary: string; ref: string } | null;
+  /** Fase 9 (Salto 4): a autoavaliação — o Auditor admite onde não confia. */
+  calibrationNote?: string | null;
 }
 
 /** Kind "de aprendizado" a partir do primeiro ref (mesma linguagem do learning). */
@@ -107,7 +112,10 @@ export function buildDeliberation(input: DeliberationInput): Omit<Deliberation, 
     refs: input.topSignals.slice(0, 3).map((s) => s.ref),
   });
 
-  // 2) CRONISTA contextualiza contra o padrão da casa.
+  // 2) CRONISTA contextualiza contra o padrão da casa E RECORDA um caso passado
+  //    (Fase 9 — memória episódica: a colaboração ganha profundidade histórica).
+  const recallBit = input.recall ? ` ${input.recall.summary}` : '';
+  const cronistaRefs = input.recall ? [input.recall.ref] : [];
   if (input.deviationPct != null && Math.abs(input.deviationPct) >= 15) {
     const dir = input.deviationPct > 0 ? 'acima' : 'abaixo';
     steps.push({
@@ -115,8 +123,8 @@ export function buildDeliberation(input: DeliberationInput): Omit<Deliberation, 
       agentName: 'Cronista',
       tone: 'violet',
       act: 'contextualiza',
-      text: `Comparando com o normal desta hora, o movimento está ${Math.abs(input.deviationPct)}% ${dir} do padrão. ${input.deviationPct > 0 ? 'Vale reforçar.' : 'Dá para respirar.'}`,
-      refs: [],
+      text: `Comparando com o normal desta hora, o movimento está ${Math.abs(input.deviationPct)}% ${dir} do padrão. ${input.deviationPct > 0 ? 'Vale reforçar.' : 'Dá para respirar.'}${recallBit}`,
+      refs: cronistaRefs,
       addressed: 'sentinela',
     });
   } else {
@@ -125,8 +133,8 @@ export function buildDeliberation(input: DeliberationInput): Omit<Deliberation, 
       agentName: 'Cronista',
       tone: 'violet',
       act: 'contextualiza',
-      text: 'O movimento está dentro do padrão da casa para este horário.',
-      refs: [],
+      text: `O movimento está dentro do padrão da casa para este horário.${recallBit}`,
+      refs: cronistaRefs,
       addressed: 'sentinela',
     });
   }
@@ -187,13 +195,13 @@ export function buildDeliberation(input: DeliberationInput): Omit<Deliberation, 
       tone: 'success',
       act: 'questiona',
       text:
-        critiques.length > 0
+        (critiques.length > 0
           ? critiques.join(' ')
           : `Ainda tenho pouca amostra de desfecho para julgar. Sigo com a ordem do Estrategista${
               input.acceptanceRate != null
                 ? `, mas lembro: ${Math.round(input.acceptanceRate * 100)}% de aceitação humana até aqui.`
                 : '.'
-            }`,
+            }`) + (input.calibrationNote ? ` ${input.calibrationNote}` : ''),
       refs: [],
       addressed: 'estrategista',
     });
@@ -272,11 +280,12 @@ export class CouncilService {
     private readonly forecast: ForecastService,
     private readonly feedback: FeedbackService,
     private readonly autopilot: AutopilotService,
+    private readonly calibration: CalibrationService,
   ) {}
 
   async deliberate(tenantId: string, branchId: string): Promise<Deliberation> {
     const now = new Date();
-    const [{ riskLevel, evidence }, profile, forecast, evaluation, governance, activeCount, totalTables] =
+    const [{ riskLevel, evidence }, profile, forecast, evaluation, governance, activeCount, totalTables, calibrationNote] =
       await Promise.all([
         this.evidence.gather(tenantId, branchId, now),
         this.patterns.getProfile(tenantId, branchId, now),
@@ -289,6 +298,7 @@ export class CouncilService {
         this.prisma.restaurantTable.count({
           where: { tenantId, branchId, status: { not: 'BLOCKED' } },
         }),
+        this.calibration.note(tenantId, branchId, now).catch(() => null),
       ]);
 
     const curve = curveAverage(profile, now.getDay(), now.getHours());
@@ -339,6 +349,9 @@ export class CouncilService {
     const autopilotEnabled =
       governance?.actions.filter((a) => a.enabled).map((a) => a.actionKey) ?? [];
 
+    // Fase 9: o episódio que a memória já trouxe no gather (evidência episode:).
+    const memo = evidence.find((e: Evidence) => e.kind === 'episode');
+
     const core = buildDeliberation({
       riskLevel,
       topSignals,
@@ -351,6 +364,8 @@ export class CouncilService {
       acceptanceRate: evaluation.acceptanceRate,
       autopilotEnabled,
       anomalies,
+      recall: memo ? { summary: memo.summary, ref: memo.ref } : null,
+      calibrationNote,
     });
 
     // Observabilidade: a deliberação entra no mesmo pulmão (auditável).

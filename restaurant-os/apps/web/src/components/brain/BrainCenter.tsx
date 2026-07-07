@@ -99,6 +99,56 @@ export function BrainCenter({
     staleTime: 60_000,
     refetchInterval: 3 * 60_000,
   });
+  // Degrau 4: engenharia de cardápio (matriz margem × popularidade).
+  const menuQuery = useQuery({
+    queryKey: ["brain", "menu"],
+    queryFn: () => api.brainMenu(token as string),
+    enabled: Boolean(token),
+    staleTime: 10 * 60_000,
+  });
+  // Degrau 4: demanda + estoque (risco de ruptura).
+  const stockQuery = useQuery({
+    queryKey: ["brain", "stock"],
+    queryFn: () => api.brainStock(token as string),
+    enabled: Boolean(token),
+    staleTime: 10 * 60_000,
+  });
+  // Degrau 5: resumo do dia (só busca quando o gestor abre — pode chamar Claude).
+  const dailyQuery = useQuery({
+    queryKey: ["brain", "daily"],
+    queryFn: () => api.brainDaily(token as string),
+    enabled: Boolean(token),
+    staleTime: 15 * 60_000,
+  });
+  // Degrau 5: benchmark multi-filial (agregação, só leitura).
+  const benchmarkQuery = useQuery({
+    queryKey: ["brain", "benchmark"],
+    queryFn: () => api.brainBenchmark(token as string),
+    enabled: Boolean(token),
+    staleTime: 15 * 60_000,
+  });
+  // Fase 9: memória episódica (timeline + o que a IA recorda agora).
+  const episodesQuery = useQuery({
+    queryKey: ["brain", "episodes"],
+    queryFn: () => api.brainEpisodes(token as string),
+    enabled: Boolean(token),
+    staleTime: 5 * 60_000,
+    refetchInterval: realtimeActive ? 60_000 : false,
+  });
+  const recallQuery = useQuery({
+    queryKey: ["brain", "recall"],
+    queryFn: () => api.brainRecall(token as string),
+    enabled: Boolean(token),
+    staleTime: 60_000,
+    refetchInterval: 2 * 60_000,
+  });
+  // Fase 9 (Salto 4): metacognição — o que a IA sabe e não sabe.
+  const metacognitionQuery = useQuery({
+    queryKey: ["brain", "metacognition"],
+    queryFn: () => api.brainMetacognition(token as string),
+    enabled: Boolean(token),
+    staleTime: 5 * 60_000,
+  });
 
   // Degrau 2: governança do piloto automático (opt-in, gate por dados).
   const autopilotQuery = useQuery({
@@ -209,6 +259,13 @@ export function BrainCenter({
       council={councilQuery.data ?? null}
       councilLoading={councilQuery.isFetching}
       onDeliberate={() => councilQuery.refetch()}
+      menu={menuQuery.data ?? null}
+      stock={stockQuery.data ?? null}
+      daily={dailyQuery.data ?? null}
+      benchmark={benchmarkQuery.data ?? null}
+      episodes={episodesQuery.data ?? []}
+      recall={recallQuery.data ?? []}
+      metacognition={metacognitionQuery.data ?? null}
       onOpenTable={onOpenTable}
       autopilot={autopilotQuery.data ?? null}
       autopilotBusy={autopilotMutation.isPending}

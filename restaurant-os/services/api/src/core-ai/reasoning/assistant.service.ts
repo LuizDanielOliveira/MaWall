@@ -4,6 +4,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { EvidenceService } from '../retrieval/evidence.service';
 import { LearningService } from '../learning/learning.service';
 import { ActionService } from '../actions/action.service';
+import { CalibrationService } from '../metacognition/calibration.service';
 import { AnthropicComposer } from './anthropic-composer';
 import {
   guardStatements,
@@ -42,6 +43,10 @@ export function composeStatements(
   const tableDirty = evidence.filter((e) => e.kind === 'table_dirty');
   const patternDeviation = evidence.find((e) => e.kind === 'pattern_deviation');
   const forecast = evidence.find((e) => e.kind === 'forecast');
+  const stock = evidence.filter((e) => e.kind === 'stock');
+  const menu = evidence.filter((e) => e.kind === 'menu');
+  const customers = evidence.filter((e) => e.kind === 'customer');
+  const memories = evidence.filter((e) => e.kind === 'episode');
 
   if ((riskLevel === 'OVERLOAD' || riskLevel === 'CRITICAL') && loadRef) {
     statements.push({
@@ -110,6 +115,46 @@ export function composeStatements(
     });
   }
 
+  // Memória episódica (Fase 9): "isso lembra aquele dia" — a IA raciocina por
+  // analogia com um caso passado parecido (o guard valida o episode:).
+  if (memories[0]) {
+    statements.push({
+      text: memories[0].summary,
+      evidenceRefs: [memories[0].ref],
+      severity: 'info',
+    });
+  }
+
+  // CRM (Degrau 4): cliente VIP/recorrente chegando — a recepção se prepara.
+  for (const c of customers.slice(0, 2)) {
+    statements.push({
+      text: `Recepção: ${c.summary}`,
+      evidenceRefs: [c.ref],
+      severity: 'info',
+    });
+  }
+
+  // Estoque (Degrau 4): risco de ruptura antes do turno — entra como aviso
+  // (a compra é decisão sua; o financeiro nunca vira ação automática).
+  for (const s of stock.slice(0, 2)) {
+    statements.push({
+      text: `Estoque: ${s.summary}`,
+      evidenceRefs: [s.ref],
+      severity: 'warning',
+    });
+  }
+
+  // Estratégico (Degrau 4): engenharia de cardápio entra só quando não há nada
+  // crítico — o urgente do salão sempre vem antes do conselho de menu.
+  const hasCritical = statements.some((s) => s.severity === 'critical');
+  if (menu[0] && !hasCritical) {
+    statements.push({
+      text: `Cardápio: ${menu[0].summary}`,
+      evidenceRefs: [menu[0].ref],
+      severity: 'info',
+    });
+  }
+
   if (statements.length === 0 && loadRef) {
     statements.push({
       text: `Operação sob controle. ${loadRef.summary}.`,
@@ -133,6 +178,7 @@ export class AssistantService {
     private readonly llm: AnthropicComposer,
     private readonly learning: LearningService,
     private readonly actions: ActionService,
+    private readonly calibration: CalibrationService,
   ) {}
 
   async briefing(
@@ -140,15 +186,18 @@ export class AssistantService {
     branchId: string,
     now: Date = new Date(),
   ): Promise<Briefing> {
-    const [{ riskLevel, evidence }, learningProfile] = await Promise.all([
+    const [{ riskLevel, evidence }, learningProfile, calibrationNote] = await Promise.all([
       this.evidenceService.gather(tenantId, branchId, now),
       this.learning.profile(tenantId, branchId),
+      this.calibration.note(tenantId, branchId, now).catch(() => null),
     ]);
 
-    // Claude (se habilitado) redige a partir da evidência + APRENDIZADO da
-    // filial (feedback humano acumulado); senão, determinístico. Em ambos os
-    // casos a saída passa pelo MESMO guard.
-    const learningContext = this.learning.promptContext(learningProfile);
+    // Claude (se habilitado) redige a partir da evidência + APRENDIZADO +
+    // AUTOAVALIAÇÃO (a IA admite onde não confia); senão, determinístico. Em
+    // ambos os casos a saída passa pelo MESMO guard.
+    const learningContext = [this.learning.promptContext(learningProfile), calibrationNote]
+      .filter(Boolean)
+      .join(' ');
     let source: 'llm' | 'deterministic' = 'deterministic';
     let candidates: Statement[] | null = null;
     if (this.llm.enabled) {

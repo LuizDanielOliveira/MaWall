@@ -15,6 +15,12 @@ import { ForecastService } from '../core-ai/patterns/forecast.service';
 import { ForecastAccuracyService } from '../core-ai/patterns/forecast-accuracy.service';
 import { AgentsService } from '../core-ai/agents/agents.service';
 import { CouncilService } from '../core-ai/council/council.service';
+import { MenuIntelService } from '../core-ai/menu/menu-intel.service';
+import { DemandService } from '../core-ai/stock/demand.service';
+import { DailySummaryService } from '../core-ai/daily/daily-summary.service';
+import { BenchmarkService } from '../core-ai/benchmark/benchmark.service';
+import { EpisodeService } from '../core-ai/memory/episode.service';
+import { CalibrationService } from '../core-ai/metacognition/calibration.service';
 
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('brain')
@@ -26,6 +32,12 @@ export class BrainController {
     private readonly forecastAccuracy: ForecastAccuracyService,
     private readonly agents: AgentsService,
     private readonly council: CouncilService,
+    private readonly menu: MenuIntelService,
+    private readonly demand: DemandService,
+    private readonly daily: DailySummaryService,
+    private readonly benchmark: BenchmarkService,
+    private readonly episodes: EpisodeService,
+    private readonly calibration: CalibrationService,
   ) {}
 
   // Estado do cérebro operacional (estágios + fluxo neural), derivado do spine.
@@ -67,6 +79,55 @@ export class BrainController {
   @Get('council')
   councilDeliberation(@CurrentUser() user: JwtPayload) {
     return this.council.deliberate(user.tenantId, this.requireBranch(user));
+  }
+
+  // Engenharia de cardápio (Degrau 4): matriz margem × popularidade.
+  @RequirePermissions('report.view')
+  @Get('menu')
+  menuEngineering(@CurrentUser() user: JwtPayload) {
+    return this.menu.latest(user.tenantId, this.requireBranch(user));
+  }
+
+  // Demanda + estoque (Degrau 4): risco de ruptura + sugestão de compra.
+  @RequirePermissions('report.view')
+  @Get('stock')
+  stockRisk(@CurrentUser() user: JwtPayload) {
+    return this.demand.latest(user.tenantId, this.requireBranch(user));
+  }
+
+  // Resumo do dia (Degrau 5): narrativa gerencial + custo da própria IA.
+  @RequirePermissions('report.view')
+  @Get('daily')
+  dailySummary(@CurrentUser() user: JwtPayload) {
+    return this.daily.latest(user.tenantId, this.requireBranch(user));
+  }
+
+  // Benchmark multi-filial (Degrau 5): compara as filiais do tenant.
+  @RequirePermissions('report.view')
+  @Get('benchmark')
+  benchmarkNetwork(@CurrentUser() user: JwtPayload) {
+    return this.benchmark.compute(user.tenantId);
+  }
+
+  // Memória episódica (Fase 9): a linha do tempo dos casos vividos.
+  @RequirePermissions('report.view')
+  @Get('episodes')
+  episodeTimeline(@CurrentUser() user: JwtPayload) {
+    return this.episodes.list(user.tenantId, this.requireBranch(user), 50);
+  }
+
+  // Recall: o que a IA recorda AGORA (situação parecida no passado).
+  @RequirePermissions('report.view')
+  @Get('memory/recall')
+  memoryRecall(@CurrentUser() user: JwtPayload) {
+    return this.episodes.recall(user.tenantId, this.requireBranch(user), new Date(), 3);
+  }
+
+  // Metacognição (Fase 9): a autoavaliação da IA — o que ela sabe e não sabe.
+  @RequirePermissions('report.view')
+  @Get('metacognition')
+  metacognition(@CurrentUser() user: JwtPayload) {
+    return this.calibration.assess(user.tenantId, this.requireBranch(user));
   }
 
   private requireBranch(user: JwtPayload): string {
