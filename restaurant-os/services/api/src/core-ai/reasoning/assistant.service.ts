@@ -47,6 +47,7 @@ export function composeStatements(
   const menu = evidence.filter((e) => e.kind === 'menu');
   const customers = evidence.filter((e) => e.kind === 'customer');
   const memories = evidence.filter((e) => e.kind === 'episode');
+  const hypotheses = evidence.filter((e) => e.kind === 'hypothesis');
 
   if ((riskLevel === 'OVERLOAD' || riskLevel === 'CRITICAL') && loadRef) {
     statements.push({
@@ -151,6 +152,16 @@ export function composeStatements(
     statements.push({
       text: `Cardápio: ${menu[0].summary}`,
       evidenceRefs: [menu[0].ref],
+      severity: 'info',
+    });
+  }
+
+  // Consolidação / "sono" (Fase 9): um padrão causal que a IA aprendeu dormindo
+  // sobre o histórico. É conhecimento de fundo — só entra na calmaria.
+  if (hypotheses[0] && !hasCritical) {
+    statements.push({
+      text: hypotheses[0].summary,
+      evidenceRefs: [hypotheses[0].ref],
       severity: 'info',
     });
   }

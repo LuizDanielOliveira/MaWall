@@ -15,6 +15,7 @@ import {
   type BrainOccupancyForecast,
   type BrainState,
   type DailySummary,
+  type HypothesisSet,
   type KitchenTicket,
   type MenuMatrix,
   type RankedEpisode,
@@ -570,6 +571,20 @@ export function useImmersiveUniverse(
     enabled: Boolean(token && enabled && has("report.view")),
     staleTime: 5 * 60_000,
   });
+  // Fase 9 (Salto 2): as hipóteses causais formadas no "sono" (consolidação).
+  const hypothesesQuery = useQuery({
+    queryKey: ["brain", "hypotheses"],
+    queryFn: () => api.brainHypotheses(token as string),
+    enabled: Boolean(token && enabled && has("report.view")),
+    staleTime: 5 * 60_000,
+  });
+  // Fase 9 (Salto 3): a iniciativa — quando a IA resolve te chamar.
+  const initiativeQuery = useQuery({
+    queryKey: ["brain", "initiative"],
+    queryFn: () => api.brainInitiative(token as string),
+    enabled: Boolean(token && enabled && has("report.view")),
+    staleTime: 30_000,
+  });
 
   return useMemo(() => {
     const tables = tablesQuery.data ?? [];
@@ -703,9 +718,26 @@ export function useImmersiveUniverse(
     const meta: SelfAssessment | null = metacognitionQuery.data ?? null;
     const metaThought = meta?.headline ? [`Autoavaliação: ${meta.headline}`] : [];
 
+    // Fase 9 (Salto 2): um padrão causal que a IA formou dormindo sobre o histórico.
+    const hypotheses: HypothesisSet | null = hypothesesQuery.data ?? null;
+    const topHypothesis = (hypotheses?.items ?? [])
+      .filter((h) => h.status === "supported")
+      .sort((a, b) => b.confidence - a.confidence)[0];
+    const hypothesisThought = topHypothesis
+      ? [`Descoberta no "sono": ${topHypothesis.statement}`]
+      : [];
+
+    // Fase 9 (Salto 3): a IA tomando a iniciativa — vem antes de tudo (ela te chama).
+    const topNudge = initiativeQuery.data?.nudges?.[0];
+    const initiativeThought = topNudge
+      ? [`Iniciativa — a Sinapse chama: ${topNudge.title}. ${topNudge.message}`]
+      : [];
+
     const thoughts = [
+      ...initiativeThought,
       ...recallThought,
       ...metaThought,
+      ...hypothesisThought,
       ...actionThoughts,
       ...forecastThought,
       ...stockThought,
@@ -737,6 +769,8 @@ export function useImmersiveUniverse(
     dailyQuery.data,
     recallQuery.data,
     metacognitionQuery.data,
+    hypothesesQuery.data,
+    initiativeQuery.data,
     brain,
     briefing,
     enabled,

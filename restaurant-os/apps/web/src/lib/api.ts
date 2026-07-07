@@ -1638,6 +1638,57 @@ export type SelfAssessment = {
   headline: string;
 };
 
+// Fase 9 (Salto 2): consolidação / "sono" — hipóteses causais que a IA formou
+// dormindo sobre o histórico e revalidou a cada passada.
+export type HypothesisStatus = "proposed" | "supported" | "refuted";
+export type CausalHypothesis = {
+  kind: "hypothesis";
+  version: number;
+  key: string;
+  statement: string;
+  factor: string;
+  outcome: string;
+  direction: "up" | "down";
+  effectPct: number;
+  sample: number;
+  confidence: number;
+  status: HypothesisStatus;
+  seenCount: number;
+  firstSeen: string;
+  lastSeen: string;
+};
+export type HypothesisSet = {
+  version: number;
+  computedAt: string;
+  items: CausalHypothesis[];
+  pruned?: number;
+};
+
+// Fase 9 (Salto 3): iniciativa / proatividade — a IA te procura (governada).
+export type NudgeCategory = "surge" | "memory" | "drift" | "risk";
+export type InitiativeNudge = {
+  id: string;
+  category: NudgeCategory | string;
+  severity: "INFO" | "WARNING" | "CRITICAL";
+  priority: number;
+  title: string;
+  message: string;
+  refs: string[];
+  createdAt: string;
+};
+export type InitiativeConfig = {
+  version: number;
+  enabled: boolean;
+  minPriority: number;
+  maxPerHour: number;
+  quietHours: number[];
+  mutedCategories: NudgeCategory[];
+};
+export type InitiativeState = {
+  config: InitiativeConfig;
+  nudges: InitiativeNudge[];
+};
+
 // Degrau 3: "Pergunte ao cérebro" (chat com tool-use, read-only).
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 export type ChatSource = { ref: string; label: string };
@@ -3105,6 +3156,22 @@ export const api = {
 
   brainMetacognition(token: string) {
     return apiFetch<SelfAssessment>("/brain/metacognition", { token });
+  },
+
+  brainHypotheses(token: string) {
+    return apiFetch<HypothesisSet | null>("/brain/hypotheses", { token });
+  },
+
+  brainInitiative(token: string) {
+    return apiFetch<InitiativeState>("/brain/initiative", { token });
+  },
+
+  setInitiativeConfig(token: string, body: Partial<InitiativeConfig>) {
+    return apiFetch<InitiativeConfig>("/brain/initiative/config", {
+      token,
+      method: "POST",
+      body,
+    });
   },
 
   assistantBriefing(token: string) {

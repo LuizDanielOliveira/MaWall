@@ -24,10 +24,12 @@ import {
   X,
 } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { AlertsBell } from '../alerts/AlertsBell';
 import { Button, RealtimeStatus } from '../../ui/components';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../auth/auth-context';
+import { api } from '../../lib/api';
 import { useIdleLogout } from '../../lib/use-idle-logout';
 import { formatTime } from '../../ui/formatters';
 
@@ -222,9 +224,21 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { user } = useAuth();
+  const { user, token } = useAuth();
   const { t } = useTranslation();
   useIdleLogout();
+
+  // Fase 9 (Salto 3): a Sinapse te chamando — badge de nudge no launcher global.
+  const initiativeQuery = useQuery({
+    queryKey: ['brain', 'initiative'],
+    queryFn: () => api.brainInitiative(token as string),
+    enabled: Boolean(token && onAskSinapse),
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+    retry: false,
+  });
+  const nudges = initiativeQuery.data?.nudges ?? [];
+  const topNudge = nudges[0] ?? null;
   const visibleSections = useMemo(
     () => (availableSections ? sections.filter((section) => availableSections.includes(section.id)) : sections),
     [availableSections],
@@ -397,13 +411,22 @@ export function AppShell({
       {onAskSinapse && activeSection !== 'ai' && (
         <button
           type="button"
-          className="sinapse-fab"
+          className={`sinapse-fab${nudges.length > 0 ? ' has-nudge' : ''}`}
           onClick={onAskSinapse}
-          title="Pergunte à Sinapse — a inteligência do sistema"
-          aria-label="Pergunte à Sinapse"
+          title={
+            topNudge
+              ? `A Sinapse te chama: ${topNudge.title} — ${topNudge.message}`
+              : 'Pergunte à Sinapse — a inteligência do sistema'
+          }
+          aria-label={
+            topNudge
+              ? `Sinapse tem ${nudges.length} aviso(s): ${topNudge.title}`
+              : 'Pergunte à Sinapse'
+          }
         >
           <Sparkles size={18} />
-          <span>Pergunte à Sinapse</span>
+          <span>{topNudge ? topNudge.title : 'Pergunte à Sinapse'}</span>
+          {nudges.length > 0 && <em className="sinapse-fab-badge">{nudges.length}</em>}
         </button>
       )}
 

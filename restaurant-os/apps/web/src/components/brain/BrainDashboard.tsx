@@ -32,9 +32,11 @@ import {
   type OperationalRiskLevel,
   type RankedEpisode,
   type SelfAssessment,
+  type HypothesisSet,
+  type InitiativeState,
   type StockForecast,
 } from "../../lib/api";
-import { BarChart3, Boxes, BrainCog, CalendarDays, Gauge as GaugeIcon, RefreshCw, Table2, UtensilsCrossed, Users } from "lucide-react";
+import { BarChart3, BellRing, Boxes, BrainCog, CalendarDays, Gauge as GaugeIcon, Moon, RefreshCw, Table2, UtensilsCrossed, Users } from "lucide-react";
 import { formatCurrency, formatElapsed } from "../../ui/formatters";
 import { usePermissions } from "../../auth/permissions";
 import { Badge, Button, EmptyState, Modal, PageHeader, Toggle } from "../../ui/components";
@@ -45,6 +47,8 @@ import { DailySummary } from "./DailySummary";
 import { Benchmark } from "./Benchmark";
 import { MemoryTimeline } from "./MemoryTimeline";
 import { Metacognition } from "./Metacognition";
+import { Discoveries } from "./Discoveries";
+import { Initiative } from "./Initiative";
 import { useBrainDashboard } from "./brain-dashboard-data";
 import {
   AGENT_COLOR,
@@ -119,6 +123,10 @@ export function BrainDashboard({
   episodes,
   recall,
   metacognition,
+  hypotheses,
+  initiative,
+  initiativeBusy,
+  onInitiativeConfig,
   onOpenTable,
   autopilot,
   autopilotBusy,
@@ -155,6 +163,10 @@ export function BrainDashboard({
   episodes: Episode[];
   recall: RankedEpisode[];
   metacognition: SelfAssessment | null;
+  hypotheses: HypothesisSet | null;
+  initiative: InitiativeState | null;
+  initiativeBusy: boolean;
+  onInitiativeConfig: (patch: Partial<InitiativeState["config"]>) => void;
   onOpenTable?: (tableId: string) => void;
   autopilot: AutopilotGovernance | null;
   autopilotBusy: boolean;
@@ -181,6 +193,8 @@ export function BrainDashboard({
   const [benchmarkOpen, setBenchmarkOpen] = useState(false);
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [metacogOpen, setMetacogOpen] = useState(false);
+  const [discoveriesOpen, setDiscoveriesOpen] = useState(false);
+  const [initiativeOpen, setInitiativeOpen] = useState(false);
 
   // Relógio com segundos, como no design.
   useEffect(() => {
@@ -243,6 +257,21 @@ export function BrainDashboard({
           {metacognition && (
             <Button variant="secondary" icon={<GaugeIcon size={15} />} onClick={() => setMetacogOpen(true)}>
               Autoconsciência
+            </Button>
+          )}
+          {hypotheses && hypotheses.items.length > 0 && (
+            <Button variant="secondary" icon={<Moon size={15} />} onClick={() => setDiscoveriesOpen(true)}>
+              Descobertas
+            </Button>
+          )}
+          {initiative && (
+            <Button
+              variant="secondary"
+              icon={<BellRing size={15} />}
+              className={initiative.nudges.length > 0 ? "bd-btn-recall" : undefined}
+              onClick={() => setInitiativeOpen(true)}
+            >
+              Iniciativa{initiative.nudges.length > 0 ? ` · ${initiative.nudges.length}` : ""}
             </Button>
           )}
           <Button variant="secondary" icon={<Sparkles size={15} />} onClick={onEnterChat}>
@@ -792,6 +821,30 @@ export function BrainDashboard({
           onClose={() => setMetacogOpen(false)}
         >
           <Metacognition data={metacognition} />
+        </Modal>
+      )}
+
+      {discoveriesOpen && hypotheses && (
+        <Modal
+          title="O que a IA descobriu"
+          subtitle="Hipóteses causais formadas no “sono” — e revalidadas"
+          icon={<Moon size={18} />}
+          size="lg"
+          onClose={() => setDiscoveriesOpen(false)}
+        >
+          <Discoveries data={hypotheses} />
+        </Modal>
+      )}
+
+      {initiativeOpen && initiative && (
+        <Modal
+          title="Iniciativa da Sinapse"
+          subtitle="Quando a IA te procura — e como você controla isso"
+          icon={<BellRing size={18} />}
+          size="lg"
+          onClose={() => setInitiativeOpen(false)}
+        >
+          <Initiative data={initiative} busy={initiativeBusy} onConfig={onInitiativeConfig} />
         </Modal>
       )}
     </div>

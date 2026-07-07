@@ -1,0 +1,63 @@
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { PrismaService } from '../../database/prisma.service';
+import { InitiativeService } from './initiative.service';
+
+/**
+ * A PROATIVIDADE da Sinapse (Fase 9 · Salto 3): a cada N min a IA revê cada
+ * filial e decide, sozinha, se vale te chamar. Mesmo padrão dos outros monitores
+ * (setInterval+unref, reentrância protegida, 100% determinístico). Kill-switch
+ * por env; a governança fina ("não incomodar") é por filial no InitiativeService.
+ */
+@Injectable()
+export class InitiativeMonitor implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(InitiativeMonitor.name);
+  private timer: NodeJS.Timeout | null = null;
+  private running = false;
+
+  constructor(
+    private readonly config: ConfigService,
+    private readonly prisma: PrismaService,
+    private readonly initiative: InitiativeService,
+  ) {}
+
+  onModuleInit() {
+    if (this.config.get<string>('INITIATIVE_MONITOR_ENABLED', 'auto') === 'false') {
+      this.logger.log('Initiative monitor desabilitado (flag)');
+      return;
+    }
+    const intervalMs = this.config.get<number>('INITIATIVE_INTERVAL_MS', 10 * 60_000);
+    this.timer = setInterval(() => void this.tick(), intervalMs);
+    this.timer.unref?.();
+    // Primeiro ciclo logo após o boot (fora do caminho de startup).
+    setTimeout(() => void this.tick(), 90_000).unref?.();
+    this.logger.log(`Initiative monitor ativo (intervalo=${intervalMs}ms)`);
+  }
+
+  onModuleDestroy() {
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
+  }
+
+  async tick(now: Date = new Date()): Promise<void> {
+    if (this.running) return;
+    this.running = true;
+    try {
+      const branches = await this.prisma.branch.findMany({
+        select: { id: true, tenantId: true },
+      });
+      for (const branch of branches) {
+        try {
+          await this.initiative.run(branch.tenantId, branch.id, now);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          this.logger.error(`Iniciativa falhou branch=${branch.id}: ${message}`);
+        }
+      }
+    } finally {
+      this.running = false;
+    }
+  }
+}

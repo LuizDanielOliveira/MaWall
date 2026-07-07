@@ -18271,6 +18271,29 @@ textarea:focus-visible {
 .sinapse-fab:hover { transform: translateY(-2px); filter: brightness(1.06); }
 @keyframes sinapse-fab-in { from { opacity: 0; transform: translateY(16px) scale(0.9); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes sinapse-fab-halo { 0%, 100% { opacity: 0.35; } 50% { opacity: 0.6; } }
+
+/* A Sinapse te chamando (Fase 9 · Salto 3): FAB pulsa + contador de nudges. */
+.sinapse-fab.has-nudge { background: linear-gradient(140deg, var(--warning, #f59e0b), var(--accent-strong)); animation: sinapse-fab-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both, sinapse-fab-call 1.9s ease-in-out infinite; }
+@keyframes sinapse-fab-call { 0%, 100% { box-shadow: var(--glow-accent), var(--shadow-lg); } 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--warning, #f59e0b) 28%, transparent), var(--shadow-lg); } }
+.sinapse-fab-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  font-style: normal;
+  line-height: 1;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
 @media (max-width: 720px) { .sinapse-fab span { display: none; } .sinapse-fab { padding: 14px; right: 16px; bottom: 84px; } }
 
 /* SINAPSE em modo local (sem ANTHROPIC_API_KEY) — o porquê de "a IA não
@@ -18465,6 +18488,60 @@ textarea:focus-visible {
 .mc-gaps-tag { display: inline-flex; align-items: center; gap: 6px; font-size: 10px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--accent-strong); }
 .mc-gaps ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .mc-gaps li { font-size: 12.5px; color: var(--text-soft); }
+
+/* Consolidação / "sono" (Fase 9 · Salto 2): hipóteses causais descobertas. */
+.discoveries { display: flex; flex-direction: column; gap: 13px; }
+.disc-head { display: flex; align-items: flex-start; gap: 13px; padding: 13px 15px; border-radius: 13px; background: var(--surface-muted); border: 1px solid var(--border); }
+.disc-head-icon { display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 auto; border-radius: 10px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-strong); }
+.disc-head strong { display: block; font-size: 13.5px; font-weight: 750; color: var(--text); }
+.disc-head p { margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.disc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+.disc-row { display: flex; gap: 11px; padding: 11px 13px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--border-strong); }
+.disc-row.is-supported { border-left-color: var(--success); }
+.disc-row.is-proposed { border-left-color: var(--warning); opacity: 0.92; }
+.disc-dir { display: grid; place-items: center; width: 30px; height: 30px; flex: 0 0 auto; border-radius: 9px; background: var(--surface-2); color: var(--muted); }
+.disc-row.is-supported .disc-dir { background: var(--success-soft); color: var(--success); }
+.disc-body { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.disc-statement { margin: 0; font-size: 13px; font-weight: 600; line-height: 1.4; color: var(--text); }
+.disc-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.disc-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 9px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; }
+.disc-badge.ok { background: var(--success-soft); color: var(--success); }
+.disc-badge.wip { background: var(--warning-soft); color: var(--warning); }
+.disc-tag { font-size: 10.5px; color: var(--muted); }
+.disc-conf { margin-left: auto; font-size: 10.5px; font-weight: 700; color: var(--accent-strong); font-variant-numeric: tabular-nums; }
+.disc-foot { display: flex; align-items: center; gap: 6px; margin: 0; padding-top: 2px; font-size: 11px; line-height: 1.5; color: var(--muted); }
+
+/* Iniciativa / proatividade (Fase 9 · Salto 3): nudges + governança. */
+.initiative { display: flex; flex-direction: column; gap: 14px; }
+.init-head { display: flex; align-items: center; gap: 13px; padding: 13px 15px; border-radius: 13px; background: var(--surface-muted); border: 1px solid var(--border); }
+.init-head-icon { display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 auto; border-radius: 10px; }
+.init-head-icon.on { background: color-mix(in srgb, var(--warning, #f59e0b) 18%, transparent); color: var(--warning, #f59e0b); }
+.init-head-icon.off { background: var(--surface-2); color: var(--muted); }
+.init-head strong { display: block; font-size: 13.5px; font-weight: 750; color: var(--text); }
+.init-head p { margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.init-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.init-nudge { padding: 11px 13px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--border-strong); }
+.init-nudge.is-critical { border-left-color: var(--danger, #ef4444); }
+.init-nudge.is-warning { border-left-color: var(--warning, #f59e0b); }
+.init-nudge.is-info { border-left-color: var(--accent); }
+.init-nudge-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.init-nudge-top strong { font-size: 13px; font-weight: 700; color: var(--text); }
+.init-cat { font-size: 9px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); color: var(--muted); white-space: nowrap; }
+.init-nudge p { margin: 5px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--text-soft); }
+.init-empty { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-radius: 12px; background: var(--surface); border: 1px dashed var(--border); font-size: 12.5px; color: var(--muted); }
+.init-gov { display: flex; flex-direction: column; gap: 10px; padding: 13px 15px; border-radius: 13px; background: var(--surface-muted); border: 1px solid var(--border); }
+.init-gov-title { font-size: 10px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+.init-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.init-row-label { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; color: var(--text); }
+.init-select { padding: 5px 9px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 12px; font-weight: 600; }
+.init-cats { display: flex; flex-direction: column; gap: 6px; }
+.init-cats-label { font-size: 11.5px; font-weight: 600; color: var(--text-soft); }
+.init-cats-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.init-chip { padding: 5px 11px; border-radius: 999px; border: 1px solid var(--border); font-size: 11.5px; font-weight: 700; cursor: pointer; transition: all 0.14s ease; }
+.init-chip.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 35%, transparent); color: var(--accent-strong); }
+.init-chip.off { background: var(--surface-2); color: var(--muted); text-decoration: line-through; }
+.init-chip:disabled { opacity: 0.6; cursor: default; }
+.init-foot { display: flex; align-items: center; gap: 6px; margin: 0; padding-top: 2px; font-size: 11px; line-height: 1.5; color: var(--muted); }
 
 /* Raciocínio completo (expandido) */
 .bd-council-thread { display: flex; flex-direction: column; gap: 7px; padding-top: 2px; }

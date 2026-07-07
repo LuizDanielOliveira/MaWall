@@ -4,6 +4,7 @@ import { KitchenModule } from '../kitchen/kitchen.module';
 import { TablesModule } from '../tables/tables.module';
 import { BillsModule } from '../bills/bills.module';
 import { UsersModule } from '../users/users.module';
+import { OperationalAlertsModule } from '../operational-alerts/operational-alerts.module';
 import { AiController } from './ai.controller';
 import { EvidenceService } from './retrieval/evidence.service';
 import { AssistantService } from './reasoning/assistant.service';
@@ -28,6 +29,10 @@ import { DailySummaryService } from './daily/daily-summary.service';
 import { BenchmarkService } from './benchmark/benchmark.service';
 import { EpisodeService } from './memory/episode.service';
 import { CalibrationService } from './metacognition/calibration.service';
+import { ConsolidationService } from './consolidation/consolidation.service';
+import { ConsolidationMonitor } from './consolidation/consolidation.monitor';
+import { InitiativeService } from './initiative/initiative.service';
+import { InitiativeMonitor } from './initiative/initiative.monitor';
 
 /**
  * CoreAI (Fase 6): retrieval de evidência do spine + reasoning + guard da
@@ -40,7 +45,14 @@ import { CalibrationService } from './metacognition/calibration.service';
  * PatternMonitor mantém ambos vivos — tudo determinístico, sem LLM.
  */
 @Module({
-  imports: [AuthModule, KitchenModule, TablesModule, BillsModule, UsersModule],
+  imports: [
+    AuthModule,
+    KitchenModule,
+    TablesModule,
+    BillsModule,
+    UsersModule,
+    OperationalAlertsModule,
+  ],
   controllers: [AiController],
   providers: [
     EvidenceService,
@@ -66,6 +78,10 @@ import { CalibrationService } from './metacognition/calibration.service';
     BenchmarkService,
     EpisodeService,
     CalibrationService,
+    ConsolidationService,
+    ConsolidationMonitor,
+    InitiativeService,
+    InitiativeMonitor,
   ],
   exports: [
     AssistantService,
@@ -84,6 +100,8 @@ import { CalibrationService } from './metacognition/calibration.service';
     BenchmarkService,
     EpisodeService,
     CalibrationService,
+    ConsolidationService,
+    InitiativeService,
   ],
 })
 export class CoreAiModule {}

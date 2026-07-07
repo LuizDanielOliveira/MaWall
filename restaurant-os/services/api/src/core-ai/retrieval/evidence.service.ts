@@ -9,6 +9,7 @@ import { DemandService } from '../stock/demand.service';
 import { CrmService } from '../crm/crm.service';
 import { EpisodeService } from '../memory/episode.service';
 import { recallSummary } from '../memory/episode.recall';
+import { ConsolidationService } from '../consolidation/consolidation.service';
 
 const WEEKDAY_NAMES = [
   'domingo',
@@ -41,6 +42,7 @@ export class EvidenceService {
     private readonly demand: DemandService,
     private readonly crm: CrmService,
     private readonly episodes: EpisodeService,
+    private readonly consolidation: ConsolidationService,
   ) {}
 
   async gather(
@@ -90,12 +92,34 @@ export class EvidenceService {
 
     evidence.push(...this.buildTableEvidence(branchId, tables, now));
     evidence.push(...(await this.buildTemporalEvidence(tenantId, branchId, tables, now)));
+    evidence.push(...(await this.buildHypothesisEvidence(tenantId, branchId)));
     evidence.push(...(await this.buildEpisodeEvidence(tenantId, branchId, now)));
     evidence.push(...(await this.buildCustomerEvidence(tenantId, branchId, now)));
     evidence.push(...(await this.buildStockEvidence(tenantId, branchId, now)));
     evidence.push(...(await this.buildMenuEvidence(tenantId, branchId, now)));
 
     return { riskLevel, evidence };
+  }
+
+  /**
+   * CONSOLIDAÇÃO / "sono" (Fase 9): as HIPÓTESES CAUSAIS que a IA formou e
+   * REVALIDOU dormindo sobre o histórico — "grupos grandes ficam mais tempo".
+   * Só as apoiadas entram, cada `hypothesis:<key>` rastreável para o guard.
+   */
+  private async buildHypothesisEvidence(
+    tenantId: string,
+    branchId: string,
+  ): Promise<Evidence[]> {
+    try {
+      const items = await this.consolidation.evidence(tenantId, branchId, 2);
+      return items.map((i) => ({
+        ref: i.ref,
+        kind: 'hypothesis',
+        summary: i.summary,
+      }));
+    } catch {
+      return [];
+    }
   }
 
   /**

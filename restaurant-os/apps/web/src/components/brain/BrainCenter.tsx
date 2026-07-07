@@ -149,6 +149,28 @@ export function BrainCenter({
     enabled: Boolean(token),
     staleTime: 5 * 60_000,
   });
+  // Fase 9 (Salto 2): consolidação / "sono" — hipóteses causais formadas.
+  const hypothesesQuery = useQuery({
+    queryKey: ["brain", "hypotheses"],
+    queryFn: () => api.brainHypotheses(token as string),
+    enabled: Boolean(token),
+    staleTime: 5 * 60_000,
+  });
+  // Fase 9 (Salto 3): iniciativa — nudges ativos + governança "não incomodar".
+  const initiativeQuery = useQuery({
+    queryKey: ["brain", "initiative"],
+    queryFn: () => api.brainInitiative(token as string),
+    enabled: Boolean(token),
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+  });
+  const initiativeMutation = useMutation({
+    mutationFn: (patch: Partial<NonNullable<typeof initiativeQuery.data>["config"]>) =>
+      api.setInitiativeConfig(token as string, patch),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["brain", "initiative"] });
+    },
+  });
 
   // Degrau 2: governança do piloto automático (opt-in, gate por dados).
   const autopilotQuery = useQuery({
@@ -266,6 +288,10 @@ export function BrainCenter({
       episodes={episodesQuery.data ?? []}
       recall={recallQuery.data ?? []}
       metacognition={metacognitionQuery.data ?? null}
+      hypotheses={hypothesesQuery.data ?? null}
+      initiative={initiativeQuery.data ?? null}
+      initiativeBusy={initiativeMutation.isPending}
+      onInitiativeConfig={(patch) => initiativeMutation.mutate(patch)}
       onOpenTable={onOpenTable}
       autopilot={autopilotQuery.data ?? null}
       autopilotBusy={autopilotMutation.isPending}

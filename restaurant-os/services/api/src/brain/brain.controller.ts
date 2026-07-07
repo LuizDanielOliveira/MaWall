@@ -1,7 +1,9 @@
 import {
   BadRequestException,
+  Body,
   Controller,
   Get,
+  Post,
   UseGuards,
 } from '@nestjs/common';
 import type { JwtPayload } from '../auth/auth.types';
@@ -21,6 +23,9 @@ import { DailySummaryService } from '../core-ai/daily/daily-summary.service';
 import { BenchmarkService } from '../core-ai/benchmark/benchmark.service';
 import { EpisodeService } from '../core-ai/memory/episode.service';
 import { CalibrationService } from '../core-ai/metacognition/calibration.service';
+import { ConsolidationService } from '../core-ai/consolidation/consolidation.service';
+import { InitiativeService } from '../core-ai/initiative/initiative.service';
+import { InitiativeConfigDto } from './dto/initiative-config.dto';
 
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('brain')
@@ -38,6 +43,8 @@ export class BrainController {
     private readonly benchmark: BenchmarkService,
     private readonly episodes: EpisodeService,
     private readonly calibration: CalibrationService,
+    private readonly consolidation: ConsolidationService,
+    private readonly initiative: InitiativeService,
   ) {}
 
   // Estado do cérebro operacional (estágios + fluxo neural), derivado do spine.
@@ -128,6 +135,30 @@ export class BrainController {
   @Get('metacognition')
   metacognition(@CurrentUser() user: JwtPayload) {
     return this.calibration.assess(user.tenantId, this.requireBranch(user));
+  }
+
+  // Consolidação / "sono" (Fase 9): as hipóteses causais que a IA formou.
+  @RequirePermissions('report.view')
+  @Get('hypotheses')
+  hypotheses(@CurrentUser() user: JwtPayload) {
+    return this.consolidation.latest(user.tenantId, this.requireBranch(user));
+  }
+
+  // Iniciativa / Proatividade (Fase 9): os nudges ativos + governança da IA.
+  @RequirePermissions('report.view')
+  @Get('initiative')
+  initiativeState(@CurrentUser() user: JwtPayload) {
+    return this.initiative.state(user.tenantId, this.requireBranch(user));
+  }
+
+  // Governança "não incomodar": limite/hora, silêncio, limiar, opt-out.
+  @RequirePermissions('report.view')
+  @Post('initiative/config')
+  setInitiativeConfig(
+    @CurrentUser() user: JwtPayload,
+    @Body() body: InitiativeConfigDto,
+  ) {
+    return this.initiative.setConfig(user.tenantId, this.requireBranch(user), body);
   }
 
   private requireBranch(user: JwtPayload): string {
