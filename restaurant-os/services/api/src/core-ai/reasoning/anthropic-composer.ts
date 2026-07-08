@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import type { Evidence, Statement } from '../guard/truth-guard';
+import { CostGuardService } from '../common/cost-guard.service';
 
 /** Contexto p/ observabilidade (AiPromptLog) — opcional, nunca bloqueia. */
 export interface ComposeContext {
@@ -57,6 +58,7 @@ export class AnthropicComposer {
   constructor(
     configService: ConfigService,
     private readonly prisma: PrismaService,
+    private readonly costGuard: CostGuardService,
   ) {
     const apiKey = configService.get<string>('ANTHROPIC_API_KEY');
     this.model = configService.get<string>('ANTHROPIC_MODEL', 'claude-sonnet-5');
@@ -95,6 +97,13 @@ export class AnthropicComposer {
         cacheHit: true,
       });
       return cached.statements;
+    }
+
+    // Circuit breaker de custo: cache-hit é grátis (passa acima), mas uma CHAMADA
+    // nova de rede só acontece dentro do teto diário do tenant. Estourou → null
+    // (cai no determinístico), sem derrubar nada.
+    if (ctx && !(await this.costGuard.withinBudget(ctx.tenantId))) {
+      return null;
     }
 
     const evidenceBlock = JSON.stringify(

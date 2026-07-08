@@ -53,6 +53,7 @@ import {
 } from "../../lib/floor-intel";
 import { formatCurrency, formatElapsed } from "../../ui/formatters";
 import { useBranchSettingsContext } from "../../app/settings-context";
+import { useRealtime } from "../../realtime/RealtimeProvider";
 import { salonActivityColor, useSalonActivity } from "./salon-activity";
 
 type SalonViewMode = "operation" | "xray" | "heatmap";
@@ -118,6 +119,7 @@ export function SalonView({
 }: SalonViewProps) {
   const { settings: branchSettings } = useBranchSettingsContext();
   const { can } = usePermissions();
+  const { connected: realtimeActive } = useRealtime();
   const queryClient = useQueryClient();
   const [viewMode, setViewMode] = useState<SalonViewMode>("operation");
   const [heatMode, setHeatMode] = useState<HeatMode>("consumo");
@@ -132,7 +134,9 @@ export function SalonView({
     queryFn: () => api.assistantBriefing(token as string),
     enabled: Boolean(token) && canUseAi,
     staleTime: 45_000,
-    refetchInterval: 60_000,
+    // Passo 1: dirigido por evento (realtime-query-router invalida ["assistant"]);
+    // o intervalo é só heartbeat lento, e o backend dedupa a decisão por hash.
+    refetchInterval: realtimeActive ? 2 * 60_000 : 45_000,
   });
   const learningQuery = useQuery({
     queryKey: ["ai-learning"],

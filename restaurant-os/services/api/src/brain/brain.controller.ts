@@ -26,6 +26,8 @@ import { CalibrationService } from '../core-ai/metacognition/calibration.service
 import { ConsolidationService } from '../core-ai/consolidation/consolidation.service';
 import { InitiativeService } from '../core-ai/initiative/initiative.service';
 import { InitiativeConfigDto } from './dto/initiative-config.dto';
+import { BanditService } from '../core-ai/learning/bandit.service';
+import { EconomicsService } from '../core-ai/economics/economics.service';
 
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('brain')
@@ -45,6 +47,8 @@ export class BrainController {
     private readonly calibration: CalibrationService,
     private readonly consolidation: ConsolidationService,
     private readonly initiative: InitiativeService,
+    private readonly bandit: BanditService,
+    private readonly economics: EconomicsService,
   ) {}
 
   // Estado do cérebro operacional (estágios + fluxo neural), derivado do spine.
@@ -149,6 +153,22 @@ export class BrainController {
   @Get('initiative')
   initiativeState(@CurrentUser() user: JwtPayload) {
     return this.initiative.state(user.tenantId, this.requireBranch(user));
+  }
+
+  // Aprendizado com atribuição de crédito (Passo 2): o que a IA aprendeu que
+  // funciona, por tipo de recomendação × contexto (crédito medido de verdade).
+  @RequirePermissions('report.view')
+  @Get('learning')
+  learningBandit(@CurrentUser() user: JwtPayload) {
+    return this.bandit.report(user.tenantId, this.requireBranch(user));
+  }
+
+  // Camada econômica (Passo 3): o impacto MEDIDO da IA — tempo protegido e R$
+  // de giro que se concretizaram na semana (valor esperado × realizado).
+  @RequirePermissions('report.view')
+  @Get('economics')
+  economicsImpact(@CurrentUser() user: JwtPayload) {
+    return this.economics.report(user.tenantId, this.requireBranch(user));
   }
 
   // Governança "não incomodar": limite/hora, silêncio, limiar, opt-out.

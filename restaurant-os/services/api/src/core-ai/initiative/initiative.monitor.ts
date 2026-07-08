@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../database/prisma.service';
 import { InitiativeService } from './initiative.service';
+import { LeaderLockService } from '../common/leader-lock.service';
 
 /**
  * A PROATIVIDADE da Sinapse (Fase 9 · Salto 3): a cada N min a IA revê cada
@@ -19,6 +20,7 @@ export class InitiativeMonitor implements OnModuleInit, OnModuleDestroy {
     private readonly config: ConfigService,
     private readonly prisma: PrismaService,
     private readonly initiative: InitiativeService,
+    private readonly leaderLock: LeaderLockService,
   ) {}
 
   onModuleInit() {
@@ -45,19 +47,24 @@ export class InitiativeMonitor implements OnModuleInit, OnModuleDestroy {
     if (this.running) return;
     this.running = true;
     try {
-      const branches = await this.prisma.branch.findMany({
-        select: { id: true, tenantId: true },
-      });
-      for (const branch of branches) {
-        try {
-          await this.initiative.run(branch.tenantId, branch.id, now);
-        } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
-          this.logger.error(`Iniciativa falhou branch=${branch.id}: ${message}`);
-        }
-      }
+      // Só o pod líder dispara a proatividade (evita nudge duplicado).
+      await this.leaderLock.runExclusive('initiative-monitor', () => this.runTick(now));
     } finally {
       this.running = false;
+    }
+  }
+
+  private async runTick(now: Date): Promise<void> {
+    const branches = await this.prisma.branch.findMany({
+      select: { id: true, tenantId: true },
+    });
+    for (const branch of branches) {
+      try {
+        await this.initiative.run(branch.tenantId, branch.id, now);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        this.logger.error(`Iniciativa falhou branch=${branch.id}: ${message}`);
+      }
     }
   }
 }

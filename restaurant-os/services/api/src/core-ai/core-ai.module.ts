@@ -11,6 +11,7 @@ import { AssistantService } from './reasoning/assistant.service';
 import { AnthropicComposer } from './reasoning/anthropic-composer';
 import { FeedbackService } from './feedback/feedback.service';
 import { LearningService } from './learning/learning.service';
+import { BanditService } from './learning/bandit.service';
 import { PatternService } from './patterns/pattern.service';
 import { ForecastService } from './patterns/forecast.service';
 import { ForecastAccuracyService } from './patterns/forecast-accuracy.service';
@@ -33,6 +34,9 @@ import { ConsolidationService } from './consolidation/consolidation.service';
 import { ConsolidationMonitor } from './consolidation/consolidation.monitor';
 import { InitiativeService } from './initiative/initiative.service';
 import { InitiativeMonitor } from './initiative/initiative.monitor';
+import { EconomicsService } from './economics/economics.service';
+import { LeaderLockService } from './common/leader-lock.service';
+import { CostGuardService } from './common/cost-guard.service';
 
 /**
  * CoreAI (Fase 6): retrieval de evidência do spine + reasoning + guard da
@@ -55,11 +59,14 @@ import { InitiativeMonitor } from './initiative/initiative.monitor';
   ],
   controllers: [AiController],
   providers: [
+    LeaderLockService,
+    CostGuardService,
     EvidenceService,
     AssistantService,
     AnthropicComposer,
     FeedbackService,
     LearningService,
+    BanditService,
     PatternService,
     ForecastService,
     ForecastAccuracyService,
@@ -82,11 +89,13 @@ import { InitiativeMonitor } from './initiative/initiative.monitor';
     ConsolidationMonitor,
     InitiativeService,
     InitiativeMonitor,
+    EconomicsService,
   ],
   exports: [
     AssistantService,
     FeedbackService,
     LearningService,
+    BanditService,
     PatternService,
     ForecastService,
     ForecastAccuracyService,
@@ -102,6 +111,7 @@ import { InitiativeMonitor } from './initiative/initiative.monitor';
     CalibrationService,
     ConsolidationService,
     InitiativeService,
+    EconomicsService,
   ],
 })
 export class CoreAiModule {}

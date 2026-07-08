@@ -1689,6 +1689,41 @@ export type InitiativeState = {
   nudges: InitiativeNudge[];
 };
 
+// Passo 3 (camada econômica): impacto medido da IA — tempo/R$ que se
+// concretizaram (valor esperado × realizado).
+export type EconomicsByKind = {
+  kind: string;
+  observed: number;
+  resolved: number;
+  realizedMinutes: number;
+  realizedCents: number;
+};
+export type EconomicsImpact = {
+  version: number;
+  windowDays: number;
+  avgTicketCents: number | null;
+  observed: number;
+  resolved: number;
+  hitRate: number | null;
+  expectedMinutes: number;
+  realizedMinutes: number;
+  expectedCents: number;
+  realizedCents: number;
+  byKind: EconomicsByKind[];
+};
+
+// Passo 2 (atribuição de crédito): o que a IA aprendeu que funciona por
+// tipo de recomendação × contexto (bandit contextual).
+export type LearningArm = {
+  key: string;
+  kind: string;
+  bucket: string;
+  successes: number;
+  failures: number;
+  sample: number;
+  rate: number; // 0..1 (média Laplace)
+};
+
 // Degrau 3: "Pergunte ao cérebro" (chat com tool-use, read-only).
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 export type ChatSource = { ref: string; label: string };
@@ -3164,6 +3199,14 @@ export const api = {
 
   brainInitiative(token: string) {
     return apiFetch<InitiativeState>("/brain/initiative", { token });
+  },
+
+  brainLearning(token: string) {
+    return apiFetch<LearningArm[]>("/brain/learning", { token });
+  },
+
+  brainEconomics(token: string) {
+    return apiFetch<EconomicsImpact>("/brain/economics", { token });
   },
 
   setInitiativeConfig(token: string, body: Partial<InitiativeConfig>) {

@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { EvidenceService } from '../retrieval/evidence.service';
 import { LearningService } from '../learning/learning.service';
+import { BanditService } from '../learning/bandit.service';
 import { ActionService } from '../actions/action.service';
 import { CalibrationService } from '../metacognition/calibration.service';
 import { AnthropicComposer } from './anthropic-composer';
@@ -11,6 +12,10 @@ import {
   type Evidence,
   type Statement,
 } from '../guard/truth-guard';
+import {
+  canReuseDecision,
+  evidenceSignatureHash,
+} from './decision-economy';
 
 export interface Briefing {
   decisionId: string;
@@ -188,6 +193,7 @@ export class AssistantService {
     private readonly evidenceService: EvidenceService,
     private readonly llm: AnthropicComposer,
     private readonly learning: LearningService,
+    private readonly bandit: BanditService,
     private readonly actions: ActionService,
     private readonly calibration: CalibrationService,
   ) {}
@@ -229,29 +235,63 @@ export class AssistantService {
     // auditável (os ajustes ficam gravados na própria decisão).
     const applied = this.learning.applyLearning(guarded.grounded, learningProfile);
 
-    const decisionId = await this.logDecision(tenantId, branchId, {
-      source,
-      riskLevel,
-      evidence,
-      grounded: applied.statements,
-      refused: guarded.refused,
-      learning: {
-        adjustments: applied.adjustments,
-        promptContextUsed: Boolean(learningContext),
-        memorySize: learningProfile.memorySize,
-      },
-    });
+    // Passo 2 (atribuição de crédito): o BANDIT reordena por crédito medido de
+    // verdade (feedback granular + desfecho), tipo × contexto — criticals na
+    // frente. É o que substitui o palpite heurístico por aprendizado real.
+    const ranked = await this.bandit.reorder(tenantId, branchId, applied.statements, now);
+    const finalStatements = ranked.statements;
+    const adjustments = ranked.note
+      ? [...applied.adjustments, ranked.note]
+      : applied.adjustments;
 
-    // Fase 8-C: afirmações com ação mapeável viram AiRecommendation
-    // executável (catálogo fechado, dedupe, expira em 15min). Nunca bloqueia.
-    await this.actions.materializeFromBriefing(
-      tenantId,
-      branchId,
-      decisionId,
-      applied.statements,
-      evidence,
-      now,
-    );
+    // Passo 1 (economia de decisão): o display é sempre fresco, mas uma DECISÃO
+    // nova só nasce quando a situação muda (hash estrutural). Poll repetido num
+    // salão estático reaproveita o mesmo decisionId — não infla log nem viesa o
+    // aprendizado. Materializa ações só na decisão nova (e já eram dedupadas).
+    const evidenceHash = evidenceSignatureHash(riskLevel, evidence);
+    const prior = await this.prisma.aiDecisionLog
+      .findFirst({
+        where: { tenantId, branchId, decisionType: 'operational_briefing' },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true, createdAt: true, decisionData: true },
+      })
+      .catch(() => null);
+    const priorHash =
+      prior?.decisionData && typeof prior.decisionData === 'object'
+        ? (prior.decisionData as { evidenceHash?: string }).evidenceHash
+        : undefined;
+
+    let decisionId: string;
+    if (prior && canReuseDecision({ id: prior.id, evidenceHash: priorHash, createdAt: prior.createdAt }, evidenceHash, now)) {
+      decisionId = prior.id;
+    } else {
+      decisionId = await this.logDecision(tenantId, branchId, {
+        source,
+        riskLevel,
+        evidenceHash,
+        evidence,
+        grounded: finalStatements,
+        refused: guarded.refused,
+        refusedAll: guarded.refusedAll,
+        learning: {
+          adjustments,
+          promptContextUsed: Boolean(learningContext),
+          memorySize: learningProfile.memorySize,
+          banditReordered: ranked.moved,
+        },
+      });
+
+      // Fase 8-C: afirmações com ação mapeável viram AiRecommendation
+      // executável (catálogo fechado, dedupe, expira em 15min). Nunca bloqueia.
+      await this.actions.materializeFromBriefing(
+        tenantId,
+        branchId,
+        decisionId,
+        finalStatements,
+        evidence,
+        now,
+      );
+    }
 
     return {
       decisionId,
@@ -259,7 +299,7 @@ export class AssistantService {
       generatedAt: now,
       source,
       evidenceCount: evidence.length,
-      recommendations: applied.statements,
+      recommendations: finalStatements,
       refused: guarded.refused,
       refusedAll: guarded.refusedAll,
     };

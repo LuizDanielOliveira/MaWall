@@ -11,6 +11,8 @@ import { ForecastService } from './forecast.service';
 import { ForecastAccuracyService } from './forecast-accuracy.service';
 import { MenuIntelService } from '../menu/menu-intel.service';
 import { DemandService } from '../stock/demand.service';
+import { BanditService } from '../learning/bandit.service';
+import { LeaderLockService } from '../common/leader-lock.service';
 
 /**
  * Worker da Fase 8-A: recalcula o perfil operacional e a previsão de ocupação
@@ -32,6 +34,8 @@ export class PatternMonitor implements OnModuleInit, OnModuleDestroy {
     private readonly forecastAccuracy: ForecastAccuracyService,
     private readonly menu: MenuIntelService,
     private readonly demand: DemandService,
+    private readonly bandit: BanditService,
+    private readonly leaderLock: LeaderLockService,
   ) {}
 
   onModuleInit() {
@@ -64,10 +68,18 @@ export class PatternMonitor implements OnModuleInit, OnModuleDestroy {
     if (this.running) return;
     this.running = true;
     try {
-      const branches = await this.prisma.branch.findMany({
-        select: { id: true, tenantId: true },
-      });
-      for (const branch of branches) {
+      // Só o pod líder recomputa (evita trabalho duplicado em N réplicas).
+      await this.leaderLock.runExclusive('pattern-monitor', () => this.runTick(now));
+    } finally {
+      this.running = false;
+    }
+  }
+
+  private async runTick(now: Date): Promise<void> {
+    const branches = await this.prisma.branch.findMany({
+      select: { id: true, tenantId: true },
+    });
+    for (const branch of branches) {
         try {
           await this.patterns.computeAndStore(branch.tenantId, branch.id, now);
           await this.forecast.computeAndStore(branch.tenantId, branch.id, now);
@@ -77,13 +89,13 @@ export class PatternMonitor implements OnModuleInit, OnModuleDestroy {
           await this.menu.latest(branch.tenantId, branch.id, now);
           // Demanda/estoque (Degrau 4): risco de ruptura (mesmo cache de 6h).
           await this.demand.latest(branch.tenantId, branch.id, now);
-        } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
-          this.logger.error(`Pattern tick falhou branch=${branch.id}: ${message}`);
-        }
+          // Passo 2 (atribuição de crédito): recomputa o bandit a partir do
+          // feedback granular + desfecho observado — recompute idempotente.
+          await this.bandit.ingest(branch.tenantId, branch.id, now);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        this.logger.error(`Pattern tick falhou branch=${branch.id}: ${message}`);
       }
-    } finally {
-      this.running = false;
     }
   }
 }

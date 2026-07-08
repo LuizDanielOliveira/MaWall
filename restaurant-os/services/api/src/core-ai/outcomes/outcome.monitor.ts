@@ -9,6 +9,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { OutcomeService } from './outcome.service';
 import { AutopilotService } from '../actions/autopilot.service';
 import { EpisodeService } from '../memory/episode.service';
+import { LeaderLockService } from '../common/leader-lock.service';
 
 /**
  * Worker da Fase 8-B: avalia em intervalo o desfecho real das decisões do
@@ -27,6 +28,7 @@ export class OutcomeMonitor implements OnModuleInit, OnModuleDestroy {
     private readonly outcomes: OutcomeService,
     private readonly autopilot: AutopilotService,
     private readonly episodes: EpisodeService,
+    private readonly leaderLock: LeaderLockService,
   ) {}
 
   onModuleInit() {
@@ -58,6 +60,18 @@ export class OutcomeMonitor implements OnModuleInit, OnModuleDestroy {
     if (this.running) return;
     this.running = true;
     try {
+      // Só o pod líder avalia desfechos / roda autopilot / captura memória.
+      await this.leaderLock.runExclusive('outcome-monitor', () => this.runTick());
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error(`Outcome tick falhou: ${message}`);
+    } finally {
+      this.running = false;
+    }
+  }
+
+  private async runTick(): Promise<void> {
+    {
       const written = await this.outcomes.tick();
       if (written > 0) {
         this.logger.log(`Desfechos avaliados: ${written} decisão(ões)`);
@@ -80,11 +94,6 @@ export class OutcomeMonitor implements OnModuleInit, OnModuleDestroy {
       if (captured > 0) {
         this.logger.log(`Memória: ${captured} episódio(s) notável(is) capturado(s)`);
       }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.error(`Outcome tick falhou: ${message}`);
-    } finally {
-      this.running = false;
     }
   }
 }

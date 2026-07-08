@@ -34,6 +34,8 @@ import {
   type SelfAssessment,
   type HypothesisSet,
   type InitiativeState,
+  type LearningArm,
+  type EconomicsImpact,
   type StockForecast,
 } from "../../lib/api";
 import { BarChart3, BellRing, Boxes, BrainCog, CalendarDays, Gauge as GaugeIcon, Moon, RefreshCw, Table2, UtensilsCrossed, Users } from "lucide-react";
@@ -81,6 +83,35 @@ const LEARNING_KIND_LABEL: Record<string, string> = {
   other: "Outros",
 };
 
+// Passo 2: rótulos do crédito aprendido por tipo × contexto (bandit).
+const CREDIT_KIND_LABEL: Record<string, string> = {
+  table: "Mesas",
+  stock: "Estoque",
+  menu: "Cardápio",
+  forecast: "Previsão",
+  pattern: "Padrão de salão",
+  load: "Carga",
+  deadline: "Prazos",
+  rank: "Fila de preparo",
+  salon: "Salão",
+  customer: "Clientes",
+};
+const CREDIT_BUCKET_LABEL: Record<string, string> = {
+  manha: "manhã",
+  almoco: "almoço",
+  tarde: "tarde",
+  jantar: "jantar",
+  noite: "noite",
+};
+
+/** Minutos → "Xh Ymin" compacto (impacto econômico). */
+function formatMinutesShort(min: number): string {
+  if (min < 60) return `${min}min`;
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return m > 0 ? `${h}h ${m}min` : `${h}h`;
+}
+
 /** Cor de carga: verde tranquilo → âmbar sob pressão → vermelho crítico. */
 function loadColor(pct: number): string {
   if (pct >= 85) return "var(--danger)";
@@ -127,6 +158,8 @@ export function BrainDashboard({
   initiative,
   initiativeBusy,
   onInitiativeConfig,
+  learningArms,
+  economics,
   onOpenTable,
   autopilot,
   autopilotBusy,
@@ -167,6 +200,8 @@ export function BrainDashboard({
   initiative: InitiativeState | null;
   initiativeBusy: boolean;
   onInitiativeConfig: (patch: Partial<InitiativeState["config"]>) => void;
+  learningArms: LearningArm[];
+  economics: EconomicsImpact | null;
   onOpenTable?: (tableId: string) => void;
   autopilot: AutopilotGovernance | null;
   autopilotBusy: boolean;
@@ -316,6 +351,39 @@ export function BrainDashboard({
           </div>
         }
       />
+
+      {economics && economics.observed > 0 && (
+        <div className="bd-impact">
+          <div className="bd-impact-head">
+            <span className="bd-impact-icon">
+              <Sparkles size={16} />
+            </span>
+            <div>
+              <strong>Impacto da Sinapse · últimos {economics.windowDays} dias</strong>
+              <p>Valor que se concretizou no mundo real (não estimativa de atividade).</p>
+            </div>
+          </div>
+          <div className="bd-impact-stats">
+            <div className="bd-impact-stat">
+              <strong>{formatMinutesShort(economics.realizedMinutes)}</strong>
+              <span>tempo operacional protegido</span>
+            </div>
+            <div className="bd-impact-stat is-money">
+              <strong>{formatCurrency(economics.realizedCents)}</strong>
+              <span>giro de mesa protegido</span>
+            </div>
+            <div className="bd-impact-stat">
+              <strong>{economics.hitRate != null ? `${Math.round(economics.hitRate * 100)}%` : "—"}</strong>
+              <span>{economics.resolved}/{economics.observed} concretizadas</span>
+            </div>
+          </div>
+          <p className="bd-impact-foot">
+            Base: desfecho observado das recomendações + ticket médio real da casa
+            {economics.avgTicketCents ? ` (${formatCurrency(economics.avgTicketCents)})` : ""}.
+            R$ = 25% do ticket por giro liberado (conservador).
+          </p>
+        </div>
+      )}
 
       {agents.some((a) => a.key === "zelador" && a.metric === "IA em modo local") && (
         <div className="bd-llm-banner">
@@ -562,6 +630,33 @@ export function BrainDashboard({
                 <p className="bd-learning-empty">
                   A IA ainda não recebeu vereditos suficientes nesta janela — cada "Resolver" ou "Ignorar" vira memória e recalibra os próximos briefings.
                 </p>
+              )}
+              {learningArms.length > 0 && (
+                <div className="bd-credit">
+                  <span className="bd-credit-title">
+                    O que funciona, por contexto <i>· crédito medido (feedback + desfecho)</i>
+                  </span>
+                  <div className="bd-credit-list">
+                    {learningArms.slice(0, 6).map((arm) => {
+                      const pct = Math.round(arm.rate * 100);
+                      const tone = pct >= 60 ? "ok" : pct >= 40 ? "mid" : "low";
+                      return (
+                        <div key={arm.key} className={`bd-credit-arm is-${tone}`}>
+                          <span className="bd-credit-arm-name">
+                            {CREDIT_KIND_LABEL[arm.kind] ?? arm.kind}
+                            <em>{CREDIT_BUCKET_LABEL[arm.bucket] ?? arm.bucket}</em>
+                          </span>
+                          <div className="bd-credit-bar">
+                            <span style={{ width: `${pct}%` }} />
+                          </div>
+                          <span className="bd-credit-arm-rate">
+                            {pct}% · {arm.successes}✓/{arm.failures}✗
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               )}
               {learning && learning.lastAdjustments.length > 0 && (
                 <div className="bd-learning-adjustments">

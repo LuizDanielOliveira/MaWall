@@ -1,10 +1,16 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type AiVerdict } from "../../lib/api";
 import { BrainDashboard } from "./BrainDashboard";
 import { BrainChat } from "./BrainChat";
-import { CerebroImersivo } from "./CerebroImersivo";
 import { useImmersiveUniverse } from "./immersive-data";
+
+// Hardening (bundle): o organismo 3D carrega o three.js (pesado). Lazy-load →
+// o three só entra no bundle quando o gestor clica "Entrar no Cérebro", deixando
+// o carregamento inicial do app muito mais leve.
+const CerebroImersivo = lazy(() =>
+  import("./CerebroImersivo").then((m) => ({ default: m.CerebroImersivo })),
+);
 
 export function BrainCenter({
   token,
@@ -41,11 +47,14 @@ export function BrainCenter({
     refetchInterval: realtimeActive ? 30_000 : 5_000,
   });
 
+  // Passo 1: o briefing é DIRIGIDO POR EVENTO (o realtime-query-router invalida
+  // ["assistant"] quando a operação muda). Com realtime ativo não há metrônomo;
+  // o intervalo vira só um heartbeat lento de segurança (ou fallback sem socket).
   const briefingQuery = useQuery({
     queryKey: ["assistant", "briefing"],
     queryFn: () => api.assistantBriefing(token as string),
     enabled: Boolean(token),
-    refetchInterval: 20_000,
+    refetchInterval: realtimeActive ? 2 * 60_000 : 30_000,
   });
 
   const evalQuery = useQuery({
@@ -171,6 +180,20 @@ export function BrainCenter({
       queryClient.invalidateQueries({ queryKey: ["brain", "initiative"] });
     },
   });
+  // Passo 2: o que a IA aprendeu que funciona (crédito por tipo × contexto).
+  const learningArmsQuery = useQuery({
+    queryKey: ["brain", "learning"],
+    queryFn: () => api.brainLearning(token as string),
+    enabled: Boolean(token),
+    staleTime: 5 * 60_000,
+  });
+  // Passo 3: impacto medido da IA (quanto poupou — tempo/R$ concretizados).
+  const economicsQuery = useQuery({
+    queryKey: ["brain", "economics"],
+    queryFn: () => api.brainEconomics(token as string),
+    enabled: Boolean(token),
+    staleTime: 5 * 60_000,
+  });
 
   // Degrau 2: governança do piloto automático (opt-in, gate por dados).
   const autopilotQuery = useQuery({
@@ -239,29 +262,38 @@ export function BrainCenter({
 
   if (immersiveOpen) {
     return (
-      <CerebroImersivo
-        regions={universe.regions}
-        hubs={universe.hubs}
-        edges={universe.edges}
-        orbs={universe.orbs}
-        thoughts={universe.thoughts}
-        agents={agentsQuery.data ?? []}
-        council={councilQuery.data ?? null}
-        memory={
-          learning
-            ? {
-                size: learning.memorySize,
-                decisions: learning.decisions,
-                feedbacks: learning.feedbacks,
-                acceptanceRate: evalQuery.data?.acceptanceRate ?? null,
-                resolutionRate: evalQuery.data?.resolution?.rate ?? null,
-                avgResolutionMin: evalQuery.data?.resolution?.avgMinutes ?? null,
-                stayMedianMin: profileQuery.data?.stayOverallMin ?? null,
-              }
-            : null
+      <Suspense
+        fallback={
+          <div className="bi-loading">
+            <span className="bi-loading-orb" />
+            <p>Entrando no cérebro…</p>
+          </div>
         }
-        onExit={() => setImmersiveOpen(false)}
-      />
+      >
+        <CerebroImersivo
+          regions={universe.regions}
+          hubs={universe.hubs}
+          edges={universe.edges}
+          orbs={universe.orbs}
+          thoughts={universe.thoughts}
+          agents={agentsQuery.data ?? []}
+          council={councilQuery.data ?? null}
+          memory={
+            learning
+              ? {
+                  size: learning.memorySize,
+                  decisions: learning.decisions,
+                  feedbacks: learning.feedbacks,
+                  acceptanceRate: evalQuery.data?.acceptanceRate ?? null,
+                  resolutionRate: evalQuery.data?.resolution?.rate ?? null,
+                  avgResolutionMin: evalQuery.data?.resolution?.avgMinutes ?? null,
+                  stayMedianMin: profileQuery.data?.stayOverallMin ?? null,
+                }
+              : null
+          }
+          onExit={() => setImmersiveOpen(false)}
+        />
+      </Suspense>
     );
   }
 
@@ -292,6 +324,8 @@ export function BrainCenter({
       initiative={initiativeQuery.data ?? null}
       initiativeBusy={initiativeMutation.isPending}
       onInitiativeConfig={(patch) => initiativeMutation.mutate(patch)}
+      learningArms={learningArmsQuery.data ?? []}
+      economics={economicsQuery.data ?? null}
       onOpenTable={onOpenTable}
       autopilot={autopilotQuery.data ?? null}
       autopilotBusy={autopilotMutation.isPending}

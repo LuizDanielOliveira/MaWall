@@ -97,6 +97,9 @@ export function invalidateOperationalQueries(
       tableKeys.forEach((key) => keys.add(key));
       // Cérebro Operacional: o estado neural deriva desses mesmos eventos.
       keys.add("brain");
+      // Passo 1 (cognição por evento): o briefing da Sinapse deixa de ser um
+      // metrônomo de 20s e passa a re-raciocinar QUANDO a operação muda de fato.
+      keys.add("assistant");
     }
 
     if (orderEvent || productionEvent) {
@@ -122,9 +125,13 @@ export function invalidateOperationalQueries(
     }
 
     if (alertEvent) {
-      ["operational-alerts", "operational-alerts-summary", "ai-learning"].forEach(
-        (key) => keys.add(key),
-      );
+      [
+        "operational-alerts",
+        "operational-alerts-summary",
+        "ai-learning",
+        // nudges da iniciativa + recomendações chegam por alerta/evento de IA
+        "assistant",
+      ].forEach((key) => keys.add(key));
     }
 
     if (customerEvent) {

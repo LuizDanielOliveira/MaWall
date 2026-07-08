@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../database/prisma.service';
 import { ConsolidationService } from './consolidation.service';
+import { LeaderLockService } from '../common/leader-lock.service';
 
 /**
  * O "SONO" da Sinapse (Fase 9 · Salto 2): a consolidação offline roda em
@@ -19,6 +20,7 @@ export class ConsolidationMonitor implements OnModuleInit, OnModuleDestroy {
     private readonly config: ConfigService,
     private readonly prisma: PrismaService,
     private readonly consolidation: ConsolidationService,
+    private readonly leaderLock: LeaderLockService,
   ) {}
 
   onModuleInit() {
@@ -46,19 +48,24 @@ export class ConsolidationMonitor implements OnModuleInit, OnModuleDestroy {
     if (this.running) return;
     this.running = true;
     try {
-      const branches = await this.prisma.branch.findMany({
-        select: { id: true, tenantId: true },
-      });
-      for (const branch of branches) {
-        try {
-          await this.consolidation.consolidate(branch.tenantId, branch.id, now);
-        } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
-          this.logger.error(`Consolidação falhou branch=${branch.id}: ${message}`);
-        }
-      }
+      // Só o pod líder consolida (mutex distribuído entre réplicas).
+      await this.leaderLock.runExclusive('consolidation-monitor', () => this.runTick(now));
     } finally {
       this.running = false;
+    }
+  }
+
+  private async runTick(now: Date): Promise<void> {
+    const branches = await this.prisma.branch.findMany({
+      select: { id: true, tenantId: true },
+    });
+    for (const branch of branches) {
+      try {
+        await this.consolidation.consolidate(branch.tenantId, branch.id, now);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        this.logger.error(`Consolidação falhou branch=${branch.id}: ${message}`);
+      }
     }
   }
 }
