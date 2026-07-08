@@ -45,6 +45,14 @@ export interface ChatReply {
   sources: ChatSource[];
 }
 
+export interface ChatHistoryItem {
+  id: string;
+  question: string;
+  answer: string;
+  source: 'llm' | 'deterministic';
+  createdAt: string;
+}
+
 const MAX_TOOL_ROUNDS = 5;
 const MAX_HISTORY = 6;
 
@@ -310,6 +318,41 @@ export class AssistantChatService {
     });
 
     return { answer, source, toolsUsed: [...toolsUsed], sources };
+  }
+
+  /**
+   * Histórico de conversas desta filial — as perguntas/respostas anteriores já
+   * ficam gravadas em AiDecisionLog (decisionType 'chat'). Só leitura.
+   */
+  async history(
+    tenantId: string,
+    branchId: string,
+    limit = 25,
+  ): Promise<ChatHistoryItem[]> {
+    const rows = await this.prisma.aiDecisionLog
+      .findMany({
+        where: { tenantId, branchId, decisionType: 'chat' },
+        orderBy: { createdAt: 'desc' },
+        take: Math.min(Math.max(limit, 1), 50),
+        select: { id: true, createdAt: true, decisionData: true },
+      })
+      .catch(() => []);
+    return rows
+      .map((row) => {
+        const d = (row.decisionData ?? {}) as {
+          question?: string;
+          answer?: string;
+          source?: string;
+        };
+        return {
+          id: row.id,
+          question: (d.question ?? '').trim(),
+          answer: d.answer ?? '',
+          source: d.source === 'deterministic' ? 'deterministic' : 'llm',
+          createdAt: row.createdAt.toISOString(),
+        } as ChatHistoryItem;
+      })
+      .filter((h) => h.question.length > 0);
   }
 
   /** Loop de tool-use do Claude, limitado a poucas rodadas. */

@@ -129,6 +129,13 @@ export class AiController {
     return this.chat.ask(user.tenantId, branchId, dto.question, dto.history ?? []);
   }
 
+  // Histórico das conversas com a Sinapse (perguntas/respostas anteriores).
+  @RequirePermissions('report.view')
+  @Get('chat/history')
+  chatHistory(@CurrentUser() user: JwtPayload) {
+    return this.chat.history(user.tenantId, this.requireBranch(user));
+  }
+
   private requireBranch(user: JwtPayload): string {
     if (!user.branchId) {
       throw new BadRequestException('Usuário sem filial ativa');

@@ -17973,6 +17973,53 @@ textarea:focus-visible {
 .bi-chip:hover { background: rgba(180, 200, 224, 0.16); color: #fff; }
 .bi-chip-dot { width: 7px; height: 7px; border-radius: 50%; }
 
+/* HUD de inteligência dentro do organismo (economia + crédito + descobertas). */
+.bi-intel {
+  position: absolute;
+  z-index: 12;
+  top: 96px;
+  right: 22px;
+  width: 250px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 16px;
+  background: linear-gradient(160deg, rgba(14, 22, 40, 0.82), rgba(8, 12, 24, 0.7));
+  border: 1px solid rgba(120, 160, 255, 0.18);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 14px 44px rgba(0, 0, 0, 0.42), inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+  color: #e6edf7;
+  animation: bi-intel-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.9s both;
+}
+@keyframes bi-intel-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: translateX(0); } }
+.bi-intel-head { display: flex; align-items: center; gap: 8px; font-size: 10px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #9fb4d8; }
+.bi-intel-pulse { width: 8px; height: 8px; border-radius: 50%; background: #5fe6a6; box-shadow: 0 0 10px #5fe6a6; animation: bi-intel-pulse 1.6s ease-in-out infinite; }
+@keyframes bi-intel-pulse { 0%, 100% { opacity: 0.5; transform: scale(0.85); } 50% { opacity: 1; transform: scale(1.2); } }
+.bi-intel-impact { display: flex; gap: 11px; padding: 12px; border-radius: 13px; background: linear-gradient(135deg, rgba(95, 230, 166, 0.14), rgba(120, 160, 255, 0.05)); border: 1px solid rgba(95, 230, 166, 0.22); }
+.bi-intel-impact-icon { display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 auto; border-radius: 10px; background: rgba(95, 230, 166, 0.16); color: #7bf0bf; }
+.bi-intel-impact-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.bi-intel-impact-label { font-size: 9px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #8fa8cc; }
+.bi-intel-impact-money { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; color: #7bf0bf; line-height: 1; font-variant-numeric: tabular-nums; }
+.bi-intel-impact-sub { font-size: 10.5px; color: #b6c6e0; }
+.bi-intel-block { display: flex; flex-direction: column; gap: 7px; }
+.bi-intel-block-title { display: inline-flex; align-items: center; gap: 5px; font-size: 9.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #9fb4d8; }
+.bi-intel-arm { display: grid; grid-template-columns: minmax(0, 1fr) 50px auto; align-items: center; gap: 8px; }
+.bi-intel-arm-name { font-size: 11px; font-weight: 650; color: #dbe6f5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: capitalize; }
+.bi-intel-arm-bar { height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.bi-intel-arm-bar i { display: block; height: 100%; border-radius: 999px; transform-origin: left; animation: bi-intel-bar 0.9s cubic-bezier(0.22, 1, 0.36, 1) 1s both; }
+@keyframes bi-intel-bar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.bi-intel-arm.is-ok .bi-intel-arm-bar i { background: linear-gradient(90deg, #3fd68a, #7bf0bf); }
+.bi-intel-arm.is-mid .bi-intel-arm-bar i { background: linear-gradient(90deg, #f0b000, #ffd166); }
+.bi-intel-arm.is-low .bi-intel-arm-bar i { background: linear-gradient(90deg, #e0523f, #ff8a72); }
+.bi-intel-arm-pct { font-size: 10.5px; font-weight: 800; color: #cdd9ee; font-variant-numeric: tabular-nums; }
+.bi-intel-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.bi-intel-stat { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 9px 11px; border-radius: 11px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.06); color: #8fa8cc; }
+.bi-intel-stat svg { opacity: 0.8; }
+.bi-intel-stat strong { font-size: 16px; font-weight: 800; color: #eaf1fb; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.bi-intel-stat span { font-size: 9.5px; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; }
+@media (max-width: 960px) { .bi-intel { display: none; } }
+
 .bi-orbs {
   position: absolute;
   z-index: 10;
@@ -19078,6 +19125,52 @@ textarea:focus-visible {
 .bchat-composer button:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
 @media (max-width: 1240px) { .brain-chat { height: auto; min-height: 72vh; } }
 
+/* --- Ferramentas do cabeçalho (Histórico / Nova conversa) --- */
+.bchat-head-tools { display: flex; align-items: center; gap: 7px; margin-left: auto; }
+.bchat-head-tools + .bchat-agents { margin-left: 10px; }
+.bchat-tool-btn { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-soft); border-radius: var(--radius-control); padding: 6px 11px; font-size: 12px; font-weight: 700; cursor: pointer; transition: border-color 0.16s ease, color 0.16s ease, background 0.16s ease, transform 0.12s ease; }
+.bchat-tool-btn:hover, .bchat-tool-btn.is-active { border-color: var(--accent); color: var(--accent-strong); background: var(--accent-soft); transform: translateY(-1px); }
+@media (max-width: 720px) { .bchat-tool-btn span { display: none; } }
+
+/* --- Bolha "pensando" com rótulo + shimmer --- */
+.bchat-typing { display: inline-flex; align-items: center; gap: 8px; padding: 4px 0; }
+.bchat-typing em { font-style: normal; font-size: 12px; font-weight: 600; color: var(--muted); background: linear-gradient(90deg, var(--muted) 0%, var(--accent-strong) 50%, var(--muted) 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: bchat-shimmer 1.8s linear infinite; }
+@keyframes bchat-shimmer { to { background-position: -200% 0; } }
+
+/* --- Resposta revela suave ao chegar --- */
+.bchat-answer { animation: bchat-reveal 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes bchat-reveal { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+/* --- Avatar da Sinapse com glow pulsante --- */
+.bchat-avatar { position: relative; animation: bchat-avatar-glow 3s ease-in-out infinite; }
+@keyframes bchat-avatar-glow { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 40%, transparent); } 50% { box-shadow: 0 0 14px 2px color-mix(in srgb, var(--accent) 45%, transparent); } }
+
+/* --- Chips de fonte entram escalonados --- */
+.bchat-source { animation: bchat-chip-in 0.4s ease both; }
+@keyframes bchat-chip-in { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: scale(1); } }
+
+/* --- Botão enviar: pulso suave quando pronto --- */
+.bchat-composer button:not(:disabled) { animation: bchat-send-ready 2.4s ease-in-out infinite; }
+@keyframes bchat-send-ready { 0%, 100% { box-shadow: var(--glow-accent); } 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 16%, transparent), var(--glow-accent); } }
+.bchat-composer button:active:not(:disabled) { transform: scale(0.92); }
+
+/* --- Drawer de histórico (desliza da direita) --- */
+.bchat-history { position: absolute; inset: 0; z-index: 40; display: flex; justify-content: flex-end; }
+.bchat-history-overlay { position: absolute; inset: 0; background: color-mix(in srgb, #0b1220 42%, transparent); backdrop-filter: blur(2px); animation: bchat-fade 0.2s ease both; }
+@keyframes bchat-fade { from { opacity: 0; } to { opacity: 1; } }
+.bchat-history-panel { position: relative; width: min(360px, 88%); height: 100%; background: var(--surface); border-left: 1px solid var(--border); box-shadow: -12px 0 40px rgba(0, 0, 0, 0.18); display: flex; flex-direction: column; animation: bchat-slide-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes bchat-slide-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
+.bchat-history-head { display: flex; align-items: center; justify-content: space-between; padding: 15px 17px; border-bottom: 1px solid var(--border); }
+.bchat-history-head strong { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 800; color: var(--text); }
+.bchat-history-head button { display: grid; place-items: center; width: 30px; height: 30px; border: none; border-radius: 9px; background: var(--surface-2); color: var(--muted); cursor: pointer; transition: background 0.15s ease, color 0.15s ease; }
+.bchat-history-head button:hover { background: var(--danger-soft, #fee2e2); color: var(--danger, #ef4444); }
+.bchat-history-list { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.bchat-history-empty { margin: auto; padding: 24px; text-align: center; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+.bchat-history-item { text-align: left; display: flex; flex-direction: column; gap: 4px; padding: 11px 13px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease; animation: bchat-chip-in 0.35s ease both; }
+.bchat-history-item:hover { border-color: var(--accent); background: var(--accent-soft); transform: translateX(-2px); }
+.bchat-history-q { font-size: 13px; font-weight: 650; color: var(--text); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.bchat-history-meta { font-size: 10.5px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--muted-2, var(--muted)); }
+
 /* Markdown mínimo dentro das bolhas da Sinapse */
 .md { display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; line-height: 1.55; color: var(--text); }
 .md p { margin: 0; }
@@ -19134,6 +19227,17 @@ textarea:focus-visible {
 .bd-credit-arm.is-mid .bd-credit-bar > span { background: var(--warning, #f59e0b); }
 .bd-credit-arm.is-low .bd-credit-bar > span { background: var(--danger, #ef4444); }
 .bd-credit-arm-rate { font-size: 10.5px; font-weight: 700; color: var(--text-soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Aprendizado causal (uplift): efeito de aceitar a recomendação vs não. */
+.bd-causal { display: flex; flex-direction: column; gap: 7px; padding: 11px 13px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 6%, var(--surface-muted)); border: 1px solid var(--border); }
+.bd-causal-title { font-size: 10px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+.bd-causal-title i { font-style: normal; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--muted-2); }
+.bd-causal-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.bd-causal-name { font-size: 12.5px; font-weight: 650; color: var(--text); text-transform: capitalize; }
+.bd-causal-uplift { font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--muted); }
+.bd-causal-uplift.up { color: var(--success, #16a34a); }
+.bd-causal-uplift.down { color: var(--danger, #ef4444); }
+.bd-causal-empty { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--muted); }
 @media (max-width: 560px) {
   .bd-learning-kind { grid-template-columns: 1fr; gap: 4px; }
 }

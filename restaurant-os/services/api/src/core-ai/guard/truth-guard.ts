@@ -93,6 +93,18 @@ export function guardStatements(
       continue;
     }
 
+    // Guard v2 (entailment numérico): a alucinação mais perigosa de um LLM é
+    // INVENTAR um número. Toda porcentagem ou R$ afirmado tem de estar (dentro
+    // de tolerância) na evidência citada — senão é figura sem lastro, recusada.
+    const badFigure = ungroundedFigure(statement.text, referencedEvidence);
+    if (badFigure) {
+      refused.push({
+        statement,
+        reason: `figura sem evidencia: ${badFigure}`,
+      });
+      continue;
+    }
+
     grounded.push(statement);
   }
 
@@ -135,4 +147,66 @@ function tokenize(value: string) {
         !STOPWORDS.has(token),
     ),
   );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Guard v2 — entailment numérico (%/R$)                                       */
+/* Foca no que o LLM mais alucina: FIGURAS. Contagens/minutos ficam de fora    */
+/* (têm derivação/arredondamento legítimos); %/R$ são específicos e, quando    */
+/* verdadeiros, aparecem literalmente na evidência que os sustenta.            */
+/* -------------------------------------------------------------------------- */
+
+export interface Figures {
+  percents: number[];
+  money: number[]; // em reais
+}
+
+/** BR: milhar '.', decimal ',' → número. Ex.: "1.234,56" → 1234.56. */
+function parseBrNumber(raw: string): number {
+  const cleaned = raw.replace(/\s/g, '').replace(/\./g, '').replace(',', '.');
+  return Number(cleaned);
+}
+
+export function extractFigures(text: string): Figures {
+  const percents: number[] = [];
+  const money: number[] = [];
+  // Porcentagens: "34%", "34,5 %".
+  for (const m of text.matchAll(/(\d{1,3}(?:[.,]\d+)?)\s*%/g)) {
+    const v = Number(m[1].replace(',', '.'));
+    if (Number.isFinite(v)) percents.push(v);
+  }
+  // Dinheiro: "R$ 89,59", "R$1.234,56".
+  for (const m of text.matchAll(/R\$\s*(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/g)) {
+    const v = parseBrNumber(m[1]);
+    if (Number.isFinite(v)) money.push(v);
+  }
+  return { percents, money };
+}
+
+/** Existe um candidato dentro da tolerância (absoluta OU relativa)? */
+function supported(value: number, candidates: number[], absTol: number, relTol: number): boolean {
+  return candidates.some((c) => Math.abs(value - c) <= Math.max(absTol, relTol * Math.max(Math.abs(value), Math.abs(c))));
+}
+
+/**
+ * Devolve a 1ª figura da afirmação SEM lastro na evidência citada (ou null se
+ * todas conferem). Absência OU contradição de um %/R$ = alucinação. Não checa
+ * contagens/minutos para não recusar derivações/arredondamentos legítimos.
+ */
+export function ungroundedFigure(text: string, evidence: Evidence[]): string | null {
+  const claim = extractFigures(text);
+  if (claim.percents.length === 0 && claim.money.length === 0) return null;
+
+  const eviText = evidence.map((e) => e.summary).join(' \n ');
+  const evi = extractFigures(eviText);
+
+  for (const p of claim.percents) {
+    if (!supported(p, evi.percents, 1.5, 0.08)) return `${p}%`;
+  }
+  for (const v of claim.money) {
+    if (!supported(v, evi.money, 0.5, 0.05)) {
+      return `R$ ${v.toFixed(2).replace('.', ',')}`;
+    }
+  }
+  return null;
 }

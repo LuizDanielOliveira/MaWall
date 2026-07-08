@@ -194,6 +194,13 @@ export function BrainCenter({
     enabled: Boolean(token),
     staleTime: 5 * 60_000,
   });
+  // Causal: uplift (efeito de aceitar a recomendação vs não).
+  const causalQuery = useQuery({
+    queryKey: ["brain", "causal"],
+    queryFn: () => api.brainCausal(token as string),
+    enabled: Boolean(token),
+    staleTime: 5 * 60_000,
+  });
 
   // Degrau 2: governança do piloto automático (opt-in, gate por dados).
   const autopilotQuery = useQuery({
@@ -276,6 +283,7 @@ export function BrainCenter({
           edges={universe.edges}
           orbs={universe.orbs}
           thoughts={universe.thoughts}
+          intel={universe.intel}
           agents={agentsQuery.data ?? []}
           council={councilQuery.data ?? null}
           memory={
@@ -325,6 +333,7 @@ export function BrainCenter({
       initiativeBusy={initiativeMutation.isPending}
       onInitiativeConfig={(patch) => initiativeMutation.mutate(patch)}
       learningArms={learningArmsQuery.data ?? []}
+      causalArms={causalQuery.data ?? []}
       economics={economicsQuery.data ?? null}
       onOpenTable={onOpenTable}
       autopilot={autopilotQuery.data ?? null}

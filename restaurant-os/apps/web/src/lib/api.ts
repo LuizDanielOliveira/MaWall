@@ -1712,6 +1712,22 @@ export type EconomicsImpact = {
   byKind: EconomicsByKind[];
 };
 
+// Aprendizado CAUSAL (uplift): efeito de ACEITAR a recomendação vs não.
+export type UpliftArm = {
+  key: string;
+  kind: string;
+  bucket: string;
+  treated: number;
+  treatedResolved: number;
+  treatedRate: number;
+  control: number;
+  controlResolved: number;
+  controlRate: number;
+  upliftPp: number;
+  sample: number;
+  confident: boolean;
+};
+
 // Passo 2 (atribuição de crédito): o que a IA aprendeu que funciona por
 // tipo de recomendação × contexto (bandit contextual).
 export type LearningArm = {
@@ -1732,6 +1748,13 @@ export type ChatReply = {
   source: "llm" | "deterministic";
   toolsUsed: string[];
   sources: ChatSource[];
+};
+export type ChatHistoryItem = {
+  id: string;
+  question: string;
+  answer: string;
+  source: "llm" | "deterministic";
+  createdAt: string;
 };
 
 // Degrau 2: governança do piloto automático (autonomia graduada, opt-in).
@@ -3205,6 +3228,10 @@ export const api = {
     return apiFetch<LearningArm[]>("/brain/learning", { token });
   },
 
+  brainCausal(token: string) {
+    return apiFetch<UpliftArm[]>("/brain/causal", { token });
+  },
+
   brainEconomics(token: string) {
     return apiFetch<EconomicsImpact>("/brain/economics", { token });
   },
@@ -3274,6 +3301,10 @@ export const api = {
       token,
       body,
     });
+  },
+
+  assistantChatHistory(token: string) {
+    return apiFetch<ChatHistoryItem[]>("/assistant/chat/history", { token });
   },
 
   autopilotGovernance(token: string) {

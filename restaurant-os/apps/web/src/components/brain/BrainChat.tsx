@@ -1,7 +1,12 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ArrowUp, Sparkles, Table2 } from "lucide-react";
+import { ArrowLeft, ArrowUp, History, Sparkles, Table2, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, type ChatMessage, type ChatSource } from "../../lib/api";
+import {
+  api,
+  type ChatHistoryItem,
+  type ChatMessage,
+  type ChatSource,
+} from "../../lib/api";
 import { Markdown } from "./Markdown";
 import {
   AGENT_COLOR,
@@ -54,6 +59,7 @@ export function BrainChat({
 }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState("");
+  const [historyOpen, setHistoryOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const agentsQuery = useQuery({
@@ -62,6 +68,29 @@ export function BrainChat({
     enabled: Boolean(token),
     refetchInterval: 30_000,
   });
+
+  // Histórico de conversas (só busca quando o gestor abre o painel).
+  const historyQuery = useQuery({
+    queryKey: ["assistant", "chat-history"],
+    queryFn: () => api.assistantChatHistory(token as string),
+    enabled: Boolean(token) && historyOpen,
+    staleTime: 30_000,
+  });
+
+  /** Abre uma conversa passada como ponto de partida do thread atual. */
+  function loadFromHistory(item: ChatHistoryItem) {
+    setTurns([
+      { id: `h-u-${item.id}`, role: "user", content: item.question },
+      {
+        id: `h-a-${item.id}`,
+        role: "assistant",
+        content: item.answer,
+        source: item.source,
+      },
+    ]);
+    setHistoryOpen(false);
+    setDraft("");
+  }
 
   const history = useMemo<ChatMessage[]>(
     () =>
@@ -145,6 +174,29 @@ export function BrainChat({
             <span>fundamentado na verdade viva do salão · somente leitura</span>
           </div>
         </div>
+        <div className="bchat-head-tools">
+          {turns.length > 0 && (
+            <button
+              type="button"
+              className="bchat-tool-btn"
+              onClick={() => {
+                setTurns([]);
+                setDraft("");
+              }}
+              title="Começar uma nova conversa"
+            >
+              <Trash2 size={14} /> <span>Nova</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className={`bchat-tool-btn${historyOpen ? " is-active" : ""}`}
+            onClick={() => setHistoryOpen((v) => !v)}
+            title="Ver conversas anteriores"
+          >
+            <History size={14} /> <span>Histórico</span>
+          </button>
+        </div>
         {agents.length > 0 && (
           <div className="bchat-agents" title="Os agentes que sustentam cada resposta">
             {agents.map((agent) => {
@@ -223,9 +275,12 @@ export function BrainChat({
                     <i />
                     <i />
                     <i />
+                    <em>A {SINAPSE_NAME} está pensando…</em>
                   </span>
                 ) : turn.role === "assistant" && !turn.error ? (
-                  <Markdown text={turn.content} />
+                  <div className="bchat-answer">
+                    <Markdown text={turn.content} />
+                  </div>
                 ) : (
                   <p className={turn.error ? "bchat-text is-error" : "bchat-text"}>
                     {turn.content}
@@ -283,6 +338,62 @@ export function BrainChat({
           <ArrowUp size={17} />
         </button>
       </form>
+
+      {historyOpen && (
+        <div className="bchat-history" role="dialog" aria-label="Histórico de conversas">
+          <div
+            className="bchat-history-overlay"
+            onClick={() => setHistoryOpen(false)}
+            aria-hidden="true"
+          />
+          <aside className="bchat-history-panel">
+            <header className="bchat-history-head">
+              <strong>
+                <History size={15} /> Conversas anteriores
+              </strong>
+              <button type="button" onClick={() => setHistoryOpen(false)} title="Fechar">
+                <X size={16} />
+              </button>
+            </header>
+            <div className="bchat-history-list">
+              {historyQuery.isLoading ? (
+                <p className="bchat-history-empty">Carregando…</p>
+              ) : (historyQuery.data ?? []).length === 0 ? (
+                <p className="bchat-history-empty">
+                  Nenhuma conversa ainda. Faça uma pergunta e ela aparece aqui.
+                </p>
+              ) : (
+                (historyQuery.data ?? []).map((item, i) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="bchat-history-item"
+                    style={{ animationDelay: `${i * 35}ms` }}
+                    onClick={() => loadFromHistory(item)}
+                  >
+                    <span className="bchat-history-q">{item.question}</span>
+                    <span className="bchat-history-meta">
+                      {formatWhen(item.createdAt)}
+                      {item.source === "deterministic" ? " · modo local" : ""}
+                    </span>
+                  </button>
+                ))
+              )}
+            </div>
+          </aside>
+        </div>
+      )}
     </div>
   );
+}
+
+/** Data curta e amigável para o histórico ("hoje 14:32" / "07/07 14:32"). */
+function formatWhen(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const now = new Date();
+  const sameDay = d.toDateString() === now.toDateString();
+  const time = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  if (sameDay) return `hoje ${time}`;
+  return `${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} ${time}`;
 }

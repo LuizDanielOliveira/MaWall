@@ -35,6 +35,7 @@ import {
   type HypothesisSet,
   type InitiativeState,
   type LearningArm,
+  type UpliftArm,
   type EconomicsImpact,
   type StockForecast,
 } from "../../lib/api";
@@ -159,6 +160,7 @@ export function BrainDashboard({
   initiativeBusy,
   onInitiativeConfig,
   learningArms,
+  causalArms,
   economics,
   onOpenTable,
   autopilot,
@@ -201,6 +203,7 @@ export function BrainDashboard({
   initiativeBusy: boolean;
   onInitiativeConfig: (patch: Partial<InitiativeState["config"]>) => void;
   learningArms: LearningArm[];
+  causalArms: UpliftArm[];
   economics: EconomicsImpact | null;
   onOpenTable?: (tableId: string) => void;
   autopilot: AutopilotGovernance | null;
@@ -658,6 +661,39 @@ export function BrainDashboard({
                   </div>
                 </div>
               )}
+              {causalArms.length > 0 &&
+                (() => {
+                  const confident = causalArms.filter((a) => a.confident).slice(0, 3);
+                  return (
+                    <div className="bd-causal">
+                      <span className="bd-causal-title">
+                        Efeito causal <i>· aceitar a recomendação muda o desfecho?</i>
+                      </span>
+                      {confident.length > 0 ? (
+                        confident.map((a) => (
+                          <div key={a.key} className="bd-causal-row">
+                            <span className="bd-causal-name">
+                              {CREDIT_KIND_LABEL[a.kind] ?? a.kind} ·{" "}
+                              {CREDIT_BUCKET_LABEL[a.bucket] ?? a.bucket}
+                            </span>
+                            <span
+                              className={`bd-causal-uplift ${a.upliftPp > 0 ? "up" : a.upliftPp < 0 ? "down" : ""}`}
+                            >
+                              {a.upliftPp > 0 ? "+" : ""}
+                              {a.upliftPp}pp
+                            </span>
+                          </div>
+                        ))
+                      ) : (
+                        <p className="bd-causal-empty">
+                          A IA já mede o desfecho, mas ainda faltam aceites/rejeições
+                          para isolar o efeito causal. Cada "Aplicar" ou feedback ensina
+                          o que <strong>de fato</strong> ajuda (vs. o que resolveria sozinho).
+                        </p>
+                      )}
+                    </div>
+                  );
+                })()}
               {learning && learning.lastAdjustments.length > 0 && (
                 <div className="bd-learning-adjustments">
                   <span>Ajustes aplicados no último briefing:</span>

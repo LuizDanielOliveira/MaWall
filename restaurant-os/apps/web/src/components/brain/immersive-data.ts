@@ -15,8 +15,10 @@ import {
   type BrainOccupancyForecast,
   type BrainState,
   type DailySummary,
+  type EconomicsImpact,
   type HypothesisSet,
   type KitchenTicket,
+  type LearningArm,
   type MenuMatrix,
   type RankedEpisode,
   type RestaurantTable,
@@ -458,13 +460,54 @@ function buildStockRiskHubs(forecast: StockForecast | null | undefined) {
   return { hubs };
 }
 
+/** Leitura viva da INTELIGÊNCIA da Sinapse (tudo o que ela aprendeu/mediu) —
+ *  o HUD de dados dentro do "Entrar no Cérebro". */
+export type ImmersiveIntel = {
+  impact: {
+    realizedMinutes: number;
+    realizedCents: number;
+    hitRate: number | null;
+    resolved: number;
+    observed: number;
+    windowDays: number;
+  } | null;
+  arms: Array<{ label: string; bucket: string; rate: number; sample: number }>;
+  confidence: number | null;
+  hypotheses: number;
+  nudges: number;
+  memorySize: number | null;
+  fillsInMin: number | null;
+  acceptanceRate: number | null;
+};
+
 export type ImmersiveUniverse = {
   regions: Region[];
   hubs: Hub[];
   edges: Edge[];
   orbs: ImmersiveOrb[];
   thoughts: string[];
+  intel: ImmersiveIntel;
   isLoading: boolean;
+};
+
+const CREDIT_KIND_PT: Record<string, string> = {
+  table: "Mesas",
+  stock: "Estoque",
+  menu: "Cardápio",
+  forecast: "Previsão",
+  pattern: "Salão",
+  load: "Carga",
+  deadline: "Prazos",
+  rank: "Fila",
+  salon: "Salão",
+  customer: "Clientes",
+};
+const CREDIT_BUCKET_PT: Record<string, string> = {
+  manha: "manhã",
+  almoco: "almoço",
+  tarde: "tarde",
+  jantar: "jantar",
+  noite: "noite",
 };
 
 export function useImmersiveUniverse(
@@ -584,6 +627,20 @@ export function useImmersiveUniverse(
     queryFn: () => api.brainInitiative(token as string),
     enabled: Boolean(token && enabled && has("report.view")),
     staleTime: 30_000,
+  });
+  // Passo 3: impacto econômico medido (quanto a Sinapse poupou).
+  const economicsQuery = useQuery({
+    queryKey: ["brain", "economics"],
+    queryFn: () => api.brainEconomics(token as string),
+    enabled: Boolean(token && enabled && has("report.view")),
+    staleTime: 5 * 60_000,
+  });
+  // Passo 2: crédito aprendido por tipo × contexto (o que funciona).
+  const learningQuery = useQuery({
+    queryKey: ["brain", "learning"],
+    queryFn: () => api.brainLearning(token as string),
+    enabled: Boolean(token && enabled && has("report.view")),
+    staleTime: 5 * 60_000,
   });
 
   return useMemo(() => {
@@ -746,11 +803,43 @@ export function useImmersiveUniverse(
       ...dailyThought,
     ];
 
+    // HUD de inteligência: TUDO que a Sinapse aprendeu/mediu, com dado real.
+    const eco: EconomicsImpact | null = economicsQuery.data ?? null;
+    const learnedArms: LearningArm[] = learningQuery.data ?? [];
+    const intel: ImmersiveIntel = {
+      impact:
+        eco && eco.observed > 0
+          ? {
+              realizedMinutes: eco.realizedMinutes,
+              realizedCents: eco.realizedCents,
+              hitRate: eco.hitRate,
+              resolved: eco.resolved,
+              observed: eco.observed,
+              windowDays: eco.windowDays,
+            }
+          : null,
+      arms: [...learnedArms]
+        .sort((a, b) => b.sample - a.sample || b.rate - a.rate)
+        .slice(0, 4)
+        .map((a) => ({
+          label: CREDIT_KIND_PT[a.kind] ?? a.kind,
+          bucket: CREDIT_BUCKET_PT[a.bucket] ?? a.bucket,
+          rate: a.rate,
+          sample: a.sample,
+        })),
+      confidence: meta?.overallConfidence ?? null,
+      hypotheses: (hypotheses?.items ?? []).filter((h) => h.status === "supported").length,
+      nudges: initiativeQuery.data?.nudges?.length ?? 0,
+      memorySize: null,
+      fillsInMin: forecast && forecast.fillsInMin !== null ? forecast.fillsInMin : null,
+      acceptanceRate: null,
+    };
+
     const isLoading =
       enabled &&
       (tablesQuery.isLoading || kitchenQuery.isLoading || barQuery.isLoading);
 
-    return { regions: REGIONS, hubs, edges, orbs, thoughts, isLoading };
+    return { regions: REGIONS, hubs, edges, orbs, thoughts, intel, isLoading };
   }, [
     tablesQuery.data,
     tablesQuery.isLoading,
@@ -771,6 +860,8 @@ export function useImmersiveUniverse(
     metacognitionQuery.data,
     hypothesesQuery.data,
     initiativeQuery.data,
+    economicsQuery.data,
+    learningQuery.data,
     brain,
     briefing,
     enabled,

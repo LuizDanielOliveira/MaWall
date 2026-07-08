@@ -27,6 +27,7 @@ import { ConsolidationService } from '../core-ai/consolidation/consolidation.ser
 import { InitiativeService } from '../core-ai/initiative/initiative.service';
 import { InitiativeConfigDto } from './dto/initiative-config.dto';
 import { BanditService } from '../core-ai/learning/bandit.service';
+import { CausalService } from '../core-ai/learning/causal.service';
 import { EconomicsService } from '../core-ai/economics/economics.service';
 
 @UseGuards(JwtAuthGuard, PermissionGuard)
@@ -48,6 +49,7 @@ export class BrainController {
     private readonly consolidation: ConsolidationService,
     private readonly initiative: InitiativeService,
     private readonly bandit: BanditService,
+    private readonly causal: CausalService,
     private readonly economics: EconomicsService,
   ) {}
 
@@ -161,6 +163,14 @@ export class BrainController {
   @Get('learning')
   learningBandit(@CurrentUser() user: JwtPayload) {
     return this.bandit.report(user.tenantId, this.requireBranch(user));
+  }
+
+  // Aprendizado CAUSAL (uplift): o efeito de ACEITAR a recomendação vs não —
+  // separa "a rec ajudou" de "resolveria de qualquer jeito", por tipo×contexto.
+  @RequirePermissions('report.view')
+  @Get('causal')
+  causalUplift(@CurrentUser() user: JwtPayload) {
+    return this.causal.report(user.tenantId, this.requireBranch(user));
   }
 
   // Camada econômica (Passo 3): o impacto MEDIDO da IA — tempo protegido e R$

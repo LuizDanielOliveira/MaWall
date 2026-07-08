@@ -1,5 +1,7 @@
 import {
+  extractFigures,
   guardStatements,
+  ungroundedFigure,
   type Evidence,
   type Statement,
 } from './truth-guard';
@@ -55,5 +57,52 @@ describe('guardStatements (truth hierarchy)', () => {
     expect(r.grounded).toHaveLength(1);
     expect(r.refused).toHaveLength(1);
     expect(r.refusedAll).toBe(false);
+  });
+});
+
+describe('Guard v2 — entailment numérico (%/R$)', () => {
+  const evi: Evidence[] = [
+    { ref: 'hyp:1', kind: 'hypothesis', summary: 'No almoço o ticket é 34% maior que a média' },
+    { ref: 'eco:1', kind: 'economics', summary: 'Impacto: R$ 89,59 de giro protegido esta semana' },
+  ];
+
+  it('extractFigures pega % e R$ no formato BR', () => {
+    const f = extractFigures('subiu 34% e protegeu R$ 1.234,56');
+    expect(f.percents).toContain(34);
+    expect(f.money).toContain(1234.56);
+  });
+
+  it('aceita afirmação cuja figura CONFERE com a evidência', () => {
+    const s: Statement[] = [
+      { text: 'No almoço o ticket é 34% maior', evidenceRefs: ['hyp:1'] },
+    ];
+    const r = guardStatements(s, evi);
+    expect(r.grounded).toHaveLength(1);
+  });
+
+  it('recusa % INVENTADO (não existe na evidência)', () => {
+    const s: Statement[] = [
+      { text: 'No almoço o ticket é 80% maior', evidenceRefs: ['hyp:1'] },
+    ];
+    const r = guardStatements(s, evi);
+    expect(r.grounded).toHaveLength(0);
+    expect(r.refused[0].reason).toContain('figura sem evidencia');
+  });
+
+  it('recusa R$ INVENTADO (contradiz a evidência)', () => {
+    const s: Statement[] = [
+      { text: 'A Sinapse protegeu R$ 5.000,00 de giro', evidenceRefs: ['eco:1'] },
+    ];
+    const r = guardStatements(s, evi);
+    expect(r.grounded).toHaveLength(0);
+    expect(r.refused[0].reason).toContain('figura sem evidencia');
+  });
+
+  it('tolera pequeno arredondamento (34% ~ 35%)', () => {
+    expect(ungroundedFigure('ticket 35% maior', evi)).toBeNull();
+  });
+
+  it('não checa quando a afirmação não tem figura', () => {
+    expect(ungroundedFigure('Atenda a mesa agora', evi)).toBeNull();
   });
 });

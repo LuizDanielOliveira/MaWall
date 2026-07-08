@@ -12,6 +12,7 @@ import { AnthropicComposer } from './reasoning/anthropic-composer';
 import { FeedbackService } from './feedback/feedback.service';
 import { LearningService } from './learning/learning.service';
 import { BanditService } from './learning/bandit.service';
+import { CausalService } from './learning/causal.service';
 import { PatternService } from './patterns/pattern.service';
 import { ForecastService } from './patterns/forecast.service';
 import { ForecastAccuracyService } from './patterns/forecast-accuracy.service';
@@ -67,6 +68,7 @@ import { CostGuardService } from './common/cost-guard.service';
     FeedbackService,
     LearningService,
     BanditService,
+    CausalService,
     PatternService,
     ForecastService,
     ForecastAccuracyService,
@@ -96,6 +98,7 @@ import { CostGuardService } from './common/cost-guard.service';
     FeedbackService,
     LearningService,
     BanditService,
+    CausalService,
     PatternService,
     ForecastService,
     ForecastAccuracyService,

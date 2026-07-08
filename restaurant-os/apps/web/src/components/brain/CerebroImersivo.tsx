@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { BrainCircuit, Sparkles, X } from "lucide-react";
-import type { Edge, Hub, HubTone, ImmersiveOrb, Region } from "./immersive-data";
+import { BrainCircuit, Coins, Gauge, Moon, Sparkles, TrendingUp, X } from "lucide-react";
+import type {
+  Edge,
+  Hub,
+  HubTone,
+  ImmersiveIntel,
+  ImmersiveOrb,
+  Region,
+} from "./immersive-data";
 import type { AgentStatus, Deliberation } from "../../lib/api";
 
 const TONE_COLOR: Record<HubTone, string> = {
@@ -81,6 +88,7 @@ export function CerebroImersivo({
   edges,
   orbs,
   thoughts,
+  intel,
   memory,
   agents,
   council,
@@ -91,6 +99,7 @@ export function CerebroImersivo({
   edges: Edge[];
   orbs: ImmersiveOrb[];
   thoughts: string[];
+  intel: ImmersiveIntel;
   memory: BrainMemory | null;
   agents: AgentStatus[];
   council: Deliberation | null;
@@ -1135,6 +1144,8 @@ export function CerebroImersivo({
         ))}
       </div>
 
+      <IntelPanel intel={intel} />
+
       <div className="bi-orbs">
         {orbs.map((o) => (
           <div key={o.key} className="bi-orb">
@@ -1176,5 +1187,105 @@ export function CerebroImersivo({
         <span>scroll para mergulhar · toque numa ilha para focar</span>
       </div>
     </div>
+  );
+}
+
+function fmtMoney(cents: number): string {
+  return `R$ ${(cents / 100).toFixed(2).replace(".", ",")}`;
+}
+function fmtMin(min: number): string {
+  if (min < 60) return `${min}min`;
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return m > 0 ? `${h}h${m}` : `${h}h`;
+}
+
+/**
+ * HUD de INTELIGÊNCIA dentro do organismo: tudo que a Sinapse mediu/aprendeu,
+ * com dado real — impacto econômico (Passo 3), crédito por contexto (Passo 2,
+ * bandit), confiança (metacognição), descobertas (sono) e iniciativa.
+ */
+function IntelPanel({ intel }: { intel: ImmersiveIntel }) {
+  const hasArms = intel.arms.length > 0;
+  return (
+    <aside className="bi-intel" aria-label="Inteligência da Sinapse">
+      <div className="bi-intel-head">
+        <span className="bi-intel-pulse" />
+        Inteligência viva
+      </div>
+
+      {intel.impact && (
+        <div className="bi-intel-impact">
+          <div className="bi-intel-impact-icon">
+            <Coins size={16} />
+          </div>
+          <div className="bi-intel-impact-body">
+            <span className="bi-intel-impact-label">
+              Impacto · {intel.impact.windowDays}d
+            </span>
+            <strong className="bi-intel-impact-money">
+              {fmtMoney(intel.impact.realizedCents)}
+            </strong>
+            <span className="bi-intel-impact-sub">
+              {fmtMin(intel.impact.realizedMinutes)} protegidos ·{" "}
+              {intel.impact.hitRate != null
+                ? Math.round(intel.impact.hitRate * 100)
+                : "—"}
+              % concretizadas
+            </span>
+          </div>
+        </div>
+      )}
+
+      {hasArms && (
+        <div className="bi-intel-block">
+          <span className="bi-intel-block-title">
+            <TrendingUp size={12} /> O que funciona
+          </span>
+          {intel.arms.map((a) => {
+            const pct = Math.round(a.rate * 100);
+            const tone = pct >= 60 ? "ok" : pct >= 40 ? "mid" : "low";
+            return (
+              <div key={`${a.label}-${a.bucket}`} className={`bi-intel-arm is-${tone}`}>
+                <span className="bi-intel-arm-name">
+                  {a.label} · {a.bucket}
+                </span>
+                <span className="bi-intel-arm-bar">
+                  <i style={{ width: `${pct}%` }} />
+                </span>
+                <span className="bi-intel-arm-pct">{pct}%</span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="bi-intel-stats">
+        <div className="bi-intel-stat">
+          <Gauge size={13} />
+          <strong>
+            {intel.confidence != null ? `${Math.round(intel.confidence * 100)}%` : "—"}
+          </strong>
+          <span>confiança</span>
+        </div>
+        <div className="bi-intel-stat">
+          <Moon size={13} />
+          <strong>{intel.hypotheses}</strong>
+          <span>descobertas</span>
+        </div>
+        <div className="bi-intel-stat">
+          <Sparkles size={13} />
+          <strong>{intel.nudges}</strong>
+          <span>iniciativas</span>
+        </div>
+        {intel.fillsInMin != null && (
+          <div className="bi-intel-stat">
+            <TrendingUp size={13} />
+            <strong>~{intel.fillsInMin}min</strong>
+            <span>lota em</span>
+          </div>
+        )}
+      </div>
+    </aside>
   );
 }
