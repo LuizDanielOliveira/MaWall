@@ -201,6 +201,13 @@ export function BrainCenter({
     enabled: Boolean(token),
     staleTime: 5 * 60_000,
   });
+  // Escada de autonomia por mérito: a IA sobe/desce de autonomia sozinha.
+  const autonomyQuery = useQuery({
+    queryKey: ["brain", "autonomy"],
+    queryFn: () => api.brainAutonomy(token as string),
+    enabled: Boolean(token),
+    staleTime: 5 * 60_000,
+  });
 
   // Degrau 2: governança do piloto automático (opt-in, gate por dados).
   const autopilotQuery = useQuery({
@@ -335,6 +342,7 @@ export function BrainCenter({
       learningArms={learningArmsQuery.data ?? []}
       causalArms={causalQuery.data ?? []}
       economics={economicsQuery.data ?? null}
+      autonomy={autonomyQuery.data ?? null}
       onOpenTable={onOpenTable}
       autopilot={autopilotQuery.data ?? null}
       autopilotBusy={autopilotMutation.isPending}

@@ -15,6 +15,7 @@ import { ConsolidationService } from '../consolidation/consolidation.service';
 import { BanditService } from '../learning/bandit.service';
 import { EconomicsService } from '../economics/economics.service';
 import { CostGuardService } from '../common/cost-guard.service';
+import { normalizeConfig } from '../../delivery/delivery-zones';
 
 /**
  * "Pergunte ao cérebro" (Degrau 3). O Claude responde perguntas do gestor com
@@ -149,6 +150,15 @@ const TOOLS: Anthropic.Tool[] = [
       'melhor?" ou para priorizar ações por contexto.',
     input_schema: { type: 'object', properties: {} },
   },
+  {
+    name: 'get_delivery_ops',
+    description:
+      'ENTREGAS (delivery) agora: pendentes, em rota (com atraso vs ETA), ' +
+      'entregues hoje, entregadores, taxas de entrega coletadas hoje, zonas ' +
+      '(faixas de km com taxa) e distribuição das entregas por zona. Use para ' +
+      'qualquer pergunta sobre delivery, rotas, taxas de entrega ou cobertura.',
+    input_schema: { type: 'object', properties: {} },
+  },
 ];
 
 const SYSTEM_PROMPT =
@@ -261,6 +271,8 @@ export class AssistantChatService {
           return { impact: await this.economics.report(tenantId, branchId, 7, now) };
         case 'get_what_works':
           return { arms: await this.bandit.report(tenantId, branchId) };
+        case 'get_delivery_ops':
+          return this.toolDelivery(tenantId, branchId, now, sourceRefs);
         default:
           return { error: 'ferramenta desconhecida' };
       }
@@ -616,5 +628,84 @@ export class AssistantChatService {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.warn(`Log de chat falhou: ${message}`);
     }
+  }
+
+  /**
+   * ENTREGAS para o chat: estado vivo do delivery (pendentes/em rota/atrasadas),
+   * taxas de hoje, zonas configuradas e distribuição por distância — tudo real,
+   * direto do banco. Refs `delivery:<id>` viram fontes clicáveis.
+   */
+  private async toolDelivery(
+    tenantId: string,
+    branchId: string,
+    now: Date,
+    sourceRefs: Map<string, string>,
+  ): Promise<unknown> {
+    const startOfDay = new Date(now);
+    startOfDay.setHours(0, 0, 0, 0);
+    const [branch, couriers, active, deliveredToday] = await Promise.all([
+      this.prisma.branch.findFirst({
+        where: { id: branchId, tenantId },
+        select: { deliveryConfig: true, addressLabel: true },
+      }),
+      this.prisma.courier.findMany({
+        where: { tenantId, branchId },
+        select: { name: true, vehicle: true, status: true },
+      }),
+      this.prisma.deliveryOrder.findMany({
+        where: { tenantId, branchId, status: { in: ['PENDING', 'ASSIGNED', 'DISPATCHED'] } },
+        select: {
+          id: true, code: true, customerName: true, neighborhood: true, status: true,
+          totalCents: true, deliveryFeeCents: true, distanceMeters: true,
+          etaMinutes: true, dispatchedAt: true, placedAt: true,
+        },
+        orderBy: { placedAt: 'asc' },
+        take: 40,
+      }),
+      this.prisma.deliveryOrder.findMany({
+        where: { tenantId, branchId, status: 'DELIVERED', deliveredAt: { gte: startOfDay } },
+        select: { deliveryFeeCents: true, totalCents: true },
+      }),
+    ]);
+
+    const config = normalizeConfig(branch?.deliveryConfig);
+    const deliveries = active.map((d) => {
+      const outMin = d.dispatchedAt
+        ? Math.round((now.getTime() - d.dispatchedAt.getTime()) / 60_000)
+        : null;
+      const lateMin =
+        d.status === 'DISPATCHED' && outMin != null && d.etaMinutes != null && outMin > d.etaMinutes + 5
+          ? outMin - d.etaMinutes
+          : 0;
+      sourceRefs.set(`delivery:${d.id}`, `${d.code} · ${d.customerName}`);
+      return {
+        ref: `delivery:${d.id}`,
+        code: d.code,
+        cliente: d.customerName,
+        bairro: d.neighborhood,
+        status: d.status,
+        totalCents: d.totalCents,
+        taxaCents: d.deliveryFeeCents,
+        distanciaKm: d.distanceMeters != null ? Math.round(d.distanceMeters / 100) / 10 : null,
+        etaMin: d.etaMinutes,
+        minutosEmRota: outMin,
+        atrasoMin: lateMin,
+      };
+    });
+    const feesTodayCents =
+      deliveries.filter((d) => d.taxaCents != null).reduce((s, d) => s + (d.taxaCents ?? 0), 0) +
+      deliveredToday.reduce((s, d) => s + (d.deliveryFeeCents ?? 0), 0);
+
+    return {
+      origem: branch?.addressLabel ?? null,
+      pendentes: deliveries.filter((d) => d.status === 'PENDING').length,
+      emRota: deliveries.filter((d) => d.status === 'DISPATCHED').length,
+      atrasadas: deliveries.filter((d) => d.atrasoMin > 0),
+      entreguesHoje: deliveredToday.length,
+      taxasHojeCents: feesTodayCents,
+      entregadores: couriers,
+      zonas: config,
+      entregas: deliveries,
+    };
   }
 }

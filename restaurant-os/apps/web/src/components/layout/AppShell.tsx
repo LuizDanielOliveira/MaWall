@@ -18,6 +18,7 @@ import {
   Siren,
   Sparkles,
   Store,
+  Bike,
   Table2,
   Users,
   Wine,
@@ -48,6 +49,7 @@ export type AppSection =
   | 'reservations'
   | 'alerts'
   | 'reports'
+  | 'delivery'
   | 'ai'
   | 'settings';
 
@@ -187,6 +189,13 @@ const sections: Array<{
     description: 'Vendas, caixa e desempenho',
     group: 'management',
     icon: <BarChart3 size={18} />,
+  },
+  {
+    id: 'delivery',
+    label: 'Rotas & Entregas',
+    description: 'Mapa vivo + rota da IA',
+    group: 'operation',
+    icon: <Bike size={18} />,
   },
   {
     id: 'ai',

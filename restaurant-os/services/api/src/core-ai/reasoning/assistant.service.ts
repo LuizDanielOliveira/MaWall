@@ -53,6 +53,8 @@ export function composeStatements(
   const customers = evidence.filter((e) => e.kind === 'customer');
   const memories = evidence.filter((e) => e.kind === 'episode');
   const hypotheses = evidence.filter((e) => e.kind === 'hypothesis');
+  const deliveryLate = evidence.filter((e) => e.kind === 'delivery_late');
+  const deliveryBacklog = evidence.find((e) => e.kind === 'delivery_backlog');
 
   if ((riskLevel === 'OVERLOAD' || riskLevel === 'CRITICAL') && loadRef) {
     statements.push({
@@ -101,6 +103,23 @@ export function composeStatements(
       text: `Libere o giro: ${tableDirty[0].summary}.`,
       evidenceRefs: [tableDirty[0].ref],
       severity: 'info',
+    });
+  }
+
+  // Entregas (Rotas & Entregas): atraso em rota é experiência queimando agora;
+  // fila sem entregador é atraso garantido daqui a pouco.
+  for (const late of deliveryLate.slice(0, 2)) {
+    statements.push({
+      text: `Cobre o entregador: ${late.summary}. Avise o cliente.`,
+      evidenceRefs: [late.ref],
+      severity: 'warning',
+    });
+  }
+  if (deliveryBacklog) {
+    statements.push({
+      text: `Despache o delivery: ${deliveryBacklog.summary}.`,
+      evidenceRefs: [deliveryBacklog.ref],
+      severity: 'warning',
     });
   }
 

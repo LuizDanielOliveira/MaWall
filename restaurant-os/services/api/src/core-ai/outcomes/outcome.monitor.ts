@@ -8,6 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../database/prisma.service';
 import { OutcomeService } from './outcome.service';
 import { AutopilotService } from '../actions/autopilot.service';
+import { AutonomyService } from '../autonomy/autonomy.service';
 import { EpisodeService } from '../memory/episode.service';
 import { LeaderLockService } from '../common/leader-lock.service';
 
@@ -27,6 +28,7 @@ export class OutcomeMonitor implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly outcomes: OutcomeService,
     private readonly autopilot: AutopilotService,
+    private readonly autonomy: AutonomyService,
     private readonly episodes: EpisodeService,
     private readonly leaderLock: LeaderLockService,
   ) {}
@@ -76,16 +78,34 @@ export class OutcomeMonitor implements OnModuleInit, OnModuleDestroy {
       if (written > 0) {
         this.logger.log(`Desfechos avaliados: ${written} decisão(ões)`);
       }
-      // Piloto automático (Degrau 2): executa ações LIGADAS pela filial.
-      const executed = await this.autopilot.run();
-      if (executed > 0) {
-        this.logger.log(`Autopilot: ${executed} ação(ões) aplicada(s)`);
-      }
-      // Memória episódica (Fase 9): guarda a situação atual SE for memorável.
       const now = new Date();
       const branches = await this.prisma.branch.findMany({
         select: { id: true, tenantId: true },
       });
+
+      // Escada de autonomia: recomputa o mérito ANTES do autopilot, com os
+      // desfechos recém-avaliados. A IA sobe/desce de autonomia sozinha aqui.
+      for (const branch of branches) {
+        try {
+          await this.autonomy.recompute(branch.tenantId, branch.id, now);
+        } catch (error) {
+          const m = error instanceof Error ? error.message : String(error);
+          this.logger.debug(`Autonomy recompute branch=${branch.id}: ${m}`);
+        }
+      }
+
+      // Piloto automático (Degrau 2): executa ações LIGADAS pela filial E que
+      // conquistaram o degrau "piloto automático" na escada de autonomia.
+      const executed = await this.autopilot.run(now, (tenantId, branchId, actionKey) =>
+        this.autonomy
+          .effectiveLevel(tenantId, branchId, actionKey)
+          .then((level) => level === 'auto')
+          .catch(() => false),
+      );
+      if (executed > 0) {
+        this.logger.log(`Autopilot: ${executed} ação(ões) aplicada(s)`);
+      }
+      // Memória episódica (Fase 9): guarda a situação atual SE for memorável.
       let captured = 0;
       for (const branch of branches) {
         const ep = await this.episodes.captureSnapshot(branch.tenantId, branch.id, now);

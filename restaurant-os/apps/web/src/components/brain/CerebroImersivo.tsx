@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { BrainCircuit, Coins, Gauge, Moon, Sparkles, TrendingUp, X } from "lucide-react";
+import { BrainCircuit, Coins, Gauge, Moon, Navigation, Sparkles, TrendingUp, X } from "lucide-react";
 import type {
   Edge,
   Hub,
@@ -1257,6 +1257,44 @@ function IntelPanel({ intel }: { intel: ImmersiveIntel }) {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {intel.autonomy.length > 0 && (
+        <div className="bi-intel-block">
+          <span className="bi-intel-block-title">
+            <Gauge size={12} /> Autonomia conquistada
+          </span>
+          {intel.autonomy.map((r) => (
+            <div key={r.label} className={`bi-intel-auton dir-${r.direction}`}>
+              <span className="bi-intel-auton-name">{r.label}</span>
+              <span className="bi-intel-auton-ladder">
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <i
+                    key={i}
+                    className={i === r.stepIndex ? "on" : i < r.stepIndex ? "fill" : ""}
+                  />
+                ))}
+              </span>
+              <span className="bi-intel-auton-lvl">
+                {r.direction === "up" && "▲"}
+                {r.direction === "down" && "▼"} {r.levelLabel}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {intel.delivery && (intel.delivery.dispatched > 0 || intel.delivery.pending > 0) && (
+        <div className="bi-intel-block">
+          <span className="bi-intel-block-title">
+            <Navigation size={12} /> Rotas &amp; Entregas
+          </span>
+          <div className="bi-intel-deliv">
+            <span><b>{intel.delivery.dispatched}</b> em rota</span>
+            <span><b>{intel.delivery.pending}</b> pendentes</span>
+            <span><b>{intel.delivery.routeKm}</b> km roteirizados</span>
+          </div>
         </div>
       )}
 

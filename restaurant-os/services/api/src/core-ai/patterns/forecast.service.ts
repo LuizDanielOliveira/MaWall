@@ -21,6 +21,8 @@ export const FORECAST_TARGET = 'occupancy';
 export const FORECAST_WINDOWS_MIN = [30, 60, 90, 120] as const;
 /** Fallback quando não há perfil (mesmo baseline do floor-intel do front). */
 export const FALLBACK_STAY_MIN = 85;
+/** Sessões além de 12h são mantidas na ocupação, mas não viram saída prevista. */
+export const MAX_PREDICTABLE_SESSION_MIN = 12 * 60;
 
 export interface ForecastWindow {
   /** minutos a partir de agora */
@@ -41,6 +43,8 @@ export interface OccupancyForecast {
   fillsInMin: number | null;
   /** mesas que devem liberar antes de lotar */
   freeingBeforeFill: number;
+  /** Sessões antigas demais para sustentar uma previsão de saída confiável. */
+  staleSessions: number;
   confidence: number;
 }
 
@@ -58,9 +62,16 @@ export function buildOccupancyForecast(input: {
   const { now, totalTables, profile } = input;
   const activeNow = input.activeSessions.length;
 
+  const predictableSessions = input.activeSessions.filter((session) => {
+    const elapsedMin = (now.getTime() - session.openedAt.getTime()) / 60_000;
+    return elapsedMin >= 0 && elapsedMin <= MAX_PREDICTABLE_SESSION_MIN;
+  });
+  const staleSessions = activeNow - predictableSessions.length;
+
   // Saída prevista de cada sessão ativa: openedAt + permanência esperada do
-  // bucket. Sessão já além do esperado → deve liberar na primeira janela.
-  const departureOffsets = input.activeSessions.map((session) => {
+  // bucket. Sessões anômalas continuam ocupando mesa, mas não são tratadas
+  // como "liberação iminente" — precisam de saneamento humano.
+  const departureOffsets = predictableSessions.map((session) => {
     const stay =
       expectedStayMin(profile, session.openedAt, session.partySize ?? 2) ??
       FALLBACK_STAY_MIN;
@@ -108,9 +119,11 @@ export function buildOccupancyForecast(input: {
 
   // Confiança honesta: cresce com a amostra do perfil, teto 0.85.
   const sampled = profile?.sessionsSampled ?? 0;
-  const confidence = profile
+  const baseConfidence = profile
     ? Math.min(0.85, 0.35 + Math.min(sampled, 200) / 400)
     : 0.25;
+  const dataQualityFactor = activeNow > 0 ? 1 - (staleSessions / activeNow) * 0.7 : 1;
+  const confidence = Math.max(0.1, baseConfidence * dataQualityFactor);
 
   return {
     generatedAt: now.toISOString(),
@@ -119,6 +132,7 @@ export function buildOccupancyForecast(input: {
     windows,
     fillsInMin,
     freeingBeforeFill,
+    staleSessions,
     confidence: Math.round(confidence * 100) / 100,
   };
 }

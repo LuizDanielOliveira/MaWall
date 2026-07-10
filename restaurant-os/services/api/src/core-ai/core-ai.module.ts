@@ -36,6 +36,7 @@ import { ConsolidationMonitor } from './consolidation/consolidation.monitor';
 import { InitiativeService } from './initiative/initiative.service';
 import { InitiativeMonitor } from './initiative/initiative.monitor';
 import { EconomicsService } from './economics/economics.service';
+import { AutonomyService } from './autonomy/autonomy.service';
 import { LeaderLockService } from './common/leader-lock.service';
 import { CostGuardService } from './common/cost-guard.service';
 
@@ -92,6 +93,7 @@ import { CostGuardService } from './common/cost-guard.service';
     InitiativeService,
     InitiativeMonitor,
     EconomicsService,
+    AutonomyService,
   ],
   exports: [
     AssistantService,
@@ -115,6 +117,7 @@ import { CostGuardService } from './common/cost-guard.service';
     ConsolidationService,
     InitiativeService,
     EconomicsService,
+    AutonomyService,
   ],
 })
 export class CoreAiModule {}

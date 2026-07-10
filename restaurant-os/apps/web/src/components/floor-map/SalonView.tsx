@@ -784,9 +784,11 @@ export function SalonView({
                 <strong>{kpis.avgStayMin ? formatElapsed(kpis.avgStayMin) : "—"}</strong>
               </div>
               <div>
-                <span>Liberando</span>
+                <span>{kpis.staleSessions > 0 ? "Revisar" : "Liberando"}</span>
                 <strong>
-                  {kpis.releasingSoon} {kpis.releasingSoon === 1 ? "mesa" : "mesas"}
+                  {kpis.staleSessions > 0
+                    ? `${kpis.staleSessions} ${kpis.staleSessions === 1 ? "sessão" : "sessões"}`
+                    : `${kpis.releasingSoon} ${kpis.releasingSoon === 1 ? "mesa" : "mesas"}`}
                 </strong>
               </div>
             </div>

@@ -6,6 +6,8 @@ import {
   type OrdersQuery,
   type RestaurantTable,
 } from "../../lib/api";
+import { Bike } from "lucide-react";
+import { NewDeliveryModal } from "../delivery/NewDeliveryModal";
 import { OrderDetailPanel } from "./OrderDetailPanel";
 import { OrdersList } from "./OrdersList";
 import { OrdersMetrics } from "./OrdersMetrics";
@@ -53,6 +55,7 @@ export function OrdersCenter({
   const [now, setNow] = useState(() => Date.now());
   const [message, setMessage] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const [showNewDelivery, setShowNewDelivery] = useState(false);
   const deferredSearch = useDeferredValue(filters.search.trim());
   const periodRange = useMemo(
     () => getOrderPeriodRange(filters.period),
@@ -183,13 +186,28 @@ export function OrdersCenter({
           <span>Supervisão operacional</span>
           <h2>Central de Pedidos</h2>
         </div>
-        <span
-          className={realtimeActive ? "orders-live is-active" : "orders-live"}
-        >
-          <i />
-          {realtimeActive ? "Atualização ao vivo" : "Atualização periódica"}
-        </span>
+        <div className="orders-head-actions">
+          <button className="orders-new-delivery" onClick={() => setShowNewDelivery(true)}>
+            <Bike size={15} /> Nova entrega
+          </button>
+          <span
+            className={realtimeActive ? "orders-live is-active" : "orders-live"}
+          >
+            <i />
+            {realtimeActive ? "Atualização ao vivo" : "Atualização periódica"}
+          </span>
+        </div>
       </header>
+
+      {showNewDelivery && token && (
+        <NewDeliveryModal
+          token={token}
+          onClose={(created) => {
+            setShowNewDelivery(false);
+            if (created) setMessage("Entrega criada — veja em Rotas & Entregas.");
+          }}
+        />
+      )}
 
       <OrdersToolbar
         filters={filters}

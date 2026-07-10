@@ -44,6 +44,7 @@ import { ForensicsModule } from './forensics/forensics.module';
 import { OperationalLoadModule } from './operational-load/operational-load.module';
 import { CoreAiModule } from './core-ai/core-ai.module';
 import { BrainModule } from './brain/brain.module';
+import { DeliveryModule } from './delivery/delivery.module';
 import { CsrfOriginGuard } from './auth/guards/csrf-origin.guard';
 import { RedisThrottlerOptionsFactory } from './rate-limit/redis-throttler.storage';
 
@@ -68,6 +69,7 @@ import { RedisThrottlerOptionsFactory } from './rate-limit/redis-throttler.stora
     OperationalLoadModule,
     CoreAiModule,
     BrainModule,
+    DeliveryModule,
     AuditModule,
     AuditLogsModule,
     HealthModule,

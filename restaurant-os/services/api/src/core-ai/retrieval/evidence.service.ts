@@ -21,6 +21,8 @@ const WEEKDAY_NAMES = [
   'sábado',
 ];
 
+const STALE_ACTIVE_SESSION_MIN = 12 * 60;
+
 export interface RetrievedEvidence {
   riskLevel: string;
   evidence: Evidence[];
@@ -97,8 +99,74 @@ export class EvidenceService {
     evidence.push(...(await this.buildCustomerEvidence(tenantId, branchId, now)));
     evidence.push(...(await this.buildStockEvidence(tenantId, branchId, now)));
     evidence.push(...(await this.buildMenuEvidence(tenantId, branchId, now)));
+    evidence.push(...(await this.buildDeliveryEvidence(tenantId, branchId, now)));
 
     return { riskLevel, evidence };
+  }
+
+  /**
+   * Evidência de ENTREGAS (Rotas & Entregas): o cérebro operacional enxerga o
+   * delivery — entrega em rota que estourou o ETA prometido e fila de pendentes
+   * sem entregador. Cada `delivery:<id>` é rastreável (guard); o kind `delivery`
+   * entra no bandit/uplift como qualquer outro tipo. Fail-silent.
+   */
+  private async buildDeliveryEvidence(
+    tenantId: string,
+    branchId: string,
+    now: Date,
+  ): Promise<Evidence[]> {
+    try {
+      const [dispatched, pending] = await Promise.all([
+        this.prisma.deliveryOrder.findMany({
+          where: { tenantId, branchId, status: 'DISPATCHED' },
+          select: {
+            id: true,
+            code: true,
+            customerName: true,
+            neighborhood: true,
+            dispatchedAt: true,
+            etaMinutes: true,
+          },
+          take: 20,
+        }),
+        this.prisma.deliveryOrder.findMany({
+          where: { tenantId, branchId, status: 'PENDING' },
+          select: { placedAt: true },
+          orderBy: { placedAt: 'asc' },
+          take: 30,
+        }),
+      ]);
+
+      const evidence: Evidence[] = [];
+      const GRACE_MIN = 5;
+      for (const d of dispatched) {
+        if (!d.dispatchedAt) continue;
+        const limitMin = (d.etaMinutes ?? 45) + GRACE_MIN;
+        const outMin = Math.round((now.getTime() - d.dispatchedAt.getTime()) / 60_000);
+        if (outMin > limitMin) {
+          evidence.push({
+            ref: `delivery:${d.id}`,
+            kind: 'delivery_late',
+            summary: `entrega ${d.code} para ${d.customerName} atrasada ${outMin - limitMin} min${d.neighborhood ? ` (${d.neighborhood})` : ''}`,
+          });
+        }
+      }
+
+      if (pending.length >= 3) {
+        const oldestMin = Math.round(
+          (now.getTime() - pending[0].placedAt.getTime()) / 60_000,
+        );
+        evidence.push({
+          ref: `delivery:backlog`,
+          kind: 'delivery_backlog',
+          summary: `${pending.length} entregas pendentes sem entregador, a mais antiga há ${oldestMin} min`,
+        });
+      }
+
+      return evidence.slice(0, 4);
+    } catch {
+      return [];
+    }
   }
 
   /**
@@ -337,6 +405,18 @@ export class EvidenceService {
       }
 
       if (session) active += 1;
+
+      if (session && elapsedMin > STALE_ACTIVE_SESSION_MIN) {
+        signals.push({
+          urgency: 180,
+          evidence: {
+            ref: `table:${table.id}`,
+            kind: 'data_quality',
+            summary: `${label}: sessão pendente aberta há ${formatMinutes(elapsedMin)}; revisar ou encerrar antes de usar previsões de giro`,
+          },
+        });
+        continue;
+      }
 
       if (table.status === 'WAITING_SERVICE') {
         signals.push({

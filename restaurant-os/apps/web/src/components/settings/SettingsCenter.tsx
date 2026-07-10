@@ -19,6 +19,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, api, type BranchSettings } from "../../lib/api";
 import { AdminCenter } from "../admin/AdminCenter";
+import { DeliveryLocationCard } from "../delivery/DeliveryLocationCard";
 import { settingGroups, type SettingField } from "./settings.config";
 
 type Props = {
@@ -115,11 +116,16 @@ export function SettingsCenter({
               canManageRoles={canManageRoles}
             />
           ) : (
-            <SettingsPanel
-              token={token as string}
-              groupId={active}
-              canManage={canManage}
-            />
+            <>
+              {active === "general" && (
+                <DeliveryLocationCard token={token as string} canManage={canManage} />
+              )}
+              <SettingsPanel
+                token={token as string}
+                groupId={active}
+                canManage={canManage}
+              />
+            </>
           )}
         </div>
       </div>

@@ -29,6 +29,7 @@ import { InitiativeConfigDto } from './dto/initiative-config.dto';
 import { BanditService } from '../core-ai/learning/bandit.service';
 import { CausalService } from '../core-ai/learning/causal.service';
 import { EconomicsService } from '../core-ai/economics/economics.service';
+import { AutonomyService } from '../core-ai/autonomy/autonomy.service';
 
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('brain')
@@ -51,6 +52,7 @@ export class BrainController {
     private readonly bandit: BanditService,
     private readonly causal: CausalService,
     private readonly economics: EconomicsService,
+    private readonly autonomy: AutonomyService,
   ) {}
 
   // Estado do cérebro operacional (estágios + fluxo neural), derivado do spine.
@@ -179,6 +181,15 @@ export class BrainController {
   @Get('economics')
   economicsImpact(@CurrentUser() user: JwtPayload) {
     return this.economics.report(user.tenantId, this.requireBranch(user));
+  }
+
+  // Escada de autonomia por MÉRITO: cada ação conquista/perde o direito de agir
+  // pela própria performance medida (resolução + efeito causal + calibração),
+  // limitada pelo teto humano. A IA que sobe e desce de autonomia sozinha.
+  @RequirePermissions('report.view')
+  @Get('autonomy')
+  autonomyLadder(@CurrentUser() user: JwtPayload) {
+    return this.autonomy.ladder(user.tenantId, this.requireBranch(user));
   }
 
   // Governança "não incomodar": limite/hora, silêncio, limiar, opt-out.

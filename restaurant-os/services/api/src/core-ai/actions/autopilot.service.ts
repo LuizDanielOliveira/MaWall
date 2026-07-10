@@ -182,8 +182,19 @@ export class AutopilotService {
   /**
    * Passada do autopilot (chamada pelo OutcomeMonitor). Para cada filial, cada
    * ação LIGADA e ELEGÍVEL, executa as recomendações PENDING correspondentes.
+   *
+   * `gate` (Escada de autonomia): além do opt-in humano, a ação só auto-executa
+   * se conquistou o degrau "piloto automático" pelo mérito medido. Ausente = sem
+   * trava extra (retrocompatível). O OutcomeMonitor injeta o gate por autonomia.
    */
-  async run(now: Date = new Date()): Promise<number> {
+  async run(
+    now: Date = new Date(),
+    gate?: (
+      tenantId: string,
+      branchId: string,
+      actionKey: ActionKey,
+    ) => boolean | Promise<boolean>,
+  ): Promise<number> {
     if (!this.globalEnabled()) return 0;
 
     const branches = await this.prisma.branch.findMany({
@@ -194,9 +205,17 @@ export class AutopilotService {
     for (const branch of branches) {
       try {
         const governance = await this.getGovernance(branch.tenantId, branch.id);
-        const activeKeys = governance.actions
+        let activeKeys = governance.actions
           .filter((a) => a.enabled && a.eligible)
           .map((a) => a.actionKey);
+        if (gate && activeKeys.length > 0) {
+          const allowed = await Promise.all(
+            activeKeys.map(async (key) =>
+              (await gate(branch.tenantId, branch.id, key)) ? key : null,
+            ),
+          );
+          activeKeys = allowed.filter((k): k is ActionKey => k !== null);
+        }
         if (activeKeys.length === 0) continue;
 
         const pending = await this.prisma.aiRecommendation.findMany({

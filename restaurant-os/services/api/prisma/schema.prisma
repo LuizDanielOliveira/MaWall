@@ -338,6 +338,16 @@ model Branch {
 
   settings BranchSettings?
 
+  // Localização geográfica (origem das rotas de entrega) + endereço legível.
+  latitude     Float?
+  longitude    Float?
+  addressLabel String?
+  // Zonas de entrega: { maxKm, zones: [{ maxKm, feeCents }] } (taxa por distância).
+  deliveryConfig Json?
+
+  couriers       Courier[]
+  deliveryOrders DeliveryOrder[]
+
   @@unique([tenantId, slug])
   @@index([tenantId])
 }
@@ -804,6 +814,81 @@ model WaitlistEntry {
   @@index([customerId])
   @@index([status])
   @@index([createdAt])
+}
+
+// =========================================================================
+// ROTAS & ENTREGAS (delivery): pedidos com endereço geolocalizado + rota real
+// otimizada pela IA. Origem = coordenadas da filial (Branch.latitude/longitude).
+// =========================================================================
+
+enum DeliveryStatus {
+  PENDING // criado, aguardando atribuição
+  ASSIGNED // atribuído a um entregador, ainda na loja
+  DISPATCHED // saiu para entrega (em rota)
+  DELIVERED // concluído
+  CANCELLED
+}
+
+enum CourierStatus {
+  AVAILABLE // disponível na loja
+  ON_ROUTE // em rota de entrega
+  OFFLINE // fora de turno
+}
+
+model Courier {
+  id        String        @id @default(uuid())
+  tenantId  String
+  branchId  String
+  name      String
+  phone     String?
+  vehicle   String        @default("MOTO") // MOTO | BIKE | CAR
+  status    CourierStatus @default(AVAILABLE)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  branch     Branch          @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  deliveries DeliveryOrder[]
+
+  @@index([tenantId, branchId])
+  @@index([status])
+}
+
+model DeliveryOrder {
+  id             String         @id @default(uuid())
+  tenantId       String
+  branchId       String
+  code           String // ex "#D-1042"
+  customerName   String
+  phone          String?
+  addressLine    String
+  neighborhood   String?
+  latitude       Float
+  longitude      Float
+  items          Json? // [{ name, qty }]
+  totalCents     Int            @default(0)
+  status         DeliveryStatus @default(PENDING)
+  courierId      String?
+  routeSeq       Int? // posição na rota otimizada do entregador
+  distanceMeters Int? // distância estimada (leg da rota)
+  etaMinutes     Int? // ETA estimado (min)
+  routeGeometry  Json? // [[lng,lat], …] da rua real (OSRM/Mapbox) origem→endereço
+  routeDurationSec Int? // duração de viagem da rota real (s) — base do timer ao vivo
+  routeSource    String? // mapbox (trânsito ao vivo) | osrm | straight
+  deliveryFeeCents Int? // taxa de entrega calculada pela zona (distância)
+  placedAt       DateTime       @default(now())
+  assignedAt     DateTime?
+  dispatchedAt   DateTime?
+  deliveredAt    DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  branch  Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  courier Courier? @relation(fields: [courierId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, branchId])
+  @@index([status])
+  @@index([courierId])
+  @@index([placedAt])
 }
 
 /**

@@ -16,6 +16,7 @@ const ptBR = {
     reservations: { label: "Reservas", desc: "Agenda e espera" },
     alerts: { label: "Central operacional", desc: "Alertas e prioridades" },
     reports: { label: "Relatórios", desc: "Vendas, caixa e desempenho" },
+    delivery: { label: "Rotas & Entregas", desc: "Mapa vivo + rota da IA" },
     ai: { label: "IA operacional", desc: "Insights e sugestões" },
     settings: { label: "Configurações", desc: "Filial e sistema" },
     platform: "Plataforma",

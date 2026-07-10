@@ -20,7 +20,17 @@ interface StoredDecision {
  */
 @Injectable()
 export class CausalService {
+  // Cache curto: o reorder do briefing consulta o uplift no caminho quente.
+  private readonly cache = new Map<string, { arms: UpliftArm[]; at: number }>();
+  private readonly CACHE_TTL_MS = 60_000;
+
   constructor(private readonly prisma: PrismaService) {}
+
+  /** Braços causalmente REDUNDANTES: uplift confiável ≤ 0 (agir não muda nada). */
+  async redundantArms(tenantId: string, branchId: string): Promise<Set<string>> {
+    const arms = await this.report(tenantId, branchId).catch((): UpliftArm[] => []);
+    return new Set(arms.filter((a) => a.confident && a.upliftPp <= 0).map((a) => a.key));
+  }
 
   async report(
     tenantId: string,
@@ -28,6 +38,11 @@ export class CausalService {
     windowDays = 30,
     now: Date = new Date(),
   ): Promise<UpliftArm[]> {
+    const cacheKey = `${tenantId}:${branchId}:${windowDays}`;
+    const cached = this.cache.get(cacheKey);
+    if (cached && now.getTime() - cached.at < this.CACHE_TTL_MS) {
+      return cached.arms;
+    }
     const since = new Date(now.getTime() - windowDays * 24 * 60 * 60 * 1000);
     const decisions = (await this.prisma.aiDecisionLog
       .findMany({
@@ -60,6 +75,8 @@ export class CausalService {
       }
     }
 
-    return computeUplift(observations);
+    const arms = computeUplift(observations);
+    this.cache.set(cacheKey, { arms, at: now.getTime() });
+    return arms;
   }
 }

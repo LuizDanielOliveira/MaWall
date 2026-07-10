@@ -24,27 +24,9 @@ import {
   Wine,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useAuth } from "../auth/auth-context";
-import { BillingCenter } from "../components/billing/BillingCenter";
-import { CashCenter } from "../components/cash/CashCenter";
-import { ComingSoonPanel } from "../components/common/ComingSoonPanel";
-import { CustomersCenter } from "../components/customers/CustomersCenter";
-import { ReservationsCenter } from "../components/reservations/ReservationsCenter";
-import { SettingsCenter } from "../components/settings/SettingsCenter";
-import { ReportsCenter } from "../components/reports/ReportsCenter";
-import { AlertsCenter } from "../components/alerts/AlertsCenter";
-import { FloorMapCanvas } from "../components/floor-map/FloorMapCanvas";
-import { SalonView } from "../components/floor-map/SalonView";
 import { AppShell, type AppSection } from "../components/layout/AppShell";
-import { InventoryCenter } from "../components/inventory/InventoryCenter";
-import { MenuCenter } from "../components/menu/MenuCenter";
-import { OrdersCenter } from "../components/orders/OrdersCenter";
-import { ProductionBoard } from "../components/production/ProductionBoard";
-import { KitchenRankingStrip } from "../components/production/KitchenRankingStrip";
-import { OperationalRiskBadge } from "../components/production/OperationalRiskBadge";
-import { BrainCenter } from "../components/brain/BrainCenter";
-import { TableOperationModal } from "../components/table-action/TableOperationModal";
 import {
   api,
   ApiError,
@@ -62,6 +44,61 @@ import {
   type FloorAlert,
 } from "../lib/floor-intel";
 import { useRealtime } from "../realtime/RealtimeProvider";
+
+const BillingCenter = lazy(() =>
+  import("../components/billing/BillingCenter").then(({ BillingCenter }) => ({ default: BillingCenter })),
+);
+const CashCenter = lazy(() =>
+  import("../components/cash/CashCenter").then(({ CashCenter }) => ({ default: CashCenter })),
+);
+const CustomersCenter = lazy(() =>
+  import("../components/customers/CustomersCenter").then(({ CustomersCenter }) => ({ default: CustomersCenter })),
+);
+const ReservationsCenter = lazy(() =>
+  import("../components/reservations/ReservationsCenter").then(({ ReservationsCenter }) => ({ default: ReservationsCenter })),
+);
+const SettingsCenter = lazy(() =>
+  import("../components/settings/SettingsCenter").then(({ SettingsCenter }) => ({ default: SettingsCenter })),
+);
+const ReportsCenter = lazy(() =>
+  import("../components/reports/ReportsCenter").then(({ ReportsCenter }) => ({ default: ReportsCenter })),
+);
+const AlertsCenter = lazy(() =>
+  import("../components/alerts/AlertsCenter").then(({ AlertsCenter }) => ({ default: AlertsCenter })),
+);
+const FloorMapCanvas = lazy(() =>
+  import("../components/floor-map/FloorMapCanvas").then(({ FloorMapCanvas }) => ({ default: FloorMapCanvas })),
+);
+const SalonView = lazy(() =>
+  import("../components/floor-map/SalonView").then(({ SalonView }) => ({ default: SalonView })),
+);
+const InventoryCenter = lazy(() =>
+  import("../components/inventory/InventoryCenter").then(({ InventoryCenter }) => ({ default: InventoryCenter })),
+);
+const MenuCenter = lazy(() =>
+  import("../components/menu/MenuCenter").then(({ MenuCenter }) => ({ default: MenuCenter })),
+);
+const OrdersCenter = lazy(() =>
+  import("../components/orders/OrdersCenter").then(({ OrdersCenter }) => ({ default: OrdersCenter })),
+);
+const ProductionBoard = lazy(() =>
+  import("../components/production/ProductionBoard").then(({ ProductionBoard }) => ({ default: ProductionBoard })),
+);
+const KitchenRankingStrip = lazy(() =>
+  import("../components/production/KitchenRankingStrip").then(({ KitchenRankingStrip }) => ({ default: KitchenRankingStrip })),
+);
+const OperationalRiskBadge = lazy(() =>
+  import("../components/production/OperationalRiskBadge").then(({ OperationalRiskBadge }) => ({ default: OperationalRiskBadge })),
+);
+const BrainCenter = lazy(() =>
+  import("../components/brain/BrainCenter").then(({ BrainCenter }) => ({ default: BrainCenter })),
+);
+const RoutesDeliveries = lazy(() =>
+  import("../components/delivery/RoutesDeliveries").then(({ RoutesDeliveries }) => ({ default: RoutesDeliveries })),
+);
+const TableOperationModal = lazy(() =>
+  import("../components/table-action/TableOperationModal").then(({ TableOperationModal }) => ({ default: TableOperationModal })),
+);
 
 const statusLabel: Record<string, string> = {
   AVAILABLE: "Disponível",
@@ -105,6 +142,7 @@ const sectionPermissions: Partial<Record<AppSection, string[]>> = {
   reservations: ["reservation.manage", "reservation.view"],
   alerts: ["alert.view"],
   reports: ["report.view"],
+  delivery: ["report.view"],
   settings: ["settings.view", "user.view", "role.view"],
 };
 
@@ -547,6 +585,9 @@ export function OperationalDashboard() {
           />
         );
 
+      case "delivery":
+        return <RoutesDeliveries token={token} realtimeActive={connected} />;
+
       case "alerts":
         return (
           <AlertsCenter
@@ -613,21 +654,25 @@ export function OperationalDashboard() {
           setSinapseChatNonce((n) => n + 1);
         }}
       >
-        {renderActiveSection()}
+        <Suspense fallback={<LoadingPanel label="Preparando esta área..." />}>
+          {renderActiveSection()}
+        </Suspense>
       </AppShell>
 
       {tableServiceOpen && selectedTable && (
-        <TableOperationModal
-          token={token}
-          table={selectedTable}
-          products={products}
-          aiDecisionId={tableServiceAiDecisionId}
-          onClose={() => {
-            setTableServiceOpen(false);
-            setTableServiceAiDecisionId(null);
-          }}
-          onRefresh={refreshOperationalData}
-        />
+        <Suspense fallback={null}>
+          <TableOperationModal
+            token={token}
+            table={selectedTable}
+            products={products}
+            aiDecisionId={tableServiceAiDecisionId}
+            onClose={() => {
+              setTableServiceOpen(false);
+              setTableServiceAiDecisionId(null);
+            }}
+            onRefresh={refreshOperationalData}
+          />
+        </Suspense>
       )}
     </>
   );
@@ -888,6 +933,7 @@ const alertIcon: Record<FloorAlert["kind"], ReactNode> = {
   ready: <PackageCheck size={16} />,
   dirty: <Sparkles size={16} />,
   bottleneck: <Activity size={16} />,
+  integrity: <AlertCircle size={16} />,
 };
 
 function AlertsPanel({
@@ -1725,6 +1771,7 @@ function getOperationalProfile(
         "reservations",
         "alerts",
         "reports",
+        "delivery",
         "ai",
         "settings",
       ],

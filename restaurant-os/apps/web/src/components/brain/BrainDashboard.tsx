@@ -37,6 +37,8 @@ import {
   type LearningArm,
   type UpliftArm,
   type EconomicsImpact,
+  type AutonomyLadder,
+  type AutonomyLevel,
   type StockForecast,
 } from "../../lib/api";
 import { BarChart3, BellRing, Boxes, BrainCog, CalendarDays, Gauge as GaugeIcon, Moon, RefreshCw, Table2, UtensilsCrossed, Users } from "lucide-react";
@@ -105,6 +107,17 @@ const CREDIT_BUCKET_LABEL: Record<string, string> = {
   noite: "noite",
 };
 
+// Os 5 degraus da escada de autonomia, do menos ao mais autônomo.
+const AUTONOMY_STEPS: { level: AutonomyLevel; short: string }[] = [
+  { level: "observe", short: "Observa" },
+  { level: "suggest", short: "Sugere" },
+  { level: "assist", short: "1 clique" },
+  { level: "confirm", short: "Confirma" },
+  { level: "auto", short: "Sozinha" },
+];
+const autonomyStepIndex = (level: AutonomyLevel): number =>
+  AUTONOMY_STEPS.findIndex((s) => s.level === level);
+
 /** Minutos → "Xh Ymin" compacto (impacto econômico). */
 function formatMinutesShort(min: number): string {
   if (min < 60) return `${min}min`;
@@ -162,6 +175,7 @@ export function BrainDashboard({
   learningArms,
   causalArms,
   economics,
+  autonomy,
   onOpenTable,
   autopilot,
   autopilotBusy,
@@ -205,6 +219,7 @@ export function BrainDashboard({
   learningArms: LearningArm[];
   causalArms: UpliftArm[];
   economics: EconomicsImpact | null;
+  autonomy: AutonomyLadder | null;
   onOpenTable?: (tableId: string) => void;
   autopilot: AutopilotGovernance | null;
   autopilotBusy: boolean;
@@ -694,6 +709,71 @@ export function BrainDashboard({
                     </div>
                   );
                 })()}
+              {autonomy && autonomy.rungs.length > 0 && (
+                <div className="bd-autonomy">
+                  <span className="bd-autonomy-title">
+                    Escada de autonomia <i>· a IA conquista (e perde) o direito de agir por mérito</i>
+                  </span>
+                  <div className="bd-autonomy-list">
+                    {autonomy.rungs.map((rung) => {
+                      const activeIdx = autonomyStepIndex(rung.level);
+                      const earnedIdx = autonomyStepIndex(rung.earned);
+                      const meritPct = Math.round(rung.merit * 100);
+                      return (
+                        <div key={rung.actionKey} className={`bd-autonomy-row dir-${rung.direction}`}>
+                          <div className="bd-autonomy-head">
+                            <span className="bd-autonomy-action">{rung.label}</span>
+                            <span className={`bd-autonomy-level lvl-${rung.level}`}>
+                              {rung.direction === "up" && "▲ "}
+                              {rung.direction === "down" && "▼ "}
+                              {rung.levelLabel}
+                            </span>
+                          </div>
+                          <div className="bd-autonomy-ladder" role="img" aria-label={`Degrau ${rung.levelLabel}`}>
+                            {AUTONOMY_STEPS.map((step, i) => {
+                              const state =
+                                i === activeIdx
+                                  ? "active"
+                                  : i < activeIdx
+                                    ? "filled"
+                                    : i <= earnedIdx
+                                      ? "earned"
+                                      : "empty";
+                              return (
+                                <span key={step.level} className={`bd-autonomy-step is-${state}`} title={step.short}>
+                                  <em>{step.short}</em>
+                                </span>
+                              );
+                            })}
+                          </div>
+                          <div className="bd-autonomy-merit">
+                            <div className="bd-autonomy-merit-bar">
+                              <span style={{ width: `${meritPct}%` }} />
+                            </div>
+                            <span className="bd-autonomy-merit-val">mérito {meritPct}%</span>
+                          </div>
+                          <p className="bd-autonomy-reason">
+                            {rung.reason}
+                            {rung.readyForMore && (
+                              <em className="bd-autonomy-ready"> — pronta para mais, libere no piloto automático</em>
+                            )}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {autonomy.transitions.length > 0 && (
+                    <div className="bd-autonomy-log">
+                      <span>Movimentos recentes:</span>
+                      {autonomy.transitions.slice(0, 4).map((t, i) => (
+                        <em key={`${t.actionKey}-${t.at}-${i}`} className={`mv-${t.direction}`}>
+                          {t.direction === "up" ? "▲" : "▼"} {t.label}: {t.from} → {t.to}
+                        </em>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
               {learning && learning.lastAdjustments.length > 0 && (
                 <div className="bd-learning-adjustments">
                   <span>Ajustes aplicados no último briefing:</span>

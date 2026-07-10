@@ -18,6 +18,7 @@ const enUS: TranslationResource = {
     reservations: { label: "Reservations", desc: "Schedule and waitlist" },
     alerts: { label: "Operations center", desc: "Alerts and priorities" },
     reports: { label: "Reports", desc: "Sales, cash and performance" },
+    delivery: { label: "Routes & Delivery", desc: "Live map + AI route" },
     ai: { label: "Operational AI", desc: "Insights and suggestions" },
     settings: { label: "Settings", desc: "Branch and system" },
     platform: "Platform",

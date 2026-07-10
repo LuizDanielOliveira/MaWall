@@ -15,6 +15,7 @@ import {
   type BrainOccupancyForecast,
   type BrainState,
   type DailySummary,
+  type AutonomyLadder,
   type EconomicsImpact,
   type HypothesisSet,
   type KitchenTicket,
@@ -478,6 +479,20 @@ export type ImmersiveIntel = {
   memorySize: number | null;
   fillsInMin: number | null;
   acceptanceRate: number | null;
+  autonomy: Array<{
+    label: string;
+    level: string;
+    levelLabel: string;
+    merit: number;
+    direction: "up" | "down" | "hold";
+    stepIndex: number;
+  }>;
+  delivery: {
+    pending: number;
+    dispatched: number;
+    routeKm: number;
+    optimizedStops: number;
+  } | null;
 };
 
 export type ImmersiveUniverse = {
@@ -489,6 +504,8 @@ export type ImmersiveUniverse = {
   intel: ImmersiveIntel;
   isLoading: boolean;
 };
+
+const AUTONOMY_ORDER = ["observe", "suggest", "assist", "confirm", "auto"];
 
 const CREDIT_KIND_PT: Record<string, string> = {
   table: "Mesas",
@@ -641,6 +658,20 @@ export function useImmersiveUniverse(
     queryFn: () => api.brainLearning(token as string),
     enabled: Boolean(token && enabled && has("report.view")),
     staleTime: 5 * 60_000,
+  });
+  // Escada de autonomia por mérito (a IA sobe/desce sozinha).
+  const autonomyQuery = useQuery({
+    queryKey: ["brain", "autonomy"],
+    queryFn: () => api.brainAutonomy(token as string),
+    enabled: Boolean(token && enabled && has("report.view")),
+    staleTime: 5 * 60_000,
+  });
+  // Rotas & Entregas: a IA roteiriza o delivery no mundo real.
+  const deliveryQuery = useQuery({
+    queryKey: ["delivery", "overview"],
+    queryFn: () => api.deliveryOverview(token as string),
+    enabled: Boolean(token && enabled && has("report.view")),
+    staleTime: 60_000,
   });
 
   return useMemo(() => {
@@ -833,6 +864,25 @@ export function useImmersiveUniverse(
       memorySize: null,
       fillsInMin: forecast && forecast.fillsInMin !== null ? forecast.fillsInMin : null,
       acceptanceRate: null,
+      autonomy: (((autonomyQuery.data as AutonomyLadder | undefined)?.rungs) ?? []).map((r) => ({
+        label: r.label,
+        level: r.level,
+        levelLabel: r.levelLabel,
+        merit: r.merit,
+        direction: r.direction,
+        stepIndex: Math.max(0, AUTONOMY_ORDER.indexOf(r.level)),
+      })),
+      delivery: deliveryQuery.data
+        ? {
+            pending: deliveryQuery.data.stats.pending,
+            dispatched: deliveryQuery.data.stats.dispatched,
+            routeKm:
+              Math.round(
+                (deliveryQuery.data.intel.routes.reduce((s, r) => s + r.totalMeters, 0) / 1000) * 10,
+              ) / 10,
+            optimizedStops: deliveryQuery.data.intel.routes.reduce((s, r) => s + r.order.length, 0),
+          }
+        : null,
     };
 
     const isLoading =
@@ -862,6 +912,8 @@ export function useImmersiveUniverse(
     initiativeQuery.data,
     economicsQuery.data,
     learningQuery.data,
+    autonomyQuery.data,
+    deliveryQuery.data,
     brain,
     briefing,
     enabled,

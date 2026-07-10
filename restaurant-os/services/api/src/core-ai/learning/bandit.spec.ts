@@ -66,6 +66,24 @@ describe('bandit (núcleo puro — atribuição de crédito)', () => {
     expect(res.moved).toBe(true);
   });
 
+  it('deprioriza (causal) o arm redundante para o fim da faixa, sem tocar criticals', () => {
+    const state: BanditState = {};
+    const statements: Statement[] = [
+      st('mesa redundante', 'table:1', 'warning'), // arm redundante
+      st('estoque útil', 'stock:1', 'warning'),
+      st('crítico', 'load:b', 'critical'),
+    ];
+    const redundant = new Set([armKey('table', 'jantar')]);
+    const res = rankByBandit(statements, state, 'jantar', redundant);
+    expect(res.statements[0].severity).toBe('critical'); // segurança intocada
+    const warnings = res.statements.filter((s) => s.severity === 'warning');
+    // o arm redundante (table) vai para depois do útil (stock)
+    expect(warnings[0].evidenceRefs[0]).toBe('stock:1');
+    expect(warnings[1].evidenceRefs[0]).toBe('table:1');
+    expect(res.moved).toBe(true);
+    expect(res.note).toContain('efeito causal');
+  });
+
   it('banditReport lista só braços com amostra, ordenado por amostra', () => {
     let state: BanditState = {};
     state = updateArm(state, armKey('table', 'jantar'), true);

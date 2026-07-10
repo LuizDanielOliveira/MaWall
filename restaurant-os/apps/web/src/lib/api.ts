@@ -1379,6 +1379,7 @@ export type BrainOccupancyForecast = {
   windows: BrainForecastWindow[];
   fillsInMin: number | null;
   freeingBeforeFill: number;
+  staleSessions?: number;
   confidence: number;
   accuracy?: BrainForecastAccuracy | null;
 };
@@ -1726,6 +1727,147 @@ export type UpliftArm = {
   upliftPp: number;
   sample: number;
   confident: boolean;
+};
+
+// Escada de autonomia por MÉRITO: cada ação conquista/perde autonomia sozinha.
+export type AutonomyLevel = "observe" | "suggest" | "assist" | "confirm" | "auto";
+export type AutonomyRung = {
+  actionKey: string;
+  label: string;
+  kind: string;
+  level: AutonomyLevel;
+  levelLabel: string;
+  earned: AutonomyLevel;
+  ceiling: AutonomyLevel;
+  direction: "up" | "down" | "hold";
+  readyForMore: boolean;
+  merit: number; // 0..1
+  reason: string;
+  reasons: string[];
+  blockers: string[];
+  signals: {
+    resolveRate: number | null;
+    sample: number;
+    manualApplied: number;
+    upliftPp: number | null;
+    upliftConfident: boolean;
+    trust: number | null;
+  };
+  updatedAt: string;
+};
+export type AutonomyTransition = {
+  at: string;
+  actionKey: string;
+  label: string;
+  from: AutonomyLevel;
+  to: AutonomyLevel;
+  direction: "up" | "down";
+  reason: string;
+};
+export type AutonomyLadder = {
+  version: number;
+  computedAt: string;
+  rungs: AutonomyRung[];
+  transitions: AutonomyTransition[];
+};
+
+// Rotas & Entregas: mapa vivo de delivery + inteligência de rota da Sinapse.
+export type DeliveryStatus = "PENDING" | "ASSIGNED" | "DISPATCHED" | "DELIVERED" | "CANCELLED";
+export type DeliveryItem = { name: string; qty: number };
+export type DeliveryDto = {
+  id: string;
+  code: string;
+  customerName: string;
+  phone: string | null;
+  addressLine: string;
+  neighborhood: string | null;
+  lat: number;
+  lng: number;
+  items: DeliveryItem[];
+  totalCents: number;
+  status: DeliveryStatus;
+  courierId: string | null;
+  courierName: string | null;
+  routeSeq: number | null;
+  distanceMeters: number | null;
+  etaMinutes: number | null;
+  placedAt: string;
+  minutesOut: number | null;
+  routeGeometry: [number, number][] | null;
+  routeDurationSec: number | null;
+  routeSource: string | null;
+  deliveryFeeCents: number | null;
+  dispatchedAt: string | null;
+  deadlineAt: string | null;
+};
+export type DeliveryZone = { maxKm: number; feeCents: number };
+export type DeliveryConfig = { maxKm: number; zones: DeliveryZone[] };
+export type DeliveryQuote = {
+  lat: number;
+  lng: number;
+  label: string;
+  distanceKm: number | null;
+  feeCents: number | null;
+  outOfRange: boolean;
+};
+export type DeliveryCourier = {
+  id: string;
+  name: string;
+  vehicle: string;
+  status: "AVAILABLE" | "ON_ROUTE" | "OFFLINE";
+  activeCount: number;
+};
+export type DeliveryRouteLeg = {
+  id: string;
+  legMeters: number;
+  cumulativeMeters: number;
+  etaMinutes: number;
+};
+export type DeliveryBatch = {
+  stopIds: string[];
+  count: number;
+  label: string;
+  totalMeters: number;
+  totalMinutes: number;
+  suggestedCourierId: string | null;
+  suggestedCourierName: string | null;
+};
+export type DeliveryRoutePlan = {
+  courierId: string;
+  courierName: string;
+  order: string[];
+  legs?: DeliveryRouteLeg[];
+  totalMeters: number;
+  totalMinutes: number;
+};
+export type DeliveryLate = { id: string; overdueMin: number; code: string };
+export type DeliveryLocation = {
+  name: string | null;
+  lat: number | null;
+  lng: number | null;
+  addressLabel: string | null;
+};
+export type DeliveryOverview = {
+  serverNow: string;
+  liveTraffic: boolean;
+  mapboxToken: string | null;
+  deliveryConfig: DeliveryConfig;
+  origin: { lat: number; lng: number; name: string; addressLabel: string | null } | null;
+  couriers: DeliveryCourier[];
+  deliveries: DeliveryDto[];
+  stats: {
+    pending: number;
+    assigned: number;
+    dispatched: number;
+    deliveredToday: number;
+    pendingValueCents: number;
+    avgTicketCents: number;
+  };
+  intel: {
+    batches: DeliveryBatch[];
+    routes: DeliveryRoutePlan[];
+    late: DeliveryLate[];
+  };
 };
 
 // Passo 2 (atribuição de crédito): o que a IA aprendeu que funciona por
@@ -3234,6 +3376,62 @@ export const api = {
 
   brainEconomics(token: string) {
     return apiFetch<EconomicsImpact>("/brain/economics", { token });
+  },
+
+  brainAutonomy(token: string) {
+    return apiFetch<AutonomyLadder>("/brain/autonomy", { token });
+  },
+
+  deliveryOverview(token: string) {
+    return apiFetch<DeliveryOverview>("/delivery/overview", { token });
+  },
+  deliveryAssign(token: string, id: string, courierId: string) {
+    return apiFetch<DeliveryRoutePlan>(`/delivery/${id}/assign`, {
+      token,
+      method: "POST",
+      body: { courierId },
+    });
+  },
+  deliveryDispatch(token: string, id: string) {
+    return apiFetch<{ ok: boolean }>(`/delivery/${id}/dispatch`, { token, method: "POST" });
+  },
+  deliveryDeliver(token: string, id: string) {
+    return apiFetch<{ ok: boolean }>(`/delivery/${id}/deliver`, { token, method: "POST" });
+  },
+  deliveryOptimize(token: string, courierId: string) {
+    return apiFetch<DeliveryRoutePlan>(`/delivery/courier/${courierId}/optimize`, {
+      token,
+      method: "POST",
+    });
+  },
+  deliveryLocation(token: string) {
+    return apiFetch<DeliveryLocation>("/delivery/location", { token });
+  },
+  deliverySetLocation(token: string, address: string) {
+    return apiFetch<{ lat: number; lng: number; addressLabel: string }>("/delivery/location", {
+      token,
+      method: "POST",
+      body: { address },
+    });
+  },
+  deliveryCreate(
+    token: string,
+    body: { customerName: string; phone?: string; address: string; items: Array<{ productId: string; qty: number }> },
+  ) {
+    return apiFetch<{ id: string; code: string; totalCents: number; deliveryFeeCents: number | null; addressLine: string }>("/delivery", {
+      token,
+      method: "POST",
+      body,
+    });
+  },
+  deliveryConfig(token: string) {
+    return apiFetch<DeliveryConfig>("/delivery/config", { token });
+  },
+  deliverySetConfig(token: string, config: DeliveryConfig) {
+    return apiFetch<DeliveryConfig>("/delivery/config", { token, method: "POST", body: config });
+  },
+  deliveryQuote(token: string, address: string) {
+    return apiFetch<DeliveryQuote>("/delivery/quote", { token, method: "POST", body: { address } });
   },
 
   setInitiativeConfig(token: string, body: Partial<InitiativeConfig>) {

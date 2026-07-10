@@ -1,0 +1,142 @@
+import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { MapPin, Loader2, Check, Plus, Trash2, CircleDollarSign } from "lucide-react";
+import { api, type DeliveryZone } from "../../lib/api";
+
+/**
+ * Configurações → Localização da entrega. O operador digita o endereço REAL da
+ * filial; geocodificamos de verdade (Nominatim) e gravamos como origem das rotas.
+ * O mapa de Rotas & Entregas passa a abrir/centralizar automaticamente aqui para
+ * qualquer um logado nesta conta.
+ */
+export function DeliveryLocationCard({ token, canManage }: { token: string; canManage: boolean }) {
+  const queryClient = useQueryClient();
+  const [address, setAddress] = useState("");
+  const [ok, setOk] = useState(false);
+
+  const locationQuery = useQuery({
+    queryKey: ["delivery", "location"],
+    queryFn: () => api.deliveryLocation(token),
+    enabled: Boolean(token),
+  });
+  const loc = locationQuery.data;
+
+  useEffect(() => {
+    if (loc?.addressLabel && !address) setAddress(loc.addressLabel);
+  }, [loc?.addressLabel]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const save = useMutation({
+    mutationFn: () => api.deliverySetLocation(token, address),
+    onSuccess: () => {
+      setOk(true);
+      setTimeout(() => setOk(false), 2500);
+      queryClient.invalidateQueries({ queryKey: ["delivery"] });
+    },
+  });
+
+  // ---- Zonas de entrega (raio + taxa) ----
+  const configQuery = useQuery({
+    queryKey: ["delivery", "config"],
+    queryFn: () => api.deliveryConfig(token),
+    enabled: Boolean(token),
+  });
+  const [zones, setZones] = useState<DeliveryZone[] | null>(null);
+  const [maxKm, setMaxKm] = useState<number>(10);
+  useEffect(() => {
+    if (configQuery.data && zones === null) {
+      setZones(configQuery.data.zones);
+      setMaxKm(configQuery.data.maxKm);
+    }
+  }, [configQuery.data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const [zoneOk, setZoneOk] = useState(false);
+  const saveZones = useMutation({
+    mutationFn: () => api.deliverySetConfig(token, { maxKm, zones: zones ?? [] }),
+    onSuccess: (cfg) => {
+      setZones(cfg.zones);
+      setMaxKm(cfg.maxKm);
+      setZoneOk(true);
+      setTimeout(() => setZoneOk(false), 2500);
+      queryClient.invalidateQueries({ queryKey: ["delivery"] });
+    },
+  });
+  const updateZone = (i: number, patch: Partial<DeliveryZone>) =>
+    setZones((z) => (z ?? []).map((zone, idx) => (idx === i ? { ...zone, ...patch } : zone)));
+  const addZone = () =>
+    setZones((z) => [...(z ?? []), { maxKm: ((z ?? []).at(-1)?.maxKm ?? 0) + 3, feeCents: 1000 }]);
+  const removeZone = (i: number) => setZones((z) => (z ?? []).filter((_, idx) => idx !== i));
+
+  return (
+    <section className="dloc-card">
+      <div className="dloc-head">
+        <span className="dloc-icon"><MapPin size={16} /></span>
+        <div>
+          <h3>Localização da entrega</h3>
+          <p>Endereço real da loja — o mapa de Rotas &amp; Entregas centraliza aqui automaticamente.</p>
+        </div>
+      </div>
+
+      {loc?.lat != null && loc?.lng != null ? (
+        <div className="dloc-current">
+          <Check size={14} />
+          <span>{loc.addressLabel ?? `${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}`}</span>
+        </div>
+      ) : (
+        <div className="dloc-current is-empty">Nenhuma origem definida — o mapa não sabe de onde saem as entregas.</div>
+      )}
+
+      {canManage && (
+        <div className="dloc-form">
+          <input
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            placeholder="Ex.: Av. Paulista, 1578, São Paulo"
+            onKeyDown={(e) => { if (e.key === "Enter" && address.trim().length >= 4) save.mutate(); }}
+          />
+          <button
+            className="dloc-save"
+            disabled={save.isPending || address.trim().length < 4}
+            onClick={() => save.mutate()}
+          >
+            {save.isPending ? <Loader2 size={14} className="dloc-spin" /> : ok ? <Check size={14} /> : <MapPin size={14} />}
+            {save.isPending ? "Localizando…" : ok ? "Salvo!" : "Localizar e salvar"}
+          </button>
+        </div>
+      )}
+      {save.isError && <p className="dloc-err">Endereço não encontrado. Seja mais específico (rua, número, cidade).</p>}
+
+      {/* Zonas de entrega: raio + taxa por distância */}
+      <div className="dloc-zones">
+        <div className="dloc-zones-head">
+          <span className="dloc-zones-title"><CircleDollarSign size={14} /> Zonas de entrega (taxa por distância)</span>
+          <label className="dloc-maxkm">
+            Raio máx.
+            <input type="number" min={1} step={0.5} value={maxKm} disabled={!canManage} onChange={(e) => setMaxKm(Number(e.target.value))} /> km
+          </label>
+        </div>
+        <div className="dloc-zone-list">
+          {(zones ?? []).map((z, i) => (
+            <div key={i} className="dloc-zone">
+              <span>até</span>
+              <input type="number" min={0.5} step={0.5} value={z.maxKm} disabled={!canManage} onChange={(e) => updateZone(i, { maxKm: Number(e.target.value) })} />
+              <span>km</span>
+              <span className="dloc-zone-arrow">→</span>
+              <span>R$</span>
+              <input type="number" min={0} step={0.5} value={(z.feeCents / 100).toFixed(2)} disabled={!canManage} onChange={(e) => updateZone(i, { feeCents: Math.round(Number(e.target.value) * 100) })} />
+              {canManage && <button className="dloc-zone-x" onClick={() => removeZone(i)}><Trash2 size={13} /></button>}
+            </div>
+          ))}
+        </div>
+        {canManage && (
+          <div className="dloc-zone-actions">
+            <button className="dloc-zone-add" onClick={addZone}><Plus size={13} /> Adicionar faixa</button>
+            <button className="dloc-save" disabled={saveZones.isPending} onClick={() => saveZones.mutate()}>
+              {saveZones.isPending ? <Loader2 size={13} className="dloc-spin" /> : zoneOk ? <Check size={13} /> : <CircleDollarSign size={13} />}
+              {saveZones.isPending ? "Salvando…" : zoneOk ? "Salvo!" : "Salvar zonas"}
+            </button>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

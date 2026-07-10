@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import type { Statement } from '../guard/truth-guard';
+import { CausalService } from './causal.service';
 import {
   armKey,
   banditReport,
@@ -35,7 +36,10 @@ interface StoredDecision {
 export class BanditService {
   private readonly logger = new Logger(BanditService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly causal: CausalService,
+  ) {}
 
   async ingest(tenantId: string, branchId: string, now: Date = new Date(), windowDays = 30): Promise<BanditState> {
     const since = new Date(now.getTime() - windowDays * 24 * 60 * 60 * 1000);
@@ -89,11 +93,15 @@ export class BanditService {
     now: Date = new Date(),
   ): Promise<BanditRankResult> {
     try {
-      const state = await this.latest(tenantId, branchId);
-      if (Object.keys(state).length === 0) {
+      const [state, redundant] = await Promise.all([
+        this.latest(tenantId, branchId),
+        this.causal.redundantArms(tenantId, branchId).catch(() => new Set<string>()),
+      ]);
+      // Sem crédito E sem redundância causal: nada a reordenar.
+      if (Object.keys(state).length === 0 && redundant.size === 0) {
         return { statements, moved: false, note: null };
       }
-      return rankByBandit(statements, state, daypartBucket(now));
+      return rankByBandit(statements, state, daypartBucket(now), redundant);
     } catch {
       return { statements, moved: false, note: null };
     }

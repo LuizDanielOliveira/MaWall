@@ -59,6 +59,21 @@ describe('forecast.service (núcleo puro)', () => {
     expect(forecast.activeNow).toBe(1);
   });
 
+  it('sessão zumbi continua ocupando mesa, mas não vira liberação iminente', () => {
+    const forecast = buildOccupancyForecast({
+      now: NOW,
+      totalTables: 10,
+      activeSessions: [activeSession(13 * 60)],
+      reservations: [],
+      profile: profileWith(),
+    });
+
+    expect(forecast.activeNow).toBe(1);
+    expect(forecast.staleSessions).toBe(1);
+    expect(forecast.windows.every((window) => window.departures === 0)).toBe(true);
+    expect(forecast.confidence).toBeLessThan(0.3);
+  });
+
   it('reservas confirmadas na janela contam como chegada', () => {
     const forecast = buildOccupancyForecast({
       now: NOW,

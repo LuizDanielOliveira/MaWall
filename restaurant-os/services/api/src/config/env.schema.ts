@@ -47,6 +47,15 @@ const envSchema = z.object({
   // modo determinístico (degradação graciosa). Modelo configurável.
   ANTHROPIC_API_KEY: z.string().optional(),
   ANTHROPIC_MODEL: z.string().default('claude-sonnet-4-6'),
+
+  // ROTAS & ENTREGAS. Provedores externos, todos OPCIONAIS (degradação graciosa):
+  //  - MAPBOX_TOKEN: liga o ROTEAMENTO COM TRÂNSITO AO VIVO (Mapbox driving-traffic).
+  //    Ausente → cai no OSRM (rua real, fluxo livre) e o app marca "ETA estimado".
+  //    Token público grátis em mapbox.com; cole aqui e reinicie a API.
+  //  - OSRM_URL / NOMINATIM_URL: sobrescrevem os serviços públicos (self-host).
+  MAPBOX_TOKEN: z.string().optional(),
+  OSRM_URL: z.string().url().optional(),
+  NOMINATIM_URL: z.string().url().optional(),
 }).superRefine((env, ctx) => {
   if (env.NODE_ENV !== 'production') return;
 

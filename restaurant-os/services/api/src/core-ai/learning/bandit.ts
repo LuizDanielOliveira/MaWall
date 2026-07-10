@@ -89,33 +89,43 @@ export interface BanditRankResult {
  * Reordena as afirmações JÁ validadas pelo guard por crédito aprendido, DENTRO
  * de cada faixa de severidade (criticals continuam na frente). Estável em
  * empates. Não remove nada — só prioriza o que a casa mostrou que funciona.
+ *
+ * `redundant` (Fase causal): armKeys (kind::bucket) cujo UPLIFT confiável é ≤0 —
+ * agir não muda o desfecho ("resolve sozinho"). Essas afirmações vão para o FIM
+ * da própria faixa (menos incômodo), sem sumir nem tocar em criticals.
  */
 export function rankByBandit(
   statements: Statement[],
   state: BanditState,
   bucket: string,
+  redundant: Set<string> = new Set(),
 ): BanditRankResult {
   const total = totalPulls(state);
   const scored = statements.map((s, i) => {
     const kind = kindOfRef(s.evidenceRefs[0] ?? '');
-    const arm = state[armKey(kind, bucket)];
+    const key = armKey(kind, bucket);
+    const isRedundant = s.severity !== 'critical' && redundant.has(key);
     return {
       s,
       i,
       sev: SEV_RANK[s.severity ?? 'info'] ?? 1,
-      score: ucbScore(arm, total),
+      red: isRedundant ? 1 : 0,
+      score: ucbScore(state[key], total),
       kind,
     };
   });
   const ordered = [...scored].sort(
-    (a, b) => a.sev - b.sev || b.score - a.score || a.i - b.i,
+    (a, b) => a.sev - b.sev || a.red - b.red || b.score - a.score || a.i - b.i,
   );
-  // Ordem SÓ por severidade (estável) — a linha de base sem crédito.
+  // Ordem SÓ por severidade (estável) — a linha de base sem crédito/uplift.
   const bySeverity = [...scored].sort((a, b) => a.sev - b.sev || a.i - b.i);
-  // "moved" honesto: só quando o CRÉDITO mexeu na ordem além da severidade.
+  // "moved" honesto: só quando crédito OU uplift mexeu na ordem além da severidade.
   const moved = ordered.some((x, idx) => x.i !== bySeverity[idx].i);
   let note: string | null = null;
-  if (moved && total > 0) {
+  if (scored.some((x) => x.red === 1)) {
+    const red = scored.find((x) => x.red === 1);
+    note = `Despriorizado por efeito causal (resolve sozinho): "${red?.kind}" no ${bucket}.`;
+  } else if (moved && total > 0) {
     const top = ordered.find((x) => x.sev !== 0) ?? ordered[0];
     if (top) {
       note = `Ordem ajustada pelo aprendizado: "${top.kind}" priorizado no ${bucket} (crédito medido).`;

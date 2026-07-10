@@ -4,7 +4,10 @@ import { PrismaService } from '../../database/prisma.service';
 import { EvidenceService } from '../retrieval/evidence.service';
 import { PatternService } from '../patterns/pattern.service';
 import { ForecastService } from '../patterns/forecast.service';
-import { ForecastAccuracyService } from '../patterns/forecast-accuracy.service';
+import {
+  ForecastAccuracyService,
+  type ForecastAccuracy,
+} from '../patterns/forecast-accuracy.service';
 import { FeedbackService } from '../feedback/feedback.service';
 import { AutopilotService } from '../actions/autopilot.service';
 import { ActionService } from '../actions/action.service';
@@ -26,6 +29,17 @@ export interface AgentStatus {
   state: AgentState;
   metric: string;
   detail: string;
+}
+
+export function isForecastDegraded(
+  accuracy: Pick<ForecastAccuracy, 'samples' | 'maeMesas' | 'directionalRate'> | null | undefined,
+  totalTables: number,
+): boolean {
+  if (!accuracy || accuracy.samples < 30) return false;
+  const poorDirection = accuracy.directionalRate != null && accuracy.directionalRate < 0.5;
+  const excessiveError =
+    accuracy.maeMesas != null && accuracy.maeMesas > Math.max(2, totalTables * 0.25);
+  return poorDirection || excessiveError;
 }
 
 @Injectable()
@@ -129,6 +143,10 @@ export class AgentsService {
 
     const resolutionRate = evaluation?.resolution?.rate ?? null;
     const acceptanceRate = evaluation?.acceptanceRate ?? null;
+    const forecastDegraded = isForecastDegraded(
+      accuracy,
+      forecast?.totalTables ?? 0,
+    );
 
     return [
       {
@@ -160,7 +178,11 @@ export class AgentsService {
         role: 'Previsão',
         tone: 'cyan',
         state:
-          forecast?.fillsInMin != null ? 'alert' : forecast ? 'working' : 'idle',
+          forecastDegraded || forecast?.fillsInMin != null
+            ? 'alert'
+            : forecast
+              ? 'working'
+              : 'idle',
         metric:
           forecast?.fillsInMin != null
             ? `lota ~${forecast.fillsInMin}min`
@@ -169,7 +191,7 @@ export class AgentsService {
               : '—',
         detail:
           accuracy?.maeMesas != null
-            ? `Mira ±${accuracy.maeMesas} mesas em ${accuracy.samples} medições`
+            ? `${forecastDegraded ? 'Mira degradada' : 'Mira'} ±${accuracy.maeMesas} mesas em ${accuracy.samples} medições`
             : 'Prevendo a próxima hora',
       },
       {
@@ -260,11 +282,13 @@ export class AgentsService {
         role: 'Saúde do sistema',
         tone: 'info',
         // Prioridade máxima: sem a chave, a Sinapse inteira pensa "no seco".
-        state: !this.llmConfigured || promptErrors > 0 ? 'alert' : 'working',
+        state: !this.llmConfigured || promptErrors > 0 || forecastDegraded ? 'alert' : 'working',
         metric: !this.llmConfigured
           ? 'IA em modo local'
           : promptErrors > 0
             ? `${promptErrors} falha(s) IA`
+            : forecastDegraded
+              ? 'previsão degradada'
             : profile && forecast
               ? 'tudo saudável'
               : 'aquecendo',
@@ -272,6 +296,8 @@ export class AgentsService {
           ? 'Sem ANTHROPIC_API_KEY — a Sinapse responde por regras. Configure a chave no deploy (Railway) para ligar o raciocínio do Claude.'
           : promptErrors > 0
             ? 'Chamadas de IA falharam nas últimas 24h — vigiando'
+            : forecastDegraded
+              ? `Mira fora do limite: ±${accuracy?.maeMesas ?? '—'} mesas · ${accuracy?.directionalRate != null ? `${Math.round(accuracy.directionalRate * 100)}% de direção` : 'direção sem amostra'}. As previsões devem ser tratadas com cautela.`
             : `perfil ${profile ? 'ok' : 'coletando'} · previsão ${forecast ? 'ok' : 'coletando'} · mira ${accuracy?.maeMesas != null ? 'medida' : 'aguardando'}`,
       },
     ];

@@ -15,6 +15,8 @@ export type RiskLevel = 'calm' | 'attention' | 'high' | 'critical';
 
 export type TableMeta = {
   occupied: boolean;
+  /** Sessão aberta por tempo incompatível com uma operação normal. */
+  staleSession: boolean;
   partySize: number;
   capacity: number;
   elapsedMin: number;
@@ -40,7 +42,7 @@ export type FloorAlert = {
   detail: string;
   action: string;
   severity: 'info' | 'warning' | 'high' | 'critical';
-  kind: 'service' | 'payment' | 'delay' | 'ready' | 'dirty' | 'bottleneck';
+  kind: 'service' | 'payment' | 'delay' | 'ready' | 'dirty' | 'bottleneck' | 'integrity';
   score: number;
 };
 
@@ -82,6 +84,9 @@ const activeStatuses: TableStatus[] = [
   'WAITING_PAYMENT',
 ];
 
+/** Acima deste limite, a sessão exige saneamento e não alimenta previsão de giro. */
+export const STALE_SESSION_MIN = 12 * 60;
+
 export function tableMeta(table: RestaurantTable): TableMeta {
   const session = table.sessions?.[0] ?? null;
   const orders = session?.orders ?? [];
@@ -98,13 +103,15 @@ export function tableMeta(table: RestaurantTable): TableMeta {
     .at(-1);
 
   const elapsedMin = session ? minutesSince(session.openedAt) : 0;
+  const staleSession = Boolean(session && elapsedMin > STALE_SESSION_MIN);
 
   return {
     occupied: Boolean(session),
+    staleSession,
     partySize: session?.partySize ?? 0,
     capacity: table.capacity,
     elapsedMin,
-    elapsedLabel: formatElapsed(elapsedMin),
+    elapsedLabel: staleSession ? 'revisar sessão' : formatElapsed(elapsedMin),
     orders: realOrders.length,
     lastOrderMin: lastOrderAt ? minutesSince(lastOrderAt) : elapsedMin,
     preparing,
@@ -117,6 +124,11 @@ export function tableRisk(table: RestaurantTable, meta = tableMeta(table)): Tabl
   let score = 0;
   const reasons: string[] = [];
 
+  if (meta.staleSession) {
+    score += 80;
+    reasons.push(`Sessão aberta há ${formatElapsed(meta.elapsedMin)} — revisar integridade`);
+  }
+
   if (table.status === 'WAITING_SERVICE') {
     score += 48;
     reasons.push('Cliente chamou atendimento');
@@ -127,13 +139,13 @@ export function tableRisk(table: RestaurantTable, meta = tableMeta(table)): Tabl
     reasons.push('Conta solicitada, aguardando fechamento');
   }
 
-  if (meta.occupied && meta.orders === 0 && meta.elapsedMin > 7) {
+  if (meta.occupied && !meta.staleSession && meta.orders === 0 && meta.elapsedMin > 7) {
     const add = Math.min(38, (meta.elapsedMin - 7) * 3);
     score += add;
     reasons.push(`${meta.elapsedMin}min sentado sem nenhum pedido`);
   }
 
-  if (meta.preparing > 0 && meta.lastOrderMin > 16) {
+  if (!meta.staleSession && meta.preparing > 0 && meta.lastOrderMin > 16) {
     const add = Math.min(32, (meta.lastOrderMin - 16) * 2.4);
     score += add;
     reasons.push(`Pedido há ${meta.lastOrderMin}min em produção`);
@@ -147,6 +159,7 @@ export function tableRisk(table: RestaurantTable, meta = tableMeta(table)): Tabl
 
   if (
     meta.occupied &&
+    !meta.staleSession &&
     meta.orders > 0 &&
     meta.preparing === 0 &&
     meta.ready === 0 &&
@@ -283,6 +296,7 @@ const alertCopy = {
   delay: { title: 'Pedido atrasado', action: 'Verificar produção', severity: 'high' as const },
   ready: { title: 'Pronto para entregar', action: 'Entregar agora', severity: 'warning' as const },
   dirty: { title: 'Mesa para limpar', action: 'Marcar limpa', severity: 'info' as const },
+  integrity: { title: 'Sessão pendente', action: 'Revisar atendimento', severity: 'high' as const },
 };
 
 export function buildAlerts(tables: RestaurantTable[]): FloorAlert[] {
@@ -292,6 +306,19 @@ export function buildAlerts(tables: RestaurantTable[]): FloorAlert[] {
     const meta = tableMeta(table);
     const risk = tableRisk(table, meta);
     const label = table.name ?? `Mesa ${table.code}`;
+
+    if (meta.staleSession) {
+      alerts.push(
+        makeAlert(
+          'integrity',
+          table,
+          label,
+          `Aberta há ${formatElapsed(meta.elapsedMin)}. Confirme ou encerre a sessão antes de usar o giro.`,
+          risk.score + 50,
+        ),
+      );
+      continue;
+    }
 
     if (table.status === 'WAITING_SERVICE') {
       alerts.push(makeAlert('service', table, label, `Esperando há ${meta.elapsedLabel}.`, risk.score + 40));
@@ -692,6 +719,10 @@ export function tableTurnPrediction(
 ): TurnPrediction | null {
   if (!meta.occupied) return null;
 
+  if (meta.staleSession) {
+    return { label: 'revisar sessão', releasingSoon: false };
+  }
+
   if (table.status === 'WAITING_PAYMENT') {
     return { label: 'girando · libera logo', releasingSoon: true };
   }
@@ -725,6 +756,8 @@ export type SalonKpis = {
   avgStayMin: number;
   /** Mesas que devem liberar nos próximos ~15 minutos. */
   releasingSoon: number;
+  /** Sessões anômalas, excluídas de médias e previsões. */
+  staleSessions: number;
 };
 
 /** KPIs vivos do salão — alimentam o hero de inteligência e a ocupação. */
@@ -750,7 +783,8 @@ export function salonKpis(
   const active = activeRows.length;
   const freeRows = tables.filter((table) => table.status === 'AVAILABLE');
   const totalBill = activeRows.reduce((sum, row) => sum + row.meta.billCents, 0);
-  const totalStay = activeRows.reduce((sum, row) => sum + row.meta.elapsedMin, 0);
+  const healthyRows = activeRows.filter((row) => !row.meta.staleSession);
+  const totalStay = healthyRows.reduce((sum, row) => sum + row.meta.elapsedMin, 0);
 
   return {
     totalTables: tables.length,
@@ -761,8 +795,9 @@ export function salonKpis(
     occupancyPct: tables.length ? Math.round((active / tables.length) * 100) : 0,
     guests: activeRows.reduce((sum, row) => sum + row.meta.partySize, 0),
     avgTicketCents: active ? Math.round(totalBill / active) : 0,
-    avgStayMin: active ? Math.round(totalStay / active) : 0,
+    avgStayMin: healthyRows.length ? Math.round(totalStay / healthyRows.length) : 0,
     releasingSoon: activeRows.filter((row) => row.prediction?.releasingSoon).length,
+    staleSessions: activeRows.length - healthyRows.length,
   };
 }
 
@@ -781,12 +816,24 @@ export function buildSalonInsights(
   const insights: SalonInsight[] = [];
   const label = (table: RestaurantTable) => table.name ?? `Mesa ${table.code}`;
 
+  const stale = tables
+    .map((table) => ({ table, meta: tableMeta(table) }))
+    .filter(({ meta }) => meta.staleSession);
+  if (stale.length > 0) {
+    insights.push({
+      id: 'stale-sessions',
+      text: `${stale.length} ${stale.length === 1 ? 'sessão está' : 'sessões estão'} aberta${stale.length === 1 ? '' : 's'} há mais de 12h. Revise antes de confiar no giro.`,
+      cta: 'Revisar sessão',
+      tableId: stale[0].table.id,
+    });
+  }
+
   const calling = tables
     .map((table) => ({ table, meta: tableMeta(table) }))
     .find(
       ({ table, meta }) =>
         table.status === 'WAITING_SERVICE' ||
-        (meta.occupied && meta.orders === 0 && meta.elapsedMin > 7),
+        (meta.occupied && !meta.staleSession && meta.orders === 0 && meta.elapsedMin > 7),
     );
   if (calling) {
     insights.push({
