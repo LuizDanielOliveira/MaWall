@@ -7,6 +7,7 @@ import { OrdersService } from './orders.service';
 import { OrderStateProjection } from './order-state.projection';
 import { OrderItemStateProjection } from './order-item-state.projection';
 import { OrderStateQueryService } from './order-state.query';
+import { DirectOrderService } from './direct-order.service';
 
 @Module({
   imports: [AuthModule, SettingsModule, InventoryModule],
@@ -16,7 +17,13 @@ import { OrderStateQueryService } from './order-state.query';
     OrderStateProjection,
     OrderItemStateProjection,
     OrderStateQueryService,
+    DirectOrderService,
   ],
-  exports: [OrdersService, OrderStateProjection, OrderItemStateProjection],
+  exports: [
+    OrdersService,
+    DirectOrderService,
+    OrderStateProjection,
+    OrderItemStateProjection,
+  ],
 })
 export class OrdersModule {}

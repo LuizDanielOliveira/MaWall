@@ -83,7 +83,7 @@ export class DeliveryController {
     @CurrentUser() user: JwtPayload,
     @Body() body: CreateDeliveryDto,
   ) {
-    return this.delivery.create(user.tenantId, this.branch(user), {
+    return this.delivery.create(user, {
       customerName: body.customerName,
       phone: body.phone,
       address: body.address,

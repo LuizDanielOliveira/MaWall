@@ -263,6 +263,8 @@ export type OrderStatus =
   | "DELIVERED"
   | "CANCELLED";
 
+export type OrderChannel = "DINE_IN" | "COUNTER" | "TAKEAWAY" | "DELIVERY";
+
 export type OrderItemStatus =
   | "DRAFT"
   | "QUEUED"
@@ -1139,7 +1141,14 @@ export type Order = {
   id: string;
   tenantId: string;
   branchId: string;
-  tableSessionId: string;
+  tableSessionId: string | null;
+  channel: OrderChannel;
+  code?: string | null;
+  customerName?: string | null;
+  customerPhone?: string | null;
+  subtotalCents?: number;
+  totalCents?: number;
+  fulfillmentNote?: string | null;
   status: OrderStatus;
   createdBy?: string;
   sentAt: string | null;
@@ -1147,9 +1156,19 @@ export type Order = {
   cancelReason?: string | null;
   createdAt: string;
   updatedAt?: string;
-  session?: TableSession;
+  session?: TableSession | null;
+  delivery?: DeliveryOrderSummary | null;
   items?: OrderItem[];
   kitchenTickets?: KitchenTicket[];
+};
+
+export type DeliveryOrderSummary = {
+  id: string;
+  code: string;
+  addressLine: string;
+  status: "PENDING" | "ASSIGNED" | "DISPATCHED" | "DELIVERED" | "CANCELLED";
+  deliveryFeeCents: number | null;
+  courierId: string | null;
 };
 
 export type OrdersPage = {
@@ -3207,6 +3226,23 @@ export const api = {
       method: "POST",
       token,
       body: { tableSessionId },
+    });
+  },
+
+  createDirectOrder(
+    token: string,
+    body: {
+      channel: "COUNTER" | "TAKEAWAY";
+      customerName?: string;
+      customerPhone?: string;
+      fulfillmentNote?: string;
+      items: Array<{ productId: string; quantity: number }>;
+    },
+  ) {
+    return apiFetch<{ order: Order }>("/orders/direct", {
+      method: "POST",
+      token,
+      body,
     });
   },
 

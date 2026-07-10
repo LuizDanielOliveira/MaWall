@@ -133,7 +133,10 @@ export class DocumentsService {
     const data = {
       ticketCode: this.code(isBar ? 'B' : 'K', ticket.id),
       station: ticket.kitchenStation.name,
-      table: ticket.order.session.table.code,
+      table:
+        ticket.order.session?.table.code ??
+        ticket.order.code ??
+        'Pedido avulso',
       orderCode: `#${ticket.order.id.slice(0, 6).toUpperCase()}`,
       attendant: await this.userName(ticket.order.createdBy),
       sentAt: (ticket.order.sentAt ?? ticket.createdAt).toISOString(),

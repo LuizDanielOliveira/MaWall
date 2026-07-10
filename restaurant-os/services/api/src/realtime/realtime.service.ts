@@ -104,11 +104,11 @@ export class RealtimeService {
   emitToSession(
     tenantId: string,
     branchId: string | null | undefined,
-    tableSessionId: string,
+    tableSessionId: string | null | undefined,
     event: string,
     data: unknown,
   ) {
-    if (!branchId) return;
+    if (!branchId || !tableSessionId) return;
 
     const permissions = this.branchEventPermissions(event);
     const rooms = permissions.map((permission) =>

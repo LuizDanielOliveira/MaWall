@@ -88,7 +88,7 @@ export function ProductionTicketPanel({
         <div>
           <strong>{getTableLabel(ticket)}</strong>
           <span>
-            Pedido #{shortProductionId(ticket.orderId)}
+            {ticket.order?.code ?? `Pedido #${shortProductionId(ticket.orderId)}`}
             {ticket.order?.session?.waiterName
               ? ` · ${ticket.order.session.waiterName}`
               : ""}

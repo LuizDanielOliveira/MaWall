@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, type DeliveryStatus } from '@prisma/client';
+import { OrderChannel, Prisma, type DeliveryStatus } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import {
   haversineMeters,
@@ -15,6 +15,8 @@ import {
   normalizeConfig,
   type DeliveryConfig,
 } from './delivery-zones';
+import { DirectOrderService } from '../orders/direct-order.service';
+import type { JwtPayload } from '../auth/auth.types';
 
 /** Raio para sugerir agrupar entregas pendentes numa só saída. */
 const BATCH_RADIUS_M = 1500;
@@ -86,6 +88,7 @@ export class DeliveryService {
     private readonly prisma: PrismaService,
     private readonly routing: RoutingProvider,
     private readonly geocoding: GeocodingProvider,
+    private readonly directOrders: DirectOrderService,
   ) {}
 
   async overview(tenantId: string, branchId: string, now: Date = new Date()) {
@@ -483,8 +486,7 @@ export class DeliveryService {
   // -------- Criar pedido de entrega (a partir de "Pedidos") --------
 
   async create(
-    tenantId: string,
-    branchId: string,
+    user: JwtPayload,
     input: {
       customerName: string;
       phone?: string;
@@ -492,6 +494,9 @@ export class DeliveryService {
       items: Array<{ productId: string; qty: number }>;
     },
   ) {
+    const tenantId = user.tenantId;
+    const branchId = user.branchId;
+    if (!branchId) throw new BadRequestException('Usuário sem filial ativa.');
     if (!Array.isArray(input.items) || input.items.length === 0 || input.items.length > 50) {
       throw new BadRequestException('A entrega deve ter entre 1 e 50 itens.');
     }
@@ -504,25 +509,6 @@ export class DeliveryService {
     const geo = await this.geocoding.geocode(input.address);
     if (!geo) {
       throw new BadRequestException('Endereço de entrega não encontrado. Revise rua/número/cidade.');
-    }
-
-    // Itens de PRODUTOS reais do cardápio → total calculado do preço real.
-    const productIds = input.items.map((i) => i.productId);
-    const products = await this.prisma.product.findMany({
-      where: { id: { in: productIds }, branchId, isActive: true },
-      select: { id: true, name: true, priceCents: true },
-    });
-    const priceById = new Map(products.map((p) => [p.id, p]));
-    const items: Array<{ name: string; qty: number }> = [];
-    let totalCents = 0;
-    for (const line of input.items) {
-      const p = priceById.get(line.productId);
-      if (!p) continue;
-      items.push({ name: p.name, qty: line.qty });
-      totalCents += p.priceCents * line.qty;
-    }
-    if (items.length === 0) {
-      throw new BadRequestException('Selecione ao menos um produto do cardápio.');
     }
 
     // Taxa de entrega pela ZONA (distância real da loja até o endereço).
@@ -542,30 +528,52 @@ export class DeliveryService {
       deliveryFeeCents = q.feeCents;
     }
 
-    // Código curto sequencial legível.
-    const count = await this.prisma.deliveryOrder.count({ where: { tenantId, branchId } });
-    const code = `#D-${1041 + count}`;
-
-    const created = await this.prisma.deliveryOrder.create({
-      data: {
-        tenantId,
-        branchId,
-        code,
-        customerName: input.customerName.trim(),
-        phone: input.phone?.trim() || null,
-        addressLine: geo.label,
-        neighborhood: null,
-        latitude: geo.lat,
-        longitude: geo.lng,
-        items: items as unknown as Prisma.InputJsonValue,
-        totalCents: totalCents + (deliveryFeeCents ?? 0),
-        deliveryFeeCents,
-        distanceMeters,
-        status: 'PENDING',
+    const { extension } = await this.directOrders.create(
+      user,
+      {
+        channel: OrderChannel.DELIVERY,
+        customerName: input.customerName,
+        customerPhone: input.phone,
+        fulfillmentNote: geo.label,
+        extraFeeCents: deliveryFeeCents ?? 0,
+        items: input.items.map((item) => ({
+          productId: item.productId,
+          quantity: item.qty,
+        })),
       },
-      select: { id: true, code: true, totalCents: true, deliveryFeeCents: true, addressLine: true },
-    });
-    return created;
+      (tx, order) =>
+        tx.deliveryOrder.create({
+          data: {
+            tenantId,
+            branchId,
+            orderId: order.orderId,
+            code: order.code,
+            customerName: input.customerName.trim(),
+            phone: input.phone?.trim() || null,
+            addressLine: geo.label,
+            neighborhood: null,
+            latitude: geo.lat,
+            longitude: geo.lng,
+            items: order.lines.map((line) => ({
+              name: line.name,
+              qty: line.quantity,
+            })) as unknown as Prisma.InputJsonValue,
+            totalCents: order.totalCents,
+            deliveryFeeCents,
+            distanceMeters,
+            status: 'PENDING',
+          },
+          select: {
+            id: true,
+            orderId: true,
+            code: true,
+            totalCents: true,
+            deliveryFeeCents: true,
+            addressLine: true,
+          },
+        }),
+    );
+    return extension;
   }
 
   // -------- Zonas de entrega (raio + taxa) + cotação --------

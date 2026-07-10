@@ -274,6 +274,17 @@ export function isTicketOverdue(
 
 export function getTableLabel(ticket: KitchenTicket) {
   const table = ticket.order?.session?.table;
+  const order = ticket.order;
+
+  if (order?.channel === "DELIVERY") {
+    return order.customerName ? `Entrega · ${order.customerName}` : "Entrega";
+  }
+  if (order?.channel === "TAKEAWAY") {
+    return order.customerName ? `Retirada · ${order.customerName}` : "Retirada";
+  }
+  if (order?.channel === "COUNTER") {
+    return order.customerName ? `Balcão · ${order.customerName}` : "Balcão";
+  }
 
   return table?.name || (table?.code ? `Mesa ${table.code}` : "Sem mesa");
 }

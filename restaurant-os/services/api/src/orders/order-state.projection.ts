@@ -66,6 +66,7 @@ export class OrderStateProjection implements Projection, OnModuleInit {
         tenantId: event.tenantId,
         branchId: event.branchId,
         tableSessionId: payload.tableSessionId,
+        channel: payload.channel ?? 'DINE_IN',
         status: payload.status,
         createdAt: event.occurredAt,
         lastGlobalSeq: event.globalSequence,

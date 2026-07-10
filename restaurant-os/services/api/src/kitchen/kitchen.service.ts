@@ -634,7 +634,7 @@ export class KitchenService {
     user: JwtPayload,
     branchId: string,
     orderId: string,
-    tableSessionId: string,
+    tableSessionId: string | null,
     orderItemIds: string[],
     status: OrderItemStatus,
     eventType: string,
@@ -746,11 +746,15 @@ export class KitchenService {
     input: {
       tenantId: string;
       branchId: string;
-      tableSessionId: string;
+      tableSessionId: string | null;
       createdBy: string;
       reason: string;
     },
   ) {
+    if (!input.tableSessionId) {
+      return null;
+    }
+
     const session = await tx.tableSession.findUnique({
       where: {
         id: input.tableSessionId,
@@ -841,13 +845,17 @@ export class KitchenService {
     input: {
       tenantId: string;
       branchId: string;
-      tableSessionId: string;
+      tableSessionId: string | null;
       type: string;
       message: string;
       createdBy: string;
       metadata?: Record<string, unknown>;
     },
   ) {
+    if (!input.tableSessionId) {
+      return null;
+    }
+
     return tx.tableSessionEvent.create({
       data: {
         tenantId: input.tenantId,

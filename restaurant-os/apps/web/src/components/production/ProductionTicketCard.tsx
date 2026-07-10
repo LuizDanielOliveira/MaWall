@@ -125,7 +125,7 @@ export function ProductionTicketCard({
         <div>
           <strong>{getTableLabel(ticket)}</strong>
           <span className="production-ticket-subtitle">
-            Pedido #{shortProductionId(ticket.orderId)}
+            {ticket.order?.code ?? `Pedido #${shortProductionId(ticket.orderId)}`}
             {ticket.order?.session?.waiterName
               ? ` · ${ticket.order.session.waiterName}`
               : ""}

@@ -44,6 +44,13 @@ enum OrderStatus {
   CANCELLED
 }
 
+enum OrderChannel {
+  DINE_IN
+  COUNTER
+  TAKEAWAY
+  DELIVERY
+}
+
 enum OrderItemStatus {
   DRAFT
   QUEUED
@@ -857,6 +864,7 @@ model DeliveryOrder {
   id             String         @id @default(uuid())
   tenantId       String
   branchId       String
+  orderId        String?        @unique
   code           String // ex "#D-1042"
   customerName   String
   phone          String?
@@ -884,6 +892,7 @@ model DeliveryOrder {
 
   branch  Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
   courier Courier? @relation(fields: [courierId], references: [id], onDelete: SetNull)
+  order   Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
 
   @@index([tenantId, branchId])
   @@index([status])
@@ -1094,7 +1103,14 @@ model Order {
   id             String      @id @default(uuid())
   tenantId       String
   branchId       String
-  tableSessionId String
+  tableSessionId String?
+  channel        OrderChannel @default(DINE_IN)
+  code           String?
+  customerName   String?
+  customerPhone  String?
+  subtotalCents  Int          @default(0)
+  totalCents     Int          @default(0)
+  fulfillmentNote String?
   status         OrderStatus @default(DRAFT)
   createdBy      String
   sentAt         DateTime?
@@ -1103,13 +1119,15 @@ model Order {
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
 
-  session TableSession @relation(fields: [tableSessionId], references: [id], onDelete: Cascade)
+  session TableSession? @relation(fields: [tableSessionId], references: [id], onDelete: Cascade)
+  delivery DeliveryOrder?
 
   items          OrderItem[]
   kitchenTickets KitchenTicket[]
 
   @@index([tenantId, branchId])
   @@index([tableSessionId])
+  @@index([tenantId, branchId, channel])
   @@index([status])
 }
 
@@ -1848,7 +1866,8 @@ model OrderStateView {
   orderId        String    @id
   tenantId       String
   branchId       String?
-  tableSessionId String
+  tableSessionId String?
+  channel        String    @default("DINE_IN")
   status         String
   itemCount      Int       @default(0)
   cancelledItems Int       @default(0)

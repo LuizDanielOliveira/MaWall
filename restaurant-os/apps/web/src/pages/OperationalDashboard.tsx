@@ -475,12 +475,14 @@ export function OperationalDashboard() {
             token={token}
             tables={tables}
             canView={permissions.includes("order.view")}
+            canCreate={permissions.includes("order.create")}
             canCancel={permissions.includes("order.item.cancel")}
             realtimeActive={connected}
             onOpenTable={(tableId) => {
               setSelectedTableId(tableId);
               setActiveSection("floor");
             }}
+            onGoToFloor={() => setActiveSection("floor")}
             onGoToKitchen={() => setActiveSection("kitchen")}
             onGoToBar={() => setActiveSection("bar")}
             onGoToBilling={() => setActiveSection("billing")}

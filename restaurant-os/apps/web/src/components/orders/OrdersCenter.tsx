@@ -6,8 +6,9 @@ import {
   type OrdersQuery,
   type RestaurantTable,
 } from "../../lib/api";
-import { Bike } from "lucide-react";
+import { Plus } from "lucide-react";
 import { NewDeliveryModal } from "../delivery/NewDeliveryModal";
+import { NewOrderIntakeModal } from "./NewOrderIntakeModal";
 import { OrderDetailPanel } from "./OrderDetailPanel";
 import { OrdersList } from "./OrdersList";
 import { OrdersMetrics } from "./OrdersMetrics";
@@ -28,9 +29,11 @@ export function OrdersCenter({
   token,
   tables,
   canView,
+  canCreate,
   canCancel,
   realtimeActive,
   onOpenTable,
+  onGoToFloor,
   onGoToKitchen,
   onGoToBar,
   onGoToBilling,
@@ -39,9 +42,11 @@ export function OrdersCenter({
   token: string | null;
   tables: RestaurantTable[];
   canView: boolean;
+  canCreate: boolean;
   canCancel: boolean;
   realtimeActive: boolean;
   onOpenTable: (tableId: string) => void;
+  onGoToFloor: () => void;
   onGoToKitchen: () => void;
   onGoToBar: () => void;
   onGoToBilling: () => void;
@@ -55,7 +60,7 @@ export function OrdersCenter({
   const [now, setNow] = useState(() => Date.now());
   const [message, setMessage] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
-  const [showNewDelivery, setShowNewDelivery] = useState(false);
+  const [newOrderStep, setNewOrderStep] = useState<"intake" | "delivery" | null>(null);
   const deferredSearch = useDeferredValue(filters.search.trim());
   const periodRange = useMemo(
     () => getOrderPeriodRange(filters.period),
@@ -187,9 +192,14 @@ export function OrdersCenter({
           <h2>Central de Pedidos</h2>
         </div>
         <div className="orders-head-actions">
-          <button className="orders-new-delivery" onClick={() => setShowNewDelivery(true)}>
-            <Bike size={15} /> Nova entrega
-          </button>
+          {canCreate && (
+            <button
+              className="orders-new-delivery"
+              onClick={() => setNewOrderStep("intake")}
+            >
+              <Plus size={16} /> Novo pedido
+            </button>
+          )}
           <span
             className={realtimeActive ? "orders-live is-active" : "orders-live"}
           >
@@ -199,12 +209,31 @@ export function OrdersCenter({
         </div>
       </header>
 
-      {showNewDelivery && token && (
+      {newOrderStep === "intake" && token && (
+        <NewOrderIntakeModal
+          token={token}
+          onClose={(created) => {
+            setNewOrderStep(null);
+            if (created) setMessage("Pedido criado e enviado à produção.");
+          }}
+          onOpenFloor={() => {
+            setNewOrderStep(null);
+            onGoToFloor();
+          }}
+          onOpenDelivery={() => setNewOrderStep("delivery")}
+        />
+      )}
+
+      {newOrderStep === "delivery" && token && (
         <NewDeliveryModal
           token={token}
           onClose={(created) => {
-            setShowNewDelivery(false);
-            if (created) setMessage("Entrega criada — veja em Rotas & Entregas.");
+            setNewOrderStep(null);
+            if (created) {
+              setMessage(
+                "Entrega criada, enviada à produção e disponível nas rotas.",
+              );
+            }
           }}
         />
       )}

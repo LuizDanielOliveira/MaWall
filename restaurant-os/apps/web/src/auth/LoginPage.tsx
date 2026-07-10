@@ -1,6 +1,8 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
+  Activity,
   ArrowRight,
+  BrainCircuit,
   Eye,
   EyeOff,
   LockKeyhole,
@@ -21,6 +23,7 @@ export function LoginPage() {
   const [localError, setLocalError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [shake, setShake] = useState(0);
+  const [capsLock, setCapsLock] = useState(false);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -103,8 +106,8 @@ export function LoginPage() {
               <i aria-hidden="true" />
               Operação conectada
             </span>
-            <h2>Do salão ao fechamento, tudo no mesmo ritmo.</h2>
-            <p>Clareza para a equipe. Controle para a gestão.</p>
+            <h2>Pedido, produção e entrega falando a mesma língua.</h2>
+            <p>Mesa, balcão, retirada e delivery em uma operação só.</p>
           </motion.div>
         </section>
 
@@ -131,9 +134,20 @@ export function LoginPage() {
                 <ShieldCheck size={15} />
                 Acesso seguro
               </span>
-              <h1>Bem-vindo de volta</h1>
-              <p>Entre com suas credenciais para acessar a operação.</p>
+              <h1>Acesse sua operação</h1>
+              <p>Seu perfil abre apenas as ferramentas certas para o seu turno.</p>
             </header>
+
+            <div className="login-operation-context" aria-label="Estado da plataforma">
+              <div>
+                <Activity size={16} aria-hidden="true" />
+                <span><strong>Operação disponível</strong>Dados sincronizados em tempo real</span>
+              </div>
+              <div>
+                <BrainCircuit size={16} aria-hidden="true" />
+                <span><strong>Sinapse ativa</strong>Decisões rastreáveis e auditadas</span>
+              </div>
+            </div>
 
             <motion.form
               onSubmit={handleSubmit}
@@ -165,6 +179,9 @@ export function LoginPage() {
                     placeholder="nome@empresa.com"
                     required
                     maxLength={254}
+                    autoFocus
+                    aria-invalid={Boolean(errorMessage)}
+                    aria-describedby={errorMessage ? "login-message" : undefined}
                     onChange={(event) => setEmail(event.target.value)}
                   />
                 </div>
@@ -193,7 +210,17 @@ export function LoginPage() {
                     required
                     minLength={6}
                     maxLength={128}
+                    aria-invalid={Boolean(errorMessage)}
+                    aria-describedby={
+                      capsLock ? "login-caps-lock" : errorMessage ? "login-message" : undefined
+                    }
                     onChange={(event) => setPassword(event.target.value)}
+                    onKeyDown={(event) =>
+                      setCapsLock(event.getModifierState("CapsLock"))
+                    }
+                    onKeyUp={(event) =>
+                      setCapsLock(event.getModifierState("CapsLock"))
+                    }
                   />
                   <button
                     type="button"
@@ -207,6 +234,11 @@ export function LoginPage() {
                     {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                   </button>
                 </div>
+                {capsLock && (
+                  <span id="login-caps-lock" className="login-caps-lock" role="status">
+                    Caps Lock está ativado
+                  </span>
+                )}
               </div>
 
               <label className="login-check">
@@ -222,6 +254,7 @@ export function LoginPage() {
                 {errorMessage && (
                   <motion.div
                     className="login-message is-error"
+                    id="login-message"
                     role="alert"
                     initial={{ opacity: 0, height: 0 }}
                     animate={{ opacity: 1, height: "auto" }}
@@ -247,6 +280,7 @@ export function LoginPage() {
                 type="submit"
                 className="login-submit"
                 disabled={loading}
+                aria-busy={loading}
                 whileHover={{ y: -1 }}
                 whileTap={{ scale: 0.99 }}
               >
@@ -266,7 +300,7 @@ export function LoginPage() {
 
             <footer className="login-security-note">
               <ShieldCheck size={16} aria-hidden="true" />
-              <span>Sessão protegida, monitorada e com renovação segura.</span>
+              <span>Acesso por perfil, sessão protegida e ações registradas.</span>
             </footer>
           </motion.div>
         </section>

@@ -33,7 +33,8 @@ export type OrderEventType =
 
 export interface OrderCreatedPayload {
   orderId: string;
-  tableSessionId: string;
+  tableSessionId: string | null;
+  channel?: string;
   status: string;
 }
 
@@ -68,8 +69,9 @@ export interface OrderSentItem {
 
 export interface OrderSentPayload {
   orderId: string;
-  tableSessionId: string;
-  billId: string;
+  tableSessionId: string | null;
+  channel?: string;
+  billId?: string | null;
   status: string;
   itemsCount: number;
   hasProductionItems: boolean;

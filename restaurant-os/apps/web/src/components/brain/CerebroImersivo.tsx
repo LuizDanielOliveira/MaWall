@@ -1175,6 +1175,13 @@ export function CerebroImersivo({
             <span className="bi-console-title">Sinapse · raciocínio ao vivo</span>
             <span className="bi-console-tag">10 agentes · tempo real</span>
           </div>
+          <div className="bi-console-flow" aria-label="Fluxo auditável da inteligência">
+            <span><b>Entrada</b> eventos reais</span>
+            <i>→</i>
+            <span><b>Decisão</b> IA + regras</span>
+            <i>→</i>
+            <span><b>Saída</b> ação auditada</span>
+          </div>
           <div className="bi-console-body">
             <span ref={thoughtRef} />
             <span className="bi-caret" />

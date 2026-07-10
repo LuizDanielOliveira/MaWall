@@ -3,6 +3,7 @@ import type {
   Order,
   OrderItem,
   OrderStatus,
+  OrderChannel,
 } from "../../lib/api";
 import type { OrderTimelineEntry, OrdersPeriod } from "./orders.types";
 import { formatCurrency, formatTime } from "../../ui/formatters";
@@ -15,6 +16,13 @@ export const orderStatusLabel: Record<OrderStatus, string> = {
   READY: "Pronto",
   DELIVERED: "Entregue",
   CANCELLED: "Cancelado",
+};
+
+export const orderChannelLabel: Record<OrderChannel, string> = {
+  DINE_IN: "Mesa",
+  COUNTER: "Balcão",
+  TAKEAWAY: "Retirada",
+  DELIVERY: "Entrega",
 };
 
 export const activeOrderStatuses = new Set<OrderStatus>([
@@ -48,7 +56,13 @@ export function isOrderCritical(order: Order, now = Date.now()) {
 
 export function getOrderTableLabel(order: Order) {
   const table = order.session?.table;
-  return table?.name || (table?.code ? `Mesa ${table.code}` : "Sem mesa");
+  if (order.channel === "DINE_IN") {
+    return table?.name || (table?.code ? `Mesa ${table.code}` : "Mesa");
+  }
+  const identity = order.customerName || order.code;
+  return identity
+    ? `${orderChannelLabel[order.channel]} · ${identity}`
+    : orderChannelLabel[order.channel];
 }
 
 export function getOrderItemsCount(order: Order) {
@@ -62,6 +76,7 @@ export function getOrderItemTotalCents(item: OrderItem) {
 }
 
 export function getOrderTotalCents(order: Order) {
+  if (typeof order.totalCents === "number") return order.totalCents;
   return (order.items ?? [])
     .filter((item) => item.status !== "CANCELLED")
     .reduce((total, item) => total + getOrderItemTotalCents(item), 0);
@@ -91,7 +106,6 @@ export function getOrderPeriodRange(period: OrdersPeriod) {
 
   return {
     from: from.toISOString(),
-    to: now.toISOString(),
   };
 }
 

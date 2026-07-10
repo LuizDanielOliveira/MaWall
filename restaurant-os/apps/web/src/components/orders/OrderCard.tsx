@@ -11,6 +11,7 @@ import {
   getOrderTotalCents,
   isOrderCritical,
   isOrderLate,
+  orderChannelLabel,
   shortOrderId,
 } from "./orders.utils";
 
@@ -44,7 +45,12 @@ export function OrderCard({
       <div className="order-card-topline">
         <div>
           <strong>{getOrderTableLabel(order)}</strong>
-          <span>Pedido #{shortOrderId(order.id)}</span>
+          <span>
+            <i className={`order-channel-badge is-${order.channel.toLowerCase()}`}>
+              {orderChannelLabel[order.channel]}
+            </i>
+            {order.code ?? `Pedido #${shortOrderId(order.id)}`}
+          </span>
         </div>
         <OrderStatusPill status={order.status} />
       </div>

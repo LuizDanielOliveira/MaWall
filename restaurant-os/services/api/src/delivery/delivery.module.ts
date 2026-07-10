@@ -4,6 +4,7 @@ import { DeliveryController } from './delivery.controller';
 import { DeliveryService } from './delivery.service';
 import { RoutingProvider } from './routing-provider';
 import { GeocodingProvider } from './geocoding-provider';
+import { OrdersModule } from '../orders/orders.module';
 
 /**
  * Rotas & Entregas (delivery): módulo da nova Central de entregas com mapa real.
@@ -11,7 +12,7 @@ import { GeocodingProvider } from './geocoding-provider';
  * núcleo puro em core-ai/routing (importado direto, sem acoplar ao CoreAiModule).
  */
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, OrdersModule],
   controllers: [DeliveryController],
   providers: [DeliveryService, RoutingProvider, GeocodingProvider],
   exports: [DeliveryService],

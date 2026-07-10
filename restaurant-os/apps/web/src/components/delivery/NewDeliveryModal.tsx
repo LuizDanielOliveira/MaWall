@@ -63,6 +63,9 @@ export function NewDeliveryModal({ token, onClose }: { token: string; onClose: (
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["delivery"] });
+      queryClient.invalidateQueries({ queryKey: ["orders"] });
+      queryClient.invalidateQueries({ queryKey: ["kitchen"] });
+      queryClient.invalidateQueries({ queryKey: ["bar"] });
       onClose(true);
     },
   });
@@ -71,10 +74,16 @@ export function NewDeliveryModal({ token, onClose }: { token: string; onClose: (
 
   return (
     <div className="ndl-overlay" onClick={() => onClose()}>
-      <div className="ndl-modal" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="ndl-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="new-delivery-title"
+        onClick={(e) => e.stopPropagation()}
+      >
         <header className="ndl-head">
-          <h3><Bike size={17} /> Nova entrega</h3>
-          <button className="ndl-x" onClick={() => onClose()}><X size={18} /></button>
+          <h3 id="new-delivery-title"><Bike size={17} /> Nova entrega</h3>
+          <button className="ndl-x" onClick={() => onClose()} aria-label="Fechar nova entrega"><X size={18} /></button>
         </header>
 
         <div className="ndl-body">

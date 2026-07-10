@@ -139,6 +139,18 @@ export class OrdersService {
                 },
               },
               {
+                code: {
+                  contains: search,
+                  mode: 'insensitive',
+                },
+              },
+              {
+                customerName: {
+                  contains: search,
+                  mode: 'insensitive',
+                },
+              },
+              {
                 session: {
                   table: {
                     OR: [
@@ -259,6 +271,7 @@ export class OrdersService {
         branchId,
       },
       include: {
+        delivery: true,
         session: {
           include: {
             table: true,
@@ -535,7 +548,7 @@ export class OrdersService {
         data: {
           tenantId: user.tenantId,
           branchId,
-          tableSessionId: order.tableSessionId,
+          tableSessionId: order.tableSessionId!,
           type: 'order.item.added',
           message: `${product.name} adicionado ao pedido`,
           createdBy: user.sub,
@@ -574,7 +587,7 @@ export class OrdersService {
         }),
         metadata: this.toJson({
           source: 'OrdersService.addItem',
-          tableSessionId: order.tableSessionId,
+          tableSessionId: order.tableSessionId!,
         }),
         createdBy: user.sub,
       });
@@ -773,7 +786,7 @@ export class OrdersService {
         data: {
           tenantId: user.tenantId,
           branchId,
-          tableSessionId: order.tableSessionId,
+          tableSessionId: order.tableSessionId!,
           type: 'order.item.cancelled',
           message: `${item.product.name} removido/cancelado do pedido`,
           createdBy: user.sub,
@@ -881,17 +894,26 @@ export class OrdersService {
       );
     }
 
-    if (order.session.status !== TableSessionStatus.OPEN) {
+    if (!order.tableSessionId || !order.session) {
+      throw new BadRequestException(
+        'Pedidos de balcão, retirada e entrega usam o fluxo omnicanal.',
+      );
+    }
+
+    const tableSessionId = order.tableSessionId;
+    const session = order.session;
+
+    if (session.status !== TableSessionStatus.OPEN) {
       throw new BadRequestException('Sessão da mesa não está aberta');
     }
 
-    if (!order.session.bill) {
+    if (!session.bill) {
       throw new BadRequestException('Conta da sessão não encontrada');
     }
 
-    await this.ensureOrderingAllowed(order.session, user.tenantId, branchId);
+    await this.ensureOrderingAllowed(session, user.tenantId, branchId);
 
-    const billId = order.session.bill.id;
+    const billId = session.bill.id;
 
     if (order.items.length === 0) {
       throw new BadRequestException('Pedido sem itens para enviar');
@@ -1004,14 +1026,16 @@ export class OrdersService {
       const updatedOrder = await tx.order.update({
         where: { id: orderId },
         data: {
-          status: hasProductionItems ? OrderStatus.SENT : OrderStatus.DELIVERED,
+          status: hasProductionItems
+            ? OrderStatus.IN_PREPARATION
+            : OrderStatus.DELIVERED,
           sentAt: new Date(),
         },
       });
 
       if (hasProductionItems) {
         await tx.restaurantTable.update({
-          where: { id: order.session.tableId },
+          where: { id: session.tableId },
           data: {
             status: TableStatus.ORDER_IN_PROGRESS,
           },
@@ -1021,8 +1045,8 @@ export class OrdersService {
           data: {
             tenantId: user.tenantId,
             branchId,
-            tableId: order.session.tableId,
-            fromStatus: order.session.table.status,
+            tableId: session.tableId,
+            fromStatus: session.table.status,
             toStatus: TableStatus.ORDER_IN_PROGRESS,
             reason: dto.note ?? 'Pedido enviado para preparo',
             createdBy: user.sub,
@@ -1034,7 +1058,7 @@ export class OrdersService {
         data: {
           tenantId: user.tenantId,
           branchId,
-          tableSessionId: order.tableSessionId,
+          tableSessionId,
           type: 'order.sent',
           message:
             dto.note ??
@@ -1125,6 +1149,9 @@ export class OrdersService {
     });
 
     const fullOrder = await this.findOne(user, orderId);
+    if (!fullOrder.session || !fullOrder.tableSessionId) {
+      throw new BadRequestException('Sessão da mesa não encontrada.');
+    }
     const stationTypes = new Set(
       fullOrder.kitchenTickets.map((ticket) => ticket.kitchenStation.type),
     );
@@ -1255,6 +1282,12 @@ export class OrdersService {
       throw new BadRequestException('Pedido em draft não encontrado');
     }
 
+    if (!order.tableSessionId || !order.session) {
+      throw new BadRequestException(
+        'Pedidos de balcão, retirada e entrega usam o fluxo omnicanal.',
+      );
+    }
+
     await this.ensureOrderingAllowed(order.session, tenantId, branchId);
 
     return order;
@@ -1367,20 +1400,22 @@ export class OrdersService {
         },
       });
 
-      await tx.tableSessionEvent.create({
-        data: {
-          tenantId: user.tenantId,
-          branchId,
-          tableSessionId: order.tableSessionId,
-          type: 'order.cancelled',
-          message: `Pedido cancelado: ${dto.reason ?? 'sem motivo'}`,
-          createdBy: user.sub,
-          metadata: this.toJson({
-            orderId: order.id,
-            reason: dto.reason ?? null,
-          }),
-        },
-      });
+      if (order.tableSessionId) {
+        await tx.tableSessionEvent.create({
+          data: {
+            tenantId: user.tenantId,
+            branchId,
+            tableSessionId: order.tableSessionId,
+            type: 'order.cancelled',
+            message: `Pedido cancelado: ${dto.reason ?? 'sem motivo'}`,
+            createdBy: user.sub,
+            metadata: this.toJson({
+              orderId: order.id,
+              reason: dto.reason ?? null,
+            }),
+          },
+        });
+      }
 
       await this.domainEventsService.appendWithin(tx, {
         tenantId: user.tenantId,
@@ -1490,6 +1525,7 @@ export class OrdersService {
 
   private orderListInclude() {
     return {
+      delivery: true,
       session: {
         include: {
           table: true,

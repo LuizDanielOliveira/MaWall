@@ -16,6 +16,7 @@ import {
   formatOrderTime,
   getOrderTableLabel,
   getOrderTotalCents,
+  orderChannelLabel,
   shortOrderId,
 } from "./orders.utils";
 
@@ -79,7 +80,7 @@ export function OrderDetailPanel({
     <aside className="order-detail-panel">
       <header className="order-detail-header">
         <div>
-          <span>Pedido #{shortOrderId(order.id)}</span>
+          <span>{order.code ?? `Pedido #${shortOrderId(order.id)}`}</span>
           <h3>{getOrderTableLabel(order)}</h3>
         </div>
         <button onClick={onClose} aria-label="Fechar detalhe">
@@ -97,8 +98,8 @@ export function OrderDetailPanel({
 
       <div className="order-detail-summary">
         <div>
-          <span>Sessão</span>
-          <strong>#{shortOrderId(order.tableSessionId)}</strong>
+          <span>Canal</span>
+          <strong>{orderChannelLabel[order.channel]}</strong>
         </div>
         <div>
           <span>Itens</span>
@@ -113,6 +114,36 @@ export function OrderDetailPanel({
           <strong>#{shortOrderId(order.createdBy ?? "sistema")}</strong>
         </div>
       </div>
+
+      {order.channel !== "DINE_IN" && (
+        <section className="order-detail-section order-fulfillment-card">
+          <header>
+            <strong>Atendimento</strong>
+          </header>
+          <div>
+            <span>Cliente</span>
+            <strong>{order.customerName || "Não informado"}</strong>
+          </div>
+          {order.customerPhone && (
+            <div>
+              <span>Telefone</span>
+              <strong>{order.customerPhone}</strong>
+            </div>
+          )}
+          {order.delivery?.addressLine && (
+            <div>
+              <span>Destino</span>
+              <strong>{order.delivery.addressLine}</strong>
+            </div>
+          )}
+          {order.fulfillmentNote && (
+            <div>
+              <span>Orientação</span>
+              <strong>{order.fulfillmentNote}</strong>
+            </div>
+          )}
+        </section>
+      )}
 
       <section className="order-detail-section">
         <header>
