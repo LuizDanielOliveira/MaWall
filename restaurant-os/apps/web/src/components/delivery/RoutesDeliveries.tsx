@@ -2,13 +2,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { Bike, Navigation, PackageCheck, Sparkles, TriangleAlert, Truck } from "lucide-react";
+import { BarChart3, Bike, Navigation, PackageCheck, Sparkles, TriangleAlert, Truck, UserPlus } from "lucide-react";
 import {
   api,
   type DeliveryCourier,
   type DeliveryDto,
   type DeliveryOverview,
 } from "../../lib/api";
+import { CourierOperationsModal } from './CourierOperationsModal';
 
 /**
  * ROTAS & ENTREGAS — mapa VIVO. Roteamento de rua real (OSRM, vindo do backend),
@@ -75,14 +76,29 @@ function pointAt(pts: [number, number][], cum: number[], target: number): { pos:
     const n = pts.length;
     return { pos: pts[n - 1], brg: n > 1 ? bearing(pts[n - 2], pts[n - 1]) : 0, idx: n - 1 };
   }
-  let i = 1;
-  while (i < cum.length && cum[i] < target) i++;
+  let low = 1;
+  let high = cum.length - 1;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (cum[mid] < target) low = mid + 1;
+    else high = mid;
+  }
+  const i = low;
   const t = (target - cum[i - 1]) / (cum[i] - cum[i - 1] || 1);
   const pos: [number, number] = [
     pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t,
     pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t,
   ];
   return { pos, brg: bearing(pts[i - 1], pts[i]), idx: i - 1 };
+}
+
+function capRoutePoints(points: [number, number][], max = 350): [number, number][] {
+  if (points.length <= max) return points;
+  const result: [number, number][] = [points[0]];
+  const step = (points.length - 1) / (max - 1);
+  for (let i = 1; i < max - 1; i += 1) result.push(points[Math.round(i * step)]);
+  result.push(points[points.length - 1]);
+  return result;
 }
 
 interface Vehicle {
@@ -96,6 +112,7 @@ interface Vehicle {
   marker: L.Marker;
   traveled: L.Polyline;
   remaining: L.Polyline;
+  lastIdx: number;
 }
 
 export function RoutesDeliveries({ token, realtimeActive }: { token: string | null; realtimeActive?: boolean }) {
@@ -108,11 +125,13 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
   const vehicleLayer = useRef<L.LayerGroup | null>(null);
   const [mapStyle, setMapStyle] = useState("streets-v12");
   const vehicles = useRef<Map<string, Vehicle>>(new Map());
+  const deliveryMarkers = useRef<Map<string, L.Marker>>(new Map());
+  const lastFitSignature = useRef('');
   const clockOffset = useRef(0); // serverNow - clientNow
   const arrivedRef = useRef<Set<string>>(new Set());
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [arrivedVersion, setArrivedVersion] = useState(0);
-  const [nowTick, setNowTick] = useState(Date.now());
+  const [courierModal, setCourierModal] = useState<'team' | 'summary' | null>(null);
   // Velocidade da SIMULAÇÃO do timer (o ETA é real; aqui só aceleramos a
   // visualização do trajeto para dar pra assistir a moto percorrer a rua).
   const [simSpeed, setSimSpeed] = useState(1);
@@ -140,17 +159,17 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
     return m;
   }, [data?.couriers]);
 
-  // Contagem regressiva do prazo (tick de 1s) + relógio do servidor.
-  useEffect(() => {
-    const t = setInterval(() => setNowTick(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, []);
   const serverNow = () => Date.now() + clockOffset.current;
 
   // Init do mapa (uma vez). O tile-layer é gerido por outro effect (troca de estilo).
   useEffect(() => {
     if (!mapRef.current || mapObj.current || !data?.origin) return;
-    const map = L.map(mapRef.current, { center: [data.origin.lat, data.origin.lng], zoom: 13, zoomControl: true });
+    const map = L.map(mapRef.current, {
+      center: [data.origin.lat, data.origin.lng],
+      zoom: 13,
+      zoomControl: true,
+      preferCanvas: true,
+    });
     zoneLayer.current = L.layerGroup().addTo(map);
     staticLayer.current = L.layerGroup().addTo(map);
     vehicleLayer.current = L.layerGroup().addTo(map);
@@ -161,7 +180,7 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
       mapObj.current = null;
       tileRef.current = null;
     };
-  }, [data?.origin]);
+  }, [data?.origin?.lat, data?.origin?.lng]);
 
   // Tile-layer: estilos Mapbox (bonitos) com token; senão CartoDB Voyager.
   useEffect(() => {
@@ -171,12 +190,12 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
     let layer: L.TileLayer;
     if (data?.mapboxToken) {
       layer = L.tileLayer(
-        `https://api.mapbox.com/styles/v1/mapbox/${mapStyle}/tiles/512/{z}/{x}/{y}@2x?access_token=${data.mapboxToken}`,
-        { maxZoom: 20, tileSize: 512, zoomOffset: -1, attribution: "© Mapbox © OpenStreetMap" },
+        `https://api.mapbox.com/styles/v1/mapbox/${mapStyle}/tiles/512/{z}/{x}/{y}?access_token=${data.mapboxToken}`,
+        { maxZoom: 20, tileSize: 512, zoomOffset: -1, detectRetina: true, updateWhenIdle: true, keepBuffer: 2, attribution: "© Mapbox © OpenStreetMap" },
       );
     } else {
       layer = L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-        maxZoom: 20, subdomains: "abcd", attribution: "© OpenStreetMap © CARTO",
+        maxZoom: 20, subdomains: "abcd", detectRetina: true, updateWhenIdle: true, keepBuffer: 2, attribution: "© OpenStreetMap © CARTO",
       });
     }
     layer.addTo(map);
@@ -196,6 +215,7 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
     vlayer.clearLayers();
     zoneLayer.current?.clearLayers();
     vehicles.current.clear();
+    deliveryMarkers.current.clear();
 
     // Anéis das ZONAS de entrega (raio + taxa) — maior por baixo.
     const zones = [...(data.deliveryConfig?.zones ?? [])].sort((a, b) => b.maxKm - a.maxKm);
@@ -230,11 +250,11 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
         bounds.push([d.lat, d.lng]);
       }
       const meta = STATUS_META[d.status];
-      const sel = d.id === selectedId ? " rd-pin-sel" : "";
       const label = d.routeSeq ? `<b>${d.routeSeq}</b>` : "";
       const m = L.marker([d.lat, d.lng], {
-        icon: L.divIcon({ className: "", html: `<div class="rd-pin rd-pin-drop${sel}" style="--rd:${meta.color}">${label}</div>`, iconSize: [26, 26], iconAnchor: [13, 26] }),
+        icon: L.divIcon({ className: "", html: `<div class="rd-pin rd-pin-drop" style="--rd:${meta.color}">${label}</div>`, iconSize: [26, 26], iconAnchor: [13, 26] }),
       }).addTo(stat);
+      deliveryMarkers.current.set(d.id, m);
       m.bindTooltip(
         `${escapeHtml(d.code)} · ${escapeHtml(d.customerName)}<br>${escapeHtml(d.neighborhood ?? d.addressLine)} · ${brl(d.totalCents)}`,
         { direction: "top", offset: [0, -24] },
@@ -243,7 +263,7 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
 
       // Veículo ao vivo para entregas em rota com geometria real.
       if (d.status === "DISPATCHED" && Array.isArray(d.routeGeometry) && d.routeGeometry.length >= 2 && d.dispatchedAt) {
-        const pts = d.routeGeometry.map(([lng, lat]) => [lat, lng] as [number, number]);
+        const pts = capRoutePoints(d.routeGeometry.map(([lng, lat]) => [lat, lng] as [number, number]));
         const { cum, total } = cumulative(pts);
         const color = d.courierId ? courierColor.get(d.courierId) ?? "#2563eb" : "#8b5cf6";
         const vehName = data.couriers.find((c) => c.id === d.courierId)?.vehicle ?? "MOTO";
@@ -259,18 +279,27 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
           durationSec: d.routeDurationSec ?? (d.etaMinutes ?? 15) * 60,
           dispatchedMs: Date.parse(d.dispatchedAt),
           color, emoji: VEH_EMOJI[vehName] ?? "🛵",
-          marker, traveled, remaining,
+          marker, traveled, remaining, lastIdx: -1,
         });
       }
     }
 
-    if (bounds.length > 1) map.fitBounds(L.latLngBounds(bounds).pad(0.18), { animate: true });
-    else map.setView([data.origin.lat, data.origin.lng], 14, { animate: true }); // só a origem
-  }, [data, selectedId, courierColor]);
+    const fitSignature = bounds.map((point) => Array.isArray(point) ? point.join(',') : String(point)).sort().join('|');
+    if (fitSignature !== lastFitSignature.current) {
+      lastFitSignature.current = fitSignature;
+      if (bounds.length > 1) map.fitBounds(L.latLngBounds(bounds).pad(0.18), { animate: false });
+      else map.setView([data.origin.lat, data.origin.lng], 14, { animate: false });
+    }
+  }, [data, courierColor]);
 
-  // Loop de animação (rAF): move os veículos pela rota conforme o tempo.
   useEffect(() => {
-    let raf = 0;
+    for (const [id, marker] of deliveryMarkers.current) {
+      marker.getElement()?.querySelector('.rd-pin-drop')?.classList.toggle('rd-pin-sel', id === selectedId);
+    }
+  }, [selectedId, data]);
+
+  // Atualização limitada a 10 fps: visualmente fluida sem ocupar a thread principal.
+  useEffect(() => {
     const step = () => {
       const t = serverNow();
       for (const [id, v] of vehicles.current) {
@@ -278,8 +307,11 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
         const frac = Math.max(0, Math.min(1, v.durationSec > 0 ? elapsed / v.durationSec : 1));
         const { pos, idx } = pointAt(v.pts, v.cum, frac * v.total);
         v.marker.setLatLng(pos);
-        v.traveled.setLatLngs([...v.pts.slice(0, idx + 1), pos]);
-        v.remaining.setLatLngs([pos, ...v.pts.slice(idx + 1)]);
+        if (idx !== v.lastIdx) {
+          v.traveled.setLatLngs([...v.pts.slice(0, idx + 1), pos]);
+          v.remaining.setLatLngs([pos, ...v.pts.slice(idx + 1)]);
+          v.lastIdx = idx;
+        }
         if (frac >= 1 && !arrivedRef.current.has(id)) {
           arrivedRef.current.add(id);
           setArrivedVersion((x) => x + 1);
@@ -288,10 +320,9 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
           setArrivedVersion((x) => x + 1);
         }
       }
-      raf = requestAnimationFrame(step);
     };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
+    const timer = window.setInterval(step, 100);
+    return () => window.clearInterval(timer);
   }, []);
 
   if (!token) return null;
@@ -389,7 +420,13 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
         )}
 
         <section className="rd-couriers">
-          <span className="rd-section-title"><Truck size={13} /> Entregadores</span>
+          <div className="rd-section-head">
+            <span className="rd-section-title"><Truck size={13} /> Entregadores</span>
+            <div>
+              <button onClick={() => setCourierModal('summary')}><BarChart3 size={13} /> Resumo</button>
+              <button onClick={() => setCourierModal('team')}><UserPlus size={13} /> Cadastrar</button>
+            </div>
+          </div>
           {couriers.map((c) => {
             const route = data?.intel.routes.find((r) => r.courierId === c.id) ?? null;
             return (
@@ -427,7 +464,7 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
               selected={d.id === selectedId}
               busy={busy}
               arrived={arrivedRef.current.has(d.id)}
-              nowMs={nowTick + clockOffset.current}
+              clockOffset={clockOffset.current}
               simSpeed={simSpeed}
               onSelect={() => setSelectedId(d.id)}
               onDispatch={() => dispatchMut.mutate(d.id)}
@@ -439,6 +476,13 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
         {/* arrivedVersion força re-render quando alguém chega */}
         <span hidden>{arrivedVersion}</span>
       </aside>
+      {courierModal && (
+        <CourierOperationsModal
+          token={token}
+          initialTab={courierModal}
+          onClose={() => setCourierModal(null)}
+        />
+      )}
     </div>
   );
 }
@@ -463,7 +507,12 @@ function DeliveryRow({ d, selected, couriers, busy, onSelect, onAssign }: { d: D
   );
 }
 
-function ActiveRow({ d, selected, busy, arrived, nowMs, simSpeed, onSelect, onDispatch, onDeliver }: { d: DeliveryDto; selected: boolean; busy: boolean; arrived: boolean; nowMs: number; simSpeed: number; onSelect: () => void; onDispatch: () => void; onDeliver: () => void }) {
+function ActiveRow({ d, selected, busy, arrived, clockOffset, simSpeed, onSelect, onDispatch, onDeliver }: { d: DeliveryDto; selected: boolean; busy: boolean; arrived: boolean; clockOffset: number; simSpeed: number; onSelect: () => void; onDispatch: () => void; onDeliver: () => void }) {
+  const [nowMs, setNowMs] = useState(() => Date.now() + clockOffset);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now() + clockOffset), 1_000);
+    return () => window.clearInterval(timer);
+  }, [clockOffset]);
   // Contagem regressiva do prazo — no MESMO relógio simulado do marcador, para
   // marcador e cronômetro contarem a mesma história (ETA real acelerado à vista).
   let timer: { text: string; tone: "ok" | "warn" | "late" | "arrived" } | null = null;

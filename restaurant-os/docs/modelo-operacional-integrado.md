@@ -142,22 +142,37 @@ PENDING → ASSIGNED → DISPATCHED → DELIVERED
 - Atraso é calculado contra `deadlineAt`, não contra um número solto na tela.
 - A Sinapse pode sugerir agrupamento; despacho autônomo requer alto mérito e política explícita.
 
+### Entregadores e fechamento operacional
+
+- Entregador é cadastro da filial, com nome, telefone, veículo, placa, documento, observações, estado ativo e disponibilidade.
+- Cadastro inativo não aparece para atribuição. Entregador com entrega `ASSIGNED` ou `DISPATCHED` não pode ficar offline nem ser inativado.
+- Ao despachar, o entregador passa a `ON_ROUTE`; quando conclui a última entrega ativa, volta a `AVAILABLE`.
+- O resumo diário usa 00h até o instante da consulta. O resumo por sessão de caixa usa exatamente `CashRegister.openedAt` até `closedAt` ou agora, se aberto.
+- Por entregador, a conferência mostra atribuições, saídas, conclusões, venda entregue, taxa, recebimento vinculado ao caixa, distância, tempo médio, atrasos e percentual no prazo.
+- Venda entregue e valor recebido são conceitos separados: a primeira deriva da entrega concluída; o segundo, dos pagamentos da conta vinculada. A diferença permanece visível.
+
+### Contrato de desempenho do mapa
+
+- `GET /delivery/overview` é consulta pura: não chama roteador externo nem grava backfill durante a abertura do mapa.
+- Geometria real nasce no despacho. Registros legados sem geometria recebem somente uma linha estimada na resposta, sem bloquear a tela.
+- Geometrias são reduzidas no transporte e novamente no desenho, preservando início e destino.
+- Trocar seleção não recria pins, rotas ou tiles; enquadramento só muda quando o conjunto espacial muda.
+- Veículos atualizam em frequência limitada, e tiles usam retina sob demanda e carregamento ocioso.
+
 ## 7. Conta, pagamento e caixa
 
-### Falha estrutural ainda aberta — P0
-
-`Bill.tableSessionId` ainda é obrigatório. Assim, os novos canais já produzem e movimentam estoque, mas não fecham o ciclo financeiro no mesmo agregado de conta. Até a generalização abaixo, totais de canais sem mesa não devem ser anunciados como faturamento conciliado.
-
-### Regra-alvo
+### P0 implementado — origem financeira omnicanal
 
 Generalizar `Bill` para ter exatamente uma origem:
 
 - `tableSessionId` para mesa; ou
 - `orderId` para balcão, retirada e entrega.
 
-Adicionar `channel`, relação com pedido e constraint de exclusividade. A conta direta nasce `PAYMENT_REQUESTED`; a conta de mesa continua `OPEN` até solicitação.
+`Bill` possui `channel`, relação com pedido e constraint de exclusividade no banco. A conta direta nasce `PAYMENT_REQUESTED`; a conta de mesa continua `OPEN` até solicitação.
 
 Itens da conta são snapshots das linhas. Taxa de entrega vira item financeiro separado. Taxa de serviço só se aplica aos canais configurados; por padrão, apenas mesa.
+
+Na mesma transação que cria balcão, retirada ou entrega, o sistema cria a conta, copia as linhas financeiras, separa a taxa de entrega e emite `bill.opened` e `bill.payment_requested`. A Central de Conta pesquisa código, cliente, telefone e endereço, registra pagamento, fecha venda, imprime documentos e concilia o caixa sem inventar sessão de mesa.
 
 ### Pagamento
 
@@ -260,13 +275,13 @@ Cada ação sobe por mérito medido e pode regredir. Dinheiro, acesso, cancelame
 
 ## 14. Sequência de entrega
 
-### P0 — fechar a verdade comercial
+### P0 — verdade comercial entregue; endurecimento contínuo
 
-1. Generalizar `Bill` para mesa ou pedido direto.
-2. Criar conta e itens financeiros junto com pedido direto/delivery.
-3. Expor pagamento/fechamento por canal e ajustar caixa/documentos.
-4. Incluir todos os canais na reconciliação e relatórios.
-5. Adicionar testes de contrato cobrindo pedido → produção → pagamento → relatório.
+1. **Entregue:** `Bill` com origem exclusiva em mesa ou pedido direto.
+2. **Entregue:** conta e itens financeiros atômicos em balcão, retirada e delivery.
+3. **Entregue:** pagamento, fechamento, documentos, caixa e busca omnicanal.
+4. **Entregue:** cadastro de entregadores e resumo diário/por sessão de caixa.
+5. **Contínuo:** ampliar testes de contrato ponta a ponta para cada método de pagamento e política de estoque.
 
 ### P1 — fulfillment completo
 

@@ -73,7 +73,13 @@ export function BillCard({
           <Clock3 size={13} /> {elapsed} min
         </span>
         <span>
-          Sessão {bill.session?.status === 'OPEN' ? 'aberta' : 'encerrada'}
+          {bill.tableSessionId
+            ? `Sessão ${bill.session?.status === 'OPEN' ? 'aberta' : 'encerrada'}`
+            : bill.channel === 'DELIVERY'
+              ? 'Entrega'
+              : bill.channel === 'TAKEAWAY'
+                ? 'Retirada'
+                : 'Balcão'}
         </span>
         {requestedAt && <span>Pedida {formatBillTime(requestedAt)}</span>}
       </div>

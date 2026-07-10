@@ -1,0 +1,251 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { BarChart3, Bike, Pencil, Plus, Power, Sparkles, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  api,
+  type CourierInput,
+  type DeliveryCourier,
+} from '../../lib/api';
+
+type Tab = 'team' | 'summary';
+type FormState = {
+  name: string;
+  phone: string;
+  vehicle: 'MOTO' | 'BIKE' | 'CAR';
+  plate: string;
+  document: string;
+  notes: string;
+};
+
+const emptyForm: FormState = {
+  name: '',
+  phone: '',
+  vehicle: 'MOTO',
+  plate: '',
+  document: '',
+  notes: '',
+};
+
+const money = (value: number) =>
+  (value / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+export function CourierOperationsModal({
+  token,
+  initialTab = 'team',
+  onClose,
+}: {
+  token: string;
+  initialTab?: Tab;
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [tab, setTab] = useState<Tab>(initialTab);
+  const [editing, setEditing] = useState<DeliveryCourier | null>(null);
+  const [form, setForm] = useState<FormState>(emptyForm);
+  const [cashRegisterId, setCashRegisterId] = useState('');
+  const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [onClose]);
+
+  const couriersQuery = useQuery({
+    queryKey: ['delivery', 'couriers', 'manage'],
+    queryFn: () => api.deliveryCouriers(token),
+  });
+  const cashQuery = useQuery({
+    queryKey: ['cash-registers', 'courier-summary-options'],
+    queryFn: () => api.cashRegisters(token, { page: 1, limit: 50 }),
+    enabled: tab === 'summary',
+  });
+  const summaryQuery = useQuery({
+    queryKey: ['delivery', 'couriers', 'summary', cashRegisterId || 'today'],
+    queryFn: () =>
+      api.deliveryCourierSummary(
+        token,
+        cashRegisterId ? { cashRegisterId } : undefined,
+      ),
+    enabled: tab === 'summary',
+  });
+
+  const invalidate = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['delivery'] }),
+      queryClient.invalidateQueries({ queryKey: ['delivery', 'couriers'] }),
+    ]);
+  };
+
+  const saveMut = useMutation({
+    mutationFn: (payload: CourierInput & { name: string }) =>
+      editing
+        ? api.deliveryUpdateCourier(token, editing.id, payload)
+        : api.deliveryCreateCourier(token, payload),
+    onSuccess: async () => {
+      setMessage(editing ? 'Cadastro atualizado.' : 'Entregador cadastrado.');
+      setEditing(null);
+      setForm(emptyForm);
+      await invalidate();
+    },
+    onError: (error) => setMessage(error instanceof Error ? error.message : 'Não foi possível salvar.'),
+  });
+  const updateMut = useMutation({
+    mutationFn: ({ id, body }: { id: string; body: CourierInput }) =>
+      api.deliveryUpdateCourier(token, id, body),
+    onSuccess: invalidate,
+    onError: (error) => setMessage(error instanceof Error ? error.message : 'Não foi possível atualizar.'),
+  });
+  const statusMut = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: DeliveryCourier['status'] }) =>
+      api.deliveryUpdateCourierStatus(token, id, status),
+    onSuccess: invalidate,
+    onError: (error) => setMessage(error instanceof Error ? error.message : 'Não foi possível alterar o status.'),
+  });
+
+  useEffect(() => {
+    if (!editing) return;
+    setForm({
+      name: editing.name,
+      phone: editing.phone ?? '',
+      vehicle: editing.vehicle as FormState['vehicle'],
+      plate: editing.plate ?? '',
+      document: editing.document ?? '',
+      notes: editing.notes ?? '',
+    });
+  }, [editing]);
+
+  const sessions = useMemo(() => cashQuery.data?.data ?? [], [cashQuery.data]);
+  const summary = summaryQuery.data;
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (form.name.trim().length < 2) return;
+    saveMut.mutate({
+      name: form.name.trim(),
+      phone: form.phone.trim(),
+      vehicle: form.vehicle,
+      plate: form.plate.trim(),
+      document: form.document.trim(),
+      notes: form.notes.trim(),
+    });
+  }
+
+  return (
+    <div className="rd-modal-backdrop" role="presentation" onMouseDown={onClose}>
+      <section
+        className="rd-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="courier-modal-title"
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <header className="rd-modal-head">
+          <div>
+            <span>Operação de última milha</span>
+            <h2 id="courier-modal-title"><Bike size={19} /> Entregadores</h2>
+          </div>
+          <button aria-label="Fechar" onClick={onClose}><X size={18} /></button>
+        </header>
+
+        <nav className="rd-modal-tabs" aria-label="Seções de entregadores">
+          <button className={tab === 'team' ? 'is-on' : ''} onClick={() => setTab('team')}>
+            <Bike size={15} /> Equipe e cadastro
+          </button>
+          <button className={tab === 'summary' ? 'is-on' : ''} onClick={() => setTab('summary')}>
+            <BarChart3 size={15} /> Resumo por período
+          </button>
+        </nav>
+
+        {message && <div className="rd-modal-message" role="status">{message}</div>}
+
+        {tab === 'team' ? (
+          <div className="rd-team-grid">
+            <form className="rd-courier-form" onSubmit={submit}>
+              <header>
+                <strong>{editing ? 'Editar cadastro' : 'Novo entregador'}</strong>
+                <span>Dados operacionais e de identificação.</span>
+              </header>
+              <label>Nome completo<input required minLength={2} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
+              <div className="rd-form-row">
+                <label>Telefone<input inputMode="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
+                <label>Veículo<select value={form.vehicle} onChange={(e) => setForm({ ...form, vehicle: e.target.value as FormState['vehicle'] })}><option value="MOTO">Moto</option><option value="BIKE">Bicicleta</option><option value="CAR">Carro</option></select></label>
+              </div>
+              <div className="rd-form-row">
+                <label>Placa<input maxLength={12} value={form.plate} onChange={(e) => setForm({ ...form, plate: e.target.value.toUpperCase() })} /></label>
+                <label>Documento<input maxLength={30} value={form.document} onChange={(e) => setForm({ ...form, document: e.target.value })} /></label>
+              </div>
+              <label>Observações<textarea maxLength={300} rows={3} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></label>
+              <div className="rd-form-actions">
+                {editing && <button type="button" onClick={() => { setEditing(null); setForm(emptyForm); }}>Cancelar</button>}
+                <button className="is-primary" disabled={saveMut.isPending} type="submit"><Plus size={15} /> {saveMut.isPending ? 'Salvando...' : editing ? 'Salvar alterações' : 'Cadastrar'}</button>
+              </div>
+            </form>
+
+            <div className="rd-team-list">
+              <header><strong>Equipe cadastrada</strong><span>{couriersQuery.data?.length ?? 0} pessoas</span></header>
+              {couriersQuery.isLoading && <p>Carregando equipe...</p>}
+              {couriersQuery.data?.map((courier) => (
+                <article key={courier.id} className={!courier.isActive ? 'is-inactive' : ''}>
+                  <span className={`rd-team-avatar st-${courier.status}`}>{courier.vehicle === 'BIKE' ? '🚲' : courier.vehicle === 'CAR' ? '🚗' : '🛵'}</span>
+                  <div>
+                    <strong>{courier.name}</strong>
+                    <small>{courier.plate || courier.phone || 'Sem placa/telefone'} · {courier.activeCount} ativa(s)</small>
+                    <span>{!courier.isActive ? 'Cadastro inativo' : courier.status === 'AVAILABLE' ? 'Disponível' : courier.status === 'ON_ROUTE' ? 'Em rota' : 'Offline'}</span>
+                  </div>
+                  <div className="rd-team-actions">
+                    <button title="Editar" onClick={() => setEditing(courier)}><Pencil size={14} /></button>
+                    {courier.isActive && courier.status !== 'ON_ROUTE' && (
+                      <button title={courier.status === 'AVAILABLE' ? 'Ficar offline' : 'Ficar disponível'} onClick={() => statusMut.mutate({ id: courier.id, status: courier.status === 'AVAILABLE' ? 'OFFLINE' : 'AVAILABLE' })}><Power size={14} /></button>
+                    )}
+                    <button onClick={() => updateMut.mutate({ id: courier.id, body: { isActive: !courier.isActive } })}>{courier.isActive ? 'Inativar' : 'Ativar'}</button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="rd-summary">
+            <div className="rd-summary-filter">
+              <label>Período<select value={cashRegisterId} onChange={(e) => setCashRegisterId(e.target.value)}><option value="">Hoje (00h até agora)</option>{sessions.map((entry) => <option key={entry.cashRegister.id} value={entry.cashRegister.id}>{entry.cashRegister.name} · {new Date(entry.period.openedAt).toLocaleString('pt-BR')} {entry.period.closedAt ? '· fechado' : '· aberto'}</option>)}</select></label>
+              <span>{summary ? `${new Date(summary.from).toLocaleString('pt-BR')} — ${new Date(summary.to).toLocaleString('pt-BR')}` : 'Carregando período...'}</span>
+            </div>
+            {summary && (
+              <>
+                <div className={`rd-summary-insight is-${summary.insight.status.toLowerCase()}`}>
+                  <Sparkles size={17} />
+                  <div>
+                    <span>Sinapse · decisão explicável</span>
+                    <strong>{summary.insight.title}</strong>
+                    <p>{summary.insight.message}</p>
+                    <small>{summary.insight.evidence.join(' · ')}</small>
+                  </div>
+                </div>
+                <div className="rd-summary-kpis">
+                  <div><span>Motoboys operando</span><strong>{summary.totals.couriers}</strong></div>
+                  <div><span>Entregas concluídas</span><strong>{summary.totals.delivered}</strong></div>
+                  <div><span>Vendas entregues</span><strong>{money(summary.totals.grossCents)}</strong></div>
+                  <div><span>Recebido no caixa</span><strong>{money(summary.totals.receivedCents)}</strong></div>
+                  <div><span>Taxas de entrega</span><strong>{money(summary.totals.deliveryFeesCents)}</strong></div>
+                </div>
+                <div className="rd-summary-table-wrap">
+                  <table className="rd-summary-table">
+                    <thead><tr><th>Entregador</th><th>Entregas</th><th>Vendas</th><th>Recebido</th><th>Distância</th><th>Tempo médio</th><th>No prazo</th></tr></thead>
+                    <tbody>{summary.rows.map((row) => <tr key={row.courier.id}><td><strong>{row.courier.name}</strong><small>{row.courier.plate || row.courier.vehicle}</small></td><td>{row.delivered}<small>{row.dispatched} saídas</small></td><td>{money(row.grossCents)}<small>{money(row.deliveryFeesCents)} taxas</small></td><td>{money(row.receivedCents)}</td><td>{(row.distanceMeters / 1000).toFixed(1)} km</td><td>{row.averageDeliveryMinutes == null ? '—' : `${row.averageDeliveryMinutes} min`}</td><td>{row.onTimeRate == null ? '—' : `${row.onTimeRate}%`}<small>{row.lateCount} atraso(s)</small></td></tr>)}</tbody>
+                  </table>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

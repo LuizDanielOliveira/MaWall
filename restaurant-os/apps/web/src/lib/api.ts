@@ -1158,6 +1158,7 @@ export type Order = {
   updatedAt?: string;
   session?: TableSession | null;
   delivery?: DeliveryOrderSummary | null;
+  bill?: Bill | null;
   items?: OrderItem[];
   kitchenTickets?: KitchenTicket[];
 };
@@ -1229,7 +1230,9 @@ export type Bill = {
   id: string;
   tenantId: string;
   branchId: string;
-  tableSessionId: string;
+  tableSessionId: string | null;
+  orderId: string | null;
+  channel: OrderChannel;
   status: BillStatus;
   subtotalCents: number;
   serviceFeeCents: number;
@@ -1242,7 +1245,8 @@ export type Bill = {
   updatedAt: string;
   items?: BillItem[];
   payments?: ExternalPaymentRecord[];
-  session?: TableSession;
+  session?: TableSession | null;
+  order?: Order | null;
 };
 
 export type BillsQuery = {
@@ -1832,9 +1836,56 @@ export type DeliveryQuote = {
 export type DeliveryCourier = {
   id: string;
   name: string;
+  phone: string | null;
   vehicle: string;
+  plate: string | null;
+  document: string | null;
+  notes: string | null;
+  isActive: boolean;
   status: "AVAILABLE" | "ON_ROUTE" | "OFFLINE";
   activeCount: number;
+};
+export type CourierInput = {
+  name?: string;
+  phone?: string;
+  vehicle?: "MOTO" | "BIKE" | "CAR";
+  plate?: string;
+  document?: string;
+  notes?: string;
+  isActive?: boolean;
+};
+export type CourierSummary = {
+  source: "DAY" | "CUSTOM" | "CASH_REGISTER";
+  from: string;
+  to: string;
+  cashRegister: { id: string; name: string; openedAt: string; closedAt: string | null } | null;
+  totals: {
+    couriers: number;
+    delivered: number;
+    grossCents: number;
+    deliveryFeesCents: number;
+    receivedCents: number;
+  };
+  insight: {
+    status: "INSUFFICIENT_EVIDENCE" | "ATTENTION" | "HEALTHY";
+    title: string;
+    message: string;
+    evidence: string[];
+  };
+  rows: Array<{
+    courier: { id: string; name: string; vehicle: string; plate: string | null; isActive: boolean };
+    assigned: number;
+    dispatched: number;
+    delivered: number;
+    grossCents: number;
+    deliveryFeesCents: number;
+    receivedCents: number;
+    receivedByMethod: Record<string, number>;
+    distanceMeters: number;
+    averageDeliveryMinutes: number | null;
+    lateCount: number;
+    onTimeRate: number | null;
+  }>;
 };
 export type DeliveryRouteLeg = {
   id: string;
@@ -1881,6 +1932,7 @@ export type DeliveryOverview = {
     deliveredToday: number;
     pendingValueCents: number;
     avgTicketCents: number;
+    feesTodayCents: number;
   };
   intel: {
     batches: DeliveryBatch[];
@@ -3420,6 +3472,21 @@ export const api = {
 
   deliveryOverview(token: string) {
     return apiFetch<DeliveryOverview>("/delivery/overview", { token });
+  },
+  deliveryCouriers(token: string) {
+    return apiFetch<DeliveryCourier[]>("/delivery/couriers", { token });
+  },
+  deliveryCreateCourier(token: string, body: CourierInput & { name: string }) {
+    return apiFetch<DeliveryCourier>("/delivery/couriers", { token, method: "POST", body });
+  },
+  deliveryUpdateCourier(token: string, id: string, body: CourierInput) {
+    return apiFetch<DeliveryCourier>(`/delivery/couriers/${id}`, { token, method: "PATCH", body });
+  },
+  deliveryUpdateCourierStatus(token: string, id: string, status: DeliveryCourier["status"]) {
+    return apiFetch<DeliveryCourier>(`/delivery/couriers/${id}/status`, { token, method: "PATCH", body: { status } });
+  },
+  deliveryCourierSummary(token: string, query?: { from?: string; to?: string; cashRegisterId?: string }) {
+    return apiFetch<CourierSummary>("/delivery/couriers/summary", { token, query });
   },
   deliveryAssign(token: string, id: string, courierId: string) {
     return apiFetch<DeliveryRoutePlan>(`/delivery/${id}/assign`, {

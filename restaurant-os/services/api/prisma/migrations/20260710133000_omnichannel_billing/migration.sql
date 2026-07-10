@@ -1,0 +1,2 @@
+-- Reserved migration sequence. The complete omnichannel billing schema is
+-- applied by 20260710160000_omnichannel_finance_couriers.

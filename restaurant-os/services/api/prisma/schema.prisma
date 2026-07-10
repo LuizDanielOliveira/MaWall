@@ -849,6 +849,10 @@ model Courier {
   name      String
   phone     String?
   vehicle   String        @default("MOTO") // MOTO | BIKE | CAR
+  plate     String?
+  document  String?
+  notes     String?
+  isActive  Boolean       @default(true)
   status    CourierStatus @default(AVAILABLE)
   createdAt DateTime      @default(now())
   updatedAt DateTime      @updatedAt
@@ -858,6 +862,7 @@ model Courier {
 
   @@index([tenantId, branchId])
   @@index([status])
+  @@index([isActive])
 }
 
 model DeliveryOrder {
@@ -1121,6 +1126,7 @@ model Order {
 
   session TableSession? @relation(fields: [tableSessionId], references: [id], onDelete: Cascade)
   delivery DeliveryOrder?
+  bill Bill? @relation("DirectOrderBill")
 
   items          OrderItem[]
   kitchenTickets KitchenTicket[]
@@ -1241,7 +1247,9 @@ model Bill {
   id              String     @id @default(uuid())
   tenantId        String
   branchId        String
-  tableSessionId  String     @unique
+  tableSessionId  String?    @unique
+  orderId         String?    @unique
+  channel         OrderChannel @default(DINE_IN)
   status          BillStatus @default(OPEN)
   subtotalCents   Int        @default(0)
   serviceFeeCents Int        @default(0)
@@ -1253,13 +1261,15 @@ model Bill {
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
 
-  session TableSession @relation(fields: [tableSessionId], references: [id], onDelete: Cascade)
+  session TableSession? @relation(fields: [tableSessionId], references: [id], onDelete: Cascade)
+  order   Order?        @relation("DirectOrderBill", fields: [orderId], references: [id], onDelete: Cascade)
 
   items    BillItem[]
   splits   BillSplit[]
   payments ExternalPaymentRecord[]
 
   @@index([tenantId, branchId])
+  @@index([tenantId, branchId, channel])
   @@index([status])
 }
 
@@ -1907,7 +1917,9 @@ model BillStateView {
   billId             String    @id
   tenantId           String
   branchId           String?
-  tableSessionId     String
+  tableSessionId     String?
+  orderId            String?
+  channel            String    @default("DINE_IN")
   status             String
   totalCents         Int       @default(0)
   paidCents          Int       @default(0)
@@ -1921,6 +1933,7 @@ model BillStateView {
 
   @@index([tenantId, branchId, status])
   @@index([tableSessionId])
+  @@index([orderId])
 }
 
 // Read model do agregado TableSession (A3), derivado do event store.

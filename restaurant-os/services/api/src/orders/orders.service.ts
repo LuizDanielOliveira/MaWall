@@ -272,6 +272,9 @@ export class OrdersService {
       },
       include: {
         delivery: true,
+        bill: {
+          include: { items: true, payments: true },
+        },
         session: {
           include: {
             table: true,
@@ -1526,6 +1529,7 @@ export class OrdersService {
   private orderListInclude() {
     return {
       delivery: true,
+      bill: true,
       session: {
         include: {
           table: true,

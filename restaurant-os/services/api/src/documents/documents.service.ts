@@ -164,6 +164,7 @@ export class DocumentsService {
       include: {
         items: { orderBy: { createdAt: 'asc' } },
         session: { include: { table: true } },
+        order: true,
         payments: { orderBy: { createdAt: 'asc' } },
       },
     });
@@ -192,8 +193,8 @@ export class DocumentsService {
     }
 
     const data = {
-      table: bill.session.table.code,
-      openedAt: bill.session.openedAt.toISOString(),
+      table: bill.session?.table.code ?? bill.order?.code ?? bill.channel,
+      openedAt: (bill.session?.openedAt ?? bill.createdAt).toISOString(),
       items: this.billItems(bill.items),
       subtotalCents: bill.subtotalCents,
       serviceFeeCents: bill.serviceFeeCents,
@@ -222,8 +223,8 @@ export class DocumentsService {
 
     const data = {
       billCode: this.code('B', bill.id),
-      table: bill.session.table.code,
-      openedAt: bill.session.openedAt.toISOString(),
+      table: bill.session?.table.code ?? bill.order?.code ?? bill.channel,
+      openedAt: (bill.session?.openedAt ?? bill.createdAt).toISOString(),
       closedAt: bill.closedAt?.toISOString() ?? null,
       items: this.billItems(bill.items),
       subtotalCents: bill.subtotalCents,
@@ -257,7 +258,12 @@ export class DocumentsService {
     const record = await this.prisma.externalPaymentRecord.findFirst({
       where: { id: paymentId, tenantId: user.tenantId, branchId },
       include: {
-        bill: { include: { session: { include: { table: true } } } },
+        bill: {
+          include: {
+            session: { include: { table: true } },
+            order: true,
+          },
+        },
         cashRegister: true,
       },
     });
@@ -267,7 +273,10 @@ export class DocumentsService {
     }
 
     const data = {
-      table: record.bill.session.table.code,
+      table:
+        record.bill.session?.table.code ??
+        record.bill.order?.code ??
+        record.bill.channel,
       billCode: this.code('B', record.billId),
       method: record.method,
       amountCents: record.amountCents,

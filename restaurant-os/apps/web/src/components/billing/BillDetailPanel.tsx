@@ -128,7 +128,11 @@ export function BillDetailPanel({
 
       <div className="bill-detail-status">
         <BillStatusPill status={bill.status} />
-        <span>Sessão {shortSessionId(bill.tableSessionId)}</span>
+        {bill.tableSessionId ? (
+          <span>Sessão {shortSessionId(bill.tableSessionId)}</span>
+        ) : (
+          <span>{bill.channel === 'DELIVERY' ? 'Pedido para entrega' : bill.channel === 'TAKEAWAY' ? 'Pedido para retirada' : 'Venda de balcão'}</span>
+        )}
         <span>Aberta em {formatBillDateTime(bill.createdAt)}</span>
         {requestedAt && (
           <span>Solicitada em {formatBillDateTime(requestedAt)}</span>

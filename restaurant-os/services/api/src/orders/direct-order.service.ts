@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import {
+  BillStatus,
   KitchenTicketStatus,
   OrderChannel,
   OrderItemStatus,
@@ -37,6 +38,7 @@ export type DirectOrderLine = {
 
 export type DirectOrderCreated = {
   orderId: string;
+  billId: string;
   code: string;
   subtotalCents: number;
   totalCents: number;
@@ -233,6 +235,50 @@ export class DirectOrderService {
         });
       }
 
+      // Todo canal comercial nasce com uma conta real. Para canais sem mesa,
+      // ela já entra em recebimento e pode ser conciliada no mesmo caixa.
+      const bill = await tx.bill.create({
+        data: {
+          tenantId: user.tenantId,
+          branchId,
+          tableSessionId: null,
+          orderId: order.id,
+          channel: input.channel,
+          status: BillStatus.PAYMENT_REQUESTED,
+          subtotalCents,
+          serviceFeeCents: 0,
+          totalCents,
+        },
+      });
+      await tx.billItem.createMany({
+        data: [
+          ...lines.map((line) => ({
+            tenantId: user.tenantId,
+            branchId,
+            billId: bill.id,
+            orderItemId: line.orderItemId,
+            nameSnapshot: line.name,
+            quantity: line.quantity,
+            unitPriceCents: line.unitPriceCents,
+            totalCents: line.unitPriceCents * line.quantity,
+          })),
+          ...((input.extraFeeCents ?? 0) > 0
+            ? [
+                {
+                  tenantId: user.tenantId,
+                  branchId,
+                  billId: bill.id,
+                  orderItemId: null,
+                  nameSnapshot: 'Taxa de entrega',
+                  quantity: 1,
+                  unitPriceCents: input.extraFeeCents ?? 0,
+                  totalCents: input.extraFeeCents ?? 0,
+                },
+              ]
+            : []),
+        ],
+      });
+
       await this.stock.consumeOrderItemsAtTiming(
         tx,
         user,
@@ -287,7 +333,7 @@ export class DirectOrderService {
           orderId: order.id,
           tableSessionId: null,
           channel: input.channel,
-          billId: null,
+          billId: bill.id,
           status: hasProduction
             ? OrderStatus.IN_PREPARATION
             : OrderStatus.DELIVERED,
@@ -305,8 +351,45 @@ export class DirectOrderService {
         createdBy: user.sub,
       });
 
+      await this.events.appendWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        aggregateType: 'Bill',
+        aggregateId: bill.id,
+        correlationId: order.id,
+        eventType: 'bill.opened',
+        payload: this.json({
+          billId: bill.id,
+          tableSessionId: null,
+          orderId: order.id,
+          channel: input.channel,
+        }),
+        metadata: this.json({ source: 'DirectOrderService.create' }),
+        createdBy: user.sub,
+      });
+      await this.events.appendWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        aggregateType: 'Bill',
+        aggregateId: bill.id,
+        correlationId: order.id,
+        eventType: 'bill.payment_requested',
+        payload: this.json({
+          billId: bill.id,
+          tableSessionId: null,
+          orderId: order.id,
+          channel: input.channel,
+          status: BillStatus.PAYMENT_REQUESTED,
+          totalCents,
+          paidCents: 0,
+        }),
+        metadata: this.json({ source: 'DirectOrderService.create' }),
+        createdBy: user.sub,
+      });
+
       const created: DirectOrderCreated = {
         orderId: order.id,
+        billId: bill.id,
         code,
         subtotalCents,
         totalCents,
@@ -331,6 +414,7 @@ export class DirectOrderService {
       include: {
         session: { include: { table: true, bill: true } },
         delivery: true,
+        bill: { include: { items: true, payments: true } },
         items: { include: { product: true, modifiers: true } },
         kitchenTickets: { include: { kitchenStation: true } },
       },

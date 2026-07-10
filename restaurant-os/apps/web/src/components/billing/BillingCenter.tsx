@@ -298,7 +298,9 @@ export function BillingCenter({
             runAction(
               "close-bill",
               () => api.closeBill(token as string, selectedBillId as string),
-              "Conta fechada. A sessão já pode ser encerrada.",
+              detailQuery.data?.tableSessionId
+                ? "Conta fechada. A sessão já pode ser encerrada."
+                : "Venda concluída e conciliada no financeiro.",
             )
           }
           onCloseSession={() =>

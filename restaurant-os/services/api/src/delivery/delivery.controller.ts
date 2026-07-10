@@ -3,8 +3,10 @@ import {
   Body,
   Controller,
   Param,
+  Patch,
   Post,
   Get,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import type { JwtPayload } from '../auth/auth.types';
@@ -15,9 +17,13 @@ import { PermissionGuard } from '../auth/guards/permission.guard';
 import { DeliveryService } from './delivery.service';
 import {
   AssignDeliveryDto,
+  CourierSummaryQueryDto,
+  CreateCourierDto,
   CreateDeliveryDto,
   DeliveryAddressDto,
   DeliveryConfigDto,
+  UpdateCourierDto,
+  UpdateCourierStatusDto,
 } from './delivery.dto';
 
 /**
@@ -61,6 +67,47 @@ export class DeliveryController {
   @Get('config')
   getConfig(@CurrentUser() user: JwtPayload) {
     return this.delivery.getConfig(user.tenantId, this.branch(user));
+  }
+
+  @RequirePermissions('report.view')
+  @Get('couriers')
+  couriers(@CurrentUser() user: JwtPayload) {
+    return this.delivery.listCouriers(user.tenantId, this.branch(user));
+  }
+
+  @RequirePermissions('report.view')
+  @Get('couriers/summary')
+  courierSummary(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: CourierSummaryQueryDto,
+  ) {
+    return this.delivery.courierSummary(user.tenantId, this.branch(user), query);
+  }
+
+  @RequirePermissions('order.create')
+  @Post('couriers')
+  createCourier(@CurrentUser() user: JwtPayload, @Body() body: CreateCourierDto) {
+    return this.delivery.createCourier(user, body);
+  }
+
+  @RequirePermissions('order.create')
+  @Patch('couriers/:id')
+  updateCourier(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() body: UpdateCourierDto,
+  ) {
+    return this.delivery.updateCourier(user, id, body);
+  }
+
+  @RequirePermissions('order.create')
+  @Patch('couriers/:id/status')
+  updateCourierStatus(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() body: UpdateCourierStatusDto,
+  ) {
+    return this.delivery.updateCourierStatus(user, id, body.status);
   }
 
   @RequirePermissions('order.create')

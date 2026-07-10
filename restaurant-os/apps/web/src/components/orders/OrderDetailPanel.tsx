@@ -60,7 +60,7 @@ export function OrderDetailPanel({
   }
 
   const table = order.session?.table;
-  const bill = order.session?.bill;
+  const bill = order.bill ?? order.session?.bill;
   const hasKitchen = (order.kitchenTickets ?? []).some(
     (ticket) => ticket.kitchenStation?.type !== "BAR",
   );

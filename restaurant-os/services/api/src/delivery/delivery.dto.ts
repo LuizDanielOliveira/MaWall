@@ -3,6 +3,9 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
+  IsDateString,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsNumber,
@@ -14,6 +17,7 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
+import { CourierStatus } from '@prisma/client';
 
 export class DeliveryAddressDto {
   @IsString()
@@ -93,4 +97,92 @@ export class DeliveryConfigDto {
   @ValidateNested({ each: true })
   @Type(() => DeliveryZoneDto)
   zones!: DeliveryZoneDto[];
+}
+
+const COURIER_VEHICLES = ['MOTO', 'BIKE', 'CAR'] as const;
+
+export class CreateCourierDto {
+  @IsString()
+  @MinLength(2)
+  @MaxLength(100)
+  name!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  phone?: string;
+
+  @IsOptional()
+  @IsIn(COURIER_VEHICLES)
+  vehicle?: (typeof COURIER_VEHICLES)[number];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(12)
+  plate?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  document?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  notes?: string;
+}
+
+export class UpdateCourierDto {
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(100)
+  name?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  phone?: string;
+
+  @IsOptional()
+  @IsIn(COURIER_VEHICLES)
+  vehicle?: (typeof COURIER_VEHICLES)[number];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(12)
+  plate?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  document?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  notes?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+}
+
+export class UpdateCourierStatusDto {
+  @IsIn(Object.values(CourierStatus))
+  status!: CourierStatus;
+}
+
+export class CourierSummaryQueryDto {
+  @IsOptional()
+  @IsDateString()
+  from?: string;
+
+  @IsOptional()
+  @IsDateString()
+  to?: string;
+
+  @IsOptional()
+  @IsString()
+  cashRegisterId?: string;
 }

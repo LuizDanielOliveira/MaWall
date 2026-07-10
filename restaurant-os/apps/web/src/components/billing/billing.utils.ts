@@ -41,7 +41,12 @@ export function getBillElapsedMinutes(bill: Bill, now = Date.now()) {
 
 export function getBillTableLabel(bill: Bill) {
   const table = bill.session?.table;
-  return table?.name || (table?.code ? `Mesa ${table.code}` : 'Sem mesa');
+  if (table) return table.name || `Mesa ${table.code}`;
+  const code = bill.order?.code || `#${shortBillId(bill.orderId ?? bill.id)}`;
+  if (bill.channel === 'DELIVERY') return `Entrega ${code}`;
+  if (bill.channel === 'TAKEAWAY') return `Retirada ${code}`;
+  if (bill.channel === 'COUNTER') return `Balcão ${code}`;
+  return `Venda ${code}`;
 }
 
 export function getBillItemsCount(bill: Bill) {
@@ -88,17 +93,15 @@ export function getBillingPeriodRange(period: BillingPeriod) {
     from.setTime(now.getTime() - 7 * 24 * 60 * 60 * 1000);
   }
 
-  return {
-    from: from.toISOString(),
-    to: now.toISOString(),
-  };
+  return { from: from.toISOString() };
 }
 
 export function getBillWorkflowState(
   bill: Bill,
-  session?: TableSession,
+  session?: TableSession | null,
 ): BillWorkflowState {
   const sessionOpen = session?.status === 'OPEN';
+  const direct = bill.channel !== 'DINE_IN';
   const hasDraftOrder = session?.orders?.some(
     (order) => order.status === 'DRAFT',
   );
@@ -159,6 +162,15 @@ export function getBillWorkflowState(
   }
 
   if (bill.status === 'CLOSED') {
+    if (direct) {
+      return {
+        state: bill.status,
+        title: 'Venda concluída',
+        description: 'Pedido, recebimento e conta estão encerrados.',
+        primaryAction: null,
+        blockedReasons: [],
+      };
+    }
     const blockedReasons = hasPendingProduction
       ? ['Finalize a produção antes de fechar a sessão.']
       : [];

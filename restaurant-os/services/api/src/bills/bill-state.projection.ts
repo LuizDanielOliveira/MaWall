@@ -66,6 +66,8 @@ export class BillStateProjection implements Projection, OnModuleInit {
         tenantId: event.tenantId,
         branchId: event.branchId,
         tableSessionId: payload.tableSessionId,
+        orderId: payload.orderId ?? null,
+        channel: payload.channel ?? 'DINE_IN',
         status: 'OPEN',
         openedAt: event.occurredAt,
         lastGlobalSeq: event.globalSequence,

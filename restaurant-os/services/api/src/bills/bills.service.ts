@@ -132,6 +132,20 @@ export class BillsService {
                   },
                 },
               },
+              {
+                order: {
+                  OR: [
+                    { code: { contains: search, mode: 'insensitive' } },
+                    { customerName: { contains: search, mode: 'insensitive' } },
+                    { customerPhone: { contains: search, mode: 'insensitive' } },
+                    {
+                      delivery: {
+                        addressLine: { contains: search, mode: 'insensitive' },
+                      },
+                    },
+                  ],
+                },
+              },
               ...(paymentMethods.length > 0
                 ? [
                     {
@@ -312,11 +326,18 @@ export class BillsService {
       throw new BadRequestException('A conta já foi solicitada');
     }
 
+    if (!bill.session || !bill.tableSessionId) {
+      throw new BadRequestException('A conta deste canal já nasce em recebimento.');
+    }
+
+    const session = bill.session;
+    const tableSessionId = bill.tableSessionId;
+
     const draftOrder = await this.prisma.order.findFirst({
       where: {
         tenantId: user.tenantId,
         branchId,
-        tableSessionId: bill.tableSessionId,
+        tableSessionId,
         status: OrderStatus.DRAFT,
       },
       select: {
@@ -348,7 +369,7 @@ export class BillsService {
             ],
           },
           order: {
-            tableSessionId: bill.tableSessionId,
+            tableSessionId,
           },
         },
         select: {
@@ -378,7 +399,7 @@ export class BillsService {
       });
 
       await tx.restaurantTable.update({
-        where: { id: bill.session.tableId },
+        where: { id: session.tableId },
         data: {
           status: TableStatus.WAITING_PAYMENT,
         },
@@ -388,8 +409,8 @@ export class BillsService {
         data: {
           tenantId: user.tenantId,
           branchId,
-          tableId: bill.session.tableId,
-          fromStatus: bill.session.table.status,
+          tableId: session.tableId,
+          fromStatus: session.table.status,
           toStatus: TableStatus.WAITING_PAYMENT,
           reason: dto.note ?? 'Cliente solicitou conta',
           createdBy: user.sub,
@@ -400,7 +421,7 @@ export class BillsService {
         data: {
           tenantId: user.tenantId,
           branchId,
-          tableSessionId: bill.tableSessionId,
+          tableSessionId,
           type: 'bill.payment_requested',
           message: dto.note ?? 'Conta solicitada',
           createdBy: user.sub,
@@ -416,11 +437,11 @@ export class BillsService {
         branchId,
         aggregateType: 'Bill',
         aggregateId: bill.id,
-        correlationId: bill.tableSessionId,
+        correlationId: tableSessionId,
         eventType: 'bill.payment_requested',
         payload: this.toJson({
           billId: bill.id,
-          tableSessionId: bill.tableSessionId,
+          tableSessionId,
           status: nextStatus,
           totalCents: recalculated.totalCents,
           paidCents: recalculated.paidCents,
@@ -474,6 +495,13 @@ export class BillsService {
 
     const bill = await this.getBillForAction(user.tenantId, branchId, billId);
 
+    if (!bill.session || !bill.tableSessionId) {
+      throw new BadRequestException('Contas de balcão, retirada e entrega não podem retomar consumo.');
+    }
+
+    const session = bill.session;
+    const tableSessionId = bill.tableSessionId;
+
     if (bill.status === BillStatus.CANCELLED) {
       throw new BadRequestException('Conta cancelada');
     }
@@ -492,9 +520,9 @@ export class BillsService {
         },
       });
 
-      if (bill.session.table.status === TableStatus.WAITING_PAYMENT) {
+      if (session.table.status === TableStatus.WAITING_PAYMENT) {
         await tx.restaurantTable.update({
-          where: { id: bill.session.tableId },
+          where: { id: session.tableId },
           data: {
             status: TableStatus.OCCUPIED,
           },
@@ -504,8 +532,8 @@ export class BillsService {
           data: {
             tenantId: user.tenantId,
             branchId,
-            tableId: bill.session.tableId,
-            fromStatus: bill.session.table.status,
+            tableId: session.tableId,
+            fromStatus: session.table.status,
             toStatus: TableStatus.OCCUPIED,
             reason: 'Conta retomada para novo consumo',
             createdBy: user.sub,
@@ -517,7 +545,7 @@ export class BillsService {
         data: {
           tenantId: user.tenantId,
           branchId,
-          tableSessionId: bill.tableSessionId,
+          tableSessionId,
           type: 'bill.resumed',
           message: 'Conta retomada para novo consumo',
           createdBy: user.sub,
@@ -533,11 +561,11 @@ export class BillsService {
         branchId,
         aggregateType: 'Bill',
         aggregateId: bill.id,
-        correlationId: bill.tableSessionId,
+        correlationId: tableSessionId,
         eventType: 'bill.resumed',
         payload: this.toJson({
           billId: bill.id,
-          tableSessionId: bill.tableSessionId,
+          tableSessionId,
           previousStatus: bill.status,
         }),
         metadata: this.toJson({ source: 'BillsService.resume' }),
@@ -626,21 +654,23 @@ export class BillsService {
 
       const recalculated = await this.recalculateBill(tx, bill.id);
 
-      await tx.tableSessionEvent.create({
-        data: {
-          tenantId: user.tenantId,
-          branchId,
-          tableSessionId: bill.tableSessionId,
-          type: 'bill.discount_applied',
-          message: dto.note ?? 'Desconto aplicado',
-          createdBy: user.sub,
-          metadata: this.toJson({
-            billId: bill.id,
-            discountCents: dto.discountCents,
-            totalCents: recalculated.totalCents,
-          }),
-        },
-      });
+      if (bill.tableSessionId) {
+        await tx.tableSessionEvent.create({
+          data: {
+            tenantId: user.tenantId,
+            branchId,
+            tableSessionId: bill.tableSessionId,
+            type: 'bill.discount_applied',
+            message: dto.note ?? 'Desconto aplicado',
+            createdBy: user.sub,
+            metadata: this.toJson({
+              billId: bill.id,
+              discountCents: dto.discountCents,
+              totalCents: recalculated.totalCents,
+            }),
+          },
+        });
+      }
 
       return recalculated;
     });
@@ -817,25 +847,27 @@ export class BillsService {
 
       const recalculatedAfter = await this.recalculateBill(tx, bill.id);
 
-      await tx.tableSessionEvent.create({
-        data: {
-          tenantId: user.tenantId,
-          branchId,
-          tableSessionId: bill.tableSessionId,
-          type: 'bill.payment_registered',
-          message: dto.note ?? 'Pagamento externo registrado',
-          createdBy: user.sub,
-          metadata: this.toJson({
-            billId: bill.id,
-            method: dto.method,
-            amountCents: dto.amountCents,
-            paidCents: recalculatedAfter.paidCents,
-            totalCents: recalculatedAfter.totalCents,
-            status: recalculatedAfter.status,
-            cashRegisterId: openCashRegister?.id ?? null,
-          }),
-        },
-      });
+      if (bill.tableSessionId) {
+        await tx.tableSessionEvent.create({
+          data: {
+            tenantId: user.tenantId,
+            branchId,
+            tableSessionId: bill.tableSessionId,
+            type: 'bill.payment_registered',
+            message: dto.note ?? 'Pagamento externo registrado',
+            createdBy: user.sub,
+            metadata: this.toJson({
+              billId: bill.id,
+              method: dto.method,
+              amountCents: dto.amountCents,
+              paidCents: recalculatedAfter.paidCents,
+              totalCents: recalculatedAfter.totalCents,
+              status: recalculatedAfter.status,
+              cashRegisterId: openCashRegister?.id ?? null,
+            }),
+          },
+        });
+      }
 
       await this.domainEventsService.appendWithin(tx, {
         tenantId: user.tenantId,
@@ -927,7 +959,10 @@ export class BillsService {
       throw new BadRequestException('Conta já fechada');
     }
 
-    if (bill.session.table.status !== TableStatus.WAITING_PAYMENT) {
+    if (
+      bill.session &&
+      bill.session.table.status !== TableStatus.WAITING_PAYMENT
+    ) {
       throw new BadRequestException('Solicite a conta antes de fechá-la.');
     }
 
@@ -959,7 +994,9 @@ export class BillsService {
       const sessionItems = await tx.orderItem.findMany({
         where: {
           order: {
-            tableSessionId: bill.tableSessionId,
+            ...(bill.orderId
+              ? { id: bill.orderId }
+              : { tableSessionId: bill.tableSessionId }),
             tenantId: user.tenantId,
             branchId,
           },
@@ -973,22 +1010,24 @@ export class BillsService {
         'ON_BILL_CLOSED',
       );
 
-      await tx.tableSessionEvent.create({
-        data: {
-          tenantId: user.tenantId,
-          branchId,
-          tableSessionId: bill.tableSessionId,
-          type: 'bill.closed',
-          message: dto.note ?? 'Conta fechada',
-          createdBy: user.sub,
-          metadata: this.toJson({
-            billId: bill.id,
-            totalCents: recalculated.totalCents,
-            paidCents: recalculated.paidCents,
-            force: dto.force ?? false,
-          }),
-        },
-      });
+      if (bill.tableSessionId) {
+        await tx.tableSessionEvent.create({
+          data: {
+            tenantId: user.tenantId,
+            branchId,
+            tableSessionId: bill.tableSessionId,
+            type: 'bill.closed',
+            message: dto.note ?? 'Conta fechada',
+            createdBy: user.sub,
+            metadata: this.toJson({
+              billId: bill.id,
+              totalCents: recalculated.totalCents,
+              paidCents: recalculated.paidCents,
+              force: dto.force ?? false,
+            }),
+          },
+        });
+      }
 
       await this.domainEventsService.appendWithin(tx, {
         tenantId: user.tenantId,
@@ -1064,7 +1103,7 @@ export class BillsService {
       throw new NotFoundException('Conta não encontrada');
     }
 
-    if (bill.session.status !== TableSessionStatus.OPEN) {
+    if (bill.session && bill.session.status !== TableSessionStatus.OPEN) {
       throw new BadRequestException('Sessão da mesa não está aberta');
     }
 
@@ -1149,6 +1188,11 @@ export class BillsService {
 
   private billInclude() {
     return {
+      order: {
+        include: {
+          delivery: true,
+        },
+      },
       session: {
         include: {
           table: true,

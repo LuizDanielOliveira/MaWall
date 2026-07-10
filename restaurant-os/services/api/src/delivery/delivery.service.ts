@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { OrderChannel, Prisma, type DeliveryStatus } from '@prisma/client';
+import { CourierStatus, OrderChannel, Prisma, type DeliveryStatus } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import {
   haversineMeters,
@@ -17,6 +17,12 @@ import {
 } from './delivery-zones';
 import { DirectOrderService } from '../orders/direct-order.service';
 import type { JwtPayload } from '../auth/auth.types';
+import { AuditLogService } from '../audit/audit.service';
+import type {
+  CourierSummaryQueryDto,
+  CreateCourierDto,
+  UpdateCourierDto,
+} from './delivery.dto';
 
 /** Raio para sugerir agrupar entregas pendentes numa só saída. */
 const BATCH_RADIUS_M = 1500;
@@ -89,6 +95,7 @@ export class DeliveryService {
     private readonly routing: RoutingProvider,
     private readonly geocoding: GeocodingProvider,
     private readonly directOrders: DirectOrderService,
+    private readonly audit: AuditLogService,
   ) {}
 
   async overview(tenantId: string, branchId: string, now: Date = new Date()) {
@@ -98,7 +105,7 @@ export class DeliveryService {
         select: { name: true, latitude: true, longitude: true, addressLabel: true, deliveryConfig: true },
       }),
       this.prisma.courier.findMany({
-        where: { tenantId, branchId },
+        where: { tenantId, branchId, isActive: true },
         orderBy: { name: 'asc' },
       }),
       this.prisma.deliveryOrder.findMany({
@@ -119,37 +126,6 @@ export class DeliveryService {
         ? { lat: branch.latitude, lng: branch.longitude, name: branch.name }
         : null;
 
-    // Rota de rua real: backfill p/ entregas em rota que ainda não têm geometria
-    // (ex.: semeadas). Roteiriza origem→endereço e PERSISTE (uma vez).
-    if (origin) {
-      const missing = (deliveries as DeliveryRow[]).filter(
-        (d) => d.status === 'DISPATCHED' && !d.routeGeometry,
-      );
-      for (const d of missing) {
-        try {
-          const route = await this.routing.route(origin, { lat: d.latitude, lng: d.longitude });
-          const etaMinutes = Math.max(1, Math.round(route.durationSec / 60));
-          await this.prisma.deliveryOrder.update({
-            where: { id: d.id },
-            data: {
-              routeGeometry: route.geometry as unknown as Prisma.InputJsonValue,
-              routeDurationSec: route.durationSec,
-              distanceMeters: route.distanceMeters,
-              routeSource: route.source,
-              etaMinutes,
-            },
-          });
-          d.routeGeometry = route.geometry as unknown as Prisma.JsonValue;
-          d.routeDurationSec = route.durationSec;
-          d.distanceMeters = route.distanceMeters;
-          d.routeSource = route.source;
-          d.etaMinutes = etaMinutes;
-        } catch {
-          // fica sem geometria; o front cai no traçado reto.
-        }
-      }
-    }
-
     const courierName = new Map(couriers.map((c) => [c.id, c.name]));
     const activeByCourier = new Map<string, number>();
 
@@ -160,6 +136,18 @@ export class DeliveryService {
       const minutesOut = d.dispatchedAt
         ? Math.round((now.getTime() - d.dispatchedAt.getTime()) / 60_000)
         : null;
+      const storedGeometry = d.routeGeometry as [number, number][] | null;
+      const routeGeometry =
+        d.status === 'DISPATCHED'
+          ? storedGeometry?.length
+            ? thinGeometry(storedGeometry)
+            : origin
+              ? [[origin.lng, origin.lat], [d.longitude, d.latitude]] as [number, number][]
+              : null
+          : null;
+      const etaMinutes = d.etaMinutes ?? (distanceFromStore == null
+        ? null
+        : Math.max(1, Math.round(distanceFromStore / 420)));
       if (d.courierId && ACTIVE_STATUSES.includes(d.status) && d.status !== 'PENDING') {
         activeByCourier.set(d.courierId, (activeByCourier.get(d.courierId) ?? 0) + 1);
       }
@@ -179,20 +167,17 @@ export class DeliveryService {
         courierName: d.courierId ? courierName.get(d.courierId) ?? null : null,
         routeSeq: d.routeSeq,
         distanceMeters: d.distanceMeters ?? distanceFromStore,
-        etaMinutes: d.etaMinutes,
+        etaMinutes,
         placedAt: d.placedAt.toISOString(),
         minutesOut,
-        routeGeometry:
-          d.status === 'DISPATCHED'
-            ? ((d.routeGeometry as [number, number][] | null) ?? null)
-            : null,
-        routeDurationSec: d.status === 'DISPATCHED' ? d.routeDurationSec : null,
-        routeSource: d.status === 'DISPATCHED' ? d.routeSource : null,
+        routeGeometry,
+        routeDurationSec: d.status === 'DISPATCHED' ? (d.routeDurationSec ?? (etaMinutes ? etaMinutes * 60 : null)) : null,
+        routeSource: d.status === 'DISPATCHED' ? (d.routeSource ?? (routeGeometry ? 'straight' : null)) : null,
         deliveryFeeCents: d.deliveryFeeCents,
         dispatchedAt: d.dispatchedAt ? d.dispatchedAt.toISOString() : null,
         deadlineAt:
-          d.dispatchedAt && d.etaMinutes != null
-            ? new Date(d.dispatchedAt.getTime() + d.etaMinutes * 60_000).toISOString()
+          d.dispatchedAt && etaMinutes != null
+            ? new Date(d.dispatchedAt.getTime() + etaMinutes * 60_000).toISOString()
             : null,
       };
     });
@@ -253,13 +238,282 @@ export class DeliveryService {
       couriers: couriers.map((c) => ({
         id: c.id,
         name: c.name,
+        phone: c.phone,
         vehicle: c.vehicle,
+        plate: c.plate,
+        document: c.document,
+        notes: c.notes,
+        isActive: c.isActive,
         status: c.status,
         activeCount: activeByCourier.get(c.id) ?? 0,
       })),
       deliveries: deliveryDtos,
       stats,
       intel,
+    };
+  }
+
+  async listCouriers(tenantId: string, branchId: string) {
+    const couriers = await this.prisma.courier.findMany({
+      where: { tenantId, branchId },
+      orderBy: [{ isActive: 'desc' }, { name: 'asc' }],
+    });
+    const active = await this.prisma.deliveryOrder.groupBy({
+      by: ['courierId'],
+      where: {
+        tenantId,
+        branchId,
+        courierId: { not: null },
+        status: { in: ['ASSIGNED', 'DISPATCHED'] },
+      },
+      _count: { _all: true },
+    });
+    const countById = new Map(active.map((row) => [row.courierId, row._count._all]));
+    return couriers.map((courier) => ({
+      ...courier,
+      activeCount: countById.get(courier.id) ?? 0,
+    }));
+  }
+
+  async createCourier(user: JwtPayload, input: CreateCourierDto) {
+    const branchId = this.requireBranch(user);
+    const courier = await this.prisma.courier.create({
+      data: {
+        tenantId: user.tenantId,
+        branchId,
+        name: input.name.trim(),
+        phone: cleanOptional(input.phone),
+        vehicle: input.vehicle ?? 'MOTO',
+        plate: cleanOptional(input.plate)?.toUpperCase() ?? null,
+        document: cleanOptional(input.document),
+        notes: cleanOptional(input.notes),
+      },
+    });
+    await this.audit.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'courier.created',
+      entity: 'Courier',
+      entityId: courier.id,
+      after: courier as unknown as Prisma.InputJsonValue,
+    });
+    return { ...courier, activeCount: 0 };
+  }
+
+  async updateCourier(user: JwtPayload, id: string, input: UpdateCourierDto) {
+    const branchId = this.requireBranch(user);
+    const before = await this.findCourier(user.tenantId, branchId, id);
+    if (input.isActive === false) await this.assertCourierWithoutActiveDeliveries(id);
+    const courier = await this.prisma.courier.update({
+      where: { id },
+      data: {
+        ...(input.name !== undefined ? { name: input.name.trim() } : {}),
+        ...(input.phone !== undefined ? { phone: cleanOptional(input.phone) } : {}),
+        ...(input.vehicle !== undefined ? { vehicle: input.vehicle } : {}),
+        ...(input.plate !== undefined
+          ? { plate: cleanOptional(input.plate)?.toUpperCase() ?? null }
+          : {}),
+        ...(input.document !== undefined ? { document: cleanOptional(input.document) } : {}),
+        ...(input.notes !== undefined ? { notes: cleanOptional(input.notes) } : {}),
+        ...(input.isActive !== undefined
+          ? { isActive: input.isActive, ...(!input.isActive ? { status: CourierStatus.OFFLINE } : {}) }
+          : {}),
+      },
+    });
+    await this.audit.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'courier.updated',
+      entity: 'Courier',
+      entityId: id,
+      before: before as unknown as Prisma.InputJsonValue,
+      after: courier as unknown as Prisma.InputJsonValue,
+    });
+    return courier;
+  }
+
+  async updateCourierStatus(user: JwtPayload, id: string, status: CourierStatus) {
+    const branchId = this.requireBranch(user);
+    const before = await this.findCourier(user.tenantId, branchId, id);
+    if (!before.isActive) throw new BadRequestException('Ative o entregador antes de alterar o status');
+    if (status === CourierStatus.OFFLINE) await this.assertCourierWithoutActiveDeliveries(id);
+    const courier = await this.prisma.courier.update({ where: { id }, data: { status } });
+    await this.audit.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'courier.status_changed',
+      entity: 'Courier',
+      entityId: id,
+      metadata: { from: before.status, to: status },
+    });
+    return courier;
+  }
+
+  async courierSummary(
+    tenantId: string,
+    branchId: string,
+    query: CourierSummaryQueryDto,
+    now: Date = new Date(),
+  ) {
+    let source: 'DAY' | 'CUSTOM' | 'CASH_REGISTER' = 'DAY';
+    let cashRegister: { id: string; name: string; openedAt: Date | null; closedAt: Date | null } | null = null;
+    let from = startOfDay(now);
+    let to = now;
+    if (query.cashRegisterId) {
+      cashRegister = await this.prisma.cashRegister.findFirst({
+        where: { id: query.cashRegisterId, tenantId, branchId },
+        select: { id: true, name: true, openedAt: true, closedAt: true },
+      });
+      if (!cashRegister?.openedAt) throw new NotFoundException('Caixa não encontrado ou ainda não aberto');
+      source = 'CASH_REGISTER';
+      from = cashRegister.openedAt;
+      to = cashRegister.closedAt ?? now;
+    } else if (query.from || query.to) {
+      source = 'CUSTOM';
+      from = query.from ? new Date(query.from) : from;
+      to = query.to ? new Date(query.to) : to;
+    }
+    if (from >= to) throw new BadRequestException('Período inválido');
+
+    const inRange = { gte: from, lte: to };
+    const [couriers, deliveries, payments] = await Promise.all([
+      this.prisma.courier.findMany({ where: { tenantId, branchId }, orderBy: { name: 'asc' } }),
+      this.prisma.deliveryOrder.findMany({
+        where: {
+          tenantId,
+          branchId,
+          courierId: { not: null },
+          OR: [
+            { assignedAt: inRange },
+            { dispatchedAt: inRange },
+            { deliveredAt: inRange },
+          ],
+        },
+        select: {
+          courierId: true,
+          status: true,
+          totalCents: true,
+          deliveryFeeCents: true,
+          distanceMeters: true,
+          assignedAt: true,
+          dispatchedAt: true,
+          deliveredAt: true,
+          etaMinutes: true,
+        },
+      }),
+      this.prisma.externalPaymentRecord.findMany({
+        where: {
+          tenantId,
+          branchId,
+          createdAt: inRange,
+          ...(query.cashRegisterId ? { cashRegisterId: query.cashRegisterId } : {}),
+          bill: { order: { delivery: { courierId: { not: null } } } },
+        },
+        select: {
+          amountCents: true,
+          method: true,
+          bill: { select: { order: { select: { delivery: { select: { courierId: true } } } } } },
+        },
+      }),
+    ]);
+
+    const paymentsByCourier = new Map<string, { totalCents: number; byMethod: Record<string, number> }>();
+    for (const payment of payments) {
+      const courierId = payment.bill.order?.delivery?.courierId;
+      if (!courierId) continue;
+      const bucket = paymentsByCourier.get(courierId) ?? { totalCents: 0, byMethod: {} };
+      bucket.totalCents += payment.amountCents;
+      bucket.byMethod[payment.method] = (bucket.byMethod[payment.method] ?? 0) + payment.amountCents;
+      paymentsByCourier.set(courierId, bucket);
+    }
+
+    const rows = couriers.map((courier) => {
+      const own = deliveries.filter((delivery) => delivery.courierId === courier.id);
+      const delivered = own.filter((delivery) => delivery.deliveredAt && delivery.deliveredAt >= from && delivery.deliveredAt <= to);
+      const durations = delivered
+        .filter((delivery) => delivery.dispatchedAt)
+        .map((delivery) => Math.max(0, (delivery.deliveredAt!.getTime() - delivery.dispatchedAt!.getTime()) / 60_000));
+      const lateCount = delivered.filter((delivery) =>
+        delivery.dispatchedAt && delivery.etaMinutes != null
+          ? delivery.deliveredAt!.getTime() > delivery.dispatchedAt.getTime() + delivery.etaMinutes * 60_000
+          : false,
+      ).length;
+      const payment = paymentsByCourier.get(courier.id) ?? { totalCents: 0, byMethod: {} };
+      return {
+        courier: {
+          id: courier.id,
+          name: courier.name,
+          vehicle: courier.vehicle,
+          plate: courier.plate,
+          isActive: courier.isActive,
+        },
+        assigned: own.filter((delivery) => delivery.assignedAt && delivery.assignedAt >= from && delivery.assignedAt <= to).length,
+        dispatched: own.filter((delivery) => delivery.dispatchedAt && delivery.dispatchedAt >= from && delivery.dispatchedAt <= to).length,
+        delivered: delivered.length,
+        grossCents: delivered.reduce((sum, delivery) => sum + delivery.totalCents, 0),
+        deliveryFeesCents: delivered.reduce((sum, delivery) => sum + (delivery.deliveryFeeCents ?? 0), 0),
+        receivedCents: payment.totalCents,
+        receivedByMethod: payment.byMethod,
+        distanceMeters: delivered.reduce((sum, delivery) => sum + (delivery.distanceMeters ?? 0), 0),
+        averageDeliveryMinutes: durations.length
+          ? Math.round(durations.reduce((sum, duration) => sum + duration, 0) / durations.length)
+          : null,
+        lateCount,
+        onTimeRate: delivered.length ? Math.round(((delivered.length - lateCount) / delivered.length) * 100) : null,
+      };
+    });
+
+    const observed = rows.filter((row) => row.delivered > 0);
+    const worstDelay = [...observed].sort(
+      (left, right) => right.lateCount - left.lateCount || right.delivered - left.delivered,
+    )[0];
+    const insight = !worstDelay
+      ? {
+          status: 'INSUFFICIENT_EVIDENCE' as const,
+          title: 'Sinapse aguardando evidência',
+          message: 'Ainda não há entregas concluídas neste período para comparar desempenho.',
+          evidence: ['0 entregas concluídas no intervalo'],
+        }
+      : worstDelay.lateCount > 0
+        ? {
+            status: 'ATTENTION' as const,
+            title: 'Sinapse detectou concentração de atrasos',
+            message: `${worstDelay.courier.name} concentrou ${worstDelay.lateCount} atraso(s). Revise sequência, raio e carga antes da próxima saída.`,
+            evidence: [
+              `${worstDelay.delivered} entrega(s) concluída(s)`,
+              `${worstDelay.onTimeRate ?? 0}% no prazo`,
+              `${worstDelay.averageDeliveryMinutes ?? 0} min de tempo médio`,
+            ],
+          }
+        : {
+            status: 'HEALTHY' as const,
+            title: 'Sinapse confirma operação no prazo',
+            message: 'As entregas observadas no período foram concluídas dentro do ETA registrado.',
+            evidence: [
+              `${observed.reduce((sum, row) => sum + row.delivered, 0)} entrega(s) analisada(s)`,
+              '0 atrasos observados',
+            ],
+          };
+
+    return {
+      source,
+      from: from.toISOString(),
+      to: to.toISOString(),
+      cashRegister: cashRegister
+        ? { ...cashRegister, openedAt: cashRegister.openedAt?.toISOString(), closedAt: cashRegister.closedAt?.toISOString() ?? null }
+        : null,
+      totals: {
+        couriers: rows.filter((row) => row.assigned || row.dispatched || row.delivered).length,
+        delivered: rows.reduce((sum, row) => sum + row.delivered, 0),
+        grossCents: rows.reduce((sum, row) => sum + row.grossCents, 0),
+        deliveryFeesCents: rows.reduce((sum, row) => sum + row.deliveryFeesCents, 0),
+        receivedCents: rows.reduce((sum, row) => sum + row.receivedCents, 0),
+      },
+      insight,
+      rows,
     };
   }
 
@@ -328,6 +582,9 @@ export class DeliveryService {
       this.prisma.courier.findFirst({ where: { id: courierId, tenantId, branchId } }),
     ]);
     if (!courier) throw new NotFoundException('Entregador não encontrado');
+    if (!courier.isActive || courier.status === CourierStatus.OFFLINE) {
+      throw new BadRequestException('Entregador precisa estar ativo e disponível');
+    }
     if (delivery.status !== 'PENDING' && delivery.status !== 'ASSIGNED') {
       throw new BadRequestException('Só dá para atribuir entregas pendentes/atribuídas');
     }
@@ -639,6 +896,44 @@ export class DeliveryService {
     if (!delivery) throw new NotFoundException('Entrega não encontrada');
     return delivery;
   }
+
+  private requireBranch(user: JwtPayload): string {
+    if (!user.branchId) throw new BadRequestException('Usuário sem filial ativa');
+    return user.branchId;
+  }
+
+  private async findCourier(tenantId: string, branchId: string, id: string) {
+    const courier = await this.prisma.courier.findFirst({ where: { id, tenantId, branchId } });
+    if (!courier) throw new NotFoundException('Entregador não encontrado');
+    return courier;
+  }
+
+  private async assertCourierWithoutActiveDeliveries(courierId: string) {
+    const active = await this.prisma.deliveryOrder.count({
+      where: { courierId, status: { in: ['ASSIGNED', 'DISPATCHED'] } },
+    });
+    if (active > 0) {
+      throw new BadRequestException(
+        'Conclua ou reatribua as entregas ativas antes de deixar o entregador offline',
+      );
+    }
+  }
+}
+
+function cleanOptional(value?: string): string | null {
+  const clean = value?.trim();
+  return clean ? clean : null;
+}
+
+function thinGeometry(points: [number, number][], max = 800): [number, number][] {
+  if (points.length <= max) return points;
+  const result: [number, number][] = [points[0]];
+  const step = (points.length - 1) / (max - 1);
+  for (let index = 1; index < max - 1; index += 1) {
+    result.push(points[Math.round(index * step)]);
+  }
+  result.push(points[points.length - 1]);
+  return result;
 }
 
 function startOfDay(now: Date): Date {

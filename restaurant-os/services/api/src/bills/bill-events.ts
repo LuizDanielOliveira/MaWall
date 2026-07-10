@@ -21,14 +21,18 @@ export type BillEventType =
 
 export interface BillOpenedPayload {
   billId: string;
-  tableSessionId: string;
+  tableSessionId: string | null;
+  orderId?: string | null;
+  channel?: string;
 }
 
 // payment_requested / payment_registered carregam valores ABSOLUTOS (não delta),
 // então a projeção seta direto, sem acumular.
 export interface BillAmountsPayload {
   billId: string;
-  tableSessionId: string;
+  tableSessionId: string | null;
+  orderId?: string | null;
+  channel?: string;
   status: string;
   totalCents: number;
   paidCents?: number;
@@ -36,6 +40,8 @@ export interface BillAmountsPayload {
 
 export interface BillClosedPayload {
   billId: string;
-  tableSessionId: string;
+  tableSessionId: string | null;
+  orderId?: string | null;
+  channel?: string;
   status: string;
 }
