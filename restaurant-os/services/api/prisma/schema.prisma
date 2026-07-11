@@ -887,7 +887,23 @@ model DeliveryOrder {
   routeGeometry  Json? // [[lng,lat], …] da rua real (OSRM/Mapbox) origem→endereço
   routeDurationSec Int? // duração de viagem da rota real (s) — base do timer ao vivo
   routeSource    String? // mapbox (trânsito ao vivo) | osrm | straight
+  routeChoiceIndex Int?
+  routeLabel     String?
+  routeCongestion String?
+  routeComputedAt DateTime?
   deliveryFeeCents Int? // taxa de entrega calculada pela zona (distância)
+  returnDistanceMeters Int?
+  totalTravelMeters Int?
+  returnRouteDurationSec Int?
+  arrivedAt      DateTime?
+  settledAt      DateTime?
+  returnedAt     DateTime?
+  paymentStatus  String         @default("PENDING")
+  paymentMethod  PaymentMethod?
+  amountReceivedCents Int?
+  changeCents    Int            @default(0)
+  settlementPaymentId String?
+  deliveryProofNote String?
   placedAt       DateTime       @default(now())
   assignedAt     DateTime?
   dispatchedAt   DateTime?
@@ -903,6 +919,8 @@ model DeliveryOrder {
   @@index([status])
   @@index([courierId])
   @@index([placedAt])
+  @@index([returnedAt])
+  @@index([settledAt])
 }
 
 /**
@@ -1337,6 +1355,8 @@ model ExternalPaymentRecord {
   cashRegisterId String?
   method         PaymentMethod
   amountCents    Int
+  tenderedCents  Int
+  changeCents    Int           @default(0)
   note           String?
   createdBy      String
   reviewedOutsideCashAt DateTime?

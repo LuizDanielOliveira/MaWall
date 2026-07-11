@@ -1221,6 +1221,8 @@ export type ExternalPaymentRecord = {
   cashRegisterId?: string | null;
   method: PaymentMethod;
   amountCents: number;
+  tenderedCents?: number | null;
+  changeCents?: number;
   note: string | null;
   createdBy: string;
   createdAt: string;
@@ -1819,8 +1821,22 @@ export type DeliveryDto = {
   routeGeometry: [number, number][] | null;
   routeDurationSec: number | null;
   routeSource: string | null;
+  routeChoiceIndex: number | null;
+  routeLabel: string | null;
+  routeCongestion: string | null;
   deliveryFeeCents: number | null;
+  returnDistanceMeters: number | null;
+  totalTravelMeters: number | null;
+  returnRouteDurationSec: number | null;
+  arrivedAt: string | null;
+  settledAt: string | null;
+  returnedAt: string | null;
+  paymentStatus: "PENDING" | "PAID_AT_DOOR" | "PREPAID";
+  paymentMethod: PaymentMethod | null;
+  amountReceivedCents: number | null;
+  changeCents: number;
   dispatchedAt: string | null;
+  deliveredAt: string | null;
   deadlineAt: string | null;
 };
 export type DeliveryZone = { maxKm: number; feeCents: number };
@@ -1865,6 +1881,12 @@ export type CourierSummary = {
     grossCents: number;
     deliveryFeesCents: number;
     receivedCents: number;
+    outboundDistanceMeters: number;
+    returnDistanceMeters: number;
+    totalDistanceMeters: number;
+    awaitingSettlement: number;
+    awaitingReturn: number;
+    reconciliationDifferenceCents: number;
   };
   insight: {
     status: "INSUFFICIENT_EVIDENCE" | "ATTENTION" | "HEALTHY";
@@ -1882,9 +1904,37 @@ export type CourierSummary = {
     receivedCents: number;
     receivedByMethod: Record<string, number>;
     distanceMeters: number;
+    outboundDistanceMeters: number;
+    returnDistanceMeters: number;
+    totalDistanceMeters: number;
+    awaitingSettlement: number;
+    awaitingReturn: number;
+    reconciliationDifferenceCents: number;
     averageDeliveryMinutes: number | null;
     lateCount: number;
     onTimeRate: number | null;
+    deliveries: Array<{
+      id: string;
+      code: string;
+      totalCents: number;
+      deliveryFeeCents: number;
+      dispatchedAt: string | null;
+      arrivedAt: string | null;
+      deliveredAt: string;
+      returnedAt: string | null;
+      travelMinutes: number | null;
+      returnMinutes: number | null;
+      onTime: boolean | null;
+      outboundMeters: number;
+      returnMeters: number;
+      totalMeters: number;
+      paymentStatus: string;
+      paymentMethod: PaymentMethod | null;
+      receivedCents: number;
+      tenderedCents: number;
+      changeCents: number;
+      cashRegisterId: string | null;
+    }>;
   }>;
 };
 export type DeliveryRouteLeg = {
@@ -1910,6 +1960,23 @@ export type DeliveryRoutePlan = {
   totalMeters: number;
   totalMinutes: number;
 };
+export type DeliveryRouteOption = {
+  index: number;
+  label: string;
+  geometry: [number, number][];
+  durationSec: number;
+  distanceMeters: number;
+  source: "mapbox" | "osrm" | "straight";
+  liveTraffic: boolean;
+  congestion: "LOW" | "MODERATE" | "HEAVY" | "UNKNOWN";
+  trafficDelaySec: number | null;
+  deltaMinutes: number;
+};
+export type DeliveryRouteOptions = {
+  deliveryId: string;
+  computedAt: string;
+  options: DeliveryRouteOption[];
+};
 export type DeliveryLate = { id: string; overdueMin: number; code: string };
 export type DeliveryLocation = {
   name: string | null;
@@ -1930,6 +1997,8 @@ export type DeliveryOverview = {
     assigned: number;
     dispatched: number;
     deliveredToday: number;
+    awaitingSettlement: number;
+    awaitingReturn: number;
     pendingValueCents: number;
     avgTicketCents: number;
     feesTodayCents: number;
@@ -2650,6 +2719,8 @@ export type PaymentReceiptDocumentData = {
   billCode: string;
   method: PaymentMethod;
   amountCents: number;
+  tenderedCents: number;
+  changeCents: number;
   createdAt: string;
   registeredBy: string | null;
   note: string | null;
@@ -3495,11 +3566,17 @@ export const api = {
       body: { courierId },
     });
   },
-  deliveryDispatch(token: string, id: string) {
-    return apiFetch<{ ok: boolean }>(`/delivery/${id}/dispatch`, { token, method: "POST" });
+  deliveryRouteOptions(token: string, id: string) {
+    return apiFetch<DeliveryRouteOptions>(`/delivery/${id}/route-options`, { token, method: "POST" });
   },
-  deliveryDeliver(token: string, id: string) {
-    return apiFetch<{ ok: boolean }>(`/delivery/${id}/deliver`, { token, method: "POST" });
+  deliveryDispatch(token: string, id: string, routeIndex = 0) {
+    return apiFetch<{ ok: boolean }>(`/delivery/${id}/dispatch`, { token, method: "POST", body: { routeIndex } });
+  },
+  deliveryDeliver(token: string, id: string, body: { paymentMethod?: PaymentMethod; tenderedCents?: number; proofNote?: string }) {
+    return apiFetch<{ ok: boolean; paymentStatus: string; receivedCents: number | null; changeCents: number; awaitingCourierReturn: boolean }>(`/delivery/${id}/deliver`, { token, method: "POST", body });
+  },
+  deliveryConfirmReturn(token: string, id: string, body?: { actualReturnMeters?: number; note?: string }) {
+    return apiFetch<{ ok: boolean; returnedAt: string; returnMeters: number; totalTravelMeters: number }>(`/delivery/${id}/return`, { token, method: "POST", body: body ?? {} });
   },
   deliveryOptimize(token: string, courierId: string) {
     return apiFetch<DeliveryRoutePlan>(`/delivery/courier/${courierId}/optimize`, {

@@ -36,7 +36,10 @@ describe('BillsService workflow guards', () => {
     splits: [],
   };
 
-  function createService(overrides: Record<string, unknown> = {}) {
+  function createService(
+    overrides: Record<string, unknown> = {},
+    settingOverrides: Record<string, unknown> = {},
+  ) {
     const prisma = {
       bill: {
         findFirst: jest.fn().mockResolvedValue(bill),
@@ -63,7 +66,10 @@ describe('BillsService workflow guards', () => {
           allowCourtesy: false,
           requireCourtesyReason: true,
           requireOpenCashRegisterForPayments: false,
+          allowPartialPayments: true,
+          allowOverpayment: false,
           serviceFeePercent: 10,
+          ...settingOverrides,
         }),
       } as never,
     );
@@ -204,6 +210,63 @@ describe('BillsService workflow guards', () => {
         cashRegisterId: 'cash-1',
         method: PaymentMethod.PIX_EXTERNAL,
         amountCents: 2_000,
+      }),
+    });
+  });
+
+  it('credits only the remaining amount and records cash change', async () => {
+    const payment = {
+      id: 'payment-change',
+      method: PaymentMethod.CASH,
+      amountCents: 2_000,
+      tenderedCents: 2_500,
+      changeCents: 500,
+    };
+    const tx = {
+      bill: {
+        findUnique: jest
+          .fn()
+          .mockResolvedValueOnce({
+            ...bill,
+            status: BillStatus.PAYMENT_REQUESTED,
+            serviceFeeCents: 0,
+            discountCents: 0,
+            items: [{ totalCents: 2_000 }],
+            payments: [],
+          })
+          .mockResolvedValueOnce({
+            ...bill,
+            status: BillStatus.PAYMENT_REQUESTED,
+            serviceFeeCents: 0,
+            discountCents: 0,
+            items: [{ totalCents: 2_000 }],
+            payments: [payment],
+          }),
+        update: jest.fn().mockImplementation(({ data }) => Promise.resolve({ ...bill, ...data })),
+      },
+      cashRegister: { findFirst: jest.fn().mockResolvedValue({ id: 'cash-1' }) },
+      externalPaymentRecord: { create: jest.fn().mockResolvedValue(payment) },
+      tableSessionEvent: { create: jest.fn().mockResolvedValue({ id: 'event-1' }) },
+    };
+    const { service } = createService(
+      {
+        bill: { findFirst: jest.fn().mockResolvedValue({ ...bill, status: BillStatus.PAYMENT_REQUESTED, totalCents: 2_000, paidCents: 0 }) },
+        $transaction: jest.fn().mockImplementation((callback) => callback(tx)),
+      },
+      { allowOverpayment: true },
+    );
+    jest.spyOn(service, 'findOne').mockResolvedValue({ ...bill, status: BillStatus.PAID } as never);
+
+    await service.registerPayment(user as never, bill.id, {
+      method: PaymentMethod.CASH,
+      amountCents: 2_500,
+    });
+
+    expect(tx.externalPaymentRecord.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        amountCents: 2_000,
+        tenderedCents: 2_500,
+        changeCents: 500,
       }),
     });
   });

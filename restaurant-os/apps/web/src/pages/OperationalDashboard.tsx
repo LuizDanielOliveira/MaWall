@@ -4,8 +4,10 @@ import { MetricCard } from "../ui/components";
 import {
   Activity,
   AlertCircle,
+  ArrowUpRight,
   BarChart3,
   Bot,
+  BrainCircuit,
   CalendarDays,
   ChefHat,
   CircleDollarSign,
@@ -16,10 +18,12 @@ import {
   Map,
   PackageCheck,
   ReceiptText,
+  Route,
   RefreshCcw,
   Search,
   Sparkles,
   Table2,
+  Truck,
   Users,
   Wine,
   X,
@@ -31,6 +35,7 @@ import {
   api,
   ApiError,
   type CashRegisterSummary,
+  type DeliveryOverview,
   type OperationalAlertTarget,
   type RestaurantTable,
   type TableStatus,
@@ -237,6 +242,13 @@ export function OperationalDashboard() {
     refetchInterval: connected ? false : 10_000,
   });
 
+  const deliveryQuery = useQuery({
+    queryKey: ["delivery", "overview"],
+    queryFn: () => api.deliveryOverview(token as string),
+    enabled: Boolean(token && permissions.includes("report.view")),
+    refetchInterval: connected ? 30_000 : 20_000,
+  });
+
   useEffect(() => {
     if (visibleSections.length > 0 && !visibleSections.includes(activeSection)) {
       const fallback = visibleSections.includes(operationalProfile.defaultSection)
@@ -335,6 +347,7 @@ export function OperationalDashboard() {
       queryClient.invalidateQueries({ queryKey: ["cash-register-current"] }),
       queryClient.invalidateQueries({ queryKey: ["cash-registers"] }),
       queryClient.invalidateQueries({ queryKey: ["cash-register-summary"] }),
+      queryClient.invalidateQueries({ queryKey: ["delivery"] }),
       queryClient.invalidateQueries({ queryKey: ["shift-current"] }),
       queryClient.invalidateQueries({ queryKey: ["shifts"] }),
       queryClient.invalidateQueries({ queryKey: ["brain"] }),
@@ -387,10 +400,12 @@ export function OperationalDashboard() {
             tables={tables}
             operationalHealth={operationalHealth}
             cashSummary={cashCurrentQuery.data ?? null}
+            deliveryOverview={deliveryQuery.data ?? null}
             onGoToFloor={() => setActiveSection("floor")}
             onGoToKitchen={() => setActiveSection("kitchen")}
             onGoToBilling={() => setActiveSection("billing")}
             onGoToCash={() => setActiveSection("cash")}
+            onGoToDelivery={() => setActiveSection("delivery")}
             onFocusTable={(tableId) => {
               setSelectedTableId(tableId);
               setActiveSection("floor");
@@ -684,10 +699,12 @@ function OverviewSection({
   tables,
   operationalHealth,
   cashSummary,
+  deliveryOverview,
   onGoToFloor,
   onGoToKitchen,
   onGoToBilling,
   onGoToCash,
+  onGoToDelivery,
   onFocusTable,
 }: {
   tables: RestaurantTable[];
@@ -701,10 +718,12 @@ function OverviewSection({
     lastCashDifferenceCents: number | null;
   };
   cashSummary: CashRegisterSummary | null;
+  deliveryOverview: DeliveryOverview | null;
   onGoToFloor: () => void;
   onGoToKitchen: () => void;
   onGoToBilling: () => void;
   onGoToCash: () => void;
+  onGoToDelivery: () => void;
   onFocusTable: (tableId: string) => void;
 }) {
   const pulse = useMemo(() => salonPulse(tables), [tables]);
@@ -764,9 +783,10 @@ function OverviewSection({
         onGoToKitchen={onGoToKitchen}
         onGoToBilling={onGoToBilling}
         onGoToCash={onGoToCash}
+        onGoToDelivery={onGoToDelivery}
       />
 
-      <OverviewMetrics
+      <CommandOverviewMetrics
         pulse={pulse}
         cashSummary={cashSummary}
         avgTicketCents={avgTicketCents}
@@ -774,24 +794,25 @@ function OverviewSection({
         onGoToBilling={onGoToBilling}
         onGoToFloor={onGoToFloor}
         onGoToKitchen={onGoToKitchen}
+        deliveryOverview={deliveryOverview}
+        onGoToDelivery={onGoToDelivery}
       />
 
-      <div className="cc-grid">
+      <div className="cc-command-grid">
         <AlertsPanel
           alerts={alerts}
           onFocusTable={onFocusTable}
           onGoToCash={onGoToCash}
         />
 
-        <div className="cc-stack">
-          <PulsePanel pulse={pulse} onGoToFloor={onGoToFloor} />
-          <FinancePanel
-            cashSummary={cashSummary}
-            operationalHealth={operationalHealth}
-            avgTicketCents={avgTicketCents}
-            onGoToCash={onGoToCash}
-          />
-        </div>
+        <PulsePanel pulse={pulse} onGoToFloor={onGoToFloor} />
+        <FinancePanel
+          cashSummary={cashSummary}
+          operationalHealth={operationalHealth}
+          avgTicketCents={avgTicketCents}
+          onGoToCash={onGoToCash}
+        />
+        <DeliveryPulsePanel overview={deliveryOverview} onGoToDelivery={onGoToDelivery} />
       </div>
     </div>
   );
@@ -805,6 +826,8 @@ function OverviewMetrics({
   onGoToBilling,
   onGoToFloor,
   onGoToKitchen,
+  deliveryOverview,
+  onGoToDelivery,
 }: {
   pulse: ReturnType<typeof salonPulse>;
   cashSummary: CashRegisterSummary | null;
@@ -813,6 +836,8 @@ function OverviewMetrics({
   onGoToBilling: () => void;
   onGoToFloor: () => void;
   onGoToKitchen: () => void;
+  deliveryOverview: DeliveryOverview | null;
+  onGoToDelivery: () => void;
 }) {
   const inUse = pulse.total - pulse.free;
   return (
@@ -867,7 +892,62 @@ function OverviewMetrics({
         onClick={onGoToKitchen}
         hint="Ver a Cozinha"
       />
+      <MetricCard
+        label="Entregas agora"
+        value={String((deliveryOverview?.stats.pending ?? 0) + (deliveryOverview?.stats.assigned ?? 0) + (deliveryOverview?.stats.dispatched ?? 0))}
+        sub={deliveryOverview?.intel.late.length ? `${deliveryOverview.intel.late.length} atrasada(s) · agir agora` : `${deliveryOverview?.stats.deliveredToday ?? 0} concluída(s) hoje`}
+        icon={<Truck size={16} />}
+        onClick={onGoToDelivery}
+        hint="Abrir rotas e entregas"
+      />
     </div>
+  );
+}
+
+function CommandOverviewMetrics({
+  pulse,
+  cashSummary,
+  avgTicketCents,
+  onGoToCash,
+  onGoToBilling,
+  onGoToFloor,
+  onGoToKitchen,
+  deliveryOverview,
+  onGoToDelivery,
+}: {
+  pulse: ReturnType<typeof salonPulse>;
+  cashSummary: CashRegisterSummary | null;
+  avgTicketCents: number | null;
+  onGoToCash: () => void;
+  onGoToBilling: () => void;
+  onGoToFloor: () => void;
+  onGoToKitchen: () => void;
+  deliveryOverview: DeliveryOverview | null;
+  onGoToDelivery: () => void;
+}) {
+  const inUse = pulse.total - pulse.free;
+  const deliveryActive = (deliveryOverview?.stats.pending ?? 0) + (deliveryOverview?.stats.assigned ?? 0) + (deliveryOverview?.stats.dispatched ?? 0);
+  return (
+    <div className="cc-metrics">
+      <CommandMetric label="Financeiro do dia" value={cashSummary ? formatMoney(cashSummary.totals.grossPaymentsCents) : "Caixa fechado"} sub={cashSummary ? `${cashSummary.totals.closedBillsCount} conta(s) fechada(s)` : "Abra o caixa para acompanhar"} icon={<CircleDollarSign size={16} />} tone="money" signal={cashSummary ? "ao vivo" : "ação necessária"} bars={[34, 52, 46, 72, 61, 84, 78]} onClick={onGoToCash} hint="Ir para o Caixa" />
+      <CommandMetric label="Ticket médio" value={avgTicketCents ? formatMoney(avgTicketCents) : "—"} sub="por conta fechada" icon={<BarChart3 size={16} />} tone="ticket" signal="média do turno" bars={[42, 38, 55, 48, 66, 62, 74]} onClick={onGoToBilling} hint="Ver as contas" />
+      <CommandMetric label="Ocupação" value={`${pulse.occupancyPct}%`} sub={`${inUse} / ${pulse.total} mesas em uso`} icon={<Table2 size={16} />} tone="floor" signal={`${pulse.free} livres`} progress={pulse.occupancyPct} onClick={onGoToFloor} hint="Abrir o mapa do salão" />
+      <CommandMetric label="Em preparo" value={String(pulse.kitchenLoad)} sub={pulse.barReady > 0 ? `${pulse.barReady} pronto(s) para entrega` : "nenhum pronto agora"} icon={<ChefHat size={16} />} tone="kitchen" signal={pulse.kitchenLoad ? "produção ativa" : "fila livre"} bars={[22, 31, 26, 44, 38, 58, Math.min(90, 28 + pulse.kitchenLoad * 8)]} onClick={onGoToKitchen} hint="Ver a Cozinha" />
+      <CommandMetric label="Entregas agora" value={String(deliveryActive)} sub={deliveryOverview?.intel.late.length ? `${deliveryOverview.intel.late.length} atrasada(s) · agir agora` : `${deliveryOverview?.stats.deliveredToday ?? 0} concluída(s) hoje`} icon={<Truck size={16} />} tone="delivery" signal={deliveryOverview?.intel.late.length ? "atenção na rota" : "malha saudável"} progress={deliveryActive ? Math.min(100, (deliveryOverview?.stats.dispatched ?? 0) / deliveryActive * 100) : 0} onClick={onGoToDelivery} hint="Abrir rotas e entregas" />
+    </div>
+  );
+}
+
+function CommandMetric({ label, value, sub, icon, tone, signal, bars, progress, onClick, hint }: { label: string; value: string; sub: string; icon: ReactNode; tone: "money" | "ticket" | "floor" | "kitchen" | "delivery"; signal: string; bars?: number[]; progress?: number; onClick: () => void; hint: string }) {
+  return (
+    <button type="button" className={`cc-command-metric tone-${tone}`} onClick={onClick} aria-label={`${hint}: ${value}`}>
+      <span className="cc-command-metric-top"><i>{icon}</i><em>{signal}</em><ArrowUpRight size={14} /></span>
+      <span className="cc-command-metric-value">{value}</span>
+      <span className="cc-command-metric-label">{label}</span>
+      <span className="cc-command-metric-sub">{sub}</span>
+      {bars && <span className="cc-command-spark" aria-hidden="true">{bars.map((height, index) => <i key={index} style={{ height: `${height}%` }} />)}</span>}
+      {progress !== undefined && <span className="cc-command-progress" aria-hidden="true"><i style={{ width: `${Math.max(3, progress)}%` }} /></span>}
+    </button>
   );
 }
 
@@ -877,20 +957,23 @@ function AiSummaryHero({
   onGoToKitchen,
   onGoToBilling,
   onGoToCash,
+  onGoToDelivery,
 }: {
   lines: string[];
   onGoToFloor: () => void;
   onGoToKitchen: () => void;
   onGoToBilling: () => void;
   onGoToCash: () => void;
+  onGoToDelivery: () => void;
 }) {
   return (
     <article className="cc-ai-hero">
       <div className="cc-ai-glow" aria-hidden="true" />
+      <div className="cc-ai-main">
       <div className="cc-ai-head">
         <span className="cc-ai-badge">
           <Bot size={16} />
-          Gerente invisível
+          Sinapse operacional
         </span>
         <span className="cc-ai-live">
           <i />
@@ -923,6 +1006,37 @@ function AiSummaryHero({
           <Landmark size={16} />
           Caixa
         </button>
+        <button onClick={onGoToDelivery}>
+          <Truck size={16} />
+          Entregas
+        </button>
+      </div>
+      </div>
+
+      <div className="cc-ai-radar" role="img" aria-label="Sinapse conectando salão, produção, caixa e entregas em tempo real">
+        <div className="cc-neural-sky" aria-hidden="true"><i /><i /><i /><i /><i /><i /></div>
+        <svg className="cc-neural-links" viewBox="0 0 310 286" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M155 143 C112 116 88 84 51 62" />
+          <path d="M155 143 C198 112 224 88 263 68" />
+          <path d="M155 143 C110 170 84 204 52 225" />
+          <path d="M155 143 C198 172 222 204 260 220" />
+          <circle className="packet packet-one" r="3"><animateMotion dur="2.4s" repeatCount="indefinite" path="M155 143 C112 116 88 84 51 62" /></circle>
+          <circle className="packet packet-two" r="3"><animateMotion dur="2.8s" begin="-.9s" repeatCount="indefinite" path="M263 68 C224 88 198 112 155 143" /></circle>
+          <circle className="packet packet-three" r="3"><animateMotion dur="2.6s" begin="-1.3s" repeatCount="indefinite" path="M52 225 C84 204 110 170 155 143" /></circle>
+          <circle className="packet packet-four" r="3"><animateMotion dur="3s" begin="-.5s" repeatCount="indefinite" path="M155 143 C198 172 222 204 260 220" /></circle>
+        </svg>
+        <span className="cc-radar-orbit orbit-one"><i /><i /></span>
+        <span className="cc-radar-orbit orbit-two"><i /><i /><i /></span>
+        <span className="cc-radar-pulse pulse-one" />
+        <span className="cc-radar-pulse pulse-two" />
+        <span className="cc-radar-ring ring-one" />
+        <span className="cc-radar-ring ring-two" />
+        <span className="cc-radar-sweep" />
+        <span className="cc-radar-core"><BrainCircuit size={24} /><i /><small>IA AO VIVO</small></span>
+        <span className="cc-radar-node node-floor"><Table2 size={13} /><b>Salão</b></span>
+        <span className="cc-radar-node node-kitchen"><ChefHat size={13} /><b>Produção</b></span>
+        <span className="cc-radar-node node-cash"><CircleDollarSign size={13} /><b>Caixa</b></span>
+        <span className="cc-radar-node node-route"><Route size={13} /><b>Rotas</b></span>
       </div>
     </article>
   );
@@ -1068,6 +1182,47 @@ function PulsePanel({
           <strong>{pulse.barReady}</strong>
         </div>
       </div>
+    </article>
+  );
+}
+
+function DeliveryPulsePanel({
+  overview,
+  onGoToDelivery,
+}: {
+  overview: DeliveryOverview | null;
+  onGoToDelivery: () => void;
+}) {
+  const active = (overview?.stats.pending ?? 0) + (overview?.stats.assigned ?? 0) + (overview?.stats.dispatched ?? 0);
+  const available = overview?.couriers.filter((courier) => courier.status === "AVAILABLE").length ?? 0;
+  const late = overview?.intel.late.length ?? 0;
+
+  return (
+    <article className={`panel cc-panel cc-delivery-pulse${late ? " has-risk" : ""}`}>
+      <header className="cc-panel-head">
+        <div>
+          <span className="cc-kicker"><Truck size={13} /> Delivery</span>
+          <h2>{overview ? `${active} em operação` : "Sem leitura agora"}</h2>
+        </div>
+        <button type="button" className="cc-ghost-btn" onClick={onGoToDelivery}>Abrir mapa</button>
+      </header>
+      {overview && (
+        <>
+          <div className="cc-delivery-flow">
+            <div><span>Aguardando</span><strong>{overview.stats.pending}</strong></div>
+            <i />
+            <div><span>Atribuídas</span><strong>{overview.stats.assigned}</strong></div>
+            <i />
+            <div><span>Em rota</span><strong>{overview.stats.dispatched}</strong></div>
+            <i />
+            <div><span>Concluídas</span><strong>{overview.stats.deliveredToday}</strong></div>
+          </div>
+          <div className="cc-delivery-foot">
+            <span>{available} entregador(es) disponível(is)</span>
+            <strong className={late ? "is-risk" : ""}>{late ? `${late} atrasada(s)` : "Rotas no prazo"}</strong>
+          </div>
+        </>
+      )}
     </article>
   );
 }

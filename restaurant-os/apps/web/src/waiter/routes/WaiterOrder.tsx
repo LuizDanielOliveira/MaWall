@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Plus, Search, Trash2, XCircle } from "lucide-react";
+import { ArrowLeft, Minus, Plus, Search, Trash2, XCircle } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../../auth/auth-context";
@@ -127,6 +127,17 @@ export function WaiterOrder() {
     onError: mutationError("Não foi possível remover o item."),
   });
 
+  const changeQuantity = useMutation({
+    mutationFn: ({ item, delta }: { item: OrderItem; delta: number }) => {
+      const next = item.quantity + delta;
+      return next <= 0
+        ? api.cancelOrderItem(token ?? "", draftOrder!.id, item.id, { reason: "Item removido pelo garçom antes do envio" })
+        : api.updateOrderItem(token ?? "", draftOrder!.id, item.id, { quantity: next });
+    },
+    onSuccess: refreshOrder,
+    onError: mutationError("Não foi possível alterar a quantidade."),
+  });
+
   const cartItems = (draftOrder?.items ?? []).filter((item) => item.status === "DRAFT");
   const cartCount = cartItems.reduce((s, i) => s + i.quantity, 0);
   const cartTotal = cartItems.reduce((s, i) => s + itemTotal(i), 0);
@@ -211,15 +222,12 @@ export function WaiterOrder() {
                     <strong>{item.quantity}x {item.product?.name ?? "Item"}</strong>
                     <span>{money(itemTotal(item))}</span>
                   </div>
-                  <button
-                    type="button"
-                    className="wt-iconbtn"
-                    disabled={cancelItem.isPending}
-                    onClick={() => cancelItem.mutate(item.id)}
-                    aria-label="Remover item"
-                  >
-                    <Trash2 size={18} />
-                  </button>
+                  <div className="wt-cart-quantity">
+                    <button type="button" disabled={changeQuantity.isPending || cancelItem.isPending} onClick={() => changeQuantity.mutate({ item, delta: -1 })} aria-label={`Diminuir ${item.product?.name ?? "item"}`}><Minus size={14} /></button>
+                    <strong>{item.quantity}</strong>
+                    <button type="button" disabled={changeQuantity.isPending} onClick={() => changeQuantity.mutate({ item, delta: 1 })} aria-label={`Aumentar ${item.product?.name ?? "item"}`}><Plus size={14} /></button>
+                    <button type="button" className="is-remove" disabled={cancelItem.isPending} onClick={() => cancelItem.mutate(item.id)} aria-label="Remover item"><Trash2 size={15} /></button>
+                  </div>
                 </div>
               ))}
             </div>

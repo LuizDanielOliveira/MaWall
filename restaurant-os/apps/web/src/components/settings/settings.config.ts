@@ -112,6 +112,12 @@ export const settingGroups: SettingGroup[] = [
         warning: "Ação financeira sensível.",
       },
       {
+        key: "requireCourtesyReason",
+        label: "Exigir motivo na cortesia",
+        description: "Bloqueia o registro até que o operador informe uma justificativa auditável.",
+        type: "toggle",
+      },
+      {
         key: "allowPartialPayments",
         label: "Permitir pagamento parcial",
         description: "Permite registrar pagamentos parciais de uma conta.",
@@ -120,7 +126,7 @@ export const settingGroups: SettingGroup[] = [
       {
         key: "allowOverpayment",
         label: "Permitir pagamento maior que o restante",
-        description: "Necessário para fluxo de troco (implementação futura).",
+        description: "Aceita valor recebido em dinheiro, credita somente a conta e calcula o troco separadamente.",
         type: "toggle",
       },
     ],
@@ -270,6 +276,12 @@ export const settingGroups: SettingGroup[] = [
     label: "Reservas",
     rows: [
       {
+        key: "allowReservationWithoutCustomer",
+        label: "Permitir reserva sem cliente",
+        description: "Quando desativado, toda reserva exige um cliente identificado.",
+        type: "toggle",
+      },
+      {
         key: "defaultReservationDurationMinutes",
         label: "Duração padrão da reserva",
         description: "Usada quando a reserva não informa duração.",
@@ -402,25 +414,31 @@ export const settingGroups: SettingGroup[] = [
       {
         key: "printKitchenTickets",
         label: "Imprimir ticket da cozinha",
-        description: "Preparado para a integração com impressoras (etapa futura).",
+        description: "Habilita a ação de impressão nos tickets da cozinha.",
         type: "toggle",
       },
       {
         key: "printBarTickets",
         label: "Imprimir ticket do bar",
-        description: "Preparado para a integração com impressoras (etapa futura).",
+        description: "Habilita a ação de impressão nos tickets do bar.",
         type: "toggle",
       },
       {
         key: "printCustomerBill",
         label: "Imprimir conta do cliente",
-        description: "Preparado para a integração com impressoras (etapa futura).",
+        description: "Habilita pré-conta, conta final e recibos na Central de Conta.",
         type: "toggle",
       },
       {
         key: "autoPrintKitchenOnOrderSent",
         label: "Auto-imprimir cozinha ao enviar",
         description: "Envia o ticket à cozinha automaticamente ao enviar o pedido.",
+        type: "toggle",
+      },
+      {
+        key: "autoPrintBarOnOrderSent",
+        label: "Auto-imprimir bar ao enviar",
+        description: "Abre automaticamente o documento do bar quando um novo ticket é enviado.",
         type: "toggle",
       },
     ],

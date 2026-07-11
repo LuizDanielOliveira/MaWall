@@ -23,12 +23,32 @@ export interface RealRoute {
   source: RouteSource;
   /** true quando a duração considera trânsito ao vivo. */
   liveTraffic: boolean;
+  congestion?: 'LOW' | 'MODERATE' | 'HEAVY' | 'UNKNOWN';
+  trafficDelaySec?: number | null;
+}
+
+function summarizeCongestion(values: string[]): RouteOption['congestion'] {
+  const known = values.filter((value) => value && value !== 'unknown');
+  if (known.length === 0) return 'UNKNOWN';
+  const heavy = known.filter((value) => value === 'heavy' || value === 'severe').length;
+  const moderate = known.filter((value) => value === 'moderate').length;
+  if (heavy / known.length >= 0.15) return 'HEAVY';
+  if ((heavy + moderate) / known.length >= 0.25) return 'MODERATE';
+  return 'LOW';
+}
+
+export interface RouteOption extends RealRoute {
+  index: number;
+  label: string;
+  congestion: 'LOW' | 'MODERATE' | 'HEAVY' | 'UNKNOWN';
+  trafficDelaySec: number | null;
 }
 
 @Injectable()
 export class RoutingProvider {
   private readonly logger = new Logger(RoutingProvider.name);
   private readonly cache = new Map<string, { route: RealRoute; at: number }>();
+  private readonly alternativesCache = new Map<string, { routes: RouteOption[]; at: number }>();
   private readonly TTL = 3 * 60_000; // trânsito muda: cache curto
   private readonly osrmBase = process.env.OSRM_URL ?? 'https://router.project-osrm.org';
   private readonly mapboxToken = process.env.MAPBOX_TOKEN ?? '';
@@ -82,40 +102,97 @@ export class RoutingProvider {
     return route;
   }
 
+  async routes(origin: LatLng, dest: LatLng): Promise<RouteOption[]> {
+    const key = `${origin.lat.toFixed(4)},${origin.lng.toFixed(4)}->${dest.lat.toFixed(4)},${dest.lng.toFixed(4)}`;
+    const cached = this.alternativesCache.get(key);
+    if (cached && Date.now() - cached.at < this.TTL) return cached.routes;
+
+    const found =
+      (this.mapboxToken ? await this.fetchMapboxRoutes(origin, dest).catch(() => null) : null) ??
+      (await this.fetchOsrmRoutes(origin, dest).catch(() => null)) ??
+      [this.straight(origin, dest)];
+    const distinct = found.filter((route, index, all) =>
+      all.findIndex((candidate) =>
+        Math.abs(candidate.distanceMeters - route.distanceMeters) < 50 &&
+        Math.abs(candidate.durationSec - route.durationSec) < 30,
+      ) === index,
+    );
+    const shortestMeters = Math.min(...distinct.map((route) => route.distanceMeters));
+    const options = distinct.slice(0, 3).map((route, index) => ({
+      ...route,
+      index,
+      label:
+        index === 0
+          ? 'Mais rápida'
+          : route.distanceMeters === shortestMeters
+            ? 'Mais curta'
+            : `Alternativa ${index + 1}`,
+      congestion: route.congestion ?? 'UNKNOWN',
+      trafficDelaySec: route.trafficDelaySec ?? null,
+    }));
+    this.alternativesCache.set(key, { routes: options, at: Date.now() });
+    if (options[0]) this.cache.set(key, { route: options[0], at: Date.now() });
+    return options;
+  }
+
   /** Mapbox Directions `driving-traffic`: duração já reflete o trânsito atual. */
   private async fetchMapbox(origin: LatLng, dest: LatLng): Promise<RealRoute | null> {
+    return (await this.fetchMapboxRoutes(origin, dest))?.[0] ?? null;
+  }
+
+  private async fetchMapboxRoutes(origin: LatLng, dest: LatLng): Promise<Array<RealRoute & { congestion?: RouteOption['congestion']; trafficDelaySec?: number | null }> | null> {
     const coords = `${origin.lng},${origin.lat};${dest.lng},${dest.lat}`;
-    const url = `https://api.mapbox.com/directions/v5/mapbox/driving-traffic/${coords}?geometries=geojson&overview=full&access_token=${this.mapboxToken}`;
+    const url = `https://api.mapbox.com/directions/v5/mapbox/driving-traffic/${coords}?alternatives=true&annotations=congestion&geometries=geojson&overview=full&access_token=${this.mapboxToken}`;
     const data = await this.getJson<{
-      routes?: Array<{ duration?: number; distance?: number; geometry?: { coordinates?: [number, number][] } }>;
+      routes?: Array<{
+        duration?: number;
+        duration_typical?: number;
+        distance?: number;
+        geometry?: { coordinates?: [number, number][] };
+        legs?: Array<{ annotation?: { congestion?: string[] } }>;
+      }>;
     }>(url);
-    const r = data?.routes?.[0];
-    const c = r?.geometry?.coordinates;
-    if (!Array.isArray(c) || c.length < 2) return null;
-    return {
-      geometry: c,
-      durationSec: Math.round(r?.duration ?? 0),
-      distanceMeters: Math.round(r?.distance ?? 0),
-      source: 'mapbox',
-      liveTraffic: true,
-    };
+    const routes = (data?.routes ?? []).flatMap((route) => {
+      const coordinates = route.geometry?.coordinates;
+      if (!Array.isArray(coordinates) || coordinates.length < 2) return [];
+      const congestion = route.legs?.flatMap((leg) => leg.annotation?.congestion ?? []) ?? [];
+      return [{
+        geometry: coordinates,
+        durationSec: Math.round(route.duration ?? 0),
+        distanceMeters: Math.round(route.distance ?? 0),
+        source: 'mapbox' as const,
+        liveTraffic: true,
+        congestion: summarizeCongestion(congestion),
+        trafficDelaySec:
+          route.duration_typical != null && route.duration != null
+            ? Math.max(0, Math.round(route.duration - route.duration_typical))
+            : null,
+      }];
+    });
+    return routes.length ? routes : null;
   }
 
   private async fetchOsrm(origin: LatLng, dest: LatLng): Promise<RealRoute | null> {
-    const url = `${this.osrmBase}/route/v1/driving/${origin.lng},${origin.lat};${dest.lng},${dest.lat}?overview=full&geometries=geojson`;
+    return (await this.fetchOsrmRoutes(origin, dest))?.[0] ?? null;
+  }
+
+  private async fetchOsrmRoutes(origin: LatLng, dest: LatLng): Promise<RealRoute[] | null> {
+    const url = `${this.osrmBase}/route/v1/driving/${origin.lng},${origin.lat};${dest.lng},${dest.lat}?alternatives=3&overview=full&geometries=geojson`;
     const data = await this.getJson<{
       routes?: Array<{ duration?: number; distance?: number; geometry?: { coordinates?: [number, number][] } }>;
     }>(url);
-    const r = data?.routes?.[0];
-    const c = r?.geometry?.coordinates;
-    if (!Array.isArray(c) || c.length < 2) return null;
-    return {
-      geometry: c,
-      durationSec: Math.round(r?.duration ?? 0),
-      distanceMeters: Math.round(r?.distance ?? 0),
-      source: 'osrm',
-      liveTraffic: false,
-    };
+    const routes = (data?.routes ?? []).flatMap((route) => {
+      const coordinates = route.geometry?.coordinates;
+      if (!Array.isArray(coordinates) || coordinates.length < 2) return [];
+      return [{
+        geometry: coordinates,
+        durationSec: Math.round(route.duration ?? 0),
+        distanceMeters: Math.round(route.distance ?? 0),
+        source: 'osrm' as const,
+        liveTraffic: false,
+      }];
+    });
+    return routes.length ? routes : null;
   }
 
   private async getJson<T>(url: string): Promise<T | null> {

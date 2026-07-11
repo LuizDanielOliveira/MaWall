@@ -28,6 +28,9 @@ const emptyForm: FormState = {
 
 const money = (value: number) =>
   (value / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const paymentLabel: Record<string, string> = {
+  CASH: 'Dinheiro', CREDIT_MACHINE: 'Crédito', DEBIT_MACHINE: 'Débito', PIX_EXTERNAL: 'Pix', VOUCHER: 'Voucher', PREPAID: 'Pré-pago',
+};
 
 export function CourierOperationsModal({
   token,
@@ -234,13 +237,27 @@ export function CourierOperationsModal({
                   <div><span>Vendas entregues</span><strong>{money(summary.totals.grossCents)}</strong></div>
                   <div><span>Recebido no caixa</span><strong>{money(summary.totals.receivedCents)}</strong></div>
                   <div><span>Taxas de entrega</span><strong>{money(summary.totals.deliveryFeesCents)}</strong></div>
+                  <div><span>KM de ida</span><strong>{(summary.totals.outboundDistanceMeters / 1000).toFixed(1)} km</strong></div>
+                  <div><span>KM de retorno</span><strong>{(summary.totals.returnDistanceMeters / 1000).toFixed(1)} km</strong></div>
+                  <div><span>KM total</span><strong>{(summary.totals.totalDistanceMeters / 1000).toFixed(1)} km</strong></div>
+                  <div className={summary.totals.awaitingReturn ? 'is-warning' : ''}><span>Retornos pendentes</span><strong>{summary.totals.awaitingReturn}</strong></div>
+                  <div className={summary.totals.reconciliationDifferenceCents ? 'is-warning' : ''}><span>Diferença a conciliar</span><strong>{money(summary.totals.reconciliationDifferenceCents)}</strong></div>
                 </div>
                 <div className="rd-summary-table-wrap">
                   <table className="rd-summary-table">
-                    <thead><tr><th>Entregador</th><th>Entregas</th><th>Vendas</th><th>Recebido</th><th>Distância</th><th>Tempo médio</th><th>No prazo</th></tr></thead>
-                    <tbody>{summary.rows.map((row) => <tr key={row.courier.id}><td><strong>{row.courier.name}</strong><small>{row.courier.plate || row.courier.vehicle}</small></td><td>{row.delivered}<small>{row.dispatched} saídas</small></td><td>{money(row.grossCents)}<small>{money(row.deliveryFeesCents)} taxas</small></td><td>{money(row.receivedCents)}</td><td>{(row.distanceMeters / 1000).toFixed(1)} km</td><td>{row.averageDeliveryMinutes == null ? '—' : `${row.averageDeliveryMinutes} min`}</td><td>{row.onTimeRate == null ? '—' : `${row.onTimeRate}%`}<small>{row.lateCount} atraso(s)</small></td></tr>)}</tbody>
+                    <thead><tr><th>Entregador</th><th>Entregas</th><th>Vendas</th><th>Recebido</th><th>Ida + volta</th><th>Tempo médio</th><th>No prazo</th><th>Pendências</th></tr></thead>
+                    <tbody>{summary.rows.map((row) => <tr key={row.courier.id}><td><strong>{row.courier.name}</strong><small>{row.courier.plate || row.courier.vehicle}</small></td><td>{row.delivered}<small>{row.dispatched} saídas</small></td><td>{money(row.grossCents)}<small>{money(row.deliveryFeesCents)} taxas</small></td><td>{money(row.receivedCents)}<small>{money(row.reconciliationDifferenceCents)} diferença</small></td><td>{(row.totalDistanceMeters / 1000).toFixed(1)} km<small>{(row.outboundDistanceMeters / 1000).toFixed(1)} ida · {(row.returnDistanceMeters / 1000).toFixed(1)} volta</small></td><td>{row.averageDeliveryMinutes == null ? '—' : `${row.averageDeliveryMinutes} min`}</td><td>{row.onTimeRate == null ? '—' : `${row.onTimeRate}%`}<small>{row.lateCount} atraso(s)</small></td><td>{row.awaitingSettlement + row.awaitingReturn}<small>{row.awaitingSettlement} baixa · {row.awaitingReturn} retorno</small></td></tr>)}</tbody>
                   </table>
                 </div>
+                <section className="rd-delivery-ledger">
+                  <header><div><strong>Livro de entregas</strong><span>Rastreabilidade financeira e operacional por pedido</span></div><small>{summary.rows.reduce((sum, row) => sum + row.deliveries.length, 0)} registros</small></header>
+                  {summary.rows.filter((row) => row.deliveries.length > 0).map((row) => (
+                    <details key={row.courier.id}>
+                      <summary><span><strong>{row.courier.name}</strong><small>{row.deliveries.length} entrega(s)</small></span><b>{(row.totalDistanceMeters / 1000).toFixed(1)} km · {money(row.receivedCents)}</b></summary>
+                      <div className="rd-ledger-table-wrap"><table><thead><tr><th>Pedido</th><th>Tempo até cliente</th><th>Pagamento</th><th>Recebido / troco</th><th>Ida / volta</th><th>SLA</th><th>Retorno</th></tr></thead><tbody>{row.deliveries.map((delivery) => <tr key={delivery.id}><td><strong>{delivery.code}</strong><small>{money(delivery.totalCents)}</small></td><td>{delivery.travelMinutes == null ? '—' : `${delivery.travelMinutes} min`}<small>{new Date(delivery.deliveredAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small></td><td>{paymentLabel[delivery.paymentMethod ?? delivery.paymentStatus] ?? delivery.paymentStatus}<small>{delivery.cashRegisterId ? 'vinculado ao caixa' : 'sem caixa vinculado'}</small></td><td>{money(delivery.receivedCents)}<small>{money(delivery.changeCents)} troco</small></td><td>{(delivery.outboundMeters / 1000).toFixed(1)} / {(delivery.returnMeters / 1000).toFixed(1)} km<small>{(delivery.totalMeters / 1000).toFixed(1)} km total</small></td><td>{delivery.onTime == null ? '—' : delivery.onTime ? 'No prazo' : 'Atrasada'}</td><td>{delivery.returnedAt ? 'Confirmado' : 'Pendente'}<small>{delivery.returnMinutes == null ? '—' : `${delivery.returnMinutes} min`}</small></td></tr>)}</tbody></table></div>
+                    </details>
+                  ))}
+                </section>
               </>
             )}
           </div>

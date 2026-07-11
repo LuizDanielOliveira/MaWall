@@ -280,6 +280,8 @@ export class DocumentsService {
       billCode: this.code('B', record.billId),
       method: record.method,
       amountCents: record.amountCents,
+      tenderedCents: record.tenderedCents ?? record.amountCents,
+      changeCents: record.changeCents,
       createdAt: record.createdAt.toISOString(),
       registeredBy: await this.userName(record.createdBy),
       note: record.note ?? null,

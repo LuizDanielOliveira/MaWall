@@ -789,6 +789,8 @@ export class BillsService {
     }
 
     let linkedCashRegisterId: string | null = null;
+    let creditedAmountCents = 0;
+    let changeAmountCents = 0;
     const updated = await this.prisma.$transaction(async (tx) => {
       const recalculatedBefore = await this.recalculateBill(tx, bill.id);
       const openCashRegister = await tx.cashRegister.findFirst({
@@ -821,6 +823,11 @@ export class BillsService {
           `Pagamento maior que o valor restante. Restante: ${this.formatMoney(remainingCents)}.`,
         );
       }
+      if (dto.amountCents > remainingCents && dto.method !== PaymentMethod.CASH) {
+        throw new BadRequestException(
+          'Pagamento acima do restante só é permitido em dinheiro, para cálculo de troco.',
+        );
+      }
 
       // Config da filial: pagamento parcial só se habilitado.
       if (
@@ -832,6 +839,11 @@ export class BillsService {
         );
       }
 
+      const creditedCents = Math.min(dto.amountCents, remainingCents);
+      const changeCents = Math.max(0, dto.amountCents - creditedCents);
+      creditedAmountCents = creditedCents;
+      changeAmountCents = changeCents;
+
       await tx.externalPaymentRecord.create({
         data: {
           tenantId: user.tenantId,
@@ -839,7 +851,9 @@ export class BillsService {
           billId: bill.id,
           cashRegisterId: openCashRegister?.id ?? null,
           method: dto.method,
-          amountCents: dto.amountCents,
+          amountCents: creditedCents,
+          tenderedCents: dto.amountCents,
+          changeCents,
           note: dto.note ?? null,
           createdBy: user.sub,
         },
@@ -859,7 +873,9 @@ export class BillsService {
             metadata: this.toJson({
               billId: bill.id,
               method: dto.method,
-              amountCents: dto.amountCents,
+              amountCents: creditedCents,
+              tenderedCents: dto.amountCents,
+              changeCents,
               paidCents: recalculatedAfter.paidCents,
               totalCents: recalculatedAfter.totalCents,
               status: recalculatedAfter.status,
@@ -880,7 +896,9 @@ export class BillsService {
           billId: bill.id,
           tableSessionId: bill.tableSessionId,
           method: dto.method,
-          amountCents: dto.amountCents,
+          amountCents: creditedCents,
+          tenderedCents: dto.amountCents,
+          changeCents,
           paidCents: recalculatedAfter.paidCents,
           totalCents: recalculatedAfter.totalCents,
           status: recalculatedAfter.status,
@@ -906,7 +924,9 @@ export class BillsService {
       after: this.toJson(updated),
       metadata: this.toJson({
         method: dto.method,
-        amountCents: dto.amountCents,
+        amountCents: creditedAmountCents,
+        tenderedCents: dto.amountCents,
+        changeCents: changeAmountCents,
         cashRegisterId: linkedCashRegisterId,
       }),
     });

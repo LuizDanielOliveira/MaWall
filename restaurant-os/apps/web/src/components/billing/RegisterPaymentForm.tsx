@@ -22,12 +22,14 @@ export function RegisterPaymentForm({
   disabled,
   busy,
   allowCourtesy = true,
+  allowOverpayment = false,
   onSubmit,
 }: {
   remainingCents: number;
   disabled?: boolean;
   busy: boolean;
   allowCourtesy?: boolean;
+  allowOverpayment?: boolean;
   onSubmit: (payment: {
     method: PaymentMethod;
     amountCents: number;
@@ -55,7 +57,7 @@ export function RegisterPaymentForm({
       setError('Informe um valor maior que zero.');
       return;
     }
-    if (amountCents > remainingCents) {
+    if (amountCents > remainingCents && (!allowOverpayment || method !== 'CASH')) {
       setError('O valor informado é maior que o restante da conta.');
       return;
     }
@@ -81,6 +83,11 @@ export function RegisterPaymentForm({
       setConfirmedMethod(null);
     }
   }
+
+  const enteredCents = parseMoneyToCents(amount);
+  const changeCents = method === 'CASH' && allowOverpayment
+    ? Math.max(0, enteredCents - remainingCents)
+    : 0;
 
   return (
     <div className="register-payment-form">
@@ -141,6 +148,12 @@ export function RegisterPaymentForm({
           {confirmedMethod === method && (
             <strong> Clique novamente para confirmar.</strong>
           )}
+        </div>
+      )}
+      {changeCents > 0 && (
+        <div className="payment-form-change" role="status">
+          <span>Valor recebido {formatMoney(enteredCents)}</span>
+          <strong>Troco {formatMoney(changeCents)}</strong>
         </div>
       )}
       {error && <div className="payment-form-error">{error}</div>}

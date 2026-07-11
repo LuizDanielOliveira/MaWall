@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { CreateDeliveryDto, DeliveryConfigDto } from './delivery.dto';
+import { CompleteDeliveryDto, ConfirmCourierReturnDto, CreateDeliveryDto, DeliveryConfigDto, DispatchDeliveryDto } from './delivery.dto';
 
 describe('Delivery DTOs', () => {
   it('aceita um pedido válido e transforma os itens aninhados', async () => {
@@ -32,5 +32,33 @@ describe('Delivery DTOs', () => {
     });
 
     expect(await validate(dto)).not.toHaveLength(0);
+  });
+
+  it('aceita somente uma das três rotas calculadas no despacho', async () => {
+    const valid = plainToInstance(DispatchDeliveryDto, { routeIndex: 2 });
+    const invalid = plainToInstance(DispatchDeliveryDto, { routeIndex: 7 });
+    await expect(validate(valid)).resolves.toHaveLength(0);
+    expect(await validate(invalid)).not.toHaveLength(0);
+  });
+
+  it('valida a baixa financeira feita na chegada ao cliente', async () => {
+    const valid = plainToInstance(CompleteDeliveryDto, {
+      paymentMethod: 'CASH',
+      tenderedCents: 10000,
+      proofNote: 'Recebido por Ana',
+    });
+    const invalidMethod = plainToInstance(CompleteDeliveryDto, {
+      paymentMethod: 'PENDING',
+      tenderedCents: 10000,
+    });
+    await expect(validate(valid)).resolves.toHaveLength(0);
+    expect(await validate(invalidMethod)).not.toHaveLength(0);
+  });
+
+  it('impede quilometragem de retorno negativa', async () => {
+    const valid = plainToInstance(ConfirmCourierReturnDto, { actualReturnMeters: 8400 });
+    const invalid = plainToInstance(ConfirmCourierReturnDto, { actualReturnMeters: -1 });
+    await expect(validate(valid)).resolves.toHaveLength(0);
+    expect(await validate(invalid)).not.toHaveLength(0);
   });
 });

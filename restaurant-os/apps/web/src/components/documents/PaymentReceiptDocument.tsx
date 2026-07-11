@@ -33,6 +33,12 @@ export function PaymentReceiptDocument({
           <dt>Valor</dt>
           <dd>{formatMoney(d.amountCents, currency)}</dd>
         </div>
+        {d.changeCents > 0 && (
+          <>
+            <div><dt>Recebido</dt><dd>{formatMoney(d.tenderedCents, currency)}</dd></div>
+            <div><dt>Troco</dt><dd>{formatMoney(d.changeCents, currency)}</dd></div>
+          </>
+        )}
         <div>
           <dt>Registrado em</dt>
           <dd>{formatDateTime(d.createdAt, tz)}</dd>

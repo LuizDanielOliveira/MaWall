@@ -4,16 +4,15 @@ import {
   IsInt,
   IsNumber,
   IsOptional,
-  IsString,
   Max,
   Min,
 } from 'class-validator';
 
 export class UpdateBranchSettingsDto {
   // Regionalização
-  @IsOptional() @IsString() timezone?: string;
-  @IsOptional() @IsString() currency?: string;
-  @IsOptional() @IsString() locale?: string;
+  @IsOptional() @IsIn(['America/Sao_Paulo', 'America/Manaus', 'America/Rio_Branco']) timezone?: string;
+  @IsOptional() @IsIn(['BRL', 'USD', 'EUR']) currency?: string;
+  @IsOptional() @IsIn(['pt-BR', 'en-US']) locale?: string;
 
   // Financeiro
   @IsOptional() @IsNumber() @Min(0) @Max(100) serviceFeePercent?: number;

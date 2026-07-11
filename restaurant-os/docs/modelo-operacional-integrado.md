@@ -265,6 +265,24 @@ Cada ação sobe por mérito medido e pode regredir. Dinheiro, acesso, cancelame
 
 ## 13. Observabilidade e consistência
 
+### Rotas, despacho e mapa operacional
+
+- Uma entrega atribuída não entra em rota automaticamente: o operador escolhe entre até três opções calculadas e confirma o despacho.
+- A opção principal prioriza menor duração; alternativas podem evidenciar menor distância ou desvio operacional relevante.
+- Cada opção mostra ETA, distância, diferença para a mais rápida, origem do cálculo e nível de congestionamento quando o provedor disponibiliza trânsito.
+- A rota escolhida, índice, rótulo, congestionamento e momento do cálculo são persistidos na entrega e registrados em auditoria.
+- No mapa, alternativas são secundárias e a rota escolhida recebe halo, fluxo animado e enquadramento próprio. `prefers-reduced-motion` desliga movimento sem remover informação.
+- Entregas concluídas ficam ocultas por padrão para reduzir ruído, mas podem ser reativadas como camada. Zonas de taxa e centralização da loja também são camadas operacionais.
+- Dashboard, mapa e resumo de entregadores compartilham os mesmos estados: pendente, atribuída, em rota e entregue. Nenhum indicador é meramente cosmético.
+
+### Regras financeiras e configurações executáveis
+
+- Pagamento acima do saldo só é permitido em dinheiro e apenas quando `allowOverpayment` estiver ativo.
+- O financeiro credita somente o saldo da conta; valor recebido e troco são persistidos separadamente, aparecem no comprovante e não inflam receita nem caixa esperado.
+- Configurações inválidas são rejeitadas: no-show não pode anteceder tolerância de chegada; estoque negativo e bloqueio sem estoque não podem coexistir; impressão automática exige a impressora da praça habilitada.
+- Trocar de seção em Configurações descarta o rascunho visual da seção anterior, impedindo que uma gravação aplique campos de outro domínio.
+- Toda confirmação de salvamento significa regra aplicada à operação, não preferência decorativa.
+
 - Evento de domínio e outbox nascem na mesma transação da mudança.
 - Realtime é notificação; a API/consulta continua sendo a verdade.
 - Projeções são reconstruíveis e possuem verificação contra o CRUD.

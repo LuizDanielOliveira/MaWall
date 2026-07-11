@@ -211,6 +211,7 @@ export function BillDetailPanel({
           disabled={!permissions.canRegisterPayment}
           busy={busyAction === 'register-payment'}
           allowCourtesy={allowCourtesy}
+          allowOverpayment={settings?.allowOverpayment ?? false}
           onSubmit={onRegisterPayment}
         />
       )}

@@ -48,20 +48,27 @@ export function WaiterCheckout() {
 
   const remaining = billRemainingCents(bill);
   const amountCents = parseMoneyToCents(amountText);
+  const changeCents = method === "CASH" ? Math.max(0, amountCents - remaining) : 0;
   const quickAmounts = useMemo(
-    () => [
-      { label: "Restante", value: remaining },
-      { label: "50%", value: Math.ceil(remaining / 2) },
-      { label: "25%", value: Math.ceil(remaining / 4) },
-    ],
-    [remaining],
+    () => method === "CASH"
+      ? [
+          { label: "Exato", value: remaining },
+          { label: "Próx. R$ 10", value: Math.ceil(remaining / 1000) * 1000 },
+          { label: "Próx. R$ 50", value: Math.ceil(remaining / 5000) * 5000 },
+        ]
+      : [
+          { label: "Restante", value: remaining },
+          { label: "50%", value: Math.ceil(remaining / 2) },
+          { label: "25%", value: Math.ceil(remaining / 4) },
+        ],
+    [remaining, method],
   );
 
   useEffect(() => {
     if (bill?.id) {
       setAmountText(amountToInput(remaining));
     }
-  }, [bill?.id]);
+  }, [bill?.id, remaining]);
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ["tables"] });
@@ -75,7 +82,7 @@ export function WaiterCheckout() {
     mutationFn: async () => {
       if (!bill) throw new Error("Conta não encontrada.");
       if (amountCents <= 0) throw new Error("Informe um valor para receber.");
-      if (amountCents > remaining) throw new Error("O valor é maior que o restante.");
+      if (amountCents > remaining && method !== "CASH") throw new Error("Valor acima do restante só é permitido em dinheiro para cálculo de troco.");
 
       if (bill.status !== "PAYMENT_REQUESTED" && bill.status !== "PARTIALLY_PAID") {
         throw new Error("Feche a conta antes de registrar pagamento.");
@@ -105,7 +112,7 @@ export function WaiterCheckout() {
   });
 
   return (
-    <div className="wt-page">
+    <div className="wt-page wt-checkout-page">
       <div className="wt-backbar">
         <button className="wt-iconbtn" onClick={() => navigate(`/tables/${tableId}`)}>
           <ArrowLeft size={20} />
@@ -117,7 +124,7 @@ export function WaiterCheckout() {
         <span>Falta receber</span>
         <strong>{money(remaining)}</strong>
         <small>
-          Total {money(bill?.totalCents ?? 0)} · Pago {money(bill?.paidCents ?? 0)}
+          Total {money(bill?.totalCents ?? 0)} · Pago {money(bill?.paidCents ?? 0)}{changeCents > 0 ? ` · Troco ${money(changeCents)}` : ""}
         </small>
       </section>
 
@@ -135,6 +142,7 @@ export function WaiterCheckout() {
             placeholder="0,00"
           />
         </div>
+        {method === "CASH" && <div className="wt-change-preview"><span>Valor que baixa a conta <strong>{money(Math.min(amountCents, remaining))}</strong></span><span>Troco ao cliente <strong>{money(changeCents)}</strong></span></div>}
         <div className="wt-quick-grid">
           {quickAmounts.map((item) => (
             <button
@@ -191,6 +199,7 @@ export function WaiterCheckout() {
             amountCents <= 0 ||
             pay.isPending ||
             !bill ||
+            (method !== "CASH" && amountCents > remaining) ||
             (bill.status !== "PAYMENT_REQUESTED" && bill.status !== "PARTIALLY_PAID")
           }
           onClick={() => pay.mutate()}

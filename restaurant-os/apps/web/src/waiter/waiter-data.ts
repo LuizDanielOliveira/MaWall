@@ -84,6 +84,48 @@ export function tableHasPendingProduction(table: RestaurantTable): boolean {
   );
 }
 
+export function tableBelongsToWaiter(table: RestaurantTable, waiterId?: string | null): boolean {
+  if (!waiterId) return false;
+  return openSessionOf(table)?.waiterId === waiterId;
+}
+
+export type WaiterPriorityKind = "call" | "ready" | "payment" | "draft" | "overdue";
+export type WaiterPriority = {
+  kind: WaiterPriorityKind;
+  tableId: string;
+  tableCode: string;
+  title: string;
+  detail: string;
+  severity: 1 | 2 | 3;
+};
+
+export function prioritiesFromTables(tables: RestaurantTable[], waiterId?: string | null, ownOnly = false): WaiterPriority[] {
+  const rows: WaiterPriority[] = [];
+  for (const table of tables) {
+    const session = openSessionOf(table);
+    if (ownOnly && session?.waiterId !== waiterId) continue;
+    if (table.status === "WAITING_SERVICE") {
+      rows.push({ kind: "call", tableId: table.id, tableCode: table.code, title: `Mesa ${table.code} chamou`, detail: "Pedido de atendimento aguardando resposta", severity: 3 });
+    }
+    if (table.status === "WAITING_PAYMENT") {
+      rows.push({ kind: "payment", tableId: table.id, tableCode: table.code, title: `Receber mesa ${table.code}`, detail: `${money(tableTotalCents(table))} em fechamento`, severity: 3 });
+    }
+    for (const order of session?.orders ?? []) {
+      if (order.status === "READY" || order.status === "PARTIALLY_READY") {
+        const quantity = (order.items ?? []).filter((item) => item.status === "READY").reduce((sum, item) => sum + item.quantity, 0);
+        rows.push({ kind: "ready", tableId: table.id, tableCode: table.code, title: `Levar para mesa ${table.code}`, detail: quantity > 0 ? `${quantity} item(ns) pronto(s)` : "Pedido pronto na produção", severity: 3 });
+      }
+      if (order.status === "DRAFT") {
+        rows.push({ kind: "draft", tableId: table.id, tableCode: table.code, title: `Rascunho na mesa ${table.code}`, detail: "Pedido ainda não enviado para produção", severity: 2 });
+      }
+    }
+    if (session && minutesSince(session.openedAt) >= 120) {
+      rows.push({ kind: "overdue", tableId: table.id, tableCode: table.code, title: `Revisar mesa ${table.code}`, detail: `Atendimento aberto há ${elapsedLabel(session.openedAt)}`, severity: 1 });
+    }
+  }
+  return rows.sort((a, b) => b.severity - a.severity || a.tableCode.localeCompare(b.tableCode, "pt-BR", { numeric: true }));
+}
+
 export const money = formatCurrency;
 
 export function elapsedLabel(iso?: string | null): string {

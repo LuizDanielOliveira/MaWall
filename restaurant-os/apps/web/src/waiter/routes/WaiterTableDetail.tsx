@@ -5,7 +5,10 @@ import {
 } from "../../ui/formatters";
 import {
   ArrowLeft,
+  ArrowRightLeft,
   Ban,
+  BellOff,
+  ChefHat,
   CreditCard,
   Lock,
   Minus,
@@ -19,7 +22,7 @@ import {
 import { useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../../auth/auth-context";
-import { api, ApiError, type Bill, type TableSession } from "../../lib/api";
+import { api, ApiError, type Bill, type RestaurantTable, type TableSession, type TableStatus } from "../../lib/api";
 import { paymentMethodLabel } from "../../ui/status";
 import {
   billRemainingCents,
@@ -27,6 +30,7 @@ import {
   money,
   openSessionOf,
   tableStatusInfo,
+  tableHasPendingProduction,
   useBillBySession,
   useSessionDetail,
   useWaiterTables,
@@ -68,7 +72,7 @@ type VisibleOrder = {
 export function WaiterTableDetail() {
   const { tableId } = useParams();
   const navigate = useNavigate();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const queryClient = useQueryClient();
   const { data: tables } = useWaiterTables();
   const table = (tables ?? []).find((t) => t.id === tableId);
@@ -82,11 +86,15 @@ export function WaiterTableDetail() {
   const draftOrder = detail?.orders?.find((order) => order.status === "DRAFT") ?? null;
   const [partySize, setPartySize] = useState(2);
   const [error, setError] = useState<string | null>(null);
+  const [transferOpen, setTransferOpen] = useState(false);
+  const [transferTargetId, setTransferTargetId] = useState("");
 
   const total = bill?.totalCents ?? 0;
   const paid = bill?.paidCents ?? 0;
   const remaining = billRemainingCents(bill);
   const hasConsumption = total > 0 || activeOrders.length > 0;
+  const pendingProduction = table ? tableHasPendingProduction(table) : false;
+  const readyItems = activeOrders.reduce((sum, order) => sum + (order.items ?? []).filter((item) => item.status === "READY").reduce((itemSum, item) => itemSum + item.quantity, 0), 0);
   const isPaymentFlow = bill ? PAYMENT_STATUSES.has(bill.status) : false;
   const canRequestPayment = Boolean(
     bill && total > 0 && bill.status === "OPEN" && !draftOrder,
@@ -126,7 +134,7 @@ export function WaiterTableDetail() {
   });
 
   const updateStatus = useMutation({
-    mutationFn: (input: { status: "AVAILABLE" | "BLOCKED"; reason: string }) =>
+    mutationFn: (input: { status: TableStatus; reason: string }) =>
       api.updateTableStatus(token ?? "", tableId as string, input.status, input.reason),
     onSuccess: refresh,
     onError: mutationError("Não foi possível alterar o status da mesa."),
@@ -165,6 +173,12 @@ export function WaiterTableDetail() {
     onError: mutationError("Não foi possível cancelar o atendimento."),
   });
 
+  const transferSession = useMutation({
+    mutationFn: () => api.transferTableSession(token ?? "", session!.id, { toTableId: transferTargetId, reason: "Transferência solicitada no modo garçom" }),
+    onSuccess: (updated) => { refresh(); setTransferOpen(false); setTransferTargetId(""); navigate(`/tables/${updated.tableId}`); },
+    onError: mutationError("Não foi possível transferir a mesa."),
+  });
+
   const finishTable = useMutation({
     mutationFn: async () => {
       if (!session) throw new Error("Mesa sem atendimento aberto.");
@@ -192,8 +206,8 @@ export function WaiterTableDetail() {
       await api.updateTableStatus(
         token ?? "",
         tableId as string,
-        "AVAILABLE",
-        "Mesa limpa e liberada pelo garçom",
+        "DIRTY",
+        "Atendimento encerrado; mesa aguardando limpeza",
       );
     },
     onSuccess: () => {
@@ -213,9 +227,10 @@ export function WaiterTableDetail() {
   }
 
   const info = tableStatusInfo(table.status);
+  const sessionWaiterName = session && "waiterName" in session ? session.waiterName : null;
 
   return (
-    <div className="wt-page">
+    <div className="wt-page wt-table-detail-page">
       <BackBar
         title={`Mesa ${table.code}`}
         badge={<span className={`wt-badge wt-st-${info.tone}`}>{info.label}</span>}
@@ -223,6 +238,19 @@ export function WaiterTableDetail() {
       />
 
       {error && <div className="wt-toast-error">{error}</div>}
+
+      <section className="wt-table-command">
+        <div className="wt-command-copy"><span>Mesa {table.code} · contexto operacional</span><strong>{session ? `${session.partySize ?? "—"} pessoa(s) · ${elapsedLabel(session.openedAt)}` : `${table.capacity} lugares disponíveis`}</strong><small>{session?.customer?.name ? `Cliente: ${session.customer.name}` : sessionWaiterName ? `Responsável: ${sessionWaiterName}` : session ? "Atendimento sem cliente identificado" : "Pronta para novo atendimento"}</small></div>
+        <div className="wt-command-signal"><Sparkles size={16} /><div><span>Sinapse sugere</span><strong>{table.status === "WAITING_SERVICE" ? "Responder chamado agora" : readyItems > 0 ? `Levar ${readyItems} item(ns) pronto(s)` : draftOrder ? "Enviar ou cancelar o rascunho" : canReceive ? "Concluir recebimento" : pendingProduction ? "Acompanhar a produção" : session ? "Manter atendimento" : "Abrir com quantidade correta"}</strong></div></div>
+      </section>
+
+      {table.status === "WAITING_SERVICE" && session && (
+        <button className="wt-service-call" disabled={updateStatus.isPending} onClick={() => updateStatus.mutate({ status: "OCCUPIED", reason: "Chamado atendido pelo garçom" })}><BellOff size={18} /><span><strong>Cliente chamando</strong><small>Confirme que você assumiu o atendimento.</small></span><b>{updateStatus.isPending ? "Confirmando..." : "Atender chamado"}</b></button>
+      )}
+
+      {readyItems > 0 && <div className="wt-ready-banner"><ChefHat size={18} /><span><strong>{readyItems} item(ns) pronto(s)</strong><small>Retire na produção e confirme a entrega na operação.</small></span></div>}
+
+      {pendingProduction && bill?.status === "OPEN" && <div className="wt-business-rule"><ChefHat size={16} /><p><strong>Conta protegida pela regra de produção</strong><span>O fechamento pode ser bloqueado enquanto houver item em preparo.</span></p></div>}
 
       {table.status === "AVAILABLE" && (
         <section className="wt-panel wt-open-panel">
@@ -402,6 +430,12 @@ export function WaiterTableDetail() {
               }}
             />
             <ActionButton
+              icon={<ArrowRightLeft size={20} />}
+              label="Transferir mesa"
+              disabled={!user?.permissions.includes("table.session.transfer") || !session}
+              onClick={() => setTransferOpen(true)}
+            />
+            <ActionButton
               icon={<Sparkles size={20} />}
               label={finishTable.isPending ? "Finalizando..." : "Finalizar mesa"}
               primary={canFinish}
@@ -428,6 +462,8 @@ export function WaiterTableDetail() {
           )}
         </>
       )}
+
+      {transferOpen && session && <TransferTableSheet tables={(tables ?? []).filter((candidate) => candidate.id !== table.id && candidate.status === "AVAILABLE")} targetId={transferTargetId} busy={transferSession.isPending} onTarget={setTransferTargetId} onClose={() => setTransferOpen(false)} onConfirm={() => transferSession.mutate()} />}
     </div>
   );
 }
@@ -803,6 +839,19 @@ function ActionButton({
       {icon}
       <span>{label}</span>
     </button>
+  );
+}
+
+function TransferTableSheet({ tables, targetId, busy, onTarget, onClose, onConfirm }: { tables: RestaurantTable[]; targetId: string; busy: boolean; onTarget: (id: string) => void; onClose: () => void; onConfirm: () => void }) {
+  return (
+    <div className="wt-sheet-backdrop" role="presentation" onMouseDown={onClose}>
+      <section className="wt-transfer-sheet" role="dialog" aria-modal="true" aria-labelledby="wt-transfer-title" onMouseDown={(event) => event.stopPropagation()}>
+        <header><div><span>Movimentação auditada</span><h2 id="wt-transfer-title">Transferir atendimento</h2><p>Pedidos e conta acompanham a sessão para a nova mesa.</p></div><button className="wt-iconbtn" onClick={onClose} aria-label="Fechar"><ArrowLeft size={18} /></button></header>
+        <div className="wt-transfer-grid">{tables.map((candidate) => <button key={candidate.id} className={targetId === candidate.id ? "is-selected" : ""} onClick={() => onTarget(candidate.id)}><strong>Mesa {candidate.code}</strong><span>{candidate.capacity} lugares</span></button>)}</div>
+        {tables.length === 0 && <div className="wt-empty">Nenhuma mesa livre para transferência.</div>}
+        <footer><button onClick={onClose}>Cancelar</button><button className="is-primary" disabled={!targetId || busy} onClick={onConfirm}>{busy ? "Transferindo..." : "Confirmar transferência"}</button></footer>
+      </section>
+    </div>
   );
 }
 

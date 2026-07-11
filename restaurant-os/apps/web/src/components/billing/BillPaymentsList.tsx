@@ -32,6 +32,9 @@ export function BillPaymentsList({
               {shortBillId(payment.createdBy)}
             </span>
             {payment.note && <p>{payment.note}</p>}
+            {(payment.changeCents ?? 0) > 0 && (
+              <p>Recebido {formatMoney(payment.tenderedCents ?? payment.amountCents)} · troco {formatMoney(payment.changeCents ?? 0)}</p>
+            )}
           </div>
           <strong>{formatMoney(payment.amountCents)}</strong>
         </article>

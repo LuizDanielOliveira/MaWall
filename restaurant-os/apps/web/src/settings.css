@@ -253,6 +253,7 @@
   box-shadow: var(--shadow-lg);
   animation: ember-rise 0.2s ease both;
 }
+.set-applied { margin-top: 12px; border: 1px solid color-mix(in srgb, var(--success,#16a34a) 30%, var(--border)); border-radius: 10px; padding: 9px 11px; background: color-mix(in srgb, var(--success,#16a34a) 8%, var(--surface)); color: var(--success,#16a34a); font-size: 12px; font-weight: 750; }
 
 .set-savebar > span {
   display: inline-flex;

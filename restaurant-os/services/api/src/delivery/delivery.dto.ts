@@ -17,7 +17,7 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
-import { CourierStatus } from '@prisma/client';
+import { CourierStatus, PaymentMethod } from '@prisma/client';
 
 export class DeliveryAddressDto {
   @IsString()
@@ -68,6 +68,55 @@ export class AssignDeliveryDto {
   @IsNotEmpty()
   @MaxLength(100)
   courierId!: string;
+}
+
+export class DispatchDeliveryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(2)
+  routeIndex?: number;
+}
+
+const DELIVERY_PAYMENT_METHODS = [
+  PaymentMethod.CASH,
+  PaymentMethod.CREDIT_MACHINE,
+  PaymentMethod.DEBIT_MACHINE,
+  PaymentMethod.PIX_EXTERNAL,
+  PaymentMethod.VOUCHER,
+] as const;
+
+export class CompleteDeliveryDto {
+  @IsOptional()
+  @IsIn(DELIVERY_PAYMENT_METHODS)
+  paymentMethod?: (typeof DELIVERY_PAYMENT_METHODS)[number];
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100_000_000)
+  tenderedCents?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  proofNote?: string;
+}
+
+export class ConfirmCourierReturnDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(1_000_000)
+  actualReturnMeters?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  note?: string;
 }
 
 export class DeliveryZoneDto {

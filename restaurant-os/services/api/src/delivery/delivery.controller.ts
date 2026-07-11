@@ -17,11 +17,14 @@ import { PermissionGuard } from '../auth/guards/permission.guard';
 import { DeliveryService } from './delivery.service';
 import {
   AssignDeliveryDto,
+  CompleteDeliveryDto,
+  ConfirmCourierReturnDto,
   CourierSummaryQueryDto,
   CreateCourierDto,
   CreateDeliveryDto,
   DeliveryAddressDto,
   DeliveryConfigDto,
+  DispatchDeliveryDto,
   UpdateCourierDto,
   UpdateCourierStatusDto,
 } from './delivery.dto';
@@ -139,25 +142,49 @@ export class DeliveryController {
   }
 
   @RequirePermissions('order.create')
+  @Post(':id/route-options')
+  routeOptions(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.delivery.routeOptions(user.tenantId, this.branch(user), id);
+  }
+
+  @RequirePermissions('order.create')
   @Post(':id/assign')
   assign(
     @CurrentUser() user: JwtPayload,
     @Param('id') id: string,
     @Body() body: AssignDeliveryDto,
   ) {
-    return this.delivery.assign(user.tenantId, this.branch(user), id, body.courierId);
+    return this.delivery.assign(user.tenantId, this.branch(user), id, body.courierId, user.sub);
   }
 
   @RequirePermissions('order.create')
   @Post(':id/dispatch')
-  dispatch(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
-    return this.delivery.dispatch(user.tenantId, this.branch(user), id);
+  dispatch(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() body: DispatchDeliveryDto,
+  ) {
+    return this.delivery.dispatch(user.tenantId, this.branch(user), id, body.routeIndex ?? 0, user.sub);
   }
 
   @RequirePermissions('order.create')
   @Post(':id/deliver')
-  deliver(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
-    return this.delivery.deliver(user.tenantId, this.branch(user), id);
+  deliver(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() body: CompleteDeliveryDto,
+  ) {
+    return this.delivery.completeDelivery(user.tenantId, this.branch(user), id, body, user.sub);
+  }
+
+  @RequirePermissions('order.create')
+  @Post(':id/return')
+  confirmReturn(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() body: ConfirmCourierReturnDto,
+  ) {
+    return this.delivery.confirmReturn(user.tenantId, this.branch(user), id, body, user.sub);
   }
 
   @RequirePermissions('order.create')

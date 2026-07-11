@@ -121,6 +121,7 @@ export function SettingsCenter({
                 <DeliveryLocationCard token={token as string} canManage={canManage} />
               )}
               <SettingsPanel
+                key={active}
                 token={token as string}
                 groupId={active}
                 canManage={canManage}
@@ -146,6 +147,7 @@ function SettingsPanel({
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<Partial<BranchSettings>>({});
   const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
 
   const settingsQuery = useQuery({
     queryKey: ["branch-settings"],
@@ -178,6 +180,7 @@ function SettingsPanel({
       void queryClient.invalidateQueries({ queryKey: ["settings"] });
       setDraft({});
       setError(null);
+      setSaved(true);
     },
     onError: (e) =>
       setError(
@@ -188,6 +191,7 @@ function SettingsPanel({
   });
 
   function setField(key: keyof BranchSettings, value: unknown) {
+    setSaved(false);
     setDraft((d) => ({ ...d, [key]: value }));
   }
 
@@ -237,7 +241,8 @@ function SettingsPanel({
         </div>
       )}
 
-      {error && <div className="cust-form-error">{error}</div>}
+      {saved && <div className="set-applied" role="status">Configuração aplicada à operação.</div>}
+      {error && <div className="cust-form-error" role="alert">{error}</div>}
     </div>
   );
 }
@@ -277,11 +282,13 @@ function SettingRow({
             disabled={disabled}
             onClick={() => onChange(!value)}
             aria-pressed={Boolean(value)}
+            aria-label={field.label}
           >
             <i />
           </button>
         ) : field.type === "select" ? (
           <select
+            aria-label={field.label}
             value={String(value ?? "")}
             disabled={disabled}
             onChange={(e) => onChange(e.target.value)}
@@ -295,6 +302,7 @@ function SettingRow({
         ) : field.type === "number" ? (
           <div className="set-number">
             <input
+              aria-label={field.label}
               type="number"
               min={field.min}
               max={field.max}
@@ -307,6 +315,7 @@ function SettingRow({
         ) : (
           <input
             type="text"
+            aria-label={field.label}
             value={String(value ?? "")}
             disabled={disabled}
             onChange={(e) => onChange(e.target.value)}

@@ -73,6 +73,34 @@ export class SettingsService {
       );
     }
 
+    const reservationTolerance =
+      dto.reservationArrivalToleranceMinutes ?? current.reservationArrivalToleranceMinutes;
+    const noShowAfter = dto.reservationNoShowAfterMinutes ?? current.reservationNoShowAfterMinutes;
+    if (noShowAfter < reservationTolerance) {
+      throw new BadRequestException(
+        'O prazo de no-show deve ser maior ou igual à tolerância de chegada.',
+      );
+    }
+
+    const allowNegativeStock = dto.allowNegativeStock ?? current.allowNegativeStock;
+    const blockWithoutStock = dto.blockSaleWithoutStock ?? current.blockSaleWithoutStock;
+    if (allowNegativeStock && blockWithoutStock) {
+      throw new BadRequestException(
+        'Escolha entre permitir estoque negativo ou bloquear venda sem estoque; as duas regras são incompatíveis.',
+      );
+    }
+
+    const printKitchen = dto.printKitchenTickets ?? current.printKitchenTickets;
+    const autoPrintKitchen = dto.autoPrintKitchenOnOrderSent ?? current.autoPrintKitchenOnOrderSent;
+    if (autoPrintKitchen && !printKitchen) {
+      throw new BadRequestException('Ative a impressão da cozinha antes da auto-impressão.');
+    }
+    const printBar = dto.printBarTickets ?? current.printBarTickets;
+    const autoPrintBar = dto.autoPrintBarOnOrderSent ?? current.autoPrintBarOnOrderSent;
+    if (autoPrintBar && !printBar) {
+      throw new BadRequestException('Ative a impressão do bar antes da auto-impressão.');
+    }
+
     const data = this.pickDefined(dto);
     const changedFields = Object.keys(data);
 
