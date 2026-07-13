@@ -27,7 +27,7 @@ import { ConsolidationService } from '../core-ai/consolidation/consolidation.ser
 import { InitiativeService } from '../core-ai/initiative/initiative.service';
 import { InitiativeConfigDto } from './dto/initiative-config.dto';
 import { BanditService } from '../core-ai/learning/bandit.service';
-import { CausalService } from '../core-ai/learning/causal.service';
+import { ObservationalAssociationService } from '../core-ai/learning/causal.service';
 import { EconomicsService } from '../core-ai/economics/economics.service';
 import { AutonomyService } from '../core-ai/autonomy/autonomy.service';
 
@@ -50,7 +50,7 @@ export class BrainController {
     private readonly consolidation: ConsolidationService,
     private readonly initiative: InitiativeService,
     private readonly bandit: BanditService,
-    private readonly causal: CausalService,
+    private readonly observedAssociation: ObservationalAssociationService,
     private readonly economics: EconomicsService,
     private readonly autonomy: AutonomyService,
   ) {}
@@ -150,7 +150,7 @@ export class BrainController {
     return this.calibration.assess(user.tenantId, this.requireBranch(user));
   }
 
-  // Consolidação / "sono" (Fase 9): as hipóteses causais que a IA formou.
+  // Consolidação: padrões observacionais recorrentes no histórico da filial.
   @RequirePermissions('report.view')
   @Get('hypotheses')
   hypotheses(@CurrentUser() user: JwtPayload) {
@@ -172,12 +172,15 @@ export class BrainController {
     return this.bandit.report(user.tenantId, this.requireBranch(user));
   }
 
-  // Aprendizado CAUSAL (uplift): o efeito de ACEITAR a recomendação vs não —
-  // separa "a rec ajudou" de "resolveria de qualquer jeito", por tipo×contexto.
+  // Associação observacional: compara aceites e não aceites por tipo×contexto.
+  // O endpoint legado `/causal` permanece temporariamente por compatibilidade.
   @RequirePermissions('report.view')
-  @Get('causal')
-  causalUplift(@CurrentUser() user: JwtPayload) {
-    return this.causal.report(user.tenantId, this.requireBranch(user));
+  @Get(['observed-association', 'causal'])
+  observedAssociationReport(@CurrentUser() user: JwtPayload) {
+    return this.observedAssociation.report(
+      user.tenantId,
+      this.requireBranch(user),
+    );
   }
 
   // Camada econômica (Passo 3): o impacto MEDIDO da IA — tempo protegido e R$
@@ -189,7 +192,7 @@ export class BrainController {
   }
 
   // Escada de autonomia por MÉRITO: cada ação conquista/perde o direito de agir
-  // pela própria performance medida (resolução + efeito causal + calibração),
+  // pela própria performance medida (resolução + associação + calibração),
   // limitada pelo teto humano. A IA que sobe e desce de autonomia sozinha.
   @RequirePermissions('report.view')
   @Get('autonomy')

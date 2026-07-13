@@ -8,13 +8,19 @@ describe('DeadlineService.scanBreaches', () => {
   const now = new Date('2026-06-29T20:00:00.000Z');
 
   function build(deadline: Record<string, unknown> | null) {
-    const prisma = {
-      operationalDeadline: {
-        findMany: jest.fn().mockResolvedValue(deadline ? [deadline] : []),
-        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
-      },
+    const operationalDeadline = {
+      findMany: jest.fn().mockResolvedValue(deadline ? [deadline] : []),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     };
-    const domainEvents = { append: jest.fn().mockResolvedValue(undefined) };
+    const prisma = {
+      operationalDeadline,
+      $transaction: jest.fn((callback: (tx: unknown) => Promise<unknown>) =>
+        callback({ operationalDeadline }),
+      ),
+    };
+    const domainEvents = {
+      appendWithin: jest.fn().mockResolvedValue(undefined),
+    };
     const alerts = {
       createOrUpdate: jest.fn().mockResolvedValue(undefined),
       resolveByReference: jest.fn(),
@@ -53,7 +59,8 @@ describe('DeadlineService.scanBreaches', () => {
         }) as unknown,
       }),
     );
-    expect(domainEvents.append).toHaveBeenCalledWith(
+    expect(domainEvents.appendWithin).toHaveBeenCalledWith(
+      expect.anything(),
       expect.objectContaining({
         eventType: 'deadline.breached',
         aggregateType: 'Deadline',
@@ -80,7 +87,17 @@ describe('DeadlineService.scanBreaches', () => {
     const { service, domainEvents, alerts } = build(null);
     const result = await service.scanBreaches(now);
     expect(result).toEqual({ scanned: 0, breached: 0 });
-    expect(domainEvents.append).not.toHaveBeenCalled();
+    expect(domainEvents.appendWithin).not.toHaveBeenCalled();
+    expect(alerts.createOrUpdate).not.toHaveBeenCalled();
+  });
+
+  it('faz rollback do estado quando a gravacao do evento falha', async () => {
+    const { service, prisma, domainEvents, alerts } = build(overdueDeadline);
+    domainEvents.appendWithin.mockRejectedValueOnce(new Error('event failed'));
+
+    await expect(service.scanBreaches(now)).rejects.toThrow('event failed');
+
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(alerts.createOrUpdate).not.toHaveBeenCalled();
   });
 });

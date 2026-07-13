@@ -27,7 +27,7 @@ export class ForensicsService {
   }
 
   /**
-   * Timeline causal BRUTA: todos os eventos que compartilham o correlationId
+   * Timeline correlacionada BRUTA: eventos que compartilham o correlationId
    * (a história inteira da sessão, do open ao pagamento), na ordem de negócio.
    */
   async timeline(tenantId: string, branchId: string, correlationId: string) {

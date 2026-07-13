@@ -58,7 +58,7 @@ mesma transação que altera mesa ou conta, o serviço:
 5. grava o evento de domínio com `causationId = executionId`;
 6. grava `effectCommittedAt`.
 
-Assim, a mutação e sua prova causal são atômicas: ambas confirmam ou ambas são
+Assim, a mutação e sua prova operacional são atômicas: ambas confirmam ou ambas são
 revertidas. O sistema não deduz sucesso olhando o estado ambiente.
 
 A finalização do journal (`SUCCEEDED`), da recomendação (`APPLIED`), da

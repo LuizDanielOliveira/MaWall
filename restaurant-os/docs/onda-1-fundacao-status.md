@@ -54,7 +54,7 @@ para todo o schema.
   backoff e limite de tentativas;
 - payload vinculado à ocorrência observada para impedir ação sobre estado novo;
 - revalidação de tenant, filial, identidade, versão de autorização e permissão;
-- mutação de domínio, evento causal e `effectCommittedAt` confirmados na mesma
+- mutação de domínio, evento correspondente e `effectCommittedAt` confirmados na mesma
   transação;
 - finalização recuperável sem repetir o efeito após queda do processo;
 - proteção contra workers atrasados ou duas tentativas concorrentes.

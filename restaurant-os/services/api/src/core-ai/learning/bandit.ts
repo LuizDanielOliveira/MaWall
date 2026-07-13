@@ -98,8 +98,8 @@ export interface BanditRankResult {
  * de cada faixa de severidade (criticals continuam na frente). Estável em
  * empates. Não remove nada — só prioriza o que a casa mostrou que funciona.
  *
- * `redundant` (Fase causal): armKeys (kind::bucket) cujo UPLIFT confiável é ≤0 —
- * agir não muda o desfecho ("resolve sozinho"). Essas afirmações vão para o FIM
+ * `redundant`: grupos (kind::bucket) cuja associação observada é ≤0 e atingiu a
+ * amostra mínima. Essas afirmações vão para o FIM
  * da própria faixa (menos incômodo), sem sumir nem tocar em criticals.
  */
 export function rankByBandit(
@@ -132,7 +132,7 @@ export function rankByBandit(
   let note: string | null = null;
   if (scored.some((x) => x.red === 1)) {
     const red = scored.find((x) => x.red === 1);
-    note = `Despriorizado por efeito causal (resolve sozinho): "${red?.kind}" no ${bucket}.`;
+    note = `Despriorizado por associação observada não positiva: "${red?.kind}" no ${bucket}.`;
   } else if (moved && total > 0) {
     const top = ordered.find((x) => x.sev !== 0) ?? ordered[0];
     if (top) {

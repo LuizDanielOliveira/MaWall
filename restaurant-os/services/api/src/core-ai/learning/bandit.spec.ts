@@ -72,7 +72,7 @@ describe('bandit (núcleo puro — atribuição de crédito)', () => {
     expect(res.moved).toBe(true);
   });
 
-  it('deprioriza (causal) o arm redundante para o fim da faixa, sem tocar criticals', () => {
+  it('deprioriza associação observada não positiva sem tocar criticals', () => {
     const state: BanditState = {};
     const statements: Statement[] = [
       st('mesa redundante', 'table:1', 'warning'), // arm redundante
@@ -87,7 +87,7 @@ describe('bandit (núcleo puro — atribuição de crédito)', () => {
     expect(warnings[0].evidenceRefs[0]).toBe('stock:1');
     expect(warnings[1].evidenceRefs[0]).toBe('table:1');
     expect(res.moved).toBe(true);
-    expect(res.note).toContain('efeito causal');
+    expect(res.note).toContain('associação observada');
   });
 
   it('banditReport lista só braços com amostra, ordenado por amostra', () => {

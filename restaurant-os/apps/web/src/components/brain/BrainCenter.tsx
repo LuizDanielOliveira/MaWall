@@ -158,7 +158,7 @@ export function BrainCenter({
     enabled: Boolean(token),
     staleTime: 5 * 60_000,
   });
-  // Fase 9 (Salto 2): consolidação / "sono" — hipóteses causais formadas.
+  // Consolidação: padrões observacionais recorrentes.
   const hypothesesQuery = useQuery({
     queryKey: ["brain", "hypotheses"],
     queryFn: () => api.brainHypotheses(token as string),
@@ -194,10 +194,10 @@ export function BrainCenter({
     enabled: Boolean(token),
     staleTime: 5 * 60_000,
   });
-  // Causal: uplift (efeito de aceitar a recomendação vs não).
-  const causalQuery = useQuery({
-    queryKey: ["brain", "causal"],
-    queryFn: () => api.brainCausal(token as string),
+  // Associação observacional: aceites vs não aceites, sem claim causal.
+  const observedAssociationQuery = useQuery({
+    queryKey: ["brain", "observed-association"],
+    queryFn: () => api.brainObservedAssociation(token as string),
     enabled: Boolean(token),
     staleTime: 5 * 60_000,
   });
@@ -340,7 +340,7 @@ export function BrainCenter({
       initiativeBusy={initiativeMutation.isPending}
       onInitiativeConfig={(patch) => initiativeMutation.mutate(patch)}
       learningArms={learningArmsQuery.data ?? []}
-      causalArms={causalQuery.data ?? []}
+      observedAssociationArms={observedAssociationQuery.data ?? []}
       economics={economicsQuery.data ?? null}
       autonomy={autonomyQuery.data ?? null}
       onOpenTable={onOpenTable}

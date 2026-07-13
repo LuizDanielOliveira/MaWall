@@ -2,7 +2,7 @@ import {
   hypothesisEvidence,
   mergeHypotheses,
   mineHypotheses,
-  type Hypothesis,
+  type ObservedPattern,
   type ProfileLike,
 } from './hypothesis.mining';
 
@@ -38,7 +38,7 @@ describe('hypothesis.mining (núcleo puro)', () => {
     expect(stay!.statement).toContain('50%');
   });
 
-  it('não minera efeito pequeno (< 15%) — não inventa padrão', () => {
+  it('não minera diferença pequena (< 15%) — não inventa padrão', () => {
     const profile: ProfileLike = {
       ticketByDaypart: {
         almoco: { avgCents: 4000, sample: 40 },
@@ -48,7 +48,7 @@ describe('hypothesis.mining (núcleo puro)', () => {
     expect(mineHypotheses(profile).length).toBe(0);
   });
 
-  it('revalidação: 2ª vez vira "supported"; some quando não é mais minerada', () => {
+  it('recorrência: 2ª detecção vira recurring e some quando deixa de aparecer', () => {
     const profile: ProfileLike = {
       ticketByDaypart: {
         almoco: { avgCents: 3000, sample: 40 },
@@ -58,7 +58,7 @@ describe('hypothesis.mining (núcleo puro)', () => {
     const mined = mineHypotheses(profile);
     const first = mergeHypotheses([], mined, NOW);
     expect(
-      first.every((h) => h.status === 'proposed' && h.seenCount === 1),
+      first.every((h) => h.status === 'detected' && h.seenCount === 1),
     ).toBe(true);
 
     const second = mergeHypotheses(
@@ -67,7 +67,7 @@ describe('hypothesis.mining (núcleo puro)', () => {
       new Date('2026-07-07T20:00:00Z'),
     );
     expect(
-      second.every((h) => h.status === 'supported' && h.seenCount === 2),
+      second.every((h) => h.status === 'recurring' && h.seenCount === 2),
     ).toBe(true);
 
     // deixou de ser minerada → some (o dado não sustenta mais).
@@ -76,35 +76,35 @@ describe('hypothesis.mining (núcleo puro)', () => {
   });
 
   it('hypothesisEvidence só traz as apoiadas, com ref hypothesis:', () => {
-    const hs: Hypothesis[] = [
+    const hs: ObservedPattern[] = [
       {
         kind: 'hypothesis',
-        version: 1,
+        version: 2,
         key: 'a',
         statement: 'X',
         factor: 'f',
         outcome: 'ticket',
         direction: 'up',
-        effectPct: 25,
+        deltaPct: 25,
         sample: 40,
-        confidence: 0.7,
-        status: 'supported',
+        signalStrength: 0.7,
+        status: 'recurring',
         seenCount: 3,
         firstSeen: '',
         lastSeen: '',
       },
       {
         kind: 'hypothesis',
-        version: 1,
+        version: 2,
         key: 'b',
         statement: 'Y',
         factor: 'f',
         outcome: 'stay',
         direction: 'up',
-        effectPct: 20,
+        deltaPct: 20,
         sample: 20,
-        confidence: 0.6,
-        status: 'proposed',
+        signalStrength: 0.6,
+        status: 'detected',
         seenCount: 1,
         firstSeen: '',
         lastSeen: '',

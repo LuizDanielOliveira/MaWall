@@ -1730,10 +1730,9 @@ export type SelfAssessment = {
   headline: string;
 };
 
-// Fase 9 (Salto 2): consolidação / "sono" — hipóteses causais que a IA formou
-// dormindo sobre o histórico e revalidou a cada passada.
-export type HypothesisStatus = "proposed" | "supported" | "refuted";
-export type CausalHypothesis = {
+// Padrões observacionais detectados no histórico; recorrência não prova causa.
+export type ObservedPatternStatus = "detected" | "recurring";
+export type ObservedPattern = {
   kind: "hypothesis";
   version: number;
   key: string;
@@ -1741,10 +1740,10 @@ export type CausalHypothesis = {
   factor: string;
   outcome: string;
   direction: "up" | "down";
-  effectPct: number;
+  deltaPct: number;
   sample: number;
-  confidence: number;
-  status: HypothesisStatus;
+  signalStrength: number;
+  status: ObservedPatternStatus;
   seenCount: number;
   firstSeen: string;
   lastSeen: string;
@@ -1752,7 +1751,7 @@ export type CausalHypothesis = {
 export type HypothesisSet = {
   version: number;
   computedAt: string;
-  items: CausalHypothesis[];
+  items: ObservedPattern[];
   pruned?: number;
 };
 
@@ -1804,8 +1803,8 @@ export type EconomicsImpact = {
   byKind: EconomicsByKind[];
 };
 
-// Aprendizado CAUSAL (uplift): efeito de ACEITAR a recomendação vs não.
-export type UpliftArm = {
+// Associação observada entre aceitar uma recomendação e o desfecho posterior.
+export type ObservedAssociationArm = {
   key: string;
   kind: string;
   bucket: string;
@@ -3648,8 +3647,10 @@ export const api = {
     return apiFetch<LearningArm[]>("/brain/learning", { token });
   },
 
-  brainCausal(token: string) {
-    return apiFetch<UpliftArm[]>("/brain/causal", { token });
+  brainObservedAssociation(token: string) {
+    return apiFetch<ObservedAssociationArm[]>("/brain/observed-association", {
+      token,
+    });
   },
 
   brainEconomics(token: string) {

@@ -35,6 +35,57 @@ const envSchema = z
     REDIS_URL: z.string().optional(),
     REDIS_HOST: z.string().default('localhost'),
     REDIS_PORT: z.coerce.number().default(6379),
+    BACKGROUND_JOBS_MODE: z
+      .enum(['auto', 'queue', 'inline', 'off'])
+      .default('auto'),
+    BACKGROUND_JOBS_ROLE: z
+      .enum(['auto', 'api', 'worker', 'all'])
+      .default('auto'),
+    BACKGROUND_JOBS_QUEUE_PREFIX: z
+      .string()
+      .regex(/^[a-zA-Z0-9_-]+$/)
+      .default('restaurant-os'),
+    BACKGROUND_JOBS_CONCURRENCY: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(16)
+      .default(1),
+    BACKGROUND_JOBS_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),
+    BACKGROUND_JOBS_BACKOFF_MS: z.coerce
+      .number()
+      .int()
+      .min(100)
+      .max(60_000)
+      .default(1_000),
+    BACKGROUND_JOBS_LOCK_DURATION_MS: z.coerce
+      .number()
+      .int()
+      .min(30_000)
+      .max(15 * 60_000)
+      .default(120_000),
+    BACKGROUND_JOBS_LEASE_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(30_000)
+      .max(15 * 60_000)
+      .default(300_000),
+    PROJECTIONS_SCHEDULER_ENABLED: z
+      .enum(['auto', 'true', 'false'])
+      .default('auto'),
+    PROJECTIONS_SCHEDULER_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .min(250)
+      .max(60_000)
+      .default(2_000),
+    DEADLINE_MONITOR_ENABLED: z.enum(['auto', 'true', 'false']).default('auto'),
+    DEADLINE_MONITOR_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .min(500)
+      .max(5 * 60_000)
+      .default(5_000),
     REALTIME_REDIS_ADAPTER_ENABLED: z
       .enum(['auto', 'true', 'false'])
       .default('auto'),
@@ -46,6 +97,7 @@ const envSchema = z
 
     OUTBOX_RELAY_ENABLED: z.enum(['auto', 'true', 'false']).default('auto'),
     OUTBOX_RELAY_INTERVAL_MS: z.coerce.number().int().positive().default(1000),
+    ALERTS_ENGINE_ENABLED: z.enum(['auto', 'true', 'false']).default('auto'),
 
     KAFKA_ENABLED: z.enum(['auto', 'true', 'false']).default('auto'),
     KAFKA_CLIENT_ID: z.string().default('restaurant-os-api'),

@@ -74,7 +74,7 @@ Mata o poll de 20s e o log inflado, e é o que faz parecer (e ser) viva.
 ### Fundação B — Aprendizado com atribuição de crédito (virar aprendiz de verdade)
 Isto é o que tira o "regras + Claude" e coloca "aprende".
 
-- Log estruturado por **tupla causal**: `(features do contexto, recomendação
+- Log estruturado por **tupla decisão-desfecho**: `(features do contexto, recomendação
   mostrada, ação tomada, desfecho observado, Δ métrica, propensão)`.
 - **Avaliação offline de política** sobre esses logs (inverse-propensity /
   doubly-robust) para estimar "essa recomendação, neste contexto, melhora o
@@ -110,7 +110,7 @@ Objetivo: confiável sob carga real, custo previsível, sem log-lixo.
    por dia por filial), alertas de saúde da própria IA.
 
 ### FASE A — Aprender de verdade (IA 8.2 → 9). Fundação B + C.
-1. **Atribuição de crédito**: log causal + `statementFeedback` como sinal. *(B)*
+1. **Atribuição de crédito**: log decisão-desfecho + `statementFeedback` como sinal. *(B)*
 2. **Bandit contextual** por ação×contexto substitui o re-ranker. *(B)*
 3. **Camada econômica**: valor esperado × realizado em cada recomendação. *(C)*
 4. **Guard v2**: contrato de claims + checagem numérica + entailment. *(C)*
@@ -148,7 +148,7 @@ espaço.
    evento no `BrainCenter`. Barato, alto impacto: corta custo, log-lixo e viés de
    aprendizado de uma vez. (Fundação A, incremento seguro.)
 2. **`statementFeedback` alimentando o aprendizado** (alinhar
-   `learning.service` ao feedback granular) + começar a logar a tupla causal.
+   `learning.service` ao feedback granular) + começar a logar a tupla decisão-desfecho.
    (Fundação B, primeiro degrau.)
 3. **Valor esperado por recomendação** no catálogo de ações + realizado no
    `OutcomeService` → primeiro painel "quanto a Sinapse te poupou". (Fundação C,

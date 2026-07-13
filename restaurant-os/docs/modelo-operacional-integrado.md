@@ -318,7 +318,8 @@ Cada ação sobe por mérito medido e pode regredir. Dinheiro, acesso, cancelame
 
 1. Evidência de canais no council e forecast.
 2. Mérito separado por ação e canal.
-3. Avaliação causal com grupos e contexto suficientes.
+3. Associação observacional com grupos e contexto suficientes; causalidade só
+   após experimento controlado ou desenho quase-experimental validado.
 4. Orçamento/custo de modelo e fallback operacional explícito.
 
 ## 15. Critérios de aceite sistêmicos

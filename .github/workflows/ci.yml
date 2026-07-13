@@ -76,6 +76,12 @@ jobs:
       - name: Verify MFA runtime compatibility
         run: pnpm check:mfa-runtime
 
+      - name: Enforce versioned Sinapse offline evals
+        run: pnpm --filter api eval:ai:offline
+
+      - name: Enforce honest scientific language
+        run: pnpm check:scientific-language
+
       - name: Lint without mutation
         run: pnpm lint:check
 

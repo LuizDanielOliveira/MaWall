@@ -49,6 +49,7 @@ import { CsrfOriginGuard } from './auth/guards/csrf-origin.guard';
 import { RedisThrottlerOptionsFactory } from './rate-limit/redis-throttler.storage';
 import { HttpObservabilityInterceptor } from './observability/http-observability.interceptor';
 import { ObservabilityModule } from './observability/observability.module';
+import { BackgroundJobsModule } from './background-jobs/background-jobs.module';
 
 @Module({
   imports: [
@@ -67,6 +68,7 @@ import { ObservabilityModule } from './observability/observability.module';
     DomainEventsModule,
     ProjectionsModule,
     DeadlinesModule,
+    BackgroundJobsModule,
     SimulatorModule,
     ForensicsModule,
     OperationalLoadModule,

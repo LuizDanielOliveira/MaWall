@@ -177,8 +177,8 @@ export function composeStatements(
     });
   }
 
-  // Consolidação / "sono" (Fase 9): um padrão causal que a IA aprendeu dormindo
-  // sobre o histórico. É conhecimento de fundo — só entra na calmaria.
+  // Consolidação: um padrão observacional recorrente no histórico. É contexto
+  // de fundo, não prova causal, e só entra na calmaria.
   if (hypotheses[0] && !hasCritical) {
     statements.push({
       text: hypotheses[0].summary,

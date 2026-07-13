@@ -126,6 +126,51 @@ describe('tenant isolation database boundary', () => {
     }
   });
 
+  it.each([
+    {
+      table: 'DataRetentionHold',
+      constraint: 'DataRetentionHold_tenantId_branchId_fkey',
+      insert: `INSERT INTO "DataRetentionHold"
+        ("id", "tenantId", "branchId", "reason", "createdBy", "updatedAt")
+        VALUES ($1, $2, $3, 'Preservacao para incidente de seguranca', 'isolation-test', NOW())`,
+    },
+    {
+      table: 'DataRetentionRun',
+      constraint: 'DataRetentionRun_tenantId_branchId_fkey',
+      insert: `INSERT INTO "DataRetentionRun"
+        ("id", "tenantId", "branchId", "policyVersion", "mode", "status", "requestedBy", "updatedAt")
+        VALUES ($1, $2, $3, 'test-v1', 'DRY_RUN', 'RUNNING', 'isolation-test', NOW())`,
+    },
+  ])(
+    'rejects cross-tenant branch scope in $table',
+    async ({ constraint, insert }) => {
+      const tenantA = randomUUID();
+      const tenantB = randomUUID();
+      const branchB = randomUUID();
+
+      await client.query('BEGIN');
+      try {
+        await insertTenant(tenantA, 'retention-a');
+        await insertTenant(tenantB, 'retention-b');
+        await client.query(
+          `INSERT INTO "Branch"
+            ("id", "tenantId", "name", "slug", "updatedAt")
+           VALUES ($1, $2, 'Tenant B branch', $3, NOW())`,
+          [branchB, tenantB, `branch-${randomUUID()}`],
+        );
+
+        await expect(
+          client.query(insert, [randomUUID(), tenantA, branchB]),
+        ).rejects.toMatchObject({
+          code: '23503',
+          constraint,
+        });
+      } finally {
+        await client.query('ROLLBACK');
+      }
+    },
+  );
+
   async function insertTenant(id: string, suffix: string) {
     await client.query(
       `INSERT INTO "Tenant" ("id", "name", "slug", "updatedAt")

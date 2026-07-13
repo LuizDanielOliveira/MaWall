@@ -19272,15 +19272,15 @@ textarea:focus-visible {
 .bd-credit-arm-rate { font-size: 10.5px; font-weight: 700; color: var(--text-soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* Aprendizado causal (uplift): efeito de aceitar a recomendação vs não. */
-.bd-causal { display: flex; flex-direction: column; gap: 7px; padding: 11px 13px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 6%, var(--surface-muted)); border: 1px solid var(--border); }
-.bd-causal-title { font-size: 10px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
-.bd-causal-title i { font-style: normal; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--muted-2); }
-.bd-causal-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.bd-causal-name { font-size: 12.5px; font-weight: 650; color: var(--text); text-transform: capitalize; }
-.bd-causal-uplift { font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--muted); }
-.bd-causal-uplift.up { color: var(--success, #16a34a); }
-.bd-causal-uplift.down { color: var(--danger, #ef4444); }
-.bd-causal-empty { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--muted); }
+.bd-observed-association { display: flex; flex-direction: column; gap: 7px; padding: 11px 13px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 6%, var(--surface-muted)); border: 1px solid var(--border); }
+.bd-observed-association-title { font-size: 10px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+.bd-observed-association-title i { font-style: normal; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--muted-2); }
+.bd-observed-association-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.bd-observed-association-name { font-size: 12.5px; font-weight: 650; color: var(--text); text-transform: capitalize; }
+.bd-observed-association-delta { font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--muted); }
+.bd-observed-association-delta.up { color: var(--success, #16a34a); }
+.bd-observed-association-delta.down { color: var(--danger, #ef4444); }
+.bd-observed-association-empty { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--muted); }
 
 /* Escada de autonomia por mérito — a IA que sobe/desce de autonomia sozinha. */
 .bd-autonomy { display: flex; flex-direction: column; gap: 10px; padding: 12px 13px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 7%, var(--surface-muted)); border: 1px solid var(--border); }

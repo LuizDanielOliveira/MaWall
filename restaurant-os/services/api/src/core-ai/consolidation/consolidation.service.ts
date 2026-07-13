@@ -7,8 +7,8 @@ import {
   mergeHypotheses,
   mineHypotheses,
   HYPOTHESIS_VERSION,
-  type Hypothesis,
-  type HypothesisEvidenceItem,
+  type ObservedPattern,
+  type ObservedPatternEvidenceItem,
 } from './hypothesis.mining';
 
 const HYPOTHESES_TITLE = 'hypotheses';
@@ -20,13 +20,13 @@ const PRUNE_SALIENCE_BELOW = 0.4;
 export interface ConsolidationResult {
   version: number;
   computedAt: string;
-  items: Hypothesis[];
+  items: ObservedPattern[];
   pruned: number;
 }
 
 /**
  * Consolidação / "sono" (Fase 9 · Salto 2) — serviço. Uma passada OFFLINE que
- * revê o padrão da casa, FORMA/REVALIDA hipóteses causais e PODA a memória de
+ * revê o padrão da casa, detecta associações recorrentes e PODA a memória de
  * baixa saliência (o organismo dorme e consolida). Determinístico, zero LLM,
  * SEM migração (hipóteses em AiInsight type GENERAL title 'hypotheses').
  */
@@ -55,10 +55,10 @@ export class ConsolidationService {
     await this.persist(tenantId, branchId, items, now);
     const pruned = await this.pruneMemory(tenantId, branchId, now);
 
-    const supported = items.filter((h) => h.status === 'supported').length;
+    const recurring = items.filter((h) => h.status === 'recurring').length;
     if (mined.length > 0 || pruned > 0) {
       this.logger.log(
-        `Consolidação branch=${branchId}: ${items.length} hipótese(s) (${supported} apoiadas), ${pruned} memória(s) podada(s)`,
+        `Consolidação branch=${branchId}: ${items.length} padrão(ões) observado(s) (${recurring} recorrentes), ${pruned} memória(s) podada(s)`,
       );
     }
     return {
@@ -83,12 +83,12 @@ export class ConsolidationService {
     return this.parse(row?.data);
   }
 
-  /** Evidência `hypothesis:` para o briefing/Conselho — só as APOIADAS. */
+  /** Evidência `hypothesis:` para o briefing/Conselho — só recorrências. */
   async evidence(
     tenantId: string,
     branchId: string,
     limit = 2,
-  ): Promise<HypothesisEvidenceItem[]> {
+  ): Promise<ObservedPatternEvidenceItem[]> {
     const latest = await this.latest(tenantId, branchId);
     if (!latest) return [];
     return hypothesisEvidence(latest.items, limit);
@@ -130,7 +130,7 @@ export class ConsolidationService {
   private async persist(
     tenantId: string,
     branchId: string,
-    items: Hypothesis[],
+    items: ObservedPattern[],
     now: Date,
   ): Promise<void> {
     const existing = await this.prisma.aiInsight.findFirst({
@@ -138,8 +138,8 @@ export class ConsolidationService {
       orderBy: { createdAt: 'desc' },
       select: { id: true },
     });
-    const supported = items.filter((h) => h.status === 'supported').length;
-    const summary = `${items.length} hipótese(s) causais · ${supported} apoiada(s)`;
+    const recurring = items.filter((h) => h.status === 'recurring').length;
+    const summary = `${items.length} padrão(ões) observado(s) · ${recurring} recorrente(s)`;
     const data = {
       version: HYPOTHESIS_VERSION,
       computedAt: now.toISOString(),

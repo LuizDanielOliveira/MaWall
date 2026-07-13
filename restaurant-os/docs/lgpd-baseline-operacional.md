@@ -113,3 +113,12 @@ documento de entregador, localização em massa ou ferramenta da IA exfiltrando 
 | PRIV-006 | acesso temporário a PII com motivo e step-up |
 | PRIV-007 | registro versionado de subprocessadores/DPA |
 | PRIV-008 | tabletop e métricas de resposta a incidente |
+
+### Atualização técnica PRIV-004 — Onda 2
+
+O executor, legal hold e archive criptografado foram implementados na política
+`2026-07-13.v1`; consulte [retencao-particionamento.md](./retencao-particionamento.md).
+O modo padrão é dry-run, purge exige opt-in + confirmação escopada e as classes
+de auditoria, Event Store e decisão IA permanecem archive-only. O item continua
+aberto para aprovação jurídica, KMS/storage imutável, agendamento e restore
+automatizado específico por recurso.

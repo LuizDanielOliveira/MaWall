@@ -89,11 +89,11 @@ describe('escada de autonomia (núcleo puro — mérito por medida)', () => {
     expect(humanCeiling(false, true)).toBe('confirm');
   });
 
-  it('redundante rebaixa do confirm para suggest (não automatiza o que resolve sozinho)', () => {
+  it('associação não positiva rebaixa de confirm para suggest', () => {
     const s = base({ upliftPp: -2, upliftConfident: true });
     const step = stepLadder('confirm', s, 'auto');
     expect(step.direction).toBe('down');
     expect(step.to).toBe('suggest');
-    expect(step.reason).toContain('resolve sozinho');
+    expect(step.reason).toContain('associação observada');
   });
 });

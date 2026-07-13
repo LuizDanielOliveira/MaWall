@@ -35,7 +35,7 @@ export class ForensicsController {
     );
   }
 
-  // Timeline causal bruta (todos os eventos da história, por correlationId).
+  // Timeline correlacionada bruta (todos os eventos por correlationId).
   @RequirePermissions('report.view')
   @Get('timeline/:correlationId')
   timeline(

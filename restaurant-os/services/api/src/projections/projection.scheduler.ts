@@ -9,6 +9,20 @@ import { shouldRunProjectionScheduler } from '../config/runtime-flags';
 import { ProjectionRegistry } from './projection-registry.service';
 import { ProjectionRunner, type CatchUpResult } from './projection.runner';
 
+export interface ProjectionTickResult {
+  projections: number;
+  applied: number;
+  failures: string[];
+  skipped: boolean;
+}
+
+export class ProjectionCatchUpError extends Error {
+  constructor(readonly projections: string[]) {
+    super(`Projection catch-up failed: ${projections.join(', ')}`);
+    this.name = 'ProjectionCatchUpError';
+  }
+}
+
 /**
  * Worker que mantém os read models vivos: a cada intervalo, faz catch-up de
  * todas as projeções registradas a partir do event store. Roda FORA do caminho
@@ -54,14 +68,24 @@ export class ProjectionScheduler implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Catch-up de todas as projeções; reentrância protegida por flag. */
-  async tick(): Promise<void> {
-    if (this.running) return;
+  async tick(
+    options: { throwOnFailure?: boolean } = {},
+  ): Promise<ProjectionTickResult> {
+    if (this.running) {
+      return { projections: 0, applied: 0, failures: [], skipped: true };
+    }
     this.running = true;
+    let projections = 0;
+    let applied = 0;
+    const failures: string[] = [];
     try {
       for (const projection of this.registry.all()) {
+        projections += 1;
         try {
-          await this.runner.catchUp(projection);
+          const result = await this.runner.catchUp(projection);
+          applied += result.applied;
         } catch (error) {
+          failures.push(projection.name);
           const message =
             error instanceof Error ? error.message : String(error);
           this.logger.error(
@@ -69,6 +93,12 @@ export class ProjectionScheduler implements OnModuleInit, OnModuleDestroy {
           );
         }
       }
+
+      if (options.throwOnFailure && failures.length > 0) {
+        throw new ProjectionCatchUpError(failures);
+      }
+
+      return { projections, applied, failures, skipped: false };
     } finally {
       this.running = false;
     }

@@ -631,7 +631,7 @@ export function useImmersiveUniverse(
     enabled: Boolean(token && enabled && has("report.view")),
     staleTime: 5 * 60_000,
   });
-  // Fase 9 (Salto 2): as hipóteses causais formadas no "sono" (consolidação).
+  // Padrões observacionais encontrados durante a consolidação.
   const hypothesesQuery = useQuery({
     queryKey: ["brain", "hypotheses"],
     queryFn: () => api.brainHypotheses(token as string),
@@ -806,11 +806,11 @@ export function useImmersiveUniverse(
     const meta: SelfAssessment | null = metacognitionQuery.data ?? null;
     const metaThought = meta?.headline ? [`Autoavaliação: ${meta.headline}`] : [];
 
-    // Fase 9 (Salto 2): um padrão causal que a IA formou dormindo sobre o histórico.
+    // Padrão observacional recorrente detectado durante a consolidação.
     const hypotheses: HypothesisSet | null = hypothesesQuery.data ?? null;
     const topHypothesis = (hypotheses?.items ?? [])
-      .filter((h) => h.status === "supported")
-      .sort((a, b) => b.confidence - a.confidence)[0];
+      .filter((h) => h.status === "recurring")
+      .sort((a, b) => b.signalStrength - a.signalStrength)[0];
     const hypothesisThought = topHypothesis
       ? [`Descoberta no "sono": ${topHypothesis.statement}`]
       : [];
@@ -859,7 +859,7 @@ export function useImmersiveUniverse(
           sample: a.sample,
         })),
       confidence: meta?.overallConfidence ?? null,
-      hypotheses: (hypotheses?.items ?? []).filter((h) => h.status === "supported").length,
+      hypotheses: (hypotheses?.items ?? []).filter((h) => h.status === "recurring").length,
       nudges: initiativeQuery.data?.nudges?.length ?? 0,
       memorySize: null,
       fillsInMin: forecast && forecast.fillsInMin !== null ? forecast.fillsInMin : null,

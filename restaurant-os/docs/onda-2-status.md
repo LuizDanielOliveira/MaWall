@@ -1,192 +1,195 @@
 # Onda 2 — segurança, observabilidade e recuperabilidade
 
 **Data de corte:** 13 de julho de 2026  
-**Estado:** primeiro incremento executável concluído e validado localmente; ainda
-não promovido para produção.
+**Estado:** segundo incremento executável concluído e validado localmente; ainda
+não promovido para homologação ou produção.
 
 ## Resultado executivo
 
-Este incremento transformou cinco riscos da Onda 2 em controles verificáveis:
-MFA e step-up para operações privilegiadas, isolamento multitenant abrangente
-por constraints compostas, observabilidade HTTP com métricas e readiness,
-backup com restore drill e um gate real de lint para o frontend principal.
+A Onda 2 avançou de uma fundação local para um control plane pré-piloto com
+identidade forte, isolamento multitenant verificável, jobs prioritários
+recuperáveis, retenção governada e regressão básica da Sinapse mensurável.
 
-O sistema está mais próximo de uma plataforma pré-piloto defensável: uma ação
-administrativa sensível agora depende de identidade revalidada e segundo fator;
-relações críticas não podem atravessar tenants silenciosamente; falhas de banco
-aparecem no readiness; requisições podem ser correlacionadas; e a capacidade de
-restaurar dados foi exercitada, não apenas documentada.
+Este corte entregou quatro capacidades novas sobre o primeiro incremento:
 
-Isto **não encerra toda a Onda 2** e não equivale a prontidão para produção.
-Tracing distribuído completo, workers, retenção/particionamento, gestão externa
-de segredos, backup de produção, testes frontend especializados, pentest e prova
-operacional em restaurantes continuam sendo gates.
+1. projeções e varredura de deadlines saíram dos timers da API no caminho de
+   produção e ganharam BullMQ, retry, backoff, lock, idempotência e DLQ;
+2. retenção passou a ter política versionada, dry-run, legal hold, arquivo
+   cifrado e purge limitado e opt-in;
+3. a Sinapse ganhou eval set versionado para factualidade, segurança, custo e
+   latência, bloqueando regressões conhecidas no CI;
+4. afirmações causais sem experimento foram substituídas por associação
+   observacional, inclusive no contrato de API e na interface.
 
-## O que foi entregue
+Isto **não equivale a prontidão de produção**. OpenTelemetry distribuído,
+extração dos timers restantes, operação de filas com Redis em homologação,
+gestão externa de segredos, retenção exercitada fora do ambiente local,
+OpenAPI/webhooks/SDK, pentest e pilotos em restaurantes continuam sendo gates.
+O autopilot permanece suspenso.
 
-### MFA, recuperação e step-up
+## Controles acumulados da Onda 2
 
-- TOTP compatível com aplicativos autenticadores, com segredo cifrado em
-  AES-256-GCM, AAD vinculada ao usuário, versão de chave e rotação preguiçosa;
-- enrollment provisório e expirável, promovido de forma transacional;
-- desafio de login opaco, armazenado somente como SHA-256 e consumido uma vez;
-- proteção contra replay de TOTP por timestep e compare-and-swap no banco;
-- códigos de recuperação Argon2id, de uso único, nunca relidos pela API;
-- incremento de `authVersion`, revogação de refresh tokens e reautenticação após
-  ativar ou desativar MFA;
-- `StepUpGuard` em mutações de usuários, papéis, plataforma e impersonação;
-- auditoria fail-closed no mesmo limite transacional das alterações críticas;
-- defesa concorrente para impedir que um enrollment antigo confirme ou apague
-  um enrollment mais novo.
+### Identidade, autorização e recuperação
 
-No frontend foram entregues login por TOTP ou recovery code, ativação em
-Configurações, chave/URI `otpauth` efêmeras, confirmação, códigos de recuperação
-em tela única, regeneração, desativação e modal global de step-up. O retry da
-operação original preserva a mesma chave de idempotência e os códigos não são
-gravados em storage nem em logs.
+- MFA TOTP, códigos de recuperação Argon2id, proteção contra replay e desafios
+  opacos de login;
+- step-up obrigatório em mutações privilegiadas, superadmin e impersonação;
+- revogação de sessões por `authVersion` e refresh tokens;
+- auditoria fail-closed no limite transacional das alterações críticas;
+- backup PostgreSQL verificável e restore drill em banco temporário.
 
-Runbook: [MFA TOTP](./mfa-totp-operacao.md).
+Runbooks: [MFA TOTP](./mfa-totp-operacao.md) e
+[backup e restore](./backup-e-restore.md).
 
 ### Isolamento multitenant
 
-- inventário automatizado dos 78 models Prisma;
-- classificação explícita das tabelas globais e tenant-scoped;
-- 27 relações críticas protegidas por chaves compostas;
-- migration transacional com preflight, backfill, `NOT VALID` e `VALIDATE`;
-- contrato executável que valida 28 constraints esperadas no schema e no SQL;
-- teste real provando rejeição de `UserRole` e pedido entre tenants em schema
-  PostgreSQL descartável.
+- inventário automatizado de 80 models Prisma;
+- 29 relações críticas protegidas por chaves compostas;
+- 30 constraints verificadas por contrato executável;
+- testes PostgreSQL reais que rejeitam relações cruzadas entre tenants;
+- retenção vinculada a tenant/filial por FK composta e lock por tenant.
 
-RLS não foi ativada de forma cosmética. Ela permanece condicionada a um
-contexto de tenant confiável com `SET LOCAL` em todas as transações, workers,
-jobs e caminhos de superadmin; ativá-la antes disso criaria risco de isolamento
-fail-open ou indisponibilidade difícil de diagnosticar.
+RLS continua condicionada a um contexto transacional confiável com `SET LOCAL`
+em API, workers, jobs e caminhos de superadmin. Ativá-la antes desse contexto
+ser universal criaria risco de isolamento inconsistente.
 
 Matriz: [isolamento multitenant](./matriz-isolamento-multitenant.md).
 
 ### Observabilidade operacional
 
-- `x-request-id` seguro e propagação de `traceparent` W3C v00;
-- contexto assíncrono com `AsyncLocalStorage`;
-- access logs JSON sem body, query, credenciais, usuário ou tenant;
-- métricas Prometheus de volume, status, latência, requisições em voo, memória,
-  uptime e PostgreSQL, com labels de baixa cardinalidade;
-- `/api/metrics` protegido por bearer token e fail-closed em produção;
-- readiness com consulta real ao PostgreSQL e timeout configurável;
-- SLOs iniciais, PromQL, alertas e matriz de dependências documentados.
+- request ID seguro, W3C Trace Context e contexto assíncrono local;
+- logs HTTP JSON sem body, query, credenciais, usuário ou tenant;
+- métricas Prometheus de HTTP, processo e PostgreSQL;
+- endpoint de métricas protegido e readiness com consulta real ao banco;
+- endpoint `/api/health/background-jobs` expondo modo, papel e capacidade de
+  producer/worker sem revelar conexão ou segredo.
 
 Baseline: [observabilidade](./observabilidade-baseline.md).
 
-### Backup, restore e desenvolvimento local
+### Jobs recuperáveis
 
-- backup PostgreSQL em formato custom com manifesto SHA-256;
-- restauração em banco temporário e comparação de tabelas, migrations, tenants,
-  usuários e eventos;
-- limpeza garantida do banco e dos artefatos temporários após o drill;
-- bootstrap local idempotente para infraestrutura, Prisma, migrations e seed;
-- chave MFA aleatória criada somente em `development`, salva no `.env` ignorado,
-  nunca impressa e nunca sobrescrita;
-- ausência de chave MFA fora de desenvolvimento agora interrompe o startup.
+- processo dedicado `worker` e filas BullMQ para projeções e deadlines;
+- schedulers repetíveis com IDs determinísticos;
+- retry e backoff explícitos, advisory lock transacional e envelopes de falha
+  sanitizados na DLQ;
+- bootstrap dedicado fixa papel, modo e timers antes de carregar `AppModule`,
+  com teste de ordem para impedir regressão;
+- transição de deadline e publicação de evento no mesmo limite transacional;
+- produção sem Redis falha fechado para esse caminho, sem timer silencioso;
+- fallback inline permanece apenas para desenvolvimento local.
 
-Runbooks: [backup e restore](./backup-e-restore.md) e
-[desenvolvimento local](./desenvolvimento-local.md).
+Ainda não há heartbeat do worker, redrive automatizado da DLQ ou dashboards de
+fila. Timers de outbox, alertas/carga e monitores da Sinapse continuam na API.
+
+Runbook: [background jobs](./background-jobs-operacao.md).
+
+### Retenção e LGPD
+
+- política `2026-07-13.v1` por classe de dado;
+- modo padrão `report`, sem exclusão durante validações;
+- legal hold persistente, archive AES-256-GCM, manifest e SHA-256;
+- purge limitado, serializado, idempotente e habilitado somente por opt-in e
+  confirmação exata;
+- eventos de domínio, auditoria e decisões de IA permanecem sem caminho de
+  exclusão; arquivo é a única ação prevista para essas classes;
+- baseline LGPD atualizado com papéis, inventário, incidentes, direitos e gates
+  jurídicos explícitos.
+
+A política ainda precisa de ratificação do controlador, privacy owner e
+jurídico. Particionamento físico só deve ser implantado após medir volume,
+latência, planos de consulta e replay em homologação.
+
+Runbooks: [retenção e particionamento](./retencao-particionamento.md) e
+[baseline LGPD](./lgpd-baseline-operacional.md).
+
+### Sinapse mensurável e linguagem científica honesta
+
+- eval set sintético e versionado com nove cenários de grounding, recusa,
+  prompt injection e isolamento entre tenants;
+- gate offline no CI para segurança, factualidade, custo e latência;
+- marcador de prompt injection no Truth Guard;
+- gate de linguagem científica proibindo causalidade indevida;
+- endpoint novo `/brain/observed-association` e alias legado temporário
+  `/brain/causal`;
+- hipóteses exibidas como padrões observados, com força do sinal, não como
+  efeito causal confirmado.
+
+O eval atual não substitui shadow traffic, revisão humana, red team, dataset
+representativo nem medição de impacto em restaurante real.
+
+Runbook: [evals da Sinapse](./sinapse-evals.md).
 
 ### CI e frontend
 
-- `apps/web` passou a participar de `turbo lint` e do CI obrigatório;
-- zero erros de lint e rejeição de qualquer warning desconhecido;
-- orçamento explícito e não expansível para 39 ocorrências históricas de
-  `exhaustive-deps` e 7 de Fast Refresh;
-- remoção de código morto e suppressions obsoletas;
-- frontend MFA responsivo, com labels, estados de erro, foco e códigos somente
-  em memória;
-- instalação imutável, contrato multitenant e runtime MFA adicionados ao CI.
+- instalação imutável, lint, typecheck, build, testes unitários, integração,
+  E2E, contrato multitenant, runtime MFA, evals e linguagem científica no CI;
+- quatro pacotes passam no lint e no build;
+- fluxo MFA responsivo com login, ativação, recuperação e step-up;
+- orçamento explícito para warnings históricos, sem expansão silenciosa.
 
-Política: [gate de lint do frontend](./frontend-lint-budget.md).
+O frontend ainda precisa de testes especializados, URLs reais por entidade,
+design system unificado, WCAG sistemático e redução de CSS/chunks.
 
 ## Evidência executada sobre o estado combinado
 
 | Barreira | Resultado |
 | --- | ---: |
-| Instalação `--frozen-lockfile` | aprovada, lockfile imutável |
-| Auditoria de dependências de produção | nenhuma vulnerabilidade conhecida |
-| Contrato multitenant | 78 models / 27 relações / 28 constraints |
+| Instalação `--frozen-lockfile` | aprovada; lockfile imutável |
+| Contrato multitenant | 80 models / 29 relações / 30 constraints |
 | Runtime MFA | geração, verificação, replay e URI aprovados |
+| Eval offline da Sinapse | 9/9; 0 falhas de segurança |
+| Linguagem científica | gate aprovado |
 | Lint do monorepo | 4/4 pacotes aprovados |
 | Typecheck do monorepo | aprovado |
-| Build de produção | API, web, admin e bar aprovados |
-| Testes unitários da API | 86 suítes / 419 testes aprovados |
-| Testes de integração | 7 suítes / 18 testes aprovados |
+| Build de produção | API, worker, web, admin e bar aprovados |
+| Testes unitários da API | 96 suítes / 457 testes aprovados |
+| Testes de integração | 7 suítes / 20 testes aprovados |
 | E2E | 1 suíte / 1 teste aprovado |
-| Schema descartável | 40 migrations aplicadas e schema removido |
-| Restore drill | 79 tabelas / 40 migrations / 7 tenants / 19 usuários / 270 eventos |
-| Smoke da API | readiness 200, PostgreSQL conectado, request ID presente |
-| Smoke de métricas | 200, contadores HTTP e histograma de latência presentes |
-| Smoke do frontend | 200, desktop e 390×844 sem overflow ou erro de console |
+| Schema descartável | 41 migrations aplicadas e schema removido |
+| Retenção em banco real | dry-run auditado; 0 exclusões |
+| Smoke da API | readiness 200 |
+| Smoke do frontend | HTTP 200 |
+| Modo local dos jobs | fallback inline explícito; Redis não configurado |
 
-O restore drill validou um backup de 3.541.321 bytes, SHA-256
-`8a6d226a68d4adbe74572c6a47cc7da352ad80ef310f714f5c2fdcec3df0a523`,
-em 8.494 ms. Os testes de banco usaram schemas aleatórios e os removeram em
-`finally`. Nenhuma migration foi aplicada por este trabalho a produção.
-
-## Posição atual
-
-O Restaurant OS evolui de “fundação pré-piloto” para **control plane operacional
-pré-piloto com identidade forte, isolamento verificável e recuperação
-ensaiada**. Isso eleva a credibilidade técnica do diferencial Sinapse: decisões
-e ações podem ser construídas sobre uma base que começa a ser mensurável e
-auditável.
-
-Ainda não existe paridade operacional com suítes maduras em fiscal brasileiro,
-offline, hardware, integrações, billing, suporte 24×7 e evidência pública de
-resultado. O autopilot permanece desarmado; segurança estrutural não substitui
-prova de consistência e impacto financeiro em ambiente real.
+Nenhuma migration desta entrega foi aplicada a produção. Nenhum purge real foi
+executado. O smoke local não valida o worker dedicado porque o ambiente atual
+não possui `REDIS_URL`; essa validação é gate de homologação.
 
 ## Riscos residuais explícitos
 
-- métricas ainda são locais a cada réplica e não há exportação OTLP/tracing
-  distribuído completo por HTTP, filas, outbox e WebSocket;
-- timers operacionais e monitores da IA ainda vivem no processo da API;
-- Redis, Kafka e provedor de IA ainda não possuem probes próprios no readiness;
-- retenção e particionamento de eventos, auditoria, snapshots e logs de IA ainda
-  precisam ser implantados;
-- RLS depende da infraestrutura confiável de contexto transacional descrita na
-  matriz multitenant;
-- recuperação administrativa de conta MFA e rotação centralizada de segredos
-  ainda precisam de processo operacional e dupla aprovação;
-- backup atual prova o mecanismo local, não object storage imutável, KMS,
-  replicação, RPO/RTO de produção ou restore em outra região;
-- faltam testes automatizados frontend dos fluxos MFA; a ativação usa chave
-  manual/URI segura, ainda sem QR visual;
-- o lint frontend ainda carrega 46 warnings históricos sob ratchet;
-- CSS global tem 620,44 kB e o chunk Three.js 731,94 kB; divisão e carregamento
-  sob demanda continuam prioritários;
-- OpenAPI, webhooks, SDK, eval set versionado, billing, integração fiscal/PDV,
-  pentest externo e pilotos reais ainda não foram concluídos.
+- métricas continuam locais a cada réplica e não há exportação OTLP/tracing
+  completo por HTTP, BullMQ, outbox, Kafka e WebSocket;
+- faltam heartbeat, lag, idade do job, profundidade, falhas e redrive como sinais
+  operacionais completos das filas;
+- timers de outbox, alertas/carga e monitores da IA ainda vivem na API;
+- Redis, Kafka e provedor de IA não possuem probes completos no readiness;
+- retenção ainda não roda com KMS/object lock, scheduler e alertas em
+  homologação; particionamento depende de medição;
+- RLS depende da infraestrutura universal de contexto transacional;
+- falta processo de recuperação administrativa de MFA com dupla aprovação;
+- faltam testes frontend de MFA, rotas reais, WCAG e design system único;
+- CSS global está em aproximadamente 621 kB, o chunk principal em 504 kB e o
+  chunk Three.js em 732 kB;
+- faltam OpenAPI, webhook assinado, SDK, billing, integração fiscal/PDV, pentest
+  externo e pilotos reais.
 
-## Próximo incremento imediato da Onda 2
+## Próximo incremento imediato
 
-1. extrair timers e monitores para workers BullMQ, com leases, idempotência,
-   DLQ, backoff e painéis de fila;
-2. completar OpenTelemetry/OTLP e propagação de contexto por HTTP, jobs,
-   outbox, Kafka e WebSocket, além de error tracking e dashboards;
-3. implantar política de retenção, particionamento, arquivamento e purge
-   auditável para eventos, snapshots, auditoria e logs de IA;
-4. criar eval set versionado da Sinapse para factualidade, segurança, custo,
-   latência e regressão, mantendo o autopilot bloqueado;
-5. adicionar testes frontend MFA, QR local, rotas reais e iniciar a redução do
-   orçamento de lint e dos bundles;
-6. levar segredos e backups para infraestrutura de homologação com KMS/object
-   lock, restore drill automatizado e alertas de RPO/RTO;
-7. publicar OpenAPI, primeiro webhook assinado e SDK mínimo para preparar uma
-   integração PDV/fiscal brasileira;
-8. preparar pentest externo e selecionar 3–10 design partners para a prova
-   operacional.
+1. completar OpenTelemetry/OTLP e propagação por API, worker, jobs, outbox,
+   Kafka e WebSocket, com error tracking e dashboards;
+2. validar BullMQ com Redis em homologação e adicionar heartbeat, métricas de
+   fila, alertas e redrive operacional da DLQ;
+3. extrair outbox, alertas/carga e monitores da Sinapse para workers;
+4. exercer retenção em homologação com KMS/object lock, scheduler, alertas e
+   restore de arquivo, antes de autorizar purge;
+5. publicar OpenAPI, primeiro webhook assinado e SDK mínimo;
+6. criar testes frontend MFA, rotas reais e primeira fatia do design system;
+7. preparar pentest e selecionar 3–10 design partners para a prova operacional.
 
 ## Critério de passagem
 
-A próxima passagem não depende de volume de funcionalidades. Ela exige tracing
-entre processos, jobs recuperáveis fora da API, retenção exercitada, restore de
-homologação, regressão mensurável da IA e um fluxo de integração observável de
-ponta a ponta. Só depois disso deve ser aberto um canário de autonomia, com kill
-switch, responsável de incidente e métrica financeira definida.
+A próxima passagem exige tracing entre processos, jobs observáveis fora da API,
+retenção exercitada em homologação, restore automatizado, regressão mensurável
+da IA e um fluxo de integração observável de ponta a ponta. Só depois disso deve
+ser aberto um canário de autonomia com kill switch, responsável de incidente e
+métrica financeira definida.

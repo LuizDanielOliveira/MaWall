@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { AutopilotService } from '../actions/autopilot.service';
 import { FeedbackService } from '../feedback/feedback.service';
-import { CausalService } from '../learning/causal.service';
+import { ObservationalAssociationService } from '../learning/causal.service';
 import { CalibrationService } from '../metacognition/calibration.service';
 import { ACTION_CATALOG, type ActionKey } from '../actions/action.service';
 import {
@@ -74,7 +74,7 @@ interface StoredState {
 
 /**
  * ESCADA DE AUTONOMIA POR MÉRITO — serviço. Mede, para cada ação executável, o
- * mérito REAL (taxa de resolução observada + efeito causal + calibração +
+ * mérito medido (taxa de resolução + associação observada + calibração +
  * track record manual) e decide o degrau de autonomia com o núcleo puro
  * (histerese assimétrica, teto humano). Persiste o estado num AiInsight (sem
  * migração), guardando o histórico de transições — a IA que sobe e desce de
@@ -88,7 +88,7 @@ export class AutonomyService {
     private readonly prisma: PrismaService,
     private readonly autopilot: AutopilotService,
     private readonly feedback: FeedbackService,
-    private readonly causal: CausalService,
+    private readonly observedAssociation: ObservationalAssociationService,
     private readonly calibration: CalibrationService,
   ) {}
 
@@ -105,7 +105,7 @@ export class AutonomyService {
         this.feedback
           .evaluate(tenantId, branchId, MERIT_WINDOW_DAYS)
           .catch(() => null),
-        this.causal.report(tenantId, branchId).catch(() => []),
+        this.observedAssociation.report(tenantId, branchId).catch(() => []),
         this.calibration.assess(tenantId, branchId, now).catch(() => null),
       ],
     );

@@ -1,6 +1,6 @@
 /**
  * Simulador / Digital Twin (Fase 5) — núcleo PURO. Porque o spine guarda
- * occurredAt + stream causal, replay/fork/what-if caem de graça: dobra-se o
+ * occurredAt + stream de eventos, replay/fork/what-if caem de graça: dobra-se o
  * stream de eventos do Order em métricas operacionais, sem tocar o banco.
  *
  * - replay até T  = filtrar eventos por occurredAt <= T e dobrar.

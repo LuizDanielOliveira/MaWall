@@ -4,7 +4,7 @@ import { ForensicsController } from './forensics.controller';
 import { ForensicsService } from './forensics.service';
 
 /**
- * Forense causal/operacional (subproduto da Fase 6). Lê o event store e atribui
+ * Forense correlacional/operacional. Lê o event store e atribui
  * atrasos. PrismaService é global. Sem efeitos colaterais.
  */
 @Module({

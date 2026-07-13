@@ -51,7 +51,7 @@ export interface MeritSignals {
   sample: number;
   /** Vezes que a ação foi aplicada À MÃO (confiança construída pelo humano). */
   manualApplied: number;
-  /** Efeito causal medido de AGIR (pp) — positivo = agir muda o mundo. */
+  /** Diferença observada entre aceites e não aceites, em pontos percentuais. */
   upliftPp: number | null;
   /** true quando o uplift tem amostra nos dois grupos (tratado/controle). */
   upliftConfident: boolean;
@@ -67,7 +67,7 @@ export interface MeritResult {
   blockers: string[];
   /** true quando faltam dados para confiar (amostra fraca). */
   thin: boolean;
-  /** true quando o efeito causal é ≤0 com confiança (agir não muda nada). */
+  /** true quando a associação observada é ≤0 e há amostra mínima. */
   redundant: boolean;
 }
 
@@ -91,9 +91,9 @@ const round2 = (x: number): number => Math.round(x * 100) / 100;
 /**
  * Converte os sinais medidos num escore de mérito 0..1 + veredito honesto.
  * Base = taxa de resolução observada; modulada pela calibração do domínio e
- * pelo efeito causal (agir comprovadamente muda o mundo → bônus; "resolve
- * sozinho" → freio duro). Amostra fraca é capada — a IA não conquista autonomia
- * no escuro.
+ * pela associação observada entre aceitar e resolver. Ela pode conter viés e
+ * não prova causalidade; serve apenas como sinal conservador. Amostra fraca é
+ * capada — a IA não conquista autonomia no escuro.
  */
 export function computeMerit(s: MeritSignals): MeritResult {
   const reasons: string[] = [];
@@ -105,20 +105,20 @@ export function computeMerit(s: MeritSignals): MeritResult {
   // Calibração modula a base; sem trust medido, penaliza levemente (0.85).
   const trustFactor = s.trust == null ? 0.85 : 0.6 + 0.4 * clamp01(s.trust);
 
-  let causalFactor = 1;
+  let associationFactor = 1;
   if (s.upliftConfident) {
     if ((s.upliftPp ?? 0) > 0) {
-      causalFactor = 1.1;
+      associationFactor = 1.1;
       reasons.push(
-        `efeito causal +${Math.round(s.upliftPp as number)}pp (agir muda o mundo)`,
+        `associação observada +${Math.round(s.upliftPp as number)}pp`,
       );
     } else {
-      causalFactor = 0.4;
-      blockers.push('resolve sozinho (efeito causal ≤ 0)');
+      associationFactor = 0.4;
+      blockers.push('associação observada ≤ 0');
     }
   }
 
-  let score = clamp01(base * trustFactor * causalFactor);
+  let score = clamp01(base * trustFactor * associationFactor);
 
   if (thin) {
     // Amostra fraca nunca ultrapassa "sugerir".
@@ -137,7 +137,7 @@ export function computeMerit(s: MeritSignals): MeritResult {
 
 /**
  * Nível que o MÉRITO permite alcançar (antes do teto humano). Execução
- * (confirm/auto) exige track record manual; redundância causal e amostra fraca
+ * (confirm/auto) exige track record manual; associação não positiva e amostra fraca
  * travam em "sugerir"; mérito muito baixo cai para "observar" (para de sugerir
  * algo que não ajuda).
  */

@@ -283,6 +283,7 @@ model OperationalMetricSnapshot {
   sampleSize        Int      @default(0)
 
   @@index([tenantId, branchId, capturedAt])
+  @@index([tenantId, branchId, capturedAt, id])
 }
 
 /**
@@ -298,9 +299,11 @@ model Tenant {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  branches Branch[]
-  users    User[]
-  roles    Role[]
+  branches       Branch[]
+  users          User[]
+  roles          Role[]
+  retentionHolds DataRetentionHold[]
+  retentionRuns  DataRetentionRun[]
 }
 
 model Branch {
@@ -369,6 +372,8 @@ model Branch {
 
   couriers       Courier[]
   deliveryOrders DeliveryOrder[]
+  retentionHolds DataRetentionHold[]
+  retentionRuns  DataRetentionRun[]
 
   @@unique([tenantId, slug])
   @@unique([tenantId, id])
@@ -489,16 +494,16 @@ model User {
   tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   branch Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
 
-  roles         UserRole[]
-  refreshTokens RefreshToken[]
-  notifications Notification[]
-  mfaCredential MultiFactorCredential?
-  mfaEnrollment MfaEnrollment?
-  mfaRecoveryCodes MfaRecoveryCode[]
+  roles              UserRole[]
+  refreshTokens      RefreshToken[]
+  notifications      Notification[]
+  mfaCredential      MultiFactorCredential?
+  mfaEnrollment      MfaEnrollment?
+  mfaRecoveryCodes   MfaRecoveryCode[]
   mfaLoginChallenges MfaLoginChallenge[]
 
-  @@index([tenantId])
   @@unique([tenantId, id])
+  @@index([tenantId])
   @@index([tenantId, branchId])
   @@index([branchId])
 }
@@ -599,7 +604,9 @@ model MultiFactorCredential {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
-/** Segredo provisório, separado da credencial ativa e com expiração curta. */
+/**
+ * Segredo provisório, separado da credencial ativa e com expiração curta.
+ */
 model MfaEnrollment {
   userId           String   @id
   secretCiphertext Bytes
@@ -615,7 +622,9 @@ model MfaEnrollment {
   @@index([expiresAt])
 }
 
-/** Códigos de recuperação de uso único; somente hashes Argon2 são gravados. */
+/**
+ * Códigos de recuperação de uso único; somente hashes Argon2 são gravados.
+ */
 model MfaRecoveryCode {
   id        String    @id @default(uuid())
   userId    String
@@ -628,17 +637,19 @@ model MfaRecoveryCode {
   @@index([userId, usedAt])
 }
 
-/** Challenge opaco de login; a sessão só nasce depois do segundo fator. */
+/**
+ * Challenge opaco de login; a sessão só nasce depois do segundo fator.
+ */
 model MfaLoginChallenge {
-  id         String    @id @default(uuid())
-  userId     String
-  tokenHash  String    @unique
+  id          String    @id @default(uuid())
+  userId      String
+  tokenHash   String    @unique
   authVersion Int
-  remember   Boolean   @default(false)
-  ip         String?
-  expiresAt  DateTime
-  consumedAt DateTime?
-  createdAt  DateTime  @default(now())
+  remember    Boolean   @default(false)
+  ip          String?
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -1058,8 +1069,8 @@ model KitchenStation {
   orderItems     OrderItem[]
   kitchenTickets KitchenTicket[]
 
-  @@index([tenantId, branchId])
   @@unique([tenantId, branchId, id])
+  @@index([tenantId, branchId])
   @@index([type])
 }
 
@@ -1094,8 +1105,8 @@ model Product {
   components       ProductComponent[] @relation("ProductComponentsParent")
   usedInComponents ProductComponent[] @relation("ProductComponentsChild")
 
-  @@index([tenantId, branchId])
   @@unique([tenantId, branchId, id])
+  @@index([tenantId, branchId])
   @@index([categoryId])
   @@index([kitchenStationId])
   @@index([isActive, isAvailable])
@@ -1247,8 +1258,8 @@ model Order {
   items          OrderItem[]
   kitchenTickets KitchenTicket[]
 
-  @@index([tenantId, branchId])
   @@unique([tenantId, branchId, id])
+  @@index([tenantId, branchId])
   @@index([tableSessionId])
   @@index([tenantId, branchId, channel])
   @@index([status])
@@ -1285,8 +1296,8 @@ model OrderItem {
   kitchenTicketItems KitchenTicketItem[]
   billItems          BillItem[]
 
-  @@index([tenantId, branchId])
   @@unique([tenantId, branchId, id])
+  @@index([tenantId, branchId])
   @@index([orderId])
   @@index([productId])
   @@index([kitchenStationId])
@@ -1412,8 +1423,8 @@ model BillItem {
 
   splitItems BillSplitItem[]
 
-  @@index([tenantId, branchId])
   @@unique([tenantId, branchId, id])
+  @@index([tenantId, branchId])
   @@index([billId])
   @@index([orderItemId])
 }
@@ -1433,8 +1444,8 @@ model BillSplit {
 
   items BillSplitItem[]
 
-  @@index([tenantId, branchId])
   @@unique([tenantId, branchId, id])
+  @@index([tenantId, branchId])
   @@index([billId])
 }
 
@@ -1767,6 +1778,7 @@ model AiInsight {
   branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, branchId])
+  @@index([tenantId, branchId, createdAt, id])
   @@index([type])
   @@index([createdAt])
 }
@@ -1795,6 +1807,7 @@ model AiRecommendation {
 
   @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId])
+  @@index([tenantId, branchId, createdAt, id])
   @@index([tenantId, branchId, dedupeKey])
   @@index([type])
   @@index([status])
@@ -1834,6 +1847,7 @@ model AiActionExecution {
   branch         Branch           @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
 
   @@index([tenantId, branchId, status])
+  @@index([tenantId, branchId, createdAt, id])
   @@index([leaseExpiresAt, status])
   @@index([status, heartbeatAt])
   @@index([actionKey, createdAt])
@@ -1854,6 +1868,7 @@ model AiForecast {
   branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, branchId])
+  @@index([tenantId, branchId, createdAt, id])
   @@index([targetType, targetId])
   @@index([startsAt, endsAt])
 }
@@ -1875,6 +1890,7 @@ model AiPromptLog {
   branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, branchId])
+  @@index([tenantId, branchId, createdAt, id])
   @@index([provider, model])
   @@index([createdAt])
 }
@@ -1893,6 +1909,7 @@ model AiDecisionLog {
   feedback AiFeedback[]
 
   @@index([tenantId, branchId])
+  @@index([tenantId, branchId, createdAt, id])
   @@index([recommendationId])
   @@index([createdAt])
 }
@@ -1912,6 +1929,7 @@ model AiFeedback {
   decisionLog AiDecisionLog @relation(fields: [decisionLogId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, branchId, createdAt])
+  @@index([tenantId, branchId, createdAt, id])
   @@index([decisionLogId])
 }
 
@@ -1985,9 +2003,71 @@ model AuditLog {
   branch Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
 
   @@index([tenantId, branchId])
+  @@index([tenantId, branchId, createdAt, id])
   @@index([userId])
   @@index([entity, entityId])
   @@index([createdAt])
+}
+
+/**
+ * =========================
+ * RETENCAO / LEGAL HOLD
+ * =========================
+ */
+
+// Hold persistente e tenant-aware. dataClass nulo cobre todas as classes;
+// branchId nulo cobre todas as filiais. Operacoes usam advisory lock por tenant.
+model DataRetentionHold {
+  id             String    @id @default(uuid())
+  tenantId       String
+  branchId       String?
+  dataClass      String?
+  reason         String
+  legalReference String?
+  startsAt       DateTime  @default(now())
+  expiresAt      DateTime?
+  releasedAt     DateTime?
+  releasedBy     String?
+  releaseReason  String?
+  createdBy      String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch Branch? @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, branchId, dataClass, releasedAt])
+  @@index([tenantId, expiresAt, releasedAt])
+}
+
+// Evidencia duravel de dry-run/archive/purge. O relatorio nao contem payloads;
+// arquivos de archive sao referenciados apenas por basename + SHA-256.
+model DataRetentionRun {
+  id                  String    @id @default(uuid())
+  tenantId            String
+  branchId            String?
+  policyVersion       String
+  dataClass           String?
+  mode                String
+  status              String
+  requestedBy         String
+  startedAt           DateTime  @default(now())
+  finishedAt          DateTime?
+  report              Json?
+  archiveFile         String?
+  archiveManifestFile String?
+  archiveSha256       String?
+  archiveRows         Int?
+  errorCode           String?
+  errorMessage        String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch Branch? @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, branchId, startedAt])
+  @@index([tenantId, status, startedAt])
 }
 
 /**
@@ -2021,6 +2101,7 @@ model EventStoreEntry {
 
   @@unique([aggregateType, aggregateId, aggregateVersion])
   @@index([tenantId, branchId])
+  @@index([tenantId, branchId, recordedAt, id])
   @@index([aggregateType, aggregateId])
   @@index([eventType])
   @@index([correlationId])

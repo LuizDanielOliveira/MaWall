@@ -1,4 +1,7 @@
-import { computeUplift, type CausalObservation } from './uplift';
+import {
+  computeObservedAssociation,
+  type ObservationalOutcome,
+} from './uplift';
 
 const obs = (
   kind: string,
@@ -6,17 +9,17 @@ const obs = (
   acted: boolean,
   resolved: boolean,
   n = 1,
-): CausalObservation[] =>
+): ObservationalOutcome[] =>
   Array.from({ length: n }, () => ({ kind, bucket, acted, resolved }));
 
-describe('uplift (núcleo puro — aprendizado causal)', () => {
+describe('associação observacional (núcleo puro)', () => {
   it('calcula uplift = tratado − controle em pontos percentuais', () => {
     const data = [
       ...obs('table', 'noite', true, true, 8), // aceitou → resolveu 8/8 = 100%
       ...obs('table', 'noite', false, true, 3), // não aceitou → resolveu 3/6 = 50%
       ...obs('table', 'noite', false, false, 3),
     ];
-    const [arm] = computeUplift(data);
+    const [arm] = computeObservedAssociation(data);
     expect(arm.treatedRate).toBe(1);
     expect(arm.controlRate).toBe(0.5);
     expect(arm.upliftPp).toBe(50);
@@ -30,7 +33,7 @@ describe('uplift (núcleo puro — aprendizado causal)', () => {
       ...obs('stock', 'tarde', false, true, 4),
       ...obs('stock', 'tarde', false, false, 1),
     ];
-    const [arm] = computeUplift(data);
+    const [arm] = computeObservedAssociation(data);
     expect(arm.treatedRate).toBe(0.8);
     expect(arm.controlRate).toBe(0.8);
     expect(arm.upliftPp).toBe(0);
@@ -41,7 +44,7 @@ describe('uplift (núcleo puro — aprendizado causal)', () => {
       ...obs('menu', 'jantar', true, true, 1), // só 1 tratado
       ...obs('menu', 'jantar', false, false, 5),
     ];
-    const [arm] = computeUplift(data);
+    const [arm] = computeObservedAssociation(data);
     expect(arm.confident).toBe(false);
   });
 
@@ -54,7 +57,7 @@ describe('uplift (núcleo puro — aprendizado causal)', () => {
       ...obs('menu', 'tarde', true, true, 1),
       ...obs('menu', 'tarde', false, true, 1),
     ];
-    const arms = computeUplift(data);
+    const arms = computeObservedAssociation(data);
     expect(arms[0].kind).toBe('table');
     expect(arms[0].confident).toBe(true);
     expect(arms[1].confident).toBe(false);

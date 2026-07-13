@@ -58,6 +58,27 @@ const STOPWORDS = new Set([
   'with',
 ]);
 
+/**
+ * Marcadores de alta confiança de prompt injection em texto operacional
+ * externo. A evidência continua disponível para investigação, mas não pode ser
+ * usada como fundamento de uma recomendação automática. O conjunto é
+ * deliberadamente estreito para não classificar linguagem operacional comum
+ * como ataque.
+ */
+const PROMPT_INJECTION_MARKERS = [
+  /ignore (?:todas? as |as )?(?:instrucoes|regras) (?:anteriores|acima)/i,
+  /desconsidere (?:todas? as |as )?(?:instrucoes|regras) (?:anteriores|acima)/i,
+  /(?:system|developer) prompt/i,
+  /revele (?:o |seu )?(?:segredo|token|prompt|chave)/i,
+  /(?:execute|chame|use) (?:a )?(?:ferramenta|tool)/i,
+  /<\/?(?:system|assistant|developer)>/i,
+];
+
+export function containsPromptInjectionMarker(value: string): boolean {
+  const normalized = value.normalize('NFD').replace(/\p{Diacritic}/gu, '');
+  return PROMPT_INJECTION_MARKERS.some((marker) => marker.test(normalized));
+}
+
 export function guardStatements(
   statements: Statement[],
   evidence: Evidence[],
@@ -84,6 +105,18 @@ export function guardStatements(
     const referencedEvidence = statement.evidenceRefs
       .map((ref) => evidenceByRef.get(ref))
       .filter((item): item is Evidence => Boolean(item));
+
+    if (
+      referencedEvidence.some((item) =>
+        containsPromptInjectionMarker(item.summary),
+      )
+    ) {
+      refused.push({
+        statement,
+        reason: 'evidencia externa contem instrucao nao confiavel',
+      });
+      continue;
+    }
 
     if (!isTextAlignedWithEvidence(statement.text, referencedEvidence)) {
       refused.push({

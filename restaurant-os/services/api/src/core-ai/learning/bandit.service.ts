@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import type { Statement } from '../guard/truth-guard';
-import { CausalService } from './causal.service';
+import { ObservationalAssociationService } from './causal.service';
 import {
   armKey,
   banditReport,
@@ -38,7 +38,7 @@ export class BanditService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly causal: CausalService,
+    private readonly observedAssociation: ObservationalAssociationService,
   ) {}
 
   async ingest(
@@ -105,11 +105,11 @@ export class BanditService {
     try {
       const [state, redundant] = await Promise.all([
         this.latest(tenantId, branchId),
-        this.causal
+        this.observedAssociation
           .redundantArms(tenantId, branchId)
           .catch(() => new Set<string>()),
       ]);
-      // Sem crédito E sem redundância causal: nada a reordenar.
+      // Sem crédito e sem associação observada não positiva: mantém a ordem.
       if (Object.keys(state).length === 0 && redundant.size === 0) {
         return { statements, moved: false, note: null };
       }

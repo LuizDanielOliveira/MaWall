@@ -4,6 +4,7 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   AlertSeverity,
   KitchenTicketStatus,
@@ -35,6 +36,7 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
   private running = false;
 
   constructor(
+    private readonly config: ConfigService,
     private readonly prisma: PrismaService,
     private readonly settingsService: SettingsService,
     private readonly alerts: OperationalAlertsService,
@@ -42,6 +44,10 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
+    if (this.config.get<string>('ALERTS_ENGINE_ENABLED', 'auto') === 'false') {
+      this.logger.log('Alerts engine desabilitado (flag)');
+      return;
+    }
     // Primeira varredura logo apos o boot, depois a cada minuto.
     this.bootTimer = setTimeout(() => void this.runAllChecks(), 8_000);
     this.timer = setInterval(() => void this.runAllChecks(), SCAN_INTERVAL_MS);

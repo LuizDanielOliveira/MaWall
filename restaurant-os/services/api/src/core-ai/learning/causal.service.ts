@@ -2,9 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { daypartBucket, kindOfRef } from './bandit';
 import {
-  computeUplift,
-  type CausalObservation,
-  type UpliftArm,
+  computeObservedAssociation,
+  type ObservationalOutcome,
+  type ObservedAssociationArm,
 } from './uplift';
 
 interface StoredDecision {
@@ -18,27 +18,30 @@ interface StoredDecision {
 }
 
 /**
- * Aprendizado CAUSAL (uplift) — serviço. Reconstrói o "experimento natural" dos
+ * Associação observacional — serviço. Reconstrói duas coortes a partir dos
  * logs: para cada recomendação com desfecho medido (`outcome.perRef`), marca se
- * ela foi ACEITA (statementFeedback) e se RESOLVEU, e estima o efeito de aceitar
+ * ela foi ACEITA (statementFeedback) e se RESOLVEU, e estima a diferença entre
  * por tipo×contexto. Só leitura, determinístico, sem migração — reusa o que já
- * é gravado. Honesto: uplift só vira "confiável" com amostra nos dois grupos.
+ * é gravado. Não controla confundidores e não deve ser apresentado como causal.
  */
 @Injectable()
-export class CausalService {
+export class ObservationalAssociationService {
   // Cache curto: o reorder do briefing consulta o uplift no caminho quente.
-  private readonly cache = new Map<string, { arms: UpliftArm[]; at: number }>();
+  private readonly cache = new Map<
+    string,
+    { arms: ObservedAssociationArm[]; at: number }
+  >();
   private readonly CACHE_TTL_MS = 60_000;
 
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Braços causalmente REDUNDANTES: uplift confiável ≤ 0 (agir não muda nada). */
+  /** Grupos com amostra mínima e associação observada ≤ 0. */
   async redundantArms(
     tenantId: string,
     branchId: string,
   ): Promise<Set<string>> {
     const arms = await this.report(tenantId, branchId).catch(
-      (): UpliftArm[] => [],
+      (): ObservedAssociationArm[] => [],
     );
     return new Set(
       arms.filter((a) => a.confident && a.upliftPp <= 0).map((a) => a.key),
@@ -50,7 +53,7 @@ export class CausalService {
     branchId: string,
     windowDays = 30,
     now: Date = new Date(),
-  ): Promise<UpliftArm[]> {
+  ): Promise<ObservedAssociationArm[]> {
     const cacheKey = `${tenantId}:${branchId}:${windowDays}`;
     const cached = this.cache.get(cacheKey);
     if (cached && now.getTime() - cached.at < this.CACHE_TTL_MS) {
@@ -71,7 +74,7 @@ export class CausalService {
       })
       .catch(() => [])) as StoredDecision[];
 
-    const observations: CausalObservation[] = [];
+    const observations: ObservationalOutcome[] = [];
     for (const d of decisions) {
       const perRef = d.decisionData?.outcome?.perRef;
       if (!Array.isArray(perRef)) continue;
@@ -88,7 +91,7 @@ export class CausalService {
       }
     }
 
-    const arms = computeUplift(observations);
+    const arms = computeObservedAssociation(observations);
     this.cache.set(cacheKey, { arms, at: now.getTime() });
     return arms;
   }

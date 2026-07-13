@@ -43,30 +43,35 @@ export class DeadlineService {
     let breached = 0;
     for (const deadline of due) {
       // marca BREACHED só se ainda PENDING (evita corrida com a resolução)
-      const updated = await this.prisma.operationalDeadline.updateMany({
-        where: { id: deadline.id, status: DeadlineStatus.PENDING },
-        data: { status: DeadlineStatus.BREACHED, breachedAt: now },
+      const transitioned = await this.prisma.$transaction(async (tx) => {
+        const updated = await tx.operationalDeadline.updateMany({
+          where: { id: deadline.id, status: DeadlineStatus.PENDING },
+          data: { status: DeadlineStatus.BREACHED, breachedAt: now },
+        });
+        if (updated.count === 0) return false;
+
+        await this.domainEvents.appendWithin(tx, {
+          tenantId: deadline.tenantId,
+          branchId: deadline.branchId,
+          aggregateType: 'Deadline',
+          aggregateId: deadline.id,
+          eventType: 'deadline.breached',
+          payload: {
+            deadlineId: deadline.id,
+            streamType: deadline.streamType,
+            streamId: deadline.streamId,
+            eventType: deadline.eventType,
+            expectedAt: deadline.expectedAt.toISOString(),
+            breachedAt: now.toISOString(),
+          },
+          metadata: { source: 'DeadlineService.scanBreaches' },
+          occurredAt: now,
+        });
+        return true;
       });
-      if (updated.count === 0) continue;
+      if (!transitioned) continue;
 
       breached += 1;
-      await this.domainEvents.append({
-        tenantId: deadline.tenantId,
-        branchId: deadline.branchId,
-        aggregateType: 'Deadline',
-        aggregateId: deadline.id,
-        eventType: 'deadline.breached',
-        payload: {
-          deadlineId: deadline.id,
-          streamType: deadline.streamType,
-          streamId: deadline.streamId,
-          eventType: deadline.eventType,
-          expectedAt: deadline.expectedAt.toISOString(),
-          breachedAt: now.toISOString(),
-        },
-        metadata: { source: 'DeadlineService.scanBreaches' },
-        occurredAt: now,
-      });
 
       // Violação vira alerta operacional (Central operacional). Dedup por
       // referência [type, entity=streamType, entityId=streamId].

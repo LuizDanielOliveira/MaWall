@@ -180,9 +180,8 @@ export class EvidenceService {
   }
 
   /**
-   * CONSOLIDAÇÃO / "sono" (Fase 9): as HIPÓTESES CAUSAIS que a IA formou e
-   * REVALIDOU dormindo sobre o histórico — "grupos grandes ficam mais tempo".
-   * Só as apoiadas entram, cada `hypothesis:<key>` rastreável para o guard.
+   * CONSOLIDAÇÃO: padrões observacionais recorrentes no histórico da filial.
+   * Só recorrências entram, cada `hypothesis:<key>` rastreável para o guard.
    */
   private async buildHypothesisEvidence(
     tenantId: string,

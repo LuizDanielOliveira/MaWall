@@ -165,19 +165,19 @@ type Episode = {
 # SALTO 2 — Metabolismo / Consolidação ("sono")
 
 **Meta:** um cérebro que nunca para. Uma passada **offline periódica** (noturna
-ou a cada N horas) que revê o turno, atualiza o modelo da casa, **forma hipóteses
-causais**, fortalece/poda memórias e escreve o "diário".
+ou a cada N horas) que revê o turno, atualiza o modelo da casa, **detecta padrões
+observacionais**, fortalece/poda memórias e escreve o "diário".
 
 ### 2.1 `core-ai/consolidation/consolidation.service.ts` + `consolidation.monitor.ts`
 Monitor no padrão da casa (intervalo grande, `unref`). Cada rodada, por filial:
 1. **Revê a janela** (últimas 24h): sessões, tickets, contas, decisões, desfechos.
 2. **Recomputa o perfil** (`PatternService`) + agrega o dia (giro, ticket, picos).
-3. **Minera hipóteses** (`hypothesis.mining.ts`, puro): correlações causais
-   candidatas por *bucket*. Ex.: prep-band × tempo-de-giro → *"quando preparo > 18min,
+3. **Minera padrões** (`hypothesis.mining.ts`, puro): associações observadas por
+   *bucket*. Ex.: prep-band × tempo-de-giro → *"quando preparo > 18min,
    o giro cai ~22%"*. Guarda em `AiInsight` (`data.kind: 'hypothesis'`) com
-   `confidence`, `sample`, `status: 'proposed'|'supported'|'refuted'`. A cada noite
-   revalida as existentes (sobe/derruba status). Hipótese sem amostra mínima nunca
-   é afirmada.
+   `signalStrength`, `sample`, `status: 'detected'|'recurring'`. A cada rodada
+   recalcula os sinais. Padrão sem amostra mínima nunca é exibido, e recorrência
+   nunca é descrita como confirmação causal.
 4. **Consolida memória:** decai saliência, **poda** episódios de baixa saliência
    antigos, funde parecidos num **protótipo** ("sextas de jantar cheias") — mantém
    a memória rica sem inchar.
@@ -188,8 +188,8 @@ Monitor no padrão da casa (intervalo grande, `unref`). Cada rodada, por filial:
 
 ### 2.2 Fases
 - **2a** — ConsolidationService + monitor + recompute + diário determinístico + spec.
-- **2b** — `hypothesis.mining.ts` + hipóteses em AiInsight + revalidação + ref
-  `hypothesis:` no guard + entrada no Conselho (Oráculo/Estrategista citam hipótese) + spec.
+- **2b** — `hypothesis.mining.ts` + padrões em AiInsight + recorrência + ref
+  `hypothesis:` no guard + entrada no Conselho com linguagem observacional + spec.
 - **2c** — poda/protótipos de episódio + verificação (memória estável no tempo).
 
 ---

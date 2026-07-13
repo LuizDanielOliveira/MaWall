@@ -35,7 +35,7 @@ import {
   type HypothesisSet,
   type InitiativeState,
   type LearningArm,
-  type UpliftArm,
+  type ObservedAssociationArm,
   type EconomicsImpact,
   type AutonomyLadder,
   type AutonomyLevel,
@@ -173,7 +173,7 @@ export function BrainDashboard({
   initiativeBusy,
   onInitiativeConfig,
   learningArms,
-  causalArms,
+  observedAssociationArms,
   economics,
   autonomy,
   onOpenTable,
@@ -217,7 +217,7 @@ export function BrainDashboard({
   initiativeBusy: boolean;
   onInitiativeConfig: (patch: Partial<InitiativeState["config"]>) => void;
   learningArms: LearningArm[];
-  causalArms: UpliftArm[];
+  observedAssociationArms: ObservedAssociationArm[];
   economics: EconomicsImpact | null;
   autonomy: AutonomyLadder | null;
   onOpenTable?: (tableId: string) => void;
@@ -676,23 +676,25 @@ export function BrainDashboard({
                   </div>
                 </div>
               )}
-              {causalArms.length > 0 &&
+              {observedAssociationArms.length > 0 &&
                 (() => {
-                  const confident = causalArms.filter((a) => a.confident).slice(0, 3);
+                  const sampleSufficient = observedAssociationArms
+                    .filter((a) => a.confident)
+                    .slice(0, 3);
                   return (
-                    <div className="bd-causal">
-                      <span className="bd-causal-title">
-                        Efeito causal <i>· aceitar a recomendação muda o desfecho?</i>
+                    <div className="bd-observed-association">
+                      <span className="bd-observed-association-title">
+                        Associação observada <i>· aceites vs. não aceites; não prova causalidade</i>
                       </span>
-                      {confident.length > 0 ? (
-                        confident.map((a) => (
-                          <div key={a.key} className="bd-causal-row">
-                            <span className="bd-causal-name">
+                      {sampleSufficient.length > 0 ? (
+                        sampleSufficient.map((a) => (
+                          <div key={a.key} className="bd-observed-association-row">
+                            <span className="bd-observed-association-name">
                               {CREDIT_KIND_LABEL[a.kind] ?? a.kind} ·{" "}
                               {CREDIT_BUCKET_LABEL[a.bucket] ?? a.bucket}
                             </span>
                             <span
-                              className={`bd-causal-uplift ${a.upliftPp > 0 ? "up" : a.upliftPp < 0 ? "down" : ""}`}
+                              className={`bd-observed-association-delta ${a.upliftPp > 0 ? "up" : a.upliftPp < 0 ? "down" : ""}`}
                             >
                               {a.upliftPp > 0 ? "+" : ""}
                               {a.upliftPp}pp
@@ -700,10 +702,10 @@ export function BrainDashboard({
                           </div>
                         ))
                       ) : (
-                        <p className="bd-causal-empty">
+                        <p className="bd-observed-association-empty">
                           A IA já mede o desfecho, mas ainda faltam aceites/rejeições
-                          para isolar o efeito causal. Cada "Aplicar" ou feedback ensina
-                          o que <strong>de fato</strong> ajuda (vs. o que resolveria sozinho).
+                          para comparar os grupos. Cada "Aplicar" ou feedback melhora
+                          a leitura, ainda sujeita a viés de seleção e outros confundidores.
                         </p>
                       )}
                     </div>
@@ -1038,7 +1040,7 @@ export function BrainDashboard({
       {discoveriesOpen && hypotheses && (
         <Modal
           title="O que a IA descobriu"
-          subtitle="Hipóteses causais formadas no “sono” — e revalidadas"
+          subtitle="Padrões observacionais detectados no histórico"
           icon={<Moon size={18} />}
           size="lg"
           onClose={() => setDiscoveriesOpen(false)}

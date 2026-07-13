@@ -2,6 +2,23 @@ import type { ConfigService } from '@nestjs/config';
 
 export type FeatureMode = 'auto' | 'true' | 'false';
 
+export type BackgroundJobsMode = 'queue' | 'inline' | 'off';
+export type BackgroundJobsRole = 'api' | 'worker' | 'all';
+
+export interface BackgroundJobsRuntime {
+  mode: BackgroundJobsMode;
+  role: BackgroundJobsRole;
+  producer: boolean;
+  consumer: boolean;
+  legacyTimers: boolean;
+  reason:
+    | 'disabled'
+    | 'queue-configured'
+    | 'development-fallback'
+    | 'production-missing-redis'
+    | 'production-inline-blocked';
+}
+
 export function featureMode(
   configService: ConfigService,
   key: string,
@@ -57,12 +74,76 @@ export function shouldRunProjectionScheduler(configService: ConfigService) {
     'auto',
   );
 
-  return mode !== 'false';
+  return (
+    mode !== 'false' && resolveBackgroundJobsRuntime(configService).legacyTimers
+  );
 }
 
 export function shouldRunDeadlineMonitor(configService: ConfigService) {
   const mode = featureMode(configService, 'DEADLINE_MONITOR_ENABLED', 'auto');
-  return mode !== 'false';
+  return (
+    mode !== 'false' && resolveBackgroundJobsRuntime(configService).legacyTimers
+  );
+}
+
+/**
+ * Decide onde os jobs agendados rodam sem depender de Redis durante o boot.
+ * Em producao nunca existe fallback para setInterval dentro da API: Redis
+ * ausente deixa os jobs explicitamente desabilitados, sem duplicar trabalho.
+ */
+export function resolveBackgroundJobsRuntime(
+  configService: ConfigService,
+): BackgroundJobsRuntime {
+  const nodeEnv = config(configService, 'NODE_ENV', 'development');
+  const requestedMode = config(configService, 'BACKGROUND_JOBS_MODE', 'auto');
+  const requestedRole = config(configService, 'BACKGROUND_JOBS_ROLE', 'auto');
+  const production = nodeEnv === 'production';
+  const redisConfigured = Boolean(
+    config(configService, 'REDIS_URL', '').trim(),
+  );
+
+  let mode: BackgroundJobsMode;
+  let reason: BackgroundJobsRuntime['reason'];
+
+  if (requestedMode === 'off') {
+    mode = 'off';
+    reason = 'disabled';
+  } else if (requestedMode === 'queue') {
+    mode = 'queue';
+    reason = 'queue-configured';
+  } else if (requestedMode === 'inline') {
+    if (production) {
+      mode = 'off';
+      reason = 'production-inline-blocked';
+    } else {
+      mode = 'inline';
+      reason = 'development-fallback';
+    }
+  } else if (redisConfigured) {
+    mode = 'queue';
+    reason = 'queue-configured';
+  } else if (production) {
+    mode = 'off';
+    reason = 'production-missing-redis';
+  } else {
+    mode = 'inline';
+    reason = 'development-fallback';
+  }
+
+  const role: BackgroundJobsRole =
+    requestedRole === 'api' ||
+    requestedRole === 'worker' ||
+    requestedRole === 'all'
+      ? requestedRole
+      : production
+        ? 'api'
+        : 'all';
+  const producer = mode === 'queue' && (role === 'api' || role === 'all');
+  const consumer = mode === 'queue' && (role === 'worker' || role === 'all');
+  const legacyTimers =
+    mode === 'inline' && role !== 'worker' && nodeEnv !== 'production';
+
+  return { mode, role, producer, consumer, legacyTimers, reason };
 }
 
 export function shouldRunLoadMonitor(configService: ConfigService) {
