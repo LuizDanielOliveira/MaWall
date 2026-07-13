@@ -7,6 +7,7 @@ import {
   NestInterceptor,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { context as otelContext, trace as otelTrace } from '@opentelemetry/api';
 import { performance } from 'node:perf_hooks';
 import { Observable } from 'rxjs';
 import {
@@ -60,9 +61,11 @@ export class HttpObservabilityInterceptor implements NestInterceptor {
     const http = context.switchToHttp();
     const request = http.getRequest<HttpRequest>();
     const response = http.getResponse<HttpResponse>();
+    const activeSpan = otelTrace.getSpan(otelContext.active())?.spanContext();
     const correlation = createRequestCorrelation(
       request.header('x-request-id'),
       request.header('traceparent'),
+      activeSpan,
     );
     request[REQUEST_CORRELATION] = correlation;
     response.setHeader('x-request-id', correlation.requestId);

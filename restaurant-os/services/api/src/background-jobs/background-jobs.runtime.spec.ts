@@ -1,8 +1,11 @@
 import type { ConfigService } from '@nestjs/config';
 import {
   resolveBackgroundJobsRuntime,
+  shouldConnectOutboxPublisher,
   shouldRunDeadlineMonitor,
+  shouldRunOutboxRelay,
   shouldRunProjectionScheduler,
+  shouldScheduleOutboxRelay,
 } from '../config/runtime-flags';
 
 function config(values: Record<string, string>): ConfigService {
@@ -75,5 +78,56 @@ describe('background jobs runtime', () => {
 
     expect(shouldRunProjectionScheduler(input)).toBe(false);
     expect(shouldRunDeadlineMonitor(input)).toBe(false);
+  });
+
+  it('mantem o relay do outbox inline apenas no fallback local com Kafka', () => {
+    const input = config({
+      NODE_ENV: 'development',
+      KAFKA_BROKERS: 'kafka:9092',
+    });
+
+    expect(shouldRunOutboxRelay(input)).toBe(true);
+    expect(shouldScheduleOutboxRelay(input)).toBe(false);
+  });
+
+  it('delega o relay do outbox para a fila em producao', () => {
+    const input = config({
+      NODE_ENV: 'production',
+      REDIS_URL: 'redis://redis:6379',
+      KAFKA_BROKERS: 'kafka:9092',
+    });
+
+    expect(shouldRunOutboxRelay(input)).toBe(false);
+    expect(shouldScheduleOutboxRelay(input)).toBe(true);
+    expect(shouldConnectOutboxPublisher(input)).toBe(false);
+
+    const worker = config({
+      NODE_ENV: 'production',
+      REDIS_URL: 'redis://redis:6379',
+      KAFKA_BROKERS: 'kafka:9092',
+      BACKGROUND_JOBS_ROLE: 'worker',
+    });
+    expect(shouldConnectOutboxPublisher(worker)).toBe(true);
+  });
+
+  it('nao agenda relay sem Kafka ou com kill switch', () => {
+    expect(
+      shouldScheduleOutboxRelay(
+        config({
+          NODE_ENV: 'production',
+          REDIS_URL: 'redis://redis:6379',
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      shouldScheduleOutboxRelay(
+        config({
+          NODE_ENV: 'production',
+          REDIS_URL: 'redis://redis:6379',
+          KAFKA_BROKERS: 'kafka:9092',
+          OUTBOX_RELAY_ENABLED: 'false',
+        }),
+      ),
+    ).toBe(false);
   });
 });

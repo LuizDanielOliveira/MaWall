@@ -12,12 +12,13 @@ As suítes com banco exigem `TEST_DATABASE_URL`. Não existe fallback para
 
 ## Suítes
 
-| Comando                 | Escopo                                      | Banco              |
-| ----------------------- | ------------------------------------------- | ------------------ |
-| `pnpm test:unit`        | regras puras, serviços mockados e guards    | não                |
-| `pnpm test:integration` | Prisma, event store e rebuilds de projeções | schema descartável |
-| `pnpm test:e2e`         | aplicação Nest e endpoints HTTP             | schema descartável |
-| `pnpm ci:static`        | lint, typecheck, build e unitários          | não                |
+| Comando                                          | Escopo                                      | Banco                               |
+| ------------------------------------------------ | ------------------------------------------- | ----------------------------------- |
+| `pnpm test:unit`                                 | regras puras, serviços mockados e guards    | não                                 |
+| `pnpm test:integration`                          | Prisma, event store e rebuilds de projeções | schema descartável                  |
+| `pnpm test:e2e`                                  | aplicação Nest e endpoints HTTP             | schema descartável                  |
+| `pnpm --filter api test:background-jobs:process` | API e worker separados via BullMQ           | schema + prefixo Redis descartáveis |
+| `pnpm ci:static`                                 | lint, typecheck, build e unitários          | não                                 |
 
 O executor das suítes de integração:
 
@@ -30,6 +31,13 @@ O executor das suítes de integração:
 
 No GitHub Actions, cada job recebe ainda um container PostgreSQL 16 exclusivo.
 Assim existem dois limites de isolamento: container efêmero e schema por suíte.
+
+O CI também fornece Redis 7 e, depois do build, executa uma prova multiprocesso.
+O coordenador inicia o binário real do worker, aguarda o consumer ficar pronto,
+inicia a API como producer-only e exige que um `deadline.scan` recorrente seja
+consumido antes do timeout. A prova falha quando o worker encerra, não conecta ou
+não conclui o job. Processos, schema e todas as chaves do prefixo Redis aleatório
+são removidos em `finally`.
 
 ## Execução local
 
@@ -44,6 +52,23 @@ pnpm test:e2e
 
 O banco `restaurant_os` não é limpo pelo teste. Somente o schema aleatório criado
 pelo executor pode ser acessado por `PrismaService` em modo de teste.
+
+Para repetir localmente a prova multiprocesso com um Redis descartável:
+
+```powershell
+docker run --rm --detach --name mawall-bg-proof-redis --publish 127.0.0.1:6389:6379 redis:7-alpine
+try {
+  $env:TEST_DATABASE_URL = "postgresql://restaurant:restaurant@127.0.0.1:5432/restaurant_os"
+  $env:REDIS_URL = "redis://127.0.0.1:6389"
+  pnpm --filter api build
+  pnpm --filter api test:background-jobs:process
+} finally {
+  docker stop mawall-bg-proof-redis
+}
+```
+
+O container Redis é removido pelo `--rm`. O coordenador da prova ainda usa um
+prefixo aleatório e verifica que não deixou chaves antes de encerrar.
 
 ## Como classificar novos testes
 

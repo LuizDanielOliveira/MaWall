@@ -1,12 +1,27 @@
 import {
+  ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
+  NotFoundException,
+  ServiceUnavailableException,
   type OnModuleDestroy,
   type OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Queue, Worker, type ConnectionOptions, type Job } from 'bullmq';
-import { resolveBackgroundJobsRuntime } from '../config/runtime-flags';
+import {
+  Queue,
+  Worker,
+  type ConnectionOptions,
+  type Job,
+  type JobsOptions,
+} from 'bullmq';
+import { createHash, randomUUID } from 'node:crypto';
+import { AuditLogService } from '../audit/audit.service';
+import {
+  resolveBackgroundJobsRuntime,
+  shouldScheduleOutboxRelay,
+} from '../config/runtime-flags';
 import {
   BackgroundJobProcessor,
   type BackgroundJobResult,
@@ -15,12 +30,16 @@ import {
   BACKGROUND_DLQ_NAME,
   BACKGROUND_JOB_DEFINITIONS,
   BACKGROUND_QUEUE_NAME,
+  BackgroundJobName,
   type BackgroundJobData,
   type BackgroundJobsConnectionState,
   type BackgroundJobsStatus,
   type DeadLetterJobData,
+  type RedriveRequest,
 } from './background-jobs.types';
 import { deadLetterData, deadLetterJobId } from './dead-letter';
+import { BackgroundJobsObservabilityService } from './background-jobs-observability.service';
+import { backgroundJobsRedisOps } from './redis-ops';
 
 const JOB_DATA: BackgroundJobData = { schemaVersion: 1, source: 'scheduler' };
 
@@ -60,12 +79,15 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly config: ConfigService,
     private readonly processor: BackgroundJobProcessor,
+    private readonly observability: BackgroundJobsObservabilityService,
+    private readonly audit: AuditLogService,
   ) {
     this.runtime = resolveBackgroundJobsRuntime(config);
   }
 
   onModuleInit(): void {
     if (this.runtime.mode === 'inline') {
+      this.observability.markNotApplicable();
       this.logger.warn(
         'Background jobs em modo inline de desenvolvimento/teste; producao bloqueia este fallback.',
       );
@@ -73,6 +95,7 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
     }
 
     if (this.runtime.mode === 'off') {
+      this.observability.markNotApplicable();
       this.logger.warn(
         `Background jobs desabilitados reason=${this.runtime.reason}; API permanece disponivel, mas projeções e deadlines nao serao agendados.`,
       );
@@ -88,6 +111,7 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
     if (this.runtime.producer) this.producerState = 'closing';
     if (this.runtime.consumer) this.workerState = 'closing';
 
+    await this.observability.shutdown();
     await Promise.allSettled([
       this.worker?.close(),
       this.producerQueue?.close(),
@@ -96,7 +120,20 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
   }
 
   status(): BackgroundJobsStatus {
+    const operational = this.observability.status();
+    const producerReady = !this.runtime.producer || this.producerState === 'up';
+    const localWorkerReady =
+      !this.runtime.consumer || this.workerState === 'up';
+    const ready =
+      this.runtime.mode === 'inline'
+        ? true
+        : this.runtime.mode === 'queue'
+          ? producerReady &&
+            localWorkerReady &&
+            (this.runtime.producer ? operational.ready : true)
+          : false;
     return {
+      ready,
       mode: this.runtime.mode,
       role: this.runtime.role,
       reason: this.runtime.reason,
@@ -110,6 +147,7 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
         enabled: this.runtime.consumer,
         state: this.workerState,
       },
+      operational,
       lastInfrastructureErrorAt:
         this.lastInfrastructureErrorAt?.toISOString() ?? null,
     };
@@ -129,6 +167,12 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
       prefix: this.queuePrefix(),
     });
     this.producerQueue = queue;
+    const deadLetterQueue = this.ensureDeadLetterQueue();
+    this.observability.attachProducer(
+      queue,
+      deadLetterQueue,
+      () => this.schedulersSyncedAt,
+    );
 
     queue.on('error', (error) => {
       this.producerState = 'down';
@@ -156,18 +200,7 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
 
   private startWorker(): void {
     this.workerState = 'connecting';
-    const deadLetterQueue = new Queue<
-      DeadLetterJobData,
-      void,
-      string,
-      DeadLetterJobData,
-      void,
-      string
-    >(BACKGROUND_DLQ_NAME, {
-      connection: this.connectionOptions('producer'),
-      prefix: this.queuePrefix(),
-    });
-    this.deadLetterQueue = deadLetterQueue;
+    this.ensureDeadLetterQueue();
     this.worker = new Worker<BackgroundJobData, BackgroundJobResult>(
       BACKGROUND_QUEUE_NAME,
       (job) => this.processor.process(job),
@@ -183,6 +216,7 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
         metrics: { maxDataPoints: 24 * 60 },
       },
     );
+    this.observability.attachWorker(this.worker);
 
     this.worker.on('ready', () => {
       this.workerState = 'up';
@@ -211,9 +245,151 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
     this.worker.on('failed', (job, error) => {
       this.onJobFailed(job, error);
     });
-    deadLetterQueue.on('error', (error) =>
-      this.reportInfrastructureError('dead-letter-queue', error),
+  }
+
+  async listDeadLetters(limit = 50) {
+    this.assertOperationalQueue();
+    const queue = this.deadLetterQueue;
+    if (!queue) throw new ServiceUnavailableException('DLQ indisponivel');
+    const take = Math.min(Math.max(Math.trunc(limit), 1), 100);
+    const jobs = await queue.getJobs(
+      ['wait', 'delayed', 'failed'],
+      0,
+      take - 1,
+      true,
     );
+
+    return Promise.all(
+      jobs.map(async (job) => ({
+        id: job.id ?? null,
+        state: await job.getState(),
+        queuedAt: new Date(job.timestamp).toISOString(),
+        data: this.isDeadLetterData(job.data) ? job.data : null,
+      })),
+    );
+  }
+
+  async redriveDeadLetter(input: RedriveRequest) {
+    this.assertOperationalQueue();
+    if (
+      this.config.get<string>('BACKGROUND_JOBS_REDRIVE_ENABLED', 'false') !==
+      'true'
+    ) {
+      throw new ForbiddenException('Redrive manual desabilitado');
+    }
+    const deadLetterJobId = input.deadLetterJobId.trim();
+    if (!/^dlq-[A-Za-z0-9_-]{10,180}$/.test(deadLetterJobId)) {
+      throw new NotFoundException('Dead letter nao encontrada');
+    }
+    if (input.confirmation !== `REDRIVE:${deadLetterJobId}`) {
+      throw new ForbiddenException('Confirmacao de redrive invalida');
+    }
+    const reason = input.reason.trim();
+    if (reason.length < 8 || reason.length > 200) {
+      throw new ForbiddenException('Motivo de redrive invalido');
+    }
+
+    const queue = this.producerQueue;
+    const deadLetterQueue = this.deadLetterQueue;
+    if (!queue || !deadLetterQueue) {
+      throw new ServiceUnavailableException('Filas indisponiveis');
+    }
+    const client = backgroundJobsRedisOps(await deadLetterQueue.client);
+    const lockToken = randomUUID();
+    const lockKey = `${this.queuePrefix()}:ops:redrive:${this.hash(deadLetterJobId)}`;
+    const acquired = await client.set(lockKey, lockToken, 'PX', 30_000, 'NX');
+    if (acquired !== 'OK') {
+      throw new ConflictException('Redrive ja esta em andamento');
+    }
+
+    try {
+      const deadLetter = await deadLetterQueue.getJob(deadLetterJobId);
+      if (!deadLetter || !this.isDeadLetterData(deadLetter.data)) {
+        throw new NotFoundException('Dead letter nao encontrada');
+      }
+      const sourceJobName = deadLetter.data.sourceJobName;
+      if (sourceJobName === 'unknown') {
+        throw new ForbiddenException('Job desconhecido nao pode ser refeito');
+      }
+      const state = await deadLetter.getState();
+      if (!['waiting', 'delayed', 'failed'].includes(state)) {
+        throw new ConflictException('Dead letter nao esta disponivel');
+      }
+
+      const redriveJobId = `redrive-${this.hash(deadLetterJobId)}`;
+      // A intencao duravel vem antes de qualquer mutacao na fila. Se o banco
+      // falhar, o redrive termina fail-closed sem enqueue nao auditado.
+      await this.audit.create({
+        tenantId: input.actor.tenantId,
+        branchId: input.actor.branchId,
+        userId: input.actor.userId,
+        action: 'background_job.redrive_requested',
+        entity: 'BackgroundDeadLetter',
+        entityId: deadLetterJobId,
+        metadata: {
+          reason,
+          sourceJobName,
+          sourceJobRef: deadLetter.data.sourceJobRef,
+          redriveJobId,
+        },
+      });
+
+      const sourceJob = await queue.add(sourceJobName, JOB_DATA, {
+        ...this.jobOptions(),
+        jobId: redriveJobId,
+      });
+      const sourceState = await sourceJob.getState();
+      if (sourceState === 'failed') await sourceJob.retry('failed');
+
+      await this.audit.create({
+        tenantId: input.actor.tenantId,
+        branchId: input.actor.branchId,
+        userId: input.actor.userId,
+        action: 'background_job.redrive_queued',
+        entity: 'BackgroundDeadLetter',
+        entityId: deadLetterJobId,
+        metadata: {
+          sourceJobName,
+          sourceJobRef: deadLetter.data.sourceJobRef,
+          redriveJobId,
+          sourceState,
+        },
+      });
+      await deadLetter.remove();
+      await this.observability.refreshNow();
+      this.logger.warn(
+        JSON.stringify({
+          event: 'background_job_redriven',
+          job: sourceJobName,
+          executionRef: deadLetter.data.sourceJobRef,
+          redriveJobRef: this.hash(redriveJobId).slice(0, 24),
+        }),
+      );
+      return {
+        redriven: true,
+        sourceJobName,
+        redriveJobId,
+        queuedAt: new Date().toISOString(),
+      };
+    } finally {
+      try {
+        await client.eval(
+          `
+if redis.call('get', KEYS[1]) == ARGV[1] then
+  return redis.call('del', KEYS[1])
+end
+return 0
+`,
+          1,
+          lockKey,
+          lockToken,
+        );
+      } catch (error) {
+        // O lock tem TTL. Uma falha ao libera-lo nao deve mascarar o resultado
+        // original do redrive, mas precisa aparecer como falha operacional.
+        this.reportInfrastructureError('redrive-lock-release', error);
+      }
+    }
   }
 
   private requestSchedulerSync(): void {
@@ -230,8 +406,10 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
     try {
       for (const definition of BACKGROUND_JOB_DEFINITIONS) {
         const enabled =
-          this.config.get<string>(definition.enabledConfigKey, 'auto') !==
-          'false';
+          definition.name === BackgroundJobName.OutboxRelay
+            ? shouldScheduleOutboxRelay(this.config)
+            : this.config.get<string>(definition.enabledConfigKey, 'auto') !==
+              'false';
         if (!enabled) {
           await queue.removeJobScheduler(definition.schedulerId);
           continue;
@@ -247,23 +425,13 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
           {
             name: definition.name,
             data: JOB_DATA,
-            opts: {
-              attempts: this.config.get<number>('BACKGROUND_JOBS_ATTEMPTS', 5),
-              backoff: {
-                type: 'exponential',
-                delay: this.config.get<number>(
-                  'BACKGROUND_JOBS_BACKOFF_MS',
-                  1_000,
-                ),
-              },
-              removeOnComplete: { age: 60 * 60, count: 1_000 },
-              removeOnFail: { age: 7 * 24 * 60 * 60, count: 5_000 },
-            },
+            opts: this.jobOptions(),
           },
         );
       }
       this.schedulersSyncedAt = new Date();
       this.producerState = 'up';
+      void this.observability.refreshNow();
       this.logger.log(
         `Background schedulers sincronizados queue=${BACKGROUND_QUEUE_NAME}`,
       );
@@ -318,6 +486,78 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
       .catch((dlqError: unknown) =>
         this.reportInfrastructureError('dead-letter-write', dlqError),
       );
+  }
+
+  private ensureDeadLetterQueue() {
+    if (this.deadLetterQueue) return this.deadLetterQueue;
+    const queue = new Queue<
+      DeadLetterJobData,
+      void,
+      string,
+      DeadLetterJobData,
+      void,
+      string
+    >(BACKGROUND_DLQ_NAME, {
+      connection: this.connectionOptions('producer'),
+      prefix: this.queuePrefix(),
+    });
+    queue.on('error', (error) =>
+      this.reportInfrastructureError('dead-letter-queue', error),
+    );
+    this.deadLetterQueue = queue;
+    return queue;
+  }
+
+  private jobOptions(): JobsOptions {
+    return {
+      attempts: this.config.get<number>('BACKGROUND_JOBS_ATTEMPTS', 5),
+      backoff: {
+        type: 'exponential',
+        delay: this.config.get<number>('BACKGROUND_JOBS_BACKOFF_MS', 1_000),
+      },
+      removeOnComplete: { age: 60 * 60, count: 1_000 },
+      removeOnFail: { age: 7 * 24 * 60 * 60, count: 5_000 },
+    };
+  }
+
+  private assertOperationalQueue(): void {
+    if (
+      this.runtime.mode !== 'queue' ||
+      !this.runtime.producer ||
+      this.producerState !== 'up'
+    ) {
+      throw new ServiceUnavailableException('Fila operacional indisponivel');
+    }
+  }
+
+  private isDeadLetterData(value: unknown): value is DeadLetterJobData {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return false;
+    }
+    const candidate = value as Partial<DeadLetterJobData>;
+    const knownNames = new Set<string>([
+      ...BACKGROUND_JOB_DEFINITIONS.map((definition) => definition.name),
+      'unknown',
+    ]);
+    return (
+      candidate.schemaVersion === 1 &&
+      candidate.sourceQueue === BACKGROUND_QUEUE_NAME &&
+      typeof candidate.sourceJobName === 'string' &&
+      knownNames.has(candidate.sourceJobName) &&
+      typeof candidate.sourceJobRef === 'string' &&
+      /^[a-f0-9]{24}$/.test(candidate.sourceJobRef) &&
+      typeof candidate.attempts === 'number' &&
+      Number.isInteger(candidate.attempts) &&
+      candidate.attempts > 0 &&
+      typeof candidate.failedAt === 'string' &&
+      typeof candidate.errorType === 'string' &&
+      typeof candidate.errorFingerprint === 'string' &&
+      /^[a-f0-9]{64}$/.test(candidate.errorFingerprint)
+    );
+  }
+
+  private hash(value: string): string {
+    return createHash('sha256').update(value).digest('hex');
   }
 
   private connectionOptions(kind: 'producer' | 'worker'): ConnectionOptions {

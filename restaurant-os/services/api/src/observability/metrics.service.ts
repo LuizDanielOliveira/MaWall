@@ -25,6 +25,27 @@ type DependencySeries = {
   durationSeconds: number;
 };
 
+export type BackgroundJobsMetricSnapshot = {
+  observedAtMs: number | null;
+  maxSnapshotAgeSeconds: number;
+  probeReady: boolean;
+  activeWorkers: number;
+  heartbeatAgeSeconds: number | null;
+  queueJobs: {
+    waiting: number;
+    active: number;
+    delayed: number;
+    prioritized: number;
+    paused: number;
+    waitingChildren: number;
+  };
+  oldestPendingAgeSeconds: number | null;
+  completedTotal: number;
+  failedTotal: number;
+  deadLetterJobs: number;
+  schedulerLagSeconds: Record<string, number | null>;
+};
+
 function escapeLabel(value: string) {
   return value
     .replace(/\\/g, '\\\\')
@@ -42,6 +63,7 @@ function labelSet(labels: Record<string, string>) {
 export class MetricsService {
   private readonly httpSeries = new Map<string, HttpSeries>();
   private readonly dependencies = new Map<string, DependencySeries>();
+  private backgroundJobs: BackgroundJobsMetricSnapshot | null = null;
   private inFlight = 0;
 
   requestStarted() {
@@ -85,6 +107,14 @@ export class MetricsService {
         ? Math.max(0, durationSeconds)
         : 0,
     });
+  }
+
+  observeBackgroundJobs(snapshot: BackgroundJobsMetricSnapshot) {
+    this.backgroundJobs = {
+      ...snapshot,
+      queueJobs: { ...snapshot.queueJobs },
+      schedulerLagSeconds: { ...snapshot.schedulerLagSeconds },
+    };
   }
 
   renderPrometheus() {
@@ -157,6 +187,72 @@ export class MetricsService {
       );
     }
 
+    this.renderBackgroundJobs(lines);
+
     return `${lines.join('\n')}\n`;
+  }
+
+  private renderBackgroundJobs(lines: string[]) {
+    const snapshot = this.backgroundJobs;
+    if (!snapshot) return;
+
+    const observedAtMs = snapshot.observedAtMs;
+    const hasValidObservation =
+      observedAtMs !== null && Number.isFinite(observedAtMs);
+    const snapshotAgeSeconds = hasValidObservation
+      ? Math.max(0, (Date.now() - observedAtMs) / 1000)
+      : -1;
+    lines.push(
+      '# HELP restaurant_os_background_jobs_ready Ultimo probe BullMQ e heartbeat distribuido estao saudaveis.',
+      '# TYPE restaurant_os_background_jobs_ready gauge',
+      `restaurant_os_background_jobs_ready ${snapshot.probeReady && hasValidObservation && snapshotAgeSeconds <= snapshot.maxSnapshotAgeSeconds ? 1 : 0}`,
+      '# HELP restaurant_os_background_jobs_snapshot_age_seconds Idade do ultimo snapshot BullMQ valido; -1 significa nunca observado.',
+      '# TYPE restaurant_os_background_jobs_snapshot_age_seconds gauge',
+      `restaurant_os_background_jobs_snapshot_age_seconds ${snapshotAgeSeconds.toFixed(3)}`,
+      '# HELP restaurant_os_background_jobs_workers_active Workers com heartbeat ainda valido.',
+      '# TYPE restaurant_os_background_jobs_workers_active gauge',
+      `restaurant_os_background_jobs_workers_active ${snapshot.activeWorkers}`,
+      '# HELP restaurant_os_background_jobs_worker_heartbeat_age_seconds Idade do heartbeat mais recente; -1 significa ausente.',
+      '# TYPE restaurant_os_background_jobs_worker_heartbeat_age_seconds gauge',
+      `restaurant_os_background_jobs_worker_heartbeat_age_seconds ${(snapshot.heartbeatAgeSeconds ?? -1).toFixed(3)}`,
+      '# HELP restaurant_os_background_jobs_queue_jobs Jobs retidos por estado na fila operacional.',
+      '# TYPE restaurant_os_background_jobs_queue_jobs gauge',
+    );
+
+    const states: Array<[string, number]> = [
+      ['waiting', snapshot.queueJobs.waiting],
+      ['active', snapshot.queueJobs.active],
+      ['delayed', snapshot.queueJobs.delayed],
+      ['prioritized', snapshot.queueJobs.prioritized],
+      ['paused', snapshot.queueJobs.paused],
+      ['waiting_children', snapshot.queueJobs.waitingChildren],
+    ];
+    for (const [state, count] of states) {
+      lines.push(
+        `restaurant_os_background_jobs_queue_jobs${labelSet({ state })} ${count}`,
+      );
+    }
+
+    lines.push(
+      '# HELP restaurant_os_background_jobs_oldest_pending_age_seconds Idade do job pendente mais antigo; -1 significa fila vazia.',
+      '# TYPE restaurant_os_background_jobs_oldest_pending_age_seconds gauge',
+      `restaurant_os_background_jobs_oldest_pending_age_seconds ${(snapshot.oldestPendingAgeSeconds ?? -1).toFixed(3)}`,
+      '# HELP restaurant_os_background_jobs_processed_total Jobs processados segundo o contador distribuido do BullMQ.',
+      '# TYPE restaurant_os_background_jobs_processed_total counter',
+      `restaurant_os_background_jobs_processed_total${labelSet({ outcome: 'completed' })} ${snapshot.completedTotal}`,
+      `restaurant_os_background_jobs_processed_total${labelSet({ outcome: 'failed' })} ${snapshot.failedTotal}`,
+      '# HELP restaurant_os_background_jobs_dead_letter_jobs Jobs aguardando revisao manual na DLQ.',
+      '# TYPE restaurant_os_background_jobs_dead_letter_jobs gauge',
+      `restaurant_os_background_jobs_dead_letter_jobs ${snapshot.deadLetterJobs}`,
+      '# HELP restaurant_os_background_jobs_scheduler_lag_seconds Atraso alem do intervalo esperado por job; -1 significa sem baseline.',
+      '# TYPE restaurant_os_background_jobs_scheduler_lag_seconds gauge',
+    );
+    for (const [job, lag] of Object.entries(
+      snapshot.schedulerLagSeconds,
+    ).sort()) {
+      lines.push(
+        `restaurant_os_background_jobs_scheduler_lag_seconds${labelSet({ job })} ${(lag ?? -1).toFixed(3)}`,
+      );
+    }
   }
 }

@@ -25,6 +25,11 @@ describe('BackgroundJobProcessor', () => {
     const deadlines = {
       scanBreaches: jest.fn().mockResolvedValue({ scanned: 2, breached: 1 }),
     };
+    const outbox = {
+      flushPending: jest
+        .fn()
+        .mockResolvedValue({ claimed: 3, published: 2, failed: 1 }),
+    };
     const lease = {
       runExclusive: jest.fn(
         async (_name: string, operation: () => Promise<unknown>) =>
@@ -37,10 +42,12 @@ describe('BackgroundJobProcessor', () => {
       processor: new BackgroundJobProcessor(
         projections as never,
         deadlines as never,
+        outbox as never,
         lease as never,
       ),
       projections,
       deadlines,
+      outbox,
       lease,
     };
   }
@@ -76,6 +83,19 @@ describe('BackgroundJobProcessor', () => {
       processor.process(job(BackgroundJobName.ProjectionCatchUp) as never),
     ).resolves.toEqual({ executed: false, reason: 'lease-held' });
     expect(projections.tick).not.toHaveBeenCalled();
+  });
+
+  it('executa o relay sem manter transacao durante I/O com Kafka', async () => {
+    const { processor, outbox, lease } = build();
+
+    await expect(
+      processor.process(job(BackgroundJobName.OutboxRelay) as never),
+    ).resolves.toEqual({
+      executed: true,
+      detail: { claimed: 3, published: 2, failed: 1 },
+    });
+    expect(outbox.flushPending).toHaveBeenCalledTimes(1);
+    expect(lease.runExclusive).not.toHaveBeenCalled();
   });
 
   it('rejeita nomes desconhecidos', async () => {

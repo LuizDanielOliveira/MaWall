@@ -44,3 +44,36 @@ describe('MFA environment validation', () => {
     ).toThrow('MFA_ENCRYPTION_KEY_PREVIOUS_VERSION');
   });
 });
+
+describe('background jobs operational validation', () => {
+  const base = {
+    DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
+    JWT_ACCESS_SECRET: 'a'.repeat(32),
+    JWT_REFRESH_SECRET: 'b'.repeat(32),
+    NODE_ENV: 'development',
+  };
+
+  it('mantem redrive manual desabilitado por padrao', () => {
+    expect(validateEnv(base).BACKGROUND_JOBS_REDRIVE_ENABLED).toBe('false');
+  });
+
+  it('exige TTL de heartbeat maior que o intervalo', () => {
+    expect(() =>
+      validateEnv({
+        ...base,
+        BACKGROUND_JOBS_HEARTBEAT_INTERVAL_MS: 5_000,
+        BACKGROUND_JOBS_HEARTBEAT_TTL_MS: 5_000,
+      }),
+    ).toThrow('TTL do heartbeat');
+  });
+
+  it('exige validade do snapshot maior que o polling', () => {
+    expect(() =>
+      validateEnv({
+        ...base,
+        BACKGROUND_JOBS_OBSERVABILITY_INTERVAL_MS: 5_000,
+        BACKGROUND_JOBS_SNAPSHOT_MAX_AGE_MS: 5_000,
+      }),
+    ).toThrow('idade maxima do snapshot');
+  });
+});

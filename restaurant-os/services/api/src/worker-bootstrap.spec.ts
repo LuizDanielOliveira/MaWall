@@ -9,6 +9,7 @@ jest.spyOn(Logger, 'log').mockImplementation(() => undefined);
 const WORKER_ENV_KEYS = [
   'BACKGROUND_JOBS_ROLE',
   'BACKGROUND_JOBS_MODE',
+  'OTEL_SERVICE_NAME',
   'OUTBOX_RELAY_ENABLED',
   'LOAD_MONITOR_ENABLED',
   'PATTERN_MONITOR_ENABLED',
@@ -44,7 +45,7 @@ describe('worker bootstrap', () => {
     expect(environment).toEqual({
       BACKGROUND_JOBS_ROLE: 'worker',
       BACKGROUND_JOBS_MODE: 'queue',
-      OUTBOX_RELAY_ENABLED: 'false',
+      OTEL_SERVICE_NAME: 'restaurant-os-worker',
       LOAD_MONITOR_ENABLED: 'false',
       PATTERN_MONITOR_ENABLED: 'false',
       OUTCOME_MONITOR_ENABLED: 'false',
@@ -55,9 +56,9 @@ describe('worker bootstrap', () => {
   });
 
   it('sets the worker environment before loading AppModule', async () => {
-    const enableShutdownHooks = jest.fn();
+    const close = jest.fn().mockResolvedValue(undefined);
     const createApplicationContext = jest.fn().mockResolvedValue({
-      enableShutdownHooks,
+      close,
     });
 
     let roleSeenDuringImport: string | undefined;
@@ -75,7 +76,6 @@ describe('worker bootstrap', () => {
     expect(roleSeenDuringImport).toBe('worker');
     expect(modeSeenDuringImport).toBe('queue');
     expect(createApplicationContext).toHaveBeenCalledWith(TestAppModule);
-    expect(enableShutdownHooks).toHaveBeenCalledTimes(1);
   });
 
   it('preserves an explicit off mode while keeping the worker role', () => {
@@ -88,5 +88,16 @@ describe('worker bootstrap', () => {
 
     expect(environment.BACKGROUND_JOBS_ROLE).toBe('worker');
     expect(environment.BACKGROUND_JOBS_MODE).toBe('off');
+  });
+
+  it('does not disable the outbox relay owned by the queue worker', () => {
+    const environment: NodeJS.ProcessEnv = {
+      OUTBOX_RELAY_ENABLED: 'true',
+    };
+
+    configureWorkerEnvironment(environment);
+
+    expect(environment.OUTBOX_RELAY_ENABLED).toBe('true');
+    expect(environment.OTEL_SERVICE_NAME).toBe('restaurant-os-worker');
   });
 });

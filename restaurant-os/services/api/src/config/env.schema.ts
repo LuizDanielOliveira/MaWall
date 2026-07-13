@@ -16,7 +16,7 @@ const optionalPositiveInteger = z.preprocess(
   z.coerce.number().int().positive().optional(),
 );
 
-const envSchema = z
+export const envSchema = z
   .object({
     NODE_ENV: z
       .enum(['development', 'test', 'production'])
@@ -70,6 +70,37 @@ const envSchema = z
       .min(30_000)
       .max(15 * 60_000)
       .default(300_000),
+    BACKGROUND_JOBS_HEARTBEAT_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .min(1_000)
+      .max(60_000)
+      .default(5_000),
+    BACKGROUND_JOBS_HEARTBEAT_TTL_MS: z.coerce
+      .number()
+      .int()
+      .min(3_000)
+      .max(5 * 60_000)
+      .default(15_000),
+    BACKGROUND_JOBS_OBSERVABILITY_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .min(1_000)
+      .max(60_000)
+      .default(5_000),
+    BACKGROUND_JOBS_SNAPSHOT_MAX_AGE_MS: z.coerce
+      .number()
+      .int()
+      .min(3_000)
+      .max(5 * 60_000)
+      .default(15_000),
+    BACKGROUND_JOBS_MAX_LAG_MULTIPLIER: z.coerce
+      .number()
+      .int()
+      .min(2)
+      .max(20)
+      .default(3),
+    BACKGROUND_JOBS_REDRIVE_ENABLED: z.enum(['true', 'false']).default('false'),
     PROJECTIONS_SCHEDULER_ENABLED: z
       .enum(['auto', 'true', 'false'])
       .default('auto'),
@@ -191,6 +222,15 @@ const envSchema = z
           message: 'MFA_ENCRYPTION_KEY é obrigatória em produção',
         });
       }
+
+      if (env.JWT_ACCESS_SECRET === env.JWT_REFRESH_SECRET) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['JWT_REFRESH_SECRET'],
+          message:
+            'JWT_ACCESS_SECRET e JWT_REFRESH_SECRET devem usar segredos distintos',
+        });
+      }
     }
 
     const hasPreviousKey = Boolean(env.MFA_ENCRYPTION_KEY_PREVIOUS);
@@ -210,6 +250,37 @@ const envSchema = z
         code: 'custom',
         path: ['MFA_ENCRYPTION_KEY_PREVIOUS_VERSION'],
         message: 'A versão anterior deve ser diferente da versão atual',
+      });
+    }
+    if (
+      env.MFA_ENCRYPTION_KEY &&
+      env.MFA_ENCRYPTION_KEY_PREVIOUS &&
+      env.MFA_ENCRYPTION_KEY === env.MFA_ENCRYPTION_KEY_PREVIOUS
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MFA_ENCRYPTION_KEY_PREVIOUS'],
+        message: 'A chave anterior deve ser diferente da chave atual',
+      });
+    }
+    if (
+      env.BACKGROUND_JOBS_HEARTBEAT_TTL_MS <=
+      env.BACKGROUND_JOBS_HEARTBEAT_INTERVAL_MS
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['BACKGROUND_JOBS_HEARTBEAT_TTL_MS'],
+        message: 'O TTL do heartbeat deve ser maior que seu intervalo',
+      });
+    }
+    if (
+      env.BACKGROUND_JOBS_SNAPSHOT_MAX_AGE_MS <=
+      env.BACKGROUND_JOBS_OBSERVABILITY_INTERVAL_MS
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['BACKGROUND_JOBS_SNAPSHOT_MAX_AGE_MS'],
+        message: 'A idade maxima do snapshot deve ser maior que o polling',
       });
     }
   });

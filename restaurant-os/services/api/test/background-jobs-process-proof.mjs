@@ -1,0 +1,636 @@
+import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { Queue, QueueEvents } from 'bullmq';
+import Redis from 'ioredis';
+import { Client } from 'pg';
+
+const API_DIRECTORY = fileURLToPath(new URL('../', import.meta.url));
+const MAIN_ENTRYPOINT = fileURLToPath(
+  new URL('../dist/main.js', import.meta.url),
+);
+const WORKER_ENTRYPOINT = fileURLToPath(
+  new URL('../dist/worker.js', import.meta.url),
+);
+const QUEUE_NAME = 'background-v1';
+const LOCAL_HOSTS = new Set([
+  'localhost',
+  '127.0.0.1',
+  '::1',
+  '[::1]',
+  'postgres',
+]);
+const REDIS_LOCAL_HOSTS = new Set([
+  'localhost',
+  '127.0.0.1',
+  '::1',
+  '[::1]',
+  'redis',
+]);
+const PHASE_TIMEOUT_MS = 20_000;
+const COMMAND_TIMEOUT_MS = 45_000;
+const PROCESS_LOG_LIMIT = 64 * 1024;
+
+const runId = randomUUID().replaceAll('-', '');
+const schema = `mawall_test_jobs_${runId.slice(0, 20)}`;
+const queuePrefix = `mawall-process-proof-${runId.slice(0, 20)}`;
+const baseDatabaseUrl = requiredUrl('TEST_DATABASE_URL', [
+  'postgres:',
+  'postgresql:',
+]);
+const redisUrl = requiredUrl('REDIS_URL', ['redis:', 'rediss:']);
+assertSafeDatabase(baseDatabaseUrl);
+assertSafeRedis(redisUrl);
+assertBuildExists();
+
+const adminDatabaseUrl = new URL(baseDatabaseUrl);
+adminDatabaseUrl.searchParams.delete('schema');
+adminDatabaseUrl.searchParams.delete('options');
+const isolatedDatabaseUrl = new URL(adminDatabaseUrl);
+isolatedDatabaseUrl.searchParams.set('schema', schema);
+const redisConnection = bullMqConnection(redisUrl);
+
+let schemaCreated = false;
+let adminClient;
+let redisClient;
+let queue;
+let queueEvents;
+let workerProcess;
+let apiProcess;
+let proofSucceeded = false;
+
+try {
+  adminClient = new Client({ connectionString: adminDatabaseUrl.toString() });
+  await withTimeout(
+    adminClient.connect(),
+    PHASE_TIMEOUT_MS,
+    'PostgreSQL connection',
+  );
+  await withTimeout(
+    adminClient.query(`CREATE SCHEMA "${schema}"`),
+    PHASE_TIMEOUT_MS,
+    'temporary schema creation',
+  );
+  schemaCreated = true;
+
+  redisClient = new Redis(redisUrl.toString(), {
+    connectTimeout: 2_000,
+    enableOfflineQueue: false,
+    lazyConnect: true,
+    maxRetriesPerRequest: 1,
+    retryStrategy: () => null,
+  });
+  await withTimeout(
+    redisClient.connect(),
+    PHASE_TIMEOUT_MS,
+    'Redis connection',
+  );
+  const pong = await withTimeout(
+    redisClient.ping(),
+    PHASE_TIMEOUT_MS,
+    'Redis PING',
+  );
+  if (pong !== 'PONG') throw new Error(`Redis PING returned ${String(pong)}`);
+
+  const childEnvironment = processEnvironment(isolatedDatabaseUrl, redisUrl);
+  await runPnpm(
+    ['exec', 'prisma', 'migrate', 'deploy'],
+    childEnvironment,
+    COMMAND_TIMEOUT_MS,
+  );
+
+  queue = new Queue(QUEUE_NAME, {
+    connection: redisConnection,
+    prefix: queuePrefix,
+  });
+  queueEvents = new QueueEvents(QUEUE_NAME, {
+    connection: redisConnection,
+    prefix: queuePrefix,
+  });
+  await withTimeout(
+    Promise.all([queue.waitUntilReady(), queueEvents.waitUntilReady()]),
+    PHASE_TIMEOUT_MS,
+    'BullMQ observer startup',
+  );
+
+  const completedJob = waitForCompletedJob(queue, queueEvents);
+
+  workerProcess = startApplicationProcess(
+    'worker',
+    WORKER_ENTRYPOINT,
+    childEnvironment,
+  );
+  await waitForLog(workerProcess, 'Background worker pronto', PHASE_TIMEOUT_MS);
+
+  const port = await availablePort();
+  apiProcess = startApplicationProcess('api', MAIN_ENTRYPOINT, {
+    ...childEnvironment,
+    PORT: String(port),
+  });
+
+  const producerStatus = await waitForProducer(port, apiProcess);
+  const completed = await withTimeout(
+    completedJob,
+    PHASE_TIMEOUT_MS,
+    'worker consumption of deadline.scan',
+  );
+
+  if (completed.name !== 'deadline.scan') {
+    throw new Error(`Unexpected completed job ${completed.name}`);
+  }
+  if (
+    completed.data?.schemaVersion !== 1 ||
+    completed.data?.source !== 'scheduler'
+  ) {
+    throw new Error(
+      'Completed job did not use the versioned scheduler envelope',
+    );
+  }
+  if (completed.returnvalue?.executed !== true) {
+    throw new Error(
+      `Worker completed without executing the job: ${JSON.stringify(completed.returnvalue)}`,
+    );
+  }
+  if (
+    typeof completed.returnvalue.detail?.scanned !== 'number' ||
+    typeof completed.returnvalue.detail?.breached !== 'number'
+  ) {
+    throw new Error(
+      `Worker result is missing deadline counters: ${JSON.stringify(completed.returnvalue)}`,
+    );
+  }
+
+  proofSucceeded = true;
+  console.log(
+    JSON.stringify({
+      event: 'background_jobs_process_proof_passed',
+      apiPid: apiProcess.child.pid,
+      workerPid: workerProcess.child.pid,
+      producerState: producerStatus.producer.state,
+      completedJob: completed.name,
+      scanned: completed.returnvalue.detail.scanned,
+      breached: completed.returnvalue.detail.breached,
+    }),
+  );
+} catch (error) {
+  console.error(
+    `[background-jobs-proof] ${error instanceof Error ? error.message : String(error)}`,
+  );
+  printProcessTail(apiProcess);
+  printProcessTail(workerProcess);
+  process.exitCode = 1;
+} finally {
+  await terminateProcess(apiProcess);
+  await terminateProcess(workerProcess);
+
+  try {
+    const closeResults = await withTimeout(
+      Promise.allSettled([queueEvents?.close(), queue?.close()]),
+      5_000,
+      'BullMQ observer cleanup',
+    );
+    const closeFailure = closeResults.find(
+      (result) => result.status === 'rejected',
+    );
+    if (closeFailure?.status === 'rejected') throw closeFailure.reason;
+  } catch (error) {
+    proofSucceeded = false;
+    process.exitCode = 1;
+    console.error(
+      `[background-jobs-proof] BullMQ cleanup failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    await Promise.allSettled([queueEvents?.disconnect(), queue?.disconnect()]);
+  }
+
+  if (redisClient) {
+    try {
+      await withTimeout(
+        deleteNamespacedRedisKeys(redisClient, queuePrefix),
+        PHASE_TIMEOUT_MS,
+        'namespaced Redis cleanup',
+      );
+    } catch (error) {
+      proofSucceeded = false;
+      process.exitCode = 1;
+      console.error(
+        `[background-jobs-proof] Redis cleanup failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    } finally {
+      redisClient.disconnect();
+    }
+  }
+
+  if (schemaCreated && adminClient) {
+    try {
+      await withTimeout(
+        adminClient.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`),
+        PHASE_TIMEOUT_MS,
+        'temporary schema cleanup',
+      );
+    } catch (error) {
+      proofSucceeded = false;
+      process.exitCode = 1;
+      console.error(
+        `[background-jobs-proof] Schema cleanup failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+  if (adminClient) {
+    await withTimeout(
+      adminClient.end(),
+      5_000,
+      'PostgreSQL client cleanup',
+    ).catch((error) => {
+      proofSucceeded = false;
+      process.exitCode = 1;
+      console.error(
+        `[background-jobs-proof] PostgreSQL client cleanup failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    });
+  }
+
+  if (!proofSucceeded) process.exitCode = 1;
+}
+
+function requiredUrl(name, allowedProtocols) {
+  const value = process.env[name]?.trim();
+  if (!value) throw new Error(`${name} is required`);
+
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`${name} is not a valid URL`);
+  }
+  if (!allowedProtocols.includes(url.protocol)) {
+    throw new Error(`${name} must use ${allowedProtocols.join(' or ')}`);
+  }
+  return url;
+}
+
+function assertSafeDatabase(url) {
+  const database = decodeURIComponent(url.pathname.replace(/^\//, ''));
+  if (!database) throw new Error('TEST_DATABASE_URL must name a database');
+  const local = LOCAL_HOSTS.has(url.hostname.toLowerCase());
+  const namedTestDatabase = /(^|[_-])test($|[_-])/i.test(database);
+  if (!local && !namedTestDatabase) {
+    throw new Error(
+      'Remote TEST_DATABASE_URL must point to a database whose name contains test',
+    );
+  }
+}
+
+function assertSafeRedis(url) {
+  if (!REDIS_LOCAL_HOSTS.has(url.hostname.toLowerCase())) {
+    throw new Error(
+      'REDIS_URL must point to localhost or the CI redis service for this destructive proof',
+    );
+  }
+  if (!/^mawall-process-proof-[a-f0-9]{20}$/.test(queuePrefix)) {
+    throw new Error('Unsafe Redis queue prefix');
+  }
+}
+
+function assertBuildExists() {
+  for (const entrypoint of [MAIN_ENTRYPOINT, WORKER_ENTRYPOINT]) {
+    if (!existsSync(entrypoint)) {
+      throw new Error(
+        `Missing ${entrypoint}. Run pnpm --filter api build before the process proof.`,
+      );
+    }
+  }
+}
+
+function processEnvironment(databaseUrl, redis) {
+  return {
+    ...process.env,
+    NODE_ENV: 'production',
+    DATABASE_URL: databaseUrl.toString(),
+    DATABASE_POOL_SIZE: '2',
+    REDIS_URL: redis.toString(),
+    BACKGROUND_JOBS_MODE: 'queue',
+    BACKGROUND_JOBS_ROLE: 'api',
+    BACKGROUND_JOBS_QUEUE_PREFIX: queuePrefix,
+    BACKGROUND_JOBS_CONCURRENCY: '1',
+    BACKGROUND_JOBS_ATTEMPTS: '1',
+    BACKGROUND_JOBS_BACKOFF_MS: '100',
+    BACKGROUND_JOBS_LOCK_DURATION_MS: '30000',
+    BACKGROUND_JOBS_LEASE_TIMEOUT_MS: '30000',
+    BACKGROUND_JOBS_HEARTBEAT_INTERVAL_MS: '1000',
+    BACKGROUND_JOBS_HEARTBEAT_TTL_MS: '5000',
+    BACKGROUND_JOBS_OBSERVABILITY_INTERVAL_MS: '1000',
+    BACKGROUND_JOBS_SNAPSHOT_MAX_AGE_MS: '5000',
+    BACKGROUND_JOBS_REDRIVE_ENABLED: 'false',
+    PROJECTIONS_SCHEDULER_ENABLED: 'false',
+    DEADLINE_MONITOR_ENABLED: 'true',
+    DEADLINE_MONITOR_INTERVAL_MS: '500',
+    REALTIME_REDIS_ADAPTER_ENABLED: 'false',
+    OUTBOX_RELAY_ENABLED: 'false',
+    ALERTS_ENGINE_ENABLED: 'false',
+    LOAD_MONITOR_ENABLED: 'false',
+    PATTERN_MONITOR_ENABLED: 'false',
+    OUTCOME_MONITOR_ENABLED: 'false',
+    CONSOLIDATION_MONITOR_ENABLED: 'false',
+    INITIATIVE_MONITOR_ENABLED: 'false',
+    KAFKA_ENABLED: 'false',
+    AUTOPILOT_ENABLED: 'false',
+    OTEL_ENABLED: 'false',
+    HTTP_ACCESS_LOG_ENABLED: 'false',
+    METRICS_ENABLED: 'false',
+    JWT_ACCESS_SECRET: 'process-proof-access-secret-32-characters',
+    JWT_REFRESH_SECRET: 'process-proof-refresh-secret-32-characters',
+    MFA_ENCRYPTION_KEY: 'ab'.repeat(32),
+    CORS_ORIGIN: 'http://127.0.0.1:5173',
+    FRONTEND_URL: 'http://127.0.0.1:5173',
+    ANTHROPIC_API_KEY: '',
+    MAPBOX_TOKEN: '',
+    SUPER_ADMIN_EMAILS: '',
+  };
+}
+
+function bullMqConnection(url) {
+  const database = url.pathname.replace(/^\//, '');
+  return {
+    host: url.hostname,
+    port: url.port ? Number(url.port) : 6379,
+    maxRetriesPerRequest: null,
+    ...(url.username ? { username: decodeURIComponent(url.username) } : {}),
+    ...(url.password ? { password: decodeURIComponent(url.password) } : {}),
+    ...(database ? { db: Number(database) } : {}),
+    ...(url.protocol === 'rediss:' ? { tls: {} } : {}),
+  };
+}
+
+async function runPnpm(args, environment, timeoutMs) {
+  const packageManagerEntrypoint = process.env.npm_execpath;
+  if (!packageManagerEntrypoint) {
+    throw new Error(
+      'Start the proof through pnpm so npm_execpath is available',
+    );
+  }
+  const javascriptEntrypoint = /\.(?:c?js|mjs)$/i.test(
+    packageManagerEntrypoint,
+  );
+  const command = javascriptEntrypoint
+    ? process.execPath
+    : packageManagerEntrypoint;
+  const commandArgs = javascriptEntrypoint
+    ? [packageManagerEntrypoint, ...args]
+    : args;
+  const state = captureProcess(
+    'migration',
+    spawn(command, commandArgs, {
+      cwd: API_DIRECTORY,
+      env: environment,
+      shell: false,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }),
+  );
+
+  try {
+    await withTimeout(
+      waitForExit(state, true),
+      timeoutMs,
+      `pnpm ${args.join(' ')}`,
+    );
+  } catch (error) {
+    await terminateProcess(state);
+    throw error;
+  }
+}
+
+function startApplicationProcess(label, entrypoint, environment) {
+  return captureProcess(
+    label,
+    spawn(process.execPath, [entrypoint], {
+      cwd: API_DIRECTORY,
+      env: environment,
+      shell: false,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }),
+  );
+}
+
+function captureProcess(label, child) {
+  const state = { label, child, stdout: '', stderr: '' };
+  child.stdout?.on('data', (chunk) => {
+    state.stdout = appendLog(state.stdout, chunk);
+  });
+  child.stderr?.on('data', (chunk) => {
+    state.stderr = appendLog(state.stderr, chunk);
+  });
+  return state;
+}
+
+function appendLog(current, chunk) {
+  const next = current + chunk.toString('utf8');
+  return next.length > PROCESS_LOG_LIMIT
+    ? next.slice(next.length - PROCESS_LOG_LIMIT)
+    : next;
+}
+
+async function waitForLog(state, expected, timeoutMs) {
+  await withTimeout(
+    (async () => {
+      while (
+        !state.stdout.includes(expected) &&
+        !state.stderr.includes(expected)
+      ) {
+        assertProcessRunning(state);
+        await delay(50);
+      }
+    })(),
+    timeoutMs,
+    `${state.label} log ${expected}`,
+  );
+}
+
+async function waitForProducer(port, state) {
+  let lastStatus = 'unreachable';
+  return withTimeout(
+    (async () => {
+      for (;;) {
+        assertProcessRunning(state);
+        try {
+          const response = await fetch(
+            `http://127.0.0.1:${port}/api/health/background-jobs`,
+            { signal: AbortSignal.timeout(1_000) },
+          );
+          if (response.ok) {
+            const status = await response.json();
+            lastStatus = JSON.stringify(status);
+            if (
+              status.mode !== 'queue' ||
+              status.role !== 'api' ||
+              status.producer?.enabled !== true ||
+              status.worker?.enabled !== false
+            ) {
+              throw new Error(
+                `API process has an unsafe runtime: ${lastStatus}`,
+              );
+            }
+            if (status.producer.state === 'up') return status;
+          }
+        } catch (error) {
+          if (
+            error instanceof Error &&
+            error.message.startsWith('API process has an unsafe runtime')
+          ) {
+            throw error;
+          }
+        }
+        await delay(100);
+      }
+    })(),
+    PHASE_TIMEOUT_MS,
+    () => `API producer readiness (last status: ${lastStatus})`,
+  );
+}
+
+function waitForCompletedJob(observedQueue, events) {
+  return new Promise((resolve, reject) => {
+    const onCompleted = async ({ jobId }) => {
+      try {
+        const job = await observedQueue.getJob(jobId);
+        if (!job)
+          throw new Error(`Completed BullMQ job ${jobId} was not retained`);
+        resolve({
+          name: job.name,
+          data: job.data,
+          returnvalue: job.returnvalue,
+        });
+      } catch (error) {
+        reject(error);
+      }
+    };
+    events.once('completed', onCompleted);
+    events.once('error', reject);
+  });
+}
+
+function assertProcessRunning(state) {
+  if (state.child.exitCode !== null || state.child.signalCode !== null) {
+    throw new Error(
+      `${state.label} exited before completing the proof (${state.child.exitCode ?? state.child.signalCode})`,
+    );
+  }
+}
+
+function waitForExit(state, requireSuccess = false) {
+  if (state.child.exitCode !== null || state.child.signalCode !== null) {
+    return Promise.resolve(processExitResult(state, requireSuccess));
+  }
+  return new Promise((resolve, reject) => {
+    state.child.once('error', reject);
+    state.child.once('exit', () => {
+      try {
+        resolve(processExitResult(state, requireSuccess));
+      } catch (error) {
+        reject(error);
+      }
+    });
+  });
+}
+
+function processExitResult(state, requireSuccess) {
+  if (requireSuccess && state.child.exitCode !== 0) {
+    throw new Error(
+      `${state.label} failed with exit ${String(state.child.exitCode)}\n${state.stderr || state.stdout}`,
+    );
+  }
+  return state.child.exitCode;
+}
+
+async function terminateProcess(state) {
+  if (
+    !state ||
+    state.child.exitCode !== null ||
+    state.child.signalCode !== null
+  ) {
+    return;
+  }
+  state.child.kill('SIGTERM');
+  try {
+    await withTimeout(
+      waitForExit(state),
+      3_000,
+      `${state.label} graceful shutdown`,
+    );
+  } catch {
+    state.child.kill('SIGKILL');
+    await withTimeout(
+      waitForExit(state),
+      3_000,
+      `${state.label} forced shutdown`,
+    ).catch(() => undefined);
+  }
+}
+
+async function deleteNamespacedRedisKeys(client, prefix) {
+  if (!/^mawall-process-proof-[a-f0-9]{20}$/.test(prefix)) {
+    throw new Error(`Refusing Redis cleanup for unsafe prefix ${prefix}`);
+  }
+  let cursor = '0';
+  let deleted = 0;
+  do {
+    const [nextCursor, keys] = await client.scan(
+      cursor,
+      'MATCH',
+      `${prefix}:*`,
+      'COUNT',
+      200,
+    );
+    cursor = nextCursor;
+    if (keys.length > 0) deleted += await client.unlink(...keys);
+  } while (cursor !== '0');
+
+  const leftovers = await client.keys(`${prefix}:*`);
+  if (leftovers.length > 0) {
+    throw new Error(
+      `Redis namespace still contains ${leftovers.length} key(s)`,
+    );
+  }
+  console.log(
+    `[background-jobs-proof] Removed ${deleted} namespaced Redis key(s).`,
+  );
+}
+
+async function availablePort() {
+  const server = createServer();
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const address = server.address();
+  const port = typeof address === 'object' && address ? address.port : null;
+  await new Promise((resolve, reject) =>
+    server.close((error) => (error ? reject(error) : resolve())),
+  );
+  if (!port) throw new Error('Unable to allocate an API port');
+  return port;
+}
+
+function withTimeout(promise, timeoutMs, label) {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        const description = typeof label === 'function' ? label() : label;
+        reject(new Error(`${description} timed out after ${timeoutMs}ms`));
+      }, timeoutMs);
+      timer.unref();
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+function printProcessTail(state) {
+  if (!state) return;
+  const output = [state.stdout, state.stderr].filter(Boolean).join('\n').trim();
+  if (output) {
+    console.error(`[${state.label} output]\n${output.slice(-8_000)}`);
+  }
+}

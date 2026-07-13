@@ -54,15 +54,29 @@ export function shouldUseKafka(configService: ConfigService) {
 export function shouldRunOutboxRelay(configService: ConfigService) {
   const mode = featureMode(configService, 'OUTBOX_RELAY_ENABLED', 'auto');
 
-  if (mode === 'false') {
-    return false;
-  }
+  return (
+    mode !== 'false' &&
+    shouldUseKafka(configService) &&
+    resolveBackgroundJobsRuntime(configService).legacyTimers
+  );
+}
 
-  if (mode === 'true') {
-    return shouldUseKafka(configService);
-  }
+export function shouldScheduleOutboxRelay(configService: ConfigService) {
+  const mode = featureMode(configService, 'OUTBOX_RELAY_ENABLED', 'auto');
 
-  return shouldUseKafka(configService);
+  return (
+    mode !== 'false' &&
+    shouldUseKafka(configService) &&
+    resolveBackgroundJobsRuntime(configService).mode === 'queue'
+  );
+}
+
+export function shouldConnectOutboxPublisher(configService: ConfigService) {
+  const runtime = resolveBackgroundJobsRuntime(configService);
+  return (
+    shouldRunOutboxRelay(configService) ||
+    (runtime.consumer && shouldScheduleOutboxRelay(configService))
+  );
 }
 
 export function shouldRunProjectionScheduler(configService: ConfigService) {

@@ -1,0 +1,26 @@
+{
+  "$schema": "https://railway.com/railway.schema.json",
+  "build": {
+    "builder": "RAILPACK",
+    "watchPatterns": [
+      "/restaurant-os/services/api/**",
+      "/restaurant-os/packages/**",
+      "/restaurant-os/package.json",
+      "/restaurant-os/pnpm-lock.yaml",
+      "/restaurant-os/pnpm-workspace.yaml",
+      "/restaurant-os/turbo.json",
+      "/restaurant-os/deploy/railway/worker/railway.json"
+    ],
+    "buildCommand": "corepack enable && pnpm install --frozen-lockfile && pnpm --filter api exec prisma generate && pnpm --filter api build"
+  },
+  "deploy": {
+    "preDeployCommand": [
+      "corepack enable && pnpm --filter api deploy:preflight:worker"
+    ],
+    "startCommand": "corepack enable && pnpm --filter api deploy:preflight:worker && pnpm --filter api start:worker",
+    "restartPolicyType": "ON_FAILURE",
+    "restartPolicyMaxRetries": 3,
+    "overlapSeconds": "30",
+    "drainingSeconds": "60"
+  }
+}

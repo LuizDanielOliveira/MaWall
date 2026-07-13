@@ -55,4 +55,30 @@ describe('HTTP correlation', () => {
       `00-${correlation.traceId}-${correlation.spanId}-01`,
     );
   });
+
+  it('usa o span HTTP ativo para alinhar resposta, logs e export OTLP', () => {
+    const correlation = createRequestCorrelation(undefined, undefined, {
+      traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+      spanId: '00f067aa0ba902b7',
+      traceFlags: 1,
+    });
+
+    expect(correlation.traceId).toBe('4bf92f3577b34da6a3ce929d0e0e4736');
+    expect(correlation.spanId).toBe('00f067aa0ba902b7');
+    expect(correlation.traceparent).toBe(
+      '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
+    );
+  });
+
+  it('ignora um contexto ativo malformado e preserva o fallback seguro', () => {
+    const correlation = createRequestCorrelation(
+      undefined,
+      '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
+      { traceId: 'tenant@example.com', spanId: 'invalid', traceFlags: 1 },
+    );
+
+    expect(correlation.traceId).toBe('4bf92f3577b34da6a3ce929d0e0e4736');
+    expect(correlation.spanId).toMatch(/^[0-9a-f]{16}$/);
+    expect(correlation.spanId).not.toBe('00f067aa0ba902b7');
+  });
 });

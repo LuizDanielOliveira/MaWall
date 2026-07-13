@@ -1,18 +1,34 @@
 import { Module } from '@nestjs/common';
+import { AuditModule } from '../audit/audit.module';
+import { AuthModule } from '../auth/auth.module';
+import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
 import { DeadlinesModule } from '../deadlines/deadlines.module';
+import { DomainEventsModule } from '../domain-events/domain-events.module';
+import { ObservabilityModule } from '../observability/observability.module';
 import { ProjectionsModule } from '../projections/projections.module';
 import { BackgroundJobLeaseService } from './background-job-lease.service';
 import { BackgroundJobProcessor } from './background-job.processor';
+import { BackgroundJobsAdminController } from './background-jobs-admin.controller';
+import { BackgroundJobsObservabilityService } from './background-jobs-observability.service';
 import { BackgroundJobsController } from './background-jobs.controller';
 import { BackgroundJobsService } from './background-jobs.service';
 
 @Module({
-  imports: [ProjectionsModule, DeadlinesModule],
-  controllers: [BackgroundJobsController],
+  imports: [
+    ProjectionsModule,
+    DeadlinesModule,
+    DomainEventsModule,
+    ObservabilityModule,
+    AuditModule,
+    AuthModule,
+  ],
+  controllers: [BackgroundJobsController, BackgroundJobsAdminController],
   providers: [
     BackgroundJobLeaseService,
     BackgroundJobProcessor,
+    BackgroundJobsObservabilityService,
     BackgroundJobsService,
+    SuperAdminGuard,
   ],
   exports: [BackgroundJobsService],
 })

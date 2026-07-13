@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
+import { activeTraceparent } from '../telemetry/trace-context';
 import type { DomainEventInput } from './domain-events.types';
 import { partitionKeyForEvent, topicForEvent } from './event-topics';
 
@@ -141,13 +142,17 @@ export class DomainEventsService {
     event: DomainEventInput,
   ): Prisma.InputJsonObject {
     const metadata = this.isJsonObject(event.metadata) ? event.metadata : {};
+    const metadataWithoutTraceparent = { ...metadata };
+    delete metadataWithoutTraceparent.traceparent;
+    const traceparent = activeTraceparent();
 
     return {
-      ...metadata,
+      ...metadataWithoutTraceparent,
       eventStoreEntryId,
       aggregateVersion,
       causationId: event.causationId ?? null,
       correlationId: event.correlationId ?? null,
+      ...(traceparent ? { traceparent } : {}),
     };
   }
 

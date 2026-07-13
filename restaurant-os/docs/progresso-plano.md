@@ -1,42 +1,61 @@
 # Progresso executivo do plano
 
 **Data de corte:** 13 de julho de 2026  
-**Régua:** conclusão comprovada, não quantidade de código produzido.
+**Régua:** conclusão comprovada, não volume de código ou esforço gasto.
 
 ## Resultado
 
-| Horizonte | Peso no programa | Conclusão | Contribuição ponderada |
-| --- | ---: | ---: | ---: |
-| P0 — consistência e segurança fundacional | 30% | 90% | 27,0 p.p. |
-| P1 — plataforma operacional e Onda 2 | 35% | 45% | 15,75 p.p. |
-| P2 — produto, mercado e operação real | 25% | 15% | 3,75 p.p. |
-| P3 — estratégia de escala | 10% | 0% | 0 p.p. |
-| **Programa completo** | **100%** |  | **46,5% ≈ 47%** |
+| Horizonte                                 | Peso no programa | Conclusão | Contribuição ponderada |
+| ----------------------------------------- | ---------------: | --------: | ---------------------: |
+| P0 — consistência e segurança fundacional |              30% |       90% |              27,0 p.p. |
+| P1 — plataforma operacional e Onda 2      |              35% |       55% |             19,25 p.p. |
+| P2 — produto, mercado e operação real     |              25% |       15% |              3,75 p.p. |
+| P3 — estratégia de escala                 |              10% |        0% |                 0 p.p. |
+| **Programa completo**                     |         **100%** |           |              **50,0%** |
 
-A fundação técnica ativa, considerando apenas P0 e P1 com o mesmo peso, está em
-**67,5% ≈ 68%**. Essa segunda métrica ajuda a distinguir engenharia entregue de
-validação comercial, fiscal e operacional ainda não realizada.
+A fundação técnica ativa, considerando somente P0 e P1 com o mesmo peso, está
+em **72,5% ≈ 73%**. O programa completo chegou a 50%, mas isso não significa
+que o produto está pronto para produção: a metade ainda aberta concentra
+homologação, integração, mercado, fiscal, frontend, pentest e operação real.
 
-Uma auditoria independente mais adversarial atribuiu P0 82%, P1 45%, P2 15% e
-P3 25% — dando crédito parcial à direção estratégica, mas penalizando cobertura
-não universal de projeções e RLS. O resultado ponderado foi **46,6% ≈ 47%**.
-Assim, 47% é estável sob as duas leituras; a fundação P0+P1 deve ser tratada como
-uma faixa conservadora de **64% a 68%**.
+Uma leitura adversarial atribui P0 82%, P1 53%, P2 15% e P3 25% — dá crédito
+parcial à direção estratégica, mas penaliza RLS/projeções não universais e a
+ausência de infraestrutura real. Ela resulta em **49,4% ≈ 49%**. Portanto, a
+posição honesta é **49–50% do programa** e **68–73% da fundação P0+P1**.
 
 ## Como a pontuação foi calculada
 
 Uma frente só recebe crédito integral quando possui implementação, teste,
-evidência executada e operação documentada. Código sem validação recebe crédito
-parcial; documento sem controle executável recebe pouco ou nenhum crédito.
-Piloto, pentest, integração externa e produção não são considerados concluídos
-por existirem apenas no roadmap.
+evidência executada e operação documentada. Código sem homologação recebe
+crédito parcial; documento sem controle executável recebe pouco ou nenhum.
+Piloto, pentest, integração externa e produção não contam por estarem apenas no
+roadmap.
 
 Os pesos refletem risco e valor:
 
-- P0, 30%: sem consistência, autorização e isolamento, todo o restante é frágil;
-- P1, 35%: transforma a fundação em plataforma operável e observável;
-- P2, 25%: prova produto, integração, monetização e impacto no mundo real;
-- P3, 10%: consolida a tese de escala após evidência de mercado.
+- P0, 30%: consistência, autorização e isolamento;
+- P1, 35%: capacidade de operar, observar, recuperar e integrar;
+- P2, 25%: prova de produto, monetização e impacto real;
+- P3, 10%: tese de escala escolhida após evidência.
+
+### Decomposição do P1
+
+| Subfrente P1                        | Peso dentro do P1 | Maturidade comprovada |     Contribuição |
+| ----------------------------------- | ----------------: | --------------------: | ---------------: |
+| CI obrigatório e testes isolados    |               15% |                   90% |        13,5 p.p. |
+| Observabilidade, tracing e operação |               20% |                   60% |        12,0 p.p. |
+| Workers, filas e recuperabilidade   |               15% |                   65% |        9,75 p.p. |
+| Retenção e ciclo de vida            |               15% |                   50% |         7,5 p.p. |
+| Design system, WCAG, rotas e mobile |               15% |                   20% |         3,0 p.p. |
+| OpenAPI, webhooks e SDK             |               10% |                    5% |         0,5 p.p. |
+| Evals e linguagem científica da IA  |               10% |                   85% |         8,5 p.p. |
+| **P1 calculado**                    |          **100%** |                       | **54,75% ≈ 55%** |
+
+O ganho de 45% para 55% em P1 vem de evidência nova: OpenTelemetry em API e
+worker; heartbeat/readiness/métricas/DLQ; redrive manual protegido; outbox no
+worker; prova API ↔ worker com Redis/PostgreSQL reais; e gate correspondente no
+workflow. Não há crédito por collector, dashboard, Kafka real ou GitHub Actions
+remoto porque ainda não foram observados.
 
 ## Estado por horizonte
 
@@ -46,67 +65,69 @@ Entregue ou substancialmente concluído:
 
 - escalada de privilégio, delivery e superadmin endurecidos;
 - invariantes e concorrência de mesa, caixa e pagamentos;
-- isolamento multitenant com constraints compostas e contrato executável;
+- multitenancy com constraints compostas e contrato executável;
 - ações de IA transacionais, recuperáveis e idempotentes;
-- reconciliação CRUD → evento → projeção e testes em schema descartável;
+- reconciliação CRUD → evento → projeção nos agregados principais;
+- testes em schema descartável;
 - revalidação/revogação de sockets e remoção de `innerHTML` inseguro;
-- autopilot suspenso e baseline LGPD criado.
+- autopilot suspenso e baseline LGPD.
 
-Os 10% restantes representam validação independente, operação prolongada,
-exercícios adversariais e fechamento de exceções antes do piloto. Em especial,
-o diagnóstico CRUD → evento → projeção cobre os quatro agregados principais e
-RLS ainda depende de um contexto transacional universal; não se deve ler 90%
-como cobertura formal de todo caminho do schema.
+Os 10% restantes representam cobertura universal, validação adversarial e
+operação prolongada. RLS ainda depende de contexto transacional confiável em
+todos os caminhos.
 
-### P1 — 45%
+### P1 — 55%
 
 Entregue ou substancialmente concluído:
 
 - CI com instalação imutável, lint, typecheck, build, unit, integração e E2E;
-- baseline de métricas, logs, readiness e correlação HTTP;
-- primeira extração de timers para BullMQ e processo worker;
-- política executável de retenção, legal hold, archive e purge protegido;
+- prova multiprocesso com Redis real e schema PostgreSQL descartável;
+- métricas, logs, readiness, correlação e OTel/OTLP em API/worker;
+- spans de jobs/outbox e `traceparent` confiável até Kafka;
+- três ciclos extraídos para BullMQ, heartbeat, lag, DLQ e redrive manual;
+- retenção versionada, legal hold, archive e purge protegido;
 - MFA, step-up, backup e restore drill;
-- eval set versionado da Sinapse e gate de linguagem científica;
-- primeiro endurecimento de frontend e orçamento de lint.
+- eval set versionado e gate de linguagem científica;
+- primeiro endurecimento frontend e orçamento de lint.
 
 Principais lacunas:
 
-- tracing distribuído OpenTelemetry/OTLP, error tracking e dashboards;
-- timers restantes, operação de Redis/filas, heartbeat, alertas e DLQ;
-- retenção/arquivo em homologação com KMS/object lock e particionamento medido;
+- collector/backend, dashboards, alertas, error tracking e carga sustentada;
+- Kafka/Redis de homologação, TLS, failover e tracing BullMQ/WebSocket;
+- timers de carga, alert engine e monitores da Sinapse;
+- KMS/object lock, restore de arquivo e particionamento medido;
 - design system, WCAG, testes frontend, URLs reais e performance mobile;
-- OpenAPI, webhooks e SDK.
+- OpenAPI estável, webhook assinado e SDK.
 
 ### P2 — 15%
 
-Existem bases técnicas úteis — MFA, restore, isolamento, auditoria, métricas e
-contratos — mas ainda faltam os resultados que definem esta fase:
+Há base técnica para piloto — MFA, restore, isolamento, auditoria, filas e
+observabilidade — mas faltam os resultados que definem esta fase:
 
 - integração real com um PDV/fiscal brasileiro;
 - piloto com 3–10 restaurantes;
-- medição dos oito indicadores operacionais e financeiros definidos;
+- medição dos oito indicadores operacionais/financeiros;
 - planos, quotas e billing;
-- gestão centralizada de segredos, drills de produção e pentest externo.
+- segredos centralizados, drills de infraestrutura e pentest externo.
 
 ### P3 — 0%
 
-A escolha entre control plane integrável e suíte completa fiscal/offline/hardware
-continua deliberadamente aberta. Fechá-la antes de integração e piloto criaria
-uma decisão estratégica sem evidência suficiente.
+A escolha entre control plane integrável e suíte fiscal/offline/hardware
+continua aberta. Fechá-la antes de integração e piloto seria uma decisão sem
+evidência suficiente.
 
 ## Próximos gates que mais aumentam a prontidão
 
-1. observabilidade distribuída e operação de filas em homologação;
-2. extração dos timers restantes e retenção exercitada com infraestrutura real;
+1. observabilidade e Redis/Kafka em homologação, com falhas exercitadas;
+2. extração dos timers restantes e retenção real com KMS/object lock;
 3. OpenAPI + webhook assinado + SDK mínimo;
-4. primeira fatia do design system com testes e rotas reais;
-5. integração PDV/fiscal e seleção dos design partners;
-6. pentest antes de qualquer autonomia ou piloto ampliado.
+4. design system, WCAG, testes frontend, rotas reais e performance;
+5. integração PDV/fiscal e design partners;
+6. pentest antes de autonomia ou piloto ampliado.
 
 ## Regra para atualizar a porcentagem
 
-Os percentuais devem mudar apenas com evidência nova anexável: teste aprovado,
-drill registrado, integração funcionando, relatório de pentest ou métrica de
-piloto. A régua não sobe por estimativa de esforço gasto nem por expansão de
-escopo.
+O percentual só muda com evidência anexável: teste aprovado, drill registrado,
+integração funcionando, execução de CI observada, relatório de pentest ou
+métrica de piloto. Estimativa de esforço, quantidade de arquivos e expansão de
+escopo não movem a régua.

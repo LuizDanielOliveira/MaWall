@@ -1,3 +1,6 @@
-import { bootstrapWorker } from './worker-bootstrap';
+import { startWorker } from './worker-entrypoint';
 
-void bootstrapWorker();
+void startWorker().catch(() => {
+  console.error(JSON.stringify({ event: 'worker.bootstrap.failed' }));
+  process.exitCode = 1;
+});

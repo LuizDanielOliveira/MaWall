@@ -66,4 +66,110 @@ describe('MetricsService', () => {
     expect(output).not.toContain(' NaN');
     expect(output).not.toContain(' Infinity');
   });
+  it('expoe snapshot BullMQ sem labels de tenant ou entidade', () => {
+    const metrics = new MetricsService();
+    metrics.observeBackgroundJobs({
+      observedAtMs: Date.now() - 1_000,
+      maxSnapshotAgeSeconds: 15,
+      probeReady: true,
+      activeWorkers: 2,
+      heartbeatAgeSeconds: 1.5,
+      queueJobs: {
+        waiting: 3,
+        active: 1,
+        delayed: 2,
+        prioritized: 0,
+        paused: 0,
+        waitingChildren: 0,
+      },
+      oldestPendingAgeSeconds: 4,
+      completedTotal: 120,
+      failedTotal: 2,
+      deadLetterJobs: 1,
+      schedulerLagSeconds: {
+        'deadline.scan': 0.25,
+        'projection.catch-up': null,
+      },
+    });
+
+    const output = metrics.renderPrometheus();
+    expect(output).toContain('restaurant_os_background_jobs_ready 1');
+    expect(output).toContain(
+      'restaurant_os_background_jobs_queue_jobs{state="waiting"} 3',
+    );
+    expect(output).toContain(
+      'restaurant_os_background_jobs_processed_total{outcome="completed"} 120',
+    );
+    expect(output).toContain(
+      'restaurant_os_background_jobs_dead_letter_jobs 1',
+    );
+    expect(output).not.toContain('tenant_id');
+    expect(output).not.toContain('entity_id');
+  });
+
+  it('recalcula readiness como zero quando o snapshot expira', () => {
+    const now = new Date('2026-07-13T12:00:00.000Z').getTime();
+    jest.useFakeTimers({ now });
+    try {
+      const metrics = new MetricsService();
+      metrics.observeBackgroundJobs({
+        observedAtMs: now,
+        maxSnapshotAgeSeconds: 15,
+        probeReady: true,
+        activeWorkers: 1,
+        heartbeatAgeSeconds: 0,
+        queueJobs: {
+          waiting: 0,
+          active: 0,
+          delayed: 0,
+          prioritized: 0,
+          paused: 0,
+          waitingChildren: 0,
+        },
+        oldestPendingAgeSeconds: null,
+        completedTotal: 1,
+        failedTotal: 0,
+        deadLetterJobs: 0,
+        schedulerLagSeconds: { 'deadline.scan': 0 },
+      });
+
+      expect(metrics.renderPrometheus()).toContain(
+        'restaurant_os_background_jobs_ready 1',
+      );
+      jest.setSystemTime(now + 16_000);
+      expect(metrics.renderPrometheus()).toContain(
+        'restaurant_os_background_jobs_ready 0',
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('permanece fail-closed sem timestamp de observacao valido', () => {
+    const metrics = new MetricsService();
+    metrics.observeBackgroundJobs({
+      observedAtMs: null,
+      maxSnapshotAgeSeconds: 15,
+      probeReady: true,
+      activeWorkers: 1,
+      heartbeatAgeSeconds: 0,
+      queueJobs: {
+        waiting: 0,
+        active: 0,
+        delayed: 0,
+        prioritized: 0,
+        paused: 0,
+        waitingChildren: 0,
+      },
+      oldestPendingAgeSeconds: null,
+      completedTotal: 0,
+      failedTotal: 0,
+      deadLetterJobs: 0,
+      schedulerLagSeconds: {},
+    });
+
+    expect(metrics.renderPrometheus()).toContain(
+      'restaurant_os_background_jobs_ready 0',
+    );
+  });
 });
