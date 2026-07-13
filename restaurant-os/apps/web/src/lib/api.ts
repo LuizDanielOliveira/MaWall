@@ -12,6 +12,8 @@ type ApiOptions = {
   idempotencyKey?: string;
 };
 
+type MfaStepUpHandler = () => Promise<void>;
+
 export class ApiError extends Error {
   status: number;
   payload: unknown;
@@ -42,6 +44,7 @@ function buildUrl(path: string, query?: QueryParams) {
 function isAuthFlowPath(path: string) {
   return (
     path.startsWith("/auth/login") ||
+    path.startsWith("/auth/mfa/login/complete") ||
     path.startsWith("/auth/refresh") ||
     path.startsWith("/auth/logout")
   );
@@ -55,6 +58,15 @@ const AUTH_EXPIRED_EVENT = "restaurant-os:auth-expired";
 const CSRF_COOKIE = "csrf_token";
 const CSRF_STORAGE_KEY = "restaurant-os:csrf-token";
 let csrfTokenMemory: string | null = null;
+let mfaStepUpHandler: MfaStepUpHandler | null = null;
+
+/** Registra o coordenador visual sem expor o fator MFA ao cliente HTTP. */
+export function registerMfaStepUpHandler(handler: MfaStepUpHandler | null) {
+  mfaStepUpHandler = handler;
+  return () => {
+    if (mfaStepUpHandler === handler) mfaStepUpHandler = null;
+  };
+}
 
 function notifyAuthExpired() {
   if (authExpiredNotified || typeof window === "undefined") return;
@@ -171,6 +183,7 @@ async function apiFetch<T>(
   path: string,
   options: ApiOptions = {},
   retried = false,
+  stepUpRetried = false,
 ): Promise<T> {
   const method = (options.method ?? "GET").toUpperCase();
   if (
@@ -213,13 +226,24 @@ async function apiFetch<T>(
   if (response.status === 401 && !retried && !isAuthFlowPath(path)) {
     const refreshed = await tryRefresh();
     if (refreshed) {
-      return apiFetch<T>(path, options, true);
+      return apiFetch<T>(path, options, true, stepUpRetried);
     }
   }
 
   const text = await response.text();
   const data = text ? JSON.parse(text) : null;
   rememberCsrfToken(data?.csrfToken);
+
+  if (
+    response.status === 403 &&
+    data?.code === "MFA_STEP_UP_REQUIRED" &&
+    !stepUpRetried &&
+    path !== "/auth/mfa/step-up" &&
+    mfaStepUpHandler
+  ) {
+    await mfaStepUpHandler();
+    return apiFetch<T>(path, options, retried, true);
+  }
 
   if (!response.ok) {
     const rawMessage =
@@ -249,10 +273,7 @@ export type TableStatus =
   | "BLOCKED";
 
 export type TableSessionStatus =
-  | "OPEN"
-  | "CLOSED"
-  | "CANCELLED"
-  | "TRANSFERRED";
+  "OPEN" | "CLOSED" | "CANCELLED" | "TRANSFERRED";
 
 export type OrderStatus =
   | "DRAFT"
@@ -275,11 +296,7 @@ export type OrderItemStatus =
   | "CANCELLED";
 
 export type KitchenTicketStatus =
-  | "OPEN"
-  | "IN_PREPARATION"
-  | "READY"
-  | "DELIVERED"
-  | "CANCELLED";
+  "OPEN" | "IN_PREPARATION" | "READY" | "DELIVERED" | "CANCELLED";
 
 export type BillStatus =
   | "OPEN"
@@ -299,19 +316,41 @@ export type PaymentMethod =
   | "PENDING";
 
 export type KitchenStationType =
-  | "KITCHEN"
-  | "BAR"
-  | "GRILL"
-  | "DESSERT"
-  | "COFFEE"
-  | "OTHER";
+  "KITCHEN" | "BAR" | "GRILL" | "DESSERT" | "COFFEE" | "OTHER";
 
 export type ProductType = "SIMPLE" | "COMBO" | "SERVICE";
 
 // Auth agora é por cookie httpOnly — o login só devolve o usuário.
-export type LoginResponse = {
+export type LoginSuccessResponse = {
+  mfaRequired: false;
   user: AuthUser;
   csrfToken?: string;
+};
+
+export type LoginMfaChallenge = {
+  mfaRequired: true;
+  challengeToken: string;
+  expiresAt: string;
+};
+
+export type LoginResponse = LoginSuccessResponse | LoginMfaChallenge;
+
+export type MfaFactorType = "totp" | "recovery";
+
+export type MfaStatus = {
+  enabled: boolean;
+  enabledAt: string | null;
+  enrollmentExpiresAt: string | null;
+  recoveryCodesRemaining: number;
+};
+
+export type MfaEnrollment = {
+  otpauthUri: string;
+  expiresAt: string;
+};
+
+export type MfaRecoveryCodes = {
+  recoveryCodes: string[];
 };
 
 export type AuthUser = {
@@ -523,7 +562,8 @@ export type ReconciliationCheck = {
   driftCents?: number;
 };
 
-export type ConsistencySeverity = "INFO" | "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+export type ConsistencySeverity =
+  "INFO" | "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
 
 export type ConsistencyCheck = {
   key: string;
@@ -563,7 +603,12 @@ export type PaymentsReport = {
     reviewedOutsideCents: number;
     pendingOutsideCents: number;
   };
-  methods: Array<{ method: string; count: number; amountCents: number; percent: number }>;
+  methods: Array<{
+    method: string;
+    count: number;
+    amountCents: number;
+    percent: number;
+  }>;
 };
 
 export type ProductsReport = {
@@ -646,9 +691,24 @@ export type InventoryReport = {
   cmvCents: number;
   wasteCostCents: number;
   purchasesCents: number;
-  consumption: Array<{ name: string; unit: string; quantity: number; costCents: number }>;
-  waste: Array<{ name: string; unit: string; quantity: number; costCents: number }>;
-  purchases: Array<{ name: string; unit: string; quantity: number; costCents: number }>;
+  consumption: Array<{
+    name: string;
+    unit: string;
+    quantity: number;
+    costCents: number;
+  }>;
+  waste: Array<{
+    name: string;
+    unit: string;
+    quantity: number;
+    costCents: number;
+  }>;
+  purchases: Array<{
+    name: string;
+    unit: string;
+    quantity: number;
+    costCents: number;
+  }>;
 };
 
 export type CustomersReport = {
@@ -1332,10 +1392,7 @@ export type RankedKitchenItem = {
 
 // Carga/risco operacional (Fase 3), métrica de pior caso (p95/p99).
 export type OperationalRiskLevel =
-  | "NORMAL"
-  | "ATTENTION"
-  | "OVERLOAD"
-  | "CRITICAL";
+  "NORMAL" | "ATTENTION" | "OVERLOAD" | "CRITICAL";
 
 export type OperationalLoadSnapshot = {
   riskLevel: OperationalRiskLevel;
@@ -1550,7 +1607,12 @@ export type DailySummary = {
   version: number;
   date: string;
   computedAt: string;
-  revenue: { cents: number; bills: number; avgTicketCents: number; vsRefPct: number | null };
+  revenue: {
+    cents: number;
+    bills: number;
+    avgTicketCents: number;
+    vsRefPct: number | null;
+  };
   operation: {
     sessionsClosed: number;
     guests: number;
@@ -1637,7 +1699,11 @@ export type Episode = {
   recalledCount: number;
   tags: string[];
 };
-export type RankedEpisode = { episode: Episode; similarity: number; score: number };
+export type RankedEpisode = {
+  episode: Episode;
+  similarity: number;
+  score: number;
+};
 
 // Fase 9 (Salto 4): metacognição — a IA sabe o que sabe e o que não sabe.
 export type TrustLevel = "trusted" | "tentative" | "blind";
@@ -1755,7 +1821,8 @@ export type UpliftArm = {
 };
 
 // Escada de autonomia por MÉRITO: cada ação conquista/perde autonomia sozinha.
-export type AutonomyLevel = "observe" | "suggest" | "assist" | "confirm" | "auto";
+export type AutonomyLevel =
+  "observe" | "suggest" | "assist" | "confirm" | "auto";
 export type AutonomyRung = {
   actionKey: string;
   label: string;
@@ -1797,7 +1864,8 @@ export type AutonomyLadder = {
 };
 
 // Rotas & Entregas: mapa vivo de delivery + inteligência de rota da Sinapse.
-export type DeliveryStatus = "PENDING" | "ASSIGNED" | "DISPATCHED" | "DELIVERED" | "CANCELLED";
+export type DeliveryStatus =
+  "PENDING" | "ASSIGNED" | "DISPATCHED" | "DELIVERED" | "CANCELLED";
 export type DeliveryItem = { name: string; qty: number };
 export type DeliveryDto = {
   id: string;
@@ -1874,7 +1942,12 @@ export type CourierSummary = {
   source: "DAY" | "CUSTOM" | "CASH_REGISTER";
   from: string;
   to: string;
-  cashRegister: { id: string; name: string; openedAt: string; closedAt: string | null } | null;
+  cashRegister: {
+    id: string;
+    name: string;
+    openedAt: string;
+    closedAt: string | null;
+  } | null;
   totals: {
     couriers: number;
     delivered: number;
@@ -1895,7 +1968,13 @@ export type CourierSummary = {
     evidence: string[];
   };
   rows: Array<{
-    courier: { id: string; name: string; vehicle: string; plate: string | null; isActive: boolean };
+    courier: {
+      id: string;
+      name: string;
+      vehicle: string;
+      plate: string | null;
+      isActive: boolean;
+    };
     assigned: number;
     dispatched: number;
     delivered: number;
@@ -1989,7 +2068,12 @@ export type DeliveryOverview = {
   liveTraffic: boolean;
   mapboxToken: string | null;
   deliveryConfig: DeliveryConfig;
-  origin: { lat: number; lng: number; name: string; addressLabel: string | null } | null;
+  origin: {
+    lat: number;
+    lng: number;
+    name: string;
+    addressLabel: string | null;
+  } | null;
   couriers: DeliveryCourier[];
   deliveries: DeliveryDto[];
   stats: {
@@ -2150,11 +2234,7 @@ export type CustomerHistory = {
 };
 
 export type ReservationStatus =
-  | "PENDING"
-  | "CONFIRMED"
-  | "SEATED"
-  | "CANCELLED"
-  | "NO_SHOW";
+  "PENDING" | "CONFIRMED" | "SEATED" | "CANCELLED" | "NO_SHOW";
 
 export type ReservationTableRef = {
   id: string;
@@ -2195,11 +2275,7 @@ export type TableSuggestion = {
 };
 
 export type WaitlistStatus =
-  | "WAITING"
-  | "CALLED"
-  | "SEATED"
-  | "CANCELLED"
-  | "EXPIRED";
+  "WAITING" | "CALLED" | "SEATED" | "CANCELLED" | "EXPIRED";
 
 export type WaitlistEntry = {
   id: string;
@@ -2238,13 +2314,7 @@ export type Supplier = {
 };
 
 export type UnitOfMeasure =
-  | "UNIT"
-  | "KG"
-  | "G"
-  | "L"
-  | "ML"
-  | "BOX"
-  | "PACKAGE";
+  "UNIT" | "KG" | "G" | "L" | "ML" | "BOX" | "PACKAGE";
 
 export type StockMovementType =
   | "PURCHASE"
@@ -2381,11 +2451,7 @@ export type ProductRecipe = {
 };
 
 export type PurchaseOrderStatus =
-  | "DRAFT"
-  | "ORDERED"
-  | "PARTIALLY_RECEIVED"
-  | "RECEIVED"
-  | "CANCELLED";
+  "DRAFT" | "ORDERED" | "PARTIALLY_RECEIVED" | "RECEIVED" | "CANCELLED";
 
 export type PurchaseOrder = {
   id: string;
@@ -2413,12 +2479,7 @@ export type PurchaseOrder = {
 
 export type CashRegisterStatus = "OPEN" | "CLOSED";
 export type CashMovementType =
-  | "OPENING"
-  | "IN"
-  | "OUT"
-  | "WITHDRAWAL"
-  | "CLOSING"
-  | "ADJUSTMENT";
+  "OPENING" | "IN" | "OUT" | "WITHDRAWAL" | "CLOSING" | "ADJUSTMENT";
 
 export type CashRegister = {
   id: string;
@@ -2792,6 +2853,62 @@ export const api = {
       resetAuthSessionState();
       return response;
     });
+  },
+
+  completeMfaLogin(challengeToken: string, type: MfaFactorType, code: string) {
+    return apiFetch<LoginSuccessResponse>("/auth/mfa/login/complete", {
+      method: "POST",
+      body: { challengeToken, type, code },
+    }).then((response) => {
+      resetAuthSessionState();
+      return response;
+    });
+  },
+
+  mfaStatus(token?: string) {
+    return apiFetch<MfaStatus>("/auth/mfa", { token });
+  },
+
+  startMfaEnrollment(token: string, currentPassword: string) {
+    return apiFetch<MfaEnrollment>("/auth/mfa/enrollment", {
+      method: "POST",
+      token,
+      body: { currentPassword },
+    });
+  },
+
+  confirmMfaEnrollment(token: string, code: string) {
+    return apiFetch<
+      MfaRecoveryCodes & { enabled: true; reauthenticationRequired: true }
+    >("/auth/mfa/enrollment/confirm", {
+      method: "POST",
+      token,
+      body: { code },
+    });
+  },
+
+  mfaStepUp(type: MfaFactorType, code: string) {
+    return apiFetch<{ success: true; verifiedAt: number }>(
+      "/auth/mfa/step-up",
+      {
+        method: "POST",
+        body: { type, code },
+      },
+    );
+  },
+
+  regenerateMfaRecoveryCodes(token: string) {
+    return apiFetch<MfaRecoveryCodes>("/auth/mfa/recovery-codes/regenerate", {
+      method: "POST",
+      token,
+    });
+  },
+
+  disableMfa(token: string) {
+    return apiFetch<{ success: true; reauthenticationRequired: true }>(
+      "/auth/mfa",
+      { method: "DELETE", token },
+    );
   },
 
   me(token?: string) {
@@ -3478,7 +3595,9 @@ export const api = {
   },
 
   brainForecast(token: string) {
-    return apiFetch<BrainOccupancyForecast | null>("/brain/forecast", { token });
+    return apiFetch<BrainOccupancyForecast | null>("/brain/forecast", {
+      token,
+    });
   },
 
   brainAgents(token: string) {
@@ -3548,16 +3667,38 @@ export const api = {
     return apiFetch<DeliveryCourier[]>("/delivery/couriers", { token });
   },
   deliveryCreateCourier(token: string, body: CourierInput & { name: string }) {
-    return apiFetch<DeliveryCourier>("/delivery/couriers", { token, method: "POST", body });
+    return apiFetch<DeliveryCourier>("/delivery/couriers", {
+      token,
+      method: "POST",
+      body,
+    });
   },
   deliveryUpdateCourier(token: string, id: string, body: CourierInput) {
-    return apiFetch<DeliveryCourier>(`/delivery/couriers/${id}`, { token, method: "PATCH", body });
+    return apiFetch<DeliveryCourier>(`/delivery/couriers/${id}`, {
+      token,
+      method: "PATCH",
+      body,
+    });
   },
-  deliveryUpdateCourierStatus(token: string, id: string, status: DeliveryCourier["status"]) {
-    return apiFetch<DeliveryCourier>(`/delivery/couriers/${id}/status`, { token, method: "PATCH", body: { status } });
+  deliveryUpdateCourierStatus(
+    token: string,
+    id: string,
+    status: DeliveryCourier["status"],
+  ) {
+    return apiFetch<DeliveryCourier>(`/delivery/couriers/${id}/status`, {
+      token,
+      method: "PATCH",
+      body: { status },
+    });
   },
-  deliveryCourierSummary(token: string, query?: { from?: string; to?: string; cashRegisterId?: string }) {
-    return apiFetch<CourierSummary>("/delivery/couriers/summary", { token, query });
+  deliveryCourierSummary(
+    token: string,
+    query?: { from?: string; to?: string; cashRegisterId?: string },
+  ) {
+    return apiFetch<CourierSummary>("/delivery/couriers/summary", {
+      token,
+      query,
+    });
   },
   deliveryAssign(token: string, id: string, courierId: string) {
     return apiFetch<DeliveryRoutePlan>(`/delivery/${id}/assign`, {
@@ -3567,38 +3708,85 @@ export const api = {
     });
   },
   deliveryRouteOptions(token: string, id: string) {
-    return apiFetch<DeliveryRouteOptions>(`/delivery/${id}/route-options`, { token, method: "POST" });
-  },
-  deliveryDispatch(token: string, id: string, routeIndex = 0) {
-    return apiFetch<{ ok: boolean }>(`/delivery/${id}/dispatch`, { token, method: "POST", body: { routeIndex } });
-  },
-  deliveryDeliver(token: string, id: string, body: { paymentMethod?: PaymentMethod; tenderedCents?: number; proofNote?: string }) {
-    return apiFetch<{ ok: boolean; paymentStatus: string; receivedCents: number | null; changeCents: number; awaitingCourierReturn: boolean }>(`/delivery/${id}/deliver`, { token, method: "POST", body });
-  },
-  deliveryConfirmReturn(token: string, id: string, body?: { actualReturnMeters?: number; note?: string }) {
-    return apiFetch<{ ok: boolean; returnedAt: string; returnMeters: number; totalTravelMeters: number }>(`/delivery/${id}/return`, { token, method: "POST", body: body ?? {} });
-  },
-  deliveryOptimize(token: string, courierId: string) {
-    return apiFetch<DeliveryRoutePlan>(`/delivery/courier/${courierId}/optimize`, {
+    return apiFetch<DeliveryRouteOptions>(`/delivery/${id}/route-options`, {
       token,
       method: "POST",
     });
+  },
+  deliveryDispatch(token: string, id: string, routeIndex = 0) {
+    return apiFetch<{ ok: boolean }>(`/delivery/${id}/dispatch`, {
+      token,
+      method: "POST",
+      body: { routeIndex },
+    });
+  },
+  deliveryDeliver(
+    token: string,
+    id: string,
+    body: {
+      paymentMethod?: PaymentMethod;
+      tenderedCents?: number;
+      proofNote?: string;
+    },
+  ) {
+    return apiFetch<{
+      ok: boolean;
+      paymentStatus: string;
+      receivedCents: number | null;
+      changeCents: number;
+      awaitingCourierReturn: boolean;
+    }>(`/delivery/${id}/deliver`, { token, method: "POST", body });
+  },
+  deliveryConfirmReturn(
+    token: string,
+    id: string,
+    body?: { actualReturnMeters?: number; note?: string },
+  ) {
+    return apiFetch<{
+      ok: boolean;
+      returnedAt: string;
+      returnMeters: number;
+      totalTravelMeters: number;
+    }>(`/delivery/${id}/return`, { token, method: "POST", body: body ?? {} });
+  },
+  deliveryOptimize(token: string, courierId: string) {
+    return apiFetch<DeliveryRoutePlan>(
+      `/delivery/courier/${courierId}/optimize`,
+      {
+        token,
+        method: "POST",
+      },
+    );
   },
   deliveryLocation(token: string) {
     return apiFetch<DeliveryLocation>("/delivery/location", { token });
   },
   deliverySetLocation(token: string, address: string) {
-    return apiFetch<{ lat: number; lng: number; addressLabel: string }>("/delivery/location", {
-      token,
-      method: "POST",
-      body: { address },
-    });
+    return apiFetch<{ lat: number; lng: number; addressLabel: string }>(
+      "/delivery/location",
+      {
+        token,
+        method: "POST",
+        body: { address },
+      },
+    );
   },
   deliveryCreate(
     token: string,
-    body: { customerName: string; phone?: string; address: string; items: Array<{ productId: string; qty: number }> },
+    body: {
+      customerName: string;
+      phone?: string;
+      address: string;
+      items: Array<{ productId: string; qty: number }>;
+    },
   ) {
-    return apiFetch<{ id: string; code: string; totalCents: number; deliveryFeeCents: number | null; addressLine: string }>("/delivery", {
+    return apiFetch<{
+      id: string;
+      code: string;
+      totalCents: number;
+      deliveryFeeCents: number | null;
+      addressLine: string;
+    }>("/delivery", {
       token,
       method: "POST",
       body,
@@ -3608,10 +3796,18 @@ export const api = {
     return apiFetch<DeliveryConfig>("/delivery/config", { token });
   },
   deliverySetConfig(token: string, config: DeliveryConfig) {
-    return apiFetch<DeliveryConfig>("/delivery/config", { token, method: "POST", body: config });
+    return apiFetch<DeliveryConfig>("/delivery/config", {
+      token,
+      method: "POST",
+      body: config,
+    });
   },
   deliveryQuote(token: string, address: string) {
-    return apiFetch<DeliveryQuote>("/delivery/quote", { token, method: "POST", body: { address } });
+    return apiFetch<DeliveryQuote>("/delivery/quote", {
+      token,
+      method: "POST",
+      body: { address },
+    });
   },
 
   setInitiativeConfig(token: string, body: Partial<InitiativeConfig>) {
@@ -3689,10 +3885,7 @@ export const api = {
     return apiFetch<AutopilotGovernance>("/assistant/autopilot", { token });
   },
 
-  setAutopilot(
-    token: string,
-    body: { actionKey: string; enabled: boolean },
-  ) {
+  setAutopilot(token: string, body: { actionKey: string; enabled: boolean }) {
     return apiFetch<AutopilotGovernance>("/assistant/autopilot", {
       method: "POST",
       token,
@@ -4158,17 +4351,27 @@ export const api = {
 
   operationalAlerts(
     token: string,
-    query?: { status?: AlertStatus; severity?: AlertSeverity; module?: AlertModule },
+    query?: {
+      status?: AlertStatus;
+      severity?: AlertSeverity;
+      module?: AlertModule;
+    },
   ) {
-    return apiFetch<OperationalAlert[]>("/operational-alerts", { token, query });
+    return apiFetch<OperationalAlert[]>("/operational-alerts", {
+      token,
+      query,
+    });
   },
   alertSummary(token: string) {
     return apiFetch<AlertSummary>("/operational-alerts/summary", { token });
   },
   alertContext(token: string, id: string) {
-    return apiFetch<OperationalAlertContext>(`/operational-alerts/${id}/context`, {
-      token,
-    });
+    return apiFetch<OperationalAlertContext>(
+      `/operational-alerts/${id}/context`,
+      {
+        token,
+      },
+    );
   },
   acknowledgeAlert(token: string, id: string) {
     return apiFetch<OperationalAlert>(`/operational-alerts/${id}/acknowledge`, {
@@ -4177,10 +4380,13 @@ export const api = {
     });
   },
   resolveAlert(token: string, id: string) {
-    return apiFetch<OperationalAlertResolution>(`/operational-alerts/${id}/resolve`, {
-      method: "PATCH",
-      token,
-    });
+    return apiFetch<OperationalAlertResolution>(
+      `/operational-alerts/${id}/resolve`,
+      {
+        method: "PATCH",
+        token,
+      },
+    );
   },
   dismissAlert(token: string, id: string) {
     return apiFetch<OperationalAlert>(`/operational-alerts/${id}/dismiss`, {
@@ -4190,7 +4396,10 @@ export const api = {
   },
 
   reportOverview(token: string, range: ReportRange) {
-    return apiFetch<ReportOverview>("/reports/overview", { token, query: range });
+    return apiFetch<ReportOverview>("/reports/overview", {
+      token,
+      query: range,
+    });
   },
   reportReconciliation(token: string, range: ReportRange) {
     return apiFetch<ReconciliationReport>("/reports/reconciliation", {
@@ -4202,13 +4411,22 @@ export const api = {
     return apiFetch<ConsistencyReport>("/reports/consistency", { token });
   },
   reportPayments(token: string, range: ReportRange) {
-    return apiFetch<PaymentsReport>("/reports/payments", { token, query: range });
+    return apiFetch<PaymentsReport>("/reports/payments", {
+      token,
+      query: range,
+    });
   },
   reportProducts(token: string, range: ReportRange) {
-    return apiFetch<ProductsReport>("/reports/products", { token, query: range });
+    return apiFetch<ProductsReport>("/reports/products", {
+      token,
+      query: range,
+    });
   },
   reportCategories(token: string, range: ReportRange) {
-    return apiFetch<CategoriesReport>("/reports/categories", { token, query: range });
+    return apiFetch<CategoriesReport>("/reports/categories", {
+      token,
+      query: range,
+    });
   },
   reportCash(token: string, range: ReportRange) {
     return apiFetch<CashReport>("/reports/cash", { token, query: range });
@@ -4217,16 +4435,28 @@ export const api = {
     return apiFetch<TablesReport>("/reports/tables", { token, query: range });
   },
   reportProduction(token: string, range: ReportRange) {
-    return apiFetch<ProductionReport>("/reports/production", { token, query: range });
+    return apiFetch<ProductionReport>("/reports/production", {
+      token,
+      query: range,
+    });
   },
   reportInventory(token: string, range: ReportRange) {
-    return apiFetch<InventoryReport>("/reports/inventory", { token, query: range });
+    return apiFetch<InventoryReport>("/reports/inventory", {
+      token,
+      query: range,
+    });
   },
   reportCustomers(token: string, range: ReportRange) {
-    return apiFetch<CustomersReport>("/reports/customers", { token, query: range });
+    return apiFetch<CustomersReport>("/reports/customers", {
+      token,
+      query: range,
+    });
   },
   reportReservations(token: string, range: ReportRange) {
-    return apiFetch<ReservationsReport>("/reports/reservations", { token, query: range });
+    return apiFetch<ReservationsReport>("/reports/reservations", {
+      token,
+      query: range,
+    });
   },
 
   branchSettings(token: string) {
@@ -4474,10 +4704,11 @@ export const api = {
   },
 
   ignorePayments(token: string, paymentIds: string[], note: string) {
-    return apiFetch<{ ignored: number }>(
-      "/cash-registers/payments/ignore",
-      { method: "POST", token, body: { paymentIds, note } },
-    );
+    return apiFetch<{ ignored: number }>("/cash-registers/payments/ignore", {
+      method: "POST",
+      token,
+      body: { paymentIds, note },
+    });
   },
 
   cashRegisters(
@@ -4691,5 +4922,4 @@ export const api = {
       });
     },
   },
-
 };

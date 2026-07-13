@@ -13,6 +13,7 @@ import {
   Settings2,
   Shield,
   ShieldAlert,
+  ShieldCheck,
   Table2,
 } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
@@ -20,6 +21,7 @@ import { useTranslation } from "react-i18next";
 import { ApiError, api, type BranchSettings } from "../../lib/api";
 import { AdminCenter } from "../admin/AdminCenter";
 import { DeliveryLocationCard } from "../delivery/DeliveryLocationCard";
+import { MfaSecurityPanel } from "./MfaSecurityPanel";
 import { settingGroups, type SettingField } from "./settings.config";
 
 type Props = {
@@ -84,6 +86,13 @@ export function SettingsCenter({
 
       <div className="set-shell">
         <nav className="set-nav">
+          <button
+            className={active === "personal-security" ? "is-active" : ""}
+            onClick={() => setActive("personal-security")}
+          >
+            <ShieldCheck size={16} />
+            Minha segurança
+          </button>
           {canView &&
             settingGroups.map((group) => (
               <button
@@ -107,7 +116,9 @@ export function SettingsCenter({
         </nav>
 
         <div className="set-body">
-          {active === "users" ? (
+          {active === "personal-security" ? (
+            <MfaSecurityPanel token={token as string} />
+          ) : active === "users" ? (
             <AdminCenter
               token={token}
               canViewUsers={canViewUsers}
@@ -118,7 +129,10 @@ export function SettingsCenter({
           ) : (
             <>
               {active === "general" && (
-                <DeliveryLocationCard token={token as string} canManage={canManage} />
+                <DeliveryLocationCard
+                  token={token as string}
+                  canManage={canManage}
+                />
               )}
               <SettingsPanel
                 key={active}
@@ -241,8 +255,16 @@ function SettingsPanel({
         </div>
       )}
 
-      {saved && <div className="set-applied" role="status">Configuração aplicada à operação.</div>}
-      {error && <div className="cust-form-error" role="alert">{error}</div>}
+      {saved && (
+        <div className="set-applied" role="status">
+          Configuração aplicada à operação.
+        </div>
+      )}
+      {error && (
+        <div className="cust-form-error" role="alert">
+          {error}
+        </div>
+      )}
     </div>
   );
 }

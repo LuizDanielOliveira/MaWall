@@ -5,13 +5,34 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { PermissionGuard } from './guards/permission.guard';
+import { StepUpGuard } from './guards/step-up.guard';
 import { SuperAdminGuard } from './guards/super-admin.guard';
+import { MfaCryptoService } from './mfa-crypto.service';
+import { MfaService } from './mfa.service';
+import { TotpProviderService } from './totp-provider.service';
 
 @Global()
 @Module({
   imports: [UsersModule, JwtModule.register({})],
   controllers: [AuthController],
-  providers: [AuthService, JwtAuthGuard, PermissionGuard, SuperAdminGuard],
-  exports: [AuthService, JwtAuthGuard, PermissionGuard, JwtModule, UsersModule],
+  providers: [
+    AuthService,
+    MfaService,
+    MfaCryptoService,
+    TotpProviderService,
+    JwtAuthGuard,
+    PermissionGuard,
+    SuperAdminGuard,
+    StepUpGuard,
+  ],
+  exports: [
+    AuthService,
+    MfaService,
+    JwtAuthGuard,
+    PermissionGuard,
+    StepUpGuard,
+    JwtModule,
+    UsersModule,
+  ],
 })
 export class AuthModule {}

@@ -18,6 +18,10 @@ export type JwtPayload = Record<string, unknown> & {
   email: string;
   /** Untrusted until JwtAuthGuard validates and compares it with AuthUser. */
   authVersion?: number;
+  /** Unix timestamp (seconds) of a recently consumed second factor. */
+  mfaVerifiedAt?: number;
+  /** Authentication methods used to create this access token. */
+  amr?: string[];
 };
 
 export type AuthenticatedRequest = Request & {

@@ -212,6 +212,7 @@ export class UsersService {
       });
       await tx.userRole.createMany({
         data: dto.roleIds.map((roleId) => ({
+          tenantId: actor.tenantId,
           userId: created.id,
           roleId,
         })),
@@ -328,6 +329,7 @@ export class UsersService {
       if (dto.roleIds.length > 0) {
         await tx.userRole.createMany({
           data: dto.roleIds.map((roleId) => ({
+            tenantId: actor.tenantId,
             userId: id,
             roleId,
           })),

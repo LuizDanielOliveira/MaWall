@@ -47,6 +47,8 @@ import { BrainModule } from './brain/brain.module';
 import { DeliveryModule } from './delivery/delivery.module';
 import { CsrfOriginGuard } from './auth/guards/csrf-origin.guard';
 import { RedisThrottlerOptionsFactory } from './rate-limit/redis-throttler.storage';
+import { HttpObservabilityInterceptor } from './observability/http-observability.interceptor';
+import { ObservabilityModule } from './observability/observability.module';
 
 @Module({
   imports: [
@@ -61,6 +63,7 @@ import { RedisThrottlerOptionsFactory } from './rate-limit/redis-throttler.stora
       useClass: RedisThrottlerOptionsFactory,
     }),
     DatabaseModule,
+    ObservabilityModule,
     DomainEventsModule,
     ProjectionsModule,
     DeadlinesModule,
@@ -105,6 +108,8 @@ import { RedisThrottlerOptionsFactory } from './rate-limit/redis-throttler.stora
     { provide: APP_GUARD, useClass: CsrfOriginGuard },
     // Aplica o rate limiting a todas as rotas HTTP.
     { provide: APP_GUARD, useClass: ThrottlerGuard },
+    // Correlaciona, mede e registra toda requisição antes dos demais interceptors.
+    { provide: APP_INTERCEPTOR, useClass: HttpObservabilityInterceptor },
     // Aplica Idempotency-Key a comandos HTTP autenticados e evita retries duplicados.
     { provide: APP_INTERCEPTOR, useClass: HttpIdempotencyInterceptor },
     // Stream de atividade da plataforma (console rede neural do super-admin).

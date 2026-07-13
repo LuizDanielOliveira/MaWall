@@ -12,6 +12,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { StepUpGuard } from '../auth/guards/step-up.guard';
 import type { JwtPayload } from '../auth/auth.types';
 import {
   CreateRoleDto,
@@ -38,12 +39,14 @@ export class RolesController {
   }
 
   @RequirePermissions('role.manage')
+  @UseGuards(StepUpGuard)
   @Post()
   create(@CurrentUser() user: JwtPayload, @Body() dto: CreateRoleDto) {
     return this.rolesService.create(user, dto);
   }
 
   @RequirePermissions('role.manage')
+  @UseGuards(StepUpGuard)
   @Patch(':id')
   update(
     @CurrentUser() user: JwtPayload,
@@ -54,6 +57,7 @@ export class RolesController {
   }
 
   @RequirePermissions('role.manage')
+  @UseGuards(StepUpGuard)
   @Put(':id/permissions')
   setPermissions(
     @CurrentUser() user: JwtPayload,

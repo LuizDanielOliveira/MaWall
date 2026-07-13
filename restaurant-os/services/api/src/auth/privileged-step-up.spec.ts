@@ -1,0 +1,47 @@
+import { GUARDS_METADATA } from '@nestjs/common/constants';
+import { RolesController } from '../roles/roles.controller';
+import { PlatformController } from '../tenants/platform.controller';
+import { UsersController } from '../users/users.controller';
+import { AuthController } from './auth.controller';
+import { StepUpGuard } from './guards/step-up.guard';
+
+describe('privileged mutation step-up coverage', () => {
+  function guards(target: object, method: string) {
+    const handler = (target as Record<string, unknown>)[method];
+    return (Reflect.getMetadata(GUARDS_METADATA, handler as object) ??
+      []) as unknown[];
+  }
+
+  it.each([
+    'create',
+    'update',
+    'activate',
+    'deactivate',
+    'resetPassword',
+    'setRoles',
+  ])('protects UsersController.%s, including create-with-roleIds', (method) => {
+    expect(guards(UsersController.prototype, method)).toContain(StepUpGuard);
+  });
+
+  it.each(['create', 'update', 'setPermissions'])(
+    'protects RolesController.%s',
+    (method) => {
+      expect(guards(RolesController.prototype, method)).toContain(StepUpGuard);
+    },
+  );
+
+  it.each(['provision', 'resetPassword', 'updateEmail'])(
+    'protects privileged PlatformController.%s',
+    (method) => {
+      expect(guards(PlatformController.prototype, method)).toContain(
+        StepUpGuard,
+      );
+    },
+  );
+
+  it('protects superadmin impersonation', () => {
+    expect(guards(AuthController.prototype, 'impersonate')).toContain(
+      StepUpGuard,
+    );
+  });
+});

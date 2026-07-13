@@ -13,6 +13,8 @@ import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { UsersService } from '../users/users.service';
 import type { JwtPayload } from './auth.types';
+import type { VerifyMfaFactorDto } from './dto/mfa.dto';
+import { MfaService } from './mfa.service';
 import { isSuperAdminEmail } from './super-admin';
 
 type TokenSubject = {
@@ -33,6 +35,7 @@ export class AuthService {
     private readonly configService: ConfigService,
     private readonly auditLogService: AuditLogService,
     private readonly prisma: PrismaService,
+    private readonly mfaService: MfaService,
   ) {}
 
   /**
@@ -65,13 +68,18 @@ export class AuthService {
       });
   }
 
-  private async signAccessToken(subject: TokenSubject) {
+  private async signAccessToken(
+    subject: TokenSubject,
+    secondFactor?: { verifiedAt: number },
+  ) {
     const payload: JwtPayload = {
       sub: subject.id,
       tenantId: subject.tenantId,
       branchId: subject.branchId,
       email: subject.email,
       authVersion: subject.authVersion,
+      amr: secondFactor ? ['pwd', 'mfa'] : ['pwd'],
+      ...(secondFactor ? { mfaVerifiedAt: secondFactor.verifiedAt } : {}),
     };
 
     const expiresIn = this.configService.get<string>(
@@ -119,7 +127,7 @@ export class AuthService {
     return raw;
   }
 
-  async login(email: string, password: string, ip?: string) {
+  async login(email: string, password: string, remember = false, ip?: string) {
     const user = await this.usersService.findByEmail(email);
 
     if (!user) {
@@ -137,6 +145,18 @@ export class AuthService {
     if (user.status !== 'ACTIVE') {
       await this.logFailedLogin(email, 'inactive_user', ip, user);
       throw new UnauthorizedException('Usuário inativo ou bloqueado');
+    }
+
+    const mfaChallenge = await this.mfaService.createLoginChallenge(
+      user,
+      remember,
+      ip,
+    );
+    if (mfaChallenge) {
+      return {
+        mfaRequired: true as const,
+        ...mfaChallenge,
+      };
     }
 
     const accessToken = await this.signAccessToken(user);
@@ -158,6 +178,7 @@ export class AuthService {
       });
 
     return {
+      mfaRequired: false as const,
       accessToken,
       refreshToken,
       user: authUser
@@ -169,6 +190,55 @@ export class AuthService {
             ),
           }
         : authUser,
+    };
+  }
+
+  async completeMfaLogin(challengeToken: string, factor: VerifyMfaFactorDto) {
+    const completed = await this.mfaService.completeLoginChallenge(
+      challengeToken,
+      factor,
+    );
+    const accessToken = await this.signAccessToken(completed.user, {
+      verifiedAt: completed.verifiedAt,
+    });
+    const refreshToken = await this.issueRefreshToken(completed.user.id);
+    const authUser = await this.usersService.findAuthUserById(
+      completed.user.id,
+    );
+    if (!authUser) {
+      throw new UnauthorizedException('Sessão revogada.');
+    }
+
+    return {
+      accessToken,
+      refreshToken,
+      remember: completed.remember,
+      user: {
+        ...authUser,
+        isSuperAdmin: isSuperAdminEmail(
+          authUser.email,
+          this.configService.get<string>('SUPER_ADMIN_EMAILS'),
+        ),
+      },
+    };
+  }
+
+  async stepUp(actor: JwtPayload, factor: VerifyMfaFactorDto) {
+    const authUser = await this.usersService.findAuthUserById(actor.sub);
+    if (
+      !authUser ||
+      authUser.tenantId !== actor.tenantId ||
+      authUser.branchId !== actor.branchId ||
+      authUser.email.toLowerCase() !== actor.email.toLowerCase() ||
+      authUser.authVersion !== actor.authVersion
+    ) {
+      throw new UnauthorizedException('Sessão revogada.');
+    }
+
+    const { verifiedAt } = await this.mfaService.stepUp(actor, factor);
+    return {
+      accessToken: await this.signAccessToken(authUser, { verifiedAt }),
+      verifiedAt,
     };
   }
 

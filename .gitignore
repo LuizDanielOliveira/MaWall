@@ -30,5 +30,8 @@ coverage/
 **/.cache/
 **/node_modules/.cache/
 
+# Backups locais podem conter dados pessoais e segredos operacionais.
+restaurant-os/artifacts/backups/
+
 .DS_Store
 Thumbs.db

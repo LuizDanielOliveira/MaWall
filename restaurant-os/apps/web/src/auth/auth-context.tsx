@@ -7,21 +7,23 @@ import {
   useRef,
   useState,
   type ReactNode,
-} from 'react';
-import { flushSync } from 'react-dom';
+} from "react";
+import { flushSync } from "react-dom";
 import {
   api,
   onAuthExpired,
   resetAuthSessionState,
   type AuthUser,
-} from '../lib/api';
+  type LoginResponse,
+  type MfaFactorType,
+} from "../lib/api";
 
 /**
  * Sentinela de sessão. O access token vive apenas em cookie httpOnly (inacessível
  * ao JS), então o front não guarda o token de verdade — usa este marcador só para
  * sinalizar "logado" aos componentes que ainda recebem `token`.
  */
-const COOKIE_SESSION = 'cookie';
+const COOKIE_SESSION = "cookie";
 
 /** Cross-fade cinematográfico entre login e dashboard (View Transitions API). */
 function withViewTransition(update: () => void) {
@@ -29,8 +31,8 @@ function withViewTransition(update: () => void) {
     startViewTransition?: (cb: () => void) => void;
   };
   const reduce =
-    typeof window !== 'undefined' &&
-    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   if (doc.startViewTransition && !reduce) {
     doc.startViewTransition(() => flushSync(update));
   } else {
@@ -42,8 +44,30 @@ type AuthContextValue = {
   token: string | null;
   user: AuthUser | null;
   loading: boolean;
+  initializing: boolean;
   error: string | null;
-  login: (email: string, password: string, remember?: boolean) => Promise<void>;
+  notice: string | null;
+  recoveryCodes: {
+    codes: string[];
+    reauthenticationRequired: boolean;
+  } | null;
+  login: (
+    email: string,
+    password: string,
+    remember?: boolean,
+  ) => Promise<LoginResponse>;
+  completeMfaLogin: (
+    challengeToken: string,
+    type: MfaFactorType,
+    code: string,
+  ) => Promise<void>;
+  presentRecoveryCodes: (
+    codes: string[],
+    reauthenticationRequired: boolean,
+  ) => void;
+  acknowledgeRecoveryCodes: () => void;
+  requireReauthentication: (message: string) => void;
+  clearAuthMessages: () => void;
   logout: () => void;
 };
 
@@ -53,7 +77,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [initializing, setInitializing] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [recoveryCodes, setRecoveryCodes] = useState<{
+    codes: string[];
+    reauthenticationRequired: boolean;
+  } | null>(null);
   const authenticatedRef = useRef(false);
 
   useEffect(
@@ -65,9 +95,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setToken(null);
           setUser(null);
           setLoading(false);
+          setInitializing(false);
           setError(
             wasAuthenticated
-              ? 'Sua sessão expirou. Entre novamente para continuar.'
+              ? "Sua sessão expirou. Entre novamente para continuar."
               : null,
           );
         });
@@ -94,7 +125,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(null);
         setToken(null);
       } finally {
-        if (active) setLoading(false);
+        if (active) {
+          setLoading(false);
+          setInitializing(false);
+        }
       }
     })();
 
@@ -103,23 +137,97 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const login = useCallback(async (email: string, password: string, remember = false) => {
-    setLoading(true);
-    setError(null);
+  const login = useCallback(
+    async (email: string, password: string, remember = false) => {
+      setLoading(true);
+      setError(null);
+      setNotice(null);
 
-    try {
-      const { user: loggedUser } = await api.login(email, password, remember);
-      authenticatedRef.current = true;
-      withViewTransition(() => {
-        setUser(loggedUser);
-        setToken(COOKIE_SESSION);
+      try {
+        const response = await api.login(email, password, remember);
+        if (!response.mfaRequired) {
+          authenticatedRef.current = true;
+          withViewTransition(() => {
+            setUser(response.user);
+            setToken(COOKIE_SESSION);
+          });
+        }
+        return response;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Erro ao fazer login");
+        throw err;
+      } finally {
+        setLoading(false);
+      }
+    },
+    [],
+  );
+
+  const completeMfaLogin = useCallback(
+    async (challengeToken: string, type: MfaFactorType, code: string) => {
+      setLoading(true);
+      setError(null);
+      setNotice(null);
+      try {
+        const response = await api.completeMfaLogin(challengeToken, type, code);
+        authenticatedRef.current = true;
+        withViewTransition(() => {
+          setUser(response.user);
+          setToken(COOKIE_SESSION);
+        });
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Erro ao confirmar o segundo fator",
+        );
+        throw err;
+      } finally {
+        setLoading(false);
+      }
+    },
+    [],
+  );
+
+  const presentRecoveryCodes = useCallback(
+    (codes: string[], reauthenticationRequired: boolean) => {
+      setRecoveryCodes({
+        codes: [...codes],
+        reauthenticationRequired,
       });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao fazer login');
-      throw err;
-    } finally {
-      setLoading(false);
-    }
+    },
+    [],
+  );
+
+  const acknowledgeRecoveryCodes = useCallback(() => {
+    const mustReauthenticate = recoveryCodes?.reauthenticationRequired === true;
+    setRecoveryCodes(null);
+    if (!mustReauthenticate) return;
+
+    authenticatedRef.current = false;
+    resetAuthSessionState();
+    setUser(null);
+    setToken(null);
+    setError(null);
+    setNotice("MFA ativado. Entre novamente usando seu segundo fator.");
+  }, [recoveryCodes]);
+
+  const requireReauthentication = useCallback((message: string) => {
+    void api.logout().catch(() => {
+      /* o servidor ja pode ter invalidado a sessao */
+    });
+    resetAuthSessionState();
+    authenticatedRef.current = false;
+    setRecoveryCodes(null);
+    setUser(null);
+    setToken(null);
+    setError(null);
+    setNotice(message);
+  }, []);
+
+  const clearAuthMessages = useCallback(() => {
+    setError(null);
+    setNotice(null);
   }, []);
 
   const logout = useCallback(() => {
@@ -130,6 +238,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     resetAuthSessionState();
     authenticatedRef.current = false;
     setError(null);
+    setNotice(null);
+    setRecoveryCodes(null);
     setToken(null);
     setUser(null);
   }, []);
@@ -139,11 +249,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       token,
       user,
       loading,
+      initializing,
       error,
+      notice,
+      recoveryCodes,
       login,
+      completeMfaLogin,
+      presentRecoveryCodes,
+      acknowledgeRecoveryCodes,
+      requireReauthentication,
+      clearAuthMessages,
       logout,
     }),
-    [token, user, loading, error, login, logout],
+    [
+      token,
+      user,
+      loading,
+      initializing,
+      error,
+      notice,
+      recoveryCodes,
+      login,
+      completeMfaLogin,
+      presentRecoveryCodes,
+      acknowledgeRecoveryCodes,
+      requireReauthentication,
+      clearAuthMessages,
+      logout,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
@@ -153,7 +286,7 @@ export function useAuth() {
   const context = useContext(AuthContext);
 
   if (!context) {
-    throw new Error('useAuth deve ser usado dentro de AuthProvider');
+    throw new Error("useAuth deve ser usado dentro de AuthProvider");
   }
 
   return context;

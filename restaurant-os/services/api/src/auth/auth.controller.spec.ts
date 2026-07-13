@@ -56,6 +56,7 @@ describe('AuthController', () => {
       controller: new AuthController(
         authService as never,
         configService as never,
+        {} as never,
       ),
       cookieCalls,
       res,

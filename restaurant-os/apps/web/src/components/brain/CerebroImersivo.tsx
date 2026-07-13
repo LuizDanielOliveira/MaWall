@@ -147,7 +147,6 @@ export function CerebroImersivo({
     starsWarpRef.current();
     const timer = window.setTimeout(() => setChipsVisible(true), 1300);
     return () => window.clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // ---- Typewriter do console de raciocínio, sobre pensamentos reais ----
@@ -1377,7 +1376,6 @@ export function CerebroImersivo({
       renderer.dispose();
     };
     // Cena montada uma vez; dados vivos chegam via refs (hubsRef/edgesRef).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [regions]);
 
   return (

@@ -13,6 +13,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { StepUpGuard } from '../auth/guards/step-up.guard';
 import type { JwtPayload } from '../auth/auth.types';
 import {
   CreateUserDto,
@@ -46,12 +47,14 @@ export class UsersController {
   }
 
   @RequirePermissions('user.manage')
+  @UseGuards(StepUpGuard)
   @Post()
   create(@CurrentUser() user: JwtPayload, @Body() dto: CreateUserDto) {
     return this.usersService.create(user, dto);
   }
 
   @RequirePermissions('user.manage')
+  @UseGuards(StepUpGuard)
   @Patch(':id')
   update(
     @CurrentUser() user: JwtPayload,
@@ -62,18 +65,21 @@ export class UsersController {
   }
 
   @RequirePermissions('user.manage')
+  @UseGuards(StepUpGuard)
   @Patch(':id/activate')
   activate(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
     return this.usersService.setStatus(user, id, UserStatus.ACTIVE);
   }
 
   @RequirePermissions('user.manage')
+  @UseGuards(StepUpGuard)
   @Patch(':id/deactivate')
   deactivate(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
     return this.usersService.setStatus(user, id, UserStatus.INACTIVE);
   }
 
   @RequirePermissions('user.manage')
+  @UseGuards(StepUpGuard)
   @Patch(':id/password')
   resetPassword(
     @CurrentUser() user: JwtPayload,
@@ -84,6 +90,7 @@ export class UsersController {
   }
 
   @RequirePermissions('user.manage')
+  @UseGuards(StepUpGuard)
   @Put(':id/roles')
   setRoles(
     @CurrentUser() user: JwtPayload,

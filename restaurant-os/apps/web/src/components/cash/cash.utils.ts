@@ -1,5 +1,5 @@
 import { ApiError } from "../../lib/api";
-import { formatCurrency, formatDateTime } from "../../ui/formatters";
+import { formatDateTime } from "../../ui/formatters";
 
 // Rótulos/formatos canônicos (Design System), reexportados para os call sites.
 export {

@@ -1,7 +1,9 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  Header,
   Ip,
   Post,
   Req,
@@ -16,8 +18,16 @@ import { AuthService } from './auth.service';
 import type { JwtPayload } from './auth.types';
 import { CurrentUser } from './decorators/current-user.decorator';
 import { LoginDto } from './dto/login.dto';
+import {
+  CompleteMfaLoginDto,
+  ConfirmMfaEnrollmentDto,
+  StartMfaEnrollmentDto,
+  VerifyMfaFactorDto,
+} from './dto/mfa.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { StepUpGuard } from './guards/step-up.guard';
 import { SuperAdminGuard } from './guards/super-admin.guard';
+import { MfaService } from './mfa.service';
 
 const ACCESS_COOKIE = 'access_token';
 const REFRESH_COOKIE = 'refresh_token';
@@ -31,6 +41,7 @@ export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly configService: ConfigService,
+    private readonly mfaService: MfaService,
   ) {}
 
   private cookieBase(): CookieOptions {
@@ -84,6 +95,18 @@ export class AuthController {
     return csrfToken;
   }
 
+  private setAccessCookie(
+    res: Response,
+    accessToken: string,
+    persistent: boolean,
+  ) {
+    res.cookie(ACCESS_COOKIE, accessToken, {
+      ...this.cookieBase(),
+      path: '/',
+      ...(persistent ? { maxAge: COOKIE_MAX_AGE_MS } : {}),
+    });
+  }
+
   private clearAuthCookies(res: Response) {
     const base = this.cookieBase();
     res.clearCookie(ACCESS_COOKIE, { ...base, path: '/' });
@@ -94,24 +117,123 @@ export class AuthController {
 
   // Anti-brute-force: no maximo 5 tentativas de login por minuto por IP.
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Header('Cache-Control', 'no-store')
   @Post('login')
   async login(
     @Body() dto: LoginDto,
     @Ip() ip: string,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const { accessToken, refreshToken, user } = await this.authService.login(
+    const result = await this.authService.login(
       dto.email,
       dto.password,
+      dto.remember === true,
       ip,
     );
+    if (result.mfaRequired) {
+      this.clearAuthCookies(res);
+      return result;
+    }
+
+    const { accessToken, refreshToken, user } = result;
     const csrfToken = this.setAuthCookies(
       res,
       accessToken,
       refreshToken,
       dto.remember === true,
     );
+    return { mfaRequired: false, user, csrfToken };
+  }
+
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Header('Cache-Control', 'no-store')
+  @Post('mfa/login/complete')
+  async completeMfaLogin(
+    @Body() dto: CompleteMfaLoginDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { accessToken, refreshToken, remember, user } =
+      await this.authService.completeMfaLogin(dto.challengeToken, dto);
+    const csrfToken = this.setAuthCookies(
+      res,
+      accessToken,
+      refreshToken,
+      remember,
+    );
     return { user, csrfToken };
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('mfa')
+  mfaStatus(@CurrentUser() user: JwtPayload) {
+    return this.mfaService.status(user.sub);
+  }
+
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  @Header('Cache-Control', 'no-store')
+  @UseGuards(JwtAuthGuard)
+  @Post('mfa/enrollment')
+  startMfaEnrollment(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: StartMfaEnrollmentDto,
+  ) {
+    return this.mfaService.startEnrollment(user.sub, dto.currentPassword);
+  }
+
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Header('Cache-Control', 'no-store')
+  @UseGuards(JwtAuthGuard)
+  @Post('mfa/enrollment/confirm')
+  async confirmMfaEnrollment(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: ConfirmMfaEnrollmentDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.mfaService.confirmEnrollment(user.sub, dto.code);
+    this.clearAuthCookies(res);
+    return result;
+  }
+
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Header('Cache-Control', 'no-store')
+  @UseGuards(JwtAuthGuard)
+  @Post('mfa/step-up')
+  async stepUp(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: VerifyMfaFactorDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { accessToken, verifiedAt } = await this.authService.stepUp(
+      user,
+      dto,
+    );
+    this.setAccessCookie(
+      res,
+      accessToken,
+      req.cookies?.[PERSISTENCE_COOKIE] === '1',
+    );
+    return { success: true, verifiedAt };
+  }
+
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  @Header('Cache-Control', 'no-store')
+  @UseGuards(JwtAuthGuard, StepUpGuard)
+  @Post('mfa/recovery-codes/regenerate')
+  regenerateRecoveryCodes(@CurrentUser() user: JwtPayload) {
+    return this.mfaService.regenerateRecoveryCodes(user);
+  }
+
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  @UseGuards(JwtAuthGuard, StepUpGuard)
+  @Delete('mfa')
+  async disableMfa(
+    @CurrentUser() user: JwtPayload,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.mfaService.disable(user);
+    this.clearAuthCookies(res);
+    return result;
   }
 
   /**
@@ -119,7 +241,7 @@ export class AuthController {
    * Substitui a sessao atual pelos cookies do alvo. Sempre auditado.
    */
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
-  @UseGuards(JwtAuthGuard, SuperAdminGuard)
+  @UseGuards(JwtAuthGuard, SuperAdminGuard, StepUpGuard)
   @Post('impersonate')
   async impersonate(
     @Body() body: { userId?: string; reason?: string },

@@ -11,6 +11,7 @@ import { Throttle } from '@nestjs/throttler';
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { StepUpGuard } from '../auth/guards/step-up.guard';
 import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
 import { ProvisionTenantDto } from './dto/provision-tenant.dto';
 import { TenantsService } from './tenants.service';
@@ -39,6 +40,7 @@ export class PlatformController {
   }
 
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @UseGuards(StepUpGuard)
   @Post('tenants')
   provision(@Body() dto: ProvisionTenantDto, @CurrentUser() user: JwtPayload) {
     return this.tenantsService.provision(dto, user.email);
@@ -46,6 +48,7 @@ export class PlatformController {
 
   /** Redefine a senha de um usuário de qualquer cliente. Auditado. */
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @UseGuards(StepUpGuard)
   @Post('users/:id/reset-password')
   resetPassword(
     @Param('id') id: string,
@@ -61,6 +64,7 @@ export class PlatformController {
 
   /** Troca o e-mail (login) de um usuário de qualquer cliente. Auditado. */
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @UseGuards(StepUpGuard)
   @Patch('users/:id/email')
   updateEmail(
     @Param('id') id: string,

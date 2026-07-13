@@ -18,6 +18,7 @@ import { LeaderLockService } from '../common/leader-lock.service';
 @Injectable()
 export class InitiativeMonitor implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(InitiativeMonitor.name);
+  private bootTimer: NodeJS.Timeout | null = null;
   private timer: NodeJS.Timeout | null = null;
   private running = false;
 
@@ -39,14 +40,22 @@ export class InitiativeMonitor implements OnModuleInit, OnModuleDestroy {
       'INITIATIVE_INTERVAL_MS',
       10 * 60_000,
     );
-    this.timer = setInterval(() => void this.tick(), intervalMs);
+    this.timer = setInterval(() => this.runScheduledTick(), intervalMs);
     this.timer.unref?.();
     // Primeiro ciclo logo após o boot (fora do caminho de startup).
-    setTimeout(() => void this.tick(), 90_000).unref?.();
+    this.bootTimer = setTimeout(() => {
+      this.bootTimer = null;
+      this.runScheduledTick();
+    }, 90_000);
+    this.bootTimer.unref?.();
     this.logger.log(`Initiative monitor ativo (intervalo=${intervalMs}ms)`);
   }
 
   onModuleDestroy() {
+    if (this.bootTimer) {
+      clearTimeout(this.bootTimer);
+      this.bootTimer = null;
+    }
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
@@ -61,9 +70,20 @@ export class InitiativeMonitor implements OnModuleInit, OnModuleDestroy {
       await this.leaderLock.runExclusive('initiative-monitor', () =>
         this.runTick(now),
       );
+    } catch (error) {
+      this.reportTickFailure(error);
     } finally {
       this.running = false;
     }
+  }
+
+  private runScheduledTick(): void {
+    void this.tick().catch((error) => this.reportTickFailure(error));
+  }
+
+  private reportTickFailure(error: unknown): void {
+    const message = error instanceof Error ? error.message : String(error);
+    this.logger.error(`Initiative tick falhou: ${message}`);
   }
 
   private async runTick(now: Date): Promise<void> {

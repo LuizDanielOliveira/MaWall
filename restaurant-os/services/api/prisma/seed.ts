@@ -606,6 +606,7 @@ async function main() {
         },
         update: {},
         create: {
+          tenantId: tenant.id,
           userId: user.id,
           roleId: role.id,
         },

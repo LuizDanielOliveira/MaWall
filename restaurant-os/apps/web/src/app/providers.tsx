@@ -1,10 +1,11 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useEffect } from 'react';
-import { AuthProvider } from '../auth/auth-context';
-import { onAuthExpired } from '../lib/api';
-import { RealtimeProvider } from '../realtime/RealtimeProvider';
-import { App } from './App';
-import { SettingsProvider } from './settings-context';
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { AuthProvider } from "../auth/auth-context";
+import { MfaStepUpProvider } from "../auth/MfaStepUpProvider";
+import { onAuthExpired } from "../lib/api";
+import { RealtimeProvider } from "../realtime/RealtimeProvider";
+import { App } from "./App";
+import { SettingsProvider } from "./settings-context";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -33,13 +34,15 @@ export function Providers() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <SessionQueryBoundary>
-          <RealtimeProvider>
-            <SettingsProvider>
-              <App />
-            </SettingsProvider>
-          </RealtimeProvider>
-        </SessionQueryBoundary>
+        <MfaStepUpProvider>
+          <SessionQueryBoundary>
+            <RealtimeProvider>
+              <SettingsProvider>
+                <App />
+              </SettingsProvider>
+            </RealtimeProvider>
+          </SessionQueryBoundary>
+        </MfaStepUpProvider>
       </AuthProvider>
     </QueryClientProvider>
   );

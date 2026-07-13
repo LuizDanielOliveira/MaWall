@@ -327,7 +327,11 @@ export class TenantsService {
       });
       if (ownerRoleId) {
         await tx.userRole.create({
-          data: { userId: owner.id, roleId: ownerRoleId },
+          data: {
+            tenantId: tenant.id,
+            userId: owner.id,
+            roleId: ownerRoleId,
+          },
         });
       }
 

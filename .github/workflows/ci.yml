@@ -70,6 +70,12 @@ jobs:
       - name: Generate Prisma client
         run: pnpm --filter api db:generate
 
+      - name: Enforce tenant isolation contract
+        run: pnpm check:tenant-isolation
+
+      - name: Verify MFA runtime compatibility
+        run: pnpm check:mfa-runtime
+
       - name: Lint without mutation
         run: pnpm lint:check
 

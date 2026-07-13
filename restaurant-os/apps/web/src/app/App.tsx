@@ -1,20 +1,21 @@
-import { lazy, Suspense, type ReactNode } from 'react';
-import { useAuth } from '../auth/auth-context';
-import { LoginPage } from '../auth/LoginPage';
-import { isWaiterOnly } from '../waiter/waiter-data';
+import { lazy, Suspense, type ReactNode } from "react";
+import { useAuth } from "../auth/auth-context";
+import { LoginPage } from "../auth/LoginPage";
+import { RecoveryCodesPage } from "../auth/RecoveryCodesPage";
+import { isWaiterOnly } from "../waiter/waiter-data";
 
 const OperationalDashboard = lazy(() =>
-  import('../pages/OperationalDashboard').then((module) => ({
+  import("../pages/OperationalDashboard").then((module) => ({
     default: module.OperationalDashboard,
   })),
 );
 const PlatformAccountsPage = lazy(() =>
-  import('../pages/PlatformAccountsPage').then((module) => ({
+  import("../pages/PlatformAccountsPage").then((module) => ({
     default: module.PlatformAccountsPage,
   })),
 );
 const WaiterApp = lazy(() =>
-  import('../waiter/WaiterApp').then((module) => ({
+  import("../waiter/WaiterApp").then((module) => ({
     default: module.WaiterApp,
   })),
 );
@@ -36,9 +37,13 @@ function LazyScreen({ children }: { children: ReactNode }) {
 }
 
 export function App() {
-  const { token, user, loading } = useAuth();
+  const { token, user, initializing, recoveryCodes } = useAuth();
 
-  if (loading) {
+  if (recoveryCodes) {
+    return <RecoveryCodesPage />;
+  }
+
+  if (initializing) {
     return <BootScreen />;
   }
 
@@ -46,10 +51,10 @@ export function App() {
     return <LoginPage />;
   }
 
-  const path = typeof window !== 'undefined' ? window.location.pathname : '/';
+  const path = typeof window !== "undefined" ? window.location.pathname : "/";
 
   // Área da plataforma (super-admin): criação/gestão de contas de clientes.
-  if (path.startsWith('/platform')) {
+  if (path.startsWith("/platform")) {
     return (
       <LazyScreen>
         <PlatformAccountsPage />
@@ -59,7 +64,7 @@ export function App() {
 
   // Modo aplicativo do garçom (mobile-first, instalável). Subtree isolado —
   // o dashboard administrativo não é montado aqui.
-  if (path.startsWith('/waiter')) {
+  if (path.startsWith("/waiter")) {
     return (
       <LazyScreen>
         <WaiterApp />
@@ -69,7 +74,7 @@ export function App() {
 
   // Garçom "puro" cai direto no app de salão, sem ver o dashboard.
   if (isWaiterOnly(user)) {
-    window.location.replace('/waiter/tables');
+    window.location.replace("/waiter/tables");
     return <BootScreen />;
   }
 

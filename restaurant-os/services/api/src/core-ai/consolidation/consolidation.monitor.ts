@@ -18,6 +18,7 @@ import { LeaderLockService } from '../common/leader-lock.service';
 @Injectable()
 export class ConsolidationMonitor implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(ConsolidationMonitor.name);
+  private bootTimer: NodeJS.Timeout | null = null;
   private timer: NodeJS.Timeout | null = null;
   private running = false;
 
@@ -41,14 +42,22 @@ export class ConsolidationMonitor implements OnModuleInit, OnModuleDestroy {
       'CONSOLIDATION_INTERVAL_MS',
       6 * 60 * 60_000,
     );
-    this.timer = setInterval(() => void this.tick(), intervalMs);
+    this.timer = setInterval(() => this.runScheduledTick(), intervalMs);
     this.timer.unref?.();
     // Primeira consolidação logo após o boot (fora do caminho de startup).
-    setTimeout(() => void this.tick(), 60_000).unref?.();
+    this.bootTimer = setTimeout(() => {
+      this.bootTimer = null;
+      this.runScheduledTick();
+    }, 60_000);
+    this.bootTimer.unref?.();
     this.logger.log(`Consolidation monitor ativo (intervalo=${intervalMs}ms)`);
   }
 
   onModuleDestroy() {
+    if (this.bootTimer) {
+      clearTimeout(this.bootTimer);
+      this.bootTimer = null;
+    }
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
@@ -63,9 +72,20 @@ export class ConsolidationMonitor implements OnModuleInit, OnModuleDestroy {
       await this.leaderLock.runExclusive('consolidation-monitor', () =>
         this.runTick(now),
       );
+    } catch (error) {
+      this.reportTickFailure(error);
     } finally {
       this.running = false;
     }
+  }
+
+  private runScheduledTick(): void {
+    void this.tick().catch((error) => this.reportTickFailure(error));
+  }
+
+  private reportTickFailure(error: unknown): void {
+    const message = error instanceof Error ? error.message : String(error);
+    this.logger.error(`Consolidation tick falhou: ${message}`);
   }
 
   private async runTick(now: Date): Promise<void> {

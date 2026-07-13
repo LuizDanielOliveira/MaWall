@@ -4,6 +4,7 @@
   "testEnvironment": "node",
   "testRegex": ".*\\.spec\\.ts$",
   "testPathIgnorePatterns": [
+    "\\.integration\\.spec\\.ts$",
     "deadline\\.projection\\.spec\\.ts$",
     "forensics\\.service\\.spec\\.ts$",
     "bill-state\\.projection\\.spec\\.ts$",

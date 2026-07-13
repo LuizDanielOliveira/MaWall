@@ -460,62 +460,6 @@ function OverviewPanelV2({ d }: { d: ReportData["overview"] }) {
   );
 }
 
-function OverviewPanel({ d }: { d: ReportData["overview"] }) {
-  return (
-    <>
-      <MetricsGrid
-        items={[
-          { label: "Vendas líquidas", value: money(d.sales.netSalesCents), big: true },
-          { label: "Ticket médio", value: money(d.sales.averageTicketCents) },
-          { label: "Contas fechadas", value: String(d.sales.billsClosed) },
-          { label: "Itens vendidos", value: String(d.sales.itemsSold) },
-          { label: "Recebido", value: money(d.payments.totalCents) },
-          {
-            label: "CMV estimado",
-            value: (
-              <>
-                {money(d.inventory.cmvCents)}{" "}
-                <small className="rep-metric-sub">
-                  {d.inventory.cmvPercent}%
-                </small>
-              </>
-            ),
-          },
-          { label: "Margem bruta est.", value: money(d.inventory.marginCents) },
-          { label: "Taxa de serviço", value: money(d.sales.serviceFeeCents) },
-        ]}
-      />
-      <div className="rep-cols">
-        <Section title="Recebimentos por método">
-          <Bars
-            rows={[
-              ["Dinheiro", d.payments.cashCents],
-              ["Crédito", d.payments.creditMachineCents],
-              ["Débito", d.payments.debitMachineCents],
-              ["Pix", d.payments.pixExternalCents],
-              ["Voucher", d.payments.voucherCents],
-            ]}
-          />
-        </Section>
-        <Section title="Operação">
-          <KeyVals
-            rows={[
-              ["Sessões atendidas", String(d.operations.sessionsCount)],
-              ["Mesas servidas", String(d.operations.tablesServed)],
-              ["Tempo médio na mesa", `${d.operations.averageSessionMinutes} min`],
-              ["Tickets entregues", String(d.operations.ticketsDelivered)],
-              ["Reservas", String(d.operations.reservationsCount)],
-              ["No-shows", String(d.operations.noShowCount)],
-              ["Perdas (estoque)", money(d.inventory.wasteCostCents)],
-              ["Compras", money(d.inventory.purchasesCents)],
-            ]}
-          />
-        </Section>
-      </div>
-    </>
-  );
-}
-
 const severityLabel: Record<string, string> = {
   INFO: "Info",
   LOW: "Baixo",
@@ -1036,8 +980,8 @@ function fetchReport(token: string, tab: Tab, range: ReportRange): Promise<unkno
 
 function exportCsv(tab: Tab, data: unknown) {
   if (!data) return;
-  let columns: string[] = [];
-  let rows: (string | number)[][] = [];
+  let columns: string[];
+  let rows: (string | number)[][];
   const d = data as Record<string, unknown>;
 
   if (tab === "products") {

@@ -58,14 +58,14 @@ export class LeaderLockService {
       );
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      // Fail-open: se o mecanismo de trava falhar (ex.: DB sem advisory lock),
-      // não trava a operação — roda direto (pior caso = comportamento antigo).
+      // Fail-closed: sem confirmar a trava não é seguro executar o worker. Além
+      // de evitar trabalho duplicado, isso impede uma segunda chamada ao banco
+      // quando a aquisição falhou por indisponibilidade de infraestrutura.
       if (!acquired) {
         this.logger.warn(
-          `Trava "${name}" indisponível (${message}); rodando sem trava.`,
+          `Trava "${name}" indisponível (${message}); tick ignorado.`,
         );
-        await fn();
-        return true;
+        return false;
       }
       throw error;
     }

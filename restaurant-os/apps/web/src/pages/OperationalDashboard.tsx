@@ -1,6 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatCurrency } from "../ui/formatters";
-import { MetricCard } from "../ui/components";
 import {
   Activity,
   AlertCircle,
@@ -8,13 +7,11 @@ import {
   BarChart3,
   Bot,
   BrainCircuit,
-  CalendarDays,
   ChefHat,
   CircleDollarSign,
   Clock,
   CreditCard,
   Landmark,
-  LayoutDashboard,
   Map,
   PackageCheck,
   ReceiptText,
@@ -25,8 +22,6 @@ import {
   Table2,
   Truck,
   Users,
-  Wine,
-  X,
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useAuth } from "../auth/auth-context";
@@ -124,13 +119,6 @@ const statusDescription: Record<string, string> = {
   DIRTY: "Mesa precisa ser limpa antes de liberar.",
   BLOCKED: "Mesa indisponível para operação.",
 };
-
-const productionStatuses = new Set([
-  "SENT",
-  "IN_PREPARATION",
-  "PARTIALLY_READY",
-  "READY",
-]);
 
 // Permissões que liberam cada seção da sidebar (qualquer uma basta).
 const sectionPermissions: Partial<Record<AppSection, string[]>> = {
@@ -814,92 +802,6 @@ function OverviewSection({
         />
         <DeliveryPulsePanel overview={deliveryOverview} onGoToDelivery={onGoToDelivery} />
       </div>
-    </div>
-  );
-}
-
-function OverviewMetrics({
-  pulse,
-  cashSummary,
-  avgTicketCents,
-  onGoToCash,
-  onGoToBilling,
-  onGoToFloor,
-  onGoToKitchen,
-  deliveryOverview,
-  onGoToDelivery,
-}: {
-  pulse: ReturnType<typeof salonPulse>;
-  cashSummary: CashRegisterSummary | null;
-  avgTicketCents: number | null;
-  onGoToCash: () => void;
-  onGoToBilling: () => void;
-  onGoToFloor: () => void;
-  onGoToKitchen: () => void;
-  deliveryOverview: DeliveryOverview | null;
-  onGoToDelivery: () => void;
-}) {
-  const inUse = pulse.total - pulse.free;
-  return (
-    <div className="cc-metrics">
-      <MetricCard
-        label="Financeiro do dia"
-        value={
-          cashSummary
-            ? formatMoney(cashSummary.totals.grossPaymentsCents)
-            : "Caixa fechado"
-        }
-        sub={
-          cashSummary
-            ? `${cashSummary.totals.closedBillsCount} ${
-                cashSummary.totals.closedBillsCount === 1
-                  ? "conta fechada"
-                  : "contas fechadas"
-              }`
-            : "Abra o caixa para acompanhar"
-        }
-        icon={<CircleDollarSign size={16} />}
-        onClick={onGoToCash}
-        hint="Ir para o Caixa"
-      />
-      <MetricCard
-        label="Ticket médio"
-        value={avgTicketCents ? formatMoney(avgTicketCents) : "—"}
-        sub="por conta fechada"
-        icon={<BarChart3 size={16} />}
-        onClick={onGoToBilling}
-        hint="Ver as contas"
-      />
-      <MetricCard
-        label="Ocupação"
-        value={`${pulse.occupancyPct}%`}
-        sub={`${inUse} / ${pulse.total} mesas em uso`}
-        icon={<Table2 size={16} />}
-        onClick={onGoToFloor}
-        hint="Abrir o mapa do salão"
-      />
-      <MetricCard
-        label="Em preparo"
-        value={String(pulse.kitchenLoad)}
-        sub={
-          pulse.barReady > 0
-            ? `${pulse.barReady} ${
-                pulse.barReady === 1 ? "pronto" : "prontos"
-              } para entrega`
-            : "nenhum pronto agora"
-        }
-        icon={<ChefHat size={16} />}
-        onClick={onGoToKitchen}
-        hint="Ver a Cozinha"
-      />
-      <MetricCard
-        label="Entregas agora"
-        value={String((deliveryOverview?.stats.pending ?? 0) + (deliveryOverview?.stats.assigned ?? 0) + (deliveryOverview?.stats.dispatched ?? 0))}
-        sub={deliveryOverview?.intel.late.length ? `${deliveryOverview.intel.late.length} atrasada(s) · agir agora` : `${deliveryOverview?.stats.deliveredToday ?? 0} concluída(s) hoje`}
-        icon={<Truck size={16} />}
-        onClick={onGoToDelivery}
-        hint="Abrir rotas e entregas"
-      />
     </div>
   );
 }

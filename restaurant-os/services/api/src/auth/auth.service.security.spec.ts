@@ -56,6 +56,9 @@ describe('AuthService privileged access', () => {
       configService as never,
       auditLogService as never,
       prisma as never,
+      {
+        createLoginChallenge: jest.fn().mockResolvedValue(null),
+      } as never,
     );
     return { service, jwtService, auditLogService, prisma };
   }

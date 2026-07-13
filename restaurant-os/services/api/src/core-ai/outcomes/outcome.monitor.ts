@@ -21,6 +21,7 @@ import { ActionService } from '../actions/action.service';
 @Injectable()
 export class OutcomeMonitor implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(OutcomeMonitor.name);
+  private bootTimer: NodeJS.Timeout | null = null;
   private timer: NodeJS.Timeout | null = null;
   private running = false;
 
@@ -47,13 +48,21 @@ export class OutcomeMonitor implements OnModuleInit, OnModuleDestroy {
       'OUTCOME_MONITOR_INTERVAL_MS',
       5 * 60_000,
     );
-    this.timer = setInterval(() => void this.tick(), intervalMs);
+    this.timer = setInterval(() => this.runScheduledTick(), intervalMs);
     this.timer.unref?.();
-    setTimeout(() => void this.tick(), 30_000).unref?.();
+    this.bootTimer = setTimeout(() => {
+      this.bootTimer = null;
+      this.runScheduledTick();
+    }, 30_000);
+    this.bootTimer.unref?.();
     this.logger.log(`Outcome monitor ativo (intervalo=${intervalMs}ms)`);
   }
 
   onModuleDestroy() {
+    if (this.bootTimer) {
+      clearTimeout(this.bootTimer);
+      this.bootTimer = null;
+    }
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
@@ -69,11 +78,19 @@ export class OutcomeMonitor implements OnModuleInit, OnModuleDestroy {
         this.runTick(),
       );
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.error(`Outcome tick falhou: ${message}`);
+      this.reportTickFailure(error);
     } finally {
       this.running = false;
     }
+  }
+
+  private runScheduledTick(): void {
+    void this.tick().catch((error) => this.reportTickFailure(error));
+  }
+
+  private reportTickFailure(error: unknown): void {
+    const message = error instanceof Error ? error.message : String(error);
+    this.logger.error(`Outcome tick falhou: ${message}`);
   }
 
   private async runTick(): Promise<void> {

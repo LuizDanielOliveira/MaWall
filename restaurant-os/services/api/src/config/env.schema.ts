@@ -1,5 +1,21 @@
 import { z } from 'zod';
 
+const optionalMfaEncryptionKey = z.preprocess(
+  (value) => (value === '' ? undefined : value),
+  z
+    .string()
+    .regex(
+      /^[a-fA-F0-9]{64}$/,
+      'MFA_ENCRYPTION_KEY deve conter exatamente 32 bytes em hexadecimal',
+    )
+    .optional(),
+);
+
+const optionalPositiveInteger = z.preprocess(
+  (value) => (value === '' || value === undefined ? undefined : value),
+  z.coerce.number().int().positive().optional(),
+);
+
 const envSchema = z
   .object({
     NODE_ENV: z
@@ -7,6 +23,12 @@ const envSchema = z
       .default('development'),
     PORT: z.coerce.number().default(3333),
     DATABASE_POOL_SIZE: z.coerce.number().int().positive().default(10),
+    HEALTH_DATABASE_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(100)
+      .max(10_000)
+      .default(2_000),
 
     DATABASE_URL: z.string().min(1, 'DATABASE_URL é obrigatória'),
 
@@ -36,10 +58,46 @@ const envSchema = z
     JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
     JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
 
+    // Chave exclusiva para envelopes AES-256-GCM de segredos TOTP. Nunca use
+    // JWT_ACCESS_SECRET aqui. Em desenvolvimento ausente, MFA falha fechado;
+    // em produção a chave é obrigatória durante o bootstrap.
+    MFA_ENCRYPTION_KEY: optionalMfaEncryptionKey,
+    MFA_ENCRYPTION_KEY_VERSION: z.coerce.number().int().positive().default(1),
+    MFA_ENCRYPTION_KEY_PREVIOUS: optionalMfaEncryptionKey,
+    MFA_ENCRYPTION_KEY_PREVIOUS_VERSION: optionalPositiveInteger,
+    MFA_ISSUER: z.string().min(1).max(64).default('MaWall Restaurant OS'),
+    MFA_ENROLLMENT_TTL_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(300)
+      .max(3600)
+      .default(600),
+    MFA_CHALLENGE_TTL_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(60)
+      .max(900)
+      .default(300),
+    MFA_STEP_UP_TTL_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(60)
+      .max(900)
+      .default(300),
+
     CORS_ORIGIN: z.string().default('http://localhost:5173'),
     FRONTEND_URL: z.string().optional(),
     RAILWAY_PUBLIC_DOMAIN: z.string().optional(),
     TRUST_PROXY: z.string().optional(),
+    HTTP_ACCESS_LOG_ENABLED: z.enum(['true', 'false']).default('true'),
+    METRICS_ENABLED: z.enum(['true', 'false']).default('true'),
+    METRICS_TOKEN: z
+      .string()
+      .refine(
+        (value) => value.length === 0 || value.length >= 32,
+        'METRICS_TOKEN muito curto',
+      )
+      .optional(),
     AUTH_COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).optional(),
     AUTH_COOKIE_PARTITIONED: z.enum(['true', 'false']).optional(),
 
@@ -63,16 +121,44 @@ const envSchema = z
     NOMINATIM_URL: z.string().url().optional(),
   })
   .superRefine((env, ctx) => {
-    if (env.NODE_ENV !== 'production') return;
+    if (env.NODE_ENV === 'production') {
+      for (const key of ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET'] as const) {
+        if (env[key].length < 32) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [key],
+            message: `${key} deve ter pelo menos 32 caracteres em produção`,
+          });
+        }
+      }
 
-    for (const key of ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET'] as const) {
-      if (env[key].length < 32) {
+      if (!env.MFA_ENCRYPTION_KEY) {
         ctx.addIssue({
           code: 'custom',
-          path: [key],
-          message: `${key} deve ter pelo menos 32 caracteres em produção`,
+          path: ['MFA_ENCRYPTION_KEY'],
+          message: 'MFA_ENCRYPTION_KEY é obrigatória em produção',
         });
       }
+    }
+
+    const hasPreviousKey = Boolean(env.MFA_ENCRYPTION_KEY_PREVIOUS);
+    const hasPreviousVersion = Boolean(env.MFA_ENCRYPTION_KEY_PREVIOUS_VERSION);
+    if (hasPreviousKey !== hasPreviousVersion) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MFA_ENCRYPTION_KEY_PREVIOUS'],
+        message:
+          'MFA_ENCRYPTION_KEY_PREVIOUS e MFA_ENCRYPTION_KEY_PREVIOUS_VERSION devem ser definidos juntos',
+      });
+    }
+    if (
+      env.MFA_ENCRYPTION_KEY_PREVIOUS_VERSION === env.MFA_ENCRYPTION_KEY_VERSION
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MFA_ENCRYPTION_KEY_PREVIOUS_VERSION'],
+        message: 'A versão anterior deve ser diferente da versão atual',
+      });
     }
   });
 

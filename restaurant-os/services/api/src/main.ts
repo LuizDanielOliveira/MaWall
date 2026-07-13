@@ -52,6 +52,7 @@ async function bootstrap() {
   app.enableCors({
     origin: allowedOrigins,
     credentials: true,
+    exposedHeaders: ['x-request-id', 'traceparent'],
   });
 
   app.use(helmet());

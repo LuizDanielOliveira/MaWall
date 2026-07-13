@@ -34,7 +34,6 @@ import {
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   api,
-  type Bill,
   type Order,
   type OrderItem,
   type PaymentMethod,
