@@ -36,6 +36,19 @@ invariant(
   apiManifest.deploy?.healthcheckPath === "/api/health/ready",
   "API_READINESS_GATE_INVALID",
 );
+invariant(
+  apiManifest.deploy?.healthcheckTimeout === 180,
+  "API_HEALTHCHECK_TIMEOUT_INVALID",
+);
+invariant(
+  apiManifest.deploy?.restartPolicyMaxRetries === 3,
+  "API_RESTART_RETRIES_INVALID",
+);
+invariant(
+  apiManifest.deploy?.overlapSeconds === 30 &&
+    apiManifest.deploy?.drainingSeconds === 45,
+  "API_TEARDOWN_TIMINGS_INVALID",
+);
 
 invariant(
   workerPreDeploy.includes("deploy:preflight:worker"),
@@ -53,6 +66,15 @@ invariant(
 invariant(
   !("healthcheckPath" in (workerManifest.deploy ?? {})),
   "WORKER_HTTP_HEALTHCHECK_FORBIDDEN",
+);
+invariant(
+  workerManifest.deploy?.restartPolicyMaxRetries === 3,
+  "WORKER_RESTART_RETRIES_INVALID",
+);
+invariant(
+  workerManifest.deploy?.overlapSeconds === 30 &&
+    workerManifest.deploy?.drainingSeconds === 60,
+  "WORKER_TEARDOWN_TIMINGS_INVALID",
 );
 
 invariant(
