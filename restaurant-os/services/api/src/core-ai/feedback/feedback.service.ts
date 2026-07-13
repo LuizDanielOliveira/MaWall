@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { AiFeedbackVerdict, Prisma } from '@prisma/client';
+import { AiFeedbackVerdict } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { computeAcceptance, type EvaluationSummary } from './evaluation';
 import {
@@ -64,7 +64,7 @@ export class FeedbackService {
           decisionData: {
             ...data,
             statementFeedback,
-          } as unknown as Prisma.InputJsonValue,
+          },
         },
       });
     }

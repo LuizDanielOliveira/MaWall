@@ -4,6 +4,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { ProjectionDriftService } from '../projections/projection-drift.service';
 import { ReportQueryDto } from './dto/report-query.dto';
 import { OperationalConsistencyService } from './operational-consistency.service';
 import { ReportsService } from './reports.service';
@@ -14,6 +15,7 @@ export class ReportsController {
   constructor(
     private readonly reportsService: ReportsService,
     private readonly consistencyService: OperationalConsistencyService,
+    private readonly projectionDriftService: ProjectionDriftService,
   ) {}
 
   @RequirePermissions('report.view')
@@ -26,6 +28,16 @@ export class ReportsController {
   @Get('consistency')
   consistency(@CurrentUser() user: JwtPayload) {
     return this.consistencyService.check(user);
+  }
+
+  /** Diagnóstico somente leitura do caminho CRUD -> evento -> projeção. */
+  @RequirePermissions('report.view')
+  @Get('projection-drift')
+  projectionDrift(@CurrentUser() user: JwtPayload) {
+    return this.projectionDriftService.inspect({
+      tenantId: user.tenantId,
+      branchId: user.branchId,
+    });
   }
 
   @RequirePermissions('report.view')
@@ -87,7 +99,10 @@ export class ReportsController {
 
   @RequirePermissions('report.view')
   @Get('reservations')
-  reservations(@CurrentUser() user: JwtPayload, @Query() query: ReportQueryDto) {
+  reservations(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: ReportQueryDto,
+  ) {
     return this.reportsService.reservations(user, query);
   }
 }

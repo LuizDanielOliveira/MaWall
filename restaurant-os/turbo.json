@@ -10,6 +10,9 @@
     },
     "lint": {},
     "typecheck": {},
-    "test": {}
+    "test": {
+      "dependsOn": ["^build"],
+      "outputs": ["coverage/**"]
+    }
   }
 }

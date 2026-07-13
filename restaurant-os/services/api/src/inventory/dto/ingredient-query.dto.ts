@@ -1,4 +1,4 @@
-import { Transform, Type } from 'class-transformer';
+import { Transform, Type, type TransformFnParams } from 'class-transformer';
 import {
   IsBoolean,
   IsEnum,
@@ -20,16 +20,12 @@ export class IngredientQueryDto {
   unit?: UnitOfMeasure;
 
   @IsOptional()
-  @Transform(({ value }) =>
-    value === 'true' ? true : value === 'false' ? false : value,
-  )
+  @Transform(({ value }: TransformFnParams) => parseBoolean(value as unknown))
   @IsBoolean()
   lowStock?: boolean;
 
   @IsOptional()
-  @Transform(({ value }) =>
-    value === 'true' ? true : value === 'false' ? false : value,
-  )
+  @Transform(({ value }: TransformFnParams) => parseBoolean(value as unknown))
   @IsBoolean()
   zeroStock?: boolean;
 
@@ -49,4 +45,8 @@ export class IngredientQueryDto {
   @Min(1)
   @Max(200)
   limit = 100;
+}
+
+function parseBoolean(value: unknown): unknown {
+  return value === 'true' ? true : value === 'false' ? false : value;
 }

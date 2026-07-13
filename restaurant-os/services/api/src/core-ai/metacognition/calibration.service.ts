@@ -48,7 +48,8 @@ export class CalibrationService {
         sample: acc?.samples ?? 0,
         accuracy: acc?.directionalRate ?? null,
         metricLabel: 'acerta a direção',
-        detail: acc?.maeMesas != null ? `erra ±${acc.maeMesas} mesas` : undefined,
+        detail:
+          acc?.maeMesas != null ? `erra ±${acc.maeMesas} mesas` : undefined,
       },
     ];
 

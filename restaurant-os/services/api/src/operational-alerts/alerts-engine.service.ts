@@ -15,10 +15,7 @@ import {
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { SettingsService } from '../settings/settings.service';
-import {
-  OperationalAlertsService,
-  type AlertInput,
-} from './operational-alerts.service';
+import { OperationalAlertsService } from './operational-alerts.service';
 
 const SCAN_INTERVAL_MS = 60_000;
 
@@ -94,7 +91,10 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
 
   private async checkLateTickets(
     ctx: Ctx,
-    settings: { lateOrderThresholdMinutes: number; criticalOrderThresholdMinutes: number },
+    settings: {
+      lateOrderThresholdMinutes: number;
+      criticalOrderThresholdMinutes: number;
+    },
   ) {
     const tickets = await this.prisma.kitchenTicket.findMany({
       where: {
@@ -107,7 +107,13 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
         id: true,
         createdAt: true,
         kitchenStation: { select: { type: true } },
-        order: { select: { session: { select: { table: { select: { code: true, name: true } } } } } },
+        order: {
+          select: {
+            session: {
+              select: { table: { select: { code: true, name: true } } },
+            },
+          },
+        },
       },
     });
 
@@ -129,7 +135,8 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
           : 'KITCHEN_TICKET_LATE';
       if (type === 'BAR_TICKET_CRITICAL') barCritical.push(ticket.id);
       else if (type === 'BAR_TICKET_LATE') barLate.push(ticket.id);
-      else if (type === 'KITCHEN_TICKET_CRITICAL') kitchenCritical.push(ticket.id);
+      else if (type === 'KITCHEN_TICKET_CRITICAL')
+        kitchenCritical.push(ticket.id);
       else kitchenLate.push(ticket.id);
       const label = tableLabel(ticket.order?.session?.table);
       await this.alerts.createOrUpdate({
@@ -148,15 +155,30 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
         },
       });
     }
-    await this.alerts.resolveStale(ctx.tenantId, ctx.branchId, ['KITCHEN_TICKET_LATE'], kitchenLate);
+    await this.alerts.resolveStale(
+      ctx.tenantId,
+      ctx.branchId,
+      ['KITCHEN_TICKET_LATE'],
+      kitchenLate,
+    );
     await this.alerts.resolveStale(
       ctx.tenantId,
       ctx.branchId,
       ['KITCHEN_TICKET_CRITICAL'],
       kitchenCritical,
     );
-    await this.alerts.resolveStale(ctx.tenantId, ctx.branchId, ['BAR_TICKET_LATE'], barLate);
-    await this.alerts.resolveStale(ctx.tenantId, ctx.branchId, ['BAR_TICKET_CRITICAL'], barCritical);
+    await this.alerts.resolveStale(
+      ctx.tenantId,
+      ctx.branchId,
+      ['BAR_TICKET_LATE'],
+      barLate,
+    );
+    await this.alerts.resolveStale(
+      ctx.tenantId,
+      ctx.branchId,
+      ['BAR_TICKET_CRITICAL'],
+      barCritical,
+    );
   }
 
   // ---- Mesas -------------------------------------------------------------
@@ -245,21 +267,50 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
       }
     }
 
-    await this.alerts.resolveStale(ctx.tenantId, ctx.branchId, ['TABLE_WAITING_PAYMENT_TOO_LONG'], waiting);
-    await this.alerts.resolveStale(ctx.tenantId, ctx.branchId, ['TABLE_DIRTY_TOO_LONG'], dirty);
-    await this.alerts.resolveStale(ctx.tenantId, ctx.branchId, ['TABLE_OCCUPIED_TOO_LONG'], occupied);
+    await this.alerts.resolveStale(
+      ctx.tenantId,
+      ctx.branchId,
+      ['TABLE_WAITING_PAYMENT_TOO_LONG'],
+      waiting,
+    );
+    await this.alerts.resolveStale(
+      ctx.tenantId,
+      ctx.branchId,
+      ['TABLE_DIRTY_TOO_LONG'],
+      dirty,
+    );
+    await this.alerts.resolveStale(
+      ctx.tenantId,
+      ctx.branchId,
+      ['TABLE_OCCUPIED_TOO_LONG'],
+      occupied,
+    );
   }
 
   // ---- Estoque -----------------------------------------------------------
 
-  private async checkLowStock(ctx: Ctx, settings: { lowStockAlertEnabled: boolean }) {
+  private async checkLowStock(
+    ctx: Ctx,
+    settings: { lowStockAlertEnabled: boolean },
+  ) {
     if (!settings.lowStockAlertEnabled) {
-      await this.alerts.resolveStale(ctx.tenantId, ctx.branchId, ['LOW_STOCK', 'OUT_OF_STOCK'], []);
+      await this.alerts.resolveStale(
+        ctx.tenantId,
+        ctx.branchId,
+        ['LOW_STOCK', 'OUT_OF_STOCK'],
+        [],
+      );
       return;
     }
     const ingredients = await this.prisma.ingredient.findMany({
       where: { ...ctx, isActive: true },
-      select: { id: true, name: true, unit: true, currentStock: true, minimumStock: true },
+      select: {
+        id: true,
+        name: true,
+        unit: true,
+        currentStock: true,
+        minimumStock: true,
+      },
     });
 
     const low: string[] = [];
@@ -293,15 +344,28 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
         });
       }
     }
-    await this.alerts.resolveStale(ctx.tenantId, ctx.branchId, ['OUT_OF_STOCK'], out);
-    await this.alerts.resolveStale(ctx.tenantId, ctx.branchId, ['LOW_STOCK'], low);
+    await this.alerts.resolveStale(
+      ctx.tenantId,
+      ctx.branchId,
+      ['OUT_OF_STOCK'],
+      out,
+    );
+    await this.alerts.resolveStale(
+      ctx.tenantId,
+      ctx.branchId,
+      ['LOW_STOCK'],
+      low,
+    );
   }
 
   // ---- Reservas ----------------------------------------------------------
 
   private async checkReservations(
     ctx: Ctx,
-    settings: { reservationArrivalToleranceMinutes: number; reservationNoShowAfterMinutes: number },
+    settings: {
+      reservationArrivalToleranceMinutes: number;
+      reservationNoShowAfterMinutes: number;
+    },
   ) {
     const now = Date.now();
     const horizon = new Date(now + 60 * 60_000);
@@ -333,7 +397,10 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
           action: 'reservation.auto_no_show',
           entity: 'Reservation',
           entityId: r.id,
-          metadata: { lateMinutes: lateBy, reason: 'stale_confirmed_reservation' },
+          metadata: {
+            lateMinutes: lateBy,
+            reason: 'stale_confirmed_reservation',
+          },
         });
         continue;
       }
@@ -372,9 +439,24 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
         });
       }
     }
-    await this.alerts.resolveStale(ctx.tenantId, ctx.branchId, ['RESERVATION_UPCOMING'], upcoming);
-    await this.alerts.resolveStale(ctx.tenantId, ctx.branchId, ['RESERVATION_ARRIVAL_DELAYED'], delayed);
-    await this.alerts.resolveStale(ctx.tenantId, ctx.branchId, ['RESERVATION_NO_SHOW_SUGGESTED'], noShow);
+    await this.alerts.resolveStale(
+      ctx.tenantId,
+      ctx.branchId,
+      ['RESERVATION_UPCOMING'],
+      upcoming,
+    );
+    await this.alerts.resolveStale(
+      ctx.tenantId,
+      ctx.branchId,
+      ['RESERVATION_ARRIVAL_DELAYED'],
+      delayed,
+    );
+    await this.alerts.resolveStale(
+      ctx.tenantId,
+      ctx.branchId,
+      ['RESERVATION_NO_SHOW_SUGGESTED'],
+      noShow,
+    );
   }
 
   // ---- Fila --------------------------------------------------------------
@@ -383,7 +465,12 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     void _settings;
     const entries = await this.prisma.waitlistEntry.findMany({
       where: { ...ctx, status: WaitlistStatus.WAITING },
-      select: { id: true, name: true, quotedWaitMinutes: true, createdAt: true },
+      select: {
+        id: true,
+        name: true,
+        quotedWaitMinutes: true,
+        createdAt: true,
+      },
     });
     const active: string[] = [];
     for (const entry of entries) {
@@ -418,7 +505,12 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
         entityId: entry.id,
       });
     }
-    await this.alerts.resolveStale(ctx.tenantId, ctx.branchId, ['WAITLIST_WAITING_TOO_LONG'], active);
+    await this.alerts.resolveStale(
+      ctx.tenantId,
+      ctx.branchId,
+      ['WAITLIST_WAITING_TOO_LONG'],
+      active,
+    );
   }
 }
 
@@ -433,7 +525,9 @@ function formatElapsed(minutes: number): string {
   return `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, '0')}`;
 }
 
-function tableLabel(table: { code: string; name: string | null } | null | undefined): string {
+function tableLabel(
+  table: { code: string; name: string | null } | null | undefined,
+): string {
   if (!table) return 'Mesa';
   return table.name ?? `Mesa ${table.code}`;
 }

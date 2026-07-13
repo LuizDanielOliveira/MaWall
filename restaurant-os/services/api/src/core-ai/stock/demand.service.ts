@@ -51,11 +51,19 @@ export class DemandService {
       }),
       this.prisma.recipe.findMany({
         where: { tenantId, branchId },
-        select: { productId: true, items: { select: { ingredientId: true, quantity: true } } },
+        select: {
+          productId: true,
+          items: { select: { ingredientId: true, quantity: true } },
+        },
       }),
       this.prisma.orderItem.groupBy({
         by: ['productId'],
-        where: { tenantId, branchId, cancelledAt: null, createdAt: { gte: since } },
+        where: {
+          tenantId,
+          branchId,
+          cancelledAt: null,
+          createdAt: { gte: since },
+        },
         _sum: { quantity: true },
       }),
     ]);
@@ -128,6 +136,7 @@ export class DemandService {
     _now: Date = new Date(),
     limit = 3,
   ): Promise<StockEvidenceItem[]> {
+    void _now;
     const row = await this.prisma.aiInsight
       .findFirst({
         where: { tenantId, branchId, type: 'STOCK_RISK', title: STOCK_TITLE },

@@ -1,5 +1,8 @@
 import { ACTION_CATALOG, type ActionKey } from './action.service';
-import { AUTOPILOT_MIN_MANUAL } from './autopilot.service';
+import {
+  AUTOPILOT_MIN_MANUAL,
+  isAutopilotGloballyEnabled,
+} from './autopilot.service';
 
 /**
  * O gate do autopilot é a regra de segurança central do Degrau 2:
@@ -16,6 +19,16 @@ function effectiveEnabled(configOn: boolean, manualApplied: number): boolean {
 }
 
 describe('autopilot gate (Degrau 2 — segurança)', () => {
+  it('fica desligado por padrão e só aceita opt-in explícito', () => {
+    expect(isAutopilotGloballyEnabled(undefined)).toBe(false);
+    expect(isAutopilotGloballyEnabled('')).toBe(false);
+    expect(isAutopilotGloballyEnabled('false')).toBe(false);
+    expect(isAutopilotGloballyEnabled('1')).toBe(false);
+    expect(isAutopilotGloballyEnabled('yes')).toBe(false);
+    expect(isAutopilotGloballyEnabled('true')).toBe(true);
+    expect(isAutopilotGloballyEnabled(' TRUE ')).toBe(true);
+  });
+
   it('não é elegível antes do mínimo de aplicações manuais', () => {
     expect(isEligible(0)).toBe(false);
     expect(isEligible(AUTOPILOT_MIN_MANUAL - 1)).toBe(false);

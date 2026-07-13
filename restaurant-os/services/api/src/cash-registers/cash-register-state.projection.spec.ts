@@ -13,8 +13,8 @@ import {
 import { CashRegisterStateProjection } from './cash-register-state.projection';
 
 /**
- * A4 — DoD de rebuild do agregado CashRegister contra o event store REAL.
- * Cobre opened→closed→reopened. Requer Postgres de dev. Auto-limpante.
+ * A4 — DoD de rebuild do agregado CashRegister em schema descartável.
+ * Cobre opened→closed→reopened sem tocar em dados compartilhados.
  */
 describe('CashRegisterStateProjection (rebuild DoD)', () => {
   let moduleRef: TestingModule;
@@ -47,9 +47,14 @@ describe('CashRegisterStateProjection (rebuild DoD)', () => {
 
   afterAll(async () => {
     await prisma.eventStoreEntry.deleteMany({
-      where: { aggregateType: CASH_REGISTER_AGGREGATE_TYPE, aggregateId: registerId },
+      where: {
+        aggregateType: CASH_REGISTER_AGGREGATE_TYPE,
+        aggregateId: registerId,
+      },
     });
-    await prisma.cashRegisterStateView.deleteMany({ where: { cashRegisterId: registerId } });
+    await prisma.cashRegisterStateView.deleteMany({
+      where: { cashRegisterId: registerId },
+    });
     await moduleRef.close();
   });
 
@@ -83,19 +88,31 @@ describe('CashRegisterStateProjection (rebuild DoD)', () => {
     await append(
       2,
       CashRegisterEventType.Closed,
-      { cashRegisterId: registerId, expectedCashCents: 25000, countedCashCents: 24500, differenceCents: -500 },
+      {
+        cashRegisterId: registerId,
+        expectedCashCents: 25000,
+        countedCashCents: 24500,
+        differenceCents: -500,
+      },
       30,
     );
-    await append(3, CashRegisterEventType.Reopened, { cashRegisterId: registerId }, 40);
+    await append(
+      3,
+      CashRegisterEventType.Reopened,
+      { cashRegisterId: registerId },
+      40,
+    );
   }
 
-  function meaningful(row: {
-    status: string;
-    openingAmountCents: number;
-    countedCashCents: number | null;
-    closedAt: Date | null;
-    lastGlobalSeq: bigint;
-  } | null) {
+  function meaningful(
+    row: {
+      status: string;
+      openingAmountCents: number;
+      countedCashCents: number | null;
+      closedAt: Date | null;
+      lastGlobalSeq: bigint;
+    } | null,
+  ) {
     expect(row).not.toBeNull();
     return {
       status: row!.status,
@@ -123,11 +140,15 @@ describe('CashRegisterStateProjection (rebuild DoD)', () => {
   it('rebuild produz estado idêntico ao catch-up', async () => {
     await runner.catchUp(projection);
     const incremental = meaningful(
-      await prisma.cashRegisterStateView.findUnique({ where: { cashRegisterId: registerId } }),
+      await prisma.cashRegisterStateView.findUnique({
+        where: { cashRegisterId: registerId },
+      }),
     );
     await runner.rebuild(projection);
     const rebuilt = meaningful(
-      await prisma.cashRegisterStateView.findUnique({ where: { cashRegisterId: registerId } }),
+      await prisma.cashRegisterStateView.findUnique({
+        where: { cashRegisterId: registerId },
+      }),
     );
     expect(rebuilt).toEqual(incremental);
   });

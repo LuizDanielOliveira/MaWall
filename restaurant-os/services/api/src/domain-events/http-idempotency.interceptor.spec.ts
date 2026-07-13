@@ -32,7 +32,9 @@ describe('HttpIdempotencyInterceptor', () => {
 
   it('wraps authenticated unsafe requests that provide Idempotency-Key', async () => {
     const idempotencyService = {
-      run: jest.fn(async ({ handler }) => handler()),
+      run: jest.fn(({ handler }: { handler: () => Promise<unknown> }) =>
+        handler(),
+      ),
     };
     const interceptor = new HttpIdempotencyInterceptor(
       idempotencyService as never,

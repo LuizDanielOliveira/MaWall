@@ -70,7 +70,9 @@ describe('forecast.service (núcleo puro)', () => {
 
     expect(forecast.activeNow).toBe(1);
     expect(forecast.staleSessions).toBe(1);
-    expect(forecast.windows.every((window) => window.departures === 0)).toBe(true);
+    expect(forecast.windows.every((window) => window.departures === 0)).toBe(
+      true,
+    );
     expect(forecast.confidence).toBeLessThan(0.3);
   });
 

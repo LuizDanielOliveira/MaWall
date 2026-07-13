@@ -20,7 +20,10 @@ export class GeocodingProvider {
   private readonly base =
     process.env.NOMINATIM_URL ?? 'https://nominatim.openstreetmap.org';
 
-  async geocode(query: string, countryCode = 'br'): Promise<GeocodeResult | null> {
+  async geocode(
+    query: string,
+    countryCode = 'br',
+  ): Promise<GeocodeResult | null> {
     const q = query.trim();
     if (q.length < 4) return null;
     const key = `${countryCode}:${q.toLowerCase()}`;
@@ -32,13 +35,20 @@ export class GeocodingProvider {
     try {
       const res = await fetch(url, {
         signal: ctrl.signal,
-        headers: { 'User-Agent': 'RestaurantOS/1.0 (delivery geocoding)', 'Accept-Language': 'pt-BR' },
+        headers: {
+          'User-Agent': 'RestaurantOS/1.0 (delivery geocoding)',
+          'Accept-Language': 'pt-BR',
+        },
       });
       if (!res.ok) {
         this.cache.set(key, null);
         return null;
       }
-      const data = (await res.json()) as Array<{ lat?: string; lon?: string; display_name?: string }>;
+      const data = (await res.json()) as Array<{
+        lat?: string;
+        lon?: string;
+        display_name?: string;
+      }>;
       const first = data?.[0];
       if (!first?.lat || !first?.lon) {
         this.cache.set(key, null);

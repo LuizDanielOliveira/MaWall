@@ -1,0 +1,16 @@
+{
+  "moduleFileExtensions": ["js", "json", "ts"],
+  "rootDir": "../src",
+  "testEnvironment": "node",
+  "testMatch": [
+    "<rootDir>/deadlines/deadline.projection.spec.ts",
+    "<rootDir>/forensics/forensics.service.spec.ts",
+    "<rootDir>/bills/bill-state.projection.spec.ts",
+    "<rootDir>/cash-registers/cash-register-state.projection.spec.ts",
+    "<rootDir>/table-sessions/table-session-state.projection.spec.ts",
+    "<rootDir>/orders/order-state.projection.spec.ts"
+  ],
+  "transform": {
+    "^.+\\.(t|j)s$": "ts-jest"
+  }
+}

@@ -16,6 +16,7 @@ import type {
   SetUserRolesDto,
   UpdateUserDto,
 } from './dto/user.dto';
+import { UserAuthorizationService } from './user-authorization.service';
 
 const OWNER_ROLE_KEYS = ['owner', 'admin'];
 
@@ -25,6 +26,7 @@ export class UsersService {
     private readonly prisma: PrismaService,
     private readonly auditLogService: AuditLogService,
     private readonly realtimeService: RealtimeService,
+    private readonly authorization: UserAuthorizationService,
   ) {}
 
   async findByEmail(email: string) {
@@ -92,6 +94,7 @@ export class UsersService {
       branchId: user.branchId,
       email: user.email,
       name: user.name,
+      authVersion: user.authVersion,
       roles,
       permissions,
     };
@@ -176,11 +179,13 @@ export class UsersService {
 
   async create(actor: JwtPayload, dto: CreateUserDto) {
     const email = dto.email.trim().toLowerCase();
+    await this.authorization.assertCanUseEmail(actor, email);
     const existing = await this.prisma.user.findUnique({ where: { email } });
     if (existing) {
       throw new ConflictException('Já existe um usuário com este email.');
     }
     await this.assertRolesInTenant(actor.tenantId, dto.roleIds);
+    await this.authorization.assertCanAssignRoles(actor, dto.roleIds);
     await this.assertPasswordStrength(actor, dto.password);
 
     const branch = await this.prisma.branch.findFirst({
@@ -214,27 +219,35 @@ export class UsersService {
       return created;
     });
 
-    await this.audit(actor, 'user.created', user.id, { after: this.safe(user) });
+    await this.audit(actor, 'user.created', user.id, {
+      after: this.safe(user),
+    });
     this.emit(actor, 'user.created', { userId: user.id });
     return this.findOneDetail(actor.tenantId, user.id);
   }
 
   async update(actor: JwtPayload, id: string, dto: UpdateUserDto) {
     const user = await this.getUser(actor.tenantId, id);
+    await this.authorization.assertCanManageUser(actor, id);
     if (dto.email) {
       const email = dto.email.trim().toLowerCase();
+      await this.authorization.assertCanUseEmail(actor, email);
       const clash = await this.prisma.user.findFirst({
         where: { email, id: { not: id } },
         select: { id: true },
       });
-      if (clash) throw new ConflictException('Já existe um usuário com este email.');
+      if (clash)
+        throw new ConflictException('Já existe um usuário com este email.');
     }
     const updated = await this.prisma.user.update({
       where: { id },
       data: {
         ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
         ...(dto.email !== undefined
-          ? { email: dto.email.trim().toLowerCase() }
+          ? {
+              email: dto.email.trim().toLowerCase(),
+              authVersion: { increment: 1 },
+            }
           : {}),
       },
     });
@@ -242,17 +255,24 @@ export class UsersService {
       before: this.safe(user),
       after: this.safe(updated),
     });
+    if (dto.email !== undefined) {
+      this.realtimeService.disconnectUser(id, 'identity_changed');
+    }
     this.emit(actor, 'user.updated', { userId: id });
     return this.findOneDetail(actor.tenantId, id);
   }
 
   async setStatus(actor: JwtPayload, id: string, status: UserStatus) {
     const user = await this.getUser(actor.tenantId, id);
+    await this.authorization.assertCanManageUser(actor, id);
     if (status !== UserStatus.ACTIVE) {
       await this.assertNotLastOwner(actor.tenantId, id);
     }
     const updated = await this.prisma.$transaction(async (tx) => {
-      const result = await tx.user.update({ where: { id }, data: { status } });
+      const result = await tx.user.update({
+        where: { id },
+        data: { status, authVersion: { increment: 1 } },
+      });
       if (status !== UserStatus.ACTIVE) {
         await tx.refreshToken.deleteMany({ where: { userId: id } });
       }
@@ -264,30 +284,41 @@ export class UsersService {
       id,
       { before: this.safe(user), after: this.safe(updated) },
     );
+    this.realtimeService.disconnectUser(id, 'status_changed');
     this.emit(actor, 'user.updated', { userId: id });
     return this.findOneDetail(actor.tenantId, id);
   }
 
   async setPassword(actor: JwtPayload, id: string, dto: ResetPasswordDto) {
     await this.getUser(actor.tenantId, id);
+    await this.authorization.assertCanManageUser(actor, id);
     await this.assertPasswordStrength(actor, dto.newPassword);
     const passwordHash = await argon2.hash(dto.newPassword);
     await this.prisma.$transaction(async (tx) => {
-      await tx.user.update({ where: { id }, data: { passwordHash } });
+      await tx.user.update({
+        where: { id },
+        data: { passwordHash, authVersion: { increment: 1 } },
+      });
       await tx.refreshToken.deleteMany({ where: { userId: id } });
     });
     await this.audit(actor, 'user.password_reset', id, {
       metadata: { targetUserId: id },
     });
+    this.realtimeService.disconnectUser(id, 'password_changed');
     this.emit(actor, 'user.updated', { userId: id });
     return { success: true };
   }
 
   async setRoles(actor: JwtPayload, id: string, dto: SetUserRolesDto) {
     const user = await this.getUser(actor.tenantId, id);
+    await this.authorization.assertCanManageUser(actor, id);
     await this.assertRolesInTenant(actor.tenantId, dto.roleIds);
+    await this.authorization.assertCanAssignRoles(actor, dto.roleIds, id);
 
-    const willBeOwner = await this.roleIdsIncludeOwner(actor.tenantId, dto.roleIds);
+    const willBeOwner = await this.roleIdsIncludeOwner(
+      actor.tenantId,
+      dto.roleIds,
+    );
     if (!willBeOwner) {
       await this.assertNotLastOwner(actor.tenantId, id);
     }
@@ -302,6 +333,10 @@ export class UsersService {
           })),
         });
       }
+      await tx.user.update({
+        where: { id },
+        data: { authVersion: { increment: 1 } },
+      });
       await tx.refreshToken.deleteMany({ where: { userId: id } });
     });
 
@@ -309,6 +344,7 @@ export class UsersService {
       before: this.safe(user),
       metadata: { roleIds: dto.roleIds },
     });
+    this.realtimeService.disconnectUser(id, 'roles_changed');
     this.emit(actor, 'user.updated', { userId: id });
     return this.findOneDetail(actor.tenantId, id);
   }

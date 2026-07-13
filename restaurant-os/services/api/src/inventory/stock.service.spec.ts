@@ -29,7 +29,13 @@ describe('StockService', () => {
       settingsService as never,
     );
 
-    return { service, prisma, auditLogService, realtimeService, settingsService };
+    return {
+      service,
+      prisma,
+      auditLogService,
+      realtimeService,
+      settingsService,
+    };
   }
 
   it('consumes each recipe ingredient proportionally to the delivered item', async () => {
@@ -98,11 +104,11 @@ describe('StockService', () => {
         quantity: new Prisma.Decimal(-0.3),
         referenceType: 'ORDER_ITEM',
         referenceId: 'item-1',
-      }),
+      }) as unknown,
     });
     expect(tx.orderItem.update).toHaveBeenCalledWith({
       where: { id: 'item-1' },
-      data: { stockConsumedAt: expect.any(Date) },
+      data: { stockConsumedAt: expect.any(Date) as unknown },
     });
     expect(result).toEqual([
       expect.objectContaining({
@@ -170,7 +176,7 @@ describe('StockService', () => {
     expect(tx.stockMovement.create).not.toHaveBeenCalled();
     expect(tx.orderItem.update).toHaveBeenCalledWith({
       where: { id: 'item-1' },
-      data: { stockConsumedAt: expect.any(Date) },
+      data: { stockConsumedAt: expect.any(Date) as unknown },
     });
   });
 
@@ -222,7 +228,7 @@ describe('StockService', () => {
       },
     };
     prisma.$transaction.mockImplementation(
-      async (callback: (client: typeof tx) => unknown) => callback(tx),
+      (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
     );
 
     await service.manualIn(user as never, {

@@ -71,7 +71,10 @@ export function routeDistanceMeters(origin: LatLng, ordered: LatLng[]): number {
 }
 
 /** Ordem gulosa: sempre vai para a parada não visitada mais próxima. */
-export function nearestNeighborOrder(origin: LatLng, stops: RouteStop[]): RouteStop[] {
+export function nearestNeighborOrder(
+  origin: LatLng,
+  stops: RouteStop[],
+): RouteStop[] {
   const remaining = [...stops];
   const order: RouteStop[] = [];
   let current: LatLng = origin;
@@ -96,7 +99,10 @@ export function nearestNeighborOrder(origin: LatLng, stops: RouteStop[]): RouteS
  * Refinamento 2-opt para rota aberta: reverte segmentos enquanto reduzir a
  * distância total. Determinístico (varre sempre na mesma ordem) e limitado.
  */
-export function twoOptImprove(origin: LatLng, initial: RouteStop[]): RouteStop[] {
+export function twoOptImprove(
+  origin: LatLng,
+  initial: RouteStop[],
+): RouteStop[] {
   const n = initial.length;
   if (n < 3) return [...initial];
   let best = [...initial];
@@ -136,7 +142,10 @@ export function travelMinutes(meters: number): number {
  * Otimiza a rota (ordem + métricas). Determinístico: nearest-neighbor → 2-opt.
  * ETA por parada = viagem acumulada + handovers das paradas já feitas.
  */
-export function optimizeRoute(origin: LatLng, stops: RouteStop[]): OptimizedRoute {
+export function optimizeRoute(
+  origin: LatLng,
+  stops: RouteStop[],
+): OptimizedRoute {
   if (stops.length === 0) {
     return { order: [], legs: [], totalMeters: 0, totalMinutes: 0 };
   }

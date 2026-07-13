@@ -1,13 +1,19 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { daypartBucket, kindOfRef } from './bandit';
-import { computeUplift, type CausalObservation, type UpliftArm } from './uplift';
+import {
+  computeUplift,
+  type CausalObservation,
+  type UpliftArm,
+} from './uplift';
 
 interface StoredDecision {
   createdAt: Date;
   decisionData: {
     statementFeedback?: Record<string, string>;
-    outcome?: { perRef?: Array<{ ref?: string; kind?: string; resolved?: boolean }> };
+    outcome?: {
+      perRef?: Array<{ ref?: string; kind?: string; resolved?: boolean }>;
+    };
   } | null;
 }
 
@@ -27,9 +33,16 @@ export class CausalService {
   constructor(private readonly prisma: PrismaService) {}
 
   /** Braços causalmente REDUNDANTES: uplift confiável ≤ 0 (agir não muda nada). */
-  async redundantArms(tenantId: string, branchId: string): Promise<Set<string>> {
-    const arms = await this.report(tenantId, branchId).catch((): UpliftArm[] => []);
-    return new Set(arms.filter((a) => a.confident && a.upliftPp <= 0).map((a) => a.key));
+  async redundantArms(
+    tenantId: string,
+    branchId: string,
+  ): Promise<Set<string>> {
+    const arms = await this.report(tenantId, branchId).catch(
+      (): UpliftArm[] => [],
+    );
+    return new Set(
+      arms.filter((a) => a.confident && a.upliftPp <= 0).map((a) => a.key),
+    );
   }
 
   async report(

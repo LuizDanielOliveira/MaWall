@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { ConfigModule } from '@nestjs/config';
 import { Test, type TestingModule } from '@nestjs/testing';
-import { DeadlineStatus, Prisma } from '@prisma/client';
+import { DeadlineStatus } from '@prisma/client';
 import { DatabaseModule } from '../database/database.module';
 import { PrismaService } from '../database/prisma.service';
 import { DomainEventsModule } from '../domain-events/domain-events.module';
@@ -13,11 +13,11 @@ import { DeadlineService } from './deadline.service';
 import { OperationalAlertsService } from '../operational-alerts/operational-alerts.service';
 
 /**
- * Fase 2 (prazos) + scan da Fase 3, contra o event store REAL:
+ * Fase 2 (prazos) + scan da Fase 3, contra o event store isolado:
  * - order.sent abre prazos de preparo PENDING por item;
  * - order.item.ready resolve;
  * - o monitor varre os vencidos e marca BREACHED + emite deadline.breached.
- * Requer Postgres de dev. Isolado por aggregateId aleatório, auto-limpante.
+ * Executa apenas pelo runner de schema descartável da suíte de integração.
  */
 describe('DeadlineProjection + breach scan (Fase 2)', () => {
   let moduleRef: TestingModule;
@@ -81,7 +81,7 @@ describe('DeadlineProjection + breach scan (Fase 2)', () => {
             { orderItemId: item1, status: 'IN_PREPARATION', prepMinutes: 5 },
             { orderItemId: item2, status: 'IN_PREPARATION', prepMinutes: 5 },
           ],
-        } as Prisma.InputJsonValue,
+        },
         occurredAt: new Date(Date.now() - 60 * 60_000),
         correlationId: orderId,
       },
@@ -116,8 +116,12 @@ describe('DeadlineProjection + breach scan (Fase 2)', () => {
       where: { streamId: { in: [item1, item2] } },
     });
     expect(deadlines).toHaveLength(2);
-    expect(deadlines.every((d) => d.status === DeadlineStatus.PENDING)).toBe(true);
-    expect(deadlines.every((d) => d.eventType === OrderEventType.ItemReady)).toBe(true);
+    expect(deadlines.every((d) => d.status === DeadlineStatus.PENDING)).toBe(
+      true,
+    );
+    expect(
+      deadlines.every((d) => d.eventType === OrderEventType.ItemReady),
+    ).toBe(true);
   });
 
   it('order.item.ready resolve o prazo do item', async () => {
@@ -128,15 +132,23 @@ describe('DeadlineProjection + breach scan (Fase 2)', () => {
         aggregateId: orderId,
         aggregateVersion: 2,
         eventType: OrderEventType.ItemReady,
-        payload: { orderId, orderItemIds: [item1], status: 'READY' } as Prisma.InputJsonValue,
+        payload: {
+          orderId,
+          orderItemIds: [item1],
+          status: 'READY',
+        },
         occurredAt: new Date(),
         correlationId: orderId,
       },
     });
     await runner.catchUp(projection);
 
-    const d1 = await prisma.operationalDeadline.findFirst({ where: { streamId: item1 } });
-    const d2 = await prisma.operationalDeadline.findFirst({ where: { streamId: item2 } });
+    const d1 = await prisma.operationalDeadline.findFirst({
+      where: { streamId: item1 },
+    });
+    const d2 = await prisma.operationalDeadline.findFirst({
+      where: { streamId: item2 },
+    });
     expect(d1?.status).toBe(DeadlineStatus.RESOLVED);
     expect(d1?.resolvedAt).not.toBeNull();
     expect(d2?.status).toBe(DeadlineStatus.PENDING);
@@ -146,12 +158,18 @@ describe('DeadlineProjection + breach scan (Fase 2)', () => {
     const now = new Date();
     await deadlineService.scanBreaches(now);
 
-    const d2 = await prisma.operationalDeadline.findFirst({ where: { streamId: item2 } });
+    const d2 = await prisma.operationalDeadline.findFirst({
+      where: { streamId: item2 },
+    });
     expect(d2?.status).toBe(DeadlineStatus.BREACHED);
     expect(d2?.breachedAt).not.toBeNull();
 
     const breachEvent = await prisma.eventStoreEntry.findFirst({
-      where: { aggregateType: 'Deadline', aggregateId: d2!.id, eventType: 'deadline.breached' },
+      where: {
+        aggregateType: 'Deadline',
+        aggregateId: d2!.id,
+        eventType: 'deadline.breached',
+      },
     });
     expect(breachEvent).not.toBeNull();
   });

@@ -6,7 +6,7 @@ describe('inteligência de entrega (núcleo puro)', () => {
     const stops: RouteStop[] = [
       { id: 'a', lat: -23.561, lng: -46.656 },
       { id: 'b', lat: -23.5615, lng: -46.6565 }, // ~70m de a
-      { id: 'c', lat: -23.60, lng: -46.70 }, // longe
+      { id: 'c', lat: -23.6, lng: -46.7 }, // longe
     ];
     const clusters = clusterByProximity(stops, 500);
     expect(clusters).toHaveLength(2);

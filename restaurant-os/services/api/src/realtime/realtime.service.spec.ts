@@ -4,8 +4,7 @@ describe('RealtimeService', () => {
   it('emits and logs through a Socket.IO namespace', () => {
     const emit = jest.fn();
     const to = jest.fn().mockReturnValue({ emit });
-    const room =
-      'tenant:tenant-1:branch:branch-1:permission:order.view';
+    const room = 'tenant:tenant-1:branch:branch-1:permission:order.view';
     const namespace = {
       to,
       adapter: {

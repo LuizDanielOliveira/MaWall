@@ -19,14 +19,19 @@ export class SuperAdminGuard implements CanActivate {
 
   canActivate(context: ExecutionContext): boolean {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
-    const email = request.user?.email;
+    // Nunca autorizar pela cópia do e-mail contida no JWT. O JwtAuthGuard
+    // recarrega a conta ativa e popula authUser com a identidade corrente.
+    const email = request.authUser?.email;
 
     if (!email) {
       throw new UnauthorizedException('Usuário não autenticado');
     }
 
     if (
-      !isSuperAdminEmail(email, this.configService.get<string>('SUPER_ADMIN_EMAILS'))
+      !isSuperAdminEmail(
+        email,
+        this.configService.get<string>('SUPER_ADMIN_EMAILS'),
+      )
     ) {
       throw new ForbiddenException(
         'Acesso restrito ao super-admin da plataforma',

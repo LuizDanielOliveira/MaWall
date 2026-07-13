@@ -32,13 +32,18 @@ export interface AgentStatus {
 }
 
 export function isForecastDegraded(
-  accuracy: Pick<ForecastAccuracy, 'samples' | 'maeMesas' | 'directionalRate'> | null | undefined,
+  accuracy:
+    | Pick<ForecastAccuracy, 'samples' | 'maeMesas' | 'directionalRate'>
+    | null
+    | undefined,
   totalTables: number,
 ): boolean {
   if (!accuracy || accuracy.samples < 30) return false;
-  const poorDirection = accuracy.directionalRate != null && accuracy.directionalRate < 0.5;
+  const poorDirection =
+    accuracy.directionalRate != null && accuracy.directionalRate < 0.5;
   const excessiveError =
-    accuracy.maeMesas != null && accuracy.maeMesas > Math.max(2, totalTables * 0.25);
+    accuracy.maeMesas != null &&
+    accuracy.maeMesas > Math.max(2, totalTables * 0.25);
   return poorDirection || excessiveError;
 }
 
@@ -109,7 +114,12 @@ export class AgentsService {
         .catch(() => 0),
       this.prisma.aiPromptLog
         .count({
-          where: { tenantId, branchId, error: { not: null }, createdAt: { gte: dayAgo } },
+          where: {
+            tenantId,
+            branchId,
+            error: { not: null },
+            createdAt: { gte: dayAgo },
+          },
         })
         .catch(() => 0),
     ]);
@@ -121,7 +131,8 @@ export class AgentsService {
     const paymentSignals =
       situation?.evidence.filter((e) => e.kind === 'table_payment').length ?? 0;
     const anomalies =
-      situation?.evidence.filter((e) => /mais de \d+ dia/i.test(e.summary)).length ?? 0;
+      situation?.evidence.filter((e) => /mais de \d+ dia/i.test(e.summary))
+        .length ?? 0;
 
     const briefingData = (lastBriefing?.decisionData ?? null) as {
       grounded?: unknown[];
@@ -154,7 +165,12 @@ export class AgentsService {
         name: 'Sentinela',
         role: 'Percepção',
         tone: 'info',
-        state: riskLevel !== 'NORMAL' ? 'alert' : evidenceCount > 0 ? 'working' : 'idle',
+        state:
+          riskLevel !== 'NORMAL'
+            ? 'alert'
+            : evidenceCount > 0
+              ? 'working'
+              : 'idle',
         metric: `${evidenceCount} sinais`,
         detail:
           tableSignals > 0
@@ -253,9 +269,7 @@ export class AgentsService {
         tone: 'success',
         state: paymentSignals > 0 ? 'alert' : 'idle',
         metric:
-          paymentSignals > 0
-            ? `${paymentSignals} conta(s)`
-            : 'sem pendência',
+          paymentSignals > 0 ? `${paymentSignals} conta(s)` : 'sem pendência',
         detail:
           paymentSignals > 0
             ? 'Contas aguardando fechamento — olho no caixa'
@@ -282,23 +296,26 @@ export class AgentsService {
         role: 'Saúde do sistema',
         tone: 'info',
         // Prioridade máxima: sem a chave, a Sinapse inteira pensa "no seco".
-        state: !this.llmConfigured || promptErrors > 0 || forecastDegraded ? 'alert' : 'working',
+        state:
+          !this.llmConfigured || promptErrors > 0 || forecastDegraded
+            ? 'alert'
+            : 'working',
         metric: !this.llmConfigured
           ? 'IA em modo local'
           : promptErrors > 0
             ? `${promptErrors} falha(s) IA`
             : forecastDegraded
               ? 'previsão degradada'
-            : profile && forecast
-              ? 'tudo saudável'
-              : 'aquecendo',
+              : profile && forecast
+                ? 'tudo saudável'
+                : 'aquecendo',
         detail: !this.llmConfigured
           ? 'Sem ANTHROPIC_API_KEY — a Sinapse responde por regras. Configure a chave no deploy (Railway) para ligar o raciocínio do Claude.'
           : promptErrors > 0
             ? 'Chamadas de IA falharam nas últimas 24h — vigiando'
             : forecastDegraded
               ? `Mira fora do limite: ±${accuracy?.maeMesas ?? '—'} mesas · ${accuracy?.directionalRate != null ? `${Math.round(accuracy.directionalRate * 100)}% de direção` : 'direção sem amostra'}. As previsões devem ser tratadas com cautela.`
-            : `perfil ${profile ? 'ok' : 'coletando'} · previsão ${forecast ? 'ok' : 'coletando'} · mira ${accuracy?.maeMesas != null ? 'medida' : 'aguardando'}`,
+              : `perfil ${profile ? 'ok' : 'coletando'} · previsão ${forecast ? 'ok' : 'coletando'} · mira ${accuracy?.maeMesas != null ? 'medida' : 'aguardando'}`,
       },
     ];
   }

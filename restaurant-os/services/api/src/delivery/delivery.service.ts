@@ -1,12 +1,26 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { BillStatus, CourierStatus, OrderChannel, PaymentMethod, Prisma, type DeliveryStatus } from '@prisma/client';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  BillStatus,
+  CourierStatus,
+  OrderChannel,
+  PaymentMethod,
+  Prisma,
+  type DeliveryStatus,
+} from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import {
   haversineMeters,
   optimizeRoute,
   type RouteStop,
 } from '../core-ai/routing/route-optimizer';
-import { clusterByProximity, lateDeliveries } from '../core-ai/routing/delivery-intel';
+import {
+  clusterByProximity,
+  lateDeliveries,
+} from '../core-ai/routing/delivery-intel';
 import { RoutingProvider } from './routing-provider';
 import { GeocodingProvider } from './geocoding-provider';
 import {
@@ -131,7 +145,13 @@ export class DeliveryService {
     const [branch, couriers, deliveries] = await Promise.all([
       this.prisma.branch.findFirst({
         where: { id: branchId, tenantId },
-        select: { name: true, latitude: true, longitude: true, addressLabel: true, deliveryConfig: true },
+        select: {
+          name: true,
+          latitude: true,
+          longitude: true,
+          addressLabel: true,
+          deliveryConfig: true,
+        },
       }),
       this.prisma.courier.findMany({
         where: { tenantId, branchId, isActive: true },
@@ -158,85 +178,119 @@ export class DeliveryService {
     const courierName = new Map(couriers.map((c) => [c.id, c.name]));
     const activeByCourier = new Map<string, number>();
 
-    const deliveryDtos: DeliveryDto[] = (deliveries as DeliveryRow[]).map((d) => {
-      const distanceFromStore = origin
-        ? Math.round(haversineMeters(origin, { lat: d.latitude, lng: d.longitude }))
-        : null;
-      const minutesOut = d.dispatchedAt
-        ? Math.round((now.getTime() - d.dispatchedAt.getTime()) / 60_000)
-        : null;
-      const storedGeometry = d.routeGeometry as [number, number][] | null;
-      const routeGeometry =
-        d.status === 'DISPATCHED' || (d.status === 'DELIVERED' && !d.returnedAt)
-          ? storedGeometry?.length
-            ? thinGeometry(storedGeometry)
-            : origin
-              ? [[origin.lng, origin.lat], [d.longitude, d.latitude]] as [number, number][]
-              : null
+    const deliveryDtos: DeliveryDto[] = (deliveries as DeliveryRow[]).map(
+      (d) => {
+        const distanceFromStore = origin
+          ? Math.round(
+              haversineMeters(origin, { lat: d.latitude, lng: d.longitude }),
+            )
           : null;
-      const etaMinutes = d.etaMinutes ?? (distanceFromStore == null
-        ? null
-        : Math.max(1, Math.round(distanceFromStore / 420)));
-      if (d.courierId && ((ACTIVE_STATUSES.includes(d.status) && d.status !== 'PENDING') || (d.status === 'DELIVERED' && !d.returnedAt))) {
-        activeByCourier.set(d.courierId, (activeByCourier.get(d.courierId) ?? 0) + 1);
-      }
-      return {
-        id: d.id,
-        code: d.code,
-        customerName: d.customerName,
-        phone: d.phone,
-        addressLine: d.addressLine,
-        neighborhood: d.neighborhood,
-        lat: d.latitude,
-        lng: d.longitude,
-        items: (d.items as Array<{ name: string; qty: number }>) ?? [],
-        totalCents: d.totalCents,
-        status: d.status,
-        courierId: d.courierId,
-        courierName: d.courierId ? courierName.get(d.courierId) ?? null : null,
-        routeSeq: d.routeSeq,
-        distanceMeters: d.distanceMeters ?? distanceFromStore,
-        etaMinutes,
-        placedAt: d.placedAt.toISOString(),
-        minutesOut,
-        routeGeometry,
-        routeDurationSec: d.status === 'DISPATCHED' ? (d.routeDurationSec ?? (etaMinutes ? etaMinutes * 60 : null)) : null,
-        routeSource: d.status === 'DISPATCHED' ? (d.routeSource ?? (routeGeometry ? 'straight' : null)) : null,
-        routeChoiceIndex: d.routeChoiceIndex,
-        routeLabel: d.routeLabel,
-        routeCongestion: d.routeCongestion,
-        deliveryFeeCents: d.deliveryFeeCents,
-        returnDistanceMeters: d.returnDistanceMeters,
-        totalTravelMeters: d.totalTravelMeters,
-        returnRouteDurationSec: d.returnRouteDurationSec,
-        arrivedAt: d.arrivedAt?.toISOString() ?? null,
-        settledAt: d.settledAt?.toISOString() ?? null,
-        returnedAt: d.returnedAt?.toISOString() ?? null,
-        paymentStatus: d.paymentStatus,
-        paymentMethod: d.paymentMethod,
-        amountReceivedCents: d.amountReceivedCents,
-        changeCents: d.changeCents,
-        dispatchedAt: d.dispatchedAt ? d.dispatchedAt.toISOString() : null,
-        deliveredAt: d.deliveredAt ? d.deliveredAt.toISOString() : null,
-        deadlineAt:
-          d.dispatchedAt && etaMinutes != null
-            ? new Date(d.dispatchedAt.getTime() + etaMinutes * 60_000).toISOString()
+        const minutesOut = d.dispatchedAt
+          ? Math.round((now.getTime() - d.dispatchedAt.getTime()) / 60_000)
+          : null;
+        const storedGeometry = d.routeGeometry as [number, number][] | null;
+        const routeGeometry =
+          d.status === 'DISPATCHED' ||
+          (d.status === 'DELIVERED' && !d.returnedAt)
+            ? storedGeometry?.length
+              ? thinGeometry(storedGeometry)
+              : origin
+                ? ([
+                    [origin.lng, origin.lat],
+                    [d.longitude, d.latitude],
+                  ] as [number, number][])
+                : null
+            : null;
+        const etaMinutes =
+          d.etaMinutes ??
+          (distanceFromStore == null
+            ? null
+            : Math.max(1, Math.round(distanceFromStore / 420)));
+        if (
+          d.courierId &&
+          ((ACTIVE_STATUSES.includes(d.status) && d.status !== 'PENDING') ||
+            (d.status === 'DELIVERED' && !d.returnedAt))
+        ) {
+          activeByCourier.set(
+            d.courierId,
+            (activeByCourier.get(d.courierId) ?? 0) + 1,
+          );
+        }
+        return {
+          id: d.id,
+          code: d.code,
+          customerName: d.customerName,
+          phone: d.phone,
+          addressLine: d.addressLine,
+          neighborhood: d.neighborhood,
+          lat: d.latitude,
+          lng: d.longitude,
+          items: (d.items as Array<{ name: string; qty: number }>) ?? [],
+          totalCents: d.totalCents,
+          status: d.status,
+          courierId: d.courierId,
+          courierName: d.courierId
+            ? (courierName.get(d.courierId) ?? null)
             : null,
-      };
-    });
+          routeSeq: d.routeSeq,
+          distanceMeters: d.distanceMeters ?? distanceFromStore,
+          etaMinutes,
+          placedAt: d.placedAt.toISOString(),
+          minutesOut,
+          routeGeometry,
+          routeDurationSec:
+            d.status === 'DISPATCHED'
+              ? (d.routeDurationSec ?? (etaMinutes ? etaMinutes * 60 : null))
+              : null,
+          routeSource:
+            d.status === 'DISPATCHED'
+              ? (d.routeSource ?? (routeGeometry ? 'straight' : null))
+              : null,
+          routeChoiceIndex: d.routeChoiceIndex,
+          routeLabel: d.routeLabel,
+          routeCongestion: d.routeCongestion,
+          deliveryFeeCents: d.deliveryFeeCents,
+          returnDistanceMeters: d.returnDistanceMeters,
+          totalTravelMeters: d.totalTravelMeters,
+          returnRouteDurationSec: d.returnRouteDurationSec,
+          arrivedAt: d.arrivedAt?.toISOString() ?? null,
+          settledAt: d.settledAt?.toISOString() ?? null,
+          returnedAt: d.returnedAt?.toISOString() ?? null,
+          paymentStatus: d.paymentStatus,
+          paymentMethod: d.paymentMethod,
+          amountReceivedCents: d.amountReceivedCents,
+          changeCents: d.changeCents,
+          dispatchedAt: d.dispatchedAt ? d.dispatchedAt.toISOString() : null,
+          deliveredAt: d.deliveredAt ? d.deliveredAt.toISOString() : null,
+          deadlineAt:
+            d.dispatchedAt && etaMinutes != null
+              ? new Date(
+                  d.dispatchedAt.getTime() + etaMinutes * 60_000,
+                ).toISOString()
+              : null,
+        };
+      },
+    );
 
     const stats = {
       pending: deliveryDtos.filter((d) => d.status === 'PENDING').length,
       assigned: deliveryDtos.filter((d) => d.status === 'ASSIGNED').length,
       dispatched: deliveryDtos.filter((d) => d.status === 'DISPATCHED').length,
-      deliveredToday: deliveryDtos.filter((d) => d.status === 'DELIVERED').length,
-      awaitingSettlement: deliveryDtos.filter((d) => d.status === 'DISPATCHED').length,
-      awaitingReturn: deliveryDtos.filter((d) => d.status === 'DELIVERED' && !d.returnedAt).length,
+      deliveredToday: deliveryDtos.filter((d) => d.status === 'DELIVERED')
+        .length,
+      awaitingSettlement: deliveryDtos.filter((d) => d.status === 'DISPATCHED')
+        .length,
+      awaitingReturn: deliveryDtos.filter(
+        (d) => d.status === 'DELIVERED' && !d.returnedAt,
+      ).length,
       pendingValueCents: deliveryDtos
         .filter((d) => d.status === 'PENDING')
         .reduce((s, d) => s + d.totalCents, 0),
       avgTicketCents: deliveryDtos.length
-        ? Math.round(deliveryDtos.reduce((s, d) => s + d.totalCents, 0) / deliveryDtos.length)
+        ? Math.round(
+            deliveryDtos.reduce((s, d) => s + d.totalCents, 0) /
+              deliveryDtos.length,
+          )
         : 0,
       // Taxas de entrega coletadas HOJE (pedidos de hoje com taxa calculada).
       feesTodayCents: deliveryDtos
@@ -244,12 +298,18 @@ export class DeliveryService {
         .reduce((s, d) => s + (d.deliveryFeeCents ?? 0), 0),
     };
 
-    const baseIntel = origin ? this.buildIntel(origin, deliveryDtos, couriers) : emptyIntel();
+    const baseIntel = origin
+      ? this.buildIntel(origin, deliveryDtos, couriers)
+      : emptyIntel();
 
     // Cobertura por ZONA (distância em linha reta origem→cliente, coerente com
     // os anéis do mapa) + nota honesta da Sinapse sobre o desenho das zonas.
     const cfg = normalizeConfig(branch?.deliveryConfig);
-    const zoneStats = cfg.zones.map((z) => ({ maxKm: z.maxKm, feeCents: z.feeCents, count: 0 }));
+    const zoneStats = cfg.zones.map((z) => ({
+      maxKm: z.maxKm,
+      feeCents: z.feeCents,
+      count: 0,
+    }));
     if (origin) {
       for (const d of deliveryDtos) {
         const kmv = haversineMeters(origin, { lat: d.lat, lng: d.lng }) / 1000;
@@ -279,7 +339,9 @@ export class DeliveryService {
       mapboxToken: this.routing.publicMapboxToken,
       // Zonas de entrega (raio + taxa por km) — o mapa desenha os anéis.
       deliveryConfig: normalizeConfig(branch?.deliveryConfig),
-      origin: origin ? { ...origin, addressLabel: branch?.addressLabel ?? null } : null,
+      origin: origin
+        ? { ...origin, addressLabel: branch?.addressLabel ?? null }
+        : null,
       couriers: couriers.map((c) => ({
         id: c.id,
         name: c.name,
@@ -313,7 +375,9 @@ export class DeliveryService {
       },
       _count: { _all: true },
     });
-    const countById = new Map(active.map((row) => [row.courierId, row._count._all]));
+    const countById = new Map(
+      active.map((row) => [row.courierId, row._count._all]),
+    );
     return couriers.map((courier) => ({
       ...courier,
       activeCount: countById.get(courier.id) ?? 0,
@@ -341,7 +405,7 @@ export class DeliveryService {
       action: 'courier.created',
       entity: 'Courier',
       entityId: courier.id,
-      after: courier as unknown as Prisma.InputJsonValue,
+      after: courier,
     });
     return { ...courier, activeCount: 0 };
   }
@@ -349,20 +413,30 @@ export class DeliveryService {
   async updateCourier(user: JwtPayload, id: string, input: UpdateCourierDto) {
     const branchId = this.requireBranch(user);
     const before = await this.findCourier(user.tenantId, branchId, id);
-    if (input.isActive === false) await this.assertCourierWithoutActiveDeliveries(id);
+    if (input.isActive === false)
+      await this.assertCourierWithoutActiveDeliveries(id);
     const courier = await this.prisma.courier.update({
       where: { id },
       data: {
         ...(input.name !== undefined ? { name: input.name.trim() } : {}),
-        ...(input.phone !== undefined ? { phone: cleanOptional(input.phone) } : {}),
+        ...(input.phone !== undefined
+          ? { phone: cleanOptional(input.phone) }
+          : {}),
         ...(input.vehicle !== undefined ? { vehicle: input.vehicle } : {}),
         ...(input.plate !== undefined
           ? { plate: cleanOptional(input.plate)?.toUpperCase() ?? null }
           : {}),
-        ...(input.document !== undefined ? { document: cleanOptional(input.document) } : {}),
-        ...(input.notes !== undefined ? { notes: cleanOptional(input.notes) } : {}),
+        ...(input.document !== undefined
+          ? { document: cleanOptional(input.document) }
+          : {}),
+        ...(input.notes !== undefined
+          ? { notes: cleanOptional(input.notes) }
+          : {}),
         ...(input.isActive !== undefined
-          ? { isActive: input.isActive, ...(!input.isActive ? { status: CourierStatus.OFFLINE } : {}) }
+          ? {
+              isActive: input.isActive,
+              ...(!input.isActive ? { status: CourierStatus.OFFLINE } : {}),
+            }
           : {}),
       },
     });
@@ -373,18 +447,29 @@ export class DeliveryService {
       action: 'courier.updated',
       entity: 'Courier',
       entityId: id,
-      before: before as unknown as Prisma.InputJsonValue,
-      after: courier as unknown as Prisma.InputJsonValue,
+      before: before,
+      after: courier,
     });
     return courier;
   }
 
-  async updateCourierStatus(user: JwtPayload, id: string, status: CourierStatus) {
+  async updateCourierStatus(
+    user: JwtPayload,
+    id: string,
+    status: CourierStatus,
+  ) {
     const branchId = this.requireBranch(user);
     const before = await this.findCourier(user.tenantId, branchId, id);
-    if (!before.isActive) throw new BadRequestException('Ative o entregador antes de alterar o status');
-    if (status === CourierStatus.OFFLINE) await this.assertCourierWithoutActiveDeliveries(id);
-    const courier = await this.prisma.courier.update({ where: { id }, data: { status } });
+    if (!before.isActive)
+      throw new BadRequestException(
+        'Ative o entregador antes de alterar o status',
+      );
+    if (status === CourierStatus.OFFLINE)
+      await this.assertCourierWithoutActiveDeliveries(id);
+    const courier = await this.prisma.courier.update({
+      where: { id },
+      data: { status },
+    });
     await this.audit.create({
       tenantId: user.tenantId,
       branchId,
@@ -404,7 +489,12 @@ export class DeliveryService {
     now: Date = new Date(),
   ) {
     let source: 'DAY' | 'CUSTOM' | 'CASH_REGISTER' = 'DAY';
-    let cashRegister: { id: string; name: string; openedAt: Date | null; closedAt: Date | null } | null = null;
+    let cashRegister: {
+      id: string;
+      name: string;
+      openedAt: Date | null;
+      closedAt: Date | null;
+    } | null = null;
     let from = startOfDay(now);
     let to = now;
     if (query.cashRegisterId) {
@@ -412,7 +502,8 @@ export class DeliveryService {
         where: { id: query.cashRegisterId, tenantId, branchId },
         select: { id: true, name: true, openedAt: true, closedAt: true },
       });
-      if (!cashRegister?.openedAt) throw new NotFoundException('Caixa não encontrado ou ainda não aberto');
+      if (!cashRegister?.openedAt)
+        throw new NotFoundException('Caixa não encontrado ou ainda não aberto');
       source = 'CASH_REGISTER';
       from = cashRegister.openedAt;
       to = cashRegister.closedAt ?? now;
@@ -425,7 +516,10 @@ export class DeliveryService {
 
     const inRange = { gte: from, lte: to };
     const [couriers, deliveries, payments] = await Promise.all([
-      this.prisma.courier.findMany({ where: { tenantId, branchId }, orderBy: { name: 'asc' } }),
+      this.prisma.courier.findMany({
+        where: { tenantId, branchId },
+        orderBy: { name: 'asc' },
+      }),
       this.prisma.deliveryOrder.findMany({
         where: {
           tenantId,
@@ -465,7 +559,9 @@ export class DeliveryService {
           tenantId,
           branchId,
           createdAt: inRange,
-          ...(query.cashRegisterId ? { cashRegisterId: query.cashRegisterId } : {}),
+          ...(query.cashRegisterId
+            ? { cashRegisterId: query.cashRegisterId }
+            : {}),
           bill: { order: { delivery: { courierId: { not: null } } } },
         },
         select: {
@@ -476,20 +572,33 @@ export class DeliveryService {
           method: true,
           createdAt: true,
           cashRegisterId: true,
-          bill: { select: { order: { select: { delivery: { select: { id: true, courierId: true } } } } } },
+          bill: {
+            select: {
+              order: {
+                select: { delivery: { select: { id: true, courierId: true } } },
+              },
+            },
+          },
         },
       }),
     ]);
 
-    const paymentsByCourier = new Map<string, { totalCents: number; byMethod: Record<string, number> }>();
+    const paymentsByCourier = new Map<
+      string,
+      { totalCents: number; byMethod: Record<string, number> }
+    >();
     const paymentsByDelivery = new Map<string, typeof payments>();
     for (const payment of payments) {
       const linkedDelivery = payment.bill.order?.delivery;
       const courierId = linkedDelivery?.courierId;
       if (!courierId) continue;
-      const bucket = paymentsByCourier.get(courierId) ?? { totalCents: 0, byMethod: {} };
+      const bucket = paymentsByCourier.get(courierId) ?? {
+        totalCents: 0,
+        byMethod: {},
+      };
       bucket.totalCents += payment.amountCents;
-      bucket.byMethod[payment.method] = (bucket.byMethod[payment.method] ?? 0) + payment.amountCents;
+      bucket.byMethod[payment.method] =
+        (bucket.byMethod[payment.method] ?? 0) + payment.amountCents;
       paymentsByCourier.set(courierId, bucket);
       if (linkedDelivery?.id) {
         const ownPayments = paymentsByDelivery.get(linkedDelivery.id) ?? [];
@@ -499,17 +608,35 @@ export class DeliveryService {
     }
 
     const rows = couriers.map((courier) => {
-      const own = deliveries.filter((delivery) => delivery.courierId === courier.id);
-      const delivered = own.filter((delivery) => delivery.deliveredAt && delivery.deliveredAt >= from && delivery.deliveredAt <= to);
+      const own = deliveries.filter(
+        (delivery) => delivery.courierId === courier.id,
+      );
+      const delivered = own.filter(
+        (delivery) =>
+          delivery.deliveredAt &&
+          delivery.deliveredAt >= from &&
+          delivery.deliveredAt <= to,
+      );
       const durations = delivered
         .filter((delivery) => delivery.dispatchedAt)
-        .map((delivery) => Math.max(0, (delivery.deliveredAt!.getTime() - delivery.dispatchedAt!.getTime()) / 60_000));
+        .map((delivery) =>
+          Math.max(
+            0,
+            (delivery.deliveredAt!.getTime() -
+              delivery.dispatchedAt!.getTime()) /
+              60_000,
+          ),
+        );
       const lateCount = delivered.filter((delivery) =>
         delivery.dispatchedAt && delivery.etaMinutes != null
-          ? delivery.deliveredAt!.getTime() > delivery.dispatchedAt.getTime() + delivery.etaMinutes * 60_000
+          ? delivery.deliveredAt!.getTime() >
+            delivery.dispatchedAt.getTime() + delivery.etaMinutes * 60_000
           : false,
       ).length;
-      const payment = paymentsByCourier.get(courier.id) ?? { totalCents: 0, byMethod: {} };
+      const payment = paymentsByCourier.get(courier.id) ?? {
+        totalCents: 0,
+        byMethod: {},
+      };
       return {
         courier: {
           id: courier.id,
@@ -518,39 +645,94 @@ export class DeliveryService {
           plate: courier.plate,
           isActive: courier.isActive,
         },
-        assigned: own.filter((delivery) => delivery.assignedAt && delivery.assignedAt >= from && delivery.assignedAt <= to).length,
-        dispatched: own.filter((delivery) => delivery.dispatchedAt && delivery.dispatchedAt >= from && delivery.dispatchedAt <= to).length,
+        assigned: own.filter(
+          (delivery) =>
+            delivery.assignedAt &&
+            delivery.assignedAt >= from &&
+            delivery.assignedAt <= to,
+        ).length,
+        dispatched: own.filter(
+          (delivery) =>
+            delivery.dispatchedAt &&
+            delivery.dispatchedAt >= from &&
+            delivery.dispatchedAt <= to,
+        ).length,
         delivered: delivered.length,
-        grossCents: delivered.reduce((sum, delivery) => sum + delivery.totalCents, 0),
-        deliveryFeesCents: delivered.reduce((sum, delivery) => sum + (delivery.deliveryFeeCents ?? 0), 0),
+        grossCents: delivered.reduce(
+          (sum, delivery) => sum + delivery.totalCents,
+          0,
+        ),
+        deliveryFeesCents: delivered.reduce(
+          (sum, delivery) => sum + (delivery.deliveryFeeCents ?? 0),
+          0,
+        ),
         receivedCents: payment.totalCents,
         receivedByMethod: payment.byMethod,
-        outboundDistanceMeters: delivered.reduce((sum, delivery) => sum + (delivery.distanceMeters ?? 0), 0),
-        returnDistanceMeters: delivered.reduce((sum, delivery) => sum + (delivery.returnDistanceMeters ?? 0), 0),
+        outboundDistanceMeters: delivered.reduce(
+          (sum, delivery) => sum + (delivery.distanceMeters ?? 0),
+          0,
+        ),
+        returnDistanceMeters: delivered.reduce(
+          (sum, delivery) => sum + (delivery.returnDistanceMeters ?? 0),
+          0,
+        ),
         totalDistanceMeters: delivered.reduce(
-          (sum, delivery) => sum + (delivery.totalTravelMeters ?? (delivery.distanceMeters ?? 0) + (delivery.returnDistanceMeters ?? 0)),
+          (sum, delivery) =>
+            sum +
+            (delivery.totalTravelMeters ??
+              (delivery.distanceMeters ?? 0) +
+                (delivery.returnDistanceMeters ?? 0)),
           0,
         ),
         distanceMeters: delivered.reduce(
-          (sum, delivery) => sum + (delivery.totalTravelMeters ?? (delivery.distanceMeters ?? 0) + (delivery.returnDistanceMeters ?? 0)),
+          (sum, delivery) =>
+            sum +
+            (delivery.totalTravelMeters ??
+              (delivery.distanceMeters ?? 0) +
+                (delivery.returnDistanceMeters ?? 0)),
           0,
         ),
-        awaitingSettlement: own.filter((delivery) => delivery.status === 'DISPATCHED' && !delivery.settledAt).length,
-        awaitingReturn: own.filter((delivery) => delivery.status === 'DELIVERED' && !delivery.returnedAt).length,
-        reconciliationDifferenceCents: delivered.reduce((sum, delivery) => sum + delivery.totalCents, 0) - payment.totalCents,
+        awaitingSettlement: own.filter(
+          (delivery) => delivery.status === 'DISPATCHED' && !delivery.settledAt,
+        ).length,
+        awaitingReturn: own.filter(
+          (delivery) => delivery.status === 'DELIVERED' && !delivery.returnedAt,
+        ).length,
+        reconciliationDifferenceCents:
+          delivered.reduce((sum, delivery) => sum + delivery.totalCents, 0) -
+          payment.totalCents,
         averageDeliveryMinutes: durations.length
-          ? Math.round(durations.reduce((sum, duration) => sum + duration, 0) / durations.length)
+          ? Math.round(
+              durations.reduce((sum, duration) => sum + duration, 0) /
+                durations.length,
+            )
           : null,
         lateCount,
-        onTimeRate: delivered.length ? Math.round(((delivered.length - lateCount) / delivered.length) * 100) : null,
+        onTimeRate: delivered.length
+          ? Math.round(
+              ((delivered.length - lateCount) / delivered.length) * 100,
+            )
+          : null,
         deliveries: delivered.map((delivery) => {
           const ownPayments = paymentsByDelivery.get(delivery.id) ?? [];
           const deliveredAt = delivery.deliveredAt!;
           const travelMinutes = delivery.dispatchedAt
-            ? Math.max(0, Math.round((deliveredAt.getTime() - delivery.dispatchedAt.getTime()) / 60_000))
+            ? Math.max(
+                0,
+                Math.round(
+                  (deliveredAt.getTime() - delivery.dispatchedAt.getTime()) /
+                    60_000,
+                ),
+              )
             : null;
           const returnMinutes = delivery.returnedAt
-            ? Math.max(0, Math.round((delivery.returnedAt.getTime() - deliveredAt.getTime()) / 60_000))
+            ? Math.max(
+                0,
+                Math.round(
+                  (delivery.returnedAt.getTime() - deliveredAt.getTime()) /
+                    60_000,
+                ),
+              )
             : null;
           return {
             id: delivery.id,
@@ -563,17 +745,31 @@ export class DeliveryService {
             returnedAt: delivery.returnedAt?.toISOString() ?? null,
             travelMinutes,
             returnMinutes,
-            onTime: delivery.dispatchedAt && delivery.etaMinutes != null
-              ? deliveredAt.getTime() <= delivery.dispatchedAt.getTime() + delivery.etaMinutes * 60_000
-              : null,
+            onTime:
+              delivery.dispatchedAt && delivery.etaMinutes != null
+                ? deliveredAt.getTime() <=
+                  delivery.dispatchedAt.getTime() + delivery.etaMinutes * 60_000
+                : null,
             outboundMeters: delivery.distanceMeters ?? 0,
             returnMeters: delivery.returnDistanceMeters ?? 0,
-            totalMeters: delivery.totalTravelMeters ?? (delivery.distanceMeters ?? 0) + (delivery.returnDistanceMeters ?? 0),
+            totalMeters:
+              delivery.totalTravelMeters ??
+              (delivery.distanceMeters ?? 0) +
+                (delivery.returnDistanceMeters ?? 0),
             paymentStatus: delivery.paymentStatus,
             paymentMethod: delivery.paymentMethod,
-            receivedCents: ownPayments.reduce((sum, entry) => sum + entry.amountCents, 0),
-            tenderedCents: ownPayments.reduce((sum, entry) => sum + entry.tenderedCents, 0),
-            changeCents: ownPayments.reduce((sum, entry) => sum + entry.changeCents, 0),
+            receivedCents: ownPayments.reduce(
+              (sum, entry) => sum + entry.amountCents,
+              0,
+            ),
+            tenderedCents: ownPayments.reduce(
+              (sum, entry) => sum + entry.tenderedCents,
+              0,
+            ),
+            changeCents: ownPayments.reduce(
+              (sum, entry) => sum + entry.changeCents,
+              0,
+            ),
             cashRegisterId: ownPayments[0]?.cashRegisterId ?? null,
           };
         }),
@@ -582,74 +778,111 @@ export class DeliveryService {
 
     const observed = rows.filter((row) => row.delivered > 0);
     const worstDelay = [...observed].sort(
-      (left, right) => right.lateCount - left.lateCount || right.delivered - left.delivered,
+      (left, right) =>
+        right.lateCount - left.lateCount || right.delivered - left.delivered,
     )[0];
-    const reconciliationDifferenceCents = rows.reduce((sum, row) => sum + row.reconciliationDifferenceCents, 0);
-    const awaitingReturn = rows.reduce((sum, row) => sum + row.awaitingReturn, 0);
-    const insight = reconciliationDifferenceCents > 0
-      ? {
-          status: 'ATTENTION' as const,
-          title: 'Sinapse encontrou valor ainda não conciliado',
-          message: `Há ${formatDeliveryMoney(reconciliationDifferenceCents)} entre vendas entregues e recebimentos vinculados ao período. Revise baixas, pré-pagamentos e caixa.`,
-          evidence: [
-            `${rows.reduce((sum, row) => sum + row.delivered, 0)} entrega(s) concluída(s)`,
-            `${formatDeliveryMoney(rows.reduce((sum, row) => sum + row.receivedCents, 0))} recebido(s)`,
-          ],
-        }
-      : awaitingReturn > 0
+    const reconciliationDifferenceCents = rows.reduce(
+      (sum, row) => sum + row.reconciliationDifferenceCents,
+      0,
+    );
+    const awaitingReturn = rows.reduce(
+      (sum, row) => sum + row.awaitingReturn,
+      0,
+    );
+    const insight =
+      reconciliationDifferenceCents > 0
         ? {
             status: 'ATTENTION' as const,
-            title: 'Sinapse aguarda retorno operacional',
-            message: `${awaitingReturn} entrega(s) já foram baixadas, mas o retorno à loja ainda não foi confirmado. A quilometragem do turno permanece provisória.`,
-            evidence: [`${awaitingReturn} retorno(s) pendente(s)`, 'Distância total ainda estimada'],
-          }
-      : !worstDelay
-      ? {
-          status: 'INSUFFICIENT_EVIDENCE' as const,
-          title: 'Sinapse aguardando evidência',
-          message: 'Ainda não há entregas concluídas neste período para comparar desempenho.',
-          evidence: ['0 entregas concluídas no intervalo'],
-        }
-      : worstDelay.lateCount > 0
-        ? {
-            status: 'ATTENTION' as const,
-            title: 'Sinapse detectou concentração de atrasos',
-            message: `${worstDelay.courier.name} concentrou ${worstDelay.lateCount} atraso(s). Revise sequência, raio e carga antes da próxima saída.`,
+            title: 'Sinapse encontrou valor ainda não conciliado',
+            message: `Há ${formatDeliveryMoney(reconciliationDifferenceCents)} entre vendas entregues e recebimentos vinculados ao período. Revise baixas, pré-pagamentos e caixa.`,
             evidence: [
-              `${worstDelay.delivered} entrega(s) concluída(s)`,
-              `${worstDelay.onTimeRate ?? 0}% no prazo`,
-              `${worstDelay.averageDeliveryMinutes ?? 0} min de tempo médio`,
+              `${rows.reduce((sum, row) => sum + row.delivered, 0)} entrega(s) concluída(s)`,
+              `${formatDeliveryMoney(rows.reduce((sum, row) => sum + row.receivedCents, 0))} recebido(s)`,
             ],
           }
-        : {
-            status: 'HEALTHY' as const,
-            title: 'Sinapse confirma operação no prazo',
-            message: 'As entregas observadas no período foram concluídas dentro do ETA registrado.',
-            evidence: [
-              `${observed.reduce((sum, row) => sum + row.delivered, 0)} entrega(s) analisada(s)`,
-              '0 atrasos observados',
-            ],
-          };
+        : awaitingReturn > 0
+          ? {
+              status: 'ATTENTION' as const,
+              title: 'Sinapse aguarda retorno operacional',
+              message: `${awaitingReturn} entrega(s) já foram baixadas, mas o retorno à loja ainda não foi confirmado. A quilometragem do turno permanece provisória.`,
+              evidence: [
+                `${awaitingReturn} retorno(s) pendente(s)`,
+                'Distância total ainda estimada',
+              ],
+            }
+          : !worstDelay
+            ? {
+                status: 'INSUFFICIENT_EVIDENCE' as const,
+                title: 'Sinapse aguardando evidência',
+                message:
+                  'Ainda não há entregas concluídas neste período para comparar desempenho.',
+                evidence: ['0 entregas concluídas no intervalo'],
+              }
+            : worstDelay.lateCount > 0
+              ? {
+                  status: 'ATTENTION' as const,
+                  title: 'Sinapse detectou concentração de atrasos',
+                  message: `${worstDelay.courier.name} concentrou ${worstDelay.lateCount} atraso(s). Revise sequência, raio e carga antes da próxima saída.`,
+                  evidence: [
+                    `${worstDelay.delivered} entrega(s) concluída(s)`,
+                    `${worstDelay.onTimeRate ?? 0}% no prazo`,
+                    `${worstDelay.averageDeliveryMinutes ?? 0} min de tempo médio`,
+                  ],
+                }
+              : {
+                  status: 'HEALTHY' as const,
+                  title: 'Sinapse confirma operação no prazo',
+                  message:
+                    'As entregas observadas no período foram concluídas dentro do ETA registrado.',
+                  evidence: [
+                    `${observed.reduce((sum, row) => sum + row.delivered, 0)} entrega(s) analisada(s)`,
+                    '0 atrasos observados',
+                  ],
+                };
 
     return {
       source,
       from: from.toISOString(),
       to: to.toISOString(),
       cashRegister: cashRegister
-        ? { ...cashRegister, openedAt: cashRegister.openedAt?.toISOString(), closedAt: cashRegister.closedAt?.toISOString() ?? null }
+        ? {
+            ...cashRegister,
+            openedAt: cashRegister.openedAt?.toISOString(),
+            closedAt: cashRegister.closedAt?.toISOString() ?? null,
+          }
         : null,
       totals: {
-        couriers: rows.filter((row) => row.assigned || row.dispatched || row.delivered).length,
+        couriers: rows.filter(
+          (row) => row.assigned || row.dispatched || row.delivered,
+        ).length,
         delivered: rows.reduce((sum, row) => sum + row.delivered, 0),
         grossCents: rows.reduce((sum, row) => sum + row.grossCents, 0),
-        deliveryFeesCents: rows.reduce((sum, row) => sum + row.deliveryFeesCents, 0),
+        deliveryFeesCents: rows.reduce(
+          (sum, row) => sum + row.deliveryFeesCents,
+          0,
+        ),
         receivedCents: rows.reduce((sum, row) => sum + row.receivedCents, 0),
-        outboundDistanceMeters: rows.reduce((sum, row) => sum + row.outboundDistanceMeters, 0),
-        returnDistanceMeters: rows.reduce((sum, row) => sum + row.returnDistanceMeters, 0),
-        totalDistanceMeters: rows.reduce((sum, row) => sum + row.totalDistanceMeters, 0),
-        awaitingSettlement: rows.reduce((sum, row) => sum + row.awaitingSettlement, 0),
+        outboundDistanceMeters: rows.reduce(
+          (sum, row) => sum + row.outboundDistanceMeters,
+          0,
+        ),
+        returnDistanceMeters: rows.reduce(
+          (sum, row) => sum + row.returnDistanceMeters,
+          0,
+        ),
+        totalDistanceMeters: rows.reduce(
+          (sum, row) => sum + row.totalDistanceMeters,
+          0,
+        ),
+        awaitingSettlement: rows.reduce(
+          (sum, row) => sum + row.awaitingSettlement,
+          0,
+        ),
         awaitingReturn: rows.reduce((sum, row) => sum + row.awaitingReturn, 0),
-        reconciliationDifferenceCents: rows.reduce((sum, row) => sum + row.reconciliationDifferenceCents, 0),
+        reconciliationDifferenceCents: rows.reduce(
+          (sum, row) => sum + row.reconciliationDifferenceCents,
+          0,
+        ),
       },
       insight,
       rows,
@@ -665,13 +898,21 @@ export class DeliveryService {
     const availableCouriers = couriers.filter((c) => c.status === 'AVAILABLE');
 
     // Agrupar pendentes próximas → uma saída resolve várias.
-    const pendingStops: RouteStop[] = pending.map((d) => ({ id: d.id, lat: d.lat, lng: d.lng }));
-    const clusters = clusterByProximity(pendingStops, BATCH_RADIUS_M).filter((g) => g.length >= 2);
+    const pendingStops: RouteStop[] = pending.map((d) => ({
+      id: d.id,
+      lat: d.lat,
+      lng: d.lng,
+    }));
+    const clusters = clusterByProximity(pendingStops, BATCH_RADIUS_M).filter(
+      (g) => g.length >= 2,
+    );
     const byId = new Map(deliveries.map((d) => [d.id, d]));
     const batches = clusters.map((group, i) => {
       const route = optimizeRoute(origin, group);
       const neighborhoods = [
-        ...new Set(group.map((s) => byId.get(s.id)?.neighborhood).filter(Boolean)),
+        ...new Set(
+          group.map((s) => byId.get(s.id)?.neighborhood).filter(Boolean),
+        ),
       ].slice(0, 3);
       return {
         stopIds: route.order,
@@ -679,8 +920,12 @@ export class DeliveryService {
         label: neighborhoods.join(' · ') || 'entregas próximas',
         totalMeters: route.totalMeters,
         totalMinutes: route.totalMinutes,
-        suggestedCourierId: availableCouriers[i % Math.max(1, availableCouriers.length)]?.id ?? null,
-        suggestedCourierName: availableCouriers[i % Math.max(1, availableCouriers.length)]?.name ?? null,
+        suggestedCourierId:
+          availableCouriers[i % Math.max(1, availableCouriers.length)]?.id ??
+          null,
+        suggestedCourierName:
+          availableCouriers[i % Math.max(1, availableCouriers.length)]?.name ??
+          null,
       };
     });
 
@@ -688,7 +933,11 @@ export class DeliveryService {
     const routes = couriers
       .map((c) => {
         const stops: RouteStop[] = deliveries
-          .filter((d) => d.courierId === c.id && (d.status === 'ASSIGNED' || d.status === 'DISPATCHED'))
+          .filter(
+            (d) =>
+              d.courierId === c.id &&
+              (d.status === 'ASSIGNED' || d.status === 'DISPATCHED'),
+          )
           .map((d) => ({ id: d.id, lat: d.lat, lng: d.lng }));
         if (stops.length === 0) return null;
         const route = optimizeRoute(origin, stops);
@@ -707,7 +956,11 @@ export class DeliveryService {
     const late = lateDeliveries(
       deliveries
         .filter((d) => d.status === 'DISPATCHED' && d.minutesOut != null)
-        .map((d) => ({ id: d.id, minutesOut: d.minutesOut as number, etaMinutes: d.etaMinutes })),
+        .map((d) => ({
+          id: d.id,
+          minutesOut: d.minutesOut as number,
+          etaMinutes: d.etaMinutes,
+        })),
     ).map((l) => ({ ...l, code: byId.get(l.id)?.code ?? l.id }));
 
     return { batches, routes, late };
@@ -715,17 +968,29 @@ export class DeliveryService {
 
   // -------- Ações reais (transições + timestamps) --------
 
-  async assign(tenantId: string, branchId: string, deliveryId: string, courierId: string, actorId?: string) {
+  async assign(
+    tenantId: string,
+    branchId: string,
+    deliveryId: string,
+    courierId: string,
+    actorId?: string,
+  ) {
     const [delivery, courier] = await Promise.all([
       this.find(tenantId, branchId, deliveryId),
-      this.prisma.courier.findFirst({ where: { id: courierId, tenantId, branchId } }),
+      this.prisma.courier.findFirst({
+        where: { id: courierId, tenantId, branchId },
+      }),
     ]);
     if (!courier) throw new NotFoundException('Entregador não encontrado');
     if (!courier.isActive || courier.status === CourierStatus.OFFLINE) {
-      throw new BadRequestException('Entregador precisa estar ativo e disponível');
+      throw new BadRequestException(
+        'Entregador precisa estar ativo e disponível',
+      );
     }
     if (delivery.status !== 'PENDING' && delivery.status !== 'ASSIGNED') {
-      throw new BadRequestException('Só dá para atribuir entregas pendentes/atribuídas');
+      throw new BadRequestException(
+        'Só dá para atribuir entregas pendentes/atribuídas',
+      );
     }
     await this.prisma.deliveryOrder.update({
       where: { id: deliveryId },
@@ -752,7 +1017,9 @@ export class DeliveryService {
   ) {
     const delivery = await this.find(tenantId, branchId, deliveryId);
     if (delivery.status !== 'ASSIGNED') {
-      throw new BadRequestException('Só despacha entrega atribuída a um entregador');
+      throw new BadRequestException(
+        'Só despacha entrega atribuída a um entregador',
+      );
     }
 
     // "Saiu para entrega": traça a ROTA DE RUA REAL (OSRM) origem→endereço e
@@ -763,7 +1030,9 @@ export class DeliveryService {
         select: { status: true },
       });
       if (order && order.status !== 'READY' && order.status !== 'DELIVERED') {
-        throw new BadRequestException('O pedido precisa estar pronto antes de sair para entrega');
+        throw new BadRequestException(
+          'O pedido precisa estar pronto antes de sair para entrega',
+        );
       }
     }
 
@@ -781,9 +1050,12 @@ export class DeliveryService {
       ]);
       const route = routes[routeIndex] ?? routes[0];
       const returnRoute = returnRoutes[0];
-      if (!route) throw new BadRequestException('Nenhuma rota disponível para esta entrega');
+      if (!route)
+        throw new BadRequestException(
+          'Nenhuma rota disponível para esta entrega',
+        );
       routeData = {
-        routeGeometry: route.geometry as unknown as Prisma.InputJsonValue,
+        routeGeometry: route.geometry,
         routeDurationSec: route.durationSec,
         distanceMeters: route.distanceMeters,
         routeSource: route.source,
@@ -792,9 +1064,12 @@ export class DeliveryService {
         routeCongestion: route.congestion,
         routeComputedAt: new Date(),
         etaMinutes: Math.max(1, Math.round(route.durationSec / 60)),
-        returnDistanceMeters: returnRoute?.distanceMeters ?? route.distanceMeters,
+        returnDistanceMeters:
+          returnRoute?.distanceMeters ?? route.distanceMeters,
         returnRouteDurationSec: returnRoute?.durationSec ?? route.durationSec,
-        totalTravelMeters: route.distanceMeters + (returnRoute?.distanceMeters ?? route.distanceMeters),
+        totalTravelMeters:
+          route.distanceMeters +
+          (returnRoute?.distanceMeters ?? route.distanceMeters),
       };
     }
 
@@ -823,7 +1098,7 @@ export class DeliveryService {
         outboundMeters: routeData.distanceMeters ?? null,
         returnMeters: routeData.returnDistanceMeters ?? null,
         totalTravelMeters: routeData.totalTravelMeters ?? null,
-      } as Prisma.InputJsonValue,
+      },
     });
     return { ok: true };
   }
@@ -837,7 +1112,9 @@ export class DeliveryService {
       }),
     ]);
     if (!['PENDING', 'ASSIGNED'].includes(delivery.status)) {
-      throw new BadRequestException('Rotas alternativas só podem ser escolhidas antes do despacho');
+      throw new BadRequestException(
+        'Rotas alternativas só podem ser escolhidas antes do despacho',
+      );
     }
     if (branch?.latitude == null || branch.longitude == null) {
       throw new BadRequestException('Filial sem coordenadas de origem');
@@ -853,7 +1130,10 @@ export class DeliveryService {
       options: routes.map((route) => ({
         ...route,
         geometry: thinGeometry(route.geometry, 600),
-        deltaMinutes: Math.max(0, Math.round((route.durationSec - fastest) / 60)),
+        deltaMinutes: Math.max(
+          0,
+          Math.round((route.durationSec - fastest) / 60),
+        ),
       })),
     };
   }
@@ -867,19 +1147,26 @@ export class DeliveryService {
   ) {
     const delivery = await this.prisma.deliveryOrder.findFirst({
       where: { id: deliveryId, tenantId, branchId },
-      include: { order: { include: { bill: { include: { payments: true } } } } },
+      include: {
+        order: { include: { bill: { include: { payments: true } } } },
+      },
     });
     if (!delivery) throw new NotFoundException('Entrega não encontrada');
     if (delivery.status !== 'DISPATCHED') {
-      throw new BadRequestException('A baixa só pode ser feita depois do despacho');
+      throw new BadRequestException(
+        'A baixa só pode ser feita depois do despacho',
+      );
     }
     const bill = delivery.order?.bill;
-    if (!bill) throw new BadRequestException('A entrega não possui uma conta vinculada');
+    if (!bill)
+      throw new BadRequestException('A entrega não possui uma conta vinculada');
 
     const remainingCents = Math.max(0, bill.totalCents - bill.paidCents);
     const prepaid = remainingCents === 0;
     if (!prepaid && !input.paymentMethod) {
-      throw new BadRequestException('Informe como o cliente pagou antes de baixar o pedido');
+      throw new BadRequestException(
+        'Informe como o cliente pagou antes de baixar o pedido',
+      );
     }
     const tenderedCents = prepaid
       ? 0
@@ -887,10 +1174,18 @@ export class DeliveryService {
         ? (input.tenderedCents ?? remainingCents)
         : remainingCents;
     if (!prepaid && tenderedCents < remainingCents) {
-      throw new BadRequestException('O valor recebido não cobre o saldo da entrega');
+      throw new BadRequestException(
+        'O valor recebido não cobre o saldo da entrega',
+      );
     }
-    if (!prepaid && input.paymentMethod !== PaymentMethod.CASH && tenderedCents !== remainingCents) {
-      throw new BadRequestException('Troco só pode ser registrado em pagamento em dinheiro');
+    if (
+      !prepaid &&
+      input.paymentMethod !== PaymentMethod.CASH &&
+      tenderedCents !== remainingCents
+    ) {
+      throw new BadRequestException(
+        'Troco só pode ser registrado em pagamento em dinheiro',
+      );
     }
 
     const openCashRegister = prepaid
@@ -900,11 +1195,15 @@ export class DeliveryService {
           select: { id: true, name: true },
         });
     if (!prepaid && !openCashRegister) {
-      throw new BadRequestException('Abra o caixa antes de receber e baixar uma entrega');
+      throw new BadRequestException(
+        'Abra o caixa antes de receber e baixar uma entrega',
+      );
     }
 
     const now = new Date();
-    const changeCents = prepaid ? 0 : Math.max(0, tenderedCents - remainingCents);
+    const changeCents = prepaid
+      ? 0
+      : Math.max(0, tenderedCents - remainingCents);
     const result = await this.prisma.$transaction(async (tx) => {
       const payment = prepaid
         ? null
@@ -918,7 +1217,9 @@ export class DeliveryService {
               amountCents: remainingCents,
               tenderedCents,
               changeCents,
-              note: input.proofNote?.trim() || `Recebido na entrega ${delivery.code}`,
+              note:
+                input.proofNote?.trim() ||
+                `Recebido na entrega ${delivery.code}`,
               createdBy: actorId ?? 'system',
             },
           });
@@ -936,7 +1237,11 @@ export class DeliveryService {
       } else if (bill.status !== BillStatus.CLOSED) {
         await tx.bill.update({
           where: { id: bill.id },
-          data: { status: BillStatus.CLOSED, closedAt: now, closedBy: actorId ?? 'system' },
+          data: {
+            status: BillStatus.CLOSED,
+            closedAt: now,
+            closedBy: actorId ?? 'system',
+          },
         });
       }
 
@@ -993,16 +1298,29 @@ export class DeliveryService {
   ) {
     const delivery = await this.find(tenantId, branchId, deliveryId);
     if (delivery.status !== 'DELIVERED' || !delivery.settledAt) {
-      throw new BadRequestException('A entrega precisa estar recebida e baixada antes do retorno');
+      throw new BadRequestException(
+        'A entrega precisa estar recebida e baixada antes do retorno',
+      );
     }
-    if (delivery.returnedAt) throw new BadRequestException('O retorno desta entrega já foi confirmado');
+    if (delivery.returnedAt)
+      throw new BadRequestException(
+        'O retorno desta entrega já foi confirmado',
+      );
 
-    const returnMeters = input.actualReturnMeters ?? delivery.returnDistanceMeters ?? delivery.distanceMeters ?? 0;
+    const returnMeters =
+      input.actualReturnMeters ??
+      delivery.returnDistanceMeters ??
+      delivery.distanceMeters ??
+      0;
     const totalTravelMeters = (delivery.distanceMeters ?? 0) + returnMeters;
     const returnedAt = new Date();
     await this.prisma.deliveryOrder.update({
       where: { id: deliveryId },
-      data: { returnedAt, returnDistanceMeters: returnMeters, totalTravelMeters },
+      data: {
+        returnedAt,
+        returnDistanceMeters: returnMeters,
+        totalTravelMeters,
+      },
     });
 
     if (delivery.courierId) {
@@ -1017,7 +1335,10 @@ export class DeliveryService {
         },
       });
       if (remaining === 0) {
-        await this.prisma.courier.update({ where: { id: delivery.courierId }, data: { status: 'AVAILABLE' } });
+        await this.prisma.courier.update({
+          where: { id: delivery.courierId },
+          data: { status: 'AVAILABLE' },
+        });
       }
     }
 
@@ -1028,13 +1349,27 @@ export class DeliveryService {
       action: 'delivery.courier_returned',
       entity: 'DeliveryOrder',
       entityId: deliveryId,
-      metadata: { courierId: delivery.courierId, returnMeters, totalTravelMeters, note: input.note?.trim() || null },
+      metadata: {
+        courierId: delivery.courierId,
+        returnMeters,
+        totalTravelMeters,
+        note: input.note?.trim() || null,
+      },
     });
-    return { ok: true, returnedAt: returnedAt.toISOString(), returnMeters, totalTravelMeters };
+    return {
+      ok: true,
+      returnedAt: returnedAt.toISOString(),
+      returnMeters,
+      totalTravelMeters,
+    };
   }
 
   /** Otimiza (e PERSISTE) a rota do entregador: sequência + distância + ETA. */
-  async optimizeCourierRoute(tenantId: string, branchId: string, courierId: string) {
+  async optimizeCourierRoute(
+    tenantId: string,
+    branchId: string,
+    courierId: string,
+  ) {
     const branch = await this.prisma.branch.findFirst({
       where: { id: branchId, tenantId },
       select: { latitude: true, longitude: true },
@@ -1053,7 +1388,8 @@ export class DeliveryService {
       },
       select: { id: true, latitude: true, longitude: true },
     });
-    if (stops.length === 0) return { courierId, order: [], totalMeters: 0, totalMinutes: 0 };
+    if (stops.length === 0)
+      return { courierId, order: [], totalMeters: 0, totalMinutes: 0 };
 
     const route = optimizeRoute(
       origin,
@@ -1088,7 +1424,12 @@ export class DeliveryService {
   async location(tenantId: string, branchId: string) {
     const branch = await this.prisma.branch.findFirst({
       where: { id: branchId, tenantId },
-      select: { name: true, latitude: true, longitude: true, addressLabel: true },
+      select: {
+        name: true,
+        latitude: true,
+        longitude: true,
+        addressLabel: true,
+      },
     });
     return {
       name: branch?.name ?? null,
@@ -1102,7 +1443,9 @@ export class DeliveryService {
   async setLocation(tenantId: string, branchId: string, address: string) {
     const geo = await this.geocoding.geocode(address);
     if (!geo) {
-      throw new BadRequestException('Endereço não encontrado. Tente ser mais específico (rua, número, cidade).');
+      throw new BadRequestException(
+        'Endereço não encontrado. Tente ser mais específico (rua, número, cidade).',
+      );
     }
     await this.prisma.branch.update({
       where: { id: branchId },
@@ -1125,18 +1468,31 @@ export class DeliveryService {
     const tenantId = user.tenantId;
     const branchId = user.branchId;
     if (!branchId) throw new BadRequestException('Usuário sem filial ativa.');
-    if (!Array.isArray(input.items) || input.items.length === 0 || input.items.length > 50) {
+    if (
+      !Array.isArray(input.items) ||
+      input.items.length === 0 ||
+      input.items.length > 50
+    ) {
       throw new BadRequestException('A entrega deve ter entre 1 e 50 itens.');
     }
     for (const line of input.items) {
-      if (!line.productId || !Number.isInteger(line.qty) || line.qty < 1 || line.qty > 100) {
-        throw new BadRequestException('Produto ou quantidade inválida na entrega.');
+      if (
+        !line.productId ||
+        !Number.isInteger(line.qty) ||
+        line.qty < 1 ||
+        line.qty > 100
+      ) {
+        throw new BadRequestException(
+          'Produto ou quantidade inválida na entrega.',
+        );
       }
     }
 
     const geo = await this.geocoding.geocode(input.address);
     if (!geo) {
-      throw new BadRequestException('Endereço de entrega não encontrado. Revise rua/número/cidade.');
+      throw new BadRequestException(
+        'Endereço de entrega não encontrado. Revise rua/número/cidade.',
+      );
     }
 
     // Taxa de entrega pela ZONA (distância real da loja até o endereço).
@@ -1148,10 +1504,17 @@ export class DeliveryService {
     let deliveryFeeCents: number | null = null;
     let distanceMeters: number | null = null;
     if (branch?.latitude != null && branch?.longitude != null) {
-      distanceMeters = Math.round(haversineMeters({ lat: branch.latitude, lng: branch.longitude }, { lat: geo.lat, lng: geo.lng }));
+      distanceMeters = Math.round(
+        haversineMeters(
+          { lat: branch.latitude, lng: branch.longitude },
+          { lat: geo.lat, lng: geo.lng },
+        ),
+      );
       const q = feeForDistance(distanceMeters / 1000, cfg);
       if (q.outOfRange) {
-        throw new BadRequestException(`Endereço a ${q.distanceKm} km — fora do raio de entrega (${cfg.maxKm} km).`);
+        throw new BadRequestException(
+          `Endereço a ${q.distanceKm} km — fora do raio de entrega (${cfg.maxKm} km).`,
+        );
       }
       deliveryFeeCents = q.feeCents;
     }
@@ -1185,7 +1548,7 @@ export class DeliveryService {
             items: order.lines.map((line) => ({
               name: line.name,
               qty: line.quantity,
-            })) as unknown as Prisma.InputJsonValue,
+            })),
             totalCents: order.totalCents,
             deliveryFeeCents,
             distanceMeters,
@@ -1214,7 +1577,11 @@ export class DeliveryService {
     return normalizeConfig(branch?.deliveryConfig ?? DEFAULT_DELIVERY_CONFIG);
   }
 
-  async setConfig(tenantId: string, branchId: string, raw: unknown): Promise<DeliveryConfig> {
+  async setConfig(
+    tenantId: string,
+    branchId: string,
+    raw: unknown,
+  ): Promise<DeliveryConfig> {
     const cfg = normalizeConfig(raw);
     await this.prisma.branch.update({
       where: { id: branchId },
@@ -1253,11 +1620,32 @@ export class DeliveryService {
     ]);
     if (!geo) throw new BadRequestException('Endereço não encontrado.');
     if (branch?.latitude == null || branch?.longitude == null) {
-      return { lat: geo.lat, lng: geo.lng, label: geo.label, distanceKm: null, feeCents: null, outOfRange: false };
+      return {
+        lat: geo.lat,
+        lng: geo.lng,
+        label: geo.label,
+        distanceKm: null,
+        feeCents: null,
+        outOfRange: false,
+      };
     }
-    const distanceKm = haversineMeters({ lat: branch.latitude, lng: branch.longitude }, { lat: geo.lat, lng: geo.lng }) / 1000;
-    const q = feeForDistance(distanceKm, normalizeConfig(branch.deliveryConfig));
-    return { lat: geo.lat, lng: geo.lng, label: geo.label, distanceKm: q.distanceKm, feeCents: q.feeCents, outOfRange: q.outOfRange };
+    const distanceKm =
+      haversineMeters(
+        { lat: branch.latitude, lng: branch.longitude },
+        { lat: geo.lat, lng: geo.lng },
+      ) / 1000;
+    const q = feeForDistance(
+      distanceKm,
+      normalizeConfig(branch.deliveryConfig),
+    );
+    return {
+      lat: geo.lat,
+      lng: geo.lng,
+      label: geo.label,
+      distanceKm: q.distanceKm,
+      feeCents: q.feeCents,
+      outOfRange: q.outOfRange,
+    };
   }
 
   private async find(tenantId: string, branchId: string, id: string) {
@@ -1269,12 +1657,15 @@ export class DeliveryService {
   }
 
   private requireBranch(user: JwtPayload): string {
-    if (!user.branchId) throw new BadRequestException('Usuário sem filial ativa');
+    if (!user.branchId)
+      throw new BadRequestException('Usuário sem filial ativa');
     return user.branchId;
   }
 
   private async findCourier(tenantId: string, branchId: string, id: string) {
-    const courier = await this.prisma.courier.findFirst({ where: { id, tenantId, branchId } });
+    const courier = await this.prisma.courier.findFirst({
+      where: { id, tenantId, branchId },
+    });
     if (!courier) throw new NotFoundException('Entregador não encontrado');
     return courier;
   }
@@ -1302,7 +1693,10 @@ function cleanOptional(value?: string): string | null {
   return clean ? clean : null;
 }
 
-function thinGeometry(points: [number, number][], max = 800): [number, number][] {
+function thinGeometry(
+  points: [number, number][],
+  max = 800,
+): [number, number][] {
   if (points.length <= max) return points;
   const result: [number, number][] = [points[0]];
   const step = (points.length - 1) / (max - 1);
@@ -1320,7 +1714,10 @@ function startOfDay(now: Date): Date {
 }
 
 function formatDeliveryMoney(cents: number): string {
-  return (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  return (cents / 100).toLocaleString('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+  });
 }
 
 function emptyIntel() {

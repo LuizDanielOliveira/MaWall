@@ -11,6 +11,7 @@ import { AutopilotService } from '../actions/autopilot.service';
 import { AutonomyService } from '../autonomy/autonomy.service';
 import { EpisodeService } from '../memory/episode.service';
 import { LeaderLockService } from '../common/leader-lock.service';
+import { ActionService } from '../actions/action.service';
 
 /**
  * Worker da Fase 8-B: avalia em intervalo o desfecho real das decisões do
@@ -27,6 +28,7 @@ export class OutcomeMonitor implements OnModuleInit, OnModuleDestroy {
     private readonly configService: ConfigService,
     private readonly prisma: PrismaService,
     private readonly outcomes: OutcomeService,
+    private readonly actions: ActionService,
     private readonly autopilot: AutopilotService,
     private readonly autonomy: AutonomyService,
     private readonly episodes: EpisodeService,
@@ -63,7 +65,9 @@ export class OutcomeMonitor implements OnModuleInit, OnModuleDestroy {
     this.running = true;
     try {
       // Só o pod líder avalia desfechos / roda autopilot / captura memória.
-      await this.leaderLock.runExclusive('outcome-monitor', () => this.runTick());
+      await this.leaderLock.runExclusive('outcome-monitor', () =>
+        this.runTick(),
+      );
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.error(`Outcome tick falhou: ${message}`);
@@ -79,6 +83,12 @@ export class OutcomeMonitor implements OnModuleInit, OnModuleDestroy {
         this.logger.log(`Desfechos avaliados: ${written} decisão(ões)`);
       }
       const now = new Date();
+      const recovered = await this.actions.recoverStaleExecutions(now);
+      if (recovered > 0) {
+        this.logger.warn(
+          `Execuções de IA recuperadas após claim órfão: ${recovered}`,
+        );
+      }
       const branches = await this.prisma.branch.findMany({
         select: { id: true, tenantId: true },
       });
@@ -96,11 +106,13 @@ export class OutcomeMonitor implements OnModuleInit, OnModuleDestroy {
 
       // Piloto automático (Degrau 2): executa ações LIGADAS pela filial E que
       // conquistaram o degrau "piloto automático" na escada de autonomia.
-      const executed = await this.autopilot.run(now, (tenantId, branchId, actionKey) =>
-        this.autonomy
-          .effectiveLevel(tenantId, branchId, actionKey)
-          .then((level) => level === 'auto')
-          .catch(() => false),
+      const executed = await this.autopilot.run(
+        now,
+        (tenantId, branchId, actionKey) =>
+          this.autonomy
+            .effectiveLevel(tenantId, branchId, actionKey)
+            .then((level) => level === 'auto')
+            .catch(() => false),
       );
       if (executed > 0) {
         this.logger.log(`Autopilot: ${executed} ação(ões) aplicada(s)`);
@@ -108,11 +120,17 @@ export class OutcomeMonitor implements OnModuleInit, OnModuleDestroy {
       // Memória episódica (Fase 9): guarda a situação atual SE for memorável.
       let captured = 0;
       for (const branch of branches) {
-        const ep = await this.episodes.captureSnapshot(branch.tenantId, branch.id, now);
+        const ep = await this.episodes.captureSnapshot(
+          branch.tenantId,
+          branch.id,
+          now,
+        );
         if (ep) captured += 1;
       }
       if (captured > 0) {
-        this.logger.log(`Memória: ${captured} episódio(s) notável(is) capturado(s)`);
+        this.logger.log(
+          `Memória: ${captured} episódio(s) notável(is) capturado(s)`,
+        );
       }
     }
   }

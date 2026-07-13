@@ -112,7 +112,12 @@ export class RealtimeService {
 
     const permissions = this.branchEventPermissions(event);
     const rooms = permissions.map((permission) =>
-      this.sessionPermissionRoom(tenantId, branchId, tableSessionId, permission),
+      this.sessionPermissionRoom(
+        tenantId,
+        branchId,
+        tableSessionId,
+        permission,
+      ),
     );
 
     this.emitToRooms(rooms, event, data, { tenantId, branchId });
@@ -148,6 +153,20 @@ export class RealtimeService {
 
   emitToUser(userId: string, event: string, data: unknown) {
     this.emitToRoom(this.userRoom(userId), event, data);
+  }
+
+  /**
+   * Revoga sockets locais e remotos (quando o adapter Redis está ativo) de um
+   * usuário cuja identidade, status, senha, cargo ou permissões mudou.
+   */
+  disconnectUser(userId: string, reason = 'authorization_changed') {
+    if (!this.namespace) return;
+    const room = this.userRoom(userId);
+    this.namespace.to(room).emit('realtime.error', {
+      message: 'Sessão revogada',
+      reason,
+    });
+    this.namespace.in(room).disconnectSockets(true);
   }
 
   /** Sala global da plataforma; so super-admins entram (ver gateway). */

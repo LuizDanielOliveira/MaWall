@@ -19,16 +19,28 @@ describe('percentile', () => {
 
 describe('computeRiskLevel', () => {
   it('sem pressão → NORMAL', () => {
-    expect(computeRiskLevel({ pendingItems: 2, lateItems: 0, breachedDeadlines: 0 })).toBe('NORMAL');
+    expect(
+      computeRiskLevel({ pendingItems: 2, lateItems: 0, breachedDeadlines: 0 }),
+    ).toBe('NORMAL');
   });
   it('1 atrasado → ATTENTION', () => {
-    expect(computeRiskLevel({ pendingItems: 3, lateItems: 1, breachedDeadlines: 0 })).toBe('ATTENTION');
+    expect(
+      computeRiskLevel({ pendingItems: 3, lateItems: 1, breachedDeadlines: 0 }),
+    ).toBe('ATTENTION');
   });
   it('1 prazo estourado → OVERLOAD', () => {
-    expect(computeRiskLevel({ pendingItems: 5, lateItems: 2, breachedDeadlines: 1 })).toBe('OVERLOAD');
+    expect(
+      computeRiskLevel({ pendingItems: 5, lateItems: 2, breachedDeadlines: 1 }),
+    ).toBe('OVERLOAD');
   });
   it('muitos atrasos/estouros → CRITICAL', () => {
-    expect(computeRiskLevel({ pendingItems: 25, lateItems: 9, breachedDeadlines: 3 })).toBe('CRITICAL');
+    expect(
+      computeRiskLevel({
+        pendingItems: 25,
+        lateItems: 9,
+        breachedDeadlines: 3,
+      }),
+    ).toBe('CRITICAL');
   });
   it('isOverloaded dispara em OVERLOAD/CRITICAL', () => {
     expect(isOverloaded('OVERLOAD')).toBe(true);
@@ -57,8 +69,16 @@ describe('extractPrepDurations', () => {
   const at = (m: number) => new Date(t0.getTime() + m * 60000);
   it('casa sent→ready por item em minutos', () => {
     const durations = extractPrepDurations([
-      { eventType: 'order.sent', occurredAt: at(0), payload: { items: [{ orderItemId: 'a', status: 'IN_PREPARATION' }] } },
-      { eventType: 'order.item.ready', occurredAt: at(12), payload: { orderItemIds: ['a'] } },
+      {
+        eventType: 'order.sent',
+        occurredAt: at(0),
+        payload: { items: [{ orderItemId: 'a', status: 'IN_PREPARATION' }] },
+      },
+      {
+        eventType: 'order.item.ready',
+        occurredAt: at(12),
+        payload: { orderItemIds: ['a'] },
+      },
     ]);
     expect(durations).toEqual([12]);
   });

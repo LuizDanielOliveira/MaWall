@@ -17,6 +17,7 @@ import {
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import { lockCashRegisterForUpdate } from '../database/transaction-locks';
 import {
   DomainEventsService,
   NOOP_DOMAIN_EVENTS,
@@ -121,7 +122,11 @@ export class CashRegistersService {
   }
 
   /** Vincula pagamentos órfãos (sem caixa) a um caixa para conferência. */
-  async linkPayments(user: JwtPayload, cashRegisterId: string, paymentIds: string[]) {
+  async linkPayments(
+    user: JwtPayload,
+    cashRegisterId: string,
+    paymentIds: string[],
+  ) {
     const branchId = this.getBranchId(user);
     const cashRegister = await this.getCashRegister(user, cashRegisterId);
 
@@ -129,20 +134,41 @@ export class CashRegistersService {
       return { linked: 0, cashRegisterId };
     }
 
-    const result = await this.prisma.externalPaymentRecord.updateMany({
-      where: {
-        id: { in: paymentIds },
-        tenantId: user.tenantId,
-        branchId,
-        cashRegisterId: null,
+    const { result, statusAtLink } = await this.prisma.$transaction(
+      async (tx) => {
+        const locked = await lockCashRegisterForUpdate(
+          tx,
+          user.tenantId,
+          branchId,
+          cashRegisterId,
+        );
+        if (!locked) {
+          throw new NotFoundException('Caixa não encontrado.');
+        }
+        const current = await tx.cashRegister.findFirst({
+          where: { id: cashRegisterId, tenantId: user.tenantId, branchId },
+          select: { status: true },
+        });
+        if (!current) {
+          throw new NotFoundException('Caixa não encontrado.');
+        }
+        const result = await tx.externalPaymentRecord.updateMany({
+          where: {
+            id: { in: paymentIds },
+            tenantId: user.tenantId,
+            branchId,
+            cashRegisterId: null,
+          },
+          data: { cashRegisterId },
+        });
+        return { result, statusAtLink: current.status };
       },
-      data: { cashRegisterId },
-    });
+    );
 
     if (result.count > 0) {
       // Vincular a um caixa já fechado muda a conferência de gaveta: recalcula
       // o esperado/diferença para o resumo não ficar inconsistente (drift).
-      if (cashRegister.status === 'CLOSED') {
+      if (statusAtLink === CashRegisterStatus.CLOSED) {
         await this.recomputeClosedRegister(cashRegisterId);
       }
       await this.auditLogService.create({
@@ -184,7 +210,11 @@ export class CashRegistersService {
         .filter((m) => m.type === type)
         .reduce((s, m) => s + m.amountCents, 0);
     const expected =
-      reg.openingAmountCents + cash + sum('IN') - sum('OUT') - sum('WITHDRAWAL');
+      reg.openingAmountCents +
+      cash +
+      sum('IN') -
+      sum('OUT') -
+      sum('WITHDRAWAL');
     const difference = reg.closingAmountCents - expected;
     await this.prisma.cashRegister.update({
       where: { id },
@@ -463,6 +493,29 @@ export class CashRegistersService {
         ? -dto.amountCents
         : dto.amountCents;
     const movement = await this.prisma.$transaction(async (tx) => {
+      const locked = await lockCashRegisterForUpdate(
+        tx,
+        user.tenantId,
+        branchId,
+        cashRegister.id,
+      );
+      if (!locked) {
+        throw new NotFoundException('Caixa não encontrado.');
+      }
+      const current = await tx.cashRegister.findFirst({
+        where: {
+          id: cashRegister.id,
+          tenantId: user.tenantId,
+          branchId,
+        },
+      });
+      if (!current) {
+        throw new NotFoundException('Caixa não encontrado.');
+      }
+      if (current.status !== CashRegisterStatus.OPEN) {
+        throw new BadRequestException('Este caixa já foi fechado.');
+      }
+
       const created = await tx.cashMovement.create({
         data: {
           tenantId: user.tenantId,
@@ -542,48 +595,24 @@ export class CashRegistersService {
       }
     }
 
-    const before = await this.calculateSummary(user, cashRegister);
-    const expectedCashCents = before.cash.expectedCashCents;
-    const differenceCents = dto.countedCashCents - expectedCashCents;
     const note = this.normalizeText(dto.note);
-    if (
-      settings.requireCloseNoteOnCashDifference &&
-      differenceCents !== 0 &&
-      !note
-    ) {
-      throw new BadRequestException(
-        'Explique a diferença da gaveta antes de fechar o caixa.',
-      );
-    }
     const confirmationMap = new Map(
       (dto.methodConfirmations ?? []).map((confirmation) => [
         confirmation.method,
         confirmation.confirmedAmountCents,
       ]),
     );
-    const reconciliations = reconciliationMethods.map((method) => {
-      const systemAmountCents =
-        method === PaymentMethod.CASH
-          ? expectedCashCents
-          : before.payments[method].amountCents;
-      const confirmedAmountCents =
-        method === PaymentMethod.CASH
-          ? dto.countedCashCents
-          : (confirmationMap.get(method) ?? systemAmountCents);
-
-      return {
-        tenantId: user.tenantId,
+    const closeResult = await this.prisma.$transaction(async (tx) => {
+      const locked = await lockCashRegisterForUpdate(
+        tx,
+        user.tenantId,
         branchId,
-        cashRegisterId: id,
-        method,
-        systemAmountCents,
-        confirmedAmountCents,
-        differenceCents: confirmedAmountCents - systemAmountCents,
-        note,
-        confirmedBy: user.sub,
-      };
-    });
-    const closed = await this.prisma.$transaction(async (tx) => {
+        id,
+      );
+      if (!locked) {
+        throw new NotFoundException('Caixa não encontrado.');
+      }
+
       const current = await tx.cashRegister.findFirst({
         where: {
           id,
@@ -595,6 +624,45 @@ export class CashRegistersService {
       if (!current) {
         throw new BadRequestException('Este caixa já foi fechado.');
       }
+
+      // Calculate the drawer while the register row is locked. Every manual
+      // movement uses the same row lock and payments hold a SHARE lock, so no
+      // amount can enter between this snapshot and the close transition.
+      const before = await this.calculateFinancialSnapshot(tx, current);
+      const expectedCashCents = before.cash.expectedCashCents;
+      const differenceCents = dto.countedCashCents - expectedCashCents;
+      if (
+        settings.requireCloseNoteOnCashDifference &&
+        differenceCents !== 0 &&
+        !note
+      ) {
+        throw new BadRequestException(
+          'Explique a diferença da gaveta antes de fechar o caixa.',
+        );
+      }
+      const reconciliations = reconciliationMethods.map((method) => {
+        const systemAmountCents =
+          method === PaymentMethod.CASH
+            ? expectedCashCents
+            : before.payments[method].amountCents;
+        const confirmedAmountCents =
+          method === PaymentMethod.CASH
+            ? dto.countedCashCents
+            : (confirmationMap.get(method) ?? systemAmountCents);
+
+        return {
+          tenantId: user.tenantId,
+          branchId,
+          cashRegisterId: id,
+          method,
+          systemAmountCents,
+          confirmedAmountCents,
+          differenceCents: confirmedAmountCents - systemAmountCents,
+          note,
+          confirmedBy: user.sub,
+        };
+      });
+
       const now = new Date();
       await tx.cashMovement.create({
         data: {
@@ -645,8 +713,21 @@ export class CashRegistersService {
         createdBy: user.sub,
       });
 
-      return updated;
+      return {
+        closed: updated,
+        before,
+        expectedCashCents,
+        differenceCents,
+        reconciliations,
+      };
     });
+    const {
+      closed,
+      before,
+      expectedCashCents,
+      differenceCents,
+      reconciliations,
+    } = closeResult;
 
     await this.auditLogService.create({
       tenantId: user.tenantId,
@@ -680,12 +761,17 @@ export class CashRegistersService {
         tenantId: user.tenantId,
         branchId,
         type: 'CASH_REGISTER_DIFFERENCE',
-        severity: absDiff >= 5000 ? AlertSeverity.CRITICAL : AlertSeverity.WARNING,
+        severity:
+          absDiff >= 5000 ? AlertSeverity.CRITICAL : AlertSeverity.WARNING,
         title: 'Caixa fechado com diferença',
         message: `Caixa fechado com ${differenceCents < 0 ? 'falta' : 'sobra'} de ${this.formatMoney(absDiff)}.`,
         entity: 'CashRegister',
         entityId: id,
-        metadata: { differenceCents, expectedCashCents, countedCashCents: dto.countedCashCents },
+        metadata: {
+          differenceCents,
+          expectedCashCents,
+          countedCashCents: dto.countedCashCents,
+        },
       });
     }
 
@@ -777,6 +863,69 @@ export class CashRegistersService {
       style: 'currency',
       currency: 'BRL',
     }).format(cents / 100);
+  }
+
+  private async calculateFinancialSnapshot(
+    tx: Prisma.TransactionClient,
+    cashRegister: { id: string; openingAmountCents: number },
+  ) {
+    const [paymentRecords, movements] = await Promise.all([
+      tx.externalPaymentRecord.findMany({
+        where: { cashRegisterId: cashRegister.id },
+        select: { method: true, amountCents: true },
+      }),
+      tx.cashMovement.findMany({
+        where: { cashRegisterId: cashRegister.id },
+        select: { type: true, amountCents: true },
+      }),
+    ]);
+
+    const payments = Object.fromEntries(
+      paymentMethods.map((method) => {
+        const records = paymentRecords.filter(
+          (record) => record.method === method,
+        );
+        return [
+          method,
+          {
+            count: records.length,
+            amountCents: records.reduce(
+              (total, record) => total + record.amountCents,
+              0,
+            ),
+          },
+        ];
+      }),
+    ) as Record<PaymentMethod, { count: number; amountCents: number }>;
+    const sumMovement = (type: CashMovementType) =>
+      movements
+        .filter((movement) => movement.type === type)
+        .reduce((total, movement) => total + movement.amountCents, 0);
+    const cashPaymentsCents = payments.CASH.amountCents;
+    const manualInCents = sumMovement(CashMovementType.IN);
+    const manualOutCents = sumMovement(CashMovementType.OUT);
+    const withdrawalsCents = sumMovement(CashMovementType.WITHDRAWAL);
+    const adjustmentsCents = sumMovement(CashMovementType.ADJUSTMENT);
+    const expectedCashCents =
+      cashRegister.openingAmountCents +
+      cashPaymentsCents +
+      manualInCents -
+      manualOutCents -
+      withdrawalsCents +
+      adjustmentsCents;
+
+    return {
+      payments,
+      cash: {
+        openingAmountCents: cashRegister.openingAmountCents,
+        cashPaymentsCents,
+        manualInCents,
+        manualOutCents,
+        withdrawalsCents,
+        adjustmentsCents,
+        expectedCashCents,
+      },
+    };
   }
 
   async calculateSummary(
@@ -955,8 +1104,7 @@ export class CashRegistersService {
         paymentRecordsCount: paymentRecords.length,
         closedBillsCount,
         openBillsCount,
-        pendingBillsCount:
-          paymentRequestedBillsCount + partiallyPaidBillsCount,
+        pendingBillsCount: paymentRequestedBillsCount + partiallyPaidBillsCount,
         paymentRequestedBillsCount,
         partiallyPaidBillsCount,
         paidUnclosedBillsCount,

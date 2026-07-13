@@ -13,8 +13,8 @@ import {
 import { TableSessionStateProjection } from './table-session-state.projection';
 
 /**
- * A3 — DoD de rebuild do agregado TableSession contra o event store REAL.
- * Requer Postgres de dev. Isolado por aggregateId aleatório, auto-limpante.
+ * A3 — DoD de rebuild do agregado TableSession em schema descartável.
+ * O runner de integração garante isolamento mesmo durante rebuild global.
  */
 describe('TableSessionStateProjection (rebuild DoD)', () => {
   let moduleRef: TestingModule;
@@ -48,9 +48,14 @@ describe('TableSessionStateProjection (rebuild DoD)', () => {
 
   afterAll(async () => {
     await prisma.eventStoreEntry.deleteMany({
-      where: { aggregateType: TABLE_SESSION_AGGREGATE_TYPE, aggregateId: sessionId },
+      where: {
+        aggregateType: TABLE_SESSION_AGGREGATE_TYPE,
+        aggregateId: sessionId,
+      },
     });
-    await prisma.tableSessionStateView.deleteMany({ where: { tableSessionId: sessionId } });
+    await prisma.tableSessionStateView.deleteMany({
+      where: { tableSessionId: sessionId },
+    });
     await moduleRef.close();
   });
 
@@ -78,7 +83,14 @@ describe('TableSessionStateProjection (rebuild DoD)', () => {
     await append(
       1,
       TableSessionEventType.Opened,
-      { tableSessionId: sessionId, tableId, tableCode: 'M1', partySize: 4, customerId: null, waiterId: 'w1' },
+      {
+        tableSessionId: sessionId,
+        tableId,
+        tableCode: 'M1',
+        partySize: 4,
+        customerId: null,
+        waiterId: 'w1',
+      },
       0,
     );
     await append(
@@ -89,13 +101,15 @@ describe('TableSessionStateProjection (rebuild DoD)', () => {
     );
   }
 
-  function meaningful(row: {
-    status: string;
-    tableId: string;
-    partySize: number | null;
-    closedAt: Date | null;
-    lastGlobalSeq: bigint;
-  } | null) {
+  function meaningful(
+    row: {
+      status: string;
+      tableId: string;
+      partySize: number | null;
+      closedAt: Date | null;
+      lastGlobalSeq: bigint;
+    } | null,
+  ) {
     expect(row).not.toBeNull();
     return {
       status: row!.status,
@@ -122,11 +136,15 @@ describe('TableSessionStateProjection (rebuild DoD)', () => {
   it('rebuild produz estado idêntico ao catch-up', async () => {
     await runner.catchUp(projection);
     const incremental = meaningful(
-      await prisma.tableSessionStateView.findUnique({ where: { tableSessionId: sessionId } }),
+      await prisma.tableSessionStateView.findUnique({
+        where: { tableSessionId: sessionId },
+      }),
     );
     await runner.rebuild(projection);
     const rebuilt = meaningful(
-      await prisma.tableSessionStateView.findUnique({ where: { tableSessionId: sessionId } }),
+      await prisma.tableSessionStateView.findUnique({
+        where: { tableSessionId: sessionId },
+      }),
     );
     expect(rebuilt).toEqual(incremental);
   });

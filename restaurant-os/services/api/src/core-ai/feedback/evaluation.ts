@@ -34,6 +34,7 @@ export function computeAcceptance(
     accepted,
     rejected,
     ignored,
-    acceptanceRate: decided > 0 ? Math.round((accepted / decided) * 100) / 100 : null,
+    acceptanceRate:
+      decided > 0 ? Math.round((accepted / decided) * 100) / 100 : null,
   };
 }

@@ -13,9 +13,10 @@ export interface IntegrationEventPublisher {
 export class NoopIntegrationEventPublisher implements IntegrationEventPublisher {
   private readonly logger = new Logger(NoopIntegrationEventPublisher.name);
 
-  async publish(event: PublishableOutboxEvent) {
+  publish(event: PublishableOutboxEvent): Promise<void> {
     this.logger.debug(
       `Outbox event ready topic=${event.topic} event=${event.eventType} aggregate=${event.aggregateType}:${event.aggregateId}`,
     );
+    return Promise.resolve();
   }
 }

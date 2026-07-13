@@ -38,7 +38,12 @@ export class LoadMonitorService {
           where: { tenantId, branchId, status: 'IN_PREPARATION' },
         }),
         this.prisma.operationalDeadline.count({
-          where: { tenantId, branchId, status: 'PENDING', expectedAt: { lt: now } },
+          where: {
+            tenantId,
+            branchId,
+            status: 'PENDING',
+            expectedAt: { lt: now },
+          },
         }),
         this.prisma.operationalDeadline.count({
           where: { tenantId, branchId, status: 'BREACHED' },
@@ -90,7 +95,10 @@ export class LoadMonitorService {
     });
 
     // Emite só na TRANSIÇÃO para sobrecarga (evita evento a cada tick).
-    if (isOverloaded(snapshot.riskLevel) && !isOverloaded(prevRisk ?? 'NORMAL')) {
+    if (
+      isOverloaded(snapshot.riskLevel) &&
+      !isOverloaded(prevRisk ?? 'NORMAL')
+    ) {
       await this.domainEvents.append({
         tenantId,
         branchId,
@@ -123,7 +131,9 @@ export class LoadMonitorService {
         await this.captureBranch(branch.tenantId, branch.id, now);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        this.logger.error(`Captura de carga falhou branch=${branch.id}: ${message}`);
+        this.logger.error(
+          `Captura de carga falhou branch=${branch.id}: ${message}`,
+        );
       }
     }
   }

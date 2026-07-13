@@ -68,10 +68,7 @@ export class DocumentsController {
 
   @RequirePermissions('document.print_report')
   @Get('reports/daily')
-  dailyReport(
-    @CurrentUser() user: JwtPayload,
-    @Query() query: ReportQueryDto,
-  ) {
+  dailyReport(@CurrentUser() user: JwtPayload, @Query() query: ReportQueryDto) {
     return this.documentsService.dailyReport(user, query);
   }
 

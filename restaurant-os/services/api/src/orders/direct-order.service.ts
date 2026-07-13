@@ -95,7 +95,9 @@ export class DirectOrderService {
       );
     }
 
-    const productById = new Map(products.map((product) => [product.id, product]));
+    const productById = new Map(
+      products.map((product) => [product.id, product]),
+    );
     const branchSettings = await this.settings.ensureBranchSettings(
       user.tenantId,
       branchId,
@@ -145,8 +147,8 @@ export class DirectOrderService {
         return sum + product.priceCents * requested.quantity;
       }, 0);
       const totalCents = subtotalCents + Math.max(0, input.extraFeeCents ?? 0);
-      const hasProduction = input.items.some(
-        (requested) => Boolean(productById.get(requested.productId)?.kitchenStationId),
+      const hasProduction = input.items.some((requested) =>
+        Boolean(productById.get(requested.productId)?.kitchenStationId),
       );
       const sentAt = new Date();
 
@@ -419,7 +421,9 @@ export class DirectOrderService {
         kitchenTickets: { include: { kitchenStation: true } },
       },
     });
-    this.realtime.emitToBranch(user.tenantId, branchId, 'order.sent', { order });
+    this.realtime.emitToBranch(user.tenantId, branchId, 'order.sent', {
+      order,
+    });
 
     const stationTypes = new Set(
       order?.kitchenTickets.map((ticket) => ticket.kitchenStation.type) ?? [],
@@ -442,11 +446,20 @@ export class DirectOrderService {
   }
 
   private validateInput(input: DirectOrderInput) {
-    if (!Array.isArray(input.items) || input.items.length < 1 || input.items.length > 50) {
+    if (
+      !Array.isArray(input.items) ||
+      input.items.length < 1 ||
+      input.items.length > 50
+    ) {
       throw new BadRequestException('O pedido deve ter entre 1 e 50 itens.');
     }
     for (const item of input.items) {
-      if (!item.productId || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 100) {
+      if (
+        !item.productId ||
+        !Number.isInteger(item.quantity) ||
+        item.quantity < 1 ||
+        item.quantity > 100
+      ) {
         throw new BadRequestException('Produto ou quantidade inválida.');
       }
     }
@@ -459,7 +472,8 @@ export class DirectOrderService {
   }
 
   private requireBranch(user: JwtPayload) {
-    if (!user.branchId) throw new BadRequestException('Usuário sem filial ativa.');
+    if (!user.branchId)
+      throw new BadRequestException('Usuário sem filial ativa.');
     return user.branchId;
   }
 

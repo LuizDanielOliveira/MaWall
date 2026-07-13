@@ -159,6 +159,37 @@ async function main() {
       module: 'order',
     },
 
+    // Delivery — ações separadas evitam que order.create conceda poderes de
+    // configuração, despacho, baixa financeira ou retorno de entregador.
+    { key: 'delivery.view', name: 'Visualizar delivery', module: 'delivery' },
+    { key: 'delivery.create', name: 'Criar entrega', module: 'delivery' },
+    { key: 'delivery.assign', name: 'Atribuir entrega', module: 'delivery' },
+    {
+      key: 'delivery.dispatch',
+      name: 'Despachar e otimizar entregas',
+      module: 'delivery',
+    },
+    {
+      key: 'delivery.deliver',
+      name: 'Confirmar entrega e recebimento',
+      module: 'delivery',
+    },
+    {
+      key: 'delivery.return',
+      name: 'Confirmar retorno do entregador',
+      module: 'delivery',
+    },
+    {
+      key: 'delivery.config.manage',
+      name: 'Gerenciar configuração do delivery',
+      module: 'delivery',
+    },
+    {
+      key: 'delivery.courier.manage',
+      name: 'Gerenciar entregadores',
+      module: 'delivery',
+    },
+
     // Kitchen / Bar
     {
       key: 'kitchen.queue.view',
@@ -348,6 +379,8 @@ async function main() {
         'order.item.add',
         'order.item.cancel',
         'order.send_to_kitchen',
+        'delivery.view',
+        'delivery.create',
         'product.view',
         'bill.view',
         'bill.request_payment',

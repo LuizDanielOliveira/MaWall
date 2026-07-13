@@ -32,6 +32,8 @@ type JoinSessionPayload = {
 type RealtimeSocket = Omit<Socket, 'data'> & {
   data: {
     user?: AuthUser;
+    tokenExpiresAtMs?: number;
+    authorizationFingerprint?: string;
   };
 };
 
@@ -98,6 +100,12 @@ export class RealtimeGateway
 {
   private readonly logger = new Logger(RealtimeGateway.name);
   private redisClients: Array<Redis> = [];
+  private readonly expiryTimers = new Map<
+    string,
+    ReturnType<typeof setTimeout>
+  >();
+  private authorizationSweepTimer?: ReturnType<typeof setInterval>;
+  private authorizationSweepInFlight = false;
 
   @WebSocketServer()
   server!: Namespace;
@@ -113,14 +121,21 @@ export class RealtimeGateway
   async afterInit(server: Namespace) {
     await this.configureRedisAdapter(server);
     this.realtimeService.bindNamespace(server);
+    this.startAuthorizationSweep();
     this.logger.log('Realtime gateway initialized at /realtime');
   }
 
   async onModuleDestroy() {
+    for (const timer of this.expiryTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.expiryTimers.clear();
+    if (this.authorizationSweepTimer) {
+      clearInterval(this.authorizationSweepTimer);
+      this.authorizationSweepTimer = undefined;
+    }
     await this.closeSocketServer();
-    await Promise.allSettled(
-      this.redisClients.map((client) => client.quit()),
-    );
+    await Promise.allSettled(this.redisClients.map((client) => client.quit()));
     this.redisClients = [];
   }
 
@@ -140,17 +155,27 @@ export class RealtimeGateway
         secret: this.configService.getOrThrow<string>('JWT_ACCESS_SECRET'),
       });
 
+      const expiresAtMs = this.tokenExpiryMs(payload);
+      if (!expiresAtMs) {
+        throw new Error('Token sem expiração válida');
+      }
+
       const authUser = await this.usersService.findAuthUserById(payload.sub);
 
-      if (!authUser) {
+      if (!authUser || !this.matchesSecurityContext(payload, authUser)) {
         client.emit('realtime.error', {
-          message: 'Usuário não encontrado',
+          message: 'Sessão revogada',
         });
         client.disconnect(true);
         return;
       }
 
       client.data.user = authUser;
+      client.data.tokenExpiresAtMs = expiresAtMs;
+      client.data.authorizationFingerprint =
+        this.authorizationFingerprint(authUser);
+      this.scheduleTokenExpiry(client, expiresAtMs);
+      this.installAuthorizationRevalidation(client);
 
       await client.join(this.realtimeService.tenantRoom(authUser.tenantId));
       await client.join(this.realtimeService.userRoom(authUser.id));
@@ -163,7 +188,7 @@ export class RealtimeGateway
       // Super-admins acompanham o stream global da plataforma (console neural).
       if (
         isSuperAdminEmail(
-          payload.email,
+          authUser.email,
           this.configService.get<string>('SUPER_ADMIN_EMAILS'),
         )
       ) {
@@ -229,6 +254,7 @@ export class RealtimeGateway
   }
 
   handleDisconnect(client: RealtimeSocket) {
+    this.clearTokenExpiry(client.id);
     const user = client.data.user;
 
     if (user) {
@@ -360,12 +386,14 @@ export class RealtimeGateway
 
     await Promise.all(
       permissions.map((permission) =>
-        client.join(
-          this.realtimeService.sessionPermissionRoom(
-            user.tenantId,
-            branchId,
-            tableSessionId,
-            permission,
+        Promise.resolve(
+          client.join(
+            this.realtimeService.sessionPermissionRoom(
+              user.tenantId,
+              branchId,
+              tableSessionId,
+              permission,
+            ),
           ),
         ),
       ),
@@ -396,12 +424,14 @@ export class RealtimeGateway
 
     await Promise.all(
       permissions.map((permission) =>
-        client.leave(
-          this.realtimeService.sessionPermissionRoom(
-            user.tenantId,
-            branchId,
-            tableSessionId,
-            permission,
+        Promise.resolve(
+          client.leave(
+            this.realtimeService.sessionPermissionRoom(
+              user.tenantId,
+              branchId,
+              tableSessionId,
+              permission,
+            ),
           ),
         ),
       ),
@@ -416,6 +446,135 @@ export class RealtimeGateway
     return user.permissions.includes(permission);
   }
 
+  private tokenExpiryMs(payload: JwtPayload) {
+    const exp = payload.exp;
+    if (typeof exp !== 'number' || !Number.isFinite(exp)) return null;
+    const expiresAtMs = exp * 1000;
+    return expiresAtMs > Date.now() ? expiresAtMs : null;
+  }
+
+  private matchesSecurityContext(payload: JwtPayload, user: AuthUser) {
+    return (
+      payload.sub === user.id &&
+      payload.tenantId === user.tenantId &&
+      payload.branchId === user.branchId &&
+      typeof payload.email === 'string' &&
+      payload.email.toLowerCase() === user.email.toLowerCase() &&
+      payload.authVersion === user.authVersion
+    );
+  }
+
+  private authorizationFingerprint(user: AuthUser) {
+    return JSON.stringify({
+      tenantId: user.tenantId,
+      branchId: user.branchId,
+      email: user.email.toLowerCase(),
+      authVersion: user.authVersion,
+      roles: [...user.roles].sort(),
+      permissions: [...user.permissions].sort(),
+    });
+  }
+
+  private installAuthorizationRevalidation(client: RealtimeSocket) {
+    client.use((_packet, next) => {
+      void this.isClientAuthorizationCurrent(client).then(
+        (current) => {
+          if (current) {
+            next();
+            return;
+          }
+          client.emit('realtime.error', { message: 'Sessão revogada' });
+          client.disconnect(true);
+          next(new Error('Sessão revogada'));
+        },
+        () => {
+          client.emit('realtime.error', { message: 'Sessão revogada' });
+          client.disconnect(true);
+          next(new Error('Sessão revogada'));
+        },
+      );
+    });
+  }
+
+  private async isClientAuthorizationCurrent(client: RealtimeSocket) {
+    const user = client.data.user;
+    if (!user || (client.data.tokenExpiresAtMs ?? 0) <= Date.now()) {
+      return false;
+    }
+
+    const current = await this.usersService.findAuthUserById(user.id);
+    return (
+      current !== null &&
+      this.authorizationFingerprint(current) ===
+        client.data.authorizationFingerprint
+    );
+  }
+
+  private startAuthorizationSweep() {
+    if (this.authorizationSweepTimer) return;
+    const configured = Number(
+      this.config('REALTIME_AUTH_REVALIDATE_MS', '30000'),
+    );
+    const intervalMs = Number.isFinite(configured)
+      ? Math.min(Math.max(configured, 5_000), 60_000)
+      : 30_000;
+
+    this.authorizationSweepTimer = setInterval(() => {
+      void this.revalidateConnectedClients();
+    }, intervalMs);
+    this.authorizationSweepTimer.unref?.();
+  }
+
+  private async revalidateConnectedClients() {
+    if (this.authorizationSweepInFlight) return;
+    const sockets = this.server?.sockets;
+    if (!sockets) return;
+
+    this.authorizationSweepInFlight = true;
+    try {
+      await Promise.allSettled(
+        [...sockets.values()].map(async (socket) => {
+          const client = socket as RealtimeSocket;
+          if (await this.isClientAuthorizationCurrent(client)) return;
+          client.emit('realtime.error', { message: 'Sessão revogada' });
+          client.disconnect(true);
+        }),
+      );
+    } finally {
+      this.authorizationSweepInFlight = false;
+    }
+  }
+
+  private scheduleTokenExpiry(client: RealtimeSocket, expiresAtMs: number) {
+    this.clearTokenExpiry(client.id);
+    const remainingMs = expiresAtMs - Date.now();
+    if (remainingMs <= 0) {
+      client.disconnect(true);
+      return;
+    }
+
+    const timer = setTimeout(
+      () => {
+        if (expiresAtMs > Date.now()) {
+          this.scheduleTokenExpiry(client, expiresAtMs);
+          return;
+        }
+        client.emit('realtime.error', { message: 'Sessão expirada' });
+        client.disconnect(true);
+        this.clearTokenExpiry(client.id);
+      },
+      Math.min(remainingMs, 2_147_000_000),
+    );
+    timer.unref?.();
+    this.expiryTimers.set(client.id, timer);
+  }
+
+  private clearTokenExpiry(socketId: string) {
+    const timer = this.expiryTimers.get(socketId);
+    if (timer) clearTimeout(timer);
+    this.expiryTimers.delete(socketId);
+  }
+
   private sessionPermissionsFor(user: AuthUser) {
     return user.permissions.filter((permission) =>
       sessionScopedPermissions.has(permission),
@@ -428,12 +587,6 @@ export class RealtimeGateway
 
     if (typeof authToken === 'string') {
       return authToken;
-    }
-
-    const queryToken = client.handshake.query?.token;
-
-    if (typeof queryToken === 'string') {
-      return queryToken;
     }
 
     const authorization = client.handshake.headers.authorization;
@@ -560,7 +713,7 @@ export class RealtimeGateway
         internalServer.httpServer?.closeAllConnections?.();
         internalServer.httpServer?.closeIdleConnections?.();
         internalServer.httpServer?.close?.();
-        socketServer.close(() => resolve());
+        void socketServer.close(() => resolve());
       } catch {
         resolve();
       }

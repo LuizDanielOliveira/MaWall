@@ -99,12 +99,16 @@ export class AutonomyService {
     now: Date = new Date(),
     prev: StoredState = {},
   ): Promise<{ ladder: AutonomyLadder; newTransitions: AutonomyTransition[] }> {
-    const [governance, evaluation, upliftArms, calibration] = await Promise.all([
-      this.autopilot.getGovernance(tenantId, branchId).catch(() => null),
-      this.feedback.evaluate(tenantId, branchId, MERIT_WINDOW_DAYS).catch(() => null),
-      this.causal.report(tenantId, branchId).catch(() => []),
-      this.calibration.assess(tenantId, branchId, now).catch(() => null),
-    ]);
+    const [governance, evaluation, upliftArms, calibration] = await Promise.all(
+      [
+        this.autopilot.getGovernance(tenantId, branchId).catch(() => null),
+        this.feedback
+          .evaluate(tenantId, branchId, MERIT_WINDOW_DAYS)
+          .catch(() => null),
+        this.causal.report(tenantId, branchId).catch(() => []),
+        this.calibration.assess(tenantId, branchId, now).catch(() => null),
+      ],
+    );
 
     const trust = calibration?.overallConfidence ?? null;
     const byKind = evaluation?.resolution.byKind ?? {};
@@ -128,13 +132,16 @@ export class AutonomyService {
         trust,
       };
 
-      const ceiling = humanCeiling(Boolean(gov?.enabled), Boolean(gov?.eligible));
+      const ceiling = humanCeiling(
+        Boolean(gov?.enabled),
+        Boolean(gov?.eligible),
+      );
       const current = prevRungs[actionKey]?.level ?? 'suggest';
       const step: LadderStep = stepLadder(current, signals, ceiling);
 
       const updatedAt =
         step.direction === 'hold'
-          ? prevRungs[actionKey]?.updatedAt ?? now.toISOString()
+          ? (prevRungs[actionKey]?.updatedAt ?? now.toISOString())
           : now.toISOString();
 
       rungs.push({
@@ -168,7 +175,10 @@ export class AutonomyService {
       }
     }
 
-    const transitions = [...newTransitions, ...(prev.transitions ?? [])].slice(0, MAX_HISTORY);
+    const transitions = [...newTransitions, ...(prev.transitions ?? [])].slice(
+      0,
+      MAX_HISTORY,
+    );
 
     return {
       ladder: {
@@ -188,7 +198,12 @@ export class AutonomyService {
     now: Date = new Date(),
   ): Promise<AutonomyLadder> {
     const prev = await this.readState(tenantId, branchId);
-    const { ladder, newTransitions } = await this.compute(tenantId, branchId, now, prev);
+    const { ladder, newTransitions } = await this.compute(
+      tenantId,
+      branchId,
+      now,
+      prev,
+    );
     await this.persist(tenantId, branchId, ladder);
 
     // Transparência: só as travessias que mudam o "hands-free" viram aviso.
@@ -220,7 +235,12 @@ export class AutonomyService {
     now: Date = new Date(),
   ): Promise<AutonomyLadder> {
     const row = await this.prisma.aiInsight.findFirst({
-      where: { tenantId, branchId, type: 'GENERAL', title: AUTONOMY_STATE_TITLE },
+      where: {
+        tenantId,
+        branchId,
+        type: 'GENERAL',
+        title: AUTONOMY_STATE_TITLE,
+      },
       orderBy: { createdAt: 'desc' },
       select: { data: true },
     });
@@ -242,9 +262,17 @@ export class AutonomyService {
     return state.levels?.[actionKey]?.level ?? 'suggest';
   }
 
-  private async readState(tenantId: string, branchId: string): Promise<StoredState> {
+  private async readState(
+    tenantId: string,
+    branchId: string,
+  ): Promise<StoredState> {
     const row = await this.prisma.aiInsight.findFirst({
-      where: { tenantId, branchId, type: 'GENERAL', title: AUTONOMY_STATE_TITLE },
+      where: {
+        tenantId,
+        branchId,
+        type: 'GENERAL',
+        title: AUTONOMY_STATE_TITLE,
+      },
       orderBy: { createdAt: 'desc' },
       select: { data: true },
     });
@@ -275,14 +303,24 @@ export class AutonomyService {
       } as unknown as Prisma.InputJsonValue,
     };
     const existing = await this.prisma.aiInsight.findFirst({
-      where: { tenantId, branchId, type: 'GENERAL', title: AUTONOMY_STATE_TITLE },
+      where: {
+        tenantId,
+        branchId,
+        type: 'GENERAL',
+        title: AUTONOMY_STATE_TITLE,
+      },
       orderBy: { createdAt: 'desc' },
       select: { id: true },
     });
     if (existing) {
-      await this.prisma.aiInsight.update({ where: { id: existing.id }, data: payload });
+      await this.prisma.aiInsight.update({
+        where: { id: existing.id },
+        data: payload,
+      });
     } else {
-      await this.prisma.aiInsight.create({ data: { tenantId, branchId, ...payload } });
+      await this.prisma.aiInsight.create({
+        data: { tenantId, branchId, ...payload },
+      });
     }
   }
 
@@ -300,7 +338,7 @@ export class AutonomyService {
           userId: null,
           title,
           message,
-          metadata: { source: 'ai-autonomy' } as unknown as Prisma.InputJsonValue,
+          metadata: { source: 'ai-autonomy' },
         },
       });
     } catch (error) {
@@ -321,7 +359,13 @@ function coarseKind(fineKind: string): string {
  * mínima nos dois grupos somados.
  */
 function poolUplift(
-  arms: Array<{ kind: string; treated: number; treatedResolved: number; control: number; controlResolved: number }>,
+  arms: Array<{
+    kind: string;
+    treated: number;
+    treatedResolved: number;
+    control: number;
+    controlResolved: number;
+  }>,
   coarse: string,
 ): { upliftPp: number; confident: boolean } {
   let treated = 0;

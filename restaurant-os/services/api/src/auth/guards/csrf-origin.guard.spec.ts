@@ -15,7 +15,7 @@ describe('CsrfOriginGuard', () => {
   }
 
   function context(overrides: Record<string, unknown> = {}) {
-    const headers = {
+    const headers: Record<string, string | undefined> = {
       origin: 'https://app.example.com',
       host: 'api.example.com',
       ...((overrides.headers as Record<string, string | undefined>) ?? {}),

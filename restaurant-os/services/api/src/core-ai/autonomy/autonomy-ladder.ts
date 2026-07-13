@@ -18,7 +18,13 @@
 export const AUTONOMY_VERSION = 1;
 
 /** Os 5 degraus, do menos ao mais autônomo. */
-export const AUTONOMY_LEVELS = ['observe', 'suggest', 'assist', 'confirm', 'auto'] as const;
+export const AUTONOMY_LEVELS = [
+  'observe',
+  'suggest',
+  'assist',
+  'confirm',
+  'auto',
+] as const;
 export type AutonomyLevel = (typeof AUTONOMY_LEVELS)[number];
 
 export const AUTONOMY_LABEL: Record<AutonomyLevel, string> = {
@@ -103,7 +109,9 @@ export function computeMerit(s: MeritSignals): MeritResult {
   if (s.upliftConfident) {
     if ((s.upliftPp ?? 0) > 0) {
       causalFactor = 1.1;
-      reasons.push(`efeito causal +${Math.round(s.upliftPp as number)}pp (agir muda o mundo)`);
+      reasons.push(
+        `efeito causal +${Math.round(s.upliftPp as number)}pp (agir muda o mundo)`,
+      );
     } else {
       causalFactor = 0.4;
       blockers.push('resolve sozinho (efeito causal ≤ 0)');
@@ -115,7 +123,9 @@ export function computeMerit(s: MeritSignals): MeritResult {
   if (thin) {
     // Amostra fraca nunca ultrapassa "sugerir".
     score = Math.min(score, 0.34);
-    blockers.push(`amostra fraca (${s.sample} desfecho${s.sample === 1 ? '' : 's'})`);
+    blockers.push(
+      `amostra fraca (${s.sample} desfecho${s.sample === 1 ? '' : 's'})`,
+    );
   } else {
     reasons.push(`${Math.round(base * 100)}% resolvidas em ${s.sample} casos`);
   }
@@ -148,7 +158,10 @@ export function earnedLevel(
 }
 
 /** Teto humano: sem opt-in de piloto automático, a IA no máximo PROPÕE. */
-export function humanCeiling(autopilotEnabled: boolean, eligible: boolean): AutonomyLevel {
+export function humanCeiling(
+  autopilotEnabled: boolean,
+  eligible: boolean,
+): AutonomyLevel {
   return autopilotEnabled && eligible ? 'auto' : 'confirm';
 }
 

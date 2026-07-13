@@ -48,53 +48,72 @@ export class DailySummaryService {
     const dayStart = startOfDay(now);
     const dateStr = dayStart.toISOString().slice(0, 10);
 
-    const [sessions, items, decisions, briefings, feedbacks, promptAgg, cacheHits, profile, evaluation] =
-      await Promise.all([
-        this.prisma.tableSession.findMany({
-          where: { tenantId, branchId, status: 'CLOSED', closedAt: { gte: dayStart, lte: now } },
-          select: {
-            openedAt: true,
-            closedAt: true,
-            partySize: true,
-            bill: { select: { totalCents: true, paidCents: true } },
-          },
-        }),
-        this.prisma.orderItem.findMany({
-          where: { tenantId, branchId, cancelledAt: null, readyAt: { gte: dayStart, lte: now } },
-          select: { startedAt: true, readyAt: true },
-        }),
-        this.prisma.aiDecisionLog.count({
-          where: { tenantId, branchId, createdAt: { gte: dayStart, lte: now } },
-        }),
-        this.prisma.aiDecisionLog.count({
-          where: {
-            tenantId,
-            branchId,
-            decisionType: 'operational_briefing',
-            createdAt: { gte: dayStart, lte: now },
-          },
-        }),
-        this.prisma.aiFeedback.groupBy({
-          by: ['verdict'],
-          where: { tenantId, branchId, createdAt: { gte: dayStart, lte: now } },
-          _count: { _all: true },
-        }),
-        this.prisma.aiPromptLog.aggregate({
-          where: { tenantId, branchId, createdAt: { gte: dayStart, lte: now } },
-          _sum: { costCents: true },
-          _count: { _all: true },
-        }),
-        this.prisma.aiPromptLog.count({
-          where: {
-            tenantId,
-            branchId,
-            provider: 'anthropic-cache',
-            createdAt: { gte: dayStart, lte: now },
-          },
-        }),
-        this.patterns.getProfile(tenantId, branchId, now).catch(() => null),
-        this.feedback.evaluate(tenantId, branchId).catch(() => null),
-      ]);
+    const [
+      sessions,
+      items,
+      decisions,
+      briefings,
+      feedbacks,
+      promptAgg,
+      cacheHits,
+      profile,
+      evaluation,
+    ] = await Promise.all([
+      this.prisma.tableSession.findMany({
+        where: {
+          tenantId,
+          branchId,
+          status: 'CLOSED',
+          closedAt: { gte: dayStart, lte: now },
+        },
+        select: {
+          openedAt: true,
+          closedAt: true,
+          partySize: true,
+          bill: { select: { totalCents: true, paidCents: true } },
+        },
+      }),
+      this.prisma.orderItem.findMany({
+        where: {
+          tenantId,
+          branchId,
+          cancelledAt: null,
+          readyAt: { gte: dayStart, lte: now },
+        },
+        select: { startedAt: true, readyAt: true },
+      }),
+      this.prisma.aiDecisionLog.count({
+        where: { tenantId, branchId, createdAt: { gte: dayStart, lte: now } },
+      }),
+      this.prisma.aiDecisionLog.count({
+        where: {
+          tenantId,
+          branchId,
+          decisionType: 'operational_briefing',
+          createdAt: { gte: dayStart, lte: now },
+        },
+      }),
+      this.prisma.aiFeedback.groupBy({
+        by: ['verdict'],
+        where: { tenantId, branchId, createdAt: { gte: dayStart, lte: now } },
+        _count: { _all: true },
+      }),
+      this.prisma.aiPromptLog.aggregate({
+        where: { tenantId, branchId, createdAt: { gte: dayStart, lte: now } },
+        _sum: { costCents: true },
+        _count: { _all: true },
+      }),
+      this.prisma.aiPromptLog.count({
+        where: {
+          tenantId,
+          branchId,
+          provider: 'anthropic-cache',
+          createdAt: { gte: dayStart, lte: now },
+        },
+      }),
+      this.patterns.getProfile(tenantId, branchId, now).catch(() => null),
+      this.feedback.evaluate(tenantId, branchId).catch(() => null),
+    ]);
 
     let revenueCents = 0;
     let bills = 0;
@@ -168,9 +187,13 @@ export class DailySummaryService {
       select: { data: true, createdAt: true },
     });
     const parsed = this.parse(row?.data);
-    const sameDay = row && startOfDay(row.createdAt).getTime() === startOfDay(now).getTime();
+    const sameDay =
+      row && startOfDay(row.createdAt).getTime() === startOfDay(now).getTime();
     const fresh =
-      parsed && sameDay && now.getTime() - (row as { createdAt: Date }).createdAt.getTime() < DailySummaryService.STALE_MS;
+      parsed &&
+      sameDay &&
+      now.getTime() - (row as { createdAt: Date }).createdAt.getTime() <
+        DailySummaryService.STALE_MS;
     if (fresh) return parsed;
 
     try {
@@ -192,7 +215,12 @@ export class DailySummaryService {
     const startedAt = Date.now();
     try {
       const prompt = `Você é um gerente de restaurante. Reescreva o resumo do dia abaixo em UM parágrafo curto (máx 3 frases), tom profissional e direto, em pt-BR. NÃO invente números — use só os fornecidos.\n\nDados: ${JSON.stringify(
-        { date: summary.date, revenue: summary.revenue, operation: summary.operation, ai: summary.ai },
+        {
+          date: summary.date,
+          revenue: summary.revenue,
+          operation: summary.operation,
+          ai: summary.ai,
+        },
       )}\n\nResumo base: ${summary.narrative}`;
       const result = await this.client.messages.create({
         model: this.model,
@@ -228,7 +256,9 @@ export class DailySummaryService {
     // custo estimado grosseiro (sonnet ~US$3/1M in, US$15/1M out; ~R$5/US$).
     const costCents = Math.max(
       1,
-      Math.round(((meta.inputTokens * 3 + meta.outputTokens * 15) / 1_000_000) * 100 * 5),
+      Math.round(
+        ((meta.inputTokens * 3 + meta.outputTokens * 15) / 1_000_000) * 100 * 5,
+      ),
     );
     try {
       await this.prisma.aiPromptLog.create({
@@ -238,7 +268,7 @@ export class DailySummaryService {
           provider: 'anthropic',
           model: this.model,
           promptVersion: 'daily-v1',
-          input: {} as Prisma.InputJsonValue,
+          input: {},
           latencyMs: meta.latencyMs,
           costCents,
         },
@@ -282,7 +312,14 @@ export class DailySummaryService {
       });
     } else {
       await this.prisma.aiInsight.create({
-        data: { tenantId, branchId, type: 'DAILY_SUMMARY', title: DAILY_TITLE, summary: text, data },
+        data: {
+          tenantId,
+          branchId,
+          type: 'DAILY_SUMMARY',
+          title: DAILY_TITLE,
+          summary: text,
+          data,
+        },
       });
     }
   }
@@ -294,11 +331,15 @@ function startOfDay(d: Date): Date {
   return s;
 }
 
-function avgTicketRef(profile: {
-  ticketByDaypart?: Record<string, { avgCents: number; sample: number }>;
-} | null): number | null {
+function avgTicketRef(
+  profile: {
+    ticketByDaypart?: Record<string, { avgCents: number; sample: number }>;
+  } | null,
+): number | null {
   if (!profile?.ticketByDaypart) return null;
-  const vals = Object.values(profile.ticketByDaypart).filter((t) => t.sample > 0);
+  const vals = Object.values(profile.ticketByDaypart).filter(
+    (t) => t.sample > 0,
+  );
   if (!vals.length) return null;
   return Math.round(vals.reduce((s, t) => s + t.avgCents, 0) / vals.length);
 }

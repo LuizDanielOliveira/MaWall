@@ -1,5 +1,6 @@
 import { Global, Module } from '@nestjs/common';
 import { CheckpointService } from './checkpoint.service';
+import { ProjectionDriftService } from './projection-drift.service';
 import { ProjectionRegistry } from './projection-registry.service';
 import { ProjectionRunner } from './projection.runner';
 import { ProjectionScheduler } from './projection.scheduler';
@@ -14,12 +15,14 @@ import { ProjectionScheduler } from './projection.scheduler';
 @Module({
   providers: [
     CheckpointService,
+    ProjectionDriftService,
     ProjectionRunner,
     ProjectionRegistry,
     ProjectionScheduler,
   ],
   exports: [
     CheckpointService,
+    ProjectionDriftService,
     ProjectionRunner,
     ProjectionRegistry,
     ProjectionScheduler,

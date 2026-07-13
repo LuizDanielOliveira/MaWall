@@ -7,6 +7,7 @@ const user: JwtPayload = {
   tenantId: 'tenant-1',
   branchId: 'branch-1',
   email: 'admin@demo.com',
+  authVersion: 1,
 };
 
 function alert(overrides: Record<string, unknown> = {}) {
@@ -128,7 +129,9 @@ describe('OperationalAlertsService resolution', () => {
     expect(prisma.operationalAlert.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 'alert-1' },
-        data: expect.objectContaining({ status: AlertStatus.RESOLVED }),
+        data: expect.objectContaining({
+          status: AlertStatus.RESOLVED,
+        }) as unknown,
       }),
     );
     expect(audit.create).toHaveBeenCalledWith(

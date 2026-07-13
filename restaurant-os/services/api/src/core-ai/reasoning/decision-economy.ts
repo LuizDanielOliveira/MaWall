@@ -16,7 +16,10 @@ import type { Evidence } from '../guard/truth-guard';
 export const DECISION_REUSE_TTL_MS = 15 * 60_000;
 
 /** Assinatura estrutural e estável da situação (determinística). */
-export function evidenceSignatureHash(riskLevel: string, evidence: Evidence[]): string {
+export function evidenceSignatureHash(
+  riskLevel: string,
+  evidence: Evidence[],
+): string {
   const parts = evidence.map((e) => `${e.kind}:${e.ref}`).sort();
   const canonical = `${riskLevel}|${parts.join(',')}`;
   return createHash('sha1').update(canonical).digest('hex').slice(0, 16);

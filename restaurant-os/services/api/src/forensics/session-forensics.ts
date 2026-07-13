@@ -41,7 +41,10 @@ interface ItemTrack {
 }
 
 function diffMin(from: Date, to: Date): number {
-  return Math.max(0, Math.round(((to.getTime() - from.getTime()) / 60000) * 10) / 10);
+  return Math.max(
+    0,
+    Math.round(((to.getTime() - from.getTime()) / 60000) * 10) / 10,
+  );
 }
 
 export function buildSessionForensics(
@@ -77,9 +80,14 @@ export function buildSessionForensics(
         closedAt = e.occurredAt;
         break;
       case 'order.sent': {
-        const sentItems = (e.payload.items as
-          | Array<{ orderItemId: string; status: string; prepMinutes?: number | null }>
-          | undefined) ?? [];
+        const sentItems =
+          (e.payload.items as
+            | Array<{
+                orderItemId: string;
+                status: string;
+                prepMinutes?: number | null;
+              }>
+            | undefined) ?? [];
         for (const item of sentItems) {
           if (item.status !== 'IN_PREPARATION') continue;
           const t = track(item.orderItemId);

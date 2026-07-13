@@ -1,3 +1,4 @@
+import type { CookieOptions } from 'express';
 import { AuthController } from './auth.controller';
 
 describe('AuthController', () => {
@@ -12,6 +13,9 @@ describe('AuthController', () => {
   };
 
   function setup(config: Record<string, string | undefined> = {}) {
+    const cookieCalls: Array<
+      [name: string, value: string, options: CookieOptions | undefined]
+    > = [];
     const authService = {
       login: jest.fn().mockResolvedValue({
         accessToken: 'access-token',
@@ -39,8 +43,12 @@ describe('AuthController', () => {
       ),
     };
     const res = {
-      cookie: jest.fn(),
-      clearCookie: jest.fn(),
+      cookie: jest.fn(
+        (name: string, value: string, options?: CookieOptions) => {
+          cookieCalls.push([name, value, options]);
+        },
+      ),
+      clearCookie: jest.fn<(name: string, options?: CookieOptions) => void>(),
     };
 
     return {
@@ -49,12 +57,13 @@ describe('AuthController', () => {
         authService as never,
         configService as never,
       ),
+      cookieCalls,
       res,
     };
   }
 
   it('returns the csrf token that was issued as the readable csrf cookie', async () => {
-    const { controller, res } = setup();
+    const { controller, cookieCalls, res } = setup();
 
     const result = await controller.login(
       {
@@ -66,9 +75,7 @@ describe('AuthController', () => {
       res as never,
     );
 
-    const csrfCookieCall = res.cookie.mock.calls.find(
-      ([name]) => name === 'csrf_token',
-    );
+    const csrfCookieCall = cookieCalls.find(([name]) => name === 'csrf_token');
 
     expect(result.csrfToken).toEqual(expect.any(String));
     expect(result.csrfToken).toHaveLength(43);
@@ -83,7 +90,9 @@ describe('AuthController', () => {
   });
 
   it('does not use partitioned cookies in production unless explicitly enabled', async () => {
-    const { controller, res } = setup({ NODE_ENV: 'production' });
+    const { controller, cookieCalls, res } = setup({
+      NODE_ENV: 'production',
+    });
 
     await controller.login(
       {
@@ -94,13 +103,13 @@ describe('AuthController', () => {
       res as never,
     );
 
-    for (const [, , options] of res.cookie.mock.calls) {
+    for (const [, , options] of cookieCalls) {
       expect(options).toEqual(
         expect.not.objectContaining({ partitioned: true }),
       );
     }
 
-    const accessCookieCall = res.cookie.mock.calls.find(
+    const accessCookieCall = cookieCalls.find(
       ([name]) => name === 'access_token',
     );
 
@@ -113,7 +122,7 @@ describe('AuthController', () => {
   });
 
   it('allows explicit partitioned cookies for embedded deployments', async () => {
-    const { controller, res } = setup({
+    const { controller, cookieCalls, res } = setup({
       NODE_ENV: 'production',
       AUTH_COOKIE_PARTITIONED: 'true',
     });
@@ -127,7 +136,7 @@ describe('AuthController', () => {
       res as never,
     );
 
-    for (const [, , options] of res.cookie.mock.calls) {
+    for (const [, , options] of cookieCalls) {
       expect(options).toEqual(expect.objectContaining({ partitioned: true }));
     }
   });

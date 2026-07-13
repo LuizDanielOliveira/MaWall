@@ -29,8 +29,7 @@ export function evidenceCacheKey(
     evidence
       .map((item) => `${item.ref}=${item.summary}`)
       .sort()
-      .join('|') +
-    `#${riskLevel}#${learningContext ? 'L' : '-'}`;
+      .join('|') + `#${riskLevel}#${learningContext ? 'L' : '-'}`;
   let hash = 5381;
   for (let index = 0; index < payload.length; index += 1) {
     hash = ((hash << 5) + hash + payload.charCodeAt(index)) | 0;
@@ -52,7 +51,10 @@ export class AnthropicComposer {
 
   /** Cache por hash de evidência (Degrau 1): mesma evidência → mesma saída,
    *  sem repetir a chamada (e o custo) ao Claude dentro da janela. Por processo. */
-  private readonly cache = new Map<string, { statements: Statement[]; expiresAt: number }>();
+  private readonly cache = new Map<
+    string,
+    { statements: Statement[]; expiresAt: number }
+  >();
   private readonly cacheTtlMs: number;
 
   constructor(
@@ -61,9 +63,15 @@ export class AnthropicComposer {
     private readonly costGuard: CostGuardService,
   ) {
     const apiKey = configService.get<string>('ANTHROPIC_API_KEY');
-    this.model = configService.get<string>('ANTHROPIC_MODEL', 'claude-sonnet-5');
+    this.model = configService.get<string>(
+      'ANTHROPIC_MODEL',
+      'claude-sonnet-5',
+    );
     this.client = apiKey ? new Anthropic({ apiKey }) : null;
-    this.cacheTtlMs = configService.get<number>('EVIDENCE_CACHE_TTL_MS', 180_000);
+    this.cacheTtlMs = configService.get<number>(
+      'EVIDENCE_CACHE_TTL_MS',
+      180_000,
+    );
   }
 
   get enabled(): boolean {
@@ -166,7 +174,9 @@ export class AnthropicComposer {
       return statements;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      this.logger.warn(`Claude indisponível, usando modo determinístico: ${message}`);
+      this.logger.warn(
+        `Claude indisponível, usando modo determinístico: ${message}`,
+      );
       this.logPrompt(ctx, {
         startedAt,
         inputTokens: 0,
@@ -217,15 +227,15 @@ export class AnthropicComposer {
             evidenceCount: entry.evidenceCount,
             learningUsed: entry.learningUsed,
             cacheHit: entry.cacheHit,
-          } as Prisma.InputJsonValue,
+          },
           output:
             entry.error === null
-              ? ({
+              ? {
                   statements: entry.statements,
                   inputTokens: entry.inputTokens,
                   outputTokens: entry.outputTokens,
                   raw: entry.rawOutput,
-                } as Prisma.InputJsonValue)
+                }
               : Prisma.JsonNull,
           latencyMs: Date.now() - entry.startedAt,
           costCents: estimateCostCents(entry.inputTokens, entry.outputTokens),

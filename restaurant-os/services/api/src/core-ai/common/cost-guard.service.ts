@@ -28,7 +28,10 @@ export class CostGuardService {
   }
 
   /** Ainda pode chamar o LLM para este tenant hoje? */
-  async withinBudget(tenantId: string, now: Date = new Date()): Promise<boolean> {
+  async withinBudget(
+    tenantId: string,
+    now: Date = new Date(),
+  ): Promise<boolean> {
     const cap = this.capCents();
     if (cap <= 0) return true; // sem teto configurado
     try {
@@ -42,7 +45,9 @@ export class CostGuardService {
       return ok;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      this.logger.warn(`Falha ao checar orçamento (${message}); permitindo (fail-open).`);
+      this.logger.warn(
+        `Falha ao checar orçamento (${message}); permitindo (fail-open).`,
+      );
       return true;
     }
   }

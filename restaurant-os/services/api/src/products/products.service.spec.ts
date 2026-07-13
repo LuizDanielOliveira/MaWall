@@ -58,13 +58,13 @@ describe('ProductsService menu rules', () => {
               },
             }),
             expect.objectContaining({
-              category: expect.any(Object),
+              category: expect.any(Object) as unknown,
             }),
             expect.objectContaining({
-              kitchenStation: expect.any(Object),
+              kitchenStation: expect.any(Object) as unknown,
             }),
-          ]),
-        }),
+          ]) as unknown,
+        }) as unknown,
       }),
     );
   });
@@ -98,7 +98,7 @@ describe('ProductsService menu rules', () => {
             equals: 'BEB-001',
             mode: 'insensitive',
           },
-        }),
+        }) as unknown,
       }),
     );
   });

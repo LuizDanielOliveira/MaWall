@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
   Optional,
@@ -15,7 +16,16 @@ import {
 } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
+import {
+  type AiActionLease,
+  lockCurrentAiActionLease,
+  markAiActionEffectCommitted,
+} from '../database/ai-action-lease';
 import { PrismaService } from '../database/prisma.service';
+import {
+  lockBillForUpdate,
+  lockOpenCashRegisterForPayment,
+} from '../database/transaction-locks';
 import { RealtimeService } from '../realtime/realtime.service';
 import { SettingsService } from '../settings/settings.service';
 import { StockService } from '../inventory/stock.service';
@@ -137,7 +147,9 @@ export class BillsService {
                   OR: [
                     { code: { contains: search, mode: 'insensitive' } },
                     { customerName: { contains: search, mode: 'insensitive' } },
-                    { customerPhone: { contains: search, mode: 'insensitive' } },
+                    {
+                      customerPhone: { contains: search, mode: 'insensitive' },
+                    },
                     {
                       delivery: {
                         addressLine: { contains: search, mode: 'insensitive' },
@@ -287,7 +299,7 @@ export class BillsService {
     }
 
     await this.prisma.$transaction(async (tx) => {
-      await this.recalculateBill(tx, bill.id);
+      await this.recalculateBill(tx, bill.id, user.tenantId, branchId);
     });
 
     const fullBill = await this.findOne(user, bill.id);
@@ -309,6 +321,7 @@ export class BillsService {
     user: JwtPayload,
     billId: string,
     dto: RequestPaymentDto,
+    actionLease?: AiActionLease,
   ) {
     const branchId = this.getBranchId(user);
 
@@ -327,7 +340,9 @@ export class BillsService {
     }
 
     if (!bill.session || !bill.tableSessionId) {
-      throw new BadRequestException('A conta deste canal já nasce em recebimento.');
+      throw new BadRequestException(
+        'A conta deste canal já nasce em recebimento.',
+      );
     }
 
     const session = bill.session;
@@ -385,7 +400,28 @@ export class BillsService {
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
-      const recalculated = await this.recalculateBill(tx, bill.id);
+      if (
+        actionLease &&
+        !(await lockCurrentAiActionLease(
+          tx,
+          { tenantId: user.tenantId, branchId },
+          actionLease,
+        ))
+      ) {
+        throw new ConflictException(
+          'A tentativa da ação de IA expirou ou foi substituída.',
+        );
+      }
+
+      const recalculated = await this.recalculateBill(
+        tx,
+        bill.id,
+        user.tenantId,
+        branchId,
+      );
+      if (recalculated.status !== BillStatus.OPEN) {
+        throw new BadRequestException('A conta já foi solicitada');
+      }
       const nextStatus =
         recalculated.totalCents <= recalculated.paidCents
           ? BillStatus.PAID
@@ -438,6 +474,7 @@ export class BillsService {
         aggregateType: 'Bill',
         aggregateId: bill.id,
         correlationId: tableSessionId,
+        causationId: actionLease?.executionId,
         eventType: 'bill.payment_requested',
         payload: this.toJson({
           billId: bill.id,
@@ -449,6 +486,19 @@ export class BillsService {
         metadata: this.toJson({ source: 'BillsService.requestPayment' }),
         createdBy: user.sub,
       });
+
+      if (
+        actionLease &&
+        !(await markAiActionEffectCommitted(
+          tx,
+          { tenantId: user.tenantId, branchId },
+          actionLease,
+        ))
+      ) {
+        throw new ConflictException(
+          'Não foi possível confirmar atomicamente a ação de IA.',
+        );
+      }
 
       return {
         ...recalculated,
@@ -496,7 +546,9 @@ export class BillsService {
     const bill = await this.getBillForAction(user.tenantId, branchId, billId);
 
     if (!bill.session || !bill.tableSessionId) {
-      throw new BadRequestException('Contas de balcão, retirada e entrega não podem retomar consumo.');
+      throw new BadRequestException(
+        'Contas de balcão, retirada e entrega não podem retomar consumo.',
+      );
     }
 
     const session = bill.session;
@@ -511,7 +563,7 @@ export class BillsService {
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
-      await this.recalculateBill(tx, bill.id);
+      await this.recalculateBill(tx, bill.id, user.tenantId, branchId);
 
       const resumedBill = await tx.bill.update({
         where: { id: bill.id },
@@ -652,7 +704,12 @@ export class BillsService {
         },
       });
 
-      const recalculated = await this.recalculateBill(tx, bill.id);
+      const recalculated = await this.recalculateBill(
+        tx,
+        bill.id,
+        user.tenantId,
+        branchId,
+      );
 
       if (bill.tableSessionId) {
         await tx.tableSessionEvent.create({
@@ -737,7 +794,8 @@ export class BillsService {
         },
         resourceType: 'Bill',
         resourceId: billId,
-        handler: () => this.registerPaymentInternal(user, billId, dto, branchId),
+        handler: () =>
+          this.registerPaymentInternal(user, billId, dto, branchId),
       });
     }
 
@@ -792,15 +850,33 @@ export class BillsService {
     let creditedAmountCents = 0;
     let changeAmountCents = 0;
     const updated = await this.prisma.$transaction(async (tx) => {
-      const recalculatedBefore = await this.recalculateBill(tx, bill.id);
-      const openCashRegister = await tx.cashRegister.findFirst({
-        where: {
-          tenantId: user.tenantId,
-          branchId,
-          status: 'OPEN',
-        },
-        select: { id: true },
-      });
+      const recalculatedBefore = await this.recalculateBill(
+        tx,
+        bill.id,
+        user.tenantId,
+        branchId,
+      );
+      if (
+        recalculatedBefore.status === BillStatus.CANCELLED ||
+        recalculatedBefore.status === BillStatus.CLOSED ||
+        recalculatedBefore.closedAt
+      ) {
+        throw new BadRequestException('Conta não aceita mais pagamentos');
+      }
+      if (
+        recalculatedBefore.status !== BillStatus.PAYMENT_REQUESTED &&
+        recalculatedBefore.status !== BillStatus.PARTIALLY_PAID
+      ) {
+        throw new BadRequestException(
+          'Solicite a conta antes de registrar um pagamento.',
+        );
+      }
+
+      const openCashRegister = await lockOpenCashRegisterForPayment(
+        tx,
+        user.tenantId,
+        branchId,
+      );
       linkedCashRegisterId = openCashRegister?.id ?? null;
 
       // Config da filial: bloquear pagamento sem caixa aberto, se exigido.
@@ -823,17 +899,17 @@ export class BillsService {
           `Pagamento maior que o valor restante. Restante: ${this.formatMoney(remainingCents)}.`,
         );
       }
-      if (dto.amountCents > remainingCents && dto.method !== PaymentMethod.CASH) {
+      if (
+        dto.amountCents > remainingCents &&
+        dto.method !== PaymentMethod.CASH
+      ) {
         throw new BadRequestException(
           'Pagamento acima do restante só é permitido em dinheiro, para cálculo de troco.',
         );
       }
 
       // Config da filial: pagamento parcial só se habilitado.
-      if (
-        dto.amountCents < remainingCents &&
-        !settings.allowPartialPayments
-      ) {
+      if (dto.amountCents < remainingCents && !settings.allowPartialPayments) {
         throw new BadRequestException(
           `Pagamento parcial está desabilitado. Registre o valor total. Restante: ${this.formatMoney(remainingCents)}.`,
         );
@@ -859,7 +935,12 @@ export class BillsService {
         },
       });
 
-      const recalculatedAfter = await this.recalculateBill(tx, bill.id);
+      const recalculatedAfter = await this.recalculateBill(
+        tx,
+        bill.id,
+        user.tenantId,
+        branchId,
+      );
 
       if (bill.tableSessionId) {
         await tx.tableSessionEvent.create({
@@ -987,7 +1068,12 @@ export class BillsService {
     }
 
     const closed = await this.prisma.$transaction(async (tx) => {
-      const recalculated = await this.recalculateBill(tx, bill.id);
+      const recalculated = await this.recalculateBill(
+        tx,
+        bill.id,
+        user.tenantId,
+        branchId,
+      );
 
       if (recalculated.status !== BillStatus.PAID) {
         const remainingCents = Math.max(
@@ -1130,7 +1216,17 @@ export class BillsService {
     return bill;
   }
 
-  private async recalculateBill(tx: Prisma.TransactionClient, billId: string) {
+  private async recalculateBill(
+    tx: Prisma.TransactionClient,
+    billId: string,
+    tenantId: string,
+    branchId: string,
+  ) {
+    const locked = await lockBillForUpdate(tx, tenantId, branchId, billId);
+    if (!locked) {
+      throw new BadRequestException('Conta não encontrada');
+    }
+
     const bill = await tx.bill.findUnique({
       where: { id: billId },
       include: {
@@ -1184,15 +1280,16 @@ export class BillsService {
     const status =
       bill.status === BillStatus.OPEN
         ? BillStatus.OPEN
-        : bill.status === BillStatus.PAYMENT_REQUESTED && totalCents <= paidCents
-        ? BillStatus.PAID
-        : paidCents <= 0
-          ? bill.status === BillStatus.PAYMENT_REQUESTED
-            ? BillStatus.PAYMENT_REQUESTED
-            : BillStatus.OPEN
-          : paidCents < totalCents
-            ? BillStatus.PARTIALLY_PAID
-            : BillStatus.PAID;
+        : bill.status === BillStatus.PAYMENT_REQUESTED &&
+            totalCents <= paidCents
+          ? BillStatus.PAID
+          : paidCents <= 0
+            ? bill.status === BillStatus.PAYMENT_REQUESTED
+              ? BillStatus.PAYMENT_REQUESTED
+              : BillStatus.OPEN
+            : paidCents < totalCents
+              ? BillStatus.PARTIALLY_PAID
+              : BillStatus.PAID;
 
     return tx.bill.update({
       where: { id: billId },

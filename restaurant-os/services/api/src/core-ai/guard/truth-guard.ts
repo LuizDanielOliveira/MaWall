@@ -176,7 +176,9 @@ export function extractFigures(text: string): Figures {
     if (Number.isFinite(v)) percents.push(v);
   }
   // Dinheiro: "R$ 89,59", "R$1.234,56".
-  for (const m of text.matchAll(/R\$\s*(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/g)) {
+  for (const m of text.matchAll(
+    /R\$\s*(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/g,
+  )) {
     const v = parseBrNumber(m[1]);
     if (Number.isFinite(v)) money.push(v);
   }
@@ -184,8 +186,17 @@ export function extractFigures(text: string): Figures {
 }
 
 /** Existe um candidato dentro da tolerância (absoluta OU relativa)? */
-function supported(value: number, candidates: number[], absTol: number, relTol: number): boolean {
-  return candidates.some((c) => Math.abs(value - c) <= Math.max(absTol, relTol * Math.max(Math.abs(value), Math.abs(c))));
+function supported(
+  value: number,
+  candidates: number[],
+  absTol: number,
+  relTol: number,
+): boolean {
+  return candidates.some(
+    (c) =>
+      Math.abs(value - c) <=
+      Math.max(absTol, relTol * Math.max(Math.abs(value), Math.abs(c))),
+  );
 }
 
 /**
@@ -193,7 +204,10 @@ function supported(value: number, candidates: number[], absTol: number, relTol: 
  * todas conferem). Absência OU contradição de um %/R$ = alucinação. Não checa
  * contagens/minutos para não recusar derivações/arredondamentos legítimos.
  */
-export function ungroundedFigure(text: string, evidence: Evidence[]): string | null {
+export function ungroundedFigure(
+  text: string,
+  evidence: Evidence[],
+): string | null {
   const claim = extractFigures(text);
   if (claim.percents.length === 0 && claim.money.length === 0) return null;
 

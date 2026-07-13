@@ -6,7 +6,8 @@ const obs = (
   acted: boolean,
   resolved: boolean,
   n = 1,
-): CausalObservation[] => Array.from({ length: n }, () => ({ kind, bucket, acted, resolved }));
+): CausalObservation[] =>
+  Array.from({ length: n }, () => ({ kind, bucket, acted, resolved }));
 
 describe('uplift (núcleo puro — aprendizado causal)', () => {
   it('calcula uplift = tratado − controle em pontos percentuais', () => {

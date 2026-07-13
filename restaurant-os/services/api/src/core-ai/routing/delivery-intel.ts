@@ -13,7 +13,10 @@ import { haversineMeters, type RouteStop } from './route-optimizer';
  * primeira não agrupada abre um cluster e puxa todas dentro do raio. Ordem de
  * entrada preservada → resultado estável.
  */
-export function clusterByProximity(stops: RouteStop[], radiusMeters: number): RouteStop[][] {
+export function clusterByProximity(
+  stops: RouteStop[],
+  radiusMeters: number,
+): RouteStop[][] {
   const clusters: RouteStop[][] = [];
   const used = new Set<number>();
   for (let i = 0; i < stops.length; i++) {

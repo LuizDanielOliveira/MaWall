@@ -11,7 +11,11 @@ import {
 } from './bandit';
 import type { Statement } from '../guard/truth-guard';
 
-const st = (text: string, ref: string, severity: Statement['severity'] = 'warning'): Statement => ({
+const st = (
+  text: string,
+  ref: string,
+  severity: Statement['severity'] = 'warning',
+): Statement => ({
   text,
   evidenceRefs: [ref],
   severity,
@@ -50,8 +54,10 @@ describe('bandit (núcleo puro — atribuição de crédito)', () => {
   it('rankByBandit prioriza o tipo com melhor crédito, mantendo criticals na frente', () => {
     let state: BanditState = {};
     // "table" no jantar tem ótimo histórico; "menu" no jantar, péssimo
-    for (let i = 0; i < 6; i++) state = updateArm(state, armKey('table', 'jantar'), true);
-    for (let i = 0; i < 6; i++) state = updateArm(state, armKey('menu', 'jantar'), false);
+    for (let i = 0; i < 6; i++)
+      state = updateArm(state, armKey('table', 'jantar'), true);
+    for (let i = 0; i < 6; i++)
+      state = updateArm(state, armKey('menu', 'jantar'), false);
 
     const statements: Statement[] = [
       st('menu ruim', 'menu:1', 'warning'),

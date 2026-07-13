@@ -10,14 +10,20 @@ import {
 
 export class UpdateBranchSettingsDto {
   // Regionalização
-  @IsOptional() @IsIn(['America/Sao_Paulo', 'America/Manaus', 'America/Rio_Branco']) timezone?: string;
+  @IsOptional()
+  @IsIn(['America/Sao_Paulo', 'America/Manaus', 'America/Rio_Branco'])
+  timezone?: string;
   @IsOptional() @IsIn(['BRL', 'USD', 'EUR']) currency?: string;
   @IsOptional() @IsIn(['pt-BR', 'en-US']) locale?: string;
 
   // Financeiro
   @IsOptional() @IsNumber() @Min(0) @Max(100) serviceFeePercent?: number;
   @IsOptional() @IsBoolean() allowDiscounts?: boolean;
-  @IsOptional() @IsNumber() @Min(0) @Max(100) defaultDiscountLimitPercent?: number;
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  defaultDiscountLimitPercent?: number;
   @IsOptional() @IsBoolean() requireDiscountReason?: boolean;
   @IsOptional() @IsBoolean() allowCourtesy?: boolean;
   @IsOptional() @IsBoolean() requireCourtesyReason?: boolean;
@@ -36,7 +42,12 @@ export class UpdateBranchSettingsDto {
   @IsOptional() @IsBoolean() autoMarkProductUnavailableWithoutStock?: boolean;
   @IsOptional() @IsBoolean() lowStockAlertEnabled?: boolean;
   @IsOptional()
-  @IsIn(['ON_ORDER_SENT', 'ON_ITEM_READY', 'ON_ITEM_DELIVERED', 'ON_BILL_CLOSED'])
+  @IsIn([
+    'ON_ORDER_SENT',
+    'ON_ITEM_READY',
+    'ON_ITEM_DELIVERED',
+    'ON_BILL_CLOSED',
+  ])
   stockConsumptionTiming?: string;
 
   // Pedidos e conta
@@ -46,16 +57,32 @@ export class UpdateBranchSettingsDto {
   @IsOptional() @IsBoolean() requireCancelReason?: boolean;
 
   // Reservas
-  @IsOptional() @IsInt() @Min(15) @Max(480) defaultReservationDurationMinutes?: number;
-  @IsOptional() @IsInt() @Min(0) @Max(240) reservationArrivalToleranceMinutes?: number;
-  @IsOptional() @IsInt() @Min(0) @Max(480) reservationNoShowAfterMinutes?: number;
+  @IsOptional()
+  @IsInt()
+  @Min(15)
+  @Max(480)
+  defaultReservationDurationMinutes?: number;
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(240)
+  reservationArrivalToleranceMinutes?: number;
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(480)
+  reservationNoShowAfterMinutes?: number;
   @IsOptional() @IsBoolean() allowReservationWithoutCustomer?: boolean;
   @IsOptional() @IsBoolean() allowReservationWithoutTable?: boolean;
   @IsOptional() @IsBoolean() blockReservationConflict?: boolean;
 
   // Produção
   @IsOptional() @IsInt() @Min(1) @Max(240) lateOrderThresholdMinutes?: number;
-  @IsOptional() @IsInt() @Min(1) @Max(360) criticalOrderThresholdMinutes?: number;
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(360)
+  criticalOrderThresholdMinutes?: number;
   @IsOptional() @IsBoolean() allowDirectReadyFromOpen?: boolean;
   @IsOptional() @IsBoolean() showDeliveredTicketsInKds?: boolean;
 

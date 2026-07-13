@@ -36,17 +36,27 @@ describe('CashRegistersService', () => {
       cashRegister: {
         findFirst: jest.fn().mockResolvedValue(cashRegister),
         count: jest.fn().mockResolvedValue(1),
+        update: jest.fn().mockImplementation(({ data }) =>
+          Promise.resolve({
+            ...cashRegister,
+            ...data,
+          }),
+        ),
       },
       externalPaymentRecord: {
         findMany: jest.fn().mockResolvedValue([]),
       },
       cashMethodReconciliation: {
         findMany: jest.fn().mockResolvedValue([]),
-        createMany: jest.fn(),
+        createMany: jest.fn().mockResolvedValue({ count: 5 }),
       },
       cashMovement: {
         findMany: jest.fn().mockResolvedValue([]),
-        create: jest.fn(),
+        create: jest
+          .fn()
+          .mockImplementation(({ data }) =>
+            Promise.resolve({ id: 'movement-new', ...data }),
+          ),
       },
       bill: {
         count: jest.fn().mockResolvedValue(0),
@@ -61,8 +71,14 @@ describe('CashRegistersService', () => {
             { id: user.sub, name: 'Admin', email: 'admin@demo.com' },
           ]),
       },
+      $queryRaw: jest.fn().mockResolvedValue([{ id: cashRegister.id }]),
+      $transaction: jest.fn(),
       ...overrides,
     };
+    prisma.$transaction.mockImplementation(
+      (callback: (client: typeof prisma) => Promise<unknown>) =>
+        callback(prisma),
+    );
     const service = new CashRegistersService(
       prisma as never,
       { create: jest.fn() } as never,
@@ -216,8 +232,48 @@ describe('CashRegistersService', () => {
       service.close(user as never, cashRegister.id, {
         countedCashCents: 19_000,
       }),
-    ).rejects.toThrow(
-      'Explique a diferença da gaveta antes de fechar o caixa',
+    ).rejects.toThrow('Explique a diferença da gaveta antes de fechar o caixa');
+  });
+
+  it('locks the register before accepting a manual movement', async () => {
+    const { prisma, service } = createService();
+
+    await service.createMovement(user as never, cashRegister.id, {
+      type: CashMovementType.IN,
+      amountCents: 1_000,
+    });
+
+    expect(prisma.$queryRaw).toHaveBeenCalled();
+    expect(prisma.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      prisma.cashMovement.create.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('uses the financial snapshot taken after the close lock', async () => {
+    const { prisma, service } = createService();
+    prisma.cashMovement.findMany.mockResolvedValue([
+      {
+        id: 'movement-late',
+        type: CashMovementType.IN,
+        amountCents: 1_000,
+        createdBy: user.sub,
+      },
+    ]);
+
+    await service.close(user as never, cashRegister.id, {
+      countedCashCents: 21_000,
+    });
+
+    expect(prisma.cashRegister.update).toHaveBeenCalledWith({
+      where: { id: cashRegister.id },
+      data: expect.objectContaining({
+        status: CashRegisterStatus.CLOSED,
+        expectedCashCents: 21_000,
+        differenceCents: 0,
+      }) as unknown,
+    });
+    expect(prisma.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      prisma.cashMovement.findMany.mock.invocationCallOrder[0],
     );
   });
 });

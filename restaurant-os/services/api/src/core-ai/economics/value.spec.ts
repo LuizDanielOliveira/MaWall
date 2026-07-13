@@ -5,7 +5,9 @@ import {
   type DecisionLike,
 } from './value';
 
-const dec = (perRef: Array<{ kind: string; resolved: boolean }>): DecisionLike => ({
+const dec = (
+  perRef: Array<{ kind: string; resolved: boolean }>,
+): DecisionLike => ({
   outcome: { perRef },
 });
 
@@ -49,7 +51,11 @@ describe('economics/value (núcleo puro)', () => {
   });
 
   it('aggregateEconomics ignora refs sem valor atribuível (ex.: salon:)', () => {
-    const rep = aggregateEconomics([dec([{ kind: 'salon', resolved: true }])], 4000, 7);
+    const rep = aggregateEconomics(
+      [dec([{ kind: 'salon', resolved: true }])],
+      4000,
+      7,
+    );
     expect(rep.observed).toBe(0);
   });
 

@@ -3,7 +3,6 @@ import { PrismaService } from '../database/prisma.service';
 import {
   summarizeConsistency,
   type OrderConsistencyReport,
-  type OrderStateProjectionRow,
   type OrderSourceRow,
 } from './order-state.diff';
 
@@ -57,7 +56,7 @@ export class OrderStateQueryService {
       const source: OrderSourceRow | null = order
         ? { status: order.status, items: order.items }
         : null;
-      return { view: view as OrderStateProjectionRow, source };
+      return { view: view, source };
     });
 
     return summarizeConsistency(pairs);

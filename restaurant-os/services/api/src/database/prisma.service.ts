@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
+import { assertIsolatedTestDatabase } from './test-database.guard';
 
 @Injectable()
 export class PrismaService
@@ -14,6 +15,10 @@ export class PrismaService
   constructor(configService: ConfigService) {
     const connectionString = configService.getOrThrow<string>('DATABASE_URL');
     const poolSize = configService.get<number>('DATABASE_POOL_SIZE', 10);
+    const target = assertIsolatedTestDatabase(
+      connectionString,
+      configService.get<string>('NODE_ENV') ?? process.env.NODE_ENV,
+    );
 
     const pool = new Pool({
       connectionString,
@@ -25,6 +30,7 @@ export class PrismaService
 
     const adapter = new PrismaPg(pool, {
       disposeExternalPool: false,
+      ...(target.schema ? { schema: target.schema } : {}),
     });
 
     super({

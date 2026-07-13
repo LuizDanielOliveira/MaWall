@@ -23,7 +23,9 @@ describe('guardStatements (truth hierarchy)', () => {
   });
 
   it('refuses a statement without cited evidence', () => {
-    const s: Statement[] = [{ text: 'A cozinha vai melhorar', evidenceRefs: [] }];
+    const s: Statement[] = [
+      { text: 'A cozinha vai melhorar', evidenceRefs: [] },
+    ];
     const r = guardStatements(s, evidence);
     expect(r.grounded).toHaveLength(0);
     expect(r.refused[0].reason).toContain('sem evid');
@@ -62,8 +64,16 @@ describe('guardStatements (truth hierarchy)', () => {
 
 describe('Guard v2 — entailment numérico (%/R$)', () => {
   const evi: Evidence[] = [
-    { ref: 'hyp:1', kind: 'hypothesis', summary: 'No almoço o ticket é 34% maior que a média' },
-    { ref: 'eco:1', kind: 'economics', summary: 'Impacto: R$ 89,59 de giro protegido esta semana' },
+    {
+      ref: 'hyp:1',
+      kind: 'hypothesis',
+      summary: 'No almoço o ticket é 34% maior que a média',
+    },
+    {
+      ref: 'eco:1',
+      kind: 'economics',
+      summary: 'Impacto: R$ 89,59 de giro protegido esta semana',
+    },
   ];
 
   it('extractFigures pega % e R$ no formato BR', () => {
@@ -91,7 +101,10 @@ describe('Guard v2 — entailment numérico (%/R$)', () => {
 
   it('recusa R$ INVENTADO (contradiz a evidência)', () => {
     const s: Statement[] = [
-      { text: 'A Sinapse protegeu R$ 5.000,00 de giro', evidenceRefs: ['eco:1'] },
+      {
+        text: 'A Sinapse protegeu R$ 5.000,00 de giro',
+        evidenceRefs: ['eco:1'],
+      },
     ];
     const r = guardStatements(s, evi);
     expect(r.grounded).toHaveLength(0);

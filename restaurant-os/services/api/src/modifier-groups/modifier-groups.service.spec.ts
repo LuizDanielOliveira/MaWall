@@ -82,7 +82,7 @@ describe('ModifierGroupsService', () => {
         data: expect.objectContaining({
           name: 'Adicionais',
           isActive: true,
-        }),
+        }) as unknown,
       }),
     );
   });

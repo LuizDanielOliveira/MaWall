@@ -5,14 +5,20 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { Request } from 'express';
 
 const CSRF_COOKIE = 'csrf_token';
 const CSRF_HEADER = 'x-csrf-token';
 const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
-type CookieRequest = Request & {
+type CookieRequest = {
   cookies?: Record<string, string | undefined>;
+  header(name: string): string | undefined;
+  method: string;
+  originalUrl?: string;
+  path?: string;
+  protocol: string;
+  secure: boolean;
+  url?: string;
 };
 
 @Injectable()
@@ -37,7 +43,7 @@ export class CsrfOriginGuard implements CanActivate {
     return true;
   }
 
-  private assertTrustedOrigin(request: Request) {
+  private assertTrustedOrigin(request: CookieRequest) {
     const origin = this.originFromRequest(request);
 
     // CLI/integracoes server-to-server com Bearer normalmente nao enviam Origin.
@@ -83,7 +89,7 @@ export class CsrfOriginGuard implements CanActivate {
     return Boolean(token && /^[A-Za-z0-9_-]{32,256}$/.test(token));
   }
 
-  private originFromRequest(request: Request) {
+  private originFromRequest(request: CookieRequest) {
     const origin = request.header('origin');
     if (origin) {
       return this.normalizeOrigin(origin);
@@ -101,7 +107,7 @@ export class CsrfOriginGuard implements CanActivate {
     }
   }
 
-  private isAuthSessionRoute(request: Request) {
+  private isAuthSessionRoute(request: CookieRequest) {
     const path =
       request.path ?? request.originalUrl?.split('?')[0] ?? request.url ?? '';
 
@@ -112,7 +118,7 @@ export class CsrfOriginGuard implements CanActivate {
     );
   }
 
-  private allowedOrigins(request: Request) {
+  private allowedOrigins(request: CookieRequest) {
     const out = new Set<string>();
     const configured = [
       this.configService.get<string>('CORS_ORIGIN', ''),

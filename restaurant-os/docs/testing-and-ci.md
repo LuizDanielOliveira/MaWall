@@ -1,0 +1,64 @@
+# Testes e CI do MaWall
+
+## Regra de segurança
+
+Nenhum teste que inicializa `PrismaService` pode usar `DATABASE_URL` diretamente.
+Em `NODE_ENV=test`, o serviço recusa qualquer conexão sem um schema exclusivo no
+formato `mawall_test_<run-id>`. Isso evita que rebuilds de projeção, truncamentos
+ou limpezas de fixtures atinjam desenvolvimento, staging ou produção.
+
+As suítes com banco exigem `TEST_DATABASE_URL`. Não existe fallback para
+`DATABASE_URL`.
+
+## Suítes
+
+| Comando                 | Escopo                                      | Banco              |
+| ----------------------- | ------------------------------------------- | ------------------ |
+| `pnpm test:unit`        | regras puras, serviços mockados e guards    | não                |
+| `pnpm test:integration` | Prisma, event store e rebuilds de projeções | schema descartável |
+| `pnpm test:e2e`         | aplicação Nest e endpoints HTTP             | schema descartável |
+| `pnpm ci:static`        | lint, typecheck, build e unitários          | não                |
+
+O executor das suítes de integração:
+
+1. valida que `TEST_DATABASE_URL` é local ou identifica explicitamente um banco
+   de teste;
+2. cria um schema aleatório `mawall_test_*`;
+3. aplica todas as migrations nesse schema;
+4. executa o Jest em série;
+5. remove o schema com `DROP SCHEMA ... CASCADE`, inclusive quando a suíte falha.
+
+No GitHub Actions, cada job recebe ainda um container PostgreSQL 16 exclusivo.
+Assim existem dois limites de isolamento: container efêmero e schema por suíte.
+
+## Execução local
+
+Suba apenas o Postgres local:
+
+```powershell
+docker compose up -d postgres
+$env:TEST_DATABASE_URL = "postgresql://restaurant:restaurant@127.0.0.1:5432/restaurant_os"
+pnpm test:integration
+pnpm test:e2e
+```
+
+O banco `restaurant_os` não é limpo pelo teste. Somente o schema aleatório criado
+pelo executor pode ser acessado por `PrismaService` em modo de teste.
+
+## Como classificar novos testes
+
+- Use um teste unitário quando todas as fronteiras externas puderem ser mockadas.
+- Qualquer teste que importe `DatabaseModule`, inicialize `PrismaService` ou
+  valide migrations/event store pertence à configuração de integração.
+- Um fluxo que inicializa `AppModule` ou verifica o contrato HTTP/WebSocket
+  pertence ao E2E.
+- Novos testes com banco devem ser adicionados a `test/jest-integration.json` ou
+  `test/jest-e2e.json`; executar Jest diretamente fará o guard recusar schemas
+  compartilhados.
+
+## Política do branch principal
+
+O workflow `restaurant-os-ci` executa instalação com lockfile imutável, geração
+do Prisma Client, lint sem `--fix`, typecheck, build, unitários, integração e
+E2E. A proteção de branch deve exigir o check **Static checks and test suites**
+antes de merge.

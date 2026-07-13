@@ -7,8 +7,13 @@
     "dev": "turbo dev",
     "build": "turbo build",
     "lint": "turbo lint",
+    "lint:check": "turbo lint",
     "typecheck": "turbo typecheck",
     "test": "turbo test",
+    "test:unit": "pnpm --filter api test:unit",
+    "test:integration": "pnpm --filter api test:integration",
+    "test:e2e": "pnpm --filter api test:e2e",
+    "ci:static": "pnpm lint:check && pnpm typecheck && pnpm build && pnpm test:unit",
     "format": "prettier --write ."
   },
   "devDependencies": {

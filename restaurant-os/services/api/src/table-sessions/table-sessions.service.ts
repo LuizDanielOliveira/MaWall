@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -14,6 +15,7 @@ import {
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import { lockRestaurantTableForUpdate } from '../database/transaction-locks';
 import {
   DomainEventsService,
   NOOP_DOMAIN_EVENTS,
@@ -257,108 +259,145 @@ export class TableSessionsService {
       }
     }
 
-    const session = await this.prisma.$transaction(async (tx) => {
-      const createdSession = await tx.tableSession.create({
-        data: {
+    let tableAtOpen = table;
+    const session = await this.prisma
+      .$transaction(async (tx) => {
+        const locked = await lockRestaurantTableForUpdate(
+          tx,
+          user.tenantId,
+          branchId,
+          table.id,
+        );
+        if (!locked) {
+          throw new NotFoundException('Mesa não encontrada');
+        }
+
+        // Re-read after acquiring the row lock. The checks before the
+        // transaction improve the fast-path response, while these checks are
+        // the ones that make the transition safe under concurrency.
+        const currentTable = await tx.restaurantTable.findFirst({
+          where: {
+            id: table.id,
+            tenantId: user.tenantId,
+            branchId,
+          },
+        });
+        if (!currentTable) {
+          throw new NotFoundException('Mesa não encontrada');
+        }
+        this.assertTableCanOpen(currentTable, cleanRequired);
+        tableAtOpen = currentTable;
+
+        const createdSession = await tx.tableSession.create({
+          data: {
+            tenantId: user.tenantId,
+            branchId,
+            tableId: table.id,
+            customerId: dto.customerId ?? null,
+            partySize: dto.partySize ?? null,
+            openedBy: user.sub,
+            waiterId: dto.waiterId ?? user.sub,
+            status: TableSessionStatus.OPEN,
+          },
+        });
+
+        const createdBill = await tx.bill.create({
+          data: {
+            tenantId: user.tenantId,
+            branchId,
+            tableSessionId: createdSession.id,
+            status: BillStatus.OPEN,
+            subtotalCents: 0,
+            serviceFeeCents: 0,
+            discountCents: 0,
+            totalCents: 0,
+            paidCents: 0,
+          },
+        });
+
+        // Spine (A2): abre o agregado Bill no event store.
+        await this.domainEventsService.appendWithin(tx, {
           tenantId: user.tenantId,
           branchId,
-          tableId: table.id,
-          customerId: dto.customerId ?? null,
-          partySize: dto.partySize ?? null,
-          openedBy: user.sub,
-          waiterId: dto.waiterId ?? user.sub,
-          status: TableSessionStatus.OPEN,
-        },
-      });
-
-      const createdBill = await tx.bill.create({
-        data: {
-          tenantId: user.tenantId,
-          branchId,
-          tableSessionId: createdSession.id,
-          status: BillStatus.OPEN,
-          subtotalCents: 0,
-          serviceFeeCents: 0,
-          discountCents: 0,
-          totalCents: 0,
-          paidCents: 0,
-        },
-      });
-
-      // Spine (A2): abre o agregado Bill no event store.
-      await this.domainEventsService.appendWithin(tx, {
-        tenantId: user.tenantId,
-        branchId,
-        aggregateType: 'Bill',
-        aggregateId: createdBill.id,
-        correlationId: createdSession.id,
-        eventType: 'bill.opened',
-        payload: {
-          billId: createdBill.id,
-          tableSessionId: createdSession.id,
-        },
-        metadata: { source: 'TableSessionsService.open' },
-        createdBy: user.sub,
-      });
-
-      await tx.restaurantTable.update({
-        where: { id: table.id },
-        data: {
-          status: TableStatus.OCCUPIED,
-          currentSessionId: createdSession.id,
-        },
-      });
-
-      await tx.tableStatusHistory.create({
-        data: {
-          tenantId: user.tenantId,
-          branchId,
-          tableId: table.id,
-          fromStatus: table.status,
-          toStatus: TableStatus.OCCUPIED,
-          reason: dto.note ?? 'Sessão aberta',
+          aggregateType: 'Bill',
+          aggregateId: createdBill.id,
+          correlationId: createdSession.id,
+          eventType: 'bill.opened',
+          payload: {
+            billId: createdBill.id,
+            tableSessionId: createdSession.id,
+          },
+          metadata: { source: 'TableSessionsService.open' },
           createdBy: user.sub,
-        },
-      });
+        });
 
-      await tx.tableSessionEvent.create({
-        data: {
+        await tx.restaurantTable.update({
+          where: { id: table.id },
+          data: {
+            status: TableStatus.OCCUPIED,
+            currentSessionId: createdSession.id,
+          },
+        });
+
+        await tx.tableStatusHistory.create({
+          data: {
+            tenantId: user.tenantId,
+            branchId,
+            tableId: table.id,
+            fromStatus: currentTable.status,
+            toStatus: TableStatus.OCCUPIED,
+            reason: dto.note ?? 'Sessão aberta',
+            createdBy: user.sub,
+          },
+        });
+
+        await tx.tableSessionEvent.create({
+          data: {
+            tenantId: user.tenantId,
+            branchId,
+            tableSessionId: createdSession.id,
+            type: 'session.opened',
+            message: dto.note ?? 'Mesa aberta',
+            createdBy: user.sub,
+            metadata: this.toJson({
+              tableCode: table.code,
+              partySize: dto.partySize ?? null,
+            }),
+          },
+        });
+
+        await this.domainEventsService.appendWithin(tx, {
           tenantId: user.tenantId,
           branchId,
-          tableSessionId: createdSession.id,
-          type: 'session.opened',
-          message: dto.note ?? 'Mesa aberta',
-          createdBy: user.sub,
-          metadata: this.toJson({
+          aggregateType: 'TableSession',
+          aggregateId: createdSession.id,
+          correlationId: createdSession.id,
+          eventType: 'table_session.opened',
+          payload: this.toJson({
+            tableSessionId: createdSession.id,
+            tableId: table.id,
             tableCode: table.code,
             partySize: dto.partySize ?? null,
+            customerId: dto.customerId ?? null,
+            waiterId: dto.waiterId ?? user.sub,
           }),
-        },
-      });
+          metadata: this.toJson({
+            source: 'TableSessionsService.open',
+          }),
+          createdBy: user.sub,
+        });
 
-      await this.domainEventsService.appendWithin(tx, {
-        tenantId: user.tenantId,
-        branchId,
-        aggregateType: 'TableSession',
-        aggregateId: createdSession.id,
-        correlationId: createdSession.id,
-        eventType: 'table_session.opened',
-        payload: this.toJson({
-          tableSessionId: createdSession.id,
-          tableId: table.id,
-          tableCode: table.code,
-          partySize: dto.partySize ?? null,
-          customerId: dto.customerId ?? null,
-          waiterId: dto.waiterId ?? user.sub,
-        }),
-        metadata: this.toJson({
-          source: 'TableSessionsService.open',
-        }),
-        createdBy: user.sub,
+        return createdSession;
+      })
+      .catch((error: unknown) => {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2002'
+        ) {
+          throw new ConflictException('Mesa já possui sessão aberta');
+        }
+        throw error;
       });
-
-      return createdSession;
-    });
 
     await this.auditLogService.create({
       tenantId: user.tenantId,
@@ -397,7 +436,7 @@ export class TableSessionsService {
       'table.status_changed',
       {
         table: fullSession.table,
-        fromStatus: table.status,
+        fromStatus: tableAtOpen.status,
         toStatus: fullSession.table.status,
         reason: dto.note ?? 'Sessão aberta',
       },
@@ -445,7 +484,9 @@ export class TableSessionsService {
         tenantId: user.tenantId,
         branchId,
         tableSessionId: id,
-        type: customerId ? 'session.customer_linked' : 'session.customer_unlinked',
+        type: customerId
+          ? 'session.customer_linked'
+          : 'session.customer_unlinked',
         message: customerId
           ? `Cliente vinculado: ${customerName}`
           : 'Cliente desvinculado',
@@ -1069,6 +1110,34 @@ export class TableSessionsService {
     );
 
     return event;
+  }
+
+  private assertTableCanOpen(
+    table: { currentSessionId: string | null; status: TableStatus },
+    cleanRequired: boolean,
+  ) {
+    if (table.currentSessionId) {
+      throw new ConflictException('Mesa já possui sessão aberta');
+    }
+    if (table.status === TableStatus.BLOCKED) {
+      throw new BadRequestException('Mesa bloqueada');
+    }
+    if (table.status === TableStatus.DIRTY && cleanRequired) {
+      throw new BadRequestException(
+        'Mesa suja. Marque como disponível antes de abrir',
+      );
+    }
+
+    const allowedStatuses: TableStatus[] = [
+      TableStatus.AVAILABLE,
+      TableStatus.WAITING_SERVICE,
+    ];
+    if (!cleanRequired) allowedStatuses.push(TableStatus.DIRTY);
+    if (!allowedStatuses.includes(table.status)) {
+      throw new BadRequestException(
+        `Mesa não está disponível. Status atual: ${table.status}`,
+      );
+    }
   }
 
   private toJson(value: unknown): Prisma.InputJsonValue {

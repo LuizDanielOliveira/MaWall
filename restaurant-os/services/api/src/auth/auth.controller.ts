@@ -122,14 +122,15 @@ export class AuthController {
   @UseGuards(JwtAuthGuard, SuperAdminGuard)
   @Post('impersonate')
   async impersonate(
-    @Body() body: { userId?: string },
+    @Body() body: { userId?: string; reason?: string },
     @CurrentUser() actor: JwtPayload,
     @Res({ passthrough: true }) res: Response,
   ) {
     const { accessToken, refreshToken, user } =
       await this.authService.impersonate(
         String(body?.userId ?? ''),
-        actor.email,
+        actor,
+        body?.reason,
       );
     const csrfToken = this.setAuthCookies(
       res,

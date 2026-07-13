@@ -35,7 +35,10 @@ export interface UnitValue {
   basis: string;
 }
 
-export function unitValue(kind: string, avgTicketCents: number | null): UnitValue {
+export function unitValue(
+  kind: string,
+  avgTicketCents: number | null,
+): UnitValue {
   const minutes = UNIT_MINUTES[kind] ?? 0;
   if (TURN_KINDS.has(kind) && avgTicketCents && avgTicketCents > 0) {
     return {
@@ -105,9 +108,13 @@ export function aggregateEconomics(
       // agregadas como salon: que não representam uma ação pontual).
       if (unit.minutes === 0 && unit.cents === 0) continue;
 
-      const bucket =
-        byKind.get(kind) ??
-        { kind, observed: 0, resolved: 0, realizedMinutes: 0, realizedCents: 0 };
+      const bucket = byKind.get(kind) ?? {
+        kind,
+        observed: 0,
+        resolved: 0,
+        realizedMinutes: 0,
+        realizedCents: 0,
+      };
       bucket.observed += 1;
       observed += 1;
       expectedMinutes += unit.minutes;
@@ -130,18 +137,23 @@ export function aggregateEconomics(
     avgTicketCents: avgTicketCents ?? null,
     observed,
     resolved,
-    hitRate: observed > 0 ? Math.round((resolved / observed) * 100) / 100 : null,
+    hitRate:
+      observed > 0 ? Math.round((resolved / observed) * 100) / 100 : null,
     expectedMinutes,
     realizedMinutes,
     expectedCents,
     realizedCents,
-    byKind: [...byKind.values()].sort((a, b) => b.realizedMinutes - a.realizedMinutes),
+    byKind: [...byKind.values()].sort(
+      (a, b) => b.realizedMinutes - a.realizedMinutes,
+    ),
   };
 }
 
 /** Ticket médio real da casa (média ponderada por amostra dos períodos). */
 export function overallAvgTicketCents(
-  ticketByDaypart: Record<string, { avgCents: number; sample: number }> | undefined,
+  ticketByDaypart:
+    | Record<string, { avgCents: number; sample: number }>
+    | undefined,
 ): number | null {
   if (!ticketByDaypart) return null;
   let weighted = 0;

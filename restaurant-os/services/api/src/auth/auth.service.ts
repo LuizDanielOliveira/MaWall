@@ -1,4 +1,9 @@
-import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  Logger,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import * as argon2 from 'argon2';
@@ -15,6 +20,7 @@ type TokenSubject = {
   tenantId: string;
   branchId: string | null;
   email: string;
+  authVersion: number;
 };
 
 @Injectable()
@@ -40,7 +46,9 @@ export class AuthService {
     ip?: string,
     user?: { id: string; tenantId: string; branchId: string | null } | null,
   ) {
-    this.logger.warn(`Login falhou (${reason}) para "${email}" de ${ip ?? '?'}`);
+    this.logger.warn(
+      `Login falhou (${reason}) para "${email}" de ${ip ?? '?'}`,
+    );
     if (!user) return;
     await this.auditLogService
       .create({
@@ -63,6 +71,7 @@ export class AuthService {
       tenantId: subject.tenantId,
       branchId: subject.branchId,
       email: subject.email,
+      authVersion: subject.authVersion,
     };
 
     const expiresIn = this.configService.get<string>(
@@ -168,7 +177,7 @@ export class AuthService {
    * (qualquer tenant). SEMPRE auditado. O controller (super-admin guard) seta os
    * cookies — o super-admin passa a "ser" o usuário até deslogar.
    */
-  async impersonate(targetUserId: string, actorEmail: string) {
+  async impersonate(targetUserId: string, actor: JwtPayload, reason?: string) {
     const target = await this.prisma.user.findUnique({
       where: { id: targetUserId },
       select: {
@@ -178,6 +187,7 @@ export class AuthService {
         email: true,
         name: true,
         status: true,
+        authVersion: true,
       },
     });
 
@@ -189,20 +199,37 @@ export class AuthService {
       throw new UnauthorizedException('Usuario alvo inativo ou bloqueado.');
     }
 
+    // Uma sessão impersonada jamais pode nascer com privilégio de plataforma.
+    // Isso também evita encadear impersonações entre super-admins.
+    if (
+      isSuperAdminEmail(
+        target.email,
+        this.configService.get<string>('SUPER_ADMIN_EMAILS'),
+      )
+    ) {
+      throw new ForbiddenException(
+        'Contas da plataforma não podem ser impersonadas.',
+      );
+    }
+
     const accessToken = await this.signAccessToken(target);
     const refreshToken = await this.issueRefreshToken(target.id);
 
-    await this.auditLogService
-      .create({
-        tenantId: target.tenantId,
-        branchId: target.branchId,
-        userId: target.id,
-        action: 'platform.impersonation_started',
-        entity: 'User',
-        entityId: target.id,
-        metadata: { impersonatedBy: actorEmail, targetEmail: target.email },
-      })
-      .catch(() => undefined);
+    // Auditoria de acesso privilegiado é obrigatória: falha fechada.
+    await this.auditLogService.create({
+      tenantId: target.tenantId,
+      branchId: target.branchId,
+      userId: target.id,
+      action: 'platform.impersonation_started',
+      entity: 'User',
+      entityId: target.id,
+      metadata: {
+        impersonatedByUserId: actor.sub,
+        impersonatedByEmail: actor.email,
+        targetEmail: target.email,
+        reason: reason?.trim() || 'support_access',
+      },
+    });
 
     return {
       accessToken,
@@ -270,9 +297,25 @@ export class AuthService {
 
   async logout(rawRefreshToken: string | undefined) {
     if (rawRefreshToken) {
-      await this.prisma.refreshToken.deleteMany({
-        where: { tokenHash: this.hashRefreshToken(rawRefreshToken) },
+      const tokenHash = this.hashRefreshToken(rawRefreshToken);
+      const stored = await this.prisma.refreshToken.findFirst({
+        where: { tokenHash },
+        select: { userId: true },
       });
+
+      if (stored) {
+        // Logout é global e deliberadamente invalida JWTs e refresh tokens de
+        // todas as sessões do usuário. Sessões por dispositivo virão depois.
+        await this.prisma.$transaction([
+          this.prisma.refreshToken.deleteMany({
+            where: { userId: stored.userId },
+          }),
+          this.prisma.user.update({
+            where: { id: stored.userId },
+            data: { authVersion: { increment: 1 } },
+          }),
+        ]);
+      }
     }
     return { success: true };
   }

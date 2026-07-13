@@ -8,10 +8,14 @@ describe('buildBrainFlow', () => {
       { eventType: 'order.item.ready', count: 1 }, // mesma aresta, soma
     ]);
     expect(flow.pulse).toBe(6);
-    const ready = flow.edges.find((e) => e.from === 'cozinha' && e.to === 'prontos');
+    const ready = flow.edges.find(
+      (e) => e.from === 'cozinha' && e.to === 'prontos',
+    );
     expect(ready?.intensity).toBe(3);
     // ordenado por intensidade desc
-    expect(flow.edges[0].intensity).toBeGreaterThanOrEqual(flow.edges[1].intensity);
+    expect(flow.edges[0].intensity).toBeGreaterThanOrEqual(
+      flow.edges[1].intensity,
+    );
   });
 
   it('conta eventos sem sinapse no pulse mas não vira aresta', () => {

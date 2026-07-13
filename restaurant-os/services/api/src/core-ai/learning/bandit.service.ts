@@ -41,7 +41,12 @@ export class BanditService {
     private readonly causal: CausalService,
   ) {}
 
-  async ingest(tenantId: string, branchId: string, now: Date = new Date(), windowDays = 30): Promise<BanditState> {
+  async ingest(
+    tenantId: string,
+    branchId: string,
+    now: Date = new Date(),
+    windowDays = 30,
+  ): Promise<BanditState> {
     const since = new Date(now.getTime() - windowDays * 24 * 60 * 60 * 1000);
     const decisions = await this.prisma.aiDecisionLog.findMany({
       where: {
@@ -73,7 +78,12 @@ export class BanditService {
       })
       .catch(() => null);
     const data = row?.data as { version?: number; state?: BanditState } | null;
-    if (!data || data.version !== BANDIT_VERSION || typeof data.state !== 'object') return {};
+    if (
+      !data ||
+      data.version !== BANDIT_VERSION ||
+      typeof data.state !== 'object'
+    )
+      return {};
     return data.state ?? {};
   }
 
@@ -95,7 +105,9 @@ export class BanditService {
     try {
       const [state, redundant] = await Promise.all([
         this.latest(tenantId, branchId),
-        this.causal.redundantArms(tenantId, branchId).catch(() => new Set<string>()),
+        this.causal
+          .redundantArms(tenantId, branchId)
+          .catch(() => new Set<string>()),
       ]);
       // Sem crédito E sem redundância causal: nada a reordenar.
       if (Object.keys(state).length === 0 && redundant.size === 0) {
@@ -108,12 +120,10 @@ export class BanditService {
   }
 
   private creditDecision(state: BanditState, d: StoredDecision): BanditState {
-    const data = d.decisionData as
-      | {
-          statementFeedback?: Record<string, string>;
-          outcome?: { perRef?: Array<{ ref?: string; resolved?: boolean }> };
-        }
-      | null;
+    const data = d.decisionData as {
+      statementFeedback?: Record<string, string>;
+      outcome?: { perRef?: Array<{ ref?: string; resolved?: boolean }> };
+    } | null;
     if (!data) return state;
     const bucket = daypartBucket(d.createdAt);
     let next = state;
@@ -123,7 +133,11 @@ export class BanditService {
     if (sf && typeof sf === 'object') {
       for (const [ref, verdict] of Object.entries(sf)) {
         if (verdict !== 'ACCEPTED' && verdict !== 'REJECTED') continue;
-        next = updateArm(next, armKey(kindOfRef(ref), bucket), verdict === 'ACCEPTED');
+        next = updateArm(
+          next,
+          armKey(kindOfRef(ref), bucket),
+          verdict === 'ACCEPTED',
+        );
       }
     }
 
@@ -132,13 +146,22 @@ export class BanditService {
     if (Array.isArray(perRef)) {
       for (const r of perRef) {
         if (!r?.ref) continue;
-        next = updateArm(next, armKey(kindOfRef(r.ref), bucket), Boolean(r.resolved));
+        next = updateArm(
+          next,
+          armKey(kindOfRef(r.ref), bucket),
+          Boolean(r.resolved),
+        );
       }
     }
     return next;
   }
 
-  private async persist(tenantId: string, branchId: string, state: BanditState, now: Date): Promise<void> {
+  private async persist(
+    tenantId: string,
+    branchId: string,
+    state: BanditState,
+    now: Date,
+  ): Promise<void> {
     const arms = banditReport(state);
     const summary = `${arms.length} braço(s) com amostra · ${arms.reduce((s, a) => s + a.sample, 0)} sinal(is) de crédito`;
     const data = {
@@ -152,10 +175,20 @@ export class BanditService {
       select: { id: true },
     });
     if (existing) {
-      await this.prisma.aiInsight.update({ where: { id: existing.id }, data: { data, summary, createdAt: now } });
+      await this.prisma.aiInsight.update({
+        where: { id: existing.id },
+        data: { data, summary, createdAt: now },
+      });
     } else {
       await this.prisma.aiInsight.create({
-        data: { tenantId, branchId, type: 'GENERAL', title: BANDIT_TITLE, summary, data },
+        data: {
+          tenantId,
+          branchId,
+          type: 'GENERAL',
+          title: BANDIT_TITLE,
+          summary,
+          data,
+        },
       });
     }
   }

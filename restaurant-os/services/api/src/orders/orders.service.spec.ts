@@ -69,14 +69,16 @@ describe('OrdersService workflow guards', () => {
       status: OrderStatus.DRAFT,
     };
     prisma.order.findFirst = jest.fn().mockResolvedValue({ id: draft.id });
-    jest.spyOn(service, 'findOne').mockResolvedValue(draft as never);
+    const findOne = jest
+      .spyOn(service, 'findOne')
+      .mockResolvedValue(draft as never);
 
     await expect(
       service.create(user as never, { tableSessionId: 'session-1' }),
     ).resolves.toEqual(draft);
 
     expect(prisma.order.create).not.toHaveBeenCalled();
-    expect(service.findOne).toHaveBeenCalledWith(user, draft.id);
+    expect(findOne).toHaveBeenCalledWith(user, draft.id);
   });
 
   it('returns paginated orders with relational filters', async () => {
@@ -129,8 +131,8 @@ describe('OrdersService workflow guards', () => {
           session: {
             tableId: 'table-1',
           },
-          OR: expect.any(Array),
-        }),
+          OR: expect.any(Array) as unknown,
+        }) as unknown,
       }),
     );
   });
@@ -208,7 +210,7 @@ describe('OrdersService workflow guards', () => {
         data: expect.objectContaining({
           type: 'order.cancelled',
           tableSessionId: 'session-1',
-        }),
+        }) as unknown,
       }),
     );
     expect(audit.create).toHaveBeenCalledWith(
@@ -551,7 +553,7 @@ describe('OrdersService workflow guards', () => {
         data: expect.objectContaining({
           quantity: 2,
           unitPriceCents: 3800,
-        }),
+        }) as unknown,
       }),
     );
     expect(tx.orderItemModifier.create).toHaveBeenCalledWith(
@@ -560,7 +562,7 @@ describe('OrdersService workflow guards', () => {
           groupNameSnapshot: 'Adicionais',
           nameSnapshot: 'Bacon',
           priceCents: 600,
-        }),
+        }) as unknown,
       }),
     );
   });
@@ -604,6 +606,7 @@ describe('OrdersService workflow guards', () => {
       kitchenTickets: [],
     };
     const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'bill-1' }]),
       orderItem: {
         update: jest.fn().mockResolvedValue({}),
       },
@@ -625,14 +628,19 @@ describe('OrdersService workflow guards', () => {
           discountCents: 0,
           paidCents: 0,
           status: BillStatus.OPEN,
+          closedAt: null,
         }),
         update: jest.fn().mockResolvedValue({}),
       },
       order: {
-        update: jest.fn().mockImplementation(({ data }) => ({
-          id: order.id,
-          ...data,
-        })),
+        update: jest
+          .fn()
+          .mockImplementation(
+            ({ data }: { data: Record<string, unknown> }) => ({
+              id: order.id,
+              ...data,
+            }),
+          ),
       },
       restaurantTable: {
         update: jest.fn(),
@@ -684,19 +692,23 @@ describe('OrdersService workflow guards', () => {
       expect.objectContaining({
         data: expect.objectContaining({
           status: OrderStatus.DELIVERED,
-        }),
+        }) as unknown,
       }),
     );
     expect(tx.orderItem.update).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
           status: 'DELIVERED',
-        }),
+        }) as unknown,
       }),
     );
     expect(tx.kitchenTicket.create).not.toHaveBeenCalled();
     expect(tx.restaurantTable.update).not.toHaveBeenCalled();
     expect(tx.billItem.create).toHaveBeenCalled();
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.bill.findUnique.mock.invocationCallOrder[0],
+    );
     expect(stockService.consumeOrderItemsAtTiming).toHaveBeenCalledWith(
       tx,
       user,
@@ -704,6 +716,125 @@ describe('OrdersService workflow guards', () => {
       'ON_ORDER_SENT',
     );
   });
+
+  it.each([BillStatus.CLOSED, BillStatus.CANCELLED])(
+    'rechecks a concurrently %s bill after acquiring the lock',
+    async (concurrentStatus) => {
+      let releaseLock!: () => void;
+      let notifyLockRequested!: () => void;
+      const lockRelease = new Promise<void>((resolve) => {
+        releaseLock = resolve;
+      });
+      const lockRequested = new Promise<void>((resolve) => {
+        notifyLockRequested = resolve;
+      });
+      let currentBillStatus: BillStatus = BillStatus.OPEN;
+      const order = {
+        id: 'order-racing-bill-close',
+        tenantId: user.tenantId,
+        branchId: user.branchId,
+        tableSessionId: 'session-1',
+        status: OrderStatus.DRAFT,
+        session: {
+          status: TableSessionStatus.OPEN,
+          tableId: 'table-1',
+          table: { status: TableStatus.OCCUPIED },
+          bill: {
+            id: 'bill-1',
+            status: BillStatus.OPEN,
+            closedAt: null,
+          },
+        },
+        items: [
+          {
+            id: 'item-service',
+            productId: 'product-service',
+            kitchenStationId: null,
+            quantity: 1,
+            unitPriceCents: 1500,
+            product: {
+              name: 'Taxa de rolha',
+              type: ProductType.SERVICE,
+            },
+            modifiers: [],
+          },
+        ],
+      };
+      const tx = {
+        $queryRaw: jest.fn().mockImplementation(async () => {
+          notifyLockRequested();
+          await lockRelease;
+          return [{ id: 'bill-1' }];
+        }),
+        orderItem: {
+          update: jest.fn().mockResolvedValue({}),
+        },
+        kitchenTicket: { create: jest.fn() },
+        kitchenTicketItem: { create: jest.fn() },
+        billItem: {
+          findFirst: jest.fn().mockResolvedValue(null),
+          create: jest.fn().mockResolvedValue({ id: 'bill-item-1' }),
+        },
+        bill: {
+          findUnique: jest.fn().mockImplementation(() => ({
+            id: 'bill-1',
+            items: [{ totalCents: 1500 }],
+            serviceFeeCents: 0,
+            discountCents: 0,
+            paidCents: 0,
+            status: currentBillStatus,
+            closedAt: null,
+          })),
+          update: jest.fn(),
+        },
+        order: { update: jest.fn() },
+        restaurantTable: { update: jest.fn() },
+        tableStatusHistory: { create: jest.fn() },
+        tableSessionEvent: { create: jest.fn() },
+      };
+      const prisma = {
+        order: { findFirst: jest.fn().mockResolvedValue(order) },
+        $transaction: jest
+          .fn()
+          .mockImplementation((callback: (client: typeof tx) => unknown) =>
+            callback(tx),
+          ),
+      };
+      const stockService = {
+        consumeOrderItemsAtTiming: jest.fn().mockResolvedValue(undefined),
+      };
+      const service = new OrdersService(
+        prisma as never,
+        { create: jest.fn() } as never,
+        {} as never,
+        {
+          ensureBranchSettings: jest
+            .fn()
+            .mockResolvedValue({ blockSaleWithoutStock: false }),
+        } as never,
+        stockService as never,
+      );
+
+      const sendPromise = service.send(user as never, order.id, {});
+      const rejection = expect(sendPromise).rejects.toThrow(
+        'Conta não aceita mais alterações',
+      );
+
+      await lockRequested;
+      currentBillStatus = concurrentStatus;
+      releaseLock();
+      await rejection;
+
+      expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(tx.bill.findUnique).toHaveBeenCalledTimes(1);
+      expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+        tx.bill.findUnique.mock.invocationCallOrder[0],
+      );
+      expect(tx.bill.update).not.toHaveBeenCalled();
+      expect(tx.order.update).not.toHaveBeenCalled();
+      expect(tx.tableSessionEvent.create).not.toHaveBeenCalled();
+    },
+  );
 
   it('blocks draft quantity updates that would exceed recipe stock', async () => {
     const order = {

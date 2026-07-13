@@ -1,4 +1,9 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../database/prisma.service';
 import { ConsolidationService } from './consolidation.service';
@@ -24,12 +29,18 @@ export class ConsolidationMonitor implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
-    if (this.config.get<string>('CONSOLIDATION_MONITOR_ENABLED', 'auto') === 'false') {
+    if (
+      this.config.get<string>('CONSOLIDATION_MONITOR_ENABLED', 'auto') ===
+      'false'
+    ) {
       this.logger.log('Consolidation monitor desabilitado (flag)');
       return;
     }
     // Intervalo largo (o "sono" não precisa ser frequente): padrão 6h.
-    const intervalMs = this.config.get<number>('CONSOLIDATION_INTERVAL_MS', 6 * 60 * 60_000);
+    const intervalMs = this.config.get<number>(
+      'CONSOLIDATION_INTERVAL_MS',
+      6 * 60 * 60_000,
+    );
     this.timer = setInterval(() => void this.tick(), intervalMs);
     this.timer.unref?.();
     // Primeira consolidação logo após o boot (fora do caminho de startup).
@@ -49,7 +60,9 @@ export class ConsolidationMonitor implements OnModuleInit, OnModuleDestroy {
     this.running = true;
     try {
       // Só o pod líder consolida (mutex distribuído entre réplicas).
-      await this.leaderLock.runExclusive('consolidation-monitor', () => this.runTick(now));
+      await this.leaderLock.runExclusive('consolidation-monitor', () =>
+        this.runTick(now),
+      );
     } finally {
       this.running = false;
     }
@@ -64,7 +77,9 @@ export class ConsolidationMonitor implements OnModuleInit, OnModuleDestroy {
         await this.consolidation.consolidate(branch.tenantId, branch.id, now);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        this.logger.error(`Consolidação falhou branch=${branch.id}: ${message}`);
+        this.logger.error(
+          `Consolidação falhou branch=${branch.id}: ${message}`,
+        );
       }
     }
   }

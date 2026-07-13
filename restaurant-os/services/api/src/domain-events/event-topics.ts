@@ -25,18 +25,19 @@ const aggregateContextMap: Record<string, BoundedContext> = {
   Tenant: 'platform',
 };
 
-const eventPrefixContextMap: Array<[prefix: string, context: BoundedContext]> = [
-  ['order.', 'orders'],
-  ['bill.', 'billing'],
-  ['table_session.', 'table-sessions'],
-  ['kitchen.', 'production'],
-  ['bar.', 'production'],
-  ['cash_register.', 'cash'],
-  ['cash_movement.', 'cash'],
-  ['stock.', 'inventory'],
-  ['inventory.', 'inventory'],
-  ['tenant.', 'platform'],
-];
+const eventPrefixContextMap: Array<[prefix: string, context: BoundedContext]> =
+  [
+    ['order.', 'orders'],
+    ['bill.', 'billing'],
+    ['table_session.', 'table-sessions'],
+    ['kitchen.', 'production'],
+    ['bar.', 'production'],
+    ['cash_register.', 'cash'],
+    ['cash_movement.', 'cash'],
+    ['stock.', 'inventory'],
+    ['inventory.', 'inventory'],
+    ['tenant.', 'platform'],
+  ];
 
 export function topicForEvent(eventType: string, aggregateType: string) {
   const prefixMatch = eventPrefixContextMap.find(([prefix]) =>

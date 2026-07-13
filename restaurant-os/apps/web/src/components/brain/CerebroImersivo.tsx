@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { BrainCircuit, Coins, Gauge, Moon, Navigation, Sparkles, TrendingUp, X } from "lucide-react";
+import {
+  BrainCircuit,
+  Coins,
+  Gauge,
+  Moon,
+  Navigation,
+  Sparkles,
+  TrendingUp,
+  X,
+} from "lucide-react";
 import type {
   Edge,
   Hub,
@@ -223,7 +232,12 @@ export function CerebroImersivo({
         const p = Math.min(1, (performance.now() - warpStart) / 1500);
         if (streaks.length < 220) {
           for (let k = 0; k < 12; k++) {
-            streaks.push({ a: Math.random() * 6.28, d: Math.random() * 0.15, v: 0.006 + Math.random() * 0.02, len: 0 });
+            streaks.push({
+              a: Math.random() * 6.28,
+              d: Math.random() * 0.15,
+              v: 0.006 + Math.random() * 0.02,
+              len: 0,
+            });
           }
         }
         ctx.lineCap = "round";
@@ -241,8 +255,12 @@ export function CerebroImersivo({
           ctx.lineTo(cx + Math.cos(s.a) * r2, cy + Math.sin(s.a) * r2);
           ctx.stroke();
         }
-        for (let i = streaks.length - 1; i >= 0; i--) if (streaks[i].d > 0.8) streaks.splice(i, 1);
-        if (flashRef.current) flashRef.current.style.opacity = (Math.sin(Math.min(1, p / 0.9) * Math.PI) * 0.85).toFixed(3);
+        for (let i = streaks.length - 1; i >= 0; i--)
+          if (streaks[i].d > 0.8) streaks.splice(i, 1);
+        if (flashRef.current)
+          flashRef.current.style.opacity = (
+            Math.sin(Math.min(1, p / 0.9) * Math.PI) * 0.85
+          ).toFixed(3);
         if (p >= 1) {
           warping = false;
           streaks.length = 0;
@@ -284,13 +302,22 @@ export function CerebroImersivo({
     const labelsHost = labelsRef.current;
     if (!canvas || !labelsHost) return;
 
-    const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      alpha: true,
+      antialias: true,
+    });
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     renderer.setSize(window.innerWidth, window.innerHeight, false);
 
     const scene = new THREE.Scene();
     scene.fog = new THREE.FogExp2(0x05080f, 0.13);
-    const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.05, 100);
+    const camera = new THREE.PerspectiveCamera(
+      55,
+      window.innerWidth / window.innerHeight,
+      0.05,
+      100,
+    );
     const sprite = glowTexture();
 
     // Poeira ambiente do universo.
@@ -310,7 +337,9 @@ export function CerebroImersivo({
       apos[i * 3 + 1] = Math.sin(ph) * Math.sin(th) * rr * 0.8;
       apos[i * 3 + 2] = Math.cos(ph) * rr;
       const pick = Math.random();
-      const cc = (pick < 0.5 ? white : pick < 0.8 ? cyan : indigo).clone().multiplyScalar(0.55 + Math.random() * 0.45);
+      const cc = (pick < 0.5 ? white : pick < 0.8 ? cyan : indigo)
+        .clone()
+        .multiplyScalar(0.55 + Math.random() * 0.45);
       acol[i * 3] = cc.r;
       acol[i * 3 + 1] = cc.g;
       acol[i * 3 + 2] = cc.b;
@@ -322,19 +351,40 @@ export function CerebroImersivo({
     ambGroup.add(
       new THREE.Points(
         ageo,
-        new THREE.PointsMaterial({ size: 0.028, map: sprite, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true, opacity: 0.9 }),
+        new THREE.PointsMaterial({
+          size: 0.028,
+          map: sprite,
+          vertexColors: true,
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          sizeAttenuation: true,
+          opacity: 0.9,
+        }),
       ),
     );
     ambGroup.add(
       new THREE.Points(
         ageo,
-        new THREE.PointsMaterial({ size: 0.08, map: sprite, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true, opacity: 0.08 }),
+        new THREE.PointsMaterial({
+          size: 0.08,
+          map: sprite,
+          vertexColors: true,
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          sizeAttenuation: true,
+          opacity: 0.08,
+        }),
       ),
     );
     scene.add(ambGroup);
 
     // Ilhas-região: glow suave + rótulo.
-    const regions3D = regions.map((r) => ({ ...r, pos: new THREE.Vector3(...r.center) }));
+    const regions3D = regions.map((r) => ({
+      ...r,
+      pos: new THREE.Vector3(...r.center),
+    }));
     const rpos = new Float32Array(regions3D.length * 3);
     const rcol = new Float32Array(regions3D.length * 3);
     regions3D.forEach((r, i) => {
@@ -352,7 +402,16 @@ export function CerebroImersivo({
     scene.add(
       new THREE.Points(
         rgeo,
-        new THREE.PointsMaterial({ size: 1.05, map: sprite, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true, opacity: 0.14 }),
+        new THREE.PointsMaterial({
+          size: 1.05,
+          map: sprite,
+          vertexColors: true,
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          sizeAttenuation: true,
+          opacity: 0.14,
+        }),
       ),
     );
 
@@ -362,7 +421,14 @@ export function CerebroImersivo({
     const memCenter = new THREE.Vector3(0, 0, 0);
     const makeMemSprite = (color: number, opacity: number) => {
       const s = new THREE.Sprite(
-        new THREE.SpriteMaterial({ map: sprite, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity }),
+        new THREE.SpriteMaterial({
+          map: sprite,
+          color,
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          opacity,
+        }),
       );
       scene.add(s);
       return s;
@@ -384,24 +450,51 @@ export function CerebroImersivo({
     scene.add(brainBody);
 
     // Osso: duas cascas de lattice (o esqueleto que sustenta a memória).
-    const boneMatA = new THREE.LineBasicMaterial({ color: 0x9aa6ff, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false });
-    const boneMatB = new THREE.LineBasicMaterial({ color: 0x7f8fe0, transparent: true, opacity: 0.14, blending: THREE.AdditiveBlending, depthWrite: false });
-    const boneGeoA = new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(0.62, 1));
+    const boneMatA = new THREE.LineBasicMaterial({
+      color: 0x9aa6ff,
+      transparent: true,
+      opacity: 0.22,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const boneMatB = new THREE.LineBasicMaterial({
+      color: 0x7f8fe0,
+      transparent: true,
+      opacity: 0.14,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const boneGeoA = new THREE.WireframeGeometry(
+      new THREE.IcosahedronGeometry(0.62, 1),
+    );
     const boneA = new THREE.LineSegments(boneGeoA, boneMatA);
-    const boneGeoB = new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(0.5, 1));
+    const boneGeoB = new THREE.WireframeGeometry(
+      new THREE.IcosahedronGeometry(0.5, 1),
+    );
     const boneB = new THREE.LineSegments(boneGeoB, boneMatB);
     boneB.rotation.y = 0.7;
     brainBody.add(boneA, boneB);
 
     // Carne: membrana que envolve o esqueleto e pulsa com o batimento.
-    const fleshMat = new THREE.MeshBasicMaterial({ color: 0x6f9bff, transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.BackSide });
+    const fleshMat = new THREE.MeshBasicMaterial({
+      color: 0x6f9bff,
+      transparent: true,
+      opacity: 0.05,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.BackSide,
+    });
     const fleshGeo = new THREE.IcosahedronGeometry(0.74, 3);
     const flesh = new THREE.Mesh(fleshGeo, fleshMat);
     brainBody.add(flesh);
 
     // Pacotes de ingestão: cada dado usado viaja do seu hub até o núcleo.
     const ING = 120;
-    const ingestion = Array.from({ length: ING }, () => ({ h: 0, t: Math.random(), sp: 0.003 + Math.random() * 0.007 }));
+    const ingestion = Array.from({ length: ING }, () => ({
+      h: 0,
+      t: Math.random(),
+      sp: 0.003 + Math.random() * 0.007,
+    }));
     const ipos = new Float32Array(ING * 3);
     const icol = new Float32Array(ING * 3);
     const igeo = new THREE.BufferGeometry();
@@ -410,7 +503,16 @@ export function CerebroImersivo({
     scene.add(
       new THREE.Points(
         igeo,
-        new THREE.PointsMaterial({ size: 0.06, map: sprite, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true, opacity: 0.9 }),
+        new THREE.PointsMaterial({
+          size: 0.06,
+          map: sprite,
+          vertexColors: true,
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          sizeAttenuation: true,
+          opacity: 0.9,
+        }),
       ),
     );
     const whiteColor = new THREE.Color(0xffffff);
@@ -434,7 +536,13 @@ export function CerebroImersivo({
 
     const orbitRing = new THREE.Mesh(
       new THREE.TorusGeometry(AGENT_ORBIT_R, 0.004, 8, 120),
-      new THREE.MeshBasicMaterial({ color: 0x8f9dff, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false }),
+      new THREE.MeshBasicMaterial({
+        color: 0x8f9dff,
+        transparent: true,
+        opacity: 0.12,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
     );
     orbitRing.rotation.x = Math.PI / 2.35;
     scene.add(orbitRing);
@@ -450,22 +558,43 @@ export function CerebroImersivo({
         const hex = AGENT_HEX[agent.tone] ?? "#8f9dff";
         const color = new THREE.Color(hex);
         const core = new THREE.Sprite(
-          new THREE.SpriteMaterial({ map: sprite, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.95 }),
+          new THREE.SpriteMaterial({
+            map: sprite,
+            color,
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            opacity: 0.95,
+          }),
         );
         const halo = new THREE.Sprite(
-          new THREE.SpriteMaterial({ map: sprite, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.3 }),
+          new THREE.SpriteMaterial({
+            map: sprite,
+            color,
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            opacity: 0.3,
+          }),
         );
         scene.add(core, halo);
         const el = document.createElement("div");
         el.className = `bi-agent-lbl state-${agent.state}`;
         el.style.color = hex;
         el.style.setProperty("--agent", hex);
-        el.innerHTML = `<b></b><span class="bi-agent-nm"></span><span class="bi-agent-rl"></span>`;
+        const dot = document.createElement("b");
+        const name = document.createElement("span");
+        name.className = "bi-agent-nm";
+        const role = document.createElement("span");
+        role.className = "bi-agent-rl";
+        el.append(dot, name, role);
         labelsHost.appendChild(el);
-        el.querySelector<HTMLElement>(".bi-agent-nm")!.textContent = agent.name;
-        el.querySelector<HTMLElement>(".bi-agent-rl")!.textContent = `${agent.role} · ${agent.metric}`;
+        name.textContent = agent.name;
+        role.textContent = `${agent.role} · ${agent.metric}`;
         const regionKey = AGENT_REGION[agent.key] ?? null;
-        const regionPos = regionKey ? regions3D.find((r) => r.key === regionKey)?.pos ?? null : null;
+        const regionPos = regionKey
+          ? (regions3D.find((r) => r.key === regionKey)?.pos ?? null)
+          : null;
         agentEntities.push({
           key: agent.key,
           core,
@@ -480,7 +609,8 @@ export function CerebroImersivo({
       });
     };
     buildAgents();
-    const agentSig = () => agentsRef.current.map((a) => `${a.key}:${a.state}:${a.metric}`).join("|");
+    const agentSig = () =>
+      agentsRef.current.map((a) => `${a.key}:${a.state}:${a.metric}`).join("|");
     let lastAgentSig = agentSig();
 
     // ---- Coração: o núcleo bate num ritmo. A batida pulsa o próprio núcleo e
@@ -491,7 +621,11 @@ export function CerebroImersivo({
 
     // ---- Nervos: fluxo agente → núcleo (o agente alimentando a memória).
     const NERVE = 96;
-    const nerve = Array.from({ length: NERVE }, () => ({ a: 0, t: Math.random(), sp: 0.012 + Math.random() * 0.02 }));
+    const nerve = Array.from({ length: NERVE }, () => ({
+      a: 0,
+      t: Math.random(),
+      sp: 0.012 + Math.random() * 0.02,
+    }));
     const nvpos = new Float32Array(NERVE * 3);
     const nvcol = new Float32Array(NERVE * 3);
     const nvgeo = new THREE.BufferGeometry();
@@ -500,7 +634,16 @@ export function CerebroImersivo({
     scene.add(
       new THREE.Points(
         nvgeo,
-        new THREE.PointsMaterial({ size: 0.075, map: sprite, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true, opacity: 0.95 }),
+        new THREE.PointsMaterial({
+          size: 0.075,
+          map: sprite,
+          vertexColors: true,
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          sizeAttenuation: true,
+          opacity: 0.95,
+        }),
       ),
     );
 
@@ -519,16 +662,35 @@ export function CerebroImersivo({
     arcGeo.setAttribute("position", new THREE.BufferAttribute(arcPos, 3));
     const arcLine = new THREE.Line(
       arcGeo,
-      new THREE.LineBasicMaterial({ color: 0xdfeaff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }),
+      new THREE.LineBasicMaterial({
+        color: 0xdfeaff,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
     );
     scene.add(arcLine);
     const arcPulse = new THREE.Sprite(
-      new THREE.SpriteMaterial({ map: sprite, color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }),
+      new THREE.SpriteMaterial({
+        map: sprite,
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
     );
     arcPulse.scale.setScalar(0.16);
     scene.add(arcPulse);
     const arcTmpMid = new THREE.Vector3();
-    const bezier = (out: THREE.Vector3, a: THREE.Vector3, m: THREE.Vector3, b: THREE.Vector3, t: number) => {
+    const bezier = (
+      out: THREE.Vector3,
+      a: THREE.Vector3,
+      m: THREE.Vector3,
+      b: THREE.Vector3,
+      t: number,
+    ) => {
       const it = 1 - t;
       out.set(
         it * it * a.x + 2 * it * t * m.x + t * t * b.x,
@@ -548,23 +710,35 @@ export function CerebroImersivo({
         memLabel.textContent = "MEMÓRIA VIVA";
         return;
       }
-      const acc = mem.acceptanceRate != null ? ` · ${Math.round(mem.acceptanceRate * 100)}% aceitação` : "";
-      const resolution =
-        mem.resolutionRate != null
-          ? `<span>${Math.round(mem.resolutionRate * 100)}% resolvidas no mundo real${mem.avgResolutionMin ? ` em ~${mem.avgResolutionMin}min` : ""} · sem clique humano</span>`
+      const acc =
+        mem.acceptanceRate != null
+          ? ` · ${Math.round(mem.acceptanceRate * 100)}% aceitação`
           : "";
-      const pattern =
-        mem.stayMedianMin != null
-          ? `<span>normal da casa: permanência mediana de ${mem.stayMedianMin}min</span>`
-          : "";
-      memLabel.innerHTML = `MEMÓRIA VIVA<span>${mem.size.toLocaleString("pt-BR")} registros (${mem.decisions.toLocaleString("pt-BR")} decisões · ${mem.feedbacks.toLocaleString("pt-BR")} vereditos)${acc}</span>${resolution}${pattern}`;
+      const summary = document.createElement("span");
+      summary.textContent = `${mem.size.toLocaleString("pt-BR")} registros (${mem.decisions.toLocaleString("pt-BR")} decisões · ${mem.feedbacks.toLocaleString("pt-BR")} vereditos)${acc}`;
+      const children: Node[] = [
+        document.createTextNode("MEMÓRIA VIVA"),
+        summary,
+      ];
+      if (mem.resolutionRate != null) {
+        const resolution = document.createElement("span");
+        resolution.textContent = `${Math.round(mem.resolutionRate * 100)}% resolvidas no mundo real${mem.avgResolutionMin ? ` em ~${mem.avgResolutionMin}min` : ""} · sem clique humano`;
+        children.push(resolution);
+      }
+      if (mem.stayMedianMin != null) {
+        const pattern = document.createElement("span");
+        pattern.textContent = `normal da casa: permanência mediana de ${mem.stayMedianMin}min`;
+        children.push(pattern);
+      }
+      memLabel.replaceChildren(...children);
     };
     updateMemLabel();
 
     // Hubs: posição fixa por id (jitter estável dentro da região).
     const jitterById = new Map<string, THREE.Vector3>();
     function nodeFor(hub: Hub): HubNode {
-      const region = regions3D.find((r) => r.key === hub.region) ?? regions3D[0];
+      const region =
+        regions3D.find((r) => r.key === hub.region) ?? regions3D[0];
       let offset = jitterById.get(hub.id);
       if (!offset) {
         offset = new THREE.Vector3(jit(), jit() * 0.7, jit());
@@ -582,11 +756,29 @@ export function CerebroImersivo({
     hgeo.setAttribute("color", new THREE.BufferAttribute(hcol, 3));
     const hubPoints = new THREE.Points(
       hgeo,
-      new THREE.PointsMaterial({ size: 0.17, map: sprite, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true, opacity: 1 }),
+      new THREE.PointsMaterial({
+        size: 0.17,
+        map: sprite,
+        vertexColors: true,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        sizeAttenuation: true,
+        opacity: 1,
+      }),
     );
     const hubHalo = new THREE.Points(
       hgeo,
-      new THREE.PointsMaterial({ size: 0.36, map: sprite, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true, opacity: 0.26 }),
+      new THREE.PointsMaterial({
+        size: 0.36,
+        map: sprite,
+        vertexColors: true,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        sizeAttenuation: true,
+        opacity: 0.26,
+      }),
     );
     scene.add(hubPoints, hubHalo);
 
@@ -599,12 +791,22 @@ export function CerebroImersivo({
     lgeo.setAttribute("color", new THREE.BufferAttribute(lcol, 3));
     const lines = new THREE.LineSegments(
       lgeo,
-      new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false }),
+      new THREE.LineBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.16,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
     );
     scene.add(lines);
 
     const P = 240;
-    const packets = Array.from({ length: P }, () => ({ e: 0, t: Math.random(), sp: 0.004 + Math.random() * 0.012 }));
+    const packets = Array.from({ length: P }, () => ({
+      e: 0,
+      t: Math.random(),
+      sp: 0.004 + Math.random() * 0.012,
+    }));
     const ppos = new Float32Array(P * 3);
     const pcol = new Float32Array(P * 3);
     const pgeo = new THREE.BufferGeometry();
@@ -613,7 +815,16 @@ export function CerebroImersivo({
     scene.add(
       new THREE.Points(
         pgeo,
-        new THREE.PointsMaterial({ size: 0.085, map: sprite, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true, opacity: 1 }),
+        new THREE.PointsMaterial({
+          size: 0.085,
+          map: sprite,
+          vertexColors: true,
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          sizeAttenuation: true,
+          opacity: 1,
+        }),
       ),
     );
 
@@ -635,12 +846,19 @@ export function CerebroImersivo({
         const col = TONE_COLOR[hub.tone];
         el.style.color = col;
         el.style.borderColor = `${col}55`;
-        el.innerHTML = `<b style="background:${col};box-shadow:0 0 8px ${col}"></b><span class="bi-lbl-nm"></span><span class="bi-lbl-mt" style="color:#8ea0b2;font-size:10px"></span><i class="bi-lbl-bar"></i>`;
+        const dot = document.createElement("b");
+        dot.style.background = col;
+        dot.style.boxShadow = `0 0 8px ${col}`;
+        const nm = document.createElement("span");
+        nm.className = "bi-lbl-nm";
+        const mt = document.createElement("span");
+        mt.className = "bi-lbl-mt";
+        mt.style.color = "#8ea0b2";
+        mt.style.fontSize = "10px";
+        const bar = document.createElement("i");
+        bar.className = "bi-lbl-bar";
+        el.append(dot, nm, mt, bar);
         labelsHost!.appendChild(el);
-        const nm = el.querySelector<HTMLElement>(".bi-lbl-nm")!;
-        const mt = el.querySelector<HTMLElement>(".bi-lbl-mt")!;
-        const bar = el.querySelector<HTMLElement>(".bi-lbl-bar")!;
-        const dot = el.querySelector<HTMLElement>("b")!;
         nm.textContent = hub.name;
         mt.textContent = `· ${hub.message}`;
         bar.style.width = `${Math.round(hub.progress * 100)}%`;
@@ -695,7 +913,10 @@ export function CerebroImersivo({
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      targetRad = Math.max(0.6, Math.min(7.5, targetRad * (1 + e.deltaY * 0.0011)));
+      targetRad = Math.max(
+        0.6,
+        Math.min(7.5, targetRad * (1 + e.deltaY * 0.0011)),
+      );
     };
     canvas.addEventListener("pointerdown", onDown);
     window.addEventListener("pointermove", onMove);
@@ -734,7 +955,10 @@ export function CerebroImersivo({
 
       const validEdges = edgesRef.current
         .map((e) => [idIndex.get(e.from), idIndex.get(e.to)] as const)
-        .filter((pair): pair is [number, number] => pair[0] != null && pair[1] != null)
+        .filter(
+          (pair): pair is [number, number] =>
+            pair[0] != null && pair[1] != null,
+        )
         .slice(0, MAX_EDGES);
       validEdges.forEach(([a, b], i) => {
         const pa = nodes[a].pos;
@@ -756,7 +980,9 @@ export function CerebroImersivo({
       lgeo.attributes.color.needsUpdate = true;
 
       for (const p of packets) {
-        p.e = validEdges.length ? Math.floor(Math.random() * validEdges.length) : 0;
+        p.e = validEdges.length
+          ? Math.floor(Math.random() * validEdges.length)
+          : 0;
       }
 
       rebuildLabels();
@@ -809,7 +1035,11 @@ export function CerebroImersivo({
         }
       }
       const sp = Math.sin(pol);
-      camera.position.set(target.x + rad * sp * Math.sin(az), target.y + rad * Math.cos(pol), target.z + rad * sp * Math.cos(az));
+      camera.position.set(
+        target.x + rad * sp * Math.sin(az),
+        target.y + rad * Math.cos(pol),
+        target.z + rad * sp * Math.cos(az),
+      );
       camera.lookAt(target);
       ambGroup.rotation.y += 0.0004;
 
@@ -866,7 +1096,9 @@ export function CerebroImersivo({
         ipos[i * 3] = from.x + (memCenter.x - from.x) * t;
         ipos[i * 3 + 1] = from.y + (memCenter.y - from.y) * t + arc;
         ipos[i * 3 + 2] = from.z + (memCenter.z - from.z) * t;
-        const c = new THREE.Color(TONE_COLOR[nodes[ig.h % nodes.length].hub.tone]).lerp(whiteColor, t * 0.85);
+        const c = new THREE.Color(
+          TONE_COLOR[nodes[ig.h % nodes.length].hub.tone],
+        ).lerp(whiteColor, t * 0.85);
         icol[i * 3] = c.r;
         icol[i * 3 + 1] = c.g;
         icol[i * 3 + 2] = c.b;
@@ -910,18 +1142,37 @@ export function CerebroImersivo({
         if (councilIdx !== lastCaptionIdx && deliberationRef.current) {
           lastCaptionIdx = councilIdx;
           const hex = AGENT_HEX[step.tone] ?? "#8f9dff";
-          const to = step.addressed ? ` <u>→ ${step.addressed}</u>` : "";
-          deliberationRef.current.innerHTML =
-            `<i style="background:${hex};box-shadow:0 0 10px ${hex}"></i>` +
-            `<b style="color:${hex}">${step.agentName}</b> <em>${step.act}</em>${to}` +
-            `<span>${step.text}</span>`;
+          const indicator = document.createElement("i");
+          indicator.style.background = hex;
+          indicator.style.boxShadow = `0 0 10px ${hex}`;
+          const speaker = document.createElement("b");
+          speaker.style.color = hex;
+          speaker.textContent = step.agentName;
+          const act = document.createElement("em");
+          act.textContent = step.act;
+          const text = document.createElement("span");
+          text.textContent = step.text;
+          const content: Node[] = [
+            indicator,
+            speaker,
+            document.createTextNode(" "),
+            act,
+          ];
+          if (step.addressed) {
+            const addressed = document.createElement("u");
+            addressed.textContent = `→ ${step.addressed}`;
+            content.push(document.createTextNode(" "), addressed);
+          }
+          content.push(text);
+          deliberationRef.current.replaceChildren(...content);
         }
       }
 
       // ---- AGENTES: orbitam o núcleo; alert = mais rápido e mais brilhante.
       // O agente que fala no Conselho ganha um destaque forte (pulso vivo).
       for (const ag of agentEntities) {
-        const speed = ag.state === "alert" ? 0.5 : ag.state === "working" ? 0.28 : 0.12;
+        const speed =
+          ag.state === "alert" ? 0.5 : ag.state === "working" ? 0.28 : 0.12;
         ag.angle += speed * dt;
         const bob = Math.sin(ag.angle * 2 + tSec) * 0.12;
         ag.pos.set(
@@ -933,13 +1184,18 @@ export function CerebroImersivo({
         const isAddressed = ag.key === addressedKey;
         const speakBoost = isSpeaking ? 0.5 : isAddressed ? 0.28 : 0;
         const beat = 1 + speakBoost;
-        const bright = ag.state === "idle" ? 0.5 : ag.state === "alert" ? 1 : 0.8;
+        const bright =
+          ag.state === "idle" ? 0.5 : ag.state === "alert" ? 1 : 0.8;
         ag.core.position.copy(ag.pos);
         ag.halo.position.copy(ag.pos);
         ag.core.scale.setScalar(0.17 * beat);
         ag.halo.scale.setScalar(0.5 * beat);
-        (ag.core.material as THREE.SpriteMaterial).opacity = Math.min(1, 0.7 + bright * 0.25 + speakBoost * 0.4);
-        (ag.halo.material as THREE.SpriteMaterial).opacity = 0.14 + bright * 0.2 + speakBoost * 0.35;
+        (ag.core.material as THREE.SpriteMaterial).opacity = Math.min(
+          1,
+          0.7 + bright * 0.25 + speakBoost * 0.4,
+        );
+        (ag.halo.material as THREE.SpriteMaterial).opacity =
+          0.14 + bright * 0.2 + speakBoost * 0.35;
         if (ag.labelEl) ag.labelEl.classList.toggle("is-speaking", isSpeaking);
       }
 
@@ -947,10 +1203,18 @@ export function CerebroImersivo({
       // visível), com um pulso branco viajando de um agente ao outro.
       const arcMat = arcLine.material as THREE.LineBasicMaterial;
       const pulseMat = arcPulse.material as THREE.SpriteMaterial;
-      const speaker = speakerKey ? agentEntities.find((a) => a.key === speakerKey) : null;
-      const addressed = addressedKey ? agentEntities.find((a) => a.key === addressedKey) : null;
+      const speaker = speakerKey
+        ? agentEntities.find((a) => a.key === speakerKey)
+        : null;
+      const addressed = addressedKey
+        ? agentEntities.find((a) => a.key === addressedKey)
+        : null;
       if (speaker && addressed) {
-        arcTmpMid.copy(speaker.pos).add(addressed.pos).multiplyScalar(0.5).multiplyScalar(1.4);
+        arcTmpMid
+          .copy(speaker.pos)
+          .add(addressed.pos)
+          .multiplyScalar(0.5)
+          .multiplyScalar(1.4);
         for (let s = 0; s < ARC_SEG; s++) {
           bezier(tmp, speaker.pos, arcTmpMid, addressed.pos, s / (ARC_SEG - 1));
           arcPos[s * 3] = tmp.x;
@@ -982,13 +1246,17 @@ export function CerebroImersivo({
         }
         const ag = agentEntities[nv.a % agentEntities.length];
         // agentes em espera quase não emitem; alert emitem forte.
-        const emit = ag.state === "idle" ? 0.15 : ag.state === "alert" ? 1 : 0.6;
+        const emit =
+          ag.state === "idle" ? 0.15 : ag.state === "alert" ? 1 : 0.6;
         const t = nv.t;
         const arc = Math.sin(t * Math.PI) * 0.12;
         nvpos[i * 3] = ag.pos.x + (memCenter.x - ag.pos.x) * t;
         nvpos[i * 3 + 1] = ag.pos.y + (memCenter.y - ag.pos.y) * t + arc;
         nvpos[i * 3 + 2] = ag.pos.z + (memCenter.z - ag.pos.z) * t;
-        const c = ag.color.clone().lerp(whiteColor, t * 0.8).multiplyScalar(emit);
+        const c = ag.color
+          .clone()
+          .lerp(whiteColor, t * 0.8)
+          .multiplyScalar(emit);
         nvcol[i * 3] = c.r;
         nvcol[i * 3 + 1] = c.g;
         nvcol[i * 3 + 2] = c.b;
@@ -1076,7 +1344,10 @@ export function CerebroImersivo({
         const y = (-tmp.y * 0.5 + 0.5) * Hd;
         const dist = camera.position.distanceTo(memLabelPos);
         memLabel.style.transform = `translate(-50%,0) translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
-        memLabel.style.opacity = Math.max(0, Math.min(0.95, 1.7 - dist * 0.22)).toFixed(2);
+        memLabel.style.opacity = Math.max(
+          0,
+          Math.min(0.95, 1.7 - dist * 0.22),
+        ).toFixed(2);
       }
       raf = requestAnimationFrame(animate);
     };
@@ -1090,7 +1361,7 @@ export function CerebroImersivo({
       window.removeEventListener("pointerup", onUp);
       canvas.removeEventListener("wheel", onWheel);
       window.removeEventListener("resize", resize);
-      labelsHost.innerHTML = "";
+      labelsHost.replaceChildren();
       sprite.dispose();
       ageo.dispose();
       rgeo.dispose();
@@ -1125,7 +1396,9 @@ export function CerebroImersivo({
           </div>
           <div>
             <div className="bi-brand-title">Sinapse · Organismo</div>
-            <div className="bi-brand-sub">dentro do sistema · o sangue correndo</div>
+            <div className="bi-brand-sub">
+              dentro do sistema · o sangue correndo
+            </div>
           </div>
         </div>
         <div className="bi-header-actions">
@@ -1137,8 +1410,16 @@ export function CerebroImersivo({
 
       <div className={`bi-chips ${chipsVisible ? "is-visible" : ""}`}>
         {regions.map((r, i) => (
-          <button key={r.key} type="button" className="bi-chip" onClick={() => focusRegionRef.current(i)}>
-            <span className="bi-chip-dot" style={{ background: r.color, boxShadow: `0 0 8px ${r.color}` }} />
+          <button
+            key={r.key}
+            type="button"
+            className="bi-chip"
+            onClick={() => focusRegionRef.current(i)}
+          >
+            <span
+              className="bi-chip-dot"
+              style={{ background: r.color, boxShadow: `0 0 8px ${r.color}` }}
+            />
             {r.name}
           </button>
         ))}
@@ -1160,7 +1441,9 @@ export function CerebroImersivo({
         {memory && (
           <div className="bi-orb bi-orb-memory">
             <span className="bi-orb-dot" style={{ background: "#b79cff" }} />
-            <span className="bi-orb-value">{memory.size.toLocaleString("pt-BR")}</span>
+            <span className="bi-orb-value">
+              {memory.size.toLocaleString("pt-BR")}
+            </span>
             <span className="bi-orb-label">Memória</span>
           </div>
         )}
@@ -1172,15 +1455,26 @@ export function CerebroImersivo({
             <span className="bi-console-icon">
               <Sparkles size={12} />
             </span>
-            <span className="bi-console-title">Sinapse · raciocínio ao vivo</span>
+            <span className="bi-console-title">
+              Sinapse · raciocínio ao vivo
+            </span>
             <span className="bi-console-tag">10 agentes · tempo real</span>
           </div>
-          <div className="bi-console-flow" aria-label="Fluxo auditável da inteligência">
-            <span><b>Entrada</b> eventos reais</span>
+          <div
+            className="bi-console-flow"
+            aria-label="Fluxo auditável da inteligência"
+          >
+            <span>
+              <b>Entrada</b> eventos reais
+            </span>
             <i>→</i>
-            <span><b>Decisão</b> IA + regras</span>
+            <span>
+              <b>Decisão</b> IA + regras
+            </span>
             <i>→</i>
-            <span><b>Saída</b> ação auditada</span>
+            <span>
+              <b>Saída</b> ação auditada
+            </span>
           </div>
           <div className="bi-console-body">
             <span ref={thoughtRef} />
@@ -1253,7 +1547,10 @@ function IntelPanel({ intel }: { intel: ImmersiveIntel }) {
             const pct = Math.round(a.rate * 100);
             const tone = pct >= 60 ? "ok" : pct >= 40 ? "mid" : "low";
             return (
-              <div key={`${a.label}-${a.bucket}`} className={`bi-intel-arm is-${tone}`}>
+              <div
+                key={`${a.label}-${a.bucket}`}
+                className={`bi-intel-arm is-${tone}`}
+              >
                 <span className="bi-intel-arm-name">
                   {a.label} · {a.bucket}
                 </span>
@@ -1279,7 +1576,9 @@ function IntelPanel({ intel }: { intel: ImmersiveIntel }) {
                 {[0, 1, 2, 3, 4].map((i) => (
                   <i
                     key={i}
-                    className={i === r.stepIndex ? "on" : i < r.stepIndex ? "fill" : ""}
+                    className={
+                      i === r.stepIndex ? "on" : i < r.stepIndex ? "fill" : ""
+                    }
                   />
                 ))}
               </span>
@@ -1292,24 +1591,33 @@ function IntelPanel({ intel }: { intel: ImmersiveIntel }) {
         </div>
       )}
 
-      {intel.delivery && (intel.delivery.dispatched > 0 || intel.delivery.pending > 0) && (
-        <div className="bi-intel-block">
-          <span className="bi-intel-block-title">
-            <Navigation size={12} /> Rotas &amp; Entregas
-          </span>
-          <div className="bi-intel-deliv">
-            <span><b>{intel.delivery.dispatched}</b> em rota</span>
-            <span><b>{intel.delivery.pending}</b> pendentes</span>
-            <span><b>{intel.delivery.routeKm}</b> km roteirizados</span>
+      {intel.delivery &&
+        (intel.delivery.dispatched > 0 || intel.delivery.pending > 0) && (
+          <div className="bi-intel-block">
+            <span className="bi-intel-block-title">
+              <Navigation size={12} /> Rotas &amp; Entregas
+            </span>
+            <div className="bi-intel-deliv">
+              <span>
+                <b>{intel.delivery.dispatched}</b> em rota
+              </span>
+              <span>
+                <b>{intel.delivery.pending}</b> pendentes
+              </span>
+              <span>
+                <b>{intel.delivery.routeKm}</b> km roteirizados
+              </span>
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
       <div className="bi-intel-stats">
         <div className="bi-intel-stat">
           <Gauge size={13} />
           <strong>
-            {intel.confidence != null ? `${Math.round(intel.confidence * 100)}%` : "—"}
+            {intel.confidence != null
+              ? `${Math.round(intel.confidence * 100)}%`
+              : "—"}
           </strong>
           <span>confiança</span>
         </div>

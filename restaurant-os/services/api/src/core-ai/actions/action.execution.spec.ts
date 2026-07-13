@@ -1,0 +1,264 @@
+import { createHash } from 'node:crypto';
+import { ActionService, AI_ACTION_POLICY_VERSION } from './action.service';
+
+function fixture() {
+  const observedAt = new Date('2026-07-13T12:00:00.000Z');
+  const actionData = {
+    tableId: 'table-1',
+    ref: 'table:table-1',
+    decisionId: 'decision-1',
+    actionKey: 'table.mark_clean',
+    expectedTableStatus: 'DIRTY',
+    expectedTableUpdatedAt: observedAt.toISOString(),
+  } as const;
+  const recommendation = {
+    id: 'recommendation-1',
+    tenantId: 'tenant-1',
+    branchId: 'branch-1',
+    actionKey: 'table.mark_clean',
+    actionData,
+    status: 'PENDING',
+    expiresAt: new Date(Date.now() + 60_000),
+  };
+  const execution = {
+    id: 'execution-1',
+    recommendationId: recommendation.id,
+    tenantId: recommendation.tenantId,
+    branchId: recommendation.branchId,
+    actorId: 'user-1',
+    automated: false,
+    status: 'EXECUTING',
+    actionKey: actionData.actionKey,
+    actionVersion: 2,
+    policyVersion: AI_ACTION_POLICY_VERSION,
+    targetType: 'RestaurantTable',
+    targetId: actionData.tableId,
+    preconditionHash: createHash('sha256')
+      .update(JSON.stringify(actionData))
+      .digest('hex'),
+    attempts: 1,
+    nextAttemptAt: null,
+    leaseToken: 'lease-1',
+    leaseExpiresAt: new Date(Date.now() + 60_000),
+    effectCommittedAt: null,
+  };
+
+  const tx = {
+    aiActionExecution: {
+      upsert: jest.fn().mockResolvedValue({ ...execution, status: 'PENDING' }),
+      updateMany: jest
+        .fn()
+        .mockResolvedValueOnce({ count: 1 })
+        .mockResolvedValueOnce({ count: 1 }),
+      update: jest.fn().mockResolvedValue(execution),
+      findUnique: jest.fn(),
+    },
+    aiRecommendation: {
+      updateMany: jest
+        .fn()
+        .mockResolvedValueOnce({ count: 1 })
+        .mockResolvedValueOnce({ count: 1 }),
+    },
+    auditLog: { create: jest.fn().mockResolvedValue({ id: 'audit-1' }) },
+  };
+  const prisma = {
+    aiRecommendation: {
+      findFirst: jest.fn().mockResolvedValue(recommendation),
+      update: jest.fn(),
+    },
+    aiActionExecution: {
+      findUnique: jest.fn(),
+      findFirst: jest.fn().mockResolvedValue(null),
+    },
+    restaurantTable: {
+      findFirst: jest.fn().mockResolvedValue({
+        status: 'DIRTY',
+        currentSessionId: null,
+        updatedAt: observedAt,
+      }),
+    },
+    aiDecisionLog: { findFirst: jest.fn().mockResolvedValue(null) },
+    aiFeedback: { create: jest.fn() },
+    $transaction: jest.fn((operation: (client: typeof tx) => unknown) =>
+      operation(tx),
+    ),
+  };
+  const users = {
+    findAuthUserById: jest.fn().mockResolvedValue({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      authVersion: 1,
+      permissions: ['table.manage'],
+    }),
+  };
+  const tables = {
+    updateStatus: jest.fn().mockResolvedValue({ id: 'table-1' }),
+  };
+  const audit = { create: jest.fn() };
+  const bills = { requestPayment: jest.fn() };
+  const domainEvents = { appendWithin: jest.fn().mockResolvedValue(null) };
+
+  const service = new ActionService(
+    prisma as never,
+    audit as never,
+    users as never,
+    tables as never,
+    bills as never,
+    domainEvents as never,
+  );
+
+  return {
+    service,
+    prisma,
+    tx,
+    tables,
+    bills,
+    recommendation,
+    execution,
+    domainEvents,
+  };
+}
+
+describe('ActionService execution journal', () => {
+  it('só marca APPLIED depois do efeito e finaliza journal/auditoria/evento juntos', async () => {
+    const { service, tx, tables, domainEvents } = fixture();
+
+    const result = await service.apply(
+      {
+        sub: 'user-1',
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        email: 'operator@example.com',
+        authVersion: 1,
+      },
+      'recommendation-1',
+    );
+
+    expect(result).toEqual({
+      id: 'recommendation-1',
+      executionId: 'execution-1',
+      status: 'APPLIED',
+      idempotent: false,
+    });
+    expect(tx.aiRecommendation.updateMany).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ data: { status: 'EXECUTING' } }),
+    );
+    expect(tx.aiRecommendation.updateMany).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: 'APPLIED',
+          appliedBy: 'user-1',
+        }) as unknown,
+      }),
+    );
+    expect(tables.updateStatus).toHaveBeenCalledTimes(1);
+    expect(tables.updateStatus).toHaveBeenCalledWith(
+      expect.objectContaining({ sub: 'user-1' }),
+      'table-1',
+      expect.objectContaining({ status: 'AVAILABLE' }),
+      { executionId: 'execution-1', leaseToken: 'lease-1' },
+    );
+    expect(tables.updateStatus.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.aiRecommendation.updateMany.mock.invocationCallOrder[1],
+    );
+    expect(tx.aiActionExecution.updateMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'SUCCEEDED' }) as unknown,
+      }),
+    );
+    expect(tx.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          entity: 'AiActionExecution',
+        }) as unknown,
+      }),
+    );
+    expect(domainEvents.appendWithin).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({
+        eventType: 'ai.action.succeeded',
+        metadata: expect.objectContaining({
+          policyVersion: AI_ACTION_POLICY_VERSION,
+        }) as unknown,
+      }),
+    );
+  });
+
+  it('não repete o efeito quando outra requisição concluiu entre load e claim', async () => {
+    const { service, prisma, tx, tables, execution } = fixture();
+    tx.aiActionExecution.upsert.mockResolvedValueOnce({
+      ...execution,
+      status: 'SUCCEEDED',
+    });
+    prisma.aiActionExecution.findUnique.mockResolvedValueOnce({
+      id: execution.id,
+      status: 'SUCCEEDED',
+      result: { targetId: 'table-1' },
+    });
+
+    const result = await service.apply(
+      {
+        sub: 'user-1',
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        email: 'operator@example.com',
+        authVersion: 1,
+      },
+      'recommendation-1',
+    );
+
+    expect(result).toMatchObject({
+      executionId: 'execution-1',
+      status: 'APPLIED',
+      idempotent: true,
+    });
+    expect(tables.updateStatus).not.toHaveBeenCalled();
+  });
+
+  it('expira sem agir quando a ocorrência da mesa mudou desde a evidência', async () => {
+    const { service, prisma, tx, tables } = fixture();
+    prisma.restaurantTable.findFirst.mockResolvedValueOnce({
+      status: 'DIRTY',
+      currentSessionId: null,
+      updatedAt: new Date('2026-07-13T12:01:00.000Z'),
+    });
+
+    await expect(
+      service.apply(
+        {
+          sub: 'user-1',
+          tenantId: 'tenant-1',
+          branchId: 'branch-1',
+          email: 'operator@example.com',
+          authVersion: 1,
+        },
+        'recommendation-1',
+      ),
+    ).rejects.toThrow('A ocorrência de limpeza mudou');
+
+    expect(tables.updateStatus).not.toHaveBeenCalled();
+    expect(tx.aiRecommendation.updateMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({ data: { status: 'EXPIRED' } }),
+    );
+  });
+
+  it('rejeita contexto sem filial antes de consultar recomendações', async () => {
+    const { service, prisma } = fixture();
+
+    await expect(
+      service.apply(
+        {
+          sub: 'user-1',
+          tenantId: 'tenant-1',
+          branchId: null,
+          email: 'operator@example.com',
+          authVersion: 1,
+        },
+        'recommendation-1',
+      ),
+    ).rejects.toThrow('Usuário sem filial ativa');
+    expect(prisma.aiRecommendation.findFirst).not.toHaveBeenCalled();
+  });
+});

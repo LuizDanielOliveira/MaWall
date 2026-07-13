@@ -69,7 +69,9 @@ export class PatternMonitor implements OnModuleInit, OnModuleDestroy {
     this.running = true;
     try {
       // Só o pod líder recomputa (evita trabalho duplicado em N réplicas).
-      await this.leaderLock.runExclusive('pattern-monitor', () => this.runTick(now));
+      await this.leaderLock.runExclusive('pattern-monitor', () =>
+        this.runTick(now),
+      );
     } finally {
       this.running = false;
     }
@@ -80,21 +82,27 @@ export class PatternMonitor implements OnModuleInit, OnModuleDestroy {
       select: { id: true, tenantId: true },
     });
     for (const branch of branches) {
-        try {
-          await this.patterns.computeAndStore(branch.tenantId, branch.id, now);
-          await this.forecast.computeAndStore(branch.tenantId, branch.id, now);
-          // Backtest: mede a mira das previsões já vencidas (Degrau 1).
-          await this.forecastAccuracy.computeAndStore(branch.tenantId, branch.id, now);
-          // Engenharia de cardápio (Degrau 4): recomputa só quando >6h (cache).
-          await this.menu.latest(branch.tenantId, branch.id, now);
-          // Demanda/estoque (Degrau 4): risco de ruptura (mesmo cache de 6h).
-          await this.demand.latest(branch.tenantId, branch.id, now);
-          // Passo 2 (atribuição de crédito): recomputa o bandit a partir do
-          // feedback granular + desfecho observado — recompute idempotente.
-          await this.bandit.ingest(branch.tenantId, branch.id, now);
+      try {
+        await this.patterns.computeAndStore(branch.tenantId, branch.id, now);
+        await this.forecast.computeAndStore(branch.tenantId, branch.id, now);
+        // Backtest: mede a mira das previsões já vencidas (Degrau 1).
+        await this.forecastAccuracy.computeAndStore(
+          branch.tenantId,
+          branch.id,
+          now,
+        );
+        // Engenharia de cardápio (Degrau 4): recomputa só quando >6h (cache).
+        await this.menu.latest(branch.tenantId, branch.id, now);
+        // Demanda/estoque (Degrau 4): risco de ruptura (mesmo cache de 6h).
+        await this.demand.latest(branch.tenantId, branch.id, now);
+        // Passo 2 (atribuição de crédito): recomputa o bandit a partir do
+        // feedback granular + desfecho observado — recompute idempotente.
+        await this.bandit.ingest(branch.tenantId, branch.id, now);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        this.logger.error(`Pattern tick falhou branch=${branch.id}: ${message}`);
+        this.logger.error(
+          `Pattern tick falhou branch=${branch.id}: ${message}`,
+        );
       }
     }
   }

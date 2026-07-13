@@ -196,8 +196,20 @@ enum AiInsightType {
 
 enum AiRecommendationStatus {
   PENDING
+  EXECUTING
   APPLIED
   DISMISSED
+  EXPIRED
+}
+
+enum AiActionExecutionStatus {
+  PENDING
+  CLAIMED
+  EXECUTING
+  SUCCEEDED
+  FAILED_RETRYABLE
+  FAILED_TERMINAL
+  CANCELLED
   EXPIRED
 }
 
@@ -330,11 +342,12 @@ model Branch {
 
   kitchenTickets KitchenTicket[]
 
-  aiInsights        AiInsight[]
-  aiRecommendations AiRecommendation[]
-  aiForecasts       AiForecast[]
-  aiPromptLogs      AiPromptLog[]
-  aiDecisionLogs    AiDecisionLog[]
+  aiInsights         AiInsight[]
+  aiRecommendations  AiRecommendation[]
+  aiActionExecutions AiActionExecution[]
+  aiForecasts        AiForecast[]
+  aiPromptLogs       AiPromptLog[]
+  aiDecisionLogs     AiDecisionLog[]
 
   operationalAlerts OperationalAlert[]
   notifications     Notification[]
@@ -346,9 +359,9 @@ model Branch {
   settings BranchSettings?
 
   // Localização geográfica (origem das rotas de entrega) + endereço legível.
-  latitude     Float?
-  longitude    Float?
-  addressLabel String?
+  latitude       Float?
+  longitude      Float?
+  addressLabel   String?
   // Zonas de entrega: { maxKm, zones: [{ maxKm, feeCents }] } (taxa por distância).
   deliveryConfig Json?
 
@@ -356,6 +369,7 @@ model Branch {
   deliveryOrders DeliveryOrder[]
 
   @@unique([tenantId, slug])
+  @@unique([tenantId, id])
   @@index([tenantId])
 }
 
@@ -370,14 +384,14 @@ model BranchSettings {
   locale   String @default("pt-BR")
 
   // Financeiro
-  serviceFeePercent         Float   @default(10)
-  allowDiscounts            Boolean @default(true)
-  defaultDiscountLimitPercent Float @default(20)
-  requireDiscountReason     Boolean @default(true)
-  allowCourtesy             Boolean @default(false)
-  requireCourtesyReason     Boolean @default(true)
-  allowPartialPayments      Boolean @default(true)
-  allowOverpayment          Boolean @default(false)
+  serviceFeePercent           Float   @default(10)
+  allowDiscounts              Boolean @default(true)
+  defaultDiscountLimitPercent Float   @default(20)
+  requireDiscountReason       Boolean @default(true)
+  allowCourtesy               Boolean @default(false)
+  requireCourtesyReason       Boolean @default(true)
+  allowPartialPayments        Boolean @default(true)
+  allowOverpayment            Boolean @default(false)
 
   // Caixa
   requireOpenCashRegisterForPayments Boolean @default(false)
@@ -386,11 +400,11 @@ model BranchSettings {
   allowCashRegisterReopen            Boolean @default(false)
 
   // Estoque
-  allowNegativeStock                  Boolean @default(true)
-  blockSaleWithoutStock               Boolean @default(false)
+  allowNegativeStock                     Boolean @default(true)
+  blockSaleWithoutStock                  Boolean @default(false)
   autoMarkProductUnavailableWithoutStock Boolean @default(false)
-  lowStockAlertEnabled                Boolean @default(true)
-  stockConsumptionTiming              String  @default("ON_ITEM_DELIVERED")
+  lowStockAlertEnabled                   Boolean @default(true)
+  stockConsumptionTiming                 String  @default("ON_ITEM_DELIVERED")
 
   // Pedidos e conta
   blockBillRequestWithPendingProduction Boolean @default(true)
@@ -399,12 +413,12 @@ model BranchSettings {
   requireCancelReason                   Boolean @default(true)
 
   // Reservas
-  defaultReservationDurationMinutes Int     @default(90)
-  reservationArrivalToleranceMinutes Int    @default(15)
-  reservationNoShowAfterMinutes     Int     @default(30)
-  allowReservationWithoutCustomer   Boolean @default(true)
-  allowReservationWithoutTable      Boolean @default(true)
-  blockReservationConflict          Boolean @default(true)
+  defaultReservationDurationMinutes  Int     @default(90)
+  reservationArrivalToleranceMinutes Int     @default(15)
+  reservationNoShowAfterMinutes      Int     @default(30)
+  allowReservationWithoutCustomer    Boolean @default(true)
+  allowReservationWithoutTable       Boolean @default(true)
+  blockReservationConflict           Boolean @default(true)
 
   // Produção
   lateOrderThresholdMinutes     Int     @default(20)
@@ -413,25 +427,25 @@ model BranchSettings {
   showDeliveredTicketsInKds     Boolean @default(false)
 
   // Mesa
-  dirtyTableAlertMinutes        Int     @default(10)
-  occupiedTableAlertMinutes     Int     @default(120)
-  waitingPaymentAlertMinutes    Int     @default(15)
+  dirtyTableAlertMinutes             Int     @default(10)
+  occupiedTableAlertMinutes          Int     @default(120)
+  waitingPaymentAlertMinutes         Int     @default(15)
   autoSetTableDirtyAfterSessionClose Boolean @default(true)
-  requireCleanBeforeNewSession  Boolean @default(true)
+  requireCleanBeforeNewSession       Boolean @default(true)
 
   // Impressão
-  printKitchenTickets       Boolean @default(false)
-  printBarTickets           Boolean @default(false)
-  printCustomerBill         Boolean @default(false)
+  printKitchenTickets         Boolean @default(false)
+  printBarTickets             Boolean @default(false)
+  printCustomerBill           Boolean @default(false)
   autoPrintKitchenOnOrderSent Boolean @default(false)
-  autoPrintBarOnOrderSent   Boolean @default(false)
+  autoPrintBarOnOrderSent     Boolean @default(false)
 
   // Mapa
-  showTableTimers              Boolean @default(true)
-  showReservationBadgesOnMap   Boolean @default(true)
+  showTableTimers                 Boolean @default(true)
+  showReservationBadgesOnMap      Boolean @default(true)
   showCustomerNameOnOccupiedTable Boolean @default(false)
-  floorMapGridSize             Int     @default(20)
-  floorMapSnapToGrid           Boolean @default(true)
+  floorMapGridSize                Int     @default(20)
+  floorMapSnapToGrid              Boolean @default(true)
 
   // Alertas
   enableOperationalAlerts    Boolean @default(true)
@@ -464,6 +478,7 @@ model User {
   email        String     @unique
   passwordHash String
   status       UserStatus @default(ACTIVE)
+  authVersion  Int        @default(1)
   lastLoginAt  DateTime?
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
@@ -651,6 +666,7 @@ model RestaurantTable {
   reservations  Reservation[]
 
   @@unique([branchId, code])
+  @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId])
   @@index([floorAreaId])
   @@index([status])
@@ -698,6 +714,7 @@ model TableSession {
   bill   Bill?
   events TableSessionEvent[]
 
+  @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId])
   @@index([tableId])
   @@index([customerId])
@@ -866,50 +883,50 @@ model Courier {
 }
 
 model DeliveryOrder {
-  id             String         @id @default(uuid())
-  tenantId       String
-  branchId       String
-  orderId        String?        @unique
-  code           String // ex "#D-1042"
-  customerName   String
-  phone          String?
-  addressLine    String
-  neighborhood   String?
-  latitude       Float
-  longitude      Float
-  items          Json? // [{ name, qty }]
-  totalCents     Int            @default(0)
-  status         DeliveryStatus @default(PENDING)
-  courierId      String?
-  routeSeq       Int? // posição na rota otimizada do entregador
-  distanceMeters Int? // distância estimada (leg da rota)
-  etaMinutes     Int? // ETA estimado (min)
-  routeGeometry  Json? // [[lng,lat], …] da rua real (OSRM/Mapbox) origem→endereço
-  routeDurationSec Int? // duração de viagem da rota real (s) — base do timer ao vivo
-  routeSource    String? // mapbox (trânsito ao vivo) | osrm | straight
-  routeChoiceIndex Int?
-  routeLabel     String?
-  routeCongestion String?
-  routeComputedAt DateTime?
-  deliveryFeeCents Int? // taxa de entrega calculada pela zona (distância)
-  returnDistanceMeters Int?
-  totalTravelMeters Int?
+  id                     String         @id @default(uuid())
+  tenantId               String
+  branchId               String
+  orderId                String?        @unique
+  code                   String // ex "#D-1042"
+  customerName           String
+  phone                  String?
+  addressLine            String
+  neighborhood           String?
+  latitude               Float
+  longitude              Float
+  items                  Json? // [{ name, qty }]
+  totalCents             Int            @default(0)
+  status                 DeliveryStatus @default(PENDING)
+  courierId              String?
+  routeSeq               Int? // posição na rota otimizada do entregador
+  distanceMeters         Int? // distância estimada (leg da rota)
+  etaMinutes             Int? // ETA estimado (min)
+  routeGeometry          Json? // [[lng,lat], …] da rua real (OSRM/Mapbox) origem→endereço
+  routeDurationSec       Int? // duração de viagem da rota real (s) — base do timer ao vivo
+  routeSource            String? // mapbox (trânsito ao vivo) | osrm | straight
+  routeChoiceIndex       Int?
+  routeLabel             String?
+  routeCongestion        String?
+  routeComputedAt        DateTime?
+  deliveryFeeCents       Int? // taxa de entrega calculada pela zona (distância)
+  returnDistanceMeters   Int?
+  totalTravelMeters      Int?
   returnRouteDurationSec Int?
-  arrivedAt      DateTime?
-  settledAt      DateTime?
-  returnedAt     DateTime?
-  paymentStatus  String         @default("PENDING")
-  paymentMethod  PaymentMethod?
-  amountReceivedCents Int?
-  changeCents    Int            @default(0)
-  settlementPaymentId String?
-  deliveryProofNote String?
-  placedAt       DateTime       @default(now())
-  assignedAt     DateTime?
-  dispatchedAt   DateTime?
-  deliveredAt    DateTime?
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  arrivedAt              DateTime?
+  settledAt              DateTime?
+  returnedAt             DateTime?
+  paymentStatus          String         @default("PENDING")
+  paymentMethod          PaymentMethod?
+  amountReceivedCents    Int?
+  changeCents            Int            @default(0)
+  settlementPaymentId    String?
+  deliveryProofNote      String?
+  placedAt               DateTime       @default(now())
+  assignedAt             DateTime?
+  dispatchedAt           DateTime?
+  deliveredAt            DateTime?
+  createdAt              DateTime       @default(now())
+  updatedAt              DateTime       @updatedAt
 
   branch  Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
   courier Courier? @relation(fields: [courierId], references: [id], onDelete: SetNull)
@@ -1123,28 +1140,28 @@ model MenuVersionProduct {
  */
 
 model Order {
-  id             String      @id @default(uuid())
-  tenantId       String
-  branchId       String
-  tableSessionId String?
-  channel        OrderChannel @default(DINE_IN)
-  code           String?
-  customerName   String?
-  customerPhone  String?
-  subtotalCents  Int          @default(0)
-  totalCents     Int          @default(0)
+  id              String       @id @default(uuid())
+  tenantId        String
+  branchId        String
+  tableSessionId  String?
+  channel         OrderChannel @default(DINE_IN)
+  code            String?
+  customerName    String?
+  customerPhone   String?
+  subtotalCents   Int          @default(0)
+  totalCents      Int          @default(0)
   fulfillmentNote String?
-  status         OrderStatus @default(DRAFT)
-  createdBy      String
-  sentAt         DateTime?
-  cancelledAt    DateTime?
-  cancelReason   String?
-  createdAt      DateTime    @default(now())
-  updatedAt      DateTime    @updatedAt
+  status          OrderStatus  @default(DRAFT)
+  createdBy       String
+  sentAt          DateTime?
+  cancelledAt     DateTime?
+  cancelReason    String?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
 
-  session TableSession? @relation(fields: [tableSessionId], references: [id], onDelete: Cascade)
+  session  TableSession?  @relation(fields: [tableSessionId], references: [id], onDelete: Cascade)
   delivery DeliveryOrder?
-  bill Bill? @relation("DirectOrderBill")
+  bill     Bill?          @relation("DirectOrderBill")
 
   items          OrderItem[]
   kitchenTickets KitchenTicket[]
@@ -1262,22 +1279,22 @@ model KitchenTicketItem {
  */
 
 model Bill {
-  id              String     @id @default(uuid())
+  id              String       @id @default(uuid())
   tenantId        String
   branchId        String
-  tableSessionId  String?    @unique
-  orderId         String?    @unique
+  tableSessionId  String?      @unique
+  orderId         String?      @unique
   channel         OrderChannel @default(DINE_IN)
-  status          BillStatus @default(OPEN)
-  subtotalCents   Int        @default(0)
-  serviceFeeCents Int        @default(0)
-  discountCents   Int        @default(0)
-  totalCents      Int        @default(0)
-  paidCents       Int        @default(0)
+  status          BillStatus   @default(OPEN)
+  subtotalCents   Int          @default(0)
+  serviceFeeCents Int          @default(0)
+  discountCents   Int          @default(0)
+  totalCents      Int          @default(0)
+  paidCents       Int          @default(0)
   closedBy        String?
   closedAt        DateTime?
-  createdAt       DateTime   @default(now())
-  updatedAt       DateTime   @updatedAt
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
 
   session TableSession? @relation(fields: [tableSessionId], references: [id], onDelete: Cascade)
   order   Order?        @relation("DirectOrderBill", fields: [orderId], references: [id], onDelete: Cascade)
@@ -1286,6 +1303,7 @@ model Bill {
   splits   BillSplit[]
   payments ExternalPaymentRecord[]
 
+  @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId])
   @@index([tenantId, branchId, channel])
   @@index([status])
@@ -1348,23 +1366,23 @@ model BillSplitItem {
 }
 
 model ExternalPaymentRecord {
-  id             String        @id @default(uuid())
-  tenantId       String
-  branchId       String
-  billId         String
-  cashRegisterId String?
-  method         PaymentMethod
-  amountCents    Int
-  tenderedCents  Int
-  changeCents    Int           @default(0)
-  note           String?
-  createdBy      String
+  id                    String        @id @default(uuid())
+  tenantId              String
+  branchId              String
+  billId                String
+  cashRegisterId        String?
+  method                PaymentMethod
+  amountCents           Int
+  tenderedCents         Int
+  changeCents           Int           @default(0)
+  note                  String?
+  createdBy             String
   reviewedOutsideCashAt DateTime?
   reviewedOutsideCashBy String?
-  ignoredAt      DateTime?
-  ignoredBy      String?
-  reviewNote     String?
-  createdAt      DateTime      @default(now())
+  ignoredAt             DateTime?
+  ignoredBy             String?
+  reviewNote            String?
+  createdAt             DateTime      @default(now())
 
   bill         Bill          @relation(fields: [billId], references: [id], onDelete: Cascade)
   cashRegister CashRegister? @relation(fields: [cashRegisterId], references: [id], onDelete: SetNull)
@@ -1401,6 +1419,7 @@ model CashRegister {
   paymentRecords  ExternalPaymentRecord[]
   reconciliations CashMethodReconciliation[]
 
+  @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId])
   @@index([shiftId])
   @@index([status])
@@ -1673,6 +1692,7 @@ model AiRecommendation {
   description String
   actionKey   String?
   actionData  Json?
+  dedupeKey   String?
   status      AiRecommendationStatus @default(PENDING)
   confidence  Decimal?               @db.Decimal(5, 4)
   appliedBy   String?
@@ -1682,12 +1702,53 @@ model AiRecommendation {
   expiresAt   DateTime?
   createdAt   DateTime               @default(now())
 
-  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  branch     Branch              @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+  executions AiActionExecution[]
 
+  @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId])
+  @@index([tenantId, branchId, dedupeKey])
   @@index([type])
   @@index([status])
   @@index([createdAt])
+}
+
+model AiActionExecution {
+  id                String                  @id @default(uuid())
+  executionKey      String                  @unique
+  recommendationId  String                  @unique
+  tenantId          String
+  branchId          String
+  actionKey         String
+  actionVersion     Int                     @default(1)
+  policyVersion     String
+  targetType        String
+  targetId          String
+  preconditionHash  String
+  actorId           String?
+  automated         Boolean                 @default(false)
+  status            AiActionExecutionStatus @default(PENDING)
+  attempts          Int                     @default(0)
+  claimedAt         DateTime?
+  heartbeatAt       DateTime?
+  leaseToken        String?
+  leaseExpiresAt    DateTime?
+  effectCommittedAt DateTime?
+  finishedAt        DateTime?
+  nextAttemptAt     DateTime?
+  result            Json?
+  errorCode         String?
+  errorMessage      String?
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+
+  recommendation AiRecommendation @relation(fields: [tenantId, branchId, recommendationId], references: [tenantId, branchId, id], onDelete: Cascade)
+  branch         Branch           @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+
+  @@index([tenantId, branchId, status])
+  @@index([leaseExpiresAt, status])
+  @@index([status, heartbeatAt])
+  @@index([actionKey, createdAt])
 }
 
 model AiForecast {
@@ -1915,17 +1976,17 @@ model OrderStateView {
 // para flipar leituras ricas (findOne) e para o ranking de cozinha/bar.
 // Descartável: dropar + rebuild reproduz o mesmo estado.
 model OrderItemStateView {
-  orderItemId    String   @id
+  orderItemId    String    @id
   orderId        String
   tenantId       String
   branchId       String?
   productId      String?
-  quantity       Int      @default(1)
-  unitPriceCents Int      @default(0)
+  quantity       Int       @default(1)
+  unitPriceCents Int       @default(0)
   status         String
   sentAt         DateTime?
-  lastGlobalSeq  BigInt   @default(0)
-  updatedAt      DateTime @updatedAt
+  lastGlobalSeq  BigInt    @default(0)
+  updatedAt      DateTime  @updatedAt
 
   @@index([orderId])
   @@index([tenantId, branchId, status])
@@ -1979,19 +2040,19 @@ model TableSessionStateView {
 
 // Read model do agregado CashRegister (A4), derivado do event store.
 model CashRegisterStateView {
-  cashRegisterId    String    @id
-  tenantId          String
-  branchId          String?
-  shiftId           String?
-  status            String
-  openingAmountCents Int      @default(0)
-  expectedCashCents Int?
-  countedCashCents  Int?
-  differenceCents   Int?
-  openedAt          DateTime
-  closedAt          DateTime?
-  lastGlobalSeq     BigInt    @default(0)
-  updatedAt         DateTime  @updatedAt
+  cashRegisterId     String    @id
+  tenantId           String
+  branchId           String?
+  shiftId            String?
+  status             String
+  openingAmountCents Int       @default(0)
+  expectedCashCents  Int?
+  countedCashCents   Int?
+  differenceCents    Int?
+  openedAt           DateTime
+  closedAt           DateTime?
+  lastGlobalSeq      BigInt    @default(0)
+  updatedAt          DateTime  @updatedAt
 
   @@index([tenantId, branchId, status])
 }

@@ -25,7 +25,7 @@ describe('otimizador de rota (núcleo puro)', () => {
 
   it('nearest-neighbor visita a mais próxima primeiro num layout colinear', () => {
     const stops: RouteStop[] = [
-      { id: 'far', lat: -23.5613, lng: -46.60 },
+      { id: 'far', lat: -23.5613, lng: -46.6 },
       { id: 'near', lat: -23.5613, lng: -46.64 },
       { id: 'mid', lat: -23.5613, lng: -46.62 },
     ];
@@ -61,15 +61,28 @@ describe('otimizador de rota (núcleo puro)', () => {
     expect(route.legs).toHaveLength(3);
     // ETA e distância acumulada estritamente crescentes.
     for (let i = 1; i < route.legs.length; i++) {
-      expect(route.legs[i].etaMinutes).toBeGreaterThanOrEqual(route.legs[i - 1].etaMinutes);
-      expect(route.legs[i].cumulativeMeters).toBeGreaterThanOrEqual(route.legs[i - 1].cumulativeMeters);
+      expect(route.legs[i].etaMinutes).toBeGreaterThanOrEqual(
+        route.legs[i - 1].etaMinutes,
+      );
+      expect(route.legs[i].cumulativeMeters).toBeGreaterThanOrEqual(
+        route.legs[i - 1].cumulativeMeters,
+      );
     }
-    expect(route.totalMeters).toBe(route.legs[route.legs.length - 1].cumulativeMeters);
-    expect(route.totalMinutes).toBe(route.legs[route.legs.length - 1].etaMinutes);
+    expect(route.totalMeters).toBe(
+      route.legs[route.legs.length - 1].cumulativeMeters,
+    );
+    expect(route.totalMinutes).toBe(
+      route.legs[route.legs.length - 1].etaMinutes,
+    );
   });
 
   it('casos degenerados: vazio e uma parada', () => {
-    expect(optimizeRoute(ORIGIN, [])).toEqual({ order: [], legs: [], totalMeters: 0, totalMinutes: 0 });
+    expect(optimizeRoute(ORIGIN, [])).toEqual({
+      order: [],
+      legs: [],
+      totalMeters: 0,
+      totalMinutes: 0,
+    });
     const one = optimizeRoute(ORIGIN, [{ id: 'x', lat: -23.55, lng: -46.66 }]);
     expect(one.order).toEqual(['x']);
     expect(one.legs[0].etaMinutes).toBeGreaterThan(0);

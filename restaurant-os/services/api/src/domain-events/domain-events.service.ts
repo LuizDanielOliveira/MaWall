@@ -12,9 +12,9 @@ import { partitionKeyForEvent, topicForEvent } from './event-topics';
  * Encoda a invariante "evento é a verdade" sem quebrar os specs.
  */
 export const NOOP_DOMAIN_EVENTS = {
-  append: async () => null,
-  appendMany: async () => [],
-  appendWithin: async () => null,
+  append: () => Promise.resolve(null),
+  appendMany: () => Promise.resolve([]),
+  appendWithin: () => Promise.resolve(null),
 } as unknown as DomainEventsService;
 
 @Injectable()
@@ -161,7 +161,11 @@ export class DomainEventsService {
     if (!error || typeof error !== 'object') return false;
     const candidate = error as {
       code?: string;
-      meta?: { modelName?: string; cause?: unknown; driverAdapterError?: unknown };
+      meta?: {
+        modelName?: string;
+        cause?: unknown;
+        driverAdapterError?: unknown;
+      };
       message?: string;
     };
     const modelName = candidate.meta?.modelName;

@@ -6,13 +6,17 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { createHash, randomUUID } from 'node:crypto';
 import type { JwtPayload } from '../../auth/auth.types';
 import { PrismaService } from '../../database/prisma.service';
 import { AuditLogService } from '../../audit/audit.service';
 import { UsersService } from '../../users/users.service';
 import { TablesService } from '../../tables/tables.service';
 import { BillsService } from '../../bills/bills.service';
+import {
+  DomainEventsService,
+  NOOP_DOMAIN_EVENTS,
+} from '../../domain-events/domain-events.service';
 import type { Evidence, Statement } from '../guard/truth-guard';
 
 /**
@@ -70,14 +74,49 @@ function systemUser(tenantId: string, branchId: string): JwtPayload {
     tenantId,
     branchId,
     email: 'autopilot@system',
+    authVersion: 1,
   };
 }
 
-type ActionData = {
+type BaseActionData = {
   tableId: string;
   ref: string;
   decisionId: string;
-  actionKey: ActionKey;
+};
+
+type MarkCleanActionData = BaseActionData & {
+  actionKey: 'table.mark_clean';
+  expectedTableStatus: 'DIRTY';
+  expectedTableUpdatedAt: string;
+};
+
+type RequestBillActionData = BaseActionData & {
+  actionKey: 'table.request_bill';
+  tableSessionId: string;
+  billId: string;
+  expectedBillStatus: 'OPEN';
+  expectedBillUpdatedAt: string;
+};
+
+type ActionData = MarkCleanActionData | RequestBillActionData;
+
+export const AI_ACTION_POLICY_VERSION = '2026-07-13.v2';
+export const AI_ACTION_STALE_MS = 60_000;
+export const AI_ACTION_LEASE_MS = 60_000;
+const AI_ACTION_RETRY_DELAY_MS = 5_000;
+const AI_ACTION_MAX_ATTEMPTS = 3;
+const AI_ACTION_ERROR_MAX_LENGTH = 500;
+
+type ExecutionContext = {
+  id: string;
+  recommendationId: string;
+  tenantId: string;
+  branchId: string;
+  actorId: string | null;
+  automated: boolean;
+  status: string;
+  leaseToken: string | null;
+  effectCommittedAt: Date | null;
 };
 
 @Injectable()
@@ -90,6 +129,7 @@ export class ActionService {
     private readonly users: UsersService,
     private readonly tables: TablesService,
     private readonly bills: BillsService,
+    private readonly domainEvents: DomainEventsService = NOOP_DOMAIN_EVENTS,
   ) {}
 
   /**
@@ -108,7 +148,11 @@ export class ActionService {
     now: Date = new Date(),
   ): Promise<void> {
     try {
-      const candidates: Array<{ description: string; tableId: string; actionKey: ActionKey }> = [];
+      const candidates: Array<{
+        description: string;
+        tableId: string;
+        actionKey: ActionKey;
+      }> = [];
       const seen = new Set<string>();
 
       for (const item of evidence) {
@@ -134,15 +178,17 @@ export class ActionService {
         where: {
           tenantId,
           branchId,
-          status: 'PENDING',
-          expiresAt: { gt: now },
+          OR: [
+            { status: 'PENDING', expiresAt: { gt: now } },
+            { status: 'EXECUTING' },
+          ],
         },
         take: 50,
-        select: { actionData: true },
+        select: { actionData: true, actionKey: true },
       });
       const aliveKeys = new Set(
         alive.map((row) => {
-          const data = row.actionData as ActionData | null;
+          const data = this.parseActionData(row.actionData, row.actionKey);
           return data ? `${data.actionKey}|${data.tableId}` : '';
         }),
       );
@@ -150,6 +196,13 @@ export class ActionService {
       for (const candidate of candidates) {
         const dedupeKey = `${candidate.actionKey}|${candidate.tableId}`;
         if (aliveKeys.has(dedupeKey)) continue;
+        const actionData = await this.snapshotActionData(
+          tenantId,
+          branchId,
+          decisionId,
+          candidate,
+        );
+        if (!actionData) continue;
         await this.prisma.aiRecommendation.create({
           data: {
             tenantId,
@@ -158,14 +211,12 @@ export class ActionService {
             title: ACTION_CATALOG[candidate.actionKey].label,
             description: candidate.description,
             actionKey: candidate.actionKey,
-            actionData: {
-              tableId: candidate.tableId,
-              ref: `table:${candidate.tableId}`,
-              decisionId,
-              actionKey: candidate.actionKey,
-            } as unknown as Prisma.InputJsonValue,
+            actionData,
+            dedupeKey,
             status: 'PENDING',
-            expiresAt: new Date(now.getTime() + RECOMMENDATION_TTL_MIN * 60_000),
+            expiresAt: new Date(
+              now.getTime() + RECOMMENDATION_TTL_MIN * 60_000,
+            ),
           },
         });
       }
@@ -205,49 +256,67 @@ export class ActionService {
   }
 
   async apply(user: JwtPayload, recommendationId: string) {
-    const { recommendation, data, catalog } = await this.loadPending(
+    const branchId = this.requireBranch(user);
+    const { recommendation, data, catalog } = await this.loadExecutable(
       user.tenantId,
-      user.branchId ?? undefined,
+      branchId,
       recommendationId,
     );
     await this.requireUserPermission(user, catalog.permission);
 
-    // Claim atômico: só um clique vence (duplo clique/duas abas → conflito).
-    const claimed = await this.prisma.aiRecommendation.updateMany({
-      where: { id: recommendation.id, status: 'PENDING' },
-      data: { status: 'APPLIED', appliedBy: user.sub, appliedAt: new Date() },
-    });
-    if (claimed.count === 0) {
-      throw new ConflictException('Recomendação já foi aplicada ou descartada.');
+    if (recommendation.status === 'APPLIED') {
+      return this.existingReceipt(recommendation.id);
     }
+
+    const claim = await this.claimExecution(
+      recommendation,
+      data,
+      user.sub,
+      false,
+    );
+    if (!claim.claimed) {
+      return this.existingReceipt(recommendation.id);
+    }
+    const execution = claim.execution;
 
     try {
-      await this.execute(user, data);
-    } catch (error) {
-      // Execução falhou (estado mudou): devolve para PENDING e propaga.
-      await this.prisma.aiRecommendation.updateMany({
-        where: { id: recommendation.id, status: 'APPLIED' },
-        data: { status: 'PENDING', appliedBy: null, appliedAt: null },
+      await this.execute(user, data, execution);
+      await this.completeExecution({
+        execution,
+        recommendationId: recommendation.id,
+        data,
+        actorId: user.sub,
+        auditAction: 'ai.recommendation.apply',
+        recovered: false,
       });
-      throw error;
+    } catch (error) {
+      if (await this.isEffectCommitted(execution)) {
+        await this.completeExecution({
+          execution,
+          recommendationId: recommendation.id,
+          data,
+          actorId: user.sub,
+          auditAction: 'ai.action.recovered',
+          recovered: true,
+        });
+      } else {
+        await this.failExecution(
+          execution.id,
+          recommendation.id,
+          error,
+          execution.leaseToken,
+        );
+        throw error;
+      }
     }
-
-    await this.audit.create({
-      tenantId: user.tenantId,
-      branchId: user.branchId,
-      userId: user.sub,
-      action: 'ai.recommendation.apply',
-      entity: 'AiRecommendation',
-      entityId: recommendation.id,
-      metadata: {
-        actionKey: data.actionKey,
-        tableId: data.tableId,
-        decisionId: data.decisionId,
-      },
-    });
     await this.recordVerdict(user, data.decisionId, 'ACCEPTED', catalog.label);
 
-    return { id: recommendation.id, status: 'APPLIED' as const };
+    return {
+      id: recommendation.id,
+      executionId: execution.id,
+      status: 'APPLIED' as const,
+      idempotent: false,
+    };
   }
 
   /**
@@ -256,8 +325,12 @@ export class ActionService {
    * de usuário: quem autoriza é o toggle de governança da filial (Autopilot
    * Service já validou antes de ligar). Estado é revalidado no claim/execute.
    */
-  async autoApply(tenantId: string, branchId: string, recommendationId: string) {
-    const { recommendation, data, catalog } = await this.loadPending(
+  async autoApply(
+    tenantId: string,
+    branchId: string,
+    recommendationId: string,
+  ) {
+    const { recommendation, data, catalog } = await this.loadExecutable(
       tenantId,
       branchId,
       recommendationId,
@@ -265,47 +338,75 @@ export class ActionService {
 
     const systemActor = systemUser(tenantId, branchId);
 
-    const claimed = await this.prisma.aiRecommendation.updateMany({
-      where: { id: recommendation.id, status: 'PENDING' },
-      data: {
-        status: 'APPLIED',
-        appliedBy: AUTOPILOT_ACTOR,
-        appliedAt: new Date(),
-      },
-    });
-    if (claimed.count === 0) {
-      throw new ConflictException('Recomendação já foi aplicada ou descartada.');
-    }
-
-    try {
-      await this.execute(systemActor, data);
-    } catch (error) {
-      await this.prisma.aiRecommendation.updateMany({
-        where: { id: recommendation.id, status: 'APPLIED' },
-        data: { status: 'PENDING', appliedBy: null, appliedAt: null },
-      });
-      throw error;
-    }
-
-    await this.audit.create({
-      tenantId,
-      branchId,
-      userId: null,
-      action: 'ai.autopilot.apply',
-      entity: 'AiRecommendation',
-      entityId: recommendation.id,
-      metadata: {
+    if (recommendation.status === 'APPLIED') {
+      const receipt = await this.existingReceipt(recommendation.id);
+      return {
+        ...receipt,
         actionKey: data.actionKey,
         tableId: data.tableId,
-        decisionId: data.decisionId,
         label: catalog.label,
-      },
-    });
-    await this.recordVerdict(systemActor, data.decisionId, 'ACCEPTED', catalog.label);
+      };
+    }
+
+    const claim = await this.claimExecution(
+      recommendation,
+      data,
+      AUTOPILOT_ACTOR,
+      true,
+    );
+    if (!claim.claimed) {
+      const receipt = await this.existingReceipt(recommendation.id);
+      return {
+        ...receipt,
+        actionKey: data.actionKey,
+        tableId: data.tableId,
+        label: catalog.label,
+      };
+    }
+    const execution = claim.execution;
+
+    try {
+      await this.execute(systemActor, data, execution);
+      await this.completeExecution({
+        execution,
+        recommendationId: recommendation.id,
+        data,
+        actorId: AUTOPILOT_ACTOR,
+        auditAction: 'ai.autopilot.apply',
+        recovered: false,
+      });
+    } catch (error) {
+      if (await this.isEffectCommitted(execution)) {
+        await this.completeExecution({
+          execution,
+          recommendationId: recommendation.id,
+          data,
+          actorId: AUTOPILOT_ACTOR,
+          auditAction: 'ai.action.recovered',
+          recovered: true,
+        });
+      } else {
+        await this.failExecution(
+          execution.id,
+          recommendation.id,
+          error,
+          execution.leaseToken,
+        );
+        throw error;
+      }
+    }
+    await this.recordVerdict(
+      systemActor,
+      data.decisionId,
+      'ACCEPTED',
+      catalog.label,
+    );
 
     return {
       id: recommendation.id,
+      executionId: execution.id,
       status: 'APPLIED' as const,
+      idempotent: false,
       actionKey: data.actionKey,
       tableId: data.tableId,
       label: catalog.label,
@@ -313,23 +414,35 @@ export class ActionService {
   }
 
   async dismiss(user: JwtPayload, recommendationId: string) {
-    const { recommendation, data, catalog } = await this.loadPending(
+    const branchId = this.requireBranch(user);
+    const { recommendation, data, catalog } = await this.loadExecutable(
       user.tenantId,
-      user.branchId ?? undefined,
+      branchId,
       recommendationId,
     );
 
     const claimed = await this.prisma.aiRecommendation.updateMany({
-      where: { id: recommendation.id, status: 'PENDING' },
-      data: { status: 'DISMISSED', dismissedBy: user.sub, dismissedAt: new Date() },
+      where: {
+        id: recommendation.id,
+        tenantId: user.tenantId,
+        branchId,
+        status: 'PENDING',
+      },
+      data: {
+        status: 'DISMISSED',
+        dismissedBy: user.sub,
+        dismissedAt: new Date(),
+      },
     });
     if (claimed.count === 0) {
-      throw new ConflictException('Recomendação já foi aplicada ou descartada.');
+      throw new ConflictException(
+        'Recomendação já foi aplicada ou descartada.',
+      );
     }
 
     await this.audit.create({
       tenantId: user.tenantId,
-      branchId: user.branchId,
+      branchId,
       userId: user.sub,
       action: 'ai.recommendation.dismiss',
       entity: 'AiRecommendation',
@@ -343,82 +456,699 @@ export class ActionService {
 
   /* ----- internos ----------------------------------------------------------- */
 
-  private async loadPending(
+  private async loadExecutable(
     tenantId: string,
-    branchId: string | undefined,
+    branchId: string,
     recommendationId: string,
   ) {
     const recommendation = await this.prisma.aiRecommendation.findFirst({
       where: {
         id: recommendationId,
         tenantId,
-        branchId: branchId ?? undefined,
+        branchId,
       },
     });
     if (!recommendation) {
       throw new NotFoundException('Recomendação não encontrada.');
     }
-    if (recommendation.status !== 'PENDING') {
-      throw new ConflictException('Recomendação já foi aplicada ou descartada.');
+    if (
+      recommendation.status !== 'PENDING' &&
+      recommendation.status !== 'APPLIED'
+    ) {
+      throw new ConflictException(
+        'Recomendação já foi aplicada ou descartada.',
+      );
     }
-    if (recommendation.expiresAt && recommendation.expiresAt <= new Date()) {
-      await this.prisma.aiRecommendation.update({
-        where: { id: recommendation.id },
+    if (
+      recommendation.status === 'PENDING' &&
+      recommendation.expiresAt &&
+      recommendation.expiresAt <= new Date()
+    ) {
+      await this.prisma.aiRecommendation.updateMany({
+        where: {
+          id: recommendation.id,
+          tenantId,
+          branchId,
+          status: 'PENDING',
+          expiresAt: { lte: new Date() },
+        },
         data: { status: 'EXPIRED' },
       });
       throw new ConflictException('Recomendação expirou — o salão já mudou.');
     }
 
-    const data = recommendation.actionData as ActionData | null;
-    const catalog = data?.actionKey ? ACTION_CATALOG[data.actionKey] : null;
+    const data = this.parseActionData(
+      recommendation.actionData,
+      recommendation.actionKey,
+    );
+    const catalog = data ? ACTION_CATALOG[data.actionKey] : null;
     if (!data || !catalog) {
       throw new BadRequestException('Recomendação sem ação executável.');
     }
     return { recommendation, data, catalog };
   }
 
+  private async snapshotActionData(
+    tenantId: string,
+    branchId: string,
+    decisionId: string,
+    candidate: { tableId: string; actionKey: ActionKey },
+  ): Promise<ActionData | null> {
+    const base = {
+      tableId: candidate.tableId,
+      ref: `table:${candidate.tableId}`,
+      decisionId,
+    };
+
+    if (candidate.actionKey === 'table.mark_clean') {
+      const table = await this.prisma.restaurantTable.findFirst({
+        where: {
+          id: candidate.tableId,
+          tenantId,
+          branchId,
+          status: 'DIRTY',
+          currentSessionId: null,
+        },
+        select: { updatedAt: true },
+      });
+      if (!table) return null;
+      return {
+        ...base,
+        actionKey: candidate.actionKey,
+        expectedTableStatus: 'DIRTY',
+        expectedTableUpdatedAt: table.updatedAt.toISOString(),
+      };
+    }
+
+    const session = await this.prisma.tableSession.findFirst({
+      where: {
+        tenantId,
+        branchId,
+        tableId: candidate.tableId,
+        status: 'OPEN',
+      },
+      orderBy: { openedAt: 'desc' },
+      select: {
+        id: true,
+        bill: { select: { id: true, status: true, updatedAt: true } },
+      },
+    });
+    if (!session?.bill || session.bill.status !== 'OPEN') return null;
+    return {
+      ...base,
+      actionKey: candidate.actionKey,
+      tableSessionId: session.id,
+      billId: session.bill.id,
+      expectedBillStatus: 'OPEN',
+      expectedBillUpdatedAt: session.bill.updatedAt.toISOString(),
+    };
+  }
+
+  private parseActionData(
+    value: unknown,
+    recommendationActionKey?: string | null,
+  ): ActionData | null {
+    if (!value || typeof value !== 'object' || Array.isArray(value))
+      return null;
+    const raw = value as Record<string, unknown>;
+    if (
+      typeof raw.tableId !== 'string' ||
+      typeof raw.ref !== 'string' ||
+      typeof raw.decisionId !== 'string' ||
+      typeof raw.actionKey !== 'string' ||
+      !Object.prototype.hasOwnProperty.call(ACTION_CATALOG, raw.actionKey) ||
+      (recommendationActionKey && recommendationActionKey !== raw.actionKey) ||
+      raw.ref !== `table:${raw.tableId}`
+    ) {
+      return null;
+    }
+
+    if (raw.actionKey === 'table.mark_clean') {
+      if (
+        raw.expectedTableStatus !== 'DIRTY' ||
+        !this.isIsoDate(raw.expectedTableUpdatedAt)
+      ) {
+        return null;
+      }
+      return raw as MarkCleanActionData;
+    }
+
+    if (
+      raw.actionKey === 'table.request_bill' &&
+      typeof raw.tableSessionId === 'string' &&
+      raw.tableSessionId.length > 0 &&
+      typeof raw.billId === 'string' &&
+      raw.billId.length > 0 &&
+      raw.expectedBillStatus === 'OPEN' &&
+      this.isIsoDate(raw.expectedBillUpdatedAt)
+    ) {
+      return raw as RequestBillActionData;
+    }
+    return null;
+  }
+
+  private isIsoDate(value: unknown): value is string {
+    return typeof value === 'string' && !Number.isNaN(Date.parse(value));
+  }
+
+  private executionKey(recommendationId: string): string {
+    return `ai-recommendation:${recommendationId}:v2`;
+  }
+
+  private hashPreconditions(data: ActionData): string {
+    return createHash('sha256').update(JSON.stringify(data)).digest('hex');
+  }
+
+  private actionTarget(data: ActionData) {
+    return data.actionKey === 'table.request_bill'
+      ? { targetType: 'Bill', targetId: data.billId }
+      : { targetType: 'RestaurantTable', targetId: data.tableId };
+  }
+
+  private async existingReceipt(recommendationId: string) {
+    const execution = await this.prisma.aiActionExecution.findUnique({
+      where: { executionKey: this.executionKey(recommendationId) },
+      select: { id: true, status: true, result: true },
+    });
+    if (execution && execution.status !== 'SUCCEEDED') {
+      throw new ConflictException(
+        'A execução da recomendação ainda não foi concluída.',
+      );
+    }
+    return {
+      id: recommendationId,
+      executionId: execution?.id ?? null,
+      status: 'APPLIED' as const,
+      idempotent: true,
+      result: execution?.result ?? null,
+    };
+  }
+
+  /**
+   * Cria o journal e move recomendação + execução para EXECUTING na mesma
+   * transação. O recommendation id é a chave idempotente do comando.
+   */
+  private async claimExecution(
+    recommendation: {
+      id: string;
+      tenantId: string;
+      branchId: string;
+    },
+    data: ActionData,
+    actorId: string,
+    automated: boolean,
+  ) {
+    const now = new Date();
+    const executionKey = this.executionKey(recommendation.id);
+    const preconditionHash = this.hashPreconditions(data);
+    const target = this.actionTarget(data);
+
+    return this.prisma.$transaction(async (tx) => {
+      const execution = await tx.aiActionExecution.upsert({
+        where: { executionKey },
+        create: {
+          executionKey,
+          recommendationId: recommendation.id,
+          tenantId: recommendation.tenantId,
+          branchId: recommendation.branchId,
+          actionKey: data.actionKey,
+          actionVersion: 2,
+          policyVersion: AI_ACTION_POLICY_VERSION,
+          ...target,
+          preconditionHash,
+          actorId,
+          automated,
+        },
+        update: {},
+      });
+
+      if (
+        execution.tenantId !== recommendation.tenantId ||
+        execution.branchId !== recommendation.branchId ||
+        execution.recommendationId !== recommendation.id ||
+        execution.actionKey !== data.actionKey ||
+        execution.preconditionHash !== preconditionHash ||
+        execution.targetType !== target.targetType ||
+        execution.targetId !== target.targetId
+      ) {
+        throw new ConflictException(
+          'O journal não corresponde à precondição desta recomendação.',
+        );
+      }
+
+      if (execution.status === 'SUCCEEDED') {
+        return { claimed: false as const, execution };
+      }
+      if (
+        execution.status !== 'PENDING' &&
+        execution.status !== 'FAILED_RETRYABLE'
+      ) {
+        throw new ConflictException(
+          'A recomendação já possui execução em andamento.',
+        );
+      }
+      if (
+        execution.attempts >= AI_ACTION_MAX_ATTEMPTS ||
+        (execution.status === 'FAILED_RETRYABLE' &&
+          execution.nextAttemptAt &&
+          execution.nextAttemptAt > now)
+      ) {
+        throw new ConflictException(
+          'A execução aguarda backoff ou atingiu o limite de tentativas.',
+        );
+      }
+
+      const leaseToken = randomUUID();
+      const leaseExpiresAt = new Date(now.getTime() + AI_ACTION_LEASE_MS);
+
+      const recommendationClaim = await tx.aiRecommendation.updateMany({
+        where: {
+          id: recommendation.id,
+          tenantId: recommendation.tenantId,
+          branchId: recommendation.branchId,
+          status: 'PENDING',
+          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+        },
+        data: { status: 'EXECUTING' },
+      });
+      if (recommendationClaim.count !== 1) {
+        throw new ConflictException(
+          'Recomendação já foi aplicada ou descartada.',
+        );
+      }
+
+      const executionClaim = await tx.aiActionExecution.updateMany({
+        where: {
+          id: execution.id,
+          attempts: { lt: AI_ACTION_MAX_ATTEMPTS },
+          OR: [
+            { status: 'PENDING' },
+            {
+              status: 'FAILED_RETRYABLE',
+              OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }],
+            },
+          ],
+        },
+        data: {
+          status: 'CLAIMED',
+          actorId,
+          automated,
+          claimedAt: now,
+          heartbeatAt: now,
+          leaseToken,
+          leaseExpiresAt,
+          effectCommittedAt: null,
+          finishedAt: null,
+          nextAttemptAt: null,
+          errorCode: null,
+          errorMessage: null,
+          attempts: { increment: 1 },
+        },
+      });
+      if (executionClaim.count !== 1) {
+        throw new ConflictException(
+          'A recomendação já possui execução em andamento.',
+        );
+      }
+
+      const claimedExecution = await tx.aiActionExecution.update({
+        where: { id: execution.id },
+        data: { status: 'EXECUTING', heartbeatAt: new Date() },
+      });
+      return { claimed: true as const, execution: claimedExecution };
+    });
+  }
+
+  private async completeExecution(input: {
+    execution: ExecutionContext;
+    recommendationId: string;
+    data: ActionData;
+    actorId: string;
+    auditAction: string;
+    recovered: boolean;
+  }): Promise<boolean> {
+    const now = new Date();
+    return this.prisma.$transaction(async (tx) => {
+      const completed = await tx.aiActionExecution.updateMany({
+        where: {
+          id: input.execution.id,
+          status: 'EXECUTING',
+          leaseToken: input.execution.leaseToken,
+          effectCommittedAt: { not: null },
+        },
+        data: {
+          status: 'SUCCEEDED',
+          heartbeatAt: now,
+          leaseToken: null,
+          leaseExpiresAt: null,
+          finishedAt: now,
+          nextAttemptAt: null,
+          errorCode: null,
+          errorMessage: null,
+          result: {
+            actionKey: input.data.actionKey,
+            ...this.actionTarget(input.data),
+            recovered: input.recovered,
+          },
+        },
+      });
+
+      if (completed.count === 0) {
+        const current = await tx.aiActionExecution.findUnique({
+          where: { id: input.execution.id },
+          select: { status: true },
+        });
+        if (current?.status === 'SUCCEEDED') return false;
+        throw new ConflictException('Execução não está em estado finalizável.');
+      }
+
+      const recommendation = await tx.aiRecommendation.updateMany({
+        where: {
+          id: input.recommendationId,
+          tenantId: input.execution.tenantId,
+          branchId: input.execution.branchId,
+          status: 'EXECUTING',
+        },
+        data: {
+          status: 'APPLIED',
+          appliedBy: input.actorId,
+          appliedAt: now,
+        },
+      });
+      if (recommendation.count !== 1) {
+        throw new ConflictException(
+          'Recomendação não está em estado finalizável.',
+        );
+      }
+
+      await tx.auditLog.create({
+        data: {
+          tenantId: input.execution.tenantId,
+          branchId: input.execution.branchId,
+          userId: input.actorId === AUTOPILOT_ACTOR ? null : input.actorId,
+          action: input.auditAction,
+          entity: 'AiActionExecution',
+          entityId: input.execution.id,
+          metadata: {
+            recommendationId: input.recommendationId,
+            actionKey: input.data.actionKey,
+            tableId: input.data.tableId,
+            decisionId: input.data.decisionId,
+            recovered: input.recovered,
+            policyVersion: AI_ACTION_POLICY_VERSION,
+          },
+        },
+      });
+
+      await this.domainEvents.appendWithin(tx, {
+        tenantId: input.execution.tenantId,
+        branchId: input.execution.branchId,
+        aggregateType: 'AiActionExecution',
+        aggregateId: input.execution.id,
+        correlationId: input.recommendationId,
+        causationId: input.data.decisionId,
+        eventType: 'ai.action.succeeded',
+        payload: {
+          executionId: input.execution.id,
+          recommendationId: input.recommendationId,
+          actionKey: input.data.actionKey,
+          ...this.actionTarget(input.data),
+          recovered: input.recovered,
+        },
+        metadata: {
+          source: 'ActionService.completeExecution',
+          policyVersion: AI_ACTION_POLICY_VERSION,
+          automated: input.execution.automated,
+        },
+        createdBy: input.actorId,
+      });
+
+      return true;
+    });
+  }
+
+  private async isEffectCommitted(
+    execution: ExecutionContext,
+  ): Promise<boolean> {
+    if (!execution.leaseToken) return false;
+    const committed = await this.prisma.aiActionExecution.findFirst({
+      where: {
+        id: execution.id,
+        tenantId: execution.tenantId,
+        branchId: execution.branchId,
+        leaseToken: execution.leaseToken,
+        effectCommittedAt: { not: null },
+      },
+      select: { id: true },
+    });
+    return Boolean(committed);
+  }
+
+  private async failExecution(
+    executionId: string,
+    recommendationId: string,
+    error: unknown,
+    expectedLeaseToken?: string | null,
+  ): Promise<void> {
+    const actionErrorIsTerminal = this.isTerminalActionError(error);
+    const now = new Date();
+    const message = (
+      error instanceof Error ? error.message : String(error)
+    ).slice(0, AI_ACTION_ERROR_MAX_LENGTH);
+    const errorCode = error instanceof Error ? error.name : 'UNKNOWN_ERROR';
+
+    await this.prisma.$transaction(async (tx) => {
+      const execution = await tx.aiActionExecution.findUnique({
+        where: { id: executionId },
+        select: { attempts: true },
+      });
+      const terminal =
+        actionErrorIsTerminal ||
+        (execution?.attempts ?? AI_ACTION_MAX_ATTEMPTS) >=
+          AI_ACTION_MAX_ATTEMPTS;
+      const failed = await tx.aiActionExecution.updateMany({
+        where: {
+          id: executionId,
+          status: { in: ['CLAIMED', 'EXECUTING'] },
+          effectCommittedAt: null,
+          ...(expectedLeaseToken ? { leaseToken: expectedLeaseToken } : {}),
+        },
+        data: {
+          status: terminal ? 'FAILED_TERMINAL' : 'FAILED_RETRYABLE',
+          heartbeatAt: now,
+          leaseToken: null,
+          leaseExpiresAt: null,
+          finishedAt: terminal ? now : null,
+          nextAttemptAt: terminal
+            ? null
+            : new Date(now.getTime() + AI_ACTION_RETRY_DELAY_MS),
+          errorCode,
+          errorMessage: message,
+        },
+      });
+      if (failed.count !== 1) return;
+      await tx.aiRecommendation.updateMany({
+        where: { id: recommendationId, status: 'EXECUTING' },
+        data: { status: terminal ? 'EXPIRED' : 'PENDING' },
+      });
+    });
+  }
+
+  private isTerminalActionError(error: unknown): boolean {
+    return (
+      error instanceof BadRequestException ||
+      error instanceof ConflictException ||
+      error instanceof ForbiddenException ||
+      error instanceof NotFoundException
+    );
+  }
+
+  /**
+   * Recupera claims órfãos. Se o pós-estado prova que o comando fez commit,
+   * finaliza o journal sem repetir o efeito; caso contrário libera para retry.
+   */
+  async recoverStaleExecutions(now: Date = new Date()): Promise<number> {
+    const staleBefore = new Date(now.getTime() - AI_ACTION_STALE_MS);
+    const stale = await this.prisma.aiActionExecution.findMany({
+      where: {
+        status: { in: ['CLAIMED', 'EXECUTING'] },
+        heartbeatAt: { lte: staleBefore },
+        leaseExpiresAt: { lte: now },
+      },
+      orderBy: { heartbeatAt: 'asc' },
+      take: 50,
+      include: {
+        recommendation: {
+          select: { actionData: true, actionKey: true },
+        },
+      },
+    });
+
+    let recovered = 0;
+    for (const execution of stale) {
+      const data = this.parseActionData(
+        execution.recommendation.actionData,
+        execution.recommendation.actionKey,
+      );
+      if (!data) {
+        await this.failExecution(
+          execution.id,
+          execution.recommendationId,
+          new BadRequestException('Execução órfã possui actionData inválido.'),
+          execution.leaseToken,
+        );
+        continue;
+      }
+
+      try {
+        if (execution.effectCommittedAt) {
+          const actorId = execution.actorId ?? AUTOPILOT_ACTOR;
+          const completed = await this.completeExecution({
+            execution,
+            recommendationId: execution.recommendationId,
+            data,
+            actorId,
+            auditAction: 'ai.action.recovered',
+            recovered: true,
+          });
+          if (completed) {
+            const verdictActor =
+              actorId === AUTOPILOT_ACTOR
+                ? systemUser(execution.tenantId, execution.branchId)
+                : {
+                    sub: actorId,
+                    tenantId: execution.tenantId,
+                    branchId: execution.branchId,
+                    email: 'recovered-action@system',
+                    authVersion: 1,
+                  };
+            await this.recordVerdict(
+              verdictActor,
+              data.decisionId,
+              'ACCEPTED',
+              ACTION_CATALOG[data.actionKey].label,
+            );
+            recovered += 1;
+          }
+        } else {
+          await this.failExecution(
+            execution.id,
+            execution.recommendationId,
+            new Error(
+              'Lease expirou sem marcador atômico de efeito; liberado para retry.',
+            ),
+            execution.leaseToken,
+          );
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        this.logger.error(
+          `Recuperação da execução ${execution.id} falhou: ${message}`,
+        );
+      }
+    }
+    return recovered;
+  }
+
+  private requireBranch(user: JwtPayload): string {
+    if (!user.branchId) {
+      throw new BadRequestException('Usuário sem filial ativa.');
+    }
+    return user.branchId;
+  }
+
   /** Mesma resolução de permissão do PermissionGuard (JWT não carrega perms). */
   private async requireUserPermission(user: JwtPayload, permission: string) {
     const authUser = await this.users.findAuthUserById(user.sub);
-    if (!authUser || !authUser.permissions.includes(permission)) {
-      throw new ForbiddenException(
-        `Ação exige a permissão "${permission}".`,
-      );
+    if (
+      !authUser ||
+      authUser.tenantId !== user.tenantId ||
+      authUser.branchId !== user.branchId ||
+      authUser.authVersion !== user.authVersion ||
+      !authUser.permissions.includes(permission)
+    ) {
+      throw new ForbiddenException(`Ação exige a permissão "${permission}".`);
     }
   }
 
   /** Executa pela via REAL — as regras dos serviços continuam valendo. */
-  private async execute(user: JwtPayload, data: ActionData): Promise<void> {
+  private async execute(
+    user: JwtPayload,
+    data: ActionData,
+    execution: ExecutionContext,
+  ): Promise<void> {
+    const branchId = this.requireBranch(user);
+    if (!execution.leaseToken) {
+      throw new ConflictException('Execução sem lease válido.');
+    }
+    const actionLease = {
+      executionId: execution.id,
+      leaseToken: execution.leaseToken,
+    };
+
     if (data.actionKey === 'table.mark_clean') {
       const table = await this.prisma.restaurantTable.findFirst({
-        where: { id: data.tableId, tenantId: user.tenantId },
-        select: { status: true },
+        where: {
+          id: data.tableId,
+          tenantId: user.tenantId,
+          branchId,
+        },
+        select: { status: true, currentSessionId: true, updatedAt: true },
       });
-      if (table?.status !== 'DIRTY') {
-        throw new BadRequestException('A mesa não está mais aguardando limpeza.');
+      if (
+        table?.status !== data.expectedTableStatus ||
+        table.currentSessionId !== null ||
+        table.updatedAt.toISOString() !== data.expectedTableUpdatedAt
+      ) {
+        throw new BadRequestException(
+          'A ocorrência de limpeza mudou desde a recomendação.',
+        );
       }
-      await this.tables.updateStatus(user, data.tableId, {
-        status: 'AVAILABLE',
-        reason: 'Recomendação da IA aplicada: mesa limpa e liberada',
-      });
+      await this.tables.updateStatus(
+        user,
+        data.tableId,
+        {
+          status: 'AVAILABLE',
+          reason: 'Recomendação da IA aplicada: mesa limpa e liberada',
+        },
+        actionLease,
+      );
       return;
     }
 
     if (data.actionKey === 'table.request_bill') {
       const session = await this.prisma.tableSession.findFirst({
-        where: { tenantId: user.tenantId, tableId: data.tableId, status: 'OPEN' },
-        orderBy: { openedAt: 'desc' },
-        select: { bill: { select: { id: true, status: true } } },
+        where: {
+          id: data.tableSessionId,
+          tenantId: user.tenantId,
+          branchId,
+          tableId: data.tableId,
+          status: 'OPEN',
+        },
+        select: {
+          bill: {
+            select: { id: true, status: true, updatedAt: true },
+          },
+        },
       });
-      if (!session?.bill) {
-        throw new BadRequestException('A mesa não tem mais conta aberta.');
+      if (
+        !session?.bill ||
+        session.bill.id !== data.billId ||
+        session.bill.status !== data.expectedBillStatus ||
+        session.bill.updatedAt.toISOString() !== data.expectedBillUpdatedAt
+      ) {
+        throw new BadRequestException(
+          'A sessão ou a conta mudou desde a recomendação.',
+        );
       }
-      if (session.bill.status !== 'OPEN') {
-        throw new BadRequestException('A conta já está em fechamento.');
-      }
-      await this.bills.requestPayment(user, session.bill.id, {
-        note: 'Fechamento solicitado via recomendação da IA (mapa do salão)',
-      });
+      await this.bills.requestPayment(
+        user,
+        data.billId,
+        {
+          note: 'Fechamento solicitado via recomendação da IA (mapa do salão)',
+        },
+        actionLease,
+      );
       return;
     }
 
@@ -434,15 +1164,16 @@ export class ActionService {
   ) {
     const auto = user.sub === AUTOPILOT_ACTOR;
     try {
+      const branchId = this.requireBranch(user);
       const decision = await this.prisma.aiDecisionLog.findFirst({
-        where: { id: decisionId, tenantId: user.tenantId },
+        where: { id: decisionId, tenantId: user.tenantId, branchId },
         select: { id: true },
       });
       if (!decision) return;
       await this.prisma.aiFeedback.create({
         data: {
           tenantId: user.tenantId,
-          branchId: user.branchId as string,
+          branchId,
           decisionLogId: decisionId,
           verdict,
           note:

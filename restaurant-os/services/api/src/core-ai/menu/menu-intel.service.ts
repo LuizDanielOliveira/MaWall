@@ -85,7 +85,12 @@ export class MenuIntelService {
     now: Date = new Date(),
   ): Promise<MenuMatrix | null> {
     const row = await this.prisma.aiInsight.findFirst({
-      where: { tenantId, branchId, type: 'MENU_ENGINEERING', title: MENU_TITLE },
+      where: {
+        tenantId,
+        branchId,
+        type: 'MENU_ENGINEERING',
+        title: MENU_TITLE,
+      },
       orderBy: { createdAt: 'desc' },
       select: { data: true, createdAt: true },
     });
@@ -119,9 +124,15 @@ export class MenuIntelService {
     _now: Date = new Date(),
     limit = 3,
   ): Promise<MenuEvidenceItem[]> {
+    void _now;
     const row = await this.prisma.aiInsight
       .findFirst({
-        where: { tenantId, branchId, type: 'MENU_ENGINEERING', title: MENU_TITLE },
+        where: {
+          tenantId,
+          branchId,
+          type: 'MENU_ENGINEERING',
+          title: MENU_TITLE,
+        },
         orderBy: { createdAt: 'desc' },
         select: { data: true },
       })
@@ -145,7 +156,12 @@ export class MenuIntelService {
     now: Date,
   ): Promise<void> {
     const existing = await this.prisma.aiInsight.findFirst({
-      where: { tenantId, branchId, type: 'MENU_ENGINEERING', title: MENU_TITLE },
+      where: {
+        tenantId,
+        branchId,
+        type: 'MENU_ENGINEERING',
+        title: MENU_TITLE,
+      },
       orderBy: { createdAt: 'desc' },
       select: { id: true },
     });

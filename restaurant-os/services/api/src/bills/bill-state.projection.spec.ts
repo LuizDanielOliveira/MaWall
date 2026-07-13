@@ -10,8 +10,8 @@ import { BILL_AGGREGATE_TYPE, BillEventType } from './bill-events';
 import { BillStateProjection } from './bill-state.projection';
 
 /**
- * A2 — DoD de rebuild do agregado Bill contra o event store REAL: reproduzir o
- * stream e garantir catch-up == rebuild idêntico. Requer Postgres de dev.
+ * A2 — DoD de rebuild do agregado Bill contra o event store isolado: reproduzir
+ * o stream e garantir catch-up == rebuild idêntico em schema descartável.
  */
 describe('BillStateProjection (rebuild DoD)', () => {
   let moduleRef: TestingModule;
@@ -76,26 +76,45 @@ describe('BillStateProjection (rebuild DoD)', () => {
     await append(
       2,
       BillEventType.PaymentRequested,
-      { billId, tableSessionId, status: 'PAYMENT_REQUESTED', totalCents: 1000, paidCents: 0 },
+      {
+        billId,
+        tableSessionId,
+        status: 'PAYMENT_REQUESTED',
+        totalCents: 1000,
+        paidCents: 0,
+      },
       10,
     );
     await append(
       3,
       BillEventType.PaymentRegistered,
-      { billId, tableSessionId, status: 'PAID', totalCents: 1000, paidCents: 1000 },
+      {
+        billId,
+        tableSessionId,
+        status: 'PAID',
+        totalCents: 1000,
+        paidCents: 1000,
+      },
       20,
     );
-    await append(4, BillEventType.Closed, { billId, tableSessionId, status: 'CLOSED' }, 30);
+    await append(
+      4,
+      BillEventType.Closed,
+      { billId, tableSessionId, status: 'CLOSED' },
+      30,
+    );
   }
 
-  function meaningful(row: {
-    status: string;
-    totalCents: number;
-    paidCents: number;
-    paidAt: Date | null;
-    closedAt: Date | null;
-    lastGlobalSeq: bigint;
-  } | null) {
+  function meaningful(
+    row: {
+      status: string;
+      totalCents: number;
+      paidCents: number;
+      paidAt: Date | null;
+      closedAt: Date | null;
+      lastGlobalSeq: bigint;
+    } | null,
+  ) {
     expect(row).not.toBeNull();
     return {
       status: row!.status,

@@ -6,6 +6,7 @@ export type AuthUser = {
   branchId: string | null;
   email: string;
   name: string;
+  authVersion: number;
   roles: string[];
   permissions: string[];
 };
@@ -15,6 +16,8 @@ export type JwtPayload = Record<string, unknown> & {
   tenantId: string;
   branchId: string | null;
   email: string;
+  /** Untrusted until JwtAuthGuard validates and compares it with AuthUser. */
+  authVersion?: number;
 };
 
 export type AuthenticatedRequest = Request & {

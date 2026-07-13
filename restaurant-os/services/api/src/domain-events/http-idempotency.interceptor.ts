@@ -13,10 +13,16 @@ const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const IDEMPOTENCY_KEY = 'idempotency-key';
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9._:-]{8,200}$/;
 
-type IdempotencyRequest = AuthenticatedRequest & {
+type IdempotencyRequest = Omit<
+  AuthenticatedRequest,
+  'baseUrl' | 'body' | 'originalUrl' | 'params' | 'path' | 'query' | 'route'
+> & {
   baseUrl?: string;
+  body?: unknown;
   originalUrl?: string;
+  params?: unknown;
   path?: string;
+  query?: unknown;
   route?: {
     path?: string;
   };

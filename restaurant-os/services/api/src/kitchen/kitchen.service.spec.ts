@@ -48,10 +48,10 @@ describe('KitchenService ticket filters', () => {
               in: expect.arrayContaining([
                 StationType.KITCHEN,
                 StationType.GRILL,
-              ]),
+              ]) as unknown,
             },
           },
-        }),
+        }) as unknown,
       }),
     );
   });
@@ -78,7 +78,7 @@ describe('KitchenService ticket filters', () => {
               tableId: 'table-1',
             },
           },
-        }),
+        }) as unknown,
       }),
     );
   });

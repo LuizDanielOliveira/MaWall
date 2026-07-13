@@ -52,14 +52,19 @@ describe('BillsService workflow guards', () => {
       },
       ...overrides,
     };
+    const audit = { create: jest.fn().mockResolvedValue(undefined) };
+    const realtime = {
+      emitToBranch: jest.fn(),
+      emitToSession: jest.fn(),
+    };
+    const domainEvents = {
+      appendWithin: jest.fn().mockResolvedValue(undefined),
+    };
 
     const service = new BillsService(
       prisma as never,
-      { create: jest.fn() } as never,
-      {
-        emitToBranch: jest.fn(),
-        emitToSession: jest.fn(),
-      } as never,
+      audit as never,
+      realtime as never,
       {
         ensureBranchSettings: jest.fn().mockResolvedValue({
           blockBillRequestWithPendingProduction: true,
@@ -72,9 +77,11 @@ describe('BillsService workflow guards', () => {
           ...settingOverrides,
         }),
       } as never,
+      {} as never,
+      domainEvents as never,
     );
 
-    return { prisma, service };
+    return { audit, domainEvents, prisma, realtime, service };
   }
 
   it('blocks requesting the bill while a draft order exists', async () => {
@@ -142,6 +149,82 @@ describe('BillsService workflow guards', () => {
     ).rejects.toThrow('A conta já foi solicitada');
   });
 
+  it('commits the AI receipt in the same transaction as requesting the bill', async () => {
+    const lease = { executionId: 'execution-1', leaseToken: 'lease-1' };
+    const tx = {
+      $queryRaw: jest
+        .fn()
+        .mockResolvedValueOnce([
+          {
+            id: lease.executionId,
+            status: 'EXECUTING',
+            leaseToken: lease.leaseToken,
+            leaseExpiresAt: new Date(Date.now() + 60_000),
+            effectCommittedAt: null,
+          },
+        ])
+        .mockResolvedValueOnce([{ id: bill.id }]),
+      bill: {
+        findUnique: jest.fn().mockResolvedValue({
+          ...bill,
+          status: BillStatus.OPEN,
+          serviceFeeCents: 0,
+          discountCents: 0,
+          paidCents: 0,
+          items: [{ totalCents: 2_000 }],
+          payments: [],
+        }),
+        update: jest.fn(({ data }: { data: { status: BillStatus } }) =>
+          Promise.resolve({ ...bill, ...data }),
+        ),
+      },
+      restaurantTable: {
+        update: jest.fn().mockResolvedValue({
+          ...bill.session.table,
+          status: TableStatus.WAITING_PAYMENT,
+        }),
+      },
+      tableStatusHistory: {
+        create: jest.fn().mockResolvedValue({ id: 'history-1' }),
+      },
+      tableSessionEvent: {
+        create: jest.fn().mockResolvedValue({ id: 'event-1' }),
+      },
+      aiActionExecution: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+    const { domainEvents, service } = createService({
+      $transaction: jest.fn(
+        (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+      ),
+    });
+    jest.spyOn(service, 'findOne').mockResolvedValue({
+      ...bill,
+      status: BillStatus.PAYMENT_REQUESTED,
+    } as never);
+
+    await service.requestPayment(user as never, bill.id, {}, lease);
+
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
+    expect(domainEvents.appendWithin).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({
+        eventType: 'bill.payment_requested',
+        causationId: lease.executionId,
+      }),
+    );
+    expect(tx.aiActionExecution.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          id: lease.executionId,
+          leaseToken: lease.leaseToken,
+          effectCommittedAt: null,
+        }) as unknown,
+      }),
+    );
+  });
+
   it('links a registered payment to the open cash register', async () => {
     const payment = {
       id: 'payment-1',
@@ -149,6 +232,7 @@ describe('BillsService workflow guards', () => {
       amountCents: 2_000,
     };
     const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'cash-1' }]),
       bill: {
         findUnique: jest
           .fn()
@@ -172,7 +256,6 @@ describe('BillsService workflow guards', () => {
           Promise.resolve({
             ...bill,
             ...data,
-            status: BillStatus.PAID,
           }),
         ),
       },
@@ -193,7 +276,11 @@ describe('BillsService workflow guards', () => {
           status: BillStatus.PAYMENT_REQUESTED,
         }),
       },
-      $transaction: jest.fn().mockImplementation((callback) => callback(tx)),
+      $transaction: jest
+        .fn()
+        .mockImplementation(
+          (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+        ),
     });
     jest.spyOn(service, 'findOne').mockResolvedValue({
       ...bill,
@@ -210,7 +297,7 @@ describe('BillsService workflow guards', () => {
         cashRegisterId: 'cash-1',
         method: PaymentMethod.PIX_EXTERNAL,
         amountCents: 2_000,
-      }),
+      }) as unknown,
     });
   });
 
@@ -223,6 +310,7 @@ describe('BillsService workflow guards', () => {
       changeCents: 500,
     };
     const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'cash-1' }]),
       bill: {
         findUnique: jest
           .fn()
@@ -242,20 +330,41 @@ describe('BillsService workflow guards', () => {
             items: [{ totalCents: 2_000 }],
             payments: [payment],
           }),
-        update: jest.fn().mockImplementation(({ data }) => Promise.resolve({ ...bill, ...data })),
+        update: jest
+          .fn()
+          .mockImplementation(({ data }) =>
+            Promise.resolve({ ...bill, ...data }),
+          ),
       },
-      cashRegister: { findFirst: jest.fn().mockResolvedValue({ id: 'cash-1' }) },
+      cashRegister: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'cash-1' }),
+      },
       externalPaymentRecord: { create: jest.fn().mockResolvedValue(payment) },
-      tableSessionEvent: { create: jest.fn().mockResolvedValue({ id: 'event-1' }) },
+      tableSessionEvent: {
+        create: jest.fn().mockResolvedValue({ id: 'event-1' }),
+      },
     };
     const { service } = createService(
       {
-        bill: { findFirst: jest.fn().mockResolvedValue({ ...bill, status: BillStatus.PAYMENT_REQUESTED, totalCents: 2_000, paidCents: 0 }) },
-        $transaction: jest.fn().mockImplementation((callback) => callback(tx)),
+        bill: {
+          findFirst: jest.fn().mockResolvedValue({
+            ...bill,
+            status: BillStatus.PAYMENT_REQUESTED,
+            totalCents: 2_000,
+            paidCents: 0,
+          }),
+        },
+        $transaction: jest
+          .fn()
+          .mockImplementation(
+            (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+          ),
       },
       { allowOverpayment: true },
     );
-    jest.spyOn(service, 'findOne').mockResolvedValue({ ...bill, status: BillStatus.PAID } as never);
+    jest
+      .spyOn(service, 'findOne')
+      .mockResolvedValue({ ...bill, status: BillStatus.PAID } as never);
 
     await service.registerPayment(user as never, bill.id, {
       method: PaymentMethod.CASH,
@@ -267,7 +376,113 @@ describe('BillsService workflow guards', () => {
         amountCents: 2_000,
         tenderedCents: 2_500,
         changeCents: 500,
-      }),
+      }) as unknown,
     });
+  });
+
+  it('serializes concurrent payments and credits the bill only once', async () => {
+    const sharedPayments: Array<{
+      id: string;
+      method: PaymentMethod;
+      amountCents: number;
+      tenderedCents: number;
+      changeCents: number;
+    }> = [];
+    let sharedStatus: BillStatus = BillStatus.PAYMENT_REQUESTED;
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'locked-row' }]),
+      bill: {
+        findUnique: jest.fn().mockImplementation(() =>
+          Promise.resolve({
+            ...bill,
+            status: sharedStatus,
+            serviceFeeCents: 0,
+            discountCents: 0,
+            items: [{ totalCents: 2_000 }],
+            payments: [...sharedPayments],
+          }),
+        ),
+        update: jest
+          .fn()
+          .mockImplementation(({ data }: { data: { status?: BillStatus } }) => {
+            sharedStatus = data.status ?? sharedStatus;
+            return Promise.resolve({
+              ...bill,
+              ...data,
+              status: sharedStatus,
+            });
+          }),
+      },
+      externalPaymentRecord: {
+        create: jest
+          .fn()
+          .mockImplementation(
+            ({
+              data,
+            }: {
+              data: Omit<(typeof sharedPayments)[number], 'id'>;
+            }) => {
+              const payment = {
+                id: `payment-${sharedPayments.length + 1}`,
+                method: data.method,
+                amountCents: data.amountCents,
+                tenderedCents: data.tenderedCents,
+                changeCents: data.changeCents,
+              };
+              sharedPayments.push(payment);
+              return Promise.resolve(payment);
+            },
+          ),
+      },
+      tableSessionEvent: {
+        create: jest.fn().mockResolvedValue({ id: 'event-1' }),
+      },
+    };
+    let transactionQueue = Promise.resolve();
+    const transaction = jest
+      .fn()
+      .mockImplementation(
+        (callback: (client: typeof tx) => Promise<unknown>) => {
+          const result = transactionQueue.then(() => callback(tx));
+          transactionQueue = result.then(
+            () => undefined,
+            () => undefined,
+          );
+          return result;
+        },
+      );
+    const { service } = createService({
+      bill: {
+        findFirst: jest.fn().mockResolvedValue({
+          ...bill,
+          status: BillStatus.PAYMENT_REQUESTED,
+        }),
+      },
+      $transaction: transaction,
+    });
+    jest.spyOn(service, 'findOne').mockResolvedValue({
+      ...bill,
+      status: BillStatus.PAID,
+    } as never);
+
+    const results = await Promise.allSettled([
+      service.registerPayment(user as never, bill.id, {
+        method: PaymentMethod.PIX_EXTERNAL,
+        amountCents: 2_000,
+      }),
+      service.registerPayment(user as never, bill.id, {
+        method: PaymentMethod.PIX_EXTERNAL,
+        amountCents: 2_000,
+      }),
+    ]);
+
+    expect(
+      results.filter((result) => result.status === 'fulfilled'),
+    ).toHaveLength(1);
+    expect(
+      results.filter((result) => result.status === 'rejected'),
+    ).toHaveLength(1);
+    expect(sharedPayments).toHaveLength(1);
+    expect(sharedPayments[0].amountCents).toBe(2_000);
   });
 });

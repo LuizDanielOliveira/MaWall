@@ -1,7 +1,13 @@
 import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { CompleteDeliveryDto, ConfirmCourierReturnDto, CreateDeliveryDto, DeliveryConfigDto, DispatchDeliveryDto } from './delivery.dto';
+import {
+  CompleteDeliveryDto,
+  ConfirmCourierReturnDto,
+  CreateDeliveryDto,
+  DeliveryConfigDto,
+  DispatchDeliveryDto,
+} from './delivery.dto';
 
 describe('Delivery DTOs', () => {
   it('aceita um pedido válido e transforma os itens aninhados', async () => {
@@ -56,8 +62,12 @@ describe('Delivery DTOs', () => {
   });
 
   it('impede quilometragem de retorno negativa', async () => {
-    const valid = plainToInstance(ConfirmCourierReturnDto, { actualReturnMeters: 8400 });
-    const invalid = plainToInstance(ConfirmCourierReturnDto, { actualReturnMeters: -1 });
+    const valid = plainToInstance(ConfirmCourierReturnDto, {
+      actualReturnMeters: 8400,
+    });
+    const invalid = plainToInstance(ConfirmCourierReturnDto, {
+      actualReturnMeters: -1,
+    });
     await expect(validate(valid)).resolves.toHaveLength(0);
     expect(await validate(invalid)).not.toHaveLength(0);
   });

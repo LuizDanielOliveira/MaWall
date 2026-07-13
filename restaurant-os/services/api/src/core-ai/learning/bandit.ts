@@ -50,7 +50,11 @@ function emptyArm(): BanditArm {
 }
 
 /** Atualiza um braço com um resultado real (imutável). */
-export function updateArm(state: BanditState, key: string, success: boolean): BanditState {
+export function updateArm(
+  state: BanditState,
+  key: string,
+  success: boolean,
+): BanditState {
   const arm = state[key] ?? emptyArm();
   return {
     ...state,
@@ -72,7 +76,11 @@ export function totalPulls(state: BanditState): number {
 }
 
 /** Escore UCB: exploita o que funciona + explora o pouco testado. */
-export function ucbScore(arm: BanditArm | undefined, total: number, c = EXPLORATION_C): number {
+export function ucbScore(
+  arm: BanditArm | undefined,
+  total: number,
+  c = EXPLORATION_C,
+): number {
   const n = (arm?.successes ?? 0) + (arm?.failures ?? 0);
   const bonus = c * Math.sqrt(Math.log(total + 1) / (n + 1));
   return armMean(arm) + bonus;

@@ -1,7 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { EvidenceService } from '../retrieval/evidence.service';
 import { ForecastService } from '../patterns/forecast.service';
@@ -114,7 +113,10 @@ const TOOLS: Anthropic.Tool[] = [
     input_schema: {
       type: 'object',
       properties: {
-        days: { type: 'number', description: 'janela em dias (padrão 30, máx 90)' },
+        days: {
+          type: 'number',
+          description: 'janela em dias (padrão 30, máx 90)',
+        },
       },
     },
   },
@@ -210,7 +212,10 @@ export class AssistantChatService {
     private readonly costGuard: CostGuardService,
   ) {
     const apiKey = configService.get<string>('ANTHROPIC_API_KEY');
-    this.model = configService.get<string>('ANTHROPIC_MODEL', 'claude-sonnet-5');
+    this.model = configService.get<string>(
+      'ANTHROPIC_MODEL',
+      'claude-sonnet-5',
+    );
     this.client = apiKey ? new Anthropic({ apiKey }) : null;
   }
 
@@ -233,7 +238,11 @@ export class AssistantChatService {
       const now = new Date();
       switch (name) {
         case 'get_current_situation': {
-          const { riskLevel, evidence } = await this.evidence.gather(tenantId, branchId, now);
+          const { riskLevel, evidence } = await this.evidence.gather(
+            tenantId,
+            branchId,
+            now,
+          );
           for (const item of evidence) sourceRefs.set(item.ref, item.summary);
           return { riskLevel, evidence };
         }
@@ -242,13 +251,18 @@ export class AssistantChatService {
             this.forecast.latest(tenantId, branchId, now),
             this.forecastAccuracy.latest(tenantId, branchId),
           ]);
-          if (forecast) sourceRefs.set(`forecast:${branchId}`, 'Previsão de ocupação');
+          if (forecast)
+            sourceRefs.set(`forecast:${branchId}`, 'Previsão de ocupação');
           return { forecast, accuracy };
         }
         case 'get_operating_profile':
-          return { profile: await this.patterns.getProfile(tenantId, branchId, now) };
+          return {
+            profile: await this.patterns.getProfile(tenantId, branchId, now),
+          };
         case 'get_ai_performance':
-          return { performance: await this.feedback.evaluate(tenantId, branchId) };
+          return {
+            performance: await this.feedback.evaluate(tenantId, branchId),
+          };
         case 'get_pending_actions': {
           const pending = await this.actions.pending(tenantId, branchId, now);
           for (const rec of pending) {
@@ -260,15 +274,24 @@ export class AssistantChatService {
         case 'get_menu':
           return this.toolMenu(tenantId, branchId, now, sourceRefs);
         case 'get_sales':
-          return this.toolSales(tenantId, branchId, now, Number(input.days) || 30);
+          return this.toolSales(
+            tenantId,
+            branchId,
+            now,
+            Number(input.days) || 30,
+          );
         case 'get_inventory':
           return this.toolInventory(tenantId, branchId, now);
         case 'get_learned_patterns': {
-          const hyp = await this.consolidation.latest(tenantId, branchId).catch(() => null);
+          const hyp = await this.consolidation
+            .latest(tenantId, branchId)
+            .catch(() => null);
           return { patterns: (hyp?.items ?? []).map((h) => h.statement) };
         }
         case 'get_ai_impact':
-          return { impact: await this.economics.report(tenantId, branchId, 7, now) };
+          return {
+            impact: await this.economics.report(tenantId, branchId, 7, now),
+          };
         case 'get_what_works':
           return { arms: await this.bandit.report(tenantId, branchId) };
         case 'get_delivery_ops':
@@ -286,7 +309,9 @@ export class AssistantChatService {
 
     // Circuit breaker de custo: passou do teto diário do tenant → responde no
     // modo determinístico (a partir das ferramentas) até o dia virar.
-    const budgetOk = this.client ? await this.costGuard.withinBudget(tenantId) : false;
+    const budgetOk = this.client
+      ? await this.costGuard.withinBudget(tenantId)
+      : false;
     if (this.client && budgetOk) {
       try {
         const result = await this.runLlm(question, history, runTool);
@@ -296,7 +321,9 @@ export class AssistantChatService {
         outputTokens = result.outputTokens;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        this.logger.warn(`Chat LLM falhou, caindo no determinístico: ${message}`);
+        this.logger.warn(
+          `Chat LLM falhou, caindo no determinístico: ${message}`,
+        );
         answer = await this.deterministicAnswer(runTool);
         source = 'deterministic';
       }
@@ -350,7 +377,7 @@ export class AssistantChatService {
       })
       .catch(() => []);
     return rows
-      .map((row) => {
+      .map((row): ChatHistoryItem => {
         const d = (row.decisionData ?? {}) as {
           question?: string;
           answer?: string;
@@ -362,7 +389,7 @@ export class AssistantChatService {
           answer: d.answer ?? '',
           source: d.source === 'deterministic' ? 'deterministic' : 'llm',
           createdAt: row.createdAt.toISOString(),
-        } as ChatHistoryItem;
+        };
       })
       .filter((h) => h.question.length > 0);
   }
@@ -371,7 +398,10 @@ export class AssistantChatService {
   private async runLlm(
     question: string,
     history: ChatMessage[],
-    runTool: (name: string, input?: Record<string, unknown>) => Promise<unknown>,
+    runTool: (
+      name: string,
+      input?: Record<string, unknown>,
+    ) => Promise<unknown>,
   ): Promise<{ answer: string; inputTokens: number; outputTokens: number }> {
     const client = this.client as Anthropic;
     const messages: Anthropic.MessageParam[] = [
@@ -451,7 +481,11 @@ export class AssistantChatService {
       .map((block) => (block.type === 'text' ? block.text : ''))
       .join('')
       .trim();
-    return { answer: text || 'Não consegui concluir a análise.', inputTokens, outputTokens };
+    return {
+      answer: text || 'Não consegui concluir a análise.',
+      inputTokens,
+      outputTokens,
+    };
   }
 
   /** Fallback sem LLM: resume a situação a partir das ferramentas (honesto). */
@@ -462,7 +496,10 @@ export class AssistantChatService {
       riskLevel: string;
       evidence: Array<{ summary: string }>;
     };
-    const top = situation.evidence.slice(0, 4).map((e) => `• ${e.summary}`).join('\n');
+    const top = situation.evidence
+      .slice(0, 4)
+      .map((e) => `• ${e.summary}`)
+      .join('\n');
     return (
       `IA textual indisponível (sem chave de LLM). Situação atual — risco ${situation.riskLevel}:\n` +
       (top || 'Sem sinais operacionais no momento.')
@@ -500,7 +537,10 @@ export class AssistantChatService {
         category: p.category?.name ?? 'Sem categoria',
         priceReais: +(p.priceCents / 100).toFixed(2),
         costReais: +(p.costCents / 100).toFixed(2),
-        marginPct: p.priceCents > 0 ? Math.round((1 - p.costCents / p.priceCents) * 100) : null,
+        marginPct:
+          p.priceCents > 0
+            ? Math.round((1 - p.costCents / p.priceCents) * 100)
+            : null,
         available: p.isAvailable,
       };
     });
@@ -519,12 +559,22 @@ export class AssistantChatService {
     const [grouped, products] = await Promise.all([
       this.prisma.orderItem.groupBy({
         by: ['productId'],
-        where: { tenantId, branchId, cancelledAt: null, createdAt: { gte: since } },
+        where: {
+          tenantId,
+          branchId,
+          cancelledAt: null,
+          createdAt: { gte: since },
+        },
         _sum: { quantity: true },
       }),
       this.prisma.product.findMany({
         where: { tenantId, branchId, isActive: true },
-        select: { id: true, name: true, priceCents: true, category: { select: { name: true } } },
+        select: {
+          id: true,
+          name: true,
+          priceCents: true,
+          category: { select: { name: true } },
+        },
       }),
     ]);
     const byId = new Map(products.map((p) => [p.id, p]));
@@ -541,11 +591,15 @@ export class AssistantChatService {
         };
       })
       .sort((a, b) => b.qty - a.qty);
-    const neverSold = products.filter((p) => !soldIds.has(p.id)).map((p) => p.name);
+    const neverSold = products
+      .filter((p) => !soldIds.has(p.id))
+      .map((p) => p.name);
     return {
       windowDays: window,
       totalUnits: sold.reduce((s, x) => s + x.qty, 0),
-      totalRevenueReais: +sold.reduce((s, x) => s + x.revenueReais, 0).toFixed(2),
+      totalRevenueReais: +sold
+        .reduce((s, x) => s + x.revenueReais, 0)
+        .toFixed(2),
       topSellers: sold.slice(0, 25),
       neverSold: neverSold.slice(0, 40),
       neverSoldCount: neverSold.length,
@@ -553,11 +607,20 @@ export class AssistantChatService {
   }
 
   /** Estoque de insumos: saldo/mínimo/unidade + os em risco de ruptura. */
-  private async toolInventory(tenantId: string, branchId: string, now: Date): Promise<unknown> {
+  private async toolInventory(
+    tenantId: string,
+    branchId: string,
+    now: Date,
+  ): Promise<unknown> {
     const [ingredients, risk] = await Promise.all([
       this.prisma.ingredient.findMany({
         where: { tenantId, branchId, isActive: true },
-        select: { name: true, currentStock: true, minimumStock: true, unit: true },
+        select: {
+          name: true,
+          currentStock: true,
+          minimumStock: true,
+          unit: true,
+        },
         orderBy: { name: 'asc' },
         take: 120,
       }),
@@ -601,7 +664,7 @@ export class AssistantChatService {
             source: entry.source,
             toolsUsed: entry.toolsUsed,
             refs: entry.refs,
-          } as unknown as Prisma.InputJsonValue,
+          },
         },
       });
       if (entry.source === 'llm') {
@@ -614,11 +677,11 @@ export class AssistantChatService {
             provider: 'anthropic',
             model: this.model,
             promptVersion: 'chat-v1',
-            input: { toolsUsed: entry.toolsUsed } as unknown as Prisma.InputJsonValue,
+            input: { toolsUsed: entry.toolsUsed },
             output: {
               inputTokens: entry.inputTokens,
               outputTokens: entry.outputTokens,
-            } as unknown as Prisma.InputJsonValue,
+            },
             latencyMs: entry.latencyMs,
             costCents: Math.round((inputUsd + outputUsd) * 100),
           },
@@ -653,17 +716,34 @@ export class AssistantChatService {
         select: { name: true, vehicle: true, status: true },
       }),
       this.prisma.deliveryOrder.findMany({
-        where: { tenantId, branchId, status: { in: ['PENDING', 'ASSIGNED', 'DISPATCHED'] } },
+        where: {
+          tenantId,
+          branchId,
+          status: { in: ['PENDING', 'ASSIGNED', 'DISPATCHED'] },
+        },
         select: {
-          id: true, code: true, customerName: true, neighborhood: true, status: true,
-          totalCents: true, deliveryFeeCents: true, distanceMeters: true,
-          etaMinutes: true, dispatchedAt: true, placedAt: true,
+          id: true,
+          code: true,
+          customerName: true,
+          neighborhood: true,
+          status: true,
+          totalCents: true,
+          deliveryFeeCents: true,
+          distanceMeters: true,
+          etaMinutes: true,
+          dispatchedAt: true,
+          placedAt: true,
         },
         orderBy: { placedAt: 'asc' },
         take: 40,
       }),
       this.prisma.deliveryOrder.findMany({
-        where: { tenantId, branchId, status: 'DELIVERED', deliveredAt: { gte: startOfDay } },
+        where: {
+          tenantId,
+          branchId,
+          status: 'DELIVERED',
+          deliveredAt: { gte: startOfDay },
+        },
         select: { deliveryFeeCents: true, totalCents: true },
       }),
     ]);
@@ -674,7 +754,10 @@ export class AssistantChatService {
         ? Math.round((now.getTime() - d.dispatchedAt.getTime()) / 60_000)
         : null;
       const lateMin =
-        d.status === 'DISPATCHED' && outMin != null && d.etaMinutes != null && outMin > d.etaMinutes + 5
+        d.status === 'DISPATCHED' &&
+        outMin != null &&
+        d.etaMinutes != null &&
+        outMin > d.etaMinutes + 5
           ? outMin - d.etaMinutes
           : 0;
       sourceRefs.set(`delivery:${d.id}`, `${d.code} · ${d.customerName}`);
@@ -686,14 +769,19 @@ export class AssistantChatService {
         status: d.status,
         totalCents: d.totalCents,
         taxaCents: d.deliveryFeeCents,
-        distanciaKm: d.distanceMeters != null ? Math.round(d.distanceMeters / 100) / 10 : null,
+        distanciaKm:
+          d.distanceMeters != null
+            ? Math.round(d.distanceMeters / 100) / 10
+            : null,
         etaMin: d.etaMinutes,
         minutosEmRota: outMin,
         atrasoMin: lateMin,
       };
     });
     const feesTodayCents =
-      deliveries.filter((d) => d.taxaCents != null).reduce((s, d) => s + (d.taxaCents ?? 0), 0) +
+      deliveries
+        .filter((d) => d.taxaCents != null)
+        .reduce((s, d) => s + (d.taxaCents ?? 0), 0) +
       deliveredToday.reduce((s, d) => s + (d.deliveryFeeCents ?? 0), 0);
 
     return {

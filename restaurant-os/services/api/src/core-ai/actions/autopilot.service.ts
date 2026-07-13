@@ -1,8 +1,4 @@
-import {
-  BadRequestException,
-  Injectable,
-  Logger,
-} from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import type { JwtPayload } from '../../auth/auth.types';
@@ -48,6 +44,14 @@ export interface AutopilotGovernance {
 
 type AutopilotConfig = Partial<Record<ActionKey, boolean>>;
 
+/**
+ * Fail-safe global: autonomia só existe com opt-in textual explícito.
+ * Valor ausente, vazio, inválido ou legado mantém o executor desligado.
+ */
+export function isAutopilotGloballyEnabled(value: string | undefined): boolean {
+  return value?.trim().toLowerCase() === 'true';
+}
+
 @Injectable()
 export class AutopilotService {
   private readonly logger = new Logger(AutopilotService.name);
@@ -59,14 +63,24 @@ export class AutopilotService {
     private readonly audit: AuditLogService,
   ) {}
 
-  /** Kill-switch global (emergência). Default ligado; o que trava é o per-ação. */
+  /** Kill-switch global (emergência). Default OFF, sempre fail-safe. */
   private globalEnabled(): boolean {
-    return this.config.get<string>('AUTOPILOT_ENABLED', 'true') !== 'false';
+    return isAutopilotGloballyEnabled(
+      this.config.get<string>('AUTOPILOT_ENABLED'),
+    );
   }
 
-  async getConfig(tenantId: string, branchId: string): Promise<AutopilotConfig> {
+  async getConfig(
+    tenantId: string,
+    branchId: string,
+  ): Promise<AutopilotConfig> {
     const row = await this.prisma.aiInsight.findFirst({
-      where: { tenantId, branchId, type: 'GENERAL', title: AUTOPILOT_CONFIG_TITLE },
+      where: {
+        tenantId,
+        branchId,
+        type: 'GENERAL',
+        title: AUTOPILOT_CONFIG_TITLE,
+      },
       orderBy: { createdAt: 'desc' },
       select: { data: true },
     });
@@ -80,7 +94,9 @@ export class AutopilotService {
     branchId: string,
   ): Promise<AutopilotGovernance> {
     const config = await this.getConfig(tenantId, branchId);
-    const since = new Date(Date.now() - GOVERNANCE_WINDOW_DAYS * 24 * 60 * 60 * 1000);
+    const since = new Date(
+      Date.now() - GOVERNANCE_WINDOW_DAYS * 24 * 60 * 60 * 1000,
+    );
     const keys = Object.keys(ACTION_CATALOG) as ActionKey[];
 
     const actions = await Promise.all(
@@ -137,6 +153,11 @@ export class AutopilotService {
     const key = actionKey as ActionKey;
 
     if (enabled) {
+      if (!this.globalEnabled()) {
+        throw new BadRequestException(
+          'Piloto automático está bloqueado globalmente. Conclua o gate de segurança antes de habilitar ações.',
+        );
+      }
       const governance = await this.getGovernance(tenantId, branchId);
       const target = governance.actions.find((a) => a.actionKey === key);
       if (!target?.eligible) {
@@ -150,7 +171,12 @@ export class AutopilotService {
     const next = { ...config, [key]: enabled };
 
     const existing = await this.prisma.aiInsight.findFirst({
-      where: { tenantId, branchId, type: 'GENERAL', title: AUTOPILOT_CONFIG_TITLE },
+      where: {
+        tenantId,
+        branchId,
+        type: 'GENERAL',
+        title: AUTOPILOT_CONFIG_TITLE,
+      },
       orderBy: { createdAt: 'desc' },
       select: { id: true },
     });
@@ -161,9 +187,14 @@ export class AutopilotService {
       data: next as unknown as Prisma.InputJsonValue,
     };
     if (existing) {
-      await this.prisma.aiInsight.update({ where: { id: existing.id }, data: payload });
+      await this.prisma.aiInsight.update({
+        where: { id: existing.id },
+        data: payload,
+      });
     } else {
-      await this.prisma.aiInsight.create({ data: { tenantId, branchId, ...payload } });
+      await this.prisma.aiInsight.create({
+        data: { tenantId, branchId, ...payload },
+      });
     }
 
     await this.audit.create({
@@ -228,11 +259,27 @@ export class AutopilotService {
           },
           orderBy: { createdAt: 'asc' },
           take: 10,
-          select: { id: true },
+          select: { id: true, actionKey: true },
         });
 
         for (const rec of pending) {
           try {
+            // Revalida kill-switch e toggle imediatamente antes do comando.
+            if (!this.globalEnabled()) return executed;
+            const current = await this.getGovernance(
+              branch.tenantId,
+              branch.id,
+            );
+            if (
+              !current.actions.some(
+                (action) =>
+                  action.actionKey === rec.actionKey &&
+                  activeKeys.includes(action.actionKey) &&
+                  action.enabled,
+              )
+            ) {
+              continue;
+            }
             const result = await this.actions.autoApply(
               branch.tenantId,
               branch.id,
@@ -245,7 +292,8 @@ export class AutopilotService {
             );
           } catch (error) {
             // Estado mudou entre a leitura e o apply → ignora silenciosamente.
-            const message = error instanceof Error ? error.message : String(error);
+            const message =
+              error instanceof Error ? error.message : String(error);
             this.logger.debug(`Autopilot pulou ${rec.id}: ${message}`);
           }
         }
@@ -274,7 +322,7 @@ export class AutopilotService {
           source: 'ai-autopilot',
           actionKey: result.actionKey,
           tableId: result.tableId,
-        } as unknown as Prisma.InputJsonValue,
+        },
       },
     });
   }

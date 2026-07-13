@@ -46,7 +46,9 @@ export class LeaderLockService {
             SELECT pg_try_advisory_xact_lock(${key}::int) AS locked
           `;
           if (!rows[0]?.locked) {
-            this.logger.debug(`Trava "${name}" já está com outro pod — pulando tick.`);
+            this.logger.debug(
+              `Trava "${name}" já está com outro pod — pulando tick.`,
+            );
             return;
           }
           acquired = true;
@@ -59,7 +61,9 @@ export class LeaderLockService {
       // Fail-open: se o mecanismo de trava falhar (ex.: DB sem advisory lock),
       // não trava a operação — roda direto (pior caso = comportamento antigo).
       if (!acquired) {
-        this.logger.warn(`Trava "${name}" indisponível (${message}); rodando sem trava.`);
+        this.logger.warn(
+          `Trava "${name}" indisponível (${message}); rodando sem trava.`,
+        );
         await fn();
         return true;
       }

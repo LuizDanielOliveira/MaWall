@@ -148,7 +148,8 @@ export function classifyMenu(
 
   // Mais relevante primeiro: maior contribuição total, depois mais vendido.
   items.sort(
-    (a, b) => b.marginTotalCents - a.marginTotalCents || b.unitsSold - a.unitsSold,
+    (a, b) =>
+      b.marginTotalCents - a.marginTotalCents || b.unitsSold - a.unitsSold,
   );
 
   return {
@@ -176,7 +177,10 @@ export interface MenuEvidenceItem {
  * cavalo-de-carga com volume (vazamento de margem), abacaxi que ainda vende
  * (candidato a sair) e quebra-cabeça (promover). Ordenado por impacto.
  */
-export function menuEvidence(matrix: MenuMatrix, limit = 3): MenuEvidenceItem[] {
+export function menuEvidence(
+  matrix: MenuMatrix,
+  limit = 3,
+): MenuEvidenceItem[] {
   const money = (cents: number) =>
     `R$ ${(cents / 100).toLocaleString('pt-BR', {
       minimumFractionDigits: 2,
@@ -227,7 +231,6 @@ export function menuEvidence(matrix: MenuMatrix, limit = 3): MenuEvidenceItem[] 
 export function menuSummary(matrix: MenuMatrix): string {
   const c = matrix.byClass;
   const missing = matrix.itemsSampled - matrix.withCost;
-  const gap =
-    missing > 0 ? ` · ${missing} sem custo cadastrado` : '';
+  const gap = missing > 0 ? ` · ${missing} sem custo cadastrado` : '';
   return `${matrix.withCost} pratos classificados: ${c.star} estrela, ${c.plowhorse} cavalo-de-carga, ${c.puzzle} quebra-cabeça, ${c.dog} abacaxi${gap}`;
 }

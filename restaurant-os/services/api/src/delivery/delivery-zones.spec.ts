@@ -1,7 +1,18 @@
-import { DEFAULT_DELIVERY_CONFIG, feeForDistance, normalizeConfig } from './delivery-zones';
+import {
+  DEFAULT_DELIVERY_CONFIG,
+  feeForDistance,
+  normalizeConfig,
+} from './delivery-zones';
 
 describe('zonas de entrega (núcleo puro)', () => {
-  const cfg = { maxKm: 10, zones: [{ maxKm: 3, feeCents: 500 }, { maxKm: 6, feeCents: 800 }, { maxKm: 10, feeCents: 1200 }] };
+  const cfg = {
+    maxKm: 10,
+    zones: [
+      { maxKm: 3, feeCents: 500 },
+      { maxKm: 6, feeCents: 800 },
+      { maxKm: 10, feeCents: 1200 },
+    ],
+  };
 
   it('taxa pela faixa: pega a primeira zona que cobre a distância', () => {
     expect(feeForDistance(1.2, cfg).feeCents).toBe(500);
@@ -23,7 +34,13 @@ describe('zonas de entrega (núcleo puro)', () => {
   });
 
   it('normalizeConfig ordena zonas, arredonda e cai no default quando vazio', () => {
-    const n = normalizeConfig({ maxKm: 8, zones: [{ maxKm: 6, feeCents: 800 }, { maxKm: 3, feeCents: 500 }] });
+    const n = normalizeConfig({
+      maxKm: 8,
+      zones: [
+        { maxKm: 6, feeCents: 800 },
+        { maxKm: 3, feeCents: 500 },
+      ],
+    });
     expect(n.zones.map((z) => z.maxKm)).toEqual([3, 6]);
     expect(normalizeConfig(null)).toEqual(DEFAULT_DELIVERY_CONFIG);
     expect(normalizeConfig({ zones: [] }).zones.length).toBeGreaterThan(0);

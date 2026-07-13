@@ -12,12 +12,11 @@ import { OrderStateProjection } from './order-state.projection';
 import { OrderItemStateProjection } from './order-item-state.projection';
 
 /**
- * Prova o DoD da Fase 1 (spine event-sourced) contra o event store REAL:
+ * Prova o DoD da Fase 1 (spine event-sourced) contra event store isolado:
  * reproduzir os eventos do agregado Order e garantir que o catch-up incremental
  * e o rebuild (drop + replay do zero) produzem estado IDÊNTICO.
  *
- * Requer o Postgres de dev de pé (docker-compose). Isolado por aggregateId
- * aleatório e auto-limpante.
+ * O runner cria um schema exclusivo, aplica migrations e o remove ao final.
  */
 describe('OrderStateProjection (rebuild DoD)', () => {
   let moduleRef: TestingModule;
@@ -96,19 +95,40 @@ describe('OrderStateProjection (rebuild DoD)', () => {
     await appendEvent(
       2,
       OrderEventType.ItemAdded,
-      { orderId, orderItemId: items[0], productId: 'p1', quantity: 1, unitPrice: 10, status: 'DRAFT' },
+      {
+        orderId,
+        orderItemId: items[0],
+        productId: 'p1',
+        quantity: 1,
+        unitPrice: 10,
+        status: 'DRAFT',
+      },
       at(10),
     );
     await appendEvent(
       3,
       OrderEventType.ItemAdded,
-      { orderId, orderItemId: items[1], productId: 'p2', quantity: 1, unitPrice: 20, status: 'DRAFT' },
+      {
+        orderId,
+        orderItemId: items[1],
+        productId: 'p2',
+        quantity: 1,
+        unitPrice: 20,
+        status: 'DRAFT',
+      },
       at(20),
     );
     await appendEvent(
       4,
       OrderEventType.ItemAdded,
-      { orderId, orderItemId: items[2], productId: 'p3', quantity: 1, unitPrice: 30, status: 'DRAFT' },
+      {
+        orderId,
+        orderItemId: items[2],
+        productId: 'p3',
+        quantity: 1,
+        unitPrice: 30,
+        status: 'DRAFT',
+      },
       at(30),
     );
     await appendEvent(
@@ -156,14 +176,16 @@ describe('OrderStateProjection (rebuild DoD)', () => {
     );
   }
 
-  function meaningful(row: {
-    status: string;
-    itemCount: number;
-    cancelledItems: number;
-    sentAt: Date | null;
-    cancelledAt: Date | null;
-    lastGlobalSeq: bigint;
-  } | null) {
+  function meaningful(
+    row: {
+      status: string;
+      itemCount: number;
+      cancelledItems: number;
+      sentAt: Date | null;
+      cancelledAt: Date | null;
+      lastGlobalSeq: bigint;
+    } | null,
+  ) {
     expect(row).not.toBeNull();
     return {
       status: row!.status,

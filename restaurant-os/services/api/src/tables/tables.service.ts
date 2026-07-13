@@ -12,7 +12,17 @@ import {
 } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
+import {
+  type AiActionLease,
+  lockCurrentAiActionLease,
+  markAiActionEffectCommitted,
+} from '../database/ai-action-lease';
 import { PrismaService } from '../database/prisma.service';
+import { lockRestaurantTableForUpdate } from '../database/transaction-locks';
+import {
+  DomainEventsService,
+  NOOP_DOMAIN_EVENTS,
+} from '../domain-events/domain-events.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { CreateTableDto } from './dto/create-table.dto';
 import { UpdateTableStatusDto } from './dto/update-table-status.dto';
@@ -24,6 +34,7 @@ export class TablesService {
     private readonly prisma: PrismaService,
     private readonly auditLogService: AuditLogService,
     private readonly realtimeService: RealtimeService,
+    private readonly domainEventsService: DomainEventsService = NOOP_DOMAIN_EVENTS,
   ) {}
 
   private getBranchId(user: JwtPayload) {
@@ -323,7 +334,12 @@ export class TablesService {
     return updated;
   }
 
-  async updateStatus(user: JwtPayload, id: string, dto: UpdateTableStatusDto) {
+  async updateStatus(
+    user: JwtPayload,
+    id: string,
+    dto: UpdateTableStatusDto,
+    actionLease?: AiActionLease,
+  ) {
     const branchId = this.getBranchId(user);
 
     const current = await this.prisma.restaurantTable.findFirst({
@@ -344,23 +360,86 @@ export class TablesService {
       );
     }
 
-    if (
-      dto.status === TableStatus.AVAILABLE &&
-      current.status === TableStatus.BLOCKED &&
-      current.currentSessionId
-    ) {
+    if (dto.status === TableStatus.AVAILABLE && current.currentSessionId) {
       throw new BadRequestException(
-        'Esta mesa bloqueada possui atendimento aberto. Feche ou corrija a sessão antes de liberar.',
+        'A mesa possui atendimento aberto. Feche ou transfira a sessão antes de liberar.',
       );
     }
 
     if (current.status === dto.status) {
+      if (actionLease) {
+        throw new ConflictException(
+          'A precondição da ação de IA não está mais vigente.',
+        );
+      }
       return current;
     }
 
     this.validateStatusTransition(current.status, dto.status);
 
-    const updated = await this.prisma.$transaction(async (tx) => {
+    const transition = await this.prisma.$transaction(async (tx) => {
+      if (
+        actionLease &&
+        !(await lockCurrentAiActionLease(
+          tx,
+          { tenantId: user.tenantId, branchId },
+          actionLease,
+        ))
+      ) {
+        throw new ConflictException(
+          'A tentativa da ação de IA expirou ou foi substituída.',
+        );
+      }
+
+      const locked = await lockRestaurantTableForUpdate(
+        tx,
+        user.tenantId,
+        branchId,
+        id,
+      );
+      if (!locked) {
+        throw new NotFoundException('Mesa não encontrada');
+      }
+
+      // Revalida sob o mesmo lock usado pela abertura de sessão. Assim uma
+      // limpeza/bloqueio não consegue sobrescrever OCCUPIED após uma abertura
+      // concorrente, nem liberar uma mesa cuja sessão acabou de nascer.
+      const lockedCurrent = await tx.restaurantTable.findFirst({
+        where: { id, tenantId: user.tenantId, branchId },
+      });
+      if (!lockedCurrent) {
+        throw new NotFoundException('Mesa não encontrada');
+      }
+      if (
+        dto.status === TableStatus.BLOCKED &&
+        lockedCurrent.currentSessionId
+      ) {
+        throw new BadRequestException(
+          'Não é possível bloquear uma mesa com atendimento aberto. Feche a sessão antes de bloquear.',
+        );
+      }
+      if (
+        dto.status === TableStatus.AVAILABLE &&
+        lockedCurrent.currentSessionId
+      ) {
+        throw new BadRequestException(
+          'A mesa possui atendimento aberto. Feche ou transfira a sessão antes de liberar.',
+        );
+      }
+      if (lockedCurrent.status === dto.status) {
+        if (actionLease) {
+          throw new ConflictException(
+            'A precondição da ação de IA não está mais vigente.',
+          );
+        }
+        return {
+          updated: lockedCurrent,
+          previous: lockedCurrent,
+          changed: false,
+        };
+      }
+      this.validateStatusTransition(lockedCurrent.status, dto.status);
+
       const table = await tx.restaurantTable.update({
         where: { id },
         data: {
@@ -373,15 +452,52 @@ export class TablesService {
           tenantId: user.tenantId,
           branchId,
           tableId: id,
-          fromStatus: current.status,
+          fromStatus: lockedCurrent.status,
           toStatus: dto.status,
           reason: dto.reason ?? null,
           createdBy: user.sub,
         },
       });
 
-      return table;
+      await this.domainEventsService.appendWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        aggregateType: 'RestaurantTable',
+        aggregateId: id,
+        correlationId: lockedCurrent.currentSessionId ?? id,
+        causationId: actionLease?.executionId,
+        eventType: 'table.status_changed',
+        payload: this.toJson({
+          tableId: id,
+          fromStatus: lockedCurrent.status,
+          toStatus: dto.status,
+          reason: dto.reason ?? null,
+        }),
+        metadata: this.toJson({ source: 'TablesService.updateStatus' }),
+        createdBy: user.sub,
+      });
+
+      if (
+        actionLease &&
+        !(await markAiActionEffectCommitted(
+          tx,
+          { tenantId: user.tenantId, branchId },
+          actionLease,
+        ))
+      ) {
+        throw new ConflictException(
+          'Não foi possível confirmar atomicamente a ação de IA.',
+        );
+      }
+
+      return { updated: table, previous: lockedCurrent, changed: true };
     });
+
+    if (!transition.changed) {
+      return transition.updated;
+    }
+
+    const { updated, previous } = transition;
 
     await this.auditLogService.create({
       tenantId: user.tenantId,
@@ -390,14 +506,14 @@ export class TablesService {
       action: 'table.status_changed',
       entity: 'RestaurantTable',
       entityId: updated.id,
-      before: this.toJson({ status: current.status }),
+      before: this.toJson({ status: previous.status }),
       after: this.toJson({ status: updated.status }),
       metadata: this.toJson({ reason: dto.reason ?? null }),
     });
 
     const payload = {
       table: updated,
-      fromStatus: current.status,
+      fromStatus: previous.status,
       toStatus: updated.status,
       reason: dto.reason ?? null,
     };

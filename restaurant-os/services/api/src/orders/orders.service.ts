@@ -18,6 +18,7 @@ import {
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import { lockBillForUpdate } from '../database/transaction-locks';
 import { RealtimeService } from '../realtime/realtime.service';
 import { SettingsService } from '../settings/settings.service';
 import { StockService } from '../inventory/stock.service';
@@ -945,7 +946,7 @@ export class OrdersService {
           continue;
         }
 
-        const stationId = item.kitchenStationId as string;
+        const stationId = item.kitchenStationId;
         const currentItems = groupedByStation.get(stationId) ?? [];
         currentItems.push(item);
         groupedByStation.set(stationId, currentItems);
@@ -1024,7 +1025,12 @@ export class OrdersService {
       );
 
       const hasProductionItems = groupedByStation.size > 0;
-      const totals = await this.recalculateBill(tx, billId);
+      const totals = await this.recalculateBill(
+        tx,
+        billId,
+        user.tenantId,
+        branchId,
+      );
 
       const updatedOrder = await tx.order.update({
         where: { id: orderId },
@@ -1218,14 +1224,9 @@ export class OrdersService {
       },
     );
 
-    this.realtimeService.emitToBranch(
-      user.tenantId,
-      branchId,
-      'bill.updated',
-      {
-        bill: fullOrder.session.bill,
-      },
-    );
+    this.realtimeService.emitToBranch(user.tenantId, branchId, 'bill.updated', {
+      bill: fullOrder.session.bill,
+    });
 
     this.logger.log(
       `Order sent order=${orderId} tenant=${user.tenantId} branch=${branchId} kitchen=${hasKitchenItems} bar=${hasBarItems} durationMs=${Date.now() - startedAt}`,
@@ -1390,7 +1391,7 @@ export class OrdersService {
           await tx.billItem.deleteMany({
             where: { billId, orderItemId: { in: itemIds } },
           });
-          await this.recalculateBill(tx, billId);
+          await this.recalculateBill(tx, billId, user.tenantId, branchId);
         }
       }
 
@@ -1681,7 +1682,17 @@ export class OrdersService {
     });
   }
 
-  private async recalculateBill(tx: Prisma.TransactionClient, billId: string) {
+  private async recalculateBill(
+    tx: Prisma.TransactionClient,
+    billId: string,
+    tenantId: string,
+    branchId: string,
+  ) {
+    const locked = await lockBillForUpdate(tx, tenantId, branchId, billId);
+    if (!locked) {
+      throw new BadRequestException('Conta não encontrada');
+    }
+
     const bill = await tx.bill.findUnique({
       where: { id: billId },
       include: {
@@ -1691,6 +1702,13 @@ export class OrdersService {
 
     if (!bill) {
       throw new BadRequestException('Conta não encontrada');
+    }
+    if (
+      bill.status === BillStatus.CLOSED ||
+      bill.status === BillStatus.CANCELLED ||
+      bill.closedAt
+    ) {
+      throw new BadRequestException('Conta não aceita mais alterações');
     }
 
     const subtotalCents = bill.items.reduce(
@@ -1707,12 +1725,12 @@ export class OrdersService {
       bill.status === BillStatus.OPEN
         ? BillStatus.OPEN
         : bill.paidCents <= 0
-        ? bill.status === BillStatus.PAYMENT_REQUESTED
-          ? BillStatus.PAYMENT_REQUESTED
-          : BillStatus.OPEN
-        : bill.paidCents < totalCents
-          ? BillStatus.PARTIALLY_PAID
-          : BillStatus.PAID;
+          ? bill.status === BillStatus.PAYMENT_REQUESTED
+            ? BillStatus.PAYMENT_REQUESTED
+            : BillStatus.OPEN
+          : bill.paidCents < totalCents
+            ? BillStatus.PARTIALLY_PAID
+            : BillStatus.PAID;
 
     await tx.bill.update({
       where: { id: billId },

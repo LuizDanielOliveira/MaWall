@@ -48,11 +48,16 @@ describe('DeadlineService.scanBreaches', () => {
     expect(result).toEqual({ scanned: 1, breached: 1 });
     expect(prisma.operationalDeadline.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ status: DeadlineStatus.BREACHED }),
+        data: expect.objectContaining({
+          status: DeadlineStatus.BREACHED,
+        }) as unknown,
       }),
     );
     expect(domainEvents.append).toHaveBeenCalledWith(
-      expect.objectContaining({ eventType: 'deadline.breached', aggregateType: 'Deadline' }),
+      expect.objectContaining({
+        eventType: 'deadline.breached',
+        aggregateType: 'Deadline',
+      }),
     );
     expect(alerts.createOrUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -60,7 +65,7 @@ describe('DeadlineService.scanBreaches', () => {
         severity: AlertSeverity.WARNING,
         entity: 'OrderItem',
         entityId: 'item-1',
-        metadata: expect.objectContaining({ orderId: 'ord-1' }),
+        metadata: expect.objectContaining({ orderId: 'ord-1' }) as unknown,
       }),
     );
   });

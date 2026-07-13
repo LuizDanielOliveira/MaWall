@@ -12,10 +12,7 @@ import {
   type Evidence,
   type Statement,
 } from '../guard/truth-guard';
-import {
-  canReuseDecision,
-  evidenceSignatureHash,
-} from './decision-economy';
+import { canReuseDecision, evidenceSignatureHash } from './decision-economy';
 
 export interface Briefing {
   decisionId: string;
@@ -222,25 +219,34 @@ export class AssistantService {
     branchId: string,
     now: Date = new Date(),
   ): Promise<Briefing> {
-    const [{ riskLevel, evidence }, learningProfile, calibrationNote] = await Promise.all([
-      this.evidenceService.gather(tenantId, branchId, now),
-      this.learning.profile(tenantId, branchId),
-      this.calibration.note(tenantId, branchId, now).catch(() => null),
-    ]);
+    const [{ riskLevel, evidence }, learningProfile, calibrationNote] =
+      await Promise.all([
+        this.evidenceService.gather(tenantId, branchId, now),
+        this.learning.profile(tenantId, branchId),
+        this.calibration.note(tenantId, branchId, now).catch(() => null),
+      ]);
 
     // Claude (se habilitado) redige a partir da evidência + APRENDIZADO +
     // AUTOAVALIAÇÃO (a IA admite onde não confia); senão, determinístico. Em
     // ambos os casos a saída passa pelo MESMO guard.
-    const learningContext = [this.learning.promptContext(learningProfile), calibrationNote]
+    const learningContext = [
+      this.learning.promptContext(learningProfile),
+      calibrationNote,
+    ]
       .filter(Boolean)
       .join(' ');
     let source: 'llm' | 'deterministic' = 'deterministic';
     let candidates: Statement[] | null = null;
     if (this.llm.enabled) {
-      candidates = await this.llm.compose(evidence, riskLevel, learningContext, {
-        tenantId,
-        branchId,
-      });
+      candidates = await this.llm.compose(
+        evidence,
+        riskLevel,
+        learningContext,
+        {
+          tenantId,
+          branchId,
+        },
+      );
       if (candidates && candidates.length > 0) source = 'llm';
     }
     if (!candidates || candidates.length === 0) {
@@ -252,12 +258,20 @@ export class AssistantService {
 
     // Aprendizado aplicado APÓS o guard: re-ranking por aceitação humana,
     // auditável (os ajustes ficam gravados na própria decisão).
-    const applied = this.learning.applyLearning(guarded.grounded, learningProfile);
+    const applied = this.learning.applyLearning(
+      guarded.grounded,
+      learningProfile,
+    );
 
     // Passo 2 (atribuição de crédito): o BANDIT reordena por crédito medido de
     // verdade (feedback granular + desfecho), tipo × contexto — criticals na
     // frente. É o que substitui o palpite heurístico por aprendizado real.
-    const ranked = await this.bandit.reorder(tenantId, branchId, applied.statements, now);
+    const ranked = await this.bandit.reorder(
+      tenantId,
+      branchId,
+      applied.statements,
+      now,
+    );
     const finalStatements = ranked.statements;
     const adjustments = ranked.note
       ? [...applied.adjustments, ranked.note]
@@ -281,7 +295,14 @@ export class AssistantService {
         : undefined;
 
     let decisionId: string;
-    if (prior && canReuseDecision({ id: prior.id, evidenceHash: priorHash, createdAt: prior.createdAt }, evidenceHash, now)) {
+    if (
+      prior &&
+      canReuseDecision(
+        { id: prior.id, evidenceHash: priorHash, createdAt: prior.createdAt },
+        evidenceHash,
+        now,
+      )
+    ) {
       decisionId = prior.id;
     } else {
       decisionId = await this.logDecision(tenantId, branchId, {

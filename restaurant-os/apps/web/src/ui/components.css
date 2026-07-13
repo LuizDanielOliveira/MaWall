@@ -539,6 +539,11 @@ button.ds-metric-clickable {
   box-shadow: var(--ring);
 }
 
+.ds-select[aria-invalid="true"],
+.ds-textarea[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
 /* ----- Toggle ------------------------------------------------------------ */
 
 .ds-toggle {
@@ -734,6 +739,14 @@ button.ds-metric-clickable {
   .ds-skeleton {
     animation: none;
   }
+
+  .ds-btn,
+  .ds-input,
+  .ds-toggle-track,
+  .ds-toggle-thumb,
+  .ds-tab {
+    transition: none;
+  }
 }
 
 /* ----- DataTable --------------------------------------------------------- */
@@ -783,4 +796,57 @@ button.ds-metric-clickable {
   border-top: 1.5px solid var(--border-strong);
   font-weight: 800;
   color: var(--text);
+}
+
+/* ----- Adaptações de interação e modal ---------------------------------- */
+
+@media (pointer: coarse) {
+  .ds-btn,
+  .ds-tab,
+  .ds-toggle,
+  .ds-modal-close,
+  .ds-input,
+  .ds-select {
+    min-height: 44px;
+  }
+
+  .ds-modal-close {
+    width: 44px;
+    height: 44px;
+  }
+
+  .ds-input input,
+  .ds-select,
+  .ds-textarea {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 640px) {
+  .ds-modal-backdrop {
+    align-items: end;
+    padding:
+      8px max(8px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom))
+      max(8px, env(safe-area-inset-left));
+  }
+
+  .ds-modal {
+    max-height: calc(100dvh - 16px);
+    border-radius: var(--radius-lg, 17px);
+  }
+
+  .ds-modal-head,
+  .ds-modal-body {
+    padding: 14px;
+  }
+
+  .ds-modal-foot {
+    flex-wrap: wrap;
+    padding: 12px 14px;
+  }
+
+  .ds-modal-foot .ds-btn {
+    flex: 1 1 140px;
+  }
 }

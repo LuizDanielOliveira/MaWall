@@ -75,7 +75,9 @@ export function scoreForecasts(
   for (const forecast of forecasts) {
     const activeAtGen = realizedActiveAt(sessions, forecast.startsAt, now);
     for (const window of forecast.windows) {
-      const targetAt = new Date(forecast.startsAt.getTime() + window.atMin * 60_000);
+      const targetAt = new Date(
+        forecast.startsAt.getTime() + window.atMin * 60_000,
+      );
       if (targetAt.getTime() > now.getTime()) continue; // janela ainda não venceu
       const realized = realizedActiveAt(sessions, targetAt, now);
       const error = window.expectedActive - realized;
@@ -95,7 +97,9 @@ export function scoreForecasts(
   }
 
   const mean = (values: number[]) =>
-    values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : null;
+    values.length
+      ? values.reduce((sum, v) => sum + v, 0) / values.length
+      : null;
 
   const byHorizonOut: ForecastAccuracy['byHorizon'] = {};
   for (const [horizon, values] of byHorizon) {
@@ -185,7 +189,12 @@ export class ForecastAccuracyService {
     if (existing) {
       await this.prisma.aiInsight.update({
         where: { id: existing.id },
-        data: { data, summary, confidence: accuracy.directionalRate, createdAt: now },
+        data: {
+          data,
+          summary,
+          confidence: accuracy.directionalRate,
+          createdAt: now,
+        },
       });
     } else {
       await this.prisma.aiInsight.create({

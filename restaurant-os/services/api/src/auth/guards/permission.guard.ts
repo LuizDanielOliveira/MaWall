@@ -33,10 +33,23 @@ export class PermissionGuard implements CanActivate {
       throw new UnauthorizedException('Usuário não autenticado');
     }
 
-    const authUser = await this.usersService.findAuthUserById(request.user.sub);
+    // O JwtAuthGuard já recarrega o usuário e fixa o contexto autoritativo.
+    // O fallback mantém o guard seguro caso seja usado isoladamente por engano.
+    const authUser =
+      request.authUser ??
+      (await this.usersService.findAuthUserById(request.user.sub));
 
     if (!authUser) {
       throw new UnauthorizedException('Usuário não encontrado');
+    }
+
+    if (
+      authUser.tenantId !== request.user.tenantId ||
+      authUser.branchId !== request.user.branchId ||
+      authUser.email.toLowerCase() !== request.user.email.toLowerCase() ||
+      authUser.authVersion !== request.user.authVersion
+    ) {
+      throw new UnauthorizedException('Sessão revogada');
     }
 
     request.authUser = authUser;

@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -9,6 +8,7 @@ import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import { UserAuthorizationService } from '../users/user-authorization.service';
 import {
   CreateRoleDto,
   SetRolePermissionsDto,
@@ -23,6 +23,7 @@ export class RolesService {
     private readonly prisma: PrismaService,
     private readonly auditLogService: AuditLogService,
     private readonly realtimeService: RealtimeService,
+    private readonly authorization: UserAuthorizationService,
   ) {}
 
   async findAll(tenantId: string) {
@@ -67,6 +68,10 @@ export class RolesService {
     const key = await this.uniqueKey(actor.tenantId, dto.name);
     if (dto.permissionIds?.length) {
       await this.assertPermissions(dto.permissionIds);
+      await this.authorization.assertCanGrantPermissions(
+        actor,
+        dto.permissionIds,
+      );
     }
     const permissionIds = await this.withBaseAccess(dto.permissionIds ?? []);
     const role = await this.prisma.$transaction(async (tx) => {
@@ -96,6 +101,7 @@ export class RolesService {
 
   async update(actor: JwtPayload, id: string, dto: UpdateRoleDto) {
     const role = await this.getRole(actor.tenantId, id);
+    await this.authorization.assertCanManageRole(actor, id);
     if (PROTECTED_ROLE_KEYS.includes(role.key)) {
       throw new BadRequestException(
         'O cargo de administrador é protegido e não pode ser editado.',
@@ -110,7 +116,10 @@ export class RolesService {
           : {}),
       },
     });
-    await this.audit(actor, 'role.updated', id, { before: role, after: updated });
+    await this.audit(actor, 'role.updated', id, {
+      before: role,
+      after: updated,
+    });
     this.emit(actor, 'role.updated', { roleId: id });
     return this.findOne(actor.tenantId, id);
   }
@@ -121,13 +130,22 @@ export class RolesService {
     dto: SetRolePermissionsDto,
   ) {
     const role = await this.getRole(actor.tenantId, id);
+    await this.authorization.assertCanManageRole(actor, id);
     if (PROTECTED_ROLE_KEYS.includes(role.key)) {
       throw new BadRequestException(
         'As permissões do cargo de administrador não podem ser alteradas.',
       );
     }
     await this.assertPermissions(dto.permissionIds);
+    await this.authorization.assertCanGrantPermissions(
+      actor,
+      dto.permissionIds,
+    );
     const permissionIds = await this.withBaseAccess(dto.permissionIds);
+    const affectedUsers = await this.prisma.userRole.findMany({
+      where: { roleId: id },
+      select: { userId: true },
+    });
 
     await this.prisma.$transaction(async (tx) => {
       await tx.rolePermission.deleteMany({ where: { roleId: id } });
@@ -143,6 +161,12 @@ export class RolesService {
       await tx.refreshToken.deleteMany({
         where: { user: { roles: { some: { roleId: id } } } },
       });
+      if (affectedUsers.length > 0) {
+        await tx.user.updateMany({
+          where: { id: { in: affectedUsers.map(({ userId }) => userId) } },
+          data: { authVersion: { increment: 1 } },
+        });
+      }
     });
 
     await this.audit(actor, 'role.permissions_updated', id, {
@@ -150,6 +174,9 @@ export class RolesService {
     });
     this.emit(actor, 'role.updated', { roleId: id });
     this.emit(actor, 'permissions.updated', { roleId: id });
+    for (const { userId } of affectedUsers) {
+      this.realtimeService.disconnectUser(userId, 'permissions_changed');
+    }
     return this.findOne(actor.tenantId, id);
   }
 

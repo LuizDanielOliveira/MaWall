@@ -30,6 +30,10 @@ export class RedisThrottlerStorage implements ThrottlerStorage {
   }
 
   async close() {
+    // The in-memory fallback is instantiated manually, so Nest cannot invoke
+    // its lifecycle hook. Clear its TTL timers explicitly on shutdown.
+    this.fallback.onApplicationShutdown();
+
     if (!this.redis || this.redis.status === 'end') {
       return;
     }

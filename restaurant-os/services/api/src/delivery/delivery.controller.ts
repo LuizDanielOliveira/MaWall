@@ -32,68 +32,83 @@ import {
 /**
  * ROTAS & ENTREGAS — API. Leitura do mapa vivo (origem + entregas + entregadores
  * + inteligência da Sinapse) e as ações reais de operação. Isolado por tenant/
- * filial via JWT, protegido por permissão (leitura report.view, ações order.create).
+ * filial via JWT e protegido por permissões específicas de delivery. Nenhuma
+ * ação administrativa herda implicitamente o poder genérico de criar pedidos.
  */
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('delivery')
 export class DeliveryController {
   constructor(private readonly delivery: DeliveryService) {}
 
-  @RequirePermissions('report.view')
+  @RequirePermissions('delivery.view')
   @Get('overview')
   overview(@CurrentUser() user: JwtPayload) {
     return this.delivery.overview(user.tenantId, this.branch(user));
   }
 
   // Localização real da filial (origem das entregas).
-  @RequirePermissions('report.view')
+  @RequirePermissions('delivery.view')
   @Get('location')
   location(@CurrentUser() user: JwtPayload) {
     return this.delivery.location(user.tenantId, this.branch(user));
   }
 
-  @RequirePermissions('order.create')
+  @RequirePermissions('delivery.config.manage')
   @Post('location')
-  setLocation(@CurrentUser() user: JwtPayload, @Body() body: DeliveryAddressDto) {
-    return this.delivery.setLocation(user.tenantId, this.branch(user), body.address);
+  setLocation(
+    @CurrentUser() user: JwtPayload,
+    @Body() body: DeliveryAddressDto,
+  ) {
+    return this.delivery.setLocation(
+      user.tenantId,
+      this.branch(user),
+      body.address,
+    );
   }
 
   // Isochrone: área REALMENTE alcançável em 10/20/30 min pela rua com trânsito.
-  @RequirePermissions('report.view')
+  @RequirePermissions('delivery.view')
   @Get('isochrone')
   isochrone(@CurrentUser() user: JwtPayload) {
     return this.delivery.isochrone(user.tenantId, this.branch(user));
   }
 
   // Zonas de entrega (raio + taxa por km).
-  @RequirePermissions('report.view')
+  @RequirePermissions('delivery.view')
   @Get('config')
   getConfig(@CurrentUser() user: JwtPayload) {
     return this.delivery.getConfig(user.tenantId, this.branch(user));
   }
 
-  @RequirePermissions('report.view')
+  @RequirePermissions('delivery.view')
   @Get('couriers')
   couriers(@CurrentUser() user: JwtPayload) {
     return this.delivery.listCouriers(user.tenantId, this.branch(user));
   }
 
-  @RequirePermissions('report.view')
+  @RequirePermissions('delivery.view')
   @Get('couriers/summary')
   courierSummary(
     @CurrentUser() user: JwtPayload,
     @Query() query: CourierSummaryQueryDto,
   ) {
-    return this.delivery.courierSummary(user.tenantId, this.branch(user), query);
+    return this.delivery.courierSummary(
+      user.tenantId,
+      this.branch(user),
+      query,
+    );
   }
 
-  @RequirePermissions('order.create')
+  @RequirePermissions('delivery.courier.manage')
   @Post('couriers')
-  createCourier(@CurrentUser() user: JwtPayload, @Body() body: CreateCourierDto) {
+  createCourier(
+    @CurrentUser() user: JwtPayload,
+    @Body() body: CreateCourierDto,
+  ) {
     return this.delivery.createCourier(user, body);
   }
 
-  @RequirePermissions('order.create')
+  @RequirePermissions('delivery.courier.manage')
   @Patch('couriers/:id')
   updateCourier(
     @CurrentUser() user: JwtPayload,
@@ -103,7 +118,7 @@ export class DeliveryController {
     return this.delivery.updateCourier(user, id, body);
   }
 
-  @RequirePermissions('order.create')
+  @RequirePermissions('delivery.courier.manage')
   @Patch('couriers/:id/status')
   updateCourierStatus(
     @CurrentUser() user: JwtPayload,
@@ -113,26 +128,23 @@ export class DeliveryController {
     return this.delivery.updateCourierStatus(user, id, body.status);
   }
 
-  @RequirePermissions('order.create')
+  @RequirePermissions('delivery.config.manage')
   @Post('config')
   setConfig(@CurrentUser() user: JwtPayload, @Body() body: DeliveryConfigDto) {
     return this.delivery.setConfig(user.tenantId, this.branch(user), body);
   }
 
   // Cotação ao vivo de um endereço (distância + taxa) — para o modal de pedido.
-  @RequirePermissions('order.create')
+  @RequirePermissions('delivery.create')
   @Post('quote')
   quote(@CurrentUser() user: JwtPayload, @Body() body: DeliveryAddressDto) {
     return this.delivery.quote(user.tenantId, this.branch(user), body.address);
   }
 
   // Criar pedido de entrega (a partir de "Pedidos").
-  @RequirePermissions('order.create')
+  @RequirePermissions('delivery.create')
   @Post()
-  create(
-    @CurrentUser() user: JwtPayload,
-    @Body() body: CreateDeliveryDto,
-  ) {
+  create(@CurrentUser() user: JwtPayload, @Body() body: CreateDeliveryDto) {
     return this.delivery.create(user, {
       customerName: body.customerName,
       phone: body.phone,
@@ -141,60 +153,92 @@ export class DeliveryController {
     });
   }
 
-  @RequirePermissions('order.create')
+  @RequirePermissions('delivery.create')
   @Post(':id/route-options')
   routeOptions(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
     return this.delivery.routeOptions(user.tenantId, this.branch(user), id);
   }
 
-  @RequirePermissions('order.create')
+  @RequirePermissions('delivery.assign')
   @Post(':id/assign')
   assign(
     @CurrentUser() user: JwtPayload,
     @Param('id') id: string,
     @Body() body: AssignDeliveryDto,
   ) {
-    return this.delivery.assign(user.tenantId, this.branch(user), id, body.courierId, user.sub);
+    return this.delivery.assign(
+      user.tenantId,
+      this.branch(user),
+      id,
+      body.courierId,
+      user.sub,
+    );
   }
 
-  @RequirePermissions('order.create')
+  @RequirePermissions('delivery.dispatch')
   @Post(':id/dispatch')
   dispatch(
     @CurrentUser() user: JwtPayload,
     @Param('id') id: string,
     @Body() body: DispatchDeliveryDto,
   ) {
-    return this.delivery.dispatch(user.tenantId, this.branch(user), id, body.routeIndex ?? 0, user.sub);
+    return this.delivery.dispatch(
+      user.tenantId,
+      this.branch(user),
+      id,
+      body.routeIndex ?? 0,
+      user.sub,
+    );
   }
 
-  @RequirePermissions('order.create')
+  @RequirePermissions('delivery.deliver')
   @Post(':id/deliver')
   deliver(
     @CurrentUser() user: JwtPayload,
     @Param('id') id: string,
     @Body() body: CompleteDeliveryDto,
   ) {
-    return this.delivery.completeDelivery(user.tenantId, this.branch(user), id, body, user.sub);
+    return this.delivery.completeDelivery(
+      user.tenantId,
+      this.branch(user),
+      id,
+      body,
+      user.sub,
+    );
   }
 
-  @RequirePermissions('order.create')
+  @RequirePermissions('delivery.return')
   @Post(':id/return')
   confirmReturn(
     @CurrentUser() user: JwtPayload,
     @Param('id') id: string,
     @Body() body: ConfirmCourierReturnDto,
   ) {
-    return this.delivery.confirmReturn(user.tenantId, this.branch(user), id, body, user.sub);
+    return this.delivery.confirmReturn(
+      user.tenantId,
+      this.branch(user),
+      id,
+      body,
+      user.sub,
+    );
   }
 
-  @RequirePermissions('order.create')
+  @RequirePermissions('delivery.dispatch')
   @Post('courier/:courierId/optimize')
-  optimize(@CurrentUser() user: JwtPayload, @Param('courierId') courierId: string) {
-    return this.delivery.optimizeCourierRoute(user.tenantId, this.branch(user), courierId);
+  optimize(
+    @CurrentUser() user: JwtPayload,
+    @Param('courierId') courierId: string,
+  ) {
+    return this.delivery.optimizeCourierRoute(
+      user.tenantId,
+      this.branch(user),
+      courierId,
+    );
   }
 
   private branch(user: JwtPayload): string {
-    if (!user.branchId) throw new BadRequestException('Usuário sem filial ativa');
+    if (!user.branchId)
+      throw new BadRequestException('Usuário sem filial ativa');
     return user.branchId;
   }
 }

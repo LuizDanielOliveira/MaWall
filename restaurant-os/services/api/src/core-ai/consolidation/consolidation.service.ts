@@ -44,7 +44,9 @@ export class ConsolidationService {
     branchId: string,
     now: Date = new Date(),
   ): Promise<ConsolidationResult> {
-    const profile = await this.patterns.getProfile(tenantId, branchId, now).catch(() => null);
+    const profile = await this.patterns
+      .getProfile(tenantId, branchId, now)
+      .catch(() => null);
 
     const existing = (await this.latest(tenantId, branchId))?.items ?? [];
     const mined = profile ? mineHypotheses(profile) : [];
@@ -59,10 +61,18 @@ export class ConsolidationService {
         `Consolidação branch=${branchId}: ${items.length} hipótese(s) (${supported} apoiadas), ${pruned} memória(s) podada(s)`,
       );
     }
-    return { version: HYPOTHESIS_VERSION, computedAt: now.toISOString(), items, pruned };
+    return {
+      version: HYPOTHESIS_VERSION,
+      computedAt: now.toISOString(),
+      items,
+      pruned,
+    };
   }
 
-  async latest(tenantId: string, branchId: string): Promise<ConsolidationResult | null> {
+  async latest(
+    tenantId: string,
+    branchId: string,
+  ): Promise<ConsolidationResult | null> {
     const row = await this.prisma.aiInsight
       .findFirst({
         where: { tenantId, branchId, type: 'GENERAL', title: HYPOTHESES_TITLE },
@@ -84,9 +94,15 @@ export class ConsolidationService {
     return hypothesisEvidence(latest.items, limit);
   }
 
-  private async pruneMemory(tenantId: string, branchId: string, now: Date): Promise<number> {
+  private async pruneMemory(
+    tenantId: string,
+    branchId: string,
+    now: Date,
+  ): Promise<number> {
     try {
-      const cutoff = new Date(now.getTime() - PRUNE_AGE_DAYS * 24 * 60 * 60 * 1000);
+      const cutoff = new Date(
+        now.getTime() - PRUNE_AGE_DAYS * 24 * 60 * 60 * 1000,
+      );
       const res = await this.prisma.aiInsight.deleteMany({
         where: {
           tenantId,
@@ -106,7 +122,8 @@ export class ConsolidationService {
   private parse(data: unknown): ConsolidationResult | null {
     if (!data || typeof data !== 'object') return null;
     const d = data as ConsolidationResult;
-    if (d.version !== HYPOTHESIS_VERSION || !Array.isArray(d.items)) return null;
+    if (d.version !== HYPOTHESIS_VERSION || !Array.isArray(d.items))
+      return null;
     return d;
   }
 
@@ -135,7 +152,14 @@ export class ConsolidationService {
       });
     } else {
       await this.prisma.aiInsight.create({
-        data: { tenantId, branchId, type: 'GENERAL', title: HYPOTHESES_TITLE, summary, data },
+        data: {
+          tenantId,
+          branchId,
+          type: 'GENERAL',
+          title: HYPOTHESES_TITLE,
+          summary,
+          data,
+        },
       });
     }
   }
