@@ -42,19 +42,27 @@ describe('CashRegisterStateProjection (rebuild DoD)', () => {
     runner = moduleRef.get(ProjectionRunner);
     projection = moduleRef.get(CashRegisterStateProjection);
 
+    await prisma.tenant.create({
+      data: {
+        id: tenantId,
+        name: 'Cash register projection test tenant',
+        slug: tenantId,
+      },
+    });
     await seed();
   });
 
   afterAll(async () => {
+    await prisma.cashRegisterStateView.deleteMany({
+      where: { cashRegisterId: registerId },
+    });
     await prisma.eventStoreEntry.deleteMany({
       where: {
         aggregateType: CASH_REGISTER_AGGREGATE_TYPE,
         aggregateId: registerId,
       },
     });
-    await prisma.cashRegisterStateView.deleteMany({
-      where: { cashRegisterId: registerId },
-    });
+    await prisma.tenant.deleteMany({ where: { id: tenantId } });
     await moduleRef.close();
   });
 

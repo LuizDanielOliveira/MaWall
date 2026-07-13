@@ -26,7 +26,9 @@ describe('DeadlineProjection + breach scan (Fase 2)', () => {
   let projection: DeadlineProjection;
   let deadlineService: DeadlineService;
 
-  const tenantId = 'es-dl-tenant';
+  const fixtureId = randomUUID();
+  const tenantId = `es-dl-tenant-${fixtureId}`;
+  const tenantSlug = `es-dl-${fixtureId}`;
   const orderId = `es-dl-order-${randomUUID()}`;
   const item1 = randomUUID();
   const item2 = randomUUID();
@@ -62,6 +64,14 @@ describe('DeadlineProjection + breach scan (Fase 2)', () => {
     projection = moduleRef.get(DeadlineProjection);
     deadlineService = moduleRef.get(DeadlineService);
 
+    await prisma.tenant.create({
+      data: {
+        id: tenantId,
+        name: 'Deadline projection integration fixture',
+        slug: tenantSlug,
+      },
+    });
+
     // order.sent emitido 60min atrás → prazos (prep 5min) já vencidos.
     await prisma.eventStoreEntry.create({
       data: {
@@ -89,24 +99,14 @@ describe('DeadlineProjection + breach scan (Fase 2)', () => {
   });
 
   afterAll(async () => {
-    const ids = (
-      await prisma.operationalDeadline.findMany({
-        where: { streamId: { in: [item1, item2] } },
-        select: { id: true },
-      })
-    ).map((d) => d.id);
-
     await prisma.operationalDeadline.deleteMany({
       where: { streamId: { in: [item1, item2] } },
     });
+    await prisma.outboxEvent.deleteMany({ where: { tenantId } });
     await prisma.eventStoreEntry.deleteMany({
-      where: { aggregateType: ORDER_AGGREGATE_TYPE, aggregateId: orderId },
+      where: { tenantId },
     });
-    if (ids.length) {
-      await prisma.eventStoreEntry.deleteMany({
-        where: { aggregateType: 'Deadline', aggregateId: { in: ids } },
-      });
-    }
+    await prisma.tenant.deleteMany({ where: { id: tenantId } });
     await moduleRef.close();
   });
 

@@ -4,6 +4,7 @@ import { AuthModule } from '../auth/auth.module';
 import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
 import { DeadlinesModule } from '../deadlines/deadlines.module';
 import { DomainEventsModule } from '../domain-events/domain-events.module';
+import { OutboxAdminController } from '../domain-events/outbox-admin.controller';
 import { ObservabilityModule } from '../observability/observability.module';
 import { ProjectionsModule } from '../projections/projections.module';
 import { BackgroundJobLeaseService } from './background-job-lease.service';
@@ -22,7 +23,11 @@ import { BackgroundJobsService } from './background-jobs.service';
     AuditModule,
     AuthModule,
   ],
-  controllers: [BackgroundJobsController, BackgroundJobsAdminController],
+  controllers: [
+    BackgroundJobsController,
+    BackgroundJobsAdminController,
+    OutboxAdminController,
+  ],
   providers: [
     BackgroundJobLeaseService,
     BackgroundJobProcessor,

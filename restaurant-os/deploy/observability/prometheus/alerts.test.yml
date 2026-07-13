@@ -1,0 +1,181 @@
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: critical platform and queue alerts fire after their hold periods
+    interval: 1m
+    input_series:
+      - series: 'up{job="restaurant-os-api"}'
+        values: "0x6"
+      - series: 'up{job="otel-collector"}'
+        values: "1x6"
+      - series: 'probe_success{job="restaurant-os-readiness"}'
+        values: "0x6"
+      - series: 'restaurant_os_dependency_ready{dependency="database"}'
+        values: "1x6"
+      - series: restaurant_os_background_jobs_ready
+        values: "0x6"
+      - series: restaurant_os_background_jobs_workers_active
+        values: "1x6"
+      - series: restaurant_os_background_jobs_snapshot_age_seconds
+        values: "0x6"
+      - series: restaurant_os_background_jobs_dead_letter_jobs
+        values: "1x6"
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: MaWallApiTargetMissing
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: MaWall API metrics target is unavailable
+              description: Prometheus has not completed a successful API metrics scrape for two minutes.
+              runbook: docs/resposta-a-incidentes.md#mawallapitargetmissing
+      - eval_time: 3m
+        alertname: MaWallApiReadinessFailed
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: MaWall API readiness probe is failing
+              description: The external readiness probe has failed continuously for two minutes.
+              runbook: docs/resposta-a-incidentes.md#mawallapireadinessfailed
+      - eval_time: 2m
+        alertname: MaWallJobsReadinessFailed
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: MaWall background jobs are not ready
+              description: The consolidated BullMQ readiness signal has remained unhealthy or absent for one minute.
+              runbook: docs/resposta-a-incidentes.md#mawalljobsreadinessfailed
+      - eval_time: 1m
+        alertname: MaWallDeadLetterPresent
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: MaWall background job dead-letter queue is not empty
+              description: At least one job requires manual, audited review before any redrive.
+              runbook: docs/resposta-a-incidentes.md#mawalldeadletterpresent
+
+  - name: healthy platform signals keep minimum alerts quiet
+    interval: 1m
+    input_series:
+      - series: 'up{job="restaurant-os-api"}'
+        values: "1x4"
+      - series: 'probe_success{job="restaurant-os-readiness"}'
+        values: "1x4"
+      - series: restaurant_os_background_jobs_ready
+        values: "1x4"
+      - series: restaurant_os_background_jobs_dead_letter_jobs
+        values: "0x4"
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: MaWallApiTargetMissing
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: MaWallApiReadinessFailed
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: MaWallJobsReadinessFailed
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: MaWallDeadLetterPresent
+        exp_alerts: []
+
+  - name: outbox failures raise their operational alerts
+    interval: 1m
+    input_series:
+      - series: restaurant_os_outbox_enabled
+        values: "1x8"
+      - series: restaurant_os_outbox_ready
+        values: "0x8"
+      - series: 'restaurant_os_outbox_events{status="DEAD_LETTER"}'
+        values: "1x8"
+      - series: restaurant_os_outbox_stale_processing_events
+        values: "1x8"
+      - series: restaurant_os_outbox_oldest_unpublished_age_seconds
+        values: "300x8"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: MaWallOutboxNotReady
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: MaWall transactional outbox is not ready
+              description: The outbox relay is enabled but its consolidated readiness signal has remained unhealthy or absent for one minute.
+              runbook: docs/resposta-a-incidentes.md#mawalloutboxnotready
+      - eval_time: 1m
+        alertname: MaWallOutboxDeadLetterPresent
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: MaWall outbox contains a dead-letter event
+              description: At least one integration event exhausted its delivery attempts and requires manual, audited reconciliation.
+              runbook: docs/resposta-a-incidentes.md#mawalloutboxdeadletterpresent
+      - eval_time: 2m
+        alertname: MaWallOutboxStaleProcessing
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: MaWall outbox has stale processing leases
+              description: At least one outbox event has remained PROCESSING beyond the configured lease timeout for one minute.
+              runbook: docs/resposta-a-incidentes.md#mawalloutboxstaleprocessing
+      - eval_time: 6m
+        alertname: MaWallOutboxBacklogOld
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: MaWall outbox backlog is older than two minutes
+              description: The oldest unpublished integration event has remained in the outbox for more than two minutes across five minutes.
+              runbook: docs/resposta-a-incidentes.md#mawalloutboxbacklogold
+
+  - name: disabled and healthy outbox signals remain quiet
+    interval: 1m
+    input_series:
+      - series: restaurant_os_outbox_enabled
+        values: "0x4"
+      - series: restaurant_os_outbox_ready
+        values: "0x4"
+      - series: 'restaurant_os_outbox_events{status="DEAD_LETTER"}'
+        values: "0x4"
+      - series: restaurant_os_outbox_stale_processing_events
+        values: "0x4"
+      - series: restaurant_os_outbox_oldest_unpublished_age_seconds
+        values: "600x4"
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: MaWallOutboxNotReady
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: MaWallOutboxDeadLetterPresent
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: MaWallOutboxStaleProcessing
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: MaWallOutboxBacklogOld
+        exp_alerts: []
+
+  - name: enabled outbox with missing readiness is unhealthy
+    interval: 1m
+    input_series:
+      - series: restaurant_os_outbox_enabled
+        values: "1x4"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: MaWallOutboxNotReady
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: MaWall transactional outbox is not ready
+              description: The outbox relay is enabled but its consolidated readiness signal has remained unhealthy or absent for one minute.
+              runbook: docs/resposta-a-incidentes.md#mawalloutboxnotready

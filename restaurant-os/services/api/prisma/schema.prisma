@@ -299,11 +299,14 @@ model Tenant {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  branches       Branch[]
-  users          User[]
-  roles          Role[]
-  retentionHolds DataRetentionHold[]
-  retentionRuns  DataRetentionRun[]
+  branches          Branch[]
+  users             User[]
+  roles             Role[]
+  retentionHolds    DataRetentionHold[]
+  retentionRuns     DataRetentionRun[]
+  eventStoreEntries EventStoreEntry[]
+  outboxEvents      OutboxEvent[]
+  idempotencyKeys   IdempotencyKey[]
 }
 
 model Branch {
@@ -2097,12 +2100,13 @@ model EventStoreEntry {
   causationId      String?
   correlationId    String?
 
-  branch Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch Branch? @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
 
-  @@unique([aggregateType, aggregateId, aggregateVersion])
+  @@unique([tenantId, aggregateType, aggregateId, aggregateVersion])
   @@index([tenantId, branchId])
   @@index([tenantId, branchId, recordedAt, id])
-  @@index([aggregateType, aggregateId])
+  @@index([tenantId, aggregateType, aggregateId])
   @@index([eventType])
   @@index([correlationId])
   @@index([occurredAt])
@@ -2271,11 +2275,12 @@ model OutboxEvent {
   createdAt     DateTime          @default(now())
   updatedAt     DateTime          @updatedAt
 
-  branch Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch Branch? @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
 
   @@index([status, availableAt])
   @@index([tenantId, branchId])
-  @@index([aggregateType, aggregateId])
+  @@index([tenantId, aggregateType, aggregateId])
   @@index([eventType])
   @@index([topic])
   @@index([createdAt])
@@ -2297,10 +2302,11 @@ model IdempotencyKey {
   createdAt    DateTime             @default(now())
   updatedAt    DateTime             @updatedAt
 
-  branch Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch Branch? @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
 
   @@unique([tenantId, scope, key])
   @@index([tenantId, branchId])
   @@index([status, expiresAt])
-  @@index([resourceType, resourceId])
+  @@index([tenantId, resourceType, resourceId])
 }

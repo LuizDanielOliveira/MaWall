@@ -316,6 +316,54 @@
       "fields": ["tenantId", "branchId"],
       "references": ["tenantId", "id"],
       "constraint": "DataRetentionRun_tenantId_branchId_fkey"
+    },
+    {
+      "model": "EventStoreEntry",
+      "field": "tenant",
+      "target": "Tenant",
+      "fields": ["tenantId"],
+      "references": ["id"],
+      "constraint": "EventStoreEntry_tenantId_fkey"
+    },
+    {
+      "model": "EventStoreEntry",
+      "field": "branch",
+      "target": "Branch",
+      "fields": ["tenantId", "branchId"],
+      "references": ["tenantId", "id"],
+      "constraint": "EventStoreEntry_tenantId_branchId_fkey"
+    },
+    {
+      "model": "OutboxEvent",
+      "field": "tenant",
+      "target": "Tenant",
+      "fields": ["tenantId"],
+      "references": ["id"],
+      "constraint": "OutboxEvent_tenantId_fkey"
+    },
+    {
+      "model": "OutboxEvent",
+      "field": "branch",
+      "target": "Branch",
+      "fields": ["tenantId", "branchId"],
+      "references": ["tenantId", "id"],
+      "constraint": "OutboxEvent_tenantId_branchId_fkey"
+    },
+    {
+      "model": "IdempotencyKey",
+      "field": "tenant",
+      "target": "Tenant",
+      "fields": ["tenantId"],
+      "references": ["id"],
+      "constraint": "IdempotencyKey_tenantId_fkey"
+    },
+    {
+      "model": "IdempotencyKey",
+      "field": "branch",
+      "target": "Branch",
+      "fields": ["tenantId", "branchId"],
+      "references": ["tenantId", "id"],
+      "constraint": "IdempotencyKey_tenantId_branchId_fkey"
     }
   ],
   "requiredValidatedConstraints": [
@@ -348,7 +396,13 @@
     "BillSplit_tenantId_branchId_billId_fkey",
     "TableSession_status_timestamps_check",
     "DataRetentionHold_tenantId_branchId_fkey",
-    "DataRetentionRun_tenantId_branchId_fkey"
+    "DataRetentionRun_tenantId_branchId_fkey",
+    "EventStoreEntry_tenantId_fkey",
+    "EventStoreEntry_tenantId_branchId_fkey",
+    "OutboxEvent_tenantId_fkey",
+    "OutboxEvent_tenantId_branchId_fkey",
+    "IdempotencyKey_tenantId_fkey",
+    "IdempotencyKey_tenantId_branchId_fkey"
   ],
   "acceptedDebt": [
     {

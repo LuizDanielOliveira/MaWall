@@ -54,11 +54,24 @@ export function checkProductionDeploy(
 
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
-      addIssue(
-        issues,
-        'ENV_SCHEMA_INVALID',
-        typeof issue.path[0] === 'string' ? issue.path[0] : 'ENVIRONMENT',
-      );
+      const name =
+        typeof issue.path[0] === 'string' ? issue.path[0] : 'ENVIRONMENT';
+      if (
+        name === 'KAFKA_BROKERS' &&
+        environment.KAFKA_ENABLED === 'true' &&
+        !hasConfiguredKafkaBroker(environment.KAFKA_BROKERS)
+      ) {
+        addIssue(issues, 'KAFKA_BROKERS_REQUIRED', 'KAFKA_BROKERS');
+        continue;
+      }
+      if (
+        name === 'OUTBOX_RELAY_ENABLED' &&
+        environment.OUTBOX_RELAY_ENABLED === 'true'
+      ) {
+        addIssue(issues, 'OUTBOX_KAFKA_REQUIRED', 'KAFKA_ENABLED');
+        continue;
+      }
+      addIssue(issues, 'ENV_SCHEMA_INVALID', name);
     }
 
     return result(issues);
@@ -149,9 +162,7 @@ function checkRedis(env: Env, issues: ProductionDeployIssue[]) {
 }
 
 function checkKafkaAndOutbox(env: Env, issues: ProductionDeployIssue[]) {
-  const hasBrokers = Boolean(
-    env.KAFKA_BROKERS?.split(',').some((broker) => broker.trim().length > 0),
-  );
+  const hasBrokers = hasConfiguredKafkaBroker(env.KAFKA_BROKERS);
   const kafkaEnabled =
     env.KAFKA_ENABLED === 'true' ||
     (env.KAFKA_ENABLED === 'auto' && hasBrokers);
@@ -162,6 +173,13 @@ function checkKafkaAndOutbox(env: Env, issues: ProductionDeployIssue[]) {
   if (env.OUTBOX_RELAY_ENABLED === 'true' && !kafkaEnabled) {
     addIssue(issues, 'OUTBOX_KAFKA_REQUIRED', 'KAFKA_ENABLED');
   }
+}
+
+function hasConfiguredKafkaBroker(value: unknown) {
+  return Boolean(
+    typeof value === 'string' &&
+    value.split(',').some((broker) => broker.trim().length > 0),
+  );
 }
 
 function isRemoteRedisUrl(value: string) {

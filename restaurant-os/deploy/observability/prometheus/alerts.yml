@@ -1,0 +1,165 @@
+groups:
+  - name: mawall-platform-availability
+    interval: 30s
+    rules:
+      - alert: MaWallApiTargetMissing
+        expr: (sum(up{job="restaurant-os-api"}) or vector(0)) < 1
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: MaWall API metrics target is unavailable
+          description: Prometheus has not completed a successful API metrics scrape for two minutes.
+          runbook: docs/resposta-a-incidentes.md#mawallapitargetmissing
+
+      - alert: MaWallApiReadinessFailed
+        expr: (max(probe_success{job="restaurant-os-readiness"}) or vector(0)) < 1
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: MaWall API readiness probe is failing
+          description: The external readiness probe has failed continuously for two minutes.
+          runbook: docs/resposta-a-incidentes.md#mawallapireadinessfailed
+
+      - alert: MaWallDatabaseNotReady
+        expr: (max(restaurant_os_dependency_ready{dependency="database"}) or vector(0)) < 1
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: MaWall database readiness is failing
+          description: The API reports PostgreSQL unavailable or has stopped publishing its database readiness metric.
+          runbook: docs/resposta-a-incidentes.md#mawalldatabasenotready
+
+      - alert: MaWallTelemetryTargetMissing
+        expr: (sum(up{job="otel-collector"}) or vector(0)) < 1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: OpenTelemetry Collector metrics target is unavailable
+          description: Prometheus cannot scrape the Collector; trace delivery cannot be trusted until it recovers.
+          runbook: docs/resposta-a-incidentes.md#mawalltelemetrytargetmissing
+
+  - name: mawall-background-jobs
+    interval: 30s
+    rules:
+      - alert: MaWallJobsReadinessFailed
+        expr: (max(restaurant_os_background_jobs_ready) or vector(0)) < 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: MaWall background jobs are not ready
+          description: The consolidated BullMQ readiness signal has remained unhealthy or absent for one minute.
+          runbook: docs/resposta-a-incidentes.md#mawalljobsreadinessfailed
+
+      - alert: MaWallWorkerMissing
+        expr: (max(restaurant_os_background_jobs_workers_active) or vector(0)) < 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: No active MaWall background worker was observed
+          description: The distributed heartbeat registry has reported no active worker for one minute.
+          runbook: docs/resposta-a-incidentes.md#mawallworkermissing
+
+      - alert: MaWallJobsSnapshotStale
+        expr: ((max(restaurant_os_background_jobs_snapshot_age_seconds) or vector(-1)) < 0) or (max(restaurant_os_background_jobs_snapshot_age_seconds) > 30)
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: MaWall background jobs snapshot is stale
+          description: The BullMQ operational snapshot is missing or older than thirty seconds.
+          runbook: docs/resposta-a-incidentes.md#mawalljobssnapshotstale
+
+      - alert: MaWallDeadLetterPresent
+        expr: max(restaurant_os_background_jobs_dead_letter_jobs) > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: MaWall background job dead-letter queue is not empty
+          description: At least one job requires manual, audited review before any redrive.
+          runbook: docs/resposta-a-incidentes.md#mawalldeadletterpresent
+
+  - name: mawall-http-slo
+    interval: 30s
+    rules:
+      - alert: MaWallHttpLatencyP95High
+        expr: histogram_quantile(0.95, sum by (le) (rate(restaurant_os_http_request_duration_seconds_bucket{route!~".*(health|metrics).*"}[5m]))) > 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: MaWall API p95 latency is above one second
+          description: Operational HTTP latency has exceeded the initial pilot threshold for fifteen minutes.
+          runbook: docs/resposta-a-incidentes.md#mawallhttplatencyp95high
+
+      - alert: MaWallHttpErrorRateHigh
+        expr: (sum(rate(restaurant_os_http_requests_total{route!~".*(health|metrics).*",status_code=~"5.."}[5m])) / clamp_min(sum(rate(restaurant_os_http_requests_total{route!~".*(health|metrics).*"}[5m])), 0.001)) > 0.02
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: MaWall API 5xx rate is above two percent
+          description: The non-probe HTTP error ratio has exceeded two percent for ten minutes.
+          runbook: docs/resposta-a-incidentes.md#mawallhttperrorratehigh
+
+  - name: mawall-outbox
+    interval: 30s
+    rules:
+      - alert: MaWallOutboxNotReady
+        expr: (max(restaurant_os_outbox_enabled) == 1) and ((max(restaurant_os_outbox_ready) or vector(0)) < 1)
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: MaWall transactional outbox is not ready
+          description: The outbox relay is enabled but its consolidated readiness signal has remained unhealthy or absent for one minute.
+          runbook: docs/resposta-a-incidentes.md#mawalloutboxnotready
+
+      - alert: MaWallOutboxDeadLetterPresent
+        expr: max(restaurant_os_outbox_events{status="DEAD_LETTER"}) > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: MaWall outbox contains a dead-letter event
+          description: At least one integration event exhausted its delivery attempts and requires manual, audited reconciliation.
+          runbook: docs/resposta-a-incidentes.md#mawalloutboxdeadletterpresent
+
+      - alert: MaWallOutboxStaleProcessing
+        expr: max(restaurant_os_outbox_stale_processing_events) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: MaWall outbox has stale processing leases
+          description: At least one outbox event has remained PROCESSING beyond the configured lease timeout for one minute.
+          runbook: docs/resposta-a-incidentes.md#mawalloutboxstaleprocessing
+
+      - alert: MaWallOutboxBacklogOld
+        expr: (max(restaurant_os_outbox_enabled) == 1) and (max(restaurant_os_outbox_oldest_unpublished_age_seconds) > 120)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: MaWall outbox backlog is older than two minutes
+          description: The oldest unpublished integration event has remained in the outbox for more than two minutes across five minutes.
+          runbook: docs/resposta-a-incidentes.md#mawalloutboxbacklogold
+
+  - name: mawall-telemetry-delivery
+    interval: 30s
+    rules:
+      - alert: MaWallCollectorExportFailures
+        expr: sum(rate(otelcol_exporter_send_failed_spans[5m])) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: OpenTelemetry Collector cannot deliver spans
+          description: The Collector has reported sustained trace export failures for five minutes.
+          runbook: docs/resposta-a-incidentes.md#mawallcollectorexportfailures

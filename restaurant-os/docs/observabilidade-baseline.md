@@ -1,7 +1,8 @@
 # Baseline de observabilidade
 
-**Status:** fundação executável para API, worker e filas; sem dependência de
-SaaS; collector, dashboards e alertas externos ainda são gates de homologação.
+**Status:** fundação executável para API, worker, filas e outbox; stack completa
+validada localmente sem dependência de SaaS; promoção para homologação
+compartilhada e produção continua pendente.
 
 Este baseline combina correlação W3C, access logs estruturados, métricas
 Prometheus, readiness de PostgreSQL e BullMQ e traces OpenTelemetry/OTLP
@@ -85,15 +86,32 @@ Os contadores BullMQ são derivados do Redis e obedecem à retenção/namespace 
 fila; não têm o mesmo ciclo das métricas em memória da API. Limpar ou substituir
 o Redis cria uma nova baseline operacional.
 
+## Métricas e readiness do outbox
+
+| Métrica                                               | Tipo  | Uso                                     |
+| ----------------------------------------------------- | ----- | --------------------------------------- |
+| `restaurant_os_outbox_enabled`                        | gauge | relay aplicável neste ambiente          |
+| `restaurant_os_outbox_ready`                          | gauge | snapshot fresco, sem DLQ/lease expirado |
+| `restaurant_os_outbox_snapshot_age_seconds`           | gauge | idade do último snapshot                |
+| `restaurant_os_outbox_events{status}`                 | gauge | eventos por estado allowlisted          |
+| `restaurant_os_outbox_oldest_unpublished_age_seconds` | gauge | idade do backlog mais antigo            |
+| `restaurant_os_outbox_stale_processing_events`        | gauge | leases `PROCESSING` aguardando recovery |
+
+O snapshot do outbox é fail-closed quando o relay está habilitado: dead-letter,
+lease expirado ou coleta obsoleta derrubam o sinal consolidado. A única label é
+um estado conhecido; tenant, partição, `eventId`, payload e erro nunca viram
+label. Quando o outbox está desabilitado, os alertas correspondentes permanecem
+silenciosos em vez de transformar uma integração opcional em incidente.
+
 ## Dependências auditadas
 
-| Dependência                  | Criticidade atual                           | Sinal desta fatia                                               |
-| ---------------------------- | ------------------------------------------- | --------------------------------------------------------------- |
-| PostgreSQL                   | estado transacional crítico                 | readiness com timeout e métricas                                |
-| Redis/BullMQ                 | crítico quando `BACKGROUND_JOBS_MODE=queue` | health próprio, heartbeat, depth, idade, lag, falhas e DLQ      |
-| Redis de rate limit/realtime | degradável em partes do sistema             | ainda sem probe global único                                    |
-| Kafka/outbox                 | opcional por configuração                   | span de publish e falha do relay; probe/alerta externo pendente |
-| Anthropic                    | opcional; fallback determinístico           | custo, erro e latência online ainda pendentes                   |
+| Dependência                  | Criticidade atual                           | Sinal desta fatia                                              |
+| ---------------------------- | ------------------------------------------- | -------------------------------------------------------------- |
+| PostgreSQL                   | estado transacional crítico                 | readiness com timeout e métricas                               |
+| Redis/BullMQ                 | crítico quando `BACKGROUND_JOBS_MODE=queue` | health próprio, heartbeat, depth, idade, lag, falhas e DLQ     |
+| Redis de rate limit/realtime | degradável em partes do sistema             | ainda sem probe global único                                   |
+| Kafka/outbox                 | opcional por configuração                   | métricas de estado/idade/lease/DLQ, readiness, spans e alertas |
+| Anthropic                    | opcional; fallback determinístico           | custo, erro e latência online ainda pendentes                  |
 
 PostgreSQL continua sendo a única dependência do readiness global da API. O
 estado BullMQ usa endpoint próprio para que uma fila opcional não retire
@@ -143,11 +161,31 @@ Alertas mínimos:
 - idade/lag da fila crescendo por mais de duas janelas;
 - ausência de scrape de uma réplica por 2 minutos;
 - memória residente crescendo continuamente por 30 minutos.
+- outbox habilitado sem readiness por 1 minuto;
+- dead-letter ou lease expirado no outbox por 1 minuto;
+- evento não publicado mais antigo acima de 2 minutos por 5 minutos.
+
+## Stack local validada
+
+A composição versionada inclui OpenTelemetry Collector, Tempo, Prometheus,
+Alertmanager, Blackbox Exporter e Grafana. As imagens são fixadas por digest,
+as portas ficam em loopback, o dashboard operacional é provisionado e o
+Alertmanager usa receiver nulo. O comando `pnpm observability:validate` aprovou
+o Compose, os parsers oficiais de todos os componentes, as 15 regras e seus
+testes. Com a stack ativa, os targets internos ficaram saudáveis e um trace
+sintético atravessou Collector → Tempo.
+
+Essa evidência é estritamente local. A composição é single-node, usa volumes
+locais e não fornece TLS, HA, SSO, backup ou entrega real de alertas. O target da
+API depende de um processo local ativo em `127.0.0.1:3333`; sua ausência não é
+falha da stack, mas impede validar scrape e probe da aplicação.
 
 ## Próximo gate
 
-Subir collector e Prometheus em homologação, inspecionar o payload OTLP
-redigido, definir retenção, dashboards e alertas testáveis e executar uma prova
-de carga/falha de Redis. Error tracking precisa seguir a mesma política de
-privacidade. Depois, propagar contexto por BullMQ/WebSocket e acrescentar sinais
-online de Kafka e IA sem transformar dependências opcionais em falha global.
+Promover Collector, Tempo, Prometheus, Alertmanager, Blackbox e Grafana para
+homologação compartilhada com rede privada, TLS/mTLS, armazenamento durável,
+SSO/RBAC e receiver real. Depois, inspecionar um trace representativo redigido,
+executar provas de carga/falha de Redis/Kafka e validar recuperação por duas
+janelas estáveis. Error tracking precisa seguir a mesma política de privacidade.
+Por fim, propagar contexto por BullMQ/WebSocket e acrescentar sinais online de
+IA sem transformar dependências opcionais em falha global.

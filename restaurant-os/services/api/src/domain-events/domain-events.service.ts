@@ -33,9 +33,16 @@ export class DomainEventsService {
   }
 
   async appendMany(events: DomainEventInput[]) {
-    return this.prisma.$transaction((tx) =>
-      Promise.all(events.map((event) => this.appendWithin(tx, event))),
-    );
+    return this.prisma.$transaction(async (tx) => {
+      const recorded = [];
+      for (const event of events) {
+        // A mesma transacao pode receber eventos do mesmo agregado sem versao
+        // explicita. Serializar preserva a ordem e permite que cada leitura de
+        // versao veja o insert anterior protegido pelo advisory lock.
+        recorded.push(await this.appendWithin(tx, event));
+      }
+      return recorded;
+    });
   }
 
   async appendWithin(tx: Prisma.TransactionClient, event: DomainEventInput) {
@@ -44,6 +51,7 @@ export class DomainEventsService {
         event.aggregateVersion ??
         (await this.nextAggregateVersion(
           tx,
+          event.tenantId,
           event.aggregateType,
           event.aggregateId,
         ));
@@ -117,11 +125,24 @@ export class DomainEventsService {
 
   private async nextAggregateVersion(
     tx: Prisma.TransactionClient,
+    tenantId: string,
     aggregateType: string,
     aggregateId: string,
   ) {
+    // Serializa a atribuicao automatica por tenant/agregado dentro da mesma
+    // transacao. A unique constraint continua sendo a ultima linha de defesa.
+    const aggregateLockKey = JSON.stringify([
+      tenantId,
+      aggregateType,
+      aggregateId,
+    ]);
+    await tx.$queryRaw(
+      Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${aggregateLockKey}, 0)) IS NULL AS "locked"`,
+    );
+
     const lastEvent = await tx.eventStoreEntry.findFirst({
       where: {
+        tenantId,
         aggregateType,
         aggregateId,
       },

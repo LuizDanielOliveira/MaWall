@@ -34,6 +34,7 @@
     "test:cov": "jest --config ./test/jest-unit.json --coverage --runInBand",
     "test:integration": "node ./test/run-db-suite.mjs ./test/jest-integration.json",
     "test:background-jobs:process": "node ./test/background-jobs-process-proof.mjs",
+    "test:outbox-kafka:process": "node ./test/outbox-kafka-process-proof.mjs",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --config ./test/jest-unit.json --runInBand",
     "test:e2e": "node ./test/run-db-suite.mjs ./test/jest-e2e.json"
   },

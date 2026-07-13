@@ -77,3 +77,122 @@ describe('background jobs operational validation', () => {
     ).toThrow('idade maxima do snapshot');
   });
 });
+
+describe('outbox and Kafka operational validation', () => {
+  const base = {
+    DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
+    JWT_ACCESS_SECRET: 'a'.repeat(32),
+    JWT_REFRESH_SECRET: 'b'.repeat(32),
+    NODE_ENV: 'development' as const,
+  };
+
+  it('mantem auto topic creation e KafkaJS idempotente desligados por padrao', () => {
+    const parsed = validateEnv(base);
+    expect(parsed.KAFKA_ALLOW_AUTO_TOPIC_CREATION).toBe('false');
+    expect(parsed.KAFKA_IDEMPOTENT).toBe('false');
+    expect(parsed.OUTBOX_REDRIVE_ENABLED).toBe('false');
+  });
+
+  it('exige credenciais SASL completas', () => {
+    expect(() =>
+      validateEnv({ ...base, KAFKA_SASL_MECHANISM: 'scram-sha-512' }),
+    ).toThrow('devem ser configurados juntos');
+  });
+
+  it('exige TLS para SASL em producao', () => {
+    expect(() =>
+      validateEnv({
+        ...base,
+        NODE_ENV: 'production',
+        MFA_ENCRYPTION_KEY: 'ab'.repeat(32),
+        KAFKA_SASL_MECHANISM: 'scram-sha-512',
+        KAFKA_SASL_USERNAME: 'publisher',
+        KAFKA_SASL_PASSWORD: 'secret',
+      }),
+    ).toThrow('Kafka exige TLS');
+  });
+
+  it('rejeita broker com URL, credencial ou caminho', () => {
+    for (const broker of [
+      'https://kafka.example.com:9092',
+      'user:secret@kafka.example.com:9092',
+      'kafka.example.com:9092/path',
+    ]) {
+      expect(() => validateEnv({ ...base, KAFKA_BROKERS: broker })).toThrow(
+        'host:porta validos',
+      );
+    }
+  });
+
+  it('exige TLS para qualquer Kafka habilitado em producao', () => {
+    expect(() =>
+      validateEnv({
+        ...base,
+        NODE_ENV: 'production',
+        MFA_ENCRYPTION_KEY: 'ab'.repeat(32),
+        KAFKA_BROKERS: 'kafka.internal:9092',
+      }),
+    ).toThrow('Kafka exige TLS');
+  });
+
+  it('falha fechado quando Kafka ou relay sao explicitamente habilitados sem broker', () => {
+    expect(() => validateEnv({ ...base, KAFKA_ENABLED: 'true' })).toThrow(
+      'KAFKA_ENABLED=true exige ao menos um broker',
+    );
+    expect(() =>
+      validateEnv({ ...base, OUTBOX_RELAY_ENABLED: 'true' }),
+    ).toThrow('OUTBOX_RELAY_ENABLED=true exige Kafka habilitado');
+  });
+
+  it('exige snapshot mais longo que o polling e lease maior que todos os retries', () => {
+    expect(() =>
+      validateEnv({
+        ...base,
+        OUTBOX_OBSERVABILITY_INTERVAL_MS: 10_000,
+        OUTBOX_SNAPSHOT_MAX_AGE_MS: 10_000,
+      }),
+    ).toThrow('snapshot outbox');
+    expect(() =>
+      validateEnv({
+        ...base,
+        OUTBOX_LOCK_TIMEOUT_MS: 60_000,
+        OUTBOX_LOCK_HEARTBEAT_MS: 10_000,
+        KAFKA_REQUEST_TIMEOUT_MS: 5_000,
+        KAFKA_RETRY_COUNT: 5,
+        KAFKA_RETRY_MAX_MS: 5_000,
+      }),
+    ).toThrow('lease do outbox');
+  });
+
+  it('exige teto de retry maior ou igual ao retry inicial', () => {
+    expect(() =>
+      validateEnv({
+        ...base,
+        KAFKA_RETRY_INITIAL_MS: 5_000,
+        KAFKA_RETRY_MAX_MS: 1_000,
+      }),
+    ).toThrow('retry inicial');
+  });
+
+  it('exige ao menos tres heartbeats dentro do lease do outbox', () => {
+    expect(() =>
+      validateEnv({
+        ...base,
+        OUTBOX_LOCK_TIMEOUT_MS: 120_000,
+        OUTBOX_LOCK_HEARTBEAT_MS: 40_000,
+      }),
+    ).toThrow('heartbeat do outbox');
+  });
+
+  it('exige limite absoluto maior que o orcamento Kafka configurado', () => {
+    expect(() =>
+      validateEnv({
+        ...base,
+        OUTBOX_PUBLISH_MAX_WAIT_MS: 60_000,
+        KAFKA_REQUEST_TIMEOUT_MS: 5_000,
+        KAFKA_RETRY_COUNT: 5,
+        KAFKA_RETRY_MAX_MS: 5_000,
+      }),
+    ).toThrow('limite absoluto de espera do outbox');
+  });
+});

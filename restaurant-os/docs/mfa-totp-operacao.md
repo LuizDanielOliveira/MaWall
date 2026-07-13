@@ -23,11 +23,14 @@ step-up para ações privilegiadas.
 
 ## Configuração
 
-Gere uma chave exclusiva por ambiente. Não reutilize nenhum segredo JWT:
+Gere uma chave exclusiva por ambiente. Não reutilize nenhum segredo JWT. A
+geração, custódia, injeção e limpeza seguem o procedimento canônico de
+[geração e custódia no runbook de deploy](./deploy-railway.md#2-geracao-e-custodia).
 
-```powershell
-node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-```
+Não use comandos que imprimam a chave no terminal ou a recebam como argumento.
+O valor deve existir somente em memória durante a injeção, ser registrado
+primeiro no cofre corporativo e nunca passar por log, ticket, chat, arquivo
+`.env` ou histórico do shell.
 
 Configure no gerenciador de segredos do ambiente:
 

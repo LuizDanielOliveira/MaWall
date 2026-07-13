@@ -1,0 +1,18 @@
+diff --git a/src/network/requestQueue/index.js b/src/network/requestQueue/index.js
+index eee14d66c3869d90f7bac0ac755ecbad3f2a2741..6deb98b5b40dc9bcdc7ec83c44b4f7b089e47d06 100644
+--- a/src/network/requestQueue/index.js
++++ b/src/network/requestQueue/index.js
+@@ -304,6 +304,13 @@ module.exports = class RequestQueue extends EventEmitter {
+    * the pending request queue eventually.
+    */
+   scheduleCheckPendingRequests() {
++    // There is nothing to wake up for once the queue has drained. Scheduling
++    // with the sentinel throttledUntil (-1) creates a negative timeout which
++    // Node clamps to 1ms, causing a hot timer loop until disconnect.
++    if (this.pending.length === 0) {
++      return
++    }
++
+     // If we're throttled: Schedule checkPendingRequests when the throttle
+     // should be resolved. If there is already something scheduled we assume that that
+     // will be fine, and potentially fix up a new timeout if needed at that time.

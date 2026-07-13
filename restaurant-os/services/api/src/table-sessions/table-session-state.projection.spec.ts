@@ -43,19 +43,27 @@ describe('TableSessionStateProjection (rebuild DoD)', () => {
     runner = moduleRef.get(ProjectionRunner);
     projection = moduleRef.get(TableSessionStateProjection);
 
+    await prisma.tenant.create({
+      data: {
+        id: tenantId,
+        name: 'Table session projection test tenant',
+        slug: tenantId,
+      },
+    });
     await seed();
   });
 
   afterAll(async () => {
+    await prisma.tableSessionStateView.deleteMany({
+      where: { tableSessionId: sessionId },
+    });
     await prisma.eventStoreEntry.deleteMany({
       where: {
         aggregateType: TABLE_SESSION_AGGREGATE_TYPE,
         aggregateId: sessionId,
       },
     });
-    await prisma.tableSessionStateView.deleteMany({
-      where: { tableSessionId: sessionId },
-    });
+    await prisma.tenant.deleteMany({ where: { id: tenantId } });
     await moduleRef.close();
   });
 

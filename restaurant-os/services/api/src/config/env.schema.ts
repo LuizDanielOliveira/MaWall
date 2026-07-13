@@ -16,6 +16,35 @@ const optionalPositiveInteger = z.preprocess(
   z.coerce.number().int().positive().optional(),
 );
 
+function isValidKafkaBroker(value: string) {
+  if (
+    !value ||
+    [...value].some((character) => {
+      const code = character.charCodeAt(0);
+      return code <= 31 || code === 127 || /\s/.test(character);
+    })
+  ) {
+    return false;
+  }
+  try {
+    const parsed = new URL(`tcp://${value}`);
+    const port = Number(parsed.port);
+    return (
+      Boolean(parsed.hostname) &&
+      !parsed.username &&
+      !parsed.password &&
+      !parsed.search &&
+      !parsed.hash &&
+      (parsed.pathname === '' || parsed.pathname === '/') &&
+      Number.isInteger(port) &&
+      port >= 1 &&
+      port <= 65_535
+    );
+  } catch {
+    return false;
+  }
+}
+
 export const envSchema = z
   .object({
     NODE_ENV: z
@@ -127,13 +156,112 @@ export const envSchema = z
       .default(30_000),
 
     OUTBOX_RELAY_ENABLED: z.enum(['auto', 'true', 'false']).default('auto'),
-    OUTBOX_RELAY_INTERVAL_MS: z.coerce.number().int().positive().default(1000),
+    OUTBOX_REDRIVE_ENABLED: z.enum(['true', 'false']).default('false'),
+    OUTBOX_RELAY_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .min(250)
+      .max(60_000)
+      .default(1_000),
+    OUTBOX_LOCK_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(30_000)
+      .max(15 * 60_000)
+      .default(120_000),
+    OUTBOX_LOCK_HEARTBEAT_MS: z.coerce
+      .number()
+      .int()
+      .min(1_000)
+      .max(5 * 60_000)
+      .default(20_000),
+    OUTBOX_PUBLISH_MAX_WAIT_MS: z.coerce
+      .number()
+      .int()
+      .min(30_000)
+      .max(15 * 60_000)
+      .default(5 * 60_000),
+    OUTBOX_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(100).default(10),
+    OUTBOX_RETRY_BASE_MS: z.coerce
+      .number()
+      .int()
+      .min(100)
+      .max(60_000)
+      .default(1_000),
+    OUTBOX_RETRY_MAX_MS: z.coerce
+      .number()
+      .int()
+      .min(1_000)
+      .max(15 * 60_000)
+      .default(60_000),
+    OUTBOX_OBSERVABILITY_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .min(1_000)
+      .max(60_000)
+      .default(10_000),
+    OUTBOX_SNAPSHOT_MAX_AGE_MS: z.coerce
+      .number()
+      .int()
+      .min(3_000)
+      .max(5 * 60_000)
+      .default(30_000),
     ALERTS_ENGINE_ENABLED: z.enum(['auto', 'true', 'false']).default('auto'),
 
     KAFKA_ENABLED: z.enum(['auto', 'true', 'false']).default('auto'),
-    KAFKA_CLIENT_ID: z.string().default('restaurant-os-api'),
-    KAFKA_BROKERS: z.string().optional(),
+    KAFKA_CLIENT_ID: z
+      .string()
+      .regex(/^[a-zA-Z0-9._-]{1,64}$/)
+      .default('restaurant-os-api'),
+    KAFKA_BROKERS: z.string().max(4_096).optional(),
     KAFKA_SSL: z.enum(['true', 'false']).default('false'),
+    KAFKA_SSL_CA: z.string().optional(),
+    KAFKA_SSL_CERT: z.string().optional(),
+    KAFKA_SSL_KEY: z.string().optional(),
+    KAFKA_SASL_MECHANISM: z
+      .enum(['plain', 'scram-sha-256', 'scram-sha-512'])
+      .optional(),
+    KAFKA_SASL_USERNAME: z
+      .string()
+      .refine((value) => value.trim().length > 0)
+      .optional(),
+    KAFKA_SASL_PASSWORD: z
+      .string()
+      .refine((value) => value.trim().length > 0)
+      .optional(),
+    KAFKA_CONNECTION_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(1_000)
+      .max(30_000)
+      .default(5_000),
+    KAFKA_REQUEST_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(1_000)
+      .max(60_000)
+      .default(15_000),
+    KAFKA_RETRY_INITIAL_MS: z.coerce
+      .number()
+      .int()
+      .min(100)
+      .max(10_000)
+      .default(300),
+    KAFKA_RETRY_MAX_MS: z.coerce
+      .number()
+      .int()
+      .min(100)
+      .max(30_000)
+      .default(3_000),
+    KAFKA_RETRY_COUNT: z.coerce.number().int().min(1).max(20).default(5),
+    KAFKA_MAX_MESSAGE_BYTES: z.coerce
+      .number()
+      .int()
+      .min(1_024)
+      .max(10 * 1_024 * 1_024)
+      .default(1_048_576),
+    KAFKA_IDEMPOTENT: z.enum(['true', 'false']).default('false'),
+    KAFKA_ALLOW_AUTO_TOPIC_CREATION: z.enum(['true', 'false']).default('false'),
 
     JWT_ACCESS_SECRET: z.string().min(10, 'JWT_ACCESS_SECRET muito curto'),
     JWT_REFRESH_SECRET: z.string().min(10, 'JWT_REFRESH_SECRET muito curto'),
@@ -281,6 +409,125 @@ export const envSchema = z
         code: 'custom',
         path: ['BACKGROUND_JOBS_SNAPSHOT_MAX_AGE_MS'],
         message: 'A idade maxima do snapshot deve ser maior que o polling',
+      });
+    }
+    if (env.OUTBOX_RETRY_MAX_MS < env.OUTBOX_RETRY_BASE_MS) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['OUTBOX_RETRY_MAX_MS'],
+        message: 'OUTBOX_RETRY_MAX_MS deve ser maior ou igual ao backoff base',
+      });
+    }
+    if (env.KAFKA_RETRY_MAX_MS < env.KAFKA_RETRY_INITIAL_MS) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['KAFKA_RETRY_MAX_MS'],
+        message: 'KAFKA_RETRY_MAX_MS deve cobrir o retry inicial',
+      });
+    }
+    const configuredKafkaPublishBudgetMs =
+      env.KAFKA_REQUEST_TIMEOUT_MS * (env.KAFKA_RETRY_COUNT + 1) +
+      env.KAFKA_RETRY_MAX_MS * env.KAFKA_RETRY_COUNT +
+      5_000;
+    if (env.OUTBOX_LOCK_TIMEOUT_MS <= configuredKafkaPublishBudgetMs) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['OUTBOX_LOCK_TIMEOUT_MS'],
+        message:
+          'O lease do outbox deve exceder o orcamento inicial configurado de publish Kafka com retries e margem',
+      });
+    }
+    if (env.OUTBOX_PUBLISH_MAX_WAIT_MS <= configuredKafkaPublishBudgetMs) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['OUTBOX_PUBLISH_MAX_WAIT_MS'],
+        message:
+          'O limite absoluto de espera do outbox deve exceder o orcamento configurado de publish Kafka',
+      });
+    }
+    if (env.OUTBOX_LOCK_HEARTBEAT_MS * 3 >= env.OUTBOX_LOCK_TIMEOUT_MS) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['OUTBOX_LOCK_HEARTBEAT_MS'],
+        message:
+          'O heartbeat do outbox deve ocorrer mais de tres vezes dentro do lease',
+      });
+    }
+    if (
+      env.OUTBOX_SNAPSHOT_MAX_AGE_MS <= env.OUTBOX_OBSERVABILITY_INTERVAL_MS
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['OUTBOX_SNAPSHOT_MAX_AGE_MS'],
+        message: 'A idade maxima do snapshot outbox deve exceder o polling',
+      });
+    }
+
+    const saslValues = [
+      env.KAFKA_SASL_MECHANISM,
+      env.KAFKA_SASL_USERNAME,
+      env.KAFKA_SASL_PASSWORD,
+    ];
+    const configuredSaslValues = saslValues.filter(Boolean).length;
+    const brokerInput = env.KAFKA_BROKERS?.trim() ?? '';
+    const brokerParts = brokerInput ? brokerInput.split(',') : [];
+    const brokers = brokerParts.map((broker) => broker.trim()).filter(Boolean);
+    if (env.KAFKA_ENABLED === 'true' && brokers.length === 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['KAFKA_BROKERS'],
+        message: 'KAFKA_ENABLED=true exige ao menos um broker',
+      });
+    }
+    if (
+      env.OUTBOX_RELAY_ENABLED === 'true' &&
+      (env.KAFKA_ENABLED === 'false' || brokers.length === 0)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['OUTBOX_RELAY_ENABLED'],
+        message:
+          'OUTBOX_RELAY_ENABLED=true exige Kafka habilitado e ao menos um broker',
+      });
+    }
+    if (
+      brokerParts.some((broker) => broker.trim().length === 0) ||
+      brokers.some((broker) => !isValidKafkaBroker(broker))
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['KAFKA_BROKERS'],
+        message: 'KAFKA_BROKERS deve conter apenas host:porta validos',
+      });
+    }
+    if (configuredSaslValues !== 0 && configuredSaslValues !== 3) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['KAFKA_SASL_MECHANISM'],
+        message:
+          'Mecanismo, usuario e senha Kafka SASL devem ser configurados juntos',
+      });
+    }
+    if (
+      Boolean(env.KAFKA_SSL_CERT?.trim()) !== Boolean(env.KAFKA_SSL_KEY?.trim())
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['KAFKA_SSL_CERT'],
+        message: 'Certificado e chave Kafka mTLS devem ser configurados juntos',
+      });
+    }
+    if (
+      env.NODE_ENV === 'production' &&
+      (configuredSaslValues > 0 ||
+        ((env.KAFKA_ENABLED === 'true' || env.KAFKA_ENABLED === 'auto') &&
+          brokers.length > 0)) &&
+      env.KAFKA_SSL !== 'true'
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['KAFKA_SSL'],
+        message: 'Kafka exige TLS em producao',
       });
     }
   });

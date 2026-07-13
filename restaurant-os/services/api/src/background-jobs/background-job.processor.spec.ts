@@ -26,9 +26,12 @@ describe('BackgroundJobProcessor', () => {
       scanBreaches: jest.fn().mockResolvedValue({ scanned: 2, breached: 1 }),
     };
     const outbox = {
-      flushPending: jest
-        .fn()
-        .mockResolvedValue({ claimed: 3, published: 2, failed: 1 }),
+      flushPending: jest.fn().mockResolvedValue({
+        claimed: 3,
+        published: 2,
+        failed: 1,
+        ownershipLost: 0,
+      }),
     };
     const lease = {
       runExclusive: jest.fn(
@@ -92,7 +95,12 @@ describe('BackgroundJobProcessor', () => {
       processor.process(job(BackgroundJobName.OutboxRelay) as never),
     ).resolves.toEqual({
       executed: true,
-      detail: { claimed: 3, published: 2, failed: 1 },
+      detail: {
+        claimed: 3,
+        published: 2,
+        failed: 1,
+        ownershipLost: 0,
+      },
     });
     expect(outbox.flushPending).toHaveBeenCalledTimes(1);
     expect(lease.runExclusive).not.toHaveBeenCalled();

@@ -15,10 +15,16 @@ export class PrismaService
   constructor(configService: ConfigService) {
     const connectionString = configService.getOrThrow<string>('DATABASE_URL');
     const poolSize = configService.get<number>('DATABASE_POOL_SIZE', 10);
+    const nodeEnvironment =
+      configService.get<string>('NODE_ENV') ?? process.env.NODE_ENV;
     const target = assertIsolatedTestDatabase(
       connectionString,
-      configService.get<string>('NODE_ENV') ?? process.env.NODE_ENV,
+      nodeEnvironment,
     );
+    const isolatedSearchPath =
+      nodeEnvironment === 'test' && target.schema
+        ? `-c search_path=${target.schema}`
+        : undefined;
 
     const pool = new Pool({
       connectionString,
@@ -26,6 +32,10 @@ export class PrismaService
       idleTimeoutMillis: 30_000,
       max: poolSize,
       allowExitOnIdle: true,
+      // PrismaPg aplica `schema` ao ORM, mas SQL bruto segue o search_path da
+      // conexao. Em testes, ambos precisam apontar ao mesmo schema descartavel
+      // para que locks, CTEs e invariantes jamais alcancem `public`.
+      ...(isolatedSearchPath ? { options: isolatedSearchPath } : {}),
     });
 
     const adapter = new PrismaPg(pool, {

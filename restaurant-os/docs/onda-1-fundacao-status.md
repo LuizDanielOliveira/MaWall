@@ -4,6 +4,11 @@
 **Estado:** implementação concluída e validada localmente; ainda não promovida
 para produção.
 
+> Este arquivo preserva a fotografia histórica no encerramento da Onda 1. As
+> lacunas abaixo não representam o estado atual da Onda 2; consulte
+> [Onda 2 — status](./onda-2-status.md) e
+> [progresso executivo](./progresso-plano.md) para a régua vigente.
+
 ## Resultado executivo
 
 A primeira onda transformou os riscos P0 em controles verificáveis no código,
@@ -104,17 +109,17 @@ versionada e piloto canário.
 
 Executado sobre o estado final desta onda:
 
-| Barreira | Resultado |
-|---|---:|
-| Prisma format/generate | aprovado |
-| Lint completo da API | aprovado |
-| Typecheck da API | aprovado |
-| Build da API | aprovado |
-| Unitários | 72 suítes / 358 testes aprovados |
-| Integração | 6 suítes / 15 testes aprovados |
-| E2E | 1 suíte / 1 teste aprovado |
-| Migrations em schema descartável | 37 aplicadas |
-| CI estático do monorepo | API, admin, bar e web aprovados |
+| Barreira                         |                        Resultado |
+| -------------------------------- | -------------------------------: |
+| Prisma format/generate           |                         aprovado |
+| Lint completo da API             |                         aprovado |
+| Typecheck da API                 |                         aprovado |
+| Build da API                     |                         aprovado |
+| Unitários                        | 72 suítes / 358 testes aprovados |
+| Integração                       |   6 suítes / 15 testes aprovados |
+| E2E                              |       1 suíte / 1 teste aprovado |
+| Migrations em schema descartável |                     37 aplicadas |
+| CI estático do monorepo          |  API, admin, bar e web aprovados |
 
 Os testes de integração e E2E foram executados em schemas temporários e estes
 foram removidos ao final. Nenhuma migration desta onda foi aplicada por este

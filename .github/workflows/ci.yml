@@ -22,7 +22,7 @@ jobs:
   quality:
     name: Static checks and test suites
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
 
     services:
       postgres:
@@ -52,6 +52,7 @@ jobs:
       CI: "true"
       DATABASE_URL: postgresql://restaurant:restaurant@127.0.0.1:5432/restaurant_os_test
       TEST_DATABASE_URL: postgresql://restaurant:restaurant@127.0.0.1:5432/restaurant_os_test
+      REDPANDA_IMAGE: docker.redpanda.com/redpandadata/redpanda:v26.1.12@sha256:3e72ea35731a893bdd3b6d283eb554416377e23766434fc85dd7941540673639
 
     defaults:
       run:
@@ -95,6 +96,12 @@ jobs:
       - name: Validate Railway deployment contract
         run: pnpm check:deploy-contract
 
+      - name: Validate operations contract
+        run: pnpm check:operations-contract
+
+      - name: Validate observability stack, rules and component configurations
+        run: pnpm observability:validate
+
       - name: Lint without mutation
         run: pnpm lint:check
 
@@ -103,6 +110,60 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+      - name: Start pinned Redpanda for the outbox process proof
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          dump_redpanda_logs() {
+            docker logs mawall-ci-redpanda 2>&1 || true
+          }
+          trap dump_redpanda_logs ERR
+
+          docker run --detach \
+            --name mawall-ci-redpanda \
+            --publish 127.0.0.1:19092:19092 \
+            "$REDPANDA_IMAGE" \
+            redpanda start \
+            --mode dev-container \
+            --smp 1 \
+            --default-log-level=warn \
+            --kafka-addr internal://0.0.0.0:9092,external://0.0.0.0:19092 \
+            --advertise-kafka-addr internal://127.0.0.1:9092,external://127.0.0.1:19092
+
+          for attempt in $(seq 1 60); do
+            if [[ "$(docker inspect --format '{{.State.Running}}' mawall-ci-redpanda 2>/dev/null || true)" != "true" ]]; then
+              echo "::error::Redpanda exited before becoming ready (attempt ${attempt}/60)."
+              dump_redpanda_logs
+              exit 1
+            fi
+
+            if timeout 3s docker exec mawall-ci-redpanda \
+              rpk cluster info -X brokers=127.0.0.1:9092 >/dev/null 2>&1; then
+              echo "Redpanda is ready for Kafka protocol traffic."
+              exit 0
+            fi
+
+            sleep 1
+          done
+
+          echo "::error::Redpanda did not become ready within 60 seconds."
+          dump_redpanda_logs
+          exit 1
+
+      - name: Prove transactional outbox recovery through Kafka
+        run: pnpm test:outbox-kafka:process
+        env:
+          KAFKA_BROKERS: 127.0.0.1:19092
+          KAFKA_SSL: "false"
+
+      - name: Stop Redpanda process-proof broker
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          docker logs mawall-ci-redpanda 2>&1 || true
+          docker rm --force mawall-ci-redpanda >/dev/null 2>&1 || true
 
       - name: Prove separate API and worker through Redis
         run: pnpm --filter api test:background-jobs:process

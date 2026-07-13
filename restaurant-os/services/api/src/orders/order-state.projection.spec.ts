@@ -49,15 +49,23 @@ describe('OrderStateProjection (rebuild DoD)', () => {
     projection = moduleRef.get(OrderStateProjection);
     itemProjection = moduleRef.get(OrderItemStateProjection);
 
+    await prisma.tenant.create({
+      data: {
+        id: tenantId,
+        name: 'Order projection test tenant',
+        slug: tenantId,
+      },
+    });
     await seedOrderStream();
   });
 
   afterAll(async () => {
+    await prisma.orderItemStateView.deleteMany({ where: { orderId } });
+    await prisma.orderStateView.deleteMany({ where: { orderId } });
     await prisma.eventStoreEntry.deleteMany({
       where: { aggregateType: ORDER_AGGREGATE_TYPE, aggregateId: orderId },
     });
-    await prisma.orderStateView.deleteMany({ where: { orderId } });
-    await prisma.orderItemStateView.deleteMany({ where: { orderId } });
+    await prisma.tenant.deleteMany({ where: { id: tenantId } });
     await moduleRef.close();
   });
 

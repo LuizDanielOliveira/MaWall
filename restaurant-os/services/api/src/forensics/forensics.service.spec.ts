@@ -34,6 +34,14 @@ describe('ForensicsService (correlationId completude)', () => {
     prisma = moduleRef.get(PrismaService);
     service = moduleRef.get(ForensicsService);
 
+    await prisma.tenant.create({
+      data: {
+        id: tenantId,
+        name: 'Forensics test tenant',
+        slug: tenantId,
+      },
+    });
+
     const t0 = Date.now() - 3_600_000;
     const at = (m: number) => new Date(t0 + m * 60000);
     const ev = (
@@ -104,6 +112,7 @@ describe('ForensicsService (correlationId completude)', () => {
     await prisma.eventStoreEntry.deleteMany({
       where: { correlationId: sessionId },
     });
+    await prisma.tenant.deleteMany({ where: { id: tenantId } });
     await moduleRef.close();
   });
 

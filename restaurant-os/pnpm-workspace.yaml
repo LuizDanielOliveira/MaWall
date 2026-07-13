@@ -3,7 +3,7 @@ packages:
   - "services/*"
   - "packages/*"
 overrides:
-  '@hono/node-server': 1.19.13
+  "@hono/node-server": 1.19.13
   esbuild: ^0.28.1
   form-data: ^4.0.6
   hono: 4.12.25
@@ -11,9 +11,9 @@ overrides:
   multer: 2.2.0
   ws: 8.21.0
 allowBuilds:
-  '@nestjs/core': true
-  '@prisma/engines': true
-  '@scarf/scarf': true
+  "@nestjs/core": true
+  "@prisma/engines": true
+  "@scarf/scarf": true
   argon2: true
   esbuild: true
   msgpackr-extract: true
@@ -21,3 +21,5 @@ allowBuilds:
   # Reviewed 2026-07-13: version-scheme warning only; no runtime build output.
   protobufjs: false
   unrs-resolver: true
+patchedDependencies:
+  kafkajs@2.2.4: patches/kafkajs@2.2.4.patch

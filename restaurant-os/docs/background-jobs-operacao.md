@@ -48,25 +48,36 @@ banco fica aberto enquanto a publicação externa acontece.
 
 ## Configuração
 
-| Variável                                    |         Default | Uso                                             |
-| ------------------------------------------- | --------------: | ----------------------------------------------- |
-| `BACKGROUND_JOBS_MODE`                      |          `auto` | `auto`, `queue`, `inline` ou `off`              |
-| `BACKGROUND_JOBS_ROLE`                      |          `auto` | `api`, `worker` ou `all`                        |
-| `BACKGROUND_JOBS_QUEUE_PREFIX`              | `restaurant-os` | namespace Redis sem dados de tenant             |
-| `BACKGROUND_JOBS_CONCURRENCY`               |             `1` | concorrência do worker, máximo 16               |
-| `BACKGROUND_JOBS_ATTEMPTS`                  |             `5` | tentativas antes da DLQ                         |
-| `BACKGROUND_JOBS_BACKOFF_MS`                |          `1000` | base do backoff exponencial                     |
-| `BACKGROUND_JOBS_LOCK_DURATION_MS`          |        `120000` | lease BullMQ                                    |
-| `BACKGROUND_JOBS_LEASE_TIMEOUT_MS`          |        `300000` | timeout do advisory lock/transação              |
-| `BACKGROUND_JOBS_HEARTBEAT_INTERVAL_MS`     |          `5000` | frequência do heartbeat distribuído             |
-| `BACKGROUND_JOBS_HEARTBEAT_TTL_MS`          |         `15000` | expiração de worker sem heartbeat               |
-| `BACKGROUND_JOBS_OBSERVABILITY_INTERVAL_MS` |          `5000` | frequência do probe BullMQ                      |
-| `BACKGROUND_JOBS_SNAPSHOT_MAX_AGE_MS`       |         `15000` | idade máxima do último probe válido             |
-| `BACKGROUND_JOBS_MAX_LAG_MULTIPLIER`        |             `3` | janelas sem conclusão antes de falhar readiness |
-| `BACKGROUND_JOBS_REDRIVE_ENABLED`           |         `false` | kill switch do redrive manual                   |
-| `PROJECTIONS_SCHEDULER_INTERVAL_MS`         |          `2000` | intervalo da projeção                           |
-| `DEADLINE_MONITOR_INTERVAL_MS`              |          `5000` | intervalo dos deadlines                         |
-| `OUTBOX_RELAY_INTERVAL_MS`                  |          `1000` | intervalo do relay quando Kafka está ativo      |
+| Variável                                    |         Default | Uso                                               |
+| ------------------------------------------- | --------------: | ------------------------------------------------- |
+| `BACKGROUND_JOBS_MODE`                      |          `auto` | `auto`, `queue`, `inline` ou `off`                |
+| `BACKGROUND_JOBS_ROLE`                      |          `auto` | `api`, `worker` ou `all`                          |
+| `BACKGROUND_JOBS_QUEUE_PREFIX`              | `restaurant-os` | namespace Redis sem dados de tenant               |
+| `BACKGROUND_JOBS_CONCURRENCY`               |             `1` | concorrência do worker, máximo 16                 |
+| `BACKGROUND_JOBS_ATTEMPTS`                  |             `5` | tentativas antes da DLQ                           |
+| `BACKGROUND_JOBS_BACKOFF_MS`                |          `1000` | base do backoff exponencial                       |
+| `BACKGROUND_JOBS_LOCK_DURATION_MS`          |        `120000` | lease BullMQ                                      |
+| `BACKGROUND_JOBS_LEASE_TIMEOUT_MS`          |        `300000` | timeout do advisory lock/transação                |
+| `BACKGROUND_JOBS_HEARTBEAT_INTERVAL_MS`     |          `5000` | frequência do heartbeat distribuído               |
+| `BACKGROUND_JOBS_HEARTBEAT_TTL_MS`          |         `15000` | expiração de worker sem heartbeat                 |
+| `BACKGROUND_JOBS_OBSERVABILITY_INTERVAL_MS` |          `5000` | frequência do probe BullMQ                        |
+| `BACKGROUND_JOBS_SNAPSHOT_MAX_AGE_MS`       |         `15000` | idade máxima do último probe válido               |
+| `BACKGROUND_JOBS_MAX_LAG_MULTIPLIER`        |             `3` | janelas sem conclusão antes de falhar readiness   |
+| `BACKGROUND_JOBS_REDRIVE_ENABLED`           |         `false` | kill switch do redrive manual                     |
+| `PROJECTIONS_SCHEDULER_INTERVAL_MS`         |          `2000` | intervalo da projeção                             |
+| `DEADLINE_MONITOR_INTERVAL_MS`              |          `5000` | intervalo dos deadlines                           |
+| `OUTBOX_RELAY_INTERVAL_MS`                  |          `1000` | intervalo do relay quando Kafka está ativo        |
+| `OUTBOX_LOCK_TIMEOUT_MS`                    |        `120000` | prazo para recuperar lease sem heartbeat          |
+| `OUTBOX_LOCK_HEARTBEAT_MS`                  |         `20000` | renovação CAS durante publish Kafka longo         |
+| `OUTBOX_PUBLISH_MAX_WAIT_MS`                |        `300000` | teto absoluto de espera; nunca renova para sempre |
+| `OUTBOX_MAX_ATTEMPTS`                       |            `10` | tentativas antes de `DEAD_LETTER`                 |
+| `OUTBOX_RETRY_BASE_MS`                      |          `1000` | base do backoff do relay                          |
+| `OUTBOX_RETRY_MAX_MS`                       |         `60000` | teto do backoff do relay                          |
+| `OUTBOX_REDRIVE_ENABLED`                    |         `false` | kill switch do redrive manual do outbox           |
+| `KAFKA_REQUEST_TIMEOUT_MS`                  |         `15000` | timeout de cada request Kafka                     |
+| `KAFKA_RETRY_INITIAL_MS`                    |           `300` | espera inicial do retry Kafka                     |
+| `KAFKA_RETRY_MAX_MS`                        |          `3000` | teto de espera entre retries Kafka                |
+| `KAFKA_RETRY_COUNT`                         |             `5` | retries internos por publish                      |
 
 Em `auto`, uma `REDIS_URL` configurada ativa a fila. Sem `REDIS_URL`, somente
 development/test usa o timer legado. Produção sem Redis fica em `off` e emite
@@ -80,6 +91,20 @@ fica `down` e a operação deve restaurar o Redis/worker com prioridade.
 O schema de ambiente rejeita TTL de heartbeat menor ou igual ao intervalo e
 idade máxima de snapshot menor ou igual ao polling. Não relaxe essas invariantes
 para esconder instabilidade: ajuste intervalos e alertas em conjunto.
+
+O schema reserva um orçamento inicial para o publish Kafka:
+`requestTimeout * (retries + 1) + retryMax * retries + 5s`. Durante um publish
+longo, o relay renova `lockedAt` por CAS a cada `OUTBOX_LOCK_HEARTBEAT_MS`; o
+intervalo precisa caber mais de três vezes no lease. Isso cobre retries internos
+que não fazem parte do orçamento configurado. A entrega continua `at-least-once`
+e todo consumidor deve deduplicar pelo `eventId`.
+
+`OUTBOX_PUBLISH_MAX_WAIT_MS` é o limite absoluto. Ao atingi-lo, o relay para de
+renovar a lease, aplica por CAS a mesma política de retry/dead-letter e coloca o
+publisher do processo em quarentena. Novos publishes falham até um restart
+controlado, impedindo acúmulo de Promises Kafka não abortáveis. Um publish que
+conclua tarde ainda pode duplicar a entrega, por isso reconcilie o destino antes
+do restart e mantenha idempotência por `eventId`.
 
 ## Deploy e rollout
 
@@ -190,6 +215,37 @@ Nunca remova registros diretamente no Redis. Se uma etapa falhar, preserve o
 envelope, investigue a auditoria e repita o procedimento manual somente depois
 de saber se o job determinístico já está `waiting`, `active`, `completed` ou
 `failed`.
+
+### Dead-letter e redrive do outbox
+
+O outbox preserva ordem por `tenantId + partitionKey`. Por isso um predecessor
+em `DEAD_LETTER` bloqueia deliberadamente eventos posteriores da mesma partição;
+ignorá-lo criaria reordenação silenciosa. Não existe redrive automático.
+
+O fluxo suportado é fail-closed:
+
+1. corrigir o broker/contrato e reconciliar se o evento já produziu efeito;
+2. provar deduplicação do consumidor pelo `eventId`;
+3. habilitar temporariamente `OUTBOX_REDRIVE_ENABLED=true` na API;
+4. autenticar como superadmin vigente, com MFA/step-up válido e CSRF;
+5. listar metadados seguros em `GET /api/platform/outbox/dead-letter?limit=50`;
+6. enviar `POST /api/platform/outbox/dead-letter/:eventId/redrive`:
+
+```json
+{
+  "tenantId": "<uuid-exato-do-tenant>",
+  "confirmation": "REDRIVE:OUTBOX:<tenantId>:<eventId>",
+  "reason": "Causa corrigida, efeito reconciliado e consumidor validado"
+}
+```
+
+7. confirmar publicação/consumo, backlog da partição e auditoria
+   `outbox.dead_letter_redriven`; então voltar o kill switch para `false`.
+
+O comando tem limite de cinco por minuto. Um advisory lock serializa operadores,
+e a auditoria, o CAS `DEAD_LETTER -> FAILED`, o reset de tentativas e a nova
+disponibilidade confirmam na mesma transação. A resposta e a listagem nunca
+expõem `payload`, `metadata` ou `partitionKey`. Não altere status por SQL ad hoc.
 
 ## Sinais operacionais
 

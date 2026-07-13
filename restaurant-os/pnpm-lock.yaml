@@ -13,6 +13,9 @@ overrides:
   multer: 2.2.0
   ws: 8.21.0
 
+patchedDependencies:
+  kafkajs@2.2.4: 7f053a4df173126511202ed8955ff1c067a23479fe83a9ce9c57027339310940
+
 importers:
 
   .:
@@ -352,7 +355,7 @@ importers:
         version: 5.11.1
       kafkajs:
         specifier: ^2.2.4
-        version: 2.2.4
+        version: 2.2.4(patch_hash=7f053a4df173126511202ed8955ff1c067a23479fe83a9ce9c57027339310940)
       otplib:
         specifier: 13.4.1
         version: 13.4.1
@@ -3997,9 +4000,6 @@ packages:
   es-errors@1.3.0:
     resolution: {integrity: sha512-Zf5H2Kxt2xjTvbJvP2ZWLEICxA6j+hAmMzIlypy4xcBg1vKVnx89Wy0GbS+kf5cwCVFFzdCFh2XSCFNULS6csw==}
     engines: {node: '>= 0.4'}
-
-  es-module-lexer@2.1.0:
-    resolution: {integrity: sha512-n27zTYMjYu1aj4MjCWzSP7G9r75utsaoc8m61weK+W8JMBGGQybd43GstCXZ3WNmSFtGT9wi59qQTW6mhTR5LQ==}
 
   es-module-lexer@2.3.0:
     resolution: {integrity: sha512-KLdwQm2NvGLDkQDCGvmiQrhkd0JbMzXthwQAUgWjQuQdBLFa3eiBP5arXZyA+f8x+x7OXgud6bq2rxjGtHV2tw==}
@@ -10746,8 +10746,6 @@ snapshots:
 
   es-errors@1.3.0: {}
 
-  es-module-lexer@2.1.0: {}
-
   es-module-lexer@2.3.0: {}
 
   es-object-atoms@1.1.2:
@@ -12013,7 +12011,7 @@ snapshots:
       jwa: 2.0.1
       safe-buffer: 5.2.1
 
-  kafkajs@2.2.4: {}
+  kafkajs@2.2.4(patch_hash=7f053a4df173126511202ed8955ff1c067a23479fe83a9ce9c57027339310940): {}
 
   keyv@4.5.4:
     dependencies:
@@ -13740,7 +13738,7 @@ snapshots:
       browserslist: 4.28.2
       chrome-trace-event: 1.0.4
       enhanced-resolve: 5.22.2
-      es-module-lexer: 2.1.0
+      es-module-lexer: 2.3.0
       eslint-scope: 5.1.1
       events: 3.3.0
       glob-to-regexp: 0.4.1

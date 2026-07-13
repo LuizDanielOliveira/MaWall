@@ -1,6 +1,7 @@
 import { Global, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { shouldUseKafka } from '../config/runtime-flags';
+import { ObservabilityModule } from '../observability/observability.module';
 import { CommandBus, QueryBus } from './application-bus.service';
 import { DomainEventsService } from './domain-events.service';
 import { IdempotencyService } from './idempotency.service';
@@ -10,15 +11,18 @@ import {
 } from './integration-event-publisher';
 import { KafkaIntegrationEventPublisher } from './kafka-integration-event-publisher';
 import { OutboxService } from './outbox.service';
+import { OutboxObservabilityService } from './outbox-observability.service';
 
 @Global()
 @Module({
+  imports: [ObservabilityModule],
   providers: [
     CommandBus,
     QueryBus,
     DomainEventsService,
     IdempotencyService,
     OutboxService,
+    OutboxObservabilityService,
     KafkaIntegrationEventPublisher,
     NoopIntegrationEventPublisher,
     {

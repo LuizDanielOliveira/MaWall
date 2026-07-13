@@ -1,0 +1,295 @@
+# Resposta a incidentes — MaWall Restaurant OS
+
+**Estado:** baseline operacional para desenvolvimento, homologação e piloto
+controlado. Os tempos abaixo são objetivos internos de mobilização, não um SLA
+comercial. Antes de qualquer piloto devem existir contatos nominais e uma escala
+de atendimento compatível com o horário prometido ao restaurante.
+
+## Princípios de segurança
+
+1. Segurança de pessoas, isolamento entre tenants e integridade financeira têm
+   prioridade sobre disponibilidade ou velocidade de recuperação.
+2. Diante de dúvida sobre uma ação autônoma, configure
+   `AUTOPILOT_ENABLED=false`, preserve o journal e mantenha aprovação humana.
+3. Não apague filas, DLQ, eventos, auditoria, logs ou registros para fazer um
+   indicador voltar ao verde.
+4. Segredos, tokens, cookies, dados pessoais, payloads e connection strings não
+   entram em chat, ticket, canal de incidente, screenshot ou postmortem.
+5. Rollback de código não reverte migration. Mudança de banco é corrigida por
+   migration forward, com backup e evidência preservados.
+6. Redrive nunca é automático. Primeiro corrija a causa e prove idempotência;
+   depois siga o procedimento auditável de background jobs.
+
+## Severidade e mobilização
+
+| Nível    | Critério                                                                                           | Exemplos                                                                                                                                            |      Confirmação |          Atualização |
+| -------- | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------: | -------------------: |
+| **SEV0** | risco imediato de segurança, privacidade, integridade financeira ou efeito autônomo fora do limite | cross-tenant; credencial privilegiada comprometida; perda/corrupção financeira; exfiltração de PII; IA executando efeito inseguro em escala         |            5 min |        a cada 15 min |
+| **SEV1** | serviço crítico indisponível ou processamento operacional interrompido sem contorno seguro         | API/readiness indisponível; PostgreSQL fora; nenhum worker; Redis/BullMQ crítico; DLQ não vazia; outbox bloqueado com impacto real; deploy quebrado |           10 min |        a cada 30 min |
+| **SEV2** | degradação parcial, risco contido ou perda relevante de observabilidade                            | 5xx/latência acima do limite; scheduler atrasado; collector/Prometheus indisponível; uma função degradada com contorno seguro                       |           30 min |           a cada 2 h |
+| **SEV3** | falha menor sem impacto operacional imediato                                                       | dashboard incorreto; warning isolado; documentação ou automação não crítica                                                                         | próximo dia útil | na mudança de estado |
+
+Reclassifique para cima quando o impacto for desconhecido, crescer, atravessar
+tenant, envolver pagamento/dado pessoal ou quando a telemetria necessária para
+limitar o incidente estiver indisponível. Incidente de dados é no mínimo SEV1;
+cross-tenant, credencial privilegiada ou risco financeiro não limitado é SEV0.
+
+## Papéis
+
+- **Incident Commander (IC):** declara severidade, mantém foco, autoriza mudanças
+  de contenção e decide recuperação/encerramento. Não precisa ser a pessoa mais
+  sênior, mas deve ter autoridade operacional durante o incidente.
+- **Líder técnico/operações:** investiga, executa mudanças aprovadas e apresenta
+  evidência objetiva ao IC.
+- **Segurança e privacidade:** obrigatório em suspeita de acesso indevido, PII,
+  credencial, cross-tenant ou abuso de IA; coordena preservação e jurídico.
+- **Responsável de comunicação:** publica atualizações sem dados sensíveis para
+  operação, clientes/controlador e liderança conforme o impacto.
+- **Scribe:** registra linha do tempo, hipóteses, comandos autorizados, evidências
+  e decisões em horário UTC. Horário BRT pode ser exibido adicionalmente.
+- **Owner do domínio:** valida o comportamento de restaurante — pedidos, cozinha,
+  delivery, pagamentos, caixa ou Sinapse — antes do retorno.
+
+Uma pessoa pode acumular papéis em SEV2/SEV3. Em SEV0/SEV1, o IC não deve executar
+sozinho todas as mudanças: mantenha segunda revisão para segredo, banco,
+permissão, redrive, retenção e autonomia.
+
+## Cadência de comunicação
+
+Cada atualização contém somente:
+
+- identificador, severidade, início e estado atual;
+- impacto conhecido e limite ainda desconhecido;
+- medidas de contenção concluídas;
+- próximo teste/decisão e horário da atualização seguinte.
+
+Não publique causa como fato antes de existir evidência. Use “hipótese em
+investigação”. Mudança de severidade, expansão de escopo, risco de dados e
+recuperação parcial são comunicados imediatamente, sem esperar a cadência.
+
+## Fluxo de resposta
+
+### 1. Detectar e validar
+
+1. Confirme o alerta em uma segunda fonte: blackbox/`up`, health, métricas,
+   traces redigidos ou estado do provedor.
+2. Abra o incidente com ID opaco, por exemplo `INC-2026-0001`; nunca use tenant,
+   e-mail, pedido ou usuário no título.
+3. Registre hora UTC, alerta, revisão em produção, ambiente e primeiro sintoma.
+4. Classifique a severidade pelo pior impacto plausível ainda não descartado.
+
+### 2. Colocar o sistema em estado seguro
+
+- Em qualquer suspeita de ação indevida, confirme `AUTOPILOT_ENABLED=false`.
+- Suspenda deploys concorrentes, purges, restores, redrives e rotações não
+  relacionados ao incidente.
+- Preserve banco, outbox, event store, journal de IA, auditoria, DLQ e logs.
+- Revogue sessões/segredos somente quando o vetor exigir; registre escopo e
+  versão, sem copiar o valor do segredo.
+- Não habilite timers inline em produção para contornar worker/Redis.
+
+### 3. Conter com a menor mudança reversível
+
+Prefira kill switch específico, retirada de uma revisão, isolamento de uma
+integração ou redução de tráfego. Mudanças destrutivas exigem autorização do IC,
+segunda revisão e plano de recuperação. Para suspeita cross-tenant, interrompa o
+vetor antes de buscar disponibilidade total.
+
+### 4. Diagnosticar
+
+1. Construa uma linha do tempo com deploys, migrations, mudanças de variável e
+   início do desvio.
+2. Correlacione por `requestId`, `traceId`, execution ID ou ID técnico já
+   autorizado; não pesquise por PII em ferramentas compartilhadas.
+3. Compare versão afetada e última versão saudável.
+4. Teste uma hipótese por vez e registre o resultado, inclusive negativos.
+5. Se a observabilidade estiver comprometida, trate o limite do impacto como
+   desconhecido e aumente a severidade.
+
+### 5. Mitigar e recuperar
+
+- Código: reverta para a última imagem comprovadamente saudável quando a
+  compatibilidade expand/contract permitir.
+- Banco: preserve migrations aplicadas; execute correção forward. Restauração é
+  último recurso e segue RPO/RTO e o runbook de backup.
+- Worker/Redis: recupere a dependência e espere heartbeat, snapshot, fila e lag
+  convergirem; não faça redrive durante instabilidade.
+- Kafka/outbox: preserve eventos pendentes, recupere o broker/publisher e
+  reconcilie antes de marcar a integração como saudável.
+- IA: recupere execuções pelo journal; não deduza sucesso pelo estado ambiente e
+  não reative autonomia durante o incidente.
+
+### 6. Validar retorno
+
+Antes de declarar recuperação, confirme por pelo menos duas janelas de coleta:
+
+- liveness e blackbox da API disponíveis;
+- `/api/health/ready` 200 e PostgreSQL estável;
+- `/api/health/background-jobs` 200 quando fila é obrigatória;
+- worker ativo, snapshot fresco, DLQ zero e lag convergente;
+- taxa de 5xx e p95 dentro da baseline;
+- login, refresh, CSRF e WebSocket autenticado em smoke controlado;
+- isolamento de tenant, pagamentos/caixa e projeções sem drift crítico;
+- collector pode falhar sem derrubar o produto, mas sua recuperação continua
+  como ação SEV2 aberta.
+
+### 7. Encerrar
+
+O IC encerra somente quando o impacto terminou, sinais permaneceram estáveis,
+ações emergenciais foram removidas ou documentadas e existe owner para cada
+pendência. Registre consumo de orçamento de erro e programe postmortem para
+SEV0/SEV1; SEV2 recorrente também exige postmortem.
+
+## Runbooks por alerta
+
+Os títulos abaixo são âncoras estáveis usadas pelas regras Prometheus.
+
+### MaWallApiTargetMissing
+
+Trate como SEV1. Confirme blackbox e estado do deploy, verifique crash loop,
+preflight e variáveis apenas por presença. Preserve a migration já aplicada e
+faça rollback de código somente para imagem compatível. Consulte também
+[deploy no Railway](./deploy-railway.md#verificacao-e-rollback).
+
+### MaWallApiReadinessFailed
+
+Trate como SEV1. Se liveness estiver verde e readiness falhar, investigue
+PostgreSQL, pool, rede privada e timeout. Não enfraqueça readiness para restaurar
+tráfego e não desfaça migration automaticamente.
+
+### MaWallDatabaseNotReady
+
+Mesmo procedimento de `MaWallApiReadinessFailed`. Confirme que o probe externo
+está alcançando `/api/health/ready`; o gauge interno sozinho não comprova
+disponibilidade contínua.
+
+### MaWallJobsReadinessFailed
+
+Trate como SEV1 quando fila é obrigatória. Verifique producer, Redis, heartbeat,
+snapshot, scheduler lag e DLQ. Restaure worker/Redis; não ative fallback inline.
+
+### MaWallWorkerMissing
+
+Trate como SEV1. Confirme ausência por duas coletas, estado do processo worker,
+papel `worker`, Redis e graceful shutdown. Só escale réplicas depois de corrigir
+a causa e confirmar leases/idempotência.
+
+### MaWallJobsSnapshotStale
+
+Trate inicialmente como SEV1, pois o estado distribuído ficou desconhecido.
+Verifique event loop da API, polling BullMQ e Redis. Um snapshot antigo nunca é
+aceito como saudável.
+
+### MaWallDeadLetterPresent
+
+Trate como SEV1 sem período de tolerância. Preserve o envelope, corrija a causa,
+prove idempotência e siga o redrive manual em
+[background jobs](./background-jobs-operacao.md#retry-falha-e-dlq). Nunca remova
+diretamente no Redis.
+
+### MaWallOutboxNotReady
+
+Trate como SEV1 quando a outbox estiver habilitada. Confirme frescor do snapshot,
+conectividade PostgreSQL/Kafka, processo relay e contagem por estado. Preserve os
+eventos e seus leases; não marque publicação manualmente e não contorne a falha
+com escrita direta no broker. Se o sinal estiver ausente, assuma o estado como
+desconhecido até comprovar a coleta.
+
+### MaWallOutboxDeadLetterPresent
+
+Trate como SEV1 sem tolerância. Preserve envelope, tentativas, fingerprint do
+erro e trilha de auditoria. Corrija a causa, prove idempotência no consumidor e
+reconcilie o efeito externo antes de qualquer redrive manual. Nunca altere o
+status para `PUBLISHED` sem confirmação verificável do destino.
+
+Como o dead-letter bloqueia por segurança os sucessores da mesma partição, use
+somente o fluxo protegido em
+[background jobs](./background-jobs-operacao.md#dead-letter-e-redrive-do-outbox):
+kill switch temporário, superadmin + MFA, confirmação exata tenant/evento,
+motivo, advisory lock, CAS e auditoria transacional. Volte o kill switch para
+`false` assim que a partição estabilizar.
+
+### MaWallOutboxStaleProcessing
+
+Trate como SEV1. Confirme que o lease realmente excedeu
+`OUTBOX_LOCK_TIMEOUT_MS`, verifique se o heartbeat CAS deixou de renovar
+`lockedAt`, e investigue crash/restart do relay e saúde do banco e do broker. O
+mecanismo normal deve recuperar o lease expirado com fencing; não desbloqueie a
+linha por SQL ad hoc durante a investigação.
+
+Se houver `outbox_publish_wait_expired`, o evento já passou pela política
+FAILED/DLQ e o publisher daquele processo está em quarentena. Reconcilie no
+broker/consumidor a possível entrega tardia e só então reinicie o worker; nunca
+faça redrive sem provar idempotência pelo `eventId`.
+
+### MaWallOutboxBacklogOld
+
+Trate inicialmente como SEV2 e promova a SEV1 se pedidos, pagamentos, caixa ou
+integrações operacionais estiverem divergentes. Compare idade do evento mais
+antigo, taxa de publicação, falhas e capacidade do broker/relay. Escalar réplicas
+só é seguro após confirmar `SKIP LOCKED`, fencing e idempotência ponta a ponta.
+
+### MaWallHttpLatencyP95High
+
+Trate como SEV2, promovendo se pedidos, pagamentos ou caixa forem afetados.
+Separe rota, status, banco e saturação; não use tenant ou ID de entidade como
+label. Compare traces redigidos e revisão do deploy.
+
+### MaWallHttpErrorRateHigh
+
+Trate como SEV2 ou SEV1 no fast burn. Confirme volume mínimo, rotas afetadas e
+blackbox. Ausência total de processo é coberta por `MaWallApiTargetMissing`, não
+pela razão de 5xx.
+
+### MaWallTelemetryTargetMissing
+
+Trate como SEV2. Confirme Prometheus e collector; o produto deve permanecer
+saudável. Durante outro incidente, perda de telemetria promove a severidade do
+incidente principal porque o limite do impacto ficou desconhecido.
+
+### MaWallCollectorExportFailures
+
+Trate como SEV2. Inspecione fila/retry, memória e destino Tempo. Não habilite
+exportador de debug detalhado com payload e não transforme falha do collector em
+readiness da aplicação.
+
+## Incidentes de segurança, LGPD e IA
+
+Para possível incidente de dados, siga também
+[baseline LGPD](./lgpd-baseline-operacional.md#incidente-de-dados). Segurança e
+jurídico determinam comunicação ao controlador, ANPD e titulares; engenharia
+não promete prazo legal nem comunica exposição sem essa coordenação.
+
+Para execução da Sinapse, siga
+[execução recuperável](./ai-action-execution-runbook.md#resposta-a-incidente).
+Preserve `AiActionExecution`, recomendação, auditoria e eventos. Rearme somente
+após cumprir todos os gates do runbook e em canário de baixo risco.
+
+## Postmortem
+
+O documento não contém segredos, payloads ou PII e inclui:
+
+1. resumo executivo e impacto mensurável;
+2. início, detecção, contenção, recuperação e fim em UTC;
+3. SLO/orçamento consumido e como o incidente foi detectado;
+4. causa raiz baseada em evidência e fatores contribuintes;
+5. o que funcionou, o que atrasou e onde faltou sinal/runbook;
+6. ações corretivas com owner nominal, prazo, prioridade e teste de verificação;
+7. decisão explícita sobre novos alertas, testes de regressão e fault injection.
+
+Não use “erro humano” como causa raiz. A ação só é concluída quando o controle e
+seu teste estão versionados e a evidência foi anexada sem dados sensíveis.
+
+## Exercícios
+
+Antes do shadow pilot, execute em homologação:
+
+- tabletop SEV0 de cross-tenant/segredo privilegiado;
+- indisponibilidade de API/PostgreSQL;
+- parada de worker/Redis e recuperação do lag;
+- DLQ sintética e redrive manual;
+- collector/Tempo indisponível sem impacto na API;
+- ação de IA interrompida antes e depois do commit de domínio.
+
+Cada exercício gera ID, timeline, sinais observados, gaps, owners e prazo. Nada
+é executado contra produção como parte do exercício.

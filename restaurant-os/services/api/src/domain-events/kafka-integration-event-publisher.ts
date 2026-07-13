@@ -11,7 +11,13 @@ import {
   context as otelContext,
   trace as otelTrace,
 } from '@opentelemetry/api';
-import { Kafka, type Producer } from 'kafkajs';
+import {
+  Kafka,
+  logLevel,
+  Partitioners,
+  type Producer,
+  type SASLOptions,
+} from 'kafkajs';
 import {
   kafkaBrokers,
   shouldConnectOutboxPublisher,
@@ -20,6 +26,7 @@ import {
 import type { PublishableOutboxEvent } from './domain-events.types';
 import type { IntegrationEventPublisher } from './integration-event-publisher';
 import {
+  formatTraceparent,
   remoteParentContext,
   traceparentFromMetadata,
 } from '../telemetry/trace-context';
@@ -50,12 +57,56 @@ export class KafkaIntegrationEventPublisher
         'restaurant-os-api',
       ),
       brokers,
-      ssl: this.configService.get<string>('KAFKA_SSL', 'false') === 'true',
+      ssl: this.kafkaTls(),
+      sasl: this.kafkaSasl(),
+      connectionTimeout: this.configService.get<number>(
+        'KAFKA_CONNECTION_TIMEOUT_MS',
+        5_000,
+      ),
+      requestTimeout: this.configService.get<number>(
+        'KAFKA_REQUEST_TIMEOUT_MS',
+        15_000,
+      ),
+      retry: {
+        initialRetryTime: this.configService.get<number>(
+          'KAFKA_RETRY_INITIAL_MS',
+          300,
+        ),
+        maxRetryTime: this.configService.get<number>(
+          'KAFKA_RETRY_MAX_MS',
+          3_000,
+        ),
+        retries: this.configService.get<number>('KAFKA_RETRY_COUNT', 5),
+      },
+      logLevel: logLevel.WARN,
     });
 
-    this.producer = kafka.producer();
+    this.producer = kafka.producer({
+      createPartitioner: Partitioners.DefaultPartitioner,
+      allowAutoTopicCreation:
+        this.configService.get<string>(
+          'KAFKA_ALLOW_AUTO_TOPIC_CREATION',
+          'false',
+        ) === 'true',
+      idempotent:
+        this.configService.get<string>('KAFKA_IDEMPOTENT', 'false') === 'true',
+      maxInFlightRequests: 5,
+      retry: {
+        initialRetryTime: this.configService.get<number>(
+          'KAFKA_RETRY_INITIAL_MS',
+          300,
+        ),
+        maxRetryTime: this.configService.get<number>(
+          'KAFKA_RETRY_MAX_MS',
+          3_000,
+        ),
+        retries: this.configService.get<number>('KAFKA_RETRY_COUNT', 5),
+      },
+    });
     await this.producer.connect();
-    this.logger.log(`Kafka publisher connected brokers=${brokers.join(',')}`);
+    this.logger.log(
+      `Kafka publisher connected brokerCount=${brokers.length} tls=${this.configService.get<string>('KAFKA_SSL', 'false') === 'true'}`,
+    );
   }
 
   async onModuleDestroy() {
@@ -77,29 +128,46 @@ export class KafkaIntegrationEventPublisher
 
     const traceparent = traceparentFromMetadata(event.metadata);
     const parentContext = remoteParentContext(traceparent);
+    const value = JSON.stringify({
+      id: event.id,
+      tenantId: event.tenantId,
+      branchId: event.branchId,
+      eventType: event.eventType,
+      eventVersion: event.eventVersion,
+      aggregateType: event.aggregateType,
+      aggregateId: event.aggregateId,
+      payload: event.payload,
+      metadata: event.metadata,
+      createdAt: event.createdAt.toISOString(),
+    });
+    const messageBytes = Buffer.byteLength(value, 'utf8');
+    const maxMessageBytes = this.configService.get<number>(
+      'KAFKA_MAX_MESSAGE_BYTES',
+      1_048_576,
+    );
+    if (messageBytes > maxMessageBytes) {
+      throw new Error('Kafka envelope exceeds the configured size limit.');
+    }
+
     const publish = () =>
       this.tracer.startActiveSpan(
         'outbox.publish',
         { kind: SpanKind.PRODUCER },
         async (span) => {
           try {
+            const producerTraceparent =
+              formatTraceparent(span.spanContext()) ?? traceparent;
             await producer.send({
               topic: event.topic,
+              acks: -1,
+              timeout: this.configService.get<number>(
+                'KAFKA_REQUEST_TIMEOUT_MS',
+                15_000,
+              ),
               messages: [
                 {
                   key: event.partitionKey,
-                  value: JSON.stringify({
-                    id: event.id,
-                    tenantId: event.tenantId,
-                    branchId: event.branchId,
-                    eventType: event.eventType,
-                    eventVersion: event.eventVersion,
-                    aggregateType: event.aggregateType,
-                    aggregateId: event.aggregateId,
-                    payload: event.payload,
-                    metadata: event.metadata,
-                    createdAt: event.createdAt.toISOString(),
-                  }),
+                  value,
                   headers: {
                     eventId: event.id,
                     eventType: event.eventType,
@@ -107,7 +175,9 @@ export class KafkaIntegrationEventPublisher
                     aggregateId: event.aggregateId,
                     tenantId: event.tenantId,
                     branchId: event.branchId ?? '',
-                    ...(traceparent ? { traceparent } : {}),
+                    ...(producerTraceparent
+                      ? { traceparent: producerTraceparent }
+                      : {}),
                   },
                 },
               ],
@@ -123,5 +193,33 @@ export class KafkaIntegrationEventPublisher
       );
 
     return parentContext ? otelContext.with(parentContext, publish) : publish();
+  }
+
+  private kafkaTls() {
+    if (this.configService.get<string>('KAFKA_SSL', 'false') !== 'true') {
+      return false;
+    }
+
+    const ca = this.configService.get<string>('KAFKA_SSL_CA', '').trim();
+    const cert = this.configService.get<string>('KAFKA_SSL_CERT', '').trim();
+    const key = this.configService.get<string>('KAFKA_SSL_KEY', '').trim();
+    return {
+      rejectUnauthorized: true,
+      ...(ca ? { ca: [ca] } : {}),
+      ...(cert && key ? { cert, key } : {}),
+    };
+  }
+
+  private kafkaSasl(): SASLOptions | undefined {
+    const mechanism = this.configService.get<
+      'plain' | 'scram-sha-256' | 'scram-sha-512' | undefined
+    >('KAFKA_SASL_MECHANISM');
+    if (!mechanism) return undefined;
+
+    return {
+      mechanism,
+      username: this.configService.getOrThrow<string>('KAFKA_SASL_USERNAME'),
+      password: this.configService.getOrThrow<string>('KAFKA_SASL_PASSWORD'),
+    };
   }
 }

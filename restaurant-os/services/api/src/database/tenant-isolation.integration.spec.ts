@@ -171,6 +171,103 @@ describe('tenant isolation database boundary', () => {
     },
   );
 
+  it.each([
+    {
+      table: 'EventStoreEntry',
+      constraint: 'EventStoreEntry_tenantId_fkey',
+      insert: `INSERT INTO "EventStoreEntry"
+        ("id", "tenantId", "aggregateType", "aggregateId", "aggregateVersion", "eventType", "payload", "causationId")
+        VALUES ($1, $2, 'Order', $3, 1, 'order.sent', '{}'::jsonb, $4)`,
+    },
+    {
+      table: 'OutboxEvent',
+      constraint: 'OutboxEvent_tenantId_fkey',
+      insert: `INSERT INTO "OutboxEvent"
+        ("id", "tenantId", "aggregateType", "aggregateId", "eventType", "topic", "partitionKey", "payload", "updatedAt")
+        VALUES ($1, $2, 'Order', $3, 'order.sent', 'orders.v1', $4, '{}'::jsonb, NOW())`,
+    },
+    {
+      table: 'IdempotencyKey',
+      constraint: 'IdempotencyKey_tenantId_fkey',
+      insert: `INSERT INTO "IdempotencyKey"
+        ("id", "tenantId", "scope", "key", "requestHash", "expiresAt", "updatedAt")
+        VALUES ($1, $2, 'orders:create', $3, $4, NOW() + INTERVAL '1 hour', NOW())`,
+    },
+  ])(
+    'rejects an orphan tenant in $table even when branchId is null',
+    async ({ constraint, insert }) => {
+      const orphanTenant = randomUUID();
+      await client.query('BEGIN');
+      try {
+        await expect(
+          client.query(insert, [
+            randomUUID(),
+            orphanTenant,
+            randomUUID(),
+            `partition-${randomUUID()}`,
+          ]),
+        ).rejects.toMatchObject({ code: '23503', constraint });
+      } finally {
+        await client.query('ROLLBACK');
+      }
+    },
+  );
+
+  it.each([
+    {
+      table: 'EventStoreEntry',
+      constraint: 'EventStoreEntry_tenantId_branchId_fkey',
+      insert: `INSERT INTO "EventStoreEntry"
+        ("id", "tenantId", "branchId", "aggregateType", "aggregateId", "aggregateVersion", "eventType", "payload", "causationId")
+        VALUES ($1, $2, $3, 'Order', $4, 1, 'order.sent', '{}'::jsonb, $5)`,
+    },
+    {
+      table: 'OutboxEvent',
+      constraint: 'OutboxEvent_tenantId_branchId_fkey',
+      insert: `INSERT INTO "OutboxEvent"
+        ("id", "tenantId", "branchId", "aggregateType", "aggregateId", "eventType", "topic", "partitionKey", "payload", "updatedAt")
+        VALUES ($1, $2, $3, 'Order', $4, 'order.sent', 'orders.v1', $5, '{}'::jsonb, NOW())`,
+    },
+    {
+      table: 'IdempotencyKey',
+      constraint: 'IdempotencyKey_tenantId_branchId_fkey',
+      insert: `INSERT INTO "IdempotencyKey"
+        ("id", "tenantId", "branchId", "scope", "key", "requestHash", "expiresAt", "updatedAt")
+        VALUES ($1, $2, $3, 'orders:create', $4, $5, NOW() + INTERVAL '1 hour', NOW())`,
+    },
+  ])(
+    'rejects a cross-tenant optional branch in $table',
+    async ({ constraint, insert }) => {
+      const tenantA = randomUUID();
+      const tenantB = randomUUID();
+      const branchB = randomUUID();
+
+      await client.query('BEGIN');
+      try {
+        await insertTenant(tenantA, 'events-a');
+        await insertTenant(tenantB, 'events-b');
+        await client.query(
+          `INSERT INTO "Branch"
+            ("id", "tenantId", "name", "slug", "updatedAt")
+           VALUES ($1, $2, 'Tenant B branch', $3, NOW())`,
+          [branchB, tenantB, `branch-${randomUUID()}`],
+        );
+
+        await expect(
+          client.query(insert, [
+            randomUUID(),
+            tenantA,
+            branchB,
+            randomUUID(),
+            `partition-${randomUUID()}`,
+          ]),
+        ).rejects.toMatchObject({ code: '23503', constraint });
+      } finally {
+        await client.query('ROLLBACK');
+      }
+    },
+  );
+
   async function insertTenant(id: string, suffix: string) {
     await client.query(
       `INSERT INTO "Tenant" ("id", "name", "slug", "updatedAt")

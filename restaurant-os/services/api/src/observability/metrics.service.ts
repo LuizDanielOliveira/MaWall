@@ -46,6 +46,19 @@ export type BackgroundJobsMetricSnapshot = {
   schedulerLagSeconds: Record<string, number | null>;
 };
 
+export type OutboxMetricSnapshot = {
+  observedAtMs: number | null;
+  maxSnapshotAgeSeconds: number;
+  enabled: boolean;
+  probeReady: boolean;
+  events: Record<
+    'PENDING' | 'PROCESSING' | 'PUBLISHED' | 'FAILED' | 'DEAD_LETTER',
+    number
+  >;
+  oldestUnpublishedAgeSeconds: number | null;
+  staleProcessingEvents: number;
+};
+
 function escapeLabel(value: string) {
   return value
     .replace(/\\/g, '\\\\')
@@ -64,6 +77,7 @@ export class MetricsService {
   private readonly httpSeries = new Map<string, HttpSeries>();
   private readonly dependencies = new Map<string, DependencySeries>();
   private backgroundJobs: BackgroundJobsMetricSnapshot | null = null;
+  private outbox: OutboxMetricSnapshot | null = null;
   private inFlight = 0;
 
   requestStarted() {
@@ -114,6 +128,13 @@ export class MetricsService {
       ...snapshot,
       queueJobs: { ...snapshot.queueJobs },
       schedulerLagSeconds: { ...snapshot.schedulerLagSeconds },
+    };
+  }
+
+  observeOutbox(snapshot: OutboxMetricSnapshot) {
+    this.outbox = {
+      ...snapshot,
+      events: { ...snapshot.events },
     };
   }
 
@@ -188,8 +209,61 @@ export class MetricsService {
     }
 
     this.renderBackgroundJobs(lines);
+    this.renderOutbox(lines);
 
     return `${lines.join('\n')}\n`;
+  }
+
+  private renderOutbox(lines: string[]) {
+    const snapshot = this.outbox;
+    if (!snapshot) return;
+
+    const hasObservation =
+      snapshot.observedAtMs !== null && Number.isFinite(snapshot.observedAtMs);
+    const snapshotAgeSeconds = hasObservation
+      ? Math.max(0, (Date.now() - snapshot.observedAtMs!) / 1000)
+      : -1;
+    const fresh =
+      hasObservation && snapshotAgeSeconds <= snapshot.maxSnapshotAgeSeconds;
+    const ready =
+      !snapshot.enabled ||
+      (snapshot.probeReady &&
+        fresh &&
+        snapshot.events.DEAD_LETTER === 0 &&
+        snapshot.staleProcessingEvents === 0);
+
+    lines.push(
+      '# HELP restaurant_os_outbox_enabled O relay Kafka/outbox esta habilitado neste ambiente.',
+      '# TYPE restaurant_os_outbox_enabled gauge',
+      `restaurant_os_outbox_enabled ${snapshot.enabled ? 1 : 0}`,
+      '# HELP restaurant_os_outbox_ready O snapshot do outbox esta fresco e sem dead-letter ou leases expirados.',
+      '# TYPE restaurant_os_outbox_ready gauge',
+      `restaurant_os_outbox_ready ${ready ? 1 : 0}`,
+      '# HELP restaurant_os_outbox_snapshot_age_seconds Idade do snapshot; -1 significa nunca observado.',
+      '# TYPE restaurant_os_outbox_snapshot_age_seconds gauge',
+      `restaurant_os_outbox_snapshot_age_seconds ${snapshotAgeSeconds.toFixed(3)}`,
+      '# HELP restaurant_os_outbox_events Eventos persistidos por estado.',
+      '# TYPE restaurant_os_outbox_events gauge',
+    );
+    for (const status of [
+      'PENDING',
+      'PROCESSING',
+      'PUBLISHED',
+      'FAILED',
+      'DEAD_LETTER',
+    ] as const) {
+      lines.push(
+        `restaurant_os_outbox_events${labelSet({ status })} ${snapshot.events[status]}`,
+      );
+    }
+    lines.push(
+      '# HELP restaurant_os_outbox_oldest_unpublished_age_seconds Idade do evento nao publicado mais antigo; -1 significa backlog vazio.',
+      '# TYPE restaurant_os_outbox_oldest_unpublished_age_seconds gauge',
+      `restaurant_os_outbox_oldest_unpublished_age_seconds ${(snapshot.oldestUnpublishedAgeSeconds ?? -1).toFixed(3)}`,
+      '# HELP restaurant_os_outbox_stale_processing_events Leases PROCESSING expirados aguardando recovery.',
+      '# TYPE restaurant_os_outbox_stale_processing_events gauge',
+      `restaurant_os_outbox_stale_processing_events ${snapshot.staleProcessingEvents}`,
+    );
   }
 
   private renderBackgroundJobs(lines: string[]) {

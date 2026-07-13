@@ -172,4 +172,55 @@ describe('MetricsService', () => {
       'restaurant_os_background_jobs_ready 0',
     );
   });
+
+  it('expoe backlog e leases expirados do outbox sem cardinalidade de tenant', () => {
+    const metrics = new MetricsService();
+    metrics.observeOutbox({
+      observedAtMs: Date.now(),
+      maxSnapshotAgeSeconds: 30,
+      enabled: true,
+      probeReady: true,
+      events: {
+        PENDING: 3,
+        PROCESSING: 1,
+        PUBLISHED: 20,
+        FAILED: 2,
+        DEAD_LETTER: 0,
+      },
+      oldestUnpublishedAgeSeconds: 12.5,
+      staleProcessingEvents: 0,
+    });
+
+    const output = metrics.renderPrometheus();
+    expect(output).toContain('restaurant_os_outbox_enabled 1');
+    expect(output).toContain('restaurant_os_outbox_ready 1');
+    expect(output).toContain('restaurant_os_outbox_events{status="FAILED"} 2');
+    expect(output).toContain(
+      'restaurant_os_outbox_oldest_unpublished_age_seconds 12.500',
+    );
+    expect(output).not.toContain('tenant_id');
+  });
+
+  it('falha fechado quando o outbox tem dead-letter ou lease expirado', () => {
+    const metrics = new MetricsService();
+    metrics.observeOutbox({
+      observedAtMs: Date.now(),
+      maxSnapshotAgeSeconds: 30,
+      enabled: true,
+      probeReady: true,
+      events: {
+        PENDING: 0,
+        PROCESSING: 1,
+        PUBLISHED: 0,
+        FAILED: 0,
+        DEAD_LETTER: 1,
+      },
+      oldestUnpublishedAgeSeconds: 1,
+      staleProcessingEvents: 1,
+    });
+
+    expect(metrics.renderPrometheus()).toContain(
+      'restaurant_os_outbox_ready 0',
+    );
+  });
 });

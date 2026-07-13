@@ -40,14 +40,22 @@ describe('BillStateProjection (rebuild DoD)', () => {
     runner = moduleRef.get(ProjectionRunner);
     projection = moduleRef.get(BillStateProjection);
 
+    await prisma.tenant.create({
+      data: {
+        id: tenantId,
+        name: 'Bill projection test tenant',
+        slug: tenantId,
+      },
+    });
     await seed();
   });
 
   afterAll(async () => {
+    await prisma.billStateView.deleteMany({ where: { billId } });
     await prisma.eventStoreEntry.deleteMany({
       where: { aggregateType: BILL_AGGREGATE_TYPE, aggregateId: billId },
     });
-    await prisma.billStateView.deleteMany({ where: { billId } });
+    await prisma.tenant.deleteMany({ where: { id: tenantId } });
     await moduleRef.close();
   });
 

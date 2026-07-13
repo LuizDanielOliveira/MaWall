@@ -34,9 +34,12 @@ describe('OutboxService scheduling', () => {
       KAFKA_BROKERS: 'kafka:9092',
       OUTBOX_RELAY_INTERVAL_MS: 1_000,
     });
-    const flush = jest
-      .spyOn(service, 'flushPending')
-      .mockResolvedValue({ claimed: 0, published: 0, failed: 0 });
+    const flush = jest.spyOn(service, 'flushPending').mockResolvedValue({
+      claimed: 0,
+      published: 0,
+      failed: 0,
+      ownershipLost: 0,
+    });
 
     service.onModuleInit();
     await jest.advanceTimersByTimeAsync(1_000);
@@ -52,9 +55,12 @@ describe('OutboxService scheduling', () => {
       KAFKA_BROKERS: 'kafka:9092',
       OUTBOX_RELAY_INTERVAL_MS: 1_000,
     });
-    const flush = jest
-      .spyOn(service, 'flushPending')
-      .mockResolvedValue({ claimed: 0, published: 0, failed: 0 });
+    const flush = jest.spyOn(service, 'flushPending').mockResolvedValue({
+      claimed: 0,
+      published: 0,
+      failed: 0,
+      ownershipLost: 0,
+    });
 
     service.onModuleInit();
     await jest.advanceTimersByTimeAsync(5_000);

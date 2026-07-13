@@ -18,6 +18,8 @@ As suítes com banco exigem `TEST_DATABASE_URL`. Não existe fallback para
 | `pnpm test:integration`                          | Prisma, event store e rebuilds de projeções | schema descartável                  |
 | `pnpm test:e2e`                                  | aplicação Nest e endpoints HTTP             | schema descartável                  |
 | `pnpm --filter api test:background-jobs:process` | API e worker separados via BullMQ           | schema + prefixo Redis descartáveis |
+| `pnpm test:outbox-kafka:process`                 | relay e consumer contra broker real         | schema descartável + Redpanda       |
+| `pnpm observability:validate`                    | Compose, componentes, regras e testes       | não                                 |
 | `pnpm ci:static`                                 | lint, typecheck, build e unitários          | não                                 |
 
 O executor das suítes de integração:
@@ -38,6 +40,19 @@ inicia a API como producer-only e exige que um `deadline.scan` recorrente seja
 consumido antes do timeout. A prova falha quando o worker encerra, não conecta ou
 não conclui o job. Processos, schema e todas as chaves do prefixo Redis aleatório
 são removidos em `finally`.
+
+Uma segunda prova inicia Redpanda fixado por digest, usa o relay compilado e um
+consumer real e exige a sequência falha → retry → `PUBLISHED`, com exatamente
+uma mensagem consumida para o mesmo `eventId`. O workflow desliga criação
+automática de tópicos e executa um preflight antes da prova. Isso comprova o
+caminho local/CI de um broker único; não cobre TLS, multi-broker, failover,
+rebalanceamento nem a idempotência de consumidores externos.
+
+Antes dos testes de aplicação, `pnpm observability:validate` verifica o modelo
+final do Compose, configuração/regras/testes do Prometheus e os parsers oficiais
+do Collector, Alertmanager, Tempo e Blackbox. Uma tag de imagem não é aceita
+pelo contrato operacional: serviços de observabilidade e o Redpanda do CI devem
+estar fixados por `@sha256`.
 
 ## Execução local
 
@@ -70,6 +85,30 @@ try {
 O container Redis é removido pelo `--rm`. O coordenador da prova ainda usa um
 prefixo aleatório e verifica que não deixou chaves antes de encerrar.
 
+Para a prova do outbox, disponibilize um Redpanda local em
+`127.0.0.1:19092`, gere o artefato e execute:
+
+```powershell
+$env:TEST_DATABASE_URL = "postgresql://restaurant:restaurant@127.0.0.1:5432/restaurant_os"
+$env:KAFKA_BROKERS = "127.0.0.1:19092"
+$env:KAFKA_SSL = "false"
+pnpm --filter api build
+pnpm test:outbox-kafka:process
+```
+
+O script usa schema e tópico aleatórios e preserva nos logs apenas referências
+sanitizadas. O broker é responsabilidade do executor; não use essa configuração
+sem TLS fora de loopback.
+
+Para validar a observabilidade sem iniciar toda a aplicação:
+
+```powershell
+pnpm observability:validate
+```
+
+O procedimento completo de subida, canary e fault injection está em
+[observabilidade local e de homologação](./observabilidade-homologacao.md).
+
 ## Como classificar novos testes
 
 - Use um teste unitário quando todas as fronteiras externas puderem ser mockadas.
@@ -84,6 +123,14 @@ prefixo aleatório e verifica que não deixou chaves antes de encerrar.
 ## Política do branch principal
 
 O workflow `restaurant-os-ci` executa instalação com lockfile imutável, geração
-do Prisma Client, lint sem `--fix`, typecheck, build, unitários, integração e
-E2E. A proteção de branch deve exigir o check **Static checks and test suites**
-antes de merge.
+do Prisma Client, contrato multitenant/operacional, validação da observabilidade,
+lint sem `--fix`, typecheck, build, unitários, provas multiprocesso, integração
+e E2E. A proteção de branch deve exigir o check **Static checks and test
+suites** antes de merge.
+
+No corte de 13 de julho de 2026, a matriz final foi executada localmente: 114
+suítes/568 testes unitários, 7 suítes/26 testes de integração, 1 suíte/1 teste
+E2E e 42 migrations em schemas descartáveis. Typecheck, lint e build da API,
+build web, prova BullMQ, prova Redpanda e validadores de observabilidade também
+passaram. A execução remota correspondente no GitHub Actions ainda precisa ser
+observada; o verde local não substitui a proteção de branch.

@@ -1,13 +1,16 @@
 import {
+  ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   Logger,
+  NotFoundException,
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OutboxEventStatus, Prisma } from '@prisma/client';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { shouldRunOutboxRelay, shouldUseKafka } from '../config/runtime-flags';
 import { PrismaService } from '../database/prisma.service';
 import type { PublishableOutboxEvent } from './domain-events.types';
@@ -19,9 +22,10 @@ import {
 @Injectable()
 export class OutboxService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(OutboxService.name);
-  private readonly workerId = `api-${randomUUID()}`;
+  private readonly workerId = `relay-${randomUUID()}`;
   private timer: NodeJS.Timeout | null = null;
   private running = false;
+  private publisherQuarantined = false;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -53,8 +57,9 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
 
     this.timer = setInterval(() => {
       void this.flushPending().catch((error) => {
-        const message = error instanceof Error ? error.message : String(error);
-        this.logger.error(`Outbox relay failed: ${message}`);
+        this.logger.error(
+          `outbox_relay_failed ${outboxErrorDescriptor(error)}`,
+        );
       });
     }, intervalMs);
     this.timer.unref?.();
@@ -70,94 +75,297 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
   }
 
   async flushPending(limit = 100) {
+    if (this.publisherQuarantined) {
+      throw new Error('OutboxPublisherQuarantined');
+    }
     if (this.running) {
-      return { claimed: 0, published: 0, failed: 0 };
+      return { claimed: 0, published: 0, failed: 0, ownershipLost: 0 };
     }
 
     this.running = true;
 
     try {
-      const events = await this.claimPending(limit);
+      const claimLimit = normalizeClaimLimit(limit);
+      let claimed = 0;
       let published = 0;
       let failed = 0;
+      let ownershipLost = 0;
 
-      for (const event of events) {
-        try {
-          await this.publisher.publish(this.toPublishable(event));
-          await this.markPublished(event.id);
-          published += 1;
-        } catch (error) {
-          await this.markFailed(event.id, error);
-          failed += 1;
+      // Reivindica somente o proximo evento quando o anterior ja terminou.
+      // Assim nenhum item fica aguardando em PROCESSING enquanto dezenas de
+      // publishes anteriores consomem o lease.
+      while (claimed < claimLimit) {
+        const [event] = await this.claimPending(1);
+        if (!event) break;
+        claimed += 1;
+
+        const lease = this.startLeaseHeartbeat(event.id);
+        const outcome = await this.publishWithDeadline(
+          this.toPublishable(event),
+        );
+
+        const leaseOwned = await lease.stop();
+        if (outcome.status === 'timed_out') {
+          // KafkaJS nao oferece cancelamento deste send. Quarentenar impede
+          // novas Promises pendentes; um restart controlado recicla producer e
+          // sockets depois que a operacao reconciliar a possivel entrega tardia.
+          this.publisherQuarantined = true;
+          const marked = leaseOwned
+            ? await this.markFailed(
+                event.id,
+                event.attempts,
+                new OutboxPublishDeadlineExceeded(),
+              )
+            : false;
+          if (marked) failed += 1;
+          else ownershipLost += 1;
+          this.logger.error(
+            JSON.stringify({
+              event: 'outbox_publish_wait_expired',
+              eventRef: createHash('sha256')
+                .update(event.id)
+                .digest('hex')
+                .slice(0, 24),
+            }),
+          );
+          break;
         }
+        if (!leaseOwned) {
+          ownershipLost += 1;
+          continue;
+        }
+
+        if (outcome.status === 'failed') {
+          const marked = await this.markFailed(
+            event.id,
+            event.attempts,
+            outcome.error,
+          );
+          if (marked) failed += 1;
+          else ownershipLost += 1;
+          continue;
+        }
+
+        const marked = await this.markPublished(event.id);
+        if (marked) published += 1;
+        else ownershipLost += 1;
       }
 
       return {
-        claimed: events.length,
+        claimed,
         published,
         failed,
+        ownershipLost,
       };
     } finally {
       this.running = false;
     }
   }
 
-  private async claimPending(limit: number) {
+  async listDeadLetters(limit = 50) {
+    const take = Math.min(Math.max(Math.trunc(limit), 1), 100);
+    const events = await this.prisma.outboxEvent.findMany({
+      where: { status: OutboxEventStatus.DEAD_LETTER },
+      select: {
+        id: true,
+        tenantId: true,
+        branchId: true,
+        eventType: true,
+        aggregateType: true,
+        attempts: true,
+        lastError: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take,
+    });
+    return events.map((event) => ({
+      ...event,
+      lastError: sanitizeStoredOutboxErrorDescriptor(event.lastError),
+    }));
+  }
+
+  async redriveDeadLetter(input: OutboxRedriveInput) {
+    if (
+      this.configService.get<string>('OUTBOX_REDRIVE_ENABLED', 'false') !==
+      'true'
+    ) {
+      throw new ForbiddenException('Redrive manual do outbox desabilitado');
+    }
+
+    const eventId = input.eventId.trim().toLowerCase();
+    const tenantId = input.tenantId.trim().toLowerCase();
+    if (!isUuid(eventId) || !isUuid(tenantId)) {
+      throw new NotFoundException('Dead letter do outbox nao encontrada');
+    }
+    if (input.confirmation !== `REDRIVE:OUTBOX:${tenantId}:${eventId}`) {
+      throw new ForbiddenException('Confirmacao de redrive invalida');
+    }
+    const reason = input.reason.trim();
+    if (reason.length < 8 || reason.length > 200) {
+      throw new ForbiddenException('Motivo de redrive invalido');
+    }
+
     const now = new Date();
-    const staleLock = new Date(now.getTime() - 60_000);
+    const result = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw(Prisma.sql`
+        SELECT pg_advisory_xact_lock(
+          hashtextextended(${`outbox-redrive:${tenantId}:${eventId}`}, 0)
+        ) IS NULL AS "locked"
+      `);
 
-    return this.prisma.$transaction(async (tx) => {
-      const lockedRows = await tx.$queryRaw<Array<{ id: string }>>`
-        SELECT "id"
-        FROM "OutboxEvent"
-        WHERE "status" IN ('PENDING', 'FAILED')
-          AND "availableAt" <= ${now}
-          AND (
-            "lockedAt" IS NULL
-            OR "lockedAt" < ${staleLock}
-            OR "lockedBy" = ${this.workerId}
-          )
-        ORDER BY "createdAt" ASC
-        LIMIT ${limit}
-        FOR UPDATE SKIP LOCKED
-      `;
-
-      if (lockedRows.length === 0) {
-        return [];
+      const event = await tx.outboxEvent.findFirst({
+        where: {
+          id: eventId,
+          tenantId,
+          status: OutboxEventStatus.DEAD_LETTER,
+        },
+        select: {
+          id: true,
+          tenantId: true,
+          branchId: true,
+          eventType: true,
+          aggregateType: true,
+          attempts: true,
+          lastError: true,
+        },
+      });
+      if (!event) {
+        throw new NotFoundException('Dead letter do outbox nao encontrada');
       }
 
-      const ids = lockedRows.map((event) => event.id);
-
-      await tx.outboxEvent.updateMany({
-        where: {
-          id: { in: ids },
-        },
+      await tx.auditLog.create({
         data: {
-          status: OutboxEventStatus.PROCESSING,
-          lockedAt: now,
-          lockedBy: this.workerId,
-          attempts: {
-            increment: 1,
+          tenantId: event.tenantId,
+          branchId: event.branchId,
+          userId: input.actorUserId,
+          action: 'outbox.dead_letter_redriven',
+          entity: 'OutboxEvent',
+          entityId: event.id,
+          before: {
+            status: OutboxEventStatus.DEAD_LETTER,
+            attempts: event.attempts,
+            lastError: sanitizeStoredOutboxErrorDescriptor(event.lastError),
+          },
+          after: {
+            status: OutboxEventStatus.FAILED,
+            attempts: 0,
+            availableAt: now.toISOString(),
+          },
+          metadata: {
+            reason,
+            eventType: event.eventType,
+            aggregateType: event.aggregateType,
           },
         },
       });
 
-      return tx.outboxEvent.findMany({
+      const updated = await tx.outboxEvent.updateMany({
         where: {
-          id: { in: ids },
-          lockedBy: this.workerId,
-          status: OutboxEventStatus.PROCESSING,
+          id: event.id,
+          tenantId: event.tenantId,
+          status: OutboxEventStatus.DEAD_LETTER,
         },
-        orderBy: {
-          createdAt: 'asc',
+        data: {
+          status: OutboxEventStatus.FAILED,
+          attempts: 0,
+          availableAt: now,
+          lockedAt: null,
+          lockedBy: null,
+          publishedAt: null,
+          lastError: null,
         },
       });
+      if (updated.count !== 1) {
+        throw new ConflictException('Dead letter do outbox mudou de estado');
+      }
+
+      return {
+        redriven: true,
+        eventId: event.id,
+        tenantId: event.tenantId,
+        availableAt: now.toISOString(),
+      };
     });
+
+    this.logger.warn(
+      JSON.stringify({
+        event: 'outbox_dead_letter_redriven',
+        eventRef: createHash('sha256')
+          .update(eventId)
+          .digest('hex')
+          .slice(0, 24),
+      }),
+    );
+    return result;
   }
 
-  private markPublished(id: string) {
-    return this.prisma.outboxEvent.update({
-      where: { id },
+  private async claimPending(limit: number) {
+    const lockTimeoutMs = this.configService.get<number>(
+      'OUTBOX_LOCK_TIMEOUT_MS',
+      120_000,
+    );
+    const boundedLimit = normalizeClaimLimit(limit);
+
+    return this.prisma.$transaction((tx) =>
+      tx.$queryRaw<ClaimedOutboxEvent[]>(Prisma.sql`
+        WITH candidates AS (
+          SELECT candidate."id"
+          FROM "OutboxEvent" AS candidate
+          WHERE candidate."availableAt" <= CURRENT_TIMESTAMP
+            AND (
+              (
+                candidate."status" IN ('PENDING', 'FAILED')
+                AND (
+                  candidate."lockedAt" IS NULL
+                  OR candidate."lockedAt" < CURRENT_TIMESTAMP - (${lockTimeoutMs} * INTERVAL '1 millisecond')
+                  OR candidate."lockedBy" = ${this.workerId}
+                )
+              )
+              OR (
+                candidate."status" = 'PROCESSING'
+                AND candidate."lockedAt" < CURRENT_TIMESTAMP - (${lockTimeoutMs} * INTERVAL '1 millisecond')
+              )
+            )
+            AND NOT EXISTS (
+              SELECT 1
+              FROM "OutboxEvent" AS predecessor
+              WHERE predecessor."tenantId" = candidate."tenantId"
+                AND predecessor."partitionKey" = candidate."partitionKey"
+                AND predecessor."status" <> 'PUBLISHED'
+                AND (predecessor."createdAt", predecessor."id")
+                  < (candidate."createdAt", candidate."id")
+            )
+          ORDER BY candidate."createdAt" ASC, candidate."id" ASC
+          LIMIT ${boundedLimit}
+          FOR UPDATE SKIP LOCKED
+        ), claimed AS (
+          UPDATE "OutboxEvent" AS event
+          SET
+            "status" = 'PROCESSING',
+            "lockedAt" = CURRENT_TIMESTAMP,
+            "lockedBy" = ${this.workerId},
+            "attempts" = event."attempts" + 1,
+            "updatedAt" = CURRENT_TIMESTAMP
+          FROM candidates
+          WHERE event."id" = candidates."id"
+          RETURNING event.*
+        )
+        SELECT *
+        FROM claimed
+        ORDER BY "createdAt" ASC, "id" ASC
+      `),
+    );
+  }
+
+  private async markPublished(id: string) {
+    const result = await this.prisma.outboxEvent.updateMany({
+      where: {
+        id,
+        status: OutboxEventStatus.PROCESSING,
+        lockedBy: this.workerId,
+      },
       data: {
         status: OutboxEventStatus.PUBLISHED,
         publishedAt: new Date(),
@@ -166,26 +374,116 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         lastError: null,
       },
     });
+    return result.count === 1;
   }
 
-  private async markFailed(id: string, error: unknown) {
-    const event = await this.prisma.outboxEvent.findUnique({
-      where: { id },
-      select: {
-        attempts: true,
-      },
-    });
-
-    const attempts = event?.attempts ?? 1;
-    const deadLetter = attempts >= 10;
-    const retryDelayMs = Math.min(
-      60_000,
-      1000 * 2 ** Math.max(attempts - 1, 0),
+  private startLeaseHeartbeat(id: string) {
+    const intervalMs = this.configService.get<number>(
+      'OUTBOX_LOCK_HEARTBEAT_MS',
+      20_000,
     );
-    const message = error instanceof Error ? error.message : String(error);
+    let stopped = false;
+    let leaseOwned = true;
+    let inFlight: Promise<void> | null = null;
 
-    await this.prisma.outboxEvent.update({
-      where: { id },
+    const timer = setInterval(() => {
+      if (stopped || !leaseOwned || inFlight) return;
+      inFlight = this.renewLease(id)
+        .then((renewed) => {
+          if (!renewed) {
+            leaseOwned = false;
+            clearInterval(timer);
+          }
+        })
+        .catch((error: unknown) => {
+          // A falha transitoria nao prova perda de ownership. O CAS final ainda
+          // impede que este relay sobrescreva um lease recuperado por outro.
+          this.logger.error(
+            `outbox_lease_heartbeat_failed ${outboxErrorDescriptor(error)}`,
+          );
+        })
+        .finally(() => {
+          inFlight = null;
+        });
+    }, intervalMs);
+    timer.unref?.();
+
+    return {
+      stop: async () => {
+        stopped = true;
+        clearInterval(timer);
+        if (inFlight) await inFlight;
+        return leaseOwned;
+      },
+    };
+  }
+
+  private async renewLease(id: string) {
+    const updated = await this.prisma.$executeRaw(Prisma.sql`
+      UPDATE "OutboxEvent"
+      SET
+        "lockedAt" = CURRENT_TIMESTAMP,
+        "updatedAt" = CURRENT_TIMESTAMP
+      WHERE "id" = ${id}
+        AND "status" = 'PROCESSING'
+        AND "lockedBy" = ${this.workerId}
+    `);
+    return updated === 1;
+  }
+
+  private async publishWithDeadline(
+    event: PublishableOutboxEvent,
+  ): Promise<OutboxPublishOutcome> {
+    const maxWaitMs = this.configService.get<number>(
+      'OUTBOX_PUBLISH_MAX_WAIT_MS',
+      5 * 60_000,
+    );
+    let timer: NodeJS.Timeout | undefined;
+    const deadline = new Promise<OutboxPublishOutcome>((resolve) => {
+      timer = setTimeout(() => resolve({ status: 'timed_out' }), maxWaitMs);
+      timer.unref?.();
+    });
+    const publish = (async (): Promise<OutboxPublishOutcome> => {
+      try {
+        await this.publisher.publish(event);
+        return { status: 'published' };
+      } catch (error) {
+        return { status: 'failed', error };
+      }
+    })();
+
+    try {
+      return await Promise.race([publish, deadline]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  private async markFailed(id: string, attempts: number, error: unknown) {
+    const maxAttempts = this.configService.get<number>(
+      'OUTBOX_MAX_ATTEMPTS',
+      10,
+    );
+    const retryBaseMs = this.configService.get<number>(
+      'OUTBOX_RETRY_BASE_MS',
+      1_000,
+    );
+    const retryMaxMs = this.configService.get<number>(
+      'OUTBOX_RETRY_MAX_MS',
+      60_000,
+    );
+    const deadLetter = attempts >= maxAttempts;
+    const retryDelayMs = Math.min(
+      retryMaxMs,
+      retryBaseMs * 2 ** Math.min(30, Math.max(attempts - 1, 0)),
+    );
+
+    const result = await this.prisma.outboxEvent.updateMany({
+      where: {
+        id,
+        status: OutboxEventStatus.PROCESSING,
+        lockedBy: this.workerId,
+      },
       data: {
         status: deadLetter
           ? OutboxEventStatus.DEAD_LETTER
@@ -193,9 +491,10 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         availableAt: new Date(Date.now() + retryDelayMs),
         lockedAt: null,
         lockedBy: null,
-        lastError: message.slice(0, 2000),
+        lastError: outboxErrorDescriptor(error),
       },
     });
+    return result.count === 1;
   }
 
   private toPublishable(event: {
@@ -214,4 +513,66 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
   }): PublishableOutboxEvent {
     return event;
   }
+}
+
+type ClaimedOutboxEvent = PublishableOutboxEvent & {
+  attempts: number;
+};
+
+type OutboxPublishOutcome =
+  | { status: 'published' }
+  | { status: 'failed'; error: unknown }
+  | { status: 'timed_out' };
+
+class OutboxPublishDeadlineExceeded extends Error {
+  override readonly name = 'OutboxPublishDeadlineExceeded';
+
+  constructor() {
+    super('Outbox publish exceeded its absolute wait limit');
+  }
+}
+
+export type OutboxRedriveInput = {
+  eventId: string;
+  tenantId: string;
+  confirmation: string;
+  reason: string;
+  actorUserId: string;
+};
+
+export function outboxErrorDescriptor(error: unknown): string {
+  const candidate = error instanceof Error ? error : new Error('UnknownError');
+  const errorClass = /^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$/.test(candidate.name)
+    ? candidate.name
+    : 'Error';
+  const fingerprint = createHash('sha256')
+    .update(`${candidate.name}\u0000${candidate.message}`)
+    .digest('hex')
+    .slice(0, 16);
+  return `class=${errorClass} fingerprint=${fingerprint}`;
+}
+
+export function sanitizeStoredOutboxErrorDescriptor(
+  descriptor: string | null,
+): string | null {
+  if (descriptor === null) return null;
+  if (
+    /^class=[a-zA-Z][a-zA-Z0-9_.-]{0,63} fingerprint=[a-f0-9]{16}$/.test(
+      descriptor,
+    )
+  ) {
+    return descriptor;
+  }
+  return 'class=LegacyRedacted fingerprint=0000000000000000';
+}
+
+function normalizeClaimLimit(limit: number) {
+  const finiteLimit = Number.isFinite(limit) ? Math.trunc(limit) : 100;
+  return Math.max(1, Math.min(500, finiteLimit));
+}
+
+function isUuid(value: string) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    value,
+  );
 }

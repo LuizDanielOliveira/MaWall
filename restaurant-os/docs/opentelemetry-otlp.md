@@ -1,7 +1,8 @@
 # OpenTelemetry e OTLP — API, worker e outbox
 
-**Estado:** baseline seguro implementado e validado localmente; desabilitado por
-padrão; collector e backend ainda não provisionados em homologação.
+**Estado:** baseline seguro e pipeline Collector → Tempo validados localmente;
+desabilitado por padrão; ainda não promovido para homologação compartilhada ou
+produção.
 
 ## Escopo entregue
 
@@ -24,7 +25,8 @@ gravado pelo servidor no outbox; metadado fornecido pelo cliente é removido e
 nunca é tratado como contexto confiável.
 
 Prometheus e os access logs continuam independentes. Esta entrega não ativa
-métricas ou logs pelo SDK OpenTelemetry.
+métricas ou logs pelo SDK OpenTelemetry. A composição local e seu procedimento
+estão em [observabilidade local e de homologação](./observabilidade-homologacao.md).
 
 ## Configuração
 
@@ -96,15 +98,25 @@ e canônico é reutilizado; baggage e headers arbitrários não são propagados.
 - build de API e worker aprovado;
 - smoke com configuração inválida: tracing desligado e health 200;
 - smoke com collector indisponível: health 200 antes/depois e processo vivo;
-- e-mail, token de query, header secreto e endpoint OTLP ausentes dos logs.
+- e-mail, token de query, header secreto e endpoint OTLP ausentes dos logs;
+- configuração do Collector validada pelo próprio binário da imagem;
+- Collector, Tempo, Prometheus, Alertmanager, Blackbox e Grafana saudáveis na
+  composição local single-node;
+- canary OTLP/HTTP aceito com 200 pelo Collector e span sintético
+  `observability.pipeline.smoke` encontrado no Tempo na primeira busca;
+- dashboard `mawall-restaurant-os-overview` provisionado no Grafana, sem
+  download automático de plugins.
 
 ## Limites e próximo gate
 
 Ainda não existe contexto propagado por jobs BullMQ originados externamente nem
-por WebSocket. O contexto HTTP → outbox → Kafka está implementado, mas o payload
-OTLP ainda precisa ser inspecionado em um collector real.
+por WebSocket. O contexto HTTP → outbox → Kafka está implementado. O canary
+sintético comprovou o transporte Collector → Tempo, mas não substitui a
+inspeção de um trace representativo de API/worker em homologação compartilhada.
 
-Collector, autenticação/TLS real, backend de tracing, dashboards, retenção,
-alertas, custo e carga sustentada são gates de homologação. O próximo passo é
-subir um OpenTelemetry Collector próximo à aplicação, validar o payload
-redigido ponta a ponta e só então decidir amostragem e retenção de produção.
+A composição local usa armazenamento efêmero/single-node, ingresso sem TLS e
+nenhuma garantia de disponibilidade. Autenticação/TLS real, backend durável,
+alta disponibilidade, receiver de alertas, SSO/RBAC, error tracking, retenção,
+custo e carga sustentada são gates de homologação. O próximo passo é promover o
+pipeline para uma rede privada compartilhada, validar a redação ponta a ponta e
+só então decidir amostragem e retenção de produção.
