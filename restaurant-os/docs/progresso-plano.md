@@ -161,7 +161,7 @@ Entregue ou substancialmente concluído:
   item agora preserva contadores, aciona retry e registra somente referência
   opaca/fingerprint, enquanto Feedback mescla sua chave na mesma transação;
 - FKs compostas para os estados de IA e snapshot operacional, backfill legado
-  em lotes, índices online e preflight em duas fases; API executa pre-migration
+  set-based sob lock explícito, índices online e preflight em duas fases; API executa pre-migration
   → migrate → strict, worker aguarda strict por até 180 segundos, e ambos
   repetem strict no start contra o mesmo schema/search path; strict valida o
   catálogo exato;

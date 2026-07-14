@@ -1,25 +1,48 @@
 -- Durable idempotency keys for CoreAI singleton states and occupancy slots.
 --
--- This is deliberately an online migration: it does not open one transaction
--- around the whole rollout and backfills winners in bounded commits. The two
--- indexes live in immediately following one-purpose migrations because a CALL
--- that commits batches leaves the remainder of this migration in a transaction
--- context where PostgreSQL correctly refuses CREATE INDEX CONCURRENTLY.
--- Nullable keys preserve every historical row; only one deterministic winner
--- per legacy state/slot receives a key.
+-- Prisma sends a PostgreSQL migration file as one database request. Keep
+-- transaction control at the top level and never issue it from inside PL/pgSQL:
+-- COMMIT inside a called procedure fails with SQLSTATE 2D000 when the tables
+-- contain rows. The immediately following migrations build the two unique
+-- indexes concurrently, outside this transaction.
+--
+-- Nullable keys preserve every historical row. Only one deterministic winner
+-- per legacy state/slot receives a key. The short DDL transaction releases its
+-- ACCESS EXCLUSIVE locks before the data backfill. A second transaction takes
+-- SHARE ROW EXCLUSIVE locks: reads continue, writers wait, and both winner sets
+-- remain deterministic. Every statement is retry-safe after a failed deploy or
+-- a write performed by an older application version.
 
-SET lock_timeout = '5s';
-SET statement_timeout = '15min';
+BEGIN;
+
+SET LOCAL lock_timeout = '5s';
+SET LOCAL statement_timeout = '15min';
 
 ALTER TABLE "AiInsight"
   ADD COLUMN IF NOT EXISTS "stateKey" TEXT;
 
--- Compute the immutable winner set once. A temporary table keeps later batches
--- deterministic even while the legacy application is still writing unkeyed
--- history. New code is deployed only after this migration completes.
-DROP TABLE IF EXISTS "_AiInsightStateWinner";
+ALTER TABLE "AiForecast"
+  ADD COLUMN IF NOT EXISTS "slotStartsAt" TIMESTAMP(3);
+
+-- A non-atomic/manual recovery of the previous migration may have left these
+-- helpers behind. They are never needed by the corrected set-based backfill.
+DROP PROCEDURE IF EXISTS "_backfill_ai_insight_state_key"();
+DROP PROCEDURE IF EXISTS "_backfill_ai_forecast_slot"();
+
+COMMIT;
+
+BEGIN;
+
+SET LOCAL lock_timeout = '5s';
+SET LOCAL statement_timeout = '15min';
+
+LOCK TABLE "AiInsight", "AiForecast"
+  IN SHARE ROW EXCLUSIVE MODE;
+
+-- Freeze the winner set for the duration of this atomic migration. New code is
+-- deployed only after this migration and the concurrent indexes have finished.
 CREATE TEMPORARY TABLE "_AiInsightStateWinner"
-ON COMMIT PRESERVE ROWS
+ON COMMIT DROP
 AS
 SELECT "id", "title" AS "stateKey"
 FROM (
@@ -39,68 +62,40 @@ WHERE rank = 1;
 CREATE UNIQUE INDEX "_AiInsightStateWinner_id_key"
   ON "_AiInsightStateWinner"("id");
 
-CREATE OR REPLACE PROCEDURE "_backfill_ai_insight_state_key"()
-LANGUAGE plpgsql
-AS $$
-DECLARE
-  updated_rows INTEGER;
-BEGIN
-  -- Retomada após falha parcial: se uma escrita legada mais nova mudou o
-  -- vencedor entre tentativas, retire a chave do vencedor antigo em lotes.
-  LOOP
-    WITH batch AS (
-      SELECT insight."id"
-      FROM "AiInsight" AS insight
-      WHERE insight."stateKey" IN ('branch-operating-profile', 'hypotheses')
-        AND NOT EXISTS (
-          SELECT 1
-          FROM "_AiInsightStateWinner" AS winner
-          WHERE winner."id" = insight."id"
-        )
-      ORDER BY insight."id"
-      LIMIT 1000
+-- Recovery from a partial/manual application: an old winner or a legacy row
+-- that no longer qualifies must relinquish the singleton key.
+UPDATE "AiInsight" AS insight
+SET "stateKey" = NULL
+WHERE insight."stateKey" IS NOT NULL
+  AND (
+    (
+      insight."type" = 'GENERAL'::"AiInsightType"
+      AND insight."title" IN ('branch-operating-profile', 'hypotheses')
+      AND NOT EXISTS (
+        SELECT 1
+        FROM "_AiInsightStateWinner" AS winner
+        WHERE winner."id" = insight."id"
+      )
     )
-    UPDATE "AiInsight" AS insight
-    SET "stateKey" = NULL
-    FROM batch
-    WHERE insight."id" = batch."id";
-
-    GET DIAGNOSTICS updated_rows = ROW_COUNT;
-    EXIT WHEN updated_rows = 0;
-    COMMIT;
-  END LOOP;
-
-  LOOP
-    WITH batch AS (
-      SELECT winner."id", winner."stateKey"
-      FROM "_AiInsightStateWinner" AS winner
-      JOIN "AiInsight" AS insight ON insight."id" = winner."id"
-      WHERE insight."stateKey" IS NULL
-      ORDER BY winner."id"
-      LIMIT 1000
+    OR (
+      insight."stateKey" IN ('branch-operating-profile', 'hypotheses')
+      AND NOT EXISTS (
+        SELECT 1
+        FROM "_AiInsightStateWinner" AS winner
+        WHERE winner."id" = insight."id"
+          AND winner."stateKey" = insight."stateKey"
+      )
     )
-    UPDATE "AiInsight" AS insight
-    SET "stateKey" = batch."stateKey"
-    FROM batch
-    WHERE insight."id" = batch."id";
+  );
 
-    GET DIAGNOSTICS updated_rows = ROW_COUNT;
-    EXIT WHEN updated_rows = 0;
-    COMMIT;
-  END LOOP;
-END;
-$$;
+UPDATE "AiInsight" AS insight
+SET "stateKey" = winner."stateKey"
+FROM "_AiInsightStateWinner" AS winner
+WHERE insight."id" = winner."id"
+  AND insight."stateKey" IS DISTINCT FROM winner."stateKey";
 
-CALL "_backfill_ai_insight_state_key"();
-DROP PROCEDURE IF EXISTS "_backfill_ai_insight_state_key"();
-DROP TABLE "_AiInsightStateWinner";
-
-ALTER TABLE "AiForecast"
-  ADD COLUMN IF NOT EXISTS "slotStartsAt" TIMESTAMP(3);
-
-DROP TABLE IF EXISTS "_AiForecastSlotWinner";
 CREATE TEMPORARY TABLE "_AiForecastSlotWinner"
-ON COMMIT PRESERVE ROWS
+ON COMMIT DROP
 AS
 WITH occupancy_candidates AS (
   SELECT
@@ -120,6 +115,9 @@ WITH occupancy_candidates AS (
 ranked_occupancy AS (
   SELECT
     "id",
+    "tenantId",
+    "branchId",
+    "targetType",
     slot_start,
     ROW_NUMBER() OVER (
       PARTITION BY "tenantId", "branchId", "targetType", slot_start
@@ -127,67 +125,49 @@ ranked_occupancy AS (
     ) AS rank
   FROM occupancy_candidates
 )
-SELECT "id", slot_start AS "slotStartsAt"
+SELECT
+  "id",
+  "tenantId",
+  "branchId",
+  "targetType",
+  slot_start AS "slotStartsAt"
 FROM ranked_occupancy
 WHERE rank = 1;
 
 CREATE UNIQUE INDEX "_AiForecastSlotWinner_id_key"
   ON "_AiForecastSlotWinner"("id");
 
-CREATE OR REPLACE PROCEDURE "_backfill_ai_forecast_slot"()
-LANGUAGE plpgsql
-AS $$
-DECLARE
-  updated_rows INTEGER;
-BEGIN
-  -- Mesma regra de retomada para slots: somente o vencedor do snapshot atual
-  -- conserva a chave; histórico e vencedores antigos voltam a NULL em lotes.
-  LOOP
-    WITH batch AS (
-      SELECT forecast."id"
-      FROM "AiForecast" AS forecast
-      WHERE forecast."slotStartsAt" IS NOT NULL
-        AND forecast."targetType" = 'occupancy'
-        AND forecast."targetId" IS NULL
-        AND NOT EXISTS (
-          SELECT 1
-          FROM "_AiForecastSlotWinner" AS winner
-          WHERE winner."id" = forecast."id"
-        )
-      ORDER BY forecast."id"
-      LIMIT 1000
+-- Non-occupancy history is untouched. Directed occupancy forecasts keep their
+-- slot unless it collides with the canonical undirected winner. Among
+-- undirected candidates, only the current winner may retain the slot key.
+UPDATE "AiForecast" AS forecast
+SET "slotStartsAt" = NULL
+WHERE forecast."slotStartsAt" IS NOT NULL
+  AND (
+    (
+      forecast."targetType" = 'occupancy'
+      AND forecast."targetId" IS NULL
+      AND NOT EXISTS (
+        SELECT 1
+        FROM "_AiForecastSlotWinner" AS winner
+        WHERE winner."id" = forecast."id"
+      )
     )
-    UPDATE "AiForecast" AS forecast
-    SET "slotStartsAt" = NULL
-    FROM batch
-    WHERE forecast."id" = batch."id";
-
-    GET DIAGNOSTICS updated_rows = ROW_COUNT;
-    EXIT WHEN updated_rows = 0;
-    COMMIT;
-  END LOOP;
-
-  LOOP
-    WITH batch AS (
-      SELECT winner."id", winner."slotStartsAt"
+    OR EXISTS (
+      SELECT 1
       FROM "_AiForecastSlotWinner" AS winner
-      JOIN "AiForecast" AS forecast ON forecast."id" = winner."id"
-      WHERE forecast."slotStartsAt" IS NULL
-      ORDER BY winner."id"
-      LIMIT 1000
+      WHERE winner."id" <> forecast."id"
+        AND winner."tenantId" = forecast."tenantId"
+        AND winner."branchId" = forecast."branchId"
+        AND winner."targetType" = forecast."targetType"
+        AND winner."slotStartsAt" = forecast."slotStartsAt"
     )
-    UPDATE "AiForecast" AS forecast
-    SET "slotStartsAt" = batch."slotStartsAt"
-    FROM batch
-    WHERE forecast."id" = batch."id";
+  );
 
-    GET DIAGNOSTICS updated_rows = ROW_COUNT;
-    EXIT WHEN updated_rows = 0;
-    COMMIT;
-  END LOOP;
-END;
-$$;
+UPDATE "AiForecast" AS forecast
+SET "slotStartsAt" = winner."slotStartsAt"
+FROM "_AiForecastSlotWinner" AS winner
+WHERE forecast."id" = winner."id"
+  AND forecast."slotStartsAt" IS DISTINCT FROM winner."slotStartsAt";
 
-CALL "_backfill_ai_forecast_slot"();
-DROP PROCEDURE IF EXISTS "_backfill_ai_forecast_slot"();
-DROP TABLE "_AiForecastSlotWinner";
+COMMIT;

@@ -384,7 +384,7 @@ describe('AI and operational database boundaries', () => {
         ),
         'utf8',
       );
-      await executeOnlineMigration(fixture, migration);
+      await executeMigrationAsPrismaBatch(fixture, migration);
 
       const insights = await fixture.query<{
         id: string;
@@ -424,6 +424,29 @@ describe('AI and operational database boundaries', () => {
         { id: 'forecast-old', targetId: null, slot: null },
       ]);
 
+      // Reproduz uma aplicação parcial/manual antes do retry: chaves trocadas,
+      // perdedor com chave arbitrária e um forecast direcionado em colisão.
+      await fixture.query(`
+        UPDATE "AiInsight"
+        SET "stateKey" = CASE "id"
+          WHEN 'insight-old' THEN 'stale-arbitrary-key'
+          WHEN 'insight-new' THEN 'hypotheses'
+          WHEN 'insight-history' THEN 'branch-operating-profile'
+        END
+        WHERE "id" IN ('insight-old', 'insight-new', 'insight-history');
+        UPDATE "AiForecast"
+        SET "slotStartsAt" = '2026-07-13T20:00:00Z'
+        WHERE "id" IN ('forecast-old', 'forecast-directed-legacy');
+      `);
+      await executeMigrationAsPrismaBatch(fixture, migration);
+
+      await fixture.query(`
+        CREATE UNIQUE INDEX "AiInsight_tenantId_branchId_stateKey_key"
+          ON "AiInsight"("tenantId", "branchId", "stateKey");
+        CREATE UNIQUE INDEX "AiForecast_tenantId_branchId_targetType_slotStartsAt_key"
+          ON "AiForecast"("tenantId", "branchId", "targetType", "slotStartsAt");
+      `);
+
       // Simula falha parcial + escrita da versão legada antes do retry. A
       // migration precisa mover a chave para o novo vencedor sem apagar linhas.
       await fixture.query(`
@@ -437,7 +460,7 @@ describe('AI and operational database boundaries', () => {
           ('forecast-retry-newer', 'tenant-a', 'branch-a', 'occupancy', NULL, NULL, '2026-07-13T20:09:59.500Z', '2026-07-13T22:00:00Z'),
           ('forecast-directed-keyed', 'tenant-a', 'branch-a', 'occupancy', 'floor-b', '2026-07-13T21:00:00Z', '2026-07-13T21:00:00Z', '2026-07-13T22:00:00Z');
       `);
-      await executeOnlineMigration(fixture, migration);
+      await executeMigrationAsPrismaBatch(fixture, migration);
 
       const retriedInsights = await fixture.query<{
         id: string;
@@ -485,7 +508,18 @@ describe('AI and operational database boundaries', () => {
           slot: '2026-07-13T20:00:00',
         },
       ]);
+
+      await expect(
+        fixture.query<{ insight: boolean; forecast: boolean }>(`
+          SELECT
+            to_regprocedure('"_backfill_ai_insight_state_key"()') IS NOT NULL AS insight,
+            to_regprocedure('"_backfill_ai_forecast_slot"()') IS NOT NULL AS forecast
+        `),
+      ).resolves.toMatchObject({
+        rows: [{ insight: false, forecast: false }],
+      });
     } finally {
+      await fixture.query('ROLLBACK').catch(() => undefined);
       await fixture.query('SET search_path TO public');
       await fixture.query(`DROP SCHEMA IF EXISTS "${fixtureSchema}" CASCADE`);
       await fixture.end();
@@ -607,19 +641,13 @@ describe('AI and operational database boundaries', () => {
 });
 
 /**
- * Prisma's PostgreSQL migration engine issues top-level statements separately.
- * node-postgres otherwise sends the whole file as one implicit transaction,
- * which would make the migration's bounded COMMIT inside CALL invalid.
+ * Execute the file as one PostgreSQL request, matching Prisma Migrate's
+ * production execution semantics. Splitting statements here would hide
+ * invalid transaction control inside a procedure when legacy rows exist.
  */
-async function executeOnlineMigration(client: Client, migration: string) {
-  const statementBoundary =
-    /(?=^(?:SET|ALTER TABLE|DROP TABLE|CREATE TEMPORARY TABLE|CREATE UNIQUE INDEX|CREATE OR REPLACE PROCEDURE|CALL|DROP PROCEDURE)\b)/gm;
-  const statements = migration
-    .split(statementBoundary)
-    .map((statement) => statement.trim())
-    .filter((statement) => Boolean(statement.replace(/^--.*$/gm, '').trim()));
-
-  for (const statement of statements) {
-    await client.query(statement);
-  }
+async function executeMigrationAsPrismaBatch(
+  client: Client,
+  migration: string,
+) {
+  await client.query(migration);
 }
