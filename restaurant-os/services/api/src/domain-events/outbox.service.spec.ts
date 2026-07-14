@@ -45,7 +45,7 @@ describe('OutboxService scheduling', () => {
     await jest.advanceTimersByTimeAsync(1_000);
 
     expect(flush).toHaveBeenCalledTimes(1);
-    service.onModuleDestroy();
+    await service.onModuleDestroy();
   });
 
   it('does not create an API timer when the relay belongs to BullMQ', async () => {
@@ -66,6 +66,6 @@ describe('OutboxService scheduling', () => {
     await jest.advanceTimersByTimeAsync(5_000);
 
     expect(flush).not.toHaveBeenCalled();
-    service.onModuleDestroy();
+    await service.onModuleDestroy();
   });
 });

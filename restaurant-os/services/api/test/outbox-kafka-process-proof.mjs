@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { fork, spawn } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -13,8 +13,10 @@ const DIST_DIRECTORY = fileURLToPath(new URL('../dist/', import.meta.url));
 const REQUIRED_BUILD_FILES = [
   'database/prisma.service.js',
   'domain-events/domain-events.service.js',
+  'domain-events/inbox.service.js',
   'domain-events/kafka-integration-event-publisher.js',
   'domain-events/outbox.service.js',
+  'observability/metrics.service.js',
 ];
 const LOCAL_DATABASE_HOSTS = new Set([
   'localhost',
@@ -45,6 +47,9 @@ const runId = randomUUID().replaceAll('-', '').slice(0, 24);
 const schema = `mawall_test_outbox_kafka_${runId}`;
 const topic = `mawall.outbox.proof.${runId}`;
 const consumerGroup = `mawall-outbox-proof-${runId}`;
+const inboxConsumerGroup = `mawall-inbox-proof-${runId}`;
+const inboxConsumer = 'proof.outbox-v1';
+const inboxEffect = `inbox-kafka-effect-${runId}`;
 const partitionKey = `outbox-proof:${runId}`;
 const payloadSentinel = `OUTBOX_PAYLOAD_MUST_NOT_APPEAR_${runId}`;
 const traceId = nonZeroHex(16);
@@ -62,11 +67,16 @@ let isolatedDatabaseUrl;
 let adminClient;
 let prisma;
 let publisher;
+let relay;
+let relayOperation = null;
 let kafkaAdmin;
 let kafkaConsumer;
 let kafkaConsumerRun;
 let topicCreated = false;
 let consumerGroupJoined = false;
+let inboxConsumerChildStarted = false;
+let inboxCrashChild;
+let inboxRecoveryChild;
 let schemaCreated = false;
 let negativeTimerWarnings = 0;
 
@@ -75,7 +85,7 @@ process.on('warning', recordRuntimeWarning);
 try {
   const baseDatabaseUrl = requiredDatabaseUrl();
   const brokers = requiredSafeKafkaBrokers();
-  const kafkaSsl = booleanEnvironment('KAFKA_SSL', false);
+  const kafkaSsl = requiredPlaintextKafka();
   assertBuildExists();
 
   adminDatabaseUrl = new URL(baseDatabaseUrl);
@@ -212,11 +222,12 @@ try {
 
       if (!expectedEventId || envelope?.id !== expectedEventId) return;
       matchingDeliveries += 1;
-      consumedEnvelope.resolve({
+      const delivery = {
         envelope,
         key: message.key?.toString('utf8') ?? null,
         traceparent: headerText(message.headers?.traceparent),
-      });
+      };
+      if (matchingDeliveries === 1) consumedEnvelope.resolve(delivery);
     },
   });
   void kafkaConsumerRun.catch((error) => consumedEnvelope.reject(error));
@@ -296,10 +307,8 @@ try {
     traceFlags: TraceFlags.SAMPLED,
     isRemote: false,
   });
-  const relay = new OutboxService(prisma, runtimeConfig, publisher);
-  const capturedFailure = await captureProcessOutput(() =>
-    relay.flushPending(1),
-  );
+  relay = new OutboxService(prisma, runtimeConfig, publisher);
+  const capturedFailure = await captureProcessOutput(() => flushRelay(1));
   if (
     capturedFailure.result.claimed !== 1 ||
     capturedFailure.result.published !== 0 ||
@@ -343,6 +352,18 @@ try {
     data: { availableAt: new Date(0) },
   });
 
+  stage = 'inbox-crash-consumer-start';
+  inboxCrashChild = startInboxConsumerChild({
+    mode: 'crash-before-ack',
+    brokers,
+    databaseUrl: isolatedDatabaseUrl.toString(),
+    eventId: expectedEventId,
+  });
+  await withTimeout(
+    inboxCrashChild.ready,
+    PHASE_TIMEOUT_MS,
+    'INBOX_CRASH_CONSUMER_READY_TIMEOUT',
+  );
   stage = 'publisher-recovery';
   await withTimeout(
     publisher.onModuleInit(),
@@ -350,7 +371,7 @@ try {
     'KAFKA_PUBLISHER_CONNECT_TIMEOUT',
   );
   const recovered = await withTimeout(
-    relay.flushPending(1),
+    flushRelay(1),
     PHASE_TIMEOUT_MS,
     'OUTBOX_RECOVERY_TIMEOUT',
   );
@@ -367,7 +388,7 @@ try {
     PHASE_TIMEOUT_MS,
     'KAFKA_MESSAGE_CONSUME_TIMEOUT',
   );
-  await delay(250);
+  await assertSingleKafkaRecord(kafkaAdmin, topic);
   invariant(matchingDeliveries === 1, 'KAFKA_DELIVERY_COUNT_INVALID');
   invariant(
     consumed.envelope?.id === expectedEventId,
@@ -386,6 +407,77 @@ try {
     consumed.envelope?.payload?.opaque === payloadSentinel,
     'KAFKA_PAYLOAD_MISMATCH',
   );
+
+  stage = 'inbox-crash-before-kafka-ack';
+  const crashResult = await withTimeout(
+    inboxCrashChild.completed,
+    PHASE_TIMEOUT_MS,
+    'INBOX_CRASH_CONSUMER_RESULT_TIMEOUT',
+  );
+  assertInboxChildResult(crashResult, {
+    mode: 'crash-before-ack',
+    outcome: 'processed',
+    handlerCalls: 1,
+    offsetCommitted: false,
+    eventId: expectedEventId,
+    payloadSentinel,
+  });
+  const offsetBeforeRecovery = await fetchConsumerOffset(
+    kafkaAdmin,
+    inboxConsumerGroup,
+    topic,
+  );
+  invariant(
+    offsetBeforeRecovery !== '1',
+    'INBOX_CRASH_CONSUMER_COMMITTED_OFFSET',
+  );
+  const [receiptsAfterCrash, effectsAfterCrash] = await Promise.all([
+    prisma.inboxMessage.count({
+      where: { consumer: inboxConsumer, eventId: expectedEventId },
+    }),
+    prisma.operationalMetricSnapshot.count({
+      where: { riskLevel: inboxEffect },
+    }),
+  ]);
+  invariant(receiptsAfterCrash === 1, 'INBOX_CRASH_RECEIPT_COUNT_INVALID');
+  invariant(effectsAfterCrash === 1, 'INBOX_CRASH_EFFECT_COUNT_INVALID');
+
+  stage = 'inbox-recovery-consumer-start';
+  inboxRecoveryChild = startInboxConsumerChild({
+    mode: 'commit-after-duplicate',
+    brokers,
+    databaseUrl: isolatedDatabaseUrl.toString(),
+    eventId: expectedEventId,
+  });
+  await withTimeout(
+    inboxRecoveryChild.ready,
+    PHASE_TIMEOUT_MS,
+    'INBOX_RECOVERY_CONSUMER_READY_TIMEOUT',
+  );
+  const recoveryResult = await withTimeout(
+    inboxRecoveryChild.completed,
+    PHASE_TIMEOUT_MS,
+    'INBOX_RECOVERY_CONSUMER_RESULT_TIMEOUT',
+  );
+  assertInboxChildResult(recoveryResult, {
+    mode: 'commit-after-duplicate',
+    outcome: 'duplicate',
+    handlerCalls: 0,
+    offsetCommitted: true,
+    eventId: expectedEventId,
+    payloadSentinel,
+  });
+  await waitForConsumerOffset(kafkaAdmin, inboxConsumerGroup, topic, '1');
+  const [inboxReceipts, inboxEffects] = await Promise.all([
+    prisma.inboxMessage.count({
+      where: { consumer: inboxConsumer, eventId: expectedEventId },
+    }),
+    prisma.operationalMetricSnapshot.count({
+      where: { riskLevel: inboxEffect },
+    }),
+  ]);
+  invariant(inboxReceipts === 1, 'INBOX_RECEIPT_COUNT_INVALID');
+  invariant(inboxEffects === 1, 'INBOX_EFFECT_COUNT_INVALID');
 
   const published = await prisma.outboxEvent.findUnique({
     where: { id: expectedEventId },
@@ -416,6 +508,9 @@ try {
     failedAttempts: failed.attempts,
     publishedAttempts: published.attempts,
     matchingDeliveries,
+    inboxReceipts,
+    inboxEffects,
+    lateRedeliveryDeduplicated: true,
     traceparentCanonical: true,
     producerTraceContinued: true,
     payloadAbsentFromFailureOutput: true,
@@ -544,12 +639,12 @@ function normalizeHost(value) {
   return value.toLowerCase().replace(/^\[|\]$/g, '');
 }
 
-function booleanEnvironment(name, fallback) {
-  const value = process.env[name]?.trim().toLowerCase();
-  if (!value) return fallback;
-  if (value === 'true') return true;
-  if (value === 'false') return false;
-  throw new ProofError(`${name}_INVALID`);
+function requiredPlaintextKafka() {
+  const value = process.env.KAFKA_SSL?.trim().toLowerCase();
+  if (value !== 'false') {
+    throw new ProofError('KAFKA_SSL_MUST_BE_FALSE_FOR_LOCAL_PROOF');
+  }
+  return false;
 }
 
 function assertBuildExists() {
@@ -622,6 +717,259 @@ function capturedWrite(chunks) {
   };
 }
 
+async function flushRelay(limit) {
+  invariant(relay, 'OUTBOX_RELAY_NOT_INITIALIZED');
+  const operation = relay.flushPending(limit);
+  relayOperation = operation;
+  try {
+    return await operation;
+  } finally {
+    if (relayOperation === operation) relayOperation = null;
+  }
+}
+
+function startInboxConsumerChild({ mode, brokers, databaseUrl, eventId }) {
+  const ready = deferred();
+  const result = deferred();
+  const closed = deferred();
+  const expectedEventRef = sha256(eventId).slice(0, 24);
+  let output = '';
+  let outputOverflow = false;
+
+  const inheritedEnvironment = {};
+  for (const name of ['SystemRoot', 'WINDIR', 'PATH', 'TEMP', 'TMP']) {
+    if (process.env[name]) inheritedEnvironment[name] = process.env[name];
+  }
+  const child = fork(
+    join(API_DIRECTORY, 'test/inbox-kafka-consumer-process.mjs'),
+    [],
+    {
+      cwd: API_DIRECTORY,
+      env: {
+        ...inheritedEnvironment,
+        NODE_ENV: 'test',
+        INBOX_PROOF_MODE: mode,
+        INBOX_PROOF_DATABASE_URL: databaseUrl,
+        INBOX_PROOF_KAFKA_BROKERS: brokers.join(','),
+        INBOX_PROOF_KAFKA_SSL: 'false',
+        INBOX_PROOF_TOPIC: topic,
+        INBOX_PROOF_GROUP_ID: inboxConsumerGroup,
+        INBOX_PROOF_CONSUMER: inboxConsumer,
+        INBOX_PROOF_EFFECT: inboxEffect,
+        INBOX_PROOF_EVENT_ID: eventId,
+      },
+      execArgv: [],
+      serialization: 'json',
+      stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+      windowsHide: true,
+    },
+  );
+  inboxConsumerChildStarted = true;
+
+  const appendOutput = (chunk) => {
+    if (outputOverflow) return;
+    const value = chunk.toString('utf8');
+    if (
+      Buffer.byteLength(output, 'utf8') + Buffer.byteLength(value, 'utf8') >
+      PROCESS_OUTPUT_LIMIT
+    ) {
+      outputOverflow = true;
+      result.reject(new ProofError('INBOX_CHILD_OUTPUT_OVERFLOW'));
+      child.kill('SIGKILL');
+      return;
+    }
+    output += value;
+  };
+  child.stdout?.on('data', appendOutput);
+  child.stderr?.on('data', appendOutput);
+
+  child.on('message', (message) => {
+    if (!isPlainObject(message)) {
+      result.reject(new ProofError('INBOX_CHILD_IPC_INVALID'));
+      return;
+    }
+    if (
+      message.event === 'inbox_consumer_ready' &&
+      message.mode === mode &&
+      message.eventRef === expectedEventRef
+    ) {
+      ready.resolve(message);
+      return;
+    }
+    if (
+      message.event === 'inbox_consumer_result' &&
+      message.mode === mode &&
+      message.eventRef === expectedEventRef
+    ) {
+      result.resolve(message);
+      return;
+    }
+    if (message.event === 'inbox_consumer_failed') {
+      const safeCode =
+        typeof message.errorCode === 'string' &&
+        /^[A-Za-z0-9_.-]{1,96}$/.test(message.errorCode)
+          ? message.errorCode
+          : 'INBOX_CHILD_FAILED';
+      const error = new ProofError(`INBOX_CHILD_${safeCode}`);
+      ready.reject(error);
+      result.reject(error);
+      return;
+    }
+    result.reject(new ProofError('INBOX_CHILD_IPC_UNEXPECTED'));
+  });
+  child.once('error', () => {
+    const error = new ProofError('INBOX_CHILD_PROCESS_ERROR');
+    ready.reject(error);
+    result.reject(error);
+    closed.resolve();
+  });
+  child.once('close', (code, signal) => {
+    if (code !== 0) {
+      const suffix = Number.isInteger(code)
+        ? `CODE_${safeCounter(code)}`
+        : signal
+          ? 'SIGNAL'
+          : 'UNKNOWN';
+      const error = new ProofError(`INBOX_CHILD_EXIT_${suffix}`);
+      ready.reject(error);
+      result.reject(error);
+    }
+    closed.resolve();
+  });
+
+  return {
+    child,
+    ready: ready.promise,
+    closed: closed.promise,
+    completed: Promise.all([result.promise, closed.promise]).then(
+      ([message]) => ({ message, output, outputOverflow }),
+    ),
+  };
+}
+
+function assertInboxChildResult(actual, expected) {
+  invariant(!actual.outputOverflow, 'INBOX_CHILD_OUTPUT_OVERFLOW');
+  invariant(
+    !actual.output.includes(expected.payloadSentinel),
+    'INBOX_CHILD_PAYLOAD_LEAKED_TO_OUTPUT',
+  );
+  const message = actual.message;
+  invariant(isPlainObject(message), 'INBOX_CHILD_RESULT_INVALID');
+  invariant(message.mode === expected.mode, 'INBOX_CHILD_MODE_MISMATCH');
+  invariant(
+    message.eventRef === sha256(expected.eventId).slice(0, 24),
+    'INBOX_CHILD_EVENT_REF_MISMATCH',
+  );
+  invariant(
+    message.outcome === expected.outcome,
+    'INBOX_CHILD_OUTCOME_MISMATCH',
+  );
+  invariant(
+    message.handlerCalls === expected.handlerCalls,
+    'INBOX_CHILD_HANDLER_COUNT_MISMATCH',
+  );
+  invariant(
+    message.offsetCommitted === expected.offsetCommitted,
+    'INBOX_CHILD_OFFSET_COMMIT_MISMATCH',
+  );
+  invariant(
+    message.negativeTimerWarnings === 0,
+    'INBOX_CHILD_NEGATIVE_TIMER_WARNING',
+  );
+}
+
+async function readConsumerOffset(admin, groupId, targetTopic) {
+  const offsets = await admin.fetchOffsets({
+    groupId,
+    topics: [targetTopic],
+  });
+  const topicOffsets = offsets.find((entry) => entry.topic === targetTopic);
+  const partition = topicOffsets?.partitions?.find(
+    (entry) => entry.partition === 0,
+  );
+  return partition?.offset ?? null;
+}
+
+async function fetchConsumerOffset(admin, groupId, targetTopic) {
+  return withTimeout(
+    readConsumerOffset(admin, groupId, targetTopic),
+    PHASE_TIMEOUT_MS,
+    'KAFKA_GROUP_OFFSET_FETCH_TIMEOUT',
+  );
+}
+
+async function waitForConsumerOffset(admin, groupId, targetTopic, expected) {
+  let active = true;
+  const polling = (async () => {
+    while (active) {
+      const offset = await readConsumerOffset(admin, groupId, targetTopic);
+      if (!active || offset === expected) return;
+      await delay(100);
+    }
+  })();
+
+  try {
+    await withTimeout(
+      polling,
+      PHASE_TIMEOUT_MS,
+      'KAFKA_GROUP_OFFSET_NOT_COMMITTED',
+    );
+  } finally {
+    active = false;
+  }
+}
+
+async function assertSingleKafkaRecord(admin, targetTopic) {
+  const offsets = await withTimeout(
+    admin.fetchTopicOffsets(targetTopic),
+    PHASE_TIMEOUT_MS,
+    'KAFKA_TOPIC_OFFSET_FETCH_TIMEOUT',
+  );
+  invariant(offsets.length === 1, 'KAFKA_TOPIC_PARTITION_COUNT_INVALID');
+  const partition = offsets[0];
+  invariant(partition?.partition === 0, 'KAFKA_TOPIC_PARTITION_INVALID');
+  invariant(
+    partition.low === '0' && partition.high === '1',
+    'KAFKA_TOPIC_RECORD_COUNT_INVALID',
+  );
+}
+
+async function terminateInboxChild(handle) {
+  if (!handle || handle.child.exitCode !== null || handle.child.signalCode) {
+    return;
+  }
+  handle.child.kill('SIGTERM');
+  try {
+    await withTimeout(handle.closed, 5_000, 'INBOX_CHILD_STOP_TIMEOUT');
+  } catch {
+    handle.child.kill('SIGKILL');
+    await withTimeout(handle.closed, 5_000, 'INBOX_CHILD_KILL_TIMEOUT');
+  }
+}
+
+async function deleteConsumerGroupsIdempotently(admin, groups) {
+  try {
+    await admin.deleteGroups(groups);
+  } catch (error) {
+    if (isOnlyMissingConsumerGroups(error)) return;
+    throw error;
+  }
+}
+
+function isOnlyMissingConsumerGroups(error) {
+  const failedGroups =
+    error && typeof error === 'object' && Array.isArray(error.groups)
+      ? error.groups
+      : null;
+  return Boolean(
+    failedGroups?.length > 0 &&
+    failedGroups.every(
+      (group) =>
+        group?.errorCode === 69 || group?.error?.type === 'GROUP_ID_NOT_FOUND',
+    ),
+  );
+}
+
 async function cleanup() {
   const failures = [];
   await cleanupStep(failures, 'consumer-stop', async () => {
@@ -648,6 +996,15 @@ async function cleanup() {
       );
     }
   });
+  await cleanupStep(failures, 'inbox-crash-child-stop', async () => {
+    await terminateInboxChild(inboxCrashChild);
+  });
+  await cleanupStep(failures, 'inbox-recovery-child-stop', async () => {
+    await terminateInboxChild(inboxRecoveryChild);
+  });
+  await cleanupStep(failures, 'relay-stop', async () => {
+    if (relay) await relay.onModuleDestroy();
+  });
   await cleanupStep(failures, 'publisher-disconnect', async () => {
     if (publisher) {
       await withTimeout(
@@ -657,18 +1014,34 @@ async function cleanup() {
       );
     }
   });
+  await cleanupStep(failures, 'relay-inflight-settle', async () => {
+    const operation = relayOperation;
+    if (!operation) return;
+    await withTimeout(
+      operation.catch(() => undefined),
+      5_000,
+      'OUTBOX_RELAY_INFLIGHT_STOP_TIMEOUT',
+    );
+  });
   await cleanupStep(failures, 'consumer-group-delete', async () => {
+    const groups = [
+      ...new Set([
+        ...(consumerGroupJoined ? [consumerGroup] : []),
+        ...(inboxConsumerChildStarted ? [inboxConsumerGroup] : []),
+      ]),
+    ];
     if (
       kafkaAdmin &&
-      consumerGroupJoined &&
+      groups.length > 0 &&
       typeof kafkaAdmin.deleteGroups === 'function'
     ) {
       await withTimeout(
-        kafkaAdmin.deleteGroups([consumerGroup]),
+        deleteConsumerGroupsIdempotently(kafkaAdmin, groups),
         15_000,
         'KAFKA_CONSUMER_GROUP_DELETE_TIMEOUT',
       );
       consumerGroupJoined = false;
+      inboxConsumerChildStarted = false;
     }
   });
   await cleanupStep(failures, 'topic-delete', async () => {

@@ -12,6 +12,7 @@ describe('observability environment', () => {
     expect(validateEnv({ ...baseEnv, METRICS_TOKEN: '' })).toEqual(
       expect.objectContaining({
         HEALTH_DATABASE_TIMEOUT_MS: 2_000,
+        HEALTH_OUTBOX_TIMEOUT_MS: 2_000,
         HTTP_ACCESS_LOG_ENABLED: 'true',
         METRICS_ENABLED: 'true',
         METRICS_TOKEN: '',
@@ -29,5 +30,8 @@ describe('observability environment', () => {
     expect(() =>
       validateEnv({ ...baseEnv, HEALTH_DATABASE_TIMEOUT_MS: 60_000 }),
     ).toThrow('HEALTH_DATABASE_TIMEOUT_MS');
+    expect(() =>
+      validateEnv({ ...baseEnv, HEALTH_OUTBOX_TIMEOUT_MS: 60_000 }),
+    ).toThrow('HEALTH_OUTBOX_TIMEOUT_MS');
   });
 });

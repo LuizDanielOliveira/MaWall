@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 const HTTP_DURATION_BUCKETS_SECONDS = [
   0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10,
 ];
+const MAX_INBOX_METRIC_CONSUMERS = 32;
 
 type HttpObservation = {
   method: string;
@@ -22,6 +23,19 @@ type HttpSeries = {
 
 type DependencySeries = {
   ready: 0 | 1;
+  durationSeconds: number;
+};
+
+export type InboxDeliveryOutcome =
+  | 'processed'
+  | 'duplicate'
+  | 'conflict'
+  | 'failed';
+
+type InboxDeliverySeries = {
+  consumer: string;
+  outcome: InboxDeliveryOutcome;
+  count: number;
   durationSeconds: number;
 };
 
@@ -57,7 +71,102 @@ export type OutboxMetricSnapshot = {
   >;
   oldestUnpublishedAgeSeconds: number | null;
   staleProcessingEvents: number;
+  quarantinedPublishers: number;
 };
+
+export type OutboxReadinessReason =
+  | 'disabled'
+  | 'ready'
+  | 'snapshot_missing'
+  | 'probe_failed'
+  | 'snapshot_stale'
+  | 'publisher_quarantined'
+  | 'dead_letter'
+  | 'stale_processing';
+
+export type OutboxReadinessStatus = {
+  enabled: boolean;
+  ready: boolean;
+  reason: OutboxReadinessReason;
+  snapshotAgeSeconds: number | null;
+};
+
+export function evaluateOutboxReadiness(
+  snapshot: OutboxMetricSnapshot,
+  nowMs = Date.now(),
+): OutboxReadinessStatus {
+  const observedAtMs = snapshot.observedAtMs;
+  const hasObservation = observedAtMs !== null && Number.isFinite(observedAtMs);
+  const snapshotAgeSeconds = hasObservation
+    ? Math.max(0, (nowMs - observedAtMs) / 1000)
+    : null;
+
+  if (!snapshot.enabled) {
+    return {
+      enabled: false,
+      ready: true,
+      reason: 'disabled',
+      snapshotAgeSeconds,
+    };
+  }
+  if (!hasObservation) {
+    return {
+      enabled: true,
+      ready: false,
+      reason: 'snapshot_missing',
+      snapshotAgeSeconds,
+    };
+  }
+  if (!snapshot.probeReady) {
+    return {
+      enabled: true,
+      ready: false,
+      reason: 'probe_failed',
+      snapshotAgeSeconds,
+    };
+  }
+  if (
+    snapshotAgeSeconds === null ||
+    snapshotAgeSeconds > snapshot.maxSnapshotAgeSeconds
+  ) {
+    return {
+      enabled: true,
+      ready: false,
+      reason: 'snapshot_stale',
+      snapshotAgeSeconds,
+    };
+  }
+  if (snapshot.quarantinedPublishers > 0) {
+    return {
+      enabled: true,
+      ready: false,
+      reason: 'publisher_quarantined',
+      snapshotAgeSeconds,
+    };
+  }
+  if (snapshot.events.DEAD_LETTER > 0) {
+    return {
+      enabled: true,
+      ready: false,
+      reason: 'dead_letter',
+      snapshotAgeSeconds,
+    };
+  }
+  if (snapshot.staleProcessingEvents > 0) {
+    return {
+      enabled: true,
+      ready: false,
+      reason: 'stale_processing',
+      snapshotAgeSeconds,
+    };
+  }
+  return {
+    enabled: true,
+    ready: true,
+    reason: 'ready',
+    snapshotAgeSeconds,
+  };
+}
 
 function escapeLabel(value: string) {
   return value
@@ -76,6 +185,8 @@ function labelSet(labels: Record<string, string>) {
 export class MetricsService {
   private readonly httpSeries = new Map<string, HttpSeries>();
   private readonly dependencies = new Map<string, DependencySeries>();
+  private readonly inboxDeliveries = new Map<string, InboxDeliverySeries>();
+  private readonly inboxConsumers = new Set<string>();
   private backgroundJobs: BackgroundJobsMetricSnapshot | null = null;
   private outbox: OutboxMetricSnapshot | null = null;
   private inFlight = 0;
@@ -136,6 +247,45 @@ export class MetricsService {
       ...snapshot,
       events: { ...snapshot.events },
     };
+  }
+
+  observeInboxDelivery(
+    consumer: string,
+    outcome: InboxDeliveryOutcome,
+    durationSeconds: number,
+  ) {
+    let safeConsumer = 'invalid';
+    if (/^[a-z][a-z0-9._-]{2,127}$/.test(consumer)) {
+      if (this.inboxConsumers.has(consumer)) {
+        safeConsumer = consumer;
+      } else if (this.inboxConsumers.size < MAX_INBOX_METRIC_CONSUMERS) {
+        this.inboxConsumers.add(consumer);
+        safeConsumer = consumer;
+      } else {
+        safeConsumer = 'overflow';
+      }
+    }
+    const safeOutcome: InboxDeliveryOutcome = [
+      'processed',
+      'duplicate',
+      'conflict',
+      'failed',
+    ].includes(outcome)
+      ? outcome
+      : 'failed';
+    const safeDuration = Number.isFinite(durationSeconds)
+      ? Math.max(0, durationSeconds)
+      : 0;
+    const key = `${safeConsumer}\u0000${safeOutcome}`;
+    const series = this.inboxDeliveries.get(key) ?? {
+      consumer: safeConsumer,
+      outcome: safeOutcome,
+      count: 0,
+      durationSeconds: 0,
+    };
+    series.count += 1;
+    series.durationSeconds += safeDuration;
+    this.inboxDeliveries.set(key, series);
   }
 
   renderPrometheus() {
@@ -210,35 +360,49 @@ export class MetricsService {
 
     this.renderBackgroundJobs(lines);
     this.renderOutbox(lines);
+    this.renderInbox(lines);
 
     return `${lines.join('\n')}\n`;
+  }
+
+  private renderInbox(lines: string[]) {
+    lines.push(
+      '# HELP restaurant_os_inbox_deliveries_total Entregas recebidas pela Inbox por consumidor e resultado.',
+      '# TYPE restaurant_os_inbox_deliveries_total counter',
+      '# HELP restaurant_os_inbox_processing_duration_seconds_sum Tempo acumulado das transacoes da Inbox.',
+      '# TYPE restaurant_os_inbox_processing_duration_seconds_sum counter',
+      '# HELP restaurant_os_inbox_processing_duration_seconds_count Quantidade de transacoes cronometradas da Inbox.',
+      '# TYPE restaurant_os_inbox_processing_duration_seconds_count counter',
+    );
+
+    for (const series of [...this.inboxDeliveries.values()].sort((a, b) =>
+      `${a.consumer}:${a.outcome}`.localeCompare(`${b.consumer}:${b.outcome}`),
+    )) {
+      const labels = labelSet({
+        consumer: series.consumer,
+        outcome: series.outcome,
+      });
+      lines.push(
+        `restaurant_os_inbox_deliveries_total${labels} ${series.count}`,
+        `restaurant_os_inbox_processing_duration_seconds_sum${labels} ${series.durationSeconds.toFixed(6)}`,
+        `restaurant_os_inbox_processing_duration_seconds_count${labels} ${series.count}`,
+      );
+    }
   }
 
   private renderOutbox(lines: string[]) {
     const snapshot = this.outbox;
     if (!snapshot) return;
-
-    const hasObservation =
-      snapshot.observedAtMs !== null && Number.isFinite(snapshot.observedAtMs);
-    const snapshotAgeSeconds = hasObservation
-      ? Math.max(0, (Date.now() - snapshot.observedAtMs!) / 1000)
-      : -1;
-    const fresh =
-      hasObservation && snapshotAgeSeconds <= snapshot.maxSnapshotAgeSeconds;
-    const ready =
-      !snapshot.enabled ||
-      (snapshot.probeReady &&
-        fresh &&
-        snapshot.events.DEAD_LETTER === 0 &&
-        snapshot.staleProcessingEvents === 0);
+    const readiness = evaluateOutboxReadiness(snapshot);
+    const snapshotAgeSeconds = readiness.snapshotAgeSeconds ?? -1;
 
     lines.push(
       '# HELP restaurant_os_outbox_enabled O relay Kafka/outbox esta habilitado neste ambiente.',
       '# TYPE restaurant_os_outbox_enabled gauge',
       `restaurant_os_outbox_enabled ${snapshot.enabled ? 1 : 0}`,
-      '# HELP restaurant_os_outbox_ready O snapshot do outbox esta fresco e sem dead-letter ou leases expirados.',
+      '# HELP restaurant_os_outbox_ready O snapshot esta fresco e sem dead-letter, leases expirados ou quarentena.',
       '# TYPE restaurant_os_outbox_ready gauge',
-      `restaurant_os_outbox_ready ${ready ? 1 : 0}`,
+      `restaurant_os_outbox_ready ${readiness.ready ? 1 : 0}`,
       '# HELP restaurant_os_outbox_snapshot_age_seconds Idade do snapshot; -1 significa nunca observado.',
       '# TYPE restaurant_os_outbox_snapshot_age_seconds gauge',
       `restaurant_os_outbox_snapshot_age_seconds ${snapshotAgeSeconds.toFixed(3)}`,
@@ -263,6 +427,9 @@ export class MetricsService {
       '# HELP restaurant_os_outbox_stale_processing_events Leases PROCESSING expirados aguardando recovery.',
       '# TYPE restaurant_os_outbox_stale_processing_events gauge',
       `restaurant_os_outbox_stale_processing_events ${snapshot.staleProcessingEvents}`,
+      '# HELP restaurant_os_outbox_quarantined_publishers Publishers em quarentena distribuida apos timeout ambiguo.',
+      '# TYPE restaurant_os_outbox_quarantined_publishers gauge',
+      `restaurant_os_outbox_quarantined_publishers ${snapshot.quarantinedPublishers}`,
     );
   }
 

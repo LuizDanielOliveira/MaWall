@@ -1,7 +1,7 @@
 # Onda 2 — segurança, observabilidade e recuperabilidade
 
 **Data de corte:** 13 de julho de 2026  
-**Estado:** quinto incremento executável validado localmente; a recuperação da
+**Estado:** sétimo incremento executável validado localmente; a recuperação da
 API no Railway foi comprovada no corte anterior, mas esta nova fatia ainda
 precisa ser promovida e exercitada em homologação compartilhada.
 
@@ -12,9 +12,17 @@ comprovada entre API, PostgreSQL, Redis, worker, broker compatível com Kafka e
 uma pilha de observabilidade completa. Projeções, deadlines e relay de outbox
 têm caminho recuperável; a operação enxerga heartbeat, profundidade, idade,
 falhas, lag, leases expirados e dead-letter; API e worker podem produzir traces
-redigidos por OTLP.
+redigidos por OTLP. Uma Inbox transacional agora deduplica redelivery da mesma
+linha do outbox para efeitos confirmados no mesmo PostgreSQL. API e worker agora
+também possuem shutdown globalmente limitado, inclusive quando banco ou
+telemetria deixam Promises pendentes.
 
-Os incrementos mais recentes acrescentaram dez capacidades ao corte anterior:
+Na régua conservadora do programa, o corte fica em P0 93%, P1 62%, P2 15% e
+P3 0%: **53% do programa** e **78% da fundação P0+P1**. A faixa adversarial
+permanece em 50–53% do programa e 72–78% da fundação, pois evidência local não
+equivale a homologação ou produção.
+
+Os incrementos mais recentes acrescentaram quatorze capacidades ao corte anterior:
 
 1. prova real com API produtora e worker consumidor em PIDs separados, Redis
    real, PostgreSQL em schema descartável e limpeza automática;
@@ -35,7 +43,21 @@ Os incrementos mais recentes acrescentaram dez capacidades ao corte anterior:
 9. FKs independentes de tenant para Event Store, outbox e idempotência, além de
    versão de agregado protegida por lock transacional;
 10. stack local de Collector, Tempo, Prometheus, Alertmanager, Blackbox e
-    Grafana, com dashboard, regras testadas e canary sintético de trace.
+     Grafana, com dashboard, regras testadas e canary sintético de trace;
+11. Inbox com recibo minimizado, lock por `consumer/eventId`, hash canônico,
+    validação de JSON limitada a 64 níveis, 10.000 nós e 1 MiB, além de retenção
+    `ARCHIVE_ONLY` por 1.825 dias;
+12. quarentena distribuída do publisher, criada junto com `markFailed` na mesma
+    transação, heartbeat singleflight, claim revalidado no banco e ciclos
+    pausados de forma explícita em todas as réplicas;
+13. prova Kafka multiprocesso determinística: `low=0`, `high=1`, um único record,
+    commit PostgreSQL no Child A seguido de crash sem commit do offset e
+    redelivery no Child B como duplicata, com handler zero, offset confirmado,
+    um recibo, um efeito e nenhum payload nos logs;
+14. shutdown idempotente de API e worker com watchdog global de 30 segundos:
+    `application.close()` recebe dois terços do orçamento, telemetria recebe o
+    restante, timeout mantém o timer referenciado e força `exit(1)`, rejeições
+    tardias permanecem observadas e o pool PostgreSQL é encerrado em `finally`.
 
 Isso **não equivale a prontidão de produção**. Collector/backend, dashboard,
 alertas e um broker real foram exercitados somente no notebook local, em
@@ -43,7 +65,9 @@ topologia single-node e com receiver de alertas nulo. Homologação compartilhad
 TLS/mTLS, armazenamento durável, alta disponibilidade, error tracking e carga
 sustentada continuam pendentes. Retenção com KMS/object lock, timers restantes,
 RLS universal, OpenAPI/webhooks/SDK, design system/WCAG, pentest e pilotos
-continuam sendo gates. O autopilot permanece suspenso.
+continuam sendo gates. Também não há consumer Kafka produtivo: os dois children
+da prova são um harness, não um serviço implantável. O autopilot permanece
+suspenso.
 
 ## Controles acumulados
 
@@ -61,9 +85,9 @@ Runbooks: [MFA TOTP](./mfa-totp-operacao.md) e
 
 ### Isolamento multitenant e consistência
 
-- inventário de 80 models Prisma;
-- 35 relações críticas protegidas por chaves compostas;
-- 36 constraints verificadas por contrato executável;
+- inventário de 82 models Prisma;
+- 37 relações críticas protegidas por chaves compostas;
+- 44 constraints verificadas por contrato executável;
 - testes PostgreSQL reais que rejeitam relações cruzadas entre tenants;
 - locks/invariantes para mesa, caixa, pagamentos e execução de ações de IA;
 - reconciliação de eventos e projeções nos agregados operacionais principais.
@@ -79,6 +103,9 @@ inconsistente. Matriz: [isolamento multitenant](./matriz-isolamento-multitenant.
 - scheduler e IDs estáveis, retry/backoff, locks e DLQ sanitizada;
 - worker fixa papel, modo, timers e `service.name` antes de carregar AppModule;
 - heartbeat efêmero com TTL e remoção do próprio membro no shutdown;
+- sinais `SIGTERM`/`SIGINT` compartilham um único shutdown limitado a 30
+  segundos; timeout força código de saída 1 depois de tentar aplicação,
+  telemetria e fechamento do pool;
 - readiness falha fechado por ausência de worker, snapshot expirado, DLQ, lag
   ou producer indisponível;
 - redrive exclusivamente manual e desabilitado por padrão;
@@ -87,7 +114,21 @@ inconsistente. Matriz: [isolamento multitenant](./matriz-isolamento-multitenant.
   transação;
 - ordem é preservada por tenant/partição; dead-letter bloqueia sucessores até
   reconciliação e redrive manual transacional, desabilitado por padrão;
+- timeout de resultado ambíguo grava quarentena e falha do evento na mesma
+  transação; todas as réplicas revalidam essa pausa no banco antes do claim;
+- heartbeat da quarentena é singleflight e ciclos pausados retornam
+  `paused=publisher_quarantined`, sem transformar pausa operacional em exceção;
+- transações críticas de lease, claim, quarentena e heartbeat aplicam
+  `statement_timeout` local, limites Prisma e deadline externo finitos; o
+  orçamento precisa caber nos intervalos e TTLs validados;
+- Inbox cria o recibo minimizado antes do handler, confirma `processedAt` com
+  `clock_timestamp()` depois do efeito e faz rollback de ambos em qualquer falha;
 - produção sem Redis nunca cai silenciosamente para timers na API.
+
+Essa garantia é “effectively-once” apenas para redelivery da mesma linha do
+outbox e efeitos que usam o `TransactionClient` da mesma transação PostgreSQL.
+Ela não torna o Kafka exactly-once, não cancela sends já em voo e não protege
+efeitos externos executados diretamente pelo handler.
 
 Timers de carga, alert engine e monitores da Sinapse continuam na API. Runbook:
 [background jobs](./background-jobs-operacao.md).
@@ -96,9 +137,12 @@ Timers de carga, alert engine e monitores da Sinapse continuam na API. Runbook:
 
 - request ID seguro, W3C Trace Context e contexto assíncrono mínimo;
 - logs HTTP estruturados sem body, query, credenciais, usuário ou tenant;
-- métricas de HTTP, processo, PostgreSQL e operação BullMQ;
+- métricas de HTTP, processo, PostgreSQL, BullMQ, outbox e Inbox;
 - `/api/health/background-jobs` retorna 503 quando a fila está degradada ou a
   produção ficou sem Redis/tentou usar `inline` bloqueado;
+- `/api/health/operations/outbox` força refresh e falha fechado para operação;
+  `/api/health/ready` continua medindo somente a dependência de banco para não
+  acoplar disponibilidade HTTP ao broker;
 - OTel/OTLP na API e no worker, desabilitado por padrão;
 - instrumentação HTTP/Express/`pg`, spans de jobs e `outbox.publish`;
 - allowlist final remove URL, IP, SQL, parâmetros, mensagens, stacks, host e
@@ -106,11 +150,13 @@ Timers de carga, alert engine e monitores da Sinapse continuam na API. Runbook:
 - `traceparent` gerado pelo servidor segue HTTP → outbox → Kafka; valor
   fornecido pelo chamador é removido do envelope confiável;
 - composição local com Collector, Tempo, Prometheus, Alertmanager, Blackbox e
-  Grafana; imagens fixadas por digest, filesystem endurecido, dashboard
+  Grafana; tags e digests SHA-256 imutáveis, filesystem endurecido, dashboard
   provisionado e 15 regras de alerta testadas.
 
 BullMQ não recebe contexto externo nesta fatia e WebSocket ainda não propaga
-trace. Baselines: [observabilidade](./observabilidade-baseline.md) e
+trace. As métricas da Inbox são mantidas em memória pelo worker do consumer de
+prova, que ainda não possui endpoint Prometheus coletado. Baselines:
+[observabilidade](./observabilidade-baseline.md) e
 [OpenTelemetry/OTLP](./opentelemetry-otlp.md).
 
 ### Retenção, LGPD e Sinapse
@@ -119,6 +165,8 @@ trace. Baselines: [observabilidade](./observabilidade-baseline.md) e
   SHA-256;
 - purge limitado, serializado e protegido por opt-in/confirmação;
 - eventos, auditoria e decisões de IA sem exclusão destrutiva automática;
+- recibos minimizados da Inbox em `ARCHIVE_ONLY` por 1.825 dias; purge proibido
+  até o horizonte de replay e o restore serem comprovados;
 - baseline LGPD com papéis, inventário, incidentes, direitos e gates jurídicos;
 - eval set sintético/versionado com nove cenários de grounding, recusa, prompt
   injection e isolamento entre tenants;
@@ -132,8 +180,8 @@ traffic, red team e dados representativos de restaurantes reais.
 
 - workflow com instalação imutável, gates de tenant/MFA/IA/linguagem,
   observabilidade, lint, typecheck, build, unitários, integração e E2E;
-- Redis e Redpanda efêmeros, prova API ↔ worker e prova outbox → broker após o
-  build no workflow;
+- Redis e Redpanda efêmeros, prova API ↔ worker e prova outbox → broker → Inbox
+  após o build, com consumers em PIDs separados e offset manual no workflow;
 - quatro pacotes passam no lint, typecheck aplicável e build;
 - MFA responsivo e orçamento explícito para warnings históricos.
 
@@ -147,23 +195,27 @@ sistemático, cobertura especializada e URLs reais por entidade.
 | ------------------------------------- | ------------------------------------------------------: |
 | Instalação `--frozen-lockfile`        |                                                aprovada |
 | Auditoria de dependências de produção |                       nenhuma vulnerabilidade conhecida |
-| Contrato multitenant                  |                80 models / 35 relações / 36 constraints |
+| Contrato multitenant                  |                82 models / 37 relações / 44 constraints |
 | Runtime MFA                           |            geração, verificação, replay e URI aprovados |
 | Eval offline da Sinapse               |                              9/9; 0 falhas de segurança |
 | Linguagem científica                  |                                           gate aprovado |
 | Lint do monorepo                      |                                   4/4 pacotes aprovados |
 | Typecheck do monorepo                 |                                                aprovado |
 | Build de produção                     |                 API, worker, web, admin e bar aprovados |
-| Testes unitários da API               |                       114 suítes / 568 testes aprovados |
+| Testes unitários da API               |                       116 suítes / 586 testes aprovados |
+| Watchdog de shutdown                  | 30 s global; 2/3 aplicação; 1/3 telemetria; `exit(1)` |
 | Preflight de produção                 |                          2 suítes / 24 testes aprovados |
 | Contrato Railway                      |   migration owner, readiness e worker isolado aprovados |
-| Testes de integração                  |                          7 suítes / 26 testes aprovados |
+| Testes de integração                  |                          9 suítes / 35 testes aprovados |
+| Timeout SQL real do outbox            | `pg_sleep(10)` cancelado; conexão reutilizável no pool |
 | E2E                                   |                              1 suíte / 1 teste aprovado |
-| Banco descartável                     |                        42 migrations; schemas removidos |
+| Banco descartável                     |                        44 migrations; schemas removidos |
 | API + worker + Redis reais            |               PIDs separados; `deadline.scan` concluído |
 | Limpeza da prova                      |          13 chaves, 2 PIDs, porta e container removidos |
-| Outbox + broker Redpanda local        |       falha → retry → `PUBLISHED`; 1 mensagem consumida |
-| Deadline absoluto do publish          |          timeout → DLQ por CAS; publisher em quarentena |
+| Outbox + broker Redpanda local        |        falha → retry → `PUBLISHED`; `low=0` / `high=1` |
+| Inbox Kafka multiprocesso             | Child A crash sem offset; Child B duplicate; 1 receipt/effect |
+| Privacidade da prova Kafka            |                    payload sentinela ausente das saídas |
+| Deadline absoluto do publish          | quarentena inicial + `markFailed` atômicos; ciclos pausados |
 | Compatibilidade KafkaJS/Node 24       |             patch mínima; prova real sem timer negativo |
 | Validadores de observabilidade        | 6 componentes por parsers oficiais; 15 regras aprovadas |
 | Stack local de observabilidade        | serviços/targets internos saudáveis; dashboard presente |
@@ -176,11 +228,16 @@ As suítes e a stack de observabilidade não tocaram produção. Separadamente, 
 incidente do Railway confirmou a aplicação da migration aditiva
 `20260713220000_retention_controls`; o redeploy corrigido terminou `SUCCESS` e
 liveness/readiness responderam `200`.
-Nenhum purge real foi executado. A migration mais recente de invariantes do
-outbox foi aplicada apenas em schemas descartáveis; ela falha fechado se
-encontrar vínculos legados entre tenants e ainda não foi observada no Railway.
-A prova de processo exercitou Redis/BullMQ/PostgreSQL e um Redpanda single-node,
-mas não failover, TLS, carga, Redis multi-host ou Kafka multi-broker. O canary
+Nenhum purge real foi executado. As migrations
+`20260713234000_outbox_recovery_invariants`,
+`20260713235500_transactional_inbox` e
+`20260713235900_distributed_outbox_quarantine` foram aplicadas apenas nos
+schemas descartáveis e ainda não foram observadas no Railway. A primeira falha
+fechado se encontrar vínculos legados entre tenants.
+A prova de processo exercitou Redis/BullMQ/PostgreSQL, dois children consumidores
+e um Redpanda single-node, mas não failover, TLS, carga, Redis multi-host ou
+Kafka multi-broker. O efeito usado pela Inbox é sintético, não um consumer de
+domínio implantado. O canary
 OTLP comprovou o pipeline local e um span sintético sem dados pessoais; ainda
 falta uma inspeção representativa em homologação compartilhada.
 
@@ -189,8 +246,17 @@ falta uma inspeção representativa em homologação compartilhada.
 - observabilidade restrita a composição local single-node, sem TLS, HA,
   armazenamento durável, receiver real, SSO ou error tracking;
 - propagação distribuída ainda incompleta em BullMQ e WebSocket;
+- watchdog de shutdown passou no teste focado, mas o grace period efetivo do
+  orquestrador ainda precisa ser observado em homologação;
 - Kafka/Redpanda provado somente em broker local único; falha prolongada,
-  multi-broker, TLS, rebalanceamento e idempotência dos consumidores ainda não;
+  multi-broker, TLS e rebalanceamento ainda não;
+- a Inbox comprovou redelivery da mesma linha e efeitos no mesmo PostgreSQL,
+  mas não existe consumer Kafka produtivo nem identidade de evento estável para
+  replay histórico; hoje o `eventId` é o ID da linha do outbox;
+- crash do relay depois do send e send que conclui tarde continuam sem prova;
+  a quarentena pausa novos ciclos, mas não cancela sends já em voo;
+- métricas da Inbox estão na memória do worker não coletado e registros
+  expirados da quarentena ainda não têm cleanup;
 - timers de carga, alertas e monitores da IA ainda vivem na API;
 - Redis de rate limit/realtime e Anthropic sem probes operacionais completos;
 - retenção sem KMS/object lock, scheduler/alertas e restore de arquivo em
@@ -204,13 +270,14 @@ falta uma inspeção representativa em homologação compartilhada.
 
 ## Próximo incremento imediato
 
-1. promover a fatia com migration fail-closed e monitorar API/worker no Railway,
+1. executar a Onda 2C: atribuir ownership exclusivo aos timers restantes e
+   implantar um consumer Kafka produtivo apoiado na Inbox;
+2. promover a fatia com migrations fail-closed e monitorar API/worker no Railway,
    sem corrigir dados legados por mutação silenciosa;
-2. levar a stack de observabilidade para homologação compartilhada com rede
+3. levar a stack de observabilidade para homologação compartilhada com rede
    privada, TLS/mTLS, storage durável, receiver real, SSO/RBAC e error tracking;
-3. provar outbox/Kafka em topologia de homologação, incluindo indisponibilidade
-   prolongada, multi-broker, deduplicação do consumidor e reconciliação;
-4. extrair carga, alert engine e monitores da Sinapse em fatias idempotentes;
+4. provar outbox/Kafka em topologia de homologação, incluindo indisponibilidade
+   prolongada, multi-broker, crash-after-send, tardy-send e reconciliação;
 5. exercer retenção com KMS/object lock e restore de arquivo;
 6. publicar OpenAPI, primeiro webhook assinado e SDK mínimo;
 7. iniciar design system, rotas reais, testes frontend, WCAG e orçamento de

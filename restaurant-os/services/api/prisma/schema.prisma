@@ -306,6 +306,7 @@ model Tenant {
   retentionRuns     DataRetentionRun[]
   eventStoreEntries EventStoreEntry[]
   outboxEvents      OutboxEvent[]
+  inboxMessages     InboxMessage[]
   idempotencyKeys   IdempotencyKey[]
 }
 
@@ -361,6 +362,7 @@ model Branch {
   notifications     Notification[]
   auditLogs         AuditLog[]
   outboxEvents      OutboxEvent[]
+  inboxMessages     InboxMessage[]
   eventStoreEntries EventStoreEntry[]
   idempotencyKeys   IdempotencyKey[]
 
@@ -2284,6 +2286,42 @@ model OutboxEvent {
   @@index([eventType])
   @@index([topic])
   @@index([createdAt])
+}
+
+// Circuit breaker distribuido do publisher. Um timeout Kafka e ambiguo (o
+// broker pode ter confirmado depois do deadline local), portanto todas as
+// replicas pausam ate o worker afetado ser reciclado e seu heartbeat expirar.
+model OutboxPublisherQuarantine {
+  workerId      String   @id
+  reason        String
+  quarantinedAt DateTime @default(now())
+  heartbeatAt   DateTime @default(now())
+  expiresAt     DateTime
+  updatedAt     DateTime @updatedAt
+
+  @@index([expiresAt])
+}
+
+// Recibo duravel do consumo de um evento de integracao. A unique global por
+// consumer/eventId impede que um mesmo id seja reaproveitado entre tenants. O
+// servico grava este recibo na MESMA transacao do efeito de negocio; falha ou
+// crash fazem rollback de ambos, enquanto redelivery vira no-op verificavel.
+model InboxMessage {
+  id           String   @id @default(uuid())
+  tenantId     String
+  branchId     String?
+  consumer     String
+  eventId      String
+  envelopeHash String
+  receivedAt   DateTime @default(now())
+  processedAt  DateTime @default(now())
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch Branch? @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([consumer, eventId])
+  @@index([tenantId, branchId, processedAt])
+  @@index([tenantId, consumer, processedAt])
 }
 
 model IdempotencyKey {

@@ -15,10 +15,10 @@ As suítes com banco exigem `TEST_DATABASE_URL`. Não existe fallback para
 | Comando                                          | Escopo                                      | Banco                               |
 | ------------------------------------------------ | ------------------------------------------- | ----------------------------------- |
 | `pnpm test:unit`                                 | regras puras, serviços mockados e guards    | não                                 |
-| `pnpm test:integration`                          | Prisma, event store e rebuilds de projeções | schema descartável                  |
+| `pnpm test:integration`                          | Prisma, projeções, Inbox e quarentena        | schema descartável                  |
 | `pnpm test:e2e`                                  | aplicação Nest e endpoints HTTP             | schema descartável                  |
 | `pnpm --filter api test:background-jobs:process` | API e worker separados via BullMQ           | schema + prefixo Redis descartáveis |
-| `pnpm test:outbox-kafka:process`                 | relay e consumer contra broker real         | schema descartável + Redpanda       |
+| `pnpm test:outbox-kafka:process`                 | relay, Kafka e redelivery pela Inbox         | schema descartável + Redpanda       |
 | `pnpm observability:validate`                    | Compose, componentes, regras e testes       | não                                 |
 | `pnpm ci:static`                                 | lint, typecheck, build e unitários          | não                                 |
 
@@ -41,12 +41,46 @@ consumido antes do timeout. A prova falha quando o worker encerra, não conecta 
 não conclui o job. Processos, schema e todas as chaves do prefixo Redis aleatório
 são removidos em `finally`.
 
-Uma segunda prova inicia Redpanda fixado por digest, usa o relay compilado e um
-consumer real e exige a sequência falha → retry → `PUBLISHED`, com exatamente
-uma mensagem consumida para o mesmo `eventId`. O workflow desliga criação
-automática de tópicos e executa um preflight antes da prova. Isso comprova o
-caminho local/CI de um broker único; não cobre TLS, multi-broker, failover,
-rebalanceamento nem a idempotência de consumidores externos.
+Uma segunda prova inicia Redpanda fixado por digest, usa o relay compilado e
+consumers Kafka em processos filhos. Ela exige falha → retry → `PUBLISHED` e
+confirma pelo watermark do tópico `low=0`/`high=1` que existe exatamente um
+record. O Child A confirma recibo e efeito na mesma transação PostgreSQL e sai
+abruptamente antes de confirmar o offset. O Child B recebe a mesma linha,
+obtém `duplicate`, executa zero handlers e confirma o offset. O estado final
+deve conter um recibo e um efeito, sem o payload sentinela nas saídas.
+
+O workflow desliga criação automática de tópicos, executa preflight, limita
+todas as consultas/cleanups por timeout e exige `KAFKA_SSL=false` em brokers
+allowlisted de loopback/CI. Isso comprova o caminho local de broker único; não
+cobre TLS, multi-broker, failover, rebalanceamento, crash do relay depois do
+send ou send que conclui tarde. Os children são harnesses de prova, não um
+consumer Kafka produtivo.
+
+As provas do outbox também devem falhar de forma limitada quando o PostgreSQL
+fica lento: lease, claim, quarentena e heartbeat aplicam `statement_timeout`
+local à transação, `timeout`/`maxWait` finitos no Prisma e deadline externo. O
+default de `OUTBOX_DATABASE_STATEMENT_TIMEOUT_MS` é 5.000 ms, com faixa validada
+de 1.000 a 30.000 ms; intervalos de heartbeat, lease e TTL precisam acomodar esse
+orçamento. O helper continua observando uma rejeição tardia após o deadline; um
+teste dedicado impede regressão para `unhandledRejection` no processo. A prova
+de integração também executa `pg_sleep(10)`, confirma cancelamento por
+`statement_timeout` e reutiliza a conexão depois, demonstrando que a configuração
+local não contaminou o pool.
+
+O teste focado de shutdown cobre API e worker com um orçamento global padrão de
+30 segundos. `application.close()` recebe dois terços; o flush de telemetria, o
+terço restante. Se uma etapa expira, o watchdog permanece referenciado até
+marcar código de saída 1 e chamar `exit(1)` no limite global. A Promise tardia
+continua observada para não gerar `unhandledRejection`. O teardown do Prisma
+tenta `pgPool.end()` em `finally`, mesmo quando `$disconnect()` rejeita. Essa
+prova unitária não substitui observar o grace period do orquestrador em
+homologação.
+
+A propriedade comprovada é “effectively-once” somente para a redelivery da
+mesma linha e efeitos que usam o `TransactionClient` recebido pela Inbox. Não é
+exactly-once de transporte e não protege efeitos externos executados diretamente
+pelo handler. O `eventId` ainda deriva do ID da linha atual do outbox, portanto
+replay histórico com identidade estável permanece fora do escopo.
 
 Antes dos testes de aplicação, `pnpm observability:validate` verifica o modelo
 final do Compose, configuração/regras/testes do Prometheus e os parsers oficiais
@@ -96,9 +130,11 @@ pnpm --filter api build
 pnpm test:outbox-kafka:process
 ```
 
-O script usa schema e tópico aleatórios e preserva nos logs apenas referências
-sanitizadas. O broker é responsabilidade do executor; não use essa configuração
-sem TLS fora de loopback.
+O script usa schema, tópico e consumer groups aleatórios, inicia os dois children
+da Inbox e preserva nos logs apenas referências sanitizadas. O broker é
+responsabilidade do executor; esta prova falha fechado se TLS for solicitado e
+não deve ser usada fora de loopback. As métricas da Inbox permanecem na memória
+desses processos de prova e não são coletadas pelo Prometheus.
 
 Para validar a observabilidade sem iniciar toda a aplicação:
 
@@ -128,9 +164,10 @@ lint sem `--fix`, typecheck, build, unitários, provas multiprocesso, integraç�
 e E2E. A proteção de branch deve exigir o check **Static checks and test
 suites** antes de merge.
 
-No corte de 13 de julho de 2026, a matriz final foi executada localmente: 114
-suítes/568 testes unitários, 7 suítes/26 testes de integração, 1 suíte/1 teste
-E2E e 42 migrations em schemas descartáveis. Typecheck, lint e build da API,
-build web, prova BullMQ, prova Redpanda e validadores de observabilidade também
-passaram. A execução remota correspondente no GitHub Actions ainda precisa ser
-observada; o verde local não substitui a proteção de branch.
+No corte de 13 de julho de 2026, a matriz final foi executada localmente: 116
+suítes/586 testes unitários, 9 suítes/35 testes de integração, 1 suíte/1 teste
+E2E e 44 migrations em schemas descartáveis. Typecheck, lint e build da API,
+build web, prova BullMQ, prova Redpanda/Inbox corrigida e validadores de
+observabilidade também passaram. A execução remota correspondente no GitHub
+Actions ainda precisa ser observada; o verde local não substitui a proteção de
+branch.

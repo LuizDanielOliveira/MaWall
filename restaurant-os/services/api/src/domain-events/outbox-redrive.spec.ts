@@ -76,18 +76,18 @@ function fixture(
     capture.update = input;
     return Promise.resolve({ count: options.updateCount ?? 1 });
   });
+  const listFindMany = jest.fn((input: ListInput) => {
+    capture.list = input;
+    return Promise.resolve(options.listedEvents ?? []);
+  });
   const tx = {
     $queryRaw: queryRaw,
-    outboxEvent: { findFirst, updateMany },
+    outboxEvent: { findFirst, findMany: listFindMany, updateMany },
     auditLog: { create: auditCreate },
   };
   const transaction = jest.fn((operation: (client: typeof tx) => unknown) =>
     operation(tx),
   );
-  const listFindMany = jest.fn((input: ListInput) => {
-    capture.list = input;
-    return Promise.resolve(options.listedEvents ?? []);
-  });
   const prisma = {
     $transaction: transaction,
     outboxEvent: { findMany: listFindMany },
@@ -151,7 +151,14 @@ describe('OutboxService dead-letter redrive', () => {
       tenantId: TENANT_ID,
     });
 
-    expect(queryRaw).toHaveBeenCalledTimes(1);
+    expect(queryRaw).toHaveBeenCalledTimes(2);
+    expect(
+      queryRaw.mock.calls.some(([query]) =>
+        String((query as { sql?: string }).sql).includes(
+          'pg_advisory_xact_lock',
+        ),
+      ),
+    ).toBe(true);
     expect(findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {

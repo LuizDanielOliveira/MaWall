@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { PrismaService } from '../database/prisma.service';
 import { OutboxService, outboxErrorDescriptor } from './outbox.service';
@@ -37,6 +38,8 @@ function config(
     OUTBOX_LOCK_TIMEOUT_MS: 120_000,
     OUTBOX_LOCK_HEARTBEAT_MS: 20_000,
     OUTBOX_PUBLISH_MAX_WAIT_MS: 300_000,
+    OUTBOX_QUARANTINE_HEARTBEAT_MS: 20_000,
+    OUTBOX_QUARANTINE_TTL_MS: 120_000,
     OUTBOX_MAX_ATTEMPTS: 10,
     OUTBOX_RETRY_BASE_MS: 1_000,
     OUTBOX_RETRY_MAX_MS: 60_000,
@@ -55,6 +58,8 @@ function fixture(
     publishError?: Error;
     publishPending?: boolean;
     updateCount?: number;
+    activeQuarantine?: boolean;
+    executeRawPending?: boolean;
   } = {},
 ) {
   const capture: {
@@ -64,23 +69,40 @@ function fixture(
   } = {
     querySql: '',
   };
-  let queryCount = 0;
+  let claimCount = 0;
   const queryRaw = jest.fn((query: { sql: string }) => {
-    capture.querySql = query.sql;
-    queryCount += 1;
-    return Promise.resolve(queryCount === 1 ? [{ ...EVENT }] : []);
+    if (/set_config\(\s*'statement_timeout'/.test(query.sql)) {
+      return Promise.resolve([{ statementTimeout: '5s' }]);
+    }
+    if (query.sql.includes('SELECT EXISTS')) {
+      return Promise.resolve([{ active: options.activeQuarantine ?? false }]);
+    }
+    if (query.sql.includes('WITH candidates AS')) {
+      capture.querySql = query.sql;
+      claimCount += 1;
+      return Promise.resolve(claimCount === 1 ? [{ ...EVENT }] : []);
+    }
+    return Promise.resolve([]);
   });
   const updateMany = jest.fn((input: UpdateManyInput) => {
     capture.update = input;
     return Promise.resolve({ count: options.updateCount ?? 1 });
   });
-  const transaction = jest.fn((operation: (tx: unknown) => unknown) =>
-    operation({ $queryRaw: queryRaw }),
-  );
   const executeRaw = jest.fn((query: { sql: string }) => {
     capture.heartbeatSql = query.sql;
+    if (options.executeRawPending) {
+      return new Promise<number>(() => undefined);
+    }
     return Promise.resolve(options.updateCount ?? 1);
   });
+  const transactionClient = {
+    $queryRaw: queryRaw,
+    $executeRaw: executeRaw,
+    outboxEvent: { updateMany },
+  };
+  const transaction = jest.fn((operation: (tx: unknown) => unknown) =>
+    operation(transactionClient),
+  );
   const publish = options.publishPending
     ? jest.fn(() => new Promise<void>(() => undefined))
     : options.publishError
@@ -88,13 +110,19 @@ function fixture(
       : jest.fn().mockResolvedValue(undefined);
   const prisma = {
     $transaction: transaction,
-    $executeRaw: executeRaw,
     outboxEvent: { updateMany },
   } as unknown as PrismaService;
   const service = new OutboxService(prisma, config(options.configValues), {
     publish,
   });
-  return { capture, executeRaw, service, publish, updateMany };
+  return {
+    capture,
+    executeRaw,
+    service,
+    publish,
+    transaction,
+    updateMany,
+  };
 }
 
 type LeaseHeartbeatTestAccess = {
@@ -115,6 +143,7 @@ describe('OutboxService recovery and fencing', () => {
     expect(capture.querySql).toContain('"status" = \'PROCESSING\'');
     expect(capture.querySql).toContain('FOR UPDATE SKIP LOCKED');
     expect(capture.querySql).toContain('CURRENT_TIMESTAMP');
+    expect(capture.querySql).toContain('"OutboxPublisherQuarantine"');
     expect(capture.querySql).toContain('predecessor."partitionKey"');
     expect(capture.querySql).toContain('predecessor."status" <> \'PUBLISHED\'');
     expect(capture.update?.where).toMatchObject({
@@ -165,13 +194,15 @@ describe('OutboxService recovery and fencing', () => {
   it('abandona publish pendente no limite absoluto sem renovar a lease para sempre', async () => {
     jest.useFakeTimers();
     try {
-      const { capture, service, updateMany } = fixture({
-        configValues: {
-          OUTBOX_MAX_ATTEMPTS: 1,
-          OUTBOX_PUBLISH_MAX_WAIT_MS: 100,
+      const { capture, executeRaw, service, transaction, updateMany } = fixture(
+        {
+          configValues: {
+            OUTBOX_MAX_ATTEMPTS: 1,
+            OUTBOX_PUBLISH_MAX_WAIT_MS: 100,
+          },
+          publishPending: true,
         },
-        publishPending: true,
-      });
+      );
 
       const flush = service.flushPending(1);
       await jest.advanceTimersByTimeAsync(0);
@@ -192,10 +223,24 @@ describe('OutboxService recovery and fencing', () => {
       expect(capture.update?.data.lastError).toMatch(
         /^class=OutboxPublishDeadlineExceeded fingerprint=[a-f0-9]{16}$/,
       );
-      expect(jest.getTimerCount()).toBe(0);
-      await expect(service.flushPending(1)).rejects.toThrow(
-        'OutboxPublisherQuarantined',
+      expect(capture.heartbeatSql).toContain(
+        'INSERT INTO "OutboxPublisherQuarantine"',
       );
+      expect(capture.heartbeatSql).toContain('ON CONFLICT ("workerId")');
+      expect(transaction).toHaveBeenCalledTimes(3);
+      expect(executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
+        updateMany.mock.invocationCallOrder[0],
+      );
+      expect(jest.getTimerCount()).toBe(1);
+      await expect(service.flushPending(1)).resolves.toEqual({
+        claimed: 0,
+        published: 0,
+        failed: 0,
+        ownershipLost: 0,
+        paused: 'publisher_quarantined',
+      });
+      await service.onModuleDestroy();
+      expect(jest.getTimerCount()).toBe(0);
     } finally {
       jest.useRealTimers();
     }
@@ -216,6 +261,59 @@ describe('OutboxService recovery and fencing', () => {
     expect(typeof lastError).toBe('string');
     expect(lastError).toMatch(/^class=Error fingerprint=[a-f0-9]{16}$/);
     expect(lastError).not.toContain('super-secret');
+  });
+
+  it('pausa outra replica quando a quarentena distribuida esta ativa', async () => {
+    const { publish, service, transaction } = fixture({
+      activeQuarantine: true,
+    });
+
+    await expect(service.flushPending()).resolves.toEqual({
+      claimed: 0,
+      published: 0,
+      failed: 0,
+      ownershipLost: 0,
+      paused: 'publisher_quarantined',
+    });
+    // A leitura da quarentena também é limitada por statement_timeout e,
+    // portanto, usa uma única transação curta antes de pausar o ciclo.
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  it('limita heartbeat SQL pendente antes de stop e shutdown', async () => {
+    jest.useFakeTimers();
+    const logger = jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+    try {
+      const { service } = fixture({
+        executeRawPending: true,
+        configValues: {
+          OUTBOX_DATABASE_STATEMENT_TIMEOUT_MS: 1_000,
+          OUTBOX_LOCK_HEARTBEAT_MS: 100,
+        },
+      });
+      const access = service as unknown as LeaseHeartbeatTestAccess & {
+        persistPublisherQuarantineSafely(): Promise<void>;
+      };
+
+      const lease = access.startLeaseHeartbeat(EVENT.id);
+      await jest.advanceTimersByTimeAsync(100);
+      const stopped = lease.stop();
+      await jest.advanceTimersByTimeAsync(4_000);
+      await expect(stopped).resolves.toBe(true);
+
+      const quarantine = access.persistPublisherQuarantineSafely();
+      const shutdown = service.onModuleDestroy();
+      await jest.advanceTimersByTimeAsync(4_000);
+      await expect(quarantine).resolves.toBeUndefined();
+      await expect(shutdown).resolves.toBeUndefined();
+      expect(logger).toHaveBeenCalled();
+    } finally {
+      jest.restoreAllMocks();
+      jest.useRealTimers();
+    }
   });
 
   it('produces a stable descriptor without exposing the original message', () => {

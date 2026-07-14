@@ -43,6 +43,41 @@ export type PublishableOutboxEvent = {
   createdAt: Date;
 };
 
+// Forma serializada emitida pelo KafkaIntegrationEventPublisher. O transporte
+// (topic/key) fica fora do envelope, como no protocolo Kafka.
+export type ConsumableIntegrationEvent = {
+  id: string;
+  tenantId: string;
+  branchId: string | null;
+  eventType: string;
+  eventVersion: number;
+  aggregateType: string;
+  aggregateId: string;
+  payload: Prisma.JsonValue;
+  metadata: Prisma.JsonValue | null;
+  createdAt: string;
+};
+
+export type InboxDelivery = {
+  consumer: string;
+  topic: string;
+  partitionKey: string;
+  event: ConsumableIntegrationEvent;
+};
+
+export type InboxProcessingResult<TResult> =
+  | {
+      outcome: 'processed';
+      receiptId: string;
+      processedAt: Date;
+      result: TResult;
+    }
+  | {
+      outcome: 'duplicate';
+      receiptId: string;
+      processedAt: Date;
+    };
+
 export type CommandEnvelope<TPayload> = {
   tenantId: string;
   branchId: string;

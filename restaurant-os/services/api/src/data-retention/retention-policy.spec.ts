@@ -26,6 +26,7 @@ describe('retention policy', () => {
     ]);
     expect(deletable).not.toContain('AuditLog');
     expect(deletable).not.toContain('EventStoreEntry');
+    expect(deletable).not.toContain('InboxMessage');
     expect(deletable).not.toContain('AiActionExecution');
     expect(deletable).not.toContain('AiDecisionLog');
   });

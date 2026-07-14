@@ -1,7 +1,12 @@
 {
-  "version": 1,
+  "version": 2,
   "scopeClasses": {
-    "global": ["Tenant", "Permission", "ProjectionCheckpoint"],
+    "global": [
+      "Tenant",
+      "Permission",
+      "ProjectionCheckpoint",
+      "OutboxPublisherQuarantine"
+    ],
     "tenant": ["Branch", "Role", "UserRole"],
     "branchRequired": [
       "OperationalMetricSnapshot",
@@ -65,6 +70,7 @@
       "CashRegisterStateView",
       "OperationalDeadline",
       "OutboxEvent",
+      "InboxMessage",
       "IdempotencyKey",
       "DataRetentionHold",
       "DataRetentionRun"
@@ -364,6 +370,22 @@
       "fields": ["tenantId", "branchId"],
       "references": ["tenantId", "id"],
       "constraint": "IdempotencyKey_tenantId_branchId_fkey"
+    },
+    {
+      "model": "InboxMessage",
+      "field": "tenant",
+      "target": "Tenant",
+      "fields": ["tenantId"],
+      "references": ["id"],
+      "constraint": "InboxMessage_tenantId_fkey"
+    },
+    {
+      "model": "InboxMessage",
+      "field": "branch",
+      "target": "Branch",
+      "fields": ["tenantId", "branchId"],
+      "references": ["tenantId", "id"],
+      "constraint": "InboxMessage_tenantId_branchId_fkey"
     }
   ],
   "requiredValidatedConstraints": [
@@ -402,7 +424,15 @@
     "OutboxEvent_tenantId_fkey",
     "OutboxEvent_tenantId_branchId_fkey",
     "IdempotencyKey_tenantId_fkey",
-    "IdempotencyKey_tenantId_branchId_fkey"
+    "IdempotencyKey_tenantId_branchId_fkey",
+    "InboxMessage_tenantId_fkey",
+    "InboxMessage_tenantId_branchId_fkey",
+    "InboxMessage_identity_shape",
+    "InboxMessage_envelopeHash_sha256",
+    "InboxMessage_processing_timestamps",
+    "OutboxPublisherQuarantine_worker_shape",
+    "OutboxPublisherQuarantine_reason_descriptor",
+    "OutboxPublisherQuarantine_active_window"
   ],
   "acceptedDebt": [
     {

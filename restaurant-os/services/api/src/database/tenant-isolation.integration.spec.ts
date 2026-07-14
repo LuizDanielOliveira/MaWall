@@ -193,19 +193,30 @@ describe('tenant isolation database boundary', () => {
         ("id", "tenantId", "scope", "key", "requestHash", "expiresAt", "updatedAt")
         VALUES ($1, $2, 'orders:create', $3, $4, NOW() + INTERVAL '1 hour', NOW())`,
     },
+    {
+      table: 'InboxMessage',
+      constraint: 'InboxMessage_tenantId_fkey',
+      parameterCount: 3,
+      insert: `INSERT INTO "InboxMessage"
+        ("id", "tenantId", "consumer", "eventId", "envelopeHash")
+        VALUES ($1, $2, 'orders.projection-v1', $3, repeat('a', 64))`,
+    },
   ])(
     'rejects an orphan tenant in $table even when branchId is null',
-    async ({ constraint, insert }) => {
+    async ({ constraint, insert, parameterCount }) => {
       const orphanTenant = randomUUID();
       await client.query('BEGIN');
       try {
         await expect(
-          client.query(insert, [
-            randomUUID(),
-            orphanTenant,
-            randomUUID(),
-            `partition-${randomUUID()}`,
-          ]),
+          client.query(
+            insert,
+            [
+              randomUUID(),
+              orphanTenant,
+              randomUUID(),
+              `partition-${randomUUID()}`,
+            ].slice(0, parameterCount ?? 4),
+          ),
         ).rejects.toMatchObject({ code: '23503', constraint });
       } finally {
         await client.query('ROLLBACK');
@@ -235,9 +246,17 @@ describe('tenant isolation database boundary', () => {
         ("id", "tenantId", "branchId", "scope", "key", "requestHash", "expiresAt", "updatedAt")
         VALUES ($1, $2, $3, 'orders:create', $4, $5, NOW() + INTERVAL '1 hour', NOW())`,
     },
+    {
+      table: 'InboxMessage',
+      constraint: 'InboxMessage_tenantId_branchId_fkey',
+      parameterCount: 4,
+      insert: `INSERT INTO "InboxMessage"
+        ("id", "tenantId", "branchId", "consumer", "eventId", "envelopeHash")
+        VALUES ($1, $2, $3, 'orders.projection-v1', $4, repeat('a', 64))`,
+    },
   ])(
     'rejects a cross-tenant optional branch in $table',
-    async ({ constraint, insert }) => {
+    async ({ constraint, insert, parameterCount }) => {
       const tenantA = randomUUID();
       const tenantB = randomUUID();
       const branchB = randomUUID();
@@ -254,13 +273,16 @@ describe('tenant isolation database boundary', () => {
         );
 
         await expect(
-          client.query(insert, [
-            randomUUID(),
-            tenantA,
-            branchB,
-            randomUUID(),
-            `partition-${randomUUID()}`,
-          ]),
+          client.query(
+            insert,
+            [
+              randomUUID(),
+              tenantA,
+              branchB,
+              randomUUID(),
+              `partition-${randomUUID()}`,
+            ].slice(0, parameterCount ?? 5),
+          ),
         ).rejects.toMatchObject({ code: '23503', constraint });
       } finally {
         await client.query('ROLLBACK');

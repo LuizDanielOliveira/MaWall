@@ -1,4 +1,10 @@
 import { z } from 'zod';
+import {
+  DEFAULT_OUTBOX_DATABASE_STATEMENT_TIMEOUT_MS,
+  MAX_OUTBOX_DATABASE_STATEMENT_TIMEOUT_MS,
+  MIN_OUTBOX_DATABASE_STATEMENT_TIMEOUT_MS,
+  outboxDatabaseTiming,
+} from './outbox-database-timeout';
 
 const optionalMfaEncryptionKey = z.preprocess(
   (value) => (value === '' ? undefined : value),
@@ -53,6 +59,12 @@ export const envSchema = z
     PORT: z.coerce.number().default(3333),
     DATABASE_POOL_SIZE: z.coerce.number().int().positive().default(10),
     HEALTH_DATABASE_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(100)
+      .max(10_000)
+      .default(2_000),
+    HEALTH_OUTBOX_TIMEOUT_MS: z.coerce
       .number()
       .int()
       .min(100)
@@ -157,6 +169,12 @@ export const envSchema = z
 
     OUTBOX_RELAY_ENABLED: z.enum(['auto', 'true', 'false']).default('auto'),
     OUTBOX_REDRIVE_ENABLED: z.enum(['true', 'false']).default('false'),
+    OUTBOX_DATABASE_STATEMENT_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(MIN_OUTBOX_DATABASE_STATEMENT_TIMEOUT_MS)
+      .max(MAX_OUTBOX_DATABASE_STATEMENT_TIMEOUT_MS)
+      .default(DEFAULT_OUTBOX_DATABASE_STATEMENT_TIMEOUT_MS),
     OUTBOX_RELAY_INTERVAL_MS: z.coerce
       .number()
       .int()
@@ -181,6 +199,18 @@ export const envSchema = z
       .min(30_000)
       .max(15 * 60_000)
       .default(5 * 60_000),
+    OUTBOX_QUARANTINE_HEARTBEAT_MS: z.coerce
+      .number()
+      .int()
+      .min(1_000)
+      .max(5 * 60_000)
+      .default(20_000),
+    OUTBOX_QUARANTINE_TTL_MS: z.coerce
+      .number()
+      .int()
+      .min(30_000)
+      .max(15 * 60_000)
+      .default(120_000),
     OUTBOX_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(100).default(10),
     OUTBOX_RETRY_BASE_MS: z.coerce
       .number()
@@ -451,6 +481,36 @@ export const envSchema = z
         path: ['OUTBOX_LOCK_HEARTBEAT_MS'],
         message:
           'O heartbeat do outbox deve ocorrer mais de tres vezes dentro do lease',
+      });
+    }
+    const outboxDatabaseBudgetMs = outboxDatabaseTiming(
+      env.OUTBOX_DATABASE_STATEMENT_TIMEOUT_MS,
+    ).operationDeadlineMs;
+    if (outboxDatabaseBudgetMs >= env.OUTBOX_LOCK_HEARTBEAT_MS) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['OUTBOX_DATABASE_STATEMENT_TIMEOUT_MS'],
+        message:
+          'O prazo total derivado do banco do outbox deve caber antes do proximo heartbeat da lease',
+      });
+    }
+    if (outboxDatabaseBudgetMs >= env.OUTBOX_QUARANTINE_HEARTBEAT_MS) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['OUTBOX_DATABASE_STATEMENT_TIMEOUT_MS'],
+        message:
+          'O prazo total derivado do banco do outbox deve caber antes do proximo heartbeat da quarentena',
+      });
+    }
+    if (
+      env.OUTBOX_QUARANTINE_HEARTBEAT_MS * 3 >=
+      env.OUTBOX_QUARANTINE_TTL_MS
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['OUTBOX_QUARANTINE_HEARTBEAT_MS'],
+        message:
+          'O heartbeat da quarentena deve ocorrer mais de tres vezes dentro do TTL',
       });
     }
     if (

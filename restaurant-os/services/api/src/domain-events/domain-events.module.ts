@@ -5,6 +5,7 @@ import { ObservabilityModule } from '../observability/observability.module';
 import { CommandBus, QueryBus } from './application-bus.service';
 import { DomainEventsService } from './domain-events.service';
 import { IdempotencyService } from './idempotency.service';
+import { InboxService } from './inbox.service';
 import {
   INTEGRATION_EVENT_PUBLISHER,
   NoopIntegrationEventPublisher,
@@ -21,6 +22,7 @@ import { OutboxObservabilityService } from './outbox-observability.service';
     QueryBus,
     DomainEventsService,
     IdempotencyService,
+    InboxService,
     OutboxService,
     OutboxObservabilityService,
     KafkaIntegrationEventPublisher,
@@ -44,7 +46,9 @@ import { OutboxObservabilityService } from './outbox-observability.service';
     QueryBus,
     DomainEventsService,
     IdempotencyService,
+    InboxService,
     OutboxService,
+    OutboxObservabilityService,
     INTEGRATION_EVENT_PUBLISHER,
   ],
 })

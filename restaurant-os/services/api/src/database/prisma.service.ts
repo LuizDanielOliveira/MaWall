@@ -55,7 +55,13 @@ export class PrismaService
   }
 
   async onModuleDestroy() {
-    await this.$disconnect();
-    await this.pgPool.end();
+    try {
+      await this.$disconnect();
+    } finally {
+      // Mesmo quando Prisma rejeita durante o shutdown, o pool externo ainda
+      // precisa receber seu sinal de encerramento. Um driver realmente travado
+      // continua protegido pelo watchdog global do processo.
+      await this.pgPool.end();
+    }
   }
 }

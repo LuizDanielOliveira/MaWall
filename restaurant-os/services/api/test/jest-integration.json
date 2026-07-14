@@ -9,6 +9,8 @@
     "<rootDir>/cash-registers/cash-register-state.projection.spec.ts",
     "<rootDir>/table-sessions/table-session-state.projection.spec.ts",
     "<rootDir>/orders/order-state.projection.spec.ts",
+    "<rootDir>/domain-events/inbox.integration.spec.ts",
+    "<rootDir>/domain-events/outbox-quarantine.integration.spec.ts",
     "<rootDir>/database/tenant-isolation.integration.spec.ts"
   ],
   "transform": {

@@ -189,6 +189,7 @@ describe('MetricsService', () => {
       },
       oldestUnpublishedAgeSeconds: 12.5,
       staleProcessingEvents: 0,
+      quarantinedPublishers: 0,
     });
 
     const output = metrics.renderPrometheus();
@@ -217,10 +218,72 @@ describe('MetricsService', () => {
       },
       oldestUnpublishedAgeSeconds: 1,
       staleProcessingEvents: 1,
+      quarantinedPublishers: 0,
     });
 
     expect(metrics.renderPrometheus()).toContain(
       'restaurant_os_outbox_ready 0',
     );
+  });
+
+  it('falha fechado enquanto houver publisher em quarentena distribuida', () => {
+    const metrics = new MetricsService();
+    metrics.observeOutbox({
+      observedAtMs: Date.now(),
+      maxSnapshotAgeSeconds: 30,
+      enabled: true,
+      probeReady: true,
+      events: {
+        PENDING: 0,
+        PROCESSING: 0,
+        PUBLISHED: 1,
+        FAILED: 0,
+        DEAD_LETTER: 0,
+      },
+      oldestUnpublishedAgeSeconds: null,
+      staleProcessingEvents: 0,
+      quarantinedPublishers: 1,
+    });
+
+    const output = metrics.renderPrometheus();
+    expect(output).toContain('restaurant_os_outbox_ready 0');
+    expect(output).toContain('restaurant_os_outbox_quarantined_publishers 1');
+  });
+
+  it('expoe resultados da Inbox sem tenant, eventId ou payload', () => {
+    const metrics = new MetricsService();
+    metrics.observeInboxDelivery('orders.projection-v1', 'processed', 0.125);
+    metrics.observeInboxDelivery('orders.projection-v1', 'duplicate', 0.01);
+
+    const output = metrics.renderPrometheus();
+    expect(output).toContain(
+      'restaurant_os_inbox_deliveries_total{consumer="orders.projection-v1",outcome="processed"} 1',
+    );
+    expect(output).toContain(
+      'restaurant_os_inbox_processing_duration_seconds_sum{consumer="orders.projection-v1",outcome="processed"} 0.125000',
+    );
+    expect(output).not.toContain('tenant_id');
+    expect(output).not.toContain('event_id');
+    expect(output).not.toContain('payload');
+  });
+
+  it('limita cardinalidade mesmo com muitos consumers validos', () => {
+    const metrics = new MetricsService();
+    for (let index = 0; index < 40; index += 1) {
+      metrics.observeInboxDelivery(`consumer-${index}`, 'failed', 0);
+    }
+    metrics.observeInboxDelivery('INVALID VALUE', 'failed', Number.NaN);
+
+    const output = metrics.renderPrometheus();
+    expect(output).toContain(
+      'restaurant_os_inbox_deliveries_total{consumer="consumer-0",outcome="failed"} 1',
+    );
+    expect(output).toContain(
+      'restaurant_os_inbox_deliveries_total{consumer="overflow",outcome="failed"} 8',
+    );
+    expect(output).toContain(
+      'restaurant_os_inbox_deliveries_total{consumer="invalid",outcome="failed"} 1',
+    );
+    expect(output).not.toContain('NaN');
   });
 });

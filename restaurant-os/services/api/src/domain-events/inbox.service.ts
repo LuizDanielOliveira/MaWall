@@ -1,0 +1,352 @@
+import { createHash } from 'node:crypto';
+import { Injectable, Logger } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../database/prisma.service';
+import { MetricsService } from '../observability/metrics.service';
+import type {
+  ConsumableIntegrationEvent,
+  InboxDelivery,
+  InboxProcessingResult,
+} from './domain-events.types';
+
+const CONSUMER_PATTERN = /^[a-z][a-z0-9._-]{2,127}$/;
+const EVENT_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,191}$/;
+const TOPIC_PATTERN = /^[A-Za-z0-9._-]{1,249}$/;
+const TRANSACTION_MAX_WAIT_MS = 5_000;
+const TRANSACTION_TIMEOUT_MS = 30_000;
+const MAX_JSON_DEPTH = 64;
+const MAX_JSON_NODES = 10_000;
+const MAX_JSON_UTF8_BYTES = 1024 * 1024;
+
+export class InvalidInboxDeliveryError extends Error {
+  readonly code = 'INBOX_DELIVERY_INVALID';
+
+  constructor() {
+    super('Integration event delivery is invalid.');
+    this.name = 'InvalidInboxDeliveryError';
+  }
+}
+
+export class InboxEnvelopeConflictError extends Error {
+  readonly code = 'INBOX_ENVELOPE_CONFLICT';
+
+  constructor() {
+    super('The event id was already observed with a different envelope.');
+    this.name = 'InboxEnvelopeConflictError';
+  }
+}
+
+class InboxReceiptCompletionError extends Error {
+  readonly code = 'INBOX_RECEIPT_COMPLETION_FAILED';
+
+  constructor() {
+    super('The Inbox receipt could not be finalized.');
+    this.name = 'InboxReceiptCompletionError';
+  }
+}
+
+export type InboxHandler<TResult> = (
+  tx: Prisma.TransactionClient,
+  event: ConsumableIntegrationEvent,
+) => Promise<TResult>;
+
+/**
+ * Entrega semantica effectively-once para efeitos confirmados no mesmo
+ * PostgreSQL, por consumer/eventId, mesmo quando o transporte redeliver.
+ *
+ * O handler DEVE usar somente o TransactionClient recebido. Chamadas HTTP,
+ * e-mail ou qualquer efeito externo devem virar um novo outbox no mesmo tx;
+ * nenhum banco consegue desfazer um efeito externo depois de um rollback.
+ */
+@Injectable()
+export class InboxService {
+  private readonly logger = new Logger(InboxService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly metrics: MetricsService,
+  ) {}
+
+  async process<TResult>(
+    input: InboxDelivery,
+    handler: InboxHandler<TResult>,
+  ): Promise<InboxProcessingResult<TResult>> {
+    const delivery = normalizeDelivery(input);
+    const envelopeHash = fingerprintInboxDelivery(delivery);
+    const startedAt = process.hrtime.bigint();
+
+    try {
+      const result = await this.prisma.$transaction(
+        async (tx) => {
+          // O lock e transacional e compartilhado por todas as replicas. Uma
+          // concorrente espera o commit/rollback e so entao decide se executa.
+          const lockIdentity = JSON.stringify([
+            delivery.consumer,
+            delivery.event.id,
+          ]);
+          await tx.$queryRaw(
+            Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockIdentity}, 0)) IS NULL AS "locked"`,
+          );
+
+          const existing = await tx.inboxMessage.findUnique({
+            where: {
+              consumer_eventId: {
+                consumer: delivery.consumer,
+                eventId: delivery.event.id,
+              },
+            },
+            select: {
+              id: true,
+              tenantId: true,
+              branchId: true,
+              envelopeHash: true,
+              processedAt: true,
+            },
+          });
+
+          if (existing) {
+            if (!sameEnvelope(existing, delivery, envelopeHash)) {
+              throw new InboxEnvelopeConflictError();
+            }
+            return {
+              outcome: 'duplicate' as const,
+              receiptId: existing.id,
+              processedAt: existing.processedAt,
+            };
+          }
+
+          const receipt = await tx.inboxMessage.create({
+            data: {
+              tenantId: delivery.event.tenantId,
+              branchId: delivery.event.branchId,
+              consumer: delivery.consumer,
+              eventId: delivery.event.id,
+              envelopeHash,
+            },
+            select: { id: true },
+          });
+
+          // O INSERT valida tenant/filial/unique antes de qualquer handler. O
+          // efeito continua obrigado a usar somente este TransactionClient.
+          const handlerResult = await handler(tx, delivery.event);
+          const [completion] = await tx.$queryRaw<
+            Array<{ processedAt: Date }>
+          >(Prisma.sql`
+            UPDATE "InboxMessage"
+            SET "processedAt" = clock_timestamp()
+            WHERE "id" = ${receipt.id}
+            RETURNING "processedAt"
+          `);
+          if (!(completion?.processedAt instanceof Date)) {
+            throw new InboxReceiptCompletionError();
+          }
+
+          return {
+            outcome: 'processed' as const,
+            receiptId: receipt.id,
+            processedAt: completion.processedAt,
+            result: handlerResult,
+          };
+        },
+        {
+          maxWait: TRANSACTION_MAX_WAIT_MS,
+          timeout: TRANSACTION_TIMEOUT_MS,
+        },
+      );
+
+      this.metrics.observeInboxDelivery(
+        delivery.consumer,
+        result.outcome,
+        elapsedSeconds(startedAt),
+      );
+      return result;
+    } catch (error) {
+      const conflict = error instanceof InboxEnvelopeConflictError;
+      this.metrics.observeInboxDelivery(
+        delivery.consumer,
+        conflict ? 'conflict' : 'failed',
+        elapsedSeconds(startedAt),
+      );
+      if (conflict) {
+        this.logger.warn(
+          `inbox_envelope_conflict consumer=${delivery.consumer} eventRef=${sha256(delivery.event.id).slice(0, 16)}`,
+        );
+      }
+      throw error;
+    }
+  }
+}
+
+type StoredEnvelopeIdentity = {
+  tenantId: string;
+  branchId: string | null;
+  envelopeHash: string;
+};
+
+function sameEnvelope(
+  stored: StoredEnvelopeIdentity,
+  delivery: InboxDelivery,
+  envelopeHash: string,
+) {
+  return (
+    stored.tenantId === delivery.event.tenantId &&
+    stored.branchId === delivery.event.branchId &&
+    stored.envelopeHash === envelopeHash
+  );
+}
+
+function normalizeDelivery(input: InboxDelivery): InboxDelivery {
+  if (!input || typeof input !== 'object' || !input.event) invalid();
+  assertPattern(input.consumer, CONSUMER_PATTERN);
+  assertPattern(input.topic, TOPIC_PATTERN);
+  assertText(input.partitionKey, 512);
+
+  const event = input.event;
+  assertPattern(event.id, EVENT_ID_PATTERN);
+  assertText(event.tenantId, 191);
+  if (event.branchId !== null) assertText(event.branchId, 191);
+  assertText(event.eventType, 191);
+  assertText(event.aggregateType, 191);
+  assertText(event.aggregateId, 512);
+  if (!Number.isSafeInteger(event.eventVersion) || event.eventVersion <= 0) {
+    invalid();
+  }
+
+  const createdAt = new Date(event.createdAt);
+  if (!Number.isFinite(createdAt.getTime())) invalid();
+  canonicalJson(event.payload);
+  canonicalJson(event.metadata);
+
+  return {
+    consumer: input.consumer,
+    topic: input.topic,
+    partitionKey: input.partitionKey,
+    event: {
+      ...event,
+      payload: cloneJson(event.payload),
+      metadata: cloneJson(event.metadata),
+      createdAt: createdAt.toISOString(),
+    },
+  };
+}
+
+export function fingerprintInboxDelivery(delivery: InboxDelivery) {
+  return sha256(
+    canonicalJson({
+      topic: delivery.topic,
+      partitionKey: delivery.partitionKey,
+      event: delivery.event,
+    }),
+  );
+}
+
+function canonicalJson(value: Prisma.JsonValue): string {
+  assertJsonBudget(value);
+  return canonicalJsonUnchecked(value);
+}
+
+function canonicalJsonUnchecked(value: Prisma.JsonValue): string {
+  if (value === null) return 'null';
+  if (typeof value === 'string' || typeof value === 'boolean') {
+    return JSON.stringify(value);
+  }
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) invalid();
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => canonicalJsonUnchecked(item)).join(',')}]`;
+  }
+  if (typeof value === 'object') {
+    const prototype = Reflect.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) invalid();
+    return `{${Object.keys(value)
+      .sort()
+      .map(
+        (key) =>
+          `${JSON.stringify(key)}:${canonicalJsonUnchecked(value[key] as Prisma.JsonValue)}`,
+      )
+      .join(',')}}`;
+  }
+  invalid();
+}
+
+function assertJsonBudget(root: Prisma.JsonValue) {
+  const stack: Array<{ value: unknown; depth: number }> = [
+    { value: root, depth: 0 },
+  ];
+  let nodes = 0;
+  let utf8Bytes = 0;
+
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (!current || current.depth > MAX_JSON_DEPTH) invalid();
+    nodes += 1;
+    utf8Bytes += 8;
+    if (nodes > MAX_JSON_NODES || utf8Bytes > MAX_JSON_UTF8_BYTES) invalid();
+
+    const value = current.value;
+    if (value === null || typeof value === 'boolean') continue;
+    if (typeof value === 'number') {
+      if (!Number.isFinite(value)) invalid();
+      continue;
+    }
+    if (typeof value === 'string') {
+      utf8Bytes += Buffer.byteLength(value, 'utf8');
+      if (utf8Bytes > MAX_JSON_UTF8_BYTES) invalid();
+      continue;
+    }
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        stack.push({ value: item, depth: current.depth + 1 });
+      }
+      continue;
+    }
+    if (typeof value !== 'object') invalid();
+    const prototype = Reflect.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) invalid();
+    for (const [key, item] of Object.entries(value)) {
+      utf8Bytes += Buffer.byteLength(key, 'utf8');
+      if (utf8Bytes > MAX_JSON_UTF8_BYTES) invalid();
+      stack.push({ value: item, depth: current.depth + 1 });
+    }
+  }
+}
+
+function cloneJson(value: Prisma.JsonValue): Prisma.JsonValue {
+  if (value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.map((item) => cloneJson(item));
+  const clone: Prisma.JsonObject = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (item === undefined) invalid();
+    clone[key] = cloneJson(item);
+  }
+  return clone;
+}
+
+function assertPattern(value: unknown, pattern: RegExp) {
+  if (typeof value !== 'string' || !pattern.test(value)) invalid();
+}
+
+function assertText(value: unknown, maximumLength: number) {
+  if (
+    typeof value !== 'string' ||
+    value.length < 1 ||
+    value.length > maximumLength ||
+    value.trim() !== value
+  ) {
+    invalid();
+  }
+}
+
+function invalid(): never {
+  throw new InvalidInboxDeliveryError();
+}
+
+function sha256(value: string) {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+function elapsedSeconds(startedAt: bigint) {
+  return Number(process.hrtime.bigint() - startedAt) / 1_000_000_000;
+}

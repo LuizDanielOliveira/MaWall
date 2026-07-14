@@ -18,12 +18,15 @@ import {
   INTEGRATION_EVENT_PUBLISHER,
   type IntegrationEventPublisher,
 } from './integration-event-publisher';
+import { executeOutboxDatabaseTransaction } from './outbox-database-execution';
 
 @Injectable()
 export class OutboxService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(OutboxService.name);
   private readonly workerId = `relay-${randomUUID()}`;
   private timer: NodeJS.Timeout | null = null;
+  private quarantineHeartbeatTimer: NodeJS.Timeout | null = null;
+  private quarantineHeartbeatInFlight: Promise<void> | null = null;
   private running = false;
   private publisherQuarantined = false;
 
@@ -67,16 +70,27 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     this.logger.log(`Outbox relay enabled worker=${this.workerId}`);
   }
 
-  onModuleDestroy() {
+  async onModuleDestroy() {
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
     }
+    if (this.quarantineHeartbeatTimer) {
+      clearInterval(this.quarantineHeartbeatTimer);
+      this.quarantineHeartbeatTimer = null;
+    }
+    if (this.quarantineHeartbeatInFlight) {
+      await this.quarantineHeartbeatInFlight;
+    }
   }
 
-  async flushPending(limit = 100) {
+  async flushPending(limit = 100): Promise<OutboxFlushResult> {
     if (this.publisherQuarantined) {
-      throw new Error('OutboxPublisherQuarantined');
+      await this.persistPublisherQuarantineSafely();
+      return publisherQuarantinedResult();
+    }
+    if (await this.hasActivePublisherQuarantine()) {
+      return publisherQuarantinedResult();
     }
     if (this.running) {
       return { claimed: 0, published: 0, failed: 0, ownershipLost: 0 };
@@ -104,19 +118,21 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
           this.toPublishable(event),
         );
 
-        const leaseOwned = await lease.stop();
         if (outcome.status === 'timed_out') {
           // KafkaJS nao oferece cancelamento deste send. Quarentenar impede
-          // novas Promises pendentes; um restart controlado recicla producer e
-          // sockets depois que a operacao reconciliar a possivel entrega tardia.
+          // novos ciclos observados pelas replicas. Sends ja em voo continuam
+          // at-least-once e dependem da Inbox do consumidor.
           this.publisherQuarantined = true;
-          const marked = leaseOwned
-            ? await this.markFailed(
-                event.id,
-                event.attempts,
-                new OutboxPublishDeadlineExceeded(),
-              )
-            : false;
+          let marked = false;
+          try {
+            marked = await this.quarantineAndMarkFailed(
+              event.id,
+              event.attempts,
+            );
+          } finally {
+            await lease.stop();
+            this.startPublisherQuarantineHeartbeat();
+          }
           if (marked) failed += 1;
           else ownershipLost += 1;
           this.logger.error(
@@ -130,6 +146,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
           );
           break;
         }
+        const leaseOwned = await lease.stop();
         if (!leaseOwned) {
           ownershipLost += 1;
           continue;
@@ -164,22 +181,27 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
 
   async listDeadLetters(limit = 50) {
     const take = Math.min(Math.max(Math.trunc(limit), 1), 100);
-    const events = await this.prisma.outboxEvent.findMany({
-      where: { status: OutboxEventStatus.DEAD_LETTER },
-      select: {
-        id: true,
-        tenantId: true,
-        branchId: true,
-        eventType: true,
-        aggregateType: true,
-        attempts: true,
-        lastError: true,
-        createdAt: true,
-        updatedAt: true,
-      },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      take,
-    });
+    const events = await executeOutboxDatabaseTransaction(
+      this.prisma,
+      this.configService,
+      (tx) =>
+        tx.outboxEvent.findMany({
+          where: { status: OutboxEventStatus.DEAD_LETTER },
+          select: {
+            id: true,
+            tenantId: true,
+            branchId: true,
+            eventType: true,
+            aggregateType: true,
+            attempts: true,
+            lastError: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          take,
+        }),
+    );
     return events.map((event) => ({
       ...event,
       lastError: sanitizeStoredOutboxErrorDescriptor(event.lastError),
@@ -208,86 +230,90 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     }
 
     const now = new Date();
-    const result = await this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw(Prisma.sql`
-        SELECT pg_advisory_xact_lock(
-          hashtextextended(${`outbox-redrive:${tenantId}:${eventId}`}, 0)
-        ) IS NULL AS "locked"
-      `);
+    const result = await executeOutboxDatabaseTransaction(
+      this.prisma,
+      this.configService,
+      async (tx) => {
+        await tx.$queryRaw(Prisma.sql`
+          SELECT pg_advisory_xact_lock(
+            hashtextextended(${`outbox-redrive:${tenantId}:${eventId}`}, 0)
+          ) IS NULL AS "locked"
+        `);
 
-      const event = await tx.outboxEvent.findFirst({
-        where: {
-          id: eventId,
-          tenantId,
-          status: OutboxEventStatus.DEAD_LETTER,
-        },
-        select: {
-          id: true,
-          tenantId: true,
-          branchId: true,
-          eventType: true,
-          aggregateType: true,
-          attempts: true,
-          lastError: true,
-        },
-      });
-      if (!event) {
-        throw new NotFoundException('Dead letter do outbox nao encontrada');
-      }
-
-      await tx.auditLog.create({
-        data: {
-          tenantId: event.tenantId,
-          branchId: event.branchId,
-          userId: input.actorUserId,
-          action: 'outbox.dead_letter_redriven',
-          entity: 'OutboxEvent',
-          entityId: event.id,
-          before: {
+        const event = await tx.outboxEvent.findFirst({
+          where: {
+            id: eventId,
+            tenantId,
             status: OutboxEventStatus.DEAD_LETTER,
-            attempts: event.attempts,
-            lastError: sanitizeStoredOutboxErrorDescriptor(event.lastError),
           },
-          after: {
+          select: {
+            id: true,
+            tenantId: true,
+            branchId: true,
+            eventType: true,
+            aggregateType: true,
+            attempts: true,
+            lastError: true,
+          },
+        });
+        if (!event) {
+          throw new NotFoundException('Dead letter do outbox nao encontrada');
+        }
+
+        await tx.auditLog.create({
+          data: {
+            tenantId: event.tenantId,
+            branchId: event.branchId,
+            userId: input.actorUserId,
+            action: 'outbox.dead_letter_redriven',
+            entity: 'OutboxEvent',
+            entityId: event.id,
+            before: {
+              status: OutboxEventStatus.DEAD_LETTER,
+              attempts: event.attempts,
+              lastError: sanitizeStoredOutboxErrorDescriptor(event.lastError),
+            },
+            after: {
+              status: OutboxEventStatus.FAILED,
+              attempts: 0,
+              availableAt: now.toISOString(),
+            },
+            metadata: {
+              reason,
+              eventType: event.eventType,
+              aggregateType: event.aggregateType,
+            },
+          },
+        });
+
+        const updated = await tx.outboxEvent.updateMany({
+          where: {
+            id: event.id,
+            tenantId: event.tenantId,
+            status: OutboxEventStatus.DEAD_LETTER,
+          },
+          data: {
             status: OutboxEventStatus.FAILED,
             attempts: 0,
-            availableAt: now.toISOString(),
+            availableAt: now,
+            lockedAt: null,
+            lockedBy: null,
+            publishedAt: null,
+            lastError: null,
           },
-          metadata: {
-            reason,
-            eventType: event.eventType,
-            aggregateType: event.aggregateType,
-          },
-        },
-      });
+        });
+        if (updated.count !== 1) {
+          throw new ConflictException('Dead letter do outbox mudou de estado');
+        }
 
-      const updated = await tx.outboxEvent.updateMany({
-        where: {
-          id: event.id,
+        return {
+          redriven: true,
+          eventId: event.id,
           tenantId: event.tenantId,
-          status: OutboxEventStatus.DEAD_LETTER,
-        },
-        data: {
-          status: OutboxEventStatus.FAILED,
-          attempts: 0,
-          availableAt: now,
-          lockedAt: null,
-          lockedBy: null,
-          publishedAt: null,
-          lastError: null,
-        },
-      });
-      if (updated.count !== 1) {
-        throw new ConflictException('Dead letter do outbox mudou de estado');
-      }
-
-      return {
-        redriven: true,
-        eventId: event.id,
-        tenantId: event.tenantId,
-        availableAt: now.toISOString(),
-      };
-    });
+          availableAt: now.toISOString(),
+        };
+      },
+    );
 
     this.logger.warn(
       JSON.stringify({
@@ -308,8 +334,11 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     );
     const boundedLimit = normalizeClaimLimit(limit);
 
-    return this.prisma.$transaction((tx) =>
-      tx.$queryRaw<ClaimedOutboxEvent[]>(Prisma.sql`
+    return executeOutboxDatabaseTransaction(
+      this.prisma,
+      this.configService,
+      (tx) =>
+        tx.$queryRaw<ClaimedOutboxEvent[]>(Prisma.sql`
         WITH candidates AS (
           SELECT candidate."id"
           FROM "OutboxEvent" AS candidate
@@ -327,6 +356,11 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
                 candidate."status" = 'PROCESSING'
                 AND candidate."lockedAt" < CURRENT_TIMESTAMP - (${lockTimeoutMs} * INTERVAL '1 millisecond')
               )
+            )
+            AND NOT EXISTS (
+              SELECT 1
+              FROM "OutboxPublisherQuarantine" AS quarantine
+              WHERE quarantine."expiresAt" > CURRENT_TIMESTAMP
             )
             AND NOT EXISTS (
               SELECT 1
@@ -355,26 +389,32 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         SELECT *
         FROM claimed
         ORDER BY "createdAt" ASC, "id" ASC
-      `),
+        `),
     );
   }
 
   private async markPublished(id: string) {
-    const result = await this.prisma.outboxEvent.updateMany({
-      where: {
-        id,
-        status: OutboxEventStatus.PROCESSING,
-        lockedBy: this.workerId,
+    return executeOutboxDatabaseTransaction(
+      this.prisma,
+      this.configService,
+      async (tx) => {
+        const result = await tx.outboxEvent.updateMany({
+          where: {
+            id,
+            status: OutboxEventStatus.PROCESSING,
+            lockedBy: this.workerId,
+          },
+          data: {
+            status: OutboxEventStatus.PUBLISHED,
+            publishedAt: new Date(),
+            lockedAt: null,
+            lockedBy: null,
+            lastError: null,
+          },
+        });
+        return result.count === 1;
       },
-      data: {
-        status: OutboxEventStatus.PUBLISHED,
-        publishedAt: new Date(),
-        lockedAt: null,
-        lockedBy: null,
-        lastError: null,
-      },
-    });
-    return result.count === 1;
+    );
   }
 
   private startLeaseHeartbeat(id: string) {
@@ -419,16 +459,127 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async renewLease(id: string) {
-    const updated = await this.prisma.$executeRaw(Prisma.sql`
-      UPDATE "OutboxEvent"
+    return executeOutboxDatabaseTransaction(
+      this.prisma,
+      this.configService,
+      async (tx) => {
+        const updated = await tx.$executeRaw(Prisma.sql`
+          UPDATE "OutboxEvent"
+          SET
+            "lockedAt" = CURRENT_TIMESTAMP,
+            "updatedAt" = CURRENT_TIMESTAMP
+          WHERE "id" = ${id}
+            AND "status" = 'PROCESSING'
+            AND "lockedBy" = ${this.workerId}
+        `);
+        return updated === 1;
+      },
+    );
+  }
+
+  private async hasActivePublisherQuarantine() {
+    return executeOutboxDatabaseTransaction(
+      this.prisma,
+      this.configService,
+      async (tx) => {
+        const [state] = await tx.$queryRaw<Array<{ active: boolean }>>(
+          Prisma.sql`
+            SELECT EXISTS (
+              SELECT 1
+              FROM "OutboxPublisherQuarantine"
+              WHERE "expiresAt" > CURRENT_TIMESTAMP
+            ) AS "active"
+          `,
+        );
+        return state?.active === true;
+      },
+    );
+  }
+
+  private startPublisherQuarantineHeartbeat() {
+    if (this.quarantineHeartbeatTimer) return;
+    const intervalMs = this.configService.get<number>(
+      'OUTBOX_QUARANTINE_HEARTBEAT_MS',
+      20_000,
+    );
+    this.quarantineHeartbeatTimer = setInterval(() => {
+      void this.persistPublisherQuarantineSafely();
+    }, intervalMs);
+    this.quarantineHeartbeatTimer.unref?.();
+  }
+
+  private persistPublisherQuarantineSafely(): Promise<void> {
+    if (this.quarantineHeartbeatInFlight) {
+      return this.quarantineHeartbeatInFlight;
+    }
+    const operation = executeOutboxDatabaseTransaction(
+      this.prisma,
+      this.configService,
+      (tx) => this.persistPublisherQuarantine(tx),
+    )
+      .catch((error: unknown) => {
+        // A falha de heartbeat nunca reabre o circuito local.
+        this.logger.error(
+          `outbox_quarantine_heartbeat_failed ${outboxErrorDescriptor(error)}`,
+        );
+      })
+      .finally(() => {
+        if (this.quarantineHeartbeatInFlight === operation) {
+          this.quarantineHeartbeatInFlight = null;
+        }
+      });
+    this.quarantineHeartbeatInFlight = operation;
+    return operation;
+  }
+
+  private async persistPublisherQuarantine(
+    client: Pick<Prisma.TransactionClient, '$executeRaw'>,
+  ) {
+    const ttlMs = this.configService.get<number>(
+      'OUTBOX_QUARANTINE_TTL_MS',
+      120_000,
+    );
+    const reason = outboxErrorDescriptor(new OutboxPublishDeadlineExceeded());
+    await client.$executeRaw(Prisma.sql`
+      INSERT INTO "OutboxPublisherQuarantine" (
+        "workerId",
+        "reason",
+        "quarantinedAt",
+        "heartbeatAt",
+        "expiresAt",
+        "updatedAt"
+      )
+      VALUES (
+        ${this.workerId},
+        ${reason},
+        CURRENT_TIMESTAMP,
+        CURRENT_TIMESTAMP,
+        CURRENT_TIMESTAMP + (${ttlMs} * INTERVAL '1 millisecond'),
+        CURRENT_TIMESTAMP
+      )
+      ON CONFLICT ("workerId") DO UPDATE
       SET
-        "lockedAt" = CURRENT_TIMESTAMP,
+        "reason" = EXCLUDED."reason",
+        "heartbeatAt" = CURRENT_TIMESTAMP,
+        "expiresAt" = CURRENT_TIMESTAMP + (${ttlMs} * INTERVAL '1 millisecond'),
         "updatedAt" = CURRENT_TIMESTAMP
-      WHERE "id" = ${id}
-        AND "status" = 'PROCESSING'
-        AND "lockedBy" = ${this.workerId}
     `);
-    return updated === 1;
+  }
+
+  private async quarantineAndMarkFailed(id: string, attempts: number) {
+    return executeOutboxDatabaseTransaction(
+      this.prisma,
+      this.configService,
+      async (tx) => {
+        await this.persistPublisherQuarantine(tx);
+        return this.markFailedWithin(
+          tx,
+          id,
+          attempts,
+          new OutboxPublishDeadlineExceeded(),
+        );
+      },
+    );
   }
 
   private async publishWithDeadline(
@@ -460,6 +611,19 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async markFailed(id: string, attempts: number, error: unknown) {
+    return executeOutboxDatabaseTransaction(
+      this.prisma,
+      this.configService,
+      (tx) => this.markFailedWithin(tx, id, attempts, error),
+    );
+  }
+
+  private async markFailedWithin(
+    client: Pick<Prisma.TransactionClient, 'outboxEvent'>,
+    id: string,
+    attempts: number,
+    error: unknown,
+  ) {
     const maxAttempts = this.configService.get<number>(
       'OUTBOX_MAX_ATTEMPTS',
       10,
@@ -478,7 +642,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       retryBaseMs * 2 ** Math.min(30, Math.max(attempts - 1, 0)),
     );
 
-    const result = await this.prisma.outboxEvent.updateMany({
+    const result = await client.outboxEvent.updateMany({
       where: {
         id,
         status: OutboxEventStatus.PROCESSING,
@@ -523,6 +687,24 @@ type OutboxPublishOutcome =
   | { status: 'published' }
   | { status: 'failed'; error: unknown }
   | { status: 'timed_out' };
+
+export type OutboxFlushResult = {
+  claimed: number;
+  published: number;
+  failed: number;
+  ownershipLost: number;
+  paused?: 'publisher_quarantined';
+};
+
+function publisherQuarantinedResult(): OutboxFlushResult {
+  return {
+    claimed: 0,
+    published: 0,
+    failed: 0,
+    ownershipLost: 0,
+    paused: 'publisher_quarantined',
+  };
+}
 
 class OutboxPublishDeadlineExceeded extends Error {
   override readonly name = 'OutboxPublishDeadlineExceeded';

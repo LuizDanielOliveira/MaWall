@@ -91,6 +91,36 @@ describe('outbox and Kafka operational validation', () => {
     expect(parsed.KAFKA_ALLOW_AUTO_TOPIC_CREATION).toBe('false');
     expect(parsed.KAFKA_IDEMPOTENT).toBe('false');
     expect(parsed.OUTBOX_REDRIVE_ENABLED).toBe('false');
+    expect(parsed.OUTBOX_DATABASE_STATEMENT_TIMEOUT_MS).toBe(5_000);
+  });
+
+  it('valida o statement timeout PostgreSQL e seu orcamento de heartbeat', () => {
+    expect(() =>
+      validateEnv({
+        ...base,
+        OUTBOX_DATABASE_STATEMENT_TIMEOUT_MS: 999,
+      }),
+    ).toThrow('OUTBOX_DATABASE_STATEMENT_TIMEOUT_MS');
+    expect(() =>
+      validateEnv({
+        ...base,
+        OUTBOX_DATABASE_STATEMENT_TIMEOUT_MS: 30_001,
+      }),
+    ).toThrow('OUTBOX_DATABASE_STATEMENT_TIMEOUT_MS');
+    expect(() =>
+      validateEnv({
+        ...base,
+        OUTBOX_DATABASE_STATEMENT_TIMEOUT_MS: 5_000,
+        OUTBOX_LOCK_HEARTBEAT_MS: 8_000,
+      }),
+    ).toThrow('prazo total derivado do banco do outbox');
+    expect(() =>
+      validateEnv({
+        ...base,
+        OUTBOX_DATABASE_STATEMENT_TIMEOUT_MS: 5_000,
+        OUTBOX_QUARANTINE_HEARTBEAT_MS: 8_000,
+      }),
+    ).toThrow('prazo total derivado do banco do outbox');
   });
 
   it('exige credenciais SASL completas', () => {
@@ -182,6 +212,16 @@ describe('outbox and Kafka operational validation', () => {
         OUTBOX_LOCK_HEARTBEAT_MS: 40_000,
       }),
     ).toThrow('heartbeat do outbox');
+  });
+
+  it('exige ao menos tres heartbeats dentro do TTL da quarentena', () => {
+    expect(() =>
+      validateEnv({
+        ...base,
+        OUTBOX_QUARANTINE_TTL_MS: 120_000,
+        OUTBOX_QUARANTINE_HEARTBEAT_MS: 40_000,
+      }),
+    ).toThrow('heartbeat da quarentena');
   });
 
   it('exige limite absoluto maior que o orcamento Kafka configurado', () => {

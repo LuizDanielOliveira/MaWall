@@ -1,4 +1,4 @@
-export const RETENTION_POLICY_VERSION = '2026-07-13.v1';
+export const RETENTION_POLICY_VERSION = '2026-07-14.v2';
 
 export const RETENTION_DATA_CLASSES = [
   'AI_RAW',
@@ -157,6 +157,19 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
     containsPotentialPersonalData: true,
     rationale:
       'Fonte da verdade para replay; purge proibido ate snapshots e restauracao serem provados.',
+  },
+  {
+    key: 'inbox-receipt',
+    dataClass: 'DOMAIN_EVENT',
+    model: 'InboxMessage',
+    table: 'InboxMessage',
+    timestampColumn: 'processedAt',
+    retentionDays: 1_825,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    rationale:
+      'Receipt minimizado sustenta deduplicacao; purge e proibido ate horizonte de replay e restore serem provados.',
   },
   {
     key: 'operational-metric-snapshot',

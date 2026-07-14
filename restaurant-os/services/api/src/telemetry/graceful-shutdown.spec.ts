@@ -3,6 +3,7 @@ import { installGracefulShutdown } from './graceful-shutdown';
 class FakeSignalTarget {
   exitCode?: number;
   readonly handlers = new Map<string, () => void>();
+  readonly exit = jest.fn();
 
   once(signal: string, handler: () => void) {
     this.handlers.set(signal, handler);
@@ -59,4 +60,53 @@ describe('graceful API shutdown', () => {
     );
     expect(telemetry.shutdown).toHaveBeenCalledTimes(1);
   });
+
+  it('mantem watchdog global e forca saida quando close fica pendente', async () => {
+    jest.useFakeTimers();
+    const target = new FakeSignalTarget();
+    const log = jest.fn();
+    const telemetry = { shutdown: jest.fn().mockResolvedValue(undefined) };
+    const close = deferred<void>();
+    const unhandled = jest.fn();
+    process.on('unhandledRejection', unhandled);
+
+    try {
+      const controller = installGracefulShutdown(
+        { close: jest.fn(() => close.promise) },
+        telemetry,
+        { signalTarget: target, log, timeoutMs: 300 },
+      );
+      const shutdown = controller.shutdown('SIGTERM');
+      const observed = expect(shutdown).rejects.toThrow(
+        'Graceful shutdown failed',
+      );
+
+      await jest.advanceTimersByTimeAsync(200);
+      await observed;
+      expect(telemetry.shutdown).toHaveBeenCalledTimes(1);
+      expect(target.exit).not.toHaveBeenCalled();
+
+      close.reject(new Error('late private driver error'));
+      await jest.advanceTimersByTimeAsync(0);
+      expect(unhandled).not.toHaveBeenCalled();
+
+      await jest.advanceTimersByTimeAsync(100);
+      expect(target.exitCode).toBe(1);
+      expect(target.exit).toHaveBeenCalledWith(1);
+      expect(log).toHaveBeenCalledWith('api.shutdown.forced', 'SIGTERM');
+    } finally {
+      process.off('unhandledRejection', unhandled);
+      jest.useRealTimers();
+    }
+  });
 });
+
+function deferred<T>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+  return { promise, resolve, reject };
+}
