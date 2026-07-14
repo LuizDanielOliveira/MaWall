@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
+import type { BackgroundJobLeaseExecutionContext } from '../../background-jobs/background-job-lease.service';
 import {
   opaqueOperationalRef,
   safeErrorDescriptor,
@@ -280,7 +281,9 @@ export class PatternService {
     branchId: string,
     now: Date = new Date(),
     windowDays = 60,
+    execution?: BackgroundJobLeaseExecutionContext,
   ): Promise<OperatingProfile> {
+    execution?.signal.throwIfAborted();
     const persisted = await this.prisma.aiInsight.findUnique({
       where: {
         tenantId_branchId_stateKey: {
@@ -369,6 +372,8 @@ export class PatternService {
 
     return this.prisma.$transaction(
       async (tx) => {
+        await execution?.assertOwnedWithin(tx);
+        execution?.signal.throwIfAborted();
         const lockIdentity = `core-ai:profile:${tenantId}:${branchId}`;
         await tx.$queryRaw<Array<{ locked: boolean }>>(
           Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockIdentity}, 0)) IS NULL AS "locked"`,
@@ -427,7 +432,9 @@ export class PatternService {
     tenantId: string,
     branchId: string,
     now: Date = new Date(),
+    execution?: BackgroundJobLeaseExecutionContext,
   ): Promise<OperatingProfile | null> {
+    execution?.signal.throwIfAborted();
     const row = await this.prisma.aiInsight.findUnique({
       where: {
         tenantId_branchId_stateKey: {
@@ -445,8 +452,17 @@ export class PatternService {
     if (parsed && !stale) return parsed;
 
     try {
-      return await this.computeAndStore(tenantId, branchId, now);
+      return execution
+        ? await this.computeAndStore(
+            tenantId,
+            branchId,
+            now,
+            undefined,
+            execution,
+          )
+        : await this.computeAndStore(tenantId, branchId, now);
     } catch (error) {
+      execution?.signal.throwIfAborted();
       this.logger.warn(
         JSON.stringify({
           event: 'core_ai_pattern_refresh_failed',

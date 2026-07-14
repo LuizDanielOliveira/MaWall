@@ -19,6 +19,7 @@ export function AlertsBell({
   const ref = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dropdownId = useId();
+  const dropdownTitleId = useId();
 
   const summaryQuery = useQuery({
     queryKey: ["operational-alerts-summary"],
@@ -122,12 +123,13 @@ export function AlertsBell({
   return (
     <div className="alr-bell" ref={ref}>
       <button
+        type="button"
         ref={triggerRef}
         className={critical > 0 ? "alr-bell-btn has-critical" : "alr-bell-btn"}
         onClick={() => setOpen((v) => !v)}
         aria-label={`Alertas operacionais${total > 0 ? `, ${total} ativo(s)` : ""}`}
         aria-expanded={open}
-        aria-controls={dropdownId}
+        aria-controls={open ? dropdownId : undefined}
         aria-haspopup="dialog"
       >
         <Bell size={18} />
@@ -139,10 +141,10 @@ export function AlertsBell({
           id={dropdownId}
           className="alr-dropdown"
           role="dialog"
-          aria-label="Alertas ativos"
+          aria-labelledby={dropdownTitleId}
         >
           <header>
-            <strong>Alertas ativos</strong>
+            <strong id={dropdownTitleId}>Alertas ativos</strong>
             <span>{total}</span>
           </header>
           <div className="alr-dropdown-list">
@@ -151,6 +153,7 @@ export function AlertsBell({
             ) : (
               top.map((alert) => (
                 <button
+                  type="button"
                   key={alert.id}
                   className="alr-dropdown-item"
                   onClick={() => {
@@ -170,6 +173,7 @@ export function AlertsBell({
             )}
           </div>
           <button
+            type="button"
             className="alr-dropdown-foot"
             onClick={() => {
               setOpen(false);

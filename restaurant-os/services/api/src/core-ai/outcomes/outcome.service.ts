@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import type { BackgroundJobLeaseExecutionContext } from '../../background-jobs/background-job-lease.service';
 import { PrismaService } from '../../database/prisma.service';
 import {
   opaqueOperationalRef,
@@ -194,13 +195,18 @@ export class OutcomeService {
    */
   async evaluatePending(
     now: Date = new Date(),
-    options: { throwOnFailure?: boolean } = {},
+    options: {
+      throwOnFailure?: boolean;
+      execution?: BackgroundJobLeaseExecutionContext;
+    } = {},
   ): Promise<OutcomeEvaluationResult> {
+    options.execution?.signal.throwIfAborted();
     const newest = new Date(now.getTime() - OUTCOME_MIN_AGE_MIN * 60_000);
     let decisions: OutcomeCandidate[];
     try {
       decisions = await this.pendingCandidates(newest);
     } catch (error) {
+      options.execution?.signal.throwIfAborted();
       const result: OutcomeEvaluationResult = {
         scanned: 0,
         finalized: 0,
@@ -221,18 +227,23 @@ export class OutcomeService {
       failed: 0,
     };
     for (const decision of decisions) {
+      options.execution?.signal.throwIfAborted();
       try {
         const data = this.storedDecisionData(decision.decisionData);
         const refs = extractTableRefs(data);
         if (refs.length === 0) {
-          const finalized = await this.writeOutcome(decision, {
-            checkedAt: now.toISOString(),
-            windowMin: OUTCOME_MAX_AGE_MIN,
-            observed: 0,
-            resolved: 0,
-            resolvedRate: null,
-            perRef: [],
-          });
+          const finalized = await this.writeOutcome(
+            decision,
+            {
+              checkedAt: now.toISOString(),
+              windowMin: OUTCOME_MAX_AGE_MIN,
+              observed: 0,
+              resolved: 0,
+              resolvedRate: null,
+              perRef: [],
+            },
+            options.execution,
+          );
           if (finalized) result.finalized += 1;
           else result.deduplicated += 1;
           continue;
@@ -291,10 +302,15 @@ export class OutcomeService {
           continue;
         }
 
-        const finalized = await this.writeOutcome(decision, outcome);
+        const finalized = await this.writeOutcome(
+          decision,
+          outcome,
+          options.execution,
+        );
         if (finalized) result.finalized += 1;
         else result.deduplicated += 1;
       } catch (error) {
+        options.execution?.signal.throwIfAborted();
         result.failed += 1;
         this.logFailure('decision', error, decision.id);
       }
@@ -330,25 +346,35 @@ export class OutcomeService {
   private async writeOutcome(
     decision: Pick<OutcomeCandidate, 'id' | 'tenantId' | 'branchId'>,
     outcome: DecisionOutcome,
+    execution?: BackgroundJobLeaseExecutionContext,
   ): Promise<boolean> {
     const serialized = JSON.stringify(outcome);
-    const rows = await this.prisma.$queryRaw<Array<{ id: string }>>`
-      UPDATE "AiDecisionLog"
-      SET "decisionData" = jsonb_set(
-        CASE
-          WHEN jsonb_typeof("decisionData") = 'object' THEN "decisionData"
-          ELSE '{}'::jsonb
-        END,
-        '{outcome}',
-        ${serialized}::jsonb,
-        true
-      )
-      WHERE "id" = ${decision.id}
-        AND "tenantId" = ${decision.tenantId}
-        AND "branchId" = ${decision.branchId}
-        AND NOT (COALESCE("decisionData", '{}'::jsonb) ? 'outcome')
-      RETURNING "id"
-    `;
+    const write = (
+      client: Pick<PrismaService, '$queryRaw'> | Prisma.TransactionClient,
+    ) => client.$queryRaw<Array<{ id: string }>>`
+        UPDATE "AiDecisionLog"
+        SET "decisionData" = jsonb_set(
+          CASE
+            WHEN jsonb_typeof("decisionData") = 'object' THEN "decisionData"
+            ELSE '{}'::jsonb
+          END,
+          '{outcome}',
+          ${serialized}::jsonb,
+          true
+        )
+        WHERE "id" = ${decision.id}
+          AND "tenantId" = ${decision.tenantId}
+          AND "branchId" = ${decision.branchId}
+          AND NOT (COALESCE("decisionData", '{}'::jsonb) ? 'outcome')
+        RETURNING "id"
+      `;
+    const rows = execution
+      ? await this.prisma.$transaction(async (tx) => {
+          await execution.assertOwnedWithin(tx);
+          execution.signal.throwIfAborted();
+          return write(tx);
+        })
+      : await write(this.prisma);
     return rows.length === 1;
   }
 

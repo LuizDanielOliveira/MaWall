@@ -31,3 +31,15 @@ export function dashboardTablePath(
   section: DashboardSection,
   tableId: string,
 ): string;
+
+export type DashboardTableSelectionReconciliation =
+  | { action: "preserve" }
+  | { action: "replace"; selectedTableId: string | null };
+
+export function reconcileDashboardTableSelection(input: {
+  selectedTableId: string | null;
+  availableTableIds: readonly string[];
+  isQuerySuccess: boolean;
+  isQueryFetching: boolean;
+  isQueryRefetchError: boolean;
+}): DashboardTableSelectionReconciliation;

@@ -215,4 +215,53 @@ describe('ForecastService (slot idempotente)', () => {
       expect(call.select).toEqual({ prediction: true });
     }
   });
+
+  it('usa insercao sem excecao e leitura cercada no caminho da fila', async () => {
+    const persisted = buildOccupancyForecast({
+      now: new Date('2026-07-13T20:00:00.000Z'),
+      totalTables: 10,
+      activeSessions: [],
+      reservations: [],
+      profile: null,
+    });
+    const tx = {
+      aiForecast: {
+        createMany: jest.fn().mockResolvedValue({ count: 0 }),
+        findUnique: jest.fn().mockResolvedValue({ prediction: persisted }),
+      },
+    };
+    const prisma = {
+      restaurantTable: { count: jest.fn().mockResolvedValue(10) },
+      tableSession: { findMany: jest.fn().mockResolvedValue([]) },
+      reservation: { findMany: jest.fn().mockResolvedValue([]) },
+      $transaction: jest.fn(
+        (operation: (client: typeof tx) => Promise<unknown>) => operation(tx),
+      ),
+    };
+    const execution = {
+      leaseName: 'sinapse.pattern.refresh',
+      fence: 2n,
+      signal: new AbortController().signal,
+      assertOwnedWithin: jest.fn().mockResolvedValue(undefined),
+    };
+    const service = new ForecastService(
+      prisma as never,
+      { getProfile: jest.fn().mockResolvedValue(null) } as never,
+    );
+
+    await expect(
+      service.computeAndStore(
+        'tenant-a',
+        'branch-a',
+        new Date('2026-07-13T20:01:00.000Z'),
+        execution,
+      ),
+    ).resolves.toEqual(persisted);
+
+    expect(execution.assertOwnedWithin).toHaveBeenCalledWith(tx);
+    expect(tx.aiForecast.createMany).toHaveBeenCalledWith(
+      expect.objectContaining({ skipDuplicates: true }),
+    );
+    expect(tx.aiForecast.findUnique).toHaveBeenCalledTimes(1);
+  });
 });

@@ -7,7 +7,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
+import type { Prisma } from '@prisma/client';
 import type { JwtPayload } from '../../auth/auth.types';
+import type { BackgroundJobLeaseExecutionContext } from '../../background-jobs/background-job-lease.service';
 import { PrismaService } from '../../database/prisma.service';
 import { AuditLogService } from '../../audit/audit.service';
 import { UsersService } from '../../users/users.service';
@@ -801,16 +803,22 @@ export class ActionService {
     });
   }
 
-  private async completeExecution(input: {
-    execution: ExecutionContext;
-    recommendationId: string;
-    data: ActionData;
-    actorId: string;
-    auditAction: string;
-    recovered: boolean;
-  }): Promise<boolean> {
+  private async completeExecution(
+    input: {
+      execution: ExecutionContext;
+      recommendationId: string;
+      data: ActionData;
+      actorId: string;
+      auditAction: string;
+      recovered: boolean;
+      verdict?: { actor: JwtPayload; label: string };
+    },
+    backgroundExecution?: BackgroundJobLeaseExecutionContext,
+  ): Promise<boolean> {
     const now = new Date();
     return this.prisma.$transaction(async (tx) => {
+      await backgroundExecution?.assertOwnedWithin(tx);
+      backgroundExecution?.signal.throwIfAborted();
       const completed = await tx.aiActionExecution.updateMany({
         where: {
           id: input.execution.id,
@@ -905,6 +913,16 @@ export class ActionService {
         createdBy: input.actorId,
       });
 
+      if (input.verdict) {
+        await this.recordVerdictWithin(
+          tx,
+          input.verdict.actor,
+          input.data.decisionId,
+          'ACCEPTED',
+          input.verdict.label,
+        );
+      }
+
       return true;
     });
   }
@@ -931,6 +949,7 @@ export class ActionService {
     recommendationId: string,
     error: unknown,
     expectedLeaseToken?: string | null,
+    backgroundExecution?: BackgroundJobLeaseExecutionContext,
   ): Promise<void> {
     const actionErrorIsTerminal = this.isTerminalActionError(error);
     const now = new Date();
@@ -940,6 +959,8 @@ export class ActionService {
     const errorCode = error instanceof Error ? error.name : 'UNKNOWN_ERROR';
 
     await this.prisma.$transaction(async (tx) => {
+      await backgroundExecution?.assertOwnedWithin(tx);
+      backgroundExecution?.signal.throwIfAborted();
       const execution = await tx.aiActionExecution.findUnique({
         where: { id: executionId },
         select: { attempts: true },
@@ -989,7 +1010,11 @@ export class ActionService {
    * Recupera claims órfãos. Se o pós-estado prova que o comando fez commit,
    * finaliza o journal sem repetir o efeito; caso contrário libera para retry.
    */
-  async recoverStaleExecutions(now: Date = new Date()): Promise<number> {
+  async recoverStaleExecutions(
+    now: Date = new Date(),
+    backgroundExecution?: BackgroundJobLeaseExecutionContext,
+  ): Promise<number> {
+    backgroundExecution?.signal.throwIfAborted();
     const staleBefore = new Date(now.getTime() - AI_ACTION_STALE_MS);
     const stale = await this.prisma.aiActionExecution.findMany({
       where: {
@@ -1009,6 +1034,7 @@ export class ActionService {
     let recovered = 0;
     let failed = 0;
     for (const execution of stale) {
+      backgroundExecution?.signal.throwIfAborted();
       try {
         const data = this.parseActionData(
           execution.recommendation.actionData,
@@ -1023,6 +1049,7 @@ export class ActionService {
             execution.recommendationId,
             invalidData,
             execution.leaseToken,
+            backgroundExecution,
           );
           failed += 1;
           this.logRecoveryFailure(execution.id, invalidData);
@@ -1031,31 +1058,32 @@ export class ActionService {
 
         if (execution.effectCommittedAt) {
           const actorId = execution.actorId ?? AUTOPILOT_ACTOR;
-          const completed = await this.completeExecution({
-            execution,
-            recommendationId: execution.recommendationId,
-            data,
-            actorId,
-            auditAction: 'ai.action.recovered',
-            recovered: true,
-          });
+          const verdictActor =
+            actorId === AUTOPILOT_ACTOR
+              ? systemUser(execution.tenantId, execution.branchId)
+              : {
+                  sub: actorId,
+                  tenantId: execution.tenantId,
+                  branchId: execution.branchId,
+                  email: 'recovered-action@system',
+                  authVersion: 1,
+                };
+          const completed = await this.completeExecution(
+            {
+              execution,
+              recommendationId: execution.recommendationId,
+              data,
+              actorId,
+              auditAction: 'ai.action.recovered',
+              recovered: true,
+              verdict: {
+                actor: verdictActor,
+                label: ACTION_CATALOG[data.actionKey].label,
+              },
+            },
+            backgroundExecution,
+          );
           if (completed) {
-            const verdictActor =
-              actorId === AUTOPILOT_ACTOR
-                ? systemUser(execution.tenantId, execution.branchId)
-                : {
-                    sub: actorId,
-                    tenantId: execution.tenantId,
-                    branchId: execution.branchId,
-                    email: 'recovered-action@system',
-                    authVersion: 1,
-                  };
-            await this.recordVerdict(
-              verdictActor,
-              data.decisionId,
-              'ACCEPTED',
-              ACTION_CATALOG[data.actionKey].label,
-            );
             recovered += 1;
           }
         } else {
@@ -1066,9 +1094,11 @@ export class ActionService {
               'Lease expirou sem marcador atômico de efeito; liberado para retry.',
             ),
             execution.leaseToken,
+            backgroundExecution,
           );
         }
       } catch (error) {
+        backgroundExecution?.signal.throwIfAborted();
         failed += 1;
         this.logRecoveryFailure(execution.id, error);
       }
@@ -1198,35 +1228,51 @@ export class ActionService {
   }
 
   /** Apply/dismiss viram veredito de aprendizado na decisão de origem. */
+  private async recordVerdictWithin(
+    client: Prisma.TransactionClient | PrismaService,
+    user: JwtPayload,
+    decisionId: string,
+    verdict: 'ACCEPTED' | 'REJECTED',
+    label: string,
+  ): Promise<void> {
+    const branchId = this.requireBranch(user);
+    const decision = await client.aiDecisionLog.findFirst({
+      where: { id: decisionId, tenantId: user.tenantId, branchId },
+      select: { id: true },
+    });
+    if (!decision) return;
+    const auto = user.sub === AUTOPILOT_ACTOR;
+    await client.aiFeedback.create({
+      data: {
+        tenantId: user.tenantId,
+        branchId,
+        decisionLogId: decisionId,
+        verdict,
+        note:
+          verdict === 'REJECTED'
+            ? `Ação descartada: ${label}`
+            : auto
+              ? `Ação aplicada pelo piloto automático: ${label}`
+              : `Ação aplicada com 1 clique: ${label}`,
+        createdBy: user.sub,
+      },
+    });
+  }
+
   private async recordVerdict(
     user: JwtPayload,
     decisionId: string,
     verdict: 'ACCEPTED' | 'REJECTED',
     label: string,
   ) {
-    const auto = user.sub === AUTOPILOT_ACTOR;
     try {
-      const branchId = this.requireBranch(user);
-      const decision = await this.prisma.aiDecisionLog.findFirst({
-        where: { id: decisionId, tenantId: user.tenantId, branchId },
-        select: { id: true },
-      });
-      if (!decision) return;
-      await this.prisma.aiFeedback.create({
-        data: {
-          tenantId: user.tenantId,
-          branchId,
-          decisionLogId: decisionId,
-          verdict,
-          note:
-            verdict === 'REJECTED'
-              ? `Ação descartada: ${label}`
-              : auto
-                ? `Ação aplicada pelo piloto automático: ${label}`
-                : `Ação aplicada com 1 clique: ${label}`,
-          createdBy: user.sub,
-        },
-      });
+      await this.recordVerdictWithin(
+        this.prisma,
+        user,
+        decisionId,
+        verdict,
+        label,
+      );
     } catch (error) {
       this.logger.warn(
         JSON.stringify({

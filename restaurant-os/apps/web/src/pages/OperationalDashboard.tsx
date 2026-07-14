@@ -56,6 +56,7 @@ import {
   dashboardSectionPath,
   dashboardTablePath,
   parseDashboardRoute,
+  reconcileDashboardTableSelection,
 } from "../lib/dashboard-route";
 
 const BillingCenter = lazy(() =>
@@ -353,29 +354,20 @@ export function OperationalDashboard() {
   const barTickets = barQuery.data ?? [];
 
   useEffect(() => {
-    // Preserve a deep link while the query is loading or temporarily failed.
-    // Only canonicalize the URL after the backend has authoritatively returned
-    // a successful table collection.
-    if (!tablesQuery.isSuccess) return;
+    const reconciliation = reconcileDashboardTableSelection({
+      selectedTableId,
+      availableTableIds: tables.map((table) => table.id),
+      isQuerySuccess: tablesQuery.isSuccess,
+      isQueryFetching: tablesQuery.isFetching,
+      isQueryRefetchError: tablesQuery.isRefetchError,
+    });
 
-    if (tables.length === 0) {
-      setSelectedTableId(null);
-      if (tableServiceOpen) {
-        setTableServiceOpen(false);
-        navigateDashboard(activeSection, { replace: true });
-      }
-      return;
-    }
+    if (reconciliation.action === "preserve") return;
 
-    if (
-      !selectedTableId ||
-      !tables.some((table) => table.id === selectedTableId)
-    ) {
-      setSelectedTableId(tables[0].id);
-      if (tableServiceOpen) {
-        setTableServiceOpen(false);
-        navigateDashboard(activeSection, { replace: true });
-      }
+    setSelectedTableId(reconciliation.selectedTableId);
+    if (tableServiceOpen) {
+      setTableServiceOpen(false);
+      navigateDashboard(activeSection, { replace: true });
     }
   }, [
     activeSection,
@@ -383,6 +375,8 @@ export function OperationalDashboard() {
     selectedTableId,
     tableServiceOpen,
     tables,
+    tablesQuery.isFetching,
+    tablesQuery.isRefetchError,
     tablesQuery.isSuccess,
   ]);
 

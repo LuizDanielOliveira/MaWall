@@ -68,6 +68,60 @@ describe('PatternCycleService', () => {
     );
   });
 
+  it('propaga a capability cercada para todos os efeitos da Sinapse', async () => {
+    const services = build();
+    services.prisma.branch.findMany.mockResolvedValueOnce([
+      { id: 'branch-a', tenantId: 'tenant-a' },
+    ]);
+    const execution = {
+      leaseName: 'sinapse.pattern.refresh',
+      fence: 9n,
+      signal: new AbortController().signal,
+      assertOwnedWithin: jest.fn(),
+    };
+
+    await services.cycle.tick(scheduledAt, { execution });
+
+    expect(services.patterns.computeAndStore).toHaveBeenCalledWith(
+      'tenant-a',
+      'branch-a',
+      scheduledAt,
+      undefined,
+      execution,
+    );
+    expect(services.forecast.computeAndStore).toHaveBeenCalledWith(
+      'tenant-a',
+      'branch-a',
+      scheduledAt,
+      execution,
+    );
+    expect(services.accuracy.computeAndStore).toHaveBeenCalledWith(
+      'tenant-a',
+      'branch-a',
+      scheduledAt,
+      execution,
+    );
+    expect(services.menu.latest).toHaveBeenCalledWith(
+      'tenant-a',
+      'branch-a',
+      scheduledAt,
+      { throwOnFailure: undefined, execution },
+    );
+    expect(services.demand.latest).toHaveBeenCalledWith(
+      'tenant-a',
+      'branch-a',
+      scheduledAt,
+      { throwOnFailure: undefined, execution },
+    );
+    expect(services.bandit.ingest).toHaveBeenCalledWith(
+      'tenant-a',
+      'branch-a',
+      scheduledAt,
+      undefined,
+      execution,
+    );
+  });
+
   it('tries the full batch before surfacing a retryable failure', async () => {
     const services = build();
     services.forecast.computeAndStore.mockRejectedValueOnce(

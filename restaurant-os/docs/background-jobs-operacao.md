@@ -1,4 +1,4 @@
-# Background jobs — operação da Onda 2C.2
+# Background jobs — operação da Onda 2C.3
 
 ## Escopo entregue
 
@@ -41,9 +41,9 @@ Em produção devem existir pelo menos dois processos do mesmo artefato:
 2. worker: `node dist/worker`, que fixa o papel `worker` antes do bootstrap.
 
 Essa topologia continua outbound-only. A continuação da Onda 2C deve concluir o
-desenho transacional da Initiative, adicionar fencing ponta a ponta e implantar
-um processo consumer Kafka produtivo; não reutilize o processo de prova como
-entrypoint operacional.
+desenho transacional da Initiative, definir recuperação para efeitos externos e
+implantar um processo consumer Kafka produtivo; não reutilize o processo de
+prova como entrypoint operacional.
 
 O entrypoint usa uma fronteira de importação dinâmica: papel, modo e timers são
 fixados antes de `AppModule` ser carregado. Isso é uma invariante funcional,
@@ -66,7 +66,8 @@ não garante uma faixa crítica livre. Até existir fila/worker crítico dedicad
 ative somente um ciclo Sinapse por vez e acompanhe o SLO dos jobs de prioridade
 `1`. Concorrência abaixo de `3` é rejeitada no perfil consumidor.
 
-Projeções, deadlines, carga e alertas têm duas barreiras de concorrência:
+Projeções, deadlines, carga, alertas, Pattern, Outcome e Consolidation têm duas
+barreiras de concorrência:
 
 - lease/lock do BullMQ durante a execução;
 - lease PostgreSQL durável por tipo de job, com `ownerToken`, heartbeat, expiração
@@ -78,12 +79,13 @@ ciclos Sinapse com watermark, uma reentrada do mesmo job após stall/crash esper
 de forma limitada a lease fantasma expirar; se não conseguir adquiri-la, lança
 erro recuperável em vez de concluir falsamente. O watermark de slot é monotônico
 e impede um retry antigo de sobrescrever a conclusão de um slot mais novo. Isso
-não é exactly-once: o fencing ainda não acompanha todos os efeitos internos do
-handler por token/`AbortSignal`. A
-idempotência de domínio continua apoiada nos checkpoints transacionais das
-projeções e no `UPDATE ... WHERE status=PENDING` dos deadlines. Carga e alertas
-também revalidam seus kill switches no processador, portanto desabilitar a
-função entre o agendamento e a execução impede o efeito do job já enfileirado.
+não é exactly-once: o contexto cercado acompanha as escritas PostgreSQL dos
+handlers extraídos, mas publicação realtime e outros efeitos externos não
+compartilham a mesma transação. A idempotência de domínio continua apoiada nos
+checkpoints transacionais das projeções e no
+`UPDATE ... WHERE status=PENDING` dos deadlines. Carga e alertas também
+revalidam seus kill switches no processador, portanto desabilitar a função entre
+o agendamento e a execução impede o efeito do job já enfileirado.
 
 No BullMQ 5.78, a identidade do scheduler recorrente está em
 `job.repeatJobKey`. Para schedulers `{ every }`, o Lua não persiste
@@ -230,12 +232,13 @@ processo. A prova de integração executa `pg_sleep(10)`, espera o cancelamento
 server-side e reutiliza a conexão em seguida, validando que a configuração local
 da transação não vaza para o pool.
 
-No corte local consolidado da Onda 2C.2, lint, typecheck e build do monorepo
-ficaram verdes. A matriz registrou 137 suítes/715 testes unitários, 15 suítes/63
-testes de integração, 1 suíte/1 teste E2E e 50 migrations aplicadas em schemas
-descartáveis. A prova multiprocesso API ↔ worker também integra o gate aprovado
-do corte final. Essa evidência não tocou produção e não substitui execução
-remota observada nem homologação operacional.
+No corte local consolidado da Onda 2C.3, lint, typecheck e build ficaram verdes.
+A matriz registrou 137 suítes/735 testes unitários, 16 suítes/66 testes de
+integração, 2 suítes/6 testes E2E, 8/8 contratos frontend e 51 migrations
+aplicadas em schemas descartáveis. A prova multiprocesso API ↔ worker também
+integra o gate aprovado do corte. Essa evidência do segundo candidato ainda não
+tocou produção e não substitui execução remota observada nem homologação
+operacional.
 
 O schema reserva um orçamento inicial para o publish Kafka:
 `requestTimeout * (retries + 1) + retryMax * retries + 5s`. Durante um publish
@@ -304,9 +307,9 @@ rollout.
 8. Observar catch-up de projeções, deadlines, carga, alertas e, quando
    habilitado, outbox antes de aumentar réplicas.
 9. Depois do sucesso do schema e da observação controlada, deadlines e alertas
-   podem voltar a ser habilitados. Para o primeiro deploy da Onda 2C.2, manter
-   Pattern, Outcome, Consolidation, Initiative, rollout da Initiative e
-   Autopilot em `false` na API e no worker.
+   podem voltar a ser habilitados. Em cada novo corte, manter Pattern, Outcome,
+   Consolidation, Initiative, rollout da Initiative e Autopilot em `false` na
+   API e no worker até o canário isolado correspondente.
 
 ### Rollout controlado da Sinapse
 
@@ -513,6 +516,24 @@ Para um artefato de deploy/reconciliação comprovado:
 
 6. aguarde dois ciclos do reconciler, confirme DLQ zero, lag zero e health
    operacional `200`; depois volte o kill switch para `false`.
+
+#### Evidência da janela produtiva de 14 de julho de 2026
+
+- preflight: API e banco `200`, um worker ativo, lag zero, nenhuma falha nova e
+  26 envelopes históricos em 13 grupos de `operational-load.capture`;
+- o descarte foi habilitado somente na API; worker, redrive, Initiative,
+  monitores Sinapse e Autopilot permaneceram desligados;
+- os grupos foram resolvidos em lotes `4 + 4 + 4 + 1`, limitados a quatro
+  decisões por minuto, sempre com preview novo, revisão de escopo, confirmação
+  exata, categoria `DEPLOYMENT_VERSION_SKEW` e step-up MFA vigente;
+- resultado: 26 envelopes e 13 falhas fonte removidos sem replay, com journal e
+  auditoria duráveis preservados;
+- dois ciclos posteriores mantiveram `deadLetterJobs=0`, `activeWorkers=1`,
+  lag zero e ausência de erro de probe/infraestrutura; o health operacional
+  respondeu `200`;
+- `BACKGROUND_JOBS_DISCARD_ENABLED=false` foi restaurado na API, publicado em
+  nova revisão e confirmado no Railway. A verificação final manteve API e banco
+  `200`, background `ready=true` e DLQ zero.
 
 As categorias aceitas são `DEPLOYMENT_VERSION_SKEW`, `OBSOLETE_JOB`,
 `INVALID_LEGACY_ENVELOPE` e `OPERATOR_CONFIRMED_NO_REPLAY`. O POST tem rate
@@ -948,9 +969,10 @@ Alertas mínimos recomendados:
 - Pattern, Outcome e Consolidation foram extraídos, mas ainda exigem promoção
   unitária e observação em produção. Initiative permanece bloqueada até ganhar
   timezone por filial, atomicidade e idempotência temporal comprovadas.
-- O fencing da lease ainda não é propagado até cada efeito do domínio com
-  token/`AbortSignal`; a fila compartilhada também não reserva capacidade
-  crítica nem preempta um ciclo analítico ativo.
+- O fencing da lease é propagado até as transações PostgreSQL dos handlers
+  extraídos, mas efeitos externos não são atômicos com esse commit; a fila
+  compartilhada também não reserva capacidade crítica nem preempta um ciclo
+  analítico ativo.
 - O backlog de Outcome ainda precisa de estratégia de índice/cursor para volume
   histórico sustentado, e logs de decisão/feedback ainda carecem de FK composta
   tenant+filial embora as novas operações sejam sempre escopadas pelos dois.

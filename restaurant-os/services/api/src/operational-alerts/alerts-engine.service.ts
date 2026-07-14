@@ -16,6 +16,7 @@ import {
   WaitlistStatus,
 } from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
+import type { BackgroundJobLeaseExecutionContext } from '../background-jobs/background-job-lease.service';
 import { shouldRunAlertsEngine } from '../config/runtime-flags';
 import { PrismaService } from '../database/prisma.service';
 import {
@@ -44,6 +45,7 @@ type BranchScanClaim = {
   fence: bigint;
   leaseName: string;
   lockIdentity: string;
+  execution?: BackgroundJobLeaseExecutionContext;
 };
 
 class AlertsEngineFenceLostError extends Error {
@@ -112,8 +114,13 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
   }
 
   async runAllChecks(
-    options: { throwOnFailure?: boolean; now?: Date } = {},
+    options: {
+      throwOnFailure?: boolean;
+      now?: Date;
+      execution?: BackgroundJobLeaseExecutionContext;
+    } = {},
   ): Promise<AlertsEngineScanResult> {
+    options.execution?.signal.throwIfAborted();
     if (this.running) {
       return {
         branches: 0,
@@ -140,9 +147,15 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
       });
       result.branches = branches.length;
       for (const branch of branches) {
+        options.execution?.signal.throwIfAborted();
         let claim: BranchScanClaim | null = null;
         try {
-          claim = await this.claimBranchScan(branch.tenantId, branch.id, now);
+          claim = await this.claimBranchScan(
+            branch.tenantId,
+            branch.id,
+            now,
+            options.execution,
+          );
           if (!claim) {
             result.superseded += 1;
             continue;
@@ -150,6 +163,7 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
           const settings = await this.settingsService.ensureBranchSettings(
             branch.tenantId,
             branch.id,
+            options.execution,
           );
           if (!settings.enableOperationalAlerts) {
             await this.completeBranchScan(claim);
@@ -165,6 +179,7 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
           await this.completeBranchScan(claim);
           result.checked += 1;
         } catch (error) {
+          options.execution?.signal.throwIfAborted();
           if (error instanceof AlertsEngineFenceLostError) {
             result.superseded += 1;
             continue;
@@ -181,6 +196,7 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
         }
       }
     } catch (error) {
+      options.execution?.signal.throwIfAborted();
       result.failed += 1;
       this.logFailure('branch-enumeration', error);
     } finally {
@@ -201,7 +217,9 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     tenantId: string,
     branchId: string,
     scheduledAt: Date,
+    execution?: BackgroundJobLeaseExecutionContext,
   ): Promise<BranchScanClaim | null> {
+    execution?.signal.throwIfAborted();
     const ownerToken = randomUUID();
     const leaseName = alertScanLeaseName(tenantId, branchId);
     const lockIdentity = alertScanLockIdentity(tenantId, branchId);
@@ -209,6 +227,8 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     const ttlMs = this.scanFenceTtlMs();
 
     return this.prisma.$transaction(async (tx) => {
+      await execution?.assertOwnedWithin(tx);
+      execution?.signal.throwIfAborted();
       await this.lockBranchScan(tx, lockIdentity);
       const databaseNow = await this.databaseNow(tx);
       const [watermark, currentLease] = await Promise.all([
@@ -268,12 +288,15 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
         fence: lease.fence,
         leaseName,
         lockIdentity,
+        execution,
       };
     });
   }
 
   private async completeBranchScan(claim: BranchScanClaim): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
+      await claim.execution?.assertOwnedWithin(tx);
+      claim.execution?.signal.throwIfAborted();
       const databaseNow = await this.assertBranchScanClaim(tx, claim, false);
       const completed = await tx.backgroundJobWatermark.updateMany({
         where: {
@@ -300,6 +323,8 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
 
   private async abandonBranchScan(claim: BranchScanClaim): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
+      await claim.execution?.assertOwnedWithin(tx);
+      claim.execution?.signal.throwIfAborted();
       await this.lockBranchScan(tx, claim.lockIdentity);
       const [watermark, lease, databaseNow] = await Promise.all([
         tx.backgroundJobWatermark.findUnique({
@@ -349,6 +374,10 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
   ): Promise<T> {
     return this.prisma.$transaction(
       async (tx) => {
+        // O fence global da fila e o efeito operacional ficam no mesmo commit;
+        // o fence por filial continua protegendo slots concorrentes.
+        await claim.execution?.assertOwnedWithin(tx);
+        claim.execution?.signal.throwIfAborted();
         await this.assertBranchScanClaim(tx, claim, true);
         return operation(tx);
       },
@@ -363,6 +392,7 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     const alert = await this.withBranchScanEffect(claim, (tx) =>
       this.alerts.createOrUpdate(input, tx, false),
     );
+    claim.execution?.signal.throwIfAborted();
     this.alerts.publishUpsert(input, alert);
   }
 
@@ -381,6 +411,7 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
         false,
       ),
     );
+    claim.execution?.signal.throwIfAborted();
     if (resolved > 0) {
       this.alerts.publishResolvedStale(claim.tenantId, claim.branchId, types);
     }

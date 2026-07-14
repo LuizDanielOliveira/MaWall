@@ -172,6 +172,7 @@ export class BackgroundJobProcessor {
         return {
           ...(await this.loadMonitor.tick(scheduledAt, {
             throwOnFailure: true,
+            execution,
           })),
         };
       }
@@ -180,6 +181,7 @@ export class BackgroundJobProcessor {
           ...(await this.alertsEngine.runAllChecks({
             throwOnFailure: true,
             now: scheduledAt,
+            execution,
           })),
         };
       }
@@ -187,6 +189,7 @@ export class BackgroundJobProcessor {
         return {
           ...(await this.patternCycle.tick(scheduledAt, {
             throwOnFailure: true,
+            execution,
           })),
         };
       }
@@ -194,6 +197,7 @@ export class BackgroundJobProcessor {
         return {
           ...(await this.outcomeEvaluation.run(scheduledAt, {
             throwOnFailure: true,
+            execution,
           })),
         };
       }
@@ -201,6 +205,7 @@ export class BackgroundJobProcessor {
         return {
           ...(await this.consolidationCycle.tick(scheduledAt, {
             throwOnFailure: true,
+            execution,
           })),
         };
       }

@@ -63,3 +63,31 @@ export function dashboardSectionPath(section) {
 export function dashboardTablePath(section, tableId) {
   return `${dashboardSectionPath(section)}/table/${encodeURIComponent(tableId)}`;
 }
+
+/**
+ * Reconciles a table selection only when React Query has a settled, successful
+ * response. Cached data must not invalidate a deep link while a refetch is in
+ * flight or after that refetch failed.
+ */
+export function reconcileDashboardTableSelection({
+  selectedTableId,
+  availableTableIds,
+  isQuerySuccess,
+  isQueryFetching,
+  isQueryRefetchError,
+}) {
+  const hasAuthoritativeResponse =
+    isQuerySuccess && !isQueryFetching && !isQueryRefetchError;
+
+  if (
+    !hasAuthoritativeResponse ||
+    (selectedTableId !== null && availableTableIds.includes(selectedTableId))
+  ) {
+    return { action: "preserve" };
+  }
+
+  return {
+    action: "replace",
+    selectedTableId: availableTableIds[0] ?? null,
+  };
+}

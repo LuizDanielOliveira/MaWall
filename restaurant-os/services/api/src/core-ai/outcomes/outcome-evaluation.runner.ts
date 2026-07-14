@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import type { BackgroundJobLeaseExecutionContext } from '../../background-jobs/background-job-lease.service';
 import { safeErrorDescriptor } from '../../observability/safe-log';
 import { ActionRecoveryError, ActionService } from '../actions/action.service';
 import {
@@ -35,23 +36,36 @@ export class OutcomeEvaluationRunner {
 
   async run(
     scheduledAt: Date = new Date(),
-    options: { throwOnFailure?: boolean } = {},
+    options: {
+      throwOnFailure?: boolean;
+      execution?: BackgroundJobLeaseExecutionContext;
+    } = {},
   ): Promise<OutcomeEvaluationCycleResult> {
+    options.execution?.signal.throwIfAborted();
     // Os subciclos sao independentes. Promise.resolve().then(...) tambem
     // protege contra uma implementacao/moc que lance de forma sincrona: ambos
     // ficam agendados antes de qualquer falha ser observada.
     const [evaluationAttempt, recoveryAttempt] = await Promise.allSettled([
       Promise.resolve().then(() =>
-        this.outcomes.evaluatePending(scheduledAt, {
-          // O runner agrega falhas e aplica o modo estrito somente depois de
-          // tentar a recuperacao, evitando starvation de execucoes orfas.
-          throwOnFailure: false,
-        }),
+        this.outcomes.evaluatePending(
+          scheduledAt,
+          options.execution
+            ? {
+                // O runner agrega falhas e aplica o modo estrito somente depois
+                // de tentar a recuperacao, evitando starvation de execucoes orfas.
+                throwOnFailure: false,
+                execution: options.execution,
+              }
+            : { throwOnFailure: false },
+        ),
       ),
       Promise.resolve().then(() =>
-        this.actions.recoverStaleExecutions(scheduledAt),
+        options.execution
+          ? this.actions.recoverStaleExecutions(scheduledAt, options.execution)
+          : this.actions.recoverStaleExecutions(scheduledAt),
       ),
     ]);
+    options.execution?.signal.throwIfAborted();
 
     const evaluation = this.evaluationResult(evaluationAttempt);
     const recoveryResult = this.recoveryResult(recoveryAttempt);

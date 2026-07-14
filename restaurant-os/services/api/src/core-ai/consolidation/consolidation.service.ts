@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import type { BackgroundJobLeaseExecutionContext } from '../../background-jobs/background-job-lease.service';
 import { PrismaService } from '../../database/prisma.service';
 import { opaqueOperationalRef } from '../../observability/safe-log';
 import { PatternService } from '../patterns/pattern.service';
@@ -59,8 +60,12 @@ export class ConsolidationService {
     tenantId: string,
     branchId: string,
     now: Date = new Date(),
+    execution?: BackgroundJobLeaseExecutionContext,
   ): Promise<ConsolidationRunResult> {
-    const profile = await this.patterns.getProfile(tenantId, branchId, now);
+    execution?.signal.throwIfAborted();
+    const profile = execution
+      ? await this.patterns.getProfile(tenantId, branchId, now, execution)
+      : await this.patterns.getProfile(tenantId, branchId, now);
     // PatternService devolve null quando nao existe perfil valido nem foi
     // possivel recomputa-lo. Transformar isso em [] apagaria hipoteses boas em
     // uma indisponibilidade transitoria, portanto a consolidacao falha fechada.
@@ -69,6 +74,8 @@ export class ConsolidationService {
     const mined = mineHypotheses(profile);
     const state = await this.prisma.$transaction(
       async (tx) => {
+        await execution?.assertOwnedWithin(tx);
+        execution?.signal.throwIfAborted();
         const lockIdentity = `core-ai:hypotheses:${tenantId}:${branchId}`;
         await tx.$queryRaw<Array<{ locked: boolean }>>(
           Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockIdentity}, 0)) IS NULL AS "locked"`,
@@ -107,7 +114,7 @@ export class ConsolidationService {
       },
       { maxWait: 5_000, timeout: 30_000 },
     );
-    const pruned = await this.pruneMemory(tenantId, branchId, now);
+    const pruned = await this.pruneMemory(tenantId, branchId, now, execution);
 
     const items = state.items;
     const recurring = items.filter((h) => h.status === 'recurring').length;
@@ -165,20 +172,29 @@ export class ConsolidationService {
     tenantId: string,
     branchId: string,
     now: Date,
+    execution?: BackgroundJobLeaseExecutionContext,
   ): Promise<number> {
     const cutoff = new Date(
       now.getTime() - PRUNE_AGE_DAYS * 24 * 60 * 60 * 1000,
     );
-    const res = await this.prisma.aiInsight.deleteMany({
-      where: {
-        tenantId,
-        branchId,
-        type: 'GENERAL',
-        title: EPISODE_TITLE,
-        createdAt: { lt: cutoff },
-        confidence: { lt: new Prisma.Decimal(PRUNE_SALIENCE_BELOW) },
-      },
-    });
+    const remove = (client: Pick<PrismaService, 'aiInsight'>) =>
+      client.aiInsight.deleteMany({
+        where: {
+          tenantId,
+          branchId,
+          type: 'GENERAL',
+          title: EPISODE_TITLE,
+          createdAt: { lt: cutoff },
+          confidence: { lt: new Prisma.Decimal(PRUNE_SALIENCE_BELOW) },
+        },
+      });
+    const res = execution
+      ? await this.prisma.$transaction(async (tx) => {
+          await execution.assertOwnedWithin(tx);
+          execution.signal.throwIfAborted();
+          return remove(tx);
+        })
+      : await remove(this.prisma);
     return res.count;
   }
 

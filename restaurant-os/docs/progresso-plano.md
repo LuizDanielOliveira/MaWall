@@ -21,14 +21,18 @@ homologação, integração, mercado, fiscal, frontend, pentest e operação rea
 Os cálculos ponderados usam a maturidade exata de P1, `65,35%`; `65%` é apenas
 o headline arredondado.
 
-A execução interna da Onda 2C está em aproximadamente **74%**. Carga, alertas,
+A execução interna da Onda 2C está em aproximadamente **85%**. Carga, alertas,
 Pattern, Outcome e Consolidation saíram dos timers globais de produção para o
-worker; Initiative está catalogada, mas hard-blocked. O corte da Onda 2C.2 foi
-promovido no Railway na ordem worker → API → web, com migration, readiness e
-jobs reais saudáveis, mas a limpeza terminal da DLQ e os canários ainda não foram
-executados. O primeiro corte 2C.3 propagou `AbortSignal` e fencing transacional
-para projeções e deadlines, mas consumer Kafka produtivo, fencing universal e
-fila crítica dedicada continuam pendentes.
+worker; Initiative está catalogada, mas hard-blocked. O primeiro corte da Onda
+2C.3 foi promovido no Railway com CI 4/4 verde e a mesma revisão na API, worker e
+web. A limpeza terminal produtiva resolveu 13 grupos, 26 envelopes e 13 falhas
+fonte sem replay; após dois ciclos do reconciler, DLQ e lag permaneceram em zero,
+o health operacional voltou a `200` e o descarte foi restaurado para `false`.
+O segundo corte está validado localmente e leva a lease até as transações
+persistentes de carga, alertas, Pattern, Outcome, recuperação de ações e
+Consolidation, mas ainda aguarda CI/deploy. Os canários Sinapse ainda não foram
+executados. Consumer Kafka produtivo, efeitos externos cercados e fila crítica
+dedicada continuam pendentes.
 
 Uma leitura adversarial atribui P0 85%, P1 60%, P2 15% e P3 0%: ela penaliza
 RLS não universal e não converte validação local em crédito de
@@ -118,7 +122,7 @@ sem identidade estável já provada para replay histórico.
 Entregue ou substancialmente concluído:
 
 - CI com instalação imutável, lint, typecheck e build do monorepo verdes; matriz
-  local com 137 suítes/728 testes unitários, 16/66 de integração e 2 suítes/6
+  local com 137 suítes/735 testes unitários, 16/66 de integração e 2 suítes/6
   testes E2E;
 - prova multiprocesso aprovada com API/worker separados, Redis real, schema
   PostgreSQL descartável, Deadline e os três ciclos Sinapse extraídos;
@@ -146,6 +150,11 @@ Entregue ou substancialmente concluído:
   disparado na perda de ownership e `assertOwnedWithin(tx)`; projeções e
   deadlines validam a lease com `FOR UPDATE` dentro da mesma transação do efeito
   e não confirmam watermark depois de abort;
+- o segundo corte local propaga a capability até as transações PostgreSQL de
+  carga, alertas, Pattern, Outcome, recuperação de ações e Consolidation;
+  recovery de ação confirma execução, auditoria, evento e o feedback aplicável
+  no mesmo commit cercado, e forecast concorrente não reutiliza transação
+  abortada;
 - carga, alertas, Pattern, Outcome e Consolidation sem timer global em API/worker
   de produção, com fallback inline somente em development/test e kill switch
   revalidado antes do efeito;
@@ -203,9 +212,10 @@ Principais lacunas:
 - os três ciclos Sinapse extraídos foram promovidos desligados, mas ainda não
   foram ativados/observados em produção; Initiative e autopilot permanecem
   suspensos;
-- fence/`AbortSignal` ainda não alcança todos os efeitos do handler e a fila
-  compartilhada não reserva capacidade crítica;
-- o commit `81b0903` foi promovido em worker → API → web, com flags equivalentes
+- fence/`AbortSignal` alcança as escritas PostgreSQL dos handlers extraídos, mas
+  efeitos externos não compartilham o commit e a fila compartilhada não reserva
+  capacidade crítica;
+- o commit `fcb4e6ca` foi promovido em API, worker e web, com flags equivalentes
   fixadas como `false` na API e no worker; ainda não existe verificação cruzada
   automática entre réplicas;
   Outcome precisa de índice/cursor para backlog histórico, e decisão/feedback
@@ -213,7 +223,8 @@ Principais lacunas:
 - redrive e descarte da DLQ agora compartilham lock/tombstone terminal e journal
   PostgreSQL recuperável; provas reais cobrem descarte, redrive, decisão
   concorrente, retry, legado, reparo e retomadas `REQUESTED`/`REDIS_FENCED`.
-  Ainda falta a execução controlada em produção;
+  A execução controlada em produção resolveu os 13 grupos históricos, preservou
+  a auditoria e terminou com DLQ zero, lag zero e health `200`;
 - KMS/object lock, restore de arquivo e particionamento medido;
 - design system único, auditoria WCAG sistemática, cobertura de componentes e
   performance mobile; rotas reais e o primeiro baseline acessível já existem;
@@ -238,21 +249,19 @@ evidência suficiente.
 
 ## Próximos gates que mais aumentam a prontidão
 
-1. executar pela UI a limpeza auditada dos 26 envelopes históricos da DLQ,
-   habilitando descarte somente na API durante a janela e voltando a flag para
-   `false` após dois ciclos de reconciliação e health 200;
-2. ativar Pattern isoladamente na API e no worker e observar ao menos um
+1. ativar Pattern isoladamente na API e no worker e observar ao menos um
    intervalo completo; desligá-lo antes do canário isolado de Outcome e desligar
    Outcome antes do canário de Consolidation. Initiative permanece desligada;
-3. concluir a Onda 2C com fencing/`AbortSignal` ponta a ponta, fila/worker
-   crítico dedicado e consumer Kafka produtivo usando a Inbox transacional;
-4. promover observabilidade e Redis/Kafka para homologação compartilhada, com
+2. concluir a Onda 2C promovendo o segundo corte cercado, tratando efeitos
+   externos, criando fila/worker crítico dedicado e consumer Kafka produtivo
+   usando a Inbox transacional;
+3. promover observabilidade e Redis/Kafka para homologação compartilhada, com
    TLS, receivers reais, retenção durável e falhas exercitadas;
-5. retenção real com KMS/object lock e restore de arquivo;
-6. OpenAPI + webhook assinado + SDK mínimo;
-7. design system, WCAG, testes frontend, rotas reais e performance;
-8. integração PDV/fiscal e design partners;
-9. pentest antes de autonomia ou piloto ampliado.
+4. retenção real com KMS/object lock e restore de arquivo;
+5. OpenAPI + webhook assinado + SDK mínimo;
+6. design system, WCAG, testes frontend, rotas reais e performance;
+7. integração PDV/fiscal e design partners;
+8. pentest antes de autonomia ou piloto ampliado.
 
 ## Regra para atualizar a porcentagem
 

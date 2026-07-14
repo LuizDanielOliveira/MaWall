@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import type { BackgroundJobLeaseExecutionContext } from '../../background-jobs/background-job-lease.service';
 import { PrismaService } from '../../database/prisma.service';
 import {
   opaqueOperationalRef,
@@ -42,14 +43,19 @@ export class ConsolidationCycleService {
 
   async tick(
     scheduledAt: Date = new Date(),
-    options: { throwOnFailure?: boolean } = {},
+    options: {
+      throwOnFailure?: boolean;
+      execution?: BackgroundJobLeaseExecutionContext;
+    } = {},
   ): Promise<ConsolidationCycleResult> {
+    options.execution?.signal.throwIfAborted();
     let branches: Array<{ id: string; tenantId: string }>;
     try {
       branches = await this.prisma.branch.findMany({
         select: { id: true, tenantId: true },
       });
     } catch (error) {
+      options.execution?.signal.throwIfAborted();
       const result = emptyResult(true);
       this.logFailure('enumeration', null, error);
       if (options.throwOnFailure) throw new ConsolidationCycleTickError(result);
@@ -58,16 +64,25 @@ export class ConsolidationCycleService {
 
     const result = emptyResult(false, branches.length);
     for (const branch of branches) {
+      options.execution?.signal.throwIfAborted();
       try {
-        const consolidated = await this.consolidation.consolidate(
-          branch.tenantId,
-          branch.id,
-          scheduledAt,
-        );
+        const consolidated = options.execution
+          ? await this.consolidation.consolidate(
+              branch.tenantId,
+              branch.id,
+              scheduledAt,
+              options.execution,
+            )
+          : await this.consolidation.consolidate(
+              branch.tenantId,
+              branch.id,
+              scheduledAt,
+            );
         result.completedBranches += 1;
         result.prunedMemories += consolidated.pruned;
         incrementDisposition(result, consolidated.disposition);
       } catch (error) {
+        options.execution?.signal.throwIfAborted();
         result.failedBranches += 1;
         this.logFailure('branch', branch.id, error);
       }

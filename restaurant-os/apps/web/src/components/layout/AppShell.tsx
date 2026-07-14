@@ -79,6 +79,24 @@ type AppShellProps = {
   children: ReactNode;
 };
 
+type MobileMenuCloseFocus = 'trigger' | 'main';
+
+const MOBILE_MENU_FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(', ');
+
+function mobileMenuFocusableElements(sidebar: HTMLElement) {
+  return Array.from(
+    sidebar.querySelectorAll<HTMLElement>(MOBILE_MENU_FOCUSABLE_SELECTOR),
+  ).filter(
+    (element) =>
+      element.getClientRects().length > 0 &&
+      !element.closest('[inert], [aria-hidden="true"]'),
+  );
+}
+
 const sections: Array<{
   id: AppSection;
   label: string;
@@ -230,6 +248,9 @@ export function AppShell({
   const sidebarRef = useRef<HTMLElement | null>(null);
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
+  const mobileMenuOpenerRef = useRef<HTMLElement | null>(null);
+  const focusAfterMobileCloseRef = useRef<MobileMenuCloseFocus>('trigger');
+  const wasMobileOpenRef = useRef(false);
   const previousSectionRef = useRef(activeSection);
   const { user, token } = useAuth();
   const { t } = useTranslation();
@@ -272,43 +293,59 @@ export function AppShell({
   useEffect(() => {
     document.title = `${t(`nav.${activeItem.id}.label`)} · Restaurant OS`;
 
+    if (mobileOpen) return;
     if (previousSectionRef.current === activeSection) return;
     previousSectionRef.current = activeSection;
     const focusFrame = window.requestAnimationFrame(() => {
       mainRef.current?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(focusFrame);
-  }, [activeItem.id, activeSection, t]);
+  }, [activeItem.id, activeSection, mobileOpen, t]);
 
   useEffect(() => {
-    if (!mobileOpen) return;
+    if (!mobileOpen) {
+      if (!wasMobileOpenRef.current) return;
+      wasMobileOpenRef.current = false;
 
-    const main = mainRef.current;
-    main?.setAttribute('inert', '');
-    main?.setAttribute('aria-hidden', 'true');
+      const requestedTarget =
+        focusAfterMobileCloseRef.current === 'main'
+          ? mainRef.current
+          : mobileMenuOpenerRef.current?.isConnected
+            ? mobileMenuOpenerRef.current
+            : menuButtonRef.current;
+      const restoreFrame = window.requestAnimationFrame(() => {
+        requestedTarget?.focus({ preventScroll: true });
+      });
+      return () => window.cancelAnimationFrame(restoreFrame);
+    }
+
+    wasMobileOpenRef.current = true;
 
     const focusFrame = window.requestAnimationFrame(() => {
-      sidebarRef.current
-        ?.querySelector<HTMLElement>('.app-nav-link.is-active, .sidebar-close')
-        ?.focus({ preventScroll: true });
+      const sidebar = sidebarRef.current;
+      if (!sidebar) return;
+      const initialFocus =
+        sidebar.querySelector<HTMLElement>('.sidebar-close') ??
+        sidebar.querySelector<HTMLElement>('.app-nav-link.is-active') ??
+        mobileMenuFocusableElements(sidebar)[0] ??
+        sidebar;
+      initialFocus.focus({ preventScroll: true });
     });
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
+      focusAfterMobileCloseRef.current = 'trigger';
       setMobileOpen(false);
-      window.requestAnimationFrame(() => {
-        menuButtonRef.current?.focus({ preventScroll: true });
-      });
     };
     const containFocus = (event: KeyboardEvent) => {
       if (event.key !== 'Tab' || !sidebarRef.current) return;
 
-      const focusable = Array.from(
-        sidebarRef.current.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        ),
-      ).filter((element) => element.getClientRects().length > 0);
-      if (focusable.length === 0) return;
+      const focusable = mobileMenuFocusableElements(sidebarRef.current);
+      if (focusable.length === 0) {
+        event.preventDefault();
+        sidebarRef.current.focus({ preventScroll: true });
+        return;
+      }
 
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
@@ -316,7 +353,10 @@ export function AppShell({
       if (event.shiftKey && (active === first || !sidebarRef.current.contains(active))) {
         event.preventDefault();
         last.focus();
-      } else if (!event.shiftKey && active === last) {
+      } else if (
+        !event.shiftKey &&
+        (active === last || !sidebarRef.current.contains(active))
+      ) {
         event.preventDefault();
         first.focus();
       }
@@ -327,14 +367,16 @@ export function AppShell({
       window.cancelAnimationFrame(focusFrame);
       document.removeEventListener('keydown', closeOnEscape);
       document.removeEventListener('keydown', containFocus);
-      main?.removeAttribute('inert');
-      main?.removeAttribute('aria-hidden');
     };
   }, [mobileOpen]);
 
   function selectSection(section: AppSection) {
     onSectionChange(section);
-    setMobileOpen(false);
+    if (mobileOpen) {
+      focusAfterMobileCloseRef.current = 'main';
+      setMobileOpen(false);
+      return;
+    }
     window.requestAnimationFrame(() => {
       mainRef.current?.focus({ preventScroll: true });
     });
@@ -359,10 +401,17 @@ export function AppShell({
   }
 
   function closeMobileMenu() {
+    focusAfterMobileCloseRef.current = 'trigger';
     setMobileOpen(false);
-    window.requestAnimationFrame(() => {
-      menuButtonRef.current?.focus({ preventScroll: true });
-    });
+  }
+
+  function openMobileMenu() {
+    mobileMenuOpenerRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : menuButtonRef.current;
+    focusAfterMobileCloseRef.current = 'trigger';
+    setMobileOpen(true);
   }
 
   const realtimeLabel = realtimeActive
@@ -383,7 +432,12 @@ export function AppShell({
 
   return (
     <div className={focused ? 'app-shell app-shell-refined is-role-focused' : 'app-shell app-shell-refined'}>
-      <a className="skip-link" href="#main-content">
+      <a
+        className="skip-link"
+        href="#main-content"
+        inert={mobileOpen ? true : undefined}
+        aria-hidden={mobileOpen ? true : undefined}
+      >
         Pular para o conteúdo principal
       </a>
 
@@ -393,6 +447,7 @@ export function AppShell({
         className={mobileOpen ? 'app-sidebar is-open' : 'app-sidebar'}
         role={mobileOpen ? 'dialog' : undefined}
         aria-modal={mobileOpen ? true : undefined}
+        tabIndex={mobileOpen ? -1 : undefined}
         aria-label="Navegação principal"
       >
         <div className="app-brand">
@@ -464,7 +519,13 @@ export function AppShell({
       </aside>
 
       {mobileOpen && (
-        <button className="app-sidebar-backdrop" onClick={closeMobileMenu} aria-label="Fechar menu" />
+        <button
+          type="button"
+          className="app-sidebar-backdrop"
+          onClick={closeMobileMenu}
+          aria-label="Fechar menu"
+          tabIndex={-1}
+        />
       )}
 
       <main
@@ -472,6 +533,8 @@ export function AppShell({
         id="main-content"
         className="app-main"
         tabIndex={-1}
+        inert={mobileOpen ? true : undefined}
+        aria-hidden={mobileOpen ? true : undefined}
         aria-label={`${t(`nav.${activeItem.id}.label`)} — ${t(`nav.${activeItem.id}.desc`)}`}
       >
         <header className="app-topbar">
@@ -479,7 +542,7 @@ export function AppShell({
             <button
               ref={menuButtonRef}
               className="mobile-menu-button"
-              onClick={() => setMobileOpen(true)}
+              onClick={openMobileMenu}
               aria-label="Abrir menu"
               aria-expanded={mobileOpen}
               aria-controls="primary-navigation"
@@ -522,6 +585,7 @@ export function AppShell({
                 icon={<RefreshCw size={16} />}
                 className="topbar-refresh"
                 aria-label={t('nav.refresh')}
+                title={t('nav.refresh')}
                 onClick={onRefresh}
               >
                 <span className="topbar-action-label">{t('nav.refresh')}</span>
@@ -537,6 +601,8 @@ export function AppShell({
         <button
           type="button"
           className={`sinapse-fab${nudges.length > 0 ? ' has-nudge' : ''}`}
+          inert={mobileOpen ? true : undefined}
+          aria-hidden={mobileOpen ? true : undefined}
           onClick={onAskSinapse}
           title={
             topNudge
@@ -556,7 +622,12 @@ export function AppShell({
       )}
 
       {focused && visibleSections.length > 1 && (
-        <nav className="role-mobile-dock" aria-label="Atalhos do perfil">
+        <nav
+          className="role-mobile-dock"
+          aria-label="Atalhos do perfil"
+          inert={mobileOpen ? true : undefined}
+          aria-hidden={mobileOpen ? true : undefined}
+        >
           {visibleSections.slice(0, 5).map((section) => (
             <a
               key={section.id}

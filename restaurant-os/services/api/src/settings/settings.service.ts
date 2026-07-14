@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { BranchSettings, Prisma } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
+import type { BackgroundJobLeaseExecutionContext } from '../background-jobs/background-job-lease.service';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { UpdateBranchSettingsDto } from './dto/update-branch-settings.dto';
@@ -18,11 +19,24 @@ export class SettingsService {
   async ensureBranchSettings(
     tenantId: string,
     branchId: string,
+    execution?: BackgroundJobLeaseExecutionContext,
   ): Promise<BranchSettings> {
+    execution?.signal.throwIfAborted();
     const existing = await this.prisma.branchSettings.findUnique({
       where: { branchId },
     });
     if (existing) return existing;
+    if (execution) {
+      return this.prisma.$transaction(async (tx) => {
+        await execution.assertOwnedWithin(tx);
+        execution.signal.throwIfAborted();
+        return tx.branchSettings.upsert({
+          where: { branchId },
+          create: { tenantId, branchId },
+          update: {},
+        });
+      });
+    }
     return this.prisma.branchSettings.create({
       data: { tenantId, branchId },
     });

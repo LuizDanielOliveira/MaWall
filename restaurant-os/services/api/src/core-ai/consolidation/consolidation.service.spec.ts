@@ -1,4 +1,5 @@
 import type { OperatingProfile } from '../patterns/pattern.service';
+import { BackgroundJobLeaseLostError } from '../../background-jobs/background-job-lease.service';
 import { ConsolidationService } from './consolidation.service';
 
 const PROFILE: OperatingProfile = {
@@ -121,6 +122,49 @@ describe('ConsolidationService (singleton transacional)', () => {
       name: 'ConsolidationProfileUnavailableError',
     });
     expect(transaction).not.toHaveBeenCalled();
+    expect(deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('recusa hipoteses e poda quando a lease foi perdida antes do commit', async () => {
+    const upsert = jest.fn();
+    const deleteMany = jest.fn();
+    const tx = {
+      $queryRaw: jest.fn(),
+      aiInsight: { findUnique: jest.fn(), upsert, deleteMany },
+    };
+    const prisma = {
+      $transaction: jest.fn(
+        (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+      ),
+      aiInsight: { deleteMany },
+    };
+    const controller = new AbortController();
+    const lost = new BackgroundJobLeaseLostError();
+    const execution = {
+      leaseName: 'sinapse.consolidation.run',
+      fence: 3n,
+      signal: controller.signal,
+      assertOwnedWithin: jest.fn().mockImplementation(() => {
+        controller.abort(lost);
+        return Promise.reject(lost);
+      }),
+    };
+    const service = new ConsolidationService(
+      prisma as never,
+      { getProfile: jest.fn().mockResolvedValue(PROFILE) } as never,
+    );
+
+    await expect(
+      service.consolidate(
+        'tenant-a',
+        'branch-a',
+        new Date('2026-07-14T06:00:00.000Z'),
+        execution,
+      ),
+    ).rejects.toBe(lost);
+
+    expect(execution.assertOwnedWithin).toHaveBeenCalledWith(tx);
+    expect(upsert).not.toHaveBeenCalled();
     expect(deleteMany).not.toHaveBeenCalled();
   });
 

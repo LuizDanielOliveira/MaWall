@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { ReservationStatus, WaitlistStatus } from '@prisma/client';
+import { BackgroundJobLeaseLostError } from '../background-jobs/background-job-lease.service';
 import {
   AlertsEngineScanError,
   AlertsEngineService,
@@ -296,6 +297,34 @@ describe('AlertsEngineService queue semantics', () => {
     });
     expect(audit.createWithin).toHaveBeenCalledTimes(2);
     expect(audit.createWithin.mock.calls[0]?.[0]).toBe(tx);
+  });
+
+  it('nao inicia claim nem efeito quando o fence global da fila foi perdido', async () => {
+    const { service, tx, alerts } = build({ reservationCounts: [1] });
+    const controller = new AbortController();
+    const lost = new BackgroundJobLeaseLostError();
+    const execution = {
+      leaseName: 'operational-alerts.scan',
+      fence: 7n,
+      signal: controller.signal,
+      assertOwnedWithin: jest.fn().mockImplementation(() => {
+        controller.abort(lost);
+        return Promise.reject(lost);
+      }),
+    };
+
+    await expect(
+      service.runAllChecks({
+        throwOnFailure: true,
+        now: scheduledAt,
+        execution,
+      }),
+    ).rejects.toBe(lost);
+
+    expect(execution.assertOwnedWithin).toHaveBeenCalledWith(tx);
+    expect(tx.backgroundJobLease.upsert).not.toHaveBeenCalled();
+    expect(tx.reservation.updateMany).not.toHaveBeenCalled();
+    expect(alerts.createOrUpdate).not.toHaveBeenCalled();
   });
 
   it('propaga falha de auditoria para retry e usa o mesmo scheduledAt', async () => {

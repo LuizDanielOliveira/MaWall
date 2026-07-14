@@ -65,6 +65,10 @@ function fixture() {
         .mockResolvedValueOnce({ count: 1 }),
     },
     auditLog: { create: jest.fn().mockResolvedValue({ id: 'audit-1' }) },
+    aiDecisionLog: {
+      findFirst: jest.fn().mockResolvedValue({ id: 'decision-1' }),
+    },
+    aiFeedback: { create: jest.fn().mockResolvedValue({ id: 'feedback-1' }) },
   };
   const prisma = {
     aiRecommendation: {
@@ -305,5 +309,55 @@ describe('ActionService execution journal', () => {
     expect(logged).not.toContain(execution.id);
     expect(logged).not.toContain(secret);
     expect(logged).not.toContain('never-log');
+  });
+
+  it('confirma recovery e feedback no mesmo commit cercado', async () => {
+    const { service, prisma, tx, execution, recommendation, domainEvents } =
+      fixture();
+    prisma.aiActionExecution.findMany.mockResolvedValueOnce([
+      {
+        ...execution,
+        effectCommittedAt: new Date('2026-07-13T11:50:00.000Z'),
+        heartbeatAt: new Date('2026-07-13T11:00:00.000Z'),
+        recommendation: {
+          actionData: recommendation.actionData,
+          actionKey: recommendation.actionKey,
+        },
+      },
+    ]);
+    const backgroundExecution = {
+      leaseName: 'sinapse.outcome.evaluate',
+      fence: 8n,
+      signal: new AbortController().signal,
+      assertOwnedWithin: jest.fn().mockResolvedValue(undefined),
+    };
+
+    await expect(
+      service.recoverStaleExecutions(
+        new Date('2026-07-13T12:00:00.000Z'),
+        backgroundExecution,
+      ),
+    ).resolves.toBe(1);
+
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(backgroundExecution.assertOwnedWithin).toHaveBeenCalledWith(tx);
+    expect(tx.aiActionExecution.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'SUCCEEDED' }) as unknown,
+      }),
+    );
+    expect(tx.aiFeedback.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          decisionLogId: 'decision-1',
+          verdict: 'ACCEPTED',
+        }) as unknown,
+      }),
+    );
+    expect(domainEvents.appendWithin).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({ eventType: 'ai.action.succeeded' }),
+    );
+    expect(prisma.aiFeedback.create).not.toHaveBeenCalled();
   });
 });

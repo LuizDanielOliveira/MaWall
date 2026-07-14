@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import type { BackgroundJobLeaseExecutionContext } from '../../background-jobs/background-job-lease.service';
 import { PrismaService } from '../../database/prisma.service';
 import {
   opaqueOperationalRef,
@@ -43,14 +44,19 @@ export class PatternCycleService {
 
   async tick(
     scheduledAt: Date = new Date(),
-    options: { throwOnFailure?: boolean } = {},
+    options: {
+      throwOnFailure?: boolean;
+      execution?: BackgroundJobLeaseExecutionContext;
+    } = {},
   ): Promise<PatternCycleResult> {
+    options.execution?.signal.throwIfAborted();
     let branches: Array<{ id: string; tenantId: string }>;
     try {
       branches = await this.prisma.branch.findMany({
         select: { id: true, tenantId: true },
       });
     } catch (error) {
+      options.execution?.signal.throwIfAborted();
       const result: PatternCycleResult = {
         branches: 0,
         completedBranches: 0,
@@ -72,60 +78,110 @@ export class PatternCycleService {
     };
 
     for (const branch of branches) {
+      options.execution?.signal.throwIfAborted();
       let branchFailed = false;
       const stages: Array<[string, () => Promise<unknown>]> = [
         [
           'profile',
           () =>
-            this.patterns.computeAndStore(
-              branch.tenantId,
-              branch.id,
-              scheduledAt,
-            ),
+            options.execution
+              ? this.patterns.computeAndStore(
+                  branch.tenantId,
+                  branch.id,
+                  scheduledAt,
+                  undefined,
+                  options.execution,
+                )
+              : this.patterns.computeAndStore(
+                  branch.tenantId,
+                  branch.id,
+                  scheduledAt,
+                ),
         ],
         [
           'forecast',
           () =>
-            this.forecast.computeAndStore(
-              branch.tenantId,
-              branch.id,
-              scheduledAt,
-            ),
+            options.execution
+              ? this.forecast.computeAndStore(
+                  branch.tenantId,
+                  branch.id,
+                  scheduledAt,
+                  options.execution,
+                )
+              : this.forecast.computeAndStore(
+                  branch.tenantId,
+                  branch.id,
+                  scheduledAt,
+                ),
         ],
         [
           'forecast-accuracy',
           () =>
-            this.forecastAccuracy.computeAndStore(
-              branch.tenantId,
-              branch.id,
-              scheduledAt,
-            ),
+            options.execution
+              ? this.forecastAccuracy.computeAndStore(
+                  branch.tenantId,
+                  branch.id,
+                  scheduledAt,
+                  options.execution,
+                )
+              : this.forecastAccuracy.computeAndStore(
+                  branch.tenantId,
+                  branch.id,
+                  scheduledAt,
+                ),
         ],
         [
           'menu',
           () =>
-            this.menu.latest(branch.tenantId, branch.id, scheduledAt, {
-              throwOnFailure: options.throwOnFailure,
-            }),
+            this.menu.latest(
+              branch.tenantId,
+              branch.id,
+              scheduledAt,
+              options.execution
+                ? {
+                    throwOnFailure: options.throwOnFailure,
+                    execution: options.execution,
+                  }
+                : { throwOnFailure: options.throwOnFailure },
+            ),
         ],
         [
           'demand',
           () =>
-            this.demand.latest(branch.tenantId, branch.id, scheduledAt, {
-              throwOnFailure: options.throwOnFailure,
-            }),
+            this.demand.latest(
+              branch.tenantId,
+              branch.id,
+              scheduledAt,
+              options.execution
+                ? {
+                    throwOnFailure: options.throwOnFailure,
+                    execution: options.execution,
+                  }
+                : { throwOnFailure: options.throwOnFailure },
+            ),
         ],
         [
           'bandit',
-          () => this.bandit.ingest(branch.tenantId, branch.id, scheduledAt),
+          () =>
+            options.execution
+              ? this.bandit.ingest(
+                  branch.tenantId,
+                  branch.id,
+                  scheduledAt,
+                  undefined,
+                  options.execution,
+                )
+              : this.bandit.ingest(branch.tenantId, branch.id, scheduledAt),
         ],
       ];
 
       for (const [stage, operation] of stages) {
+        options.execution?.signal.throwIfAborted();
         try {
           await operation();
           result.completedStages += 1;
         } catch (error) {
+          options.execution?.signal.throwIfAborted();
           branchFailed = true;
           result.failedStages += 1;
           this.logFailure(stage, branch.id, error);

@@ -49,6 +49,27 @@ describe('OutcomeEvaluationRunner resilience', () => {
     expect(actions.recoverStaleExecutions).toHaveBeenCalledWith(scheduledAt);
   });
 
+  it('propaga o mesmo fence para outcomes e recuperacao de acoes', async () => {
+    const { outcomes, actions, runner } = build();
+    const execution = {
+      leaseName: 'sinapse.outcome.evaluate',
+      fence: 4n,
+      signal: new AbortController().signal,
+      assertOwnedWithin: jest.fn(),
+    };
+
+    await runner.run(scheduledAt, { execution });
+
+    expect(outcomes.evaluatePending).toHaveBeenCalledWith(scheduledAt, {
+      throwOnFailure: false,
+      execution,
+    });
+    expect(actions.recoverStaleExecutions).toHaveBeenCalledWith(
+      scheduledAt,
+      execution,
+    );
+  });
+
   it('ainda recupera execucoes quando a avaliacao reporta falha estrita', async () => {
     const { outcomes, actions, runner } = build();
     const failedEvaluation: OutcomeEvaluationResult = {

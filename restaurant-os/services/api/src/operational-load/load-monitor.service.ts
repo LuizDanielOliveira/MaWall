@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
+import type { BackgroundJobLeaseExecutionContext } from '../background-jobs/background-job-lease.service';
 import { DomainEventsService } from '../domain-events/domain-events.service';
 import {
   opaqueOperationalRef,
@@ -76,7 +77,9 @@ export class LoadMonitorService {
     tenantId: string,
     branchId: string,
     now: Date = new Date(),
+    execution?: BackgroundJobLeaseExecutionContext,
   ): Promise<{ snapshot: LoadSnapshot; status: LoadCaptureStatus }> {
+    execution?.signal.throwIfAborted();
     const snapshotId = operationalLoadSnapshotId(tenantId, branchId, now);
     const lockIdentity = JSON.stringify([
       'operational-load-snapshot-v1',
@@ -86,6 +89,10 @@ export class LoadMonitorService {
 
     return this.prisma.$transaction(
       async (tx) => {
+        // Fence e snapshot/evento compartilham a transacao. O row lock da
+        // lease impede takeover ate o efeito da filial confirmar o commit.
+        await execution?.assertOwnedWithin(tx);
+        execution?.signal.throwIfAborted();
         await tx.$queryRaw(
           Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockIdentity}, 0)) IS NULL AS "locked"`,
         );
@@ -244,14 +251,19 @@ export class LoadMonitorService {
 
   async tick(
     now: Date = new Date(),
-    options: { throwOnFailure?: boolean } = {},
+    options: {
+      throwOnFailure?: boolean;
+      execution?: BackgroundJobLeaseExecutionContext;
+    } = {},
   ): Promise<LoadMonitorTickResult> {
+    options.execution?.signal.throwIfAborted();
     let branches: Array<{ id: string; tenantId: string }>;
     try {
       branches = await this.prisma.branch.findMany({
         select: { id: true, tenantId: true },
       });
     } catch (error) {
+      options.execution?.signal.throwIfAborted();
       this.logFailure('enumeration', error);
       const result = {
         branches: 0,
@@ -272,16 +284,21 @@ export class LoadMonitorService {
       failed: 0,
     };
     for (const branch of branches) {
+      options.execution?.signal.throwIfAborted();
       try {
-        const capture = await this.captureBranchOnce(
-          branch.tenantId,
-          branch.id,
-          now,
-        );
+        const capture = options.execution
+          ? await this.captureBranchOnce(
+              branch.tenantId,
+              branch.id,
+              now,
+              options.execution,
+            )
+          : await this.captureBranchOnce(branch.tenantId, branch.id, now);
         if (capture.status === 'captured') result.captured += 1;
         else if (capture.status === 'deduplicated') result.deduplicated += 1;
         else result.superseded += 1;
       } catch (error) {
+        options.execution?.signal.throwIfAborted();
         result.failed += 1;
         this.logFailure(branch.id, error);
       }

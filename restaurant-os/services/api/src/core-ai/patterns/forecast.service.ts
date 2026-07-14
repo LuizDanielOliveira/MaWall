@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
+import type { BackgroundJobLeaseExecutionContext } from '../../background-jobs/background-job-lease.service';
 import {
   opaqueOperationalRef,
   safeErrorDescriptor,
@@ -172,7 +173,9 @@ export class ForecastService {
     tenantId: string,
     branchId: string,
     now: Date = new Date(),
+    execution?: BackgroundJobLeaseExecutionContext,
   ): Promise<OccupancyForecast> {
+    execution?.signal.throwIfAborted();
     const slotStartsAt = occupancyForecastSlot(now);
     const effectiveNow = slotStartsAt;
     const horizon = new Date(effectiveNow.getTime() + 120 * 60_000);
@@ -198,7 +201,14 @@ export class ForecastService {
           },
           select: { startsAt: true },
         }),
-        this.patterns.getProfile(tenantId, branchId, effectiveNow),
+        execution
+          ? this.patterns.getProfile(
+              tenantId,
+              branchId,
+              effectiveNow,
+              execution,
+            )
+          : this.patterns.getProfile(tenantId, branchId, effectiveNow),
       ]);
 
     const forecast = buildOccupancyForecast({
@@ -215,47 +225,66 @@ export class ForecastService {
       targetType: FORECAST_TARGET,
       slotStartsAt,
     };
+    const create = {
+      tenantId,
+      branchId,
+      targetType: FORECAST_TARGET,
+      slotStartsAt,
+      startsAt: effectiveNow,
+      endsAt: horizon,
+      prediction: forecast as unknown as Prisma.InputJsonValue,
+      confidence: forecast.confidence,
+    };
     let persisted: { prediction: Prisma.JsonValue };
-    try {
-      persisted = await this.prisma.aiForecast.upsert({
-        where: {
-          tenantId_branchId_targetType_slotStartsAt: uniqueSlot,
-        },
-        // First-writer-wins: um retry no mesmo slot não reescreve a previsão
-        // caso o estado operacional tenha mudado depois da primeira execução.
-        update: {},
-        create: {
-          tenantId,
-          branchId,
-          targetType: FORECAST_TARGET,
-          slotStartsAt,
-          startsAt: effectiveNow,
-          endsAt: horizon,
-          prediction: forecast as unknown as Prisma.InputJsonValue,
-          confidence: forecast.confidence,
-        },
-        select: { prediction: true },
+    if (execution) {
+      persisted = await this.prisma.$transaction(async (tx) => {
+        await execution.assertOwnedWithin(tx);
+        execution.signal.throwIfAborted();
+        // ON CONFLICT DO NOTHING nao aborta a transacao se outro caminho
+        // (inclusive on-demand) vencer o mesmo slot enquanto calculavamos.
+        await tx.aiForecast.createMany({ data: create, skipDuplicates: true });
+        const winner = await tx.aiForecast.findUnique({
+          where: {
+            tenantId_branchId_targetType_slotStartsAt: uniqueSlot,
+          },
+          select: { prediction: true },
+        });
+        if (!winner) throw new Error('Forecast slot persistence failed');
+        return winner;
       });
-    } catch (error) {
-      // Com update vazio, duas transações que observaram ausência podem tentar
-      // CREATE simultaneamente. A UNIQUE escolhe o vencedor; a perdedora lê o
-      // efeito já confirmado em vez de sobrescrevê-lo ou falhar o retry.
-      if (
-        !(
-          error instanceof Prisma.PrismaClientKnownRequestError &&
-          error.code === 'P2002'
-        )
-      ) {
-        throw error;
+    } else {
+      try {
+        persisted = await this.prisma.aiForecast.upsert({
+          where: {
+            tenantId_branchId_targetType_slotStartsAt: uniqueSlot,
+          },
+          // First-writer-wins: um retry no mesmo slot não reescreve a previsão
+          // caso o estado operacional tenha mudado depois da primeira execução.
+          update: {},
+          create,
+          select: { prediction: true },
+        });
+      } catch (error) {
+        // Com update vazio, duas transações que observaram ausência podem tentar
+        // CREATE simultaneamente. A UNIQUE escolhe o vencedor; a perdedora lê o
+        // efeito já confirmado em vez de sobrescrevê-lo ou falhar o retry.
+        if (
+          !(
+            error instanceof Prisma.PrismaClientKnownRequestError &&
+            error.code === 'P2002'
+          )
+        ) {
+          throw error;
+        }
+        const concurrentWinner = await this.prisma.aiForecast.findUnique({
+          where: {
+            tenantId_branchId_targetType_slotStartsAt: uniqueSlot,
+          },
+          select: { prediction: true },
+        });
+        if (!concurrentWinner) throw error;
+        persisted = concurrentWinner;
       }
-      const concurrentWinner = await this.prisma.aiForecast.findUnique({
-        where: {
-          tenantId_branchId_targetType_slotStartsAt: uniqueSlot,
-        },
-        select: { prediction: true },
-      });
-      if (!concurrentWinner) throw error;
-      persisted = concurrentWinner;
     }
 
     return persisted.prediction as unknown as OccupancyForecast;

@@ -5,6 +5,7 @@ import {
   dashboardSectionPath,
   dashboardTablePath,
   parseDashboardRoute,
+  reconcileDashboardTableSelection,
 } from "./dashboard-route.js";
 
 test("serializes and parses every dashboard section", () => {
@@ -37,4 +38,79 @@ test("does not claim app-level or malformed routes", () => {
   ]) {
     assert.equal(parseDashboardRoute(pathname), null);
   }
+});
+
+test("preserves a table deep link until the table response is authoritative", () => {
+  const baseInput = {
+    selectedTableId: "table-from-deep-link",
+    availableTableIds: ["stale-cached-table"],
+  };
+
+  for (const queryState of [
+    {
+      label: "initial loading",
+      isQuerySuccess: false,
+      isQueryFetching: true,
+      isQueryRefetchError: false,
+    },
+    {
+      label: "initial error",
+      isQuerySuccess: false,
+      isQueryFetching: false,
+      isQueryRefetchError: false,
+    },
+    {
+      label: "background refetch",
+      isQuerySuccess: true,
+      isQueryFetching: true,
+      isQueryRefetchError: false,
+    },
+    {
+      label: "refetch error with cached data",
+      isQuerySuccess: true,
+      isQueryFetching: false,
+      isQueryRefetchError: true,
+    },
+  ]) {
+    assert.deepEqual(
+      reconcileDashboardTableSelection({ ...baseInput, ...queryState }),
+      { action: "preserve" },
+      queryState.label,
+    );
+  }
+});
+
+test("reconciles table selection after a settled successful response", () => {
+  const settledSuccess = {
+    isQuerySuccess: true,
+    isQueryFetching: false,
+    isQueryRefetchError: false,
+  };
+
+  assert.deepEqual(
+    reconcileDashboardTableSelection({
+      selectedTableId: "known-table",
+      availableTableIds: ["known-table", "other-table"],
+      ...settledSuccess,
+    }),
+    { action: "preserve" },
+  );
+
+  assert.deepEqual(
+    reconcileDashboardTableSelection({
+      selectedTableId: "missing-table",
+      availableTableIds: ["first-table", "other-table"],
+      ...settledSuccess,
+    }),
+    { action: "replace", selectedTableId: "first-table" },
+  );
+
+  assert.deepEqual(
+    reconcileDashboardTableSelection({
+      selectedTableId: "missing-table",
+      availableTableIds: [],
+      ...settledSuccess,
+    }),
+    { action: "replace", selectedTableId: null },
+  );
 });

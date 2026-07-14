@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
+import type { BackgroundJobLeaseExecutionContext } from '../../background-jobs/background-job-lease.service';
 import {
   opaqueOperationalRef,
   safeErrorDescriptor,
@@ -40,7 +41,9 @@ export class DemandService {
     branchId: string,
     now: Date = new Date(),
     windowDays = DemandService.WINDOW_DAYS,
+    execution?: BackgroundJobLeaseExecutionContext,
   ): Promise<StockForecast> {
+    execution?.signal.throwIfAborted();
     const since = new Date(now.getTime() - windowDays * 24 * 60 * 60 * 1000);
 
     const [ingredients, recipes, sales] = await Promise.all([
@@ -103,14 +106,17 @@ export class DemandService {
     }));
 
     const forecast = assessStock(inputs, windowDays, now);
-    return this.persist(tenantId, branchId, forecast, now);
+    return this.persist(tenantId, branchId, forecast, now, execution);
   }
 
   async latest(
     tenantId: string,
     branchId: string,
     now: Date = new Date(),
-    options: { throwOnFailure?: boolean } = {},
+    options: {
+      throwOnFailure?: boolean;
+      execution?: BackgroundJobLeaseExecutionContext;
+    } = {},
   ): Promise<StockForecast | null> {
     const current = await this.findCurrent(this.prisma, tenantId, branchId);
     const parsed = current?.state ?? null;
@@ -120,8 +126,17 @@ export class DemandService {
     if (parsed && !stale) return parsed;
 
     try {
-      return await this.computeAndStore(tenantId, branchId, now);
+      return options.execution
+        ? await this.computeAndStore(
+            tenantId,
+            branchId,
+            now,
+            undefined,
+            options.execution,
+          )
+        : await this.computeAndStore(tenantId, branchId, now);
     } catch (error) {
+      options.execution?.signal.throwIfAborted();
       this.logger.warn(
         JSON.stringify({
           event: 'core_ai_stock_refresh_failed',
@@ -164,11 +179,14 @@ export class DemandService {
     branchId: string,
     forecast: StockForecast,
     now: Date,
+    execution?: BackgroundJobLeaseExecutionContext,
   ): Promise<StockForecast> {
     const data = forecast as unknown as Prisma.InputJsonValue;
     const summary = stockSummary(forecast);
     return this.prisma.$transaction(
       async (tx) => {
+        await execution?.assertOwnedWithin(tx);
+        execution?.signal.throwIfAborted();
         const lockIdentity = `core-ai:stock-risk:${tenantId}:${branchId}`;
         await tx.$queryRaw<Array<{ locked: boolean }>>(
           Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockIdentity}, 0)) IS NULL AS "locked"`,

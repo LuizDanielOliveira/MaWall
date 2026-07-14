@@ -224,7 +224,7 @@ describe('BackgroundJobProcessor', () => {
   });
 
   it('captura carga operacional no worker sob lease distribuido', async () => {
-    const { processor, loadMonitor, lease } = build();
+    const { processor, loadMonitor, lease, leaseExecutions } = build();
 
     await expect(
       processor.process(job(BackgroundJobName.OperationalLoadCapture) as never),
@@ -240,6 +240,7 @@ describe('BackgroundJobProcessor', () => {
     });
     expect(loadMonitor.tick).toHaveBeenCalledWith(scheduledAt, {
       throwOnFailure: true,
+      execution: leaseExecutions[0],
     });
     expect(lease.runExclusive).toHaveBeenCalledWith(
       BackgroundJobName.OperationalLoadCapture,
@@ -248,7 +249,7 @@ describe('BackgroundJobProcessor', () => {
   });
 
   it('usa o slot logico do Job Scheduler em vez do horario de criacao', async () => {
-    const { processor, loadMonitor } = build();
+    const { processor, loadMonitor, leaseExecutions } = build();
     const createdAt = scheduledAt.getTime() + 42_000;
 
     await processor.process(
@@ -269,11 +270,12 @@ describe('BackgroundJobProcessor', () => {
 
     expect(loadMonitor.tick).toHaveBeenCalledWith(scheduledAt, {
       throwOnFailure: true,
+      execution: leaseExecutions[0],
     });
   });
 
   it('varre alertas operacionais no worker sob lease distribuido', async () => {
-    const { processor, alertsEngine, lease } = build();
+    const { processor, alertsEngine, lease, leaseExecutions } = build();
 
     await expect(
       processor.process(job(BackgroundJobName.OperationalAlertsScan) as never),
@@ -291,6 +293,7 @@ describe('BackgroundJobProcessor', () => {
     expect(alertsEngine.runAllChecks).toHaveBeenCalledWith({
       throwOnFailure: true,
       now: scheduledAt,
+      execution: leaseExecutions[0],
     });
     expect(lease.runExclusive).toHaveBeenCalledWith(
       BackgroundJobName.OperationalAlertsScan,
@@ -299,7 +302,7 @@ describe('BackgroundJobProcessor', () => {
   });
 
   it('atualiza padroes pelo slot canonico e confirma o watermark', async () => {
-    const { processor, patternCycle, watermark } = build();
+    const { processor, patternCycle, watermark, leaseExecutions } = build();
 
     await expect(
       processor.process(job(BackgroundJobName.SinapsePatternRefresh) as never),
@@ -309,6 +312,7 @@ describe('BackgroundJobProcessor', () => {
     });
     expect(patternCycle.tick).toHaveBeenCalledWith(scheduledAt, {
       throwOnFailure: true,
+      execution: leaseExecutions[0],
     });
     expect(watermark.claim).toHaveBeenCalledWith(
       BackgroundJobName.SinapsePatternRefresh,
@@ -321,7 +325,7 @@ describe('BackgroundJobProcessor', () => {
   });
 
   it('avalia outcomes sem depender do autopilot ou da autonomia', async () => {
-    const { processor, outcomeEvaluation } = build();
+    const { processor, outcomeEvaluation, leaseExecutions } = build();
 
     await expect(
       processor.process(job(BackgroundJobName.SinapseOutcomeEvaluate) as never),
@@ -331,6 +335,7 @@ describe('BackgroundJobProcessor', () => {
     });
     expect(outcomeEvaluation.run).toHaveBeenCalledWith(scheduledAt, {
       throwOnFailure: true,
+      execution: leaseExecutions[0],
     });
   });
 
@@ -349,6 +354,7 @@ describe('BackgroundJobProcessor', () => {
     });
     expect(services.consolidationCycle.tick).toHaveBeenCalledWith(scheduledAt, {
       throwOnFailure: true,
+      execution: services.leaseExecutions[0],
     });
   });
 

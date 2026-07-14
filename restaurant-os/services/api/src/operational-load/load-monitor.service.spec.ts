@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import { BackgroundJobLeaseLostError } from '../background-jobs/background-job-lease.service';
 import {
   LoadMonitorService,
   LoadMonitorTickError,
@@ -86,12 +87,26 @@ describe('LoadMonitorService queue semantics', () => {
       prisma as never,
       domainEvents as never,
     );
+    const execution = {
+      signal: new AbortController().signal,
+      assertOwnedWithin: jest.fn().mockResolvedValue(undefined),
+    };
 
     await expect(
-      service.captureBranchOnce('tenant-a', 'branch-a', scheduledAt),
+      service.captureBranchOnce(
+        'tenant-a',
+        'branch-a',
+        scheduledAt,
+        execution as never,
+      ),
     ).resolves.toMatchObject({ status: 'captured', snapshot });
     await expect(
-      service.captureBranchOnce('tenant-a', 'branch-a', scheduledAt),
+      service.captureBranchOnce(
+        'tenant-a',
+        'branch-a',
+        scheduledAt,
+        execution as never,
+      ),
     ).resolves.toMatchObject({ status: 'deduplicated', snapshot });
 
     const expectedId = operationalLoadSnapshotId(
@@ -108,6 +123,8 @@ describe('LoadMonitorService queue semantics', () => {
     expect(createInput.data.capturedAt).toBe(scheduledAt);
     expect(domainEvents.appendWithin).toHaveBeenCalledTimes(1);
     expect(domainEvents.appendWithin.mock.calls[0]?.[0]).toBe(tx);
+    expect(execution.assertOwnedWithin).toHaveBeenCalledTimes(2);
+    expect(execution.assertOwnedWithin).toHaveBeenNthCalledWith(1, tx);
   });
 
   it('descarta slot tardio quando snapshot mais novo ja existe', async () => {
@@ -190,6 +207,32 @@ describe('LoadMonitorService queue semantics', () => {
       'branch-a',
       scheduledAt,
     );
+  });
+
+  it('propaga perda da lease durante a enumeracao sem agrega-la como falha comum', async () => {
+    const controller = new AbortController();
+    const lost = new BackgroundJobLeaseLostError();
+    const prisma = {
+      branch: {
+        findMany: jest.fn().mockImplementation(() => {
+          controller.abort(lost);
+          return Promise.reject(new Error('enumeration interrupted'));
+        }),
+      },
+    };
+    const service = new LoadMonitorService(prisma as never, {} as never);
+
+    await expect(
+      service.tick(scheduledAt, {
+        throwOnFailure: true,
+        execution: {
+          leaseName: 'operational-load.capture',
+          fence: 5n,
+          signal: controller.signal,
+          assertOwnedWithin: jest.fn(),
+        },
+      }),
+    ).rejects.toBe(lost);
   });
 
   it('nao registra PII, mensagem ou identificador bruto em falha', async () => {

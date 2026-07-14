@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
+import type { BackgroundJobLeaseExecutionContext } from '../../background-jobs/background-job-lease.service';
 import type { Statement } from '../guard/truth-guard';
 import { ObservationalAssociationService } from './causal.service';
 import {
@@ -53,7 +54,9 @@ export class BanditService {
     branchId: string,
     now: Date = new Date(),
     windowDays = 30,
+    execution?: BackgroundJobLeaseExecutionContext,
   ): Promise<BanditState> {
+    execution?.signal.throwIfAborted();
     const since = new Date(now.getTime() - windowDays * 24 * 60 * 60 * 1000);
     const decisions = await this.prisma.aiDecisionLog.findMany({
       where: {
@@ -71,7 +74,7 @@ export class BanditService {
     for (const d of decisions) {
       state = this.creditDecision(state, d);
     }
-    return this.persist(tenantId, branchId, state, now);
+    return this.persist(tenantId, branchId, state, now, execution);
   }
 
   /** Estado atual (para o reorder do briefing e o relatório). */
@@ -158,6 +161,7 @@ export class BanditService {
     branchId: string,
     state: BanditState,
     now: Date,
+    execution?: BackgroundJobLeaseExecutionContext,
   ): Promise<BanditState> {
     const arms = banditReport(state);
     const summary = `${arms.length} braço(s) com amostra · ${arms.reduce((s, a) => s + a.sample, 0)} sinal(is) de crédito`;
@@ -169,6 +173,8 @@ export class BanditService {
     const data = persistedState as unknown as Prisma.InputJsonValue;
     return this.prisma.$transaction(
       async (tx) => {
+        await execution?.assertOwnedWithin(tx);
+        execution?.signal.throwIfAborted();
         const lockIdentity = `core-ai:learning-bandit:${tenantId}:${branchId}`;
         await tx.$queryRaw<Array<{ locked: boolean }>>(
           Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockIdentity}, 0)) IS NULL AS "locked"`,

@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
+import type { BackgroundJobLeaseExecutionContext } from '../../background-jobs/background-job-lease.service';
 import { FORECAST_TARGET, type OccupancyForecast } from './forecast.service';
 
 /**
@@ -138,7 +139,9 @@ export class ForecastAccuracyService {
     tenantId: string,
     branchId: string,
     now: Date = new Date(),
+    execution?: BackgroundJobLeaseExecutionContext,
   ): Promise<ForecastAccuracy> {
+    execution?.signal.throwIfAborted();
     const since = new Date(now.getTime() - LOOKBACK_HOURS * 60 * 60 * 1000);
 
     const rows = await this.prisma.aiForecast.findMany({
@@ -184,6 +187,8 @@ export class ForecastAccuracyService {
         : 'Forecast ainda sem medições vencidas';
     return this.prisma.$transaction(
       async (tx) => {
+        await execution?.assertOwnedWithin(tx);
+        execution?.signal.throwIfAborted();
         const lockIdentity = `core-ai:forecast-accuracy:${tenantId}:${branchId}`;
         await tx.$queryRaw<Array<{ locked: boolean }>>(
           Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockIdentity}, 0)) IS NULL AS "locked"`,

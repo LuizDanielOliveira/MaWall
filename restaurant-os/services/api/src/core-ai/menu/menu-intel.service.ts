@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
+import type { BackgroundJobLeaseExecutionContext } from '../../background-jobs/background-job-lease.service';
 import {
   opaqueOperationalRef,
   safeErrorDescriptor,
@@ -40,7 +41,9 @@ export class MenuIntelService {
     branchId: string,
     now: Date = new Date(),
     windowDays = MenuIntelService.WINDOW_DAYS,
+    execution?: BackgroundJobLeaseExecutionContext,
   ): Promise<MenuMatrix> {
+    execution?.signal.throwIfAborted();
     const since = new Date(now.getTime() - windowDays * 24 * 60 * 60 * 1000);
 
     const [products, sales] = await Promise.all([
@@ -80,7 +83,7 @@ export class MenuIntelService {
     }));
 
     const matrix = classifyMenu(inputs, windowDays, now);
-    return this.persist(tenantId, branchId, matrix, now);
+    return this.persist(tenantId, branchId, matrix, now, execution);
   }
 
   /** Lê a matriz vigente; recalcula on-demand se ausente ou velha (>6h). */
@@ -88,7 +91,10 @@ export class MenuIntelService {
     tenantId: string,
     branchId: string,
     now: Date = new Date(),
-    options: { throwOnFailure?: boolean } = {},
+    options: {
+      throwOnFailure?: boolean;
+      execution?: BackgroundJobLeaseExecutionContext;
+    } = {},
   ): Promise<MenuMatrix | null> {
     const current = await this.findCurrent(this.prisma, tenantId, branchId);
     const parsed = current?.state ?? null;
@@ -98,8 +104,17 @@ export class MenuIntelService {
     if (parsed && !stale) return parsed;
 
     try {
-      return await this.computeAndStore(tenantId, branchId, now);
+      return options.execution
+        ? await this.computeAndStore(
+            tenantId,
+            branchId,
+            now,
+            undefined,
+            options.execution,
+          )
+        : await this.computeAndStore(tenantId, branchId, now);
     } catch (error) {
+      options.execution?.signal.throwIfAborted();
       this.logger.warn(
         JSON.stringify({
           event: 'core_ai_menu_refresh_failed',
@@ -146,11 +161,14 @@ export class MenuIntelService {
     branchId: string,
     matrix: MenuMatrix,
     now: Date,
+    execution?: BackgroundJobLeaseExecutionContext,
   ): Promise<MenuMatrix> {
     const data = matrix as unknown as Prisma.InputJsonValue;
     const summary = menuSummary(matrix);
     return this.prisma.$transaction(
       async (tx) => {
+        await execution?.assertOwnedWithin(tx);
+        execution?.signal.throwIfAborted();
         const lockIdentity = `core-ai:menu-engineering:${tenantId}:${branchId}`;
         await tx.$queryRaw<Array<{ locked: boolean }>>(
           Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockIdentity}, 0)) IS NULL AS "locked"`,
