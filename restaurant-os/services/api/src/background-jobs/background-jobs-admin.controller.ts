@@ -14,6 +14,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { StepUpGuard } from '../auth/guards/step-up.guard';
 import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
 import { BackgroundJobsService } from './background-jobs.service';
+import { DiscardDeadLetterDto } from './dto/discard-dead-letter.dto';
 import { RedriveDeadLetterDto } from './dto/redrive-dead-letter.dto';
 
 @UseGuards(JwtAuthGuard, SuperAdminGuard)
@@ -28,6 +29,11 @@ export class BackgroundJobsAdminController {
     return this.backgroundJobs.listDeadLetters(limit);
   }
 
+  @Get('dead-letter/:id/preview')
+  preview(@Param('id') id: string) {
+    return this.backgroundJobs.previewDeadLetterResolution(id);
+  }
+
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @UseGuards(StepUpGuard)
   @Post('dead-letter/:id/redrive')
@@ -40,6 +46,29 @@ export class BackgroundJobsAdminController {
       deadLetterJobId: id,
       confirmation: dto.confirmation,
       reason: dto.reason,
+      actor: {
+        tenantId: user.tenantId,
+        branchId: user.branchId,
+        userId: user.sub,
+      },
+    });
+  }
+
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @UseGuards(StepUpGuard)
+  @Post('dead-letter/:id/discard')
+  discard(
+    @Param('id') id: string,
+    @Body() dto: DiscardDeadLetterDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.backgroundJobs.discardDeadLetter({
+      deadLetterJobId: id,
+      confirmation: dto.confirmation,
+      expectedGroupKey: dto.expectedGroupKey,
+      expectedScopeRevision: dto.expectedScopeRevision,
+      reason: dto.reason,
+      category: dto.category,
       actor: {
         tenantId: user.tenantId,
         branchId: user.branchId,

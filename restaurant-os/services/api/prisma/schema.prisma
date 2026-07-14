@@ -265,6 +265,17 @@ enum DeadlineStatus {
   BREACHED
 }
 
+enum BackgroundDeadLetterResolutionOutcome {
+  REDRIVE
+  DISCARD
+}
+
+enum BackgroundDeadLetterResolutionStatus {
+  REQUESTED
+  REDIS_FENCED
+  COMPLETED
+}
+
 // Snapshot de carga/risco por filial (Fase 3), gravado pelo worker. Métrica de
 // PIOR CASO (p95/p99), não só média.
 model OperationalMetricSnapshot {
@@ -2013,6 +2024,89 @@ model BackgroundJobWatermark {
   updatedAt       DateTime  @updatedAt
 
   @@index([lastClaimedAt])
+}
+
+// Journal duravel para decisoes terminais da DLQ. O payload original nunca e
+// persistido: somente identidade operacional sanitizada, ator e resultado.
+model BackgroundDeadLetterResolution {
+  id                     String                                @id @default(uuid())
+  groupKey               String                                @unique
+  scopeRevision          String
+  requestedDeadLetterId  String
+  sourceQueue            String
+  sourceJobRef           String
+  sourceJobName          String?
+  scheduledAt            DateTime?
+  attempts               Int
+  outcome                BackgroundDeadLetterResolutionOutcome
+  category               String?
+  reason                 String
+  status                 BackgroundDeadLetterResolutionStatus  @default(REQUESTED)
+  actorTenantId          String
+  actorBranchId          String?
+  actorUserId            String
+  redriveJobId           String?
+  observedSourceCount    Int                                   @default(0)
+  removedDeadLetterCount Int                                   @default(0)
+  removedSourceCount     Int                                   @default(0)
+  fencedAt               DateTime?
+  completedAt            DateTime?
+  createdAt              DateTime                              @default(now())
+  updatedAt              DateTime                              @updatedAt
+
+  items   BackgroundDeadLetterResolutionItem[]
+  repairs BackgroundDeadLetterResolutionRepair[]
+
+  @@index([status, updatedAt])
+  @@index([actorTenantId, createdAt])
+}
+
+model BackgroundDeadLetterResolutionItem {
+  deadLetterId  String  @id
+  resolutionId  String
+  schemaVersion Int
+  sourceJobName String
+  observed      Boolean @default(true)
+
+  resolution BackgroundDeadLetterResolution @relation(fields: [resolutionId], references: [id], onDelete: Cascade)
+
+  @@index([resolutionId])
+}
+
+// Cada reparo de uma resolucao concluida possui journal proprio. O campo
+// activeResolutionId fica preenchido somente enquanto o reparo esta aberto,
+// garantindo no banco no maximo uma tentativa retomavel por resolucao.
+model BackgroundDeadLetterResolutionRepair {
+  id                     String                               @id @default(uuid())
+  resolutionId           String
+  activeResolutionId     String?                              @unique
+  status                 BackgroundDeadLetterResolutionStatus @default(REQUESTED)
+  actorTenantId          String
+  actorBranchId          String?
+  actorUserId            String
+  observedSourceCount    Int                                  @default(0)
+  removedDeadLetterCount Int                                  @default(0)
+  removedSourceCount     Int                                  @default(0)
+  fencedAt               DateTime?
+  completedAt            DateTime?
+  createdAt              DateTime                             @default(now())
+  updatedAt              DateTime                             @updatedAt
+
+  resolution BackgroundDeadLetterResolution             @relation(fields: [resolutionId], references: [id], onDelete: Cascade)
+  items      BackgroundDeadLetterResolutionRepairItem[]
+
+  @@index([resolutionId, createdAt])
+  @@index([status, updatedAt])
+}
+
+model BackgroundDeadLetterResolutionRepairItem {
+  repairId     String
+  deadLetterId String
+
+  repair BackgroundDeadLetterResolutionRepair @relation(fields: [repairId], references: [id], onDelete: Cascade)
+
+  @@id([repairId, deadLetterId])
+  @@index([deadLetterId])
 }
 
 model Notification {

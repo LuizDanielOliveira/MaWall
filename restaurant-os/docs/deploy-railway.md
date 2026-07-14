@@ -95,6 +95,7 @@ Referencias obrigatorias para os dois processos:
 - `INITIATIVE_MONITOR_ENABLED=false`;
 - `INITIATIVE_ROLLOUT_ENABLED=false`;
 - `BACKGROUND_JOBS_REDRIVE_ENABLED=false`.
+- `BACKGROUND_JOBS_DISCARD_ENABLED=false`.
 
 Para a topologia com fila:
 

@@ -1,4 +1,5 @@
 import { GUARDS_METADATA } from '@nestjs/common/constants';
+import { BackgroundJobsAdminController } from '../background-jobs/background-jobs-admin.controller';
 import { RolesController } from '../roles/roles.controller';
 import { PlatformController } from '../tenants/platform.controller';
 import { UsersController } from '../users/users.controller';
@@ -44,4 +45,13 @@ describe('privileged mutation step-up coverage', () => {
       StepUpGuard,
     );
   });
+
+  it.each(['redrive', 'discard'])(
+    'protects BackgroundJobsAdminController.%s',
+    (method) => {
+      expect(guards(BackgroundJobsAdminController.prototype, method)).toContain(
+        StepUpGuard,
+      );
+    },
+  );
 });

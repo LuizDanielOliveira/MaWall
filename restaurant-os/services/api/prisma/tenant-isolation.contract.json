@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "scopeClasses": {
     "global": [
       "Tenant",
@@ -7,7 +7,11 @@
       "ProjectionCheckpoint",
       "OutboxPublisherQuarantine",
       "BackgroundJobLease",
-      "BackgroundJobWatermark"
+      "BackgroundJobWatermark",
+      "BackgroundDeadLetterResolution",
+      "BackgroundDeadLetterResolutionItem",
+      "BackgroundDeadLetterResolutionRepair",
+      "BackgroundDeadLetterResolutionRepairItem"
     ],
     "tenant": ["Branch", "Role", "UserRole"],
     "branchRequired": [

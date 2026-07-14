@@ -10,6 +10,10 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
+  BackgroundDeadLetterResolutionOutcome,
+  BackgroundDeadLetterResolutionStatus,
+} from '@prisma/client';
+import {
   Queue,
   Worker,
   type ConnectionOptions,
@@ -17,7 +21,6 @@ import {
   type JobsOptions,
 } from 'bullmq';
 import { createHash, randomUUID } from 'node:crypto';
-import { AuditLogService } from '../audit/audit.service';
 import {
   resolveBackgroundJobsRuntime,
   shouldScheduleAlertsEngine,
@@ -29,6 +32,10 @@ import {
   shouldSchedulePatternMonitor,
 } from '../config/runtime-flags';
 import { safeErrorDescriptor } from '../observability/safe-log';
+import {
+  BackgroundDeadLetterResolutionStore,
+  type BackgroundDeadLetterResolutionRecord,
+} from './background-dead-letter-resolution.store';
 import {
   BackgroundJobProcessor,
   type BackgroundJobResult,
@@ -42,6 +49,8 @@ import {
   type BackgroundJobsConnectionState,
   type BackgroundJobsStatus,
   type DeadLetterJobData,
+  DeadLetterDiscardCategory,
+  type DiscardDeadLetterRequest,
   type RedriveRequest,
   isBackgroundJobSlotBased,
 } from './background-jobs.types';
@@ -58,6 +67,66 @@ const FAILED_JOB_RECONCILIATION_PAGE_SIZE = 100;
 const FAILED_JOB_RECONCILIATION_MAX_PAGES = 5;
 const FAILED_JOB_RETENTION_SECONDS = 7 * 24 * 60 * 60;
 const REDRIVE_TOMBSTONE_TTL_MS = 30 * 24 * 60 * 60 * 1_000;
+const DEAD_LETTER_SCAN_PAGE_SIZE = 100;
+const DEAD_LETTER_SCAN_MAX_PAGES = 50;
+const DEAD_LETTER_RESOLUTION_LOCK_TTL_MS = 120_000;
+const DEAD_LETTER_RESOLUTION_LOCK_RENEW_MS = 20_000;
+const DEAD_LETTER_STATES = [
+  'wait',
+  'active',
+  'delayed',
+  'failed',
+  'paused',
+  'prioritized',
+  'waiting-children',
+] as const;
+const DEAD_LETTER_AVAILABLE_STATES = [
+  'waiting',
+  'delayed',
+  'failed',
+  'paused',
+  'prioritized',
+  'waiting-children',
+] as const;
+
+type DeadLetterQueueJob = Job<DeadLetterJobData, void>;
+type SourceQueueJob = Job<BackgroundJobData, BackgroundJobResult>;
+
+interface DeadLetterGroupIdentity {
+  groupKey: string;
+  sourceQueue: string;
+  sourceJobRef: string;
+  attempts: number;
+}
+
+interface DeadLetterGroupSummary extends DeadLetterGroupIdentity {
+  sourceJobName: BackgroundJobName | 'unknown';
+  scheduledAt: string | null;
+  deadLetters: DeadLetterQueueJob[];
+  sourceFailures: SourceQueueJob[];
+  items: Array<{
+    deadLetterId: string;
+    schemaVersion: number;
+    sourceJobName: string;
+    observed: boolean;
+  }>;
+}
+
+type DeadLetterResolutionOperation =
+  | {
+      outcome: typeof BackgroundDeadLetterResolutionOutcome.REDRIVE;
+      request: RedriveRequest;
+    }
+  | {
+      outcome: typeof BackgroundDeadLetterResolutionOutcome.DISCARD;
+      request: DiscardDeadLetterRequest;
+    };
+
+interface DeadLetterResolutionLock {
+  key: string;
+  token: string;
+  assertOwned: () => Promise<void>;
+}
 
 @Injectable()
 export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
@@ -108,7 +177,7 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
     private readonly config: ConfigService,
     private readonly processor: BackgroundJobProcessor,
     private readonly observability: BackgroundJobsObservabilityService,
-    private readonly audit: AuditLogService,
+    private readonly resolutions: BackgroundDeadLetterResolutionStore,
   ) {
     this.runtime = resolveBackgroundJobsRuntime(config);
   }
@@ -291,20 +360,83 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
     if (!queue) throw new ServiceUnavailableException('DLQ indisponivel');
     const take = Math.min(Math.max(Math.trunc(limit), 1), 100);
     const jobs = await queue.getJobs(
-      ['wait', 'delayed', 'failed'],
+      [...DEAD_LETTER_STATES],
       0,
       take - 1,
       true,
     );
 
     return Promise.all(
-      jobs.map(async (job) => ({
-        id: job.id ?? null,
+      jobs.map(async (job) => {
+        const state = await job.getState();
+        return {
+          id: job.id ?? null,
+          state,
+          actionable: DEAD_LETTER_AVAILABLE_STATES.includes(
+            state as (typeof DEAD_LETTER_AVAILABLE_STATES)[number],
+          ),
+          queuedAt: new Date(job.timestamp).toISOString(),
+          data: this.isDeadLetterData(job.data) ? job.data : null,
+        };
+      }),
+    );
+  }
+
+  async previewDeadLetterResolution(deadLetterJobId: string) {
+    this.assertOperationalQueue();
+    const queue = this.producerQueue;
+    const deadLetterQueue = this.deadLetterQueue;
+    if (!queue || !deadLetterQueue) {
+      throw new ServiceUnavailableException('Filas indisponiveis');
+    }
+
+    const requestedId = this.validatedDeadLetterId(deadLetterJobId);
+    const identity = await this.identityFromDeadLetter(
+      deadLetterQueue,
+      requestedId,
+    );
+    const deadLetters = await this.loadDeadLetterGroup(
+      deadLetterQueue,
+      identity,
+    );
+    const sourceFailures = await this.loadSourceFailures(queue, identity);
+    const summary = this.summarizeDeadLetterGroup(
+      identity,
+      deadLetters,
+      sourceFailures,
+      null,
+    );
+    const envelopes = await Promise.all(
+      summary.deadLetters.map(async (job) => ({
+        id: String(job.id),
         state: await job.getState(),
-        queuedAt: new Date(job.timestamp).toISOString(),
-        data: this.isDeadLetterData(job.data) ? job.data : null,
+        schemaVersion: job.data.schemaVersion,
+        sourceJobName: job.data.sourceJobName,
+        failedAt: job.data.failedAt,
+        errorType: job.data.errorType,
+        errorFingerprint: job.data.errorFingerprint,
       })),
     );
+
+    return {
+      requestedDeadLetterId: requestedId,
+      groupKey: summary.groupKey,
+      scopeRevision: this.deadLetterGroupScopeRevision(summary),
+      sourceQueue: summary.sourceQueue,
+      sourceJobRef: summary.sourceJobRef,
+      sourceJobName: summary.sourceJobName,
+      scheduledAt: summary.scheduledAt,
+      attempts: summary.attempts,
+      deadLetterCount: summary.deadLetters.length,
+      sourceFailureCount: summary.sourceFailures.length,
+      envelopes: envelopes.sort((left, right) =>
+        left.id.localeCompare(right.id),
+      ),
+      discardEnabled:
+        this.config.get<string>('BACKGROUND_JOBS_DISCARD_ENABLED', 'false') ===
+        'true',
+      confirmation: `DISCARD:${requestedId}`,
+    };
   }
 
   async redriveDeadLetter(input: RedriveRequest) {
@@ -315,131 +447,960 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
     ) {
       throw new ForbiddenException('Redrive manual desabilitado');
     }
-    const deadLetterJobId = input.deadLetterJobId.trim();
-    if (!/^dlq-[A-Za-z0-9_-]{10,180}$/.test(deadLetterJobId)) {
-      throw new NotFoundException('Dead letter nao encontrada');
-    }
-    if (input.confirmation !== `REDRIVE:${deadLetterJobId}`) {
-      throw new ForbiddenException('Confirmacao de redrive invalida');
-    }
-    const reason = input.reason.trim();
-    if (reason.length < 8 || reason.length > 200) {
-      throw new ForbiddenException('Motivo de redrive invalido');
-    }
+    this.validateResolutionRequest(input, 'REDRIVE');
+    return this.resolveDeadLetter({
+      outcome: BackgroundDeadLetterResolutionOutcome.REDRIVE,
+      request: input,
+    });
+  }
 
+  async discardDeadLetter(input: DiscardDeadLetterRequest) {
+    this.assertOperationalQueue();
+    if (
+      this.config.get<string>('BACKGROUND_JOBS_DISCARD_ENABLED', 'false') !==
+      'true'
+    ) {
+      throw new ForbiddenException('Descarte manual desabilitado');
+    }
+    this.validateResolutionRequest(input, 'DISCARD');
+    if (!Object.values(DeadLetterDiscardCategory).includes(input.category)) {
+      throw new ForbiddenException('Categoria de descarte invalida');
+    }
+    return this.resolveDeadLetter({
+      outcome: BackgroundDeadLetterResolutionOutcome.DISCARD,
+      request: input,
+    });
+  }
+
+  private async resolveDeadLetter(operation: DeadLetterResolutionOperation) {
     const queue = this.producerQueue;
     const deadLetterQueue = this.deadLetterQueue;
     if (!queue || !deadLetterQueue) {
       throw new ServiceUnavailableException('Filas indisponiveis');
     }
-    const client = backgroundJobsRedisOps(await deadLetterQueue.client);
-    const lockToken = randomUUID();
-    const lockKey = `${this.queuePrefix()}:ops:redrive:${this.hash(deadLetterJobId)}`;
-    const acquired = await client.set(lockKey, lockToken, 'PX', 30_000, 'NX');
-    if (acquired !== 'OK') {
-      throw new ConflictException('Redrive ja esta em andamento');
+
+    const requestedId = operation.request.deadLetterJobId.trim();
+    const existingById = await this.resolutions.findByDeadLetterId(requestedId);
+    if (existingById) {
+      this.assertResolutionCompatible(existingById, operation.outcome);
     }
 
-    try {
-      const deadLetter = await deadLetterQueue.getJob(deadLetterJobId);
-      if (!deadLetter || !this.isDeadLetterData(deadLetter.data)) {
-        throw new NotFoundException('Dead letter nao encontrada');
+    const identity = existingById
+      ? this.identityFromResolution(existingById)
+      : await this.identityFromDeadLetter(deadLetterQueue, requestedId);
+    const client = backgroundJobsRedisOps(await deadLetterQueue.client);
+
+    return this.withDeadLetterResolutionLock(
+      client,
+      identity.groupKey,
+      async (lock) => {
+        let existing =
+          (await this.resolutions.findByDeadLetterId(requestedId)) ??
+          (await this.resolutions.findByGroupKey(identity.groupKey));
+        if (existing) {
+          this.assertResolutionCompatible(existing, operation.outcome);
+        }
+
+        const deadLetters = await this.loadDeadLetterGroup(
+          deadLetterQueue,
+          identity,
+        );
+        if (
+          !existing &&
+          !deadLetters.some((job) => String(job.id) === requestedId)
+        ) {
+          throw new NotFoundException('Dead letter nao encontrada');
+        }
+        const sourceFailures = await this.loadSourceFailures(queue, identity);
+        const summary = this.summarizeDeadLetterGroup(
+          identity,
+          deadLetters,
+          sourceFailures,
+          existing,
+        );
+        const scopeRevision = this.deadLetterGroupScopeRevision(summary);
+        if (
+          operation.outcome === BackgroundDeadLetterResolutionOutcome.DISCARD
+        ) {
+          this.assertDiscardScopeExpectation(
+            operation.request,
+            summary.groupKey,
+            existing &&
+              existing.status !== BackgroundDeadLetterResolutionStatus.REQUESTED
+              ? existing.scopeRevision
+              : scopeRevision,
+          );
+        }
+        if (existing) this.assertResolutionIdentity(existing, summary);
+        const requestedScopeExpanded =
+          existing?.status === BackgroundDeadLetterResolutionStatus.REQUESTED &&
+          existing.scopeRevision !== scopeRevision;
+        if (
+          requestedScopeExpanded &&
+          existing &&
+          !this.isSafeRequestedScopeExpansion(existing, summary)
+        ) {
+          throw new ConflictException(
+            'O escopo da DLQ mudou depois do registro da decisao',
+          );
+        }
+
+        const redriveJobId =
+          operation.outcome === BackgroundDeadLetterResolutionOutcome.REDRIVE
+            ? `redrive-${this.hash(identity.groupKey)}`
+            : null;
+        if (
+          operation.outcome === BackgroundDeadLetterResolutionOutcome.REDRIVE
+        ) {
+          this.assertRedriveable(summary);
+        }
+
+        if (!existing) {
+          await lock.assertOwned();
+          await this.assertResolutionFenceAvailable(
+            client,
+            lock,
+            summary.items.map((item) => item.deadLetterId),
+          );
+          const begun = await this.resolutions.begin({
+            groupKey: summary.groupKey,
+            scopeRevision,
+            requestedDeadLetterId: requestedId,
+            sourceQueue: summary.sourceQueue,
+            sourceJobRef: summary.sourceJobRef,
+            sourceJobName:
+              summary.sourceJobName === 'unknown'
+                ? null
+                : summary.sourceJobName,
+            scheduledAt: summary.scheduledAt
+              ? new Date(summary.scheduledAt)
+              : null,
+            attempts: summary.attempts,
+            outcome: operation.outcome,
+            category:
+              operation.outcome ===
+              BackgroundDeadLetterResolutionOutcome.DISCARD
+                ? operation.request.category
+                : null,
+            reason: operation.request.reason.trim(),
+            actor: operation.request.actor,
+            redriveJobId,
+            observedSourceCount: summary.sourceFailures.length,
+            items: summary.items,
+          });
+          existing = begun.record;
+        }
+        this.assertResolutionCompatible(existing, operation.outcome);
+        if (requestedScopeExpanded) {
+          existing = await this.resolutions.expandRequestedScope({
+            resolutionId: existing.id,
+            expectedScopeRevision: existing.scopeRevision,
+            nextScopeRevision: scopeRevision,
+            observedSourceCount: summary.sourceFailures.length,
+            items: summary.items,
+            actor: operation.request.actor,
+          });
+        } else {
+          existing = await this.resolutions.ensureItems(
+            existing.id,
+            summary.items,
+          );
+        }
+        this.assertResolutionItems(existing, summary.items);
+
+        const alreadyResolved =
+          existing.status === BackgroundDeadLetterResolutionStatus.COMPLETED;
+        if (alreadyResolved) {
+          const observedDeadLetterIds = summary.deadLetters.map((job) =>
+            String(job.id),
+          );
+          let repair = await this.resolutions.findActiveRepair(existing.id);
+          if (
+            !repair &&
+            (observedDeadLetterIds.length > 0 ||
+              summary.sourceFailures.length > 0)
+          ) {
+            await lock.assertOwned();
+            repair = (
+              await this.resolutions.beginRepair({
+                resolutionId: existing.id,
+                observedDeadLetterIds,
+                observedSourceCount: summary.sourceFailures.length,
+                actor: operation.request.actor,
+              })
+            ).record;
+          }
+
+          await lock.assertOwned();
+          await this.fenceDeadLetterResolution(client, existing, lock);
+          if (!repair) {
+            await this.observability.refreshNow();
+            return this.resolutionResult(existing, true);
+          }
+          repair = await this.resolutions.ensureRepairScope({
+            repairId: repair.id,
+            observedDeadLetterIds,
+            observedSourceCount: summary.sourceFailures.length,
+          });
+          if (
+            repair.status === BackgroundDeadLetterResolutionStatus.REQUESTED
+          ) {
+            repair = await this.resolutions.markRepairRedisFenced(repair.id);
+          }
+
+          await lock.assertOwned();
+          await this.removeDeadLetterGroup(deadLetterQueue, existing);
+          await this.removeSourceFailures(
+            queue,
+            this.identityFromResolution(existing),
+          );
+          await lock.assertOwned();
+          const completedRepair = await this.resolutions.completeRepair({
+            repairId: repair.id,
+            actor: operation.request.actor,
+          });
+          await this.observability.refreshNow();
+          this.logger.warn(
+            JSON.stringify({
+              event: 'background_job_dead_letter_resolution_repaired',
+              resolutionRef: this.hash(existing.id).slice(0, 24),
+              repairRef: this.hash(completedRepair.id).slice(0, 24),
+              removedDeadLetterCount: completedRepair.removedDeadLetterCount,
+              removedSourceCount: completedRepair.removedSourceCount,
+            }),
+          );
+          return this.resolutionResult(existing, true);
+        }
+
+        await lock.assertOwned();
+        await this.fenceDeadLetterResolution(client, existing, lock);
+        if (
+          existing.status === BackgroundDeadLetterResolutionStatus.REQUESTED
+        ) {
+          existing = await this.resolutions.markRedisFenced(existing.id);
+        }
+        if (
+          operation.outcome === BackgroundDeadLetterResolutionOutcome.REDRIVE &&
+          existing.status !== BackgroundDeadLetterResolutionStatus.COMPLETED
+        ) {
+          await lock.assertOwned();
+          await this.enqueueRedrive(queue, existing);
+        }
+
+        await lock.assertOwned();
+        const removedDeadLetterCount = await this.removeDeadLetterGroup(
+          deadLetterQueue,
+          existing,
+        );
+        const removedSourceCount = await this.removeSourceFailures(
+          queue,
+          this.identityFromResolution(existing),
+        );
+        await lock.assertOwned();
+        const completed = await this.resolutions.complete({
+          resolutionId: existing.id,
+          removedDeadLetterCount: Math.max(
+            existing.removedDeadLetterCount + removedDeadLetterCount,
+            existing.items.filter((item) => item.observed).length,
+          ),
+          removedSourceCount: Math.max(
+            existing.removedSourceCount + removedSourceCount,
+            existing.observedSourceCount,
+          ),
+          actor: operation.request.actor,
+        });
+        await this.observability.refreshNow();
+        this.logDeadLetterResolution(completed);
+        return this.resolutionResult(completed, false);
+      },
+    );
+  }
+
+  private validateResolutionRequest(
+    input: RedriveRequest | DiscardDeadLetterRequest,
+    action: 'REDRIVE' | 'DISCARD',
+  ): void {
+    const deadLetterId = this.validatedDeadLetterId(input.deadLetterJobId);
+    if (input.confirmation !== `${action}:${deadLetterId}`) {
+      throw new ForbiddenException(
+        action === 'REDRIVE'
+          ? 'Confirmacao de redrive invalida'
+          : 'Confirmacao de descarte invalida',
+      );
+    }
+    const reason = input.reason.trim();
+    if (
+      reason.length < 8 ||
+      reason.length > 200 ||
+      this.hasControlCharacter(reason)
+    ) {
+      throw new ForbiddenException(
+        action === 'REDRIVE'
+          ? 'Motivo de redrive invalido'
+          : 'Motivo de descarte invalido',
+      );
+    }
+    if (
+      action === 'DISCARD' &&
+      (!('expectedGroupKey' in input) ||
+        !/^[a-f0-9]{64}$/.test(input.expectedGroupKey) ||
+        !/^[a-f0-9]{64}$/.test(input.expectedScopeRevision))
+    ) {
+      throw new ForbiddenException('Preview de descarte invalido');
+    }
+  }
+
+  private validatedDeadLetterId(value: string): string {
+    const deadLetterId = value.trim();
+    if (!/^dlq-[A-Za-z0-9_-]{10,180}$/.test(deadLetterId)) {
+      throw new NotFoundException('Dead letter nao encontrada');
+    }
+    return deadLetterId;
+  }
+
+  private hasControlCharacter(value: string): boolean {
+    return [...value].some((character) => {
+      const codePoint = character.codePointAt(0) ?? 0;
+      return codePoint <= 31 || codePoint === 127;
+    });
+  }
+
+  private async identityFromDeadLetter(
+    queue: NonNullable<BackgroundJobsService['deadLetterQueue']>,
+    deadLetterId: string,
+  ): Promise<DeadLetterGroupIdentity> {
+    const deadLetter = await queue.getJob(deadLetterId);
+    if (!deadLetter || !this.isDeadLetterData(deadLetter.data)) {
+      throw new NotFoundException('Dead letter nao encontrada');
+    }
+    await this.assertDeadLetterAvailable(deadLetter);
+    return this.identityFromData(deadLetter.data);
+  }
+
+  private identityFromResolution(
+    resolution: BackgroundDeadLetterResolutionRecord,
+  ): DeadLetterGroupIdentity {
+    return {
+      groupKey: resolution.groupKey,
+      sourceQueue: resolution.sourceQueue,
+      sourceJobRef: resolution.sourceJobRef,
+      attempts: resolution.attempts,
+    };
+  }
+
+  private identityFromData(data: DeadLetterJobData): DeadLetterGroupIdentity {
+    return {
+      groupKey: this.deadLetterGroupKey(
+        data.sourceQueue,
+        data.sourceJobRef,
+        data.attempts,
+      ),
+      sourceQueue: data.sourceQueue,
+      sourceJobRef: data.sourceJobRef,
+      attempts: data.attempts,
+    };
+  }
+
+  private deadLetterGroupKey(
+    sourceQueue: string,
+    sourceJobRef: string,
+    attempts: number,
+  ): string {
+    return this.hash(
+      `${this.queuePrefix()}\n${sourceQueue}\n${sourceJobRef}\n${attempts}`,
+    );
+  }
+
+  private async loadDeadLetterGroup(
+    queue: NonNullable<BackgroundJobsService['deadLetterQueue']>,
+    identity: DeadLetterGroupIdentity,
+  ): Promise<DeadLetterQueueJob[]> {
+    const matches: DeadLetterQueueJob[] = [];
+    for (let page = 0; page < DEAD_LETTER_SCAN_MAX_PAGES; page += 1) {
+      const start = page * DEAD_LETTER_SCAN_PAGE_SIZE;
+      const jobs = await queue.getJobs(
+        [...DEAD_LETTER_STATES],
+        start,
+        start + DEAD_LETTER_SCAN_PAGE_SIZE - 1,
+        true,
+      );
+      for (const job of jobs) {
+        if (!this.isDeadLetterData(job.data)) continue;
+        if (this.identityFromData(job.data).groupKey !== identity.groupKey) {
+          continue;
+        }
+        await this.assertDeadLetterAvailable(job);
+        matches.push(job);
       }
-      const sourceJobName = deadLetter.data.sourceJobName;
-      if (sourceJobName === 'unknown') {
-        throw new ForbiddenException('Job desconhecido nao pode ser refeito');
+      if (jobs.length < DEAD_LETTER_SCAN_PAGE_SIZE) return matches;
+    }
+    throw new ConflictException(
+      'DLQ excede o limite seguro de resolucao; operacao interrompida',
+    );
+  }
+
+  private async loadSourceFailures(
+    queue: NonNullable<BackgroundJobsService['producerQueue']>,
+    identity: DeadLetterGroupIdentity,
+  ): Promise<SourceQueueJob[]> {
+    const matches: SourceQueueJob[] = [];
+    for (let page = 0; page < DEAD_LETTER_SCAN_MAX_PAGES; page += 1) {
+      const start = page * DEAD_LETTER_SCAN_PAGE_SIZE;
+      const jobs = await queue.getJobs(
+        ['failed'],
+        start,
+        start + DEAD_LETTER_SCAN_PAGE_SIZE - 1,
+        true,
+      );
+      for (const job of jobs) {
+        if ((await job.getState()) !== 'failed') continue;
+        const data = deadLetterDataFromFailedJob(job);
+        if (this.identityFromData(data).groupKey === identity.groupKey) {
+          matches.push(job);
+        }
       }
-      const state = await deadLetter.getState();
-      if (!['waiting', 'delayed', 'failed'].includes(state)) {
-        throw new ConflictException('Dead letter nao esta disponivel');
-      }
-      const scheduledAt = this.redriveScheduledAt(deadLetter.data);
-      if (isBackgroundJobSlotBased(sourceJobName) && scheduledAt === null) {
-        throw new ForbiddenException(
-          'Job temporal sem instante logico nao pode ser refeito',
+      if (jobs.length < DEAD_LETTER_SCAN_PAGE_SIZE) break;
+      if (page === DEAD_LETTER_SCAN_MAX_PAGES - 1) {
+        throw new ConflictException(
+          'Fila de falhas excede o limite seguro de resolucao',
         );
       }
-      const definition = BACKGROUND_JOB_DEFINITIONS.find(
-        (candidate) => candidate.name === sourceJobName,
+    }
+    const sourceIds = new Set(matches.map((job) => String(job.id)));
+    if (sourceIds.size > 1) {
+      throw new ConflictException(
+        'Colisao defensiva na identidade sanitizada do job fonte',
       );
-      if (!definition) {
-        throw new ForbiddenException('Job desconhecido nao pode ser refeito');
+    }
+    return matches;
+  }
+
+  private summarizeDeadLetterGroup(
+    identity: DeadLetterGroupIdentity,
+    deadLetters: DeadLetterQueueJob[],
+    sourceFailures: SourceQueueJob[],
+    existing: BackgroundDeadLetterResolutionRecord | null,
+  ): DeadLetterGroupSummary {
+    const sourceData = sourceFailures.map((job) =>
+      deadLetterDataFromFailedJob(job),
+    );
+    const envelopeData = deadLetters.map((job) => job.data);
+    const knownNames = new Set<BackgroundJobName>();
+    for (const name of [
+      ...envelopeData.map((data) => data.sourceJobName),
+      ...sourceData.map((data) => data.sourceJobName),
+      existing?.sourceJobName ?? 'unknown',
+    ]) {
+      if (name !== 'unknown') knownNames.add(name as BackgroundJobName);
+    }
+    if (knownNames.size > 1) {
+      throw new ConflictException(
+        'Envelopes pareados divergem sobre o tipo do job fonte',
+      );
+    }
+    const sourceJobName = [...knownNames][0] ?? 'unknown';
+
+    const scheduledValues = new Set<string>();
+    for (const value of [
+      ...envelopeData.map((data) => data.scheduledAt),
+      ...sourceData.map((data) => data.scheduledAt),
+      existing?.scheduledAt?.toISOString() ?? null,
+    ]) {
+      if (typeof value === 'string') scheduledValues.add(value);
+    }
+    if (scheduledValues.size > 1) {
+      throw new ConflictException(
+        'Envelopes pareados divergem sobre o instante logico',
+      );
+    }
+    const scheduledAt = [...scheduledValues][0] ?? null;
+
+    const items = new Map<
+      string,
+      {
+        deadLetterId: string;
+        schemaVersion: number;
+        sourceJobName: string;
+        observed: boolean;
       }
-
-      const redriveJobId = `redrive-${this.hash(deadLetterJobId)}`;
-      // A intencao duravel vem antes de qualquer mutacao na fila. Se o banco
-      // falhar, o redrive termina fail-closed sem enqueue nao auditado.
-      await this.audit.create({
-        tenantId: input.actor.tenantId,
-        branchId: input.actor.branchId,
-        userId: input.actor.userId,
-        action: 'background_job.redrive_requested',
-        entity: 'BackgroundDeadLetter',
-        entityId: deadLetterJobId,
-        metadata: {
-          reason,
-          sourceJobName,
-          sourceJobRef: deadLetter.data.sourceJobRef,
-          scheduledAt: deadLetter.data.scheduledAt ?? null,
-          redriveJobId,
-        },
+    >();
+    const putItem = (item: {
+      deadLetterId: string;
+      schemaVersion: number;
+      sourceJobName: string;
+      observed: boolean;
+    }) => {
+      const previous = items.get(item.deadLetterId);
+      items.set(item.deadLetterId, {
+        ...item,
+        observed: Boolean(previous?.observed || item.observed),
       });
+    };
+    for (const item of existing?.items ?? []) {
+      putItem({
+        deadLetterId: item.deadLetterId,
+        schemaVersion: item.schemaVersion,
+        sourceJobName: item.sourceJobName,
+        observed: item.observed,
+      });
+    }
+    for (const job of deadLetters) {
+      if (!job.id) continue;
+      putItem({
+        deadLetterId: String(job.id),
+        schemaVersion: job.data.schemaVersion,
+        sourceJobName: job.data.sourceJobName,
+        observed: true,
+      });
+    }
+    for (const data of sourceData) {
+      const id = deadLetterJobId(data);
+      putItem({
+        deadLetterId: id,
+        schemaVersion: data.schemaVersion,
+        sourceJobName: data.sourceJobName,
+        observed: false,
+      });
+    }
+    const legacyUnknownId = `dlq-unknown-${identity.sourceJobRef}-${identity.attempts}`;
+    if (!items.has(legacyUnknownId)) {
+      putItem({
+        deadLetterId: legacyUnknownId,
+        schemaVersion: 1,
+        sourceJobName: 'unknown',
+        observed: false,
+      });
+    }
 
-      const redriveData: BackgroundJobData = {
+    return {
+      ...identity,
+      sourceJobName,
+      scheduledAt,
+      deadLetters,
+      sourceFailures,
+      items: [...items.values()].sort((left, right) =>
+        left.deadLetterId.localeCompare(right.deadLetterId),
+      ),
+    };
+  }
+
+  private deadLetterGroupScopeRevision(
+    summary: DeadLetterGroupSummary,
+  ): string {
+    const deadLetters = summary.deadLetters
+      .map((job) => ({
+        id: String(job.id),
+        schemaVersion: job.data.schemaVersion,
+        sourceJobName: job.data.sourceJobName,
+        scheduledAt: job.data.scheduledAt ?? null,
+        failedAt: job.data.failedAt,
+        errorFingerprint: job.data.errorFingerprint,
+      }))
+      .sort((left, right) => left.id.localeCompare(right.id));
+    const sourceFailures = summary.sourceFailures
+      .map((job) => {
+        const data = deadLetterDataFromFailedJob(job);
+        return {
+          jobRef: this.hash(String(job.id)).slice(0, 24),
+          schemaVersion: data.schemaVersion,
+          sourceJobName: data.sourceJobName,
+          scheduledAt: data.scheduledAt ?? null,
+          attempts: data.attempts,
+          errorFingerprint: data.errorFingerprint,
+        };
+      })
+      .sort((left, right) => left.jobRef.localeCompare(right.jobRef));
+
+    return this.hash(
+      JSON.stringify({
+        groupKey: summary.groupKey,
+        deadLetters,
+        sourceFailures,
+      }),
+    );
+  }
+
+  private assertDiscardScopeExpectation(
+    request: DiscardDeadLetterRequest,
+    groupKey: string,
+    currentScopeRevision: string,
+  ): void {
+    if (
+      request.expectedGroupKey !== groupKey ||
+      request.expectedScopeRevision !== currentScopeRevision
+    ) {
+      throw new ConflictException(
+        'O escopo da DLQ mudou; atualize o preview antes de confirmar',
+      );
+    }
+  }
+
+  private assertRedriveable(summary: DeadLetterGroupSummary): void {
+    if (summary.sourceJobName === 'unknown') {
+      throw new ForbiddenException('Job desconhecido nao pode ser refeito');
+    }
+    const scheduledAt = summary.scheduledAt
+      ? this.parseCanonicalTimestamp(summary.scheduledAt)
+      : null;
+    if (
+      isBackgroundJobSlotBased(summary.sourceJobName) &&
+      scheduledAt === null
+    ) {
+      throw new ForbiddenException(
+        'Job temporal sem instante logico nao pode ser refeito',
+      );
+    }
+    if (
+      !BACKGROUND_JOB_DEFINITIONS.some(
+        (candidate) => candidate.name === summary.sourceJobName,
+      )
+    ) {
+      throw new ForbiddenException('Job desconhecido nao pode ser refeito');
+    }
+  }
+
+  private async enqueueRedrive(
+    queue: NonNullable<BackgroundJobsService['producerQueue']>,
+    resolution: BackgroundDeadLetterResolutionRecord,
+  ): Promise<void> {
+    const sourceJobName = resolution.sourceJobName as BackgroundJobName | null;
+    const definition = BACKGROUND_JOB_DEFINITIONS.find(
+      (candidate) => candidate.name === sourceJobName,
+    );
+    if (!sourceJobName || !definition || !resolution.redriveJobId) {
+      throw new ConflictException('Journal de redrive incompleto');
+    }
+    const scheduledAt = resolution.scheduledAt?.getTime() ?? null;
+    const sourceJob = await queue.add(
+      sourceJobName,
+      {
         schemaVersion: 2,
         source: 'manual-redrive',
-        scheduledAt: deadLetter.data.scheduledAt ?? null,
-      };
-      const sourceJob = await queue.add(sourceJobName, redriveData, {
+        scheduledAt: resolution.scheduledAt?.toISOString() ?? null,
+      },
+      {
         ...this.jobOptions(definition.priority),
-        jobId: redriveJobId,
-        ...(scheduledAt === null ? {} : { timestamp: scheduledAt }),
-      });
-      const sourceState = await sourceJob.getState();
-      if (sourceState === 'failed') await sourceJob.retry('failed');
-
-      await this.audit.create({
-        tenantId: input.actor.tenantId,
-        branchId: input.actor.branchId,
-        userId: input.actor.userId,
-        action: 'background_job.redrive_queued',
-        entity: 'BackgroundDeadLetter',
-        entityId: deadLetterJobId,
-        metadata: {
-          sourceJobName,
-          sourceJobRef: deadLetter.data.sourceJobRef,
-          scheduledAt: deadLetter.data.scheduledAt ?? null,
-          redriveJobId,
-          sourceState,
+        jobId: resolution.redriveJobId,
+        removeOnComplete: {
+          age: REDRIVE_TOMBSTONE_TTL_MS / 1_000,
+          count: 1_000,
         },
+        ...(scheduledAt === null ? {} : { timestamp: scheduledAt }),
+      },
+    );
+    if ((await sourceJob.getState()) === 'failed') {
+      await sourceJob.retry('failed');
+    }
+  }
+
+  private async fenceDeadLetterResolution(
+    client: ReturnType<typeof backgroundJobsRedisOps>,
+    resolution: BackgroundDeadLetterResolutionRecord,
+    lock: DeadLetterResolutionLock,
+  ): Promise<void> {
+    const ids = resolution.items.map((item) => item.deadLetterId);
+    const terminalKeys = ids.map((id) => this.resolutionTombstoneKey(id));
+    const legacyKeys = ids.map((id) => this.redriveTombstoneKey(id));
+    const marker = `${resolution.outcome.toLowerCase()}:${resolution.id}`;
+    const allowedLegacyMarker = '';
+    await client.eval(
+      `
+local count = tonumber(ARGV[1])
+local marker = ARGV[2]
+local ttl = tonumber(ARGV[3])
+local allowed_legacy = ARGV[4]
+local lock_token = ARGV[5]
+if redis.call('get', KEYS[1]) ~= lock_token then
+  return redis.error_reply('RESOLUTION_LOCK_LOST')
+end
+for index = 2, count + 1 do
+  local current = redis.call('get', KEYS[index])
+  if current and current ~= marker then
+    return redis.error_reply('TERMINAL_RESOLUTION_CONFLICT')
+  end
+end
+for index = count + 2, count * 2 + 1 do
+  local current = redis.call('get', KEYS[index])
+  if current and current ~= marker and current ~= allowed_legacy then
+    return redis.error_reply('LEGACY_RESOLUTION_CONFLICT')
+  end
+end
+for index = 1, count do
+  redis.call('set', KEYS[index + 1], marker, 'PX', ttl)
+  redis.call('set', KEYS[count + index + 1], marker, 'PX', ttl)
+end
+return count
+`,
+      1 + terminalKeys.length + legacyKeys.length,
+      lock.key,
+      ...terminalKeys,
+      ...legacyKeys,
+      String(ids.length),
+      marker,
+      String(REDRIVE_TOMBSTONE_TTL_MS),
+      allowedLegacyMarker,
+      lock.token,
+    );
+  }
+
+  private async assertResolutionFenceAvailable(
+    client: ReturnType<typeof backgroundJobsRedisOps>,
+    lock: DeadLetterResolutionLock,
+    deadLetterIds: string[],
+  ): Promise<void> {
+    const terminalKeys = deadLetterIds.map((id) =>
+      this.resolutionTombstoneKey(id),
+    );
+    const legacyKeys = deadLetterIds.map((id) => this.redriveTombstoneKey(id));
+    const allowLegacyRedrive = '';
+    await client.eval(
+      `
+local count = tonumber(ARGV[1])
+local allowed_legacy = ARGV[2]
+local lock_token = ARGV[3]
+if redis.call('get', KEYS[1]) ~= lock_token then
+  return redis.error_reply('RESOLUTION_LOCK_LOST')
+end
+for index = 2, count + 1 do
+  if redis.call('get', KEYS[index]) then
+    return redis.error_reply('TERMINAL_RESOLUTION_CONFLICT')
+  end
+end
+for index = count + 2, count * 2 + 1 do
+  local current = redis.call('get', KEYS[index])
+  if current and current ~= allowed_legacy then
+    return redis.error_reply('LEGACY_RESOLUTION_CONFLICT')
+  end
+end
+return count
+`,
+      1 + terminalKeys.length + legacyKeys.length,
+      lock.key,
+      ...terminalKeys,
+      ...legacyKeys,
+      String(deadLetterIds.length),
+      allowLegacyRedrive,
+      lock.token,
+    );
+  }
+
+  private async removeDeadLetterGroup(
+    queue: NonNullable<BackgroundJobsService['deadLetterQueue']>,
+    resolution: BackgroundDeadLetterResolutionRecord,
+  ): Promise<number> {
+    let removed = 0;
+    for (const item of resolution.items) {
+      const job = await queue.getJob(item.deadLetterId);
+      if (!job) continue;
+      if (!this.isDeadLetterData(job.data)) {
+        throw new ConflictException('Envelope da DLQ ficou invalido');
+      }
+      if (this.identityFromData(job.data).groupKey !== resolution.groupKey) {
+        throw new ConflictException(
+          'Envelope da DLQ nao pertence ao journal de resolucao',
+        );
+      }
+      await this.assertDeadLetterAvailable(job);
+      await job.remove();
+      removed += 1;
+    }
+    return removed;
+  }
+
+  private async removeSourceFailures(
+    queue: NonNullable<BackgroundJobsService['producerQueue']>,
+    identity: DeadLetterGroupIdentity,
+  ): Promise<number> {
+    const jobs = await this.loadSourceFailures(queue, identity);
+    let removed = 0;
+    for (const job of jobs) {
+      if ((await job.getState()) !== 'failed') continue;
+      const current = deadLetterDataFromFailedJob(job);
+      if (this.identityFromData(current).groupKey !== identity.groupKey) {
+        continue;
+      }
+      await job.remove();
+      removed += 1;
+    }
+    return removed;
+  }
+
+  private async assertDeadLetterAvailable(job: DeadLetterQueueJob) {
+    const state = await job.getState();
+    if (
+      !DEAD_LETTER_AVAILABLE_STATES.includes(
+        state as (typeof DEAD_LETTER_AVAILABLE_STATES)[number],
+      )
+    ) {
+      throw new ConflictException('Dead letter nao esta disponivel');
+    }
+  }
+
+  private assertResolutionCompatible(
+    resolution: BackgroundDeadLetterResolutionRecord,
+    outcome: BackgroundDeadLetterResolutionOutcome,
+  ): void {
+    if (resolution.outcome !== outcome) {
+      throw new ConflictException(
+        'O grupo da DLQ ja possui outra decisao terminal',
+      );
+    }
+  }
+
+  private assertResolutionIdentity(
+    resolution: BackgroundDeadLetterResolutionRecord,
+    summary: DeadLetterGroupSummary,
+  ): void {
+    if (
+      resolution.groupKey !== summary.groupKey ||
+      resolution.sourceQueue !== summary.sourceQueue ||
+      resolution.sourceJobRef !== summary.sourceJobRef ||
+      resolution.attempts !== summary.attempts
+    ) {
+      throw new ConflictException(
+        'O journal nao corresponde a identidade atual da DLQ',
+      );
+    }
+  }
+
+  private isSafeRequestedScopeExpansion(
+    resolution: BackgroundDeadLetterResolutionRecord,
+    summary: DeadLetterGroupSummary,
+  ): boolean {
+    const recordedById = new Map(
+      resolution.items.map((item) => [item.deadLetterId, item]),
+    );
+    const currentById = new Map(
+      summary.deadLetters.map((job) => [String(job.id), job]),
+    );
+    const observedIds = new Set(
+      resolution.items
+        .filter((item) => item.observed)
+        .map((item) => item.deadLetterId),
+    );
+
+    // Retomamos apenas crescimento monotono por IDs que a decisao original ja
+    // cercaria preventivamente. Remocao, troca de metadados ou nova falha fonte
+    // continuam exigindo intervencao explicita.
+    if (summary.sourceFailures.length !== resolution.observedSourceCount) {
+      return false;
+    }
+    if ([...observedIds].some((id) => !currentById.has(id))) return false;
+    for (const [id, job] of currentById) {
+      const recorded = recordedById.get(id);
+      if (
+        !recorded ||
+        recorded.schemaVersion !== job.data.schemaVersion ||
+        recorded.sourceJobName !== job.data.sourceJobName
+      ) {
+        return false;
+      }
+    }
+
+    const originalObservedSummary: DeadLetterGroupSummary = {
+      ...summary,
+      deadLetters: summary.deadLetters.filter((job) =>
+        observedIds.has(String(job.id)),
+      ),
+    };
+    return (
+      this.deadLetterGroupScopeRevision(originalObservedSummary) ===
+      resolution.scopeRevision
+    );
+  }
+
+  private assertResolutionItems(
+    resolution: BackgroundDeadLetterResolutionRecord,
+    items: DeadLetterGroupSummary['items'],
+  ): void {
+    const recorded = new Map(
+      resolution.items.map((item) => [item.deadLetterId, item]),
+    );
+    if (
+      items.some((item) => {
+        const persisted = recorded.get(item.deadLetterId);
+        return (
+          !persisted ||
+          persisted.schemaVersion !== item.schemaVersion ||
+          persisted.sourceJobName !== item.sourceJobName ||
+          (item.observed && !persisted.observed)
+        );
+      })
+    ) {
+      throw new ConflictException(
+        'Um envelope da DLQ pertence a outra resolucao',
+      );
+    }
+  }
+
+  private async withDeadLetterResolutionLock<T>(
+    client: ReturnType<typeof backgroundJobsRedisOps>,
+    groupKey: string,
+    operation: (lock: DeadLetterResolutionLock) => Promise<T>,
+  ): Promise<T> {
+    const lockToken = randomUUID();
+    const lockKey = `${this.queuePrefix()}:ops:resolution:lock-v1:${groupKey}`;
+    const acquired = await client.set(
+      lockKey,
+      lockToken,
+      'PX',
+      DEAD_LETTER_RESOLUTION_LOCK_TTL_MS,
+      'NX',
+    );
+    if (acquired !== 'OK') {
+      throw new ConflictException('Resolucao da DLQ ja esta em andamento');
+    }
+
+    let ownershipLost = false;
+    const assertLockOwned = async () => {
+      if (ownershipLost || (await client.get(lockKey)) !== lockToken) {
+        ownershipLost = true;
+        throw new ServiceUnavailableException(
+          'A posse do lock da resolucao da DLQ foi perdida',
+        );
+      }
+    };
+    const renewal = setInterval(() => {
+      void client
+        .eval(
+          `
+if redis.call('get', KEYS[1]) == ARGV[1] then
+  return redis.call('pexpire', KEYS[1], ARGV[2])
+end
+return 0
+`,
+          1,
+          lockKey,
+          lockToken,
+          String(DEAD_LETTER_RESOLUTION_LOCK_TTL_MS),
+        )
+        .then((result) => {
+          if (Number(result) !== 1) {
+            ownershipLost = true;
+            this.reportInfrastructureError(
+              'dead-letter-resolution-lock-renewal',
+              new Error('lock ownership lost'),
+            );
+          }
+        })
+        .catch((error: unknown) => {
+          ownershipLost = true;
+          this.reportInfrastructureError(
+            'dead-letter-resolution-lock-renewal',
+            error,
+          );
+        });
+    }, DEAD_LETTER_RESOLUTION_LOCK_RENEW_MS);
+    renewal.unref?.();
+
+    try {
+      return await operation({
+        key: lockKey,
+        token: lockToken,
+        assertOwned: assertLockOwned,
       });
-      // A falha original permanece no sorted set do BullMQ ate sua retencao
-      // expirar. Sem este tombstone, o reconciler recriaria a DLQ removida e
-      // poderia permitir um segundo redrive depois da retencao do job novo.
-      await client.set(
-        this.redriveTombstoneKey(deadLetterJobId),
-        'v1',
-        'PX',
-        REDRIVE_TOMBSTONE_TTL_MS,
-        'NX',
-      );
-      await deadLetter.remove();
-      await this.observability.refreshNow();
-      this.logger.warn(
-        JSON.stringify({
-          event: 'background_job_redriven',
-          job: sourceJobName,
-          executionRef: deadLetter.data.sourceJobRef,
-          redriveJobRef: this.hash(redriveJobId).slice(0, 24),
-        }),
-      );
-      return {
-        redriven: true,
-        sourceJobName,
-        redriveJobId,
-        queuedAt: new Date().toISOString(),
-      };
     } finally {
+      clearInterval(renewal);
       try {
         await client.eval(
           `
@@ -453,11 +1414,62 @@ return 0
           lockToken,
         );
       } catch (error) {
-        // O lock tem TTL. Uma falha ao libera-lo nao deve mascarar o resultado
-        // original do redrive, mas precisa aparecer como falha operacional.
-        this.reportInfrastructureError('redrive-lock-release', error);
+        this.reportInfrastructureError(
+          'dead-letter-resolution-lock-release',
+          error,
+        );
       }
     }
+  }
+
+  private resolutionResult(
+    resolution: BackgroundDeadLetterResolutionRecord,
+    alreadyResolved: boolean,
+  ) {
+    const completedAt =
+      resolution.completedAt?.toISOString() ?? new Date().toISOString();
+    const resolvedEnvelopeCount = resolution.items.filter(
+      (item) => item.observed,
+    ).length;
+    if (resolution.outcome === BackgroundDeadLetterResolutionOutcome.REDRIVE) {
+      return {
+        redriven: true,
+        alreadyResolved,
+        resolutionId: resolution.id,
+        sourceJobName: resolution.sourceJobName,
+        redriveJobId: resolution.redriveJobId,
+        resolvedEnvelopeCount,
+        queuedAt: completedAt,
+      };
+    }
+    return {
+      discarded: true,
+      alreadyResolved,
+      resolutionId: resolution.id,
+      category: resolution.category,
+      resolvedEnvelopeCount,
+      removedDeadLetterCount: resolution.removedDeadLetterCount,
+      removedSourceCount: resolution.removedSourceCount,
+      completedAt,
+    };
+  }
+
+  private logDeadLetterResolution(
+    resolution: BackgroundDeadLetterResolutionRecord,
+  ): void {
+    this.logger.warn(
+      JSON.stringify({
+        event:
+          resolution.outcome === BackgroundDeadLetterResolutionOutcome.REDRIVE
+            ? 'background_job_redriven'
+            : 'background_job_dead_letter_discarded',
+        job: resolution.sourceJobName ?? 'unknown',
+        executionRef: resolution.sourceJobRef,
+        resolutionRef: this.hash(resolution.id).slice(0, 24),
+        resolvedEnvelopeCount: resolution.items.filter((item) => item.observed)
+          .length,
+      }),
+    );
   }
 
   private requestSchedulerSync(): void {
@@ -536,25 +1548,53 @@ return 0
     );
 
     if (!finalFailure || !this.deadLetterQueue) return;
-    const data = failureEnvelope;
-    void this.deadLetterQueue
-      .add('background.dead-letter', data, {
-        jobId: deadLetterJobId(data),
-      })
-      .then(() => {
-        this.logger.error(
-          JSON.stringify({
-            event: 'background_job_dead_lettered',
-            job: data.sourceJobName,
-            executionRef: data.sourceJobRef,
-            attempts: data.attempts,
-            errorFingerprint: data.errorFingerprint,
-          }),
-        );
-      })
-      .catch((dlqError: unknown) =>
+    void this.writeFinalFailureToDeadLetter(job, failureEnvelope).catch(
+      (dlqError: unknown) =>
         this.reportInfrastructureError('dead-letter-write', dlqError),
-      );
+    );
+  }
+
+  private async writeFinalFailureToDeadLetter(
+    sourceJob: Job<BackgroundJobData, BackgroundJobResult>,
+    data: DeadLetterJobData,
+  ): Promise<void> {
+    const deadLetterQueue = this.deadLetterQueue;
+    if (!deadLetterQueue) return;
+    const client = backgroundJobsRedisOps(await deadLetterQueue.client);
+    const jobId = deadLetterJobId(data);
+    if (
+      await this.cleanupRedrivenFailure(
+        client,
+        sourceJob,
+        deadLetterQueue,
+        jobId,
+      )
+    ) {
+      return;
+    }
+
+    await deadLetterQueue.add('background.dead-letter', data, { jobId });
+    // O fence pode ser confirmado enquanto o add BullMQ esta em voo. A
+    // segunda leitura transforma essa corrida em limpeza idempotente.
+    if (
+      await this.cleanupRedrivenFailure(
+        client,
+        sourceJob,
+        deadLetterQueue,
+        jobId,
+      )
+    ) {
+      return;
+    }
+    this.logger.error(
+      JSON.stringify({
+        event: 'background_job_dead_lettered',
+        job: data.sourceJobName,
+        executionRef: data.sourceJobRef,
+        attempts: data.attempts,
+        errorFingerprint: data.errorFingerprint,
+      }),
+    );
   }
 
   private startFailedJobReconciliation(): void {
@@ -783,10 +1823,6 @@ return 0
     }
   }
 
-  private redriveScheduledAt(data: DeadLetterJobData): number | null {
-    return this.parseCanonicalTimestamp(data.scheduledAt);
-  }
-
   private parseCanonicalTimestamp(value: unknown): number | null {
     if (typeof value !== 'string') return null;
     const timestamp = Date.parse(value);
@@ -802,13 +1838,20 @@ return 0
     return `${this.queuePrefix()}:ops:redrive:completed-v1:${this.hash(deadLetterId)}`;
   }
 
+  private resolutionTombstoneKey(deadLetterId: string): string {
+    return `${this.queuePrefix()}:ops:resolution:terminal-v1:${this.hash(deadLetterId)}`;
+  }
+
   private async cleanupRedrivenFailure(
     client: ReturnType<typeof backgroundJobsRedisOps>,
     sourceJob: Job<BackgroundJobData, BackgroundJobResult>,
     deadLetterQueue: NonNullable<BackgroundJobsService['deadLetterQueue']>,
     deadLetterId: string,
   ): Promise<boolean> {
-    if (!(await client.get(this.redriveTombstoneKey(deadLetterId)))) {
+    if (
+      !(await client.get(this.resolutionTombstoneKey(deadLetterId))) &&
+      !(await client.get(this.redriveTombstoneKey(deadLetterId)))
+    ) {
       return false;
     }
     const recreatedDeadLetter = await deadLetterQueue.getJob(deadLetterId);

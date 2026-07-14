@@ -1,0 +1,255 @@
+.pc-dlq {
+  padding: 18px;
+  display: grid;
+  gap: 14px;
+  border-color: color-mix(in srgb, var(--warning) 26%, var(--border));
+}
+
+.pc-dlq-head,
+.pc-dlq-title-row,
+.pc-dlq-row,
+.pc-dlq-meta,
+.pc-dlq-notice,
+.pc-dlq-error,
+.pc-dlq-empty,
+.pc-dlq-warning {
+  display: flex;
+  align-items: center;
+}
+
+.pc-dlq-head {
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.pc-dlq-title-row {
+  gap: 9px;
+  color: var(--text);
+}
+
+.pc-dlq-title-row strong {
+  font-size: 14px;
+}
+
+.pc-dlq-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 12%, transparent);
+}
+
+.pc-dlq-count {
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.pc-dlq-count.is-alert {
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 13%, transparent);
+}
+
+.pc-dlq-count.is-clear {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+}
+
+.pc-dlq-head p {
+  margin: 5px 0 0;
+  max-width: 760px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.pc-dlq-list {
+  display: grid;
+  gap: 8px;
+  max-height: 560px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.pc-dlq-row {
+  justify-content: space-between;
+  gap: 18px;
+  padding: 12px 13px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface-2) 72%, transparent);
+}
+
+.pc-dlq-row-main {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+
+.pc-dlq-job {
+  font-size: 13px;
+  font-weight: 720;
+  color: var(--text);
+}
+
+.pc-dlq-meta {
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.pc-dlq-row code {
+  overflow: hidden;
+  color: var(--muted-2);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pc-dlq-notice,
+.pc-dlq-error,
+.pc-dlq-empty,
+.pc-dlq-warning {
+  gap: 8px;
+  border-radius: 9px;
+  font-size: 12px;
+}
+
+.pc-dlq-notice {
+  padding: 10px 12px;
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 10%, transparent);
+}
+
+.pc-dlq-error {
+  padding: 10px 12px;
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+}
+
+.pc-dlq-state {
+  padding: 18px 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.pc-dlq-empty {
+  padding: 16px;
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 7%, transparent);
+}
+
+.pc-dlq-empty div {
+  display: grid;
+  gap: 3px;
+}
+
+.pc-dlq-empty span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.pc-dlq-dialog {
+  display: grid;
+  gap: 16px;
+}
+
+.pc-dlq-preview {
+  display: grid;
+  gap: 12px;
+  padding: 13px;
+  border: 1px solid color-mix(in srgb, var(--warning) 28%, var(--border));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--warning) 5%, var(--surface-2));
+}
+
+.pc-dlq-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+  margin: 0;
+}
+
+.pc-dlq-preview-grid div {
+  min-width: 0;
+}
+
+.pc-dlq-preview-grid dt,
+.pc-dlq-confirmation-code span {
+  margin-bottom: 3px;
+  color: var(--muted-2);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.pc-dlq-preview-grid dd {
+  margin: 0;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.pc-dlq-preview code,
+.pc-dlq-confirmation-code code {
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-size: 11px;
+}
+
+.pc-dlq-preview-errors,
+.pc-dlq-confirmation-code {
+  display: grid;
+  gap: 5px;
+}
+
+.pc-dlq-preview-errors {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.pc-dlq-confirmation-code {
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface-3) 74%, transparent);
+}
+
+.pc-dlq-warning {
+  align-items: flex-start;
+  padding: 12px;
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 10%, transparent);
+}
+
+.pc-dlq-warning svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.pc-dlq-warning p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+@media (max-width: 720px) {
+  .pc-dlq-head,
+  .pc-dlq-row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .pc-dlq-row .ds-btn {
+    width: 100%;
+  }
+
+  .pc-dlq-preview-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -6,22 +6,22 @@
 
 ## Resultado
 
-| Horizonte                                 | Peso no programa |     Conclusão | Contribuição ponderada |
-| ----------------------------------------- | ---------------: | ------------: | ---------------------: |
-| P0 — consistência e segurança fundacional |              30% |           93% |              27,9 p.p. |
-| P1 — plataforma operacional e Onda 2      |              35% | 63,55% ≈ 64% |             22,24 p.p. |
-| P2 — produto, mercado e operação real     |              25% |           15% |              3,75 p.p. |
-| P3 — estratégia de escala                 |              10% |            0% |                 0 p.p. |
-| **Programa completo**                     |         **100%** |               |       **53,89% ≈ 54%** |
+| Horizonte                                 | Peso no programa |    Conclusão | Contribuição ponderada |
+| ----------------------------------------- | ---------------: | -----------: | ---------------------: |
+| P0 — consistência e segurança fundacional |              30% |          93% |              27,9 p.p. |
+| P1 — plataforma operacional e Onda 2      |              35% | 63,85% ≈ 64% |             22,35 p.p. |
+| P2 — produto, mercado e operação real     |              25% |          15% |              3,75 p.p. |
+| P3 — estratégia de escala                 |              10% |           0% |                 0 p.p. |
+| **Programa completo**                     |         **100%** |              |       **54,00% ≈ 54%** |
 
 A fundação técnica ativa, considerando somente P0 e P1 com o mesmo peso, está
-em **78,275% ≈ 78%**. O programa completo chegou a 54%, mas isso não significa
+em **78,425% ≈ 78%**. O programa completo chegou a 54%, mas isso não significa
 que o produto está pronto para produção: a parte ainda aberta concentra
 homologação, integração, mercado, fiscal, frontend, pentest e operação real.
-Os cálculos ponderados usam a maturidade exata de P1, `63,55%`; `64%` é apenas
+Os cálculos ponderados usam a maturidade exata de P1, `63,85%`; `64%` é apenas
 o headline arredondado.
 
-A execução interna da Onda 2C está em aproximadamente **70%**. Carga, alertas,
+A execução interna da Onda 2C está em aproximadamente **72%**. Carga, alertas,
 Pattern, Outcome e Consolidation saíram dos timers globais de produção para o
 worker; Initiative está catalogada, mas hard-blocked. Consumer Kafka produtivo,
 fencing ponta a ponta e fila crítica dedicada continuam pendentes. O corte final
@@ -50,16 +50,16 @@ Os pesos refletem risco e valor:
 
 ### Decomposição do P1
 
-| Subfrente P1                        | Peso dentro do P1 | Maturidade comprovada |    Contribuição |
-| ----------------------------------- | ----------------: | --------------------: | --------------: |
-| CI obrigatório e testes isolados    |               15% |                   92% |       13,8 p.p. |
-| Observabilidade, tracing e operação |               20% |                   80% |       16,0 p.p. |
-| Workers, filas e recuperabilidade   |               15% |                   95% |      14,25 p.p. |
-| Retenção e ciclo de vida            |               15% |                   50% |        7,5 p.p. |
-| Design system, WCAG, rotas e mobile |               15% |                   20% |        3,0 p.p. |
-| OpenAPI, webhooks e SDK             |               10% |                    5% |        0,5 p.p. |
-| Evals e linguagem científica da IA  |               10% |                   85% |        8,5 p.p. |
-| **P1 calculado**                    |          **100%** |                       | **63,55% ≈ 64%** |
+| Subfrente P1                        | Peso dentro do P1 | Maturidade comprovada |     Contribuição |
+| ----------------------------------- | ----------------: | --------------------: | ---------------: |
+| CI obrigatório e testes isolados    |               15% |                   94% |        14,1 p.p. |
+| Observabilidade, tracing e operação |               20% |                   80% |        16,0 p.p. |
+| Workers, filas e recuperabilidade   |               15% |                   95% |       14,25 p.p. |
+| Retenção e ciclo de vida            |               15% |                   50% |         7,5 p.p. |
+| Design system, WCAG, rotas e mobile |               15% |                   20% |         3,0 p.p. |
+| OpenAPI, webhooks e SDK             |               10% |                    5% |         0,5 p.p. |
+| Evals e linguagem científica da IA  |               10% |                   85% |         8,5 p.p. |
+| **P1 calculado**                    |          **100%** |                       | **63,85% ≈ 64%** |
 
 O ganho de 55% para 64% em P1 vem de evidência local acumulada: pilha completa com
 Collector, Tempo, Prometheus, Alertmanager, Blackbox e Grafana; dashboard
@@ -115,7 +115,8 @@ sem identidade estável já provada para replay histórico.
 Entregue ou substancialmente concluído:
 
 - CI com instalação imutável, lint, typecheck e build do monorepo verdes; matriz
-  local com 137 suítes/715 testes unitários, 15/63 de integração e 1/1 E2E;
+  local com 137 suítes/724 testes unitários, 16/66 de integração e 2 suítes/6
+  testes E2E;
 - prova multiprocesso aprovada com API/worker separados, Redis real, schema
   PostgreSQL descartável, Deadline e os três ciclos Sinapse extraídos;
 - métricas, logs, readiness, correlação e OTel/OTLP em API/worker;
@@ -149,9 +150,15 @@ Entregue ou substancialmente concluído:
   dedupe e descarte de execução superada; alertas com compare-and-set, auditoria
   transacional e falha propagada para retry/DLQ;
 - reconciler de failures no startup e a cada 60 segundos, limitado a 5 × 100 por
-  ciclo, com envelope sanitizado, ID determinístico e tombstone de redrive por
-  30 dias consultado antes/depois da escrita; na corrida, remove DLQ recriada e
-  source ainda em `failed`;
+  ciclo, com envelope sanitizado, ID determinístico, tombstone terminal por 30
+  dias consultado antes/depois da escrita e journal durável; na corrida, remove
+  DLQ recriada e source ainda em `failed`;
+- redrive/descarte com preview vinculado a `groupKey`/`scopeRevision`, journals
+  de decisão e reparo, fencing, CAS e auditoria transacional; a prova obrigatória
+  usa PostgreSQL, Redis, BullMQ e Worker reais para seis cenários de sucesso,
+  concorrência, legado e retomada após crash;
+- rotas HTTP administrativas provadas ponta a ponta com JWT vigente, identidade
+  recarregada, allowlist de superadmin, CSRF, MFA, DTO, conflito 409 e rate limit;
 - Pattern, Outcome e Consolidation com ownership do worker, watermarks
   monotônicos, `stateKey`, locks/CAS tenant-filial e descarte de execução fora de
   ordem; a prova de Pattern reentra após lease fantasma, e o health usa o
@@ -185,11 +192,14 @@ Principais lacunas:
   produção; Initiative e autopilot permanecem suspensos;
 - fence/`AbortSignal` ainda não alcança todos os efeitos do handler e a fila
   compartilhada não reserva capacidade crítica;
-- flags equivalentes da API/worker ainda dependem de configuração simétrica;
+- flags equivalentes foram fixadas como `false` na API e no worker do Railway,
+  mas ainda não existe verificação cruzada automática entre réplicas;
   Outcome precisa de índice/cursor para backlog histórico, e decisão/feedback
   ainda precisam de FKs compostas tenant/filial no banco;
-- o redrive cruza auditoria PostgreSQL e estado Redis sem transação distribuída;
-  o tombstone reduz a janela, mas ainda não existe journal DB crash-atômico;
+- redrive e descarte da DLQ agora compartilham lock/tombstone terminal e journal
+  PostgreSQL recuperável; provas reais cobrem descarte, redrive, decisão
+  concorrente, retry, legado, reparo e retomadas `REQUESTED`/`REDIS_FENCED`.
+  Ainda falta a execução controlada em produção;
 - KMS/object lock, restore de arquivo e particionamento medido;
 - design system, WCAG, testes frontend, URLs reais e performance mobile;
 - OpenAPI estável, webhook assinado e SDK.

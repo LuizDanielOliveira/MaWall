@@ -373,6 +373,65 @@ export type PlatformTenant = {
   _count: { users: number; branches: number };
 };
 
+export type BackgroundDeadLetterDiscardCategory =
+  | "DEPLOYMENT_VERSION_SKEW"
+  | "OBSOLETE_JOB"
+  | "INVALID_LEGACY_ENVELOPE"
+  | "OPERATOR_CONFIRMED_NO_REPLAY";
+
+export type PlatformBackgroundDeadLetter = {
+  id: string | null;
+  state: string;
+  actionable: boolean;
+  queuedAt: string;
+  data: {
+    schemaVersion: 1 | 2;
+    sourceQueue: "background-v1";
+    sourceJobName: string;
+    sourceJobRef: string;
+    scheduledAt?: string | null;
+    attempts: number;
+    failedAt: string;
+    errorType: string;
+    errorFingerprint: string;
+  } | null;
+};
+
+export type BackgroundDeadLetterResolutionPreview = {
+  requestedDeadLetterId: string;
+  groupKey: string;
+  scopeRevision: string;
+  sourceQueue: "background-v1";
+  sourceJobRef: string;
+  sourceJobName: string;
+  scheduledAt: string | null;
+  attempts: number;
+  deadLetterCount: number;
+  sourceFailureCount: number;
+  envelopes: Array<{
+    id: string;
+    state: string;
+    schemaVersion: 1 | 2;
+    sourceJobName: string;
+    failedAt: string;
+    errorType: string;
+    errorFingerprint: string;
+  }>;
+  discardEnabled: boolean;
+  confirmation: string;
+};
+
+export type BackgroundDeadLetterDiscardResult = {
+  discarded: true;
+  alreadyResolved: boolean;
+  resolutionId: string;
+  category: BackgroundDeadLetterDiscardCategory;
+  resolvedEnvelopeCount: number;
+  removedDeadLetterCount: number;
+  removedSourceCount: number;
+  completedAt: string;
+};
+
 export type RoleRef = { id: string; key: string; name: string };
 
 export type AdminUser = {
@@ -2934,6 +2993,37 @@ export const api = {
       openSessions: number;
       openRegisters: number;
     }>("/platform/overview", { token });
+  },
+
+  platformBackgroundDeadLetters(token: string, limit = 100) {
+    return apiFetch<PlatformBackgroundDeadLetter[]>(
+      "/platform/background-jobs/dead-letter",
+      { token, query: { limit } },
+    );
+  },
+
+  platformBackgroundDeadLetterPreview(token: string, deadLetterId: string) {
+    return apiFetch<BackgroundDeadLetterResolutionPreview>(
+      `/platform/background-jobs/dead-letter/${encodeURIComponent(deadLetterId)}/preview`,
+      { token },
+    );
+  },
+
+  platformDiscardBackgroundDeadLetter(
+    token: string,
+    deadLetterId: string,
+    body: {
+      confirmation: string;
+      expectedGroupKey: string;
+      expectedScopeRevision: string;
+      reason: string;
+      category: BackgroundDeadLetterDiscardCategory;
+    },
+  ) {
+    return apiFetch<BackgroundDeadLetterDiscardResult>(
+      `/platform/background-jobs/dead-letter/${encodeURIComponent(deadLetterId)}/discard`,
+      { method: "POST", token, body },
+    );
   },
 
   platformTenantDetail(token: string, id: string) {

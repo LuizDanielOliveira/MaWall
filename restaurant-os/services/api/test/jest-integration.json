@@ -12,6 +12,7 @@
     "<rootDir>/domain-events/inbox.integration.spec.ts",
     "<rootDir>/domain-events/outbox-quarantine.integration.spec.ts",
     "<rootDir>/background-jobs/background-job-lease.integration.spec.ts",
+    "<rootDir>/background-jobs/background-dead-letter-resolution.integration.spec.ts",
     "<rootDir>/operational-load/load-monitor.integration.spec.ts",
     "<rootDir>/operational-alerts/alerts-engine.integration.spec.ts",
     "<rootDir>/core-ai/ai-state-idempotency.integration.spec.ts",

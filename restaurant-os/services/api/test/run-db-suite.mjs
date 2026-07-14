@@ -6,7 +6,9 @@ import { Client } from 'pg';
 const ALLOWED_SUITES = new Set([
   './test/jest-integration.json',
   './test/jest-e2e.json',
+  './test/jest-background-jobs-resolution.json',
 ]);
+const REDIS_SUITE = './test/jest-background-jobs-resolution.json';
 const LOCAL_DATABASE_HOSTS = new Set([
   'localhost',
   '127.0.0.1',
@@ -14,6 +16,7 @@ const LOCAL_DATABASE_HOSTS = new Set([
   '[::1]',
   'postgres',
 ]);
+const LOCAL_REDIS_HOSTS = new Set([...LOCAL_DATABASE_HOSTS, 'redis']);
 
 const suiteConfig = process.argv[2];
 
@@ -53,11 +56,17 @@ const childEnvironment = {
   JWT_REFRESH_SECRET: 'test-only-refresh-secret-32-characters',
   CORS_ORIGIN: 'http://localhost:5173',
   FRONTEND_URL: 'http://localhost:5173',
-  REDIS_URL: '',
+  REDIS_URL:
+    suiteConfig === REDIS_SUITE
+      ? safeLocalRedisUrl(process.env.TEST_REDIS_URL)
+      : '',
   KAFKA_BROKERS: '',
   ANTHROPIC_API_KEY: '',
   MAPBOX_TOKEN: '',
-  SUPER_ADMIN_EMAILS: '',
+  SUPER_ADMIN_EMAILS:
+    suiteConfig === './test/jest-e2e.json'
+      ? 'superadmin.e2e@mawall.invalid'
+      : '',
   RAILWAY_PUBLIC_DOMAIN: '',
   KAFKA_ENABLED: 'false',
   OUTBOX_RELAY_ENABLED: 'false',
@@ -139,6 +148,27 @@ function parseSafeBaseUrl(connectionString) {
   }
 
   return url;
+}
+
+function safeLocalRedisUrl(connectionString) {
+  if (!connectionString) {
+    fail(
+      'TEST_REDIS_URL is required for the background-jobs resolution suite.',
+    );
+  }
+  let url;
+  try {
+    url = new URL(connectionString);
+  } catch {
+    fail('TEST_REDIS_URL is not a valid URL.');
+  }
+  if (url.protocol !== 'redis:' && url.protocol !== 'rediss:') {
+    fail('TEST_REDIS_URL must use redis:// or rediss://.');
+  }
+  if (!LOCAL_REDIS_HOSTS.has(url.hostname.toLowerCase())) {
+    fail('TEST_REDIS_URL must point to localhost or the CI redis service.');
+  }
+  return url.toString();
 }
 
 async function withAdminClient(operation) {

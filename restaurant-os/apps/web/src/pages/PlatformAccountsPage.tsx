@@ -18,6 +18,7 @@ import {
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 import { useAuth } from "../auth/auth-context";
+import { BackgroundJobsDeadLetterPanel } from "../components/platform/BackgroundJobsDeadLetterPanel";
 import { api, ApiError } from "../lib/api";
 import { config } from "../lib/config";
 import { Button, EmptyState, Field, Input, RealtimeStatus } from "../ui/components";
@@ -718,6 +719,8 @@ export function PlatformAccountsPage() {
             <canvas ref={sparkRef} className="pc-spark" />
           </div>
         </section>
+
+        <BackgroundJobsDeadLetterPanel token={token ?? ""} />
 
         {/* GRID PRINCIPAL */}
         <section className="pc-grid">

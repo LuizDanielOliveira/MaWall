@@ -56,6 +56,7 @@ describe('background jobs operational validation', () => {
   it('mantem redrive manual desabilitado por padrao', () => {
     const parsed = validateEnv(base);
     expect(parsed.BACKGROUND_JOBS_REDRIVE_ENABLED).toBe('false');
+    expect(parsed.BACKGROUND_JOBS_DISCARD_ENABLED).toBe('false');
     expect(parsed.BACKGROUND_JOBS_CONCURRENCY).toBe(3);
     expect(parsed.LOAD_MONITOR_ENABLED).toBe('auto');
     expect(parsed.LOAD_MONITOR_INTERVAL_MS).toBe(15_000);

@@ -182,10 +182,19 @@ aceito como saudável.
 
 ### MaWallDeadLetterPresent
 
-Trate como SEV1 sem período de tolerância. Preserve o envelope, corrija a causa,
-prove idempotência e siga o redrive manual em
+Trate como SEV1 sem período de tolerância e preserve o envelope. Primeiro
+classifique a decisão terminal: use **redrive** somente quando a causa foi
+corrigida, a idempotência foi provada e o efeito ainda precisa acontecer; use
+**resolução sem replay** quando o envelope é artefato comprovado de rollout,
+legado inválido ou efeito obsoleto e reexecutá-lo seria incorreto. Siga o fluxo
+com preview autoritativo, MFA, journal e kill switch em
 [background jobs](./background-jobs-operacao.md#retry-falha-e-dlq). Nunca remova
-diretamente no Redis.
+diretamente no Redis nem converta automaticamente todo dead-letter em replay.
+Se o POST terminal retornar erro, perder a conexão ou coincidir com restart,
+desligue **os dois** switches antes de qualquer retry e trate o resultado como
+desconhecido. Consulte o journal e siga a
+[recuperação de resolução interrompida](./background-jobs-operacao.md#recuperacao-de-resolucao-terminal-interrompida);
+DLQ vazia e health verde, isoladamente, não provam conclusão ou enqueue.
 
 ### MaWallOutboxNotReady
 

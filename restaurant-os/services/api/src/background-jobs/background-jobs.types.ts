@@ -234,3 +234,23 @@ export interface RedriveRequest {
   reason: string;
   actor: RedriveActor;
 }
+
+export const DeadLetterDiscardCategory = {
+  DeploymentVersionSkew: 'DEPLOYMENT_VERSION_SKEW',
+  ObsoleteJob: 'OBSOLETE_JOB',
+  InvalidLegacyEnvelope: 'INVALID_LEGACY_ENVELOPE',
+  OperatorConfirmedNoReplay: 'OPERATOR_CONFIRMED_NO_REPLAY',
+} as const;
+
+export type DeadLetterDiscardCategory =
+  (typeof DeadLetterDiscardCategory)[keyof typeof DeadLetterDiscardCategory];
+
+export interface DiscardDeadLetterRequest {
+  deadLetterJobId: string;
+  confirmation: string;
+  expectedGroupKey: string;
+  expectedScopeRevision: string;
+  reason: string;
+  category: DeadLetterDiscardCategory;
+  actor: RedriveActor;
+}

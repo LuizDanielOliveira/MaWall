@@ -12,15 +12,16 @@ As suítes com banco exigem `TEST_DATABASE_URL`. Não existe fallback para
 
 ## Suítes
 
-| Comando                                          | Escopo                                    | Banco                               |
-| ------------------------------------------------ | ----------------------------------------- | ----------------------------------- |
-| `pnpm test:unit`                                 | regras puras, serviços mockados e guards  | não                                 |
-| `pnpm test:integration`                          | Prisma, projeções, Inbox, IA e quarentena | schema descartável                  |
-| `pnpm test:e2e`                                  | aplicação Nest e endpoints HTTP           | schema descartável                  |
-| `pnpm --filter api test:background-jobs:process` | API e worker separados via BullMQ         | schema + prefixo Redis descartáveis |
-| `pnpm test:outbox-kafka:process`                 | relay, Kafka e redelivery pela Inbox      | schema descartável + Redpanda       |
-| `pnpm observability:validate`                    | Compose, componentes, regras e testes     | não                                 |
-| `pnpm ci:static`                                 | lint, typecheck, build e unitários        | não                                 |
+| Comando                                             | Escopo                                    | Banco                               |
+| --------------------------------------------------- | ----------------------------------------- | ----------------------------------- |
+| `pnpm test:unit`                                    | regras puras, serviços mockados e guards  | não                                 |
+| `pnpm test:integration`                             | Prisma, projeções, Inbox, IA e quarentena | schema descartável                  |
+| `pnpm test:e2e`                                     | aplicação Nest e endpoints HTTP           | schema descartável                  |
+| `pnpm --filter api test:background-jobs:process`    | API e worker separados via BullMQ         | schema + prefixo Redis descartáveis |
+| `pnpm --filter api test:background-jobs:resolution` | descarte, retry e reparo do journal/DLQ   | schema + prefixo Redis descartáveis |
+| `pnpm test:outbox-kafka:process`                    | relay, Kafka e redelivery pela Inbox      | schema descartável + Redpanda       |
+| `pnpm observability:validate`                       | Compose, componentes, regras e testes     | não                                 |
+| `pnpm ci:static`                                    | lint, typecheck, build e unitários        | não                                 |
 
 O executor das suítes de integração:
 
@@ -78,15 +79,25 @@ A DLQ v2 também cobre a perda do listener `failed`: o worker reconcilia no
 startup e a cada 60 segundos, limita cada ciclo a cinco páginas de 100 failures,
 usa ID determinístico, não persiste mensagem/stack e normaliza o erro antes do
 fingerprint. Testes verificam deduplicação, retomada do cursor e a consulta do
-tombstone de redrive antes e depois da escrita. O tombstone expira em 30 dias e
-impede que uma falha já redirigida reapareça durante a retenção da fila principal.
+tombstone terminal antes e depois da escrita. O tombstone expira em 30 dias e
+impede que uma falha já resolvida reapareça durante a retenção da fila principal.
 O redrive v2 exige `scheduledAt` ISO-8601 canônico para carga/alertas. Jobs não
 temporais podem usar `null` e recebem timestamp manual controlado; envelope v1
 temporal incompleto permanece apenas legível e falha fechado para redrive. Se o
 tombstone surgir depois do `add`, o reconciler remove a DLQ recriada e o source
 job ainda em `failed`.
-O teste não transforma Redis e PostgreSQL em uma transação distribuída: não há
-journal DB crash-atômico para o redrive nesta fatia.
+Redrive e descarte compartilham lock terminal, tombstones e um journal
+PostgreSQL único por grupo. A integração exercita criação concorrente,
+`REQUESTED -> REDIS_FENCED -> COMPLETED`, lookup por ambos os IDs v1/v2 e
+auditorias de intenção/conclusão sem duplicação. Os testes unitários cobrem o
+par legado/v2, remoção da falha fonte, retry terminal, flag fail-closed e
+compatibilidade do tombstone legado. A prova `test:background-jobs:resolution`
+usa PostgreSQL, Redis e BullMQ reais: falha um source job, cria o par v1/v2,
+valida o preview e o escopo, descarta o grupo, repete sem efeito e simula rollback
+dos tombstones com envelope restaurado. O journal concluído precisa reparar o
+Redis, remover o artefato e auditar o executor sem reenfileirar. PostgreSQL e
+Redis continuam stores distintos, mas o journal torna cada fronteira retomável
+e impede resultados terminais contraditórios.
 
 As provas PostgreSQL novas não mockam `$transaction`: dois pools independentes
 demonstram rollback conjunto de snapshot/evento/outbox, ausência de duplicação,
@@ -184,6 +195,14 @@ try {
 }
 ```
 
+Para a prova terminal específica, use o mesmo PostgreSQL e Redis locais:
+
+```powershell
+$env:TEST_DATABASE_URL = "postgresql://restaurant:restaurant@127.0.0.1:5432/restaurant_os"
+$env:TEST_REDIS_URL = "redis://127.0.0.1:6389"
+pnpm --filter api test:background-jobs:resolution
+```
+
 O container Redis é removido pelo `--rm`. O coordenador da prova ainda usa um
 prefixo aleatório e verifica que não deixou chaves antes de encerrar.
 
@@ -229,13 +248,16 @@ O procedimento completo de subida, canary e fault injection está em
 O workflow `restaurant-os-ci` executa instalação com lockfile imutável, geração
 do Prisma Client, contrato multitenant/operacional, validação da observabilidade,
 lint sem `--fix`, typecheck, build, unitários, provas multiprocesso, integração
-e E2E. A proteção de branch deve exigir o check **Static checks and test
+e E2E. A resolução terminal da DLQ também é um gate obrigatório com Redis,
+BullMQ e PostgreSQL reais. A proteção de branch deve exigir o check **Static checks and test
 suites** antes de merge.
 
-No corte final local da Onda 2C.2, a matriz chegou a 137 suítes/715 testes
-unitários, 15 suítes/63 testes de integração e 1 suíte/1 teste E2E, com 50
+No corte final local da Onda 2C.2, a matriz chegou a 137 suítes/724 testes
+unitários, 16 suítes/66 testes de integração e 2 suítes/6 testes E2E, com 51
 migrations aplicadas em schemas descartáveis. Lint, typecheck e build do
-monorepo ficaram verdes; a prova multiprocesso BullMQ, incluindo recuperação da
+monorepo ficaram verdes; a prova terminal adicional cobre seis cenários reais
+de descarte, redrive, concorrência, legado e retomada após crash. A prova
+multiprocesso BullMQ, incluindo recuperação da
 lease fantasma e watermarks de Pattern/Outcome/Consolidation, a prova Redpanda/Inbox e os
 validadores de observabilidade integram o gate aprovado. Os testes de health
 também provam que um watermark recente continua saudável após a retenção da fila

@@ -142,6 +142,7 @@ export const envSchema = z
       .max(20)
       .default(3),
     BACKGROUND_JOBS_REDRIVE_ENABLED: z.enum(['true', 'false']).default('false'),
+    BACKGROUND_JOBS_DISCARD_ENABLED: z.enum(['true', 'false']).default('false'),
     PROJECTIONS_SCHEDULER_ENABLED: z
       .enum(['auto', 'true', 'false'])
       .default('auto'),

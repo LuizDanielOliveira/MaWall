@@ -164,6 +164,7 @@ provada para replay histórico.
 | `BACKGROUND_JOBS_SNAPSHOT_MAX_AGE_MS`       |         `15000` | idade máxima do último probe válido                |
 | `BACKGROUND_JOBS_MAX_LAG_MULTIPLIER`        |             `3` | janelas sem conclusão antes de falhar readiness    |
 | `BACKGROUND_JOBS_REDRIVE_ENABLED`           |         `false` | kill switch do redrive manual                      |
+| `BACKGROUND_JOBS_DISCARD_ENABLED`           |         `false` | kill switch da resolução sem replay                |
 | `PROJECTIONS_SCHEDULER_INTERVAL_MS`         |          `2000` | intervalo da projeção                              |
 | `DEADLINE_MONITOR_INTERVAL_MS`              |          `5000` | intervalo dos deadlines                            |
 | `LOAD_MONITOR_ENABLED`                      |          `auto` | kill switch da captura de carga                    |
@@ -444,8 +445,13 @@ emitido por schedulers novos e não autoriza inventar identidade ou instante
 lógico ausente. Para v2, `schedulerId`, ID canônico e `scheduledAt` precisam
 convergir; qualquer ambiguidade falha fechado.
 
-Não existe redrive automático. O único fluxo suportado é manual, protegido e
-auditável:
+Não existe redrive ou descarte automático. As duas decisões terminais são
+manuais, protegidas e mutuamente exclusivas para o mesmo grupo operacional. Use
+**redrive** somente quando a causa foi corrigida e o efeito precisa ser
+executado; use **discard** quando a entrada é um artefato comprovado e qualquer
+replay seria incorreto.
+
+### Redrive manual
 
 1. corrigir a causa e provar a idempotência do job;
 2. habilitar temporariamente `BACKGROUND_JOBS_REDRIVE_ENABLED=true` na API;
@@ -476,17 +482,248 @@ no redrive. Envelopes v1 temporais sem identidade e instante canônicos são
 recusados; o operador deve reconciliar o estado atual, e não reconstruir uma
 janela por suposição.
 
-Um tombstone Redis do ID da DLQ, com TTL de 30 dias, impede que o reconciler
-ressuscite o envelope depois do redrive. O reconciler verifica o tombstone antes
-e depois da tentativa de escrita; se o redrive vencer a corrida, o envelope
-recriado e o source job ainda em `failed` são removidos. A checagem prévia reduz
-trabalho e a checagem posterior fecha a janela concorrente.
+### Resolução sem replay
 
-Limite explícito: auditoria em PostgreSQL, enqueue/tombstone em Redis e remoção
-da DLQ não formam uma transação distribuída crash-atômica. Não existe journal
-durável de redrive no banco nesta fatia. IDs determinísticos, lock, auditoria e
-tombstone tornam retries recuperáveis, mas um crash entre stores ainda exige
-reconciliação operacional antes de repetir o comando.
+Para um artefato de deploy/reconciliação comprovado:
+
+1. confirme que API e todos os workers executam a mesma versão e que não há
+   novas falhas;
+2. registre a evidência do incidente e habilite temporariamente
+   `BACKGROUND_JOBS_DISCARD_ENABLED=true` **somente na API**;
+3. entre em `/platform`, abra **Resolução operacional da DLQ** e autentique o
+   step-up MFA solicitado;
+4. selecione o grupo e aguarde o preview autoritativo. Confira job, referência
+   sanitizada, tentativas, composição v1/v2, quantidade de envelopes, falhas
+   fonte e revisão do escopo;
+5. classifique a causa, informe um motivo auditável e digite o código completo
+   `DISCARD:<id>` mostrado no modal. A UI envia o `groupKey` e a revisão exatos
+   do preview; ou consulte
+   `GET /api/platform/background-jobs/dead-letter/:id/preview` e chame
+   `POST /api/platform/background-jobs/dead-letter/:id/discard`:
+
+```json
+{
+  "confirmation": "DISCARD:<id-exato-da-DLQ>",
+  "expectedGroupKey": "<sha256-de-64-caracteres-do-preview>",
+  "expectedScopeRevision": "<sha256-de-64-caracteres-do-preview>",
+  "reason": "Incompatibilidade de versão confirmada durante o deploy",
+  "category": "DEPLOYMENT_VERSION_SKEW"
+}
+```
+
+6. aguarde dois ciclos do reconciler, confirme DLQ zero, lag zero e health
+   operacional `200`; depois volte o kill switch para `false`.
+
+As categorias aceitas são `DEPLOYMENT_VERSION_SKEW`, `OBSOLETE_JOB`,
+`INVALID_LEGACY_ENVELOPE` e `OPERATOR_CONFIRMED_NO_REPLAY`. O POST tem rate
+limit de cinco requisições por minuto e exige JWT vigente, superadmin recarregado
+do banco, CSRF e MFA recente.
+O preview é recalculado no backend e o POST o valida novamente sob o lock. Se
+qualquer envelope, falha fonte, versão, instante ou fingerprint mudar, a API
+responde `409` antes de criar o journal, gravar tombstones ou remover dados. A
+UI também mostra o kill switch desligado antes de solicitar a confirmação.
+
+O journal PostgreSQL `BackgroundDeadLetterResolution` persiste a decisão em
+`REQUESTED -> REDIS_FENCED -> COMPLETED`. A intenção e sua auditoria são gravadas
+na mesma transação; a conclusão e a segunda auditoria também. Um índice único
+por grupo impede `REDRIVE` e `DISCARD` concorrentes. Itens individuais permitem
+que um retry iniciado pelo ID v1 ou v2 encontre a mesma resolução mesmo depois
+de o Redis já ter removido o envelope.
+O `scopeRevision` preserva o conjunto originalmente aprovado; itens derivados
+recebem fence preventivo, mas não são contados como envelopes observados. A
+conclusão usa compare-and-set e a contagem observada durável, evitando auditoria
+duplicada ou subcontagem após crash parcial. Se um restore do Redis recriar um
+envelope de uma resolução já concluída, o mesmo comando reinstala tombstones,
+remove o artefato e grava `background_job.resolution_repaired` para o executor.
+
+O grupo usa `sourceQueue + sourceJobRef + attempts`, com lock Redis renovável.
+Antes da mutação, nomes reconhecidos e `scheduledAt` precisam convergir; mais de
+um job fonte para a mesma referência sanitizada falha fechado. Isso resolve em
+uma única decisão o par legado `unknown/v1` e o envelope reconciliado v2, sem usar
+horário ou fingerprint como heurística.
+
+Tombstones terminais versionados e os tombstones legados de redrive coexistem
+por 30 dias. O reconciler consulta ambos antes e depois do `add`; se perder a
+corrida, remove a DLQ recriada e a falha fonte. O journal permanece como
+evidência durável depois do TTL Redis e permite retomar crashes entre banco,
+fence e remoção. PostgreSQL e Redis continuam stores distintos, mas o journal
+impede decisões terminais contraditórias e torna cada fronteira conhecida
+retomável. Não apague chaves BullMQ diretamente.
+Um tombstone legado `v1` já prova que houve redrive: ele nunca autoriza novo
+enqueue. Tanto o preflight quanto o fence atômico recusam esse caso antes do
+efeito; o rollout mantém os dois kill switches desligados até não existir
+réplica antiga.
+
+### Recuperação de resolução terminal interrompida
+
+Timeout, perda da resposta HTTP, `5xx`, restart ou deploy durante o POST deixam o
+resultado **desconhecido** até que o journal autoritativo seja consultado. Não
+deduza sucesso porque a DLQ sumiu, o health voltou a `200` ou existe tombstone no
+Redis. Siga este procedimento fail-closed:
+
+1. altere imediatamente `BACKGROUND_JOBS_REDRIVE_ENABLED=false` e
+   `BACKGROUND_JOBS_DISCARD_ENABLED=false` na API, aguarde o restart de todas as
+   réplicas e confirme nos deploys ativos que ambas estão desligadas;
+2. preserve no incidente o ID exato da DLQ, horário, operador, rota, status da
+   resposta e o preview original (`groupKey`, `scopeRevision`, confirmação e
+   categoria). Para o motivo, registre somente a referência ao change record
+   restrito que contém o texto aprovado. Não faça uma segunda chamada ainda;
+3. no PostgreSQL primário, execute somente consultas de leitura. A consulta
+   abaixo não retorna motivo, ator, payload nem metadata livre:
+
+```sql
+SELECT
+  "id",
+  "status",
+  "outcome",
+  "category",
+  "requestedDeadLetterId",
+  "groupKey",
+  "scopeRevision",
+  "sourceJobName",
+  "sourceJobRef",
+  "redriveJobId",
+  "observedSourceCount",
+  "removedDeadLetterCount",
+  "removedSourceCount",
+  "createdAt",
+  "fencedAt",
+  "completedAt",
+  "updatedAt"
+FROM "BackgroundDeadLetterResolution"
+WHERE "requestedDeadLetterId" = '<id-exato-da-DLQ>'
+   OR "groupKey" = '<groupKey-exato-do-preview>'
+ORDER BY "createdAt" DESC
+LIMIT 5;
+```
+
+Para conferir a composição sanitizada e a auditoria sem abrir o payload:
+
+```sql
+SELECT "deadLetterId", "schemaVersion", "sourceJobName", "observed"
+FROM "BackgroundDeadLetterResolutionItem"
+WHERE "resolutionId" = '<resolution-id>'
+ORDER BY "deadLetterId";
+
+SELECT
+  "action",
+  count(*) AS "entries",
+  min("createdAt") AS "firstAt",
+  max("createdAt") AS "lastAt"
+FROM "AuditLog"
+WHERE "entity" = 'BackgroundDeadLetter'
+  AND "entityId" = '<id-exato-da-DLQ>'
+  AND "action" IN (
+    'background_job.redrive_requested',
+    'background_job.redrive_queued',
+    'background_job.discard_requested',
+    'background_job.discard_completed',
+    'background_job.resolution_repaired'
+  )
+GROUP BY "action"
+ORDER BY "action";
+```
+
+Interprete o resultado sem atalhos:
+
+- **nenhuma linha:** não existe decisão durável. Preserve o envelope, gere um
+  preview novo quando a plataforma estiver estável e só inicie outra decisão se
+  o novo escopo for novamente aprovado;
+- **`REQUESTED`:** a intenção e a primeira auditoria existem. O fence Redis pode
+  ter sido gravado antes do restart, mas o redrive ainda não chegou à etapa de
+  enqueue. Não remova tombstones. A retomada deve usar o mesmo ID, outcome,
+  preview, confirmação e categoria; recupere o motivo apenas do change record
+  restrito;
+- **`REDIS_FENCED`:** a decisão terminal já cercou o grupo. Em `DISCARD` nunca há
+  enqueue. Em `REDRIVE`, o enqueue pode ter ocorrido ou não; trate-o como
+  desconhecido até localizar no BullMQ o `redriveJobId` determinístico do
+  journal e registrar seu estado (`waiting`, `active`, `completed` ou `failed`).
+  Não crie outro ID e não use `retry` direto no Redis;
+- **`COMPLETED`:** a decisão já terminou. Não abra uma decisão nova. Se restore
+  ou rollback recriou o envelope, repita a mesma chamada somente para reparo;
+  ela deve conservar o outcome e produzir `background_job.resolution_repaired`
+  apenas quando remover algo restaurado.
+
+Para distinguir o enqueue do redrive sem ler ou alterar chaves Redis, copie
+somente o `redriveJobId` retornado pela consulta e execute esta inspeção dentro
+do shell da API no Railway. Ela usa `Queue.getJob`, imprime apenas ID/estado e
+não exibe `REDIS_URL`:
+
+```bash
+export REDRIVE_JOB_ID='redrive-<sha256-de-64-caracteres>'
+node - <<'NODE'
+const { Queue } = require('bullmq');
+
+async function main() {
+  const id = process.env.REDRIVE_JOB_ID ?? '';
+  if (!/^redrive-[a-f0-9]{64}$/.test(id)) {
+    throw new Error('REDRIVE_JOB_ID invalido');
+  }
+  const redisUrl = new URL(process.env.REDIS_URL ?? '');
+  const database = redisUrl.pathname.replace(/^\//, '');
+  const queue = new Queue('background-v1', {
+    prefix: process.env.BACKGROUND_JOBS_QUEUE_PREFIX || 'restaurant-os',
+    connection: {
+      host: redisUrl.hostname,
+      port: redisUrl.port ? Number(redisUrl.port) : 6379,
+      maxRetriesPerRequest: 1,
+      ...(redisUrl.username
+        ? { username: decodeURIComponent(redisUrl.username) }
+        : {}),
+      ...(redisUrl.password
+        ? { password: decodeURIComponent(redisUrl.password) }
+        : {}),
+      ...(database ? { db: Number(database) } : {}),
+      ...(redisUrl.protocol === 'rediss:' ? { tls: {} } : {}),
+    },
+  });
+  try {
+    const job = await queue.getJob(id);
+    console.log(
+      JSON.stringify({ jobId: id, found: Boolean(job), state: job ? await job.getState() : null }),
+    );
+  } finally {
+    await queue.close();
+  }
+}
+
+main().catch((error) => {
+  console.error(error instanceof Error ? error.message : 'inspection failed');
+  process.exitCode = 1;
+});
+NODE
+unset REDRIVE_JOB_ID
+```
+
+`found=true` prova que o job ainda existe e permite registrar seu estado.
+`found=false` não prova que nunca houve enqueue, pois a retenção pode ter
+expirado; mantenha o resultado como desconhecido e use journal + auditoria na
+retomada idempotente. Não execute esse diagnóstico fora do shell autorizado e
+não copie a variável de conexão para o incidente.
+
+Para retomar `REQUESTED` ou `REDIS_FENCED`, confirme primeiro que API e workers
+executam a mesma revisão e que não há réplica antiga. Habilite **somente** o kill
+switch do outcome registrado, faça uma única chamada — sem paralelismo — para a
+mesma rota e ID, com a confirmação e o preview originais. No descarte, envie os
+mesmos `expectedGroupKey` e `expectedScopeRevision`; no redrive, conserve o
+motivo aprovado no change record restrito. O ID determinístico torna a repetição
+recuperável mesmo quando o enqueue anterior ficou desconhecido. Capture a
+resposta e volte imediatamente os dois switches para `false`, inclusive se a
+nova chamada falhar.
+
+Só encerre o incidente quando todas as evidências convergirem:
+
+- journal em `COMPLETED`, com exatamente uma auditoria de solicitação e uma de
+  conclusão (`background_job.redrive_queued` ou
+  `background_job.discard_completed`) para a resolução;
+- para redrive, o mesmo `redriveJobId` do journal foi localizado no BullMQ. Um
+  estado `failed` abre novo tratamento e não conta como recuperação concluída;
+- grupo ausente da DLQ, falha fonte original ausente, lag zero e health
+  operacional `200` por dois ciclos do reconciler;
+- ambos os kill switches novamente `false` em todas as réplicas e evidências
+  sanitizadas anexadas ao incidente. Nunca anexe `REDIS_URL`, payload, motivo,
+  ator ou metadata livre, e nunca faça `UPDATE`, `DELETE` ou limpeza manual no
+  PostgreSQL/Redis para forçar `COMPLETED`.
 
 ## Preflight e recuperação das migrations da Onda 2C
 

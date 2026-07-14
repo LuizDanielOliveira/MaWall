@@ -13,6 +13,7 @@ import { ProjectionsModule } from '../projections/projections.module';
 import { BackgroundJobLeaseService } from './background-job-lease.service';
 import { BackgroundJobProcessor } from './background-job.processor';
 import { BackgroundJobWatermarkService } from './background-job-watermark.service';
+import { BackgroundDeadLetterResolutionStore } from './background-dead-letter-resolution.store';
 import { BackgroundJobsAdminController } from './background-jobs-admin.controller';
 import { BackgroundJobsObservabilityService } from './background-jobs-observability.service';
 import { BackgroundJobsController } from './background-jobs.controller';
@@ -36,6 +37,7 @@ import { BackgroundJobsService } from './background-jobs.service';
     OutboxAdminController,
   ],
   providers: [
+    BackgroundDeadLetterResolutionStore,
     BackgroundJobLeaseService,
     BackgroundJobWatermarkService,
     BackgroundJobProcessor,

@@ -176,7 +176,9 @@ describe('BackgroundJobsService failed-job reconciliation', () => {
     const source = failedJob({ remove: sourceRemove as never });
     const recreatedRemove = jest.fn().mockResolvedValue(undefined);
     const { internals, deadLetterQueue, redis } = build([source]);
-    redis.get.mockResolvedValue('v1');
+    // Compatibilidade: o tombstone novo ainda nao existe, mas o legado de
+    // redrive continua sendo reconhecido durante sua janela de retencao.
+    redis.get.mockResolvedValueOnce(null).mockResolvedValueOnce('v1');
     deadLetterQueue.getJob.mockResolvedValue({ remove: recreatedRemove });
 
     await internals.reconcileFinalFailedJobs();
@@ -184,6 +186,7 @@ describe('BackgroundJobsService failed-job reconciliation', () => {
     expect(deadLetterQueue.add).not.toHaveBeenCalled();
     expect(recreatedRemove).toHaveBeenCalledTimes(1);
     expect(sourceRemove).toHaveBeenCalledTimes(1);
+    expect(redis.get).toHaveBeenCalledTimes(2);
   });
 
   it('fecha a corrida quando o tombstone aparece depois do add', async () => {
@@ -191,7 +194,10 @@ describe('BackgroundJobsService failed-job reconciliation', () => {
     const source = failedJob({ remove: sourceRemove as never });
     const recreatedRemove = jest.fn().mockResolvedValue(undefined);
     const { internals, deadLetterQueue, redis } = build([source]);
-    redis.get.mockResolvedValueOnce(null).mockResolvedValueOnce('v1');
+    redis.get
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce('discard:resolution-1');
     deadLetterQueue.getJob
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce({ remove: recreatedRemove });
@@ -201,7 +207,48 @@ describe('BackgroundJobsService failed-job reconciliation', () => {
     expect(deadLetterQueue.add).toHaveBeenCalledTimes(1);
     expect(recreatedRemove).toHaveBeenCalledTimes(1);
     expect(sourceRemove).toHaveBeenCalledTimes(1);
-    expect(redis.get).toHaveBeenCalledTimes(2);
+    expect(redis.get).toHaveBeenCalledTimes(3);
+  });
+
+  it('o listener final nao grava DLQ quando o tombstone ja existe', async () => {
+    const sourceRemove = jest.fn().mockResolvedValue(undefined);
+    const source = failedJob({ remove: sourceRemove as never });
+    const recreatedRemove = jest.fn().mockResolvedValue(undefined);
+    const { internals, deadLetterQueue, redis } = build();
+    redis.get.mockResolvedValueOnce('discard:resolution-1');
+    deadLetterQueue.getJob.mockResolvedValueOnce({
+      remove: recreatedRemove,
+    });
+
+    internals.onJobFailed(source, new TypeError('terminal failure'));
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    expect(deadLetterQueue.add).not.toHaveBeenCalled();
+    expect(recreatedRemove).toHaveBeenCalledTimes(1);
+    expect(sourceRemove).toHaveBeenCalledTimes(1);
+    expect(redis.get).toHaveBeenCalledTimes(1);
+  });
+
+  it('o listener final remove a escrita se o tombstone surgir durante o add', async () => {
+    const sourceRemove = jest.fn().mockResolvedValue(undefined);
+    const source = failedJob({ remove: sourceRemove as never });
+    const recreatedRemove = jest.fn().mockResolvedValue(undefined);
+    const { internals, deadLetterQueue, redis } = build();
+    redis.get
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce('discard:resolution-1');
+    deadLetterQueue.getJob.mockResolvedValueOnce({
+      remove: recreatedRemove,
+    });
+
+    internals.onJobFailed(source, new TypeError('terminal failure'));
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    expect(deadLetterQueue.add).toHaveBeenCalledTimes(1);
+    expect(recreatedRemove).toHaveBeenCalledTimes(1);
+    expect(sourceRemove).toHaveBeenCalledTimes(1);
+    expect(redis.get).toHaveBeenCalledTimes(3);
   });
 
   it('recupera falha do listener com o mesmo ID deterministico', async () => {
