@@ -64,6 +64,7 @@ describe('background jobs operational validation', () => {
     expect(parsed.PATTERN_MONITOR_ENABLED).toBe('auto');
     expect(parsed.OUTCOME_MONITOR_ENABLED).toBe('auto');
     expect(parsed.INITIATIVE_MONITOR_ENABLED).toBe('auto');
+    expect(parsed.INITIATIVE_ROLLOUT_ENABLED).toBe('false');
     expect(parsed.CONSOLIDATION_MONITOR_ENABLED).toBe('auto');
   });
 

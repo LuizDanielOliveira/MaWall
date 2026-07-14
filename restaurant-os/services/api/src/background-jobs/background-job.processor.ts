@@ -4,22 +4,34 @@ import { SpanKind, SpanStatusCode, trace } from '@opentelemetry/api';
 import type { Job } from 'bullmq';
 import {
   shouldScheduleAlertsEngine,
+  shouldScheduleConsolidationMonitor,
   shouldScheduleLoadMonitor,
+  shouldScheduleOutcomeMonitor,
+  shouldScheduleOutboxRelay,
+  shouldSchedulePatternMonitor,
 } from '../config/runtime-flags';
+import { OutcomeEvaluationRunner } from '../core-ai/outcomes/outcome-evaluation.runner';
+import { PatternCycleService } from '../core-ai/patterns/pattern-cycle.service';
+import { ConsolidationCycleService } from '../core-ai/consolidation/consolidation-cycle.service';
 import { DeadlineService } from '../deadlines/deadline.service';
 import { OutboxService } from '../domain-events/outbox.service';
 import { AlertsEngineService } from '../operational-alerts/alerts-engine.service';
 import { LoadMonitorService } from '../operational-load/load-monitor.service';
 import { ProjectionScheduler } from '../projections/projection.scheduler';
-import { BackgroundJobLeaseService } from './background-job-lease.service';
+import {
+  BackgroundJobLeaseService,
+  BackgroundJobLeaseUnavailableError,
+} from './background-job-lease.service';
+import { BackgroundJobWatermarkService } from './background-job-watermark.service';
 import { resolveBackgroundJobSchedule } from './background-job-schedule';
 import {
   BackgroundJobName,
+  isBackgroundJobWatermarked,
   type BackgroundJobData,
 } from './background-jobs.types';
 
 export type BackgroundJobResult =
-  | { executed: false; reason: 'lease-held' | 'disabled' }
+  | { executed: false; reason: 'lease-held' | 'disabled' | 'superseded' }
   | { executed: true; detail: Record<string, unknown> };
 
 @Injectable()
@@ -33,7 +45,11 @@ export class BackgroundJobProcessor {
     private readonly outbox: OutboxService,
     private readonly loadMonitor: LoadMonitorService,
     private readonly alertsEngine: AlertsEngineService,
+    private readonly patternCycle: PatternCycleService,
+    private readonly outcomeEvaluation: OutcomeEvaluationRunner,
+    private readonly consolidationCycle: ConsolidationCycleService,
     private readonly lease: BackgroundJobLeaseService,
+    private readonly watermark: BackgroundJobWatermarkService,
   ) {}
 
   async process(
@@ -52,6 +68,7 @@ export class BackgroundJobProcessor {
           const result = await this.executeKnownJob(
             jobName,
             this.scheduledAt(job),
+            job.attemptsStarted ?? 0,
           );
           span.setStatus({ code: SpanStatusCode.OK });
           return result;
@@ -69,7 +86,12 @@ export class BackgroundJobProcessor {
   private async executeKnownJob(
     jobName: BackgroundJobName,
     scheduledAt: Date,
+    attemptsStarted: number,
   ): Promise<BackgroundJobResult> {
+    if (!this.isEnabled(jobName)) {
+      return { executed: false, reason: 'disabled' };
+    }
+
     if (jobName === BackgroundJobName.OutboxRelay) {
       // O claim com FOR UPDATE SKIP LOCKED e lockedBy e a barreira correta
       // para o relay. Nao mantemos uma transacao/advisory lock aberta durante
@@ -78,47 +100,135 @@ export class BackgroundJobProcessor {
       return { executed: true, detail: result };
     }
 
-    if (
-      (jobName === BackgroundJobName.OperationalLoadCapture &&
-        !shouldScheduleLoadMonitor(this.config)) ||
-      (jobName === BackgroundJobName.OperationalAlertsScan &&
-        !shouldScheduleAlertsEngine(this.config))
-    ) {
-      return { executed: false, reason: 'disabled' };
-    }
-
-    const leased = await this.lease.runExclusive(jobName, async () => {
-      switch (jobName) {
-        case BackgroundJobName.ProjectionCatchUp: {
-          const result = await this.projections.tick({ throwOnFailure: true });
-          return {
-            projections: result.projections,
-            applied: result.applied,
-          };
-        }
-        case BackgroundJobName.DeadlineScan: {
-          const result = await this.deadlines.scanBreaches();
-          return { scanned: result.scanned, breached: result.breached };
-        }
-        case BackgroundJobName.OperationalLoadCapture: {
-          return this.loadMonitor.tick(scheduledAt, { throwOnFailure: true });
-        }
-        case BackgroundJobName.OperationalAlertsScan: {
-          return this.alertsEngine.runAllChecks({
-            throwOnFailure: true,
-            now: scheduledAt,
-          });
-        }
-        default:
-          throw new Error('Unknown background job after validation');
+    const watermarked = isBackgroundJobWatermarked(jobName);
+    const operation = async () => {
+      // A espera de recuperacao pode durar ate o TTL da lease. Revalida a
+      // chave antes de qualquer efeito para honrar uma desativacao no periodo.
+      if (!this.isEnabled(jobName)) {
+        return { disabled: true, superseded: false, detail: {} };
       }
-    });
+      if (watermarked && !(await this.watermark.claim(jobName, scheduledAt))) {
+        return { disabled: false, superseded: true, detail: {} };
+      }
+
+      const detail = await this.executeHandler(jobName, scheduledAt);
+      if (watermarked) {
+        await this.watermark.complete(jobName, scheduledAt);
+      }
+      return { disabled: false, superseded: false, detail };
+    };
+    // `attemptsStarted > 1` identifica que o mesmo job voltou a active (por
+    // stall/retry). Somente essa retomada espera a lease fantasma; jobs novos
+    // sobrepostos coalescem sem ocupar toda a concorrencia do worker.
+    const recovering = watermarked && attemptsStarted > 1;
+    const leased = recovering
+      ? await this.lease.runExclusive(jobName, operation, {
+          waitForAvailability: true,
+        })
+      : await this.lease.runExclusive(jobName, operation);
 
     if (!leased.acquired) {
+      if (recovering) throw new BackgroundJobLeaseUnavailableError();
       return { executed: false, reason: 'lease-held' };
     }
+    if (leased.value.disabled) {
+      return { executed: false, reason: 'disabled' };
+    }
+    if (leased.value.superseded) {
+      return { executed: false, reason: 'superseded' };
+    }
+    return { executed: true, detail: leased.value.detail };
+  }
 
-    return { executed: true, detail: { ...leased.value } };
+  private async executeHandler(
+    jobName: BackgroundJobName,
+    scheduledAt: Date,
+  ): Promise<Record<string, unknown>> {
+    switch (jobName) {
+      case BackgroundJobName.ProjectionCatchUp: {
+        const result = await this.projections.tick({ throwOnFailure: true });
+        return {
+          projections: result.projections,
+          applied: result.applied,
+        };
+      }
+      case BackgroundJobName.DeadlineScan: {
+        const result = await this.deadlines.scanBreaches();
+        return { scanned: result.scanned, breached: result.breached };
+      }
+      case BackgroundJobName.OperationalLoadCapture: {
+        return {
+          ...(await this.loadMonitor.tick(scheduledAt, {
+            throwOnFailure: true,
+          })),
+        };
+      }
+      case BackgroundJobName.OperationalAlertsScan: {
+        return {
+          ...(await this.alertsEngine.runAllChecks({
+            throwOnFailure: true,
+            now: scheduledAt,
+          })),
+        };
+      }
+      case BackgroundJobName.SinapsePatternRefresh: {
+        return {
+          ...(await this.patternCycle.tick(scheduledAt, {
+            throwOnFailure: true,
+          })),
+        };
+      }
+      case BackgroundJobName.SinapseOutcomeEvaluate: {
+        return {
+          ...(await this.outcomeEvaluation.run(scheduledAt, {
+            throwOnFailure: true,
+          })),
+        };
+      }
+      case BackgroundJobName.SinapseConsolidationRun: {
+        return {
+          ...(await this.consolidationCycle.tick(scheduledAt, {
+            throwOnFailure: true,
+          })),
+        };
+      }
+      case BackgroundJobName.SinapseInitiativeScan: {
+        // Defesa em profundidade: o rollout permanece bloqueado mesmo se um
+        // job residual for injetado manualmente na fila.
+        throw new Error('Initiative rollout is blocked');
+      }
+      default:
+        throw new Error('Unknown background job after validation');
+    }
+  }
+
+  private isEnabled(jobName: BackgroundJobName): boolean {
+    switch (jobName) {
+      case BackgroundJobName.ProjectionCatchUp:
+        return (
+          this.config.get<string>('PROJECTIONS_SCHEDULER_ENABLED', 'auto') !==
+          'false'
+        );
+      case BackgroundJobName.DeadlineScan:
+        return (
+          this.config.get<string>('DEADLINE_MONITOR_ENABLED', 'auto') !==
+          'false'
+        );
+      case BackgroundJobName.OutboxRelay:
+        return shouldScheduleOutboxRelay(this.config);
+      case BackgroundJobName.OperationalLoadCapture:
+        return shouldScheduleLoadMonitor(this.config);
+      case BackgroundJobName.OperationalAlertsScan:
+        return shouldScheduleAlertsEngine(this.config);
+      case BackgroundJobName.SinapsePatternRefresh:
+        return shouldSchedulePatternMonitor(this.config);
+      case BackgroundJobName.SinapseOutcomeEvaluate:
+        return shouldScheduleOutcomeMonitor(this.config);
+      case BackgroundJobName.SinapseConsolidationRun:
+        return shouldScheduleConsolidationMonitor(this.config);
+      case BackgroundJobName.SinapseInitiativeScan:
+        return false;
+    }
   }
 
   private isKnownJob(name: string): name is BackgroundJobName {

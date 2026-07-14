@@ -1,0 +1,124 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { safeErrorDescriptor } from '../../observability/safe-log';
+import { ActionRecoveryError, ActionService } from '../actions/action.service';
+import {
+  OutcomeEvaluationError,
+  OutcomeService,
+  type OutcomeEvaluationResult,
+} from './outcome.service';
+
+export type OutcomeEvaluationCycleResult = OutcomeEvaluationResult & {
+  recoveredExecutions: number;
+  recoveryFailures: number;
+  recoveryFailed: boolean;
+};
+
+export class OutcomeEvaluationCycleError extends Error {
+  constructor(readonly result: OutcomeEvaluationCycleResult) {
+    super('Outcome evaluation cycle failed');
+    this.name = 'OutcomeEvaluationCycleError';
+  }
+}
+
+/**
+ * Queue-facing outcome cycle. Autonomy, episodes and autopilot are
+ * intentionally absent from its dependency graph while expansion is paused.
+ */
+@Injectable()
+export class OutcomeEvaluationRunner {
+  private readonly logger = new Logger(OutcomeEvaluationRunner.name);
+
+  constructor(
+    private readonly outcomes: OutcomeService,
+    private readonly actions: ActionService,
+  ) {}
+
+  async run(
+    scheduledAt: Date = new Date(),
+    options: { throwOnFailure?: boolean } = {},
+  ): Promise<OutcomeEvaluationCycleResult> {
+    // Os subciclos sao independentes. Promise.resolve().then(...) tambem
+    // protege contra uma implementacao/moc que lance de forma sincrona: ambos
+    // ficam agendados antes de qualquer falha ser observada.
+    const [evaluationAttempt, recoveryAttempt] = await Promise.allSettled([
+      Promise.resolve().then(() =>
+        this.outcomes.evaluatePending(scheduledAt, {
+          // O runner agrega falhas e aplica o modo estrito somente depois de
+          // tentar a recuperacao, evitando starvation de execucoes orfas.
+          throwOnFailure: false,
+        }),
+      ),
+      Promise.resolve().then(() =>
+        this.actions.recoverStaleExecutions(scheduledAt),
+      ),
+    ]);
+
+    const evaluation = this.evaluationResult(evaluationAttempt);
+    const recoveryResult = this.recoveryResult(recoveryAttempt);
+    const recoveryFailed = recoveryResult.failed > 0;
+    if (recoveryFailed) {
+      this.logFailure(
+        'recovery',
+        recoveryAttempt.status === 'rejected'
+          ? recoveryAttempt.reason
+          : new Error('AI action recovery reported failed items'),
+      );
+    }
+
+    const result: OutcomeEvaluationCycleResult = {
+      ...evaluation,
+      recoveredExecutions: recoveryResult.recoveredExecutions,
+      recoveryFailures: recoveryResult.failed,
+      recoveryFailed,
+    };
+
+    if (
+      options.throwOnFailure &&
+      (result.failed > 0 || result.recoveryFailed)
+    ) {
+      throw new OutcomeEvaluationCycleError(result);
+    }
+    return result;
+  }
+
+  private recoveryResult(attempt: PromiseSettledResult<number>): {
+    recoveredExecutions: number;
+    failed: number;
+  } {
+    if (attempt.status === 'fulfilled') {
+      return { recoveredExecutions: attempt.value, failed: 0 };
+    }
+    if (attempt.reason instanceof ActionRecoveryError) {
+      return attempt.reason.result;
+    }
+    return { recoveredExecutions: 0, failed: 1 };
+  }
+
+  private evaluationResult(
+    attempt: PromiseSettledResult<OutcomeEvaluationResult>,
+  ): OutcomeEvaluationResult {
+    if (attempt.status === 'fulfilled') return attempt.value;
+
+    this.logFailure('evaluation', attempt.reason);
+    if (attempt.reason instanceof OutcomeEvaluationError) {
+      return attempt.reason.result;
+    }
+    return {
+      scanned: 0,
+      finalized: 0,
+      pending: 0,
+      deduplicated: 0,
+      failed: 1,
+    };
+  }
+
+  private logFailure(stage: 'evaluation' | 'recovery', error: unknown): void {
+    this.logger.error(
+      JSON.stringify({
+        event: 'sinapse_outcome_cycle_stage_failed',
+        stage,
+        ...safeErrorDescriptor(error),
+      }),
+    );
+  }
+}

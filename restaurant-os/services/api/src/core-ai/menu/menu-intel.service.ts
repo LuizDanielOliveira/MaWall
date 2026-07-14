@@ -2,6 +2,10 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import {
+  opaqueOperationalRef,
+  safeErrorDescriptor,
+} from '../../observability/safe-log';
+import {
   classifyMenu,
   menuEvidence,
   menuSummary,
@@ -11,6 +15,8 @@ import {
   type MenuItemInput,
   type MenuMatrix,
 } from './menu-intel';
+
+export const MENU_STATE_KEY = 'menu-engineering';
 
 /**
  * Engenharia de cardápio (Degrau 4) — serviço. Lê Product (preço/custo) + as
@@ -74,8 +80,7 @@ export class MenuIntelService {
     }));
 
     const matrix = classifyMenu(inputs, windowDays, now);
-    await this.persist(tenantId, branchId, matrix, now);
-    return matrix;
+    return this.persist(tenantId, branchId, matrix, now);
   }
 
   /** Lê a matriz vigente; recalcula on-demand se ausente ou velha (>6h). */
@@ -83,32 +88,26 @@ export class MenuIntelService {
     tenantId: string,
     branchId: string,
     now: Date = new Date(),
+    options: { throwOnFailure?: boolean } = {},
   ): Promise<MenuMatrix | null> {
-    const row = await this.prisma.aiInsight.findFirst({
-      where: {
-        tenantId,
-        branchId,
-        type: 'MENU_ENGINEERING',
-        title: MENU_TITLE,
-      },
-      orderBy: { createdAt: 'desc' },
-      select: { data: true, createdAt: true },
-    });
-
-    const parsed = this.parse(row?.data);
+    const current = await this.findCurrent(this.prisma, tenantId, branchId);
+    const parsed = current?.state ?? null;
     const stale =
-      !row ||
-      now.getTime() - row.createdAt.getTime() > MenuIntelService.STALE_MS;
+      !current ||
+      now.getTime() - current.createdAt.getTime() > MenuIntelService.STALE_MS;
     if (parsed && !stale) return parsed;
 
     try {
       return await this.computeAndStore(tenantId, branchId, now);
     } catch (error) {
       this.logger.warn(
-        `Falha ao computar engenharia de cardápio: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
+        JSON.stringify({
+          event: 'core_ai_menu_refresh_failed',
+          branchRef: opaqueOperationalRef(branchId),
+          ...safeErrorDescriptor(error),
+        }),
       );
+      if (options.throwOnFailure) throw error;
       return parsed;
     }
   }
@@ -125,19 +124,12 @@ export class MenuIntelService {
     limit = 3,
   ): Promise<MenuEvidenceItem[]> {
     void _now;
-    const row = await this.prisma.aiInsight
-      .findFirst({
-        where: {
-          tenantId,
-          branchId,
-          type: 'MENU_ENGINEERING',
-          title: MENU_TITLE,
-        },
-        orderBy: { createdAt: 'desc' },
-        select: { data: true },
-      })
-      .catch(() => null);
-    const matrix = this.parse(row?.data);
+    const current = await this.findCurrent(
+      this.prisma,
+      tenantId,
+      branchId,
+    ).catch(() => null);
+    const matrix = current?.state ?? null;
     if (!matrix) return [];
     return menuEvidence(matrix, limit);
   }
@@ -154,35 +146,91 @@ export class MenuIntelService {
     branchId: string,
     matrix: MenuMatrix,
     now: Date,
-  ): Promise<void> {
-    const existing = await this.prisma.aiInsight.findFirst({
+  ): Promise<MenuMatrix> {
+    const data = matrix as unknown as Prisma.InputJsonValue;
+    const summary = menuSummary(matrix);
+    return this.prisma.$transaction(
+      async (tx) => {
+        const lockIdentity = `core-ai:menu-engineering:${tenantId}:${branchId}`;
+        await tx.$queryRaw<Array<{ locked: boolean }>>(
+          Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockIdentity}, 0)) IS NULL AS "locked"`,
+        );
+
+        const current = await this.findCurrent(tx, tenantId, branchId);
+        if (current && isMenuAtOrAfter(current.state, now)) {
+          return current.state;
+        }
+
+        await tx.aiInsight.upsert({
+          where: {
+            tenantId_branchId_stateKey: {
+              tenantId,
+              branchId,
+              stateKey: MENU_STATE_KEY,
+            },
+          },
+          update: {
+            type: 'MENU_ENGINEERING',
+            title: MENU_TITLE,
+            summary,
+            data,
+            createdAt: now,
+          },
+          create: {
+            tenantId,
+            branchId,
+            stateKey: MENU_STATE_KEY,
+            type: 'MENU_ENGINEERING',
+            title: MENU_TITLE,
+            summary,
+            data,
+            createdAt: now,
+          },
+        });
+        return matrix;
+      },
+      { maxWait: 5_000, timeout: 30_000 },
+    );
+  }
+
+  private async findCurrent(
+    client: Pick<PrismaService, 'aiInsight'> | Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string,
+  ): Promise<{ state: MenuMatrix; createdAt: Date } | null> {
+    const keyed = await client.aiInsight.findUnique({
+      where: {
+        tenantId_branchId_stateKey: {
+          tenantId,
+          branchId,
+          stateKey: MENU_STATE_KEY,
+        },
+      },
+      select: { data: true, createdAt: true },
+    });
+    const keyedState = this.parse(keyed?.data);
+    if (keyed && keyedState)
+      return { state: keyedState, createdAt: keyed.createdAt };
+
+    const legacy = await client.aiInsight.findFirst({
       where: {
         tenantId,
         branchId,
+        stateKey: null,
         type: 'MENU_ENGINEERING',
         title: MENU_TITLE,
       },
-      orderBy: { createdAt: 'desc' },
-      select: { id: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { data: true, createdAt: true },
     });
-    const data = matrix as unknown as Prisma.InputJsonValue;
-    const summary = menuSummary(matrix);
-    if (existing) {
-      await this.prisma.aiInsight.update({
-        where: { id: existing.id },
-        data: { data, summary, createdAt: now },
-      });
-    } else {
-      await this.prisma.aiInsight.create({
-        data: {
-          tenantId,
-          branchId,
-          type: 'MENU_ENGINEERING',
-          title: MENU_TITLE,
-          summary,
-          data,
-        },
-      });
-    }
+    const legacyState = this.parse(legacy?.data);
+    return legacy && legacyState
+      ? { state: legacyState, createdAt: legacy.createdAt }
+      : null;
   }
+}
+
+function isMenuAtOrAfter(matrix: MenuMatrix, scheduledAt: Date): boolean {
+  const computedAt = Date.parse(matrix.computedAt);
+  return Number.isFinite(computedAt) && computedAt >= scheduledAt.getTime();
 }

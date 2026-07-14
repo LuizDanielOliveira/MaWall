@@ -4,17 +4,23 @@ import { randomUUID } from 'node:crypto';
 import type { Queue, Worker } from 'bullmq';
 import {
   shouldScheduleAlertsEngine,
+  shouldScheduleConsolidationMonitor,
+  shouldScheduleInitiativeMonitor,
   shouldScheduleLoadMonitor,
   shouldScheduleOutboxRelay,
+  shouldScheduleOutcomeMonitor,
+  shouldSchedulePatternMonitor,
 } from '../config/runtime-flags';
 import {
   MetricsService,
   type BackgroundJobsMetricSnapshot,
 } from '../observability/metrics.service';
 import type { BackgroundJobResult } from './background-job.processor';
+import { BackgroundJobWatermarkService } from './background-job-watermark.service';
 import {
   BACKGROUND_JOB_DEFINITIONS,
   BackgroundJobName,
+  isBackgroundJobWatermarked,
   type BackgroundJobData,
   type BackgroundJobsOperationalSnapshot,
   type DeadLetterJobData,
@@ -86,6 +92,7 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
   constructor(
     private readonly config: ConfigService,
     private readonly metrics: MetricsService,
+    private readonly watermarks: BackgroundJobWatermarkService,
   ) {}
 
   attachProducer(
@@ -199,6 +206,11 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
 
     try {
       const now = Date.now();
+      const durableJobNames = BACKGROUND_JOB_DEFINITIONS.filter(
+        (definition) =>
+          this.isDefinitionEnabled(definition) &&
+          isBackgroundJobWatermarked(definition.name),
+      ).map((definition) => definition.name);
       const client = backgroundJobsRedisOps(await queue.client);
       await client.zremrangebyscore(this.heartbeatRegistryKey(), '-inf', now);
       const heartbeats = await client.zrangebyscore(
@@ -214,6 +226,7 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
         completedJobs,
         completedMetrics,
         failedMetrics,
+        completedWatermarks,
       ] = await Promise.all([
         queue.getJobCounts(
           'wait',
@@ -243,6 +256,7 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
         queue.getJobs(['completed'], 0, 199, false),
         queue.getMetrics('completed', 0, 0),
         queue.getMetrics('failed', 0, 0),
+        this.watermarks.lastCompletedAt(durableJobNames),
       ]);
 
       const queueDepth = {
@@ -282,7 +296,11 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
       const heartbeatAgeSeconds = latestHeartbeatAt
         ? Math.max(0, (now - latestHeartbeatAt) / 1000)
         : null;
-      const schedulerLagSeconds = this.schedulerLag(completedJobs, now);
+      const schedulerLagSeconds = this.schedulerLag(
+        completedJobs,
+        completedWatermarks,
+        now,
+      );
       const deadLetterJobs =
         (deadLetterCounts.wait ?? 0) +
         (deadLetterCounts.active ?? 0) +
@@ -354,6 +372,7 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
       finishedOn?: number;
       returnvalue?: BackgroundJobResult;
     }>,
+    completedWatermarks: ReadonlyMap<BackgroundJobName, Date>,
     now: number,
   ): Record<string, number | null> {
     const result: Record<string, number | null> = {};
@@ -369,12 +388,21 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
           job.returnvalue?.executed === true &&
           Number.isFinite(job.finishedOn ?? job.processedOn ?? job.timestamp),
       );
-      const baseline =
-        latest?.finishedOn ??
-        latest?.processedOn ??
-        latest?.timestamp ??
-        this.schedulerBaseline?.()?.getTime() ??
-        null;
+      const retainedCompletion =
+        latest?.finishedOn ?? latest?.processedOn ?? latest?.timestamp;
+      const durableCompletion = completedWatermarks
+        .get(definition.name)
+        ?.getTime();
+      const completionCandidates = [
+        retainedCompletion,
+        durableCompletion,
+      ].filter(
+        (value): value is number =>
+          typeof value === 'number' && Number.isFinite(value),
+      );
+      const baseline = completionCandidates.length
+        ? Math.max(...completionCandidates)
+        : (this.schedulerBaseline?.()?.getTime() ?? null);
       result[definition.name] =
         baseline === null
           ? null
@@ -410,6 +438,14 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
         return shouldScheduleLoadMonitor(this.config);
       case BackgroundJobName.OperationalAlertsScan:
         return shouldScheduleAlertsEngine(this.config);
+      case BackgroundJobName.SinapseOutcomeEvaluate:
+        return shouldScheduleOutcomeMonitor(this.config);
+      case BackgroundJobName.SinapsePatternRefresh:
+        return shouldSchedulePatternMonitor(this.config);
+      case BackgroundJobName.SinapseConsolidationRun:
+        return shouldScheduleConsolidationMonitor(this.config);
+      case BackgroundJobName.SinapseInitiativeScan:
+        return shouldScheduleInitiativeMonitor(this.config);
       default:
         return (
           this.config.get<string>(definition.enabledConfigKey, 'auto') !==

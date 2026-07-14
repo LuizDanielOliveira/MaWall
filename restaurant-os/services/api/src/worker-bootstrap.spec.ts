@@ -37,7 +37,7 @@ describe('worker bootstrap', () => {
     }
   });
 
-  it('configures the dedicated role and freezes legacy AI timers', () => {
+  it('configures the dedicated role without rewriting queue kill switches', () => {
     const environment: NodeJS.ProcessEnv = {};
 
     configureWorkerEnvironment(environment);
@@ -46,10 +46,6 @@ describe('worker bootstrap', () => {
       BACKGROUND_JOBS_ROLE: 'worker',
       BACKGROUND_JOBS_MODE: 'queue',
       OTEL_SERVICE_NAME: 'restaurant-os-worker',
-      PATTERN_MONITOR_ENABLED: 'false',
-      OUTCOME_MONITOR_ENABLED: 'false',
-      CONSOLIDATION_MONITOR_ENABLED: 'false',
-      INITIATIVE_MONITOR_ENABLED: 'false',
     });
   });
 
@@ -63,6 +59,22 @@ describe('worker bootstrap', () => {
 
     expect(environment.LOAD_MONITOR_ENABLED).toBe('true');
     expect(environment.ALERTS_ENGINE_ENABLED).toBe('false');
+  });
+
+  it('preserves Sinapse kill switches for consumer revalidation', () => {
+    const environment: NodeJS.ProcessEnv = {
+      PATTERN_MONITOR_ENABLED: 'true',
+      OUTCOME_MONITOR_ENABLED: 'false',
+      CONSOLIDATION_MONITOR_ENABLED: 'true',
+      INITIATIVE_MONITOR_ENABLED: 'false',
+    };
+
+    configureWorkerEnvironment(environment);
+
+    expect(environment.PATTERN_MONITOR_ENABLED).toBe('true');
+    expect(environment.OUTCOME_MONITOR_ENABLED).toBe('false');
+    expect(environment.CONSOLIDATION_MONITOR_ENABLED).toBe('true');
+    expect(environment.INITIATIVE_MONITOR_ENABLED).toBe('false');
   });
 
   it('sets the worker environment before loading AppModule', async () => {

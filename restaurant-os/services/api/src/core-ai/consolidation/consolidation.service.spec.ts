@@ -68,6 +68,10 @@ describe('ConsolidationService (singleton transacional)', () => {
     expect(first.items).toEqual(retry.items);
     expect(first.items.length).toBeGreaterThan(0);
     expect(first.items.every((item) => item.seenCount === 1)).toBe(true);
+    expect([first.disposition, retry.disposition].sort()).toEqual([
+      'applied',
+      'replayed',
+    ]);
     expect(upsert).toHaveBeenCalledTimes(1);
     expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
     expect(transaction).toHaveBeenCalledWith(expect.any(Function), {
@@ -91,7 +95,85 @@ describe('ConsolidationService (singleton transacional)', () => {
     expect(outOfOrder.items).toEqual(nextRun.items);
     expect(outOfOrder.computedAt).toBe(nextRun.computedAt);
     expect(outOfOrder.items.every((item) => item.seenCount === 2)).toBe(true);
+    expect(outOfOrder.disposition).toBe('superseded');
     expect(upsert).toHaveBeenCalledTimes(2);
     expect(tx.$queryRaw).toHaveBeenCalledTimes(4);
+  });
+
+  it('falha fechado sem perfil valido e nao toca o estado persistido', async () => {
+    const transaction = jest.fn();
+    const deleteMany = jest.fn();
+    const service = new ConsolidationService(
+      {
+        $transaction: transaction,
+        aiInsight: { deleteMany },
+      } as never,
+      { getProfile: jest.fn().mockResolvedValue(null) } as never,
+    );
+
+    await expect(
+      service.consolidate(
+        'tenant-a',
+        'branch-a',
+        new Date('2026-07-14T06:00:00.000Z'),
+      ),
+    ).rejects.toMatchObject({
+      name: 'ConsolidationProfileUnavailableError',
+    });
+    expect(transaction).not.toHaveBeenCalled();
+    expect(deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('propaga falha de leitura do perfil sem substituir hipoteses por vazio', async () => {
+    const transaction = jest.fn();
+    const service = new ConsolidationService(
+      { $transaction: transaction } as never,
+      {
+        getProfile: jest
+          .fn()
+          .mockRejectedValue(new Error('profile storage unavailable')),
+      } as never,
+    );
+
+    await expect(
+      service.consolidate(
+        'tenant-a',
+        'branch-a',
+        new Date('2026-07-14T06:00:00.000Z'),
+      ),
+    ).rejects.toThrow('profile storage unavailable');
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it('propaga falha de poda depois do estado para permitir retry recuperavel', async () => {
+    const upsert = jest.fn().mockResolvedValue({ id: 'hypotheses' });
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ locked: true }]),
+      aiInsight: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        upsert,
+      },
+    };
+    const pruneError = new Error('prune storage unavailable');
+    const service = new ConsolidationService(
+      {
+        $transaction: jest.fn(
+          (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+        ),
+        aiInsight: {
+          deleteMany: jest.fn().mockRejectedValue(pruneError),
+        },
+      } as never,
+      { getProfile: jest.fn().mockResolvedValue(PROFILE) } as never,
+    );
+
+    await expect(
+      service.consolidate(
+        'tenant-a',
+        'branch-a',
+        new Date('2026-07-14T06:00:00.000Z'),
+      ),
+    ).rejects.toBe(pruneError);
+    expect(upsert).toHaveBeenCalledTimes(1);
   });
 });

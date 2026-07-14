@@ -71,7 +71,7 @@ export interface InitiativeConfig {
 
 export const DEFAULT_INITIATIVE_CONFIG: InitiativeConfig = {
   version: INITIATIVE_VERSION,
-  enabled: true,
+  enabled: false,
   minPriority: 55,
   maxPerHour: 3,
   quietHours: [0, 1, 2, 3, 4, 5],

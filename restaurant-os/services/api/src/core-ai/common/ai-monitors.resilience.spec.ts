@@ -21,9 +21,11 @@ type MonitorCase = {
   create(leaderLock: LeaderLockMock): TestMonitor;
 };
 
-function configMock() {
+function configMock(values: Record<string, string> = {}) {
   return {
-    get: jest.fn((_key: string, defaultValue?: unknown) => defaultValue),
+    get: jest.fn(
+      (key: string, defaultValue?: unknown) => values[key] ?? defaultValue,
+    ),
   };
 }
 
@@ -36,12 +38,6 @@ const cases: MonitorCase[] = [
       new PatternMonitor(
         configMock() as never,
         {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
         leaderLock as never,
       ),
   },
@@ -51,7 +47,10 @@ const cases: MonitorCase[] = [
     errorLabel: 'Initiative tick falhou',
     create: (leaderLock) =>
       new InitiativeMonitor(
-        configMock() as never,
+        configMock({
+          INITIATIVE_MONITOR_ENABLED: 'true',
+          INITIATIVE_ROLLOUT_ENABLED: 'true',
+        }) as never,
         {} as never,
         {} as never,
         leaderLock as never,
@@ -65,7 +64,6 @@ const cases: MonitorCase[] = [
       new ConsolidationMonitor(
         configMock() as never,
         {} as never,
-        {} as never,
         leaderLock as never,
       ),
   },
@@ -76,11 +74,6 @@ const cases: MonitorCase[] = [
     create: (leaderLock) =>
       new OutcomeMonitor(
         configMock() as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
         {} as never,
         leaderLock as never,
       ),
@@ -133,20 +126,20 @@ describe.each(cases)('$name resilience', (monitorCase) => {
 
   it('mantém uma barreira final contra rejeição no callback agendado', async () => {
     jest.useFakeTimers();
+    const sentinel = 'unexpected scheduled failure';
     const leaderLock = {
       runExclusive: jest.fn().mockResolvedValue(false),
     };
     const monitor = monitorCase.create(leaderLock);
-    jest
-      .spyOn(monitor, 'tick')
-      .mockRejectedValue(new Error('unexpected scheduled failure'));
+    jest.spyOn(monitor, 'tick').mockRejectedValue(new Error(sentinel));
 
     monitor.onModuleInit();
     await jest.advanceTimersByTimeAsync(monitorCase.bootDelayMs);
     monitor.onModuleDestroy();
 
-    expect(errorSpy).toHaveBeenCalledWith(
-      expect.stringContaining('unexpected scheduled failure'),
-    );
+    const serializedLogs = errorSpy.mock.calls.flat().join(' ');
+    expect(serializedLogs).toContain(monitorCase.errorLabel);
+    expect(serializedLogs).not.toContain(sentinel);
+    expect(serializedLogs).toMatch(/[a-f0-9]{64}/);
   });
 });

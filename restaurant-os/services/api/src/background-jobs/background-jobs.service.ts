@@ -21,8 +21,12 @@ import { AuditLogService } from '../audit/audit.service';
 import {
   resolveBackgroundJobsRuntime,
   shouldScheduleAlertsEngine,
+  shouldScheduleConsolidationMonitor,
+  shouldScheduleInitiativeMonitor,
   shouldScheduleLoadMonitor,
   shouldScheduleOutboxRelay,
+  shouldScheduleOutcomeMonitor,
+  shouldSchedulePatternMonitor,
 } from '../config/runtime-flags';
 import { safeErrorDescriptor } from '../observability/safe-log';
 import {
@@ -39,6 +43,7 @@ import {
   type BackgroundJobsStatus,
   type DeadLetterJobData,
   type RedriveRequest,
+  isBackgroundJobSlotBased,
 } from './background-jobs.types';
 import {
   deadLetterData,
@@ -349,7 +354,7 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
         throw new ConflictException('Dead letter nao esta disponivel');
       }
       const scheduledAt = this.redriveScheduledAt(deadLetter.data);
-      if (this.isSlotBasedJob(sourceJobName) && scheduledAt === null) {
+      if (isBackgroundJobSlotBased(sourceJobName) && scheduledAt === null) {
         throw new ForbiddenException(
           'Job temporal sem instante logico nao pode ser refeito',
         );
@@ -762,6 +767,14 @@ return 0
         return shouldScheduleLoadMonitor(this.config);
       case BackgroundJobName.OperationalAlertsScan:
         return shouldScheduleAlertsEngine(this.config);
+      case BackgroundJobName.SinapseOutcomeEvaluate:
+        return shouldScheduleOutcomeMonitor(this.config);
+      case BackgroundJobName.SinapsePatternRefresh:
+        return shouldSchedulePatternMonitor(this.config);
+      case BackgroundJobName.SinapseConsolidationRun:
+        return shouldScheduleConsolidationMonitor(this.config);
+      case BackgroundJobName.SinapseInitiativeScan:
+        return shouldScheduleInitiativeMonitor(this.config);
       default:
         return (
           this.config.get<string>(definition.enabledConfigKey, 'auto') !==
@@ -779,13 +792,6 @@ return 0
     const timestamp = Date.parse(value);
     if (!Number.isSafeInteger(timestamp) || timestamp <= 0) return null;
     return new Date(timestamp).toISOString() === value ? timestamp : null;
-  }
-
-  private isSlotBasedJob(name: BackgroundJobName): boolean {
-    return (
-      name === BackgroundJobName.OperationalLoadCapture ||
-      name === BackgroundJobName.OperationalAlertsScan
-    );
   }
 
   private hash(value: string): string {

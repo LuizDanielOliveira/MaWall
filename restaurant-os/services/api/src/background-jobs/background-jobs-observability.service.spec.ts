@@ -1,9 +1,16 @@
 import { MetricsService } from '../observability/metrics.service';
 import { BackgroundJobsObservabilityService } from './background-jobs-observability.service';
+import { BackgroundJobName } from './background-jobs.types';
 
 function config(values: Record<string, unknown> = {}) {
   return {
     get: jest.fn((key: string, fallback: unknown) => values[key] ?? fallback),
+  };
+}
+
+function watermarks(values: ReadonlyMap<BackgroundJobName, Date> = new Map()) {
+  return {
+    lastCompletedAt: jest.fn().mockResolvedValue(values),
   };
 }
 
@@ -79,6 +86,7 @@ describe('BackgroundJobsObservabilityService', () => {
     const service = new BackgroundJobsObservabilityService(
       config() as never,
       metrics,
+      watermarks() as never,
     );
     const { main, dlq } = queues();
 
@@ -114,6 +122,7 @@ describe('BackgroundJobsObservabilityService', () => {
     const service = new BackgroundJobsObservabilityService(
       config() as never,
       new MetricsService(),
+      watermarks() as never,
     );
     const { main, dlq } = queues(1);
 
@@ -136,6 +145,7 @@ describe('BackgroundJobsObservabilityService', () => {
     const service = new BackgroundJobsObservabilityService(
       config() as never,
       new MetricsService(),
+      watermarks() as never,
     );
     const skipped = [
       {
@@ -179,6 +189,7 @@ describe('BackgroundJobsObservabilityService', () => {
     const service = new BackgroundJobsObservabilityService(
       config() as never,
       new MetricsService(),
+      watermarks() as never,
     );
 
     service.attachWorker({ client: Promise.resolve(redis) } as never);
@@ -194,5 +205,86 @@ describe('BackgroundJobsObservabilityService', () => {
       'restaurant-os:ops:background-v1:workers',
       expect.any(String),
     );
+  });
+
+  it('mantem ciclo longo saudavel pelo watermark depois da retencao BullMQ', async () => {
+    const durable = watermarks(
+      new Map([
+        [
+          BackgroundJobName.SinapseConsolidationRun,
+          new Date(now - 6 * 60 * 60_000),
+        ],
+      ]),
+    );
+    const service = new BackgroundJobsObservabilityService(
+      config({
+        NODE_ENV: 'production',
+        REDIS_URL: 'redis://localhost:6379',
+        BACKGROUND_JOBS_MODE: 'queue',
+        BACKGROUND_JOBS_ROLE: 'api',
+        CONSOLIDATION_MONITOR_ENABLED: 'true',
+        PATTERN_MONITOR_ENABLED: 'false',
+        OUTCOME_MONITOR_ENABLED: 'false',
+        INITIATIVE_MONITOR_ENABLED: 'false',
+        LOAD_MONITOR_ENABLED: 'false',
+        ALERTS_ENGINE_ENABLED: 'false',
+      }) as never,
+      new MetricsService(),
+      durable as never,
+    );
+    const { main, dlq } = queues();
+
+    service.attachProducer(main as never, dlq as never, () => new Date(now));
+    await service.refreshNow();
+
+    expect(durable.lastCompletedAt).toHaveBeenCalledWith([
+      BackgroundJobName.SinapseConsolidationRun,
+    ]);
+    expect(service.status(now)).toMatchObject({ ready: true });
+    expect(
+      service.status(now).schedulerLagSeconds[
+        BackgroundJobName.SinapseConsolidationRun
+      ],
+    ).toBe(0);
+    await service.shutdown();
+  });
+
+  it('nao deixa restart mascarar watermark duravel atrasado', async () => {
+    const durable = watermarks(
+      new Map([
+        [
+          BackgroundJobName.SinapseConsolidationRun,
+          new Date(now - 24 * 60 * 60_000),
+        ],
+      ]),
+    );
+    const service = new BackgroundJobsObservabilityService(
+      config({
+        NODE_ENV: 'production',
+        REDIS_URL: 'redis://localhost:6379',
+        BACKGROUND_JOBS_MODE: 'queue',
+        BACKGROUND_JOBS_ROLE: 'api',
+        CONSOLIDATION_MONITOR_ENABLED: 'true',
+        PATTERN_MONITOR_ENABLED: 'false',
+        OUTCOME_MONITOR_ENABLED: 'false',
+        INITIATIVE_MONITOR_ENABLED: 'false',
+        LOAD_MONITOR_ENABLED: 'false',
+        ALERTS_ENGINE_ENABLED: 'false',
+      }) as never,
+      new MetricsService(),
+      durable as never,
+    );
+    const { main, dlq } = queues();
+
+    service.attachProducer(main as never, dlq as never, () => new Date(now));
+    await service.refreshNow();
+
+    expect(service.status(now)).toMatchObject({ ready: false });
+    expect(
+      service.status(now).schedulerLagSeconds[
+        BackgroundJobName.SinapseConsolidationRun
+      ],
+    ).toBe(18 * 60 * 60);
+    await service.shutdown();
   });
 });

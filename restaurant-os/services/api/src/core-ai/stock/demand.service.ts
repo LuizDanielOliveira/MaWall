@@ -2,6 +2,10 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import {
+  opaqueOperationalRef,
+  safeErrorDescriptor,
+} from '../../observability/safe-log';
+import {
   assessStock,
   stockEvidence,
   stockSummary,
@@ -11,6 +15,8 @@ import {
   type StockEvidenceItem,
   type StockForecast,
 } from './demand-intel';
+
+export const STOCK_STATE_KEY = 'stock-risk';
 
 /**
  * Demanda + estoque (Degrau 4) — serviço. Projeta o consumo de cada ingrediente
@@ -97,34 +103,33 @@ export class DemandService {
     }));
 
     const forecast = assessStock(inputs, windowDays, now);
-    await this.persist(tenantId, branchId, forecast, now);
-    return forecast;
+    return this.persist(tenantId, branchId, forecast, now);
   }
 
   async latest(
     tenantId: string,
     branchId: string,
     now: Date = new Date(),
+    options: { throwOnFailure?: boolean } = {},
   ): Promise<StockForecast | null> {
-    const row = await this.prisma.aiInsight.findFirst({
-      where: { tenantId, branchId, type: 'STOCK_RISK', title: STOCK_TITLE },
-      orderBy: { createdAt: 'desc' },
-      select: { data: true, createdAt: true },
-    });
-
-    const parsed = this.parse(row?.data);
+    const current = await this.findCurrent(this.prisma, tenantId, branchId);
+    const parsed = current?.state ?? null;
     const stale =
-      !row || now.getTime() - row.createdAt.getTime() > DemandService.STALE_MS;
+      !current ||
+      now.getTime() - current.createdAt.getTime() > DemandService.STALE_MS;
     if (parsed && !stale) return parsed;
 
     try {
       return await this.computeAndStore(tenantId, branchId, now);
     } catch (error) {
       this.logger.warn(
-        `Falha ao computar demanda/estoque: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
+        JSON.stringify({
+          event: 'core_ai_stock_refresh_failed',
+          branchRef: opaqueOperationalRef(branchId),
+          ...safeErrorDescriptor(error),
+        }),
       );
+      if (options.throwOnFailure) throw error;
       return parsed;
     }
   }
@@ -137,14 +142,12 @@ export class DemandService {
     limit = 3,
   ): Promise<StockEvidenceItem[]> {
     void _now;
-    const row = await this.prisma.aiInsight
-      .findFirst({
-        where: { tenantId, branchId, type: 'STOCK_RISK', title: STOCK_TITLE },
-        orderBy: { createdAt: 'desc' },
-        select: { data: true },
-      })
-      .catch(() => null);
-    const forecast = this.parse(row?.data);
+    const current = await this.findCurrent(
+      this.prisma,
+      tenantId,
+      branchId,
+    ).catch(() => null);
+    const forecast = current?.state ?? null;
     if (!forecast) return [];
     return stockEvidence(forecast, limit);
   }
@@ -161,30 +164,94 @@ export class DemandService {
     branchId: string,
     forecast: StockForecast,
     now: Date,
-  ): Promise<void> {
-    const existing = await this.prisma.aiInsight.findFirst({
-      where: { tenantId, branchId, type: 'STOCK_RISK', title: STOCK_TITLE },
-      orderBy: { createdAt: 'desc' },
-      select: { id: true },
-    });
+  ): Promise<StockForecast> {
     const data = forecast as unknown as Prisma.InputJsonValue;
     const summary = stockSummary(forecast);
-    if (existing) {
-      await this.prisma.aiInsight.update({
-        where: { id: existing.id },
-        data: { data, summary, createdAt: now },
-      });
-    } else {
-      await this.prisma.aiInsight.create({
-        data: {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const lockIdentity = `core-ai:stock-risk:${tenantId}:${branchId}`;
+        await tx.$queryRaw<Array<{ locked: boolean }>>(
+          Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockIdentity}, 0)) IS NULL AS "locked"`,
+        );
+
+        const current = await this.findCurrent(tx, tenantId, branchId);
+        if (current && isStockForecastAtOrAfter(current.state, now)) {
+          return current.state;
+        }
+
+        await tx.aiInsight.upsert({
+          where: {
+            tenantId_branchId_stateKey: {
+              tenantId,
+              branchId,
+              stateKey: STOCK_STATE_KEY,
+            },
+          },
+          update: {
+            type: 'STOCK_RISK',
+            title: STOCK_TITLE,
+            summary,
+            data,
+            createdAt: now,
+          },
+          create: {
+            tenantId,
+            branchId,
+            stateKey: STOCK_STATE_KEY,
+            type: 'STOCK_RISK',
+            title: STOCK_TITLE,
+            summary,
+            data,
+            createdAt: now,
+          },
+        });
+        return forecast;
+      },
+      { maxWait: 5_000, timeout: 30_000 },
+    );
+  }
+
+  private async findCurrent(
+    client: Pick<PrismaService, 'aiInsight'> | Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string,
+  ): Promise<{ state: StockForecast; createdAt: Date } | null> {
+    const keyed = await client.aiInsight.findUnique({
+      where: {
+        tenantId_branchId_stateKey: {
           tenantId,
           branchId,
-          type: 'STOCK_RISK',
-          title: STOCK_TITLE,
-          summary,
-          data,
+          stateKey: STOCK_STATE_KEY,
         },
-      });
-    }
+      },
+      select: { data: true, createdAt: true },
+    });
+    const keyedState = this.parse(keyed?.data);
+    if (keyed && keyedState)
+      return { state: keyedState, createdAt: keyed.createdAt };
+
+    const legacy = await client.aiInsight.findFirst({
+      where: {
+        tenantId,
+        branchId,
+        stateKey: null,
+        type: 'STOCK_RISK',
+        title: STOCK_TITLE,
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { data: true, createdAt: true },
+    });
+    const legacyState = this.parse(legacy?.data);
+    return legacy && legacyState
+      ? { state: legacyState, createdAt: legacy.createdAt }
+      : null;
   }
+}
+
+function isStockForecastAtOrAfter(
+  forecast: StockForecast,
+  scheduledAt: Date,
+): boolean {
+  const computedAt = Date.parse(forecast.computedAt);
+  return Number.isFinite(computedAt) && computedAt >= scheduledAt.getTime();
 }

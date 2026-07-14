@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
 import { BackgroundJobLeaseService } from './background-job-lease.service';
+import { BackgroundJobWatermarkService } from './background-job-watermark.service';
+import { BackgroundJobName } from './background-jobs.types';
 
 describe('durable background job lease database boundary', () => {
   let prismaA: PrismaService;
@@ -61,6 +63,37 @@ describe('durable background job lease database boundary', () => {
       leaseB.runExclusive(name, () => Promise.resolve('second')),
     ).resolves.toEqual({ acquired: true, value: 'second' });
     expect(maxActiveEffects).toBe(1);
+  });
+
+  it('impede que retry antigo ultrapasse um slot mais novo concluido', async () => {
+    const watermarkA = new BackgroundJobWatermarkService(prismaA);
+    const watermarkB = new BackgroundJobWatermarkService(prismaB);
+    const first = new Date('2026-07-14T10:00:00.000Z');
+    const newer = new Date('2026-07-14T10:30:00.000Z');
+
+    await expect(
+      watermarkA.claim(BackgroundJobName.SinapsePatternRefresh, first),
+    ).resolves.toBe(true);
+    await watermarkA.complete(BackgroundJobName.SinapsePatternRefresh, first);
+    await expect(
+      watermarkB.claim(BackgroundJobName.SinapsePatternRefresh, first),
+    ).resolves.toBe(false);
+
+    await expect(
+      watermarkB.claim(BackgroundJobName.SinapsePatternRefresh, newer),
+    ).resolves.toBe(true);
+    await watermarkB.complete(BackgroundJobName.SinapsePatternRefresh, newer);
+    await expect(
+      watermarkA.lastCompletedAt([
+        BackgroundJobName.SinapsePatternRefresh,
+        BackgroundJobName.SinapseOutcomeEvaluate,
+      ]),
+    ).resolves.toEqual(
+      new Map([[BackgroundJobName.SinapsePatternRefresh, newer]]),
+    );
+    await expect(
+      watermarkA.claim(BackgroundJobName.SinapsePatternRefresh, first),
+    ).resolves.toBe(false);
   });
 });
 

@@ -229,6 +229,48 @@ describe('production deploy preflight', () => {
     });
   });
 
+  it('keeps autonomous execution and Initiative rollout paused', () => {
+    const result = checkProductionDeploy(
+      {
+        ...base,
+        AUTOPILOT_ENABLED: 'true',
+        INITIATIVE_ROLLOUT_ENABLED: 'true',
+      },
+      'api',
+    );
+
+    expect(result.issues).toEqual(
+      expect.arrayContaining([
+        {
+          code: 'AUTOPILOT_ROLLOUT_PAUSED',
+          name: 'AUTOPILOT_ENABLED',
+        },
+        {
+          code: 'INITIATIVE_ROLLOUT_PAUSED',
+          name: 'INITIATIVE_ROLLOUT_ENABLED',
+        },
+      ]),
+    );
+  });
+
+  it('reserves one worker lane for critical operational jobs', () => {
+    const result = checkProductionDeploy(
+      {
+        ...base,
+        BACKGROUND_JOBS_CONCURRENCY: '3',
+        PATTERN_MONITOR_ENABLED: 'true',
+        OUTCOME_MONITOR_ENABLED: 'true',
+        CONSOLIDATION_MONITOR_ENABLED: 'true',
+      },
+      'api',
+    );
+
+    expect(result.issues).toContainEqual({
+      code: 'SINAPSE_QUEUE_CAPACITY_EXCEEDED',
+      name: 'BACKGROUND_JOBS_CONCURRENCY',
+    });
+  });
+
   it('prints only stable codes and names and exits with 0 or 1', () => {
     const lines: string[] = [];
     const failed = productionDeployPreflightCli(

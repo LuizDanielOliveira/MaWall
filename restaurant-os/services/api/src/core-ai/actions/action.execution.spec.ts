@@ -1,5 +1,10 @@
 import { createHash } from 'node:crypto';
-import { ActionService, AI_ACTION_POLICY_VERSION } from './action.service';
+import { Logger } from '@nestjs/common';
+import {
+  ActionRecoveryError,
+  ActionService,
+  AI_ACTION_POLICY_VERSION,
+} from './action.service';
 
 function fixture() {
   const observedAt = new Date('2026-07-13T12:00:00.000Z');
@@ -69,6 +74,7 @@ function fixture() {
     aiActionExecution: {
       findUnique: jest.fn(),
       findFirst: jest.fn().mockResolvedValue(null),
+      findMany: jest.fn().mockResolvedValue([]),
     },
     restaurantTable: {
       findFirst: jest.fn().mockResolvedValue({
@@ -260,5 +266,44 @@ describe('ActionService execution journal', () => {
       ),
     ).rejects.toThrow('Usuário sem filial ativa');
     expect(prisma.aiRecommendation.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('agrega falha de recuperação sem registrar ID ou mensagem crus', async () => {
+    const { service, prisma, execution, recommendation } = fixture();
+    const secret = 'password=never-log recovery-secret';
+    prisma.aiActionExecution.findMany.mockResolvedValueOnce([
+      {
+        ...execution,
+        effectCommittedAt: new Date('2026-07-13T11:50:00.000Z'),
+        heartbeatAt: new Date('2026-07-13T11:00:00.000Z'),
+        recommendation: {
+          actionData: recommendation.actionData,
+          actionKey: recommendation.actionKey,
+        },
+      },
+    ]);
+    jest
+      .spyOn(
+        service as unknown as {
+          completeExecution: (input: unknown) => Promise<boolean>;
+        },
+        'completeExecution',
+      )
+      .mockRejectedValueOnce(new Error(secret));
+    const errorSpy = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+
+    await expect(
+      service.recoverStaleExecutions(new Date('2026-07-13T12:00:00.000Z')),
+    ).rejects.toEqual(
+      new ActionRecoveryError({ recoveredExecutions: 0, failed: 1 }),
+    );
+
+    const logged = errorSpy.mock.calls
+      .map((call) => String(call[0] as unknown))
+      .join('\n');
+    expect(logged).toContain('ai_action_recovery_item_failed');
+    expect(logged).not.toContain(execution.id);
+    expect(logged).not.toContain(secret);
+    expect(logged).not.toContain('never-log');
   });
 });

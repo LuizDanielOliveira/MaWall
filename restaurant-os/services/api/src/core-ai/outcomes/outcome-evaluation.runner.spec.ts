@@ -1,0 +1,153 @@
+import { Logger } from '@nestjs/common';
+import { ActionRecoveryError } from '../actions/action.service';
+import { OutcomeEvaluationRunner } from './outcome-evaluation.runner';
+import {
+  OutcomeEvaluationError,
+  type OutcomeEvaluationResult,
+} from './outcome.service';
+
+const scheduledAt = new Date('2026-07-14T15:00:00.000Z');
+const successfulEvaluation: OutcomeEvaluationResult = {
+  scanned: 3,
+  finalized: 2,
+  pending: 1,
+  deduplicated: 0,
+  failed: 0,
+};
+
+function build() {
+  const outcomes = {
+    evaluatePending: jest.fn().mockResolvedValue(successfulEvaluation),
+  };
+  const actions = {
+    recoverStaleExecutions: jest.fn().mockResolvedValue(2),
+  };
+  return {
+    outcomes,
+    actions,
+    runner: new OutcomeEvaluationRunner(outcomes as never, actions as never),
+  };
+}
+
+describe('OutcomeEvaluationRunner resilience', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('executa os dois subciclos e agrega o resultado de sucesso', async () => {
+    const { outcomes, actions, runner } = build();
+
+    await expect(
+      runner.run(scheduledAt, { throwOnFailure: true }),
+    ).resolves.toEqual({
+      ...successfulEvaluation,
+      recoveredExecutions: 2,
+      recoveryFailures: 0,
+      recoveryFailed: false,
+    });
+    expect(outcomes.evaluatePending).toHaveBeenCalledWith(scheduledAt, {
+      throwOnFailure: false,
+    });
+    expect(actions.recoverStaleExecutions).toHaveBeenCalledWith(scheduledAt);
+  });
+
+  it('ainda recupera execucoes quando a avaliacao reporta falha estrita', async () => {
+    const { outcomes, actions, runner } = build();
+    const failedEvaluation: OutcomeEvaluationResult = {
+      scanned: 4,
+      finalized: 2,
+      pending: 1,
+      deduplicated: 0,
+      failed: 1,
+    };
+    outcomes.evaluatePending.mockResolvedValue(failedEvaluation);
+    actions.recoverStaleExecutions.mockResolvedValue(3);
+
+    await expect(
+      runner.run(scheduledAt, { throwOnFailure: true }),
+    ).rejects.toMatchObject({
+      name: 'OutcomeEvaluationCycleError',
+      result: {
+        ...failedEvaluation,
+        recoveredExecutions: 3,
+        recoveryFailures: 0,
+        recoveryFailed: false,
+      },
+    });
+    expect(actions.recoverStaleExecutions).toHaveBeenCalledWith(scheduledAt);
+  });
+
+  it('preserva contadores quando a avaliacao rejeita antes de retornar', async () => {
+    const { outcomes, actions, runner } = build();
+    jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    const partial: OutcomeEvaluationResult = {
+      scanned: 5,
+      finalized: 1,
+      pending: 2,
+      deduplicated: 1,
+      failed: 1,
+    };
+    outcomes.evaluatePending.mockRejectedValue(
+      new OutcomeEvaluationError(partial),
+    );
+
+    await expect(
+      runner.run(scheduledAt, { throwOnFailure: true }),
+    ).rejects.toMatchObject({
+      name: 'OutcomeEvaluationCycleError',
+      result: {
+        ...partial,
+        recoveredExecutions: 2,
+        recoveryFailures: 0,
+        recoveryFailed: false,
+      },
+    });
+    expect(actions.recoverStaleExecutions).toHaveBeenCalledTimes(1);
+  });
+
+  it('torna falha da recuperacao observavel sem vazar o erro', async () => {
+    const { actions, runner } = build();
+    const secret = 'password=never-log action-execution-raw-id';
+    const errorSpy = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    actions.recoverStaleExecutions.mockRejectedValue(new Error(secret));
+
+    await expect(
+      runner.run(scheduledAt, { throwOnFailure: true }),
+    ).rejects.toMatchObject({
+      name: 'OutcomeEvaluationCycleError',
+      message: 'Outcome evaluation cycle failed',
+      result: {
+        ...successfulEvaluation,
+        recoveredExecutions: 0,
+        recoveryFailures: 1,
+        recoveryFailed: true,
+      },
+    });
+
+    const logged = errorSpy.mock.calls
+      .map((call) => String(call[0] as unknown))
+      .join('\n');
+    expect(logged).toContain('sinapse_outcome_cycle_stage_failed');
+    expect(logged).toContain('recovery');
+    expect(logged).not.toContain(secret);
+    expect(logged).not.toContain('never-log');
+  });
+
+  it('preserva recuperacoes parciais e torna falhas por item estritas', async () => {
+    const { actions, runner } = build();
+    jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    actions.recoverStaleExecutions.mockRejectedValue(
+      new ActionRecoveryError({ recoveredExecutions: 2, failed: 1 }),
+    );
+
+    await expect(
+      runner.run(scheduledAt, { throwOnFailure: true }),
+    ).rejects.toMatchObject({
+      name: 'OutcomeEvaluationCycleError',
+      result: {
+        ...successfulEvaluation,
+        recoveredExecutions: 2,
+        recoveryFailures: 1,
+        recoveryFailed: true,
+      },
+    });
+  });
+});

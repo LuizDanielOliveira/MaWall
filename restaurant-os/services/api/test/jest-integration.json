@@ -15,6 +15,7 @@
     "<rootDir>/operational-load/load-monitor.integration.spec.ts",
     "<rootDir>/operational-alerts/alerts-engine.integration.spec.ts",
     "<rootDir>/core-ai/ai-state-idempotency.integration.spec.ts",
+    "<rootDir>/core-ai/outcomes/outcome-feedback.integration.spec.ts",
     "<rootDir>/database/ai-operational-boundary.integration.spec.ts",
     "<rootDir>/database/tenant-isolation.integration.spec.ts"
   ],

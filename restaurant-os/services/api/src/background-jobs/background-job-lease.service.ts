@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
@@ -11,6 +12,24 @@ export class BackgroundJobLeaseLostError extends Error {
     super('Background job lease ownership was lost');
     this.name = 'BackgroundJobLeaseLostError';
   }
+}
+
+export class BackgroundJobLeaseUnavailableError extends Error {
+  constructor() {
+    super('Background job lease remained unavailable');
+    this.name = 'BackgroundJobLeaseUnavailableError';
+  }
+}
+
+export interface BackgroundJobLeaseRunOptions {
+  /**
+   * Espera limitada destinada somente a uma retomada do mesmo job que voltou
+   * ao estado active. Jobs novos continuam coalescendo imediatamente.
+   */
+  waitForAvailability?: boolean;
+  /** Sobrescritos apenas por testes de concorrencia. */
+  waitTimeoutMs?: number;
+  retryIntervalMs?: number;
 }
 
 /**
@@ -31,13 +50,25 @@ export class BackgroundJobLeaseService {
   async runExclusive<T>(
     name: string,
     operation: () => Promise<T>,
+    options: BackgroundJobLeaseRunOptions = {},
   ): Promise<{ acquired: false } | { acquired: true; value: T }> {
     const ownerToken = randomUUID();
     const ttlMs = this.config.get<number>(
       'BACKGROUND_JOBS_LEASE_TIMEOUT_MS',
       300_000,
     );
-    const claimed = await this.claim(name, ownerToken, ttlMs);
+    const retryIntervalMs =
+      options.retryIntervalMs ??
+      Math.max(25, Math.min(1_000, Math.floor(ttlMs / 20)));
+    const waitTimeoutMs = options.waitTimeoutMs ?? ttlMs + retryIntervalMs;
+    const waitDeadline = Date.now() + waitTimeoutMs;
+    let claimed = await this.claim(name, ownerToken, ttlMs);
+    while (options.waitForAvailability && !claimed) {
+      const remainingMs = waitDeadline - Date.now();
+      if (remainingMs <= 0) break;
+      await delay(Math.min(retryIntervalMs, remainingMs));
+      claimed = await this.claim(name, ownerToken, ttlMs);
+    }
     if (!claimed) return { acquired: false };
 
     let lost = false;

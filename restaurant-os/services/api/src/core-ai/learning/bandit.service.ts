@@ -16,7 +16,14 @@ import {
   type BanditState,
 } from './bandit';
 
-const BANDIT_TITLE = 'learning-bandit';
+export const BANDIT_TITLE = 'learning-bandit';
+export const BANDIT_STATE_KEY = 'learning-bandit';
+
+interface PersistedBanditState {
+  version: number;
+  computedAt?: string;
+  state: BanditState;
+}
 
 interface StoredDecision {
   createdAt: Date;
@@ -64,27 +71,17 @@ export class BanditService {
     for (const d of decisions) {
       state = this.creditDecision(state, d);
     }
-    await this.persist(tenantId, branchId, state, now);
-    return state;
+    return this.persist(tenantId, branchId, state, now);
   }
 
   /** Estado atual (para o reorder do briefing e o relatório). */
   async latest(tenantId: string, branchId: string): Promise<BanditState> {
-    const row = await this.prisma.aiInsight
-      .findFirst({
-        where: { tenantId, branchId, type: 'GENERAL', title: BANDIT_TITLE },
-        orderBy: { createdAt: 'desc' },
-        select: { data: true },
-      })
-      .catch(() => null);
-    const data = row?.data as { version?: number; state?: BanditState } | null;
-    if (
-      !data ||
-      data.version !== BANDIT_VERSION ||
-      typeof data.state !== 'object'
-    )
-      return {};
-    return data.state ?? {};
+    const persisted = await this.findCurrent(
+      this.prisma,
+      tenantId,
+      branchId,
+    ).catch(() => null);
+    return persisted?.state ?? {};
   }
 
   /** O que a IA aprendeu que funciona (por tipo × contexto), legível. */
@@ -161,35 +158,108 @@ export class BanditService {
     branchId: string,
     state: BanditState,
     now: Date,
-  ): Promise<void> {
+  ): Promise<BanditState> {
     const arms = banditReport(state);
     const summary = `${arms.length} braço(s) com amostra · ${arms.reduce((s, a) => s + a.sample, 0)} sinal(is) de crédito`;
-    const data = {
+    const persistedState: PersistedBanditState = {
       version: BANDIT_VERSION,
       computedAt: now.toISOString(),
       state,
-    } as unknown as Prisma.InputJsonValue;
-    const existing = await this.prisma.aiInsight.findFirst({
-      where: { tenantId, branchId, type: 'GENERAL', title: BANDIT_TITLE },
-      orderBy: { createdAt: 'desc' },
-      select: { id: true },
-    });
-    if (existing) {
-      await this.prisma.aiInsight.update({
-        where: { id: existing.id },
-        data: { data, summary, createdAt: now },
-      });
-    } else {
-      await this.prisma.aiInsight.create({
-        data: {
+    };
+    const data = persistedState as unknown as Prisma.InputJsonValue;
+    return this.prisma.$transaction(
+      async (tx) => {
+        const lockIdentity = `core-ai:learning-bandit:${tenantId}:${branchId}`;
+        await tx.$queryRaw<Array<{ locked: boolean }>>(
+          Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockIdentity}, 0)) IS NULL AS "locked"`,
+        );
+
+        const current = await this.findCurrent(tx, tenantId, branchId);
+        if (current && isBanditAtOrAfter(current, now)) return current.state;
+
+        await tx.aiInsight.upsert({
+          where: {
+            tenantId_branchId_stateKey: {
+              tenantId,
+              branchId,
+              stateKey: BANDIT_STATE_KEY,
+            },
+          },
+          update: {
+            type: 'GENERAL',
+            title: BANDIT_TITLE,
+            summary,
+            data,
+            createdAt: now,
+          },
+          create: {
+            tenantId,
+            branchId,
+            stateKey: BANDIT_STATE_KEY,
+            type: 'GENERAL',
+            title: BANDIT_TITLE,
+            summary,
+            data,
+            createdAt: now,
+          },
+        });
+        return state;
+      },
+      { maxWait: 5_000, timeout: 30_000 },
+    );
+  }
+
+  private async findCurrent(
+    client: Pick<PrismaService, 'aiInsight'> | Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string,
+  ): Promise<PersistedBanditState | null> {
+    const keyed = await client.aiInsight.findUnique({
+      where: {
+        tenantId_branchId_stateKey: {
           tenantId,
           branchId,
-          type: 'GENERAL',
-          title: BANDIT_TITLE,
-          summary,
-          data,
+          stateKey: BANDIT_STATE_KEY,
         },
-      });
-    }
+      },
+      select: { data: true },
+    });
+    const keyedState = parsePersistedBanditState(keyed?.data);
+    if (keyedState) return keyedState;
+
+    const legacy = await client.aiInsight.findFirst({
+      where: {
+        tenantId,
+        branchId,
+        stateKey: null,
+        type: 'GENERAL',
+        title: BANDIT_TITLE,
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { data: true },
+    });
+    return parsePersistedBanditState(legacy?.data);
   }
+}
+
+function parsePersistedBanditState(data: unknown): PersistedBanditState | null {
+  if (!data || typeof data !== 'object') return null;
+  const candidate = data as Partial<PersistedBanditState>;
+  if (
+    candidate.version !== BANDIT_VERSION ||
+    !candidate.state ||
+    typeof candidate.state !== 'object'
+  ) {
+    return null;
+  }
+  return candidate as PersistedBanditState;
+}
+
+function isBanditAtOrAfter(
+  persisted: PersistedBanditState,
+  scheduledAt: Date,
+): boolean {
+  if (typeof persisted.computedAt !== 'string') return false;
+  const computedAt = Date.parse(persisted.computedAt);
+  return Number.isFinite(computedAt) && computedAt >= scheduledAt.getTime();
 }

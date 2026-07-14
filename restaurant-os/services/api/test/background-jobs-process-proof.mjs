@@ -116,7 +116,9 @@ try {
     'BullMQ observer startup',
   );
 
-  const completedJob = waitForCompletedJob(queue, queueEvents);
+  const completedJob = waitForCompletedJob(queue, queueEvents, {
+    name: 'deadline.scan',
+  });
 
   workerProcess = startApplicationProcess(
     'worker',
@@ -128,6 +130,11 @@ try {
   const port = await availablePort();
   apiProcess = startApplicationProcess('api', MAIN_ENTRYPOINT, {
     ...childEnvironment,
+    // O worker recebe os ciclos para a prova manual; a API agenda somente o
+    // deadline, evitando corrida com schedulers analiticos durante o teste.
+    PATTERN_MONITOR_ENABLED: 'false',
+    OUTCOME_MONITOR_ENABLED: 'false',
+    CONSOLIDATION_MONITOR_ENABLED: 'false',
     PORT: String(port),
   });
 
@@ -189,6 +196,59 @@ try {
     );
   }
 
+  const sinapseSlotBase = Date.now() + 60_000;
+  await seedPhantomLease(adminClient, schema, 'sinapse.pattern.refresh', 3_000);
+  const pattern = await enqueueRecoveredManualCycle(
+    queue,
+    queueEvents,
+    'sinapse.pattern.refresh',
+    new Date(sinapseSlotBase).toISOString(),
+  );
+  const outcome = await enqueueManualCycle(
+    queue,
+    queueEvents,
+    'sinapse.outcome.evaluate',
+    new Date(sinapseSlotBase + 1_000).toISOString(),
+  );
+
+  assertExecutedCounters(pattern, [
+    'branches',
+    'completedBranches',
+    'failedBranches',
+    'completedStages',
+    'failedStages',
+  ]);
+  assertExecutedCounters(outcome, [
+    'scanned',
+    'finalized',
+    'pending',
+    'deduplicated',
+    'failed',
+    'recoveredExecutions',
+    'recoveryFailures',
+  ]);
+  const consolidation = await enqueueManualCycle(
+    queue,
+    queueEvents,
+    'sinapse.consolidation.run',
+    new Date(sinapseSlotBase + 2_000).toISOString(),
+  );
+  assertExecutedCounters(consolidation, [
+    'branches',
+    'completedBranches',
+    'failedBranches',
+    'appliedBranches',
+    'replayedBranches',
+    'supersededBranches',
+    'prunedMemories',
+  ]);
+
+  const watermarks = await readCompletedWatermarks(adminClient, schema, [
+    ['sinapse.pattern.refresh', pattern.scheduledAt],
+    ['sinapse.outcome.evaluate', outcome.scheduledAt],
+    ['sinapse.consolidation.run', consolidation.scheduledAt],
+  ]);
+
   proofSucceeded = true;
   console.log(
     JSON.stringify({
@@ -200,6 +260,12 @@ try {
       logicalSlot,
       scanned: completed.returnvalue.detail.scanned,
       breached: completed.returnvalue.detail.breached,
+      sinapse: {
+        pattern: pattern.returnvalue.detail,
+        outcome: outcome.returnvalue.detail,
+        consolidation: consolidation.returnvalue.detail,
+        completedWatermarks: watermarks,
+      },
     }),
   );
 } catch (error) {
@@ -358,10 +424,11 @@ function processEnvironment(databaseUrl, redis) {
     OUTBOX_RELAY_ENABLED: 'false',
     ALERTS_ENGINE_ENABLED: 'false',
     LOAD_MONITOR_ENABLED: 'false',
-    PATTERN_MONITOR_ENABLED: 'false',
-    OUTCOME_MONITOR_ENABLED: 'false',
-    CONSOLIDATION_MONITOR_ENABLED: 'false',
+    PATTERN_MONITOR_ENABLED: 'true',
+    OUTCOME_MONITOR_ENABLED: 'true',
+    CONSOLIDATION_MONITOR_ENABLED: 'true',
     INITIATIVE_MONITOR_ENABLED: 'false',
+    INITIATIVE_ROLLOUT_ENABLED: 'false',
     KAFKA_ENABLED: 'false',
     AUTOPILOT_ENABLED: 'false',
     OTEL_ENABLED: 'false',
@@ -517,13 +584,16 @@ async function waitForProducer(port, state) {
   );
 }
 
-function waitForCompletedJob(observedQueue, events) {
+function waitForCompletedJob(observedQueue, events, expectation = {}) {
   return new Promise((resolve, reject) => {
     const onCompleted = async ({ jobId }) => {
+      if (expectation.jobId && expectation.jobId !== jobId) return;
       try {
         const job = await observedQueue.getJob(jobId);
         if (!job)
           throw new Error(`Completed BullMQ job ${jobId} was not retained`);
+        if (expectation.name && expectation.name !== job.name) return;
+        cleanup();
         resolve({
           name: job.name,
           id: job.id,
@@ -531,14 +601,163 @@ function waitForCompletedJob(observedQueue, events) {
           returnvalue: job.returnvalue,
           repeatJobKey: job.repeatJobKey,
           prevMillis: job.opts?.prevMillis,
+          attemptsStarted: job.attemptsStarted,
         });
       } catch (error) {
+        cleanup();
         reject(error);
       }
     };
-    events.once('completed', onCompleted);
-    events.once('error', reject);
+    const onError = (error) => {
+      cleanup();
+      reject(error);
+    };
+    const cleanup = () => {
+      events.off('completed', onCompleted);
+      events.off('error', onError);
+    };
+    events.on('completed', onCompleted);
+    events.on('error', onError);
   });
+}
+
+async function enqueueRecoveredManualCycle(
+  observedQueue,
+  events,
+  name,
+  scheduledAt,
+) {
+  const jobId = `process-proof-recovery-${name.replaceAll('.', '-')}-${runId.slice(0, 12)}`;
+  const firstCompletion = waitForCompletedJob(observedQueue, events, {
+    jobId,
+  });
+  await observedQueue.add(
+    name,
+    {
+      schemaVersion: 2,
+      source: 'manual-redrive',
+      scheduledAt,
+    },
+    {
+      jobId,
+      attempts: 1,
+      removeOnComplete: false,
+      removeOnFail: false,
+    },
+  );
+  const coalesced = await withTimeout(
+    firstCompletion,
+    PHASE_TIMEOUT_MS,
+    `initial lease contention for ${name}`,
+  );
+  if (
+    coalesced.returnvalue?.executed !== false ||
+    coalesced.returnvalue?.reason !== 'lease-held'
+  ) {
+    throw new Error(
+      `${name} did not expose the simulated phantom lease: ${JSON.stringify(coalesced.returnvalue)}`,
+    );
+  }
+
+  const recoveredCompletion = waitForCompletedJob(observedQueue, events, {
+    jobId,
+  });
+  const retained = await observedQueue.getJob(jobId);
+  if (!retained) throw new Error(`Missing completed recovery job ${jobId}`);
+  await retained.retry('completed');
+  const recovered = await withTimeout(
+    recoveredCompletion,
+    PHASE_TIMEOUT_MS,
+    `stalled-style recovery of ${name}`,
+  );
+  if (recovered.attemptsStarted < 2) {
+    throw new Error(
+      `${name} recovery did not re-enter active: ${String(recovered.attemptsStarted)}`,
+    );
+  }
+  return { ...recovered, scheduledAt };
+}
+
+async function enqueueManualCycle(observedQueue, events, name, scheduledAt) {
+  const jobId = `process-proof-${name.replaceAll('.', '-')}-${runId.slice(0, 12)}`;
+  const completedJob = waitForCompletedJob(observedQueue, events, { jobId });
+  await observedQueue.add(
+    name,
+    {
+      schemaVersion: 2,
+      source: 'manual-redrive',
+      scheduledAt,
+    },
+    {
+      jobId,
+      attempts: 1,
+      removeOnComplete: false,
+      removeOnFail: false,
+    },
+  );
+  const completed = await withTimeout(
+    completedJob,
+    PHASE_TIMEOUT_MS,
+    `worker consumption of ${name}`,
+  );
+  return { ...completed, scheduledAt };
+}
+
+async function seedPhantomLease(client, databaseSchema, name, expiresInMs) {
+  await client.query(
+    `
+      INSERT INTO "${databaseSchema}"."BackgroundJobLease" (
+        "name", "ownerToken", "fence", "heartbeatAt", "leaseExpiresAt", "updatedAt"
+      ) VALUES (
+        $1, 'terminated-process-proof-owner', 1,
+        CURRENT_TIMESTAMP - INTERVAL '2 minutes',
+        CURRENT_TIMESTAMP + $2::double precision * INTERVAL '1 millisecond',
+        CURRENT_TIMESTAMP
+      )
+      ON CONFLICT ("name") DO UPDATE SET
+        "ownerToken" = EXCLUDED."ownerToken",
+        "fence" = "BackgroundJobLease"."fence" + 1,
+        "heartbeatAt" = EXCLUDED."heartbeatAt",
+        "leaseExpiresAt" = EXCLUDED."leaseExpiresAt",
+        "updatedAt" = EXCLUDED."updatedAt"
+    `,
+    [name, expiresInMs],
+  );
+}
+
+function assertExecutedCounters(completed, counters) {
+  if (completed.returnvalue?.executed !== true) {
+    throw new Error(
+      `${completed.name} did not execute: ${JSON.stringify(completed.returnvalue)}`,
+    );
+  }
+  for (const counter of counters) {
+    if (typeof completed.returnvalue.detail?.[counter] !== 'number') {
+      throw new Error(
+        `${completed.name} is missing counter ${counter}: ${JSON.stringify(completed.returnvalue)}`,
+      );
+    }
+  }
+}
+
+async function readCompletedWatermarks(client, databaseSchema, expected) {
+  const names = expected.map(([name]) => `scheduler:${name}`);
+  const result = await client.query(
+    `SELECT "name", to_char("lastCompletedAt", 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "lastCompletedAt" FROM "${databaseSchema}"."BackgroundJobWatermark" WHERE "name" = ANY($1::text[])`,
+    [names],
+  );
+  const completedByName = new Map(
+    result.rows.map((row) => [row.name, String(row.lastCompletedAt)]),
+  );
+  for (const [name, scheduledAt] of expected) {
+    const completedAt = completedByName.get(`scheduler:${name}`);
+    if (completedAt !== scheduledAt) {
+      throw new Error(
+        `Durable watermark mismatch for ${name}: expected ${scheduledAt}, received ${completedAt ?? '<missing>'}`,
+      );
+    }
+  }
+  return Object.fromEntries(completedByName);
 }
 
 function assertProcessRunning(state) {

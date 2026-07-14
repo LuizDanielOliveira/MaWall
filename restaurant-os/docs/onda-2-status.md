@@ -2,7 +2,7 @@
 
 **Data de corte:** 14 de julho de 2026
 
-**Estado:** corte final local da Onda 2C.1 aprovado; a recuperação da API no
+**Estado:** corte final local da Onda 2C.2 aprovado; a recuperação da API no
 Railway pertence ao corte anterior. Esta fatia ainda não foi observada em
 produção e precisa ser promovida e exercitada em homologação compartilhada.
 
@@ -16,24 +16,28 @@ falhas, lag, leases expirados e dead-letter; API e worker podem produzir traces
 redigidos por OTLP. Uma Inbox transacional agora deduplica redelivery da mesma
 linha do outbox para efeitos confirmados no mesmo PostgreSQL. API e worker agora
 também possuem shutdown globalmente limitado, inclusive quando banco ou
-telemetria deixam Promises pendentes. Carga operacional e alertas agora também
-são jobs do worker, sem timers globais na API/worker de produção. A fundação de
-idempotência da Sinapse ganhou estado singleton, slot canônico de previsão e
-consolidação serializada, embora seus quatro timers ainda não tenham sido
-extraídos. O contrato temporal do BullMQ agora usa identidade e ID canônicos do
-scheduler, e a DLQ ganhou reconciliação periódica e tombstone de redrive.
+telemetria deixam Promises pendentes. Carga operacional, alertas, Pattern,
+Outcome e Consolidation agora são jobs do worker, sem timers globais na
+API/worker de produção. Os ciclos Sinapse ganharam locks curtos, estado
+singleton, slots/watermarks monotônicos, persistência tenant/filial e recuperação
+limitada após lease fantasma. Initiative permanece catalogada, mas bloqueada por
+processor, preflight, RBAC e um segundo gate desligado. O contrato temporal do
+BullMQ cruza nome, scheduler e instante canônicos, e a DLQ ganhou reconciliação
+periódica e tombstone de redrive.
 
-Na régua conservadora do programa, o corte fica em P0 93%, P1 62%, P2 15% e
-P3 0%: **53% do programa** e **78% da fundação P0+P1**. A faixa adversarial
-permanece em 50–53% do programa e 72–78% da fundação, pois evidência local não
-equivale a homologação ou produção.
+Na régua conservadora do programa, o corte fica em P0 93%, P1 63,55% ≈ 64%,
+P2 15% e P3 0%: **54% do programa** e **78% da fundação P0+P1**. A faixa
+adversarial permanece em 50–54% do programa e 73–78% da fundação, pois
+evidência local não equivale a homologação ou produção.
 
-Internamente, a Onda 2C está em aproximadamente **35%**: dois dos seis timers
-globais restantes foram extraídos e a base transacional dos quatro monitores de
-IA foi endurecida. Essa leitura de execução não altera os percentuais oficiais
-antes de CI, Railway e homologação.
+Internamente, a Onda 2C está em aproximadamente **70%**: cinco dos seis ciclos
+globais que existiam no início da onda foram extraídos (carga, alertas, Pattern,
+Outcome e Consolidation), enquanto Initiative foi suspensa de forma explícita.
+O consumer Kafka produtivo, fencing ponta a ponta e isolamento de jobs críticos
+continuam pendentes. Essa leitura de execução não transforma evidência local em
+evidência de Railway ou homologação.
 
-Os incrementos mais recentes acrescentaram vinte e quatro capacidades ao corte
+Os incrementos mais recentes acrescentaram trinta e quatro capacidades ao corte
 anterior:
 
 1. prova real com API produtora e worker consumidor em PIDs separados, Redis
@@ -77,8 +81,9 @@ anterior:
     execução superada; alertas com compare-and-set, auditoria transacional e
     falha propagada para retry/DLQ; Sinapse com `stateKey`, slot de previsão e
     consolidação idempotente na migration `20260714003000_ai_state_idempotency`;
-17. faixa crítica de BullMQ protegida por prioridades e concorrência mínima `3`,
-    com duas conexões do pool reservadas para controle/health;
+17. prioridades explícitas e concorrência mínima `3`, com duas conexões do pool
+    reservadas para controle/health; isso é orçamento nominal, sem preempção ou
+    isolamento físico de uma faixa crítica;
 18. lease PostgreSQL durável com heartbeat, expiração e fencing, watermark de
     alertas e redrive DLQ v2 preservando o `scheduledAt` canônico;
 19. Pattern e Consolidation monotônicos: retry antigo nunca regride `computedAt`
@@ -96,15 +101,42 @@ anterior:
     tombstone de redrive por 30 dias verificado antes/depois da escrita;
 24. rollout recovery-safe em duas fases: API faz pre-migration → migrate →
     strict, worker espera strict por até 180 segundos, e ambos repetem strict no
-    start contra o mesmo schema/search path.
+    start contra o mesmo schema/search path;
+25. Pattern, Outcome e Consolidation extraídos como jobs duráveis, com adapters
+    de timer restritos ao fallback local e nenhum timer Sinapse em API/worker de
+    produção;
+26. watermark global monotônico por scheduler: retry de slot antigo não passa
+    uma conclusão mais nova, e reentrada do mesmo job aguarda de forma limitada
+    uma lease deixada por processo morto;
+27. Pattern executa seis estágios por filial e aplica locks transacionais,
+    `stateKey` estável e `computedAt` monotônico em previsão, menu, demanda e
+    bandit;
+28. Outcome busca todo o backlog maduro, limita sinais pela janela da decisão,
+    faz CAS tenant/filial em JSON e não deixa falha de avaliação bloquear a
+    recuperação de ações órfãs; falha por item preserva contadores, retorna erro
+    para retry e registra apenas referência opaca/fingerprint;
+29. Feedback cria o registro e mescla somente sua chave no documento da decisão
+    na mesma transação, preservando writes concorrentes;
+30. Consolidation executa batch estrito, não persiste hipótese vazia em falha de
+    perfil e propaga erro de prune para retry;
+31. Initiative catalogada, mas hard-blocked no processor e no preflight, com
+    rollout duplo desligado e configuração restrita a `settings.manage`;
+32. identidade temporal endurecida: `job.name` deve corresponder ao scheduler e
+    jobs baseados em slot recusam redrive manual v1 sem instante canônico;
+33. prova multiprocesso exercita Deadline, Outcome, Consolidation e Pattern com
+    lease fantasma, reentrada, watermarks exatos e limpeza do schema/prefixo
+    Redis descartáveis;
+34. readiness e lag dos ciclos longos consultam o watermark PostgreSQL durável,
+    sobrevivem à retenção do BullMQ e não são mascarados por restart da API; a
+    baseline do scheduler vale apenas antes da primeira conclusão persistida.
 
 Isso **não equivale a prontidão de produção**. Collector/backend, dashboard,
 alertas e um broker real foram exercitados somente no notebook local, em
 topologia single-node e com receiver de alertas nulo. Homologação compartilhada,
 TLS/mTLS, armazenamento durável, alta disponibilidade, error tracking e carga
-sustentada continuam pendentes. Retenção com KMS/object lock, os quatro timers
-da Sinapse, RLS universal, OpenAPI/webhooks/SDK, design system/WCAG, pentest e pilotos
-continuam sendo gates. Também não há consumer Kafka produtivo: os dois children
+sustentada continuam pendentes. Retenção com KMS/object lock, promoção observada
+dos ciclos Sinapse, RLS universal, OpenAPI/webhooks/SDK, design system/WCAG,
+pentest e pilotos continuam sendo gates. Também não há consumer Kafka produtivo: os dois children
 da prova são um harness, não um serviço implantável. O autopilot permanece
 suspenso.
 
@@ -139,7 +171,7 @@ inconsistente. Matriz: [isolamento multitenant](./matriz-isolamento-multitenant.
 
 - processo `worker` dedicado e BullMQ para `projection.catch-up`,
   `deadline.scan`, `operational-load.capture`, `operational-alerts.scan` e
-  `outbox.relay`;
+  `outbox.relay`, além de Pattern, Outcome e Consolidation da Sinapse;
 - scheduler e IDs estáveis, retry/backoff, locks e DLQ v2 sanitizada;
 - worker fixa papel, modo, timers e `service.name` antes de carregar AppModule;
 - heartbeat efêmero com TTL e remoção do próprio membro no shutdown;
@@ -163,11 +195,13 @@ inconsistente. Matriz: [isolamento multitenant](./matriz-isolamento-multitenant.
   orçamento precisa caber nos intervalos e TTLs validados;
 - Inbox cria o recibo minimizado antes do handler, confirma `processedAt` com
   `clock_timestamp()` depois do efeito e faz rollback de ambos em qualquer falha;
-- o scheduler v2 exige `data.schedulerId === job.repeatJobKey`, extrai o epoch
+- o scheduler v2 exige `data.schedulerId === job.repeatJobKey`, valida que
+  `job.name` pertence à definição registrada, extrai o epoch
   do ID depois do prefixo calculado com o scheduler ID completo e usa
   `opts.prevMillis`, quando presente, apenas para confirmar igualdade;
 - `job.timestamp` é horário de enqueue e não participa do slot v2; v1 existe
-  somente como compatibilidade e qualquer divergência temporal falha fechado;
+  somente como compatibilidade de jobs não temporais, e redrive v1 para job
+  baseado em slot ou qualquer divergência temporal falha fechado;
 - carga usa slot canônico, ID determinístico por filial/execução, transação única
   para snapshot/evento e resultados explícitos `deduplicated`/`superseded`;
 - alertas usam compare-and-set e auditoria na mesma transação; falha parcial
@@ -182,17 +216,20 @@ inconsistente. Matriz: [isolamento multitenant](./matriz-isolamento-multitenant.
 - tombstone Redis de 30 dias é consultado antes/depois da escrita para que o
   reconciler não ressuscite uma DLQ redirigida; se perder a corrida, remove a
   DLQ recriada e o source ainda em `failed`;
-- os kill switches de carga e alertas são revalidados antes do efeito;
+- os kill switches de carga, alertas e ciclos Sinapse são revalidados antes do
+  efeito;
 - produção sem Redis nunca cai silenciosamente para timers na API; o fallback
-  inline de carga e alertas existe somente em development/test.
+  inline existe somente em development/test.
 
 Essa garantia é “effectively-once” apenas para redelivery da mesma linha do
 outbox e efeitos que usam o `TransactionClient` da mesma transação PostgreSQL.
 Ela não torna o Kafka exactly-once, não cancela sends já em voo e não protege
 efeitos externos executados diretamente pelo handler.
 
-Os quatro timers da Sinapse continuam fora da fila. Runbook:
-[background jobs](./background-jobs-operacao.md).
+Pattern, Outcome e Consolidation estão na fila e só são promovidos com flag
+explicitamente `true`. Initiative permanece não executável. A fila única não
+preempta job analítico e o fence ainda não alcança todos os efeitos do handler;
+veja o runbook de [background jobs](./background-jobs-operacao.md).
 
 ### Observabilidade e tracing
 
@@ -235,11 +272,17 @@ prova, que ainda não possui endpoint Prometheus coletado. Baselines:
 - linguagem de “associação observacional” no lugar de causalidade indevida;
 - estado singleton de perfil/hipóteses protegido por `stateKey`, previsão de
   ocupação first-writer-wins por slot canônico e consolidação serializada com
-  retry da mesma execução idempotente.
+  retry da mesma execução idempotente;
+- Pattern, Outcome e Consolidation executados pelo worker com watermarks,
+  locks/CAS tenant-filial e contadores de batch; Outcome e Feedback preservam
+  alterações concorrentes no JSON da decisão;
+- Initiative protegida por `settings.manage`, processor desabilitado, preflight
+  de produção e segundo gate de rollout em `false`.
 
 Ainda faltam ratificação jurídica, infraestrutura KMS/object lock, shadow
-traffic, red team, extração dos quatro timers da Sinapse e dados representativos
-de restaurantes reais. O autopilot permanece suspenso.
+traffic, red team, observação dos ciclos Sinapse no Railway e dados
+representativos de restaurantes reais. Initiative e autopilot permanecem
+suspensos.
 
 ### CI e frontend
 
@@ -267,19 +310,22 @@ sistemático, cobertura especializada e URLs reais por entidade.
 | Lint do monorepo                      |                                          4/4 pacotes aprovados |
 | Typecheck do monorepo                 |                                                       aprovado |
 | Build do monorepo                     |                        API, worker, web, admin e bar aprovados |
-| Testes unitários da API               |                              125 suítes / 647 testes aprovados |
+| Testes unitários da API               |                              137 suítes / 715 testes aprovados |
 | Watchdog de shutdown                  |          30 s global; 2/3 aplicação; 1/3 telemetria; `exit(1)` |
 | Preflight de deploy                   |                                 2 suítes / 24 testes aprovados |
 | Contrato Railway estático             |          migration owner, readiness e worker isolado aprovados |
-| Testes de integração                  |                                14 suítes / 60 testes aprovados |
+| Testes de integração                  |                                15 suítes / 63 testes aprovados |
 | Timeout SQL real do outbox            |         `pg_sleep(10)` cancelado; conexão reutilizável no pool |
 | E2E                                   |                                     1 suíte / 1 teste aprovado |
 | Banco descartável                     |                               50 migrations; schemas removidos |
-| API + worker + Redis locais           |                      PIDs separados; `deadline.scan` concluído |
+| API + worker + Redis locais           |  PIDs separados; Deadline, Pattern, Outcome e Consolidation concluídos |
 | Jobs de carga e alertas               |    slot v2 canônico; kill switch; retry/DLQ e dedupe aprovados |
 | Reconciliação da DLQ                  |   startup + 60 s; 5 × 100/ciclo; ID determinístico e tombstone |
-| Idempotência de estado da Sinapse     | `stateKey`, forecast slot e consolidação concorrente aprovados |
-| Limpeza da prova                      |               13 chaves, 2 PIDs e schema descartável removidos |
+| Jobs Sinapse                          | Pattern/Outcome/Consolidation no worker; Initiative bloqueada |
+| Recuperação após lease fantasma       |       reentrada aguardou, executou e confirmou watermark exato |
+| Lag dos ciclos longos                 | watermark PG sobrevive à retenção BullMQ e ao restart da API |
+| Idempotência de estado da Sinapse     |       locks, CAS, slots e monotonicidade concorrente aprovados |
+| Limpeza da prova de background        |               22 chaves, 2 PIDs e schema descartável removidos |
 | Outbox + broker Redpanda local        |                falha → retry → `PUBLISHED`; `low=0` / `high=1` |
 | Inbox Kafka multiprocesso             |  Child A crash sem offset; Child B duplicate; 1 receipt/effect |
 | Privacidade da prova Kafka            |                           payload sentinela ausente das saídas |
@@ -302,20 +348,19 @@ Nenhum purge real foi executado. As migrations
 `20260713235900_distributed_outbox_quarantine` pertencem ao commit `a768a887`;
 o usuário confirmou push e deploy Railway sem crash. Isso comprova o plano de
 deploy, mas ainda não substitui sinais de API + worker, lag convergente e DLQ
-vazia. Nenhuma execução em produção da Onda 2C.1 foi observada neste corte. A
-primeira promoção falha fechado se encontrar vínculos legados entre tenants.
-As migrations `20260714003000` a `20260714004100` foram aplicadas somente nos
-schemas descartáveis desta fatia. Elas adicionam chaves opcionais, FKs compostas,
-coordenação durável e índices online sem converter os quatro monitores da
-Sinapse em jobs. No próximo deploy, a API executa automaticamente
-`pre-migration` → migrations → `strict` e repete `strict` no start. O worker
-espera `strict` por até 180 segundos no predeploy e o repete no start. Antes
-disso, `PATTERN_MONITOR_ENABLED`, `CONSOLIDATION_MONITOR_ENABLED`,
-`OUTCOME_MONITOR_ENABLED`, `INITIATIVE_MONITOR_ENABLED`,
-`ALERTS_ENGINE_ENABLED` e `DEADLINE_MONITOR_ENABLED` devem estar em `false`.
-Depois do sucesso, alertas/deadlines podem voltar; os quatro writers da Sinapse
-permanecem desligados. O modo estrito valida o catálogo exato e raw SQL/ORM
-usam o mesmo schema/search path.
+vazia. O usuário confirmou que o deploy do corte anterior subiu sem erro, mas
+nenhuma execução em produção da Onda 2C.2 foi observada neste corte. As
+migrations `20260714003000` a `20260714004100` passaram novamente pelas 50
+migrations em schemas descartáveis. No próximo deploy, a API executa
+automaticamente `pre-migration` → migrations → `strict` e repete `strict` no
+start; o worker espera `strict` por até 180 segundos e o repete no start. Em
+banco legado/parcial, os seis writers precisam estar desligados durante a
+migration. Se o catálogo já está integralmente estrito, o preflight não impõe
+quiescência permanente aos jobs extraídos. Mesmo assim, a promoção deste corte
+começa com Pattern, Outcome, Consolidation, Initiative, rollout da Initiative e
+Autopilot em `false`; ativa Pattern isoladamente, depois Outcome e por último
+Consolidation. Initiative permanece desligada. O modo estrito valida o catálogo
+exato e raw SQL/ORM usam o mesmo schema/search path.
 
 Se `CREATE INDEX CONCURRENTLY` for interrompido e deixar índice inválido, a
 recuperação é: `DROP INDEX CONCURRENTLY IF EXISTS <índice>`,
@@ -344,12 +389,21 @@ falta uma inspeção representativa em homologação compartilhada.
   a quarentena pausa novos ciclos, mas não cancela sends já em voo;
 - métricas da Inbox estão na memória do worker não coletado e registros
   expirados da quarentena ainda não têm cleanup;
-- os quatro timers da Sinapse ainda não foram extraídos; `stateKey`, slot de
-  previsão e consolidação transacional são fundação, não ownership de worker;
+- Pattern, Outcome e Consolidation têm ownership do worker, mas ainda não foram
+  promovidos/observados em produção; Initiative continua bloqueada;
+- o fence da lease não é propagado por token/`AbortSignal` até todos os efeitos
+  do domínio, portanto a garantia não é exactly-once;
+- prioridade na fila compartilhada não preempta jobs ativos nem reserva uma
+  faixa crítica; ainda falta fila/worker dedicado para deadlines/outbox;
+- backlog histórico de Outcome ainda carece de índice/cursor dedicado, e
+  `AiDecisionLog`/`AiFeedback` ainda não têm FK composta tenant/filial, embora
+  as novas queries e escritas filtrem ambos;
 - redrive de background cruza Redis e PostgreSQL sem transação distribuída:
   tombstone/IDs fecham retries e corridas conhecidas, mas não existe journal DB
   crash-atômico nesta fatia;
 - Redis de rate limit/realtime e Anthropic sem probes operacionais completos;
+- flags equivalentes da API e do worker ainda dependem de configuração
+  operacional consistente; não existe verificação cruzada entre serviços;
 - retenção sem KMS/object lock, scheduler/alertas e restore de arquivo em
   homologação; particionamento depende de medição;
 - RLS depende de contexto transacional universal;
@@ -361,20 +415,24 @@ falta uma inspeção representativa em homologação compartilhada.
 
 ## Próximo incremento imediato
 
-1. continuar a Onda 2C, hoje em aproximadamente 35%: extrair os quatro timers da
-   Sinapse e implantar um consumer Kafka produtivo apoiado na Inbox;
-2. promover a fatia com as seis flags de writers em `false`, respeitar a ordem
-   pre-migration → migrate → strict, recuperar eventual índice inválido pelo
-   runbook e monitorar API/worker no Railway sem mutação silenciosa;
-3. levar a stack de observabilidade para homologação compartilhada com rede
+1. promover a Onda 2C.2 com todos os ciclos Sinapse, Initiative rollout e
+   Autopilot em `false`, respeitando pre-migration → migrate → strict e
+   verificando API, worker, lag, DLQ, deadlines, projeções e outbox;
+2. ativar somente Pattern na API e no worker e observar pelo menos um intervalo
+   completo; depois desligar Pattern antes do próximo canário;
+3. repetir isoladamente com Outcome e, depois de desligá-lo, com Consolidation;
+   Initiative permanece bloqueada;
+4. iniciar a Onda 2C.3: propagar fencing/`AbortSignal`, separar a fila crítica e
+   implantar um consumer Kafka produtivo apoiado na Inbox;
+5. levar a stack de observabilidade para homologação compartilhada com rede
    privada, TLS/mTLS, storage durável, receiver real, SSO/RBAC e error tracking;
-4. provar outbox/Kafka em topologia de homologação, incluindo indisponibilidade
+6. provar outbox/Kafka em topologia de homologação, incluindo indisponibilidade
    prolongada, multi-broker, crash-after-send, tardy-send e reconciliação;
-5. exercer retenção com KMS/object lock e restore de arquivo;
-6. publicar OpenAPI, primeiro webhook assinado e SDK mínimo;
-7. iniciar design system, rotas reais, testes frontend, WCAG e orçamento de
+7. exercer retenção com KMS/object lock e restore de arquivo, além de publicar
+   OpenAPI, primeiro webhook assinado e SDK mínimo;
+8. iniciar design system, rotas reais, testes frontend, WCAG e orçamento de
    performance mobile;
-8. preparar pentest e selecionar 3–10 design partners.
+9. preparar pentest e selecionar 3–10 design partners.
 
 ## Critério de passagem
 

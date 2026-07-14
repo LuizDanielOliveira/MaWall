@@ -17,6 +17,10 @@ import {
   DomainEventsService,
   NOOP_DOMAIN_EVENTS,
 } from '../../domain-events/domain-events.service';
+import {
+  opaqueOperationalRef,
+  safeErrorDescriptor,
+} from '../../observability/safe-log';
 import type { Evidence, Statement } from '../guard/truth-guard';
 
 /**
@@ -37,6 +41,18 @@ import type { Evidence, Statement } from '../guard/truth-guard';
  */
 
 export type ActionKey = 'table.request_bill' | 'table.mark_clean';
+
+export interface ActionRecoveryResult {
+  recoveredExecutions: number;
+  failed: number;
+}
+
+export class ActionRecoveryError extends Error {
+  constructor(readonly result: ActionRecoveryResult) {
+    super('AI action recovery cycle failed');
+    this.name = 'ActionRecoveryError';
+  }
+}
 
 export interface ActionCatalogEntry {
   label: string;
@@ -221,8 +237,14 @@ export class ActionService {
         });
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.warn(`Materialização de ações falhou: ${message}`);
+      this.logger.warn(
+        JSON.stringify({
+          event: 'ai_action_materialization_failed',
+          tenantRef: opaqueOperationalRef(tenantId),
+          branchRef: opaqueOperationalRef(branchId),
+          ...safeErrorDescriptor(error),
+        }),
+      );
     }
   }
 
@@ -985,22 +1007,28 @@ export class ActionService {
     });
 
     let recovered = 0;
+    let failed = 0;
     for (const execution of stale) {
-      const data = this.parseActionData(
-        execution.recommendation.actionData,
-        execution.recommendation.actionKey,
-      );
-      if (!data) {
-        await this.failExecution(
-          execution.id,
-          execution.recommendationId,
-          new BadRequestException('Execução órfã possui actionData inválido.'),
-          execution.leaseToken,
-        );
-        continue;
-      }
-
       try {
+        const data = this.parseActionData(
+          execution.recommendation.actionData,
+          execution.recommendation.actionKey,
+        );
+        if (!data) {
+          const invalidData = new BadRequestException(
+            'Execução órfã possui actionData inválido.',
+          );
+          await this.failExecution(
+            execution.id,
+            execution.recommendationId,
+            invalidData,
+            execution.leaseToken,
+          );
+          failed += 1;
+          this.logRecoveryFailure(execution.id, invalidData);
+          continue;
+        }
+
         if (execution.effectCommittedAt) {
           const actorId = execution.actorId ?? AUTOPILOT_ACTOR;
           const completed = await this.completeExecution({
@@ -1041,13 +1069,27 @@ export class ActionService {
           );
         }
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        this.logger.error(
-          `Recuperação da execução ${execution.id} falhou: ${message}`,
-        );
+        failed += 1;
+        this.logRecoveryFailure(execution.id, error);
       }
     }
+    if (failed > 0) {
+      throw new ActionRecoveryError({
+        recoveredExecutions: recovered,
+        failed,
+      });
+    }
     return recovered;
+  }
+
+  private logRecoveryFailure(executionId: string, error: unknown): void {
+    this.logger.error(
+      JSON.stringify({
+        event: 'ai_action_recovery_item_failed',
+        executionRef: opaqueOperationalRef(executionId),
+        ...safeErrorDescriptor(error),
+      }),
+    );
   }
 
   private requireBranch(user: JwtPayload): string {
@@ -1186,8 +1228,13 @@ export class ActionService {
         },
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.warn(`Veredito da ação falhou: ${message}`);
+      this.logger.warn(
+        JSON.stringify({
+          event: 'ai_action_verdict_failed',
+          decisionRef: opaqueOperationalRef(decisionId),
+          ...safeErrorDescriptor(error),
+        }),
+      );
     }
   }
 }

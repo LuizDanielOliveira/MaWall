@@ -1,7 +1,8 @@
 import type { Job } from 'bullmq';
 import {
-  BackgroundJobName,
+  BACKGROUND_JOB_DEFINITIONS,
   type BackgroundJobData,
+  isBackgroundJobSlotBased,
 } from './background-jobs.types';
 
 export type BackgroundJobScheduleSlot = {
@@ -32,6 +33,7 @@ export function resolveBackgroundJobSchedule(
   const data = job.data as unknown;
 
   if (isSchedulerV2(data)) {
+    if (!matchesRegisteredScheduler(job.name, data.schedulerId)) return null;
     const timestamp = schedulerSlot(job, opts, data.schedulerId);
     return timestamp === null
       ? null
@@ -46,7 +48,7 @@ export function resolveBackgroundJobSchedule(
         ? null
         : { schemaVersion: 1, source: 'legacy-job-timestamp', timestamp };
     }
-    if (isSlotBasedJob(job.name)) return null;
+    if (isBackgroundJobSlotBased(job.name)) return null;
     const timestamp = safeEpoch(job.timestamp);
     return timestamp === null
       ? null
@@ -55,11 +57,17 @@ export function resolveBackgroundJobSchedule(
 
   if (!isLegacyV1(data)) return null;
   if (job.repeatJobKey !== undefined) {
+    if (!matchesRegisteredScheduler(job.name, job.repeatJobKey)) return null;
     const timestamp = schedulerSlot(job, opts, job.repeatJobKey);
     return timestamp === null
       ? null
       : { schemaVersion: 1, source: 'bullmq-job-scheduler', timestamp };
   }
+
+  // Jobs temporais introduzidos antes do envelope v2 so sao aceitos quando
+  // ainda carregam a identidade real do JobScheduler. Um timestamp de criacao
+  // nao pode virar slot nem avancar watermark por injecao manual no Redis.
+  if (isBackgroundJobSlotBased(job.name)) return null;
 
   const timestamp = safeEpoch(job.timestamp);
   return timestamp === null
@@ -131,10 +139,13 @@ function isSchedulerId(value: unknown): value is string {
   );
 }
 
-function isSlotBasedJob(name: string): boolean {
-  return (
-    name === BackgroundJobName.OperationalLoadCapture ||
-    name === BackgroundJobName.OperationalAlertsScan
+function matchesRegisteredScheduler(
+  name: string,
+  schedulerId: string,
+): boolean {
+  return BACKGROUND_JOB_DEFINITIONS.some(
+    (definition) =>
+      definition.name === name && definition.schedulerId === schedulerId,
   );
 }
 

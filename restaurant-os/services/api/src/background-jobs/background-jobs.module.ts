@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AuditModule } from '../audit/audit.module';
 import { AuthModule } from '../auth/auth.module';
 import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
+import { CoreAiModule } from '../core-ai/core-ai.module';
 import { DeadlinesModule } from '../deadlines/deadlines.module';
 import { DomainEventsModule } from '../domain-events/domain-events.module';
 import { OutboxAdminController } from '../domain-events/outbox-admin.controller';
@@ -11,6 +12,7 @@ import { OperationalLoadModule } from '../operational-load/operational-load.modu
 import { ProjectionsModule } from '../projections/projections.module';
 import { BackgroundJobLeaseService } from './background-job-lease.service';
 import { BackgroundJobProcessor } from './background-job.processor';
+import { BackgroundJobWatermarkService } from './background-job-watermark.service';
 import { BackgroundJobsAdminController } from './background-jobs-admin.controller';
 import { BackgroundJobsObservabilityService } from './background-jobs-observability.service';
 import { BackgroundJobsController } from './background-jobs.controller';
@@ -26,6 +28,7 @@ import { BackgroundJobsService } from './background-jobs.service';
     OperationalAlertsModule,
     AuditModule,
     AuthModule,
+    CoreAiModule,
   ],
   controllers: [
     BackgroundJobsController,
@@ -34,6 +37,7 @@ import { BackgroundJobsService } from './background-jobs.service';
   ],
   providers: [
     BackgroundJobLeaseService,
+    BackgroundJobWatermarkService,
     BackgroundJobProcessor,
     BackgroundJobsObservabilityService,
     BackgroundJobsService,

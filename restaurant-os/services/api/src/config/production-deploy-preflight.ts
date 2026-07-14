@@ -80,8 +80,35 @@ export function checkProductionDeploy(
   checkProfile(parsed.data, profile, issues);
   checkRedis(parsed.data, issues);
   checkKafkaAndOutbox(parsed.data, issues);
+  checkPausedAutonomy(parsed.data, issues);
+  checkSinapseQueueCapacity(parsed.data, issues);
 
   return result(issues);
+}
+
+function checkPausedAutonomy(env: Env, issues: ProductionDeployIssue[]) {
+  if (env.AUTOPILOT_ENABLED === 'true') {
+    addIssue(issues, 'AUTOPILOT_ROLLOUT_PAUSED', 'AUTOPILOT_ENABLED');
+  }
+  if (env.INITIATIVE_ROLLOUT_ENABLED === 'true') {
+    addIssue(issues, 'INITIATIVE_ROLLOUT_PAUSED', 'INITIATIVE_ROLLOUT_ENABLED');
+  }
+}
+
+function checkSinapseQueueCapacity(env: Env, issues: ProductionDeployIssue[]) {
+  const enabledCycles = [
+    env.PATTERN_MONITOR_ENABLED,
+    env.OUTCOME_MONITOR_ENABLED,
+    env.CONSOLIDATION_MONITOR_ENABLED,
+  ].filter((value) => value === 'true').length;
+  const analyticCapacity = Math.max(0, env.BACKGROUND_JOBS_CONCURRENCY - 1);
+  if (enabledCycles > analyticCapacity) {
+    addIssue(
+      issues,
+      'SINAPSE_QUEUE_CAPACITY_EXCEEDED',
+      'BACKGROUND_JOBS_CONCURRENCY',
+    );
+  }
 }
 
 export function productionDeployPreflightCli(

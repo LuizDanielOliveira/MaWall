@@ -1,25 +1,34 @@
-# Background jobs — operação da Onda 2C.1
+# Background jobs — operação da Onda 2C.2
 
 ## Escopo entregue
 
-Esta extração move cinco ciclos críticos para BullMQ/Redis:
+O registro contém nove definições de job. Oito são executáveis neste corte:
 
 - `projection.catch-up`: atualiza todos os read models a partir do Event Store;
 - `deadline.scan`: detecta prazos operacionais vencidos;
 - `operational-load.capture`: captura o risco operacional por filial;
 - `operational-alerts.scan`: verifica alertas operacionais e transições
   automáticas vencidas;
-- `outbox.relay`: publica no Kafka os eventos já persistidos no outbox.
+- `outbox.relay`: publica no Kafka os eventos já persistidos no outbox;
+- `sinapse.pattern.refresh`: executa o ciclo completo de padrões por filial;
+- `sinapse.outcome.evaluate`: avalia outcomes maduros e recupera ações órfãs;
+- `sinapse.consolidation.run`: consolida memória e hipóteses por filial.
+
+`sinapse.initiative.scan` é a nona definição. Ela está apenas catalogada para
+reservar identidade, prioridade e telemetria: o processor recusa sua execução,
+o preflight de produção bloqueia o rollout e o segundo gate
+`INITIATIVE_ROLLOUT_ENABLED` nasce em `false`.
 
 O relay só é agendado quando Kafka está configurado e o kill switch do outbox
 permite. Sem Kafka, ele não participa do cálculo de lag/readiness. Em produção,
-API e worker não mantêm timers globais de carga ou alertas: a API registra os
-schedulers estáveis e o worker executa os jobs. O fallback com timers inline
-existe somente em development/test sem Redis. Os quatro monitores da Sinapse
-continuam fora da fila nesta fatia. O autopilot continua com default
+API e worker de produção não mantêm timers globais de carga, alertas ou Sinapse:
+a API registra os schedulers estáveis e o worker executa os jobs. O fallback com
+timers inline existe somente em development/test sem Redis. Em modo fila,
+Pattern, Outcome e Consolidation só são agendados com flag explicitamente
+`true`; `auto` não os liga implicitamente. O autopilot continua com default
 `AUTOPILOT_ENABLED=false` e esta mudança não altera seu gate.
 
-A Inbox transacional é uma fronteira de consumo, não um sexto job BullMQ. Ela
+A Inbox transacional é uma fronteira de consumo, não um job BullMQ adicional. Ela
 está disponível para consumers Kafka, mas ainda não existe um consumer produtivo
 implantado. Os dois consumers atuais são processos filhos exclusivos da prova
 automatizada.
@@ -31,9 +40,10 @@ Em produção devem existir pelo menos dois processos do mesmo artefato:
 1. API: `node dist/main`, com `BACKGROUND_JOBS_ROLE=api`;
 2. worker: `node dist/worker`, que fixa o papel `worker` antes do bootstrap.
 
-Essa topologia continua outbound-only. A continuação da Onda 2C deve extrair os
-quatro timers restantes da Sinapse e adicionar um processo consumer Kafka
-produtivo; não reutilize o processo de prova como entrypoint operacional.
+Essa topologia continua outbound-only. A continuação da Onda 2C deve concluir o
+desenho transacional da Initiative, adicionar fencing ponta a ponta e implantar
+um processo consumer Kafka produtivo; não reutilize o processo de prova como
+entrypoint operacional.
 
 O entrypoint usa uma fronteira de importação dinâmica: papel, modo e timers são
 fixados antes de `AppModule` ser carregado. Isso é uma invariante funcional,
@@ -46,13 +56,15 @@ A API registra os schedulers no Redis. O worker consome a fila. O
 para os mesmos agendamentos habilitados em vez de criar cópias.
 
 A fila compartilhada usa prioridades BullMQ explícitas. `outbox.relay`,
-`deadline.scan` e `projection.catch-up` formam a faixa crítica com prioridade
-`1` e preservam FIFO entre si; `operational-alerts.scan` usa `10` e
-`operational-load.capture`, `20`. Nenhum job operacional é criado sem
-prioridade. A concorrência padrão do worker é `3`: mesmo se os dois monitores
-mais longos estiverem ativos, uma faixa continua disponível para o trabalho
-crítico. Prioridade não interrompe job já ativo, portanto reduzir a concorrência
-abaixo de `3` é rejeitado no perfil consumidor.
+`deadline.scan` e `projection.catch-up` usam prioridade `1` e preservam FIFO
+entre si; Outcome usa `5`, alertas `10`, carga `20`, Pattern `30`, Consolidation
+`40` e Initiative reserva `50`. Nenhum job operacional é criado sem prioridade.
+A concorrência padrão do worker é `3`, e o preflight limita o número nominal de
+ciclos analíticos simultaneamente habilitados a `concurrency - 1`. Esse limite é
+orçamento de capacidade, não isolamento: prioridade não interrompe job ativo e
+não garante uma faixa crítica livre. Até existir fila/worker crítico dedicado,
+ative somente um ciclo Sinapse por vez e acompanhe o SLO dos jobs de prioridade
+`1`. Concorrência abaixo de `3` é rejeitada no perfil consumidor.
 
 Projeções, deadlines, carga e alertas têm duas barreiras de concorrência:
 
@@ -61,7 +73,13 @@ Projeções, deadlines, carga e alertas têm duas barreiras de concorrência:
   e fencing token monotônico. O CAS impede um dono antigo de renovar ou liberar
   a lease recuperada por outra réplica sem manter uma conexão/transação ociosa.
 
-Se dois ciclos do mesmo tipo se sobrepuserem, o segundo é coalescido. A
+Se dois ciclos do mesmo tipo se sobrepuserem, o segundo é coalescido. Para os
+ciclos Sinapse com watermark, uma reentrada do mesmo job após stall/crash espera
+de forma limitada a lease fantasma expirar; se não conseguir adquiri-la, lança
+erro recuperável em vez de concluir falsamente. O watermark de slot é monotônico
+e impede um retry antigo de sobrescrever a conclusão de um slot mais novo. Isso
+não é exactly-once: o fencing ainda não acompanha todos os efeitos internos do
+handler por token/`AbortSignal`. A
 idempotência de domínio continua apoiada nos checkpoints transacionais das
 projeções e no `UPDATE ... WHERE status=PENDING` dos deadlines. Carga e alertas
 também revalidam seus kill switches no processador, portanto desabilitar a
@@ -73,12 +91,14 @@ No BullMQ 5.78, a identidade do scheduler recorrente está em
 `repeat:<schedulerId>:<epoch>`. Como `schedulerId` pode conter `:`, o worker
 primeiro calcula o prefixo exato `repeat:${schedulerId}:` e só então aceita um
 sufixo decimal canônico, seguro e positivo. No contrato de dados v2,
-`data.schedulerId` deve ser exatamente igual a `job.repeatJobKey`. Quando
+`data.schedulerId` deve ser exatamente igual a `job.repeatJobKey`, e o
+`job.name` deve corresponder à definição registrada para esse scheduler. Quando
 `opts.prevMillis` existir, como em schedulers cron, ele é somente um cross-check
 obrigatório e deve ser igual ao epoch extraído. Ausência, divergência ou formato
 ambíguo falham fechado. `job.timestamp` é horário de enqueue e nunca é usado
-como slot de scheduler v2. O formato v1 permanece apenas para compatibilidade;
-novos schedulers escrevem v2.
+como slot de scheduler v2. O formato v1 permanece apenas para compatibilidade de
+jobs não temporais; redrives manuais v1 de jobs baseados em slot são recusados.
+Novos schedulers escrevem v2.
 
 Retry da mesma execução reutiliza esse instante em vez de observar um novo
 relógio. Para carga, o ID do snapshot é um SHA-256 determinístico de tenant,
@@ -150,6 +170,15 @@ provada para replay histórico.
 | `LOAD_MONITOR_INTERVAL_MS`                  |         `15000` | intervalo da captura de carga                      |
 | `ALERTS_ENGINE_ENABLED`                     |          `auto` | kill switch da varredura de alertas                |
 | `ALERTS_ENGINE_INTERVAL_MS`                 |         `60000` | intervalo da varredura de alertas                  |
+| `PATTERN_MONITOR_ENABLED`                   |          `auto` | fila: agenda somente quando explicitamente `true`  |
+| `PATTERN_MONITOR_INTERVAL_MS`               |       `1800000` | intervalo do ciclo de padrões                      |
+| `OUTCOME_MONITOR_ENABLED`                   |          `auto` | fila: agenda somente quando explicitamente `true`  |
+| `OUTCOME_MONITOR_INTERVAL_MS`               |        `300000` | intervalo de outcomes e recuperação                |
+| `CONSOLIDATION_MONITOR_ENABLED`             |          `auto` | fila: agenda somente quando explicitamente `true`  |
+| `CONSOLIDATION_INTERVAL_MS`                 |      `21600000` | intervalo da consolidação                          |
+| `INITIATIVE_MONITOR_ENABLED`                |          `auto` | gate de catálogo; não habilitar neste corte        |
+| `INITIATIVE_ROLLOUT_ENABLED`                |         `false` | segundo gate, bloqueado em produção                |
+| `INITIATIVE_INTERVAL_MS`                    |        `600000` | intervalo reservado, sem execução neste corte      |
 | `OUTBOX_RELAY_INTERVAL_MS`                  |          `1000` | intervalo do relay quando Kafka está ativo         |
 | `OUTBOX_LOCK_TIMEOUT_MS`                    |        `120000` | prazo para recuperar lease sem heartbeat           |
 | `OUTBOX_LOCK_HEARTBEAT_MS`                  |         `20000` | renovação CAS durante publish Kafka longo          |
@@ -200,8 +229,8 @@ processo. A prova de integração executa `pg_sleep(10)`, espera o cancelamento
 server-side e reutiliza a conexão em seguida, validando que a configuração local
 da transação não vaza para o pool.
 
-No corte local consolidado da Onda 2C.1, lint, typecheck e build do monorepo
-ficaram verdes. A matriz registrou 125 suítes/647 testes unitários, 14 suítes/60
+No corte local consolidado da Onda 2C.2, lint, typecheck e build do monorepo
+ficaram verdes. A matriz registrou 137 suítes/715 testes unitários, 15 suítes/63
 testes de integração, 1 suíte/1 teste E2E e 50 migrations aplicadas em schemas
 descartáveis. A prova multiprocesso API ↔ worker também integra o gate aprovado
 do corte final. Essa evidência não tocou produção e não substitui execução
@@ -252,11 +281,13 @@ rollout.
 
 ## Deploy e rollout
 
-1. Antes do próximo deploy, manter em `false` as seis flags de writers:
+1. Se o banco ainda não passou pelo catálogo `strict`, manter em `false` as seis
+   flags de writers durante a janela de migration:
    `PATTERN_MONITOR_ENABLED`, `CONSOLIDATION_MONITOR_ENABLED`,
    `OUTCOME_MONITOR_ENABLED`, `INITIATIVE_MONITOR_ENABLED`,
    `ALERTS_ENGINE_ENABLED` e `DEADLINE_MONITOR_ENABLED`.
-2. Aplicar essas variáveis como uma mudança separada e aguardar as instâncias
+2. Nesse cenário legado/parcial, aplicar essas variáveis como uma mudança
+   separada e aguardar as instâncias
    atuais de API/worker reiniciarem com os writers desligados; só então enviar
    o commit com as migrations. O preflight do artefato novo não consegue
    inspecionar o ambiente já carregado por uma réplica antiga.
@@ -272,8 +303,30 @@ rollout.
 8. Observar catch-up de projeções, deadlines, carga, alertas e, quando
    habilitado, outbox antes de aumentar réplicas.
 9. Depois do sucesso do schema e da observação controlada, deadlines e alertas
-   podem voltar a ser habilitados. Os quatro monitores da Sinapse permanecem em
-   `false` até serem extraídos e provados como jobs.
+   podem voltar a ser habilitados. Para o primeiro deploy da Onda 2C.2, manter
+   Pattern, Outcome, Consolidation, Initiative, rollout da Initiative e
+   Autopilot em `false` na API e no worker.
+
+### Rollout controlado da Sinapse
+
+1. Confirmar `ready=true`, worker ativo, lag dentro do SLO, DLQ vazia e saúde de
+   projeções/outbox com todos os ciclos Sinapse desligados.
+2. Ativar somente `PATTERN_MONITOR_ENABLED=true` nos dois serviços e redeployar.
+3. Observar pelo menos um intervalo completo, incluindo o SLO de deadlines,
+   projeções e outbox; em qualquer regressão, desligar Pattern antes de escalar.
+4. Desligar Pattern, ativar somente Outcome e repetir a mesma janela de
+   observação.
+5. Desligar Outcome, ativar somente Consolidation e observar uma janela completa
+   de seis horas.
+6. Manter `INITIATIVE_MONITOR_ENABLED=false`,
+   `INITIATIVE_ROLLOUT_ENABLED=false` e `AUTOPILOT_ENABLED=false` neste corte.
+
+O limite `concurrency - 1` do preflight impede configuração nominalmente
+incompatível, mas a fila compartilhada não oferece preempção nem reserva física
+para jobs críticos. Uma promoção por vez é requisito operacional até existir
+fila/worker crítico dedicado. Depois dos três canários isolados, uma medição de
+capacidade pode autorizar no máximo dois ciclos simultâneos com concorrência
+`3`; nunca os três.
 
 O endpoint `GET /api/health/background-jobs` não expõe URL, credencial,
 payload, tenant ou IDs de entidades. Em modo `queue`, responde HTTP 200 apenas
@@ -325,9 +378,11 @@ pnpm --filter api test:background-jobs:process
 Essa prova usa os entrypoints reais `dist/main.js` e `dist/worker.js` em PIDs
 separados. Ela cria um schema PostgreSQL e um prefixo Redis aleatórios, aguarda o
 worker ficar pronto, confirma pelo endpoint da API que aquele processo é apenas
-producer e exige a conclusão de um `deadline.scan`. Não há mock de Redis nem
-consumer no processo coordenador. Se o worker não consumir antes do timeout, o
-comando falha.
+producer e exige a conclusão de um `deadline.scan`. Depois executa Outcome,
+Consolidation e Pattern; neste último, injeta uma lease fantasma, confirma a primeira
+coalescência e reentra o mesmo job para provar espera limitada, execução e
+watermark durável. Não há mock de Redis nem consumer no processo coordenador.
+Se consumo, recuperação, watermark ou limpeza não concluírem, o comando falha.
 
 O script não inicia Docker. Localmente ele exige PostgreSQL e Redis já
 disponíveis em loopback; no GitHub Actions esses serviços são efêmeros. A limpeza
@@ -435,8 +490,8 @@ reconciliação operacional antes de repetir o comando.
 
 ## Preflight e recuperação das migrations da Onda 2C
 
-Antes do próximo deploy, configure estas seis flags como `false` na API e no
-worker:
+Enquanto o catálogo ainda estiver vazio, legado ou parcialmente migrado,
+configure estas seis flags como `false` na API e no worker:
 
 - `PATTERN_MONITOR_ENABLED`;
 - `CONSOLIDATION_MONITOR_ENABLED`;
@@ -449,7 +504,9 @@ Faça essa alteração de variáveis primeiro e aguarde o redeploy/restart das
 instâncias atuais com os seis writers realmente desligados antes de enviar o
 commit das migrations. A checagem `pre-migration` confirma o ambiente do novo
 artefato, mas não consegue provar quais variáveis uma réplica antiga já carregou
-em memória.
+em memória. Se o catálogo já satisfaz integralmente `strict`, o preflight
+reconhece esse estado e não exige quiescência permanente dos jobs extraídos; o
+rollout continua sujeito às flags e ao procedimento gradual acima.
 
 O contrato Railway executa automaticamente:
 
@@ -477,7 +534,7 @@ pnpm --filter api db:preflight:onda2c:wait
 `pre-migration` é recovery-safe para banco vazio, legado ou parcialmente
 migrado e procura drift de tenant/filial e duplicatas ativas sem exigir ainda o
 catálogo final. `strict` exige dados limpos, backfills completos e o catálogo
-exato da Onda 2C.1 — tabelas, colunas, tipos, nullability, defaults, constraints
+exato da Onda 2C — tabelas, colunas, tipos, nullability, defaults, constraints
 e índices esperados. Ambos abrem transação `READ ONLY`, não imprimem IDs e
 falham fechado; não existe correção silenciosa de dado legado.
 
@@ -486,8 +543,9 @@ O preflight deriva o mesmo schema da `DATABASE_URL`, aplica o mesmo
 catálogo. Não execute o CLI contra uma URL/schema diferente do serviço.
 
 Depois que API e worker passarem pelo `strict`, `ALERTS_ENGINE_ENABLED` e
-`DEADLINE_MONITOR_ENABLED` podem ser reativadas de forma controlada. As quatro
-flags da Sinapse continuam `false` nesta onda.
+`DEADLINE_MONITOR_ENABLED` podem ser reativadas de forma controlada. Pattern,
+Outcome e Consolidation só avançam pelo rollout unitário; Initiative e Autopilot
+continuam obrigatoriamente desligados neste corte.
 
 Os índices únicos ficam em migrations isoladas com `CREATE INDEX CONCURRENTLY`.
 Se a plataforma interromper uma delas, o PostgreSQL pode deixar índice inválido.
@@ -583,6 +641,13 @@ O endpoint Prometheus expõe, sem labels de tenant ou entidade:
 - `restaurant_os_background_jobs_dead_letter_jobs`;
 - `restaurant_os_background_jobs_scheduler_lag_seconds{job}`.
 
+Para jobs com watermark, em especial Pattern, Outcome e Consolidation, o lag usa
+a conclusão mais recente entre o histórico ainda retido pelo BullMQ e o watermark
+PostgreSQL. Assim, o ciclo de seis horas continua observável depois da retenção
+curta da fila, e reiniciar a API não mascara uma conclusão antiga. A baseline de
+sincronização do scheduler só concede a graça inicial enquanto ainda não existe
+nenhuma conclusão persistida para aquele job.
+
 O snapshot do outbox expõe:
 
 - `restaurant_os_outbox_enabled`;
@@ -639,13 +704,19 @@ Alertas mínimos recomendados:
 - Redis deve ter persistência, autenticação, TLS e política de backup definidos
   na infraestrutura de produção.
 - Os contadores BullMQ obedecem ao namespace e à retenção da fila; reset ou
-  limpeza operacional do Redis cria uma nova baseline.
+  limpeza operacional do Redis cria uma nova baseline para esses contadores. O
+  lag dos jobs com watermark continua ancorado no PostgreSQL.
 - O lag mede conclusão observada de scheduler, não a consistência semântica do
   read model. Checkpoints de projeção continuam sendo o sinal de domínio.
-- Os quatro monitores da Sinapse ainda precisam ser migrados em ondas pequenas,
-  após confirmar idempotência e efeito de retry de cada serviço. A migration
-  `20260714003000_ai_state_idempotency` cria a fundação com `stateKey`, slot de
-  previsão e consolidação serializada, mas não extrai esses timers.
+- Pattern, Outcome e Consolidation foram extraídos, mas ainda exigem promoção
+  unitária e observação em produção. Initiative permanece bloqueada até ganhar
+  timezone por filial, atomicidade e idempotência temporal comprovadas.
+- O fencing da lease ainda não é propagado até cada efeito do domínio com
+  token/`AbortSignal`; a fila compartilhada também não reserva capacidade
+  crítica nem preempta um ciclo analítico ativo.
+- O backlog de Outcome ainda precisa de estratégia de índice/cursor para volume
+  histórico sustentado, e logs de decisão/feedback ainda carecem de FK composta
+  tenant+filial embora as novas operações sejam sempre escopadas pelos dois.
 - Ainda não existe consumer Kafka produtivo; Inbox e commit manual de offset
   foram exercitados somente pelos children da prova.
 - Broker único não cobre multi-broker, failover, rebalanceamento, crash do relay

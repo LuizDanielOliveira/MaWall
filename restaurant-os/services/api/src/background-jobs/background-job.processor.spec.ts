@@ -1,8 +1,10 @@
 import type { Job } from 'bullmq';
+import { BackgroundJobLeaseUnavailableError } from './background-job-lease.service';
 import { BackgroundJobProcessor } from './background-job.processor';
 import {
   BackgroundJobName,
   type BackgroundJobData,
+  isBackgroundJobSlotBased,
 } from './background-jobs.types';
 
 const scheduledAt = new Date('2026-07-13T12:00:00.000Z');
@@ -11,16 +13,25 @@ function job(
   name: string,
   timestamp = scheduledAt.getTime(),
   opts: Record<string, unknown> = {},
-  data: BackgroundJobData = { schemaVersion: 1, source: 'scheduler' },
+  data?: BackgroundJobData,
   id?: string,
 ): Job<BackgroundJobData> {
   const { repeatJobKey, ...persistedOpts } = opts;
+  const resolvedData =
+    data ??
+    (isBackgroundJobSlotBased(name)
+      ? {
+          schemaVersion: 2 as const,
+          source: 'manual-redrive' as const,
+          scheduledAt: new Date(timestamp).toISOString(),
+        }
+      : { schemaVersion: 1 as const, source: 'scheduler' as const });
   return {
     name,
     timestamp,
     opts: persistedOpts,
     repeatJobKey: typeof repeatJobKey === 'string' ? repeatJobKey : undefined,
-    data,
+    data: resolvedData,
     id,
   } as Job<BackgroundJobData>;
 }
@@ -36,6 +47,10 @@ describe('BackgroundJobProcessor', () => {
             REDIS_URL: 'redis://redis:6379',
             BACKGROUND_JOBS_MODE: 'queue',
             BACKGROUND_JOBS_ROLE: 'worker',
+            KAFKA_BROKERS: 'kafka:9092',
+            PATTERN_MONITOR_ENABLED: 'true',
+            OUTCOME_MONITOR_ENABLED: 'true',
+            CONSOLIDATION_MONITOR_ENABLED: 'false',
           }[key] ||
             fallback),
       ),
@@ -78,6 +93,37 @@ describe('BackgroundJobProcessor', () => {
         skipped: false,
       }),
     };
+    const patternCycle = {
+      tick: jest.fn().mockResolvedValue({
+        branches: 2,
+        completedBranches: 2,
+        failedBranches: 0,
+        completedStages: 12,
+        failedStages: 0,
+      }),
+    };
+    const outcomeEvaluation = {
+      run: jest.fn().mockResolvedValue({
+        scanned: 3,
+        finalized: 2,
+        pending: 1,
+        deduplicated: 0,
+        failed: 0,
+        recoveredExecutions: 1,
+      }),
+    };
+    const consolidationCycle = {
+      tick: jest.fn().mockResolvedValue({
+        branches: 2,
+        completedBranches: 2,
+        failedBranches: 0,
+        appliedBranches: 2,
+        replayedBranches: 0,
+        supersededBranches: 0,
+        prunedMemories: 1,
+        enumerationFailed: false,
+      }),
+    };
     const lease = {
       runExclusive: jest.fn(
         async (_name: string, operation: () => Promise<unknown>) =>
@@ -85,6 +131,10 @@ describe('BackgroundJobProcessor', () => {
             ? { acquired: true, value: await operation() }
             : { acquired: false },
       ),
+    };
+    const watermark = {
+      claim: jest.fn().mockResolvedValue(true),
+      complete: jest.fn().mockResolvedValue(undefined),
     };
     return {
       processor: new BackgroundJobProcessor(
@@ -94,7 +144,11 @@ describe('BackgroundJobProcessor', () => {
         outbox as never,
         loadMonitor as never,
         alertsEngine as never,
+        patternCycle as never,
+        outcomeEvaluation as never,
+        consolidationCycle as never,
         lease as never,
+        watermark as never,
       ),
       config,
       projections,
@@ -102,7 +156,11 @@ describe('BackgroundJobProcessor', () => {
       outbox,
       loadMonitor,
       alertsEngine,
+      patternCycle,
+      outcomeEvaluation,
+      consolidationCycle,
       lease,
+      watermark,
     };
   }
 
@@ -163,14 +221,14 @@ describe('BackgroundJobProcessor', () => {
         BackgroundJobName.OperationalLoadCapture,
         createdAt,
         {
-          repeatJobKey: 'operational-load-v1',
+          repeatJobKey: 'operational-load-capture-v1',
         },
         {
           schemaVersion: 2,
           source: 'job-scheduler',
-          schedulerId: 'operational-load-v1',
+          schedulerId: 'operational-load-capture-v1',
         },
-        `repeat:operational-load-v1:${scheduledAt.getTime()}`,
+        `repeat:operational-load-capture-v1:${scheduledAt.getTime()}`,
       ) as never,
     );
 
@@ -205,6 +263,73 @@ describe('BackgroundJobProcessor', () => {
     );
   });
 
+  it('atualiza padroes pelo slot canonico e confirma o watermark', async () => {
+    const { processor, patternCycle, watermark } = build();
+
+    await expect(
+      processor.process(job(BackgroundJobName.SinapsePatternRefresh) as never),
+    ).resolves.toMatchObject({
+      executed: true,
+      detail: { completedStages: 12, failedStages: 0 },
+    });
+    expect(patternCycle.tick).toHaveBeenCalledWith(scheduledAt, {
+      throwOnFailure: true,
+    });
+    expect(watermark.claim).toHaveBeenCalledWith(
+      BackgroundJobName.SinapsePatternRefresh,
+      scheduledAt,
+    );
+    expect(watermark.complete).toHaveBeenCalledWith(
+      BackgroundJobName.SinapsePatternRefresh,
+      scheduledAt,
+    );
+  });
+
+  it('avalia outcomes sem depender do autopilot ou da autonomia', async () => {
+    const { processor, outcomeEvaluation } = build();
+
+    await expect(
+      processor.process(job(BackgroundJobName.SinapseOutcomeEvaluate) as never),
+    ).resolves.toMatchObject({
+      executed: true,
+      detail: { finalized: 2, recoveredExecutions: 1 },
+    });
+    expect(outcomeEvaluation.run).toHaveBeenCalledWith(scheduledAt, {
+      throwOnFailure: true,
+    });
+  });
+
+  it('consolida memoria em batch estrito pelo slot canonico', async () => {
+    const services = build(true, {
+      CONSOLIDATION_MONITOR_ENABLED: 'true',
+    });
+
+    await expect(
+      services.processor.process(
+        job(BackgroundJobName.SinapseConsolidationRun) as never,
+      ),
+    ).resolves.toMatchObject({
+      executed: true,
+      detail: { appliedBranches: 2, prunedMemories: 1 },
+    });
+    expect(services.consolidationCycle.tick).toHaveBeenCalledWith(scheduledAt, {
+      throwOnFailure: true,
+    });
+  });
+
+  it('nao repete um slot Sinapse ja concluido ou superado', async () => {
+    const services = build();
+    services.watermark.claim.mockResolvedValueOnce(false);
+
+    await expect(
+      services.processor.process(
+        job(BackgroundJobName.SinapsePatternRefresh) as never,
+      ),
+    ).resolves.toEqual({ executed: false, reason: 'superseded' });
+    expect(services.patternCycle.tick).not.toHaveBeenCalled();
+    expect(services.watermark.complete).not.toHaveBeenCalled();
+  });
+
   it('coalesce sobreposicao sem executar o handler', async () => {
     const { processor, projections } = build(false);
 
@@ -212,6 +337,58 @@ describe('BackgroundJobProcessor', () => {
       processor.process(job(BackgroundJobName.ProjectionCatchUp) as never),
     ).resolves.toEqual({ executed: false, reason: 'lease-held' });
     expect(projections.tick).not.toHaveBeenCalled();
+  });
+
+  it('mantem jobs novos coalescidos sem ocupar uma lane aguardando lease', async () => {
+    const services = build(false);
+
+    await expect(
+      services.processor.process(
+        job(BackgroundJobName.SinapsePatternRefresh) as never,
+      ),
+    ).resolves.toEqual({ executed: false, reason: 'lease-held' });
+    expect(services.lease.runExclusive).toHaveBeenCalledWith(
+      BackgroundJobName.SinapsePatternRefresh,
+      expect.any(Function),
+    );
+  });
+
+  it('aguarda a lease ao retomar o mesmo job stalled e falha para retry no timeout', async () => {
+    const services = build(false);
+    const stalled = {
+      ...job(BackgroundJobName.SinapsePatternRefresh),
+      attemptsStarted: 2,
+    };
+
+    await expect(
+      services.processor.process(stalled as never),
+    ).rejects.toBeInstanceOf(BackgroundJobLeaseUnavailableError);
+    expect(services.lease.runExclusive).toHaveBeenCalledWith(
+      BackgroundJobName.SinapsePatternRefresh,
+      expect.any(Function),
+      { waitForAvailability: true },
+    );
+    expect(services.patternCycle.tick).not.toHaveBeenCalled();
+  });
+
+  it('revalida o kill switch depois de aguardar uma lease fantasma', async () => {
+    const values = { PATTERN_MONITOR_ENABLED: 'true' };
+    const services = build(true, values);
+    services.lease.runExclusive.mockImplementationOnce(
+      async (_name: string, operation: () => Promise<unknown>) => {
+        values.PATTERN_MONITOR_ENABLED = 'false';
+        return { acquired: true, value: await operation() };
+      },
+    );
+
+    await expect(
+      services.processor.process({
+        ...job(BackgroundJobName.SinapsePatternRefresh),
+        attemptsStarted: 2,
+      } as never),
+    ).resolves.toEqual({ executed: false, reason: 'disabled' });
+    expect(services.patternCycle.tick).not.toHaveBeenCalled();
+    expect(services.watermark.claim).not.toHaveBeenCalled();
   });
 
   it('revalida kill switch antes de executar job ja enfileirado', async () => {
@@ -233,6 +410,46 @@ describe('BackgroundJobProcessor', () => {
     ).resolves.toEqual({ executed: false, reason: 'disabled' });
     expect(alerts.alertsEngine.runAllChecks).not.toHaveBeenCalled();
     expect(alerts.lease.runExclusive).not.toHaveBeenCalled();
+
+    const pattern = build(true, { PATTERN_MONITOR_ENABLED: 'false' });
+    await expect(
+      pattern.processor.process(
+        job(BackgroundJobName.SinapsePatternRefresh) as never,
+      ),
+    ).resolves.toEqual({ executed: false, reason: 'disabled' });
+    expect(pattern.patternCycle.tick).not.toHaveBeenCalled();
+
+    const outcome = build(true, { OUTCOME_MONITOR_ENABLED: 'false' });
+    await expect(
+      outcome.processor.process(
+        job(BackgroundJobName.SinapseOutcomeEvaluate) as never,
+      ),
+    ).resolves.toEqual({ executed: false, reason: 'disabled' });
+    expect(outcome.outcomeEvaluation.run).not.toHaveBeenCalled();
+
+    const consolidation = build(true, {
+      CONSOLIDATION_MONITOR_ENABLED: 'false',
+    });
+    await expect(
+      consolidation.processor.process(
+        job(BackgroundJobName.SinapseConsolidationRun) as never,
+      ),
+    ).resolves.toEqual({ executed: false, reason: 'disabled' });
+    expect(consolidation.consolidationCycle.tick).not.toHaveBeenCalled();
+    expect(consolidation.lease.runExclusive).not.toHaveBeenCalled();
+    expect(consolidation.watermark.claim).not.toHaveBeenCalled();
+
+    const initiative = build(true, {
+      INITIATIVE_MONITOR_ENABLED: 'true',
+      INITIATIVE_ROLLOUT_ENABLED: 'true',
+    });
+    await expect(
+      initiative.processor.process(
+        job(BackgroundJobName.SinapseInitiativeScan) as never,
+      ),
+    ).resolves.toEqual({ executed: false, reason: 'disabled' });
+    expect(initiative.lease.runExclusive).not.toHaveBeenCalled();
+    expect(initiative.watermark.claim).not.toHaveBeenCalled();
   });
 
   it('executa o relay sem manter transacao durante I/O com Kafka', async () => {
@@ -280,15 +497,15 @@ describe('BackgroundJobProcessor', () => {
           BackgroundJobName.OperationalLoadCapture,
           scheduledAt.getTime(),
           {
-            repeatJobKey: 'operational-load-v1',
+            repeatJobKey: 'operational-load-capture-v1',
             prevMillis: scheduledAt.getTime() + 1,
           },
           {
             schemaVersion: 2,
             source: 'job-scheduler',
-            schedulerId: 'operational-load-v1',
+            schedulerId: 'operational-load-capture-v1',
           },
-          `repeat:operational-load-v1:${scheduledAt.getTime()}`,
+          `repeat:operational-load-capture-v1:${scheduledAt.getTime()}`,
         ) as never,
       ),
     ).rejects.toThrow('Invalid background job schedule');
@@ -307,9 +524,9 @@ describe('BackgroundJobProcessor', () => {
           {
             schemaVersion: 2,
             source: 'job-scheduler',
-            schedulerId: 'operational-load-v1',
+            schedulerId: 'operational-load-capture-v1',
           },
-          `repeat:operational-load-v1:${scheduledAt.getTime()}`,
+          `repeat:operational-load-capture-v1:${scheduledAt.getTime()}`,
         ) as never,
       ),
     ).rejects.toThrow('Invalid background job schedule');

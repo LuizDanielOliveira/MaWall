@@ -201,7 +201,7 @@ export class BrainController {
   }
 
   // Governança "não incomodar": limite/hora, silêncio, limiar, opt-out.
-  @RequirePermissions('report.view')
+  @RequirePermissions('settings.manage')
   @Post('initiative/config')
   setInitiativeConfig(
     @CurrentUser() user: JwtPayload,

@@ -46,23 +46,67 @@ describe('Onda 2C database preflight', () => {
     ]);
   });
 
-  it('fails pre-migration before parsing or connecting to the database', async () => {
+  it('requires quiescence only while an existing database is not strict-ready', async () => {
     const output: string[] = [];
+    const inspect = jest.fn().mockResolvedValue({
+      ...STRICT_NOT_READY,
+      databaseMode: 'existing-database',
+    });
 
     await expect(
       onda2cPreflightCli(
         ['pre-migration'],
-        { DATABASE_URL: 'not-a-database-url' },
+        { DATABASE_URL: 'postgresql://unused' },
         (line) => output.push(line),
         (line) => output.push(line),
+        inspect,
       ),
     ).resolves.toBe(2);
     expect(JSON.parse(output[0] ?? '{}')).toMatchObject({
       ready: false,
       phase: 'pre-migration',
-      mode: 'not-inspected',
-      attempts: 0,
+      mode: 'existing-database',
+      attempts: 1,
     });
+    expect(inspect).toHaveBeenCalledTimes(1);
+  });
+
+  it('allows extracted writers after the strict schema is already installed', async () => {
+    const output: string[] = [];
+    const strictReady: Onda2cPreflightResult = {
+      ready: true,
+      phase: 'strict',
+      databaseMode: 'existing-database',
+      findings: [],
+    };
+    const preReady: Onda2cPreflightResult = {
+      ...strictReady,
+      phase: 'pre-migration',
+    };
+    const inspect = jest
+      .fn()
+      .mockResolvedValueOnce(strictReady)
+      .mockResolvedValueOnce(preReady);
+
+    await expect(
+      onda2cPreflightCli(
+        ['pre-migration'],
+        {
+          DATABASE_URL: 'postgresql://unused',
+          PATTERN_MONITOR_ENABLED: 'true',
+          OUTCOME_MONITOR_ENABLED: 'true',
+        },
+        (line) => output.push(line),
+        (line) => output.push(line),
+        inspect,
+      ),
+    ).resolves.toBe(0);
+    expect(inspect).toHaveBeenNthCalledWith(1, 'postgresql://unused', 'strict');
+    expect(inspect).toHaveBeenNthCalledWith(
+      2,
+      'postgresql://unused',
+      'pre-migration',
+    );
   });
 
   it('waits with bounded backoff for the API schema to become strict-ready', async () => {

@@ -6,8 +6,13 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../database/prisma.service';
+import {
+  opaqueOperationalRef,
+  safeErrorDescriptor,
+} from '../../observability/safe-log';
 import { InitiativeService } from './initiative.service';
 import { LeaderLockService } from '../common/leader-lock.service';
+import { shouldRunInitiativeMonitor } from '../../config/runtime-flags';
 
 /**
  * A PROATIVIDADE da Sinapse (Fase 9 · Salto 3): a cada N min a IA revê cada
@@ -30,10 +35,8 @@ export class InitiativeMonitor implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
-    if (
-      this.config.get<string>('INITIATIVE_MONITOR_ENABLED', 'auto') === 'false'
-    ) {
-      this.logger.log('Initiative monitor desabilitado (flag)');
+    if (!shouldRunInitiativeMonitor(this.config)) {
+      this.logger.log('Initiative monitor sem timer neste processo');
       return;
     }
     const intervalMs = this.config.get<number>(
@@ -82,8 +85,13 @@ export class InitiativeMonitor implements OnModuleInit, OnModuleDestroy {
   }
 
   private reportTickFailure(error: unknown): void {
-    const message = error instanceof Error ? error.message : String(error);
-    this.logger.error(`Initiative tick falhou: ${message}`);
+    this.logger.error(
+      JSON.stringify({
+        event: 'sinapse_initiative_monitor_failed',
+        message: 'Initiative tick falhou',
+        ...safeErrorDescriptor(error),
+      }),
+    );
   }
 
   private async runTick(now: Date): Promise<void> {
@@ -94,8 +102,13 @@ export class InitiativeMonitor implements OnModuleInit, OnModuleDestroy {
       try {
         await this.initiative.run(branch.tenantId, branch.id, now);
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        this.logger.error(`Iniciativa falhou branch=${branch.id}: ${message}`);
+        this.logger.error(
+          JSON.stringify({
+            event: 'sinapse_initiative_branch_failed',
+            branchRef: opaqueOperationalRef(branch.id),
+            ...safeErrorDescriptor(error),
+          }),
+        );
       }
     }
   }

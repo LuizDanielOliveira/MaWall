@@ -42,6 +42,12 @@ const SAFE_OPERATION_SPAN_NAMES = new Set([
   'background.projection.catch-up',
   'background.deadline.scan',
   'background.outbox.relay',
+  'background.operational-load.capture',
+  'background.operational-alerts.scan',
+  'background.sinapse.outcome.evaluate',
+  'background.sinapse.pattern.refresh',
+  'background.sinapse.consolidation.run',
+  'background.sinapse.initiative.scan',
   'outbox.publish',
 ]);
 

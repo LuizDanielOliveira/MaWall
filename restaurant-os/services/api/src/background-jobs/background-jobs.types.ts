@@ -6,6 +6,10 @@ export const BackgroundJobName = {
   DeadlineScan: 'deadline.scan',
   OperationalLoadCapture: 'operational-load.capture',
   OperationalAlertsScan: 'operational-alerts.scan',
+  SinapseOutcomeEvaluate: 'sinapse.outcome.evaluate',
+  SinapsePatternRefresh: 'sinapse.pattern.refresh',
+  SinapseConsolidationRun: 'sinapse.consolidation.run',
+  SinapseInitiativeScan: 'sinapse.initiative.scan',
   OutboxRelay: 'outbox.relay',
 } as const;
 
@@ -98,6 +102,38 @@ export const BACKGROUND_JOB_DEFINITIONS: readonly BackgroundJobDefinition[] = [
     enabledConfigKey: 'ALERTS_ENGINE_ENABLED',
   },
   {
+    schedulerId: 'sinapse-outcome-evaluate-v1',
+    name: BackgroundJobName.SinapseOutcomeEvaluate,
+    priority: 5,
+    intervalConfigKey: 'OUTCOME_MONITOR_INTERVAL_MS',
+    defaultIntervalMs: 5 * 60_000,
+    enabledConfigKey: 'OUTCOME_MONITOR_ENABLED',
+  },
+  {
+    schedulerId: 'sinapse-pattern-refresh-v1',
+    name: BackgroundJobName.SinapsePatternRefresh,
+    priority: 30,
+    intervalConfigKey: 'PATTERN_MONITOR_INTERVAL_MS',
+    defaultIntervalMs: 30 * 60_000,
+    enabledConfigKey: 'PATTERN_MONITOR_ENABLED',
+  },
+  {
+    schedulerId: 'sinapse-consolidation-run-v1',
+    name: BackgroundJobName.SinapseConsolidationRun,
+    priority: 40,
+    intervalConfigKey: 'CONSOLIDATION_INTERVAL_MS',
+    defaultIntervalMs: 6 * 60 * 60_000,
+    enabledConfigKey: 'CONSOLIDATION_MONITOR_ENABLED',
+  },
+  {
+    schedulerId: 'sinapse-initiative-scan-v1',
+    name: BackgroundJobName.SinapseInitiativeScan,
+    priority: 50,
+    intervalConfigKey: 'INITIATIVE_INTERVAL_MS',
+    defaultIntervalMs: 10 * 60_000,
+    enabledConfigKey: 'INITIATIVE_MONITOR_ENABLED',
+  },
+  {
     schedulerId: 'outbox-relay-v1',
     name: BackgroundJobName.OutboxRelay,
     priority: 1,
@@ -106,6 +142,28 @@ export const BACKGROUND_JOB_DEFINITIONS: readonly BackgroundJobDefinition[] = [
     enabledConfigKey: 'OUTBOX_RELAY_ENABLED',
   },
 ] as const;
+
+/** Jobs cujo instante agendado faz parte da identidade dos efeitos. */
+export function isBackgroundJobSlotBased(name: string): boolean {
+  return (
+    name === BackgroundJobName.OperationalLoadCapture ||
+    name === BackgroundJobName.OperationalAlertsScan ||
+    name === BackgroundJobName.SinapseOutcomeEvaluate ||
+    name === BackgroundJobName.SinapsePatternRefresh ||
+    name === BackgroundJobName.SinapseConsolidationRun ||
+    name === BackgroundJobName.SinapseInitiativeScan
+  );
+}
+
+/** Jobs cujo último slot concluído é persistido fora da retenção do BullMQ. */
+export function isBackgroundJobWatermarked(name: BackgroundJobName): boolean {
+  return (
+    name === BackgroundJobName.SinapseOutcomeEvaluate ||
+    name === BackgroundJobName.SinapsePatternRefresh ||
+    name === BackgroundJobName.SinapseConsolidationRun ||
+    name === BackgroundJobName.SinapseInitiativeScan
+  );
+}
 
 export type BackgroundJobsConnectionState =
   | 'not-applicable'

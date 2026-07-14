@@ -35,34 +35,44 @@ No GitHub Actions, cada job recebe ainda um container PostgreSQL 16 exclusivo.
 Assim existem dois limites de isolamento: container efêmero e schema por suíte.
 
 O CI também fornece Redis 7 e, depois do build, executa uma prova multiprocesso.
-O coordenador inicia o binário real do worker, aguarda o consumer ficar pronto,
-inicia a API como producer-only e exige que um `deadline.scan` recorrente seja
-consumido antes do timeout. A prova falha quando o worker encerra, não conecta ou
-não conclui o job. Processos, schema e todas as chaves do prefixo Redis aleatório
-são removidos em `finally`.
+O coordenador inicia o binário real do worker, aguarda o consumer ficar pronto
+e inicia a API como producer-only. A prova exige o consumo de `deadline.scan`,
+executa Pattern, Outcome e Consolidation em processos reais, verifica seus
+watermarks e simula
+uma lease fantasma no Pattern: a primeira ativação não executa efeitos e a
+reativação do mesmo job espera a lease expirar antes de concluir. A prova falha
+quando o worker encerra, não conecta, perde o retry ou não avança os watermarks.
+Processos, schema e todas as chaves do prefixo Redis aleatório são removidos em
+`finally`.
 
-O registro da fila agora contém cinco definições: projeção, deadline, carga,
-alertas e outbox. Testes focados verificam que API e worker não iniciam timers
-globais de carga/alertas em produção, que o fallback inline fica restrito a
+O registro da fila agora contém nove definições: projeção, deadline, carga,
+alertas, outbox, Pattern, Outcome, Consolidation e Initiative. Oito são
+executáveis; Initiative está catalogada para manter o contrato observável, mas
+seu processador permanece bloqueado e exige também um rollout explícito que o
+preflight de produção recusa. Testes focados verificam que API e worker não
+iniciam timers globais de IA em produção, que o fallback inline fica restrito a
 development/test e que o kill switch é revalidado pelo processador.
 
 O contrato de scheduler v2 foi provado contra BullMQ 5.78. A identidade deve
-ser `data.schedulerId === job.repeatJobKey`. Em scheduler `{ every }`, o slot é
+ser `data.schedulerId === job.repeatJobKey`, e `job.name` precisa corresponder à
+definição registrada para o scheduler. Em scheduler `{ every }`, o slot é
 extraído estritamente do sufixo epoch de `job.id` depois do prefixo calculado
 `repeat:${schedulerId}:`; isso continua correto quando `schedulerId` contém
 `:`, e não depende de `opts.prevMillis`, que o Lua não persiste nesse modo. Se
 `opts.prevMillis` existir, como em cron, ele precisa confirmar o mesmo epoch.
 `job.timestamp` nunca é aceito como slot v2. Ausência, formato não canônico ou
-divergência falham fechado; v1 permanece coberto somente como compatibilidade.
+divergência falham fechado; v1 permanece coberto somente para jobs não
+temporais, e envelopes manuais v1 de jobs baseados em slot são recusados.
 
 A captura de carga é testada com ID determinístico, commit atômico do snapshot e
 de `overload.detected`, retorno `deduplicated` no retry e `superseded` quando uma
 execução antiga chega depois de uma nova. Alertas exercitam compare-and-set,
 auditoria na mesma transação e propagação fail-fast para retry/DLQ. A suíte de
 integração aplica a migration `20260714003000_ai_state_idempotency` e cobre
-`stateKey`, slot first-writer-wins de forecast e consolidação concorrente. Isso
-endurece a fundação, mas não comprova a extração dos quatro timers da Sinapse nem
-um consumer Kafka produtivo; o autopilot continua suspenso.
+`stateKey`, slot first-writer-wins de forecast e consolidação concorrente. A
+Onda 2C.2 comprova a extração de Pattern, Outcome e Consolidation para jobs
+duráveis. Initiative permanece intencionalmente bloqueada e o autopilot continua
+suspenso; um consumer Kafka produtivo ainda está fora do escopo.
 
 A DLQ v2 também cobre a perda do listener `failed`: o worker reconcilia no
 startup e a cada 60 segundos, limita cada ciclo a cinco páginas de 100 failures,
@@ -105,12 +115,14 @@ O gate de banco reproduz o contrato de deploy em duas fases. A API executa
 `pre-migration`, aplica migrations e exige `strict`; o start da API repete
 `strict`. O worker aguarda `strict` por no máximo 180 segundos no predeploy e o
 repete no start. O modo estrito valida o catálogo exato, e o teste garante que
-raw SQL e ORM usam o mesmo schema/search path. Antes do próximo deploy, as seis
-flags `PATTERN_MONITOR_ENABLED`, `CONSOLIDATION_MONITOR_ENABLED`,
-`OUTCOME_MONITOR_ENABLED`, `INITIATIVE_MONITOR_ENABLED`,
-`ALERTS_ENGINE_ENABLED` e `DEADLINE_MONITOR_ENABLED` devem estar em `false`.
-Depois do sucesso, alertas e deadlines podem voltar; os quatro writers da
-Sinapse permanecem desligados.
+raw SQL e ORM usam o mesmo schema/search path. Enquanto o catálogo for
+legado/parcial, Pattern, Consolidation, Outcome, Initiative, alertas e deadlines
+devem ficar em `false` durante a migration. Um catálogo já integralmente
+`strict` não exige essa quiescência permanente. No primeiro deploy da Onda
+2C.2, os ciclos Sinapse começam em `false` e são promovidos isoladamente:
+Pattern, depois Outcome e por último Consolidation, desligando o anterior e
+observando uma janela completa entre canários. Initiative, seu rollout e
+Autopilot permanecem em `false`.
 
 As provas do outbox também devem falhar de forma limitada quando o PostgreSQL
 fica lento: lease, claim, quarentena e heartbeat aplicam `statement_timeout`
@@ -220,10 +232,15 @@ lint sem `--fix`, typecheck, build, unitários, provas multiprocesso, integraç�
 e E2E. A proteção de branch deve exigir o check **Static checks and test
 suites** antes de merge.
 
-No corte final local da Onda 2C.1, a matriz chegou a 125 suítes/647 testes
-unitários, 14 suítes/60 testes de integração, 1 suíte/1 teste E2E e 50 migrations
-em schemas descartáveis. Lint, typecheck e build do monorepo ficaram verdes; a
-prova multiprocesso BullMQ, a prova Redpanda/Inbox e os validadores de
-observabilidade integram o gate aprovado. A execução remota correspondente no
-GitHub Actions e o comportamento em produção não foram observados neste corte;
-o verde local não substitui a proteção de branch nem homologação operacional.
+No corte final local da Onda 2C.2, a matriz chegou a 137 suítes/715 testes
+unitários, 15 suítes/63 testes de integração e 1 suíte/1 teste E2E, com 50
+migrations aplicadas em schemas descartáveis. Lint, typecheck e build do
+monorepo ficaram verdes; a prova multiprocesso BullMQ, incluindo recuperação da
+lease fantasma e watermarks de Pattern/Outcome/Consolidation, a prova Redpanda/Inbox e os
+validadores de observabilidade integram o gate aprovado. Os testes de health
+também provam que um watermark recente continua saudável após a retenção da fila
+e que um watermark 24 horas atrasado não é mascarado pelo restart. Essas provas não
+prometem preempção de jobs em execução nem exactly-once distribuído. A execução
+remota correspondente no GitHub Actions e o comportamento em produção não
+foram observados neste corte; o verde local não substitui a proteção de branch
+nem homologação operacional.

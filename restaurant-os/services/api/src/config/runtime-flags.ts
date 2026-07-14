@@ -190,6 +190,78 @@ export function shouldScheduleAlertsEngine(configService: ConfigService) {
   );
 }
 
+export function shouldRunPatternMonitor(configService: ConfigService) {
+  return shouldRunConfiguredTimer(configService, 'PATTERN_MONITOR_ENABLED');
+}
+
+export function shouldSchedulePatternMonitor(configService: ConfigService) {
+  return shouldScheduleConfiguredTimer(
+    configService,
+    'PATTERN_MONITOR_ENABLED',
+    true,
+  );
+}
+
+export function shouldRunOutcomeMonitor(configService: ConfigService) {
+  return shouldRunConfiguredTimer(configService, 'OUTCOME_MONITOR_ENABLED');
+}
+
+export function shouldScheduleOutcomeMonitor(configService: ConfigService) {
+  return shouldScheduleConfiguredTimer(
+    configService,
+    'OUTCOME_MONITOR_ENABLED',
+    true,
+  );
+}
+
+export function shouldRunConsolidationMonitor(configService: ConfigService) {
+  return shouldRunConfiguredTimer(
+    configService,
+    'CONSOLIDATION_MONITOR_ENABLED',
+  );
+}
+
+export function shouldScheduleConsolidationMonitor(
+  configService: ConfigService,
+) {
+  return shouldScheduleConfiguredTimer(
+    configService,
+    'CONSOLIDATION_MONITOR_ENABLED',
+    true,
+  );
+}
+
+/**
+ * Proatividade interrompe o operador. Diferente dos ciclos analiticos, ela
+ * exige opt-in textual explicito mesmo no fallback local e nunca nasce de
+ * `auto` por acidente.
+ */
+export function shouldRunInitiativeMonitor(configService: ConfigService) {
+  if (
+    featureMode(configService, 'INITIATIVE_ROLLOUT_ENABLED', 'false') !== 'true'
+  ) {
+    return false;
+  }
+  return shouldRunConfiguredTimer(
+    configService,
+    'INITIATIVE_MONITOR_ENABLED',
+    true,
+  );
+}
+
+export function shouldScheduleInitiativeMonitor(configService: ConfigService) {
+  if (
+    featureMode(configService, 'INITIATIVE_ROLLOUT_ENABLED', 'false') !== 'true'
+  ) {
+    return false;
+  }
+  return shouldScheduleConfiguredTimer(
+    configService,
+    'INITIATIVE_MONITOR_ENABLED',
+    true,
+  );
+}
+
 export function shouldUseRealtimeRedis(configService: ConfigService) {
   const mode = featureMode(
     configService,
@@ -206,6 +278,28 @@ export function shouldUseRealtimeRedis(configService: ConfigService) {
   }
 
   return Boolean(config(configService, 'REDIS_URL', ''));
+}
+
+function shouldRunConfiguredTimer(
+  configService: ConfigService,
+  key: string,
+  explicitOptIn = false,
+) {
+  const mode = featureMode(configService, key, 'auto');
+  const enabled = explicitOptIn ? mode === 'true' : mode !== 'false';
+  return enabled && resolveBackgroundJobsRuntime(configService).legacyTimers;
+}
+
+function shouldScheduleConfiguredTimer(
+  configService: ConfigService,
+  key: string,
+  explicitOptIn = false,
+) {
+  const mode = featureMode(configService, key, 'auto');
+  const enabled = explicitOptIn ? mode === 'true' : mode !== 'false';
+  return (
+    enabled && resolveBackgroundJobsRuntime(configService).mode === 'queue'
+  );
 }
 
 function config(

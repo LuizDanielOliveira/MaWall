@@ -10,7 +10,7 @@ describe('BackgroundJobLeaseService', () => {
         const next = responses.shift();
         return next instanceof Error
           ? Promise.reject(next)
-          : Promise.resolve(next);
+          : Promise.resolve(next ?? []);
       }),
       $transaction: jest.fn(),
     };
@@ -49,6 +49,40 @@ describe('BackgroundJobLeaseService', () => {
     });
     expect(operation).not.toHaveBeenCalled();
     expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+  });
+
+  it('aguarda de forma limitada a lease fantasma de uma retomada', async () => {
+    const operation = jest.fn().mockResolvedValue('recovered');
+    const { lease, prisma } = service([
+      [],
+      [],
+      [{ fence: 9n }],
+      [{ name: 'job' }],
+    ]);
+
+    await expect(
+      lease.runExclusive('sinapse.pattern.refresh', operation, {
+        waitForAvailability: true,
+        waitTimeoutMs: 50,
+        retryIntervalMs: 1,
+      }),
+    ).resolves.toEqual({ acquired: true, value: 'recovered' });
+    expect(operation).toHaveBeenCalledTimes(1);
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(4);
+  });
+
+  it('nao transforma timeout de recuperacao em execucao concluida', async () => {
+    const operation = jest.fn();
+    const { lease } = service([[], [], [], [], [], []]);
+
+    await expect(
+      lease.runExclusive('sinapse.outcome.evaluate', operation, {
+        waitForAvailability: true,
+        waitTimeoutMs: 3,
+        retryIntervalMs: 1,
+      }),
+    ).resolves.toEqual({ acquired: false });
+    expect(operation).not.toHaveBeenCalled();
   });
 
   it('propaga falha de infraestrutura no claim para o retry da fila', async () => {

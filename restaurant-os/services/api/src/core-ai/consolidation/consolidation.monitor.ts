@@ -5,9 +5,10 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { PrismaService } from '../../database/prisma.service';
-import { ConsolidationService } from './consolidation.service';
 import { LeaderLockService } from '../common/leader-lock.service';
+import { shouldRunConsolidationMonitor } from '../../config/runtime-flags';
+import { safeErrorDescriptor } from '../../observability/safe-log';
+import { ConsolidationCycleService } from './consolidation-cycle.service';
 
 /**
  * O "SONO" da Sinapse (Fase 9 · Salto 2): a consolidação offline roda em
@@ -24,17 +25,13 @@ export class ConsolidationMonitor implements OnModuleInit, OnModuleDestroy {
 
   constructor(
     private readonly config: ConfigService,
-    private readonly prisma: PrismaService,
-    private readonly consolidation: ConsolidationService,
+    private readonly cycle: ConsolidationCycleService,
     private readonly leaderLock: LeaderLockService,
   ) {}
 
   onModuleInit() {
-    if (
-      this.config.get<string>('CONSOLIDATION_MONITOR_ENABLED', 'auto') ===
-      'false'
-    ) {
-      this.logger.log('Consolidation monitor desabilitado (flag)');
+    if (!shouldRunConsolidationMonitor(this.config)) {
+      this.logger.log('Consolidation monitor sem timer neste processo');
       return;
     }
     // Intervalo largo (o "sono" não precisa ser frequente): padrão 6h.
@@ -69,9 +66,11 @@ export class ConsolidationMonitor implements OnModuleInit, OnModuleDestroy {
     this.running = true;
     try {
       // Só o pod líder consolida (mutex distribuído entre réplicas).
-      await this.leaderLock.runExclusive('consolidation-monitor', () =>
-        this.runTick(now),
-      );
+      await this.leaderLock.runExclusive('consolidation-monitor', async () => {
+        // O fallback inline observa e continua; o consumer BullMQ chama o
+        // mesmo cycle com throwOnFailure=true para obter retry e DLQ.
+        await this.cycle.tick(now);
+      });
     } catch (error) {
       this.reportTickFailure(error);
     } finally {
@@ -84,23 +83,12 @@ export class ConsolidationMonitor implements OnModuleInit, OnModuleDestroy {
   }
 
   private reportTickFailure(error: unknown): void {
-    const message = error instanceof Error ? error.message : String(error);
-    this.logger.error(`Consolidation tick falhou: ${message}`);
-  }
-
-  private async runTick(now: Date): Promise<void> {
-    const branches = await this.prisma.branch.findMany({
-      select: { id: true, tenantId: true },
-    });
-    for (const branch of branches) {
-      try {
-        await this.consolidation.consolidate(branch.tenantId, branch.id, now);
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        this.logger.error(
-          `Consolidação falhou branch=${branch.id}: ${message}`,
-        );
-      }
-    }
+    this.logger.error(
+      JSON.stringify({
+        event: 'sinapse_consolidation_monitor_failed',
+        message: 'Consolidation tick falhou',
+        ...safeErrorDescriptor(error),
+      }),
+    );
   }
 }

@@ -6,30 +6,32 @@
 
 ## Resultado
 
-| Horizonte                                 | Peso no programa | Conclusão | Contribuição ponderada |
-| ----------------------------------------- | ---------------: | --------: | ---------------------: |
-| P0 — consistência e segurança fundacional |              30% |       93% |              27,9 p.p. |
-| P1 — plataforma operacional e Onda 2      |              35% |       62% |              21,7 p.p. |
-| P2 — produto, mercado e operação real     |              25% |       15% |              3,75 p.p. |
-| P3 — estratégia de escala                 |              10% |        0% |                 0 p.p. |
-| **Programa completo**                     |         **100%** |           |       **53,35% ≈ 53%** |
+| Horizonte                                 | Peso no programa |     Conclusão | Contribuição ponderada |
+| ----------------------------------------- | ---------------: | ------------: | ---------------------: |
+| P0 — consistência e segurança fundacional |              30% |           93% |              27,9 p.p. |
+| P1 — plataforma operacional e Onda 2      |              35% | 63,55% ≈ 64% |             22,24 p.p. |
+| P2 — produto, mercado e operação real     |              25% |           15% |              3,75 p.p. |
+| P3 — estratégia de escala                 |              10% |            0% |                 0 p.p. |
+| **Programa completo**                     |         **100%** |               |       **53,89% ≈ 54%** |
 
 A fundação técnica ativa, considerando somente P0 e P1 com o mesmo peso, está
-em **77,5% ≈ 78%**. O programa completo chegou a 53%, mas isso não significa
+em **78,275% ≈ 78%**. O programa completo chegou a 54%, mas isso não significa
 que o produto está pronto para produção: a parte ainda aberta concentra
 homologação, integração, mercado, fiscal, frontend, pentest e operação real.
+Os cálculos ponderados usam a maturidade exata de P1, `63,55%`; `64%` é apenas
+o headline arredondado.
 
-A execução interna da Onda 2C está em aproximadamente **35%**. Carga operacional
-e alertas já saíram dos timers globais de produção para BullMQ; os quatro timers
-da Sinapse e o consumer Kafka produtivo continuam pendentes. Esse avanço local
-não move a régua oficial até a nova fatia passar por CI, Railway e homologação.
-O corte final da Onda 2C.1 tem evidência local, não observação em produção.
+A execução interna da Onda 2C está em aproximadamente **70%**. Carga, alertas,
+Pattern, Outcome e Consolidation saíram dos timers globais de produção para o
+worker; Initiative está catalogada, mas hard-blocked. Consumer Kafka produtivo,
+fencing ponta a ponta e fila crítica dedicada continuam pendentes. O corte final
+da Onda 2C.2 tem evidência local completa, mas ainda não observação em produção.
 
-Uma leitura adversarial atribui P0 85%, P1 58%, P2 15% e P3 0%: ela penaliza
+Uma leitura adversarial atribui P0 85%, P1 60%, P2 15% e P3 0%: ela penaliza
 RLS não universal e não converte validação local em crédito de
-homologação/produção. Essa leitura resulta em **49,6% ≈ 50%** e coloca a
-fundação em **71,5% ≈ 72%**. Portanto, a posição honesta é **50–53% do
-programa** e **72–78% da fundação P0+P1**.
+homologação/produção. Essa leitura resulta em **50,25% ≈ 50%** e coloca a
+fundação em **72,5% ≈ 73%**. Portanto, a posição honesta é **50–54% do
+programa** e **73–78% da fundação P0+P1**.
 
 ## Como a pontuação foi calculada
 
@@ -52,19 +54,20 @@ Os pesos refletem risco e valor:
 | ----------------------------------- | ----------------: | --------------------: | --------------: |
 | CI obrigatório e testes isolados    |               15% |                   92% |       13,8 p.p. |
 | Observabilidade, tracing e operação |               20% |                   80% |       16,0 p.p. |
-| Workers, filas e recuperabilidade   |               15% |                   82% |       12,3 p.p. |
+| Workers, filas e recuperabilidade   |               15% |                   95% |      14,25 p.p. |
 | Retenção e ciclo de vida            |               15% |                   50% |        7,5 p.p. |
 | Design system, WCAG, rotas e mobile |               15% |                   20% |        3,0 p.p. |
 | OpenAPI, webhooks e SDK             |               10% |                    5% |        0,5 p.p. |
 | Evals e linguagem científica da IA  |               10% |                   85% |        8,5 p.p. |
-| **P1 calculado**                    |          **100%** |                       | **61,6% ≈ 62%** |
+| **P1 calculado**                    |          **100%** |                       | **63,55% ≈ 64%** |
 
-O ganho de 55% para 62% em P1 vem de evidência local nova: pilha completa com
+O ganho de 55% para 64% em P1 vem de evidência local acumulada: pilha completa com
 Collector, Tempo, Prometheus, Alertmanager, Blackbox e Grafana; dashboard
 provisionado; 15 alertas testados; trace sintético percorrendo Collector →
 Tempo; relay provado contra um broker Redpanda real; recuperação segura de
 leases e dead-letter do outbox; Inbox transacional; quarentena distribuída do
-publisher; e validadores executáveis no workflow. A prova Kafka corrigida
+publisher; extração de Pattern, Outcome e Consolidation; lease/watermark com
+recuperação após reentrada; e validadores executáveis no workflow. A prova Kafka corrigida
 observou um único record no tópico (`low=0`, `high=1`), commit PostgreSQL seguido
 de crash antes do offset, redelivery deduplicada e exatamente um recibo/efeito.
 O crédito permanece parcial porque a execução remota deste corte, a homologação
@@ -107,13 +110,14 @@ operação prolongada. RLS ainda depende de contexto transacional confiável em
 todos os caminhos. O `eventId` consumido ainda é o ID atual da linha do outbox,
 sem identidade estável já provada para replay histórico.
 
-### P1 — 62%
+### P1 — 64%
 
 Entregue ou substancialmente concluído:
 
 - CI com instalação imutável, lint, typecheck e build do monorepo verdes; matriz
-  local com 125 suítes/647 testes unitários, 14/60 de integração e 1/1 E2E;
-- prova multiprocesso aprovada com Redis real e schema PostgreSQL descartável;
+  local com 137 suítes/715 testes unitários, 15/63 de integração e 1/1 E2E;
+- prova multiprocesso aprovada com API/worker separados, Redis real, schema
+  PostgreSQL descartável, Deadline e os três ciclos Sinapse extraídos;
 - métricas, logs, readiness, correlação e OTel/OTLP em API/worker;
 - shutdown de API/worker com watchdog global de 30 segundos, orçamento limitado
   para aplicação/telemetria, saída forçada em timeout e fechamento do pool
@@ -127,14 +131,16 @@ Entregue ou substancialmente concluído:
   segundo consumer não executou novamente o handler;
 - endpoint operacional `/api/health/operations/outbox` fail-closed, mantendo o
   health principal restrito à dependência de banco;
-- cinco ciclos extraídos para BullMQ, heartbeat, lag, DLQ e redrive manual;
-- prioridade e concorrência mínima preservam uma faixa para outbox, deadlines e
-  projeções mesmo com os dois monitores longos ativos;
+- nove definições registradas e oito executáveis no BullMQ, com heartbeat, lag,
+  DLQ e redrive manual; Initiative está catalogada, mas bloqueada;
+- prioridades e concorrência mínima fornecem orçamento nominal, sem preempção
+  nem reserva física de faixa crítica;
 - lease PostgreSQL durável não prende transação durante handlers; watermark
   impede retry antigo de alertas e DLQ v2 exige `scheduledAt` canônico no
   redrive temporal, permitindo `null` controlado apenas para jobs não temporais;
-- carga e alertas sem timer global em API/worker de produção, com fallback inline
-  somente em development/test e kill switch revalidado antes do efeito;
+- carga, alertas, Pattern, Outcome e Consolidation sem timer global em API/worker
+  de produção, com fallback inline somente em development/test e kill switch
+  revalidado antes do efeito;
 - scheduler v2 com `schedulerId === repeatJobKey`, epoch extraído do ID canônico
   após o prefixo calculado e `prevMillis`, quando existe, usado somente como
   cross-check; `job.timestamp` não é relógio de negócio, divergências falham
@@ -146,8 +152,14 @@ Entregue ou substancialmente concluído:
   ciclo, com envelope sanitizado, ID determinístico e tombstone de redrive por
   30 dias consultado antes/depois da escrita; na corrida, remove DLQ recriada e
   source ainda em `failed`;
-- fundação de idempotência da Sinapse com `stateKey`, slot canônico de previsão e
-  Pattern/Consolidation monotônicos, inclusive diante de execução fora de ordem;
+- Pattern, Outcome e Consolidation com ownership do worker, watermarks
+  monotônicos, `stateKey`, locks/CAS tenant-filial e descarte de execução fora de
+  ordem; a prova de Pattern reentra após lease fantasma, e o health usa o
+  watermark PostgreSQL para medir ciclos longos além da retenção do BullMQ sem
+  permitir que restart da API masque atraso real;
+- Outcome não deixa falha da avaliação bloquear recuperação de ações; falha por
+  item agora preserva contadores, aciona retry e registra somente referência
+  opaca/fingerprint, enquanto Feedback mescla sua chave na mesma transação;
 - FKs compostas para os estados de IA e snapshot operacional, backfill legado
   em lotes, índices online e preflight em duas fases; API executa pre-migration
   → migrate → strict, worker aguarda strict por até 180 segundos, e ambos
@@ -169,8 +181,13 @@ Principais lacunas:
   tarde e replay histórico com identidade estável ainda não foram provados;
 - métricas da Inbox ainda vivem na memória do worker não coletado e registros
   expirados da quarentena ainda não possuem cleanup operacional;
-- quatro timers da Sinapse ainda não extraídos; a fundação transacional nova não
-  equivale a ownership pelo worker e o autopilot permanece suspenso;
+- os três ciclos Sinapse extraídos ainda não foram promovidos/observados em
+  produção; Initiative e autopilot permanecem suspensos;
+- fence/`AbortSignal` ainda não alcança todos os efeitos do handler e a fila
+  compartilhada não reserva capacidade crítica;
+- flags equivalentes da API/worker ainda dependem de configuração simétrica;
+  Outcome precisa de índice/cursor para backlog histórico, e decisão/feedback
+  ainda precisam de FKs compostas tenant/filial no banco;
 - o redrive cruza auditoria PostgreSQL e estado Redis sem transação distribuída;
   o tombstone reduz a janela, mas ainda não existe journal DB crash-atômico;
 - KMS/object lock, restore de arquivo e particionamento medido;
@@ -196,21 +213,21 @@ evidência suficiente.
 
 ## Próximos gates que mais aumentam a prontidão
 
-1. promover a Onda 2C.1 com `PATTERN_MONITOR_ENABLED`,
-   `CONSOLIDATION_MONITOR_ENABLED`, `OUTCOME_MONITOR_ENABLED`,
-   `INITIATIVE_MONITOR_ENABLED`, `ALERTS_ENGINE_ENABLED` e
-   `DEADLINE_MONITOR_ENABLED` em `false`, respeitando pre-migration → migrate →
-   strict; depois do sucesso, reativar somente alertas e deadlines e manter os
-   quatro monitores da Sinapse desligados;
-2. continuar a Onda 2C (~35% interna): extrair os quatro timers da Sinapse e
-   implantar consumer Kafka produtivo usando a Inbox transacional;
-3. promover observabilidade e Redis/Kafka para homologação compartilhada, com
+1. promover a Onda 2C.2 com Pattern, Outcome, Consolidation, Initiative,
+   Initiative rollout e Autopilot em `false`, respeitando pre-migration →
+   migrate → strict e validando API, worker, lag, DLQ e jobs críticos;
+2. ativar Pattern isoladamente na API e no worker e observar ao menos um
+   intervalo completo; desligá-lo antes do canário isolado de Outcome e desligar
+   Outcome antes do canário de Consolidation. Initiative permanece desligada;
+3. concluir a Onda 2C com fencing/`AbortSignal` ponta a ponta, fila/worker
+   crítico dedicado e consumer Kafka produtivo usando a Inbox transacional;
+4. promover observabilidade e Redis/Kafka para homologação compartilhada, com
    TLS, receivers reais, retenção durável e falhas exercitadas;
-4. retenção real com KMS/object lock e restore de arquivo;
-5. OpenAPI + webhook assinado + SDK mínimo;
-6. design system, WCAG, testes frontend, rotas reais e performance;
-7. integração PDV/fiscal e design partners;
-8. pentest antes de autonomia ou piloto ampliado.
+5. retenção real com KMS/object lock e restore de arquivo;
+6. OpenAPI + webhook assinado + SDK mínimo;
+7. design system, WCAG, testes frontend, rotas reais e performance;
+8. integração PDV/fiscal e design partners;
+9. pentest antes de autonomia ou piloto ampliado.
 
 ## Regra para atualizar a porcentagem
 

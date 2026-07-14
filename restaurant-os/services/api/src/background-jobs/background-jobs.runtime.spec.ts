@@ -3,13 +3,21 @@ import {
   resolveBackgroundJobsRuntime,
   shouldConnectOutboxPublisher,
   shouldRunAlertsEngine,
+  shouldRunConsolidationMonitor,
   shouldRunDeadlineMonitor,
+  shouldRunInitiativeMonitor,
   shouldRunLoadMonitor,
+  shouldRunOutcomeMonitor,
   shouldRunOutboxRelay,
+  shouldRunPatternMonitor,
   shouldRunProjectionScheduler,
   shouldScheduleAlertsEngine,
+  shouldScheduleConsolidationMonitor,
+  shouldScheduleInitiativeMonitor,
   shouldScheduleLoadMonitor,
+  shouldScheduleOutcomeMonitor,
   shouldScheduleOutboxRelay,
+  shouldSchedulePatternMonitor,
 } from '../config/runtime-flags';
 
 function config(values: Record<string, string>): ConfigService {
@@ -51,6 +59,10 @@ describe('background jobs runtime', () => {
     expect(shouldRunDeadlineMonitor(input)).toBe(false);
     expect(shouldRunLoadMonitor(input)).toBe(false);
     expect(shouldRunAlertsEngine(input)).toBe(false);
+    expect(shouldRunPatternMonitor(input)).toBe(false);
+    expect(shouldRunOutcomeMonitor(input)).toBe(false);
+    expect(shouldRunConsolidationMonitor(input)).toBe(false);
+    expect(shouldRunInitiativeMonitor(input)).toBe(false);
   });
 
   it('bloqueia inline explicitamente em producao', () => {
@@ -75,6 +87,10 @@ describe('background jobs runtime', () => {
     expect(shouldRunDeadlineMonitor(input)).toBe(true);
     expect(shouldRunLoadMonitor(input)).toBe(true);
     expect(shouldRunAlertsEngine(input)).toBe(true);
+    expect(shouldRunPatternMonitor(input)).toBe(true);
+    expect(shouldRunOutcomeMonitor(input)).toBe(true);
+    expect(shouldRunConsolidationMonitor(input)).toBe(true);
+    expect(shouldRunInitiativeMonitor(input)).toBe(false);
     expect(shouldScheduleLoadMonitor(input)).toBe(false);
     expect(shouldScheduleAlertsEngine(input)).toBe(false);
   });
@@ -142,6 +158,60 @@ describe('background jobs runtime', () => {
 
     expect(shouldScheduleLoadMonitor(input)).toBe(false);
     expect(shouldScheduleAlertsEngine(input)).toBe(false);
+  });
+
+  it('delega ciclos analiticos da Sinapse para a fila em producao', () => {
+    const input = config({
+      NODE_ENV: 'production',
+      REDIS_URL: 'redis://redis:6379',
+      PATTERN_MONITOR_ENABLED: 'true',
+      OUTCOME_MONITOR_ENABLED: 'true',
+      CONSOLIDATION_MONITOR_ENABLED: 'true',
+    });
+
+    expect(shouldRunPatternMonitor(input)).toBe(false);
+    expect(shouldRunOutcomeMonitor(input)).toBe(false);
+    expect(shouldRunConsolidationMonitor(input)).toBe(false);
+    expect(shouldSchedulePatternMonitor(input)).toBe(true);
+    expect(shouldScheduleOutcomeMonitor(input)).toBe(true);
+    expect(shouldScheduleConsolidationMonitor(input)).toBe(true);
+  });
+
+  it('nao transforma auto em rollout implicito da Sinapse na fila', () => {
+    const input = config({
+      NODE_ENV: 'production',
+      REDIS_URL: 'redis://redis:6379',
+      PATTERN_MONITOR_ENABLED: 'auto',
+      OUTCOME_MONITOR_ENABLED: 'auto',
+      CONSOLIDATION_MONITOR_ENABLED: 'auto',
+    });
+
+    expect(shouldSchedulePatternMonitor(input)).toBe(false);
+    expect(shouldScheduleOutcomeMonitor(input)).toBe(false);
+    expect(shouldScheduleConsolidationMonitor(input)).toBe(false);
+  });
+
+  it('mantem Initiative sob duplo opt-in explicito', () => {
+    const base = {
+      NODE_ENV: 'production',
+      REDIS_URL: 'redis://redis:6379',
+      INITIATIVE_MONITOR_ENABLED: 'true',
+    };
+    expect(shouldScheduleInitiativeMonitor(config(base))).toBe(false);
+    expect(
+      shouldScheduleInitiativeMonitor(
+        config({ ...base, INITIATIVE_ROLLOUT_ENABLED: 'true' }),
+      ),
+    ).toBe(true);
+    expect(
+      shouldRunInitiativeMonitor(
+        config({
+          NODE_ENV: 'development',
+          INITIATIVE_MONITOR_ENABLED: 'true',
+          INITIATIVE_ROLLOUT_ENABLED: 'true',
+        }),
+      ),
+    ).toBe(true);
   });
 
   it('nao agenda relay sem Kafka ou com kill switch', () => {

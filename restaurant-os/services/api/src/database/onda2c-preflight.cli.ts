@@ -10,6 +10,7 @@ export async function onda2cPreflightCli(
   environment: Record<string, string | undefined> = process.env,
   write: (line: string) => void = (line) => console.log(line),
   writeError: (line: string) => void = (line) => console.error(line),
+  inspect: typeof runOnda2cPreflight = runOnda2cPreflight,
 ): Promise<0 | 1 | 2> {
   const waitForStrict = argv[0] === 'wait-strict';
   const phase = waitForStrict ? 'strict' : parseOnda2cPreflightPhase(argv[0]);
@@ -21,25 +22,6 @@ export async function onda2cPreflightCli(
       }),
     );
     return 1;
-  }
-
-  if (phase === 'pre-migration') {
-    const findings = inspectOnda2cWriterQuiescence(environment);
-    if (findings.length > 0) {
-      write(
-        JSON.stringify({
-          event: 'onda2c_database_preflight',
-          ready: false,
-          phase,
-          mode: 'not-inspected',
-          findings,
-          waited: false,
-          attempts: 0,
-          timedOut: false,
-        }),
-      );
-      return 2;
-    }
   }
 
   const configuredUrl = environment.DATABASE_URL;
@@ -54,10 +36,38 @@ export async function onda2cPreflightCli(
   }
 
   try {
+    if (phase === 'pre-migration') {
+      // A quiescencia foi uma barreira de rollout para bancos que ainda nao
+      // tinham a Onda 2C. Depois que o schema estrito esta aplicado, exigir as
+      // flags em false para sempre impediria religar os jobs ja extraidos.
+      const strictState = await inspect(configuredUrl, 'strict');
+      if (
+        strictState.databaseMode === 'existing-database' &&
+        !strictState.ready
+      ) {
+        const findings = inspectOnda2cWriterQuiescence(environment);
+        if (findings.length > 0) {
+          write(
+            JSON.stringify({
+              event: 'onda2c_database_preflight',
+              ready: false,
+              phase,
+              mode: strictState.databaseMode,
+              findings,
+              waited: false,
+              attempts: 1,
+              timedOut: false,
+            }),
+          );
+          return 2;
+        }
+      }
+    }
+
     const waitResult = waitForStrict
       ? await waitForOnda2cStrict(configuredUrl)
       : {
-          result: await runOnda2cPreflight(configuredUrl, phase),
+          result: await inspect(configuredUrl, phase),
           attempts: 1,
           timedOut: false,
         };

@@ -17,8 +17,10 @@ import { PatternService } from './patterns/pattern.service';
 import { ForecastService } from './patterns/forecast.service';
 import { ForecastAccuracyService } from './patterns/forecast-accuracy.service';
 import { PatternMonitor } from './patterns/pattern.monitor';
+import { PatternCycleService } from './patterns/pattern-cycle.service';
 import { OutcomeService } from './outcomes/outcome.service';
 import { OutcomeMonitor } from './outcomes/outcome.monitor';
+import { OutcomeEvaluationRunner } from './outcomes/outcome-evaluation.runner';
 import { ActionService } from './actions/action.service';
 import { AutopilotService } from './actions/autopilot.service';
 import { AssistantChatService } from './chat/assistant-chat.service';
@@ -33,6 +35,7 @@ import { EpisodeService } from './memory/episode.service';
 import { CalibrationService } from './metacognition/calibration.service';
 import { ConsolidationService } from './consolidation/consolidation.service';
 import { ConsolidationMonitor } from './consolidation/consolidation.monitor';
+import { ConsolidationCycleService } from './consolidation/consolidation-cycle.service';
 import { InitiativeService } from './initiative/initiative.service';
 import { InitiativeMonitor } from './initiative/initiative.monitor';
 import { EconomicsService } from './economics/economics.service';
@@ -74,8 +77,10 @@ import { CostGuardService } from './common/cost-guard.service';
     ForecastService,
     ForecastAccuracyService,
     PatternMonitor,
+    PatternCycleService,
     OutcomeService,
     OutcomeMonitor,
+    OutcomeEvaluationRunner,
     ActionService,
     AutopilotService,
     AssistantChatService,
@@ -90,6 +95,7 @@ import { CostGuardService } from './common/cost-guard.service';
     CalibrationService,
     ConsolidationService,
     ConsolidationMonitor,
+    ConsolidationCycleService,
     InitiativeService,
     InitiativeMonitor,
     EconomicsService,
@@ -104,7 +110,9 @@ import { CostGuardService } from './common/cost-guard.service';
     PatternService,
     ForecastService,
     ForecastAccuracyService,
+    PatternCycleService,
     OutcomeService,
+    OutcomeEvaluationRunner,
     AutopilotService,
     AgentsService,
     CouncilService,
@@ -115,6 +123,7 @@ import { CostGuardService } from './common/cost-guard.service';
     EpisodeService,
     CalibrationService,
     ConsolidationService,
+    ConsolidationCycleService,
     InitiativeService,
     EconomicsService,
     AutonomyService,

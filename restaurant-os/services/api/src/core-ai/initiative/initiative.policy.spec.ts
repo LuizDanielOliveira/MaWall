@@ -100,6 +100,7 @@ describe('initiative.policy — detectNudges (percepção pura)', () => {
 });
 
 describe('initiative.policy — applyGovernance ("não incomodar")', () => {
+  const enabledConfig = { ...DEFAULT_INITIATIVE_CONFIG, enabled: true };
   const surge: Nudge = {
     category: 'surge',
     priority: 70,
@@ -111,7 +112,7 @@ describe('initiative.policy — applyGovernance ("não incomodar")', () => {
 
   it('silêncio: engole warning na madrugada, deixa passar crítico', () => {
     const critical: Nudge = { ...surge, severity: 'CRITICAL', priority: 95 };
-    const res = applyGovernance([surge, critical], DEFAULT_INITIATIVE_CONFIG, {
+    const res = applyGovernance([surge, critical], enabledConfig, {
       hour: 3,
       recentCount: 0,
       dismissStreak: {},
@@ -123,7 +124,7 @@ describe('initiative.policy — applyGovernance ("não incomodar")', () => {
   it('teto por hora: para de nudgar depois do limite', () => {
     const res = applyGovernance(
       [surge, { ...surge, category: 'drift' }],
-      DEFAULT_INITIATIVE_CONFIG,
+      enabledConfig,
       {
         hour: 20,
         recentCount: 3, // já bateu o maxPerHour padrão
@@ -136,7 +137,7 @@ describe('initiative.policy — applyGovernance ("não incomodar")', () => {
 
   it('opt-out por categoria e limiar mínimo', () => {
     const low: Nudge = { ...surge, priority: 40 };
-    const res = applyGovernance([low], DEFAULT_INITIATIVE_CONFIG, {
+    const res = applyGovernance([low], enabledConfig, {
       hour: 20,
       recentCount: 0,
       dismissStreak: {},
@@ -146,7 +147,7 @@ describe('initiative.policy — applyGovernance ("não incomodar")', () => {
 
     const muted = applyGovernance(
       [surge],
-      { ...DEFAULT_INITIATIVE_CONFIG, mutedCategories: ['surge'] },
+      { ...enabledConfig, mutedCategories: ['surge'] },
       {
         hour: 20,
         recentCount: 0,
@@ -157,7 +158,7 @@ describe('initiative.policy — applyGovernance ("não incomodar")', () => {
   });
 
   it('aprende-com-descarte: 3 descartes seguidos exigem prioridade bem maior', () => {
-    const res = applyGovernance([surge], DEFAULT_INITIATIVE_CONFIG, {
+    const res = applyGovernance([surge], enabledConfig, {
       hour: 20,
       recentCount: 0,
       dismissStreak: { surge: 3 },
@@ -168,7 +169,7 @@ describe('initiative.policy — applyGovernance ("não incomodar")', () => {
     // um nudge forte ainda fura o desinteresse
     const strong = applyGovernance(
       [{ ...surge, priority: 90 }],
-      DEFAULT_INITIATIVE_CONFIG,
+      enabledConfig,
       {
         hour: 20,
         recentCount: 0,
@@ -181,7 +182,7 @@ describe('initiative.policy — applyGovernance ("não incomodar")', () => {
   it('confiança (Salto 4): domínio cego bloqueia o nudge', () => {
     const res = applyGovernance(
       [surge],
-      DEFAULT_INITIATIVE_CONFIG,
+      enabledConfig,
       { hour: 20, recentCount: 0, dismissStreak: {} },
       ['forecast'],
     );

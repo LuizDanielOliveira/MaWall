@@ -380,6 +380,9 @@ export const envSchema = z
     INITIATIVE_MONITOR_ENABLED: z
       .enum(['auto', 'true', 'false'])
       .default('auto'),
+    // Segundo gate de rollout: permanece false ate Initiative ganhar
+    // atomicidade, idempotencia temporal, RBAC e timezone por filial.
+    INITIATIVE_ROLLOUT_ENABLED: z.enum(['true', 'false']).default('false'),
     INITIATIVE_INTERVAL_MS: z.coerce
       .number()
       .int()

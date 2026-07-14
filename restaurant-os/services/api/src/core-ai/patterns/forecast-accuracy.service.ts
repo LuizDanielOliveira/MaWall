@@ -13,6 +13,7 @@ import { FORECAST_TARGET, type OccupancyForecast } from './forecast.service';
  */
 
 export const ACCURACY_TITLE = 'forecast-accuracy';
+export const ACCURACY_STATE_KEY = 'forecast-accuracy';
 export const ACCURACY_VERSION = 1;
 /** Só mede previsões cuja janela inteira já passou nas últimas 72h. */
 const LOOKBACK_HOURS = 72;
@@ -176,41 +177,53 @@ export class ForecastAccuracyService {
 
     const accuracy = scoreForecasts(forecasts, sessions, now);
 
-    const existing = await this.prisma.aiInsight.findFirst({
-      where: { tenantId, branchId, type: 'GENERAL', title: ACCURACY_TITLE },
-      orderBy: { createdAt: 'desc' },
-      select: { id: true },
-    });
     const data = accuracy as unknown as Prisma.InputJsonValue;
     const summary =
       accuracy.maeMesas !== null
         ? `Mira do forecast: ±${accuracy.maeMesas} mesas em ${accuracy.samples} medições`
         : 'Forecast ainda sem medições vencidas';
-    if (existing) {
-      await this.prisma.aiInsight.update({
-        where: { id: existing.id },
-        data: {
-          data,
-          summary,
-          confidence: accuracy.directionalRate,
-          createdAt: now,
-        },
-      });
-    } else {
-      await this.prisma.aiInsight.create({
-        data: {
-          tenantId,
-          branchId,
-          type: 'GENERAL',
-          title: ACCURACY_TITLE,
-          summary,
-          confidence: accuracy.directionalRate,
-          data,
-        },
-      });
-    }
+    return this.prisma.$transaction(
+      async (tx) => {
+        const lockIdentity = `core-ai:forecast-accuracy:${tenantId}:${branchId}`;
+        await tx.$queryRaw<Array<{ locked: boolean }>>(
+          Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockIdentity}, 0)) IS NULL AS "locked"`,
+        );
 
-    return accuracy;
+        const current = await this.findCurrent(tx, tenantId, branchId);
+        if (current && isAccuracyAtOrAfter(current, now)) return current;
+
+        await tx.aiInsight.upsert({
+          where: {
+            tenantId_branchId_stateKey: {
+              tenantId,
+              branchId,
+              stateKey: ACCURACY_STATE_KEY,
+            },
+          },
+          update: {
+            type: 'GENERAL',
+            title: ACCURACY_TITLE,
+            data,
+            summary,
+            confidence: accuracy.directionalRate,
+            createdAt: now,
+          },
+          create: {
+            tenantId,
+            branchId,
+            stateKey: ACCURACY_STATE_KEY,
+            type: 'GENERAL',
+            title: ACCURACY_TITLE,
+            summary,
+            confidence: accuracy.directionalRate,
+            data,
+            createdAt: now,
+          },
+        });
+        return accuracy;
+      },
+      { maxWait: 5_000, timeout: 30_000 },
+    );
   }
 
   /** Última mira medida (para o endpoint/UI). Não recalcula. */
@@ -218,13 +231,52 @@ export class ForecastAccuracyService {
     tenantId: string,
     branchId: string,
   ): Promise<ForecastAccuracy | null> {
-    const row = await this.prisma.aiInsight.findFirst({
-      where: { tenantId, branchId, type: 'GENERAL', title: ACCURACY_TITLE },
-      orderBy: { createdAt: 'desc' },
+    return this.findCurrent(this.prisma, tenantId, branchId).catch(() => null);
+  }
+
+  private async findCurrent(
+    client: Pick<PrismaService, 'aiInsight'> | Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string,
+  ): Promise<ForecastAccuracy | null> {
+    const keyed = await client.aiInsight.findUnique({
+      where: {
+        tenantId_branchId_stateKey: {
+          tenantId,
+          branchId,
+          stateKey: ACCURACY_STATE_KEY,
+        },
+      },
       select: { data: true },
     });
-    const data = row?.data as unknown as ForecastAccuracy | null;
-    if (!data || data.version !== ACCURACY_VERSION) return null;
-    return data;
+    const keyedAccuracy = parseAccuracy(keyed?.data);
+    if (keyedAccuracy) return keyedAccuracy;
+
+    const legacy = await client.aiInsight.findFirst({
+      where: {
+        tenantId,
+        branchId,
+        stateKey: null,
+        type: 'GENERAL',
+        title: ACCURACY_TITLE,
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { data: true },
+    });
+    return parseAccuracy(legacy?.data);
   }
+}
+
+function parseAccuracy(data: unknown): ForecastAccuracy | null {
+  if (!data || typeof data !== 'object') return null;
+  const candidate = data as ForecastAccuracy;
+  return candidate.version === ACCURACY_VERSION ? candidate : null;
+}
+
+function isAccuracyAtOrAfter(
+  accuracy: ForecastAccuracy,
+  scheduledAt: Date,
+): boolean {
+  const computedAt = Date.parse(accuracy.computedAt);
+  return Number.isFinite(computedAt) && computedAt >= scheduledAt.getTime();
 }

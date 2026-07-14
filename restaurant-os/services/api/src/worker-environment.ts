@@ -1,10 +1,3 @@
-const DISABLED_API_TIMERS = [
-  'PATTERN_MONITOR_ENABLED',
-  'OUTCOME_MONITOR_ENABLED',
-  'CONSOLIDATION_MONITOR_ENABLED',
-  'INITIATIVE_MONITOR_ENABLED',
-] as const;
-
 /** Must run before AppModule reads ConfigModule.forRoot(). */
 export function configureWorkerEnvironment(
   environment: NodeJS.ProcessEnv = process.env,
@@ -17,8 +10,4 @@ export function configureWorkerEnvironment(
     environment.BACKGROUND_JOBS_MODE = 'queue';
   }
   environment.OTEL_SERVICE_NAME ||= 'restaurant-os-worker';
-
-  for (const variable of DISABLED_API_TIMERS) {
-    environment[variable] = 'false';
-  }
 }

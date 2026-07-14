@@ -1,6 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
+import {
+  opaqueOperationalRef,
+  safeErrorDescriptor,
+} from '../../observability/safe-log';
 
 /**
  * Aprendizado por RESULTADO (Fase 8-B): a realidade dá o veredito.
@@ -14,6 +18,26 @@ import { PrismaService } from '../../database/prisma.service';
 export const OUTCOME_MIN_AGE_MIN = 10;
 export const OUTCOME_MAX_AGE_MIN = 45;
 const BATCH_CAP = 200;
+
+export interface OutcomeEvaluationResult {
+  /** Candidatos maduros e ainda sem outcome selecionados neste lote. */
+  scanned: number;
+  /** Outcomes efetivamente persistidos por esta execução. */
+  finalized: number;
+  /** Candidatos ainda dentro da janela e com refs não resolvidas. */
+  pending: number;
+  /** Outro executor finalizou o mesmo candidato antes do CAS. */
+  deduplicated: number;
+  /** Candidatos que falharam e precisam de retry/observação operacional. */
+  failed: number;
+}
+
+export class OutcomeEvaluationError extends Error {
+  constructor(readonly result: OutcomeEvaluationResult) {
+    super(`Outcome evaluation failed for ${result.failed} decision(s)`);
+    this.name = 'OutcomeEvaluationError';
+  }
+}
 
 export interface OutcomeRefResult {
   ref: string;
@@ -139,62 +163,92 @@ type StoredDecisionData = {
   outcome?: unknown;
 } & Record<string, unknown>;
 
+type OutcomeCandidate = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  createdAt: Date;
+  decisionData: Prisma.JsonValue | null;
+};
+
 @Injectable()
 export class OutcomeService {
   private readonly logger = new Logger(OutcomeService.name);
 
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Avalia as decisões maduras (10–45min) que ainda não têm desfecho. */
+  /**
+   * Compatibilidade com o monitor legado: mantém o retorno numérico, mas usa a
+   * mesma avaliação estrita destinada ao runner durável.
+   */
   async tick(now: Date = new Date()): Promise<number> {
-    const oldest = new Date(now.getTime() - OUTCOME_MAX_AGE_MIN * 60_000);
+    const result = await this.evaluatePending(now, { throwOnFailure: true });
+    return result.finalized;
+  }
+
+  /**
+   * Avalia todo backlog maduro ainda sem outcome, inclusive decisões com mais
+   * de 45 minutos. Uma decisão só é finalizada antes do fim da janela quando
+   * todas as refs observadas já foram resolvidas; outcomes parciais continuam
+   * pendentes para não enviesar o aprendizado.
+   */
+  async evaluatePending(
+    now: Date = new Date(),
+    options: { throwOnFailure?: boolean } = {},
+  ): Promise<OutcomeEvaluationResult> {
     const newest = new Date(now.getTime() - OUTCOME_MIN_AGE_MIN * 60_000);
+    let decisions: OutcomeCandidate[];
+    try {
+      decisions = await this.pendingCandidates(newest);
+    } catch (error) {
+      const result: OutcomeEvaluationResult = {
+        scanned: 0,
+        finalized: 0,
+        pending: 0,
+        deduplicated: 0,
+        failed: 1,
+      };
+      this.logFailure('enumeration', error);
+      if (options.throwOnFailure) throw new OutcomeEvaluationError(result);
+      return result;
+    }
 
-    const decisions = await this.prisma.aiDecisionLog.findMany({
-      where: {
-        decisionType: 'operational_briefing',
-        createdAt: { gte: oldest, lte: newest },
-      },
-      orderBy: { createdAt: 'asc' },
-      take: BATCH_CAP,
-      select: {
-        id: true,
-        tenantId: true,
-        branchId: true,
-        createdAt: true,
-        decisionData: true,
-      },
-    });
-
-    let written = 0;
+    const result: OutcomeEvaluationResult = {
+      scanned: decisions.length,
+      finalized: 0,
+      pending: 0,
+      deduplicated: 0,
+      failed: 0,
+    };
     for (const decision of decisions) {
-      const data = (decision.decisionData ?? {}) as StoredDecisionData;
-      if (data.outcome !== undefined) continue; // idempotente
-
-      const refs = extractTableRefs(data);
-      if (refs.length === 0) {
-        // Sem mesa citada: registra outcome vazio para não reprocessar.
-        await this.writeOutcome(decision.id, data, {
-          checkedAt: now.toISOString(),
-          windowMin: OUTCOME_MAX_AGE_MIN,
-          observed: 0,
-          resolved: 0,
-          resolvedRate: null,
-          perRef: [],
-        });
-        written += 1;
-        continue;
-      }
-
       try {
+        const data = this.storedDecisionData(decision.decisionData);
+        const refs = extractTableRefs(data);
+        if (refs.length === 0) {
+          const finalized = await this.writeOutcome(decision, {
+            checkedAt: now.toISOString(),
+            windowMin: OUTCOME_MAX_AGE_MIN,
+            observed: 0,
+            resolved: 0,
+            resolvedRate: null,
+            perRef: [],
+          });
+          if (finalized) result.finalized += 1;
+          else result.deduplicated += 1;
+          continue;
+        }
+
         const tableIds = [...new Set(refs.map((entry) => entry.tableId))];
+        const windowEnd = new Date(
+          decision.createdAt.getTime() + OUTCOME_MAX_AGE_MIN * 60_000,
+        );
         const [statusChanges, orders] = await Promise.all([
           this.prisma.tableStatusHistory.findMany({
             where: {
               tenantId: decision.tenantId,
               branchId: decision.branchId,
               tableId: { in: tableIds },
-              createdAt: { gt: decision.createdAt },
+              createdAt: { gt: decision.createdAt, lte: windowEnd },
             },
             select: {
               tableId: true,
@@ -208,7 +262,7 @@ export class OutcomeService {
               tenantId: decision.tenantId,
               branchId: decision.branchId,
               status: { notIn: ['DRAFT', 'CANCELLED'] },
-              createdAt: { gt: decision.createdAt },
+              createdAt: { gt: decision.createdAt, lte: windowEnd },
               session: { tableId: { in: tableIds } },
             },
             select: {
@@ -229,28 +283,96 @@ export class OutcomeService {
           })),
         });
 
-        await this.writeOutcome(decision.id, data, outcome);
-        written += 1;
+        const windowComplete = now.getTime() >= windowEnd.getTime();
+        const allResolved =
+          outcome.observed > 0 && outcome.resolved === outcome.observed;
+        if (!windowComplete && !allResolved) {
+          result.pending += 1;
+          continue;
+        }
+
+        const finalized = await this.writeOutcome(decision, outcome);
+        if (finalized) result.finalized += 1;
+        else result.deduplicated += 1;
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        this.logger.error(`Outcome falhou decision=${decision.id}: ${message}`);
+        result.failed += 1;
+        this.logFailure('decision', error, decision.id);
       }
     }
 
-    return written;
+    if (result.failed > 0 && options.throwOnFailure) {
+      throw new OutcomeEvaluationError(result);
+    }
+    return result;
   }
 
-  private writeOutcome(
-    decisionId: string,
-    data: StoredDecisionData,
+  private async pendingCandidates(newest: Date): Promise<OutcomeCandidate[]> {
+    return this.prisma.$queryRaw<OutcomeCandidate[]>`
+      SELECT
+        "id",
+        "tenantId",
+        "branchId",
+        "createdAt",
+        "decisionData"
+      FROM "AiDecisionLog"
+      WHERE "decisionType" = 'operational_briefing'
+        AND "createdAt" <= ${newest}
+        AND NOT (COALESCE("decisionData", '{}'::jsonb) ? 'outcome')
+      ORDER BY "createdAt" ASC, "id" ASC
+      LIMIT ${BATCH_CAP}
+    `;
+  }
+
+  /**
+   * Merge atômico tenant-scoped. O CAS impede dois runners de finalizarem a
+   * mesma decisão e o jsonb_set preserva feedback ou metadados concorrentes.
+   */
+  private async writeOutcome(
+    decision: Pick<OutcomeCandidate, 'id' | 'tenantId' | 'branchId'>,
     outcome: DecisionOutcome,
-  ) {
-    return this.prisma.aiDecisionLog.update({
-      where: { id: decisionId },
-      data: {
-        decisionData: { ...data, outcome } as unknown as Prisma.InputJsonValue,
-      },
-    });
+  ): Promise<boolean> {
+    const serialized = JSON.stringify(outcome);
+    const rows = await this.prisma.$queryRaw<Array<{ id: string }>>`
+      UPDATE "AiDecisionLog"
+      SET "decisionData" = jsonb_set(
+        CASE
+          WHEN jsonb_typeof("decisionData") = 'object' THEN "decisionData"
+          ELSE '{}'::jsonb
+        END,
+        '{outcome}',
+        ${serialized}::jsonb,
+        true
+      )
+      WHERE "id" = ${decision.id}
+        AND "tenantId" = ${decision.tenantId}
+        AND "branchId" = ${decision.branchId}
+        AND NOT (COALESCE("decisionData", '{}'::jsonb) ? 'outcome')
+      RETURNING "id"
+    `;
+    return rows.length === 1;
+  }
+
+  private storedDecisionData(value: Prisma.JsonValue | null) {
+    return value && typeof value === 'object' && !Array.isArray(value)
+      ? (value as StoredDecisionData)
+      : ({} as StoredDecisionData);
+  }
+
+  private logFailure(
+    scope: 'enumeration' | 'decision',
+    error: unknown,
+    decisionId?: string,
+  ): void {
+    this.logger.error(
+      JSON.stringify({
+        event: 'ai_outcome_evaluation_failed',
+        scope,
+        ...(decisionId
+          ? { decisionRef: opaqueOperationalRef(decisionId) }
+          : {}),
+        ...safeErrorDescriptor(error),
+      }),
+    );
   }
 }
 
@@ -321,15 +443,21 @@ export function extractTableRefs(
   data: StoredDecisionData,
 ): Array<{ ref: string; kind: string; tableId: string }> {
   const kindByRef = new Map<string, string>();
-  for (const evidence of data.evidence ?? []) {
+  const evidenceList = Array.isArray(data.evidence) ? data.evidence : [];
+  for (const evidence of evidenceList) {
     if (evidence?.ref && evidence.kind)
       kindByRef.set(evidence.ref, evidence.kind);
   }
 
   const seen = new Set<string>();
   const refs: Array<{ ref: string; kind: string; tableId: string }> = [];
-  for (const statement of data.grounded ?? []) {
-    for (const ref of statement.evidenceRefs ?? []) {
+  const grounded = Array.isArray(data.grounded) ? data.grounded : [];
+  for (const statement of grounded) {
+    const evidenceRefs = Array.isArray(statement?.evidenceRefs)
+      ? statement.evidenceRefs
+      : [];
+    for (const ref of evidenceRefs) {
+      if (typeof ref !== 'string') continue;
       if (!ref.startsWith('table:') || seen.has(ref)) continue;
       seen.add(ref);
       refs.push({

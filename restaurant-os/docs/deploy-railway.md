@@ -89,11 +89,17 @@ Referencias obrigatorias para os dois processos:
 - `NODE_ENV=production`;
 - `RAILPACK_NODE_VERSION=22`;
 - `AUTOPILOT_ENABLED=false`;
+- `PATTERN_MONITOR_ENABLED=false`;
+- `OUTCOME_MONITOR_ENABLED=false`;
+- `CONSOLIDATION_MONITOR_ENABLED=false`;
+- `INITIATIVE_MONITOR_ENABLED=false`;
+- `INITIATIVE_ROLLOUT_ENABLED=false`;
 - `BACKGROUND_JOBS_REDRIVE_ENABLED=false`.
 
 Para a topologia com fila:
 
 - `REDIS_URL` deve referenciar o Redis privado e persistente;
+- `BACKGROUND_JOBS_CONCURRENCY=3` nos dois serviços;
 - API: `BACKGROUND_JOBS_MODE=queue` e `BACKGROUND_JOBS_ROLE=api`;
 - worker: `BACKGROUND_JOBS_MODE=queue` e `BACKGROUND_JOBS_ROLE=worker`.
 
@@ -224,6 +230,46 @@ silenciosamente os jobs:
 
 O preflight rejeita `auto`, `inline` e `off` nos dois processos de producao.
 Nao aceite producao sem worker como estado final e nao reative timers inline.
+
+### Rollout dos ciclos da Sinapse (Onda 2C.2)
+
+O catalogo possui nove definicoes e oito executaveis. Pattern, Outcome e
+Consolidation foram extraidos para a fila; Initiative esta apenas catalogada e
+seu processador permanece bloqueado. `INITIATIVE_MONITOR_ENABLED` e
+`INITIATIVE_ROLLOUT_ENABLED` devem continuar em `false`, assim como
+`AUTOPILOT_ENABLED`.
+
+Promova os ciclos um por vez e use os mesmos valores na API e no worker:
+
+1. Faca o primeiro deploy com Pattern, Outcome, Consolidation e Initiative em
+   `false`; confirme readiness, worker ativo, DLQ vazia, lag estavel e os jobs
+   operacionais anteriores saudaveis.
+2. Defina somente `PATTERN_MONITOR_ENABLED=true`, redeploy API e worker e
+   observe pelo menos um intervalo completo. Exija conclusao, watermark
+   monotono, ausencia de duplicacao material e SLO dos jobs criticos preservado.
+3. Depois do canário de Pattern, volte `PATTERN_MONITOR_ENABLED=false`, defina
+   somente `OUTCOME_MONITOR_ENABLED=true` e repita a mesma janela de observacao.
+4. Depois do canário de Outcome, volte `OUTCOME_MONITOR_ENABLED=false` e ative
+   somente `CONSOLIDATION_MONITOR_ENABLED=true`, com o mesmo gate.
+5. Diante de regressao, volte apenas a flag do ultimo ciclo para `false`,
+   redeploy os dois processos e preserve fila, banco e evidencias para analise.
+
+Prioridade BullMQ organiza a espera, mas nao interrompe um job que ja esta em
+execucao. O worker compartilhado e sua concorrencia sao um orcamento de
+capacidade, nao uma lane critica garantida; durante o canary, nao ative dois
+novos ciclos na mesma janela. Leases, locks, watermarks e operacoes monotonas
+reduzem repeticao e sobrescrita em retry, mas nao constituem exactly-once entre
+Redis, PostgreSQL e efeitos externos.
+
+O lag de Pattern, Outcome e Consolidation usa o watermark PostgreSQL duravel,
+alem das conclusoes ainda retidas no BullMQ. Portanto, a retencao curta da fila
+nao apaga a ultima conclusao conhecida e um restart da API nao deve normalizar
+um job atrasado. Antes da primeira conclusao persistida, vale apenas a graca
+inicial baseada na sincronizacao do scheduler.
+
+Somente depois dos três canários isolados e de medição de capacidade considere
+manter dois ciclos habilitados ao mesmo tempo. O preflight limita ciclos
+analíticos a `concurrency - 1`; não habilite os três com concorrência `3`.
 
 ### Deploys normais
 

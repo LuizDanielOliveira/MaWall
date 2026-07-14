@@ -26,6 +26,19 @@ export interface ConsolidationResult {
   pruned: number;
 }
 
+export type ConsolidationDisposition = 'applied' | 'replayed' | 'superseded';
+
+export interface ConsolidationRunResult extends ConsolidationResult {
+  disposition: ConsolidationDisposition;
+}
+
+export class ConsolidationProfileUnavailableError extends Error {
+  constructor() {
+    super('Operating profile unavailable for consolidation');
+    this.name = 'ConsolidationProfileUnavailableError';
+  }
+}
+
 /**
  * Consolidação / "sono" (Fase 9 · Salto 2) — serviço. Uma passada OFFLINE que
  * revê o padrão da casa, detecta associações recorrentes e PODA a memória de
@@ -46,12 +59,14 @@ export class ConsolidationService {
     tenantId: string,
     branchId: string,
     now: Date = new Date(),
-  ): Promise<ConsolidationResult> {
-    const profile = await this.patterns
-      .getProfile(tenantId, branchId, now)
-      .catch(() => null);
+  ): Promise<ConsolidationRunResult> {
+    const profile = await this.patterns.getProfile(tenantId, branchId, now);
+    // PatternService devolve null quando nao existe perfil valido nem foi
+    // possivel recomputa-lo. Transformar isso em [] apagaria hipoteses boas em
+    // uma indisponibilidade transitoria, portanto a consolidacao falha fechada.
+    if (!profile) throw new ConsolidationProfileUnavailableError();
 
-    const mined = profile ? mineHypotheses(profile) : [];
+    const mined = mineHypotheses(profile);
     const state = await this.prisma.$transaction(
       async (tx) => {
         const lockIdentity = `core-ai:hypotheses:${tenantId}:${branchId}`;
@@ -73,10 +88,13 @@ export class ConsolidationService {
         // O timestamp agendado funciona como run key monotônica. Retry ou job
         // atrasado não pode virar recorrência nem regredir o estado confirmado.
         if (persisted && isConsolidationAtOrAfter(persisted, now)) {
+          const persistedAt = Date.parse(persisted.computedAt);
           return {
             items: persisted.items,
             computedAt: persisted.computedAt,
-            replayed: true,
+            disposition: (persistedAt > now.getTime()
+              ? 'superseded'
+              : 'replayed') as ConsolidationDisposition,
           };
         }
         const merged = mergeHypotheses(persisted?.items ?? [], mined, now);
@@ -84,7 +102,7 @@ export class ConsolidationService {
         return {
           items: merged,
           computedAt: now.toISOString(),
-          replayed: false,
+          disposition: 'applied' as const,
         };
       },
       { maxWait: 5_000, timeout: 30_000 },
@@ -93,7 +111,7 @@ export class ConsolidationService {
 
     const items = state.items;
     const recurring = items.filter((h) => h.status === 'recurring').length;
-    if (!state.replayed && (mined.length > 0 || pruned > 0)) {
+    if (state.disposition === 'applied' && (mined.length > 0 || pruned > 0)) {
       this.logger.log(
         JSON.stringify({
           event: 'core_ai_consolidation_completed',
@@ -109,6 +127,7 @@ export class ConsolidationService {
       computedAt: state.computedAt,
       items,
       pruned,
+      disposition: state.disposition,
     };
   }
 
@@ -147,24 +166,20 @@ export class ConsolidationService {
     branchId: string,
     now: Date,
   ): Promise<number> {
-    try {
-      const cutoff = new Date(
-        now.getTime() - PRUNE_AGE_DAYS * 24 * 60 * 60 * 1000,
-      );
-      const res = await this.prisma.aiInsight.deleteMany({
-        where: {
-          tenantId,
-          branchId,
-          type: 'GENERAL',
-          title: EPISODE_TITLE,
-          createdAt: { lt: cutoff },
-          confidence: { lt: new Prisma.Decimal(PRUNE_SALIENCE_BELOW) },
-        },
-      });
-      return res.count;
-    } catch {
-      return 0;
-    }
+    const cutoff = new Date(
+      now.getTime() - PRUNE_AGE_DAYS * 24 * 60 * 60 * 1000,
+    );
+    const res = await this.prisma.aiInsight.deleteMany({
+      where: {
+        tenantId,
+        branchId,
+        type: 'GENERAL',
+        title: EPISODE_TITLE,
+        createdAt: { lt: cutoff },
+        confidence: { lt: new Prisma.Decimal(PRUNE_SALIENCE_BELOW) },
+      },
+    });
+    return res.count;
   }
 
   private parse(data: unknown): ConsolidationResult | null {
