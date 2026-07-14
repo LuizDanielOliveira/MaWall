@@ -2,15 +2,20 @@
 
 **Data de corte:** 14 de julho de 2026
 
-**Estado:** corte final local da Onda 2C.2 aprovado e artefato de resolução da
-DLQ pronto para rollout desarmado. API e worker do Railway já estão com os dois
-kill switches terminais em `false`; esta fatia ainda não foi implantada nem
-exercitada em produção.
+**Estado:** corte da Onda 2C.2 implantado no Railway a partir do commit
+`81b0903`, na ordem worker → API → web. O worker passou pelos dois preflights,
+ficou pronto e concluiu jobs reais; a API aplicou a migration
+`20260714005000_background_dead_letter_resolution_journal` e respondeu `200` em
+readiness; a web respondeu `200`. Os kill switches de redrive e descarte
+permanecem em `false` na API e no worker. O gate operacional continua `503`
+exclusivamente pelos 26 envelopes históricos da DLQ, cuja limpeza auditada ainda
+depende de superadmin com step-up MFA.
 
 ## Resultado executivo
 
-A Onda 2 agora possui, em ambiente local descartável, uma cadeia operacional
-comprovada entre API, PostgreSQL, Redis, worker, broker compatível com Kafka e
+A Onda 2 agora possui, em ambiente local descartável e em rollout controlado no
+Railway, uma cadeia operacional comprovada entre API, PostgreSQL, Redis, worker,
+broker compatível com Kafka e
 uma pilha de observabilidade completa. Projeções, deadlines e relay de outbox
 têm caminho recuperável; a operação enxerga heartbeat, profundidade, idade,
 falhas, lag, leases expirados e dead-letter; API e worker podem produzir traces
@@ -29,14 +34,14 @@ periódica, tombstone terminal e journal de resolução.
 Na régua conservadora do programa, o corte fica em P0 93%, P1 63,85% ≈ 64%,
 P2 15% e P3 0%: **54% do programa** e **78% da fundação P0+P1**. A faixa
 adversarial permanece em 50–54% do programa e 73–78% da fundação, pois
-evidência local não equivale a homologação ou produção.
+um rollout saudável não equivale a observação prolongada, homologação ou piloto.
 
 Internamente, a Onda 2C está em aproximadamente **72%**: cinco dos seis ciclos
 globais que existiam no início da onda foram extraídos (carga, alertas, Pattern,
 Outcome e Consolidation), enquanto Initiative foi suspensa de forma explícita.
 O consumer Kafka produtivo, fencing ponta a ponta e isolamento de jobs críticos
-continuam pendentes. Essa leitura de execução não transforma evidência local em
-evidência de Railway ou homologação.
+continuam pendentes. Já existe evidência de deploy no Railway, mas ainda não de
+canários Sinapse, limpeza terminal completa ou operação sustentada.
 
 Os incrementos mais recentes acrescentaram trinta e seis capacidades ao corte
 anterior:
@@ -393,8 +398,9 @@ falta uma inspeção representativa em homologação compartilhada.
   a quarentena pausa novos ciclos, mas não cancela sends já em voo;
 - métricas da Inbox estão na memória do worker não coletado e registros
   expirados da quarentena ainda não têm cleanup;
-- Pattern, Outcome e Consolidation têm ownership do worker, mas ainda não foram
-  promovidos/observados em produção; Initiative continua bloqueada;
+- Pattern, Outcome e Consolidation têm ownership do worker e foram promovidos
+  desligados, mas ainda não foram ativados/observados em produção; Initiative
+  continua bloqueada;
 - o fence da lease não é propagado por token/`AbortSignal` até todos os efeitos
   do domínio, portanto a garantia não é exactly-once;
 - prioridade na fila compartilhada não preempta jobs ativos nem reserva uma
@@ -421,27 +427,24 @@ falta uma inspeção representativa em homologação compartilhada.
 
 ## Próximo incremento imediato
 
-1. promover primeiro o worker e depois a API com redrive/descarte e todos os
-   ciclos Sinapse, Initiative rollout e Autopilot em `false`, respeitando
-   pre-migration → migrate → strict e verificando mesma versão, health e logs;
-2. somente após estabilização, habilitar temporariamente o descarte na API,
+1. habilitar temporariamente o descarte somente na API,
    resolver a DLQ histórica pela UI com superadmin + MFA e voltar a flag para
    `false` após dois ciclos de reconciliação e health 200;
-3. ativar somente Pattern na API e no worker e observar pelo menos um intervalo
+2. ativar somente Pattern na API e no worker e observar pelo menos um intervalo
    completo; depois desligar Pattern antes do próximo canário;
-4. repetir isoladamente com Outcome e, depois de desligá-lo, com Consolidation;
+3. repetir isoladamente com Outcome e, depois de desligá-lo, com Consolidation;
    Initiative permanece bloqueada;
-5. iniciar a Onda 2C.3: propagar fencing/`AbortSignal`, separar a fila crítica e
+4. iniciar a Onda 2C.3: propagar fencing/`AbortSignal`, separar a fila crítica e
    implantar um consumer Kafka produtivo apoiado na Inbox;
-6. levar a stack de observabilidade para homologação compartilhada com rede
+5. levar a stack de observabilidade para homologação compartilhada com rede
    privada, TLS/mTLS, storage durável, receiver real, SSO/RBAC e error tracking;
-7. provar outbox/Kafka em topologia de homologação, incluindo indisponibilidade
+6. provar outbox/Kafka em topologia de homologação, incluindo indisponibilidade
    prolongada, multi-broker, crash-after-send, tardy-send e reconciliação;
-8. exercer retenção com KMS/object lock e restore de arquivo, além de publicar
+7. exercer retenção com KMS/object lock e restore de arquivo, além de publicar
    OpenAPI, primeiro webhook assinado e SDK mínimo;
-9. iniciar design system, rotas reais, testes frontend, WCAG e orçamento de
+8. iniciar design system, rotas reais, testes frontend, WCAG e orçamento de
    performance mobile;
-10. preparar pentest e selecionar 3–10 design partners.
+9. preparar pentest e selecionar 3–10 design partners.
 
 ## Critério de passagem
 

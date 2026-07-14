@@ -23,9 +23,11 @@ o headline arredondado.
 
 A execução interna da Onda 2C está em aproximadamente **72%**. Carga, alertas,
 Pattern, Outcome e Consolidation saíram dos timers globais de produção para o
-worker; Initiative está catalogada, mas hard-blocked. Consumer Kafka produtivo,
-fencing ponta a ponta e fila crítica dedicada continuam pendentes. O corte final
-da Onda 2C.2 tem evidência local completa, mas ainda não observação em produção.
+worker; Initiative está catalogada, mas hard-blocked. O corte da Onda 2C.2 foi
+promovido no Railway na ordem worker → API → web, com migration, readiness e
+jobs reais saudáveis, mas a limpeza terminal da DLQ e os canários ainda não foram
+executados. Consumer Kafka produtivo, fencing ponta a ponta e fila crítica
+dedicada continuam pendentes.
 
 Uma leitura adversarial atribui P0 85%, P1 60%, P2 15% e P3 0%: ela penaliza
 RLS não universal e não converte validação local em crédito de
@@ -188,12 +190,14 @@ Principais lacunas:
   tarde e replay histórico com identidade estável ainda não foram provados;
 - métricas da Inbox ainda vivem na memória do worker não coletado e registros
   expirados da quarentena ainda não possuem cleanup operacional;
-- os três ciclos Sinapse extraídos ainda não foram promovidos/observados em
-  produção; Initiative e autopilot permanecem suspensos;
+- os três ciclos Sinapse extraídos foram promovidos desligados, mas ainda não
+  foram ativados/observados em produção; Initiative e autopilot permanecem
+  suspensos;
 - fence/`AbortSignal` ainda não alcança todos os efeitos do handler e a fila
   compartilhada não reserva capacidade crítica;
-- flags equivalentes foram fixadas como `false` na API e no worker do Railway,
-  mas ainda não existe verificação cruzada automática entre réplicas;
+- o commit `81b0903` foi promovido em worker → API → web, com flags equivalentes
+  fixadas como `false` na API e no worker; ainda não existe verificação cruzada
+  automática entre réplicas;
   Outcome precisa de índice/cursor para backlog histórico, e decisão/feedback
   ainda precisam de FKs compostas tenant/filial no banco;
 - redrive e descarte da DLQ agora compartilham lock/tombstone terminal e journal
@@ -223,9 +227,9 @@ evidência suficiente.
 
 ## Próximos gates que mais aumentam a prontidão
 
-1. promover a Onda 2C.2 com Pattern, Outcome, Consolidation, Initiative,
-   Initiative rollout e Autopilot em `false`, respeitando pre-migration →
-   migrate → strict e validando API, worker, lag, DLQ e jobs críticos;
+1. executar pela UI a limpeza auditada dos 26 envelopes históricos da DLQ,
+   habilitando descarte somente na API durante a janela e voltando a flag para
+   `false` após dois ciclos de reconciliação e health 200;
 2. ativar Pattern isoladamente na API e no worker e observar ao menos um
    intervalo completo; desligá-lo antes do canário isolado de Outcome e desligar
    Outcome antes do canário de Consolidation. Initiative permanece desligada;
