@@ -44,6 +44,15 @@ describe('test database guard', () => {
     ).toBe('public');
   });
 
+  it('rejects an unsafe schema identifier in every environment', () => {
+    expect(() =>
+      assertIsolatedTestDatabase(
+        'postgresql://user:pass@localhost:5432/restaurant?schema=public%20-c%20statement_timeout%3D0',
+        'production',
+      ),
+    ).toThrow('lowercase PostgreSQL identifier');
+  });
+
   it('rejects malformed and non-Postgres connection strings', () => {
     expect(() => parseDatabaseTarget('not-a-url')).toThrow('not a valid URL');
     expect(() => parseDatabaseTarget('mysql://localhost/app')).toThrow(

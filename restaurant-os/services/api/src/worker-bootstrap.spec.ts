@@ -37,7 +37,7 @@ describe('worker bootstrap', () => {
     }
   });
 
-  it('configures the dedicated role and disables API-owned timers', () => {
+  it('configures the dedicated role and freezes legacy AI timers', () => {
     const environment: NodeJS.ProcessEnv = {};
 
     configureWorkerEnvironment(environment);
@@ -46,13 +46,23 @@ describe('worker bootstrap', () => {
       BACKGROUND_JOBS_ROLE: 'worker',
       BACKGROUND_JOBS_MODE: 'queue',
       OTEL_SERVICE_NAME: 'restaurant-os-worker',
-      LOAD_MONITOR_ENABLED: 'false',
       PATTERN_MONITOR_ENABLED: 'false',
       OUTCOME_MONITOR_ENABLED: 'false',
       CONSOLIDATION_MONITOR_ENABLED: 'false',
       INITIATIVE_MONITOR_ENABLED: 'false',
-      ALERTS_ENGINE_ENABLED: 'false',
     });
+  });
+
+  it('preserves operational kill switches for consumer revalidation', () => {
+    const environment: NodeJS.ProcessEnv = {
+      LOAD_MONITOR_ENABLED: 'true',
+      ALERTS_ENGINE_ENABLED: 'false',
+    };
+
+    configureWorkerEnvironment(environment);
+
+    expect(environment.LOAD_MONITOR_ENABLED).toBe('true');
+    expect(environment.ALERTS_ENGINE_ENABLED).toBe('false');
   });
 
   it('sets the worker environment before loading AppModule', async () => {

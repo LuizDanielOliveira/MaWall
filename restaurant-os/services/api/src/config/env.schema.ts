@@ -91,7 +91,7 @@ export const envSchema = z
       .int()
       .min(1)
       .max(16)
-      .default(1),
+      .default(3),
     BACKGROUND_JOBS_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),
     BACKGROUND_JOBS_BACKOFF_MS: z.coerce
       .number()
@@ -158,6 +158,20 @@ export const envSchema = z
       .min(500)
       .max(5 * 60_000)
       .default(5_000),
+    LOAD_MONITOR_ENABLED: z.enum(['auto', 'true', 'false']).default('auto'),
+    LOAD_MONITOR_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .min(1_000)
+      .max(15 * 60_000)
+      .default(15_000),
+    ALERTS_ENGINE_ENABLED: z.enum(['auto', 'true', 'false']).default('auto'),
+    ALERTS_ENGINE_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .min(5_000)
+      .max(15 * 60_000)
+      .default(60_000),
     REALTIME_REDIS_ADAPTER_ENABLED: z
       .enum(['auto', 'true', 'false'])
       .default('auto'),
@@ -236,8 +250,6 @@ export const envSchema = z
       .min(3_000)
       .max(5 * 60_000)
       .default(30_000),
-    ALERTS_ENGINE_ENABLED: z.enum(['auto', 'true', 'false']).default('auto'),
-
     KAFKA_ENABLED: z.enum(['auto', 'true', 'false']).default('auto'),
     KAFKA_CLIENT_ID: z
       .string()
@@ -351,6 +363,38 @@ export const envSchema = z
     ANTHROPIC_API_KEY: z.string().optional(),
     ANTHROPIC_MODEL: z.string().default('claude-sonnet-4-6'),
     AUTOPILOT_ENABLED: z.enum(['true', 'false']).default('false'),
+    PATTERN_MONITOR_ENABLED: z.enum(['auto', 'true', 'false']).default('auto'),
+    PATTERN_MONITOR_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .min(60_000)
+      .max(24 * 60 * 60_000)
+      .default(30 * 60_000),
+    OUTCOME_MONITOR_ENABLED: z.enum(['auto', 'true', 'false']).default('auto'),
+    OUTCOME_MONITOR_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .min(60_000)
+      .max(24 * 60 * 60_000)
+      .default(5 * 60_000),
+    INITIATIVE_MONITOR_ENABLED: z
+      .enum(['auto', 'true', 'false'])
+      .default('auto'),
+    INITIATIVE_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .min(60_000)
+      .max(24 * 60 * 60_000)
+      .default(10 * 60_000),
+    CONSOLIDATION_MONITOR_ENABLED: z
+      .enum(['auto', 'true', 'false'])
+      .default('auto'),
+    CONSOLIDATION_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .min(5 * 60_000)
+      .max(7 * 24 * 60 * 60_000)
+      .default(6 * 60 * 60_000),
 
     // ROTAS & ENTREGAS. Provedores externos, todos OPCIONAIS (degradação graciosa):
     //  - MAPBOX_TOKEN: liga o ROTEAMENTO COM TRÂNSITO AO VIVO (Mapbox driving-traffic).
@@ -439,6 +483,29 @@ export const envSchema = z
         code: 'custom',
         path: ['BACKGROUND_JOBS_SNAPSHOT_MAX_AGE_MS'],
         message: 'A idade maxima do snapshot deve ser maior que o polling',
+      });
+    }
+    const consumesBackgroundQueue =
+      env.BACKGROUND_JOBS_MODE === 'queue' &&
+      (env.BACKGROUND_JOBS_ROLE === 'worker' ||
+        env.BACKGROUND_JOBS_ROLE === 'all');
+    if (consumesBackgroundQueue && env.BACKGROUND_JOBS_CONCURRENCY < 3) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['BACKGROUND_JOBS_CONCURRENCY'],
+        message:
+          'O worker da fila requer ao menos 3 execucoes concorrentes para preservar uma faixa critica',
+      });
+    }
+    if (
+      consumesBackgroundQueue &&
+      env.BACKGROUND_JOBS_CONCURRENCY > Math.max(1, env.DATABASE_POOL_SIZE - 2)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['BACKGROUND_JOBS_CONCURRENCY'],
+        message:
+          'A concorrencia da fila deve reservar ao menos 2 conexoes do pool PostgreSQL',
       });
     }
     if (env.OUTBOX_RETRY_MAX_MS < env.OUTBOX_RETRY_BASE_MS) {

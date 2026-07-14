@@ -1,0 +1,25 @@
+import {
+  BACKGROUND_JOB_DEFINITIONS,
+  BackgroundJobName,
+} from './background-jobs.types';
+
+describe('background jobs priority contract', () => {
+  it('mantem o plano critico em FIFO antes dos monitores longos', () => {
+    const priorities = new Map(
+      BACKGROUND_JOB_DEFINITIONS.map(({ name, priority }) => [name, priority]),
+    );
+
+    expect(priorities).toEqual(
+      new Map([
+        [BackgroundJobName.ProjectionCatchUp, 1],
+        [BackgroundJobName.DeadlineScan, 1],
+        [BackgroundJobName.OperationalLoadCapture, 20],
+        [BackgroundJobName.OperationalAlertsScan, 10],
+        [BackgroundJobName.OutboxRelay, 1],
+      ]),
+    );
+    expect(
+      BACKGROUND_JOB_DEFINITIONS.every(({ priority }) => priority > 0),
+    ).toBe(true);
+  });
+});

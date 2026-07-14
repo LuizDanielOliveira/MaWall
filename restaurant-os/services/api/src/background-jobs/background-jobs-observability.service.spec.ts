@@ -18,7 +18,10 @@ describe('BackgroundJobsObservabilityService', () => {
     jest.useRealTimers();
   });
 
-  function queues(deadLetters = 0) {
+  function queues(
+    deadLetters = 0,
+    completedOverride?: Array<Record<string, unknown>>,
+  ) {
     const redis = {
       zremrangebyscore: jest.fn().mockResolvedValue(0),
       zrangebyscore: jest
@@ -30,11 +33,13 @@ describe('BackgroundJobsObservabilityService', () => {
         name: 'projection.catch-up',
         timestamp: now - 1_500,
         finishedOn: now - 1_000,
+        returnvalue: { executed: true, detail: {} },
       },
       {
         name: 'deadline.scan',
         timestamp: now - 1_500,
         finishedOn: now - 1_000,
+        returnvalue: { executed: true, detail: {} },
       },
     ];
     const main = {
@@ -50,7 +55,7 @@ describe('BackgroundJobsObservabilityService', () => {
       getJobs: jest.fn((types: string[]) =>
         Promise.resolve(
           types.includes('completed')
-            ? completed
+            ? (completedOverride ?? completed)
             : [{ name: 'deadline.scan', timestamp: now - 4_000 }],
         ),
       ),
@@ -124,6 +129,44 @@ describe('BackgroundJobsObservabilityService', () => {
       state: 'stale',
       ready: false,
     });
+    await service.shutdown();
+  });
+
+  it('nao aceita lease-held ou disabled como execucao efetiva para o lag', async () => {
+    const service = new BackgroundJobsObservabilityService(
+      config() as never,
+      new MetricsService(),
+    );
+    const skipped = [
+      {
+        name: 'projection.catch-up',
+        timestamp: now - 1_500,
+        finishedOn: now - 1_000,
+        returnvalue: { executed: false, reason: 'lease-held' },
+      },
+      {
+        name: 'deadline.scan',
+        timestamp: now - 1_500,
+        finishedOn: now - 1_000,
+        returnvalue: { executed: false, reason: 'disabled' },
+      },
+    ];
+    const { main, dlq } = queues(0, skipped);
+
+    service.attachProducer(
+      main as never,
+      dlq as never,
+      () => new Date(now - 60_000),
+    );
+    await service.refreshNow();
+
+    expect(service.status(now)).toMatchObject({
+      state: 'up',
+      ready: false,
+    });
+    expect(
+      service.status(now).schedulerLagSeconds['projection.catch-up'],
+    ).toBeGreaterThan(0);
     await service.shutdown();
   });
 

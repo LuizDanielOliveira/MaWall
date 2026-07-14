@@ -67,21 +67,14 @@ export class DeadlineService {
           metadata: { source: 'DeadlineService.scanBreaches' },
           occurredAt: now,
         });
-        return true;
-      });
-      if (!transitioned) continue;
+        if (!deadline.branchId) return { breached: true, alert: null };
 
-      breached += 1;
-
-      // Violação vira alerta operacional (Central operacional). Dedup por
-      // referência [type, entity=streamType, entityId=streamId].
-      if (deadline.branchId) {
         const orderId =
           this.isJsonObject(deadline.metadata) &&
           typeof deadline.metadata.orderId === 'string'
             ? deadline.metadata.orderId
             : undefined;
-        await this.alerts.createOrUpdate({
+        const alertInput = {
           tenantId: deadline.tenantId,
           branchId: deadline.branchId,
           type: DEADLINE_BREACH_ALERT_TYPE,
@@ -94,7 +87,18 @@ export class DeadlineService {
           entity: deadline.streamType,
           entityId: deadline.streamId,
           metadata: { deadlineId: deadline.id, orderId },
-        });
+        };
+        const alert = await this.alerts.createOrUpdate(alertInput, tx, false);
+        return { breached: true, alert: { input: alertInput, record: alert } };
+      });
+      if (!transitioned) continue;
+
+      breached += 1;
+      if (transitioned.alert) {
+        this.alerts.publishUpsert(
+          transitioned.alert.input,
+          transitioned.alert.record,
+        );
       }
     }
 

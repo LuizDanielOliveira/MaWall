@@ -12,8 +12,11 @@ export class CheckpointService {
   constructor(private readonly prisma: PrismaService) {}
 
   /** Último globalSequence aplicado pela projeção (0 se nunca rodou). */
-  async load(name: string): Promise<bigint> {
-    const checkpoint = await this.prisma.projectionCheckpoint.findUnique({
+  async load(
+    name: string,
+    tx: Prisma.TransactionClient = this.prisma,
+  ): Promise<bigint> {
+    const checkpoint = await tx.projectionCheckpoint.findUnique({
       where: { name },
       select: { lastGlobalSeq: true },
     });

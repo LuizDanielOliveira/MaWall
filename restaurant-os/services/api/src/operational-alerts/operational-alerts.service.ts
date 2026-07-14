@@ -69,6 +69,7 @@ export type AlertContext = {
 };
 
 const ACTIVE: AlertStatus[] = [AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED];
+type OperationalAlertsDb = PrismaService | Prisma.TransactionClient;
 
 @Injectable()
 export class OperationalAlertsService {
@@ -80,7 +81,11 @@ export class OperationalAlertsService {
   ) {}
 
   /** Cria, ou atualiza se já existe um alerta ativo igual (anti-duplicidade). */
-  async createOrUpdate(input: AlertInput) {
+  async createOrUpdate(
+    input: AlertInput,
+    db: OperationalAlertsDb = this.prisma,
+    publishRealtime = true,
+  ) {
     const where: Prisma.OperationalAlertWhereInput = {
       tenantId: input.tenantId,
       branchId: input.branchId,
@@ -89,54 +94,104 @@ export class OperationalAlertsService {
       entityId: input.entityId ?? null,
       status: { in: ACTIVE },
     };
-    const existing = await this.prisma.operationalAlert.findFirst({ where });
     const metadata = {
       ...(input.metadata ?? {}),
       module: moduleOfType(input.type),
     };
 
-    if (existing) {
-      if (
-        existing.severity === input.severity &&
-        existing.message === input.message
-      ) {
-        return existing;
+    // O indice parcial de alertas ativos decide a corrida entre replicas. A
+    // perdedora rele o vencedor P2002 e segue pelo mesmo caminho de update.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const existing = await db.operationalAlert.findFirst({ where });
+      if (existing) {
+        return this.refreshExisting(
+          db,
+          existing,
+          input,
+          metadata,
+          publishRealtime,
+        );
       }
-      const updated = await this.prisma.operationalAlert.update({
-        where: { id: existing.id },
-        data: {
-          severity: input.severity,
-          title: input.title,
-          message: input.message,
-          metadata: this.toJson(metadata),
-        },
-      });
-      this.emit(input.tenantId, input.branchId, 'operational_alert.updated', {
-        alertId: updated.id,
-      });
-      return updated;
-    }
 
-    const created = await this.prisma.operationalAlert.create({
+      try {
+        const created = await db.operationalAlert.create({
+          data: {
+            tenantId: input.tenantId,
+            branchId: input.branchId,
+            type: input.type,
+            severity: input.severity,
+            status: AlertStatus.OPEN,
+            title: input.title,
+            message: input.message,
+            entity: input.entity ?? null,
+            entityId: input.entityId ?? null,
+            metadata: this.toJson(metadata),
+          },
+        });
+        if (publishRealtime) {
+          this.emit(
+            input.tenantId,
+            input.branchId,
+            'operational_alert.created',
+            {
+              alertId: created.id,
+              severity: created.severity,
+              type: created.type,
+            },
+          );
+        }
+        return created;
+      } catch (error) {
+        if (!isPrismaUniqueViolation(error) || db !== this.prisma) throw error;
+      }
+    }
+    throw new Error('Operational alert uniqueness race did not converge');
+  }
+
+  private async refreshExisting(
+    db: OperationalAlertsDb,
+    existing: OperationalAlertRecord,
+    input: AlertInput,
+    metadata: Record<string, unknown>,
+    publishRealtime: boolean,
+  ) {
+    if (
+      existing.severity === input.severity &&
+      existing.message === input.message
+    ) {
+      return existing;
+    }
+    const updated = await db.operationalAlert.update({
+      where: { id: existing.id },
       data: {
-        tenantId: input.tenantId,
-        branchId: input.branchId,
-        type: input.type,
         severity: input.severity,
-        status: AlertStatus.OPEN,
         title: input.title,
         message: input.message,
-        entity: input.entity ?? null,
-        entityId: input.entityId ?? null,
         metadata: this.toJson(metadata),
       },
     });
-    this.emit(input.tenantId, input.branchId, 'operational_alert.created', {
-      alertId: created.id,
-      severity: created.severity,
-      type: created.type,
+    if (publishRealtime) {
+      this.emit(input.tenantId, input.branchId, 'operational_alert.updated', {
+        alertId: updated.id,
+      });
+    }
+    return updated;
+  }
+
+  publishUpsert(input: AlertInput, alert: OperationalAlertRecord): void {
+    this.emit(input.tenantId, input.branchId, 'operational_alert.updated', {
+      alertId: alert.id,
+      severity: alert.severity,
+      type: alert.type,
     });
-    return created;
+  }
+
+  publishResolvedStale(
+    tenantId: string,
+    branchId: string,
+    types: string[],
+  ): void {
+    this.emit(tenantId, branchId, 'operational_alert.resolved', { types });
   }
 
   /** Resolve automaticamente alertas ativos cuja condição não vale mais. */
@@ -146,8 +201,10 @@ export class OperationalAlertsService {
     types: string[],
     entity: string,
     entityId: string,
+    db: OperationalAlertsDb = this.prisma,
+    publishRealtime = true,
   ) {
-    const result = await this.prisma.operationalAlert.updateMany({
+    const result = await db.operationalAlert.updateMany({
       where: {
         tenantId,
         branchId,
@@ -158,7 +215,7 @@ export class OperationalAlertsService {
       },
       data: { status: AlertStatus.RESOLVED, resolvedAt: new Date() },
     });
-    if (result.count > 0) {
+    if (result.count > 0 && publishRealtime) {
       this.emit(tenantId, branchId, 'operational_alert.resolved', {
         entity,
         entityId,
@@ -173,8 +230,10 @@ export class OperationalAlertsService {
     branchId: string,
     types: string[],
     activeEntityIds: string[],
+    db: OperationalAlertsDb = this.prisma,
+    publishRealtime = true,
   ) {
-    const result = await this.prisma.operationalAlert.updateMany({
+    const result = await db.operationalAlert.updateMany({
       where: {
         tenantId,
         branchId,
@@ -186,7 +245,7 @@ export class OperationalAlertsService {
       },
       data: { status: AlertStatus.RESOLVED, resolvedAt: new Date() },
     });
-    if (result.count > 0) {
+    if (result.count > 0 && publishRealtime) {
       this.emit(tenantId, branchId, 'operational_alert.resolved', { types });
     }
     return result.count;
@@ -753,4 +812,8 @@ function localDate(date: Date): string {
     month: '2-digit',
     day: '2-digit',
   }).format(date);
+}
+
+function isPrismaUniqueViolation(error: unknown): boolean {
+  return (error as { code?: unknown })?.code === 'P2002';
 }

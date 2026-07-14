@@ -6,6 +6,8 @@ import { DeadlinesModule } from '../deadlines/deadlines.module';
 import { DomainEventsModule } from '../domain-events/domain-events.module';
 import { OutboxAdminController } from '../domain-events/outbox-admin.controller';
 import { ObservabilityModule } from '../observability/observability.module';
+import { OperationalAlertsModule } from '../operational-alerts/operational-alerts.module';
+import { OperationalLoadModule } from '../operational-load/operational-load.module';
 import { ProjectionsModule } from '../projections/projections.module';
 import { BackgroundJobLeaseService } from './background-job-lease.service';
 import { BackgroundJobProcessor } from './background-job.processor';
@@ -20,6 +22,8 @@ import { BackgroundJobsService } from './background-jobs.service';
     DeadlinesModule,
     DomainEventsModule,
     ObservabilityModule,
+    OperationalLoadModule,
+    OperationalAlertsModule,
     AuditModule,
     AuthModule,
   ],

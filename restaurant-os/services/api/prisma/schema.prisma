@@ -282,6 +282,8 @@ model OperationalMetricSnapshot {
   prepP99           Float?
   sampleSize        Int      @default(0)
 
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+
   @@index([tenantId, branchId, capturedAt])
   @@index([tenantId, branchId, capturedAt, id])
 }
@@ -357,6 +359,8 @@ model Branch {
   aiForecasts        AiForecast[]
   aiPromptLogs       AiPromptLog[]
   aiDecisionLogs     AiDecisionLog[]
+
+  operationalMetricSnapshots OperationalMetricSnapshot[]
 
   operationalAlerts OperationalAlert[]
   notifications     Notification[]
@@ -1773,6 +1777,9 @@ model AiInsight {
   id         String        @id @default(uuid())
   tenantId   String
   branchId   String
+  // Chave opcional para estados singleton do CoreAI. Insights historicos
+  // continuam sem chave e, portanto, preservam cardinalidade N.
+  stateKey   String?
   type       AiInsightType
   title      String
   summary    String
@@ -1780,8 +1787,9 @@ model AiInsight {
   confidence Decimal?      @db.Decimal(5, 4)
   createdAt  DateTime      @default(now())
 
-  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
 
+  @@unique([tenantId, branchId, stateKey])
   @@index([tenantId, branchId])
   @@index([tenantId, branchId, createdAt, id])
   @@index([type])
@@ -1859,19 +1867,23 @@ model AiActionExecution {
 }
 
 model AiForecast {
-  id         String   @id @default(uuid())
-  tenantId   String
-  branchId   String
-  targetType String
-  targetId   String?
-  startsAt   DateTime
-  endsAt     DateTime
-  prediction Json
-  confidence Decimal? @db.Decimal(5, 4)
-  createdAt  DateTime @default(now())
+  id           String    @id @default(uuid())
+  tenantId     String
+  branchId     String
+  targetType   String
+  targetId     String?
+  // Bucket canonico opcional. Apenas previsoes que optam por idempotencia
+  // preenchem este campo; historico legado e outros alvos podem deixa-lo nulo.
+  slotStartsAt DateTime?
+  startsAt     DateTime
+  endsAt       DateTime
+  prediction   Json
+  confidence   Decimal?  @db.Decimal(5, 4)
+  createdAt    DateTime  @default(now())
 
-  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
 
+  @@unique([tenantId, branchId, targetType, slotStartsAt])
   @@index([tenantId, branchId])
   @@index([tenantId, branchId, createdAt, id])
   @@index([targetType, targetId])
@@ -1965,10 +1977,42 @@ model OperationalAlert {
 
   branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
 
+  // A unicidade de alertas ativos por entidade usa um indice parcial criado
+  // por migration; Prisma ainda nao representa predicates em @@unique.
   @@index([tenantId, branchId])
   @@index([severity])
   @@index([status])
   @@index([entity, entityId])
+}
+
+/**
+ * =========================
+ * COORDENACAO DE BACKGROUND JOBS
+ * =========================
+ */
+
+// Lease global com fencing token monotonicamente crescente. ownerToken nunca
+// deve ser reutilizado entre processos; fence protege contra um owner expirado.
+model BackgroundJobLease {
+  name           String   @id
+  ownerToken     String
+  fence          BigInt   @default(0)
+  heartbeatAt    DateTime
+  leaseExpiresAt DateTime
+  updatedAt      DateTime @updatedAt
+
+  @@index([leaseExpiresAt])
+}
+
+// Cursor duravel por rotina. Claim e conclusao sao separados para permitir
+// retomada segura depois de crash sem confundir tentativa com sucesso.
+model BackgroundJobWatermark {
+  name            String    @id
+  lastClaimedAt   DateTime
+  lastCompletedAt DateTime?
+  updatedAt       DateTime  @updatedAt
+
+  @@index([lastClaimedAt])
 }
 
 model Notification {

@@ -1,74 +1,69 @@
 import {
+  BackgroundJobLeaseLostError,
   BackgroundJobLeaseService,
-  backgroundJobLockKey,
 } from './background-job-lease.service';
 
 describe('BackgroundJobLeaseService', () => {
-  it('gera chaves estaveis e separadas por nome', () => {
-    expect(backgroundJobLockKey('projection.catch-up')).toBe(
-      backgroundJobLockKey('projection.catch-up'),
-    );
-    expect(backgroundJobLockKey('projection.catch-up')).not.toBe(
-      backgroundJobLockKey('deadline.scan'),
-    );
-  });
+  function service(responses: Array<unknown>) {
+    const prisma = {
+      $queryRaw: jest.fn().mockImplementation(() => {
+        const next = responses.shift();
+        return next instanceof Error
+          ? Promise.reject(next)
+          : Promise.resolve(next);
+      }),
+      $transaction: jest.fn(),
+    };
+    return {
+      prisma,
+      lease: new BackgroundJobLeaseService(
+        prisma as never,
+        { get: jest.fn((_key: string, fallback: number) => fallback) } as never,
+      ),
+    };
+  }
 
-  it('executa somente quando adquire o advisory lock', async () => {
+  it('executa sem manter transacao ou conexao reservada', async () => {
     const operation = jest.fn().mockResolvedValue({ applied: 3 });
-    const prisma = {
-      $transaction: jest.fn(async (callback: (tx: unknown) => Promise<void>) =>
-        callback({
-          $queryRaw: jest.fn().mockResolvedValue([{ locked: true }]),
-        }),
-      ),
-    };
-    const service = new BackgroundJobLeaseService(
-      prisma as never,
-      {
-        get: jest.fn((_key: string, fallback: number) => fallback),
-      } as never,
-    );
+    const { lease, prisma } = service([[{ fence: 7n }], [{ name: 'job' }]]);
 
     await expect(
-      service.runExclusive('projection.catch-up', operation),
-    ).resolves.toEqual({ acquired: true, value: { applied: 3 } });
+      lease.runExclusive('projection.catch-up', operation),
+    ).resolves.toEqual({
+      acquired: true,
+      value: { applied: 3 },
+    });
     expect(operation).toHaveBeenCalledTimes(1);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
   });
 
-  it('coalesce o tick quando outra replica detem o lock', async () => {
+  it('coalesce o tick quando outra replica detem a lease', async () => {
     const operation = jest.fn();
-    const prisma = {
-      $transaction: jest.fn(async (callback: (tx: unknown) => Promise<void>) =>
-        callback({
-          $queryRaw: jest.fn().mockResolvedValue([{ locked: false }]),
-        }),
-      ),
-    };
-    const service = new BackgroundJobLeaseService(
-      prisma as never,
-      {
-        get: jest.fn((_key: string, fallback: number) => fallback),
-      } as never,
-    );
+    const { lease, prisma } = service([[]]);
 
     await expect(
-      service.runExclusive('deadline.scan', operation),
-    ).resolves.toEqual({ acquired: false });
+      lease.runExclusive('deadline.scan', operation),
+    ).resolves.toEqual({
+      acquired: false,
+    });
     expect(operation).not.toHaveBeenCalled();
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
   });
 
-  it('propaga falha de infraestrutura para o retry da fila', async () => {
-    const service = new BackgroundJobLeaseService(
-      {
-        $transaction: jest.fn().mockRejectedValue(new Error('db unavailable')),
-      } as never,
-      {
-        get: jest.fn((_key: string, fallback: number) => fallback),
-      } as never,
-    );
+  it('propaga falha de infraestrutura no claim para o retry da fila', async () => {
+    const { lease } = service([new Error('db unavailable')]);
 
     await expect(
-      service.runExclusive('deadline.scan', jest.fn()),
+      lease.runExclusive('deadline.scan', jest.fn()),
     ).rejects.toThrow('db unavailable');
+  });
+
+  it('falha fechado se perde ownership antes de liberar', async () => {
+    const { lease } = service([[{ fence: 3n }], []]);
+
+    await expect(
+      lease.runExclusive('deadline.scan', jest.fn()),
+    ).rejects.toBeInstanceOf(BackgroundJobLeaseLostError);
   });
 });

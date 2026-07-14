@@ -20,8 +20,11 @@ import { createHash, randomUUID } from 'node:crypto';
 import { AuditLogService } from '../audit/audit.service';
 import {
   resolveBackgroundJobsRuntime,
+  shouldScheduleAlertsEngine,
+  shouldScheduleLoadMonitor,
   shouldScheduleOutboxRelay,
 } from '../config/runtime-flags';
+import { safeErrorDescriptor } from '../observability/safe-log';
 import {
   BackgroundJobProcessor,
   type BackgroundJobResult,
@@ -37,11 +40,19 @@ import {
   type DeadLetterJobData,
   type RedriveRequest,
 } from './background-jobs.types';
-import { deadLetterData, deadLetterJobId } from './dead-letter';
+import {
+  deadLetterData,
+  deadLetterDataFromFailedJob,
+  deadLetterJobId,
+} from './dead-letter';
 import { BackgroundJobsObservabilityService } from './background-jobs-observability.service';
 import { backgroundJobsRedisOps } from './redis-ops';
 
-const JOB_DATA: BackgroundJobData = { schemaVersion: 1, source: 'scheduler' };
+const FAILED_JOB_RECONCILIATION_INTERVAL_MS = 60_000;
+const FAILED_JOB_RECONCILIATION_PAGE_SIZE = 100;
+const FAILED_JOB_RECONCILIATION_MAX_PAGES = 5;
+const FAILED_JOB_RETENTION_SECONDS = 7 * 24 * 60 * 60;
+const REDRIVE_TOMBSTONE_TTL_MS = 30 * 24 * 60 * 60 * 1_000;
 
 @Injectable()
 export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
@@ -63,6 +74,14 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
     void,
     string
   > | null = null;
+  private failedJobsQueue: Queue<
+    BackgroundJobData,
+    BackgroundJobResult,
+    string,
+    BackgroundJobData,
+    BackgroundJobResult,
+    string
+  > | null = null;
   private worker: Worker<
     BackgroundJobData,
     BackgroundJobResult,
@@ -73,6 +92,10 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
   private schedulersSyncedAt: Date | null = null;
   private lastInfrastructureErrorAt: Date | null = null;
   private schedulerSync: Promise<void> | null = null;
+  private failedJobReconciliationRun: Promise<void> | null = null;
+  private failedJobReconciliationTimer: ReturnType<typeof setInterval> | null =
+    null;
+  private failedJobReconciliationOffset = 0;
   private closing = false;
   private lastErrorLogAt = 0;
 
@@ -108,13 +131,21 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
 
   async onModuleDestroy(): Promise<void> {
     this.closing = true;
+    if (this.failedJobReconciliationTimer) {
+      clearInterval(this.failedJobReconciliationTimer);
+      this.failedJobReconciliationTimer = null;
+    }
     if (this.runtime.producer) this.producerState = 'closing';
     if (this.runtime.consumer) this.workerState = 'closing';
 
     await this.observability.shutdown();
+    if (this.failedJobReconciliationRun) {
+      await Promise.allSettled([this.failedJobReconciliationRun]);
+    }
     await Promise.allSettled([
       this.worker?.close(),
       this.producerQueue?.close(),
+      this.failedJobsQueue?.close(),
       this.deadLetterQueue?.close(),
     ]);
   }
@@ -201,13 +232,14 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
   private startWorker(): void {
     this.workerState = 'connecting';
     this.ensureDeadLetterQueue();
+    this.ensureFailedJobsQueue();
     this.worker = new Worker<BackgroundJobData, BackgroundJobResult>(
       BACKGROUND_QUEUE_NAME,
       (job) => this.processor.process(job),
       {
         connection: this.connectionOptions('worker'),
         prefix: this.queuePrefix(),
-        concurrency: this.config.get<number>('BACKGROUND_JOBS_CONCURRENCY', 1),
+        concurrency: this.config.get<number>('BACKGROUND_JOBS_CONCURRENCY', 3),
         lockDuration: this.config.get<number>(
           'BACKGROUND_JOBS_LOCK_DURATION_MS',
           120_000,
@@ -220,8 +252,9 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
 
     this.worker.on('ready', () => {
       this.workerState = 'up';
+      this.startFailedJobReconciliation();
       this.logger.log(
-        `Background worker pronto queue=${BACKGROUND_QUEUE_NAME} concurrency=${this.config.get<number>('BACKGROUND_JOBS_CONCURRENCY', 1)}`,
+        `Background worker pronto queue=${BACKGROUND_QUEUE_NAME} concurrency=${this.config.get<number>('BACKGROUND_JOBS_CONCURRENCY', 3)}`,
       );
     });
     this.worker.on('closed', () => {
@@ -315,6 +348,18 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
       if (!['waiting', 'delayed', 'failed'].includes(state)) {
         throw new ConflictException('Dead letter nao esta disponivel');
       }
+      const scheduledAt = this.redriveScheduledAt(deadLetter.data);
+      if (this.isSlotBasedJob(sourceJobName) && scheduledAt === null) {
+        throw new ForbiddenException(
+          'Job temporal sem instante logico nao pode ser refeito',
+        );
+      }
+      const definition = BACKGROUND_JOB_DEFINITIONS.find(
+        (candidate) => candidate.name === sourceJobName,
+      );
+      if (!definition) {
+        throw new ForbiddenException('Job desconhecido nao pode ser refeito');
+      }
 
       const redriveJobId = `redrive-${this.hash(deadLetterJobId)}`;
       // A intencao duravel vem antes de qualquer mutacao na fila. Se o banco
@@ -330,13 +375,20 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
           reason,
           sourceJobName,
           sourceJobRef: deadLetter.data.sourceJobRef,
+          scheduledAt: deadLetter.data.scheduledAt ?? null,
           redriveJobId,
         },
       });
 
-      const sourceJob = await queue.add(sourceJobName, JOB_DATA, {
-        ...this.jobOptions(),
+      const redriveData: BackgroundJobData = {
+        schemaVersion: 2,
+        source: 'manual-redrive',
+        scheduledAt: deadLetter.data.scheduledAt ?? null,
+      };
+      const sourceJob = await queue.add(sourceJobName, redriveData, {
+        ...this.jobOptions(definition.priority),
         jobId: redriveJobId,
+        ...(scheduledAt === null ? {} : { timestamp: scheduledAt }),
       });
       const sourceState = await sourceJob.getState();
       if (sourceState === 'failed') await sourceJob.retry('failed');
@@ -351,10 +403,21 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
         metadata: {
           sourceJobName,
           sourceJobRef: deadLetter.data.sourceJobRef,
+          scheduledAt: deadLetter.data.scheduledAt ?? null,
           redriveJobId,
           sourceState,
         },
       });
+      // A falha original permanece no sorted set do BullMQ ate sua retencao
+      // expirar. Sem este tombstone, o reconciler recriaria a DLQ removida e
+      // poderia permitir um segundo redrive depois da retencao do job novo.
+      await client.set(
+        this.redriveTombstoneKey(deadLetterJobId),
+        'v1',
+        'PX',
+        REDRIVE_TOMBSTONE_TTL_MS,
+        'NX',
+      );
       await deadLetter.remove();
       await this.observability.refreshNow();
       this.logger.warn(
@@ -405,11 +468,7 @@ return 0
 
     try {
       for (const definition of BACKGROUND_JOB_DEFINITIONS) {
-        const enabled =
-          definition.name === BackgroundJobName.OutboxRelay
-            ? shouldScheduleOutboxRelay(this.config)
-            : this.config.get<string>(definition.enabledConfigKey, 'auto') !==
-              'false';
+        const enabled = this.isDefinitionEnabled(definition);
         if (!enabled) {
           await queue.removeJobScheduler(definition.schedulerId);
           continue;
@@ -424,8 +483,12 @@ return 0
           { every },
           {
             name: definition.name,
-            data: JOB_DATA,
-            opts: this.jobOptions(),
+            data: {
+              schemaVersion: 2,
+              source: 'job-scheduler',
+              schedulerId: definition.schedulerId,
+            },
+            opts: this.jobOptions(definition.priority),
           },
         );
       }
@@ -453,6 +516,7 @@ return 0
     const maxAttempts = job.opts.attempts ?? 1;
     const finalFailure = job.attemptsMade >= maxAttempts;
     const failureEnvelope = deadLetterData(job, error);
+    const errorDescriptor = safeErrorDescriptor(error);
     this.logger.error(
       JSON.stringify({
         event: finalFailure
@@ -462,7 +526,7 @@ return 0
         executionRef: this.executionRef(job),
         attempts: job.attemptsMade,
         maxAttempts,
-        errorType: failureEnvelope.errorType,
+        ...errorDescriptor,
       }),
     );
 
@@ -488,6 +552,128 @@ return 0
       );
   }
 
+  private startFailedJobReconciliation(): void {
+    if (this.failedJobReconciliationTimer) return;
+
+    this.requestFailedJobReconciliation();
+    this.failedJobReconciliationTimer = setInterval(
+      () => this.requestFailedJobReconciliation(),
+      FAILED_JOB_RECONCILIATION_INTERVAL_MS,
+    );
+    this.failedJobReconciliationTimer.unref?.();
+  }
+
+  private requestFailedJobReconciliation(): void {
+    if (this.closing || this.failedJobReconciliationRun) return;
+
+    const run = this.reconcileFinalFailedJobs()
+      .catch((error: unknown) =>
+        this.reportInfrastructureError('dead-letter-reconciliation', error),
+      )
+      .finally(() => {
+        if (this.failedJobReconciliationRun === run) {
+          this.failedJobReconciliationRun = null;
+        }
+      });
+    this.failedJobReconciliationRun = run;
+  }
+
+  private async reconcileFinalFailedJobs(): Promise<void> {
+    const sourceQueue = this.producerQueue ?? this.failedJobsQueue;
+    const deadLetterQueue = this.deadLetterQueue;
+    if (this.closing || !sourceQueue || !deadLetterQueue) return;
+
+    const client = backgroundJobsRedisOps(await deadLetterQueue.client);
+    let offset = this.failedJobReconciliationOffset;
+    let pages = 0;
+    let scanned = 0;
+    let reconciled = 0;
+
+    while (pages < FAILED_JOB_RECONCILIATION_MAX_PAGES && !this.closing) {
+      const pageStart = offset;
+      const jobs = await sourceQueue.getJobs(
+        ['failed'],
+        pageStart,
+        pageStart + FAILED_JOB_RECONCILIATION_PAGE_SIZE - 1,
+        true,
+      );
+      pages += 1;
+      scanned += jobs.length;
+
+      for (const job of jobs) {
+        if ((await job.getState()) !== 'failed') continue;
+
+        const data = deadLetterDataFromFailedJob(job);
+        const jobId = deadLetterJobId(data);
+        if (
+          await this.cleanupRedrivenFailure(client, job, deadLetterQueue, jobId)
+        ) {
+          continue;
+        }
+        if (await deadLetterQueue.getJob(jobId)) continue;
+
+        await deadLetterQueue.add('background.dead-letter', data, {
+          // O lookup reduz escrita/log repetido; o ID continua sendo a
+          // garantia atomica quando workers concorrentes observam a ausencia.
+          jobId,
+        });
+        // Fecha a corrida em que o redrive confirma seu tombstone entre a
+        // primeira leitura e a escrita deterministica na DLQ.
+        if (
+          await this.cleanupRedrivenFailure(client, job, deadLetterQueue, jobId)
+        ) {
+          continue;
+        }
+        reconciled += 1;
+      }
+
+      if (jobs.length < FAILED_JOB_RECONCILIATION_PAGE_SIZE) {
+        offset = 0;
+        this.failedJobReconciliationOffset = 0;
+        break;
+      }
+
+      offset = pageStart + jobs.length;
+      // O cursor so avanca depois de a pagina inteira estar garantida na DLQ.
+      // Em crash/erro, a pagina reaparece e os IDs deterministas deduplicam.
+      this.failedJobReconciliationOffset = offset;
+    }
+
+    if (reconciled > 0) {
+      this.logger.warn(
+        JSON.stringify({
+          event: 'background_job_dead_letter_reconciled',
+          scanned,
+          reconciled,
+          pages,
+          nextOffset: this.failedJobReconciliationOffset,
+        }),
+      );
+    }
+  }
+
+  private ensureFailedJobsQueue() {
+    if (this.producerQueue) return this.producerQueue;
+    if (this.failedJobsQueue) return this.failedJobsQueue;
+
+    const queue = new Queue<
+      BackgroundJobData,
+      BackgroundJobResult,
+      string,
+      BackgroundJobData,
+      BackgroundJobResult,
+      string
+    >(BACKGROUND_QUEUE_NAME, {
+      connection: this.connectionOptions('producer'),
+      prefix: this.queuePrefix(),
+    });
+    queue.on('error', (error) =>
+      this.reportInfrastructureError('failed-jobs-queue', error),
+    );
+    this.failedJobsQueue = queue;
+    return queue;
+  }
+
   private ensureDeadLetterQueue() {
     if (this.deadLetterQueue) return this.deadLetterQueue;
     const queue = new Queue<
@@ -508,15 +694,16 @@ return 0
     return queue;
   }
 
-  private jobOptions(): JobsOptions {
+  private jobOptions(priority: number): JobsOptions {
     return {
+      priority,
       attempts: this.config.get<number>('BACKGROUND_JOBS_ATTEMPTS', 5),
       backoff: {
         type: 'exponential',
         delay: this.config.get<number>('BACKGROUND_JOBS_BACKOFF_MS', 1_000),
       },
       removeOnComplete: { age: 60 * 60, count: 1_000 },
-      removeOnFail: { age: 7 * 24 * 60 * 60, count: 5_000 },
+      removeOnFail: { age: FAILED_JOB_RETENTION_SECONDS, count: 5_000 },
     };
   }
 
@@ -534,13 +721,22 @@ return 0
     if (!value || typeof value !== 'object' || Array.isArray(value)) {
       return false;
     }
-    const candidate = value as Partial<DeadLetterJobData>;
+    const candidate = value as Record<string, unknown>;
     const knownNames = new Set<string>([
       ...BACKGROUND_JOB_DEFINITIONS.map((definition) => definition.name),
       'unknown',
     ]);
+    const validScheduledAt =
+      candidate.schemaVersion === 1
+        ? candidate.scheduledAt === undefined ||
+          candidate.scheduledAt === null ||
+          this.parseCanonicalTimestamp(candidate.scheduledAt) !== null
+        : candidate.schemaVersion === 2 &&
+          Object.prototype.hasOwnProperty.call(candidate, 'scheduledAt') &&
+          (candidate.scheduledAt === null ||
+            this.parseCanonicalTimestamp(candidate.scheduledAt) !== null);
     return (
-      candidate.schemaVersion === 1 &&
+      validScheduledAt &&
       candidate.sourceQueue === BACKGROUND_QUEUE_NAME &&
       typeof candidate.sourceJobName === 'string' &&
       knownNames.has(candidate.sourceJobName) &&
@@ -556,8 +752,63 @@ return 0
     );
   }
 
+  private isDefinitionEnabled(
+    definition: (typeof BACKGROUND_JOB_DEFINITIONS)[number],
+  ): boolean {
+    switch (definition.name) {
+      case BackgroundJobName.OutboxRelay:
+        return shouldScheduleOutboxRelay(this.config);
+      case BackgroundJobName.OperationalLoadCapture:
+        return shouldScheduleLoadMonitor(this.config);
+      case BackgroundJobName.OperationalAlertsScan:
+        return shouldScheduleAlertsEngine(this.config);
+      default:
+        return (
+          this.config.get<string>(definition.enabledConfigKey, 'auto') !==
+          'false'
+        );
+    }
+  }
+
+  private redriveScheduledAt(data: DeadLetterJobData): number | null {
+    return this.parseCanonicalTimestamp(data.scheduledAt);
+  }
+
+  private parseCanonicalTimestamp(value: unknown): number | null {
+    if (typeof value !== 'string') return null;
+    const timestamp = Date.parse(value);
+    if (!Number.isSafeInteger(timestamp) || timestamp <= 0) return null;
+    return new Date(timestamp).toISOString() === value ? timestamp : null;
+  }
+
+  private isSlotBasedJob(name: BackgroundJobName): boolean {
+    return (
+      name === BackgroundJobName.OperationalLoadCapture ||
+      name === BackgroundJobName.OperationalAlertsScan
+    );
+  }
+
   private hash(value: string): string {
     return createHash('sha256').update(value).digest('hex');
+  }
+
+  private redriveTombstoneKey(deadLetterId: string): string {
+    return `${this.queuePrefix()}:ops:redrive:completed-v1:${this.hash(deadLetterId)}`;
+  }
+
+  private async cleanupRedrivenFailure(
+    client: ReturnType<typeof backgroundJobsRedisOps>,
+    sourceJob: Job<BackgroundJobData, BackgroundJobResult>,
+    deadLetterQueue: NonNullable<BackgroundJobsService['deadLetterQueue']>,
+    deadLetterId: string,
+  ): Promise<boolean> {
+    if (!(await client.get(this.redriveTombstoneKey(deadLetterId)))) {
+      return false;
+    }
+    const recreatedDeadLetter = await deadLetterQueue.getJob(deadLetterId);
+    if (recreatedDeadLetter) await recreatedDeadLetter.remove();
+    await sourceJob.remove();
+    return true;
   }
 
   private connectionOptions(kind: 'producer' | 'worker'): ConnectionOptions {
@@ -612,21 +863,11 @@ return 0
     const now = Date.now();
     if (now - this.lastErrorLogAt < 30_000) return;
     this.lastErrorLogAt = now;
-    const candidate = error as { name?: unknown; code?: unknown };
-    const errorType =
-      typeof candidate?.name === 'string'
-        ? candidate.name.slice(0, 64)
-        : 'Error';
-    const errorCode =
-      typeof candidate?.code === 'string'
-        ? candidate.code.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32)
-        : undefined;
     this.logger.error(
       JSON.stringify({
         event: 'background_jobs_infrastructure_error',
         component,
-        errorType,
-        ...(errorCode ? { errorCode } : {}),
+        ...safeErrorDescriptor(error),
       }),
     );
   }

@@ -1,0 +1,211 @@
+import { randomUUID } from 'node:crypto';
+import type { ConfigService } from '@nestjs/config';
+import { DeadlineStatus, type Prisma } from '@prisma/client';
+import { PrismaService } from '../database/prisma.service';
+import { DomainEventsService } from '../domain-events/domain-events.service';
+import { LoadMonitorService } from './load-monitor.service';
+
+describe('LoadMonitor transactional database boundary', () => {
+  let prismaA: PrismaService;
+  let prismaB: PrismaService;
+  let eventsA: DomainEventsService;
+  let eventsB: DomainEventsService;
+  let tenantId: string;
+
+  beforeAll(async () => {
+    const databaseUrl = process.env.DATABASE_URL;
+    const schema = process.env.TEST_DATABASE_SCHEMA;
+    if (!databaseUrl || !schema || !/^mawall_test_[a-z0-9_]+$/i.test(schema)) {
+      throw new Error('Disposable test database context is required');
+    }
+
+    const config = configService(databaseUrl);
+    prismaA = new PrismaService(config);
+    prismaB = new PrismaService(config);
+    await Promise.all([prismaA.onModuleInit(), prismaB.onModuleInit()]);
+    eventsA = new DomainEventsService(prismaA, config);
+    eventsB = new DomainEventsService(prismaB, config);
+
+    tenantId = randomUUID();
+    await prismaA.tenant.create({
+      data: {
+        id: tenantId,
+        name: 'Load monitor transaction tenant',
+        slug: `load-transaction-${randomUUID()}`,
+      },
+    });
+  });
+
+  afterAll(async () => {
+    await Promise.all([prismaA.onModuleDestroy(), prismaB.onModuleDestroy()]);
+  });
+
+  it('rolls snapshot, event store and outbox back together after append fails', async () => {
+    const branchId = await createOverloadedBranch();
+    const scheduledAt = new Date('2026-07-14T01:10:00.000Z');
+    const appendThenFail = {
+      appendWithin: async (
+        tx: Prisma.TransactionClient,
+        input: Parameters<DomainEventsService['appendWithin']>[1],
+      ) => {
+        await eventsA.appendWithin(tx, input);
+        throw new Error('SIMULATED_CRASH_AFTER_EVENT_APPEND');
+      },
+    } as DomainEventsService;
+    const failingMonitor = new LoadMonitorService(prismaA, appendThenFail);
+
+    await expect(
+      failingMonitor.captureBranchOnce(tenantId, branchId, scheduledAt),
+    ).rejects.toThrow('SIMULATED_CRASH_AFTER_EVENT_APPEND');
+
+    await expect(loadEffectCounts(branchId)).resolves.toEqual({
+      snapshots: 0,
+      events: 0,
+      outbox: 0,
+    });
+
+    const retryMonitor = new LoadMonitorService(prismaB, eventsB);
+    await expect(
+      retryMonitor.captureBranchOnce(tenantId, branchId, scheduledAt),
+    ).resolves.toMatchObject({ status: 'captured' });
+    await expect(loadEffectCounts(branchId)).resolves.toEqual({
+      snapshots: 1,
+      events: 1,
+      outbox: 1,
+    });
+  });
+
+  it('serializes two replicas in the same slot without duplicating any effect', async () => {
+    const branchId = await createOverloadedBranch();
+    const scheduledAt = new Date('2026-07-14T01:20:00.000Z');
+    const appended = deferred<void>();
+    const release = deferred<void>();
+    const blockingEvents = {
+      appendWithin: async (
+        tx: Prisma.TransactionClient,
+        input: Parameters<DomainEventsService['appendWithin']>[1],
+      ) => {
+        const result = await eventsA.appendWithin(tx, input);
+        appended.resolve();
+        await release.promise;
+        return result;
+      },
+    } as DomainEventsService;
+    const monitorA = new LoadMonitorService(prismaA, blockingEvents);
+    const monitorB = new LoadMonitorService(prismaB, eventsB);
+
+    const first = monitorA.captureBranchOnce(tenantId, branchId, scheduledAt);
+    await appended.promise;
+
+    const second = monitorB.captureBranchOnce(tenantId, branchId, scheduledAt);
+    await waitForAdvisoryWaiter(prismaA);
+    release.resolve();
+
+    const results = await Promise.all([first, second]);
+    expect(results.map(({ status }) => status).sort()).toEqual([
+      'captured',
+      'deduplicated',
+    ]);
+    expect(results[0].snapshot).toEqual(results[1].snapshot);
+    await expect(loadEffectCounts(branchId)).resolves.toEqual({
+      snapshots: 1,
+      events: 1,
+      outbox: 1,
+    });
+  });
+
+  async function createOverloadedBranch(): Promise<string> {
+    const branchId = randomUUID();
+    await prismaA.branch.create({
+      data: {
+        id: branchId,
+        tenantId,
+        name: 'Load monitor transaction branch',
+        slug: `load-transaction-${randomUUID()}`,
+      },
+    });
+    await prismaA.operationalDeadline.create({
+      data: {
+        tenantId,
+        branchId,
+        streamType: 'Order',
+        streamId: randomUUID(),
+        eventType: 'order.item.ready',
+        triggeredBy: randomUUID(),
+        expectedAt: new Date('2026-07-14T00:00:00.000Z'),
+        breachedAt: new Date('2026-07-14T00:30:00.000Z'),
+        status: DeadlineStatus.BREACHED,
+      },
+    });
+    return branchId;
+  }
+
+  async function loadEffectCounts(branchId: string) {
+    const [snapshots, events, outbox] = await Promise.all([
+      prismaA.operationalMetricSnapshot.count({
+        where: { tenantId, branchId },
+      }),
+      prismaA.eventStoreEntry.count({
+        where: {
+          tenantId,
+          branchId,
+          aggregateType: 'OperationalLoad',
+          aggregateId: branchId,
+          eventType: 'overload.detected',
+        },
+      }),
+      prismaA.outboxEvent.count({
+        where: {
+          tenantId,
+          branchId,
+          aggregateType: 'OperationalLoad',
+          aggregateId: branchId,
+          eventType: 'overload.detected',
+        },
+      }),
+    ]);
+    return { snapshots, events, outbox };
+  }
+});
+
+async function waitForAdvisoryWaiter(prisma: PrismaService) {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const [row] = await prisma.$queryRaw<Array<{ waiters: number }>>`
+      SELECT COUNT(*)::int AS "waiters"
+      FROM pg_locks
+      WHERE locktype = 'advisory'
+        AND database = (
+          SELECT oid FROM pg_database WHERE datname = current_database()
+        )
+        AND granted = false
+    `;
+    if ((row?.waiters ?? 0) > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error('Second LoadMonitor replica did not wait on the lock');
+}
+
+function deferred<T>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+  return { promise, resolve, reject };
+}
+
+function configService(databaseUrl: string): ConfigService {
+  return {
+    get: jest.fn((key: string, fallback?: unknown) => {
+      if (key === 'DATABASE_URL') return databaseUrl;
+      if (key === 'DATABASE_POOL_SIZE') return 2;
+      if (key === 'NODE_ENV') return 'test';
+      return fallback;
+    }),
+    getOrThrow: jest.fn((key: string) => {
+      if (key === 'DATABASE_URL') return databaseUrl;
+      throw new Error(`Missing test configuration ${key}`);
+    }),
+  } as unknown as ConfigService;
+}

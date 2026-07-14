@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 
-type CreateAuditLogInput = {
+export type CreateAuditLogInput = {
   tenantId: string;
   branchId?: string | null;
   userId?: string | null;
@@ -19,7 +19,14 @@ export class AuditLogService {
   constructor(private readonly prisma: PrismaService) {}
 
   async create(input: CreateAuditLogInput) {
-    return this.prisma.auditLog.create({
+    return this.createWithin(this.prisma, input);
+  }
+
+  async createWithin(
+    tx: Prisma.TransactionClient | PrismaService,
+    input: CreateAuditLogInput,
+  ) {
+    return tx.auditLog.create({
       data: {
         tenantId: input.tenantId,
         branchId: input.branchId ?? null,

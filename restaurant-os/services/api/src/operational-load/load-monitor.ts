@@ -26,7 +26,7 @@ export class LoadMonitor implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit() {
     if (!shouldRunLoadMonitor(this.configService)) {
-      this.logger.log('Load monitor desabilitado (flag)');
+      this.logger.log('Load monitor inline desabilitado ou delegado a fila');
       return;
     }
     const intervalMs = this.configService.get<number>(

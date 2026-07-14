@@ -142,11 +142,37 @@ try {
     throw new Error(`Unexpected completed job ${completed.name}`);
   }
   if (
-    completed.data?.schemaVersion !== 1 ||
-    completed.data?.source !== 'scheduler'
+    completed.data?.schemaVersion !== 2 ||
+    completed.data?.source !== 'job-scheduler' ||
+    completed.data?.schedulerId !== completed.repeatJobKey
   ) {
     throw new Error(
       'Completed job did not use the versioned scheduler envelope',
+    );
+  }
+  if (
+    typeof completed.repeatJobKey !== 'string' ||
+    completed.repeatJobKey.length === 0 ||
+    typeof completed.id !== 'string'
+  ) {
+    throw new Error(
+      'BullMQ JobScheduler did not preserve its top-level identity and canonical job ID',
+    );
+  }
+  const logicalSlotPrefix = `repeat:${completed.repeatJobKey}:`;
+  const rawLogicalSlot = completed.id.startsWith(logicalSlotPrefix)
+    ? completed.id.slice(logicalSlotPrefix.length)
+    : '';
+  const logicalSlot = Number(rawLogicalSlot);
+  if (
+    !/^[1-9][0-9]{0,15}$/.test(rawLogicalSlot) ||
+    !Number.isSafeInteger(logicalSlot) ||
+    logicalSlot <= 0 ||
+    String(logicalSlot) !== rawLogicalSlot ||
+    (completed.prevMillis !== undefined && completed.prevMillis !== logicalSlot)
+  ) {
+    throw new Error(
+      'BullMQ JobScheduler did not preserve a canonical logical slot',
     );
   }
   if (completed.returnvalue?.executed !== true) {
@@ -171,6 +197,7 @@ try {
       workerPid: workerProcess.child.pid,
       producerState: producerStatus.producer.state,
       completedJob: completed.name,
+      logicalSlot,
       scanned: completed.returnvalue.detail.scanned,
       breached: completed.returnvalue.detail.breached,
     }),
@@ -309,12 +336,12 @@ function processEnvironment(databaseUrl, redis) {
     ...process.env,
     NODE_ENV: 'production',
     DATABASE_URL: databaseUrl.toString(),
-    DATABASE_POOL_SIZE: '2',
+    DATABASE_POOL_SIZE: '5',
     REDIS_URL: redis.toString(),
     BACKGROUND_JOBS_MODE: 'queue',
     BACKGROUND_JOBS_ROLE: 'api',
     BACKGROUND_JOBS_QUEUE_PREFIX: queuePrefix,
-    BACKGROUND_JOBS_CONCURRENCY: '1',
+    BACKGROUND_JOBS_CONCURRENCY: '3',
     BACKGROUND_JOBS_ATTEMPTS: '1',
     BACKGROUND_JOBS_BACKOFF_MS: '100',
     BACKGROUND_JOBS_LOCK_DURATION_MS: '30000',
@@ -499,8 +526,11 @@ function waitForCompletedJob(observedQueue, events) {
           throw new Error(`Completed BullMQ job ${jobId} was not retained`);
         resolve({
           name: job.name,
+          id: job.id,
           data: job.data,
           returnvalue: job.returnvalue,
+          repeatJobKey: job.repeatJobKey,
+          prevMillis: job.opts?.prevMillis,
         });
       } catch (error) {
         reject(error);

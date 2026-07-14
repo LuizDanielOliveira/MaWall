@@ -1,21 +1,25 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
 
-/** FNV-1a estavel para a chave int32 aceita pelo advisory lock do Postgres. */
-export function backgroundJobLockKey(name: string): number {
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < name.length; index += 1) {
-    hash ^= name.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193);
+type LeaseClaim = { fence: bigint };
+type LeaseHeartbeat = { name: string };
+
+export class BackgroundJobLeaseLostError extends Error {
+  constructor() {
+    super('Background job lease ownership was lost');
+    this.name = 'BackgroundJobLeaseLostError';
   }
-  return hash | 0;
 }
 
 /**
- * Segunda barreira alem do lease do BullMQ. Ela impede que dois jobs
- * recorrentes do mesmo tipo se sobreponham entre replicas ou durante recovery
- * de um job stalled. A transacao libera a trava automaticamente em crash.
+ * Lease duravel, renovavel e cercada por um fencing token monotono.
+ *
+ * Diferente de um advisory xact lock, ela nao mantem uma transacao/conexao
+ * ociosa enquanto o handler usa outros clientes, Kafka ou filas. O CAS por
+ * owner+fence impede que um dono antigo renove ou libere a lease recuperada
+ * por outra replica.
  */
 @Injectable()
 export class BackgroundJobLeaseService {
@@ -28,29 +32,134 @@ export class BackgroundJobLeaseService {
     name: string,
     operation: () => Promise<T>,
   ): Promise<{ acquired: false } | { acquired: true; value: T }> {
-    const key = backgroundJobLockKey(`background-job:${name}`);
-    const timeout = this.config.get<number>(
+    const ownerToken = randomUUID();
+    const ttlMs = this.config.get<number>(
       'BACKGROUND_JOBS_LEASE_TIMEOUT_MS',
       300_000,
     );
-    let acquired = false;
-    let value: T | undefined;
+    const claimed = await this.claim(name, ownerToken, ttlMs);
+    if (!claimed) return { acquired: false };
 
-    await this.prisma.$transaction(
-      async (tx) => {
-        const rows = await tx.$queryRaw<Array<{ locked: boolean }>>`
-          SELECT pg_try_advisory_xact_lock(${key}::int) AS locked
-        `;
-        if (!rows[0]?.locked) return;
-
-        acquired = true;
-        value = await operation();
-      },
-      { timeout, maxWait: 5_000 },
+    let lost = false;
+    let heartbeatInFlight: Promise<void> | null = null;
+    const heartbeatEveryMs = Math.max(
+      25,
+      Math.min(5_000, Math.floor(ttlMs / 3)),
     );
+    const heartbeat = () => {
+      if (heartbeatInFlight || lost) return;
+      heartbeatInFlight = this.renew(name, ownerToken, claimed.fence, ttlMs)
+        .then((owned) => {
+          if (!owned) lost = true;
+        })
+        .catch((error: unknown) => {
+          void error;
+          lost = true;
+        })
+        .finally(() => {
+          heartbeatInFlight = null;
+        });
+    };
+    const timer = setInterval(heartbeat, heartbeatEveryMs);
+    timer.unref?.();
 
-    return acquired
-      ? { acquired: true, value: value as T }
-      : { acquired: false };
+    let value: T | undefined;
+    let operationError: unknown;
+    let operationFailed = false;
+    try {
+      value = await operation();
+    } catch (error) {
+      operationFailed = true;
+      operationError = error;
+    } finally {
+      clearInterval(timer);
+      const pendingHeartbeat = heartbeatInFlight as Promise<void> | null;
+      if (pendingHeartbeat) await pendingHeartbeat;
+      try {
+        const released = await this.release(name, ownerToken, claimed.fence);
+        if (!released) lost = true;
+      } catch (error) {
+        void error;
+        lost = true;
+      }
+    }
+
+    if (operationFailed) {
+      if (operationError instanceof Error) throw operationError;
+      throw new Error('Background job operation failed');
+    }
+    if (lost) {
+      // Nao propagamos mensagem/stack do driver: ela pode conter argumentos.
+      throw new BackgroundJobLeaseLostError();
+    }
+    return { acquired: true, value: value as T };
+  }
+
+  private async claim(
+    name: string,
+    ownerToken: string,
+    ttlMs: number,
+  ): Promise<LeaseClaim | null> {
+    const rows = await this.prisma.$queryRaw<LeaseClaim[]>`
+      INSERT INTO "BackgroundJobLease" (
+        "name", "ownerToken", "fence", "heartbeatAt", "leaseExpiresAt", "updatedAt"
+      ) VALUES (
+        ${name},
+        ${ownerToken},
+        1,
+        CURRENT_TIMESTAMP,
+        CURRENT_TIMESTAMP + ${ttlMs}::double precision * INTERVAL '1 millisecond',
+        CURRENT_TIMESTAMP
+      )
+      ON CONFLICT ("name") DO UPDATE SET
+        "ownerToken" = EXCLUDED."ownerToken",
+        "fence" = "BackgroundJobLease"."fence" + 1,
+        "heartbeatAt" = CURRENT_TIMESTAMP,
+        "leaseExpiresAt" = CURRENT_TIMESTAMP + ${ttlMs}::double precision * INTERVAL '1 millisecond',
+        "updatedAt" = CURRENT_TIMESTAMP
+      WHERE "BackgroundJobLease"."leaseExpiresAt" <= CURRENT_TIMESTAMP
+      RETURNING "fence"
+    `;
+    return rows[0] ?? null;
+  }
+
+  private async renew(
+    name: string,
+    ownerToken: string,
+    fence: bigint,
+    ttlMs: number,
+  ): Promise<boolean> {
+    const rows = await this.prisma.$queryRaw<LeaseHeartbeat[]>`
+      UPDATE "BackgroundJobLease"
+      SET
+        "heartbeatAt" = CURRENT_TIMESTAMP,
+        "leaseExpiresAt" = CURRENT_TIMESTAMP + ${ttlMs}::double precision * INTERVAL '1 millisecond',
+        "updatedAt" = CURRENT_TIMESTAMP
+      WHERE "name" = ${name}
+        AND "ownerToken" = ${ownerToken}
+        AND "fence" = ${fence}
+        AND "leaseExpiresAt" > CURRENT_TIMESTAMP
+      RETURNING "name"
+    `;
+    return rows.length === 1;
+  }
+
+  private async release(
+    name: string,
+    ownerToken: string,
+    fence: bigint,
+  ): Promise<boolean> {
+    const rows = await this.prisma.$queryRaw<LeaseHeartbeat[]>`
+      UPDATE "BackgroundJobLease"
+      SET
+        "heartbeatAt" = CURRENT_TIMESTAMP,
+        "leaseExpiresAt" = CURRENT_TIMESTAMP,
+        "updatedAt" = CURRENT_TIMESTAMP
+      WHERE "name" = ${name}
+        AND "ownerToken" = ${ownerToken}
+        AND "fence" = ${fence}
+      RETURNING "name"
+    `;
+    return rows.length === 1;
   }
 }

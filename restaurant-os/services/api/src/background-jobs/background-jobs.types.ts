@@ -4,19 +4,35 @@ export const BACKGROUND_DLQ_NAME = 'background-dead-letter-v1';
 export const BackgroundJobName = {
   ProjectionCatchUp: 'projection.catch-up',
   DeadlineScan: 'deadline.scan',
+  OperationalLoadCapture: 'operational-load.capture',
+  OperationalAlertsScan: 'operational-alerts.scan',
   OutboxRelay: 'outbox.relay',
 } as const;
 
 export type BackgroundJobName =
   (typeof BackgroundJobName)[keyof typeof BackgroundJobName];
 
-export interface BackgroundJobData {
-  schemaVersion: 1;
-  source: 'scheduler';
-}
+/**
+ * v1 permanece somente para drenar jobs criados antes do contrato explicito
+ * de origem. Nessa versao, ausencia de repeat metadata significa legado.
+ */
+export type BackgroundJobData =
+  | {
+      schemaVersion: 1;
+      source: 'scheduler';
+    }
+  | {
+      schemaVersion: 2;
+      source: 'job-scheduler';
+      schedulerId: string;
+    }
+  | {
+      schemaVersion: 2;
+      source: 'manual-redrive';
+      scheduledAt: string | null;
+    };
 
-export interface DeadLetterJobData {
-  schemaVersion: 1;
+interface DeadLetterJobDataBase {
   sourceQueue: typeof BACKGROUND_QUEUE_NAME;
   sourceJobName: BackgroundJobName | 'unknown';
   sourceJobRef: string;
@@ -26,9 +42,23 @@ export interface DeadLetterJobData {
   errorFingerprint: string;
 }
 
+export type DeadLetterJobData =
+  | (DeadLetterJobDataBase & {
+      schemaVersion: 1;
+      /** Opcional somente para envelopes legados. */
+      scheduledAt?: string | null;
+    })
+  | (DeadLetterJobDataBase & {
+      schemaVersion: 2;
+      /** Instante lógico original ou null quando o job era inválido. */
+      scheduledAt: string | null;
+    });
+
 export interface BackgroundJobDefinition {
   schedulerId: string;
   name: BackgroundJobName;
+  /** BullMQ: valores menores têm precedência; zero não é usado. */
+  priority: number;
   intervalConfigKey: string;
   defaultIntervalMs: number;
   enabledConfigKey: string;
@@ -38,6 +68,7 @@ export const BACKGROUND_JOB_DEFINITIONS: readonly BackgroundJobDefinition[] = [
   {
     schedulerId: 'projection-catch-up-v1',
     name: BackgroundJobName.ProjectionCatchUp,
+    priority: 1,
     intervalConfigKey: 'PROJECTIONS_SCHEDULER_INTERVAL_MS',
     defaultIntervalMs: 2_000,
     enabledConfigKey: 'PROJECTIONS_SCHEDULER_ENABLED',
@@ -45,13 +76,31 @@ export const BACKGROUND_JOB_DEFINITIONS: readonly BackgroundJobDefinition[] = [
   {
     schedulerId: 'deadline-scan-v1',
     name: BackgroundJobName.DeadlineScan,
+    priority: 1,
     intervalConfigKey: 'DEADLINE_MONITOR_INTERVAL_MS',
     defaultIntervalMs: 5_000,
     enabledConfigKey: 'DEADLINE_MONITOR_ENABLED',
   },
   {
+    schedulerId: 'operational-load-capture-v1',
+    name: BackgroundJobName.OperationalLoadCapture,
+    priority: 20,
+    intervalConfigKey: 'LOAD_MONITOR_INTERVAL_MS',
+    defaultIntervalMs: 15_000,
+    enabledConfigKey: 'LOAD_MONITOR_ENABLED',
+  },
+  {
+    schedulerId: 'operational-alerts-scan-v1',
+    name: BackgroundJobName.OperationalAlertsScan,
+    priority: 10,
+    intervalConfigKey: 'ALERTS_ENGINE_INTERVAL_MS',
+    defaultIntervalMs: 60_000,
+    enabledConfigKey: 'ALERTS_ENGINE_ENABLED',
+  },
+  {
     schedulerId: 'outbox-relay-v1',
     name: BackgroundJobName.OutboxRelay,
+    priority: 1,
     intervalConfigKey: 'OUTBOX_RELAY_INTERVAL_MS',
     defaultIntervalMs: 1_000,
     enabledConfigKey: 'OUTBOX_RELAY_ENABLED',

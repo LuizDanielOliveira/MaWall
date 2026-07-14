@@ -9,6 +9,6 @@ import { OperationalAlertsService } from './operational-alerts.service';
   imports: [AuthModule, SettingsModule],
   controllers: [OperationalAlertsController],
   providers: [OperationalAlertsService, AlertsEngineService],
-  exports: [OperationalAlertsService],
+  exports: [OperationalAlertsService, AlertsEngineService],
 })
 export class OperationalAlertsModule {}

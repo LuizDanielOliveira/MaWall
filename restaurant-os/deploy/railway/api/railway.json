@@ -15,9 +15,9 @@
   },
   "deploy": {
     "preDeployCommand": [
-      "corepack enable && pnpm --filter api deploy:preflight:api && pnpm --filter api db:migrate:deploy"
+      "corepack enable && pnpm --filter api deploy:preflight:api && pnpm --filter api db:preflight:onda2c:pre && pnpm --filter api db:migrate:deploy && pnpm --filter api db:preflight:onda2c:strict"
     ],
-    "startCommand": "corepack enable && pnpm --filter api deploy:preflight:api && pnpm --filter api start:prod",
+    "startCommand": "corepack enable && pnpm --filter api deploy:preflight:api && pnpm --filter api db:preflight:onda2c:strict && pnpm --filter api start:prod",
     "healthcheckPath": "/api/health/ready",
     "healthcheckTimeout": 180,
     "restartPolicyType": "ON_FAILURE",

@@ -3,7 +3,11 @@ import {
   BackgroundJobName,
   type BackgroundJobData,
 } from './background-jobs.types';
-import { deadLetterData, deadLetterJobId } from './dead-letter';
+import {
+  deadLetterData,
+  deadLetterDataFromFailedJob,
+  deadLetterJobId,
+} from './dead-letter';
 
 describe('dead-letter metadata', () => {
   it('preserva contexto operacional sem payload, mensagem ou identificadores', () => {
@@ -11,11 +15,18 @@ describe('dead-letter metadata', () => {
       id: 'repeat:tenant-secret:customer@example.com',
       name: BackgroundJobName.DeadlineScan,
       data: {
-        schemaVersion: 1,
-        source: 'scheduler',
+        schemaVersion: 2,
+        source: 'job-scheduler',
+        schedulerId: 'deadline-scan-v1',
         forbidden: 'customer@example.com',
       },
       attemptsMade: 5,
+      timestamp: new Date('2026-07-13T12:00:01.000Z').getTime(),
+      id: `repeat:deadline-scan-v1:${new Date(
+        '2026-07-13T11:59:55.000Z',
+      ).getTime()}`,
+      repeatJobKey: 'deadline-scan-v1',
+      opts: {},
     } as unknown as Job<BackgroundJobData>;
 
     const data = deadLetterData(
@@ -26,15 +37,55 @@ describe('dead-letter metadata', () => {
     const serialized = JSON.stringify(data);
 
     expect(data).toMatchObject({
+      schemaVersion: 2,
       sourceJobName: BackgroundJobName.DeadlineScan,
       attempts: 5,
       errorType: 'TypeError',
       failedAt: '2026-07-13T12:00:00.000Z',
+      scheduledAt: '2026-07-13T11:59:55.000Z',
     });
     expect(data.sourceJobRef).toMatch(/^[a-f0-9]{24}$/);
     expect(data.errorFingerprint).toMatch(/^[a-f0-9]{64}$/);
     expect(serialized).not.toContain('customer@example.com');
     expect(serialized).not.toContain('tenant-secret');
     expect(deadLetterJobId(data)).toMatch(/^[a-zA-Z0-9_-]+$/);
+  });
+
+  it('falha fechado no envelope quando scheduler v2 perde repeatJobKey', () => {
+    const source = {
+      id: 'job-sem-timestamp',
+      name: BackgroundJobName.OperationalLoadCapture,
+      data: {
+        schemaVersion: 2,
+        source: 'job-scheduler',
+        schedulerId: 'operational-load-v1',
+      },
+      attemptsMade: 5,
+      timestamp: new Date('2026-07-13T11:59:55.000Z').getTime(),
+      opts: {},
+    } as unknown as Job<BackgroundJobData>;
+
+    expect(deadLetterData(source, new Error('failed')).scheduledAt).toBeNull();
+  });
+
+  it('sanitiza o failedReason persistido antes de reconciliar', () => {
+    const source = {
+      id: 'failed-job-secret',
+      name: BackgroundJobName.DeadlineScan,
+      data: { schemaVersion: 1, source: 'scheduler' },
+      attemptsMade: 5,
+      timestamp: new Date('2026-07-13T11:59:55.000Z').getTime(),
+      finishedOn: new Date('2026-07-13T12:00:00.000Z').getTime(),
+      failedReason: `customer@example.com\u0000${'x'.repeat(4_096)}`,
+    } as unknown as Job<BackgroundJobData>;
+
+    const data = deadLetterDataFromFailedJob(source);
+    const serialized = JSON.stringify(data);
+
+    expect(data.errorType).toBe('ReconciledFailure');
+    expect(data.failedAt).toBe('2026-07-13T12:00:00.000Z');
+    expect(data.errorFingerprint).toMatch(/^[a-f0-9]{64}$/);
+    expect(serialized).not.toContain('customer@example.com');
+    expect(serialized.length).toBeLessThan(500);
   });
 });

@@ -34,23 +34,33 @@ export class ProjectionRunner {
     projection: Projection,
     batchSize = DEFAULT_BATCH_SIZE,
   ): Promise<CatchUpResult> {
-    let cursor = await this.checkpoints.load(projection.name);
+    let cursor = 0n;
     let applied = 0;
 
     for (;;) {
-      const batch = await this.readBatch(projection, cursor, batchSize);
-      if (batch.length === 0) break;
+      const result = await this.prisma.$transaction(async (tx) => {
+        // A lease BullMQ reduz trabalho duplicado, mas pode expirar enquanto
+        // um owner antigo ainda executa. Este lock cerca o efeito de dominio:
+        // cada batch rele o checkpoint somente depois de serializar todas as
+        // replicas e nunca aplica novamente eventos ja confirmados.
+        await this.lockProjection(tx, projection.name);
+        const current = await this.checkpoints.load(projection.name, tx);
+        const batch = await this.readBatch(projection, current, batchSize, tx);
+        if (batch.length === 0) {
+          return { applied: 0, cursor: current };
+        }
 
-      await this.prisma.$transaction(async (tx) => {
         for (const event of batch) {
           await projection.handle(event, tx);
         }
-        cursor = batch[batch.length - 1].globalSequence;
-        await this.checkpoints.save(projection.name, cursor, tx);
+        const nextCursor = batch[batch.length - 1].globalSequence;
+        await this.checkpoints.save(projection.name, nextCursor, tx);
+        return { applied: batch.length, cursor: nextCursor };
       });
 
-      applied += batch.length;
-      if (batch.length < batchSize) break;
+      cursor = result.cursor;
+      applied += result.applied;
+      if (result.applied < batchSize) break;
     }
 
     return { projection: projection.name, applied, lastGlobalSeq: cursor };
@@ -63,6 +73,7 @@ export class ProjectionRunner {
   async rebuild(projection: Projection): Promise<CatchUpResult> {
     this.logger.log(`Rebuilding projection "${projection.name}"`);
     await this.prisma.$transaction(async (tx) => {
+      await this.lockProjection(tx, projection.name);
       await projection.reset(tx);
       await this.checkpoints.reset(projection.name, tx);
     });
@@ -77,6 +88,7 @@ export class ProjectionRunner {
     projection: Projection,
     afterGlobalSeq: bigint,
     take: number,
+    tx: Prisma.TransactionClient,
   ): Promise<StoredEvent[]> {
     const where: Prisma.EventStoreEntryWhereInput = {
       globalSequence: { gt: afterGlobalSeq },
@@ -85,10 +97,22 @@ export class ProjectionRunner {
       where.aggregateType = { in: [...projection.aggregateTypes] };
     }
 
-    return this.prisma.eventStoreEntry.findMany({
+    return tx.eventStoreEntry.findMany({
       where,
       orderBy: { globalSequence: 'asc' },
       take,
     });
+  }
+
+  private async lockProjection(
+    tx: Prisma.TransactionClient,
+    projectionName: string,
+  ): Promise<void> {
+    await tx.$queryRaw`
+      SELECT TRUE AS "locked"
+      FROM pg_advisory_xact_lock(
+        hashtextextended(${`restaurant-os:projection:${projectionName}`}, 0)
+      )
+    `;
   }
 }

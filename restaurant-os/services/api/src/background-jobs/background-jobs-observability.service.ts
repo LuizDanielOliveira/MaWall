@@ -2,7 +2,11 @@ import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import type { Queue, Worker } from 'bullmq';
-import { shouldScheduleOutboxRelay } from '../config/runtime-flags';
+import {
+  shouldScheduleAlertsEngine,
+  shouldScheduleLoadMonitor,
+  shouldScheduleOutboxRelay,
+} from '../config/runtime-flags';
 import {
   MetricsService,
   type BackgroundJobsMetricSnapshot,
@@ -348,6 +352,7 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
       timestamp: number;
       processedOn?: number;
       finishedOn?: number;
+      returnvalue?: BackgroundJobResult;
     }>,
     now: number,
   ): Record<string, number | null> {
@@ -361,6 +366,7 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
       const latest = completedJobs.find(
         (job) =>
           job.name === definition.name &&
+          job.returnvalue?.executed === true &&
           Number.isFinite(job.finishedOn ?? job.processedOn ?? job.timestamp),
       );
       const baseline =
@@ -397,12 +403,19 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
   private isDefinitionEnabled(
     definition: (typeof BACKGROUND_JOB_DEFINITIONS)[number],
   ): boolean {
-    if (definition.name === BackgroundJobName.OutboxRelay) {
-      return shouldScheduleOutboxRelay(this.config);
+    switch (definition.name) {
+      case BackgroundJobName.OutboxRelay:
+        return shouldScheduleOutboxRelay(this.config);
+      case BackgroundJobName.OperationalLoadCapture:
+        return shouldScheduleLoadMonitor(this.config);
+      case BackgroundJobName.OperationalAlertsScan:
+        return shouldScheduleAlertsEngine(this.config);
+      default:
+        return (
+          this.config.get<string>(definition.enabledConfigKey, 'auto') !==
+          'false'
+        );
     }
-    return (
-      this.config.get<string>(definition.enabledConfigKey, 'auto') !== 'false'
-    );
   }
 
   private publishMetrics(): void {

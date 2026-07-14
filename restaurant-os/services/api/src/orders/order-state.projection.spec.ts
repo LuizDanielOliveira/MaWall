@@ -218,6 +218,25 @@ describe('OrderStateProjection (rebuild DoD)', () => {
     expect(row!.sentAt).not.toBeNull();
   });
 
+  it('serializa catch-ups concorrentes antes de aplicar incrementos', async () => {
+    await prisma.$transaction(async (tx) => {
+      await projection.reset(tx);
+      await tx.projectionCheckpoint.upsert({
+        where: { name: projection.name },
+        create: { name: projection.name, lastGlobalSeq: 0n },
+        update: { lastGlobalSeq: 0n },
+      });
+    });
+    await Promise.all([runner.catchUp(projection), runner.catchUp(projection)]);
+    const row = await prisma.orderStateView.findUnique({ where: { orderId } });
+
+    expect(meaningful(row)).toMatchObject({
+      status: 'DELIVERED',
+      itemCount: 2,
+      cancelledItems: 1,
+    });
+  });
+
   it('rebuild (drop + replay) produz estado idêntico ao catch-up', async () => {
     await runner.catchUp(projection);
     const incremental = meaningful(

@@ -1,4 +1,9 @@
-import { buildOccupancyForecast, FALLBACK_STAY_MIN } from './forecast.service';
+import {
+  buildOccupancyForecast,
+  FALLBACK_STAY_MIN,
+  ForecastService,
+  occupancyForecastSlot,
+} from './forecast.service';
 import type { OperatingProfile } from './pattern.service';
 
 /** Quinta-feira 20h. */
@@ -126,6 +131,88 @@ describe('forecast.service (núcleo puro)', () => {
     for (const window of forecast.windows) {
       expect(window.expectedActive).toBeGreaterThanOrEqual(0);
       expect(window.expectedActive).toBeLessThanOrEqual(2);
+    }
+  });
+});
+
+describe('ForecastService (slot idempotente)', () => {
+  it('normaliza todo o cálculo e o upsert para o mesmo slot de 10 minutos', async () => {
+    let persistedPrediction: unknown;
+    type UpsertInput = {
+      where: {
+        tenantId_branchId_targetType_slotStartsAt: {
+          tenantId: string;
+          branchId: string;
+          targetType: string;
+          slotStartsAt: Date;
+        };
+      };
+      create: {
+        prediction: unknown;
+        slotStartsAt: Date;
+        startsAt: Date;
+      };
+      update: Record<string, never>;
+      select: { prediction: boolean };
+    };
+    const upsert = jest.fn((args: UpsertInput) => {
+      persistedPrediction ??= args.create.prediction;
+      return { prediction: persistedPrediction };
+    });
+    const prisma = {
+      // O estado muda antes do retry; first-writer-wins ainda deve devolver a
+      // previsão persistida no primeiro processamento do slot.
+      restaurantTable: {
+        count: jest.fn().mockResolvedValueOnce(10).mockResolvedValueOnce(20),
+      },
+      tableSession: { findMany: jest.fn().mockResolvedValue([]) },
+      reservation: { findMany: jest.fn().mockResolvedValue([]) },
+      aiForecast: { upsert },
+    };
+    const patterns = { getProfile: jest.fn().mockResolvedValue(null) };
+    const service = new ForecastService(prisma as never, patterns as never);
+    const firstNow = new Date('2026-07-13T20:01:10.000Z');
+    const retryNow = new Date('2026-07-13T20:09:59.999Z');
+    const slot = new Date('2026-07-13T20:00:00.000Z');
+
+    const first = await service.computeAndStore(
+      'tenant-a',
+      'branch-a',
+      firstNow,
+    );
+    const retry = await service.computeAndStore(
+      'tenant-a',
+      'branch-a',
+      retryNow,
+    );
+
+    expect(occupancyForecastSlot(firstNow)).toEqual(slot);
+    expect(occupancyForecastSlot(retryNow)).toEqual(slot);
+    expect(first).toEqual(retry);
+    expect(first.generatedAt).toBe(slot.toISOString());
+    expect(patterns.getProfile).toHaveBeenNthCalledWith(
+      1,
+      'tenant-a',
+      'branch-a',
+      slot,
+    );
+    expect(patterns.getProfile).toHaveBeenNthCalledWith(
+      2,
+      'tenant-a',
+      'branch-a',
+      slot,
+    );
+    for (const [call] of upsert.mock.calls) {
+      expect(call.where.tenantId_branchId_targetType_slotStartsAt).toEqual({
+        tenantId: 'tenant-a',
+        branchId: 'branch-a',
+        targetType: 'occupancy',
+        slotStartsAt: slot,
+      });
+      expect(call.create.slotStartsAt).toEqual(slot);
+      expect(call.create.startsAt).toEqual(slot);
+      expect(call.update).toEqual({});
+      expect(call.select).toEqual({ prediction: true });
     }
   });
 });

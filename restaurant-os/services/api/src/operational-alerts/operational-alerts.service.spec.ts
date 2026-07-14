@@ -37,6 +37,7 @@ function setup(record = alert()) {
   const prisma = {
     operationalAlert: {
       findFirst: jest.fn().mockResolvedValue(record),
+      create: jest.fn().mockResolvedValue(record),
       update: jest.fn().mockImplementation(({ data }) =>
         Promise.resolve({
           ...record,
@@ -88,6 +89,41 @@ function setup(record = alert()) {
 }
 
 describe('OperationalAlertsService resolution', () => {
+  it('rele e atualiza o vencedor quando duas replicas disputam o alerta ativo', async () => {
+    const winner = alert();
+    const { service, prisma, realtime } = setup(winner);
+    prisma.operationalAlert.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(winner);
+    prisma.operationalAlert.create.mockRejectedValueOnce({ code: 'P2002' });
+
+    await expect(
+      service.createOrUpdate({
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        type: 'LOW_STOCK',
+        severity: AlertSeverity.CRITICAL,
+        title: 'Estoque critico',
+        message: 'Estoque chegou a zero.',
+        entity: 'Ingredient',
+        entityId: 'ingredient-1',
+      }),
+    ).resolves.toMatchObject({
+      id: 'alert-1',
+      severity: AlertSeverity.CRITICAL,
+    });
+
+    expect(prisma.operationalAlert.create).toHaveBeenCalledTimes(1);
+    expect(prisma.operationalAlert.findFirst).toHaveBeenCalledTimes(2);
+    expect(prisma.operationalAlert.update).toHaveBeenCalledTimes(1);
+    expect(realtime.emitToBranch).toHaveBeenCalledWith(
+      'tenant-1',
+      'branch-1',
+      'operational_alert.updated',
+      { alertId: 'alert-1' },
+    );
+  });
+
   it('keeps the alert active and returns the exact destination while the cause persists', async () => {
     const { service, prisma, audit } = setup();
     prisma.ingredient.findFirst.mockResolvedValue({

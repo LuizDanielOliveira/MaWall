@@ -2,9 +2,13 @@ import type { ConfigService } from '@nestjs/config';
 import {
   resolveBackgroundJobsRuntime,
   shouldConnectOutboxPublisher,
+  shouldRunAlertsEngine,
   shouldRunDeadlineMonitor,
+  shouldRunLoadMonitor,
   shouldRunOutboxRelay,
   shouldRunProjectionScheduler,
+  shouldScheduleAlertsEngine,
+  shouldScheduleLoadMonitor,
   shouldScheduleOutboxRelay,
 } from '../config/runtime-flags';
 
@@ -45,6 +49,8 @@ describe('background jobs runtime', () => {
     });
     expect(shouldRunProjectionScheduler(input)).toBe(false);
     expect(shouldRunDeadlineMonitor(input)).toBe(false);
+    expect(shouldRunLoadMonitor(input)).toBe(false);
+    expect(shouldRunAlertsEngine(input)).toBe(false);
   });
 
   it('bloqueia inline explicitamente em producao', () => {
@@ -67,6 +73,10 @@ describe('background jobs runtime', () => {
     });
     expect(shouldRunProjectionScheduler(input)).toBe(true);
     expect(shouldRunDeadlineMonitor(input)).toBe(true);
+    expect(shouldRunLoadMonitor(input)).toBe(true);
+    expect(shouldRunAlertsEngine(input)).toBe(true);
+    expect(shouldScheduleLoadMonitor(input)).toBe(false);
+    expect(shouldScheduleAlertsEngine(input)).toBe(false);
   });
 
   it('respeita kill switch individual no fallback local', () => {
@@ -108,6 +118,30 @@ describe('background jobs runtime', () => {
       BACKGROUND_JOBS_ROLE: 'worker',
     });
     expect(shouldConnectOutboxPublisher(worker)).toBe(true);
+  });
+
+  it('delega carga e alertas somente para a fila em producao', () => {
+    const input = config({
+      NODE_ENV: 'production',
+      REDIS_URL: 'redis://redis:6379',
+    });
+
+    expect(shouldRunLoadMonitor(input)).toBe(false);
+    expect(shouldRunAlertsEngine(input)).toBe(false);
+    expect(shouldScheduleLoadMonitor(input)).toBe(true);
+    expect(shouldScheduleAlertsEngine(input)).toBe(true);
+  });
+
+  it('respeita kill switches de carga e alertas na fila', () => {
+    const input = config({
+      NODE_ENV: 'production',
+      REDIS_URL: 'redis://redis:6379',
+      LOAD_MONITOR_ENABLED: 'false',
+      ALERTS_ENGINE_ENABLED: 'false',
+    });
+
+    expect(shouldScheduleLoadMonitor(input)).toBe(false);
+    expect(shouldScheduleAlertsEngine(input)).toBe(false);
   });
 
   it('nao agenda relay sem Kafka ou com kill switch', () => {

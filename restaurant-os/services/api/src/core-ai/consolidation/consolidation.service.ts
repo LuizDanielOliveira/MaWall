@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
+import { opaqueOperationalRef } from '../../observability/safe-log';
 import { PatternService } from '../patterns/pattern.service';
 import {
   hypothesisEvidence,
@@ -12,6 +13,7 @@ import {
 } from './hypothesis.mining';
 
 const HYPOTHESES_TITLE = 'hypotheses';
+const HYPOTHESES_STATE_KEY = 'hypotheses';
 const EPISODE_TITLE = 'episode';
 /** Poda: episódios de baixa saliência mais velhos que isto viram esquecimento. */
 const PRUNE_AGE_DAYS = 30;
@@ -27,8 +29,9 @@ export interface ConsolidationResult {
 /**
  * Consolidação / "sono" (Fase 9 · Salto 2) — serviço. Uma passada OFFLINE que
  * revê o padrão da casa, detecta associações recorrentes e PODA a memória de
- * baixa saliência (o organismo dorme e consolida). Determinístico, zero LLM,
- * SEM migração (hipóteses em AiInsight type GENERAL title 'hypotheses').
+ * baixa saliência (o organismo dorme e consolida). Determinístico, zero LLM.
+ * A leitura-modificação-escrita do estado singleton é serializada no Postgres;
+ * episódios e demais insights continuam sendo históricos (N linhas).
  */
 @Injectable()
 export class ConsolidationService {
@@ -48,22 +51,62 @@ export class ConsolidationService {
       .getProfile(tenantId, branchId, now)
       .catch(() => null);
 
-    const existing = (await this.latest(tenantId, branchId))?.items ?? [];
     const mined = profile ? mineHypotheses(profile) : [];
-    const items = mergeHypotheses(existing, mined, now);
+    const state = await this.prisma.$transaction(
+      async (tx) => {
+        const lockIdentity = `core-ai:hypotheses:${tenantId}:${branchId}`;
+        await tx.$queryRaw<Array<{ locked: boolean }>>(
+          Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockIdentity}, 0)) IS NULL AS "locked"`,
+        );
 
-    await this.persist(tenantId, branchId, items, now);
+        const row = await tx.aiInsight.findUnique({
+          where: {
+            tenantId_branchId_stateKey: {
+              tenantId,
+              branchId,
+              stateKey: HYPOTHESES_STATE_KEY,
+            },
+          },
+          select: { data: true },
+        });
+        const persisted = this.parse(row?.data);
+        // O timestamp agendado funciona como run key monotônica. Retry ou job
+        // atrasado não pode virar recorrência nem regredir o estado confirmado.
+        if (persisted && isConsolidationAtOrAfter(persisted, now)) {
+          return {
+            items: persisted.items,
+            computedAt: persisted.computedAt,
+            replayed: true,
+          };
+        }
+        const merged = mergeHypotheses(persisted?.items ?? [], mined, now);
+        await this.persist(tx, tenantId, branchId, merged, now);
+        return {
+          items: merged,
+          computedAt: now.toISOString(),
+          replayed: false,
+        };
+      },
+      { maxWait: 5_000, timeout: 30_000 },
+    );
     const pruned = await this.pruneMemory(tenantId, branchId, now);
 
+    const items = state.items;
     const recurring = items.filter((h) => h.status === 'recurring').length;
-    if (mined.length > 0 || pruned > 0) {
+    if (!state.replayed && (mined.length > 0 || pruned > 0)) {
       this.logger.log(
-        `Consolidação branch=${branchId}: ${items.length} padrão(ões) observado(s) (${recurring} recorrentes), ${pruned} memória(s) podada(s)`,
+        JSON.stringify({
+          event: 'core_ai_consolidation_completed',
+          branchRef: opaqueOperationalRef(branchId),
+          observedPatterns: items.length,
+          recurringPatterns: recurring,
+          prunedMemories: pruned,
+        }),
       );
     }
     return {
       version: HYPOTHESIS_VERSION,
-      computedAt: now.toISOString(),
+      computedAt: state.computedAt,
       items,
       pruned,
     };
@@ -74,9 +117,14 @@ export class ConsolidationService {
     branchId: string,
   ): Promise<ConsolidationResult | null> {
     const row = await this.prisma.aiInsight
-      .findFirst({
-        where: { tenantId, branchId, type: 'GENERAL', title: HYPOTHESES_TITLE },
-        orderBy: { createdAt: 'desc' },
+      .findUnique({
+        where: {
+          tenantId_branchId_stateKey: {
+            tenantId,
+            branchId,
+            stateKey: HYPOTHESES_STATE_KEY,
+          },
+        },
         select: { data: true },
       })
       .catch(() => null);
@@ -128,16 +176,12 @@ export class ConsolidationService {
   }
 
   private async persist(
+    tx: Prisma.TransactionClient,
     tenantId: string,
     branchId: string,
     items: ObservedPattern[],
     now: Date,
   ): Promise<void> {
-    const existing = await this.prisma.aiInsight.findFirst({
-      where: { tenantId, branchId, type: 'GENERAL', title: HYPOTHESES_TITLE },
-      orderBy: { createdAt: 'desc' },
-      select: { id: true },
-    });
     const recurring = items.filter((h) => h.status === 'recurring').length;
     const summary = `${items.length} padrão(ões) observado(s) · ${recurring} recorrente(s)`;
     const data = {
@@ -145,22 +189,39 @@ export class ConsolidationService {
       computedAt: now.toISOString(),
       items,
     } as unknown as Prisma.InputJsonValue;
-    if (existing) {
-      await this.prisma.aiInsight.update({
-        where: { id: existing.id },
-        data: { data, summary, createdAt: now },
-      });
-    } else {
-      await this.prisma.aiInsight.create({
-        data: {
+    await tx.aiInsight.upsert({
+      where: {
+        tenantId_branchId_stateKey: {
           tenantId,
           branchId,
-          type: 'GENERAL',
-          title: HYPOTHESES_TITLE,
-          summary,
-          data,
+          stateKey: HYPOTHESES_STATE_KEY,
         },
-      });
-    }
+      },
+      update: {
+        type: 'GENERAL',
+        title: HYPOTHESES_TITLE,
+        summary,
+        data,
+        createdAt: now,
+      },
+      create: {
+        tenantId,
+        branchId,
+        stateKey: HYPOTHESES_STATE_KEY,
+        type: 'GENERAL',
+        title: HYPOTHESES_TITLE,
+        summary,
+        data,
+        createdAt: now,
+      },
+    });
   }
+}
+
+function isConsolidationAtOrAfter(
+  state: ConsolidationResult,
+  scheduledAt: Date,
+): boolean {
+  const computedAt = Date.parse(state.computedAt);
+  return Number.isFinite(computedAt) && computedAt >= scheduledAt.getTime();
 }

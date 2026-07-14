@@ -1,11 +1,13 @@
 {
-  "version": 2,
+  "version": 3,
   "scopeClasses": {
     "global": [
       "Tenant",
       "Permission",
       "ProjectionCheckpoint",
-      "OutboxPublisherQuarantine"
+      "OutboxPublisherQuarantine",
+      "BackgroundJobLease",
+      "BackgroundJobWatermark"
     ],
     "tenant": ["Branch", "Role", "UserRole"],
     "branchRequired": [
@@ -91,6 +93,14 @@
     ]
   },
   "criticalRelations": [
+    {
+      "model": "OperationalMetricSnapshot",
+      "field": "branch",
+      "target": "Branch",
+      "fields": ["tenantId", "branchId"],
+      "references": ["tenantId", "id"],
+      "constraint": "OperationalMetricSnapshot_tenantId_branchId_fkey"
+    },
     {
       "model": "BranchSettings",
       "field": "branch",
@@ -284,6 +294,14 @@
       "constraint": "CashMovement_tenantId_branchId_cashRegisterId_fkey"
     },
     {
+      "model": "AiInsight",
+      "field": "branch",
+      "target": "Branch",
+      "fields": ["tenantId", "branchId"],
+      "references": ["tenantId", "id"],
+      "constraint": "AiInsight_tenantId_branchId_fkey"
+    },
+    {
       "model": "AiRecommendation",
       "field": "branch",
       "target": "Branch",
@@ -306,6 +324,14 @@
       "fields": ["tenantId", "branchId", "recommendationId"],
       "references": ["tenantId", "branchId", "id"],
       "constraint": "AiActionExecution_tenantId_branchId_recommendationId_fkey"
+    },
+    {
+      "model": "AiForecast",
+      "field": "branch",
+      "target": "Branch",
+      "fields": ["tenantId", "branchId"],
+      "references": ["tenantId", "id"],
+      "constraint": "AiForecast_tenantId_branchId_fkey"
     },
     {
       "model": "DataRetentionHold",
@@ -389,6 +415,7 @@
     }
   ],
   "requiredValidatedConstraints": [
+    "OperationalMetricSnapshot_tenantId_branchId_fkey",
     "RestaurantTable_tenantId_branchId_fkey",
     "TableSession_tenantId_branchId_tableId_fkey",
     "Bill_tenantId_branchId_tableSessionId_fkey",
@@ -398,6 +425,8 @@
     "CashMovement_tenantId_branchId_cashRegisterId_fkey",
     "CashMethodReconciliation_tenantId_branchId_cashRegisterId_fkey",
     "AiRecommendation_tenantId_branchId_fkey",
+    "AiInsight_tenantId_branchId_fkey",
+    "AiForecast_tenantId_branchId_fkey",
     "AiActionExecution_tenantId_branchId_fkey",
     "AiActionExecution_tenantId_branchId_recommendationId_fkey",
     "BranchSettings_tenantId_branchId_fkey",

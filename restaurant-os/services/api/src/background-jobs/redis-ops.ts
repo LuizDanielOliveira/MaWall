@@ -4,6 +4,7 @@
  * o contrato e coberto pelos testes multiprocesso com Redis real.
  */
 export interface BackgroundJobsRedisOps {
+  get(key: string): Promise<string | null>;
   zadd(key: string, score: number, member: string): Promise<number>;
   zrem(key: string, member: string): Promise<number>;
   zremrangebyscore(

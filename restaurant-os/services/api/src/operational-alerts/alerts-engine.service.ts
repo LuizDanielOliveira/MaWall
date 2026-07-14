@@ -5,20 +5,28 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { randomUUID } from 'node:crypto';
 import {
   AlertSeverity,
   KitchenTicketStatus,
+  Prisma,
   ReservationStatus,
   TableSessionStatus,
   TableStatus,
   WaitlistStatus,
 } from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
+import { shouldRunAlertsEngine } from '../config/runtime-flags';
 import { PrismaService } from '../database/prisma.service';
+import {
+  opaqueOperationalRef,
+  safeErrorDescriptor,
+} from '../observability/safe-log';
 import { SettingsService } from '../settings/settings.service';
-import { OperationalAlertsService } from './operational-alerts.service';
-
-const SCAN_INTERVAL_MS = 60_000;
+import {
+  OperationalAlertsService,
+  type AlertInput,
+} from './operational-alerts.service';
 
 /**
  * Janela operacional: além disso, uma reserva atrasada ou uma espera na fila
@@ -27,6 +35,39 @@ const SCAN_INTERVAL_MS = 60_000;
  * eternamente com minutos absurdos.
  */
 const STALE_OPERATIONAL_MIN = 6 * 60;
+
+type BranchScanClaim = {
+  tenantId: string;
+  branchId: string;
+  scheduledAt: Date;
+  ownerToken: string;
+  fence: bigint;
+  leaseName: string;
+  lockIdentity: string;
+};
+
+class AlertsEngineFenceLostError extends Error {
+  constructor() {
+    super('Operational alerts scan fence was lost');
+    this.name = 'AlertsEngineFenceLostError';
+  }
+}
+
+export interface AlertsEngineScanResult {
+  branches: number;
+  checked: number;
+  disabled: number;
+  superseded: number;
+  failed: number;
+  skipped: boolean;
+}
+
+export class AlertsEngineScanError extends Error {
+  constructor(readonly result: AlertsEngineScanResult) {
+    super(`Operational alerts scan failed for ${result.failed} branch(es)`);
+    this.name = 'AlertsEngineScanError';
+  }
+}
 
 @Injectable()
 export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
@@ -44,13 +85,17 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
-    if (this.config.get<string>('ALERTS_ENGINE_ENABLED', 'auto') === 'false') {
-      this.logger.log('Alerts engine desabilitado (flag)');
+    if (!shouldRunAlertsEngine(this.config)) {
+      this.logger.log('Alerts engine inline desabilitado ou delegado a fila');
       return;
     }
-    // Primeira varredura logo apos o boot, depois a cada minuto.
+    const intervalMs = this.config.get<number>(
+      'ALERTS_ENGINE_INTERVAL_MS',
+      60_000,
+    );
+    // Primeira varredura logo apos o boot; recorrencia configuravel depois.
     this.bootTimer = setTimeout(() => void this.runAllChecks(), 8_000);
-    this.timer = setInterval(() => void this.runAllChecks(), SCAN_INTERVAL_MS);
+    this.timer = setInterval(() => void this.runAllChecks(), intervalMs);
     this.bootTimer.unref?.();
     this.timer.unref?.();
   }
@@ -66,31 +111,364 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  async runAllChecks() {
-    if (this.running) return;
+  async runAllChecks(
+    options: { throwOnFailure?: boolean; now?: Date } = {},
+  ): Promise<AlertsEngineScanResult> {
+    if (this.running) {
+      return {
+        branches: 0,
+        checked: 0,
+        disabled: 0,
+        superseded: 0,
+        failed: 0,
+        skipped: true,
+      };
+    }
     this.running = true;
+    const result: AlertsEngineScanResult = {
+      branches: 0,
+      checked: 0,
+      disabled: 0,
+      superseded: 0,
+      failed: 0,
+      skipped: false,
+    };
+    const now = options.now ?? new Date();
     try {
       const branches = await this.prisma.branch.findMany({
         select: { id: true, tenantId: true },
       });
+      result.branches = branches.length;
       for (const branch of branches) {
-        const settings = await this.settingsService.ensureBranchSettings(
-          branch.tenantId,
-          branch.id,
-        );
-        if (!settings.enableOperationalAlerts) continue;
-        const ctx = { tenantId: branch.tenantId, branchId: branch.id };
-        await this.checkLateTickets(ctx, settings);
-        await this.checkTables(ctx, settings);
-        await this.checkLowStock(ctx, settings);
-        await this.checkReservations(ctx, settings);
-        await this.checkWaitlist(ctx, settings);
+        let claim: BranchScanClaim | null = null;
+        try {
+          claim = await this.claimBranchScan(branch.tenantId, branch.id, now);
+          if (!claim) {
+            result.superseded += 1;
+            continue;
+          }
+          const settings = await this.settingsService.ensureBranchSettings(
+            branch.tenantId,
+            branch.id,
+          );
+          if (!settings.enableOperationalAlerts) {
+            await this.completeBranchScan(claim);
+            result.disabled += 1;
+            continue;
+          }
+          const ctx = { tenantId: branch.tenantId, branchId: branch.id };
+          await this.checkLateTickets(ctx, settings, now, claim);
+          await this.checkTables(ctx, settings, now, claim);
+          await this.checkLowStock(ctx, settings, claim);
+          await this.checkReservations(ctx, settings, now, claim);
+          await this.checkWaitlist(ctx, settings, now, claim);
+          await this.completeBranchScan(claim);
+          result.checked += 1;
+        } catch (error) {
+          if (error instanceof AlertsEngineFenceLostError) {
+            result.superseded += 1;
+            continue;
+          }
+          result.failed += 1;
+          if (claim) {
+            try {
+              await this.abandonBranchScan(claim);
+            } catch (abandonError) {
+              this.logFailure('branch-abandon', abandonError, branch.id);
+            }
+          }
+          this.logFailure('branch-scan', error, branch.id);
+        }
       }
     } catch (error) {
-      this.logger.error('Falha na varredura de alertas', error as Error);
+      result.failed += 1;
+      this.logFailure('branch-enumeration', error);
     } finally {
       this.running = false;
     }
+    if (result.failed > 0 && options.throwOnFailure) {
+      throw new AlertsEngineScanError(result);
+    }
+    return result;
+  }
+
+  /**
+   * Avanca o relogio logico e troca owner/fence na mesma transacao. Um slot
+   * igual nao entra enquanto seu owner estiver vivo; um slot mais novo sempre
+   * preempta o anterior. Cada efeito revalida esse token sob a mesma trava.
+   */
+  private async claimBranchScan(
+    tenantId: string,
+    branchId: string,
+    scheduledAt: Date,
+  ): Promise<BranchScanClaim | null> {
+    const ownerToken = randomUUID();
+    const leaseName = alertScanLeaseName(tenantId, branchId);
+    const lockIdentity = alertScanLockIdentity(tenantId, branchId);
+    const watermarkName = alertScanWatermarkName(tenantId, branchId);
+    const ttlMs = this.scanFenceTtlMs();
+
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockBranchScan(tx, lockIdentity);
+      const databaseNow = await this.databaseNow(tx);
+      const [watermark, currentLease] = await Promise.all([
+        tx.backgroundJobWatermark.findUnique({
+          where: { name: watermarkName },
+        }),
+        tx.backgroundJobLease.findUnique({ where: { name: leaseName } }),
+      ]);
+
+      if (
+        watermark?.lastCompletedAt &&
+        watermark.lastCompletedAt.getTime() >= scheduledAt.getTime()
+      ) {
+        return null;
+      }
+      if (
+        watermark &&
+        watermark.lastClaimedAt.getTime() > scheduledAt.getTime()
+      ) {
+        return null;
+      }
+      const sameSlotIsActive =
+        watermark?.lastClaimedAt.getTime() === scheduledAt.getTime() &&
+        currentLease !== null &&
+        currentLease.leaseExpiresAt.getTime() > databaseNow.getTime();
+      if (sameSlotIsActive) return null;
+
+      const leaseExpiresAt = new Date(databaseNow.getTime() + ttlMs);
+      const lease = await tx.backgroundJobLease.upsert({
+        where: { name: leaseName },
+        create: {
+          name: leaseName,
+          ownerToken,
+          fence: 1n,
+          heartbeatAt: databaseNow,
+          leaseExpiresAt,
+        },
+        update: {
+          ownerToken,
+          fence: { increment: 1n },
+          heartbeatAt: databaseNow,
+          leaseExpiresAt,
+        },
+        select: { fence: true },
+      });
+      await tx.backgroundJobWatermark.upsert({
+        where: { name: watermarkName },
+        create: { name: watermarkName, lastClaimedAt: scheduledAt },
+        update: { lastClaimedAt: scheduledAt },
+      });
+
+      return {
+        tenantId,
+        branchId,
+        scheduledAt,
+        ownerToken,
+        fence: lease.fence,
+        leaseName,
+        lockIdentity,
+      };
+    });
+  }
+
+  private async completeBranchScan(claim: BranchScanClaim): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const databaseNow = await this.assertBranchScanClaim(tx, claim, false);
+      const completed = await tx.backgroundJobWatermark.updateMany({
+        where: {
+          name: alertScanWatermarkName(claim.tenantId, claim.branchId),
+          lastClaimedAt: claim.scheduledAt,
+          OR: [
+            { lastCompletedAt: null },
+            { lastCompletedAt: { lt: claim.scheduledAt } },
+          ],
+        },
+        data: { lastCompletedAt: claim.scheduledAt },
+      });
+      if (completed.count !== 1) throw new AlertsEngineFenceLostError();
+      await tx.backgroundJobLease.updateMany({
+        where: {
+          name: claim.leaseName,
+          ownerToken: claim.ownerToken,
+          fence: claim.fence,
+        },
+        data: { heartbeatAt: databaseNow, leaseExpiresAt: databaseNow },
+      });
+    });
+  }
+
+  private async abandonBranchScan(claim: BranchScanClaim): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      await this.lockBranchScan(tx, claim.lockIdentity);
+      const [watermark, lease, databaseNow] = await Promise.all([
+        tx.backgroundJobWatermark.findUnique({
+          where: {
+            name: alertScanWatermarkName(claim.tenantId, claim.branchId),
+          },
+        }),
+        tx.backgroundJobLease.findUnique({
+          where: { name: claim.leaseName },
+        }),
+        this.databaseNow(tx),
+      ]);
+      if (
+        !watermark ||
+        watermark.lastClaimedAt.getTime() !== claim.scheduledAt.getTime() ||
+        !lease ||
+        lease.ownerToken !== claim.ownerToken ||
+        lease.fence !== claim.fence
+      ) {
+        return;
+      }
+
+      if (watermark.lastCompletedAt) {
+        await tx.backgroundJobWatermark.update({
+          where: { name: watermark.name },
+          data: { lastClaimedAt: watermark.lastCompletedAt },
+        });
+      } else {
+        await tx.backgroundJobWatermark.delete({
+          where: { name: watermark.name },
+        });
+      }
+      await tx.backgroundJobLease.updateMany({
+        where: {
+          name: claim.leaseName,
+          ownerToken: claim.ownerToken,
+          fence: claim.fence,
+        },
+        data: { heartbeatAt: databaseNow, leaseExpiresAt: databaseNow },
+      });
+    });
+  }
+
+  private async withBranchScanEffect<T>(
+    claim: BranchScanClaim,
+    operation: (tx: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    return this.prisma.$transaction(
+      async (tx) => {
+        await this.assertBranchScanClaim(tx, claim, true);
+        return operation(tx);
+      },
+      { maxWait: 5_000, timeout: 30_000 },
+    );
+  }
+
+  private async upsertAlert(
+    claim: BranchScanClaim,
+    input: AlertInput,
+  ): Promise<void> {
+    const alert = await this.withBranchScanEffect(claim, (tx) =>
+      this.alerts.createOrUpdate(input, tx, false),
+    );
+    this.alerts.publishUpsert(input, alert);
+  }
+
+  private async resolveStaleAlerts(
+    claim: BranchScanClaim,
+    types: string[],
+    activeEntityIds: string[],
+  ): Promise<void> {
+    const resolved = await this.withBranchScanEffect(claim, (tx) =>
+      this.alerts.resolveStale(
+        claim.tenantId,
+        claim.branchId,
+        types,
+        activeEntityIds,
+        tx,
+        false,
+      ),
+    );
+    if (resolved > 0) {
+      this.alerts.publishResolvedStale(claim.tenantId, claim.branchId, types);
+    }
+  }
+
+  private async assertBranchScanClaim(
+    tx: Prisma.TransactionClient,
+    claim: BranchScanClaim,
+    renew: boolean,
+  ): Promise<Date> {
+    await this.lockBranchScan(tx, claim.lockIdentity);
+    const databaseNow = await this.databaseNow(tx);
+    const [watermark, lease] = await Promise.all([
+      tx.backgroundJobWatermark.findUnique({
+        where: {
+          name: alertScanWatermarkName(claim.tenantId, claim.branchId),
+        },
+      }),
+      tx.backgroundJobLease.findUnique({
+        where: { name: claim.leaseName },
+      }),
+    ]);
+    if (
+      !watermark ||
+      watermark.lastClaimedAt.getTime() !== claim.scheduledAt.getTime() ||
+      !lease ||
+      lease.ownerToken !== claim.ownerToken ||
+      lease.fence !== claim.fence ||
+      lease.leaseExpiresAt.getTime() <= databaseNow.getTime()
+    ) {
+      throw new AlertsEngineFenceLostError();
+    }
+
+    if (renew) {
+      const renewed = await tx.backgroundJobLease.updateMany({
+        where: {
+          name: claim.leaseName,
+          ownerToken: claim.ownerToken,
+          fence: claim.fence,
+          leaseExpiresAt: { gt: databaseNow },
+        },
+        data: {
+          heartbeatAt: databaseNow,
+          leaseExpiresAt: new Date(
+            databaseNow.getTime() + this.scanFenceTtlMs(),
+          ),
+        },
+      });
+      if (renewed.count !== 1) throw new AlertsEngineFenceLostError();
+    }
+    return databaseNow;
+  }
+
+  private lockBranchScan(
+    tx: Prisma.TransactionClient,
+    lockIdentity: string,
+  ): Promise<unknown> {
+    return tx.$queryRaw(
+      Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockIdentity}, 0)) IS NULL AS "locked"`,
+    );
+  }
+
+  private async databaseNow(tx: Prisma.TransactionClient): Promise<Date> {
+    const rows = await tx.$queryRaw<Array<{ now: Date }>>`
+      SELECT CURRENT_TIMESTAMP AS "now"
+    `;
+    const now = rows[0]?.now;
+    if (!(now instanceof Date)) throw new Error('Database clock unavailable');
+    return now;
+  }
+
+  private scanFenceTtlMs(): number {
+    const configured = Number(
+      this.config.get<number>('BACKGROUND_JOBS_LEASE_TIMEOUT_MS', 300_000) ??
+        300_000,
+    );
+    return Number.isFinite(configured) && configured > 0 ? configured : 300_000;
+  }
+
+  private logFailure(scope: string, error: unknown, branchId?: string): void {
+    this.logger.error(
+      JSON.stringify({
+        event: 'operational_alerts_scan_failed',
+        scope,
+        ...(branchId ? { branchRef: opaqueOperationalRef(branchId) } : {}),
+        ...safeErrorDescriptor(error),
+      }),
+    );
   }
 
   // ---- Cozinha / Bar atrasados ------------------------------------------
@@ -101,6 +479,8 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
       lateOrderThresholdMinutes: number;
       criticalOrderThresholdMinutes: number;
     },
+    now: Date,
+    claim: BranchScanClaim,
   ) {
     const tickets = await this.prisma.kitchenTicket.findMany({
       where: {
@@ -128,7 +508,7 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     const barLate: string[] = [];
     const barCritical: string[] = [];
     for (const ticket of tickets) {
-      const minutes = minutesSince(ticket.createdAt);
+      const minutes = minutesSince(ticket.createdAt, now);
       if (minutes < settings.lateOrderThresholdMinutes) continue;
       const critical = minutes >= settings.criticalOrderThresholdMinutes;
       const isBar = ticket.kitchenStation.type === 'BAR';
@@ -145,7 +525,7 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
         kitchenCritical.push(ticket.id);
       else kitchenLate.push(ticket.id);
       const label = tableLabel(ticket.order?.session?.table);
-      await this.alerts.createOrUpdate({
+      await this.upsertAlert(claim, {
         ...ctx,
         type,
         severity: critical ? AlertSeverity.CRITICAL : AlertSeverity.WARNING,
@@ -161,30 +541,14 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
         },
       });
     }
-    await this.alerts.resolveStale(
-      ctx.tenantId,
-      ctx.branchId,
-      ['KITCHEN_TICKET_LATE'],
-      kitchenLate,
-    );
-    await this.alerts.resolveStale(
-      ctx.tenantId,
-      ctx.branchId,
+    await this.resolveStaleAlerts(claim, ['KITCHEN_TICKET_LATE'], kitchenLate);
+    await this.resolveStaleAlerts(
+      claim,
       ['KITCHEN_TICKET_CRITICAL'],
       kitchenCritical,
     );
-    await this.alerts.resolveStale(
-      ctx.tenantId,
-      ctx.branchId,
-      ['BAR_TICKET_LATE'],
-      barLate,
-    );
-    await this.alerts.resolveStale(
-      ctx.tenantId,
-      ctx.branchId,
-      ['BAR_TICKET_CRITICAL'],
-      barCritical,
-    );
+    await this.resolveStaleAlerts(claim, ['BAR_TICKET_LATE'], barLate);
+    await this.resolveStaleAlerts(claim, ['BAR_TICKET_CRITICAL'], barCritical);
   }
 
   // ---- Mesas -------------------------------------------------------------
@@ -196,6 +560,8 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
       waitingPaymentAlertMinutes: number;
       dirtyTableAlertMinutes: number;
     },
+    now: Date,
+    claim: BranchScanClaim,
   ) {
     const tables = await this.prisma.restaurantTable.findMany({
       where: { ...ctx },
@@ -223,15 +589,16 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
       if (
         table.status === TableStatus.WAITING_PAYMENT &&
         settings.waitingPaymentAlertMinutes > 0 &&
-        minutesSince(table.updatedAt) >= settings.waitingPaymentAlertMinutes
+        minutesSince(table.updatedAt, now) >=
+          settings.waitingPaymentAlertMinutes
       ) {
         waiting.push(table.id);
-        await this.alerts.createOrUpdate({
+        await this.upsertAlert(claim, {
           ...ctx,
           type: 'TABLE_WAITING_PAYMENT_TOO_LONG',
           severity: AlertSeverity.WARNING,
           title: 'Conta aguardando pagamento',
-          message: `${label} está aguardando pagamento há ${minutesSince(table.updatedAt)} min.`,
+          message: `${label} está aguardando pagamento há ${minutesSince(table.updatedAt, now)} min.`,
           entity: 'RestaurantTable',
           entityId: table.id,
         });
@@ -240,15 +607,15 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
       if (
         table.status === TableStatus.DIRTY &&
         settings.dirtyTableAlertMinutes > 0 &&
-        minutesSince(table.updatedAt) >= settings.dirtyTableAlertMinutes
+        minutesSince(table.updatedAt, now) >= settings.dirtyTableAlertMinutes
       ) {
         dirty.push(table.id);
-        await this.alerts.createOrUpdate({
+        await this.upsertAlert(claim, {
           ...ctx,
           type: 'TABLE_DIRTY_TOO_LONG',
           severity: AlertSeverity.INFO,
           title: 'Mesa suja',
-          message: `${label} está suja há ${minutesSince(table.updatedAt)} min.`,
+          message: `${label} está suja há ${minutesSince(table.updatedAt, now)} min.`,
           entity: 'RestaurantTable',
           entityId: table.id,
         });
@@ -258,39 +625,28 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
       if (
         openedAt &&
         settings.occupiedTableAlertMinutes > 0 &&
-        minutesSince(openedAt) >= settings.occupiedTableAlertMinutes
+        minutesSince(openedAt, now) >= settings.occupiedTableAlertMinutes
       ) {
         occupied.push(table.id);
-        await this.alerts.createOrUpdate({
+        await this.upsertAlert(claim, {
           ...ctx,
           type: 'TABLE_OCCUPIED_TOO_LONG',
           severity: AlertSeverity.INFO,
           title: 'Mesa ocupada há muito tempo',
-          message: `${label} está ocupada há ${formatElapsed(minutesSince(openedAt))}.`,
+          message: `${label} está ocupada há ${formatElapsed(minutesSince(openedAt, now))}.`,
           entity: 'RestaurantTable',
           entityId: table.id,
         });
       }
     }
 
-    await this.alerts.resolveStale(
-      ctx.tenantId,
-      ctx.branchId,
+    await this.resolveStaleAlerts(
+      claim,
       ['TABLE_WAITING_PAYMENT_TOO_LONG'],
       waiting,
     );
-    await this.alerts.resolveStale(
-      ctx.tenantId,
-      ctx.branchId,
-      ['TABLE_DIRTY_TOO_LONG'],
-      dirty,
-    );
-    await this.alerts.resolveStale(
-      ctx.tenantId,
-      ctx.branchId,
-      ['TABLE_OCCUPIED_TOO_LONG'],
-      occupied,
-    );
+    await this.resolveStaleAlerts(claim, ['TABLE_DIRTY_TOO_LONG'], dirty);
+    await this.resolveStaleAlerts(claim, ['TABLE_OCCUPIED_TOO_LONG'], occupied);
   }
 
   // ---- Estoque -----------------------------------------------------------
@@ -298,14 +654,10 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
   private async checkLowStock(
     ctx: Ctx,
     settings: { lowStockAlertEnabled: boolean },
+    claim: BranchScanClaim,
   ) {
     if (!settings.lowStockAlertEnabled) {
-      await this.alerts.resolveStale(
-        ctx.tenantId,
-        ctx.branchId,
-        ['LOW_STOCK', 'OUT_OF_STOCK'],
-        [],
-      );
+      await this.resolveStaleAlerts(claim, ['LOW_STOCK', 'OUT_OF_STOCK'], []);
       return;
     }
     const ingredients = await this.prisma.ingredient.findMany({
@@ -326,7 +678,7 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
       const min = Number(ing.minimumStock);
       if (current <= 0) {
         out.push(ing.id);
-        await this.alerts.createOrUpdate({
+        await this.upsertAlert(claim, {
           ...ctx,
           type: 'OUT_OF_STOCK',
           severity: AlertSeverity.CRITICAL,
@@ -338,7 +690,7 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
         });
       } else if (current <= min) {
         low.push(ing.id);
-        await this.alerts.createOrUpdate({
+        await this.upsertAlert(claim, {
           ...ctx,
           type: 'LOW_STOCK',
           severity: AlertSeverity.WARNING,
@@ -350,18 +702,8 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
         });
       }
     }
-    await this.alerts.resolveStale(
-      ctx.tenantId,
-      ctx.branchId,
-      ['OUT_OF_STOCK'],
-      out,
-    );
-    await this.alerts.resolveStale(
-      ctx.tenantId,
-      ctx.branchId,
-      ['LOW_STOCK'],
-      low,
-    );
+    await this.resolveStaleAlerts(claim, ['OUT_OF_STOCK'], out);
+    await this.resolveStaleAlerts(claim, ['LOW_STOCK'], low);
   }
 
   // ---- Reservas ----------------------------------------------------------
@@ -372,8 +714,10 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
       reservationArrivalToleranceMinutes: number;
       reservationNoShowAfterMinutes: number;
     },
+    scheduledAt: Date,
+    claim: BranchScanClaim,
   ) {
-    const now = Date.now();
+    const now = scheduledAt.getTime();
     const horizon = new Date(now + 60 * 60_000);
     const reservations = await this.prisma.reservation.findMany({
       where: {
@@ -393,26 +737,34 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
       // Reserva muito atrasada (fora da janela operacional) = abandonada:
       // encerra como no-show automaticamente, sem alerta vivo.
       if (lateBy >= STALE_OPERATIONAL_MIN) {
-        await this.prisma.reservation.update({
-          where: { id: r.id },
-          data: { status: ReservationStatus.NO_SHOW },
-        });
-        await this.audit.create({
-          tenantId: ctx.tenantId,
-          branchId: ctx.branchId,
-          action: 'reservation.auto_no_show',
-          entity: 'Reservation',
-          entityId: r.id,
-          metadata: {
-            lateMinutes: lateBy,
-            reason: 'stale_confirmed_reservation',
-          },
+        await this.withBranchScanEffect(claim, async (tx) => {
+          const changed = await tx.reservation.updateMany({
+            where: {
+              id: r.id,
+              ...ctx,
+              status: ReservationStatus.CONFIRMED,
+            },
+            data: { status: ReservationStatus.NO_SHOW },
+          });
+          if (changed.count === 0) return;
+
+          await this.audit.createWithin(tx, {
+            tenantId: ctx.tenantId,
+            branchId: ctx.branchId,
+            action: 'reservation.auto_no_show',
+            entity: 'Reservation',
+            entityId: r.id,
+            metadata: {
+              lateMinutes: lateBy,
+              reason: 'stale_confirmed_reservation',
+            },
+          });
         });
         continue;
       }
       if (lateBy >= settings.reservationNoShowAfterMinutes) {
         noShow.push(r.id);
-        await this.alerts.createOrUpdate({
+        await this.upsertAlert(claim, {
           ...ctx,
           type: 'RESERVATION_NO_SHOW_SUGGESTED',
           severity: AlertSeverity.WARNING,
@@ -423,7 +775,7 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
         });
       } else if (lateBy >= settings.reservationArrivalToleranceMinutes) {
         delayed.push(r.id);
-        await this.alerts.createOrUpdate({
+        await this.upsertAlert(claim, {
           ...ctx,
           type: 'RESERVATION_ARRIVAL_DELAYED',
           severity: AlertSeverity.WARNING,
@@ -434,7 +786,7 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
         });
       } else if (diffMin >= 0 && diffMin <= 30) {
         upcoming.push(r.id);
-        await this.alerts.createOrUpdate({
+        await this.upsertAlert(claim, {
           ...ctx,
           type: 'RESERVATION_UPCOMING',
           severity: AlertSeverity.INFO,
@@ -445,21 +797,14 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
         });
       }
     }
-    await this.alerts.resolveStale(
-      ctx.tenantId,
-      ctx.branchId,
-      ['RESERVATION_UPCOMING'],
-      upcoming,
-    );
-    await this.alerts.resolveStale(
-      ctx.tenantId,
-      ctx.branchId,
+    await this.resolveStaleAlerts(claim, ['RESERVATION_UPCOMING'], upcoming);
+    await this.resolveStaleAlerts(
+      claim,
       ['RESERVATION_ARRIVAL_DELAYED'],
       delayed,
     );
-    await this.alerts.resolveStale(
-      ctx.tenantId,
-      ctx.branchId,
+    await this.resolveStaleAlerts(
+      claim,
       ['RESERVATION_NO_SHOW_SUGGESTED'],
       noShow,
     );
@@ -467,7 +812,12 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
 
   // ---- Fila --------------------------------------------------------------
 
-  private async checkWaitlist(ctx: Ctx, _settings: unknown) {
+  private async checkWaitlist(
+    ctx: Ctx,
+    _settings: unknown,
+    now: Date,
+    claim: BranchScanClaim,
+  ) {
     void _settings;
     const entries = await this.prisma.waitlistEntry.findMany({
       where: { ...ctx, status: WaitlistStatus.WAITING },
@@ -480,28 +830,39 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     });
     const active: string[] = [];
     for (const entry of entries) {
-      const waited = minutesSince(entry.createdAt);
+      const waited = minutesSince(entry.createdAt, now);
       const quote = entry.quotedWaitMinutes ?? 30;
       // Espera fora da janela operacional = cliente foi embora: expira a entrada
       // automaticamente, sem alerta vivo com minutos absurdos.
       if (waited >= STALE_OPERATIONAL_MIN) {
-        await this.prisma.waitlistEntry.update({
-          where: { id: entry.id },
-          data: { status: WaitlistStatus.EXPIRED },
-        });
-        await this.audit.create({
-          tenantId: ctx.tenantId,
-          branchId: ctx.branchId,
-          action: 'waitlist.auto_expired',
-          entity: 'WaitlistEntry',
-          entityId: entry.id,
-          metadata: { waitedMinutes: waited, reason: 'stale_waitlist_entry' },
+        await this.withBranchScanEffect(claim, async (tx) => {
+          const changed = await tx.waitlistEntry.updateMany({
+            where: {
+              id: entry.id,
+              ...ctx,
+              status: WaitlistStatus.WAITING,
+            },
+            data: { status: WaitlistStatus.EXPIRED },
+          });
+          if (changed.count === 0) return;
+
+          await this.audit.createWithin(tx, {
+            tenantId: ctx.tenantId,
+            branchId: ctx.branchId,
+            action: 'waitlist.auto_expired',
+            entity: 'WaitlistEntry',
+            entityId: entry.id,
+            metadata: {
+              waitedMinutes: waited,
+              reason: 'stale_waitlist_entry',
+            },
+          });
         });
         continue;
       }
       if (waited < quote) continue;
       active.push(entry.id);
-      await this.alerts.createOrUpdate({
+      await this.upsertAlert(claim, {
         ...ctx,
         type: 'WAITLIST_WAITING_TOO_LONG',
         severity: AlertSeverity.WARNING,
@@ -511,19 +872,14 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
         entityId: entry.id,
       });
     }
-    await this.alerts.resolveStale(
-      ctx.tenantId,
-      ctx.branchId,
-      ['WAITLIST_WAITING_TOO_LONG'],
-      active,
-    );
+    await this.resolveStaleAlerts(claim, ['WAITLIST_WAITING_TOO_LONG'], active);
   }
 }
 
 type Ctx = { tenantId: string; branchId: string };
 
-function minutesSince(date: Date): number {
-  return Math.max(0, Math.floor((Date.now() - date.getTime()) / 60_000));
+function minutesSince(date: Date, now: Date): number {
+  return Math.max(0, Math.floor((now.getTime() - date.getTime()) / 60_000));
 }
 
 function formatElapsed(minutes: number): string {
@@ -536,4 +892,20 @@ function tableLabel(
 ): string {
   if (!table) return 'Mesa';
   return table.name ?? `Mesa ${table.code}`;
+}
+
+function alertScanWatermarkName(tenantId: string, branchId: string): string {
+  return `operational-alerts.scan:${opaqueOperationalRef(
+    `${tenantId}\0${branchId}`,
+  )}`;
+}
+
+function alertScanLeaseName(tenantId: string, branchId: string): string {
+  return `operational-alerts.owner:${opaqueOperationalRef(
+    `${tenantId}\0${branchId}`,
+  )}`;
+}
+
+function alertScanLockIdentity(tenantId: string, branchId: string): string {
+  return JSON.stringify(['operational-alerts.scan-v2', tenantId, branchId]);
 }

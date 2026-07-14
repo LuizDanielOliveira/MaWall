@@ -1,21 +1,25 @@
-# Background jobs — operação da Onda 2
+# Background jobs — operação da Onda 2C.1
 
 ## Escopo entregue
 
-Esta extração move três ciclos críticos para BullMQ/Redis:
+Esta extração move cinco ciclos críticos para BullMQ/Redis:
 
 - `projection.catch-up`: atualiza todos os read models a partir do Event Store;
 - `deadline.scan`: detecta prazos operacionais vencidos;
+- `operational-load.capture`: captura o risco operacional por filial;
+- `operational-alerts.scan`: verifica alertas operacionais e transições
+  automáticas vencidas;
 - `outbox.relay`: publica no Kafka os eventos já persistidos no outbox.
 
 O relay só é agendado quando Kafka está configurado e o kill switch do outbox
-permite. Sem Kafka, ele não participa do cálculo de lag/readiness. Os timers de
-carga operacional, alert engine e monitores da Sinapse continuam na API nesta
-fatia. O entrypoint do worker os desliga para não criar uma segunda cópia
-acidental. O autopilot continua com default `AUTOPILOT_ENABLED=false` e esta
-mudança não altera seu gate.
+permite. Sem Kafka, ele não participa do cálculo de lag/readiness. Em produção,
+API e worker não mantêm timers globais de carga ou alertas: a API registra os
+schedulers estáveis e o worker executa os jobs. O fallback com timers inline
+existe somente em development/test sem Redis. Os quatro monitores da Sinapse
+continuam fora da fila nesta fatia. O autopilot continua com default
+`AUTOPILOT_ENABLED=false` e esta mudança não altera seu gate.
 
-A Inbox transacional é uma fronteira de consumo, não um quarto job BullMQ. Ela
+A Inbox transacional é uma fronteira de consumo, não um sexto job BullMQ. Ela
 está disponível para consumers Kafka, mas ainda não existe um consumer produtivo
 implantado. Os dois consumers atuais são processos filhos exclusivos da prova
 automatizada.
@@ -27,8 +31,8 @@ Em produção devem existir pelo menos dois processos do mesmo artefato:
 1. API: `node dist/main`, com `BACKGROUND_JOBS_ROLE=api`;
 2. worker: `node dist/worker`, que fixa o papel `worker` antes do bootstrap.
 
-Essa topologia continua outbound-only. A Onda 2C deve atribuir ownership
-exclusivo aos timers restantes e adicionar um processo consumer Kafka
+Essa topologia continua outbound-only. A continuação da Onda 2C deve extrair os
+quatro timers restantes da Sinapse e adicionar um processo consumer Kafka
 produtivo; não reutilize o processo de prova como entrypoint operacional.
 
 O entrypoint usa uma fronteira de importação dinâmica: papel, modo e timers são
@@ -41,15 +45,56 @@ A API registra os schedulers no Redis. O worker consome a fila. O
 `upsertJobScheduler` usa IDs estáveis, portanto várias réplicas da API convergem
 para os mesmos agendamentos habilitados em vez de criar cópias.
 
-Projeções e deadlines têm duas barreiras de concorrência:
+A fila compartilhada usa prioridades BullMQ explícitas. `outbox.relay`,
+`deadline.scan` e `projection.catch-up` formam a faixa crítica com prioridade
+`1` e preservam FIFO entre si; `operational-alerts.scan` usa `10` e
+`operational-load.capture`, `20`. Nenhum job operacional é criado sem
+prioridade. A concorrência padrão do worker é `3`: mesmo se os dois monitores
+mais longos estiverem ativos, uma faixa continua disponível para o trabalho
+crítico. Prioridade não interrompe job já ativo, portanto reduzir a concorrência
+abaixo de `3` é rejeitado no perfil consumidor.
+
+Projeções, deadlines, carga e alertas têm duas barreiras de concorrência:
 
 - lease/lock do BullMQ durante a execução;
-- `pg_try_advisory_xact_lock` por tipo de job, liberado automaticamente quando
-  a transação termina ou o processo morre.
+- lease PostgreSQL durável por tipo de job, com `ownerToken`, heartbeat, expiração
+  e fencing token monotônico. O CAS impede um dono antigo de renovar ou liberar
+  a lease recuperada por outra réplica sem manter uma conexão/transação ociosa.
 
 Se dois ciclos do mesmo tipo se sobrepuserem, o segundo é coalescido. A
 idempotência de domínio continua apoiada nos checkpoints transacionais das
-projeções e no `UPDATE ... WHERE status=PENDING` dos deadlines.
+projeções e no `UPDATE ... WHERE status=PENDING` dos deadlines. Carga e alertas
+também revalidam seus kill switches no processador, portanto desabilitar a
+função entre o agendamento e a execução impede o efeito do job já enfileirado.
+
+No BullMQ 5.78, a identidade do scheduler recorrente está em
+`job.repeatJobKey`. Para schedulers `{ every }`, o Lua não persiste
+`opts.prevMillis`: o instante lógico é o epoch no sufixo do ID canônico
+`repeat:<schedulerId>:<epoch>`. Como `schedulerId` pode conter `:`, o worker
+primeiro calcula o prefixo exato `repeat:${schedulerId}:` e só então aceita um
+sufixo decimal canônico, seguro e positivo. No contrato de dados v2,
+`data.schedulerId` deve ser exatamente igual a `job.repeatJobKey`. Quando
+`opts.prevMillis` existir, como em schedulers cron, ele é somente um cross-check
+obrigatório e deve ser igual ao epoch extraído. Ausência, divergência ou formato
+ambíguo falham fechado. `job.timestamp` é horário de enqueue e nunca é usado
+como slot de scheduler v2. O formato v1 permanece apenas para compatibilidade;
+novos schedulers escrevem v2.
+
+Retry da mesma execução reutiliza esse instante em vez de observar um novo
+relógio. Para carga, o ID do snapshot é um SHA-256 determinístico de tenant,
+filial e instante agendado. Um advisory lock transacional serializa a filial;
+retry idêntico retorna `deduplicated` e uma execução antiga que chega depois de
+um snapshot mais novo retorna `superseded`. Snapshot e eventual
+`overload.detected` são confirmados na mesma transação.
+
+Alertas aplicam compare-and-set por tenant, filial, entidade e estado esperado
+antes de marcar reserva como `NO_SHOW` ou espera como `EXPIRED`. A alteração e a
+auditoria durável são atômicas; falha na auditoria reverte a transição. Falhas
+parciais são agregadas e lançadas no modo worker para acionar retry/DLQ, em vez
+de produzir uma conclusão verde incompleta. Um watermark durável por filial
+avança antes dos efeitos e só confirma ao final: T1 falha, T2 conclui e o retry
+de T1 retorna `superseded` sem recriar nem resolver alertas. Um índice parcial
+único e tratamento de `P2002` fecham a corrida de criação do mesmo alerta ativo.
 
 O outbox usa claim concorrente com `FOR UPDATE SKIP LOCKED` e `lockedBy`. A
 transação termina antes do I/O com Kafka; nenhum advisory lock ou transação de
@@ -83,41 +128,45 @@ provada para replay histórico.
 
 ## Configuração
 
-| Variável                                    |         Default | Uso                                               |
-| ------------------------------------------- | --------------: | ------------------------------------------------- |
-| `BACKGROUND_JOBS_MODE`                      |          `auto` | `auto`, `queue`, `inline` ou `off`                |
-| `BACKGROUND_JOBS_ROLE`                      |          `auto` | `api`, `worker` ou `all`                          |
-| `BACKGROUND_JOBS_QUEUE_PREFIX`              | `restaurant-os` | namespace Redis sem dados de tenant               |
-| `BACKGROUND_JOBS_CONCURRENCY`               |             `1` | concorrência do worker, máximo 16                 |
-| `BACKGROUND_JOBS_ATTEMPTS`                  |             `5` | tentativas antes da DLQ                           |
-| `BACKGROUND_JOBS_BACKOFF_MS`                |          `1000` | base do backoff exponencial                       |
-| `BACKGROUND_JOBS_LOCK_DURATION_MS`          |        `120000` | lease BullMQ                                      |
-| `BACKGROUND_JOBS_LEASE_TIMEOUT_MS`          |        `300000` | timeout do advisory lock/transação                |
-| `BACKGROUND_JOBS_HEARTBEAT_INTERVAL_MS`     |          `5000` | frequência do heartbeat distribuído               |
-| `BACKGROUND_JOBS_HEARTBEAT_TTL_MS`          |         `15000` | expiração de worker sem heartbeat                 |
-| `BACKGROUND_JOBS_OBSERVABILITY_INTERVAL_MS` |          `5000` | frequência do probe BullMQ                        |
-| `BACKGROUND_JOBS_SNAPSHOT_MAX_AGE_MS`       |         `15000` | idade máxima do último probe válido               |
-| `BACKGROUND_JOBS_MAX_LAG_MULTIPLIER`        |             `3` | janelas sem conclusão antes de falhar readiness   |
-| `BACKGROUND_JOBS_REDRIVE_ENABLED`           |         `false` | kill switch do redrive manual                     |
-| `PROJECTIONS_SCHEDULER_INTERVAL_MS`         |          `2000` | intervalo da projeção                             |
-| `DEADLINE_MONITOR_INTERVAL_MS`              |          `5000` | intervalo dos deadlines                           |
-| `OUTBOX_RELAY_INTERVAL_MS`                  |          `1000` | intervalo do relay quando Kafka está ativo        |
-| `OUTBOX_LOCK_TIMEOUT_MS`                    |        `120000` | prazo para recuperar lease sem heartbeat          |
-| `OUTBOX_LOCK_HEARTBEAT_MS`                  |         `20000` | renovação CAS durante publish Kafka longo         |
-| `OUTBOX_PUBLISH_MAX_WAIT_MS`                |        `300000` | teto absoluto de espera; nunca renova para sempre |
-| `OUTBOX_DATABASE_STATEMENT_TIMEOUT_MS`      |          `5000` | teto SQL crítico; faixa permitida 1000–30000 ms   |
-| `OUTBOX_QUARANTINE_HEARTBEAT_MS`             |         `20000` | frequência singleflight da quarentena distribuída |
-| `OUTBOX_QUARANTINE_TTL_MS`                   |        `120000` | expiração após o processo afetado parar           |
-| `OUTBOX_MAX_ATTEMPTS`                       |            `10` | tentativas antes de `DEAD_LETTER`                 |
-| `OUTBOX_RETRY_BASE_MS`                      |          `1000` | base do backoff do relay                          |
-| `OUTBOX_RETRY_MAX_MS`                       |         `60000` | teto do backoff do relay                          |
-| `OUTBOX_OBSERVABILITY_INTERVAL_MS`           |         `10000` | intervalo do snapshot operacional do outbox       |
-| `OUTBOX_SNAPSHOT_MAX_AGE_MS`                 |         `30000` | frescor máximo aceito pelo health operacional     |
-| `OUTBOX_REDRIVE_ENABLED`                    |         `false` | kill switch do redrive manual do outbox           |
-| `KAFKA_REQUEST_TIMEOUT_MS`                  |         `15000` | timeout de cada request Kafka                     |
-| `KAFKA_RETRY_INITIAL_MS`                    |           `300` | espera inicial do retry Kafka                     |
-| `KAFKA_RETRY_MAX_MS`                        |          `3000` | teto de espera entre retries Kafka                |
-| `KAFKA_RETRY_COUNT`                         |             `5` | retries internos por publish                      |
+| Variável                                    |         Default | Uso                                                |
+| ------------------------------------------- | --------------: | -------------------------------------------------- |
+| `BACKGROUND_JOBS_MODE`                      |          `auto` | `auto`, `queue`, `inline` ou `off`                 |
+| `BACKGROUND_JOBS_ROLE`                      |          `auto` | `api`, `worker` ou `all`                           |
+| `BACKGROUND_JOBS_QUEUE_PREFIX`              | `restaurant-os` | namespace Redis sem dados de tenant                |
+| `BACKGROUND_JOBS_CONCURRENCY`               |             `3` | worker: mínimo 3, máximo 16 e duas conexões livres |
+| `BACKGROUND_JOBS_ATTEMPTS`                  |             `5` | tentativas antes da DLQ                            |
+| `BACKGROUND_JOBS_BACKOFF_MS`                |          `1000` | base do backoff exponencial                        |
+| `BACKGROUND_JOBS_LOCK_DURATION_MS`          |        `120000` | lease BullMQ                                       |
+| `BACKGROUND_JOBS_LEASE_TIMEOUT_MS`          |        `300000` | TTL renovável da lease PostgreSQL durável          |
+| `BACKGROUND_JOBS_HEARTBEAT_INTERVAL_MS`     |          `5000` | frequência do heartbeat distribuído                |
+| `BACKGROUND_JOBS_HEARTBEAT_TTL_MS`          |         `15000` | expiração de worker sem heartbeat                  |
+| `BACKGROUND_JOBS_OBSERVABILITY_INTERVAL_MS` |          `5000` | frequência do probe BullMQ                         |
+| `BACKGROUND_JOBS_SNAPSHOT_MAX_AGE_MS`       |         `15000` | idade máxima do último probe válido                |
+| `BACKGROUND_JOBS_MAX_LAG_MULTIPLIER`        |             `3` | janelas sem conclusão antes de falhar readiness    |
+| `BACKGROUND_JOBS_REDRIVE_ENABLED`           |         `false` | kill switch do redrive manual                      |
+| `PROJECTIONS_SCHEDULER_INTERVAL_MS`         |          `2000` | intervalo da projeção                              |
+| `DEADLINE_MONITOR_INTERVAL_MS`              |          `5000` | intervalo dos deadlines                            |
+| `LOAD_MONITOR_ENABLED`                      |          `auto` | kill switch da captura de carga                    |
+| `LOAD_MONITOR_INTERVAL_MS`                  |         `15000` | intervalo da captura de carga                      |
+| `ALERTS_ENGINE_ENABLED`                     |          `auto` | kill switch da varredura de alertas                |
+| `ALERTS_ENGINE_INTERVAL_MS`                 |         `60000` | intervalo da varredura de alertas                  |
+| `OUTBOX_RELAY_INTERVAL_MS`                  |          `1000` | intervalo do relay quando Kafka está ativo         |
+| `OUTBOX_LOCK_TIMEOUT_MS`                    |        `120000` | prazo para recuperar lease sem heartbeat           |
+| `OUTBOX_LOCK_HEARTBEAT_MS`                  |         `20000` | renovação CAS durante publish Kafka longo          |
+| `OUTBOX_PUBLISH_MAX_WAIT_MS`                |        `300000` | teto absoluto de espera; nunca renova para sempre  |
+| `OUTBOX_DATABASE_STATEMENT_TIMEOUT_MS`      |          `5000` | teto SQL crítico; faixa permitida 1000–30000 ms    |
+| `OUTBOX_QUARANTINE_HEARTBEAT_MS`            |         `20000` | frequência singleflight da quarentena distribuída  |
+| `OUTBOX_QUARANTINE_TTL_MS`                  |        `120000` | expiração após o processo afetado parar            |
+| `OUTBOX_MAX_ATTEMPTS`                       |            `10` | tentativas antes de `DEAD_LETTER`                  |
+| `OUTBOX_RETRY_BASE_MS`                      |          `1000` | base do backoff do relay                           |
+| `OUTBOX_RETRY_MAX_MS`                       |         `60000` | teto do backoff do relay                           |
+| `OUTBOX_OBSERVABILITY_INTERVAL_MS`          |         `10000` | intervalo do snapshot operacional do outbox        |
+| `OUTBOX_SNAPSHOT_MAX_AGE_MS`                |         `30000` | frescor máximo aceito pelo health operacional      |
+| `OUTBOX_REDRIVE_ENABLED`                    |         `false` | kill switch do redrive manual do outbox            |
+| `KAFKA_REQUEST_TIMEOUT_MS`                  |         `15000` | timeout de cada request Kafka                      |
+| `KAFKA_RETRY_INITIAL_MS`                    |           `300` | espera inicial do retry Kafka                      |
+| `KAFKA_RETRY_MAX_MS`                        |          `3000` | teto de espera entre retries Kafka                 |
+| `KAFKA_RETRY_COUNT`                         |             `5` | retries internos por publish                       |
 
 Em `auto`, uma `REDIS_URL` configurada ativa a fila. Sem `REDIS_URL`, somente
 development/test usa o timer legado. Produção sem Redis fica em `off` e emite
@@ -132,9 +181,14 @@ O schema de ambiente rejeita TTL de heartbeat menor ou igual ao intervalo e
 idade máxima de snapshot menor ou igual ao polling. Não relaxe essas invariantes
 para esconder instabilidade: ajuste intervalos e alertas em conjunto. O
 heartbeat da quarentena também precisa caber mais de três vezes no seu TTL.
+No papel `worker`/`all` em modo `queue`, o schema também exige concorrência de
+pelo menos `3` e no máximo `DATABASE_POOL_SIZE - 2`. As duas conexões reservadas
+mantêm margem para heartbeat, health e operações de controle; um worker com o
+default requer pool de pelo menos `5`.
 
 Lease, claim, falha/quarentena e heartbeat não podem esperar o PostgreSQL sem
-limite. Cada transação crítica aplica
+limite. A lease de background não mantém transação durante o handler; seu
+heartbeat usa queries CAS curtas. Cada transação crítica de domínio aplica
 `set_config('statement_timeout', '<n>ms', true)`, usa `timeout` e `maxWait`
 finitos no Prisma e mantém um deadline externo como última barreira. O default
 é 5 segundos e o schema aceita de 1.000 a 30.000 ms. Dimensione intervalos de
@@ -146,10 +200,12 @@ processo. A prova de integração executa `pg_sleep(10)`, espera o cancelamento
 server-side e reutiliza a conexão em seguida, validando que a configuração local
 da transação não vaza para o pool.
 
-No corte local consolidado, build, typecheck e lint ficaram verdes; a matriz
-registrou 116 suítes/586 testes unitários, 9/35 de integração, 1/1 E2E e 44
-migrations aplicadas em schemas descartáveis. Isso ainda não substitui a
-execução remota nem a homologação operacional.
+No corte local consolidado da Onda 2C.1, lint, typecheck e build do monorepo
+ficaram verdes. A matriz registrou 125 suítes/647 testes unitários, 14 suítes/60
+testes de integração, 1 suíte/1 teste E2E e 50 migrations aplicadas em schemas
+descartáveis. A prova multiprocesso API ↔ worker também integra o gate aprovado
+do corte final. Essa evidência não tocou produção e não substitui execução
+remota observada nem homologação operacional.
 
 O schema reserva um orçamento inicial para o publish Kafka:
 `requestTimeout * (retries + 1) + retryMax * retries + 5s`. Durante um publish
@@ -196,15 +252,28 @@ rollout.
 
 ## Deploy e rollout
 
-1. Subir Redis persistente e configurar `REDIS_URL` com TLS quando oferecido.
-2. Publicar a API com `BACKGROUND_JOBS_MODE=queue` e papel `api`.
-3. Confirmar que `producer.state=up` e `schedulersSyncedAt` foi preenchido.
-4. Subir pelo menos um worker com `pnpm --filter api start:worker`.
-5. Confirmar `operational.activeWorkers >= 1` e `ready=true` na API.
-6. Quando Kafka estiver ativo, confirmar HTTP 200 em
+1. Antes do próximo deploy, manter em `false` as seis flags de writers:
+   `PATTERN_MONITOR_ENABLED`, `CONSOLIDATION_MONITOR_ENABLED`,
+   `OUTCOME_MONITOR_ENABLED`, `INITIATIVE_MONITOR_ENABLED`,
+   `ALERTS_ENGINE_ENABLED` e `DEADLINE_MONITOR_ENABLED`.
+2. Aplicar essas variáveis como uma mudança separada e aguardar as instâncias
+   atuais de API/worker reiniciarem com os writers desligados; só então enviar
+   o commit com as migrations. O preflight do artefato novo não consegue
+   inspecionar o ambiente já carregado por uma réplica antiga.
+3. Subir Redis persistente e configurar `REDIS_URL` com TLS quando oferecido.
+4. No deploy do commit, a API atua como único migration owner e executa
+   automaticamente `pre-migration`, migrations e `strict`, nessa ordem.
+5. Manter o worker bloqueado no predeploy enquanto aguarda `strict` por no
+   máximo 180 segundos; no start ele valida `strict` novamente.
+6. Confirmar que `producer.state=up`, `schedulersSyncedAt` foi preenchido,
+   `operational.activeWorkers >= 1` e `ready=true` na API.
+7. Quando Kafka estiver ativo, confirmar HTTP 200 em
    `GET /api/health/operations/outbox` e quarentena zero.
-7. Observar catch-up de projeções, deadlines e, quando habilitado, outbox antes
-   de aumentar réplicas.
+8. Observar catch-up de projeções, deadlines, carga, alertas e, quando
+   habilitado, outbox antes de aumentar réplicas.
+9. Depois do sucesso do schema e da observação controlada, deadlines e alertas
+   podem voltar a ser habilitados. Os quatro monitores da Sinapse permanecem em
+   `false` até serem extraídos e provados como jobs.
 
 O endpoint `GET /api/health/background-jobs` não expõe URL, credencial,
 payload, tenant ou IDs de entidades. Em modo `queue`, responde HTTP 200 apenas
@@ -242,8 +311,8 @@ pnpm --filter api start:dev
 pnpm --filter api start:worker:dev
 ```
 
-Sem essa variável e sem `REDIS_URL`, o desenvolvimento mantém os timers locais
-para não bloquear o fluxo de trabalho.
+Sem essa variável e sem `REDIS_URL`, development/test mantêm os timers locais
+para não bloquear o fluxo de trabalho. Esse fallback é recusado em produção.
 
 ## Prova automatizada entre processos
 
@@ -293,16 +362,32 @@ Falhas usam backoff exponencial e ficam retidas na fila principal por até sete
 dias, respeitando também o limite de 5.000 registros. Após esgotar as
 tentativas, um envelope é gravado em `background-dead-letter-v1`.
 
-A DLQ contém apenas:
+A DLQ usa envelope `schemaVersion=2` e contém apenas:
 
 - nome conhecido do job;
 - hash do ID de execução;
+- para jobs temporais, instante lógico original em ISO-8601 canônico, derivado
+  somente depois de validar `schedulerId`, `repeatJobKey` e o ID canônico;
 - quantidade de tentativas e horário;
 - classe segura do erro e fingerprint SHA-256.
 
 Payload, stack, mensagem, tenant, filial, usuário e entidade não são copiados.
+O `failedReason` é limitado e normalizado antes de participar do fingerprint.
 Se a escrita na DLQ falhar, o job original permanece em `failed` na fila
 principal e um evento `background_jobs_infrastructure_error` é emitido.
+
+O listener `failed` não é a única barreira. No startup do worker e a cada 60
+segundos, um reconciler lê failures finais da fila principal em páginas de 100,
+com teto de cinco páginas por ciclo. O cursor só avança depois que a página foi
+garantida. O ID da DLQ é determinístico; o reconciler consulta esse ID antes de
+gravar e ainda usa o mesmo ID no `add`, fechando a corrida entre workers sem
+duplicar envelopes. Assim, crash do processo ou falha transitória do listener
+é recuperável sem scan ilimitado.
+
+O envelope v1 é aceito somente na fronteira de compatibilidade. Ele não é
+emitido por schedulers novos e não autoriza inventar identidade ou instante
+lógico ausente. Para v2, `schedulerId`, ID canônico e `scheduledAt` precisam
+convergir; qualquer ambiguidade falha fechado.
 
 Não existe redrive automático. O único fluxo suportado é manual, protegido e
 auditável:
@@ -328,6 +413,94 @@ operadores tratando o mesmo envelope ao mesmo tempo. A auditoria durável
 auditoria falhar, nada é reenfileirado. Depois do enqueue é gravada
 `background_job.redrive_queued`; somente então o envelope sai da DLQ. O job de
 destino usa ID determinístico para tornar retry do comando recuperável.
+O redrive v2 exige e reaplica o `scheduledAt` canônico para os jobs temporais
+`operational-load.capture` e `operational-alerts.scan`, em vez de transformar o
+horário do comando administrativo em uma nova janela de negócio. Jobs não
+temporais podem ter `scheduledAt=null` e recebem um timestamp manual controlado
+no redrive. Envelopes v1 temporais sem identidade e instante canônicos são
+recusados; o operador deve reconciliar o estado atual, e não reconstruir uma
+janela por suposição.
+
+Um tombstone Redis do ID da DLQ, com TTL de 30 dias, impede que o reconciler
+ressuscite o envelope depois do redrive. O reconciler verifica o tombstone antes
+e depois da tentativa de escrita; se o redrive vencer a corrida, o envelope
+recriado e o source job ainda em `failed` são removidos. A checagem prévia reduz
+trabalho e a checagem posterior fecha a janela concorrente.
+
+Limite explícito: auditoria em PostgreSQL, enqueue/tombstone em Redis e remoção
+da DLQ não formam uma transação distribuída crash-atômica. Não existe journal
+durável de redrive no banco nesta fatia. IDs determinísticos, lock, auditoria e
+tombstone tornam retries recuperáveis, mas um crash entre stores ainda exige
+reconciliação operacional antes de repetir o comando.
+
+## Preflight e recuperação das migrations da Onda 2C
+
+Antes do próximo deploy, configure estas seis flags como `false` na API e no
+worker:
+
+- `PATTERN_MONITOR_ENABLED`;
+- `CONSOLIDATION_MONITOR_ENABLED`;
+- `OUTCOME_MONITOR_ENABLED`;
+- `INITIATIVE_MONITOR_ENABLED`;
+- `ALERTS_ENGINE_ENABLED`;
+- `DEADLINE_MONITOR_ENABLED`.
+
+Faça essa alteração de variáveis primeiro e aguarde o redeploy/restart das
+instâncias atuais com os seis writers realmente desligados antes de enviar o
+commit das migrations. A checagem `pre-migration` confirma o ambiente do novo
+artefato, mas não consegue provar quais variáveis uma réplica antiga já carregou
+em memória.
+
+O contrato Railway executa automaticamente:
+
+1. API predeploy: `deploy:preflight:api` → preflight `pre-migration` →
+   `prisma migrate deploy` → preflight `strict`;
+2. API start: `deploy:preflight:api` → preflight `strict` → aplicação;
+3. worker predeploy: `deploy:preflight:worker` → espera limitada pelo `strict`
+   por até 180 segundos;
+4. worker start: `deploy:preflight:worker` → preflight `strict` → worker.
+
+Os comandos equivalentes para diagnóstico manual são:
+
+```bash
+pnpm --filter api db:preflight:onda2c:pre
+pnpm --filter api db:migrate:deploy
+pnpm --filter api db:preflight:onda2c:strict
+```
+
+O comando de espera usado pelo worker, quando necessário para diagnóstico, é:
+
+```bash
+pnpm --filter api db:preflight:onda2c:wait
+```
+
+`pre-migration` é recovery-safe para banco vazio, legado ou parcialmente
+migrado e procura drift de tenant/filial e duplicatas ativas sem exigir ainda o
+catálogo final. `strict` exige dados limpos, backfills completos e o catálogo
+exato da Onda 2C.1 — tabelas, colunas, tipos, nullability, defaults, constraints
+e índices esperados. Ambos abrem transação `READ ONLY`, não imprimem IDs e
+falham fechado; não existe correção silenciosa de dado legado.
+
+O preflight deriva o mesmo schema da `DATABASE_URL`, aplica o mesmo
+`search_path` e, por isso, queries raw SQL e ORM inspecionam exatamente o mesmo
+catálogo. Não execute o CLI contra uma URL/schema diferente do serviço.
+
+Depois que API e worker passarem pelo `strict`, `ALERTS_ENGINE_ENABLED` e
+`DEADLINE_MONITOR_ENABLED` podem ser reativadas de forma controlada. As quatro
+flags da Sinapse continuam `false` nesta onda.
+
+Os índices únicos ficam em migrations isoladas com `CREATE INDEX CONCURRENTLY`.
+Se a plataforma interromper uma delas, o PostgreSQL pode deixar índice inválido.
+Nesse caso, não repita cegamente: confirme o nome e a migration afetados e use:
+
+```bash
+DROP INDEX CONCURRENTLY IF EXISTS <nome_do_indice>;
+pnpm --filter api exec prisma migrate resolve --rolled-back <migration>
+```
+
+Depois, faça novo deploy para que `prisma migrate deploy` recrie o índice e o
+`strict` confirme o catálogo. Não marque outra migration nem use `--applied`
+para contornar índice inválido.
 
 Nunca remova registros diretamente no Redis. Se uma etapa falhar, preserve o
 envelope, investigue a auditoria e repita o procedimento manual somente depois
@@ -449,17 +622,17 @@ Alertas mínimos recomendados:
 
 ### Diagnóstico por sintoma
 
-| Sintoma | Interpretação | Primeira ação segura |
-| --- | --- | --- |
-| `state=down` | probe Redis/BullMQ falhou | verificar Redis, rede e logs sanitizados |
-| `state=stale` | API parou de atualizar o snapshot | verificar event loop/processo e polling |
-| `activeWorkers=0` | nenhum heartbeat válido | restaurar worker; não habilitar timer inline em produção |
-| `deadLetterJobs>0` | job esgotou retries | corrigir causa, provar idempotência e usar o runbook manual |
-| lag alto com worker vivo | job não conclui na janela | inspecionar fila, locks, dependências e duração |
-| depth/idade crescentes | capacidade menor que a entrada | resolver falhas e só então escalar concorrência/réplicas |
-| `publisher_quarantined` | timeout Kafka com resultado ambíguo | reconciliar, reciclar processo e aguardar TTL |
-| outbox snapshot stale | probe operacional perdeu frescor | verificar API, PostgreSQL e polling; não relaxar health |
-| Inbox `conflict` | mesmo ID com envelope divergente | bloquear offset e investigar identidade/replay |
+| Sintoma                  | Interpretação                       | Primeira ação segura                                        |
+| ------------------------ | ----------------------------------- | ----------------------------------------------------------- |
+| `state=down`             | probe Redis/BullMQ falhou           | verificar Redis, rede e logs sanitizados                    |
+| `state=stale`            | API parou de atualizar o snapshot   | verificar event loop/processo e polling                     |
+| `activeWorkers=0`        | nenhum heartbeat válido             | restaurar worker; não habilitar timer inline em produção    |
+| `deadLetterJobs>0`       | job esgotou retries                 | corrigir causa, provar idempotência e usar o runbook manual |
+| lag alto com worker vivo | job não conclui na janela           | inspecionar fila, locks, dependências e duração             |
+| depth/idade crescentes   | capacidade menor que a entrada      | resolver falhas e só então escalar concorrência/réplicas    |
+| `publisher_quarantined`  | timeout Kafka com resultado ambíguo | reconciliar, reciclar processo e aguardar TTL               |
+| outbox snapshot stale    | probe operacional perdeu frescor    | verificar API, PostgreSQL e polling; não relaxar health     |
+| Inbox `conflict`         | mesmo ID com envelope divergente    | bloquear offset e investigar identidade/replay              |
 
 ## Limitações conhecidas
 
@@ -469,8 +642,10 @@ Alertas mínimos recomendados:
   limpeza operacional do Redis cria uma nova baseline.
 - O lag mede conclusão observada de scheduler, não a consistência semântica do
   read model. Checkpoints de projeção continuam sendo o sinal de domínio.
-- Os monitores restantes ainda precisam ser migrados em ondas pequenas, após
-  confirmar idempotência e efeito de retry de cada serviço.
+- Os quatro monitores da Sinapse ainda precisam ser migrados em ondas pequenas,
+  após confirmar idempotência e efeito de retry de cada serviço. A migration
+  `20260714003000_ai_state_idempotency` cria a fundação com `stateKey`, slot de
+  previsão e consolidação serializada, mas não extrai esses timers.
 - Ainda não existe consumer Kafka produtivo; Inbox e commit manual de offset
   foram exercitados somente pelos children da prova.
 - Broker único não cobre multi-broker, failover, rebalanceamento, crash do relay

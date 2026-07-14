@@ -2,6 +2,10 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import {
+  opaqueOperationalRef,
+  safeErrorDescriptor,
+} from '../../observability/safe-log';
+import {
   PatternService,
   curveAverage,
   expectedStayMin,
@@ -18,6 +22,7 @@ import {
  */
 
 export const FORECAST_TARGET = 'occupancy';
+export const FORECAST_SLOT_MIN = 10;
 export const FORECAST_WINDOWS_MIN = [30, 60, 90, 120] as const;
 /** Fallback quando não há perfil (mesmo baseline do floor-intel do front). */
 export const FALLBACK_STAY_MIN = 85;
@@ -50,6 +55,12 @@ export interface OccupancyForecast {
 
 type ActiveSessionRow = { openedAt: Date; partySize: number | null };
 type ReservationRow = { startsAt: Date };
+
+/** Bucket UTC estável usado como chave de idempotência no banco. */
+export function occupancyForecastSlot(now: Date): Date {
+  const slotMs = FORECAST_SLOT_MIN * 60_000;
+  return new Date(Math.floor(now.getTime() / slotMs) * slotMs);
+}
 
 /** Núcleo puro — recebe o estado e o perfil, devolve a previsão. */
 export function buildOccupancyForecast(input: {
@@ -162,7 +173,9 @@ export class ForecastService {
     branchId: string,
     now: Date = new Date(),
   ): Promise<OccupancyForecast> {
-    const horizon = new Date(now.getTime() + 120 * 60_000);
+    const slotStartsAt = occupancyForecastSlot(now);
+    const effectiveNow = slotStartsAt;
+    const horizon = new Date(effectiveNow.getTime() + 120 * 60_000);
 
     const [totalTables, activeSessions, reservations, profile] =
       await Promise.all([
@@ -179,36 +192,73 @@ export class ForecastService {
             branchId,
             status: 'CONFIRMED',
             startsAt: {
-              gte: new Date(now.getTime() - 15 * 60_000),
+              gte: new Date(effectiveNow.getTime() - 15 * 60_000),
               lte: horizon,
             },
           },
           select: { startsAt: true },
         }),
-        this.patterns.getProfile(tenantId, branchId, now),
+        this.patterns.getProfile(tenantId, branchId, effectiveNow),
       ]);
 
     const forecast = buildOccupancyForecast({
-      now,
+      now: effectiveNow,
       totalTables,
       activeSessions,
       reservations,
       profile,
     });
 
-    await this.prisma.aiForecast.create({
-      data: {
-        tenantId,
-        branchId,
-        targetType: FORECAST_TARGET,
-        startsAt: now,
-        endsAt: horizon,
-        prediction: forecast as unknown as Prisma.InputJsonValue,
-        confidence: forecast.confidence,
-      },
-    });
+    const uniqueSlot = {
+      tenantId,
+      branchId,
+      targetType: FORECAST_TARGET,
+      slotStartsAt,
+    };
+    let persisted: { prediction: Prisma.JsonValue };
+    try {
+      persisted = await this.prisma.aiForecast.upsert({
+        where: {
+          tenantId_branchId_targetType_slotStartsAt: uniqueSlot,
+        },
+        // First-writer-wins: um retry no mesmo slot não reescreve a previsão
+        // caso o estado operacional tenha mudado depois da primeira execução.
+        update: {},
+        create: {
+          tenantId,
+          branchId,
+          targetType: FORECAST_TARGET,
+          slotStartsAt,
+          startsAt: effectiveNow,
+          endsAt: horizon,
+          prediction: forecast as unknown as Prisma.InputJsonValue,
+          confidence: forecast.confidence,
+        },
+        select: { prediction: true },
+      });
+    } catch (error) {
+      // Com update vazio, duas transações que observaram ausência podem tentar
+      // CREATE simultaneamente. A UNIQUE escolhe o vencedor; a perdedora lê o
+      // efeito já confirmado em vez de sobrescrevê-lo ou falhar o retry.
+      if (
+        !(
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2002'
+        )
+      ) {
+        throw error;
+      }
+      const concurrentWinner = await this.prisma.aiForecast.findUnique({
+        where: {
+          tenantId_branchId_targetType_slotStartsAt: uniqueSlot,
+        },
+        select: { prediction: true },
+      });
+      if (!concurrentWinner) throw error;
+      persisted = concurrentWinner;
+    }
 
-    return forecast;
+    return persisted.prediction as unknown as OccupancyForecast;
   }
 
   /** Última previsão persistida; recalcula on-demand se velha (>10min). */
@@ -232,8 +282,13 @@ export class ForecastService {
     try {
       return await this.computeAndStore(tenantId, branchId, now);
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.warn(`Forecast falhou branch=${branchId}: ${message}`);
+      this.logger.warn(
+        JSON.stringify({
+          event: 'core_ai_forecast_failed',
+          branchRef: opaqueOperationalRef(branchId),
+          ...safeErrorDescriptor(error),
+        }),
+      );
       return row ? (row.prediction as unknown as OccupancyForecast) : null;
     }
   }

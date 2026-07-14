@@ -22,7 +22,12 @@ describe('DeadlineService.scanBreaches', () => {
       appendWithin: jest.fn().mockResolvedValue(undefined),
     };
     const alerts = {
-      createOrUpdate: jest.fn().mockResolvedValue(undefined),
+      createOrUpdate: jest.fn().mockResolvedValue({
+        id: 'alert-1',
+        severity: AlertSeverity.WARNING,
+        type: DEADLINE_BREACH_ALERT_TYPE,
+      }),
+      publishUpsert: jest.fn(),
       resolveByReference: jest.fn(),
     };
     const service = new DeadlineService(
@@ -74,7 +79,10 @@ describe('DeadlineService.scanBreaches', () => {
         entityId: 'item-1',
         metadata: expect.objectContaining({ orderId: 'ord-1' }) as unknown,
       }),
+      expect.anything(),
+      false,
     );
+    expect(alerts.publishUpsert).toHaveBeenCalledTimes(1);
   });
 
   it('não levanta alerta quando o prazo não tem filial (branchId null)', async () => {
@@ -99,5 +107,14 @@ describe('DeadlineService.scanBreaches', () => {
 
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(alerts.createOrUpdate).not.toHaveBeenCalled();
+  });
+
+  it('mantem deadline, evento e alerta na mesma fronteira transacional', async () => {
+    const { service, alerts } = build(overdueDeadline);
+    alerts.createOrUpdate.mockRejectedValueOnce(new Error('alert failed'));
+
+    await expect(service.scanBreaches(now)).rejects.toThrow('alert failed');
+
+    expect(alerts.publishUpsert).not.toHaveBeenCalled();
   });
 });

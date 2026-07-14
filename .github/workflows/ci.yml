@@ -53,6 +53,12 @@ jobs:
       DATABASE_URL: postgresql://restaurant:restaurant@127.0.0.1:5432/restaurant_os_test
       TEST_DATABASE_URL: postgresql://restaurant:restaurant@127.0.0.1:5432/restaurant_os_test
       REDPANDA_IMAGE: docker.redpanda.com/redpandadata/redpanda:v26.1.12@sha256:3e72ea35731a893bdd3b6d283eb554416377e23766434fc85dd7941540673639
+      PATTERN_MONITOR_ENABLED: "false"
+      CONSOLIDATION_MONITOR_ENABLED: "false"
+      ALERTS_ENGINE_ENABLED: "false"
+      DEADLINE_MONITOR_ENABLED: "false"
+      OUTCOME_MONITOR_ENABLED: "false"
+      INITIATIVE_MONITOR_ENABLED: "false"
 
     defaults:
       run:
@@ -110,6 +116,12 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+      - name: Prove Onda 2C bootstrap, migrations and strict catalog
+        run: |
+          pnpm --filter api db:preflight:onda2c:pre
+          pnpm --filter api db:migrate:deploy
+          pnpm --filter api db:preflight:onda2c:strict
 
       - name: Start pinned Redpanda for the outbox process proof
         shell: bash

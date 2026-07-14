@@ -1,0 +1,151 @@
+import type { Job } from 'bullmq';
+import {
+  BackgroundJobName,
+  type BackgroundJobData,
+} from './background-jobs.types';
+
+export type BackgroundJobScheduleSlot = {
+  schemaVersion: 1;
+  source: 'bullmq-job-scheduler' | 'legacy-job-timestamp';
+  timestamp: number;
+};
+
+/**
+ * Resolve o instante logico sem confundir o horario de criacao do job com o
+ * slot do Job Scheduler. BullMQ 5.78 expoe a identidade recorrente em
+ * job.repeatJobKey, mas schedulers `{ every }` calculam o slot em Lua e nao
+ * persistem opts.prevMillis. O ID `repeat:<schedulerId>:<slot>` e a fonte
+ * materializada para ambos `{ every }` e cron; prevMillis, quando existir, e
+ * apenas uma verificacao adicional. timestamp e horario de criacao e nunca e
+ * usado por um JobScheduler v2.
+ */
+export function resolveBackgroundJobSchedule(
+  job: Pick<
+    Job<BackgroundJobData>,
+    'data' | 'id' | 'name' | 'opts' | 'repeatJobKey' | 'timestamp'
+  >,
+): BackgroundJobScheduleSlot | null {
+  const opts =
+    job.opts && typeof job.opts === 'object'
+      ? (job.opts as { prevMillis?: unknown })
+      : {};
+  const data = job.data as unknown;
+
+  if (isSchedulerV2(data)) {
+    const timestamp = schedulerSlot(job, opts, data.schedulerId);
+    return timestamp === null
+      ? null
+      : { schemaVersion: 1, source: 'bullmq-job-scheduler', timestamp };
+  }
+
+  if (isManualRedriveV2(data)) {
+    if (job.repeatJobKey !== undefined) return null;
+    if (data.scheduledAt !== null) {
+      const timestamp = canonicalEpoch(data.scheduledAt);
+      return timestamp === null
+        ? null
+        : { schemaVersion: 1, source: 'legacy-job-timestamp', timestamp };
+    }
+    if (isSlotBasedJob(job.name)) return null;
+    const timestamp = safeEpoch(job.timestamp);
+    return timestamp === null
+      ? null
+      : { schemaVersion: 1, source: 'legacy-job-timestamp', timestamp };
+  }
+
+  if (!isLegacyV1(data)) return null;
+  if (job.repeatJobKey !== undefined) {
+    const timestamp = schedulerSlot(job, opts, job.repeatJobKey);
+    return timestamp === null
+      ? null
+      : { schemaVersion: 1, source: 'bullmq-job-scheduler', timestamp };
+  }
+
+  const timestamp = safeEpoch(job.timestamp);
+  return timestamp === null
+    ? null
+    : { schemaVersion: 1, source: 'legacy-job-timestamp', timestamp };
+}
+
+function schedulerSlot(
+  job: Pick<Job<BackgroundJobData>, 'id' | 'repeatJobKey'>,
+  opts: { prevMillis?: unknown },
+  expectedSchedulerId: string,
+): number | null {
+  if (!isSchedulerId(expectedSchedulerId)) return null;
+  if (job.repeatJobKey !== expectedSchedulerId) return null;
+  if (typeof job.id !== 'string') return null;
+
+  const prefix = `repeat:${expectedSchedulerId}:`;
+  if (!job.id.startsWith(prefix)) return null;
+  const rawSlot = job.id.slice(prefix.length);
+  if (!/^[1-9][0-9]{0,15}$/.test(rawSlot)) return null;
+  const timestamp = safeEpoch(Number(rawSlot));
+  if (timestamp === null || String(timestamp) !== rawSlot) return null;
+
+  if (opts.prevMillis !== undefined) {
+    const prevMillis = safeEpoch(opts.prevMillis);
+    if (prevMillis === null || prevMillis !== timestamp) return null;
+  }
+  return timestamp;
+}
+
+function isSchedulerV2(
+  value: unknown,
+): value is Extract<BackgroundJobData, { source: 'job-scheduler' }> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    candidate.schemaVersion === 2 &&
+    candidate.source === 'job-scheduler' &&
+    isSchedulerId(candidate.schedulerId)
+  );
+}
+
+function isManualRedriveV2(
+  value: unknown,
+): value is Extract<BackgroundJobData, { source: 'manual-redrive' }> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    candidate.schemaVersion === 2 &&
+    candidate.source === 'manual-redrive' &&
+    (candidate.scheduledAt === null ||
+      typeof candidate.scheduledAt === 'string')
+  );
+}
+
+function isLegacyV1(
+  value: unknown,
+): value is Extract<BackgroundJobData, { schemaVersion: 1 }> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const candidate = value as Record<string, unknown>;
+  return candidate.schemaVersion === 1 && candidate.source === 'scheduler';
+}
+
+function isSchedulerId(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= 128 &&
+    /^[A-Za-z0-9_-]+(?::[A-Za-z0-9_-]+)*$/.test(value)
+  );
+}
+
+function isSlotBasedJob(name: string): boolean {
+  return (
+    name === BackgroundJobName.OperationalLoadCapture ||
+    name === BackgroundJobName.OperationalAlertsScan
+  );
+}
+
+function canonicalEpoch(value: string): number | null {
+  const timestamp = safeEpoch(Date.parse(value));
+  if (timestamp === null) return null;
+  return new Date(timestamp).toISOString() === value ? timestamp : null;
+}
+
+function safeEpoch(value: unknown): number | null {
+  if (!Number.isSafeInteger(value) || Number(value) <= 0) return null;
+  const timestamp = Number(value);
+  return Number.isNaN(new Date(timestamp).getTime()) ? null : timestamp;
+}

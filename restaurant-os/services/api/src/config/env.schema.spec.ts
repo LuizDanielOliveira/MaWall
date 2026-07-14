@@ -54,7 +54,17 @@ describe('background jobs operational validation', () => {
   };
 
   it('mantem redrive manual desabilitado por padrao', () => {
-    expect(validateEnv(base).BACKGROUND_JOBS_REDRIVE_ENABLED).toBe('false');
+    const parsed = validateEnv(base);
+    expect(parsed.BACKGROUND_JOBS_REDRIVE_ENABLED).toBe('false');
+    expect(parsed.BACKGROUND_JOBS_CONCURRENCY).toBe(3);
+    expect(parsed.LOAD_MONITOR_ENABLED).toBe('auto');
+    expect(parsed.LOAD_MONITOR_INTERVAL_MS).toBe(15_000);
+    expect(parsed.ALERTS_ENGINE_ENABLED).toBe('auto');
+    expect(parsed.ALERTS_ENGINE_INTERVAL_MS).toBe(60_000);
+    expect(parsed.PATTERN_MONITOR_ENABLED).toBe('auto');
+    expect(parsed.OUTCOME_MONITOR_ENABLED).toBe('auto');
+    expect(parsed.INITIATIVE_MONITOR_ENABLED).toBe('auto');
+    expect(parsed.CONSOLIDATION_MONITOR_ENABLED).toBe('auto');
   });
 
   it('exige TTL de heartbeat maior que o intervalo', () => {
@@ -75,6 +85,45 @@ describe('background jobs operational validation', () => {
         BACKGROUND_JOBS_SNAPSHOT_MAX_AGE_MS: 5_000,
       }),
     ).toThrow('idade maxima do snapshot');
+  });
+
+  it('rejeita intervalos operacionais fora dos limites seguros', () => {
+    expect(() =>
+      validateEnv({ ...base, LOAD_MONITOR_INTERVAL_MS: 999 }),
+    ).toThrow('LOAD_MONITOR_INTERVAL_MS');
+    expect(() =>
+      validateEnv({ ...base, ALERTS_ENGINE_INTERVAL_MS: 4_999 }),
+    ).toThrow('ALERTS_ENGINE_INTERVAL_MS');
+    expect(() =>
+      validateEnv({ ...base, PATTERN_MONITOR_INTERVAL_MS: 59_999 }),
+    ).toThrow('PATTERN_MONITOR_INTERVAL_MS');
+  });
+
+  it('preserva uma faixa critica e duas conexoes livres no worker', () => {
+    const worker = {
+      ...base,
+      BACKGROUND_JOBS_MODE: 'queue',
+      BACKGROUND_JOBS_ROLE: 'worker',
+    };
+
+    expect(validateEnv(worker).BACKGROUND_JOBS_CONCURRENCY).toBe(3);
+    expect(() =>
+      validateEnv({ ...worker, BACKGROUND_JOBS_CONCURRENCY: 2 }),
+    ).toThrow('ao menos 3 execucoes');
+    expect(() =>
+      validateEnv({
+        ...worker,
+        DATABASE_POOL_SIZE: 4,
+        BACKGROUND_JOBS_CONCURRENCY: 3,
+      }),
+    ).toThrow('reservar ao menos 2 conexoes');
+    expect(
+      validateEnv({
+        ...worker,
+        DATABASE_POOL_SIZE: 5,
+        BACKGROUND_JOBS_CONCURRENCY: 3,
+      }).BACKGROUND_JOBS_CONCURRENCY,
+    ).toBe(3);
   });
 });
 

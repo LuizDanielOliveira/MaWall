@@ -162,7 +162,32 @@ export function resolveBackgroundJobsRuntime(
 
 export function shouldRunLoadMonitor(configService: ConfigService) {
   const mode = featureMode(configService, 'LOAD_MONITOR_ENABLED', 'auto');
-  return mode !== 'false';
+  return (
+    mode !== 'false' && resolveBackgroundJobsRuntime(configService).legacyTimers
+  );
+}
+
+export function shouldScheduleLoadMonitor(configService: ConfigService) {
+  const mode = featureMode(configService, 'LOAD_MONITOR_ENABLED', 'auto');
+  return (
+    mode !== 'false' &&
+    resolveBackgroundJobsRuntime(configService).mode === 'queue'
+  );
+}
+
+export function shouldRunAlertsEngine(configService: ConfigService) {
+  const mode = featureMode(configService, 'ALERTS_ENGINE_ENABLED', 'auto');
+  return (
+    mode !== 'false' && resolveBackgroundJobsRuntime(configService).legacyTimers
+  );
+}
+
+export function shouldScheduleAlertsEngine(configService: ConfigService) {
+  const mode = featureMode(configService, 'ALERTS_ENGINE_ENABLED', 'auto');
+  return (
+    mode !== 'false' &&
+    resolveBackgroundJobsRuntime(configService).mode === 'queue'
+  );
 }
 
 export function shouldUseRealtimeRedis(configService: ConfigService) {

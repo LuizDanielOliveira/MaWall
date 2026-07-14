@@ -21,10 +21,9 @@ export class PrismaService
       connectionString,
       nodeEnvironment,
     );
-    const isolatedSearchPath =
-      nodeEnvironment === 'test' && target.schema
-        ? `-c search_path=${target.schema}`
-        : undefined;
+    const configuredSearchPath = target.schema
+      ? `-c search_path=${target.schema}`
+      : undefined;
 
     const pool = new Pool({
       connectionString,
@@ -33,9 +32,10 @@ export class PrismaService
       max: poolSize,
       allowExitOnIdle: true,
       // PrismaPg aplica `schema` ao ORM, mas SQL bruto segue o search_path da
-      // conexao. Em testes, ambos precisam apontar ao mesmo schema descartavel
-      // para que locks, CTEs e invariantes jamais alcancem `public`.
-      ...(isolatedSearchPath ? { options: isolatedSearchPath } : {}),
+      // conexao. Os dois precisam apontar ao mesmo schema em qualquer ambiente;
+      // caso contrario locks, fences e invariantes podem atingir outro schema
+      // enquanto o CRUD usa o schema configurado.
+      ...(configuredSearchPath ? { options: configuredSearchPath } : {}),
     });
 
     const adapter = new PrismaPg(pool, {

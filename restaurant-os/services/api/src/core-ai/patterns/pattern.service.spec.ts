@@ -3,6 +3,8 @@ import {
   daypartOf,
   expectedStayMin,
   median,
+  PatternService,
+  PROFILE_STATE_KEY,
   sizeBandOf,
   MIN_SAMPLE,
   PROFILE_VERSION,
@@ -145,5 +147,114 @@ describe('pattern.service (núcleo puro)', () => {
 
     expect(profile.occupancyCurve['4|20']).toEqual({ avgActive: 1, sample: 1 });
     expect(profile.occupancyCurve['4|21']).toEqual({ avgActive: 1, sample: 1 });
+  });
+});
+
+describe('PatternService (persistência singleton)', () => {
+  it('faz upsert pela chave durável tenant+branch+stateKey', async () => {
+    let storedData: unknown;
+    type UpsertInput = {
+      where: {
+        tenantId_branchId_stateKey: {
+          tenantId: string;
+          branchId: string;
+          stateKey: string;
+        };
+      };
+      create: { data: unknown; stateKey: string; createdAt: Date };
+      update: { createdAt: Date };
+    };
+    const upsert = jest.fn((args: UpsertInput) => {
+      storedData = args.create.data;
+      return { id: 'profile' };
+    });
+    const findUnique = jest.fn(() =>
+      Promise.resolve(storedData ? { data: storedData } : null),
+    );
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ locked: true }]),
+      aiInsight: { findUnique, upsert },
+    };
+    const sessions = jest.fn().mockResolvedValue([]);
+    const prisma = {
+      $transaction: jest.fn(
+        (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+      ),
+      tableSession: { findMany: sessions },
+      tableStatusHistory: { findMany: jest.fn().mockResolvedValue([]) },
+      kitchenTicket: { findMany: jest.fn().mockResolvedValue([]) },
+      bill: { findMany: jest.fn().mockResolvedValue([]) },
+      aiInsight: {
+        findUnique,
+      },
+    };
+    const service = new PatternService(prisma as never);
+    const now = new Date('2026-07-13T21:00:00.000Z');
+
+    const first = await service.computeAndStore('tenant-a', 'branch-a', now);
+    const retry = await service.computeAndStore('tenant-a', 'branch-a', now);
+    const outOfOrder = await service.computeAndStore(
+      'tenant-a',
+      'branch-a',
+      new Date('2026-07-13T20:00:00.000Z'),
+    );
+
+    expect(upsert).toHaveBeenCalledTimes(1);
+    const call = upsert.mock.calls[0][0];
+    expect(call.where.tenantId_branchId_stateKey).toEqual({
+      tenantId: 'tenant-a',
+      branchId: 'branch-a',
+      stateKey: PROFILE_STATE_KEY,
+    });
+    expect(call.create.stateKey).toBe(PROFILE_STATE_KEY);
+    expect(call.create.createdAt).toEqual(now);
+    expect(call.update.createdAt).toEqual(now);
+    expect(retry).toEqual(first);
+    expect(outOfOrder).toEqual(first);
+    expect(sessions).toHaveBeenCalledTimes(1);
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+  });
+
+  it('relê sob lock e não deixa cálculo antigo sobrescrever estado novo', async () => {
+    const newerProfile = buildProfile({
+      now: new Date('2026-07-13T22:00:00.000Z'),
+      windowDays: 60,
+      sessions: [],
+      statusHistory: [],
+      prepTimes: [],
+      closedBills: [],
+    });
+    const upsert = jest.fn();
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ locked: true }]),
+      aiInsight: {
+        findUnique: jest.fn().mockResolvedValue({ data: newerProfile }),
+        upsert,
+      },
+    };
+    const sessions = jest.fn().mockResolvedValue([]);
+    const prisma = {
+      $transaction: jest.fn(
+        (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+      ),
+      tableSession: { findMany: sessions },
+      tableStatusHistory: { findMany: jest.fn().mockResolvedValue([]) },
+      kitchenTicket: { findMany: jest.fn().mockResolvedValue([]) },
+      bill: { findMany: jest.fn().mockResolvedValue([]) },
+      // Simula a leitura otimista anterior ao commit de um job mais novo.
+      aiInsight: { findUnique: jest.fn().mockResolvedValue(null) },
+    };
+    const service = new PatternService(prisma as never);
+
+    const result = await service.computeAndStore(
+      'tenant-a',
+      'branch-a',
+      new Date('2026-07-13T21:00:00.000Z'),
+    );
+
+    expect(result).toEqual(newerProfile);
+    expect(sessions).toHaveBeenCalledTimes(1);
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(upsert).not.toHaveBeenCalled();
   });
 });

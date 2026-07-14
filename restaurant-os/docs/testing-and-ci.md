@@ -12,15 +12,15 @@ As suítes com banco exigem `TEST_DATABASE_URL`. Não existe fallback para
 
 ## Suítes
 
-| Comando                                          | Escopo                                      | Banco                               |
-| ------------------------------------------------ | ------------------------------------------- | ----------------------------------- |
-| `pnpm test:unit`                                 | regras puras, serviços mockados e guards    | não                                 |
-| `pnpm test:integration`                          | Prisma, projeções, Inbox e quarentena        | schema descartável                  |
-| `pnpm test:e2e`                                  | aplicação Nest e endpoints HTTP             | schema descartável                  |
-| `pnpm --filter api test:background-jobs:process` | API e worker separados via BullMQ           | schema + prefixo Redis descartáveis |
-| `pnpm test:outbox-kafka:process`                 | relay, Kafka e redelivery pela Inbox         | schema descartável + Redpanda       |
-| `pnpm observability:validate`                    | Compose, componentes, regras e testes       | não                                 |
-| `pnpm ci:static`                                 | lint, typecheck, build e unitários          | não                                 |
+| Comando                                          | Escopo                                    | Banco                               |
+| ------------------------------------------------ | ----------------------------------------- | ----------------------------------- |
+| `pnpm test:unit`                                 | regras puras, serviços mockados e guards  | não                                 |
+| `pnpm test:integration`                          | Prisma, projeções, Inbox, IA e quarentena | schema descartável                  |
+| `pnpm test:e2e`                                  | aplicação Nest e endpoints HTTP           | schema descartável                  |
+| `pnpm --filter api test:background-jobs:process` | API e worker separados via BullMQ         | schema + prefixo Redis descartáveis |
+| `pnpm test:outbox-kafka:process`                 | relay, Kafka e redelivery pela Inbox      | schema descartável + Redpanda       |
+| `pnpm observability:validate`                    | Compose, componentes, regras e testes     | não                                 |
+| `pnpm ci:static`                                 | lint, typecheck, build e unitários        | não                                 |
 
 O executor das suítes de integração:
 
@@ -41,6 +41,51 @@ consumido antes do timeout. A prova falha quando o worker encerra, não conecta 
 não conclui o job. Processos, schema e todas as chaves do prefixo Redis aleatório
 são removidos em `finally`.
 
+O registro da fila agora contém cinco definições: projeção, deadline, carga,
+alertas e outbox. Testes focados verificam que API e worker não iniciam timers
+globais de carga/alertas em produção, que o fallback inline fica restrito a
+development/test e que o kill switch é revalidado pelo processador.
+
+O contrato de scheduler v2 foi provado contra BullMQ 5.78. A identidade deve
+ser `data.schedulerId === job.repeatJobKey`. Em scheduler `{ every }`, o slot é
+extraído estritamente do sufixo epoch de `job.id` depois do prefixo calculado
+`repeat:${schedulerId}:`; isso continua correto quando `schedulerId` contém
+`:`, e não depende de `opts.prevMillis`, que o Lua não persiste nesse modo. Se
+`opts.prevMillis` existir, como em cron, ele precisa confirmar o mesmo epoch.
+`job.timestamp` nunca é aceito como slot v2. Ausência, formato não canônico ou
+divergência falham fechado; v1 permanece coberto somente como compatibilidade.
+
+A captura de carga é testada com ID determinístico, commit atômico do snapshot e
+de `overload.detected`, retorno `deduplicated` no retry e `superseded` quando uma
+execução antiga chega depois de uma nova. Alertas exercitam compare-and-set,
+auditoria na mesma transação e propagação fail-fast para retry/DLQ. A suíte de
+integração aplica a migration `20260714003000_ai_state_idempotency` e cobre
+`stateKey`, slot first-writer-wins de forecast e consolidação concorrente. Isso
+endurece a fundação, mas não comprova a extração dos quatro timers da Sinapse nem
+um consumer Kafka produtivo; o autopilot continua suspenso.
+
+A DLQ v2 também cobre a perda do listener `failed`: o worker reconcilia no
+startup e a cada 60 segundos, limita cada ciclo a cinco páginas de 100 failures,
+usa ID determinístico, não persiste mensagem/stack e normaliza o erro antes do
+fingerprint. Testes verificam deduplicação, retomada do cursor e a consulta do
+tombstone de redrive antes e depois da escrita. O tombstone expira em 30 dias e
+impede que uma falha já redirigida reapareça durante a retenção da fila principal.
+O redrive v2 exige `scheduledAt` ISO-8601 canônico para carga/alertas. Jobs não
+temporais podem usar `null` e recebem timestamp manual controlado; envelope v1
+temporal incompleto permanece apenas legível e falha fechado para redrive. Se o
+tombstone surgir depois do `add`, o reconciler remove a DLQ recriada e o source
+job ainda em `failed`.
+O teste não transforma Redis e PostgreSQL em uma transação distribuída: não há
+journal DB crash-atômico para o redrive nesta fatia.
+
+As provas PostgreSQL novas não mockam `$transaction`: dois pools independentes
+demonstram rollback conjunto de snapshot/evento/outbox, ausência de duplicação,
+rollback de status/auditoria e a ordem T1 falha → T2 conclui → retry T1
+`superseded`. Uma fixture pré-migration preserva histórico e escolhe vencedores
+determinísticos; testes negativos reais exigem `23503`, `23505` e `23514` para
+FKs compostas, alerta ativo duplicado e drift legado. A coordenação de jobs
+também é mantida além do TTL inicial por heartbeat sem efeitos simultâneos.
+
 Uma segunda prova inicia Redpanda fixado por digest, usa o relay compilado e
 consumers Kafka em processos filhos. Ela exige falha → retry → `PUBLISHED` e
 confirma pelo watermark do tópico `low=0`/`high=1` que existe exatamente um
@@ -55,6 +100,17 @@ allowlisted de loopback/CI. Isso comprova o caminho local de broker único; não
 cobre TLS, multi-broker, failover, rebalanceamento, crash do relay depois do
 send ou send que conclui tarde. Os children são harnesses de prova, não um
 consumer Kafka produtivo.
+
+O gate de banco reproduz o contrato de deploy em duas fases. A API executa
+`pre-migration`, aplica migrations e exige `strict`; o start da API repete
+`strict`. O worker aguarda `strict` por no máximo 180 segundos no predeploy e o
+repete no start. O modo estrito valida o catálogo exato, e o teste garante que
+raw SQL e ORM usam o mesmo schema/search path. Antes do próximo deploy, as seis
+flags `PATTERN_MONITOR_ENABLED`, `CONSOLIDATION_MONITOR_ENABLED`,
+`OUTCOME_MONITOR_ENABLED`, `INITIATIVE_MONITOR_ENABLED`,
+`ALERTS_ENGINE_ENABLED` e `DEADLINE_MONITOR_ENABLED` devem estar em `false`.
+Depois do sucesso, alertas e deadlines podem voltar; os quatro writers da
+Sinapse permanecem desligados.
 
 As provas do outbox também devem falhar de forma limitada quando o PostgreSQL
 fica lento: lease, claim, quarentena e heartbeat aplicam `statement_timeout`
@@ -164,10 +220,10 @@ lint sem `--fix`, typecheck, build, unitários, provas multiprocesso, integraç�
 e E2E. A proteção de branch deve exigir o check **Static checks and test
 suites** antes de merge.
 
-No corte de 13 de julho de 2026, a matriz final foi executada localmente: 116
-suítes/586 testes unitários, 9 suítes/35 testes de integração, 1 suíte/1 teste
-E2E e 44 migrations em schemas descartáveis. Typecheck, lint e build da API,
-build web, prova BullMQ, prova Redpanda/Inbox corrigida e validadores de
-observabilidade também passaram. A execução remota correspondente no GitHub
-Actions ainda precisa ser observada; o verde local não substitui a proteção de
-branch.
+No corte final local da Onda 2C.1, a matriz chegou a 125 suítes/647 testes
+unitários, 14 suítes/60 testes de integração, 1 suíte/1 teste E2E e 50 migrations
+em schemas descartáveis. Lint, typecheck e build do monorepo ficaram verdes; a
+prova multiprocesso BullMQ, a prova Redpanda/Inbox e os validadores de
+observabilidade integram o gate aprovado. A execução remota correspondente no
+GitHub Actions e o comportamento em produção não foram observados neste corte;
+o verde local não substitui a proteção de branch nem homologação operacional.

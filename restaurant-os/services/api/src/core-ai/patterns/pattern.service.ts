@@ -1,18 +1,24 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
+import {
+  opaqueOperationalRef,
+  safeErrorDescriptor,
+} from '../../observability/safe-log';
 
 /**
  * Memória temporal do CoreAI (Fase 8-A): destila o histórico REAL da filial
  * (sessões fechadas, transições de status, tickets, contas) em um perfil
  * operacional por bucket. Determinístico, auditável, zero LLM.
  *
- * Persistência SEM migração: uma linha em AiInsight (type GENERAL,
- * title 'branch-operating-profile') com o perfil versionado em `data`.
+ * Persistência: uma linha singleton em AiInsight, identificada por stateKey,
+ * com o perfil versionado em `data`. O índice único torna retries concorrentes
+ * seguros sem restringir os demais insights históricos.
  * Regra de honestidade: bucket com amostra < MIN_SAMPLE não opina.
  */
 
 export const PROFILE_TITLE = 'branch-operating-profile';
+export const PROFILE_STATE_KEY = 'branch-operating-profile';
 export const PROFILE_VERSION = 1;
 export const MIN_SAMPLE = 5;
 /** Sessões fora deste intervalo são outliers (seed antigo/erro operacional). */
@@ -275,6 +281,21 @@ export class PatternService {
     now: Date = new Date(),
     windowDays = 60,
   ): Promise<OperatingProfile> {
+    const persisted = await this.prisma.aiInsight.findUnique({
+      where: {
+        tenantId_branchId_stateKey: {
+          tenantId,
+          branchId,
+          stateKey: PROFILE_STATE_KEY,
+        },
+      },
+      select: { data: true },
+    });
+    const persistedProfile = parseProfile(persisted?.data);
+    if (persistedProfile && isProfileAtOrAfter(persistedProfile, now)) {
+      return persistedProfile;
+    }
+
     const since = new Date(now.getTime() - windowDays * 24 * 60 * 60 * 1000);
 
     const [sessions, statusHistory, tickets, bills] = await Promise.all([
@@ -346,31 +367,59 @@ export class PatternService {
       })),
     });
 
-    const existing = await this.prisma.aiInsight.findFirst({
-      where: { tenantId, branchId, type: 'GENERAL', title: PROFILE_TITLE },
-      orderBy: { createdAt: 'desc' },
-      select: { id: true },
-    });
-    const data = profile as unknown as Prisma.InputJsonValue;
-    if (existing) {
-      await this.prisma.aiInsight.update({
-        where: { id: existing.id },
-        data: { data, summary: profileSummary(profile), createdAt: now },
-      });
-    } else {
-      await this.prisma.aiInsight.create({
-        data: {
-          tenantId,
-          branchId,
-          type: 'GENERAL',
-          title: PROFILE_TITLE,
-          summary: profileSummary(profile),
-          data,
-        },
-      });
-    }
+    return this.prisma.$transaction(
+      async (tx) => {
+        const lockIdentity = `core-ai:profile:${tenantId}:${branchId}`;
+        await tx.$queryRaw<Array<{ locked: boolean }>>(
+          Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockIdentity}, 0)) IS NULL AS "locked"`,
+        );
 
-    return profile;
+        // O cálculo ocorre fora da transação. A releitura sob lock impede que
+        // um job antigo, que terminou depois, sobrescreva um perfil mais novo.
+        const current = await tx.aiInsight.findUnique({
+          where: {
+            tenantId_branchId_stateKey: {
+              tenantId,
+              branchId,
+              stateKey: PROFILE_STATE_KEY,
+            },
+          },
+          select: { data: true },
+        });
+        const currentProfile = parseProfile(current?.data);
+        if (currentProfile && isProfileAtOrAfter(currentProfile, now)) {
+          return currentProfile;
+        }
+
+        const data = profile as unknown as Prisma.InputJsonValue;
+        await tx.aiInsight.upsert({
+          where: {
+            tenantId_branchId_stateKey: {
+              tenantId,
+              branchId,
+              stateKey: PROFILE_STATE_KEY,
+            },
+          },
+          update: {
+            data,
+            summary: profileSummary(profile),
+            createdAt: now,
+          },
+          create: {
+            tenantId,
+            branchId,
+            stateKey: PROFILE_STATE_KEY,
+            type: 'GENERAL',
+            title: PROFILE_TITLE,
+            summary: profileSummary(profile),
+            data,
+            createdAt: now,
+          },
+        });
+        return profile;
+      },
+      { maxWait: 5_000, timeout: 30_000 },
+    );
   }
 
   /** Lê o perfil vigente; se ausente ou velho (>24h), recalcula on-demand. */
@@ -379,9 +428,14 @@ export class PatternService {
     branchId: string,
     now: Date = new Date(),
   ): Promise<OperatingProfile | null> {
-    const row = await this.prisma.aiInsight.findFirst({
-      where: { tenantId, branchId, type: 'GENERAL', title: PROFILE_TITLE },
-      orderBy: { createdAt: 'desc' },
+    const row = await this.prisma.aiInsight.findUnique({
+      where: {
+        tenantId_branchId_stateKey: {
+          tenantId,
+          branchId,
+          stateKey: PROFILE_STATE_KEY,
+        },
+      },
       select: { data: true, createdAt: true },
     });
 
@@ -393,9 +447,12 @@ export class PatternService {
     try {
       return await this.computeAndStore(tenantId, branchId, now);
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
       this.logger.warn(
-        `Recalculo de perfil falhou branch=${branchId}: ${message}`,
+        JSON.stringify({
+          event: 'core_ai_pattern_refresh_failed',
+          branchRef: opaqueOperationalRef(branchId),
+          ...safeErrorDescriptor(error),
+        }),
       );
       return parsed;
     }
@@ -407,6 +464,14 @@ function parseProfile(data: unknown): OperatingProfile | null {
   const candidate = data as OperatingProfile;
   if (candidate.version !== PROFILE_VERSION) return null;
   return candidate;
+}
+
+function isProfileAtOrAfter(
+  profile: OperatingProfile,
+  scheduledAt: Date,
+): boolean {
+  const computedAt = Date.parse(profile.computedAt);
+  return Number.isFinite(computedAt) && computedAt >= scheduledAt.getTime();
 }
 
 function profileSummary(profile: OperatingProfile): string {

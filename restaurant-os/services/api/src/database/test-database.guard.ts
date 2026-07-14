@@ -1,4 +1,5 @@
 const TEST_SCHEMA_PATTERN = /^mawall_test_[a-z0-9_]{12,80}$/;
+const DATABASE_SCHEMA_PATTERN = /^[a-z_][a-z0-9_]{0,62}$/;
 
 export type TestDatabaseTarget = {
   database: string;
@@ -56,9 +57,16 @@ export function parseDatabaseTarget(
     throw new Error('DATABASE_URL must name a database.');
   }
 
+  const schema = url.searchParams.get('schema');
+  if (schema && !DATABASE_SCHEMA_PATTERN.test(schema)) {
+    throw new Error(
+      'DATABASE_URL schema must be a lowercase PostgreSQL identifier with at most 63 characters.',
+    );
+  }
+
   return {
     database,
     host: url.hostname,
-    schema: url.searchParams.get('schema'),
+    schema,
   };
 }

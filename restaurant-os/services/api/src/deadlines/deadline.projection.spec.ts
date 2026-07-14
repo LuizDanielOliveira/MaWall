@@ -5,6 +5,7 @@ import { DeadlineStatus } from '@prisma/client';
 import { DatabaseModule } from '../database/database.module';
 import { PrismaService } from '../database/prisma.service';
 import { DomainEventsModule } from '../domain-events/domain-events.module';
+import { DomainEventsService } from '../domain-events/domain-events.service';
 import { ProjectionsModule } from '../projections/projections.module';
 import { ProjectionRunner } from '../projections/projection.runner';
 import { ORDER_AGGREGATE_TYPE, OrderEventType } from '../orders/order-events';
@@ -172,5 +173,110 @@ describe('DeadlineProjection + breach scan (Fase 2)', () => {
       },
     });
     expect(breachEvent).not.toBeNull();
+  });
+
+  it('reverte deadline, evento, outbox e alerta quando o alerta falha', async () => {
+    const branchId = randomUUID();
+    const deadlineId = `atomic-${randomUUID()}`;
+    const streamId = `atomic-item-${randomUUID()}`;
+    await prisma.branch.create({
+      data: {
+        id: branchId,
+        tenantId,
+        name: 'Atomic deadline branch',
+        slug: `atomic-${randomUUID()}`,
+      },
+    });
+    await prisma.operationalDeadline.create({
+      data: {
+        id: deadlineId,
+        tenantId,
+        branchId,
+        streamType: 'OrderItem',
+        streamId,
+        eventType: OrderEventType.ItemReady,
+        triggeredBy: `event-${randomUUID()}`,
+        expectedAt: new Date(Date.now() - 60_000),
+      },
+    });
+    const realtime = { emitToBranch: jest.fn() };
+    const alerts = new OperationalAlertsService(
+      prisma,
+      {} as never,
+      realtime as never,
+      {} as never,
+    );
+    const failingAlerts = {
+      createOrUpdate: jest.fn(
+        async (
+          ...args: Parameters<OperationalAlertsService['createOrUpdate']>
+        ) => {
+          await alerts.createOrUpdate(...args);
+          throw new Error('forced alert failure');
+        },
+      ),
+      publishUpsert: jest.fn(),
+    };
+    const events = moduleRef.get(DomainEventsService);
+    const scopedPrisma = {
+      operationalDeadline: {
+        findMany: () =>
+          prisma.operationalDeadline.findMany({ where: { id: deadlineId } }),
+      },
+      $transaction: prisma.$transaction.bind(prisma),
+    };
+    const failingService = new DeadlineService(
+      scopedPrisma as never,
+      events,
+      failingAlerts as never,
+    );
+
+    try {
+      await expect(failingService.scanBreaches(new Date())).rejects.toThrow(
+        'forced alert failure',
+      );
+      await expect(
+        prisma.operationalDeadline.findUnique({ where: { id: deadlineId } }),
+      ).resolves.toMatchObject({ status: DeadlineStatus.PENDING });
+      await expect(
+        prisma.eventStoreEntry.count({
+          where: { aggregateType: 'Deadline', aggregateId: deadlineId },
+        }),
+      ).resolves.toBe(0);
+      await expect(
+        prisma.outboxEvent.count({
+          where: { aggregateType: 'Deadline', aggregateId: deadlineId },
+        }),
+      ).resolves.toBe(0);
+      await expect(
+        prisma.operationalAlert.count({ where: { entityId: streamId } }),
+      ).resolves.toBe(0);
+
+      const service = new DeadlineService(
+        scopedPrisma as never,
+        events,
+        alerts,
+      );
+      await expect(service.scanBreaches(new Date())).resolves.toMatchObject({
+        breached: 1,
+      });
+      await expect(
+        prisma.operationalAlert.count({ where: { entityId: streamId } }),
+      ).resolves.toBe(1);
+    } finally {
+      await prisma.operationalAlert.deleteMany({
+        where: { entityId: streamId },
+      });
+      await prisma.outboxEvent.deleteMany({
+        where: { aggregateType: 'Deadline', aggregateId: deadlineId },
+      });
+      await prisma.eventStoreEntry.deleteMany({
+        where: { aggregateType: 'Deadline', aggregateId: deadlineId },
+      });
+      await prisma.operationalDeadline.deleteMany({
+        where: { id: deadlineId },
+      });
+      await prisma.branch.deleteMany({ where: { id: branchId } });
+    }
   });
 });

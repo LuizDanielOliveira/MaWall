@@ -1,6 +1,7 @@
 # Progresso executivo do plano
 
-**Data de corte:** 13 de julho de 2026  
+**Data de corte:** 14 de julho de 2026
+
 **Régua:** conclusão comprovada, não volume de código ou esforço gasto.
 
 ## Resultado
@@ -17,6 +18,12 @@ A fundação técnica ativa, considerando somente P0 e P1 com o mesmo peso, est�
 em **77,5% ≈ 78%**. O programa completo chegou a 53%, mas isso não significa
 que o produto está pronto para produção: a parte ainda aberta concentra
 homologação, integração, mercado, fiscal, frontend, pentest e operação real.
+
+A execução interna da Onda 2C está em aproximadamente **35%**. Carga operacional
+e alertas já saíram dos timers globais de produção para BullMQ; os quatro timers
+da Sinapse e o consumer Kafka produtivo continuam pendentes. Esse avanço local
+não move a régua oficial até a nova fatia passar por CI, Railway e homologação.
+O corte final da Onda 2C.1 tem evidência local, não observação em produção.
 
 Uma leitura adversarial atribui P0 85%, P1 58%, P2 15% e P3 0%: ela penaliza
 RLS não universal e não converte validação local em crédito de
@@ -41,15 +48,15 @@ Os pesos refletem risco e valor:
 
 ### Decomposição do P1
 
-| Subfrente P1                        | Peso dentro do P1 | Maturidade comprovada | Contribuição |
-| ----------------------------------- | ----------------: | --------------------: | -----------: |
-| CI obrigatório e testes isolados    |               15% |                   92% |    13,8 p.p. |
-| Observabilidade, tracing e operação |               20% |                   80% |    16,0 p.p. |
-| Workers, filas e recuperabilidade   |               15% |                   82% |    12,3 p.p. |
-| Retenção e ciclo de vida            |               15% |                   50% |     7,5 p.p. |
-| Design system, WCAG, rotas e mobile |               15% |                   20% |     3,0 p.p. |
-| OpenAPI, webhooks e SDK             |               10% |                    5% |     0,5 p.p. |
-| Evals e linguagem científica da IA  |               10% |                   85% |     8,5 p.p. |
+| Subfrente P1                        | Peso dentro do P1 | Maturidade comprovada |    Contribuição |
+| ----------------------------------- | ----------------: | --------------------: | --------------: |
+| CI obrigatório e testes isolados    |               15% |                   92% |       13,8 p.p. |
+| Observabilidade, tracing e operação |               20% |                   80% |       16,0 p.p. |
+| Workers, filas e recuperabilidade   |               15% |                   82% |       12,3 p.p. |
+| Retenção e ciclo de vida            |               15% |                   50% |        7,5 p.p. |
+| Design system, WCAG, rotas e mobile |               15% |                   20% |        3,0 p.p. |
+| OpenAPI, webhooks e SDK             |               10% |                    5% |        0,5 p.p. |
+| Evals e linguagem científica da IA  |               10% |                   85% |        8,5 p.p. |
 | **P1 calculado**                    |          **100%** |                       | **61,6% ≈ 62%** |
 
 O ganho de 55% para 62% em P1 vem de evidência local nova: pilha completa com
@@ -104,9 +111,9 @@ sem identidade estável já provada para replay histórico.
 
 Entregue ou substancialmente concluído:
 
-- CI com instalação imutável, lint, typecheck e build verdes; matriz local com
-  116 suítes/586 testes unitários, 9/35 de integração e 1/1 E2E;
-- prova multiprocesso com Redis real e schema PostgreSQL descartável;
+- CI com instalação imutável, lint, typecheck e build do monorepo verdes; matriz
+  local com 125 suítes/647 testes unitários, 14/60 de integração e 1/1 E2E;
+- prova multiprocesso aprovada com Redis real e schema PostgreSQL descartável;
 - métricas, logs, readiness, correlação e OTel/OTLP em API/worker;
 - shutdown de API/worker com watchdog global de 30 segundos, orçamento limitado
   para aplicação/telemetria, saída forçada em timeout e fechamento do pool
@@ -120,7 +127,32 @@ Entregue ou substancialmente concluído:
   segundo consumer não executou novamente o handler;
 - endpoint operacional `/api/health/operations/outbox` fail-closed, mantendo o
   health principal restrito à dependência de banco;
-- três ciclos extraídos para BullMQ, heartbeat, lag, DLQ e redrive manual;
+- cinco ciclos extraídos para BullMQ, heartbeat, lag, DLQ e redrive manual;
+- prioridade e concorrência mínima preservam uma faixa para outbox, deadlines e
+  projeções mesmo com os dois monitores longos ativos;
+- lease PostgreSQL durável não prende transação durante handlers; watermark
+  impede retry antigo de alertas e DLQ v2 exige `scheduledAt` canônico no
+  redrive temporal, permitindo `null` controlado apenas para jobs não temporais;
+- carga e alertas sem timer global em API/worker de produção, com fallback inline
+  somente em development/test e kill switch revalidado antes do efeito;
+- scheduler v2 com `schedulerId === repeatJobKey`, epoch extraído do ID canônico
+  após o prefixo calculado e `prevMillis`, quando existe, usado somente como
+  cross-check; `job.timestamp` não é relógio de negócio, divergências falham
+  fechado e v1 permanece somente como compatibilidade;
+- carga baseada no slot canônico, ID determinístico, snapshot/evento atômicos,
+  dedupe e descarte de execução superada; alertas com compare-and-set, auditoria
+  transacional e falha propagada para retry/DLQ;
+- reconciler de failures no startup e a cada 60 segundos, limitado a 5 × 100 por
+  ciclo, com envelope sanitizado, ID determinístico e tombstone de redrive por
+  30 dias consultado antes/depois da escrita; na corrida, remove DLQ recriada e
+  source ainda em `failed`;
+- fundação de idempotência da Sinapse com `stateKey`, slot canônico de previsão e
+  Pattern/Consolidation monotônicos, inclusive diante de execução fora de ordem;
+- FKs compostas para os estados de IA e snapshot operacional, backfill legado
+  em lotes, índices online e preflight em duas fases; API executa pre-migration
+  → migrate → strict, worker aguarda strict por até 180 segundos, e ambos
+  repetem strict no start contra o mesmo schema/search path; strict valida o
+  catálogo exato;
 - retenção versionada, legal hold, archive e purge protegido;
 - MFA, step-up, backup e restore drill;
 - eval set versionado e gate de linguagem científica;
@@ -137,7 +169,10 @@ Principais lacunas:
   tarde e replay histórico com identidade estável ainda não foram provados;
 - métricas da Inbox ainda vivem na memória do worker não coletado e registros
   expirados da quarentena ainda não possuem cleanup operacional;
-- timers de carga, alert engine e monitores da Sinapse;
+- quatro timers da Sinapse ainda não extraídos; a fundação transacional nova não
+  equivale a ownership pelo worker e o autopilot permanece suspenso;
+- o redrive cruza auditoria PostgreSQL e estado Redis sem transação distribuída;
+  o tombstone reduz a janela, mas ainda não existe journal DB crash-atômico;
 - KMS/object lock, restore de arquivo e particionamento medido;
 - design system, WCAG, testes frontend, URLs reais e performance mobile;
 - OpenAPI estável, webhook assinado e SDK.
@@ -161,15 +196,21 @@ evidência suficiente.
 
 ## Próximos gates que mais aumentam a prontidão
 
-1. executar a Onda 2C: ownership exclusivo dos timers e consumer Kafka
-   produtivo usando a Inbox transacional;
-2. promover observabilidade e Redis/Kafka para homologação compartilhada, com
+1. promover a Onda 2C.1 com `PATTERN_MONITOR_ENABLED`,
+   `CONSOLIDATION_MONITOR_ENABLED`, `OUTCOME_MONITOR_ENABLED`,
+   `INITIATIVE_MONITOR_ENABLED`, `ALERTS_ENGINE_ENABLED` e
+   `DEADLINE_MONITOR_ENABLED` em `false`, respeitando pre-migration → migrate →
+   strict; depois do sucesso, reativar somente alertas e deadlines e manter os
+   quatro monitores da Sinapse desligados;
+2. continuar a Onda 2C (~35% interna): extrair os quatro timers da Sinapse e
+   implantar consumer Kafka produtivo usando a Inbox transacional;
+3. promover observabilidade e Redis/Kafka para homologação compartilhada, com
    TLS, receivers reais, retenção durável e falhas exercitadas;
-3. extração dos timers restantes e retenção real com KMS/object lock;
-4. OpenAPI + webhook assinado + SDK mínimo;
-5. design system, WCAG, testes frontend, rotas reais e performance;
-6. integração PDV/fiscal e design partners;
-7. pentest antes de autonomia ou piloto ampliado.
+4. retenção real com KMS/object lock e restore de arquivo;
+5. OpenAPI + webhook assinado + SDK mínimo;
+6. design system, WCAG, testes frontend, rotas reais e performance;
+7. integração PDV/fiscal e design partners;
+8. pentest antes de autonomia ou piloto ampliado.
 
 ## Regra para atualizar a porcentagem
 
