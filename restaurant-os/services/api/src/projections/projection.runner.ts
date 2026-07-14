@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
+import type { BackgroundJobLeaseExecutionContext } from '../background-jobs/background-job-lease.service';
 import { CheckpointService } from './checkpoint.service';
 import type { Projection, StoredEvent } from './projection.types';
 
@@ -33,12 +34,19 @@ export class ProjectionRunner {
   async catchUp(
     projection: Projection,
     batchSize = DEFAULT_BATCH_SIZE,
+    execution?: BackgroundJobLeaseExecutionContext,
   ): Promise<CatchUpResult> {
     let cursor = 0n;
     let applied = 0;
 
     for (;;) {
+      execution?.signal.throwIfAborted();
       const result = await this.prisma.$transaction(async (tx) => {
+        // O fence e o efeito vivem na mesma transacao. Enquanto este lock esta
+        // retido, outra replica nao consegue recuperar a lease e confirmar um
+        // batch concorrente com ownership mais novo.
+        await execution?.assertOwnedWithin(tx);
+        execution?.signal.throwIfAborted();
         // A lease BullMQ reduz trabalho duplicado, mas pode expirar enquanto
         // um owner antigo ainda executa. Este lock cerca o efeito de dominio:
         // cada batch rele o checkpoint somente depois de serializar todas as
@@ -51,13 +59,16 @@ export class ProjectionRunner {
         }
 
         for (const event of batch) {
+          execution?.signal.throwIfAborted();
           await projection.handle(event, tx);
         }
+        execution?.signal.throwIfAborted();
         const nextCursor = batch[batch.length - 1].globalSequence;
         await this.checkpoints.save(projection.name, nextCursor, tx);
         return { applied: batch.length, cursor: nextCursor };
       });
 
+      execution?.signal.throwIfAborted();
       cursor = result.cursor;
       applied += result.applied;
       if (result.applied < batchSize) break;

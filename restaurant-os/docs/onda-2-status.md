@@ -11,6 +11,13 @@ permanecem em `false` na API e no worker. O gate operacional continua `503`
 exclusivamente pelos 26 envelopes históricos da DLQ, cuja limpeza auditada ainda
 depende de superadmin com step-up MFA.
 
+Um candidato local da Onda 2C.3, ainda não promovido, acrescenta fencing
+transacional e cancelamento cooperativo para deadlines/projeções, além da
+primeira fundação de URLs reais, navegação acessível e mobile. O corte combinado
+passou em 137 suítes/728 testes unitários da API, build/lint da API, testes,
+typecheck, lint e build PWA da web e contratos estáticos de tenant, linguagem,
+deploy e operação.
+
 ## Resultado executivo
 
 A Onda 2 agora possui, em ambiente local descartável e em rollout controlado no
@@ -31,16 +38,17 @@ processor, preflight, RBAC e um segundo gate desligado. O contrato temporal do
 BullMQ cruza nome, scheduler e instante canônicos, e a DLQ ganhou reconciliação
 periódica, tombstone terminal e journal de resolução.
 
-Na régua conservadora do programa, o corte fica em P0 93%, P1 63,85% ≈ 64%,
-P2 15% e P3 0%: **54% do programa** e **78% da fundação P0+P1**. A faixa
-adversarial permanece em 50–54% do programa e 73–78% da fundação, pois
+Na régua conservadora do programa, o corte fica em P0 93%, P1 65,35% ≈ 65%,
+P2 15% e P3 0%: **55% do programa** e **79% da fundação P0+P1**. A faixa
+adversarial permanece em 50–55% do programa e 73–79% da fundação, pois
 um rollout saudável não equivale a observação prolongada, homologação ou piloto.
 
-Internamente, a Onda 2C está em aproximadamente **72%**: cinco dos seis ciclos
+Internamente, a Onda 2C está em aproximadamente **74%**: cinco dos seis ciclos
 globais que existiam no início da onda foram extraídos (carga, alertas, Pattern,
 Outcome e Consolidation), enquanto Initiative foi suspensa de forma explícita.
-O consumer Kafka produtivo, fencing ponta a ponta e isolamento de jobs críticos
-continuam pendentes. Já existe evidência de deploy no Railway, mas ainda não de
+O primeiro corte de fencing cobre deadlines e projeções; os demais handlers,
+consumer Kafka produtivo e isolamento de jobs críticos continuam pendentes. Já
+existe evidência de deploy no Railway para 2C.2, mas ainda não de
 canários Sinapse, limpeza terminal completa ou operação sustentada.
 
 Os incrementos mais recentes acrescentaram trinta e seis capacidades ao corte
@@ -137,14 +145,21 @@ anterior:
 34. readiness e lag dos ciclos longos consultam o watermark PostgreSQL durável,
     sobrevivem à retenção do BullMQ e não são mascarados por restart da API; a
     baseline do scheduler vale apenas antes da primeira conclusão persistida.
+35. lease de background entrega fence monotônico, `AbortSignal` e verificação
+    `FOR UPDATE` dentro da transação; deadlines e projeções abortam ao perder
+    ownership e não confirmam watermark do owner antigo;
+36. frontend usa URLs `/app/:section` e deep link de mesa com histórico,
+    bloqueio pré-render de seção sem permissão, navegação semântica, skip link,
+    foco controlado e drawer mobile acessível, com três testes de rota.
 
 Isso **não equivale a prontidão de produção**. Collector/backend, dashboard,
 alertas e um broker real foram exercitados somente no notebook local, em
 topologia single-node e com receiver de alertas nulo. Homologação compartilhada,
 TLS/mTLS, armazenamento durável, alta disponibilidade, error tracking e carga
 sustentada continuam pendentes. Retenção com KMS/object lock, promoção observada
-dos ciclos Sinapse, RLS universal, OpenAPI/webhooks/SDK, design system/WCAG,
-pentest e pilotos continuam sendo gates. Também não há consumer Kafka produtivo: os dois children
+dos ciclos Sinapse, RLS universal, OpenAPI/webhooks/SDK, design system/WCAG
+sistemático, pentest e pilotos continuam sendo gates. Também não há consumer
+Kafka produtivo: os dois children
 da prova são um harness, não um serviço implantável. O autopilot permanece
 suspenso.
 
@@ -299,11 +314,14 @@ suspensos.
 - Redis e Redpanda efêmeros, prova API ↔ worker e prova outbox → broker → Inbox
   após o build, com consumers em PIDs separados e offset manual no workflow;
 - quatro pacotes passam no lint, typecheck aplicável e build;
-- MFA responsivo e orçamento explícito para warnings históricos.
+- MFA responsivo e orçamento explícito para warnings históricos;
+- rotas reais por seção e mesa, back/forward, proteção pré-render por permissão,
+  foco pós-navegação, skip link, drawer com contenção de foco e topbar mobile.
 
 O workflow foi atualizado, mas a execução remota do GitHub Actions ainda não
-foi observada neste corte. O frontend continua sem design system único, WCAG
-sistemático, cobertura especializada e URLs reais por entidade.
+foi observada neste corte. O frontend continua sem design system único, auditoria
+WCAG sistemática, cobertura especializada e orçamento de performance, mas já
+possui URLs reais por seção/mesa e um primeiro baseline acessível/mobile.
 
 ## Evidência executada sobre o estado combinado
 
@@ -318,7 +336,8 @@ sistemático, cobertura especializada e URLs reais por entidade.
 | Lint do monorepo                      |                                                 4/4 pacotes aprovados |
 | Typecheck do monorepo                 |                                                              aprovado |
 | Build do monorepo                     |                               API, worker, web, admin e bar aprovados |
-| Testes unitários da API               |                                     137 suítes / 724 testes aprovados |
+| Testes unitários da API               |                                     137 suítes / 728 testes aprovados |
+| Rotas e baseline frontend             |          3/3 testes; typecheck/lint/build; mobile 390 × 844 sem overflow |
 | Watchdog de shutdown                  |                 30 s global; 2/3 aplicação; 1/3 telemetria; `exit(1)` |
 | Preflight de deploy                   |                                        2 suítes / 24 testes aprovados |
 | Contrato Railway estático             |                 migration owner, readiness e worker isolado aprovados |
@@ -434,16 +453,17 @@ falta uma inspeção representativa em homologação compartilhada.
    completo; depois desligar Pattern antes do próximo canário;
 3. repetir isoladamente com Outcome e, depois de desligá-lo, com Consolidation;
    Initiative permanece bloqueada;
-4. iniciar a Onda 2C.3: propagar fencing/`AbortSignal`, separar a fila crítica e
-   implantar um consumer Kafka produtivo apoiado na Inbox;
+4. continuar a Onda 2C.3: levar fencing/`AbortSignal` aos handlers de carga,
+   alertas e Sinapse, separar a fila crítica e implantar um consumer Kafka
+   produtivo apoiado na Inbox;
 5. levar a stack de observabilidade para homologação compartilhada com rede
    privada, TLS/mTLS, storage durável, receiver real, SSO/RBAC e error tracking;
 6. provar outbox/Kafka em topologia de homologação, incluindo indisponibilidade
    prolongada, multi-broker, crash-after-send, tardy-send e reconciliação;
 7. exercer retenção com KMS/object lock e restore de arquivo, além de publicar
    OpenAPI, primeiro webhook assinado e SDK mínimo;
-8. iniciar design system, rotas reais, testes frontend, WCAG e orçamento de
-   performance mobile;
+8. unificar o design system, ampliar testes frontend/WCAG e impor orçamento de
+   performance mobile sobre as rotas reais já iniciadas;
 9. preparar pentest e selecionar 3–10 design partners.
 
 ## Critério de passagem

@@ -1,5 +1,9 @@
 import type { Job } from 'bullmq';
-import { BackgroundJobLeaseUnavailableError } from './background-job-lease.service';
+import {
+  BackgroundJobLeaseLostError,
+  BackgroundJobLeaseUnavailableError,
+  type BackgroundJobLeaseExecutionContext,
+} from './background-job-lease.service';
 import { BackgroundJobProcessor } from './background-job.processor';
 import {
   BackgroundJobName,
@@ -124,12 +128,27 @@ describe('BackgroundJobProcessor', () => {
         enumerationFailed: false,
       }),
     };
+    const leaseController = new AbortController();
+    const leaseContext: BackgroundJobLeaseExecutionContext = {
+      leaseName: 'pending',
+      fence: 1n,
+      signal: leaseController.signal,
+      assertOwnedWithin: jest.fn().mockResolvedValue(undefined),
+    };
+    const leaseExecutions: BackgroundJobLeaseExecutionContext[] = [];
     const lease = {
       runExclusive: jest.fn(
-        async (_name: string, operation: () => Promise<unknown>) =>
-          acquired
-            ? { acquired: true, value: await operation() }
-            : { acquired: false },
+        async (
+          name: string,
+          operation: (
+            context: BackgroundJobLeaseExecutionContext,
+          ) => Promise<unknown>,
+        ) => {
+          if (!acquired) return { acquired: false };
+          const execution = { ...leaseContext, leaseName: name };
+          leaseExecutions.push(execution);
+          return { acquired: true, value: await operation(execution) };
+        },
       ),
     };
     const watermark = {
@@ -160,20 +179,28 @@ describe('BackgroundJobProcessor', () => {
       outcomeEvaluation,
       consolidationCycle,
       lease,
+      leaseContext,
+      leaseController,
+      leaseExecutions,
       watermark,
     };
   }
 
   it('propaga falhas de projecao para retries', async () => {
-    const { processor, projections } = build();
+    const services = build();
 
     await expect(
-      processor.process(job(BackgroundJobName.ProjectionCatchUp) as never),
+      services.processor.process(
+        job(BackgroundJobName.ProjectionCatchUp) as never,
+      ),
     ).resolves.toEqual({
       executed: true,
       detail: { projections: 4, applied: 7 },
     });
-    expect(projections.tick).toHaveBeenCalledWith({ throwOnFailure: true });
+    expect(services.projections.tick).toHaveBeenCalledWith({
+      throwOnFailure: true,
+      execution: services.leaseExecutions[0],
+    });
   });
 
   it('executa scan idempotente de deadlines', async () => {
@@ -186,6 +213,14 @@ describe('BackgroundJobProcessor', () => {
       detail: { scanned: 2, breached: 1 },
     });
     expect(deadlines.scanBreaches).toHaveBeenCalledTimes(1);
+    expect(deadlines.scanBreaches).toHaveBeenCalledWith(
+      expect.any(Date),
+      200,
+      expect.objectContaining({
+        leaseName: BackgroundJobName.DeadlineScan,
+        fence: 1n,
+      }),
+    );
   });
 
   it('captura carga operacional no worker sob lease distribuido', async () => {
@@ -330,6 +365,27 @@ describe('BackgroundJobProcessor', () => {
     expect(services.watermark.complete).not.toHaveBeenCalled();
   });
 
+  it('nao confirma watermark quando a lease aborta durante o handler', async () => {
+    const services = build();
+    services.patternCycle.tick.mockImplementationOnce(() => {
+      services.leaseController.abort(new BackgroundJobLeaseLostError());
+      return Promise.resolve({
+        branches: 1,
+        completedBranches: 1,
+        failedBranches: 0,
+        completedStages: 6,
+        failedStages: 0,
+      });
+    });
+
+    await expect(
+      services.processor.process(
+        job(BackgroundJobName.SinapsePatternRefresh) as never,
+      ),
+    ).rejects.toBeInstanceOf(BackgroundJobLeaseLostError);
+    expect(services.watermark.complete).not.toHaveBeenCalled();
+  });
+
   it('coalesce sobreposicao sem executar o handler', async () => {
     const { processor, projections } = build(false);
 
@@ -375,9 +431,17 @@ describe('BackgroundJobProcessor', () => {
     const values = { PATTERN_MONITOR_ENABLED: 'true' };
     const services = build(true, values);
     services.lease.runExclusive.mockImplementationOnce(
-      async (_name: string, operation: () => Promise<unknown>) => {
+      async (
+        _name: string,
+        operation: (
+          context: BackgroundJobLeaseExecutionContext,
+        ) => Promise<unknown>,
+      ) => {
         values.PATTERN_MONITOR_ENABLED = 'false';
-        return { acquired: true, value: await operation() };
+        return {
+          acquired: true,
+          value: await operation(services.leaseContext),
+        };
       },
     );
 

@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { AlertSeverity, DeadlineStatus } from '@prisma/client';
+import type { BackgroundJobLeaseExecutionContext } from '../background-jobs/background-job-lease.service';
 import { PrismaService } from '../database/prisma.service';
 import { DomainEventsService } from '../domain-events/domain-events.service';
 import { OperationalAlertsService } from '../operational-alerts/operational-alerts.service';
@@ -30,7 +31,9 @@ export class DeadlineService {
   async scanBreaches(
     now: Date = new Date(),
     limit = 200,
+    execution?: BackgroundJobLeaseExecutionContext,
   ): Promise<BreachScanResult> {
+    execution?.signal.throwIfAborted();
     const due = await this.prisma.operationalDeadline.findMany({
       where: { status: DeadlineStatus.PENDING, expectedAt: { lt: now } },
       take: limit,
@@ -42,14 +45,20 @@ export class DeadlineService {
 
     let breached = 0;
     for (const deadline of due) {
+      execution?.signal.throwIfAborted();
       // marca BREACHED só se ainda PENDING (evita corrida com a resolução)
       const transitioned = await this.prisma.$transaction(async (tx) => {
+        // Fence e efeito compartilham a mesma transacao. O lock da lease
+        // impede takeover ate deadline, evento e alerta estarem confirmados.
+        await execution?.assertOwnedWithin(tx);
+        execution?.signal.throwIfAborted();
         const updated = await tx.operationalDeadline.updateMany({
           where: { id: deadline.id, status: DeadlineStatus.PENDING },
           data: { status: DeadlineStatus.BREACHED, breachedAt: now },
         });
         if (updated.count === 0) return false;
 
+        execution?.signal.throwIfAborted();
         await this.domainEvents.appendWithin(tx, {
           tenantId: deadline.tenantId,
           branchId: deadline.branchId,
@@ -67,6 +76,7 @@ export class DeadlineService {
           metadata: { source: 'DeadlineService.scanBreaches' },
           occurredAt: now,
         });
+        execution?.signal.throwIfAborted();
         if (!deadline.branchId) return { breached: true, alert: null };
 
         const orderId =
@@ -93,6 +103,7 @@ export class DeadlineService {
       });
       if (!transitioned) continue;
 
+      execution?.signal.throwIfAborted();
       breached += 1;
       if (transitioned.alert) {
         this.alerts.publishUpsert(

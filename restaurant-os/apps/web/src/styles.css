@@ -769,7 +769,7 @@ textarea:focus-visible {
   text-transform: uppercase;
 }
 
-.app-nav button {
+.app-nav-link {
   width: 100%;
   min-height: 50px;
   border: 0;
@@ -781,18 +781,19 @@ textarea:focus-visible {
   align-items: center;
   gap: 11px;
   text-align: left;
+  text-decoration: none;
   transition:
     background 160ms ease,
     color 160ms ease,
     transform 160ms ease;
 }
 
-.app-nav button:hover {
+.app-nav-link:hover {
   background: rgba(31, 28, 24, 0.045);
   color: var(--text);
 }
 
-.app-nav button.is-active {
+.app-nav-link.is-active {
   background: var(--accent-soft);
   color: var(--accent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 6%, transparent);
@@ -809,7 +810,7 @@ textarea:focus-visible {
   flex: 0 0 auto;
 }
 
-.app-nav button.is-active .app-nav-icon {
+.app-nav-link.is-active .app-nav-icon {
   background: #ffffff;
   color: var(--accent);
   border-color: color-mix(in srgb, var(--accent) 14%, transparent);
@@ -899,6 +900,29 @@ textarea:focus-visible {
   /* Evita que conteúdo largo (texto sem quebra, painéis) estoure no mobile:
      a coluna pode encolher abaixo do min-content. */
   grid-template-columns: minmax(0, 1fr);
+}
+
+.app-main:focus {
+  outline: none;
+}
+
+.skip-link {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  z-index: 2000;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--text);
+  color: var(--surface);
+  font-weight: 800;
+  text-decoration: none;
+  transform: translateY(calc(-100% - 20px));
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.skip-link:focus {
+  transform: translateY(0);
 }
 
 .app-topbar {
@@ -3293,12 +3317,19 @@ textarea:focus-visible {
     inset: 0 auto 0 0;
     width: min(320px, calc(100vw - 32px));
     transform: translateX(-105%);
-    transition: transform 180ms ease;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      transform 180ms ease,
+      visibility 0s linear 180ms;
     z-index: 1200;
   }
 
   .app-sidebar.is-open {
     transform: translateX(0);
+    visibility: visible;
+    pointer-events: auto;
+    transition-delay: 0s;
   }
 
   .sidebar-close {
@@ -3417,11 +3448,62 @@ textarea:focus-visible {
   }
 
   .app-topbar-actions {
+    display: flex;
+    gap: 6px;
+  }
+
+  .app-topbar-actions .ds-realtime,
+  .app-topbar-actions .topbar-refresh {
+    width: 42px;
+    min-width: 42px;
+    height: 42px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .app-topbar-actions .ds-realtime {
+    gap: 0;
+    overflow: hidden;
+  }
+
+  .app-topbar-actions .ds-realtime-label {
+    display: none;
+  }
+
+  .app-topbar-actions .ds-realtime:has(.ds-realtime-retry) {
+    width: auto;
+    padding-inline: 10px;
+    gap: 6px;
+  }
+
+  .app-topbar-actions .ds-realtime-retry {
+    padding: 0;
+    font-size: 11px;
+  }
+
+  .topbar-action-label {
     display: none;
   }
 }
 
 @media (max-width: 520px) {
+  .app-page-title {
+    min-width: 0;
+  }
+
+  .app-page-title span {
+    display: none;
+  }
+
+  .app-page-title h1 {
+    max-width: 112px;
+    overflow: hidden;
+    font-size: 19px;
+    letter-spacing: -0.035em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .metrics-grid {
     grid-template-columns: 1fr;
   }
@@ -15561,7 +15643,7 @@ textarea:focus-visible {
     backdrop-filter: blur(14px);
   }
 
-  .role-mobile-dock button {
+  .role-mobile-dock a {
     min-width: 0;
     display: grid;
     place-items: center;
@@ -15571,9 +15653,10 @@ textarea:focus-visible {
     border-radius: 6px;
     background: transparent;
     color: var(--muted);
+    text-decoration: none;
   }
 
-  .role-mobile-dock button.is-active {
+  .role-mobile-dock a.is-active {
     background: var(--accent-soft);
     color: var(--accent);
   }

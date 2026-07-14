@@ -19,6 +19,7 @@ import { AlertsEngineService } from '../operational-alerts/alerts-engine.service
 import { LoadMonitorService } from '../operational-load/load-monitor.service';
 import { ProjectionScheduler } from '../projections/projection.scheduler';
 import {
+  type BackgroundJobLeaseExecutionContext,
   BackgroundJobLeaseService,
   BackgroundJobLeaseUnavailableError,
 } from './background-job-lease.service';
@@ -101,7 +102,8 @@ export class BackgroundJobProcessor {
     }
 
     const watermarked = isBackgroundJobWatermarked(jobName);
-    const operation = async () => {
+    const operation = async (execution: BackgroundJobLeaseExecutionContext) => {
+      execution.signal.throwIfAborted();
       // A espera de recuperacao pode durar ate o TTL da lease. Revalida a
       // chave antes de qualquer efeito para honrar uma desativacao no periodo.
       if (!this.isEnabled(jobName)) {
@@ -111,7 +113,9 @@ export class BackgroundJobProcessor {
         return { disabled: false, superseded: true, detail: {} };
       }
 
-      const detail = await this.executeHandler(jobName, scheduledAt);
+      execution.signal.throwIfAborted();
+      const detail = await this.executeHandler(jobName, scheduledAt, execution);
+      execution.signal.throwIfAborted();
       if (watermarked) {
         await this.watermark.complete(jobName, scheduledAt);
       }
@@ -143,17 +147,25 @@ export class BackgroundJobProcessor {
   private async executeHandler(
     jobName: BackgroundJobName,
     scheduledAt: Date,
+    execution: BackgroundJobLeaseExecutionContext,
   ): Promise<Record<string, unknown>> {
     switch (jobName) {
       case BackgroundJobName.ProjectionCatchUp: {
-        const result = await this.projections.tick({ throwOnFailure: true });
+        const result = await this.projections.tick({
+          throwOnFailure: true,
+          execution,
+        });
         return {
           projections: result.projections,
           applied: result.applied,
         };
       }
       case BackgroundJobName.DeadlineScan: {
-        const result = await this.deadlines.scanBreaches();
+        const result = await this.deadlines.scanBreaches(
+          new Date(),
+          200,
+          execution,
+        );
         return { scanned: result.scanned, breached: result.breached };
       }
       case BackgroundJobName.OperationalLoadCapture: {

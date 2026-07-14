@@ -9,31 +9,32 @@
 | Horizonte                                 | Peso no programa |    Conclusão | Contribuição ponderada |
 | ----------------------------------------- | ---------------: | -----------: | ---------------------: |
 | P0 — consistência e segurança fundacional |              30% |          93% |              27,9 p.p. |
-| P1 — plataforma operacional e Onda 2      |              35% | 63,85% ≈ 64% |             22,35 p.p. |
+| P1 — plataforma operacional e Onda 2      |              35% | 65,35% ≈ 65% |             22,87 p.p. |
 | P2 — produto, mercado e operação real     |              25% |          15% |              3,75 p.p. |
 | P3 — estratégia de escala                 |              10% |           0% |                 0 p.p. |
-| **Programa completo**                     |         **100%** |              |       **54,00% ≈ 54%** |
+| **Programa completo**                     |         **100%** |              |       **54,52% ≈ 55%** |
 
 A fundação técnica ativa, considerando somente P0 e P1 com o mesmo peso, está
-em **78,425% ≈ 78%**. O programa completo chegou a 54%, mas isso não significa
+em **79,175% ≈ 79%**. O programa completo chegou a 55%, mas isso não significa
 que o produto está pronto para produção: a parte ainda aberta concentra
 homologação, integração, mercado, fiscal, frontend, pentest e operação real.
-Os cálculos ponderados usam a maturidade exata de P1, `63,85%`; `64%` é apenas
+Os cálculos ponderados usam a maturidade exata de P1, `65,35%`; `65%` é apenas
 o headline arredondado.
 
-A execução interna da Onda 2C está em aproximadamente **72%**. Carga, alertas,
+A execução interna da Onda 2C está em aproximadamente **74%**. Carga, alertas,
 Pattern, Outcome e Consolidation saíram dos timers globais de produção para o
 worker; Initiative está catalogada, mas hard-blocked. O corte da Onda 2C.2 foi
 promovido no Railway na ordem worker → API → web, com migration, readiness e
 jobs reais saudáveis, mas a limpeza terminal da DLQ e os canários ainda não foram
-executados. Consumer Kafka produtivo, fencing ponta a ponta e fila crítica
-dedicada continuam pendentes.
+executados. O primeiro corte 2C.3 propagou `AbortSignal` e fencing transacional
+para projeções e deadlines, mas consumer Kafka produtivo, fencing universal e
+fila crítica dedicada continuam pendentes.
 
 Uma leitura adversarial atribui P0 85%, P1 60%, P2 15% e P3 0%: ela penaliza
 RLS não universal e não converte validação local em crédito de
 homologação/produção. Essa leitura resulta em **50,25% ≈ 50%** e coloca a
-fundação em **72,5% ≈ 73%**. Portanto, a posição honesta é **50–54% do
-programa** e **73–78% da fundação P0+P1**.
+fundação em **72,5% ≈ 73%**. Portanto, a posição honesta é **50–55% do
+programa** e **73–79% da fundação P0+P1**.
 
 ## Como a pontuação foi calculada
 
@@ -58,12 +59,12 @@ Os pesos refletem risco e valor:
 | Observabilidade, tracing e operação |               20% |                   80% |        16,0 p.p. |
 | Workers, filas e recuperabilidade   |               15% |                   95% |       14,25 p.p. |
 | Retenção e ciclo de vida            |               15% |                   50% |         7,5 p.p. |
-| Design system, WCAG, rotas e mobile |               15% |                   20% |         3,0 p.p. |
+| Design system, WCAG, rotas e mobile |               15% |                   30% |         4,5 p.p. |
 | OpenAPI, webhooks e SDK             |               10% |                    5% |         0,5 p.p. |
 | Evals e linguagem científica da IA  |               10% |                   85% |         8,5 p.p. |
-| **P1 calculado**                    |          **100%** |                       | **63,85% ≈ 64%** |
+| **P1 calculado**                    |          **100%** |                       | **65,35% ≈ 65%** |
 
-O ganho de 55% para 64% em P1 vem de evidência local acumulada: pilha completa com
+O ganho de 55% para 65% em P1 vem de evidência local acumulada: pilha completa com
 Collector, Tempo, Prometheus, Alertmanager, Blackbox e Grafana; dashboard
 provisionado; 15 alertas testados; trace sintético percorrendo Collector →
 Tempo; relay provado contra um broker Redpanda real; recuperação segura de
@@ -112,12 +113,12 @@ operação prolongada. RLS ainda depende de contexto transacional confiável em
 todos os caminhos. O `eventId` consumido ainda é o ID atual da linha do outbox,
 sem identidade estável já provada para replay histórico.
 
-### P1 — 64%
+### P1 — 65%
 
 Entregue ou substancialmente concluído:
 
 - CI com instalação imutável, lint, typecheck e build do monorepo verdes; matriz
-  local com 137 suítes/724 testes unitários, 16/66 de integração e 2 suítes/6
+  local com 137 suítes/728 testes unitários, 16/66 de integração e 2 suítes/6
   testes E2E;
 - prova multiprocesso aprovada com API/worker separados, Redis real, schema
   PostgreSQL descartável, Deadline e os três ciclos Sinapse extraídos;
@@ -141,6 +142,10 @@ Entregue ou substancialmente concluído:
 - lease PostgreSQL durável não prende transação durante handlers; watermark
   impede retry antigo de alertas e DLQ v2 exige `scheduledAt` canônico no
   redrive temporal, permitindo `null` controlado apenas para jobs não temporais;
+- o primeiro corte 2C.3 entrega ao handler um fence monotônico, `AbortSignal`
+  disparado na perda de ownership e `assertOwnedWithin(tx)`; projeções e
+  deadlines validam a lease com `FOR UPDATE` dentro da mesma transação do efeito
+  e não confirmam watermark depois de abort;
 - carga, alertas, Pattern, Outcome e Consolidation sem timer global em API/worker
   de produção, com fallback inline somente em development/test e kill switch
   revalidado antes do efeito;
@@ -177,7 +182,12 @@ Entregue ou substancialmente concluído:
 - retenção versionada, legal hold, archive e purge protegido;
 - MFA, step-up, backup e restore drill;
 - eval set versionado e gate de linguagem científica;
-- primeiro endurecimento frontend e orçamento de lint.
+- primeiro endurecimento frontend e orçamento de lint;
+- URLs canônicas `/app/:section` e deep link de mesa, back/forward, bloqueio de
+  rota sem permissão antes do render, links semânticos, skip link, foco após
+  navegação, drawer mobile com contenção de foco e estados de alerta/realtime
+  acessíveis; parser/serializador possui 3 testes e o corte passou em 390 × 844
+  sem overflow horizontal.
 
 Principais lacunas:
 
@@ -205,7 +215,8 @@ Principais lacunas:
   concorrente, retry, legado, reparo e retomadas `REQUESTED`/`REDIS_FENCED`.
   Ainda falta a execução controlada em produção;
 - KMS/object lock, restore de arquivo e particionamento medido;
-- design system, WCAG, testes frontend, URLs reais e performance mobile;
+- design system único, auditoria WCAG sistemática, cobertura de componentes e
+  performance mobile; rotas reais e o primeiro baseline acessível já existem;
 - OpenAPI estável, webhook assinado e SDK.
 
 ### P2 — 15%

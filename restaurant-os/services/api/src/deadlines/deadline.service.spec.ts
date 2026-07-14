@@ -1,5 +1,9 @@
 import { AlertSeverity, DeadlineStatus } from '@prisma/client';
 import {
+  BackgroundJobLeaseLostError,
+  type BackgroundJobLeaseExecutionContext,
+} from '../background-jobs/background-job-lease.service';
+import {
   DEADLINE_BREACH_ALERT_TYPE,
   DeadlineService,
 } from './deadline.service';
@@ -115,6 +119,29 @@ describe('DeadlineService.scanBreaches', () => {
 
     await expect(service.scanBreaches(now)).rejects.toThrow('alert failed');
 
+    expect(alerts.publishUpsert).not.toHaveBeenCalled();
+  });
+
+  it('nao grava efeito quando o fence transacional perdeu ownership', async () => {
+    const { service, prisma, domainEvents, alerts } = build(overdueDeadline);
+    const controller = new AbortController();
+    const assertOwnedWithin = jest
+      .fn()
+      .mockRejectedValue(new BackgroundJobLeaseLostError());
+    const execution: BackgroundJobLeaseExecutionContext = {
+      leaseName: 'deadline.scan',
+      fence: 8n,
+      signal: controller.signal,
+      assertOwnedWithin,
+    };
+
+    await expect(
+      service.scanBreaches(now, 200, execution),
+    ).rejects.toBeInstanceOf(BackgroundJobLeaseLostError);
+    expect(assertOwnedWithin).toHaveBeenCalledTimes(1);
+    expect(prisma.operationalDeadline.updateMany).not.toHaveBeenCalled();
+    expect(domainEvents.appendWithin).not.toHaveBeenCalled();
+    expect(alerts.createOrUpdate).not.toHaveBeenCalled();
     expect(alerts.publishUpsert).not.toHaveBeenCalled();
   });
 });

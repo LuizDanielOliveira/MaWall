@@ -23,7 +23,15 @@ import {
   Truck,
   Users,
 } from "lucide-react";
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { useAuth } from "../auth/auth-context";
 import { AppShell, type AppSection } from "../components/layout/AppShell";
 import {
@@ -44,6 +52,11 @@ import {
   type FloorAlert,
 } from "../lib/floor-intel";
 import { useRealtime } from "../realtime/RealtimeProvider";
+import {
+  dashboardSectionPath,
+  dashboardTablePath,
+  parseDashboardRoute,
+} from "../lib/dashboard-route";
 
 const BillingCenter = lazy(() =>
   import("../components/billing/BillingCenter").then(({ BillingCenter }) => ({ default: BillingCenter })),
@@ -154,6 +167,10 @@ export function OperationalDashboard() {
     () => getOperationalProfile(user?.roles ?? [], permissions),
     [permissions, user?.roles],
   );
+  const initialRoute = useMemo(
+    () => parseDashboardRoute(window.location.pathname),
+    [],
+  );
 
   // Gating visual: cada seção só aparece se o usuário tiver alguma das permissões.
   const visibleSections = useMemo(() => {
@@ -164,11 +181,28 @@ export function OperationalDashboard() {
     });
   }, [operationalProfile.sections, permissions]);
 
-  const [activeSection, setActiveSection] = useState<AppSection>(
+  const fallbackSection = visibleSections.includes(
     operationalProfile.defaultSection,
+  )
+    ? operationalProfile.defaultSection
+    : (visibleSections[0] ?? "overview");
+  const initialRouteAllowed = Boolean(
+    initialRoute && visibleSections.includes(initialRoute.section),
   );
-  const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
-  const [tableServiceOpen, setTableServiceOpen] = useState(false);
+
+  const [activeSection, setActiveSectionState] = useState<AppSection>(
+    initialRouteAllowed && initialRoute
+      ? initialRoute.section
+      : fallbackSection,
+  );
+  const [selectedTableId, setSelectedTableId] = useState<string | null>(
+    initialRouteAllowed && initialRoute?.entity?.type === "table"
+      ? initialRoute.entity.id
+      : null,
+  );
+  const [tableServiceOpen, setTableServiceOpen] = useState(
+    initialRouteAllowed && initialRoute?.entity?.type === "table",
+  );
   // Launcher global da Sinapse: um nonce que sinaliza "abra o chat" ao BrainCenter.
   const [sinapseChatNonce, setSinapseChatNonce] = useState(0);
   // Recomendação da IA que originou a abertura do modal (feedback implícito).
@@ -176,6 +210,32 @@ export function OperationalDashboard() {
   const [focusedAlertId, setFocusedAlertId] = useState<string | null>(null);
   const [operationTarget, setOperationTarget] =
     useState<OperationalAlertTarget | null>(null);
+
+  const navigateDashboard = useCallback(
+    (
+      section: AppSection,
+      options: { tableId?: string; replace?: boolean } = {},
+    ) => {
+      const nextPath = options.tableId
+        ? dashboardTablePath(section, options.tableId)
+        : dashboardSectionPath(section);
+      if (window.location.pathname !== nextPath) {
+        const method = options.replace ? "replaceState" : "pushState";
+        window.history[method]({ restaurantOsDashboard: true }, "", nextPath);
+      }
+      setActiveSectionState(section);
+    },
+    [],
+  );
+
+  const setActiveSection = useCallback(
+    (section: AppSection) => {
+      setTableServiceOpen(false);
+      setTableServiceAiDecisionId(null);
+      navigateDashboard(section);
+    },
+    [navigateDashboard],
+  );
 
   const tablesQuery = useQuery({
     queryKey: ["tables"],
@@ -239,12 +299,52 @@ export function OperationalDashboard() {
 
   useEffect(() => {
     if (visibleSections.length > 0 && !visibleSections.includes(activeSection)) {
-      const fallback = visibleSections.includes(operationalProfile.defaultSection)
-        ? operationalProfile.defaultSection
-        : visibleSections[0];
-      setActiveSection(fallback);
+      setTableServiceOpen(false);
+      setTableServiceAiDecisionId(null);
+      navigateDashboard(fallbackSection, { replace: true });
     }
-  }, [activeSection, operationalProfile.defaultSection, visibleSections]);
+  }, [
+    activeSection,
+    fallbackSection,
+    navigateDashboard,
+    visibleSections,
+  ]);
+
+  useEffect(() => {
+    // `/` remains a valid entry point, but receives a canonical URL after auth.
+    const route = parseDashboardRoute(window.location.pathname);
+    if (!route || route.section !== activeSection) {
+      navigateDashboard(activeSection, { replace: true });
+    }
+  }, [activeSection, navigateDashboard]);
+
+  useEffect(() => {
+    const syncFromBrowserHistory = () => {
+      const route = parseDashboardRoute(window.location.pathname);
+      const routeAllowed = Boolean(
+        route && visibleSections.includes(route.section),
+      );
+      const nextSection = routeAllowed && route
+        ? route.section
+        : fallbackSection;
+      setActiveSectionState(nextSection);
+      setTableServiceAiDecisionId(null);
+
+      if (routeAllowed && route?.entity?.type === "table") {
+        setSelectedTableId(route.entity.id);
+        setTableServiceOpen(true);
+      } else {
+        setTableServiceOpen(false);
+      }
+
+      if (!routeAllowed) {
+        navigateDashboard(fallbackSection, { replace: true });
+      }
+    };
+
+    window.addEventListener("popstate", syncFromBrowserHistory);
+    return () => window.removeEventListener("popstate", syncFromBrowserHistory);
+  }, [fallbackSection, navigateDashboard, visibleSections]);
 
   const tables = tablesQuery.data ?? [];
   const products = productsQuery.data ?? [];
@@ -253,8 +353,17 @@ export function OperationalDashboard() {
   const barTickets = barQuery.data ?? [];
 
   useEffect(() => {
+    // Preserve a deep link while the query is loading or temporarily failed.
+    // Only canonicalize the URL after the backend has authoritatively returned
+    // a successful table collection.
+    if (!tablesQuery.isSuccess) return;
+
     if (tables.length === 0) {
       setSelectedTableId(null);
+      if (tableServiceOpen) {
+        setTableServiceOpen(false);
+        navigateDashboard(activeSection, { replace: true });
+      }
       return;
     }
 
@@ -263,8 +372,19 @@ export function OperationalDashboard() {
       !tables.some((table) => table.id === selectedTableId)
     ) {
       setSelectedTableId(tables[0].id);
+      if (tableServiceOpen) {
+        setTableServiceOpen(false);
+        navigateDashboard(activeSection, { replace: true });
+      }
     }
-  }, [selectedTableId, tables]);
+  }, [
+    activeSection,
+    navigateDashboard,
+    selectedTableId,
+    tableServiceOpen,
+    tables,
+    tablesQuery.isSuccess,
+  ]);
 
   const selectedTable = useMemo(() => {
     return tables.find((table) => table.id === selectedTableId) ?? null;
@@ -364,6 +484,9 @@ export function OperationalDashboard() {
     setSelectedTableId(tableId);
     setTableServiceAiDecisionId(ai?.decisionId ?? null);
     setTableServiceOpen(true);
+    navigateDashboard(activeSection === "tables" ? "tables" : "floor", {
+      tableId,
+    });
   }
 
   function openOperationalTarget(target: OperationalAlertTarget) {
@@ -372,6 +495,8 @@ export function OperationalDashboard() {
     if (target.section === "floor" && target.entityId) {
       setSelectedTableId(target.entityId);
       setTableServiceOpen(true);
+      navigateDashboard("floor", { tableId: target.entityId });
+      return;
     }
     setActiveSection(target.section);
   }
@@ -674,6 +799,7 @@ export function OperationalDashboard() {
             onClose={() => {
               setTableServiceOpen(false);
               setTableServiceAiDecisionId(null);
+              navigateDashboard(activeSection, { replace: true });
             }}
             onRefresh={refreshOperationalData}
           />

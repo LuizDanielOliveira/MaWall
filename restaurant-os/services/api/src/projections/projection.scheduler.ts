@@ -5,6 +5,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { BackgroundJobLeaseExecutionContext } from '../background-jobs/background-job-lease.service';
 import { shouldRunProjectionScheduler } from '../config/runtime-flags';
 import { ProjectionRegistry } from './projection-registry.service';
 import { ProjectionRunner, type CatchUpResult } from './projection.runner';
@@ -69,7 +70,10 @@ export class ProjectionScheduler implements OnModuleInit, OnModuleDestroy {
 
   /** Catch-up de todas as projeções; reentrância protegida por flag. */
   async tick(
-    options: { throwOnFailure?: boolean } = {},
+    options: {
+      throwOnFailure?: boolean;
+      execution?: BackgroundJobLeaseExecutionContext;
+    } = {},
   ): Promise<ProjectionTickResult> {
     if (this.running) {
       return { projections: 0, applied: 0, failures: [], skipped: true };
@@ -80,11 +84,19 @@ export class ProjectionScheduler implements OnModuleInit, OnModuleDestroy {
     const failures: string[] = [];
     try {
       for (const projection of this.registry.all()) {
+        options.execution?.signal.throwIfAborted();
         projections += 1;
         try {
-          const result = await this.runner.catchUp(projection);
+          const result = await this.runner.catchUp(
+            projection,
+            undefined,
+            options.execution,
+          );
           applied += result.applied;
         } catch (error) {
+          // Perda de ownership nao e uma falha local da projecao: interrompe o
+          // tick inteiro para que BullMQ aplique retry sob uma nova lease.
+          options.execution?.signal.throwIfAborted();
           failures.push(projection.name);
           const message =
             error instanceof Error ? error.message : String(error);

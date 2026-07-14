@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 
 type LeaseClaim = { fence: bigint };
@@ -33,6 +34,21 @@ export interface BackgroundJobLeaseRunOptions {
 }
 
 /**
+ * Capability entregue ao handler depois do claim da lease.
+ *
+ * O signal interrompe trabalho cooperativo assim que o heartbeat perde o
+ * ownership. Para efeitos PostgreSQL, `assertOwnedWithin` deve ser chamado no
+ * inicio da mesma transacao que grava o efeito: o `FOR UPDATE` mantem a linha
+ * da lease cercada ate o commit e elimina a janela TOCTOU entre check e write.
+ */
+export interface BackgroundJobLeaseExecutionContext {
+  leaseName: string;
+  fence: bigint;
+  signal: AbortSignal;
+  assertOwnedWithin(tx: Prisma.TransactionClient): Promise<void>;
+}
+
+/**
  * Lease duravel, renovavel e cercada por um fencing token monotono.
  *
  * Diferente de um advisory xact lock, ela nao mantem uma transacao/conexao
@@ -49,7 +65,7 @@ export class BackgroundJobLeaseService {
 
   async runExclusive<T>(
     name: string,
-    operation: () => Promise<T>,
+    operation: (context: BackgroundJobLeaseExecutionContext) => Promise<T>,
     options: BackgroundJobLeaseRunOptions = {},
   ): Promise<{ acquired: false } | { acquired: true; value: T }> {
     const ownerToken = randomUUID();
@@ -72,6 +88,33 @@ export class BackgroundJobLeaseService {
     if (!claimed) return { acquired: false };
 
     let lost = false;
+    const abortController = new AbortController();
+    const leaseLostError = new BackgroundJobLeaseLostError();
+    const markLost = () => {
+      lost = true;
+      if (!abortController.signal.aborted) {
+        abortController.abort(leaseLostError);
+      }
+    };
+    const context: BackgroundJobLeaseExecutionContext = {
+      leaseName: name,
+      fence: claimed.fence,
+      signal: abortController.signal,
+      assertOwnedWithin: async (tx) => {
+        abortController.signal.throwIfAborted();
+        const owned = await this.assertOwnedWithin(
+          tx,
+          name,
+          ownerToken,
+          claimed.fence,
+        );
+        if (!owned) {
+          markLost();
+          throw leaseLostError;
+        }
+        abortController.signal.throwIfAborted();
+      },
+    };
     let heartbeatInFlight: Promise<void> | null = null;
     const heartbeatEveryMs = Math.max(
       25,
@@ -81,11 +124,11 @@ export class BackgroundJobLeaseService {
       if (heartbeatInFlight || lost) return;
       heartbeatInFlight = this.renew(name, ownerToken, claimed.fence, ttlMs)
         .then((owned) => {
-          if (!owned) lost = true;
+          if (!owned) markLost();
         })
         .catch((error: unknown) => {
           void error;
-          lost = true;
+          markLost();
         })
         .finally(() => {
           heartbeatInFlight = null;
@@ -98,7 +141,7 @@ export class BackgroundJobLeaseService {
     let operationError: unknown;
     let operationFailed = false;
     try {
-      value = await operation();
+      value = await operation(context);
     } catch (error) {
       operationFailed = true;
       operationError = error;
@@ -108,22 +151,41 @@ export class BackgroundJobLeaseService {
       if (pendingHeartbeat) await pendingHeartbeat;
       try {
         const released = await this.release(name, ownerToken, claimed.fence);
-        if (!released) lost = true;
+        if (!released) markLost();
       } catch (error) {
         void error;
-        lost = true;
+        markLost();
       }
     }
 
+    if (lost) {
+      // Ownership desconhecido/perdido domina o resultado do handler. Nunca
+      // deixa uma falha interna mascarar que o efeito nao estava mais cercado.
+      throw leaseLostError;
+    }
     if (operationFailed) {
       if (operationError instanceof Error) throw operationError;
       throw new Error('Background job operation failed');
     }
-    if (lost) {
-      // Nao propagamos mensagem/stack do driver: ela pode conter argumentos.
-      throw new BackgroundJobLeaseLostError();
-    }
     return { acquired: true, value: value as T };
+  }
+
+  private async assertOwnedWithin(
+    tx: Prisma.TransactionClient,
+    name: string,
+    ownerToken: string,
+    fence: bigint,
+  ): Promise<boolean> {
+    const rows = await tx.$queryRaw<LeaseHeartbeat[]>`
+      SELECT "name"
+      FROM "BackgroundJobLease"
+      WHERE "name" = ${name}
+        AND "ownerToken" = ${ownerToken}
+        AND "fence" = ${fence}
+        AND "leaseExpiresAt" > CURRENT_TIMESTAMP
+      FOR UPDATE
+    `;
+    return rows.length === 1;
   }
 
   private async claim(

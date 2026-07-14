@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Bell, ChevronRight } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useBranchSettingsContext } from "../../app/settings-context";
 import { useAuth } from "../../auth/auth-context";
 import { api } from "../../lib/api";
@@ -17,6 +17,8 @@ export function AlertsBell({
   const canView = Boolean(user?.permissions.includes("alert.view"));
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const dropdownId = useId();
 
   const summaryQuery = useQuery({
     queryKey: ["operational-alerts-summary"],
@@ -97,9 +99,19 @@ export function AlertsBell({
     function onClick(e: MouseEvent) {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     }
+    function onKeyDown(e: KeyboardEvent) {
+      if (!open || e.key !== "Escape") return;
+      e.preventDefault();
+      setOpen(false);
+      triggerRef.current?.focus({ preventScroll: true });
+    }
     document.addEventListener("mousedown", onClick);
-    return () => document.removeEventListener("mousedown", onClick);
-  }, []);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onClick);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
 
   if (!canView) return null;
 
@@ -110,16 +122,25 @@ export function AlertsBell({
   return (
     <div className="alr-bell" ref={ref}>
       <button
+        ref={triggerRef}
         className={critical > 0 ? "alr-bell-btn has-critical" : "alr-bell-btn"}
         onClick={() => setOpen((v) => !v)}
-        aria-label="Alertas operacionais"
+        aria-label={`Alertas operacionais${total > 0 ? `, ${total} ativo(s)` : ""}`}
+        aria-expanded={open}
+        aria-controls={dropdownId}
+        aria-haspopup="dialog"
       >
         <Bell size={18} />
         {total > 0 && <span className="alr-bell-badge">{total > 99 ? "99+" : total}</span>}
       </button>
 
       {open && (
-        <div className="alr-dropdown">
+        <div
+          id={dropdownId}
+          className="alr-dropdown"
+          role="dialog"
+          aria-label="Alertas ativos"
+        >
           <header>
             <strong>Alertas ativos</strong>
             <span>{total}</span>

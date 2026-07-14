@@ -24,7 +24,14 @@ import {
   Wine,
   X,
 } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AlertsBell } from '../alerts/AlertsBell';
 import { Button, RealtimeStatus } from '../../ui/components';
@@ -33,25 +40,12 @@ import { useAuth } from '../../auth/auth-context';
 import { api } from '../../lib/api';
 import { useIdleLogout } from '../../lib/use-idle-logout';
 import { formatTime } from '../../ui/formatters';
+import {
+  dashboardSectionPath,
+  type DashboardSection,
+} from '../../lib/dashboard-route';
 
-export type AppSection =
-  | 'overview'
-  | 'floor'
-  | 'tables'
-  | 'kitchen'
-  | 'bar'
-  | 'orders'
-  | 'billing'
-  | 'cash'
-  | 'menu'
-  | 'inventory'
-  | 'customers'
-  | 'reservations'
-  | 'alerts'
-  | 'reports'
-  | 'delivery'
-  | 'ai'
-  | 'settings';
+export type AppSection = DashboardSection;
 
 /**
  * Seções que NÃO renderizam um cabeçalho próprio (kicker + título) — só nelas o
@@ -233,6 +227,10 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const sidebarRef = useRef<HTMLElement | null>(null);
+  const menuButtonRef = useRef<HTMLButtonElement | null>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
+  const previousSectionRef = useRef(activeSection);
   const { user, token } = useAuth();
   const { t } = useTranslation();
   useIdleLogout();
@@ -271,9 +269,100 @@ export function AppShell({
     );
   }, [visibleSections]);
 
+  useEffect(() => {
+    document.title = `${t(`nav.${activeItem.id}.label`)} · Restaurant OS`;
+
+    if (previousSectionRef.current === activeSection) return;
+    previousSectionRef.current = activeSection;
+    const focusFrame = window.requestAnimationFrame(() => {
+      mainRef.current?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(focusFrame);
+  }, [activeItem.id, activeSection, t]);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+
+    const main = mainRef.current;
+    main?.setAttribute('inert', '');
+    main?.setAttribute('aria-hidden', 'true');
+
+    const focusFrame = window.requestAnimationFrame(() => {
+      sidebarRef.current
+        ?.querySelector<HTMLElement>('.app-nav-link.is-active, .sidebar-close')
+        ?.focus({ preventScroll: true });
+    });
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      setMobileOpen(false);
+      window.requestAnimationFrame(() => {
+        menuButtonRef.current?.focus({ preventScroll: true });
+      });
+    };
+    const containFocus = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab' || !sidebarRef.current) return;
+
+      const focusable = Array.from(
+        sidebarRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) => element.getClientRects().length > 0);
+      if (focusable.length === 0) return;
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || !sidebarRef.current.contains(active))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    document.addEventListener('keydown', containFocus);
+    return () => {
+      window.cancelAnimationFrame(focusFrame);
+      document.removeEventListener('keydown', closeOnEscape);
+      document.removeEventListener('keydown', containFocus);
+      main?.removeAttribute('inert');
+      main?.removeAttribute('aria-hidden');
+    };
+  }, [mobileOpen]);
+
   function selectSection(section: AppSection) {
     onSectionChange(section);
     setMobileOpen(false);
+    window.requestAnimationFrame(() => {
+      mainRef.current?.focus({ preventScroll: true });
+    });
+  }
+
+  function selectSectionLink(
+    event: ReactMouseEvent<HTMLAnchorElement>,
+    section: AppSection,
+  ) {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    event.preventDefault();
+    selectSection(section);
+  }
+
+  function closeMobileMenu() {
+    setMobileOpen(false);
+    window.requestAnimationFrame(() => {
+      menuButtonRef.current?.focus({ preventScroll: true });
+    });
   }
 
   const realtimeLabel = realtimeActive
@@ -294,7 +383,18 @@ export function AppShell({
 
   return (
     <div className={focused ? 'app-shell app-shell-refined is-role-focused' : 'app-shell app-shell-refined'}>
-      <aside className={mobileOpen ? 'app-sidebar is-open' : 'app-sidebar'}>
+      <a className="skip-link" href="#main-content">
+        Pular para o conteúdo principal
+      </a>
+
+      <aside
+        ref={sidebarRef}
+        id="primary-navigation"
+        className={mobileOpen ? 'app-sidebar is-open' : 'app-sidebar'}
+        role={mobileOpen ? 'dialog' : undefined}
+        aria-modal={mobileOpen ? true : undefined}
+        aria-label="Navegação principal"
+      >
         <div className="app-brand">
           <div className="app-brand-mark">
             <Store size={21} />
@@ -305,7 +405,7 @@ export function AppShell({
             <span>{profileLabel}</span>
           </div>
 
-          <button className="sidebar-close" onClick={() => setMobileOpen(false)} aria-label="Fechar menu">
+          <button className="sidebar-close" onClick={closeMobileMenu} aria-label="Fechar menu">
             <X size={18} />
           </button>
         </div>
@@ -318,10 +418,11 @@ export function AppShell({
                 <span className="app-nav-group-label">{t(`nav.group.${group}`)}</span>
 
                 {groupedSections[group].map((section) => (
-                  <button
+                  <a
                     key={section.id}
-                    className={section.id === activeSection ? 'is-active' : ''}
-                    onClick={() => selectSection(section.id)}
+                    href={dashboardSectionPath(section.id)}
+                    className={`app-nav-link${section.id === activeSection ? ' is-active' : ''}`}
+                    onClick={(event) => selectSectionLink(event, section.id)}
                     aria-current={section.id === activeSection ? 'page' : undefined}
                   >
                     <span className="app-nav-icon">{section.icon}</span>
@@ -330,7 +431,7 @@ export function AppShell({
                       <strong>{t(`nav.${section.id}.label`)}</strong>
                       <small>{t(`nav.${section.id}.desc`)}</small>
                     </span>
-                  </button>
+                  </a>
                 ))}
               </div>
             ))}
@@ -363,13 +464,26 @@ export function AppShell({
       </aside>
 
       {mobileOpen && (
-        <button className="app-sidebar-backdrop" onClick={() => setMobileOpen(false)} aria-label="Fechar menu" />
+        <button className="app-sidebar-backdrop" onClick={closeMobileMenu} aria-label="Fechar menu" />
       )}
 
-      <main className="app-main">
+      <main
+        ref={mainRef}
+        id="main-content"
+        className="app-main"
+        tabIndex={-1}
+        aria-label={`${t(`nav.${activeItem.id}.label`)} — ${t(`nav.${activeItem.id}.desc`)}`}
+      >
         <header className="app-topbar">
           <div className="app-topbar-left">
-            <button className="mobile-menu-button" onClick={() => setMobileOpen(true)} aria-label="Abrir menu">
+            <button
+              ref={menuButtonRef}
+              className="mobile-menu-button"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Abrir menu"
+              aria-expanded={mobileOpen}
+              aria-controls="primary-navigation"
+            >
               <Menu size={20} />
             </button>
 
@@ -406,9 +520,11 @@ export function AppShell({
                 variant="secondary"
                 size="sm"
                 icon={<RefreshCw size={16} />}
+                className="topbar-refresh"
+                aria-label={t('nav.refresh')}
                 onClick={onRefresh}
               >
-                {t('nav.refresh')}
+                <span className="topbar-action-label">{t('nav.refresh')}</span>
               </Button>
             )}
           </div>
@@ -442,15 +558,16 @@ export function AppShell({
       {focused && visibleSections.length > 1 && (
         <nav className="role-mobile-dock" aria-label="Atalhos do perfil">
           {visibleSections.slice(0, 5).map((section) => (
-            <button
+            <a
               key={section.id}
-              type="button"
+              href={dashboardSectionPath(section.id)}
               className={section.id === activeSection ? 'is-active' : ''}
-              onClick={() => selectSection(section.id)}
+              onClick={(event) => selectSectionLink(event, section.id)}
+              aria-current={section.id === activeSection ? 'page' : undefined}
             >
               {section.icon}
               <span>{t(`nav.${section.id}.label`)}</span>
-            </button>
+            </a>
           ))}
         </nav>
       )}

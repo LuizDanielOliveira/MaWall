@@ -4,7 +4,10 @@ import {
 } from './background-job-lease.service';
 
 describe('BackgroundJobLeaseService', () => {
-  function service(responses: Array<unknown>) {
+  function service(
+    responses: Array<unknown>,
+    configValues: Record<string, number> = {},
+  ) {
     const prisma = {
       $queryRaw: jest.fn().mockImplementation(() => {
         const next = responses.shift();
@@ -18,7 +21,11 @@ describe('BackgroundJobLeaseService', () => {
       prisma,
       lease: new BackgroundJobLeaseService(
         prisma as never,
-        { get: jest.fn((_key: string, fallback: number) => fallback) } as never,
+        {
+          get: jest.fn(
+            (key: string, fallback: number) => configValues[key] ?? fallback,
+          ),
+        } as never,
       ),
     };
   }
@@ -36,6 +43,32 @@ describe('BackgroundJobLeaseService', () => {
     expect(operation).toHaveBeenCalledTimes(1);
     expect(prisma.$transaction).not.toHaveBeenCalled();
     expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
+  });
+
+  it('entrega fence e verifica ownership dentro da transacao do efeito', async () => {
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ name: 'deadline.scan' }]),
+    };
+    const operation = jest.fn(
+      async (context: {
+        leaseName: string;
+        fence: bigint;
+        signal: AbortSignal;
+        assertOwnedWithin(transaction: unknown): Promise<void>;
+      }) => {
+        expect(context.leaseName).toBe('deadline.scan');
+        expect(context.fence).toBe(11n);
+        expect(context.signal.aborted).toBe(false);
+        await context.assertOwnedWithin(tx);
+        return 'fenced';
+      },
+    );
+    const { lease } = service([[{ fence: 11n }], [{ name: 'deadline.scan' }]]);
+
+    await expect(
+      lease.runExclusive('deadline.scan', operation as never),
+    ).resolves.toEqual({ acquired: true, value: 'fenced' });
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
   });
 
   it('coalesce o tick quando outra replica detem a lease', async () => {
@@ -99,5 +132,26 @@ describe('BackgroundJobLeaseService', () => {
     await expect(
       lease.runExclusive('deadline.scan', jest.fn()),
     ).rejects.toBeInstanceOf(BackgroundJobLeaseLostError);
+  });
+
+  it('aborta trabalho cooperativo assim que o heartbeat perde ownership', async () => {
+    const operation = jest.fn(
+      async (context: { signal: AbortSignal }): Promise<void> => {
+        await new Promise<void>((resolve) => {
+          context.signal.addEventListener('abort', () => resolve(), {
+            once: true,
+          });
+        });
+        context.signal.throwIfAborted();
+      },
+    );
+    const { lease } = service([[{ fence: 4n }], [], []], {
+      BACKGROUND_JOBS_LEASE_TIMEOUT_MS: 30,
+    });
+
+    await expect(
+      lease.runExclusive('deadline.scan', operation as never),
+    ).rejects.toBeInstanceOf(BackgroundJobLeaseLostError);
+    expect(operation).toHaveBeenCalledTimes(1);
   });
 });
