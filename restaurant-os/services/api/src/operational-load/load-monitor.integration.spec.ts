@@ -37,7 +37,22 @@ describe('LoadMonitor transactional database boundary', () => {
   });
 
   afterAll(async () => {
-    await Promise.all([prismaA.onModuleDestroy(), prismaB.onModuleDestroy()]);
+    try {
+      if (tenantId) {
+        // Nao deixa eventos PENDING deste arquivo influenciarem relays globais
+        // exercitados por outras suites que compartilham o mesmo schema.
+        await prismaA.$transaction([
+          prismaA.outboxEvent.deleteMany({ where: { tenantId } }),
+          prismaA.eventStoreEntry.deleteMany({ where: { tenantId } }),
+          prismaA.operationalMetricSnapshot.deleteMany({ where: { tenantId } }),
+          prismaA.operationalDeadline.deleteMany({ where: { tenantId } }),
+          prismaA.branch.deleteMany({ where: { tenantId } }),
+          prismaA.tenant.deleteMany({ where: { id: tenantId } }),
+        ]);
+      }
+    } finally {
+      await Promise.all([prismaA.onModuleDestroy(), prismaB.onModuleDestroy()]);
+    }
   });
 
   it('rolls snapshot, event store and outbox back together after append fails', async () => {

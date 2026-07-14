@@ -31,6 +31,12 @@ describe('distributed outbox publisher quarantine', () => {
     const tenantId = randomUUID();
     const branchId = randomUUID();
     const eventId = randomUUID();
+    // A suite de integracao compartilha um schema descartavel entre os arquivos.
+    // Como o relay reivindica a fila global por createdAt, um evento pendente de
+    // outro teste poderia consumir o unico slot deste flush e deixar este
+    // fixture em PENDING. Uma data sentinela torna a selecao deterministica sem
+    // alterar a politica do publisher em producao.
+    const fixtureCreatedAt = new Date('2000-01-01T00:00:00.000Z');
     await prismaA.tenant.create({
       data: {
         id: tenantId,
@@ -58,6 +64,8 @@ describe('distributed outbox publisher quarantine', () => {
         topic: 'orders.v1',
         partitionKey: `${tenantId}:${branchId}:Order:${eventId}`,
         payload: { proof: 'distributed-quarantine' },
+        createdAt: fixtureCreatedAt,
+        availableAt: fixtureCreatedAt,
       },
     });
 
@@ -126,6 +134,9 @@ describe('distributed outbox publisher quarantine', () => {
         ownershipLost: 0,
       });
       expect(healthyPublisher.publish).toHaveBeenCalledTimes(1);
+      expect(healthyPublisher.publish).toHaveBeenCalledWith(
+        expect.objectContaining({ id: eventId }),
+      );
       const published = await prismaA.outboxEvent.findUnique({
         where: { id: eventId },
         select: { status: true, publishedAt: true },
@@ -142,6 +153,7 @@ describe('distributed outbox publisher quarantine', () => {
       await relayA.onModuleDestroy();
       await relayB.onModuleDestroy();
       await prismaA.outboxPublisherQuarantine.deleteMany();
+      await prismaA.outboxEvent.deleteMany({ where: { id: eventId } });
     }
   });
 
