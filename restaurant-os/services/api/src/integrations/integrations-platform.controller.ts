@@ -1,0 +1,32 @@
+import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { StepUpGuard } from '../auth/guards/step-up.guard';
+import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
+import { IntegrationConnectionsService } from './integration-connections.service';
+
+@UseGuards(JwtAuthGuard, SuperAdminGuard)
+@Controller('platform/tenants/:tenantId/integrations')
+export class IntegrationsPlatformController {
+  constructor(private readonly connections: IntegrationConnectionsService) {}
+
+  @Get('data-health')
+  dataHealth(@Param('tenantId') tenantId: string) {
+    return this.connections.dataHealthForTenant(tenantId);
+  }
+
+  @Post('branches/:branchId/secrets/:provider/environment')
+  @UseGuards(StepUpGuard)
+  importEnvironmentSecret(
+    @Param('tenantId') tenantId: string,
+    @Param('branchId') branchId: string,
+    @Param('provider') provider: string,
+    @Body() body: { environmentRef?: string },
+  ) {
+    return this.connections.importEnvironmentSecret({
+      tenantId,
+      branchId,
+      provider,
+      environmentRef: String(body.environmentRef ?? ''),
+    });
+  }
+}

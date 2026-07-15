@@ -1,22 +1,73 @@
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const workflowsDirectory = resolve(root, "../.github/workflows");
 
-const [apiManifest, workerManifest, apiPackage, ciWorkflow] = await Promise.all(
-  [
-    readJson("deploy/railway/api/railway.json"),
-    readJson("deploy/railway/worker/railway.json"),
-    readJson("services/api/package.json"),
-    readText("../.github/workflows/ci.yml"),
-  ],
+const [
+  webManifest,
+  apiManifest,
+  criticalWorkerManifest,
+  outboundWorkerManifest,
+  analyticsWorkerManifest,
+  kafkaConsumerManifest,
+  redpandaManifest,
+  redpandaDockerfile,
+  redpandaEntrypoint,
+  redpandaSmokeProof,
+  brokerDockerignore,
+  sharedDockerignore,
+  rootPackage,
+  apiPackage,
+  ciWorkflow,
+] = await Promise.all([
+  readJson("deploy/railway/web/railway.json"),
+  readJson("deploy/railway/api/railway.json"),
+  readJson("deploy/railway/worker/railway.json"),
+  readJson("deploy/railway/worker-outbound/railway.json"),
+  readJson("deploy/railway/worker-analytics/railway.json"),
+  readJson("deploy/railway/kafka-consumer/railway.json"),
+  readJson("deploy/railway/redpanda/railway.json"),
+  readText("deploy/railway/redpanda/Dockerfile"),
+  readText("deploy/railway/redpanda/broker-entrypoint.sh"),
+  readText("scripts/prove-redpanda-deploy.mjs"),
+  readText("deploy/railway/redpanda/Dockerfile.dockerignore"),
+  readText(".dockerignore"),
+  readJson("package.json"),
+  readJson("services/api/package.json"),
+  readText("../.github/workflows/ci.yml"),
+]);
+const workflowFiles = (await readdir(workflowsDirectory))
+  .filter((name) => /\.ya?ml$/i.test(name))
+  .sort();
+const workflows = await Promise.all(
+  workflowFiles.map(async (name) => ({
+    name,
+    source: await readFile(resolve(workflowsDirectory, name), "utf8"),
+  })),
 );
 
 const apiPreDeploy = command(apiManifest.deploy?.preDeployCommand);
-const workerPreDeploy = command(workerManifest.deploy?.preDeployCommand);
 const apiStart = command(apiManifest.deploy?.startCommand);
-const workerStart = command(workerManifest.deploy?.startCommand);
+
+validateWebManifest(webManifest);
+
+for (const [name, manifest, sourcePattern] of [
+  ["api", apiManifest, "/restaurant-os/services/api/**"],
+  ["critical", criticalWorkerManifest, "/restaurant-os/services/api/**"],
+  ["outbound", outboundWorkerManifest, "/restaurant-os/services/api/**"],
+  ["analytics", analyticsWorkerManifest, "/restaurant-os/services/api/**"],
+  ["consumer", kafkaConsumerManifest, "/restaurant-os/services/api/**"],
+]) {
+  validateRailpackBuildContext(name, manifest, sourcePattern);
+}
+
+invariant(
+  rootPackage.engines?.node === "22.23.1" &&
+    rootPackage.packageManager?.startsWith("pnpm@11.9.0+sha512."),
+  "ROOT_RUNTIME_NOT_IMMUTABLY_PINNED",
+);
 
 invariant(
   apiPreDeploy.includes("deploy:preflight:api"),
@@ -32,15 +83,20 @@ invariant(
     apiPreDeploy.indexOf("db:preflight:onda2c:pre") <
       apiPreDeploy.indexOf("db:migrate:deploy") &&
     apiPreDeploy.indexOf("db:preflight:onda2c:strict") >
-      apiPreDeploy.indexOf("db:migrate:deploy"),
+      apiPreDeploy.indexOf("db:migrate:deploy") &&
+    apiPreDeploy.indexOf("db:preflight:onda3:strict") >
+      apiPreDeploy.indexOf("db:preflight:onda2c:strict"),
   "API_DATABASE_PREFLIGHT_PHASE_ORDER_INVALID",
 );
 invariant(
   apiStart.includes("deploy:preflight:api") &&
     apiStart.includes("db:preflight:onda2c:strict") &&
+    apiStart.includes("db:preflight:onda3:strict") &&
     !apiStart.includes("db:preflight:onda2c:pre") &&
     apiStart.includes("start:prod") &&
     apiStart.indexOf("db:preflight:onda2c:strict") <
+      apiStart.indexOf("db:preflight:onda3:strict") &&
+    apiStart.indexOf("db:preflight:onda3:strict") <
       apiStart.indexOf("start:prod"),
   "API_START_NOT_GUARDED",
 );
@@ -62,41 +118,44 @@ invariant(
   "API_TEARDOWN_TIMINGS_INVALID",
 );
 
+for (const [name, manifest, lane, startScript, drainingSeconds] of [
+  ["critical", criticalWorkerManifest, "critical", "start:worker:critical", 60],
+  ["outbound", outboundWorkerManifest, "outbound", "start:worker:outbound", 60],
+  [
+    "analytics",
+    analyticsWorkerManifest,
+    "analytics",
+    "start:worker:analytics",
+    90,
+  ],
+]) {
+  validateWorkerManifest({
+    name,
+    manifest,
+    lane,
+    startScript,
+    drainingSeconds,
+  });
+}
+
+validateKafkaConsumerManifest(kafkaConsumerManifest);
+validateRedpandaManifest({
+  manifest: redpandaManifest,
+  dockerfile: redpandaDockerfile,
+  entrypoint: redpandaEntrypoint,
+  smokeProof: redpandaSmokeProof,
+  brokerDockerignore,
+  sharedDockerignore,
+});
+
 invariant(
-  workerPreDeploy.includes("deploy:preflight:worker"),
-  "WORKER_PREFLIGHT_MISSING",
+  rootPackage.scripts?.["test:redpanda:deploy"] ===
+    "node ./scripts/prove-redpanda-deploy.mjs",
+  "REDPANDA_SMOKE_SCRIPT_DRIFT",
 );
 invariant(
-  workerPreDeploy.includes("db:preflight:onda2c:wait") &&
-    !workerPreDeploy.includes("db:preflight:onda2c:strict") &&
-    workerPreDeploy.indexOf("deploy:preflight:worker") <
-      workerPreDeploy.indexOf("db:preflight:onda2c:wait"),
-  "WORKER_DATABASE_PREFLIGHT_MISSING",
-);
-invariant(
-  !workerPreDeploy.includes("migrate") && !workerStart.includes("migrate"),
-  "WORKER_MUST_NOT_RUN_MIGRATIONS",
-);
-invariant(
-  workerStart.includes("deploy:preflight:worker") &&
-    workerStart.includes("db:preflight:onda2c:strict") &&
-    workerStart.includes("start:worker") &&
-    workerStart.indexOf("db:preflight:onda2c:strict") <
-      workerStart.indexOf("start:worker"),
-  "WORKER_START_NOT_GUARDED",
-);
-invariant(
-  !("healthcheckPath" in (workerManifest.deploy ?? {})),
-  "WORKER_HTTP_HEALTHCHECK_FORBIDDEN",
-);
-invariant(
-  workerManifest.deploy?.restartPolicyMaxRetries === 3,
-  "WORKER_RESTART_RETRIES_INVALID",
-);
-invariant(
-  workerManifest.deploy?.overlapSeconds === 30 &&
-    workerManifest.deploy?.drainingSeconds === 60,
-  "WORKER_TEARDOWN_TIMINGS_INVALID",
+  ciWorkflow.includes("pnpm test:redpanda:deploy"),
+  "CI_REDPANDA_PRODUCTION_PROOF_MISSING",
 );
 
 invariant(
@@ -108,6 +167,11 @@ invariant(
   apiPackage.scripts?.["deploy:preflight:worker"] ===
     "node dist/config/production-deploy-preflight.js worker",
   "WORKER_PREFLIGHT_SCRIPT_DRIFT",
+);
+invariant(
+  apiPackage.scripts?.["deploy:preflight:consumer"] ===
+    "node dist/config/production-deploy-preflight.js consumer",
+  "CONSUMER_PREFLIGHT_SCRIPT_DRIFT",
 );
 invariant(
   apiPackage.scripts?.["db:preflight:onda2c"] ===
@@ -130,11 +194,23 @@ invariant(
   "WORKER_DATABASE_WAIT_PREFLIGHT_SCRIPT_DRIFT",
 );
 invariant(
+  apiPackage.scripts?.["db:preflight:onda3:strict"] ===
+    "node dist/database/onda3-schema-preflight.cli.js strict",
+  "ONDA3_DATABASE_STRICT_PREFLIGHT_SCRIPT_DRIFT",
+);
+invariant(
+  apiPackage.scripts?.["db:preflight:onda3:wait"] ===
+    "node dist/database/onda3-schema-preflight.cli.js wait-strict",
+  "ONDA3_DATABASE_WAIT_PREFLIGHT_SCRIPT_DRIFT",
+);
+invariant(
   ciWorkflow.indexOf("db:preflight:onda2c:pre") >= 0 &&
     ciWorkflow.indexOf("db:preflight:onda2c:pre") <
       ciWorkflow.indexOf("db:migrate:deploy") &&
     ciWorkflow.indexOf("db:migrate:deploy") <
-      ciWorkflow.indexOf("db:preflight:onda2c:strict"),
+      ciWorkflow.indexOf("db:preflight:onda2c:strict") &&
+    ciWorkflow.indexOf("db:preflight:onda2c:strict") <
+      ciWorkflow.indexOf("db:preflight:onda3:strict"),
   "CI_DATABASE_PREFLIGHT_PHASE_ORDER_INVALID",
 );
 for (const writerFlag of [
@@ -153,9 +229,336 @@ for (const writerFlag of [
   );
 }
 
+for (const workflow of workflows) {
+  for (const match of workflow.source.matchAll(
+    /^\s*uses:\s*([^\s#]+)(?:\s+#\s*(\S+))?\s*$/gm,
+  )) {
+    const target = match[1];
+    const versionComment = match[2] ?? "";
+    if (target.startsWith("./") || target.startsWith("docker://")) continue;
+    const actionName = target.split("@")[0];
+    invariant(
+      /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.\/-]+)?@[a-f0-9]{40}$/.test(
+        target,
+      ),
+      `WORKFLOW_ACTION_NOT_SHA_PINNED:${workflow.name}:${actionName}`,
+    );
+    invariant(
+      /^v\d+(?:\.\d+){0,2}$/.test(versionComment),
+      `WORKFLOW_ACTION_VERSION_COMMENT_MISSING:${workflow.name}:${actionName}`,
+    );
+  }
+}
+
 console.log(
-  "Railway deploy contract passed: recovery-safe API migration and strict API/worker schema gates",
+  "Railway deploy contract passed: web/API manifests, migration owner, lane workers, TLS/SASL Kafka broker, consumer and readiness gates",
 );
+
+function validateWebManifest(manifest) {
+  const deploy = manifest.deploy ?? {};
+  invariant(
+    manifest.build?.builder === "RAILPACK" &&
+      manifest.build?.buildCommand ===
+        "corepack enable && pnpm install --frozen-lockfile && pnpm --filter @restaurant-os/web build",
+    "WEB_BUILD_CONTRACT_INVALID",
+  );
+  for (const requiredPath of [
+    "/restaurant-os/apps/web/**",
+    "/restaurant-os/packages/**",
+    "/restaurant-os/patches/**",
+    "/restaurant-os/.dockerignore",
+    "/restaurant-os/package.json",
+    "/restaurant-os/pnpm-lock.yaml",
+    "/restaurant-os/pnpm-workspace.yaml",
+    "/restaurant-os/turbo.json",
+    "/restaurant-os/deploy/railway/web/railway.json",
+  ]) {
+    invariant(
+      manifest.build?.watchPatterns?.includes(requiredPath),
+      `WEB_WATCH_PATTERN_MISSING:${requiredPath}`,
+    );
+  }
+  invariant(
+    !("startCommand" in deploy) &&
+      deploy.healthcheckPath === "/" &&
+      deploy.healthcheckTimeout === 180 &&
+      deploy.restartPolicyType === "ON_FAILURE" &&
+      deploy.restartPolicyMaxRetries === 3 &&
+      deploy.overlapSeconds === 30 &&
+      deploy.drainingSeconds === 30,
+    "WEB_LIFECYCLE_CONTRACT_INVALID",
+  );
+}
+
+function validateRailpackBuildContext(name, manifest, sourcePattern) {
+  invariant(
+    manifest.build?.builder === "RAILPACK" &&
+      manifest.build?.buildCommand ===
+        "corepack enable && pnpm install --frozen-lockfile && pnpm --filter api exec prisma generate && pnpm --filter api build",
+    `RAILPACK_BUILD_CONTRACT_INVALID:${name}`,
+  );
+  for (const requiredPath of [
+    sourcePattern,
+    "/restaurant-os/packages/**",
+    "/restaurant-os/patches/**",
+    "/restaurant-os/.dockerignore",
+    "/restaurant-os/package.json",
+    "/restaurant-os/pnpm-lock.yaml",
+    "/restaurant-os/pnpm-workspace.yaml",
+    "/restaurant-os/turbo.json",
+  ]) {
+    invariant(
+      manifest.build?.watchPatterns?.includes(requiredPath),
+      `RAILPACK_WATCH_PATTERN_MISSING:${name}:${requiredPath}`,
+    );
+  }
+}
+
+function validateRedpandaManifest({
+  manifest,
+  dockerfile,
+  entrypoint,
+  smokeProof,
+  brokerDockerignore,
+  sharedDockerignore,
+}) {
+  invariant(
+    manifest.build?.builder === "DOCKERFILE" &&
+      manifest.build?.dockerfilePath === "deploy/railway/redpanda/Dockerfile" &&
+      manifest.build?.watchPatterns?.includes(
+        "/restaurant-os/deploy/railway/redpanda/**",
+      ),
+    "REDPANDA_BUILD_CONTRACT_INVALID",
+  );
+  invariant(
+    manifest.deploy?.healthcheckPath === "/health/ready" &&
+      manifest.deploy?.healthcheckTimeout === 180 &&
+      manifest.deploy?.requiredMountPath === "/var/lib/redpanda/data" &&
+      manifest.deploy?.restartPolicyType === "ON_FAILURE" &&
+      manifest.deploy?.restartPolicyMaxRetries === 3 &&
+      manifest.deploy?.overlapSeconds === 0 &&
+      manifest.deploy?.drainingSeconds === 120 &&
+      manifest.deploy?.numReplicas === 1,
+    "REDPANDA_LIFECYCLE_CONTRACT_INVALID",
+  );
+
+  for (const digest of [
+    "busybox:1.37.0-uclibc@sha256:39e0df8c4d65953b55c344f017e1ff2e0031a7454b3c24e6b76d402f207e315a",
+    "redpanda:v26.1.12@sha256:3e72ea35731a893bdd3b6d283eb554416377e23766434fc85dd7941540673639",
+  ]) {
+    invariant(
+      dockerfile.includes(digest),
+      `REDPANDA_IMAGE_NOT_PINNED:${digest}`,
+    );
+  }
+  invariant(
+    /^USER root\s*$/m.test(dockerfile) &&
+      /^STOPSIGNAL SIGTERM\s*$/m.test(dockerfile) &&
+      /^ENTRYPOINT \["\/opt\/restaurant-os\/bin\/broker-entrypoint"\]\s*$/m.test(
+        dockerfile,
+      ) &&
+      !/^USER redpanda\s*$/m.test(dockerfile) &&
+      !/\b(?:latest|dev-container)\b/i.test(dockerfile),
+    "REDPANDA_CONTAINER_PRIVILEGE_INVALID",
+  );
+
+  for (const requiredSource of [
+    "REDPANDA_TLS_CA_B64",
+    "REDPANDA_TLS_CERT_B64",
+    "REDPANDA_TLS_KEY_B64",
+    "RAILWAY_VOLUME_MOUNT_PATH",
+    '[[ "$RAILWAY_VOLUME_MOUNT_PATH" == "$DATA_DIRECTORY" ]]',
+    'chown redpanda:redpanda "$DATA_DIRECTORY"',
+    'chmod 0700 "$DATA_DIRECTORY"',
+    "exec /usr/bin/setpriv",
+    "--reuid=redpanda",
+    "--regid=redpanda",
+    "--bounding-set=-all",
+    "--no-new-privs",
+    'openssl verify -purpose sslserver -CAfile "$ca_file" "$cert_file"',
+    'openssl x509 -in "$cert_file" -noout -checkhost "$advertised_host"',
+    "SCRAM-SHA-512",
+    "enable_sasl: true",
+    "auto_create_topics_enabled: false",
+    "admin:\n    - address: 127.0.0.1",
+    "REDPANDA_APP_USER_MUST_NOT_BE_SUPERUSER",
+    "--resource-pattern-type prefixed",
+    "--operation idempotent-write",
+    '--set segment.ms="$TOPIC_SEGMENT_MS"',
+    "readonly TOPIC_SEGMENT_MS=86400000",
+    'readonly DLQ_TOPIC="restaurant.consumer.dlq.v1"',
+    "BROKER_READY:tls=true,sasl=SCRAM-SHA-512,topics=%d,replicas=1",
+  ]) {
+    invariant(
+      entrypoint.includes(requiredSource),
+      `REDPANDA_ENTRYPOINT_GUARD_MISSING:${requiredSource}`,
+    );
+  }
+  invariant(
+    !entrypoint.includes("--mode dev-container") &&
+      !entrypoint.includes("--unsafe-bypass-fsync") &&
+      !entrypoint.includes("tls.insecure_skip_verify=true"),
+    "REDPANDA_UNSAFE_RUNTIME_MODE",
+  );
+  invariant(
+    brokerDockerignore.startsWith(
+      "# The broker Dockerfile has a dedicated allowlisted context",
+    ) &&
+      /^\*\*\s*$/m.test(brokerDockerignore) &&
+      brokerDockerignore.includes("!deploy/railway/redpanda/Dockerfile") &&
+      brokerDockerignore.includes(
+        "!deploy/railway/redpanda/broker-entrypoint.sh",
+      ) &&
+      !brokerDockerignore.includes("!services/") &&
+      !brokerDockerignore.includes("!node_modules/"),
+    "REDPANDA_DOCKER_CONTEXT_NOT_ALLOWLISTED",
+  );
+  invariant(
+    !/^\*\*\s*$/m.test(sharedDockerignore) &&
+      sharedDockerignore.includes("**/node_modules/") &&
+      sharedDockerignore.includes("**/.env.*") &&
+      sharedDockerignore.includes("!**/.env.example") &&
+      !sharedDockerignore.includes("services/") &&
+      !sharedDockerignore.includes("apps/"),
+    "SHARED_RAILPACK_CONTEXT_UNSAFE_OR_APPLICATION_EXCLUDED",
+  );
+  invariant(
+    smokeProof.includes("BROKER_SMOKE_PASSED") &&
+      smokeProof.includes("app_user_non_superuser=true") &&
+      smokeProof.includes("negative_auth=true") &&
+      smokeProof.includes("group_acl=true") &&
+      smokeProof.includes("idempotent_write=true") &&
+      smokeProof.includes("persistence=true") &&
+      smokeProof.includes("credential_rotation=true") &&
+      smokeProof.includes("graceful_shutdown=true") &&
+      smokeProof.includes("non_root=true") &&
+      smokeProof.includes(
+        'findNamedValue(parsed, "segment.ms") === "86400000"',
+      ) &&
+      smokeProof.includes("BROKER_SMOKE_GROUP_PREFIX_ACL_MISSING") &&
+      smokeProof.includes("BROKER_SMOKE_READ_WRITE_MISMATCH") &&
+      smokeProof.includes("BROKER_SMOKE_TOPIC_CATALOG_MISMATCH"),
+    "REDPANDA_SMOKE_COVERAGE_INCOMPLETE",
+  );
+}
+
+function validateWorkerManifest({
+  name,
+  manifest,
+  lane,
+  startScript,
+  drainingSeconds,
+}) {
+  const preDeploy = command(manifest.deploy?.preDeployCommand);
+  const start = command(manifest.deploy?.startCommand);
+  const prefix = `WORKER_${name.toUpperCase()}`;
+
+  invariant(
+    preDeploy.includes("deploy:preflight:worker"),
+    `${prefix}_PREFLIGHT_MISSING`,
+  );
+  invariant(
+    preDeploy.includes("db:preflight:onda2c:wait") &&
+      preDeploy.includes("db:preflight:onda3:wait") &&
+      !preDeploy.includes("db:preflight:onda2c:strict") &&
+      !preDeploy.includes("db:preflight:onda3:strict") &&
+      preDeploy.indexOf("deploy:preflight:worker") <
+        preDeploy.indexOf("db:preflight:onda2c:wait") &&
+      preDeploy.indexOf("db:preflight:onda2c:wait") <
+        preDeploy.indexOf("db:preflight:onda3:wait"),
+    `${prefix}_DATABASE_PREFLIGHT_MISSING`,
+  );
+  invariant(
+    !preDeploy.includes("migrate") && !start.includes("migrate"),
+    `${prefix}_MUST_NOT_RUN_MIGRATIONS`,
+  );
+  invariant(
+    preDeploy.includes("BACKGROUND_JOBS_ROLE=worker") &&
+      preDeploy.includes("BACKGROUND_JOBS_MODE=queue") &&
+      preDeploy.includes("BACKGROUND_JOBS_TOPOLOGY=lanes") &&
+      preDeploy.includes(`BACKGROUND_JOBS_WORKER_LANES=${lane}`) &&
+      preDeploy.includes("WORKER_HEALTH_ENABLED=true"),
+    `${prefix}_PROFILE_INVALID`,
+  );
+  invariant(
+    start.includes("deploy:preflight:worker") &&
+      start.includes("db:preflight:onda2c:strict") &&
+      start.includes("db:preflight:onda3:strict") &&
+      start.includes(startScript) &&
+      start.indexOf("db:preflight:onda2c:strict") <
+        start.indexOf("db:preflight:onda3:strict") &&
+      start.indexOf("db:preflight:onda3:strict") < start.indexOf(startScript),
+    `${prefix}_START_NOT_GUARDED`,
+  );
+  invariant(
+    manifest.deploy?.healthcheckPath === "/health/ready" &&
+      manifest.deploy?.healthcheckTimeout === 180,
+    `${prefix}_READINESS_GATE_INVALID`,
+  );
+  invariant(
+    manifest.deploy?.restartPolicyType === "ON_FAILURE" &&
+      manifest.deploy?.restartPolicyMaxRetries === 3,
+    `${prefix}_RESTART_POLICY_INVALID`,
+  );
+  invariant(
+    manifest.deploy?.overlapSeconds === 30 &&
+      manifest.deploy?.drainingSeconds === drainingSeconds,
+    `${prefix}_TEARDOWN_TIMINGS_INVALID`,
+  );
+}
+
+function validateKafkaConsumerManifest(manifest) {
+  const preDeploy = command(manifest.deploy?.preDeployCommand);
+  const start = command(manifest.deploy?.startCommand);
+
+  invariant(
+    preDeploy.includes("deploy:preflight:consumer") &&
+      preDeploy.includes("db:preflight:onda2c:wait") &&
+      preDeploy.includes("db:preflight:onda3:wait") &&
+      !preDeploy.includes("db:preflight:onda2c:strict") &&
+      !preDeploy.includes("db:preflight:onda3:strict") &&
+      preDeploy.indexOf("deploy:preflight:consumer") <
+        preDeploy.indexOf("db:preflight:onda2c:wait") &&
+      preDeploy.indexOf("db:preflight:onda2c:wait") <
+        preDeploy.indexOf("db:preflight:onda3:wait"),
+    "CONSUMER_DATABASE_PREFLIGHT_MISSING",
+  );
+  invariant(
+    !preDeploy.includes("migrate") && !start.includes("migrate"),
+    "CONSUMER_MUST_NOT_RUN_MIGRATIONS",
+  );
+  invariant(
+    preDeploy.includes("BACKGROUND_JOBS_ROLE=worker") &&
+      preDeploy.includes("BACKGROUND_JOBS_MODE=off") &&
+      preDeploy.includes("KAFKA_CONSUMER_ENABLED=true") &&
+      preDeploy.includes("REALTIME_REDIS_EMITTER_ENABLED=true") &&
+      preDeploy.includes("WORKER_HEALTH_ENABLED=true"),
+    "CONSUMER_PROFILE_INVALID",
+  );
+  invariant(
+    start.includes("deploy:preflight:consumer") &&
+      start.includes("db:preflight:onda2c:strict") &&
+      start.includes("db:preflight:onda3:strict") &&
+      start.includes("start:worker:kafka-consumer") &&
+      start.indexOf("db:preflight:onda2c:strict") <
+        start.indexOf("db:preflight:onda3:strict") &&
+      start.indexOf("db:preflight:onda3:strict") <
+        start.indexOf("start:worker:kafka-consumer"),
+    "CONSUMER_START_NOT_GUARDED",
+  );
+  invariant(
+    manifest.deploy?.healthcheckPath === "/health/ready" &&
+      manifest.deploy?.healthcheckTimeout === 180,
+    "CONSUMER_READINESS_GATE_INVALID",
+  );
+  invariant(
+    manifest.deploy?.restartPolicyType === "ON_FAILURE" &&
+      manifest.deploy?.restartPolicyMaxRetries === 3 &&
+      manifest.deploy?.overlapSeconds === 30 &&
+      manifest.deploy?.drainingSeconds === 60,
+    "CONSUMER_LIFECYCLE_POLICY_INVALID",
+  );
+}
 
 async function readJson(relativePath) {
   try {

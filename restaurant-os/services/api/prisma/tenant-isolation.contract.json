@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 7,
   "scopeClasses": {
     "global": [
       "Tenant",
@@ -11,9 +11,23 @@
       "BackgroundDeadLetterResolution",
       "BackgroundDeadLetterResolutionItem",
       "BackgroundDeadLetterResolutionRepair",
-      "BackgroundDeadLetterResolutionRepairItem"
+      "BackgroundDeadLetterResolutionRepairItem",
+      "Plan",
+      "PlanVersion",
+      "PlanEntitlement"
     ],
-    "tenant": ["Branch", "Role", "UserRole"],
+    "tenant": [
+      "Branch",
+      "Role",
+      "UserRole",
+      "TenantSubscription",
+      "SubscriptionOverride",
+      "BillingInvoice",
+      "BillingPayment",
+      "BillingEventReceipt",
+      "OnboardingStep",
+      "WebhookSubscription"
+    ],
     "branchRequired": [
       "OperationalMetricSnapshot",
       "BranchSettings",
@@ -63,7 +77,18 @@
       "AiDecisionLog",
       "AiFeedback",
       "OperationalAlert",
-      "Notification"
+      "Notification",
+      "IntegrationConnection",
+      "IntegrationSyncCursor",
+      "IntegrationSyncRun",
+      "IntegrationExternalRecord",
+      "IntegrationMapping",
+      "IntegrationReconciliationIssue",
+      "IntegrationReconciliationAssessment",
+      "IntegrationWebhookReceipt",
+      "FiscalDocumentMirror",
+      "ImpactMetricRollup",
+      "AiInterventionExposure"
     ],
     "branchOptional": [
       "User",
@@ -77,9 +102,18 @@
       "OperationalDeadline",
       "OutboxEvent",
       "InboxMessage",
+      "KafkaInboxAttempt",
       "IdempotencyKey",
       "DataRetentionHold",
-      "DataRetentionRun"
+      "DataRetentionRun",
+      "UsageEvent",
+      "UsageBucket",
+      "UsageReservation",
+      "OnboardingRun",
+      "PartnerApplication",
+      "ApiCredential",
+      "WebhookEndpoint",
+      "WebhookDelivery"
     ],
     "inherited": [
       "RolePermission",
@@ -282,6 +316,14 @@
       "constraint": "ExternalPaymentRecord_tenantId_branchId_cashRegisterId_fkey"
     },
     {
+      "model": "ExternalPaymentRecord",
+      "field": "idempotencyKey",
+      "target": "IdempotencyKey",
+      "fields": ["tenantId", "branchId", "idempotencyKeyId"],
+      "references": ["tenantId", "branchId", "id"],
+      "constraint": "ExternalPaymentRecord_tenantId_branchId_idempotencyKeyId_fkey"
+    },
+    {
       "model": "CashMethodReconciliation",
       "field": "cashRegister",
       "target": "CashRegister",
@@ -336,6 +378,14 @@
       "fields": ["tenantId", "branchId"],
       "references": ["tenantId", "id"],
       "constraint": "AiForecast_tenantId_branchId_fkey"
+    },
+    {
+      "model": "IntegrationReconciliationAssessment",
+      "field": "connection",
+      "target": "IntegrationConnection",
+      "fields": ["tenantId", "branchId", "connectionId"],
+      "references": ["tenantId", "branchId", "id"],
+      "constraint": "IntegrationReconciliationAssessment_scope_fkey"
     },
     {
       "model": "DataRetentionHold",
@@ -416,6 +466,22 @@
       "fields": ["tenantId", "branchId"],
       "references": ["tenantId", "id"],
       "constraint": "InboxMessage_tenantId_branchId_fkey"
+    },
+    {
+      "model": "KafkaInboxAttempt",
+      "field": "tenant",
+      "target": "Tenant",
+      "fields": ["tenantId"],
+      "references": ["id"],
+      "constraint": "KafkaInboxAttempt_tenantId_fkey"
+    },
+    {
+      "model": "KafkaInboxAttempt",
+      "field": "branch",
+      "target": "Branch",
+      "fields": ["tenantId", "branchId"],
+      "references": ["tenantId", "id"],
+      "constraint": "KafkaInboxAttempt_tenantId_branchId_fkey"
     }
   ],
   "requiredValidatedConstraints": [
@@ -426,6 +492,8 @@
     "CashRegister_tenantId_branchId_fkey",
     "ExternalPaymentRecord_tenantId_branchId_billId_fkey",
     "ExternalPaymentRecord_tenantId_branchId_cashRegisterId_fkey",
+    "ExternalPaymentRecord_tenantId_branchId_idempotencyKeyId_fkey",
+    "IdempotencyKey_lease_window_check",
     "CashMovement_tenantId_branchId_cashRegisterId_fkey",
     "CashMethodReconciliation_tenantId_branchId_cashRegisterId_fkey",
     "AiRecommendation_tenantId_branchId_fkey",
@@ -449,6 +517,22 @@
     "Bill_tenantId_branchId_orderId_fkey",
     "BillItem_tenantId_branchId_billId_fkey",
     "BillSplit_tenantId_branchId_billId_fkey",
+    "IntegrationReconciliationAssessment_scope_fkey",
+    "IntegrationConnection_executionRevision_check",
+    "IntegrationConnection_reconciliationRevision_check",
+    "IntegrationSyncRun_executionRevision_check",
+    "IntegrationSyncRun_discarded_check",
+    "IntegrationExternalRecord_executionRevision_check",
+    "IntegrationExternalRecord_sourceStream_check",
+    "IntegrationMapping_executionRevision_check",
+    "IntegrationMapping_archive_state_check",
+    "IntegrationMapping_local_target_type_check",
+    "IntegrationReconciliationIssue_executionRevision_check",
+    "IntegrationReconciliationAssessment_execution_revision_check",
+    "IntegrationReconciliationAssessment_revision_check",
+    "IntegrationWebhookReceipt_adapterVersion_check",
+    "IntegrationWebhookReceipt_executionRevision_check",
+    "IntegrationWebhookReceipt_secretRevision_check",
     "TableSession_status_timestamps_check",
     "DataRetentionHold_tenantId_branchId_fkey",
     "DataRetentionRun_tenantId_branchId_fkey",
@@ -460,6 +544,12 @@
     "IdempotencyKey_tenantId_branchId_fkey",
     "InboxMessage_tenantId_fkey",
     "InboxMessage_tenantId_branchId_fkey",
+    "KafkaInboxAttempt_tenantId_fkey",
+    "KafkaInboxAttempt_tenantId_branchId_fkey",
+    "KafkaInboxAttempt_delivery_shape_check",
+    "KafkaInboxAttempt_fingerprints_sha256_check",
+    "KafkaInboxAttempt_status_shape_check",
+    "KafkaInboxAttempt_timestamps_check",
     "InboxMessage_identity_shape",
     "InboxMessage_envelopeHash_sha256",
     "InboxMessage_processing_timestamps",

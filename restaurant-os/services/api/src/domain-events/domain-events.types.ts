@@ -46,7 +46,12 @@ export type PublishableOutboxEvent = {
 // Forma serializada emitida pelo KafkaIntegrationEventPublisher. O transporte
 // (topic/key) fica fora do envelope, como no protocolo Kafka.
 export type ConsumableIntegrationEvent = {
+  /** Identidade logica estavel do evento (EventStoreEntry.id). */
   id: string;
+  /** Identidade desta tentativa duravel de entrega no Outbox. */
+  deliveryId?: string;
+  identityVersion?: 'event-store-v1' | 'delivery-v1';
+  envelopeVersion?: 2;
   tenantId: string;
   branchId: string | null;
   eventType: string;

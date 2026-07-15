@@ -174,6 +174,20 @@ Trate como SEV1. Confirme ausência por duas coletas, estado do processo worker,
 papel `worker`, Redis e graceful shutdown. Só escale réplicas depois de corrigir
 a causa e confirmar leases/idempotência.
 
+### MaWallWorkerLaneMissing
+
+Trate como SEV1. O contador agregado pode continuar positivo enquanto uma lane
+inteira esta parada; use o label `lane` somente para localizar o servico
+`worker-critical`, `worker-outbound` ou `worker-analytics`. No Railway, confira
+se o ultimo deploy terminou em `Crashed`/`Stopped` depois de consumir
+`restartPolicyMaxRetries=3`, preserve os logs sanitizados das tres tentativas e
+corrija primeiro a causa do preflight, dependencia ou bootstrap. Faca um unico
+redeploy controlado da mesma revisao corrigida; nao aumente o limite de retries,
+nao ligue fallback inline e nao redirecione jobs para outra lane. Encerre apenas
+depois de dois ciclos de coleta com
+`restaurant_os_background_jobs_worker_lane_active{lane="<lane>"} >= 1`,
+readiness verde, lag convergente e nenhuma nova DLQ.
+
 ### MaWallJobsSnapshotStale
 
 Trate inicialmente como SEV1, pois o estado distribuído ficou desconhecido.

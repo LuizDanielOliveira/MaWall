@@ -128,8 +128,12 @@ export class KafkaIntegrationEventPublisher
 
     const traceparent = traceparentFromMetadata(event.metadata);
     const parentContext = remoteParentContext(traceparent);
+    const identity = integrationEventIdentity(event);
     const value = JSON.stringify({
-      id: event.id,
+      envelopeVersion: 2,
+      id: identity.eventId,
+      deliveryId: event.id,
+      identityVersion: identity.identityVersion,
       tenantId: event.tenantId,
       branchId: event.branchId,
       eventType: event.eventType,
@@ -169,7 +173,8 @@ export class KafkaIntegrationEventPublisher
                   key: event.partitionKey,
                   value,
                   headers: {
-                    eventId: event.id,
+                    eventId: identity.eventId,
+                    deliveryId: event.id,
                     eventType: event.eventType,
                     aggregateType: event.aggregateType,
                     aggregateId: event.aggregateId,
@@ -222,4 +227,36 @@ export class KafkaIntegrationEventPublisher
       password: this.configService.getOrThrow<string>('KAFKA_SASL_PASSWORD'),
     };
   }
+}
+
+const EVENT_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,191}$/;
+
+export function integrationEventIdentity(event: PublishableOutboxEvent): {
+  eventId: string;
+  deliveryId: string;
+  identityVersion: 'event-store-v1' | 'delivery-v1';
+} {
+  const metadata = event.metadata;
+  if (
+    metadata &&
+    typeof metadata === 'object' &&
+    !Array.isArray(metadata) &&
+    typeof metadata.eventStoreEntryId === 'string' &&
+    EVENT_ID_PATTERN.test(metadata.eventStoreEntryId)
+  ) {
+    return {
+      eventId: metadata.eventStoreEntryId,
+      deliveryId: event.id,
+      identityVersion: 'event-store-v1',
+    };
+  }
+
+  // Compatibilidade para rows antigos, anteriores ao vinculo EventStore ->
+  // Outbox. O marcador explicito impede que o fallback seja confundido com o
+  // contrato novo e permite medir/drenar o legado com seguranca.
+  return {
+    eventId: event.id,
+    deliveryId: event.id,
+    identityVersion: 'delivery-v1',
+  };
 }

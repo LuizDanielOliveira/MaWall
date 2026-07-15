@@ -10,6 +10,8 @@
     "<rootDir>/table-sessions/table-session-state.projection.spec.ts",
     "<rootDir>/orders/order-state.projection.spec.ts",
     "<rootDir>/domain-events/inbox.integration.spec.ts",
+    "<rootDir>/domain-events/kafka-inbox-attempt.integration.spec.ts",
+    "<rootDir>/domain-events/financial-idempotency.integration.spec.ts",
     "<rootDir>/domain-events/outbox-quarantine.integration.spec.ts",
     "<rootDir>/background-jobs/background-job-lease.integration.spec.ts",
     "<rootDir>/background-jobs/background-dead-letter-resolution.integration.spec.ts",
@@ -18,7 +20,13 @@
     "<rootDir>/core-ai/ai-state-idempotency.integration.spec.ts",
     "<rootDir>/core-ai/outcomes/outcome-feedback.integration.spec.ts",
     "<rootDir>/database/ai-operational-boundary.integration.spec.ts",
-    "<rootDir>/database/tenant-isolation.integration.spec.ts"
+    "<rootDir>/database/tenant-isolation.integration.spec.ts",
+    "<rootDir>/users/users-last-owner.integration.spec.ts",
+    "<rootDir>/commercial/onda3-database-invariants.integration.spec.ts",
+    "<rootDir>/integrations/integration-webhook-revision.integration.spec.ts",
+    "<rootDir>/integrations/integration-replay-reconciliation.integration.spec.ts",
+    "<rootDir>/integrations/integration-mapping-suggestions.integration.spec.ts",
+    "<rootDir>/webhooks/webhook-delivery.fairness.integration.spec.ts"
   ],
   "transform": {
     "^.+\\.(t|j)s$": "ts-jest"

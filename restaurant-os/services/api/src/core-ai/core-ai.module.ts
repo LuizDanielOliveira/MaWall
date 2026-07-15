@@ -5,6 +5,7 @@ import { TablesModule } from '../tables/tables.module';
 import { BillsModule } from '../bills/bills.module';
 import { UsersModule } from '../users/users.module';
 import { OperationalAlertsModule } from '../operational-alerts/operational-alerts.module';
+import { CommercialModule } from '../commercial/commercial.module';
 import { AiController } from './ai.controller';
 import { EvidenceService } from './retrieval/evidence.service';
 import { AssistantService } from './reasoning/assistant.service';
@@ -42,6 +43,7 @@ import { EconomicsService } from './economics/economics.service';
 import { AutonomyService } from './autonomy/autonomy.service';
 import { LeaderLockService } from './common/leader-lock.service';
 import { CostGuardService } from './common/cost-guard.service';
+import { AiUsageQuotaService } from './common/ai-usage-quota.service';
 
 /**
  * CoreAI (Fase 6): retrieval de evidência do spine + reasoning + guard da
@@ -61,11 +63,13 @@ import { CostGuardService } from './common/cost-guard.service';
     BillsModule,
     UsersModule,
     OperationalAlertsModule,
+    CommercialModule,
   ],
   controllers: [AiController],
   providers: [
     LeaderLockService,
     CostGuardService,
+    AiUsageQuotaService,
     EvidenceService,
     AssistantService,
     AnthropicComposer,

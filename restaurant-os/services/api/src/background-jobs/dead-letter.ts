@@ -4,6 +4,7 @@ import {
   BACKGROUND_QUEUE_NAME,
   BackgroundJobName,
   type BackgroundJobData,
+  type BackgroundSourceQueueName,
   type DeadLetterJobData,
 } from './background-jobs.types';
 import { resolveBackgroundJobSchedule } from './background-job-schedule';
@@ -40,6 +41,7 @@ export function deadLetterData(
   job: Job<BackgroundJobData>,
   error: Error,
   now: Date = new Date(),
+  sourceQueue: BackgroundSourceQueueName = BACKGROUND_QUEUE_NAME,
 ): DeadLetterJobData {
   const sourceJobName = Object.values(BackgroundJobName).includes(
     job.name as BackgroundJobName,
@@ -50,7 +52,7 @@ export function deadLetterData(
 
   return {
     schemaVersion: 2,
-    sourceQueue: BACKGROUND_QUEUE_NAME,
+    sourceQueue,
     sourceJobName,
     sourceJobRef: sha256(rawJobRef).slice(0, 24),
     scheduledAt: scheduledAt(job),
@@ -76,14 +78,19 @@ function scheduledAt(job: Job<BackgroundJobData>): string | null {
 export function deadLetterDataFromFailedJob(
   job: Job<BackgroundJobData>,
   now: Date = failedJobTime(job.finishedOn),
+  sourceQueue: BackgroundSourceQueueName = BACKGROUND_QUEUE_NAME,
 ): DeadLetterJobData {
   const error = new Error(safeErrorMessage(job.failedReason));
   error.name = 'ReconciledFailure';
-  return deadLetterData(job, error, now);
+  return deadLetterData(job, error, now, sourceQueue);
 }
 
 export function deadLetterJobId(data: DeadLetterJobData): string {
-  return `dlq-${data.sourceJobName.replace(/[^a-zA-Z0-9_-]/g, '-')}-${data.sourceJobRef}-${data.attempts}`;
+  const queueRef =
+    data.sourceQueue === BACKGROUND_QUEUE_NAME
+      ? ''
+      : `${sha256(data.sourceQueue).slice(0, 10)}-`;
+  return `dlq-${queueRef}${data.sourceJobName.replace(/[^a-zA-Z0-9_-]/g, '-')}-${data.sourceJobRef}-${data.attempts}`;
 }
 
 function failedJobTime(value: unknown): Date {

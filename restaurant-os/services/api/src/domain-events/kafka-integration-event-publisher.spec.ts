@@ -5,7 +5,10 @@ import { KafkaIntegrationEventPublisher } from './kafka-integration-event-publis
 const TRACEPARENT = '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01';
 
 type CapturedKafkaInput = {
-  messages: Array<{ headers?: Record<string, string> }>;
+  messages: Array<{
+    headers?: Record<string, string>;
+    value?: string;
+  }>;
 };
 
 function attachProducer(
@@ -73,5 +76,52 @@ describe('KafkaIntegrationEventPublisher tracing', () => {
     );
 
     expect(captured?.messages[0]?.headers).not.toHaveProperty('traceparent');
+  });
+
+  it('separa eventId estavel do deliveryId do outbox', async () => {
+    let captured: CapturedKafkaInput | undefined;
+    const publisher = new KafkaIntegrationEventPublisher(config());
+    attachProducer(publisher, (input) => {
+      captured = input;
+      return Promise.resolve([]);
+    });
+
+    await publisher.publish(
+      event({ eventStoreEntryId: 'event-store-entry-1' }),
+    );
+
+    const envelope = JSON.parse(
+      captured?.messages[0]?.value ?? '{}',
+    ) as unknown;
+    expect(envelope).toMatchObject({
+      envelopeVersion: 2,
+      id: 'event-store-entry-1',
+      deliveryId: 'event-1',
+      identityVersion: 'event-store-v1',
+    });
+    expect(captured?.messages[0]?.headers).toMatchObject({
+      eventId: 'event-store-entry-1',
+      deliveryId: 'event-1',
+    });
+  });
+
+  it('marca rows legados que nao possuem eventStoreEntryId', async () => {
+    let captured: CapturedKafkaInput | undefined;
+    const publisher = new KafkaIntegrationEventPublisher(config());
+    attachProducer(publisher, (input) => {
+      captured = input;
+      return Promise.resolve([]);
+    });
+
+    await publisher.publish(event({}));
+
+    const envelope = JSON.parse(
+      captured?.messages[0]?.value ?? '{}',
+    ) as unknown;
+    expect(envelope).toMatchObject({
+      id: 'event-1',
+      deliveryId: 'event-1',
+      identityVersion: 'delivery-v1',
+    });
   });
 });

@@ -47,6 +47,12 @@ function fixture() {
     leaseExpiresAt: new Date(Date.now() + 60_000),
     effectCommittedAt: null,
   };
+  const recommendationCreate = jest.fn(
+    (input: { data: Record<string, unknown> }) => {
+      void input;
+      return Promise.resolve({ id: 'recommendation-created' });
+    },
+  );
 
   const tx = {
     aiActionExecution: {
@@ -59,6 +65,8 @@ function fixture() {
       findUnique: jest.fn(),
     },
     aiRecommendation: {
+      findFirst: jest.fn().mockResolvedValue(null),
+      create: recommendationCreate,
       updateMany: jest
         .fn()
         .mockResolvedValueOnce({ count: 1 })
@@ -73,6 +81,7 @@ function fixture() {
   const prisma = {
     aiRecommendation: {
       findFirst: jest.fn().mockResolvedValue(recommendation),
+      findMany: jest.fn().mockResolvedValue([]),
       update: jest.fn(),
     },
     aiActionExecution: {
@@ -107,6 +116,14 @@ function fixture() {
   const audit = { create: jest.fn() };
   const bills = { requestPayment: jest.fn() };
   const domainEvents = { appendWithin: jest.fn().mockResolvedValue(null) };
+  const usage = {
+    reserveWithin: jest.fn().mockResolvedValue({ status: 'ACTIVE' }),
+    finalizeWithin: jest.fn().mockResolvedValue({
+      expired: false,
+      reservation: { status: 'FINALIZED' },
+    }),
+    releaseWithin: jest.fn().mockResolvedValue({ count: 1 }),
+  };
 
   const service = new ActionService(
     prisma as never,
@@ -114,6 +131,7 @@ function fixture() {
     users as never,
     tables as never,
     bills as never,
+    usage as never,
     domainEvents as never,
   );
 
@@ -126,12 +144,13 @@ function fixture() {
     recommendation,
     execution,
     domainEvents,
+    usage,
   };
 }
 
 describe('ActionService execution journal', () => {
   it('só marca APPLIED depois do efeito e finaliza journal/auditoria/evento juntos', async () => {
-    const { service, tx, tables, domainEvents } = fixture();
+    const { service, tx, tables, domainEvents, usage } = fixture();
 
     const result = await service.apply(
       {
@@ -194,10 +213,25 @@ describe('ActionService execution journal', () => {
         }) as unknown,
       }),
     );
+    expect(usage.reserveWithin).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({
+        metric: 'ai.executions.monthly',
+        quantity: 1,
+      }),
+    );
+    expect(usage.finalizeWithin).toHaveBeenCalledWith(
+      tx,
+      'tenant-1',
+      'ai.executions.monthly',
+      expect.stringMatching(/^ai-execution:/),
+      1,
+      { executionId: 'execution-1' },
+    );
   });
 
   it('não repete o efeito quando outra requisição concluiu entre load e claim', async () => {
-    const { service, prisma, tx, tables, execution } = fixture();
+    const { service, prisma, tx, tables, execution, usage } = fixture();
     tx.aiActionExecution.upsert.mockResolvedValueOnce({
       ...execution,
       status: 'SUCCEEDED',
@@ -225,6 +259,81 @@ describe('ActionService execution journal', () => {
       idempotent: true,
     });
     expect(tables.updateStatus).not.toHaveBeenCalled();
+    expect(usage.reserveWithin).not.toHaveBeenCalled();
+    expect(usage.releaseWithin).not.toHaveBeenCalled();
+  });
+
+  it('materializa e contabiliza uma recomendacao no mesmo commit', async () => {
+    const { service, prisma, tx, usage } = fixture();
+    prisma.aiRecommendation.findMany.mockResolvedValueOnce([]);
+
+    await service.materializeFromBriefing(
+      'tenant-1',
+      'branch-1',
+      'decision-1',
+      [
+        {
+          text: 'A mesa precisa ser liberada.',
+          evidenceRefs: ['table:table-1'],
+          severity: 'warning',
+        },
+      ],
+      [
+        {
+          ref: 'table:table-1',
+          kind: 'table_dirty',
+          summary: 'Mesa suja',
+        },
+      ],
+      new Date('2026-07-13T12:00:00.000Z'),
+    );
+
+    const createCall = tx.aiRecommendation.create.mock.calls[0]?.[0];
+    expect(createCall).toMatchObject({
+      data: {
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        dedupeKey: 'table.mark_clean|table-1',
+      },
+    });
+    expect(usage.reserveWithin).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({
+        metric: 'ai.recommendations.monthly',
+        quantity: 1,
+      }),
+    );
+    expect(usage.finalizeWithin).toHaveBeenCalledWith(
+      tx,
+      'tenant-1',
+      'ai.recommendations.monthly',
+      expect.stringMatching(/^ai-recommendation:/),
+      1,
+      { recommendationId: 'recommendation-created' },
+    );
+  });
+
+  it('nao inicia o efeito quando a cota de execucoes acabou', async () => {
+    const { service, tx, tables, usage } = fixture();
+    usage.reserveWithin.mockRejectedValueOnce(new Error('execution quota'));
+
+    await expect(
+      service.apply(
+        {
+          sub: 'user-1',
+          tenantId: 'tenant-1',
+          branchId: 'branch-1',
+          email: 'operator@example.com',
+          authVersion: 1,
+        },
+        'recommendation-1',
+      ),
+    ).rejects.toThrow('execution quota');
+
+    expect(tx.aiActionExecution.upsert).toHaveBeenCalledTimes(1);
+    expect(tx.aiActionExecution.updateMany).not.toHaveBeenCalled();
+    expect(tables.updateStatus).not.toHaveBeenCalled();
+    expect(usage.finalizeWithin).not.toHaveBeenCalled();
   });
 
   it('expira sem agir quando a ocorrência da mesa mudou desde a evidência', async () => {

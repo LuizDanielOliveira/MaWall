@@ -23,6 +23,7 @@ describe('retention policy', () => {
       'OperationalMetricSnapshot',
       'OutboxEvent',
       'IdempotencyKey',
+      'KafkaInboxAttempt',
     ]);
     expect(deletable).not.toContain('AuditLog');
     expect(deletable).not.toContain('EventStoreEntry');
@@ -48,5 +49,50 @@ describe('retention policy', () => {
         disposition: 'DELETE',
       }),
     ]);
+  });
+
+  it('never purges ambiguous, financial or explicitly reconciled commands', () => {
+    const policy = RETENTION_RESOURCES.find(
+      ({ key }) => key === 'idempotency-expired',
+    );
+    expect(policy).toMatchObject({ model: 'IdempotencyKey' });
+    expect(policy?.extraPredicate).toContain('"status" = \'COMPLETED\'');
+    expect(policy?.extraPredicate).toContain(
+      '"scope" NOT LIKE \'bill.register-payment%\'',
+    );
+    expect(policy?.extraPredicate).toContain('RECONCILED_NO_REEXECUTE');
+  });
+
+  it('purges somente tentativas Kafka ja confirmadas em quarentena', () => {
+    expect(
+      RETENTION_RESOURCES.find(({ key }) => key === 'kafka-inbox-quarantined'),
+    ).toMatchObject({
+      model: 'KafkaInboxAttempt',
+      timestampColumn: 'quarantinedAt',
+      retentionDays: 30,
+      disposition: 'DELETE',
+      extraPredicate:
+        '"status" = \'QUARANTINED\' AND "quarantinedAt" IS NOT NULL',
+    });
+  });
+
+  it('catalogs Onda 3 integration and commercial evidence explicitly', () => {
+    const managed = new Set(RETENTION_RESOURCES.map(({ model }) => model));
+    for (const model of [
+      'IntegrationExternalRecord',
+      'IntegrationSyncRun',
+      'IntegrationWebhookReceipt',
+      'IntegrationReconciliationAssessment',
+      'IntegrationReconciliationIssue',
+      'IntegrationMapping',
+      'TenantSubscription',
+      'BillingInvoice',
+      'BillingPayment',
+      'BillingEventReceipt',
+      'UsageEvent',
+      'UsageReservation',
+    ]) {
+      expect(managed.has(model)).toBe(true);
+    }
   });
 });

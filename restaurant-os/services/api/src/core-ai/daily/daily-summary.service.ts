@@ -5,6 +5,8 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { PatternService } from '../patterns/pattern.service';
 import { FeedbackService } from '../feedback/feedback.service';
+import { estimateAiCostCents, maximumAiCostCents } from '../common/ai-cost';
+import { AiUsageQuotaService } from '../common/ai-usage-quota.service';
 import {
   assembleDaily,
   dailySummaryText,
@@ -34,6 +36,7 @@ export class DailySummaryService {
     private readonly prisma: PrismaService,
     private readonly patterns: PatternService,
     private readonly feedback: FeedbackService,
+    private readonly quota: AiUsageQuotaService,
   ) {
     const apiKey = config.get<string>('ANTHROPIC_API_KEY');
     this.model = config.get<string>('ANTHROPIC_MODEL', 'claude-sonnet-5');
@@ -222,11 +225,34 @@ export class DailySummaryService {
           ai: summary.ai,
         },
       )}\n\nResumo base: ${summary.narrative}`;
-      const result = await this.client.messages.create({
+      const request = {
         model: this.model,
         max_tokens: 220,
-        messages: [{ role: 'user', content: prompt }],
+        messages: [{ role: 'user' as const, content: prompt }],
+      };
+      const lease = await this.quota.reserveCall({
+        tenantId,
+        branchId,
+        maximumCostCents: maximumAiCostCents(request, request.max_tokens),
       });
+      let result: Anthropic.Message;
+      try {
+        result = await this.client.messages.create(request);
+      } catch (error) {
+        await this.quota
+          .finalizeFailedCall(lease)
+          .catch((quotaError: unknown) => this.logQuotaFailure(quotaError));
+        throw error;
+      }
+      await this.quota
+        .finalizeCall(
+          lease,
+          estimateAiCostCents(
+            result.usage.input_tokens,
+            result.usage.output_tokens,
+          ),
+        )
+        .catch((error: unknown) => this.logQuotaFailure(error));
       const text = result.content
         .filter((b): b is Anthropic.TextBlock => b.type === 'text')
         .map((b) => b.text)
@@ -253,13 +279,7 @@ export class DailySummaryService {
     branchId: string,
     meta: { latencyMs: number; inputTokens: number; outputTokens: number },
   ): Promise<void> {
-    // custo estimado grosseiro (sonnet ~US$3/1M in, US$15/1M out; ~R$5/US$).
-    const costCents = Math.max(
-      1,
-      Math.round(
-        ((meta.inputTokens * 3 + meta.outputTokens * 15) / 1_000_000) * 100 * 5,
-      ),
-    );
+    const costCents = estimateAiCostCents(meta.inputTokens, meta.outputTokens);
     try {
       await this.prisma.aiPromptLog.create({
         data: {
@@ -276,6 +296,13 @@ export class DailySummaryService {
     } catch {
       // log de custo é best-effort.
     }
+  }
+
+  private logQuotaFailure(error: unknown) {
+    const errorType = error instanceof Error ? error.name : 'unknown';
+    this.logger.error(
+      JSON.stringify({ event: 'ai_quota_finalize_failed', errorType }),
+    );
   }
 
   private parse(data: unknown): DailySummary | null {

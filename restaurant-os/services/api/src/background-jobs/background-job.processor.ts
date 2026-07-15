@@ -1,5 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { createHash } from 'node:crypto';
 import { SpanKind, SpanStatusCode, trace } from '@opentelemetry/api';
 import type { Job } from 'bullmq';
 import {
@@ -15,9 +16,12 @@ import { PatternCycleService } from '../core-ai/patterns/pattern-cycle.service';
 import { ConsolidationCycleService } from '../core-ai/consolidation/consolidation-cycle.service';
 import { DeadlineService } from '../deadlines/deadline.service';
 import { OutboxService } from '../domain-events/outbox.service';
+import { RedisRealtimeEffectPublisher } from '../domain-events/redis-realtime-effect.publisher';
 import { AlertsEngineService } from '../operational-alerts/alerts-engine.service';
 import { LoadMonitorService } from '../operational-load/load-monitor.service';
 import { ProjectionScheduler } from '../projections/projection.scheduler';
+import { WebhookDeliveryService } from '../webhooks/webhook-delivery.service';
+import { IntegrationSyncService } from '../integrations/integration-sync.service';
 import {
   type BackgroundJobLeaseExecutionContext,
   BackgroundJobLeaseService,
@@ -51,6 +55,12 @@ export class BackgroundJobProcessor {
     private readonly consolidationCycle: ConsolidationCycleService,
     private readonly lease: BackgroundJobLeaseService,
     private readonly watermark: BackgroundJobWatermarkService,
+    @Optional()
+    private readonly realtimeEffects?: RedisRealtimeEffectPublisher,
+    @Optional()
+    private readonly webhookDelivery?: WebhookDeliveryService,
+    @Optional()
+    private readonly integrationSync?: IntegrationSyncService,
   ) {}
 
   async process(
@@ -99,6 +109,36 @@ export class BackgroundJobProcessor {
       // I/O com Kafka.
       const result = await this.outbox.flushPending();
       return { executed: true, detail: result };
+    }
+
+    if (jobName === BackgroundJobName.WebhookDelivery) {
+      if (!this.webhookDelivery) {
+        throw new Error('Webhook delivery worker is unavailable');
+      }
+      const result = await this.webhookDelivery.processDue();
+      return { executed: true, detail: result };
+    }
+
+    if (jobName === BackgroundJobName.IntegrationSync) {
+      if (!this.integrationSync) {
+        throw new Error('Integration sync worker is unavailable');
+      }
+      const configuredLimit = Number(
+        this.config.get<number | string>('INTEGRATION_SYNC_BATCH_SIZE', 10),
+      );
+      if (
+        !Number.isSafeInteger(configuredLimit) ||
+        configuredLimit < 1 ||
+        configuredLimit > 100
+      ) {
+        throw new Error('Invalid integration sync batch size');
+      }
+      const limit = configuredLimit;
+      const result = await this.integrationSync.processPending(limit);
+      return {
+        executed: true,
+        detail: { processed: result.length },
+      };
     }
 
     const watermarked = isBackgroundJobWatermarked(jobName);
@@ -177,13 +217,24 @@ export class BackgroundJobProcessor {
         };
       }
       case BackgroundJobName.OperationalAlertsScan: {
-        return {
-          ...(await this.alertsEngine.runAllChecks({
-            throwOnFailure: true,
-            now: scheduledAt,
-            execution,
-          })),
-        };
+        const result = await this.alertsEngine.runAllChecks({
+          throwOnFailure: true,
+          now: scheduledAt,
+          execution,
+        });
+        if (this.realtimeEffects) {
+          const effectId = createHash('sha256')
+            .update(
+              `${BackgroundJobName.OperationalAlertsScan}:${scheduledAt.toISOString()}`,
+            )
+            .digest('hex')
+            .slice(0, 24);
+          await this.realtimeEffects.publishOperationalAlertsInvalidated(
+            scheduledAt,
+            effectId,
+          );
+        }
+        return { ...result };
       }
       case BackgroundJobName.SinapsePatternRefresh: {
         return {
@@ -233,6 +284,13 @@ export class BackgroundJobProcessor {
         );
       case BackgroundJobName.OutboxRelay:
         return shouldScheduleOutboxRelay(this.config);
+      case BackgroundJobName.WebhookDelivery:
+        return this.config.get<string>('WEBHOOKS_ENABLED', 'false') === 'true';
+      case BackgroundJobName.IntegrationSync:
+        return (
+          this.config.get<string>('INTEGRATION_SYNC_ENABLED', 'auto') !==
+          'false'
+        );
       case BackgroundJobName.OperationalLoadCapture:
         return shouldScheduleLoadMonitor(this.config);
       case BackgroundJobName.OperationalAlertsScan:

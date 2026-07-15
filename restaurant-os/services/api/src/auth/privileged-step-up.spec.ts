@@ -1,5 +1,6 @@
 import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { BackgroundJobsAdminController } from '../background-jobs/background-jobs-admin.controller';
+import { IdempotencyCommandsController } from '../domain-events/idempotency-commands.controller';
 import { RolesController } from '../roles/roles.controller';
 import { PlatformController } from '../tenants/platform.controller';
 import { UsersController } from '../users/users.controller';
@@ -54,4 +55,10 @@ describe('privileged mutation step-up coverage', () => {
       );
     },
   );
+
+  it('protects ambiguous idempotency reconciliation', () => {
+    expect(
+      guards(IdempotencyCommandsController.prototype, 'reconcile'),
+    ).toContain(StepUpGuard);
+  });
 });

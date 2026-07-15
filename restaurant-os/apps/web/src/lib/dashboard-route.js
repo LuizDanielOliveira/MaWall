@@ -13,12 +13,30 @@ export const DASHBOARD_SECTION_IDS = Object.freeze([
   "reservations",
   "alerts",
   "reports",
+  "integrations",
+  "onboarding",
   "delivery",
   "ai",
   "settings",
 ]);
 
+export const DASHBOARD_REPORT_IDS = Object.freeze([
+  "overview",
+  "impact",
+  "reconciliation",
+  "consistency",
+  "payments",
+  "products",
+  "cash",
+  "tables",
+  "production",
+  "inventory",
+  "customers",
+  "reservations",
+]);
+
 const DASHBOARD_SECTIONS = new Set(DASHBOARD_SECTION_IDS);
+const DASHBOARD_REPORTS = new Set(DASHBOARD_REPORT_IDS);
 
 function decodePathSegment(value) {
   try {
@@ -44,6 +62,21 @@ export function parseDashboardRoute(pathname) {
     return { section, entity: null };
   }
 
+  if (segments.length === 3 && section === "reports") {
+    const id = decodePathSegment(segments[2]);
+    return id && DASHBOARD_REPORTS.has(id)
+      ? { section, entity: { type: "report", id } }
+      : null;
+  }
+
+  if (
+    segments.length === 3 &&
+    section === "settings" &&
+    segments[2] === "subscription"
+  ) {
+    return { section, entity: { type: "settings", id: "subscription" } };
+  }
+
   if (
     segments.length === 4 &&
     segments[2] === "table" &&
@@ -62,6 +95,16 @@ export function dashboardSectionPath(section) {
 
 export function dashboardTablePath(section, tableId) {
   return `${dashboardSectionPath(section)}/table/${encodeURIComponent(tableId)}`;
+}
+
+export function dashboardReportPath(reportId) {
+  return reportId === "overview"
+    ? dashboardSectionPath("reports")
+    : `${dashboardSectionPath("reports")}/${encodeURIComponent(reportId)}`;
+}
+
+export function dashboardSettingsPath(panelId) {
+  return `${dashboardSectionPath("settings")}/${encodeURIComponent(panelId)}`;
 }
 
 /**

@@ -653,14 +653,20 @@ export function TableOperationModal({
       setToast(`Pagamento maior que o restante (${formatCurrency(remainingCents)}).`);
       return;
     }
+    const payment = {
+      method: paymentMethod,
+      amountCents,
+      note: "Pagamento externo registrado pelo mapa operacional",
+    };
     const updated = await runAction(() =>
-      api.registerBillPayment(token as string, bill.id, {
-        method: paymentMethod,
-        amountCents,
-        note: "Pagamento externo registrado pelo mapa operacional",
-      }),
+      api.registerBillPayment(token as string, bill.id, payment),
     );
     if (updated) {
+      await api.confirmBillPaymentIntent(
+        bill.id,
+        payment,
+        updated.idempotencyKey,
+      );
       recordAiResolution();
       setPaymentAmount("");
       setToast("Pagamento registrado");

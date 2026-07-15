@@ -22,6 +22,21 @@ const optionalPositiveInteger = z.preprocess(
   z.coerce.number().int().positive().optional(),
 );
 
+const optionalLongSecret = z.preprocess(
+  (value) => (value === '' ? undefined : value),
+  z.string().min(32).max(512).optional(),
+);
+
+const optionalHexKey = z.preprocess(
+  (value) => (value === '' ? undefined : value),
+  z
+    .string()
+    .regex(/^[a-fA-F0-9]{64}$/)
+    .optional(),
+);
+
+const kafkaTopicPattern = /^[A-Za-z0-9._-]{1,249}$/;
+
 function isValidKafkaBroker(value: string) {
   if (
     !value ||
@@ -71,6 +86,74 @@ export const envSchema = z
       .max(10_000)
       .default(2_000),
 
+    // A API de parceiros e webhooks são opt-in. Segredos só se tornam
+    // obrigatórios quando a capacidade é habilitada, evitando crash de deploy
+    // em ambientes que ainda não a promovem.
+    PARTNER_API_ENABLED: z.enum(['true', 'false']).default('false'),
+    PARTNER_API_KEY_PEPPER: optionalLongSecret,
+    PARTNER_CURSOR_SECRET: optionalLongSecret,
+    PARTNER_API_MAX_PAGE_SIZE: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(500)
+      .default(100),
+    PARTNER_CURSOR_TTL_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(300)
+      .max(24 * 60 * 60)
+      .default(3_600),
+    WEBHOOKS_ENABLED: z.enum(['true', 'false']).default('false'),
+    WEBHOOK_SIGNING_TOLERANCE_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(30)
+      .max(3_600)
+      .default(300),
+    WEBHOOK_DELIVERY_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(500)
+      .max(30_000)
+      .default(5_000),
+    WEBHOOK_CLAIM_STATEMENT_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(250)
+      .max(10_000)
+      .default(2_000),
+    WEBHOOK_KEY_ROTATION_GRACE_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(60)
+      .max(3_600)
+      .default(600),
+    WEBHOOK_GLOBAL_CONCURRENCY: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(100)
+      .default(20),
+    WEBHOOK_TENANT_CONCURRENCY: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(20)
+      .default(2),
+    WEBHOOK_MAX_RESPONSE_BYTES: z.coerce
+      .number()
+      .int()
+      .min(1_024)
+      .max(1024 * 1024)
+      .default(64 * 1024),
+    WEBHOOK_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(8),
+    NUVEM_FISCAL_ENABLED: z.enum(['true', 'false']).default('false'),
+    SECRETS_MASTER_KEY: optionalHexKey,
+    SECRETS_MASTER_KEY_VERSION: z.coerce.number().int().positive().default(1),
+    SECRETS_MASTER_KEY_PREVIOUS: optionalHexKey,
+    SECRETS_MASTER_KEY_PREVIOUS_VERSION: optionalPositiveInteger,
+
     DATABASE_URL: z.string().min(1, 'DATABASE_URL é obrigatória'),
 
     REDIS_URL: z.string().optional(),
@@ -82,6 +165,28 @@ export const envSchema = z
     BACKGROUND_JOBS_ROLE: z
       .enum(['auto', 'api', 'worker', 'all'])
       .default('auto'),
+    BACKGROUND_JOBS_TOPOLOGY: z.enum(['legacy', 'lanes']).default('legacy'),
+    BACKGROUND_JOBS_WORKER_LANES: z
+      .string()
+      .max(128)
+      .refine((value) => {
+        if (value === '') return true;
+        if (value === 'all') return true;
+        const lanes = value
+          .split(',')
+          .map((lane) => lane.trim())
+          .filter(Boolean);
+        return (
+          lanes.length > 0 &&
+          lanes.length === new Set(lanes).size &&
+          lanes.every((lane) =>
+            ['critical', 'outbound', 'analytics'].includes(lane),
+          )
+        );
+      }, 'BACKGROUND_JOBS_WORKER_LANES deve conter lanes validas e unicas')
+      .default(''),
+    BACKGROUND_JOBS_DRAIN_LEGACY: z.enum(['true', 'false']).default('false'),
+    WORKER_HEALTH_ENABLED: z.enum(['true', 'false']).default('false'),
     BACKGROUND_JOBS_QUEUE_PREFIX: z
       .string()
       .regex(/^[a-zA-Z0-9_-]+$/)
@@ -174,6 +279,9 @@ export const envSchema = z
       .max(15 * 60_000)
       .default(60_000),
     REALTIME_REDIS_ADAPTER_ENABLED: z
+      .enum(['auto', 'true', 'false'])
+      .default('auto'),
+    REALTIME_REDIS_EMITTER_ENABLED: z
       .enum(['auto', 'true', 'false'])
       .default('auto'),
     REALTIME_AUTH_REVALIDATE_MS: z.coerce
@@ -305,6 +413,71 @@ export const envSchema = z
       .default(1_048_576),
     KAFKA_IDEMPOTENT: z.enum(['true', 'false']).default('false'),
     KAFKA_ALLOW_AUTO_TOPIC_CREATION: z.enum(['true', 'false']).default('false'),
+    KAFKA_CONSUMER_ENABLED: z.enum(['true', 'false']).default('false'),
+    KAFKA_CONSUMER_CLIENT_ID: z
+      .string()
+      .regex(/^[a-zA-Z0-9._-]{1,64}$/)
+      .default('restaurant-os-consumer'),
+    KAFKA_CONSUMER_GROUP_ID: z
+      .string()
+      .regex(/^[a-z][a-z0-9._-]{2,127}$/)
+      .default('restaurant-os.realtime-v1'),
+    KAFKA_CONSUMER_TOPICS: z.string().max(4_096).default(''),
+    KAFKA_CONSUMER_DLQ_TOPIC: z
+      .string()
+      .regex(/^[A-Za-z0-9._-]{1,249}$/)
+      .optional(),
+    KAFKA_CONSUMER_FROM_BEGINNING: z.enum(['true', 'false']).default('false'),
+    KAFKA_CONSUMER_PARTITIONS_CONCURRENTLY: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(16)
+      .default(1),
+    KAFKA_CONSUMER_UNKNOWN_FAILURE_LIMIT: z.coerce
+      .number()
+      .int()
+      .min(2)
+      .max(100)
+      .default(3),
+    KAFKA_CONSUMER_SESSION_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(6_000)
+      .max(5 * 60_000)
+      .default(30_000),
+    KAFKA_CONSUMER_HEARTBEAT_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .min(1_000)
+      .max(60_000)
+      .default(3_000),
+    KAFKA_CONSUMER_HEARTBEAT_TTL_MS: z.coerce
+      .number()
+      .int()
+      .min(3_000)
+      .max(5 * 60_000)
+      .default(15_000),
+
+    WEBHOOK_DELIVERY_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .min(250)
+      .max(60_000)
+      .default(1_000),
+    INTEGRATION_SYNC_ENABLED: z.enum(['auto', 'true', 'false']).default('auto'),
+    INTEGRATION_SYNC_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .min(250)
+      .max(60_000)
+      .default(1_000),
+    INTEGRATION_SYNC_BATCH_SIZE: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(100)
+      .default(10),
 
     JWT_ACCESS_SECRET: z.string().min(10, 'JWT_ACCESS_SECRET muito curto'),
     JWT_REFRESH_SECRET: z.string().min(10, 'JWT_REFRESH_SECRET muito curto'),
@@ -410,6 +583,74 @@ export const envSchema = z
     NOMINATIM_URL: z.string().url().optional(),
   })
   .superRefine((env, ctx) => {
+    if (
+      env.KAFKA_CONSUMER_HEARTBEAT_INTERVAL_MS >=
+      env.KAFKA_CONSUMER_SESSION_TIMEOUT_MS
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['KAFKA_CONSUMER_HEARTBEAT_INTERVAL_MS'],
+        message:
+          'KAFKA_CONSUMER_HEARTBEAT_INTERVAL_MS deve ser menor que KAFKA_CONSUMER_SESSION_TIMEOUT_MS',
+      });
+    }
+    if (env.PARTNER_API_ENABLED === 'true') {
+      if (!env.PARTNER_API_KEY_PEPPER) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['PARTNER_API_KEY_PEPPER'],
+          message:
+            'PARTNER_API_KEY_PEPPER é obrigatória quando a API de parceiros está habilitada',
+        });
+      }
+      if (!env.PARTNER_CURSOR_SECRET) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['PARTNER_CURSOR_SECRET'],
+          message:
+            'PARTNER_CURSOR_SECRET é obrigatória quando a API de parceiros está habilitada',
+        });
+      }
+    }
+
+    if (env.WEBHOOKS_ENABLED === 'true' && !env.SECRETS_MASTER_KEY) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SECRETS_MASTER_KEY'],
+        message:
+          'SECRETS_MASTER_KEY é obrigatória quando webhooks estão habilitados',
+      });
+    }
+    if (env.NUVEM_FISCAL_ENABLED === 'true' && !env.SECRETS_MASTER_KEY) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SECRETS_MASTER_KEY'],
+        message:
+          'SECRETS_MASTER_KEY e obrigatoria quando Nuvem Fiscal esta habilitada',
+      });
+    }
+    const hasPreviousSecretsKey = Boolean(env.SECRETS_MASTER_KEY_PREVIOUS);
+    const hasPreviousSecretsVersion = Boolean(
+      env.SECRETS_MASTER_KEY_PREVIOUS_VERSION,
+    );
+    if (hasPreviousSecretsKey !== hasPreviousSecretsVersion) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SECRETS_MASTER_KEY_PREVIOUS'],
+        message:
+          'SECRETS_MASTER_KEY_PREVIOUS e sua versão devem ser definidos juntos',
+      });
+    }
+    if (
+      env.SECRETS_MASTER_KEY_PREVIOUS_VERSION === env.SECRETS_MASTER_KEY_VERSION
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SECRETS_MASTER_KEY_PREVIOUS_VERSION'],
+        message: 'Versões de chave de segredos devem ser diferentes',
+      });
+    }
+
     if (env.NODE_ENV === 'production') {
       for (const key of ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET'] as const) {
         if (env[key].length < 32) {
@@ -437,6 +678,14 @@ export const envSchema = z
             'JWT_ACCESS_SECRET e JWT_REFRESH_SECRET devem usar segredos distintos',
         });
       }
+    }
+    if (env.WEBHOOK_TENANT_CONCURRENCY > env.WEBHOOK_GLOBAL_CONCURRENCY) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['WEBHOOK_TENANT_CONCURRENCY'],
+        message:
+          'Concorrencia webhook por tenant nao pode exceder a capacidade global',
+      });
     }
 
     const hasPreviousKey = Boolean(env.MFA_ENCRYPTION_KEY_PREVIOUS);
@@ -493,12 +742,47 @@ export const envSchema = z
       env.BACKGROUND_JOBS_MODE === 'queue' &&
       (env.BACKGROUND_JOBS_ROLE === 'worker' ||
         env.BACKGROUND_JOBS_ROLE === 'all');
-    if (consumesBackgroundQueue && env.BACKGROUND_JOBS_CONCURRENCY < 3) {
+    const ownedBackgroundLanes = env.BACKGROUND_JOBS_WORKER_LANES.split(',')
+      .map((lane) => lane.trim())
+      .filter(Boolean);
+    const ownsCriticalCapacity =
+      env.BACKGROUND_JOBS_TOPOLOGY !== 'lanes' ||
+      ownedBackgroundLanes.includes('all') ||
+      ownedBackgroundLanes.includes('critical');
+    if (
+      consumesBackgroundQueue &&
+      ownsCriticalCapacity &&
+      env.BACKGROUND_JOBS_CONCURRENCY < 3
+    ) {
       ctx.addIssue({
         code: 'custom',
         path: ['BACKGROUND_JOBS_CONCURRENCY'],
         message:
           'O worker da fila requer ao menos 3 execucoes concorrentes para preservar uma faixa critica',
+      });
+    }
+    if (
+      consumesBackgroundQueue &&
+      env.BACKGROUND_JOBS_TOPOLOGY === 'lanes' &&
+      ownedBackgroundLanes.length === 0
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['BACKGROUND_JOBS_WORKER_LANES'],
+        message: 'Worker em topology=lanes deve declarar ao menos uma lane',
+      });
+    }
+    if (
+      env.BACKGROUND_JOBS_DRAIN_LEGACY === 'true' &&
+      (!consumesBackgroundQueue ||
+        env.BACKGROUND_JOBS_TOPOLOGY !== 'lanes' ||
+        !ownsCriticalCapacity)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['BACKGROUND_JOBS_DRAIN_LEGACY'],
+        message:
+          'A drenagem legada pertence somente a um worker de lane critical',
       });
     }
     if (
@@ -603,6 +887,9 @@ export const envSchema = z
     const brokerInput = env.KAFKA_BROKERS?.trim() ?? '';
     const brokerParts = brokerInput ? brokerInput.split(',') : [];
     const brokers = brokerParts.map((broker) => broker.trim()).filter(Boolean);
+    const consumerTopics = env.KAFKA_CONSUMER_TOPICS.split(',')
+      .map((topic) => topic.trim())
+      .filter(Boolean);
     if (env.KAFKA_ENABLED === 'true' && brokers.length === 0) {
       ctx.addIssue({
         code: 'custom',
@@ -620,6 +907,65 @@ export const envSchema = z
         message:
           'OUTBOX_RELAY_ENABLED=true exige Kafka habilitado e ao menos um broker',
       });
+    }
+    if (
+      env.WEBHOOKS_ENABLED === 'true' &&
+      (env.KAFKA_ENABLED === 'false' ||
+        brokers.length === 0 ||
+        env.OUTBOX_RELAY_ENABLED === 'false')
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['WEBHOOKS_ENABLED'],
+        message:
+          'WEBHOOKS_ENABLED=true exige o relay Outbox e Kafka configurados para fan-out duravel',
+      });
+    }
+    if (env.KAFKA_CONSUMER_ENABLED === 'true') {
+      if (
+        env.KAFKA_ENABLED === 'false' ||
+        brokers.length === 0 ||
+        consumerTopics.length === 0
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['KAFKA_CONSUMER_TOPICS'],
+          message:
+            'Kafka consumer exige Kafka habilitado, brokers e allowlist de topics',
+        });
+      }
+      if (
+        consumerTopics.length !== new Set(consumerTopics).size ||
+        consumerTopics.some((topic) => !kafkaTopicPattern.test(topic))
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['KAFKA_CONSUMER_TOPICS'],
+          message: 'KAFKA_CONSUMER_TOPICS deve conter topics validos e unicos',
+        });
+      }
+      if (
+        !env.KAFKA_CONSUMER_DLQ_TOPIC ||
+        consumerTopics.includes(env.KAFKA_CONSUMER_DLQ_TOPIC)
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['KAFKA_CONSUMER_DLQ_TOPIC'],
+          message:
+            'Kafka consumer exige um DLQ topic valido e distinto dos topics consumidos',
+        });
+      }
+      if (
+        env.REALTIME_REDIS_ADAPTER_ENABLED !== 'true' ||
+        env.REALTIME_REDIS_EMITTER_ENABLED !== 'true'
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['REALTIME_REDIS_EMITTER_ENABLED'],
+          message:
+            'Kafka consumer exige adapter e emitter Redis explicitamente habilitados',
+        });
+      }
     }
     if (
       brokerParts.some((broker) => broker.trim().length === 0) ||

@@ -23,6 +23,30 @@ As suítes com banco exigem `TEST_DATABASE_URL`. Não existe fallback para
 | `pnpm observability:validate`                       | Compose, componentes, regras e testes     | não                                 |
 | `pnpm ci:static`                                    | lint, typecheck, build e unitários        | não                                 |
 
+## Estado da matriz da Onda 3
+
+A matriz local do corte atual está fechada:
+
+- Prisma format/validate/generate, lockfile imutável, lint, typecheck e builds:
+  verdes;
+- unitários: 198 suítes e 1.100 testes;
+- integração: 24 suítes e 124 testes em schema descartável;
+- E2E: 3 suítes e 13 testes;
+- web: 37 testes, 38 contratos determinísticos de acessibilidade e seis cenários
+  reais em Chrome;
+- observabilidade: Compose/parsers e 16 regras aprovados;
+- BullMQ multiprocesso: `exit 0` com API e workers `critical`, `outbound` e
+  `analytics`; resolução terminal da DLQ aprovada em 6/6 cenários;
+- Kafka/Inbox: prova multiprocesso com `exit 0`, usando
+  `dist/worker.js --profile=kafka-consumer`; cobre crash depois do commit e antes
+  do offset, restart com deduplicação/republicação, poison pill sanitizada,
+  falha transitória de banco sem DLQ e cleanup final zero.
+
+As provas incluem invariantes comerciais, revisões de webhook, sugestões de
+mapping, divergência de valor, staging atômico, replay e descarte terminal. Esse
+verde é evidência do candidato local; não é evidência de CI remoto, homologação
+ou produção até que o mesmo SHA seja promovido e observado.
+
 O executor das suítes de integração:
 
 1. valida que `TEST_DATABASE_URL` é local ou identifica explicitamente um banco
@@ -46,9 +70,10 @@ quando o worker encerra, não conecta, perde o retry ou não avança os watermar
 Processos, schema e todas as chaves do prefixo Redis aleatório são removidos em
 `finally`.
 
-O registro da fila agora contém nove definições: projeção, deadline, carga,
-alertas, outbox, Pattern, Outcome, Consolidation e Initiative. Oito são
-executáveis; Initiative está catalogada para manter o contrato observável, mas
+O registro da fila contém onze definições: projeção, deadline, carga, alertas,
+outbox, entrega de webhook, sync de integração, Pattern, Outcome, Consolidation
+e Initiative. Dez são executáveis; Initiative está catalogada para manter o
+contrato observável, mas
 seu processador permanece bloqueado e exige também um rollout explícito que o
 preflight de produção recusa. Testes focados verificam que API e worker não
 iniciam timers globais de IA em produção, que o fallback inline fica restrito a
@@ -73,7 +98,9 @@ integração aplica a migration `20260714003000_ai_state_idempotency` e cobre
 `stateKey`, slot first-writer-wins de forecast e consolidação concorrente. A
 Onda 2C.2 comprova a extração de Pattern, Outcome e Consolidation para jobs
 duráveis. Initiative permanece intencionalmente bloqueada e o autopilot continua
-suspenso; um consumer Kafka produtivo ainda está fora do escopo.
+suspenso. O consumer Kafka possui entrypoint próprio preparado para o profile de
+produção e continua desligado quando `KAFKA_CONSUMER_ENABLED` não é
+explicitamente habilitado. Ele ainda não foi promovido.
 
 A DLQ v2 também cobre a perda do listener `failed`: o worker reconcilia no
 startup e a cada 60 segundos, limita cada ciclo a cinco páginas de 100 failures,
@@ -107,20 +134,42 @@ determinísticos; testes negativos reais exigem `23503`, `23505` e `23514` para
 FKs compostas, alerta ativo duplicado e drift legado. A coordenação de jobs
 também é mantida além do TTL inicial por heartbeat sem efeitos simultâneos.
 
-Uma segunda prova inicia Redpanda fixado por digest, usa o relay compilado e
-consumers Kafka em processos filhos. Ela exige falha → retry → `PUBLISHED` e
-confirma pelo watermark do tópico `low=0`/`high=1` que existe exatamente um
-record. O Child A confirma recibo e efeito na mesma transação PostgreSQL e sai
-abruptamente antes de confirmar o offset. O Child B recebe a mesma linha,
-obtém `duplicate`, executa zero handlers e confirma o offset. O estado final
-deve conter um recibo e um efeito, sem o payload sentinela nas saídas.
+A prova versionada usa o broker Redpanda previamente provisionado pelo executor
+com imagem fixada por digest, o relay compilado e o entrypoint real
+`dist/worker.js --profile=kafka-consumer`. Seu contrato exige
+falha → retry → `PUBLISHED`, um único record no tópico e cobre os quatro limites
+operacionais: banco confirmado seguido de falha Redis sem offset; restart com
+deduplicação e republicação; poison pill em DLQ sanitizada; e indisponibilidade
+transitória do banco sem DLQ nem commit. O estado final não pode expor o payload
+sentinela nas saídas.
+
+O P1 de poison-pill acrescenta provas unitárias para os erros permanentes
+tipados, transientes estruturados, contador desconhecido abaixo/no limite,
+falhas Redis/DLQ/commit e conflito de fingerprint. A integração
+`kafka-inbox-attempt.integration.spec.ts` usa dois pools PostgreSQL reais para
+demonstrar incremento serializado em uma única posição, rejeição de bytes
+divergentes sem segunda linha e `QUARANTINED` idempotente. A política de retenção
+é testada com predicado terminal; `RETRYING` não possui caminho de purge.
+Execute a prova isolada com
+`pnpm --filter api test:kafka-inbox:integration`; ela exige
+`TEST_DATABASE_URL` e sempre cria/remove um schema descartável.
+
+O coordenador do corte final terminou com `exit 0`: uma publicação falhou e foi
+retomada, duas tentativas chegaram a `PUBLISHED`, houve uma única entrega
+correspondente e três receipts da Inbox. O processo real compilado comprovou
+crash/restart, deduplicação, republicação, quarentena sanitizada e propagação de
+`traceparent`, sem payload sentinela nos erros. Isso comprova o processo local e
+sua recuperação determinística; não comprova homologação ou produção. A prova
+continua limitada a broker single-node em loopback. Broker compartilhado,
+autenticação/TLS, multi-broker, failover e canário no Railway permanecem
+pendentes.
 
 O workflow desliga criação automática de tópicos, executa preflight, limita
 todas as consultas/cleanups por timeout e exige `KAFKA_SSL=false` em brokers
 allowlisted de loopback/CI. Isso comprova o caminho local de broker único; não
 cobre TLS, multi-broker, failover, rebalanceamento, crash do relay depois do
-send ou send que conclui tarde. Os children são harnesses de prova, não um
-consumer Kafka produtivo.
+send ou send que conclui tarde. Também não substitui o canário do serviço no
+Railway.
 
 O gate de banco reproduz o contrato de deploy em duas fases. A API executa
 `pre-migration`, aplica migrations e exige `strict`; o start da API repete
@@ -252,17 +301,51 @@ e E2E. A resolução terminal da DLQ também é um gate obrigatório com Redis,
 BullMQ e PostgreSQL reais. A proteção de branch deve exigir o check **Static checks and test
 suites** antes de merge.
 
-No corte final local da Onda 2C.2, a matriz chegou a 137 suítes/724 testes
-unitários, 16 suítes/66 testes de integração e 2 suítes/6 testes E2E, com 51
-migrations aplicadas em schemas descartáveis. Lint, typecheck e build do
-monorepo ficaram verdes; a prova terminal adicional cobre seis cenários reais
-de descarte, redrive, concorrência, legado e retomada após crash. A prova
-multiprocesso BullMQ, incluindo recuperação da
-lease fantasma e watermarks de Pattern/Outcome/Consolidation, a prova Redpanda/Inbox e os
-validadores de observabilidade integram o gate aprovado. Os testes de health
-também provam que um watermark recente continua saudável após a retenção da fila
-e que um watermark 24 horas atrasado não é mascarado pelo restart. Essas provas não
-prometem preempção de jobs em execução nem exactly-once distribuído. A execução
-remota correspondente no GitHub Actions e o comportamento em produção não
-foram observados neste corte; o verde local não substitui a proteção de branch
-nem homologação operacional.
+O SAST obrigatório e portátil é o check **Portable Semgrep SAST**. Ele usa o
+Semgrep OSS 1.162.0 fixado pelo digest OCI, somente regras locais versionadas em
+`.github/security/semgrep.yml` e o repositório montado como somente leitura. O
+container executa sem rede, sem capabilities, com `no-new-privileges`, usuário
+não privilegiado e filesystem imutável; achado, regra inválida, timeout, erro do
+scanner ou falha ao obter a imagem encerram o job. As regras de alto sinal
+bloqueiam avaliação dinâmica de JavaScript, sinks HTML/React diretos,
+desativação da validação TLS e execução de child process por shell. Antes de
+examinar o produto, o próprio job exige que a fixture insegura acione todas as
+regras e que a fixture segura passe sem achados; uma alteração nas regras ou nas
+fixtures também dispara o workflow.
+
+CodeQL permanece como defesa complementar, mas não é o único SAST. Ele roda
+automaticamente em repositório público; em repositório privado, somente quando
+a variável de Actions `GH_CODE_SECURITY_ENABLED` for exatamente `true`, pois o
+upload de resultados exige GitHub Code Security habilitado. Assim, ausência de
+licença não derruba o pipeline nem remove o gate Semgrep obrigatório; definir a
+variável sem a licença correspondente faz o CodeQL falhar fechado.
+
+O workflow `restaurant-os-security` separa os dois controles de dependências.
+Em pull requests públicos — ou privados com GitHub Code Security explicitamente
+habilitado por `GH_CODE_SECURITY_ENABLED=true` — **Dependency vulnerability
+review** bloqueia vulnerabilidades novas de severidade moderada ou superior sem
+repetir uma auditoria completa. Em PR privado sem essa licença, **Locked
+dependency vulnerability audit** é o fallback fail-closed. Esse mesmo audit é
+obrigatório em push direto para `main`, no agendamento semanal e em execução
+manual: instala `pnpm` 11.9.0 e Node.js 22.23.1, exige o `pnpm-lock.yaml`
+imutável com scripts de lifecycle desativados e audita todo o grafo travado com
+limiar `moderate`. O job possui somente `contents: read` e não usa
+`--ignore-registry-errors`: indisponibilidade ou resposta inválida do registry,
+timeout, lockfile divergente e advisory dentro do limiar encerram o gate com
+falha. A proteção operacional deve tratar esse check como obrigatório para o
+estado de segurança da `main`; o agendamento detecta advisories publicados
+depois do merge mesmo quando o repositório não mudou.
+
+Arquivos incrementais `*.tsbuildinfo` são artefatos locais, estão ignorados e não
+devem ser versionados. Os artefatos anteriormente rastreados de API e frontend
+foram removidos do índice para que builds e typechecks não gerem diff persistente.
+
+O corte local da Onda 3 fechou em 198 suítes/1.100 testes unitários, 24
+suítes/124 testes de integração e 3 suítes/13 testes E2E. Frontend, contratos,
+lint, tipos, builds, observabilidade, BullMQ/Redis, resolução DLQ e Kafka também
+passaram conforme a matriz acima.
+
+Essa contagem pertence ao candidato local validado. A execução remota
+correspondente no GitHub Actions, o broker/TLS compartilhado e o comportamento
+da nova topologia em produção só recebem crédito depois que o SHA promovido e
+os canários forem registrados na evidência de release.

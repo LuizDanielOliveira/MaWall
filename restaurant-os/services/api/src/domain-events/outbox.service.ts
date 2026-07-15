@@ -7,6 +7,7 @@ import {
   NotFoundException,
   OnModuleDestroy,
   OnModuleInit,
+  Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OutboxEventStatus, Prisma } from '@prisma/client';
@@ -19,6 +20,7 @@ import {
   type IntegrationEventPublisher,
 } from './integration-event-publisher';
 import { executeOutboxDatabaseTransaction } from './outbox-database-execution';
+import { IntegrationEventEffectsRegistry } from './integration-event-effects.registry';
 
 @Injectable()
 export class OutboxService implements OnModuleInit, OnModuleDestroy {
@@ -35,6 +37,8 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     private readonly configService: ConfigService,
     @Inject(INTEGRATION_EVENT_PUBLISHER)
     private readonly publisher: IntegrationEventPublisher,
+    @Optional()
+    private readonly effects?: IntegrationEventEffectsRegistry,
   ) {}
 
   onModuleInit() {
@@ -597,6 +601,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     const publish = (async (): Promise<OutboxPublishOutcome> => {
       try {
         await this.publisher.publish(event);
+        await this.effects?.run(event);
         return { status: 'published' };
       } catch (error) {
         return { status: 'failed', error };

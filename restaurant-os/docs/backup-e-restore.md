@@ -45,3 +45,39 @@ Antes de produção, ainda são obrigatórios:
 - validação funcional após restore, além das contagens estruturais;
 - registro de RPO, RTO, operador, evidência e decisão de aprovação;
 - procedimento de legal hold e descarte seguro.
+
+## Railway: volume PostgreSQL
+
+O banco de produção usa um volume persistente do Railway. A política alvo da
+Onda 3 é combinar dois mecanismos independentes:
+
+1. **snapshot nativo do volume** para recuperação rápida no mesmo projeto e
+   ambiente;
+2. **dump lógico externo criptografado** para recuperação fora do provedor e
+   retenção imutável.
+
+Agenda mínima do snapshot nativo:
+
+- diário, com a retenção oferecida pelo Railway;
+- semanal, com a retenção oferecida pelo Railway;
+- um snapshot manual imediatamente antes de migration de alto risco;
+- restore somente para um volume novo e validação isolada antes de qualquer
+  troca de volume.
+
+Na verificação de 14 de julho de 2026, a aba `Postgres > Backups` respondeu de
+forma explícita que backups e point-in-time recovery (PITR) exigem o plano Pro.
+O projeto atual não possui essa capacidade habilitada e, portanto, **não existe
+agenda nativa nem evidência de restore do volume de produção**. A promoção para
+Pro é uma decisão comercial externa e não deve ser executada automaticamente.
+Até a contratação e o restore drill, o deploy não pode usar “backup configurado”
+como critério aprovado.
+
+Referências operacionais:
+
+- [Backups de volumes no Railway](https://docs.railway.com/volumes/backups)
+- [API pública para volumes e backups](https://docs.railway.com/integrations/api/manage-volumes)
+
+O snapshot do provedor não substitui o segundo mecanismo. O dump externo deve
+usar um bucket com versionamento, object lock e criptografia gerenciada por KMS;
+o bucket nativo do Railway não satisfaz sozinho esse requisito. Nenhuma chave,
+URL assinada ou credencial de banco deve ser gravada em logs ou no repositório.

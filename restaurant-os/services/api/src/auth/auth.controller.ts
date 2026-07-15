@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
+import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import type { CookieOptions, Request, Response } from 'express';
 import { randomBytes } from 'node:crypto';
 import { AuthService } from './auth.service';
@@ -172,6 +173,7 @@ export class AuthController {
   @Throttle({ default: { limit: 3, ttl: 60_000 } })
   @Header('Cache-Control', 'no-store')
   @UseGuards(JwtAuthGuard)
+  @SkipHttpIdempotency()
   @Post('mfa/enrollment')
   startMfaEnrollment(
     @CurrentUser() user: JwtPayload,
@@ -183,6 +185,7 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Header('Cache-Control', 'no-store')
   @UseGuards(JwtAuthGuard)
+  @SkipHttpIdempotency()
   @Post('mfa/enrollment/confirm')
   async confirmMfaEnrollment(
     @CurrentUser() user: JwtPayload,
@@ -219,6 +222,7 @@ export class AuthController {
   @Throttle({ default: { limit: 3, ttl: 60_000 } })
   @Header('Cache-Control', 'no-store')
   @UseGuards(JwtAuthGuard, StepUpGuard)
+  @SkipHttpIdempotency()
   @Post('mfa/recovery-codes/regenerate')
   regenerateRecoveryCodes(@CurrentUser() user: JwtPayload) {
     return this.mfaService.regenerateRecoveryCodes(user);

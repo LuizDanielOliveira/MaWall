@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   DASHBOARD_SECTION_IDS,
+  DASHBOARD_REPORT_IDS,
+  dashboardReportPath,
+  dashboardSettingsPath,
   dashboardSectionPath,
   dashboardTablePath,
   parseDashboardRoute,
@@ -24,6 +27,28 @@ test("round-trips encoded table identifiers", () => {
   });
 });
 
+test("gives every report a canonical, refresh-safe URL", () => {
+  for (const report of DASHBOARD_REPORT_IDS) {
+    const pathname = dashboardReportPath(report);
+    assert.deepEqual(
+      parseDashboardRoute(pathname),
+      report === "overview"
+        ? { section: "reports", entity: null }
+        : { section: "reports", entity: { type: "report", id: report } },
+    );
+  }
+  assert.equal(dashboardReportPath("impact"), "/app/reports/impact");
+});
+
+test("keeps the subscription settings panel refresh-safe", () => {
+  const pathname = dashboardSettingsPath("subscription");
+  assert.equal(pathname, "/app/settings/subscription");
+  assert.deepEqual(parseDashboardRoute(pathname), {
+    section: "settings",
+    entity: { type: "settings", id: "subscription" },
+  });
+});
+
 test("does not claim app-level or malformed routes", () => {
   for (const pathname of [
     "/",
@@ -32,6 +57,8 @@ test("does not claim app-level or malformed routes", () => {
     "/platform",
     "/app/unknown",
     "/app/ai/table/123",
+    "/app/reports/not-a-report",
+    "/app/settings/not-a-panel",
     "/app/floor/unknown/123",
     "/app/floor/table/%E0%A4%A",
     "/app/floor/table/123/extra",

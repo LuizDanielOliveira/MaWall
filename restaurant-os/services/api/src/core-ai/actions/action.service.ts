@@ -10,6 +10,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import type { JwtPayload } from '../../auth/auth.types';
 import type { BackgroundJobLeaseExecutionContext } from '../../background-jobs/background-job-lease.service';
+import { UsageReservationsService } from '../../commercial/usage-reservations.service';
 import { PrismaService } from '../../database/prisma.service';
 import { AuditLogService } from '../../audit/audit.service';
 import { UsersService } from '../../users/users.service';
@@ -124,6 +125,9 @@ export const AI_ACTION_LEASE_MS = 60_000;
 const AI_ACTION_RETRY_DELAY_MS = 5_000;
 const AI_ACTION_MAX_ATTEMPTS = 3;
 const AI_ACTION_ERROR_MAX_LENGTH = 500;
+export const AI_RECOMMENDATIONS_METRIC = 'ai.recommendations.monthly';
+export const AI_EXECUTIONS_METRIC = 'ai.executions.monthly';
+const AI_USAGE_RESERVATION_TTL_MS = 15 * 60_000;
 
 type ExecutionContext = {
   id: string;
@@ -147,6 +151,7 @@ export class ActionService {
     private readonly users: UsersService,
     private readonly tables: TablesService,
     private readonly bills: BillsService,
+    private readonly usage: UsageReservationsService,
     private readonly domainEvents: DomainEventsService = NOOP_DOMAIN_EVENTS,
   ) {}
 
@@ -221,22 +226,74 @@ export class ActionService {
           candidate,
         );
         if (!actionData) continue;
-        await this.prisma.aiRecommendation.create({
-          data: {
+        const reservationKey = this.usageKey('recommendation', [
+          tenantId,
+          branchId,
+          decisionId,
+          dedupeKey,
+        ]);
+        await this.prisma.$transaction(async (tx) => {
+          const reservation = await this.usage.reserveWithin(tx, {
             tenantId,
             branchId,
-            type: 'GENERAL',
-            title: ACTION_CATALOG[candidate.actionKey].label,
-            description: candidate.description,
-            actionKey: candidate.actionKey,
-            actionData,
-            dedupeKey,
-            status: 'PENDING',
-            expiresAt: new Date(
-              now.getTime() + RECOMMENDATION_TTL_MIN * 60_000,
-            ),
-          },
+            metric: AI_RECOMMENDATIONS_METRIC,
+            reservationKey,
+            quantity: 1,
+            expiresAt: new Date(now.getTime() + AI_USAGE_RESERVATION_TTL_MS),
+          });
+          if (reservation.status === 'FINALIZED') return;
+
+          const duplicate = await tx.aiRecommendation.findFirst({
+            where: {
+              tenantId,
+              branchId,
+              dedupeKey,
+              OR: [
+                { status: 'PENDING', expiresAt: { gt: now } },
+                { status: 'EXECUTING' },
+              ],
+            },
+            select: { id: true },
+          });
+          if (duplicate) {
+            await this.usage.releaseWithin(
+              tx,
+              tenantId,
+              AI_RECOMMENDATIONS_METRIC,
+              reservationKey,
+            );
+            return;
+          }
+
+          const created = await tx.aiRecommendation.create({
+            data: {
+              tenantId,
+              branchId,
+              type: 'GENERAL',
+              title: ACTION_CATALOG[candidate.actionKey].label,
+              description: candidate.description,
+              actionKey: candidate.actionKey,
+              actionData,
+              dedupeKey,
+              status: 'PENDING',
+              expiresAt: new Date(
+                now.getTime() + RECOMMENDATION_TTL_MIN * 60_000,
+              ),
+            },
+          });
+          const finalized = await this.usage.finalizeWithin(
+            tx,
+            tenantId,
+            AI_RECOMMENDATIONS_METRIC,
+            reservationKey,
+            1,
+            { recommendationId: created.id },
+          );
+          if (finalized.expired) {
+            throw new ConflictException('A reserva de recomendacao expirou.');
+          }
         });
+        aliveKeys.add(dedupeKey);
       }
     } catch (error) {
       this.logger.warn(
@@ -643,6 +700,13 @@ export class ActionService {
     return createHash('sha256').update(JSON.stringify(data)).digest('hex');
   }
 
+  private usageKey(kind: string, identities: string[]): string {
+    const digest = createHash('sha256')
+      .update(identities.join('\u0000'))
+      .digest('hex');
+    return `ai-${kind}:${digest}`;
+  }
+
   private actionTarget(data: ActionData) {
     return data.actionKey === 'table.request_bill'
       ? { targetType: 'Bill', targetId: data.billId }
@@ -688,6 +752,11 @@ export class ActionService {
     const target = this.actionTarget(data);
 
     return this.prisma.$transaction(async (tx) => {
+      const reservationKey = this.usageKey('execution', [
+        recommendation.tenantId,
+        recommendation.branchId,
+        executionKey,
+      ]);
       const execution = await tx.aiActionExecution.upsert({
         where: { executionKey },
         create: {
@@ -723,6 +792,14 @@ export class ActionService {
       if (execution.status === 'SUCCEEDED') {
         return { claimed: false as const, execution };
       }
+      const reservation = await this.usage.reserveWithin(tx, {
+        tenantId: recommendation.tenantId,
+        branchId: recommendation.branchId,
+        metric: AI_EXECUTIONS_METRIC,
+        reservationKey,
+        quantity: 1,
+        expiresAt: new Date(now.getTime() + AI_USAGE_RESERVATION_TTL_MS),
+      });
       if (
         execution.status !== 'PENDING' &&
         execution.status !== 'FAILED_RETRYABLE'
@@ -799,6 +876,19 @@ export class ActionService {
         where: { id: execution.id },
         data: { status: 'EXECUTING', heartbeatAt: new Date() },
       });
+      if (reservation.status !== 'FINALIZED') {
+        const finalized = await this.usage.finalizeWithin(
+          tx,
+          recommendation.tenantId,
+          AI_EXECUTIONS_METRIC,
+          reservationKey,
+          1,
+          { executionId: claimedExecution.id },
+        );
+        if (finalized.expired) {
+          throw new ConflictException('A reserva de execucao expirou.');
+        }
+      }
       return { claimed: true as const, execution: claimedExecution };
     });
   }

@@ -1,5 +1,6 @@
 import type { Job } from 'bullmq';
 import {
+  BACKGROUND_LANE_QUEUE_NAMES,
   BackgroundJobName,
   type BackgroundJobData,
 } from './background-jobs.types';
@@ -87,5 +88,32 @@ describe('dead-letter metadata', () => {
     expect(data.errorFingerprint).toMatch(/^[a-f0-9]{64}$/);
     expect(serialized).not.toContain('customer@example.com');
     expect(serialized.length).toBeLessThan(500);
+  });
+
+  it('separa a identidade da DLQ por fila de origem', () => {
+    const source = {
+      id: 'same-job-id',
+      name: BackgroundJobName.DeadlineScan,
+      data: { schemaVersion: 1, source: 'scheduler' },
+      attemptsMade: 5,
+      timestamp: Date.now(),
+      opts: {},
+    } as unknown as Job<BackgroundJobData>;
+
+    const critical = deadLetterData(
+      source,
+      new Error('failed'),
+      new Date(),
+      BACKGROUND_LANE_QUEUE_NAMES.critical,
+    );
+    const analytics = deadLetterData(
+      source,
+      new Error('failed'),
+      new Date(),
+      BACKGROUND_LANE_QUEUE_NAMES.analytics,
+    );
+
+    expect(critical.sourceQueue).toBe(BACKGROUND_LANE_QUEUE_NAMES.critical);
+    expect(deadLetterJobId(critical)).not.toBe(deadLetterJobId(analytics));
   });
 });

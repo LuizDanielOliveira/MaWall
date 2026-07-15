@@ -650,6 +650,7 @@ export class RetentionService {
     const extra = resource.extraPredicate
       ? ` AND (${resource.extraPredicate})`
       : '';
+    const scopePredicate = retentionResourceScopePredicate(resource);
     const rows = await tx.$queryRawUnsafe<
       Array<{
         count: bigint | number | string;
@@ -660,7 +661,7 @@ export class RetentionService {
       `SELECT COUNT(*) AS "count", MIN(t.${timestamp}) AS "oldest", MAX(t.${timestamp}) AS "newest"
        FROM ${table} t
        WHERE t."tenantId" = $1
-         AND ($2::text IS NULL OR t."branchId" = $2)
+         AND ${scopePredicate}
          AND t.${timestamp} < $3${extra}`,
       scope.tenantId,
       scope.branchId ?? null,
@@ -705,6 +706,7 @@ export class RetentionService {
     const extra = resource.extraPredicate
       ? ` AND (${resource.extraPredicate})`
       : '';
+    const scopePredicate = retentionResourceScopePredicate(resource);
     let cursorTimestamp: Date | null = null;
     let cursorId: string | null = null;
     for (;;) {
@@ -716,7 +718,7 @@ export class RetentionService {
                 row_to_json(t)::text AS "recordJson"
          FROM ${table} t
          WHERE t."tenantId" = $1
-           AND ($2::text IS NULL OR t."branchId" = $2)
+           AND ${scopePredicate}
            AND t.${timestamp} < $3
            AND ($4::timestamptz IS NULL OR (t.${timestamp}, t."id") > ($4, $5))${extra}
          ORDER BY t.${timestamp} ASC, t."id" ASC
@@ -756,12 +758,13 @@ export class RetentionService {
     const extra = resource.extraPredicate
       ? ` AND (${resource.extraPredicate})`
       : '';
+    const scopePredicate = retentionResourceScopePredicate(resource);
     const deleted = await tx.$queryRawUnsafe<Array<{ id: string }>>(
       `WITH candidates AS (
          SELECT t."id"
          FROM ${table} t
          WHERE t."tenantId" = $1
-           AND ($2::text IS NULL OR t."branchId" = $2)
+           AND ${scopePredicate}
            AND t.${timestamp} < $3${extra}
          ORDER BY t.${timestamp} ASC, t."id" ASC
          FOR UPDATE SKIP LOCKED
@@ -885,6 +888,14 @@ export function retentionPurgeConfirmation(
     scope.branchId ?? '*',
     dataClass,
   ].join('|');
+}
+
+export function retentionResourceScopePredicate(
+  resource: Pick<RetentionResourcePolicy, 'branchScoped'>,
+): string {
+  return resource.branchScoped === false
+    ? '$2::text IS NULL'
+    : '($2::text IS NULL OR t."branchId" = $2)';
 }
 
 function quoteIdentifier(value: string): string {

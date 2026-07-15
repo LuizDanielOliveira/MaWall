@@ -19,12 +19,34 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 import { useAuth } from "../auth/auth-context";
 import { BackgroundJobsDeadLetterPanel } from "../components/platform/BackgroundJobsDeadLetterPanel";
+import {
+  PlatformTenantImpactPanel,
+  PlatformTenantIntegrationPanel,
+  PlatformTenantOnboardingPanel,
+  PlatformTenantPlanPanel,
+} from "../components/platform/PlatformTenantPanels";
 import { api, ApiError } from "../lib/api";
 import { config } from "../lib/config";
+import { clearSessionQueryCache } from "../lib/session-query-isolation";
+import {
+  PLATFORM_TENANT_TABS,
+  parsePlatformTenantRoute,
+  platformTenantTabPath,
+  type PlatformTenantTab,
+} from "../lib/platform-tenant-route";
 import { Button, EmptyState, Field, Input, RealtimeStatus } from "../ui/components";
 import "./platform-accounts.css";
 
 const PlatformUniverse = lazy(() => import("./PlatformUniverse"));
+
+const tenantTabLabels: Record<PlatformTenantTab, string> = {
+  summary: "Resumo",
+  plan: "Plano",
+  onboarding: "Onboarding",
+  integrations: "Integrações",
+  "data-health": "Qualidade",
+  impact: "Impacto",
+};
 
 const empty = {
   name: "",
@@ -185,7 +207,9 @@ export function PlatformAccountsPage() {
   });
 
   // --- drill-down + poderes de admin por cliente ---
-  const [openTenantId, setOpenTenantId] = useState<string | null>(null);
+  const initialTenantRoute = parsePlatformTenantRoute(window.location.pathname);
+  const [openTenantId, setOpenTenantId] = useState<string | null>(initialTenantRoute?.tenantId ?? null);
+  const [tenantTab, setTenantTab] = useState<PlatformTenantTab>(initialTenantRoute?.tab ?? "summary");
   const [pwFor, setPwFor] = useState<string | null>(null);
   const [pwValue, setPwValue] = useState("");
   const [emailFor, setEmailFor] = useState<string | null>(null);
@@ -197,6 +221,44 @@ export function PlatformAccountsPage() {
     queryFn: () => api.platformTenantDetail(token ?? "", openTenantId ?? ""),
     enabled: Boolean(token && isSuper && openTenantId),
   });
+
+  useEffect(() => {
+    const syncRoute = () => {
+      const route = parsePlatformTenantRoute(window.location.pathname);
+      setOpenTenantId(route?.tenantId ?? null);
+      setTenantTab(route?.tab ?? "summary");
+      setActionMsg(null);
+    };
+    window.addEventListener("popstate", syncRoute);
+    return () => window.removeEventListener("popstate", syncRoute);
+  }, []);
+
+  function openTenant(tenantId: string, tab: PlatformTenantTab = "summary") {
+    setOpenTenantId(tenantId);
+    setTenantTab(tab);
+    setActionMsg(null);
+    window.history.pushState({}, "", platformTenantTabPath(tenantId, tab));
+  }
+
+  function closeTenant() {
+    setOpenTenantId(null);
+    setTenantTab("summary");
+    setActionMsg(null);
+    window.history.pushState({}, "", "/platform");
+  }
+
+  useEffect(() => {
+    if (!openTenantId) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setOpenTenantId(null);
+      setTenantTab("summary");
+      setActionMsg(null);
+      window.history.pushState({}, "", "/platform");
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [openTenantId]);
 
   const resetPw = useMutation({
     mutationFn: (vars: { userId: string; newPassword: string }) =>
@@ -227,6 +289,7 @@ export function PlatformAccountsPage() {
     mutationFn: (userId: string) => api.impersonate(token ?? "", userId),
     onSuccess: () => {
       // a sessão agora é do alvo — recarrega na raiz "como" o cliente
+      void clearSessionQueryCache(queryClient);
       window.location.href = "/";
     },
     onError: (err) =>
@@ -832,10 +895,7 @@ export function PlatformAccountsPage() {
                     type="button"
                     className="pc-client"
                     key={c.id}
-                    onClick={() => {
-                      setOpenTenantId(c.id);
-                      setActionMsg(null);
-                    }}
+                    onClick={() => openTenant(c.id)}
                   >
                     <span className="pc-avatar">{initials(c.name)}</span>
                     <div className="pc-client-main">
@@ -977,25 +1037,49 @@ export function PlatformAccountsPage() {
 
       {/* DRILL-DOWN + poderes de admin por cliente */}
       {openTenantId && (
-        <div className="pc-drawer-backdrop" onClick={() => setOpenTenantId(null)}>
-          <div className="pc-drawer" onClick={(e) => e.stopPropagation()}>
+        <div className="pc-drawer-backdrop" onClick={closeTenant}>
+          <div
+            className="pc-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="platform-tenant-title"
+            onClick={(e) => e.stopPropagation()}
+          >
             <header className="pc-drawer-head">
               <div>
                 <span className="pc-kicker pc-kicker-accent">
                   <Building2 size={13} /> Cliente
                 </span>
-                <strong>{detailQuery.data?.name ?? "Carregando…"}</strong>
+                <strong id="platform-tenant-title">{detailQuery.data?.name ?? "Carregando…"}</strong>
               </div>
               <button
                 className="pc-icon-btn pc-icon-btn-light"
-                onClick={() => setOpenTenantId(null)}
+                onClick={closeTenant}
                 aria-label="Fechar"
+                autoFocus
               >
                 <X size={18} />
               </button>
             </header>
 
-            {detailQuery.isLoading ? (
+            <nav className="pc-drawer-tabs" aria-label="Seções do cliente">
+              {PLATFORM_TENANT_TABS.map((tab) => (
+                <a
+                  key={tab}
+                  href={platformTenantTabPath(openTenantId, tab)}
+                  className={tenantTab === tab ? "is-active" : ""}
+                  aria-current={tenantTab === tab ? "page" : undefined}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    openTenant(openTenantId, tab);
+                  }}
+                >
+                  {tenantTabLabels[tab]}
+                </a>
+              ))}
+            </nav>
+
+            {tenantTab === "summary" ? (detailQuery.isLoading ? (
               <p className="pc-hint">Carregando detalhes…</p>
             ) : detailQuery.data ? (
               <>
@@ -1116,6 +1200,26 @@ export function PlatformAccountsPage() {
               </>
             ) : (
               <p className="pc-error">Não foi possível carregar o cliente.</p>
+            )) : (
+              <div className="pc-drawer-tab-body">
+                {tenantTab === "plan" && (
+                  <PlatformTenantPlanPanel
+                    token={token ?? ""}
+                    tenantId={openTenantId}
+                    tenantLabel={detailQuery.data?.name ?? openTenantId}
+                  />
+                )}
+                {tenantTab === "onboarding" && (
+                  <PlatformTenantOnboardingPanel token={token ?? ""} tenantId={openTenantId} />
+                )}
+                {tenantTab === "integrations" && (
+                  <PlatformTenantIntegrationPanel token={token ?? ""} tenantId={openTenantId} />
+                )}
+                {tenantTab === "data-health" && (
+                  <PlatformTenantIntegrationPanel token={token ?? ""} tenantId={openTenantId} detailed />
+                )}
+                {tenantTab === "impact" && <PlatformTenantImpactPanel />}
+              </div>
             )}
           </div>
         </div>

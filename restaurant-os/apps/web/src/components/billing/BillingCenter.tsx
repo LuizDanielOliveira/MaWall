@@ -278,22 +278,34 @@ export function BillingCenter({
               "Conta solicitada. A mesa entrou em pagamento.",
             )
           }
-          onRegisterPayment={(payment: {
+          onRegisterPayment={async (payment: {
             method: PaymentMethod;
             amountCents: number;
             note?: string;
-          }) =>
-            runAction(
+          }) => {
+            let paymentIdempotencyKey: string | null = null;
+            const confirmed = await runAction(
               "register-payment",
-              () =>
-                api.registerBillPayment(
+              async () => {
+                const registration = await api.registerBillPayment(
                   token as string,
                   selectedBillId as string,
                   payment,
-                ),
+                );
+                paymentIdempotencyKey = registration.idempotencyKey;
+                return registration.bill;
+              },
               "Pagamento externo registrado.",
-            )
-          }
+            );
+            if (confirmed && paymentIdempotencyKey) {
+              await api.confirmBillPaymentIntent(
+                selectedBillId as string,
+                payment,
+                paymentIdempotencyKey,
+              );
+            }
+            return confirmed;
+          }}
           onCloseBill={() =>
             runAction(
               "close-bill",

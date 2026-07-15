@@ -5,6 +5,8 @@
     "watchPatterns": [
       "/restaurant-os/services/api/**",
       "/restaurant-os/packages/**",
+      "/restaurant-os/patches/**",
+      "/restaurant-os/.dockerignore",
       "/restaurant-os/package.json",
       "/restaurant-os/pnpm-lock.yaml",
       "/restaurant-os/pnpm-workspace.yaml",
@@ -15,9 +17,11 @@
   },
   "deploy": {
     "preDeployCommand": [
-      "corepack enable && pnpm --filter api deploy:preflight:worker && pnpm --filter api db:preflight:onda2c:wait"
+      "corepack enable && BACKGROUND_JOBS_ROLE=worker BACKGROUND_JOBS_MODE=queue BACKGROUND_JOBS_TOPOLOGY=lanes BACKGROUND_JOBS_WORKER_LANES=critical BACKGROUND_JOBS_DRAIN_LEGACY=true WORKER_HEALTH_ENABLED=true pnpm --filter api deploy:preflight:worker && pnpm --filter api db:preflight:onda2c:wait && pnpm --filter api db:preflight:onda3:wait"
     ],
-    "startCommand": "corepack enable && pnpm --filter api deploy:preflight:worker && pnpm --filter api db:preflight:onda2c:strict && pnpm --filter api start:worker",
+    "startCommand": "corepack enable && BACKGROUND_JOBS_ROLE=worker BACKGROUND_JOBS_MODE=queue BACKGROUND_JOBS_TOPOLOGY=lanes BACKGROUND_JOBS_WORKER_LANES=critical BACKGROUND_JOBS_DRAIN_LEGACY=true WORKER_HEALTH_ENABLED=true pnpm --filter api deploy:preflight:worker && pnpm --filter api db:preflight:onda2c:strict && pnpm --filter api db:preflight:onda3:strict && pnpm --filter api start:worker:critical",
+    "healthcheckPath": "/health/ready",
+    "healthcheckTimeout": 180,
     "restartPolicyType": "ON_FAILURE",
     "restartPolicyMaxRetries": 3,
     "overlapSeconds": 30,

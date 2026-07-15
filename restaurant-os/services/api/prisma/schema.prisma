@@ -252,6 +252,11 @@ enum IdempotencyKeyStatus {
   FAILED
 }
 
+enum KafkaInboxAttemptStatus {
+  RETRYING
+  QUARANTINED
+}
+
 enum DeadlineSeverity {
   LOW
   MEDIUM
@@ -274,6 +279,135 @@ enum BackgroundDeadLetterResolutionStatus {
   REQUESTED
   REDIS_FENCED
   COMPLETED
+}
+
+enum SubscriptionStatus {
+  TRIAL
+  ACTIVE
+  PAST_DUE
+  SUSPENDED
+  CANCELLED
+}
+
+enum UsageReservationStatus {
+  ACTIVE
+  FINALIZED
+  RELEASED
+  EXPIRED
+}
+
+enum IntegrationConnectionStatus {
+  DRAFT
+  ACTIVE
+  DEGRADED
+  PAUSED
+  DISCONNECTED
+}
+
+enum IntegrationMode {
+  SHADOW_READ_ONLY
+  READ_ONLY
+}
+
+enum IntegrationSyncRunStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  PARTIAL
+  FAILED
+  CANCELLED
+}
+
+enum IntegrationEntityType {
+  PRODUCT
+  ORDER
+  ORDER_ITEM
+  PAYMENT
+  FISCAL_DOCUMENT
+}
+
+enum IntegrationRecordOperation {
+  UPSERT
+  DELETE
+}
+
+enum IntegrationReconciliationStatus {
+  OPEN
+  ACKNOWLEDGED
+  RESOLVED
+  IGNORED
+}
+
+enum FiscalDocumentType {
+  NFCE
+  NFE
+}
+
+enum FiscalDocumentStatus {
+  PROCESSING
+  AUTHORIZED
+  CANCELLED
+  DENIED
+  REJECTED
+  UNKNOWN
+}
+
+enum OnboardingRunStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  BLOCKED
+  READY
+  COMPLETED
+  CANCELLED
+}
+
+enum OnboardingStepStatus {
+  PENDING
+  IN_PROGRESS
+  BLOCKED
+  COMPLETED
+  SKIPPED
+}
+
+enum PartnerApplicationStatus {
+  ACTIVE
+  SUSPENDED
+  REVOKED
+}
+
+enum WebhookEndpointStatus {
+  ACTIVE
+  PAUSED
+  DISABLED
+}
+
+enum WebhookDeliveryStatus {
+  PENDING
+  PROCESSING
+  DELIVERED
+  FAILED
+  DEAD_LETTER
+}
+
+enum BillingInvoiceStatus {
+  DRAFT
+  OPEN
+  PAID
+  VOID
+  UNCOLLECTIBLE
+}
+
+enum BillingPaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+enum BillingEventStatus {
+  RECEIVED
+  PROCESSED
+  FAILED
 }
 
 // Snapshot de carga/risco por filial (Fase 3), gravado pelo worker. Métrica de
@@ -312,15 +446,32 @@ model Tenant {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  branches          Branch[]
-  users             User[]
-  roles             Role[]
-  retentionHolds    DataRetentionHold[]
-  retentionRuns     DataRetentionRun[]
-  eventStoreEntries EventStoreEntry[]
-  outboxEvents      OutboxEvent[]
-  inboxMessages     InboxMessage[]
-  idempotencyKeys   IdempotencyKey[]
+  branches                Branch[]
+  users                   User[]
+  roles                   Role[]
+  retentionHolds          DataRetentionHold[]
+  retentionRuns           DataRetentionRun[]
+  eventStoreEntries       EventStoreEntry[]
+  outboxEvents            OutboxEvent[]
+  inboxMessages           InboxMessage[]
+  kafkaInboxAttempts      KafkaInboxAttempt[]
+  idempotencyKeys         IdempotencyKey[]
+  subscriptions           TenantSubscription[]
+  subscriptionOverrides   SubscriptionOverride[]
+  usageEvents             UsageEvent[]
+  usageBuckets            UsageBucket[]
+  usageReservations       UsageReservation[]
+  integrationConnections  IntegrationConnection[]
+  onboardingRuns          OnboardingRun[]
+  impactMetricRollups     ImpactMetricRollup[]
+  aiInterventionExposures AiInterventionExposure[]
+  partnerApplications     PartnerApplication[]
+  apiCredentials          ApiCredential[]
+  webhookEndpoints        WebhookEndpoint[]
+  webhookDeliveries       WebhookDelivery[]
+  billingInvoices         BillingInvoice[]
+  billingPayments         BillingPayment[]
+  billingEventReceipts    BillingEventReceipt[]
 }
 
 model Branch {
@@ -373,13 +524,14 @@ model Branch {
 
   operationalMetricSnapshots OperationalMetricSnapshot[]
 
-  operationalAlerts OperationalAlert[]
-  notifications     Notification[]
-  auditLogs         AuditLog[]
-  outboxEvents      OutboxEvent[]
-  inboxMessages     InboxMessage[]
-  eventStoreEntries EventStoreEntry[]
-  idempotencyKeys   IdempotencyKey[]
+  operationalAlerts  OperationalAlert[]
+  notifications      Notification[]
+  auditLogs          AuditLog[]
+  outboxEvents       OutboxEvent[]
+  inboxMessages      InboxMessage[]
+  kafkaInboxAttempts KafkaInboxAttempt[]
+  eventStoreEntries  EventStoreEntry[]
+  idempotencyKeys    IdempotencyKey[]
 
   settings BranchSettings?
 
@@ -390,10 +542,21 @@ model Branch {
   // Zonas de entrega: { maxKm, zones: [{ maxKm, feeCents }] } (taxa por distância).
   deliveryConfig Json?
 
-  couriers       Courier[]
-  deliveryOrders DeliveryOrder[]
-  retentionHolds DataRetentionHold[]
-  retentionRuns  DataRetentionRun[]
+  couriers                Courier[]
+  deliveryOrders          DeliveryOrder[]
+  retentionHolds          DataRetentionHold[]
+  retentionRuns           DataRetentionRun[]
+  usageEvents             UsageEvent[]
+  usageBuckets            UsageBucket[]
+  usageReservations       UsageReservation[]
+  integrationConnections  IntegrationConnection[]
+  onboardingRuns          OnboardingRun[]
+  impactMetricRollups     ImpactMetricRollup[]
+  aiInterventionExposures AiInterventionExposure[]
+  partnerApplications     PartnerApplication[]
+  apiCredentials          ApiCredential[]
+  webhookEndpoints        WebhookEndpoint[]
+  webhookDeliveries       WebhookDelivery[]
 
   @@unique([tenantId, slug])
   @@unique([tenantId, id])
@@ -524,7 +687,7 @@ model User {
 
   @@unique([tenantId, id])
   @@index([tenantId])
-  @@index([tenantId, branchId])
+  @@index([tenantId, branchId], map: "User_tenantId_branchId_idx")
   @@index([branchId])
 }
 
@@ -825,6 +988,7 @@ model TableSession {
 
   @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId])
+  @@index([tenantId, branchId, closedAt])
   @@index([tableId])
   @@index([customerId])
   @@index([status])
@@ -1031,6 +1195,8 @@ model DeliveryOrder {
   settlementPaymentId    String?
   deliveryProofNote      String?
   placedAt               DateTime       @default(now())
+  promisedAt             DateTime?
+  promisedDeadlineAt     DateTime?
   assignedAt             DateTime?
   dispatchedAt           DateTime?
   deliveredAt            DateTime?
@@ -1042,11 +1208,13 @@ model DeliveryOrder {
   order   Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
 
   @@index([tenantId, branchId])
+  @@index([tenantId, branchId, deliveredAt])
   @@index([status])
   @@index([courierId])
   @@index([placedAt])
-  @@index([returnedAt])
-  @@index([settledAt])
+  @@index([tenantId, branchId, promisedDeadlineAt])
+  @@index([returnedAt], map: "DeliveryOrder_returnedAt_idx")
+  @@index([settledAt], map: "DeliveryOrder_settledAt_idx")
 }
 
 /**
@@ -1280,6 +1448,7 @@ model Order {
 
   @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId])
+  @@index([tenantId, branchId, sentAt])
   @@index([tableSessionId])
   @@index([tenantId, branchId, channel])
   @@index([status])
@@ -1422,6 +1591,7 @@ model Bill {
   @@unique([tenantId, branchId, tableSessionId])
   @@unique([tenantId, branchId, orderId])
   @@index([tenantId, branchId])
+  @@index([tenantId, branchId, closedAt])
   @@index([tenantId, branchId, channel])
   @@index([status])
 }
@@ -1489,6 +1659,7 @@ model ExternalPaymentRecord {
   tenantId              String
   branchId              String
   billId                String
+  idempotencyKeyId      String?
   cashRegisterId        String?
   method                PaymentMethod
   amountCents           Int
@@ -1503,9 +1674,11 @@ model ExternalPaymentRecord {
   reviewNote            String?
   createdAt             DateTime      @default(now())
 
-  bill         Bill          @relation(fields: [tenantId, branchId, billId], references: [tenantId, branchId, id], onDelete: Cascade)
-  cashRegister CashRegister? @relation(fields: [tenantId, branchId, cashRegisterId], references: [tenantId, branchId, id], onDelete: NoAction)
+  bill           Bill            @relation(fields: [tenantId, branchId, billId], references: [tenantId, branchId, id], onDelete: Cascade)
+  cashRegister   CashRegister?   @relation(fields: [tenantId, branchId, cashRegisterId], references: [tenantId, branchId, id], onDelete: NoAction)
+  idempotencyKey IdempotencyKey? @relation(fields: [tenantId, branchId, idempotencyKeyId], references: [tenantId, branchId, id], onDelete: Restrict)
 
+  @@unique([tenantId, branchId, idempotencyKeyId], map: "ExternalPaymentRecord_tenant_branch_idempotency_key")
   @@index([tenantId, branchId])
   @@index([billId])
   @@index([cashRegisterId])
@@ -1540,6 +1713,7 @@ model CashRegister {
 
   @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId])
+  @@index([tenantId, branchId, closedAt])
   @@index([shiftId])
   @@index([status])
 }
@@ -1635,6 +1809,7 @@ model Ingredient {
   purchaseOrderItems PurchaseOrderItem[]
 
   @@index([tenantId, branchId])
+  @@index([tenantId, branchId, isActive, currentStock])
   @@index([isActive])
 }
 
@@ -2243,7 +2418,7 @@ model EventStoreEntry {
   tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   branch Branch? @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
 
-  @@unique([tenantId, aggregateType, aggregateId, aggregateVersion])
+  @@unique([tenantId, aggregateType, aggregateId, aggregateVersion], map: "EventStoreEntry_tenantId_aggregateType_aggregateId_aggregateVer")
   @@index([tenantId, branchId])
   @@index([tenantId, branchId, recordedAt, id])
   @@index([tenantId, aggregateType, aggregateId])
@@ -2390,6 +2565,7 @@ model OperationalDeadline {
 
   @@unique([streamType, streamId, eventType, triggeredBy])
   @@index([tenantId, branchId, status, expectedAt])
+  @@index([tenantId, branchId, streamType, expectedAt])
   @@index([streamType, streamId])
 }
 
@@ -2435,7 +2611,7 @@ model OutboxPublisherQuarantine {
   quarantinedAt DateTime @default(now())
   heartbeatAt   DateTime @default(now())
   expiresAt     DateTime
-  updatedAt     DateTime @updatedAt
+  updatedAt     DateTime @default(now()) @updatedAt
 
   @@index([expiresAt])
 }
@@ -2462,27 +2638,838 @@ model InboxMessage {
   @@index([tenantId, consumer, processedAt])
 }
 
-model IdempotencyKey {
-  id           String               @id @default(uuid())
-  tenantId     String
-  branchId     String?
-  scope        String
-  key          String
-  requestHash  String?
-  status       IdempotencyKeyStatus @default(IN_PROGRESS)
-  response     Json?
-  resourceType String?
-  resourceId   String?
-  expiresAt    DateTime
-  lockedAt     DateTime             @default(now())
-  createdAt    DateTime             @default(now())
-  updatedAt    DateTime             @updatedAt
+// Contador duravel e tenant-scoped de falhas desconhecidas do consumer Kafka.
+// A posicao do broker e unica; deliveryFingerprint e imutavel e verificado pelo
+// servico antes do incremento. RETRYING nunca participa da retencao automatica.
+model KafkaInboxAttempt {
+  id                   String                  @id @default(uuid())
+  tenantId             String
+  branchId             String?
+  consumer             String
+  topic                String
+  partition            Int
+  offset               BigInt
+  deliveryFingerprint  String
+  lastErrorFingerprint String
+  attemptCount         Int                     @default(1)
+  status               KafkaInboxAttemptStatus @default(RETRYING)
+  firstAttemptAt       DateTime                @default(now())
+  lastAttemptAt        DateTime                @default(now())
+  quarantinedAt        DateTime?
 
   tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   branch Branch? @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
 
+  @@unique([consumer, topic, partition, offset], map: "KafkaInboxAttempt_source_key")
+  @@index([status, quarantinedAt], map: "KafkaInboxAttempt_status_quarantinedAt_idx")
+  @@index([tenantId, branchId, status, quarantinedAt], map: "KafkaInboxAttempt_tenant_branch_status_idx")
+}
+
+model IdempotencyKey {
+  id             String               @id @default(uuid())
+  tenantId       String
+  branchId       String?
+  scope          String
+  key            String
+  requestHash    String?
+  status         IdempotencyKeyStatus @default(IN_PROGRESS)
+  response       Json?
+  resourceType   String?
+  resourceId     String?
+  expiresAt      DateTime
+  leaseExpiresAt DateTime?
+  lockedAt       DateTime             @default(now())
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  tenant                Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch                Branch?                @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  externalPaymentRecord ExternalPaymentRecord?
+
   @@unique([tenantId, scope, key])
+  @@unique([tenantId, branchId, id], map: "IdempotencyKey_tenant_branch_id_key")
   @@index([tenantId, branchId])
   @@index([status, expiresAt])
   @@index([tenantId, resourceType, resourceId])
+}
+
+/**
+ * =========================
+ * ONDA 3 / COMMERCIAL CONTROL PLANE
+ * =========================
+ */
+
+model Plan {
+  id          String   @id @default(uuid())
+  code        String   @unique
+  name        String
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  versions PlanVersion[]
+}
+
+model PlanVersion {
+  id                String    @id @default(uuid())
+  planId            String
+  version           Int
+  currency          String    @default("BRL")
+  monthlyPriceCents Int       @default(0)
+  effectiveAt       DateTime  @default(now())
+  retiredAt         DateTime?
+  createdAt         DateTime  @default(now())
+
+  plan          Plan                 @relation(fields: [planId], references: [id], onDelete: Restrict)
+  entitlements  PlanEntitlement[]
+  subscriptions TenantSubscription[]
+
+  @@unique([planId, version])
+  @@index([effectiveAt, retiredAt])
+}
+
+model PlanEntitlement {
+  id            String  @id @default(uuid())
+  planVersionId String
+  capability    String
+  enabled       Boolean @default(true)
+  limit         Int?
+  config        Json?
+
+  planVersion PlanVersion @relation(fields: [planVersionId], references: [id], onDelete: Cascade)
+
+  @@unique([planVersionId, capability])
+  @@index([capability])
+}
+
+model TenantSubscription {
+  id                   String             @id @default(uuid())
+  tenantId             String
+  planVersionId        String
+  status               SubscriptionStatus @default(TRIAL)
+  startsAt             DateTime           @default(now())
+  trialEndsAt          DateTime?
+  currentPeriodStart   DateTime
+  currentPeriodEnd     DateTime
+  graceEndsAt          DateTime?
+  cancelledAt          DateTime?
+  externalProvider     String?
+  externalReference    String?
+  operationFingerprint String?
+  createdBy            String?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  tenant            Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  planVersion       PlanVersion        @relation(fields: [planVersionId], references: [id], onDelete: Restrict)
+  invoices          BillingInvoice[]
+  usageEvents       UsageEvent[]
+  usageReservations UsageReservation[]
+
+  @@unique([tenantId, id])
+  @@unique([externalProvider, externalReference])
+  @@index([tenantId, status, currentPeriodEnd])
+  @@index([externalProvider, externalReference])
+}
+
+model SubscriptionOverride {
+  id                   String    @id @default(uuid())
+  tenantId             String
+  capability           String
+  enabled              Boolean?
+  limit                Int?
+  config               Json?
+  reason               String
+  actorId              String
+  operationKey         String
+  operationFingerprint String
+  expiresAt            DateTime?
+  revokedAt            DateTime?
+  revokedBy            String?
+  createdAt            DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, operationKey])
+  @@index([tenantId, capability, createdAt])
+  @@index([tenantId, expiresAt, revokedAt])
+}
+
+model BillingInvoice {
+  id                String               @id @default(uuid())
+  tenantId          String
+  subscriptionId    String
+  provider          String
+  externalInvoiceId String
+  status            BillingInvoiceStatus @default(OPEN)
+  currency          String               @default("BRL")
+  amountCents       Int
+  periodStart       DateTime?
+  periodEnd         DateTime?
+  dueAt             DateTime?
+  paidAt            DateTime?
+  metadata          Json?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  tenant       Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  subscription TenantSubscription @relation(fields: [tenantId, subscriptionId], references: [tenantId, id], onDelete: Restrict, map: "BillingInvoice_subscription_scope_fkey")
+  payments     BillingPayment[]
+
+  @@unique([tenantId, id])
+  @@unique([provider, externalInvoiceId])
+  @@index([tenantId, status, dueAt])
+  @@index([subscriptionId, createdAt])
+}
+
+model BillingPayment {
+  id                String               @id @default(uuid())
+  tenantId          String
+  invoiceId         String
+  provider          String
+  externalPaymentId String
+  status            BillingPaymentStatus
+  amountCents       Int
+  occurredAt        DateTime
+  failureCode       String?
+  metadata          Json?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  tenant  Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  invoice BillingInvoice @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Restrict, map: "BillingPayment_invoice_scope_fkey")
+
+  @@unique([provider, externalPaymentId])
+  @@index([tenantId, invoiceId, status, occurredAt])
+}
+
+model BillingEventReceipt {
+  id          String             @id @default(uuid())
+  tenantId    String
+  provider    String
+  eventId     String
+  eventType   String
+  bodyHash    String
+  status      BillingEventStatus @default(RECEIVED)
+  attempts    Int                @default(1)
+  processedAt DateTime?
+  errorCode   String?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([provider, eventId])
+  @@index([tenantId, status, createdAt])
+}
+
+model UsageEvent {
+  id             String   @id @default(uuid())
+  tenantId       String
+  branchId       String?
+  subscriptionId String
+  metric         String
+  quantity       Int
+  sourceType     String
+  sourceId       String
+  periodStart    DateTime
+  periodEnd      DateTime
+  occurredAt     DateTime @default(now())
+  metadata       Json?
+  createdAt      DateTime @default(now())
+
+  tenant       Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch       Branch?            @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  subscription TenantSubscription @relation(fields: [tenantId, subscriptionId], references: [tenantId, id], onDelete: Restrict, map: "UsageEvent_subscription_scope_fkey")
+
+  @@unique([tenantId, metric, sourceType, sourceId])
+  @@index([tenantId, branchId, metric, occurredAt])
+  @@index([tenantId, subscriptionId, metric, periodStart, periodEnd], map: "UsageEvent_tenantId_subscriptionId_metric_period_idx")
+}
+
+model UsageBucket {
+  id          String   @id @default(uuid())
+  tenantId    String
+  branchId    String?
+  metric      String
+  periodStart DateTime
+  periodEnd   DateTime
+  quantity    Int      @default(0)
+  updatedAt   DateTime @updatedAt
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch Branch? @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, branchId, metric, periodStart, periodEnd])
+  @@index([tenantId, metric, periodEnd])
+}
+
+model UsageReservation {
+  id             String                 @id @default(uuid())
+  tenantId       String
+  branchId       String?
+  subscriptionId String
+  metric         String
+  reservationKey String
+  reserved       Int
+  actual         Int?
+  status         UsageReservationStatus @default(ACTIVE)
+  periodStart    DateTime
+  periodEnd      DateTime
+  expiresAt      DateTime
+  finalizedAt    DateTime?
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+
+  tenant       Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch       Branch?            @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  subscription TenantSubscription @relation(fields: [tenantId, subscriptionId], references: [tenantId, id], onDelete: Restrict, map: "UsageReservation_subscription_scope_fkey")
+
+  @@unique([tenantId, metric, reservationKey])
+  @@index([tenantId, branchId, metric, periodStart, periodEnd, status], map: "UsageReservation_tenant_branch_metric_period_idx")
+  @@index([tenantId, metric, periodStart, periodEnd, status], map: "UsageReservation_tenantId_metric_periodStart_periodEnd_status_i")
+  @@index([status, expiresAt])
+}
+
+/**
+ * =========================
+ * ONDA 3 / INTEGRATION GATEWAY
+ * =========================
+ */
+
+model IntegrationConnection {
+  id                          String                      @id @default(uuid())
+  publicId                    String                      @unique @default(uuid())
+  tenantId                    String
+  branchId                    String
+  provider                    String
+  adapterVersion              Int                         @default(1)
+  executionRevision           Int                         @default(1)
+  reconciliationRevision      Int                         @default(1)
+  webhookSecretRef            String?
+  webhookSignatureVersion     Int                         @default(1)
+  webhookSecretRevision       Int                         @default(0)
+  displayName                 String
+  mode                        IntegrationMode             @default(SHADOW_READ_ONLY)
+  status                      IntegrationConnectionStatus @default(DRAFT)
+  externalAccountRef          String?
+  secretRef                   String?
+  config                      Json?
+  lastHealthAt                DateTime?
+  lastSuccessfulSyncAt        DateTime?
+  lastErrorCode               String?
+  reconciliationInvalidatedAt DateTime?
+  createdBy                   String?
+  createdAt                   DateTime                    @default(now())
+  updatedAt                   DateTime                    @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+
+  cursors                   IntegrationSyncCursor[]
+  runs                      IntegrationSyncRun[]
+  records                   IntegrationExternalRecord[]
+  mappings                  IntegrationMapping[]
+  reconciliationIssues      IntegrationReconciliationIssue[]
+  reconciliationAssessments IntegrationReconciliationAssessment[]
+  webhookReceipts           IntegrationWebhookReceipt[]
+  fiscalDocuments           FiscalDocumentMirror[]
+
+  @@unique([tenantId, branchId, id])
+  @@index([tenantId, branchId, provider, status])
+}
+
+model IntegrationSyncCursor {
+  id           String    @id @default(uuid())
+  tenantId     String
+  branchId     String
+  connectionId String
+  stream       String
+  cursor       String?
+  watermark    DateTime?
+  version      Int       @default(0)
+  updatedAt    DateTime  @updatedAt
+
+  connection IntegrationConnection @relation(fields: [tenantId, branchId, connectionId], references: [tenantId, branchId, id], onDelete: Cascade, map: "IntegrationSyncCursor_scope_fkey")
+
+  @@unique([connectionId, stream])
+  @@index([tenantId, branchId, updatedAt])
+}
+
+model IntegrationSyncRun {
+  id                String                   @id @default(uuid())
+  tenantId          String
+  branchId          String
+  connectionId      String
+  stream            String
+  trigger           String
+  adapterVersion    Int                      @default(1)
+  executionRevision Int                      @default(1)
+  replayFromStart   Boolean                  @default(false)
+  pagesProcessed    Int                      @default(0)
+  sourceExhausted   Boolean                  @default(false)
+  status            IntegrationSyncRunStatus @default(PENDING)
+  cursorBefore      String?
+  cursorAfter       String?
+  watermarkAfter    DateTime?
+  received          Int                      @default(0)
+  persisted         Int                      @default(0)
+  deduplicated      Int                      @default(0)
+  discarded         Int                      @default(0)
+  tombstoned        Int                      @default(0)
+  rejected          Int                      @default(0)
+  errorCode         String?
+  errorMessage      String?
+  attempts          Int                      @default(0)
+  availableAt       DateTime                 @default(now())
+  leaseToken        String?
+  leaseUntil        DateTime?
+  startedAt         DateTime?
+  finishedAt        DateTime?
+  createdAt         DateTime                 @default(now())
+  updatedAt         DateTime                 @updatedAt
+
+  connection IntegrationConnection       @relation(fields: [tenantId, branchId, connectionId], references: [tenantId, branchId, id], onDelete: Cascade, map: "IntegrationSyncRun_scope_fkey")
+  records    IntegrationExternalRecord[]
+
+  @@unique([tenantId, branchId, connectionId, id])
+  @@unique([tenantId, branchId, connectionId, id, adapterVersion, executionRevision], map: "IntegrationSyncRun_scope_contract_revision_key")
+  @@index([connectionId, createdAt])
+  @@index([status, startedAt])
+  @@index([status, leaseUntil])
+  @@index([status, availableAt])
+}
+
+model IntegrationExternalRecord {
+  id                String                     @id @default(uuid())
+  tenantId          String
+  branchId          String
+  connectionId      String
+  syncRunId         String?
+  sourceStream      String                     @default("legacy")
+  entityType        IntegrationEntityType
+  externalId        String
+  reference         String?
+  operation         IntegrationRecordOperation @default(UPSERT)
+  adapterVersion    Int                        @default(1)
+  executionRevision Int                        @default(1)
+  schemaVersion     Int                        @default(1)
+  payload           Json
+  checksum          String
+  sourceUpdatedAt   DateTime?
+  ingestedAt        DateTime                   @default(now())
+  committedAt       DateTime?
+
+  connection IntegrationConnection @relation(fields: [tenantId, branchId, connectionId], references: [tenantId, branchId, id], onDelete: Cascade, map: "IntegrationExternalRecord_scope_fkey")
+  syncRun    IntegrationSyncRun?   @relation(fields: [tenantId, branchId, connectionId, syncRunId, adapterVersion, executionRevision], references: [tenantId, branchId, connectionId, id, adapterVersion, executionRevision], onDelete: Restrict, map: "IntegrationExternalRecord_syncRun_scope_contract_revision_fkey")
+
+  @@unique([connectionId, entityType, externalId, adapterVersion, executionRevision, syncRunId, checksum], map: "IntegrationExternalRecord_identity_key")
+  @@index([tenantId, branchId, entityType, sourceUpdatedAt], map: "IntegrationExternalRecord_tenant_branch_entity_source_idx")
+  @@index([connectionId, syncRunId])
+  @@index([connectionId, adapterVersion, executionRevision, ingestedAt], map: "IntegrationExternalRecord_connection_adapterVersion_idx")
+  @@index([connectionId, adapterVersion, executionRevision, sourceStream], map: "IntegrationExternalRecord_connection_contract_stream_idx")
+  @@index([connectionId, adapterVersion, executionRevision, committedAt], map: "IntegrationExternalRecord_connection_contract_committed_idx")
+}
+
+model IntegrationMapping {
+  id                 String                @id @default(uuid())
+  tenantId           String
+  branchId           String
+  connectionId       String
+  executionRevision  Int                   @default(1)
+  externalEntityType IntegrationEntityType
+  externalId         String
+  localEntityType    String
+  localEntityId      String
+  confidence         Decimal?              @db.Decimal(5, 4)
+  metadata           Json?
+  createdBy          String?
+  archivedAt         DateTime?
+  archivedBy         String?
+  archiveReason      String?
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+
+  connection IntegrationConnection @relation(fields: [tenantId, branchId, connectionId], references: [tenantId, branchId, id], onDelete: Cascade, map: "IntegrationMapping_scope_fkey")
+
+  @@index([connectionId, executionRevision, externalEntityType, externalId], map: "IntegrationMapping_external_revision_lookup_idx")
+  @@index([connectionId, executionRevision, localEntityType, localEntityId], map: "IntegrationMapping_local_revision_lookup_idx")
+  @@index([tenantId, branchId, executionRevision, localEntityType], map: "IntegrationMapping_tenant_branch_revision_local_idx")
+  @@index([connectionId, executionRevision, archivedAt], map: "IntegrationMapping_connection_revision_archived_idx")
+}
+
+model IntegrationReconciliationIssue {
+  id                String                          @id @default(uuid())
+  tenantId          String
+  branchId          String
+  connectionId      String
+  executionRevision Int                             @default(1)
+  issueKey          String
+  issueType         String
+  severity          String
+  entityType        IntegrationEntityType?
+  externalId        String?
+  localEntityType   String?
+  localEntityId     String?
+  expected          Json?
+  actual            Json?
+  status            IntegrationReconciliationStatus @default(OPEN)
+  firstSeenAt       DateTime                        @default(now())
+  lastSeenAt        DateTime                        @default(now())
+  resolvedAt        DateTime?
+  resolutionNote    String?
+  resolvedBy        String?
+  createdAt         DateTime                        @default(now())
+  updatedAt         DateTime                        @updatedAt
+
+  connection IntegrationConnection @relation(fields: [tenantId, branchId, connectionId], references: [tenantId, branchId, id], onDelete: Cascade, map: "IntegrationReconciliationIssue_scope_fkey")
+
+  @@unique([connectionId, executionRevision, issueKey], map: "IntegrationReconciliationIssue_revision_key")
+  @@index([tenantId, branchId, executionRevision, status, severity], map: "IntegrationReconciliationIssue_tenant_branch_revision_status_id")
+}
+
+model IntegrationReconciliationAssessment {
+  id                             String    @id @default(uuid())
+  tenantId                       String
+  branchId                       String
+  connectionId                   String
+  adapterVersion                 Int
+  executionRevision              Int
+  observedReconciliationRevision Int
+  baselineRunId                  String?
+  baselineComplete               Boolean
+  baselineManifest               Json
+  totalExternalIdentities        Int
+  reconciled                     Int
+  missing                        Int
+  drifted                        Int
+  coverageBasisPoints            Int
+  fiscalTotal                    Int
+  fiscalReconciled               Int
+  fiscalCoverageBasisPoints      Int
+  sampleSufficient               Boolean
+  fiscalSampleSufficient         Boolean
+  gatePassed                     Boolean
+  sourceFingerprint              String
+  sourceMaxIngestedAt            DateTime?
+  evaluatedAt                    DateTime  @default(now())
+
+  connection IntegrationConnection @relation(fields: [tenantId, branchId, connectionId], references: [tenantId, branchId, id], onDelete: Cascade, map: "IntegrationReconciliationAssessment_scope_fkey")
+
+  @@index([tenantId, branchId, evaluatedAt], map: "IntegrationReconciliationAssessment_tenant_branch_evaluated_idx")
+  @@index([connectionId, evaluatedAt], map: "IntegrationReconciliationAssessment_connection_evaluated_idx")
+}
+
+model IntegrationWebhookReceipt {
+  id                    String    @id @default(uuid())
+  tenantId              String
+  branchId              String
+  connectionId          String
+  adapterVersion        Int       @default(1)
+  executionRevision     Int       @default(1)
+  webhookSecretRevision Int       @default(0)
+  providerEventId       String
+  bodyHash              String
+  receivedAt            DateTime  @default(now())
+  processedAt           DateTime?
+  status                String
+  errorCode             String?
+  attempts              Int       @default(0)
+  leaseToken            String?
+  leaseUntil            DateTime?
+  updatedAt             DateTime  @default(now()) @updatedAt
+
+  connection IntegrationConnection @relation(fields: [tenantId, branchId, connectionId], references: [tenantId, branchId, id], onDelete: Cascade, map: "IntegrationWebhookReceipt_scope_fkey")
+
+  @@unique([connectionId, adapterVersion, executionRevision, webhookSecretRevision, providerEventId], map: "IntegrationWebhookReceipt_revision_event_key")
+  @@index([tenantId, branchId, receivedAt])
+  @@index([status, leaseUntil])
+  @@index([connectionId, adapterVersion, executionRevision, webhookSecretRevision], map: "IntegrationWebhookReceipt_connection_contract_secret_idx")
+}
+
+model FiscalDocumentMirror {
+  id                String               @id @default(uuid())
+  tenantId          String
+  branchId          String
+  connectionId      String
+  adapterVersion    Int                  @default(1)
+  executionRevision Int                  @default(1)
+  externalId        String
+  reference         String?
+  type              FiscalDocumentType
+  status            FiscalDocumentStatus @default(UNKNOWN)
+  environment       String
+  accessKeyHash     String?
+  accessKeyMasked   String?
+  series            String?
+  number            String?
+  totalCents        Int?
+  issuedAt          DateTime?
+  cancelledAt       DateTime?
+  sourceUpdatedAt   DateTime?
+  payloadVersion    Int                  @default(1)
+  sourceChecksum    String
+  lastSyncedAt      DateTime             @default(now())
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  connection IntegrationConnection @relation(fields: [tenantId, branchId, connectionId], references: [tenantId, branchId, id], onDelete: Cascade, map: "FiscalDocumentMirror_scope_fkey")
+
+  @@unique([connectionId, externalId])
+  @@index([tenantId, branchId, type, status, issuedAt], map: "FiscalDocumentMirror_tenant_branch_type_status_issued_idx")
+  @@index([connectionId, reference])
+}
+
+/**
+ * =========================
+ * ONDA 3 / ONBOARDING AND IMPACT
+ * =========================
+ */
+
+model OnboardingRun {
+  id          String              @id @default(uuid())
+  tenantId    String
+  branchId    String?
+  status      OnboardingRunStatus @default(NOT_STARTED)
+  ownerId     String?
+  startedAt   DateTime?
+  targetAt    DateTime?
+  completedAt DateTime?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  tenant Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch Branch?          @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  steps  OnboardingStep[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, branchId, status])
+}
+
+model OnboardingStep {
+  id            String               @id @default(uuid())
+  tenantId      String
+  runId         String
+  key           String
+  label         String
+  status        OnboardingStepStatus @default(PENDING)
+  required      Boolean              @default(true)
+  sortOrder     Int                  @default(0)
+  evidence      Json?
+  blockedReason String?
+  completedAt   DateTime?
+  completedBy   String?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+
+  run OnboardingRun @relation(fields: [tenantId, runId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([runId, key])
+  @@index([tenantId, status])
+}
+
+model ImpactMetricRollup {
+  id                String   @id @default(uuid())
+  tenantId          String
+  branchId          String
+  metricKey         String
+  bucketStart       DateTime
+  bucketEnd         DateTime
+  cohort            String   @default("all")
+  formulaVersion    String   @db.VarChar(80)
+  numerator         Decimal? @db.Decimal(24, 6)
+  denominator       Decimal? @db.Decimal(24, 6)
+  value             Decimal  @db.Decimal(24, 6)
+  unit              String
+  sampleSize        Int      @default(0)
+  baselineValue     Decimal? @db.Decimal(24, 6)
+  deltaValue        Decimal? @db.Decimal(24, 6)
+  targetValue       Decimal? @db.Decimal(24, 6)
+  coverage          Decimal? @db.Decimal(5, 4)
+  qualityGrade      String
+  timezone          String
+  sourceFrom        DateTime
+  sourceTo          DateTime
+  sourceWatermark   String?
+  attributionMethod String   @default("OBSERVATIONAL")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, branchId, metricKey, bucketStart, cohort, formulaVersion], map: "ImpactMetricRollup_identity_key")
+  @@index([tenantId, branchId, metricKey, bucketStart], map: "ImpactMetricRollup_tenant_branch_metric_bucket_idx")
+  @@index([qualityGrade, bucketStart])
+}
+
+model AiInterventionExposure {
+  id                 String    @id @default(uuid())
+  tenantId           String
+  branchId           String
+  recommendationId   String?
+  decisionLogId      String?
+  executionId        String?
+  metricKey          String?
+  cohort             String    @default("all")
+  eligible           Boolean   @default(true)
+  exposed            Boolean   @default(false)
+  accepted           Boolean?
+  executed           Boolean   @default(false)
+  outcomeObserved    Boolean   @default(false)
+  eligibleAt         DateTime  @default(now())
+  exposedAt          DateTime?
+  acceptedAt         DateTime?
+  executedAt         DateTime?
+  outcomeWindowStart DateTime?
+  outcomeWindowEnd   DateTime?
+  outcomeObservedAt  DateTime?
+  outcome            Json?
+  attributionMethod  String    @default("OBSERVATIONAL")
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, branchId, metricKey, eligibleAt], map: "AiInterventionExposure_tenant_branch_metric_eligible_idx")
+  @@index([tenantId, branchId, eligibleAt])
+  @@index([tenantId, branchId, recommendationId], map: "AiInterventionExposure_tenant_branch_recommendation_idx")
+  @@index([tenantId, branchId, executionId], map: "AiInterventionExposure_tenant_branch_execution_idx")
+}
+
+/**
+ * =========================
+ * ONDA 3 / PARTNER APPLICATIONS AND WEBHOOK DELIVERY JOURNAL
+ * =========================
+ */
+
+model PartnerApplication {
+  id          String                   @id @default(uuid())
+  tenantId    String
+  branchId    String?
+  name        String
+  description String?
+  status      PartnerApplicationStatus @default(ACTIVE)
+  createdBy   String?
+  createdAt   DateTime                 @default(now())
+  updatedAt   DateTime                 @updatedAt
+
+  tenant           Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch           Branch?           @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  credentials      ApiCredential[]
+  webhookEndpoints WebhookEndpoint[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, branchId, status])
+}
+
+model ApiCredential {
+  id            String    @id @default(uuid())
+  tenantId      String
+  branchId      String?
+  applicationId String
+  name          String
+  prefix        String    @unique
+  secretHash    String
+  scopes        String[]
+  expiresAt     DateTime?
+  lastUsedAt    DateTime?
+  revokedAt     DateTime?
+  createdBy     String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  tenant      Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch      Branch?            @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  application PartnerApplication @relation(fields: [tenantId, applicationId], references: [tenantId, id], onDelete: Cascade)
+
+  @@index([tenantId, branchId, applicationId, revokedAt], map: "ApiCredential_tenant_branch_application_idx")
+  @@index([tenantId, applicationId, revokedAt])
+  @@index([expiresAt])
+}
+
+model WebhookEndpoint {
+  id                  String                @id @default(uuid())
+  tenantId            String
+  branchId            String?
+  applicationId       String
+  url                 String
+  description         String?
+  status              WebhookEndpointStatus @default(ACTIVE)
+  secretRef           String
+  signingKeyId        String
+  nextSecretRef       String?
+  nextSigningKeyId    String?
+  nextActivatesAt     DateTime?
+  consecutiveFailures Int                   @default(0)
+  disabledAt          DateTime?
+  createdBy           String?
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+
+  tenant        Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch        Branch?               @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  application   PartnerApplication    @relation(fields: [tenantId, applicationId], references: [tenantId, id], onDelete: Cascade)
+  subscriptions WebhookSubscription[]
+  deliveries    WebhookDelivery[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, branchId, applicationId, status], map: "WebhookEndpoint_tenant_branch_application_idx")
+  @@index([tenantId, applicationId, status])
+  @@index([status, tenantId], map: "WebhookEndpoint_active_tenant_idx")
+}
+
+model WebhookSubscription {
+  id           String   @id @default(uuid())
+  tenantId     String
+  endpointId   String
+  eventType    String
+  eventVersion Int      @default(1)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  endpoint   WebhookEndpoint   @relation(fields: [tenantId, endpointId], references: [tenantId, id], onDelete: Cascade)
+  deliveries WebhookDelivery[]
+
+  @@unique([endpointId, eventType, eventVersion], map: "WebhookSubscription_endpoint_event_version_key")
+  @@unique([tenantId, id])
+  @@unique([tenantId, endpointId, id])
+  @@index([tenantId, eventType, isActive], map: "WebhookSubscription_tenant_event_active_idx")
+}
+
+model WebhookDelivery {
+  id             String                @id @default(uuid())
+  tenantId       String
+  branchId       String?
+  endpointId     String
+  subscriptionId String?
+  eventId        String
+  eventType      String
+  eventVersion   Int                   @default(1)
+  payload        Json
+  status         WebhookDeliveryStatus @default(PENDING)
+  attempts       Int                   @default(0)
+  availableAt    DateTime              @default(now())
+  lockedAt       DateTime?
+  lockedBy       String?
+  responseStatus Int?
+  lastErrorCode  String?
+  deliveredAt    DateTime?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  tenant       Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch       Branch?              @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  endpoint     WebhookEndpoint      @relation(fields: [tenantId, endpointId], references: [tenantId, id], onDelete: Cascade)
+  subscription WebhookSubscription? @relation(fields: [tenantId, endpointId, subscriptionId], references: [tenantId, endpointId, id], onDelete: Restrict, map: "WebhookDelivery_subscription_scope_fkey")
+
+  @@unique([endpointId, eventId])
+  @@index([status, availableAt])
+  @@index([tenantId, status, availableAt, createdAt, id], map: "WebhookDelivery_tenant_fair_due_idx")
+  @@index([tenantId, status, lockedAt, id], map: "WebhookDelivery_tenant_stale_lock_idx")
+  @@index([tenantId, eventId])
+  @@index([tenantId, branchId, eventType, createdAt], map: "WebhookDelivery_tenant_branch_event_created_idx")
 }

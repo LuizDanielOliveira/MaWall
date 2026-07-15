@@ -1,4 +1,4 @@
-export const RETENTION_POLICY_VERSION = '2026-07-14.v2';
+export const RETENTION_POLICY_VERSION = '2026-07-14.v5';
 
 export const RETENTION_DATA_CLASSES = [
   'AI_RAW',
@@ -8,6 +8,8 @@ export const RETENTION_DATA_CLASSES = [
   'DOMAIN_EVENT',
   'OPERATIONAL_SNAPSHOT',
   'TECHNICAL_TRANSIENT',
+  'INTEGRATION_HISTORY',
+  'COMMERCIAL_LEDGER',
 ] as const;
 
 export type RetentionDataClass = (typeof RETENTION_DATA_CLASSES)[number];
@@ -28,6 +30,8 @@ export type RetentionResourcePolicy = {
   disposition: RetentionDisposition;
   partitionStrategy: PartitionStrategy;
   containsPotentialPersonalData: boolean;
+  /** False para recursos do tenant sem coluna branchId. */
+  branchScoped?: boolean;
   /** SQL estatico, revisado em codigo. Nunca recebe entrada externa. */
   extraPredicate?: string;
   rationale: string;
@@ -208,9 +212,183 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
     disposition: 'DELETE',
     partitionStrategy: 'MONTHLY_CANDIDATE',
     containsPotentialPersonalData: true,
-    extraPredicate: '"status" <> \'IN_PROGRESS\'',
+    extraPredicate:
+      "\"status\" = 'COMPLETED' AND \"scope\" NOT LIKE 'bill.register-payment%' AND (\"response\"->>'_idempotencyOutcome' IS NULL OR \"response\"->>'_idempotencyOutcome' <> 'RECONCILED_NO_REEXECUTE')",
     rationale:
-      'Chaves expiradas e finalizadas deixam de oferecer protecao; IN_PROGRESS nunca e removida.',
+      'Somente respostas COMPLETED nao financeiras e nao reconciliadas podem expirar. Pagamentos e comandos consumidos sem reexecucao permanecem para impedir duplicatas.',
+  },
+  {
+    key: 'kafka-inbox-quarantined',
+    dataClass: 'TECHNICAL_TRANSIENT',
+    model: 'KafkaInboxAttempt',
+    table: 'KafkaInboxAttempt',
+    timestampColumn: 'quarantinedAt',
+    retentionDays: 30,
+    disposition: 'DELETE',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: false,
+    extraPredicate:
+      '"status" = \'QUARANTINED\' AND "quarantinedAt" IS NOT NULL',
+    rationale:
+      'Somente offsets com DLQ confirmado podem expirar. RETRYING nunca e elegivel e preserva o bloqueio contra perda silenciosa.',
+  },
+  {
+    key: 'integration-external-record',
+    dataClass: 'INTEGRATION_HISTORY',
+    model: 'IntegrationExternalRecord',
+    table: 'IntegrationExternalRecord',
+    timestampColumn: 'ingestedAt',
+    retentionDays: 365,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    rationale:
+      'Payload canonico sustenta replay, reconciliacao e contestacao; qualquer purge exige arquivo e prova de rebuild.',
+  },
+  {
+    key: 'integration-sync-run',
+    dataClass: 'INTEGRATION_HISTORY',
+    model: 'IntegrationSyncRun',
+    table: 'IntegrationSyncRun',
+    timestampColumn: 'createdAt',
+    retentionDays: 365,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: false,
+    rationale:
+      'Execucoes, cursores e falhas compoem a evidencia operacional da importacao.',
+  },
+  {
+    key: 'integration-webhook-receipt',
+    dataClass: 'INTEGRATION_HISTORY',
+    model: 'IntegrationWebhookReceipt',
+    table: 'IntegrationWebhookReceipt',
+    timestampColumn: 'receivedAt',
+    retentionDays: 365,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: false,
+    rationale:
+      'Receipt minimizado preserva deduplicacao e investigacao de assinatura por revisao.',
+  },
+  {
+    key: 'integration-reconciliation-assessment',
+    dataClass: 'INTEGRATION_HISTORY',
+    model: 'IntegrationReconciliationAssessment',
+    table: 'IntegrationReconciliationAssessment',
+    timestampColumn: 'evaluatedAt',
+    retentionDays: 365,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: false,
+    rationale:
+      'Assessment imutavel prova qual baseline e revisao autorizaram o gate.',
+  },
+  {
+    key: 'integration-reconciliation-issue',
+    dataClass: 'INTEGRATION_HISTORY',
+    model: 'IntegrationReconciliationIssue',
+    table: 'IntegrationReconciliationIssue',
+    timestampColumn: 'createdAt',
+    retentionDays: 365,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    rationale:
+      'Divergencias e resolucoes manuais precisam permanecer vinculadas a auditoria.',
+  },
+  {
+    key: 'integration-mapping',
+    dataClass: 'INTEGRATION_HISTORY',
+    model: 'IntegrationMapping',
+    table: 'IntegrationMapping',
+    timestampColumn: 'createdAt',
+    retentionDays: 365,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'NOT_APPLICABLE',
+    containsPotentialPersonalData: true,
+    rationale:
+      'Mapeamentos ativos e arquivados explicam a identidade aplicada no restaurante.',
+  },
+  {
+    key: 'tenant-subscription',
+    dataClass: 'COMMERCIAL_LEDGER',
+    model: 'TenantSubscription',
+    table: 'TenantSubscription',
+    timestampColumn: 'createdAt',
+    retentionDays: 1_825,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'NOT_APPLICABLE',
+    containsPotentialPersonalData: true,
+    branchScoped: false,
+    rationale:
+      'Contrato, periodo e referencia externa integram o ledger comercial do tenant.',
+  },
+  {
+    key: 'billing-invoice',
+    dataClass: 'COMMERCIAL_LEDGER',
+    model: 'BillingInvoice',
+    table: 'BillingInvoice',
+    timestampColumn: 'createdAt',
+    retentionDays: 1_825,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    branchScoped: false,
+    rationale:
+      'Fatura e evidencia financeira; horizonte final depende de validacao fiscal e juridica.',
+  },
+  {
+    key: 'billing-payment',
+    dataClass: 'COMMERCIAL_LEDGER',
+    model: 'BillingPayment',
+    table: 'BillingPayment',
+    timestampColumn: 'occurredAt',
+    retentionDays: 1_825,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    branchScoped: false,
+    rationale: 'Pagamento recebido ou falho integra o ledger financeiro.',
+  },
+  {
+    key: 'billing-event-receipt',
+    dataClass: 'COMMERCIAL_LEDGER',
+    model: 'BillingEventReceipt',
+    table: 'BillingEventReceipt',
+    timestampColumn: 'createdAt',
+    retentionDays: 1_825,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: false,
+    branchScoped: false,
+    rationale:
+      'Receipt sustenta idempotencia e investigacao do provedor de cobranca.',
+  },
+  {
+    key: 'usage-event',
+    dataClass: 'COMMERCIAL_LEDGER',
+    model: 'UsageEvent',
+    table: 'UsageEvent',
+    timestampColumn: 'occurredAt',
+    retentionDays: 730,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    rationale:
+      'Evento de consumo fundamenta quota, faturamento e contestacao comercial.',
+  },
+  {
+    key: 'usage-reservation',
+    dataClass: 'COMMERCIAL_LEDGER',
+    model: 'UsageReservation',
+    table: 'UsageReservation',
+    timestampColumn: 'createdAt',
+    retentionDays: 730,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    rationale: 'Reserva atomica explica recusas e consumo finalizado de quota.',
   },
 ] as const;
 
@@ -222,10 +400,13 @@ export const REBUILDABLE_PROJECTION_MODELS = [
   'BillStateView',
   'TableSessionStateView',
   'CashRegisterStateView',
+  'FiscalDocumentMirror',
+  'UsageBucket',
+  'ImpactMetricRollup',
 ] as const;
 
 const SAFE_IDENTIFIER = /^[A-Za-z][A-Za-z0-9_]*$/;
-const SAFE_PREDICATE = /^[A-Za-z0-9_"'()<>.=\s-]+$/;
+const SAFE_PREDICATE = /^[A-Za-z0-9_"'()<>.=%\s-]+$/;
 
 export function validateRetentionPolicy(): void {
   const keys = new Set<string>();

@@ -8,6 +8,7 @@ import { Prisma, UserStatus } from '@prisma/client';
 import * as argon2 from 'argon2';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
+import { ResourceCapacityService } from '../commercial/resource-capacity.service';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import type {
@@ -19,6 +20,7 @@ import type {
 import { UserAuthorizationService } from './user-authorization.service';
 
 const OWNER_ROLE_KEYS = ['owner', 'admin'];
+const LAST_ACTIVE_OWNER_LOCK_PREFIX = 'users:last-active-owner';
 
 @Injectable()
 export class UsersService {
@@ -27,6 +29,7 @@ export class UsersService {
     private readonly auditLogService: AuditLogService,
     private readonly realtimeService: RealtimeService,
     private readonly authorization: UserAuthorizationService,
+    private readonly capacity: ResourceCapacityService,
   ) {}
 
   async findByEmail(email: string) {
@@ -200,6 +203,7 @@ export class UsersService {
 
     const passwordHash = await argon2.hash(dto.password);
     const user = await this.prisma.$transaction(async (tx) => {
+      await this.capacity.assertUserActivationAllowedWithin(tx, actor.tenantId);
       const created = await tx.user.create({
         data: {
           tenantId: actor.tenantId,
@@ -266,10 +270,29 @@ export class UsersService {
   async setStatus(actor: JwtPayload, id: string, status: UserStatus) {
     const user = await this.getUser(actor.tenantId, id);
     await this.authorization.assertCanManageUser(actor, id);
-    if (status !== UserStatus.ACTIVE) {
-      await this.assertNotLastOwner(actor.tenantId, id);
-    }
     const updated = await this.prisma.$transaction(async (tx) => {
+      await this.lockLastActiveOwnerInvariantWithin(tx, actor.tenantId);
+      const current = await this.getUserOwnerStateWithin(
+        tx,
+        actor.tenantId,
+        id,
+      );
+      const targetWillBeActiveOwner =
+        status === UserStatus.ACTIVE &&
+        current.roles.some(({ role }) => OWNER_ROLE_KEYS.includes(role.key));
+      if (status !== UserStatus.ACTIVE && !targetWillBeActiveOwner) {
+        await this.assertNotLastOwnerWithin(tx, actor.tenantId, id);
+      }
+      if (
+        status === UserStatus.ACTIVE &&
+        current.status !== UserStatus.ACTIVE
+      ) {
+        await this.capacity.assertUserActivationAllowedWithin(
+          tx,
+          actor.tenantId,
+          id,
+        );
+      }
       const result = await tx.user.update({
         where: { id },
         data: { status, authVersion: { increment: 1 } },
@@ -316,16 +339,24 @@ export class UsersService {
     await this.assertRolesInTenant(actor.tenantId, dto.roleIds);
     await this.authorization.assertCanAssignRoles(actor, dto.roleIds, id);
 
-    const willBeOwner = await this.roleIdsIncludeOwner(
-      actor.tenantId,
-      dto.roleIds,
-    );
-    if (!willBeOwner) {
-      await this.assertNotLastOwner(actor.tenantId, id);
-    }
-
     await this.prisma.$transaction(async (tx) => {
-      await tx.userRole.deleteMany({ where: { userId: id } });
+      await this.lockLastActiveOwnerInvariantWithin(tx, actor.tenantId);
+      await this.getUserOwnerStateWithin(tx, actor.tenantId, id);
+      const resultingRoleKeys = await this.getRoleKeysWithin(
+        tx,
+        actor.tenantId,
+        dto.roleIds,
+      );
+      const targetWillHaveOwnerRole = resultingRoleKeys.some((key) =>
+        OWNER_ROLE_KEYS.includes(key),
+      );
+      if (!targetWillHaveOwnerRole) {
+        await this.assertNotLastOwnerWithin(tx, actor.tenantId, id);
+      }
+
+      await tx.userRole.deleteMany({
+        where: { tenantId: actor.tenantId, userId: id },
+      });
       if (dto.roleIds.length > 0) {
         await tx.userRole.createMany({
           data: dto.roleIds.map((roleId) => ({
@@ -390,16 +421,53 @@ export class UsersService {
     }
   }
 
-  private async roleIdsIncludeOwner(tenantId: string, roleIds: string[]) {
-    if (roleIds.length === 0) return false;
-    const count = await this.prisma.role.count({
-      where: { tenantId, id: { in: roleIds }, key: { in: OWNER_ROLE_KEYS } },
-    });
-    return count > 0;
+  private async lockLastActiveOwnerInvariantWithin(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+  ) {
+    await tx.$queryRaw(
+      Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${LAST_ACTIVE_OWNER_LOCK_PREFIX}:${tenantId}`}, 0)) IS NULL AS "locked"`,
+    );
   }
 
-  private async assertNotLastOwner(tenantId: string, userId: string) {
-    const owners = await this.prisma.user.count({
+  private async getUserOwnerStateWithin(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    userId: string,
+  ) {
+    const user = await tx.user.findFirst({
+      where: { id: userId, tenantId },
+      select: {
+        status: true,
+        roles: { select: { role: { select: { key: true } } } },
+      },
+    });
+    if (!user) throw new NotFoundException('Usuário não encontrado.');
+    return user;
+  }
+
+  private async getRoleKeysWithin(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    roleIds: string[],
+  ) {
+    if (roleIds.length === 0) return [];
+    const roles = await tx.role.findMany({
+      where: { tenantId, id: { in: roleIds } },
+      select: { key: true },
+    });
+    if (roles.length !== new Set(roleIds).size) {
+      throw new BadRequestException('Um ou mais cargos são inválidos.');
+    }
+    return roles.map((role) => role.key);
+  }
+
+  private async assertNotLastOwnerWithin(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    userId: string,
+  ) {
+    const owners = await tx.user.count({
       where: {
         tenantId,
         status: UserStatus.ACTIVE,

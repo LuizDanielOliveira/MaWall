@@ -19,6 +19,10 @@ tests:
         values: "0x6"
       - series: restaurant_os_background_jobs_workers_active
         values: "1x6"
+      - series: 'restaurant_os_background_jobs_worker_lane_required{lane="outbound"}'
+        values: "1x6"
+      - series: 'restaurant_os_background_jobs_worker_lane_active{lane="outbound"}'
+        values: "0x6"
       - series: restaurant_os_background_jobs_snapshot_age_seconds
         values: "0x6"
       - series: restaurant_os_background_jobs_dead_letter_jobs
@@ -60,6 +64,16 @@ tests:
               summary: MaWall background job dead-letter queue is not empty
               description: At least one job requires manual, audited review before any redrive.
               runbook: docs/resposta-a-incidentes.md#mawalldeadletterpresent
+      - eval_time: 2m
+        alertname: MaWallWorkerLaneMissing
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              lane: outbound
+            exp_annotations:
+              summary: A required MaWall worker lane is stopped
+              description: Worker lane outbound has published no valid heartbeat for one minute; its Railway restart budget may be exhausted.
+              runbook: docs/resposta-a-incidentes.md#mawallworkerlanemissing
 
   - name: healthy platform signals keep minimum alerts quiet
     interval: 1m

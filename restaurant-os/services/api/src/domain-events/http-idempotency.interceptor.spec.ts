@@ -6,6 +6,8 @@ describe('HttpIdempotencyInterceptor', () => {
   function createContext(request: Record<string, unknown>) {
     return {
       getType: jest.fn().mockReturnValue('http'),
+      getHandler: jest.fn().mockReturnValue(() => undefined),
+      getClass: jest.fn().mockReturnValue(class TestController {}),
       switchToHttp: jest.fn().mockReturnValue({
         getRequest: jest.fn().mockReturnValue({
           method: 'POST',
@@ -38,6 +40,7 @@ describe('HttpIdempotencyInterceptor', () => {
     };
     const interceptor = new HttpIdempotencyInterceptor(
       idempotencyService as never,
+      { getAllAndOverride: jest.fn().mockReturnValue(false) } as never,
     );
     const next = {
       handle: jest.fn().mockReturnValue(of({ ok: true })),
@@ -70,6 +73,7 @@ describe('HttpIdempotencyInterceptor', () => {
     };
     const interceptor = new HttpIdempotencyInterceptor(
       idempotencyService as never,
+      { getAllAndOverride: jest.fn().mockReturnValue(false) } as never,
     );
     const next = {
       handle: jest.fn().mockReturnValue(of({ ok: true })),
@@ -89,6 +93,7 @@ describe('HttpIdempotencyInterceptor', () => {
     };
     const interceptor = new HttpIdempotencyInterceptor(
       idempotencyService as never,
+      { getAllAndOverride: jest.fn().mockReturnValue(false) } as never,
     );
     const next = {
       handle: jest.fn().mockReturnValue(of({ ok: true })),
@@ -100,6 +105,25 @@ describe('HttpIdempotencyInterceptor', () => {
     expect(() => interceptor.intercept(context, next as never)).toThrow(
       'Idempotency-Key deve ter 8 a 200 caracteres seguros.',
     );
+    expect(idempotencyService.run).not.toHaveBeenCalled();
+  });
+
+  it('nunca persiste resposta marcada como material secreto one-time', async () => {
+    const idempotencyService = { run: jest.fn() };
+    const interceptor = new HttpIdempotencyInterceptor(
+      idempotencyService as never,
+      { getAllAndOverride: jest.fn().mockReturnValue(true) } as never,
+    );
+    const secret = 'one-time-secret-sentinel';
+    const next = {
+      handle: jest.fn().mockReturnValue(of({ secret })),
+    };
+
+    const result = await firstValueFrom(
+      interceptor.intercept(createContext({}), next as never),
+    );
+
+    expect(result).toEqual({ secret });
     expect(idempotencyService.run).not.toHaveBeenCalled();
   });
 });

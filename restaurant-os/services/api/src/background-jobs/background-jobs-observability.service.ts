@@ -18,11 +18,19 @@ import {
 import type { BackgroundJobResult } from './background-job.processor';
 import { BackgroundJobWatermarkService } from './background-job-watermark.service';
 import {
+  queueNameForDefinition,
+  resolveBackgroundJobsTopology,
+} from './background-job-topology';
+import {
   BACKGROUND_JOB_DEFINITIONS,
+  BACKGROUND_LANE_QUEUE_NAMES,
+  BACKGROUND_QUEUE_NAME,
   BackgroundJobName,
   isBackgroundJobWatermarked,
   type BackgroundJobData,
   type BackgroundJobsOperationalSnapshot,
+  type BackgroundSourceQueueName,
+  type BackgroundWorkerLane,
   type DeadLetterJobData,
 } from './background-jobs.types';
 import { backgroundJobsRedisOps } from './redis-ops';
@@ -62,8 +70,13 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
   private readonly logger = new Logger(BackgroundJobsObservabilityService.name);
   private readonly workerId = randomUUID();
   private queue: MainQueue | null = null;
+  private readonly queues = new Map<BackgroundSourceQueueName, MainQueue>();
   private deadLetterQueue: DeadLetterQueue | null = null;
   private worker: BackgroundWorker | null = null;
+  private readonly workers = new Map<
+    BackgroundSourceQueueName,
+    BackgroundWorker
+  >();
   private schedulerBaseline: (() => Date | null) | null = null;
   private pollTimer: NodeJS.Timeout | null = null;
   private heartbeatTimer: NodeJS.Timeout | null = null;
@@ -77,6 +90,7 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
     lastSuccessfulProbeAt: null,
     snapshotAgeSeconds: null,
     activeWorkers: 0,
+    workerLanes: emptyWorkerLanes(),
     heartbeatAgeSeconds: null,
     queueDepth: { ...EMPTY_DEPTH },
     oldestPendingAgeSeconds: null,
@@ -100,7 +114,21 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
     deadLetterQueue: DeadLetterQueue,
     schedulerBaseline: () => Date | null,
   ): void {
-    this.queue = queue;
+    this.attachProducers(
+      new Map([[BACKGROUND_QUEUE_NAME, queue]]),
+      deadLetterQueue,
+      schedulerBaseline,
+    );
+  }
+
+  attachProducers(
+    queues: ReadonlyMap<BackgroundSourceQueueName, MainQueue>,
+    deadLetterQueue: DeadLetterQueue,
+    schedulerBaseline: () => Date | null,
+  ): void {
+    this.queues.clear();
+    for (const [name, queue] of queues) this.queues.set(name, queue);
+    this.queue = [...this.queues.values()][0] ?? null;
     this.deadLetterQueue = deadLetterQueue;
     this.schedulerBaseline = schedulerBaseline;
     if (this.pollTimer) return;
@@ -114,8 +142,12 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
     this.requestRefresh();
   }
 
-  attachWorker(worker: BackgroundWorker): void {
-    this.worker = worker;
+  attachWorker(
+    worker: BackgroundWorker,
+    queueName: BackgroundSourceQueueName = BACKGROUND_QUEUE_NAME,
+  ): void {
+    this.worker ??= worker;
+    this.workers.set(queueName, worker);
     if (this.heartbeatTimer) return;
 
     const intervalMs = this.config.get<number>(
@@ -177,13 +209,22 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
     this.pollTimer = null;
     this.heartbeatTimer = null;
 
-    const worker = this.worker;
-    if (!worker) return;
-    try {
-      const client = backgroundJobsRedisOps(await worker.client);
-      await client.zrem(this.heartbeatRegistryKey(), this.workerId);
-    } catch {
-      // O TTL remove o heartbeat mesmo quando o shutdown ocorre sem Redis.
+    const workers =
+      this.workers.size > 0
+        ? [...this.workers]
+        : this.worker
+          ? ([[BACKGROUND_QUEUE_NAME, this.worker]] as const)
+          : [];
+    for (const [queueName, worker] of workers) {
+      try {
+        const client = backgroundJobsRedisOps(await worker.client);
+        await client.zrem(
+          this.heartbeatRegistryKey(),
+          this.heartbeatMember(queueName),
+        );
+      } catch {
+        // O TTL remove o heartbeat mesmo quando o shutdown ocorre sem Redis.
+      }
     }
   }
 
@@ -200,9 +241,15 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
   }
 
   private async refresh(): Promise<void> {
-    const queue = this.queue;
+    const queues =
+      this.queues.size > 0
+        ? [...this.queues]
+        : this.queue
+          ? ([[BACKGROUND_QUEUE_NAME, this.queue]] as const)
+          : [];
     const deadLetterQueue = this.deadLetterQueue;
-    if (!queue || !deadLetterQueue) return;
+    const primaryQueue = queues[0]?.[1];
+    if (!primaryQueue || !deadLetterQueue) return;
 
     try {
       const now = Date.now();
@@ -211,7 +258,7 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
           this.isDefinitionEnabled(definition) &&
           isBackgroundJobWatermarked(definition.name),
       ).map((definition) => definition.name);
-      const client = backgroundJobsRedisOps(await queue.client);
+      const client = backgroundJobsRedisOps(await primaryQueue.client);
       await client.zremrangebyscore(this.heartbeatRegistryKey(), '-inf', now);
       const heartbeats = await client.zrangebyscore(
         this.heartbeatRegistryKey(),
@@ -219,53 +266,67 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
         '+inf',
         'WITHSCORES',
       );
-      const [
-        counts,
-        deadLetterCounts,
-        pendingJobs,
-        completedJobs,
-        completedMetrics,
-        failedMetrics,
-        completedWatermarks,
-      ] = await Promise.all([
-        queue.getJobCounts(
-          'wait',
-          'active',
-          'delayed',
-          'prioritized',
-          'paused',
-          'waiting-children',
-          'completed',
-          'failed',
-        ),
-        deadLetterQueue.getJobCounts(
-          'wait',
-          'active',
-          'delayed',
-          'failed',
-          'paused',
-          'prioritized',
-          'waiting-children',
-        ),
-        queue.getJobs(
-          ['wait', 'active', 'delayed', 'prioritized'],
-          0,
-          99,
-          true,
-        ),
-        queue.getJobs(['completed'], 0, 199, false),
-        queue.getMetrics('completed', 0, 0),
-        queue.getMetrics('failed', 0, 0),
-        this.watermarks.lastCompletedAt(durableJobNames),
-      ]);
+      const [queueSnapshots, deadLetterCounts, completedWatermarks] =
+        await Promise.all([
+          Promise.all(
+            queues.map(async ([queueName, queue]) => {
+              const [counts, pendingJobs, completedJobs, completed, failed] =
+                await Promise.all([
+                  queue.getJobCounts(
+                    'wait',
+                    'active',
+                    'delayed',
+                    'prioritized',
+                    'paused',
+                    'waiting-children',
+                    'completed',
+                    'failed',
+                  ),
+                  queue.getJobs(
+                    ['wait', 'active', 'delayed', 'prioritized'],
+                    0,
+                    99,
+                    true,
+                  ),
+                  queue.getJobs(['completed'], 0, 199, false),
+                  queue.getMetrics('completed', 0, 0),
+                  queue.getMetrics('failed', 0, 0),
+                ]);
+              return {
+                queueName,
+                counts,
+                pendingJobs,
+                completedJobs,
+                completed: completed.meta.count,
+                failed: failed.meta.count,
+              };
+            }),
+          ),
+          deadLetterQueue.getJobCounts(
+            'wait',
+            'active',
+            'delayed',
+            'failed',
+            'paused',
+            'prioritized',
+            'waiting-children',
+          ),
+          this.watermarks.lastCompletedAt(durableJobNames),
+        ]);
 
       const queueDepth = {
-        waiting: counts.wait ?? 0,
-        active: counts.active ?? 0,
-        delayed: counts.delayed ?? 0,
-        prioritized: counts.prioritized ?? 0,
-        paused: counts.paused ?? 0,
-        waitingChildren: counts['waiting-children'] ?? 0,
+        waiting: sum(queueSnapshots, (item) => item.counts.wait ?? 0),
+        active: sum(queueSnapshots, (item) => item.counts.active ?? 0),
+        delayed: sum(queueSnapshots, (item) => item.counts.delayed ?? 0),
+        prioritized: sum(
+          queueSnapshots,
+          (item) => item.counts.prioritized ?? 0,
+        ),
+        paused: sum(queueSnapshots, (item) => item.counts.paused ?? 0),
+        waitingChildren: sum(
+          queueSnapshots,
+          (item) => item.counts['waiting-children'] ?? 0,
+        ),
         totalPending: 0,
       };
       queueDepth.totalPending =
@@ -276,12 +337,16 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
         queueDepth.paused +
         queueDepth.waitingChildren;
 
-      const pendingTimestamps = pendingJobs
+      const pendingTimestamps = queueSnapshots
+        .flatMap((snapshot) => snapshot.pendingJobs)
         .map((job) => job.timestamp)
         .filter((value): value is number => Number.isFinite(value));
       const oldestPendingAgeSeconds = pendingTimestamps.length
         ? Math.max(0, (now - Math.min(...pendingTimestamps)) / 1000)
         : null;
+      const heartbeatMembers = heartbeats.filter(
+        (_value, index) => index % 2 === 0,
+      );
       const heartbeatScores = heartbeats
         .filter((_value, index) => index % 2 === 1)
         .map(Number)
@@ -297,7 +362,7 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
         ? Math.max(0, (now - latestHeartbeatAt) / 1000)
         : null;
       const schedulerLagSeconds = this.schedulerLag(
-        completedJobs,
+        queueSnapshots.flatMap((snapshot) => snapshot.completedJobs),
         completedWatermarks,
         now,
       );
@@ -310,8 +375,20 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
         (deadLetterCounts.prioritized ?? 0) +
         (deadLetterCounts['waiting-children'] ?? 0);
       const lagHealthy = this.isLagHealthy(schedulerLagSeconds);
+      const activeWorkerQueues = new Set(
+        heartbeatMembers.map((member) => this.heartbeatQueueName(member)),
+      );
+      const requiredWorkerQueues = this.requiredWorkerQueueNames();
+      const workerLanes = workerLaneSnapshot(
+        requiredWorkerQueues,
+        heartbeatMembers.map((member) => this.heartbeatQueueName(member)),
+      );
       const ready =
-        heartbeatScores.length > 0 && deadLetterJobs === 0 && lagHealthy;
+        requiredWorkerQueues.every((queueName) =>
+          activeWorkerQueues.has(queueName),
+        ) &&
+        deadLetterJobs === 0 &&
+        lagHealthy;
 
       this.snapshot = {
         state: 'up',
@@ -319,11 +396,12 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
         lastSuccessfulProbeAt: new Date(now).toISOString(),
         snapshotAgeSeconds: 0,
         activeWorkers: heartbeatScores.length,
+        workerLanes,
         heartbeatAgeSeconds,
         queueDepth,
         oldestPendingAgeSeconds,
-        completedTotal: completedMetrics.meta.count,
-        failedTotal: failedMetrics.meta.count,
+        completedTotal: sum(queueSnapshots, (item) => item.completed),
+        failedTotal: sum(queueSnapshots, (item) => item.failed),
         deadLetterJobs,
         schedulerLagSeconds,
         lastProbeErrorAt: this.snapshot.lastProbeErrorAt,
@@ -350,17 +428,27 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
   }
 
   private async writeHeartbeat(): Promise<void> {
-    const worker = this.worker;
-    if (!worker) return;
-    try {
-      const client = backgroundJobsRedisOps(await worker.client);
-      const expiresAt =
-        Date.now() +
-        this.config.get<number>('BACKGROUND_JOBS_HEARTBEAT_TTL_MS', 15_000);
-      await client.zadd(this.heartbeatRegistryKey(), expiresAt, this.workerId);
-      await client.expire(this.heartbeatRegistryKey(), 24 * 60 * 60);
-    } catch (error) {
-      this.reportFailure('heartbeat', error);
+    const workers =
+      this.workers.size > 0
+        ? [...this.workers]
+        : this.worker
+          ? ([[BACKGROUND_QUEUE_NAME, this.worker]] as const)
+          : [];
+    for (const [queueName, worker] of workers) {
+      try {
+        const client = backgroundJobsRedisOps(await worker.client);
+        const expiresAt =
+          Date.now() +
+          this.config.get<number>('BACKGROUND_JOBS_HEARTBEAT_TTL_MS', 15_000);
+        await client.zadd(
+          this.heartbeatRegistryKey(),
+          expiresAt,
+          this.heartbeatMember(queueName),
+        );
+        await client.expire(this.heartbeatRegistryKey(), 24 * 60 * 60);
+      } catch (error) {
+        this.reportFailure('heartbeat', error);
+      }
     }
   }
 
@@ -434,6 +522,8 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
     switch (definition.name) {
       case BackgroundJobName.OutboxRelay:
         return shouldScheduleOutboxRelay(this.config);
+      case BackgroundJobName.WebhookDelivery:
+        return this.config.get<string>('WEBHOOKS_ENABLED', 'false') === 'true';
       case BackgroundJobName.OperationalLoadCapture:
         return shouldScheduleLoadMonitor(this.config);
       case BackgroundJobName.OperationalAlertsScan:
@@ -463,6 +553,7 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
       maxSnapshotAgeSeconds: this.maxSnapshotAgeSeconds(),
       probeReady: status.ready,
       activeWorkers: status.activeWorkers,
+      workerLanes: status.workerLanes,
       heartbeatAgeSeconds: status.heartbeatAgeSeconds,
       queueJobs: {
         waiting: status.queueDepth.waiting,
@@ -487,6 +578,30 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
       'restaurant-os',
     );
     return `${prefix}:ops:background-v1:workers`;
+  }
+
+  private heartbeatMember(queueName: BackgroundSourceQueueName): string {
+    return `${queueName}:${this.workerId}`;
+  }
+
+  private heartbeatQueueName(member: string): BackgroundSourceQueueName {
+    for (const queueName of this.queues.keys()) {
+      if (member.startsWith(`${queueName}:`)) return queueName;
+    }
+    // Heartbeats v1 continham somente UUID. Durante o rollout eles pertencem
+    // exclusivamente a background-v1 e continuam validos para rollback.
+    return BACKGROUND_QUEUE_NAME;
+  }
+
+  private requiredWorkerQueueNames(): readonly BackgroundSourceQueueName[] {
+    const topology = resolveBackgroundJobsTopology(this.config);
+    return [
+      ...new Set(
+        BACKGROUND_JOB_DEFINITIONS.filter((definition) =>
+          this.isDefinitionEnabled(definition),
+        ).map((definition) => queueNameForDefinition(definition, topology)),
+      ),
+    ];
   }
 
   private maxSnapshotAgeSeconds(): number {
@@ -519,4 +634,41 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
       }),
     );
   }
+}
+
+const QUEUE_WORKER_LANES: Record<
+  BackgroundSourceQueueName,
+  BackgroundWorkerLane
+> = {
+  [BACKGROUND_QUEUE_NAME]: 'legacy',
+  [BACKGROUND_LANE_QUEUE_NAMES.critical]: 'critical',
+  [BACKGROUND_LANE_QUEUE_NAMES.outbound]: 'outbound',
+  [BACKGROUND_LANE_QUEUE_NAMES.analytics]: 'analytics',
+};
+
+function emptyWorkerLanes(): BackgroundJobsOperationalSnapshot['workerLanes'] {
+  return {
+    legacy: { required: false, activeWorkers: 0 },
+    critical: { required: false, activeWorkers: 0 },
+    outbound: { required: false, activeWorkers: 0 },
+    analytics: { required: false, activeWorkers: 0 },
+  };
+}
+
+function workerLaneSnapshot(
+  requiredQueues: readonly BackgroundSourceQueueName[],
+  activeQueues: readonly BackgroundSourceQueueName[],
+): BackgroundJobsOperationalSnapshot['workerLanes'] {
+  const lanes = emptyWorkerLanes();
+  for (const queueName of requiredQueues) {
+    lanes[QUEUE_WORKER_LANES[queueName]].required = true;
+  }
+  for (const queueName of activeQueues) {
+    lanes[QUEUE_WORKER_LANES[queueName]].activeWorkers += 1;
+  }
+  return lanes;
+}
+
+function sum<T>(items: readonly T[], select: (item: T) => number): number {
+  return items.reduce((total, item) => total + select(item), 0);
 }

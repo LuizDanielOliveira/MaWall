@@ -26,6 +26,143 @@ describe('production deploy preflight', () => {
     });
   });
 
+  it('requires the secret master key only when the Nuvem Fiscal profile is enabled', () => {
+    const disabled = checkProductionDeploy(
+      { ...base, NUVEM_FISCAL_ENABLED: 'false' },
+      'api',
+    );
+    const enabledWithoutKey = checkProductionDeploy(
+      { ...base, NUVEM_FISCAL_ENABLED: 'true' },
+      'api',
+    );
+    const enabledWithKey = checkProductionDeploy(
+      {
+        ...base,
+        NUVEM_FISCAL_ENABLED: 'true',
+        SECRETS_MASTER_KEY: '11'.repeat(32),
+      },
+      'api',
+    );
+
+    expect(disabled.issues).not.toContainEqual(
+      expect.objectContaining({ name: 'SECRETS_MASTER_KEY' }),
+    );
+    expect(enabledWithoutKey.issues).toContainEqual({
+      code: 'SECRETS_MASTER_KEY_REQUIRED',
+      name: 'SECRETS_MASTER_KEY',
+    });
+    expect(enabledWithKey.issues).not.toContainEqual(
+      expect.objectContaining({ name: 'SECRETS_MASTER_KEY' }),
+    );
+  });
+
+  it('aceita consumer isolado somente com Kafka, topics e Redis realtime', () => {
+    expect(
+      checkProductionDeploy(
+        {
+          ...base,
+          BACKGROUND_JOBS_ROLE: 'worker',
+          BACKGROUND_JOBS_MODE: 'off',
+          KAFKA_ENABLED: 'true',
+          KAFKA_BROKERS: 'kafka.internal:9092',
+          KAFKA_SSL: 'true',
+          KAFKA_CONSUMER_ENABLED: 'true',
+          KAFKA_CONSUMER_CLIENT_ID: 'restaurant-os-consumer',
+          KAFKA_CONSUMER_GROUP_ID: 'restaurant-os.realtime-v1',
+          KAFKA_CONSUMER_TOPICS: 'restaurant.orders.v1',
+          KAFKA_CONSUMER_DLQ_TOPIC: 'restaurant.consumer.dlq.v1',
+          KAFKA_CONSUMER_FROM_BEGINNING: 'false',
+          REALTIME_REDIS_EMITTER_ENABLED: 'true',
+          WORKER_HEALTH_ENABLED: 'true',
+        },
+        'consumer',
+      ),
+    ).toEqual({ ok: true, issues: [] });
+  });
+
+  it('falha fechado quando o consumer nao possui allowlist de topics', () => {
+    const result = checkProductionDeploy(
+      {
+        ...base,
+        BACKGROUND_JOBS_ROLE: 'worker',
+        BACKGROUND_JOBS_MODE: 'off',
+        KAFKA_ENABLED: 'true',
+        KAFKA_BROKERS: 'kafka.internal:9092',
+        KAFKA_SSL: 'true',
+        KAFKA_CONSUMER_ENABLED: 'true',
+        KAFKA_CONSUMER_CLIENT_ID: 'restaurant-os-consumer',
+        KAFKA_CONSUMER_GROUP_ID: 'restaurant-os.realtime-v1',
+        KAFKA_CONSUMER_DLQ_TOPIC: 'restaurant.consumer.dlq.v1',
+        KAFKA_CONSUMER_FROM_BEGINNING: 'false',
+        REALTIME_REDIS_EMITTER_ENABLED: 'true',
+        WORKER_HEALTH_ENABLED: 'true',
+      },
+      'consumer',
+    );
+
+    expect(result.issues).toContainEqual({
+      code: 'KAFKA_CONSUMER_TOPICS_INVALID',
+      name: 'KAFKA_CONSUMER_TOPICS',
+    });
+  });
+
+  it('falha fechado quando o heartbeat Kafka nao cabe na sessao', () => {
+    const result = checkProductionDeploy(
+      {
+        ...base,
+        BACKGROUND_JOBS_ROLE: 'worker',
+        BACKGROUND_JOBS_MODE: 'off',
+        KAFKA_ENABLED: 'true',
+        KAFKA_BROKERS: 'kafka.internal:9092',
+        KAFKA_SSL: 'true',
+        KAFKA_CONSUMER_ENABLED: 'true',
+        KAFKA_CONSUMER_CLIENT_ID: 'restaurant-os-consumer',
+        KAFKA_CONSUMER_GROUP_ID: 'restaurant-os.realtime-v1',
+        KAFKA_CONSUMER_TOPICS: 'restaurant.orders.v1',
+        KAFKA_CONSUMER_DLQ_TOPIC: 'restaurant.consumer.dlq.v1',
+        KAFKA_CONSUMER_FROM_BEGINNING: 'false',
+        KAFKA_CONSUMER_SESSION_TIMEOUT_MS: '6000',
+        KAFKA_CONSUMER_HEARTBEAT_INTERVAL_MS: '6000',
+        REALTIME_REDIS_EMITTER_ENABLED: 'true',
+        WORKER_HEALTH_ENABLED: 'true',
+      },
+      'consumer',
+    );
+
+    expect(result.issues).toContainEqual({
+      code: 'ENV_SCHEMA_INVALID',
+      name: 'KAFKA_CONSUMER_HEARTBEAT_INTERVAL_MS',
+    });
+  });
+
+  it('recusa consumer com limite desconhecido que permitiria DLQ imediato', () => {
+    const result = checkProductionDeploy(
+      {
+        ...base,
+        BACKGROUND_JOBS_ROLE: 'worker',
+        BACKGROUND_JOBS_MODE: 'off',
+        KAFKA_ENABLED: 'true',
+        KAFKA_BROKERS: 'kafka.internal:9092',
+        KAFKA_SSL: 'true',
+        KAFKA_CONSUMER_ENABLED: 'true',
+        KAFKA_CONSUMER_CLIENT_ID: 'restaurant-os-consumer',
+        KAFKA_CONSUMER_GROUP_ID: 'restaurant-os.realtime-v1',
+        KAFKA_CONSUMER_TOPICS: 'restaurant.orders.v1',
+        KAFKA_CONSUMER_DLQ_TOPIC: 'restaurant.consumer.dlq.v1',
+        KAFKA_CONSUMER_FROM_BEGINNING: 'false',
+        KAFKA_CONSUMER_UNKNOWN_FAILURE_LIMIT: '1',
+        REALTIME_REDIS_EMITTER_ENABLED: 'true',
+        WORKER_HEALTH_ENABLED: 'true',
+      },
+      'consumer',
+    );
+
+    expect(result.issues).toContainEqual({
+      code: 'ENV_SCHEMA_INVALID',
+      name: 'KAFKA_CONSUMER_UNKNOWN_FAILURE_LIMIT',
+    });
+  });
+
   it('requires NODE_ENV production explicitly while still applying production schema', () => {
     const result = checkProductionDeploy(
       {
@@ -137,6 +274,9 @@ describe('production deploy preflight', () => {
       {
         ...base,
         BACKGROUND_JOBS_ROLE: 'worker',
+        BACKGROUND_JOBS_TOPOLOGY: 'lanes',
+        BACKGROUND_JOBS_WORKER_LANES: 'critical',
+        WORKER_HEALTH_ENABLED: 'true',
         REDIS_URL: undefined,
       },
       'worker',
@@ -160,6 +300,9 @@ describe('production deploy preflight', () => {
         ...base,
         BACKGROUND_JOBS_ROLE: 'auto',
         BACKGROUND_JOBS_MODE: 'auto',
+        BACKGROUND_JOBS_TOPOLOGY: 'lanes',
+        BACKGROUND_JOBS_WORKER_LANES: 'critical',
+        WORKER_HEALTH_ENABLED: 'true',
       },
       'worker',
     );

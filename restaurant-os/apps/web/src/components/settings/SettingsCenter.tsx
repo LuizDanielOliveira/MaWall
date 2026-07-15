@@ -4,6 +4,7 @@ import {
   Banknote,
   CalendarClock,
   ChefHat,
+  CreditCard,
   Landmark,
   Lock,
   Map,
@@ -16,10 +17,16 @@ import {
   ShieldCheck,
   Table2,
 } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, api, type BranchSettings } from "../../lib/api";
+import {
+  dashboardSectionPath,
+  dashboardSettingsPath,
+  parseDashboardRoute,
+} from "../../lib/dashboard-route";
 import { AdminCenter } from "../admin/AdminCenter";
+import { SubscriptionPanel } from "../commercial/SubscriptionPanel";
 import { DeliveryLocationCard } from "../delivery/DeliveryLocationCard";
 import { MfaSecurityPanel } from "./MfaSecurityPanel";
 import { settingGroups, type SettingField } from "./settings.config";
@@ -59,9 +66,27 @@ export function SettingsCenter({
 }: Props) {
   const { t } = useTranslation();
   const showAdmin = canViewUsers || canViewRoles;
-  const [active, setActive] = useState<string>(
-    canView ? "general" : showAdmin ? "users" : "general",
+  const defaultPanel = canView ? "general" : showAdmin ? "users" : "general";
+  const [active, setActive] = useState<string>(() =>
+    initialSettingsPanel(canManage, defaultPanel),
   );
+
+  useEffect(() => {
+    const sync = () => setActive(initialSettingsPanel(canManage, defaultPanel));
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, [canManage, defaultPanel]);
+
+  function selectPanel(panel: string) {
+    const nextPath =
+      panel === "subscription"
+        ? dashboardSettingsPath("subscription")
+        : dashboardSectionPath("settings");
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({}, "", nextPath);
+    }
+    setActive(panel);
+  }
 
   if (!canView && !showAdmin) {
     return (
@@ -88,7 +113,7 @@ export function SettingsCenter({
         <nav className="set-nav">
           <button
             className={active === "personal-security" ? "is-active" : ""}
-            onClick={() => setActive("personal-security")}
+            onClick={() => selectPanel("personal-security")}
           >
             <ShieldCheck size={16} />
             Minha segurança
@@ -98,7 +123,7 @@ export function SettingsCenter({
               <button
                 key={group.id}
                 className={active === group.id ? "is-active" : ""}
-                onClick={() => setActive(group.id)}
+                onClick={() => selectPanel(group.id)}
               >
                 {groupIcons[group.id]}
                 {t(`settings.tabs.${group.id}`)}
@@ -107,16 +132,27 @@ export function SettingsCenter({
           {showAdmin && (
             <button
               className={active === "users" ? "is-active" : ""}
-              onClick={() => setActive("users")}
+              onClick={() => selectPanel("users")}
             >
               <ShieldAlert size={16} />
               {t("settings.usersTab")}
             </button>
           )}
+          {canManage && (
+            <button
+              className={active === "subscription" ? "is-active" : ""}
+              onClick={() => selectPanel("subscription")}
+            >
+              <CreditCard size={16} />
+              Plano e uso
+            </button>
+          )}
         </nav>
 
         <div className="set-body">
-          {active === "personal-security" ? (
+          {active === "subscription" ? (
+            <SubscriptionPanel token={token as string} />
+          ) : active === "personal-security" ? (
             <MfaSecurityPanel token={token as string} />
           ) : active === "users" ? (
             <AdminCenter
@@ -146,6 +182,15 @@ export function SettingsCenter({
       </div>
     </div>
   );
+}
+
+function initialSettingsPanel(canManage: boolean, fallback: string): string {
+  const route = parseDashboardRoute(window.location.pathname);
+  return canManage &&
+    route?.section === "settings" &&
+    route.entity?.type === "settings"
+    ? route.entity.id
+    : fallback;
 }
 
 function SettingsPanel({

@@ -1,0 +1,349 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  IntegrationConnectionStatus,
+  IntegrationMode,
+  Prisma,
+} from '@prisma/client';
+import type { JwtPayload } from '../auth/auth.types';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionGuard } from '../auth/guards/permission.guard';
+import { StepUpGuard } from '../auth/guards/step-up.guard';
+import { IntegrationConnectionsService } from './integration-connections.service';
+import { IntegrationReconciliationService } from './integration-reconciliation.service';
+import { IntegrationSyncService } from './integration-sync.service';
+
+interface CreateConnectionBody {
+  provider?: string;
+  displayName?: string;
+  mode?: 'SHADOW_READ_ONLY' | 'READ_ONLY';
+  externalAccountRef?: string;
+  secretRef?: string;
+  config?: unknown;
+}
+
+@UseGuards(JwtAuthGuard, PermissionGuard)
+@RequirePermissions('settings.manage')
+@Controller('integrations')
+export class IntegrationsController {
+  constructor(
+    private readonly connections: IntegrationConnectionsService,
+    private readonly sync: IntegrationSyncService,
+    private readonly reconciliation: IntegrationReconciliationService,
+  ) {}
+
+  @Get('providers')
+  providers() {
+    return this.connections.providers();
+  }
+
+  @Get('connections')
+  list(@CurrentUser() user: JwtPayload) {
+    return this.connections.list(user.tenantId, branch(user));
+  }
+
+  @Post('secrets/:provider')
+  @UseGuards(StepUpGuard)
+  registerSecret(
+    @CurrentUser() user: JwtPayload,
+    @Param('provider') provider: string,
+    @Body() body: { secret?: string },
+  ) {
+    return this.connections.registerSecret({
+      tenantId: user.tenantId,
+      branchId: branch(user),
+      provider,
+      secret: String(body.secret ?? ''),
+    });
+  }
+
+  @Get('data-health')
+  dataHealth(@CurrentUser() user: JwtPayload) {
+    return this.connections.dataHealth(user.tenantId, branch(user));
+  }
+
+  @Get('mapping-targets/:entityType')
+  mappingTargets(
+    @CurrentUser() user: JwtPayload,
+    @Param('entityType') entityType: string,
+    @Query('q') search?: string,
+  ) {
+    return this.reconciliation.mappingTargets(
+      user.tenantId,
+      branch(user),
+      entityType,
+      search,
+    );
+  }
+
+  @Post('connections')
+  @UseGuards(StepUpGuard)
+  create(@CurrentUser() user: JwtPayload, @Body() body: CreateConnectionBody) {
+    return this.connections.create({
+      tenantId: user.tenantId,
+      branchId: branch(user),
+      provider: String(body.provider ?? ''),
+      displayName: String(body.displayName ?? ''),
+      mode: integrationMode(body.mode),
+      externalAccountRef: body.externalAccountRef,
+      secretRef: body.secretRef,
+      config: asJson(body.config),
+      createdBy: user.sub,
+    });
+  }
+
+  @Patch('connections/:publicId')
+  @UseGuards(StepUpGuard)
+  update(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+    @Body()
+    body: {
+      displayName?: string;
+      externalAccountRef?: string | null;
+      secretRef?: string | null;
+      config?: unknown;
+      status?: 'DRAFT' | 'PAUSED' | 'DISCONNECTED';
+    },
+  ) {
+    return this.connections.update(user.tenantId, branch(user), publicId, {
+      displayName: body.displayName,
+      externalAccountRef: body.externalAccountRef,
+      secretRef: body.secretRef,
+      config: asJson(body.config),
+      status: integrationStatus(body.status),
+      actorId: user.sub,
+    });
+  }
+
+  @Post('connections/:publicId/test')
+  @UseGuards(StepUpGuard)
+  test(@CurrentUser() user: JwtPayload, @Param('publicId') publicId: string) {
+    return this.connections.test(user.tenantId, branch(user), publicId);
+  }
+
+  @Post('connections/:publicId/adapter-version')
+  @UseGuards(StepUpGuard)
+  changeAdapterVersion(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+    @Body()
+    body: { targetVersion?: number; confirm?: string; reason?: string },
+  ) {
+    return this.connections.changeAdapterVersion({
+      tenantId: user.tenantId,
+      branchId: branch(user),
+      publicId,
+      targetVersion: Number(body.targetVersion),
+      confirm: String(body.confirm ?? ''),
+      reason: String(body.reason ?? ''),
+      actorId: user.sub,
+    });
+  }
+
+  @Post('connections/:publicId/sync/:stream')
+  @HttpCode(202)
+  synchronize(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+    @Param('stream') stream: string,
+  ) {
+    return this.sync.start({
+      tenantId: user.tenantId,
+      branchId: branch(user),
+      publicId,
+      stream,
+      trigger: `user:${user.sub}`,
+    });
+  }
+
+  @Post('connections/:publicId/replay/:stream')
+  @UseGuards(StepUpGuard)
+  @HttpCode(202)
+  replay(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+    @Param('stream') stream: string,
+    @Body() body: { confirm?: string; reason?: string },
+  ) {
+    if (body.confirm !== publicId) {
+      throw new BadRequestException(
+        'Confirme o identificador público da conexão para solicitar o replay.',
+      );
+    }
+    return this.sync.replay({
+      tenantId: user.tenantId,
+      branchId: branch(user),
+      publicId,
+      stream,
+      trigger: `replay:user:${user.sub}`,
+      actorId: user.sub,
+      reason: String(body.reason ?? ''),
+    });
+  }
+
+  @Post('connections/:publicId/reconcile')
+  async reconcile(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+  ) {
+    const branchId = branch(user);
+    const connection = await this.connections.findScoped(
+      user.tenantId,
+      branchId,
+      publicId,
+    );
+    return this.reconciliation.reconcile(
+      user.tenantId,
+      branchId,
+      connection.id,
+    );
+  }
+
+  @Get('connections/:publicId/runs')
+  async runs(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+  ) {
+    const branchId = branch(user);
+    const connection = await this.connections.findScoped(
+      user.tenantId,
+      branchId,
+      publicId,
+    );
+    return this.sync.listRuns(user.tenantId, branchId, connection.id);
+  }
+
+  @Get('connections/:publicId/reconciliation/issues')
+  async issues(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+  ) {
+    const branchId = branch(user);
+    const connection = await this.connections.findScoped(
+      user.tenantId,
+      branchId,
+      publicId,
+    );
+    return this.reconciliation.listIssues(
+      user.tenantId,
+      branchId,
+      connection.id,
+    );
+  }
+
+  @Get('connections/:publicId/reconciliation/mapping-suggestions')
+  async mappingSuggestions(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+  ) {
+    const branchId = branch(user);
+    const connection = await this.connections.findScoped(
+      user.tenantId,
+      branchId,
+      publicId,
+    );
+    return this.reconciliation.mappingSuggestions(
+      user.tenantId,
+      branchId,
+      connection.id,
+    );
+  }
+
+  @Post('connections/:publicId/reconciliation/mapping-suggestions/apply')
+  @UseGuards(StepUpGuard)
+  async applyMappingSuggestions(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+    @Body()
+    body: { suggestionIds?: string[]; confirm?: string; reason?: string },
+  ) {
+    const branchId = branch(user);
+    const connection = await this.connections.findScoped(
+      user.tenantId,
+      branchId,
+      publicId,
+    );
+    return this.reconciliation.applyMappingSuggestions({
+      tenantId: user.tenantId,
+      branchId,
+      connectionId: connection.id,
+      publicId,
+      suggestionIds: Array.isArray(body.suggestionIds)
+        ? body.suggestionIds.map(String)
+        : [],
+      confirm: String(body.confirm ?? ''),
+      actorId: user.sub,
+      reason: String(body.reason ?? ''),
+    });
+  }
+
+  @Post('connections/:publicId/reconciliation/issues/:issueId/map')
+  @UseGuards(StepUpGuard)
+  async mapIssue(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+    @Param('issueId') issueId: string,
+    @Body()
+    body: { localEntityId?: string; confirm?: string; reason?: string },
+  ) {
+    const branchId = branch(user);
+    const connection = await this.connections.findScoped(
+      user.tenantId,
+      branchId,
+      publicId,
+    );
+    return this.reconciliation.mapIssue({
+      tenantId: user.tenantId,
+      branchId,
+      connectionId: connection.id,
+      issueId,
+      localEntityId: String(body.localEntityId ?? ''),
+      confirm: String(body.confirm ?? ''),
+      actorId: user.sub,
+      reason: String(body.reason ?? ''),
+    });
+  }
+}
+
+function branch(user: JwtPayload) {
+  if (!user.branchId)
+    throw new BadRequestException('Usuario sem filial ativa.');
+  return user.branchId;
+}
+
+function asJson(value: unknown): Prisma.InputJsonValue | undefined {
+  if (value === undefined) return undefined;
+  return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
+}
+
+function integrationMode(value: unknown): IntegrationMode | undefined {
+  if (value === undefined) return undefined;
+  if (value === 'SHADOW_READ_ONLY') return IntegrationMode.SHADOW_READ_ONLY;
+  if (value === 'READ_ONLY') return IntegrationMode.READ_ONLY;
+  throw new BadRequestException('Modo da integracao invalido.');
+}
+
+function integrationStatus(
+  value: unknown,
+): 'DRAFT' | 'PAUSED' | 'DISCONNECTED' | undefined {
+  if (value === undefined) return undefined;
+  if (value === IntegrationConnectionStatus.DRAFT) return 'DRAFT';
+  if (value === IntegrationConnectionStatus.PAUSED) return 'PAUSED';
+  if (value === IntegrationConnectionStatus.DISCONNECTED) {
+    return 'DISCONNECTED';
+  }
+  throw new BadRequestException('Status da integracao invalido.');
+}

@@ -5,18 +5,16 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import type { Evidence, Statement } from '../guard/truth-guard';
 import { CostGuardService } from '../common/cost-guard.service';
+import { estimateAiCostCents, maximumAiCostCents } from '../common/ai-cost';
+import {
+  AiUsageQuotaService,
+  type AiCallQuotaLease,
+} from '../common/ai-usage-quota.service';
 
-/** Contexto p/ observabilidade (AiPromptLog) — opcional, nunca bloqueia. */
+/** Escopo obrigatorio para quota, isolamento e observabilidade (AiPromptLog). */
 export interface ComposeContext {
   tenantId: string;
   branchId: string;
-}
-
-/** Estimativa de custo (centavos) — preços de referência do Sonnet. */
-function estimateCostCents(inputTokens: number, outputTokens: number): number {
-  const inputUsd = (inputTokens / 1_000_000) * 3;
-  const outputUsd = (outputTokens / 1_000_000) * 15;
-  return Math.round((inputUsd + outputUsd) * 100);
 }
 
 /** Chave de cache: evidência (ref+resumo) + risco + presença de aprendizado. */
@@ -61,6 +59,7 @@ export class AnthropicComposer {
     configService: ConfigService,
     private readonly prisma: PrismaService,
     private readonly costGuard: CostGuardService,
+    private readonly quota: AiUsageQuotaService,
   ) {
     const apiKey = configService.get<string>('ANTHROPIC_API_KEY');
     this.model = configService.get<string>(
@@ -85,6 +84,9 @@ export class AnthropicComposer {
     ctx: ComposeContext | null = null,
   ): Promise<Statement[] | null> {
     if (!this.client) return null;
+    // Nunca permita uma chamada faturavel sem escopo comercial verificavel.
+    // Chamadores legados sem contexto recebem o fallback deterministico.
+    if (!ctx) return null;
     const startedAt = Date.now();
 
     // Cache-hit: evidência idêntica na janela → devolve a última redação do
@@ -110,7 +112,7 @@ export class AnthropicComposer {
     // Circuit breaker de custo: cache-hit é grátis (passa acima), mas uma CHAMADA
     // nova de rede só acontece dentro do teto diário do tenant. Estourou → null
     // (cai no determinístico), sem derrubar nada.
-    if (ctx && !(await this.costGuard.withinBudget(ctx.tenantId))) {
+    if (!(await this.costGuard.withinBudget(ctx.tenantId))) {
       return null;
     }
 
@@ -142,13 +144,37 @@ export class AnthropicComposer {
       (learningContext ? `${learningContext}\n\n` : '') +
       'Gere as recomendações operacionais fundamentadas.';
 
+    const request = {
+      model: this.model,
+      max_tokens: 700,
+      system,
+      messages: [{ role: 'user' as const, content: user }],
+    };
+    let quotaLease: AiCallQuotaLease | null = null;
     try {
-      const response = await this.client.messages.create({
-        model: this.model,
-        max_tokens: 700,
-        system,
-        messages: [{ role: 'user', content: user }],
+      quotaLease = await this.quota.reserveCall({
+        tenantId: ctx.tenantId,
+        branchId: ctx.branchId,
+        maximumCostCents: maximumAiCostCents(request, request.max_tokens),
       });
+      let response: Awaited<ReturnType<Anthropic['messages']['create']>>;
+      try {
+        response = await this.client.messages.create(request);
+      } catch (error) {
+        if (quotaLease) await this.finalizeFailedQuota(quotaLease);
+        throw error;
+      }
+      if (quotaLease) {
+        await this.quota
+          .finalizeCall(
+            quotaLease,
+            estimateAiCostCents(
+              response.usage?.input_tokens ?? 0,
+              response.usage?.output_tokens ?? 0,
+            ),
+          )
+          .catch((error: unknown) => this.logQuotaFailure(error));
+      }
       const text = response.content
         .map((block) => (block.type === 'text' ? block.text : ''))
         .join('');
@@ -238,7 +264,7 @@ export class AnthropicComposer {
                 }
               : Prisma.JsonNull,
           latencyMs: Date.now() - entry.startedAt,
-          costCents: estimateCostCents(entry.inputTokens, entry.outputTokens),
+          costCents: estimateAiCostCents(entry.inputTokens, entry.outputTokens),
           error: entry.error,
         },
       })
@@ -246,6 +272,19 @@ export class AnthropicComposer {
         const message = error instanceof Error ? error.message : String(error);
         this.logger.warn(`AiPromptLog falhou: ${message}`);
       });
+  }
+
+  private async finalizeFailedQuota(lease: AiCallQuotaLease) {
+    await this.quota
+      .finalizeFailedCall(lease)
+      .catch((error: unknown) => this.logQuotaFailure(error));
+  }
+
+  private logQuotaFailure(error: unknown) {
+    const errorType = error instanceof Error ? error.name : 'unknown';
+    this.logger.error(
+      JSON.stringify({ event: 'ai_quota_finalize_failed', errorType }),
+    );
   }
 
   /** Extrai o array JSON da resposta de forma defensiva. */

@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import {
   retentionPurgeConfirmation,
+  retentionResourceScopePredicate,
   RetentionService,
 } from './retention.service';
 
@@ -15,6 +16,13 @@ const SCOPE = {
 type MockContext = ReturnType<typeof createContext>;
 
 describe('RetentionService', () => {
+  it('excludes tenant-wide ledger resources from branch-scoped runs', () => {
+    expect(retentionResourceScopePredicate({ branchScoped: false })).toBe(
+      '$2::text IS NULL',
+    );
+    expect(retentionResourceScopePredicate({})).toContain('t."branchId"');
+  });
+
   it('produces an audited dry-run without issuing a delete', async () => {
     const context = createContext();
     context.queryRaw

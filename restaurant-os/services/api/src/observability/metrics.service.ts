@@ -1,9 +1,16 @@
 import { Injectable } from '@nestjs/common';
+import type { BackgroundWorkerLane } from '../background-jobs/background-jobs.types';
 
 const HTTP_DURATION_BUCKETS_SECONDS = [
   0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10,
 ];
 const MAX_INBOX_METRIC_CONSUMERS = 32;
+const WORKER_LANES: readonly BackgroundWorkerLane[] = [
+  'legacy',
+  'critical',
+  'outbound',
+  'analytics',
+];
 
 type HttpObservation = {
   method: string;
@@ -44,6 +51,10 @@ export type BackgroundJobsMetricSnapshot = {
   maxSnapshotAgeSeconds: number;
   probeReady: boolean;
   activeWorkers: number;
+  workerLanes: Record<
+    BackgroundWorkerLane,
+    { required: boolean; activeWorkers: number }
+  >;
   heartbeatAgeSeconds: number | null;
   queueJobs: {
     waiting: number;
@@ -456,9 +467,20 @@ export class MetricsService {
       '# HELP restaurant_os_background_jobs_worker_heartbeat_age_seconds Idade do heartbeat mais recente; -1 significa ausente.',
       '# TYPE restaurant_os_background_jobs_worker_heartbeat_age_seconds gauge',
       `restaurant_os_background_jobs_worker_heartbeat_age_seconds ${(snapshot.heartbeatAgeSeconds ?? -1).toFixed(3)}`,
+      '# HELP restaurant_os_background_jobs_worker_lane_required Lane de worker exigida pela configuracao efetiva.',
+      '# TYPE restaurant_os_background_jobs_worker_lane_required gauge',
+      '# HELP restaurant_os_background_jobs_worker_lane_active Workers com heartbeat valido por lane.',
+      '# TYPE restaurant_os_background_jobs_worker_lane_active gauge',
       '# HELP restaurant_os_background_jobs_queue_jobs Jobs retidos por estado na fila operacional.',
       '# TYPE restaurant_os_background_jobs_queue_jobs gauge',
     );
+    for (const lane of WORKER_LANES) {
+      const state = snapshot.workerLanes[lane];
+      lines.push(
+        `restaurant_os_background_jobs_worker_lane_required${labelSet({ lane })} ${state.required ? 1 : 0}`,
+        `restaurant_os_background_jobs_worker_lane_active${labelSet({ lane })} ${state.activeWorkers}`,
+      );
+    }
 
     const states: Array<[string, number]> = [
       ['waiting', snapshot.queueJobs.waiting],

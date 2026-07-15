@@ -4,7 +4,11 @@ import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { MetricsService } from '../observability/metrics.service';
 import type { InboxDelivery } from './domain-events.types';
-import { InboxEnvelopeConflictError, InboxService } from './inbox.service';
+import {
+  InboxEnvelopeConflictError,
+  InboxForeignKeyViolationError,
+  InboxService,
+} from './inbox.service';
 
 describe('transactional Inbox database boundary', () => {
   let prismaA: PrismaService;
@@ -188,9 +192,9 @@ describe('transactional Inbox database boundary', () => {
       createEffect(tx, forged, riskLevel),
     );
 
-    await expect(inboxA.process(forged, handler)).rejects.toMatchObject({
-      code: 'P2003',
-    });
+    await expect(inboxA.process(forged, handler)).rejects.toBeInstanceOf(
+      InboxForeignKeyViolationError,
+    );
     expect(handler).not.toHaveBeenCalled();
     await expect(
       prismaA.operationalMetricSnapshot.count({ where: { riskLevel } }),

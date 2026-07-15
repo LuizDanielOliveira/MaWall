@@ -15,7 +15,13 @@ const MAIN_ENTRYPOINT = fileURLToPath(
 const WORKER_ENTRYPOINT = fileURLToPath(
   new URL('../dist/worker.js', import.meta.url),
 );
-const QUEUE_NAME = 'background-v1';
+const LEGACY_QUEUE_NAME = 'background-v1';
+const LANE_QUEUE_NAMES = Object.freeze({
+  critical: 'background-critical-v1',
+  outbound: 'background-outbound-v1',
+  analytics: 'background-analytics-v1',
+});
+const WORKER_PROFILES = Object.freeze(['critical', 'outbound', 'analytics']);
 const LOCAL_HOSTS = new Set([
   'localhost',
   '127.0.0.1',
@@ -56,9 +62,9 @@ const redisConnection = bullMqConnection(redisUrl);
 let schemaCreated = false;
 let adminClient;
 let redisClient;
-let queue;
-let queueEvents;
-let workerProcess;
+const queues = new Map();
+const queueEvents = new Map();
+const workerProcesses = new Map();
 let apiProcess;
 let proofSucceeded = false;
 
@@ -102,32 +108,74 @@ try {
     COMMAND_TIMEOUT_MS,
   );
 
-  queue = new Queue(QUEUE_NAME, {
-    connection: redisConnection,
-    prefix: queuePrefix,
-  });
-  queueEvents = new QueueEvents(QUEUE_NAME, {
-    connection: redisConnection,
-    prefix: queuePrefix,
-  });
+  for (const [lane, queueName] of Object.entries(LANE_QUEUE_NAMES)) {
+    queues.set(
+      lane,
+      new Queue(queueName, {
+        connection: redisConnection,
+        prefix: queuePrefix,
+      }),
+    );
+    queueEvents.set(
+      lane,
+      new QueueEvents(queueName, {
+        connection: redisConnection,
+        prefix: queuePrefix,
+      }),
+    );
+  }
   await withTimeout(
-    Promise.all([queue.waitUntilReady(), queueEvents.waitUntilReady()]),
+    Promise.all([
+      ...[...queues.values()].map((observedQueue) =>
+        observedQueue.waitUntilReady(),
+      ),
+      ...[...queueEvents.values()].map((events) => events.waitUntilReady()),
+    ]),
     PHASE_TIMEOUT_MS,
-    'BullMQ observer startup',
+    'BullMQ lane observers startup',
   );
 
-  const completedJob = waitForCompletedJob(queue, queueEvents, {
+  const criticalQueue = requiredLaneResource(queues, 'critical');
+  const criticalEvents = requiredLaneResource(queueEvents, 'critical');
+  const outboundQueue = requiredLaneResource(queues, 'outbound');
+  const outboundEvents = requiredLaneResource(queueEvents, 'outbound');
+  const analyticsQueue = requiredLaneResource(queues, 'analytics');
+  const analyticsEvents = requiredLaneResource(queueEvents, 'analytics');
+  const completedJob = waitForCompletedJob(criticalQueue, criticalEvents, {
     name: 'deadline.scan',
   });
 
-  workerProcess = startApplicationProcess(
-    'worker',
-    WORKER_ENTRYPOINT,
-    childEnvironment,
-  );
-  await waitForLog(workerProcess, 'Background worker pronto', PHASE_TIMEOUT_MS);
+  const [criticalPort, outboundPort, analyticsPort, apiPort] =
+    await availablePorts(4);
+  const workerPorts = new Map([
+    ['critical', criticalPort],
+    ['outbound', outboundPort],
+    ['analytics', analyticsPort],
+  ]);
+  const workerReadiness = {};
+  for (const profile of WORKER_PROFILES) {
+    const port = requiredLaneResource(workerPorts, profile);
+    const worker = startApplicationProcess(
+      `worker-${profile}`,
+      WORKER_ENTRYPOINT,
+      { ...childEnvironment, PORT: String(port) },
+      [`--profile=${profile}`],
+    );
+    workerProcesses.set(profile, worker);
+    await waitForLog(
+      worker,
+      `Background worker pronto queue=${LANE_QUEUE_NAMES[profile]}`,
+      PHASE_TIMEOUT_MS,
+    );
+    await waitForLog(
+      worker,
+      'Realtime effect publisher connected to Redis',
+      PHASE_TIMEOUT_MS,
+    );
+    assertExclusiveWorkerLane(worker, profile);
+    workerReadiness[profile] = await waitForWorkerReady(port, worker, profile);
+  }
 
-  const port = await availablePort();
   apiProcess = startApplicationProcess('api', MAIN_ENTRYPOINT, {
     ...childEnvironment,
     // O worker recebe os ciclos para a prova manual; a API agenda somente o
@@ -135,10 +183,15 @@ try {
     PATTERN_MONITOR_ENABLED: 'false',
     OUTCOME_MONITOR_ENABLED: 'false',
     CONSOLIDATION_MONITOR_ENABLED: 'false',
-    PORT: String(port),
+    PORT: String(apiPort),
   });
 
-  const producerStatus = await waitForProducer(port, apiProcess);
+  await waitForLog(
+    apiProcess,
+    'Realtime Redis adapter enabled',
+    PHASE_TIMEOUT_MS,
+  );
+  const producerStatus = await waitForProducer(apiPort, apiProcess);
   const completed = await withTimeout(
     completedJob,
     PHASE_TIMEOUT_MS,
@@ -199,14 +252,14 @@ try {
   const sinapseSlotBase = Date.now() + 60_000;
   await seedPhantomLease(adminClient, schema, 'sinapse.pattern.refresh', 3_000);
   const pattern = await enqueueRecoveredManualCycle(
-    queue,
-    queueEvents,
+    analyticsQueue,
+    analyticsEvents,
     'sinapse.pattern.refresh',
     new Date(sinapseSlotBase).toISOString(),
   );
   const outcome = await enqueueManualCycle(
-    queue,
-    queueEvents,
+    analyticsQueue,
+    analyticsEvents,
     'sinapse.outcome.evaluate',
     new Date(sinapseSlotBase + 1_000).toISOString(),
   );
@@ -228,8 +281,8 @@ try {
     'recoveryFailures',
   ]);
   const consolidation = await enqueueManualCycle(
-    queue,
-    queueEvents,
+    analyticsQueue,
+    analyticsEvents,
     'sinapse.consolidation.run',
     new Date(sinapseSlotBase + 2_000).toISOString(),
   );
@@ -243,6 +296,21 @@ try {
     'prunedMemories',
   ]);
 
+  const outbound = await enqueueManualCycle(
+    outboundQueue,
+    outboundEvents,
+    'integration.sync',
+    new Date(sinapseSlotBase + 3_000).toISOString(),
+  );
+  if (
+    outbound.returnvalue?.executed !== false ||
+    outbound.returnvalue?.reason !== 'disabled'
+  ) {
+    throw new Error(
+      `Outbound lane did not consume the intentionally disabled integration cycle: ${JSON.stringify(outbound.returnvalue)}`,
+    );
+  }
+
   const watermarks = await readCompletedWatermarks(adminClient, schema, [
     ['sinapse.pattern.refresh', pattern.scheduledAt],
     ['sinapse.outcome.evaluate', outcome.scheduledAt],
@@ -254,9 +322,22 @@ try {
     JSON.stringify({
       event: 'background_jobs_process_proof_passed',
       apiPid: apiProcess.child.pid,
-      workerPid: workerProcess.child.pid,
+      workerPids: Object.fromEntries(
+        [...workerProcesses].map(([profile, processState]) => [
+          profile,
+          processState.child.pid,
+        ]),
+      ),
+      workerReadiness,
       producerState: producerStatus.producer.state,
+      producerTopology: producerStatus.topology,
+      producerQueues: producerStatus.producer.queues,
+      realtime: {
+        apiAdapter: 'up',
+        workerEmitters: [...WORKER_PROFILES],
+      },
       completedJob: completed.name,
+      completedLane: 'critical',
       logicalSlot,
       scanned: completed.returnvalue.detail.scanned,
       breached: completed.returnvalue.detail.breached,
@@ -266,6 +347,11 @@ try {
         consolidation: consolidation.returnvalue.detail,
         completedWatermarks: watermarks,
       },
+      outbound: {
+        lane: 'outbound',
+        job: outbound.name,
+        result: outbound.returnvalue,
+      },
     }),
   );
 } catch (error) {
@@ -273,17 +359,22 @@ try {
     `[background-jobs-proof] ${error instanceof Error ? error.message : String(error)}`,
   );
   printProcessTail(apiProcess);
-  printProcessTail(workerProcess);
+  for (const worker of workerProcesses.values()) printProcessTail(worker);
   process.exitCode = 1;
 } finally {
   await terminateProcess(apiProcess);
-  await terminateProcess(workerProcess);
+  await Promise.allSettled(
+    [...workerProcesses.values()].map((worker) => terminateProcess(worker)),
+  );
 
   try {
     const closeResults = await withTimeout(
-      Promise.allSettled([queueEvents?.close(), queue?.close()]),
+      Promise.allSettled([
+        ...[...queueEvents.values()].map((events) => events.close()),
+        ...[...queues.values()].map((observedQueue) => observedQueue.close()),
+      ]),
       5_000,
-      'BullMQ observer cleanup',
+      'BullMQ lane observers cleanup',
     );
     const closeFailure = closeResults.find(
       (result) => result.status === 'rejected',
@@ -295,7 +386,12 @@ try {
     console.error(
       `[background-jobs-proof] BullMQ cleanup failed: ${error instanceof Error ? error.message : String(error)}`,
     );
-    await Promise.allSettled([queueEvents?.disconnect(), queue?.disconnect()]);
+    await Promise.allSettled([
+      ...[...queueEvents.values()].map((events) => events.disconnect()),
+      ...[...queues.values()].map((observedQueue) =>
+        observedQueue.disconnect(),
+      ),
+    ]);
   }
 
   if (redisClient) {
@@ -402,12 +498,14 @@ function processEnvironment(databaseUrl, redis) {
     ...process.env,
     NODE_ENV: 'production',
     DATABASE_URL: databaseUrl.toString(),
-    DATABASE_POOL_SIZE: '5',
+    DATABASE_POOL_SIZE: '8',
     REDIS_URL: redis.toString(),
     BACKGROUND_JOBS_MODE: 'queue',
     BACKGROUND_JOBS_ROLE: 'api',
+    BACKGROUND_JOBS_TOPOLOGY: 'lanes',
+    BACKGROUND_JOBS_WORKER_LANES: '',
+    BACKGROUND_JOBS_DRAIN_LEGACY: 'false',
     BACKGROUND_JOBS_QUEUE_PREFIX: queuePrefix,
-    BACKGROUND_JOBS_CONCURRENCY: '3',
     BACKGROUND_JOBS_ATTEMPTS: '1',
     BACKGROUND_JOBS_BACKOFF_MS: '100',
     BACKGROUND_JOBS_LOCK_DURATION_MS: '30000',
@@ -421,8 +519,11 @@ function processEnvironment(databaseUrl, redis) {
     PROJECTIONS_SCHEDULER_ENABLED: 'false',
     DEADLINE_MONITOR_ENABLED: 'true',
     DEADLINE_MONITOR_INTERVAL_MS: '500',
-    REALTIME_REDIS_ADAPTER_ENABLED: 'false',
+    REALTIME_REDIS_ADAPTER_ENABLED: 'true',
+    REALTIME_REDIS_EMITTER_ENABLED: 'true',
     OUTBOX_RELAY_ENABLED: 'false',
+    WEBHOOKS_ENABLED: 'false',
+    INTEGRATION_SYNC_ENABLED: 'false',
     ALERTS_ENGINE_ENABLED: 'false',
     LOAD_MONITOR_ENABLED: 'false',
     PATTERN_MONITOR_ENABLED: 'true',
@@ -497,10 +598,15 @@ async function runPnpm(args, environment, timeoutMs) {
   }
 }
 
-function startApplicationProcess(label, entrypoint, environment) {
+function startApplicationProcess(
+  label,
+  entrypoint,
+  environment,
+  arguments_ = [],
+) {
   return captureProcess(
     label,
-    spawn(process.execPath, [entrypoint], {
+    spawn(process.execPath, [entrypoint, ...arguments_], {
       cwd: API_DIRECTORY,
       env: environment,
       shell: false,
@@ -560,8 +666,13 @@ async function waitForProducer(port, state) {
             if (
               status.mode !== 'queue' ||
               status.role !== 'api' ||
+              status.topology !== 'lanes' ||
               status.producer?.enabled !== true ||
-              status.worker?.enabled !== false
+              status.worker?.enabled !== false ||
+              !hasExactMembers(status.producer?.queues, [
+                LEGACY_QUEUE_NAME,
+                ...Object.values(LANE_QUEUE_NAMES),
+              ])
             ) {
               throw new Error(
                 `API process has an unsafe runtime: ${lastStatus}`,
@@ -582,6 +693,41 @@ async function waitForProducer(port, state) {
     })(),
     PHASE_TIMEOUT_MS,
     () => `API producer readiness (last status: ${lastStatus})`,
+  );
+}
+
+async function waitForWorkerReady(port, state, profile) {
+  let lastStatus = 'unreachable';
+  return withTimeout(
+    (async () => {
+      for (;;) {
+        assertProcessRunning(state);
+        try {
+          const response = await fetch(
+            `http://127.0.0.1:${port}/health/ready`,
+            { signal: AbortSignal.timeout(1_000) },
+          );
+          const status = await response.json();
+          lastStatus = JSON.stringify(status);
+          if (
+            response.ok &&
+            status.status === 'ready' &&
+            status.component === 'background-worker'
+          ) {
+            return {
+              port,
+              status: status.status,
+              queue: LANE_QUEUE_NAMES[profile],
+            };
+          }
+        } catch {
+          // O processo e a resposta sao reavaliados ate o limite da fase.
+        }
+        await delay(100);
+      }
+    })(),
+    PHASE_TIMEOUT_MS,
+    () => `${profile} worker readiness (last status: ${lastStatus})`,
   );
 }
 
@@ -620,6 +766,32 @@ function waitForCompletedJob(observedQueue, events, expectation = {}) {
     events.on('completed', onCompleted);
     events.on('error', onError);
   });
+}
+
+function requiredLaneResource(resources, lane) {
+  const resource = resources.get(lane);
+  if (!resource) throw new Error(`Missing process-proof resource for ${lane}`);
+  return resource;
+}
+
+function hasExactMembers(value, expected) {
+  return (
+    Array.isArray(value) &&
+    value.length === expected.length &&
+    expected.every((item) => value.includes(item))
+  );
+}
+
+function assertExclusiveWorkerLane(state, profile) {
+  const ownedQueues = [
+    ...state.stdout.matchAll(/Background worker pronto queue=([^\s]+)/g),
+  ].map((match) => match[1]);
+  const expected = LANE_QUEUE_NAMES[profile];
+  if (!hasExactMembers(ownedQueues, [expected])) {
+    throw new Error(
+      `${profile} worker owns unexpected queues: ${JSON.stringify(ownedQueues)}`,
+    );
+  }
 }
 
 async function enqueueRecoveredManualCycle(
@@ -848,19 +1020,32 @@ async function deleteNamespacedRedisKeys(client, prefix) {
   );
 }
 
-async function availablePort() {
-  const server = createServer();
-  await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
-  });
-  const address = server.address();
-  const port = typeof address === 'object' && address ? address.port : null;
-  await new Promise((resolve, reject) =>
-    server.close((error) => (error ? reject(error) : resolve())),
-  );
-  if (!port) throw new Error('Unable to allocate an API port');
-  return port;
+async function availablePorts(count) {
+  const servers = [];
+  try {
+    for (let index = 0; index < count; index += 1) {
+      const server = createServer();
+      servers.push(server);
+      await new Promise((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(0, '127.0.0.1', resolve);
+      });
+    }
+    const ports = servers.map((server) => {
+      const address = server.address();
+      return typeof address === 'object' && address ? address.port : null;
+    });
+    if (ports.some((port) => !port) || new Set(ports).size !== count) {
+      throw new Error('Unable to allocate unique process-proof ports');
+    }
+    return ports;
+  } finally {
+    await Promise.all(
+      servers.map(
+        (server) => new Promise((resolve) => server.close(() => resolve())),
+      ),
+    );
+  }
 }
 
 function withTimeout(promise, timeoutMs, label) {

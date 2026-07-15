@@ -128,10 +128,6 @@ export function LoginPage() {
     <main className="login-shell">
       <div className="login-frame">
         <section className="login-visual" aria-label="Operação do restaurante">
-          <img
-            src="/login-restaurant-operations.jpg"
-            alt="Equipe conduzindo a operação de um restaurante"
-          />
           <div className="login-visual-shade" aria-hidden="true" />
 
           <motion.div

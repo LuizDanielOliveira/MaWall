@@ -6,6 +6,8 @@ import {
 } from '@nestjs/common';
 import * as argon2 from 'argon2';
 import { AuditLogService } from '../audit/audit.service';
+import { CommercialProvisioningService } from '../commercial/commercial-provisioning.service';
+import { ResourceCapacityService } from '../commercial/resource-capacity.service';
 import { PrismaService } from '../database/prisma.service';
 import { seedDefaultFloorMap } from '../floor-maps/default-floor-map';
 
@@ -34,6 +36,8 @@ export class TenantsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLogService: AuditLogService,
+    private readonly commercialProvisioning: CommercialProvisioningService,
+    private readonly capacity: ResourceCapacityService,
   ) {}
 
   async findCurrent(tenantId: string) {
@@ -278,6 +282,13 @@ export class TenantsService {
 
     const result = await this.prisma.$transaction(async (tx) => {
       const tenant = await tx.tenant.create({ data: { name, slug } });
+      await this.commercialProvisioning.provisionTrialWithin(
+        tx,
+        tenant.id,
+        actorEmail,
+      );
+
+      await this.capacity.assertBranchCreationAllowedWithin(tx, tenant.id);
 
       const branch = await tx.branch.create({
         data: {
@@ -315,6 +326,7 @@ export class TenantsService {
         }
       }
 
+      await this.capacity.assertUserActivationAllowedWithin(tx, tenant.id);
       const owner = await tx.user.create({
         data: {
           tenantId: tenant.id,

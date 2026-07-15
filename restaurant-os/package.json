@@ -3,6 +3,9 @@
   "private": true,
   "type": "module",
   "packageManager": "pnpm@11.9.0+sha512.bd682d5d03fe525ef7c9fd6780c6884d1e756ac4c9c9fe00c538782824310dcf90e3ddc4f53835f06dfaebd5085e41855e0bcbb3b60de2ac5bbab89e5036f03b",
+  "engines": {
+    "node": "22.23.1"
+  },
   "scripts": {
     "dev": "pnpm dev:bootstrap && turbo dev",
     "dev:apps": "turbo dev",
@@ -18,6 +21,11 @@
     "check:scientific-language": "node ./scripts/check-scientific-language.mjs",
     "check:deploy-contract": "node ./scripts/check-deploy-contract.mjs",
     "check:operations-contract": "node ./scripts/check-operations-contract.mjs",
+    "check:web:bundle": "node ./scripts/check-web-bundle-budget.mjs",
+    "check:web:security": "node ./scripts/check-web-security-baseline.mjs",
+    "check:web:a11y": "node ./scripts/check-web-accessibility-contract.mjs",
+    "check:web:browser": "node ./scripts/check-web-browser-quality.mjs",
+    "check:web:quality": "pnpm check:web:bundle && pnpm check:web:security && pnpm check:web:a11y && pnpm check:web:browser",
     "observability:config": "docker compose --file ./deploy/observability/compose.yml config --quiet",
     "observability:promtool:config": "docker compose --file ./deploy/observability/compose.yml run --rm --no-deps --entrypoint /bin/promtool prometheus check config /etc/prometheus/prometheus.yml",
     "observability:promtool:rules": "docker compose --file ./deploy/observability/compose.yml run --rm --no-deps --entrypoint /bin/promtool prometheus check rules /etc/prometheus/alerts.yml",
@@ -40,6 +48,7 @@
     "test": "turbo test",
     "test:unit": "pnpm --filter api test:unit",
     "test:integration": "pnpm --filter api test:integration",
+    "test:redpanda:deploy": "node ./scripts/prove-redpanda-deploy.mjs",
     "test:outbox-kafka:process": "pnpm --filter api test:outbox-kafka:process",
     "test:e2e": "pnpm --filter api test:e2e",
     "ci:static": "pnpm check:tenant-isolation && pnpm check:mfa-runtime && pnpm check:scientific-language && pnpm check:deploy-contract && pnpm check:operations-contract && pnpm lint:check && pnpm typecheck && pnpm build && pnpm test:unit",
@@ -48,6 +57,6 @@
   "devDependencies": {
     "prettier": "latest",
     "turbo": "2.10.0",
-    "typescript": "latest"
+    "typescript": "5.9.3"
   }
 }

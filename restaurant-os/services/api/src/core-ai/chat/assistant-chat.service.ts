@@ -15,6 +15,8 @@ import { BanditService } from '../learning/bandit.service';
 import { EconomicsService } from '../economics/economics.service';
 import { CostGuardService } from '../common/cost-guard.service';
 import { normalizeConfig } from '../../delivery/delivery-zones';
+import { estimateAiCostCents, maximumAiCostCents } from '../common/ai-cost';
+import { AiUsageQuotaService } from '../common/ai-usage-quota.service';
 
 /**
  * "Pergunte ao cérebro" (Degrau 3). O Claude responde perguntas do gestor com
@@ -210,6 +212,7 @@ export class AssistantChatService {
     private readonly bandit: BanditService,
     private readonly economics: EconomicsService,
     private readonly costGuard: CostGuardService,
+    private readonly quota: AiUsageQuotaService,
   ) {
     const apiKey = configService.get<string>('ANTHROPIC_API_KEY');
     this.model = configService.get<string>(
@@ -314,7 +317,13 @@ export class AssistantChatService {
       : false;
     if (this.client && budgetOk) {
       try {
-        const result = await this.runLlm(question, history, runTool);
+        const result = await this.runLlm(
+          tenantId,
+          branchId,
+          question,
+          history,
+          runTool,
+        );
         answer = result.answer;
         source = 'llm';
         inputTokens = result.inputTokens;
@@ -396,6 +405,8 @@ export class AssistantChatService {
 
   /** Loop de tool-use do Claude, limitado a poucas rodadas. */
   private async runLlm(
+    tenantId: string,
+    branchId: string,
     question: string,
     history: ChatMessage[],
     runTool: (
@@ -403,7 +414,6 @@ export class AssistantChatService {
       input?: Record<string, unknown>,
     ) => Promise<unknown>,
   ): Promise<{ answer: string; inputTokens: number; outputTokens: number }> {
-    const client = this.client as Anthropic;
     const messages: Anthropic.MessageParam[] = [
       ...history.slice(-MAX_HISTORY).map((m) => ({
         role: m.role,
@@ -416,7 +426,7 @@ export class AssistantChatService {
     let outputTokens = 0;
 
     for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
-      const response = await client.messages.create({
+      const response = await this.callLlm(tenantId, branchId, {
         model: this.model,
         max_tokens: 2200,
         system: SYSTEM_PROMPT,
@@ -461,7 +471,7 @@ export class AssistantChatService {
 
     // Estourou as rodadas (ou veio vazio): pede o fechamento textual SEM mais
     // ferramentas, com bastante espaço para a análise + sugestões/receitas.
-    const final = await client.messages.create({
+    const final = await this.callLlm(tenantId, branchId, {
       model: this.model,
       max_tokens: 2000,
       system: SYSTEM_PROMPT,
@@ -486,6 +496,45 @@ export class AssistantChatService {
       inputTokens,
       outputTokens,
     };
+  }
+
+  private async callLlm(
+    tenantId: string,
+    branchId: string,
+    request: Anthropic.MessageCreateParamsNonStreaming,
+  ): Promise<Anthropic.Message> {
+    const client = this.client as Anthropic;
+    const lease = await this.quota.reserveCall({
+      tenantId,
+      branchId,
+      maximumCostCents: maximumAiCostCents(request, request.max_tokens),
+    });
+    let response: Anthropic.Message;
+    try {
+      response = await client.messages.create(request);
+    } catch (error) {
+      await this.quota
+        .finalizeFailedCall(lease)
+        .catch((quotaError: unknown) => this.logQuotaFailure(quotaError));
+      throw error;
+    }
+    await this.quota
+      .finalizeCall(
+        lease,
+        estimateAiCostCents(
+          response.usage?.input_tokens ?? 0,
+          response.usage?.output_tokens ?? 0,
+        ),
+      )
+      .catch((error: unknown) => this.logQuotaFailure(error));
+    return response;
+  }
+
+  private logQuotaFailure(error: unknown) {
+    const errorType = error instanceof Error ? error.name : 'unknown';
+    this.logger.error(
+      JSON.stringify({ event: 'ai_quota_finalize_failed', errorType }),
+    );
   }
 
   /** Fallback sem LLM: resume a situação a partir das ferramentas (honesto). */
@@ -668,8 +717,6 @@ export class AssistantChatService {
         },
       });
       if (entry.source === 'llm') {
-        const inputUsd = (entry.inputTokens / 1_000_000) * 3;
-        const outputUsd = (entry.outputTokens / 1_000_000) * 15;
         await this.prisma.aiPromptLog.create({
           data: {
             tenantId,
@@ -683,7 +730,10 @@ export class AssistantChatService {
               outputTokens: entry.outputTokens,
             },
             latencyMs: entry.latencyMs,
-            costCents: Math.round((inputUsd + outputUsd) * 100),
+            costCents: estimateAiCostCents(
+              entry.inputTokens,
+              entry.outputTokens,
+            ),
           },
         });
       }

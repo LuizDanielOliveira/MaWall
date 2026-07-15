@@ -1,0 +1,1147 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
+import {
+  IntegrationConnectionStatus,
+  IntegrationMode,
+  Prisma,
+} from '@prisma/client';
+import { PrismaService } from '../database/prisma.service';
+import { EntitlementsService } from '../commercial/entitlements.service';
+import { SecretResolverService } from '../secrets/secret-resolver.service';
+import { AdapterRegistryService } from './adapter-registry.service';
+import { NUVEM_FISCAL_MAX_DOCUMENT_IDS } from './adapters/nuvem-fiscal.adapter';
+import type { AdapterContext } from './contracts/integration-adapter';
+import { canonicalChecksum } from './fiscal-projection';
+
+export interface CreateConnectionInput {
+  tenantId: string;
+  branchId: string;
+  provider: string;
+  displayName: string;
+  mode?: IntegrationMode;
+  externalAccountRef?: string | null;
+  secretRef?: string | null;
+  config?: Prisma.InputJsonValue;
+  createdBy?: string | null;
+}
+
+@Injectable()
+export class IntegrationConnectionsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly registry: AdapterRegistryService,
+    private readonly entitlements: EntitlementsService,
+    private readonly secrets: SecretResolverService,
+  ) {}
+
+  providers() {
+    return this.registry.list();
+  }
+
+  list(tenantId: string, branchId: string) {
+    return this.prisma.integrationConnection.findMany({
+      where: { tenantId, branchId },
+      orderBy: [{ displayName: 'asc' }, { createdAt: 'asc' }],
+      select: {
+        publicId: true,
+        provider: true,
+        adapterVersion: true,
+        executionRevision: true,
+        reconciliationRevision: true,
+        displayName: true,
+        mode: true,
+        status: true,
+        externalAccountRef: true,
+        lastHealthAt: true,
+        lastSuccessfulSyncAt: true,
+        lastErrorCode: true,
+        reconciliationInvalidatedAt: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    });
+  }
+
+  async dataHealth(tenantId: string, branchId: string) {
+    const connections = await this.prisma.integrationConnection.findMany({
+      where: { tenantId, branchId },
+      orderBy: { displayName: 'asc' },
+      select: {
+        id: true,
+        publicId: true,
+        provider: true,
+        adapterVersion: true,
+        executionRevision: true,
+        reconciliationRevision: true,
+        displayName: true,
+        status: true,
+        lastSuccessfulSyncAt: true,
+        lastErrorCode: true,
+      },
+    });
+    return Promise.all(
+      connections.map(async (connection) => {
+        const [records, sourceClock, openIssues, lastRun, lastAssessment] =
+          await Promise.all([
+            this.prisma.integrationExternalRecord.count({
+              where: {
+                tenantId,
+                branchId,
+                connectionId: connection.id,
+                adapterVersion: connection.adapterVersion,
+                executionRevision: connection.executionRevision,
+                committedAt: { not: null },
+              },
+            }),
+            this.prisma.integrationExternalRecord.aggregate({
+              where: {
+                tenantId,
+                branchId,
+                connectionId: connection.id,
+                adapterVersion: connection.adapterVersion,
+                executionRevision: connection.executionRevision,
+                committedAt: { not: null },
+              },
+              _max: { ingestedAt: true },
+            }),
+            this.prisma.integrationReconciliationIssue.count({
+              where: {
+                tenantId,
+                branchId,
+                connectionId: connection.id,
+                executionRevision: connection.executionRevision,
+                status: { in: ['OPEN', 'ACKNOWLEDGED'] },
+              },
+            }),
+            this.prisma.integrationSyncRun.findFirst({
+              where: { tenantId, branchId, connectionId: connection.id },
+              orderBy: { createdAt: 'desc' },
+              select: {
+                id: true,
+                stream: true,
+                status: true,
+                received: true,
+                persisted: true,
+                rejected: true,
+                errorCode: true,
+                createdAt: true,
+                startedAt: true,
+                finishedAt: true,
+              },
+            }),
+            this.prisma.integrationReconciliationAssessment.findFirst({
+              where: { tenantId, branchId, connectionId: connection.id },
+              orderBy: { evaluatedAt: 'desc' },
+              select: {
+                id: true,
+                adapterVersion: true,
+                executionRevision: true,
+                observedReconciliationRevision: true,
+                baselineRunId: true,
+                baselineComplete: true,
+                totalExternalIdentities: true,
+                reconciled: true,
+                missing: true,
+                drifted: true,
+                coverageBasisPoints: true,
+                fiscalTotal: true,
+                fiscalReconciled: true,
+                fiscalCoverageBasisPoints: true,
+                sampleSufficient: true,
+                fiscalSampleSufficient: true,
+                gatePassed: true,
+                sourceMaxIngestedAt: true,
+                evaluatedAt: true,
+              },
+            }),
+          ]);
+        const assessmentStale = Boolean(
+          lastAssessment &&
+          (lastAssessment.adapterVersion !== connection.adapterVersion ||
+            lastAssessment.executionRevision !== connection.executionRevision ||
+            lastAssessment.observedReconciliationRevision !==
+              connection.reconciliationRevision ||
+            (sourceClock._max.ingestedAt &&
+              (!lastAssessment.sourceMaxIngestedAt ||
+                sourceClock._max.ingestedAt >
+                  lastAssessment.sourceMaxIngestedAt)) ||
+            (connection.lastSuccessfulSyncAt &&
+              connection.lastSuccessfulSyncAt > lastAssessment.evaluatedAt) ||
+            lastRun?.status === 'PENDING' ||
+            lastRun?.status === 'RUNNING' ||
+            ((lastRun?.status === 'FAILED' || lastRun?.status === 'PARTIAL') &&
+              lastRun.createdAt > lastAssessment.evaluatedAt)),
+        );
+        const reconciliationStatus = !lastAssessment
+          ? 'NOT_EVALUATED'
+          : assessmentStale
+            ? 'STALE'
+            : lastAssessment.gatePassed
+              ? 'PASSED'
+              : 'BLOCKED';
+        return {
+          publicId: connection.publicId,
+          provider: connection.provider,
+          adapterVersion: connection.adapterVersion,
+          displayName: connection.displayName,
+          status: connection.status,
+          records,
+          openIssues,
+          lastSuccessfulSyncAt: connection.lastSuccessfulSyncAt,
+          lastErrorCode: connection.lastErrorCode,
+          lastRun,
+          reconciliation: lastAssessment
+            ? {
+                status: reconciliationStatus,
+                assessmentId: lastAssessment.id,
+                evaluatedAt: lastAssessment.evaluatedAt,
+                totalExternalIdentities: lastAssessment.totalExternalIdentities,
+                reconciled: lastAssessment.reconciled,
+                missing: lastAssessment.missing,
+                drifted: lastAssessment.drifted,
+                coverage: lastAssessment.coverageBasisPoints / 10_000,
+                fiscalTotal: lastAssessment.fiscalTotal,
+                fiscalReconciled: lastAssessment.fiscalReconciled,
+                fiscalCoverage:
+                  lastAssessment.fiscalCoverageBasisPoints / 10_000,
+                sampleSufficient: lastAssessment.sampleSufficient,
+                baselineRunId: lastAssessment.baselineRunId,
+                baselineComplete: lastAssessment.baselineComplete,
+                fiscalSampleSufficient: lastAssessment.fiscalSampleSufficient,
+                gatePassed: lastAssessment.gatePassed,
+              }
+            : {
+                status: reconciliationStatus,
+                assessmentId: null,
+                evaluatedAt: null,
+                gatePassed: false,
+              },
+        };
+      }),
+    );
+  }
+
+  async dataHealthForTenant(tenantId: string) {
+    const branches = await this.prisma.integrationConnection.findMany({
+      where: { tenantId },
+      distinct: ['branchId'],
+      select: { branchId: true },
+      orderBy: { branchId: 'asc' },
+    });
+    const health = await Promise.all(
+      branches.map(async ({ branchId }) => ({
+        branchId,
+        connections: await this.dataHealth(tenantId, branchId),
+      })),
+    );
+    return {
+      tenantId,
+      branches: health,
+      totals: {
+        branches: health.length,
+        connections: health.reduce(
+          (total, branch) => total + branch.connections.length,
+          0,
+        ),
+        openIssues: health.reduce(
+          (total, branch) =>
+            total +
+            branch.connections.reduce(
+              (branchTotal, connection) => branchTotal + connection.openIssues,
+              0,
+            ),
+          0,
+        ),
+      },
+    };
+  }
+
+  async create(input: CreateConnectionInput) {
+    const adapter = this.registry.get(input.provider);
+    const mode = input.mode ?? integrationMode(adapter.mode);
+    assertAdapterMode(mode, adapter.mode);
+    const config = normalizeProviderConfig(input.provider, input.config);
+    const name = input.displayName.trim();
+    if (!name || name.length > 120) {
+      throw new BadRequestException('Nome da integracao invalido.');
+    }
+    this.assertSecretRef(input.secretRef, {
+      tenantId: input.tenantId,
+      branchId: input.branchId,
+      provider: input.provider,
+    });
+    assertNoInlineSecrets(config);
+    const externalAccountRef = normalizeExternalAccountRef(
+      input.externalAccountRef,
+    );
+    const created = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw(
+        Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`commercial:${input.tenantId}:integration-connections`}, 0)) IS NULL AS "locked"`,
+      );
+      const capability = await this.entitlements.resolveWithin(
+        tx,
+        input.tenantId,
+        'integrations.connections.max',
+      );
+      assertCapability(capability.enabled, 'integrations.connections.max');
+      if (input.provider === 'nuvem-fiscal') {
+        const fiscal = await this.entitlements.resolveWithin(
+          tx,
+          input.tenantId,
+          'fiscal.mirror',
+        );
+        assertCapability(fiscal.enabled, 'fiscal.mirror');
+      }
+      const activeConnections = await tx.integrationConnection.count({
+        where: {
+          tenantId: input.tenantId,
+          status: { not: IntegrationConnectionStatus.DISCONNECTED },
+        },
+      });
+      if (capability.limit !== null && activeConnections >= capability.limit) {
+        throw new ConflictException({
+          code: 'INTEGRATION_CONNECTION_QUOTA_EXCEEDED',
+          message: 'A cota de conexoes de integracao foi atingida.',
+          limit: capability.limit,
+          consumed: activeConnections,
+        });
+      }
+      const branch = await tx.branch.findUnique({
+        where: {
+          tenantId_id: { tenantId: input.tenantId, id: input.branchId },
+        },
+        select: { id: true },
+      });
+      if (!branch) {
+        throw new BadRequestException('Filial nao encontrada no tenant.');
+      }
+      return tx.integrationConnection.create({
+        data: {
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          provider: input.provider,
+          adapterVersion: adapter.contractVersion,
+          displayName: name,
+          mode,
+          status: IntegrationConnectionStatus.DRAFT,
+          externalAccountRef,
+          secretRef: input.secretRef,
+          config,
+          createdBy: input.createdBy,
+        },
+        select: {
+          publicId: true,
+          provider: true,
+          adapterVersion: true,
+          displayName: true,
+          mode: true,
+          status: true,
+          createdAt: true,
+        },
+      });
+    });
+    return {
+      ...created,
+      adapterMode: adapter.mode,
+      adapterContractVersion: adapter.contractVersion,
+    };
+  }
+
+  async update(
+    tenantId: string,
+    branchId: string,
+    publicId: string,
+    input: {
+      displayName?: string;
+      externalAccountRef?: string | null;
+      secretRef?: string | null;
+      config?: Prisma.InputJsonValue;
+      status?: 'DRAFT' | 'PAUSED' | 'DISCONNECTED';
+      actorId?: string;
+    },
+  ) {
+    const displayName = input.displayName?.trim();
+    if (
+      displayName !== undefined &&
+      (!displayName || displayName.length > 120)
+    ) {
+      throw new BadRequestException('Nome da integracao invalido.');
+    }
+    if (
+      input.status !== undefined &&
+      input.status !== IntegrationConnectionStatus.DRAFT &&
+      input.status !== IntegrationConnectionStatus.PAUSED &&
+      input.status !== IntegrationConnectionStatus.DISCONNECTED
+    ) {
+      throw new BadRequestException('Status da integracao invalido.');
+    }
+    if (
+      input.displayName === undefined &&
+      input.externalAccountRef === undefined &&
+      input.secretRef === undefined &&
+      input.config === undefined &&
+      input.status === undefined
+    ) {
+      throw new BadRequestException('Nenhuma alteracao foi informada.');
+    }
+    const externalAccountRef = normalizeExternalAccountRef(
+      input.externalAccountRef,
+    );
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw(
+        Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`commercial:${tenantId}:integration-connections`}, 0)) IS NULL AS "locked"`,
+      );
+      const connection = await tx.integrationConnection.findFirst({
+        where: { tenantId, branchId, publicId },
+      });
+      if (!connection) {
+        throw new BadRequestException('Integracao nao encontrada.');
+      }
+      this.assertConnectionExecutionPolicy(connection);
+      this.assertSecretRef(input.secretRef, {
+        tenantId,
+        branchId,
+        provider: connection.provider,
+      });
+      const config =
+        input.config === undefined
+          ? undefined
+          : normalizeProviderConfig(connection.provider, input.config);
+      assertNoInlineSecrets(config);
+      assertConnectionTransition(connection.status, input.status);
+      const sourceChanged = integrationSourceChanged(connection, {
+        externalAccountRef,
+        externalAccountRefProvided: input.externalAccountRef !== undefined,
+        secretRef: input.secretRef,
+        secretRefProvided: input.secretRef !== undefined,
+        config,
+        configProvided: input.config !== undefined,
+      });
+
+      const updated = await tx.integrationConnection.updateMany({
+        where: {
+          id: connection.id,
+          tenantId,
+          branchId,
+          status: connection.status,
+          updatedAt: connection.updatedAt,
+        },
+        data: {
+          displayName,
+          externalAccountRef,
+          secretRef: input.secretRef,
+          config,
+          status: input.status,
+          ...(input.status === IntegrationConnectionStatus.DISCONNECTED
+            ? { lastErrorCode: null }
+            : {}),
+        },
+      });
+      if (updated.count !== 1) throw connectionStateChanged();
+      const result = await tx.integrationConnection.findUniqueOrThrow({
+        where: { id: connection.id },
+        select: {
+          publicId: true,
+          provider: true,
+          adapterVersion: true,
+          executionRevision: true,
+          reconciliationRevision: true,
+          displayName: true,
+          mode: true,
+          status: true,
+          externalAccountRef: true,
+          lastHealthAt: true,
+          lastSuccessfulSyncAt: true,
+          lastErrorCode: true,
+          updatedAt: true,
+        },
+      });
+      if (sourceChanged) {
+        await tx.integrationExternalRecord.deleteMany({
+          where: {
+            connectionId: connection.id,
+            committedAt: null,
+            executionRevision: { lt: result.executionRevision },
+          },
+        });
+        await tx.auditLog.create({
+          data: {
+            tenantId,
+            branchId,
+            userId: input.actorId,
+            action: 'integration.source.revision_changed',
+            entity: 'IntegrationConnection',
+            entityId: connection.id,
+            before: {
+              executionRevision: connection.executionRevision,
+              adapterVersion: connection.adapterVersion,
+              status: connection.status,
+            },
+            after: {
+              executionRevision: result.executionRevision,
+              adapterVersion: result.adapterVersion,
+              status: result.status,
+              cursorReset: true,
+              activeRunsFenced: true,
+            },
+            metadata: {
+              externalAccountChanged:
+                input.externalAccountRef !== undefined &&
+                externalAccountRef !== connection.externalAccountRef,
+              credentialChanged:
+                input.secretRef !== undefined &&
+                input.secretRef !== connection.secretRef,
+              configChanged:
+                input.config !== undefined &&
+                canonicalChecksum(integrationSourceConfig(config ?? null)) !==
+                  canonicalChecksum(integrationSourceConfig(connection.config)),
+            },
+          },
+        });
+      }
+      if (input.status !== undefined && input.status !== connection.status) {
+        await tx.auditLog.create({
+          data: {
+            tenantId,
+            branchId,
+            userId: input.actorId,
+            action: 'integration.connection.status_changed',
+            entity: 'IntegrationConnection',
+            entityId: connection.id,
+            before: { status: connection.status },
+            after: { status: result.status },
+            metadata: {
+              requestedStatus: input.status,
+              requiresConnectionTest:
+                result.status === IntegrationConnectionStatus.DRAFT,
+            },
+          },
+        });
+      }
+      return result;
+    });
+  }
+
+  async test(tenantId: string, branchId: string, publicId: string) {
+    const connection = await this.findScoped(tenantId, branchId, publicId);
+    this.assertConnectionExecutionPolicy(connection);
+    this.assertConnectionSecretScope(connection);
+    await this.assertConnectionMayActivate(connection);
+    const adapter = this.registry.get(
+      connection.provider,
+      connection.adapterVersion,
+    );
+    try {
+      const health = await adapter.testConnection(this.context(connection));
+      await this.prisma.$transaction(async (tx) => {
+        const current = await this.assertConnectionMayActivateWithin(
+          tx,
+          connection,
+        );
+        const activated = await tx.integrationConnection.updateMany({
+          where: {
+            id: connection.id,
+            status: current.status,
+            updatedAt: current.updatedAt,
+          },
+          data: {
+            status: health.ok
+              ? IntegrationConnectionStatus.ACTIVE
+              : IntegrationConnectionStatus.DEGRADED,
+            lastHealthAt: new Date(),
+            lastErrorCode: health.ok ? null : health.code,
+          },
+        });
+        if (activated.count !== 1) {
+          throw connectionStateChanged();
+        }
+      });
+      return health;
+    } catch (error) {
+      const code = errorCode(error);
+      await this.prisma.integrationConnection.updateMany({
+        where: {
+          id: connection.id,
+          status: {
+            in: [
+              IntegrationConnectionStatus.DRAFT,
+              IntegrationConnectionStatus.ACTIVE,
+              IntegrationConnectionStatus.DEGRADED,
+            ],
+          },
+          updatedAt: connection.updatedAt,
+        },
+        data: {
+          status: IntegrationConnectionStatus.DEGRADED,
+          lastHealthAt: new Date(),
+          lastErrorCode: code,
+        },
+      });
+      throw error;
+    }
+  }
+
+  async changeAdapterVersion(input: {
+    tenantId: string;
+    branchId: string;
+    publicId: string;
+    targetVersion: number;
+    confirm: string;
+    reason: string;
+    actorId: string;
+  }) {
+    if (!Number.isSafeInteger(input.targetVersion) || input.targetVersion < 1) {
+      throw new BadRequestException('Versao de adapter invalida.');
+    }
+    if (input.confirm !== input.publicId) {
+      throw new BadRequestException(
+        'Confirme o identificador da conexao antes de trocar o adapter.',
+      );
+    }
+    const reason = normalizePrivilegedReason(input.reason, 'upgrade');
+    return this.prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<
+        Array<{
+          id: string;
+          provider: string;
+          adapterVersion: number;
+          executionRevision: number;
+          mode: IntegrationMode;
+          status: IntegrationConnectionStatus;
+        }>
+      >(Prisma.sql`
+        SELECT "id", "provider", "adapterVersion", "executionRevision", "mode", "status"
+        FROM "IntegrationConnection"
+        WHERE "tenantId" = ${input.tenantId}
+          AND "branchId" = ${input.branchId}
+          AND "publicId" = ${input.publicId}
+        FOR UPDATE
+      `);
+      const connection = rows[0];
+      if (!connection) {
+        throw new BadRequestException('Integracao nao encontrada.');
+      }
+      if (connection.status === IntegrationConnectionStatus.DISCONNECTED) {
+        throw new ConflictException({
+          code: 'INTEGRATION_CONNECTION_TERMINAL',
+          message: 'Uma conexao desconectada nao pode trocar de adapter.',
+        });
+      }
+      if (connection.adapterVersion === input.targetVersion) {
+        throw new ConflictException({
+          code: 'INTEGRATION_ADAPTER_VERSION_UNCHANGED',
+          message: 'A conexao ja usa a versao solicitada.',
+        });
+      }
+      const target = this.registry.get(
+        connection.provider,
+        input.targetVersion,
+      );
+      assertAdapterMode(connection.mode, target.mode);
+      const active = await tx.integrationSyncRun.count({
+        where: {
+          connectionId: connection.id,
+          status: {
+            in: ['PENDING', 'RUNNING'],
+          },
+        },
+      });
+      if (active > 0) {
+        throw new ConflictException({
+          code: 'INTEGRATION_ADAPTER_UPGRADE_SYNC_ACTIVE',
+          message:
+            'Aguarde ou encerre a sincronizacao ativa antes de trocar o adapter.',
+        });
+      }
+      await tx.integrationConnection.update({
+        where: { id: connection.id },
+        data: { adapterVersion: input.targetVersion },
+      });
+      const updated = await tx.integrationConnection.findUniqueOrThrow({
+        where: { id: connection.id },
+        select: {
+          publicId: true,
+          provider: true,
+          adapterVersion: true,
+          executionRevision: true,
+          reconciliationRevision: true,
+          displayName: true,
+          mode: true,
+          status: true,
+          externalAccountRef: true,
+          lastHealthAt: true,
+          lastSuccessfulSyncAt: true,
+          lastErrorCode: true,
+          updatedAt: true,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          userId: input.actorId,
+          action: 'integration.adapter.version_changed',
+          entity: 'IntegrationConnection',
+          entityId: connection.id,
+          before: {
+            adapterVersion: connection.adapterVersion,
+            executionRevision: connection.executionRevision,
+            status: connection.status,
+          },
+          after: {
+            adapterVersion: updated.adapterVersion,
+            executionRevision: updated.executionRevision,
+            status: updated.status,
+            cursorReset: true,
+            baselineRequired: true,
+          },
+          metadata: { reason },
+        },
+      });
+      return updated;
+    });
+  }
+
+  async findScoped(tenantId: string, branchId: string, publicId: string) {
+    const connection = await this.prisma.integrationConnection.findFirst({
+      where: { tenantId, branchId, publicId },
+    });
+    if (!connection)
+      throw new BadRequestException('Integracao nao encontrada.');
+    return connection;
+  }
+
+  private assertConnectionMayActivate(connection: {
+    id: string;
+    tenantId: string;
+    branchId: string;
+    provider: string;
+  }) {
+    return this.prisma.$transaction((tx) =>
+      this.assertConnectionMayActivateWithin(tx, connection),
+    );
+  }
+
+  private async assertConnectionMayActivateWithin(
+    tx: Prisma.TransactionClient,
+    connection: {
+      id: string;
+      tenantId: string;
+      branchId: string;
+      provider: string;
+    },
+  ) {
+    await tx.$queryRaw(
+      Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`commercial:${connection.tenantId}:integration-connections`}, 0)) IS NULL AS "locked"`,
+    );
+    const current = await tx.integrationConnection.findFirst({
+      where: {
+        id: connection.id,
+        tenantId: connection.tenantId,
+        branchId: connection.branchId,
+      },
+      select: { status: true, updatedAt: true },
+    });
+    if (
+      !current ||
+      current.status === IntegrationConnectionStatus.DISCONNECTED ||
+      current.status === IntegrationConnectionStatus.PAUSED
+    ) {
+      throw new ConflictException({
+        code: 'INTEGRATION_CONNECTION_INACTIVE',
+        message:
+          'Uma conexao pausada ou desconectada exige reativacao explicita.',
+      });
+    }
+    const capability = await this.entitlements.resolveWithin(
+      tx,
+      connection.tenantId,
+      'integrations.connections.max',
+    );
+    assertCapability(capability.enabled, 'integrations.connections.max');
+    if (connection.provider === 'nuvem-fiscal') {
+      const fiscal = await this.entitlements.resolveWithin(
+        tx,
+        connection.tenantId,
+        'fiscal.mirror',
+      );
+      assertCapability(fiscal.enabled, 'fiscal.mirror');
+    }
+    const otherConnections = await tx.integrationConnection.count({
+      where: {
+        tenantId: connection.tenantId,
+        id: { not: connection.id },
+        status: { not: IntegrationConnectionStatus.DISCONNECTED },
+      },
+    });
+    if (capability.limit !== null && otherConnections >= capability.limit) {
+      throw new ConflictException({
+        code: 'INTEGRATION_CONNECTION_QUOTA_EXCEEDED',
+        message: 'A cota de conexoes de integracao foi atingida.',
+        limit: capability.limit,
+        consumed: otherConnections,
+      });
+    }
+    return current;
+  }
+
+  assertConnectionSecretScope(connection: {
+    tenantId: string;
+    branchId: string;
+    provider: string;
+    secretRef: string | null;
+  }) {
+    this.assertSecretRef(connection.secretRef, {
+      tenantId: connection.tenantId,
+      branchId: connection.branchId,
+      provider: connection.provider,
+    });
+  }
+
+  assertConnectionExecutionPolicy(connection: {
+    provider: string;
+    adapterVersion: number;
+    mode: IntegrationMode;
+    config: Prisma.JsonValue | null;
+  }) {
+    const adapter = this.registry.get(
+      connection.provider,
+      connection.adapterVersion,
+    );
+    assertAdapterVersion(connection.adapterVersion, adapter.contractVersion);
+    assertAdapterMode(connection.mode, adapter.mode);
+    normalizeProviderConfig(connection.provider, connection.config);
+  }
+
+  async registerSecret(input: {
+    tenantId: string;
+    branchId: string;
+    provider: string;
+    secret: string;
+  }) {
+    this.registry.get(input.provider);
+    if (!input.secret || input.secret.length > 65_536) {
+      throw new BadRequestException('Credencial de integracao invalida.');
+    }
+    const branch = await this.prisma.branch.findUnique({
+      where: {
+        tenantId_id: { tenantId: input.tenantId, id: input.branchId },
+      },
+      select: { id: true },
+    });
+    if (!branch)
+      throw new BadRequestException('Filial nao encontrada no tenant.');
+    return {
+      secretRef: this.secrets.sealScoped(input.secret, {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        provider: input.provider,
+      }),
+    };
+  }
+
+  async importEnvironmentSecret(input: {
+    tenantId: string;
+    branchId: string;
+    provider: string;
+    environmentRef: string;
+  }) {
+    if (!/^env:ROS_INTEGRATION_[A-Z0-9_]{3,108}$/.test(input.environmentRef)) {
+      throw new BadRequestException(
+        'Referencia de ambiente de integracao invalida.',
+      );
+    }
+    const secret = await this.secrets.resolve(input.environmentRef);
+    return this.registerSecret({ ...input, secret });
+  }
+
+  context(connection: {
+    id: string;
+    tenantId: string;
+    branchId: string;
+    provider: string;
+    adapterVersion: number;
+    mode: IntegrationMode;
+    secretRef: string | null;
+    config: Prisma.JsonValue | null;
+  }): AdapterContext {
+    this.assertConnectionExecutionPolicy(connection);
+    return {
+      tenantId: connection.tenantId,
+      branchId: connection.branchId,
+      connectionId: connection.id,
+      secretRef: connection.secretRef,
+      config: jsonObject(connection.config),
+    };
+  }
+
+  private assertSecretRef(
+    value: string | null | undefined,
+    scope: { tenantId: string; branchId: string; provider: string },
+  ) {
+    if (value === null || value === undefined) return;
+    if (!this.secrets.isScopedFor(value, scope)) {
+      throw new BadRequestException({
+        code: 'INTEGRATION_SECRET_SCOPE_INVALID',
+        message:
+          'Use uma credencial opaca emitida para este tenant, filial e provider.',
+      });
+    }
+  }
+}
+
+export function jsonObject(
+  value: Prisma.JsonValue | null,
+): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value
+    : {};
+}
+
+export function errorCode(error: unknown) {
+  if (error && typeof error === 'object' && 'code' in error) {
+    return String(error.code).slice(0, 120);
+  }
+  return 'INTEGRATION_UNEXPECTED_ERROR';
+}
+
+export function normalizeProviderConfig(
+  provider: string,
+  value: unknown,
+): Prisma.InputJsonValue | undefined {
+  if (provider !== 'nuvem-fiscal') {
+    return value === undefined
+      ? undefined
+      : (JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue);
+  }
+  if (
+    value !== undefined &&
+    (value === null || typeof value !== 'object' || Array.isArray(value))
+  ) {
+    throw providerConfigError('Config Nuvem Fiscal precisa ser um objeto.');
+  }
+  const config =
+    value === undefined
+      ? {}
+      : (JSON.parse(JSON.stringify(value)) as Record<string, unknown>);
+  if ('references' in config) {
+    throw providerConfigError(
+      'Use documentIds (IDs gerados pela Nuvem Fiscal), nao referencias.',
+    );
+  }
+  if (config.environment === 'production') {
+    throw new BadRequestException({
+      code: 'NUVEM_FISCAL_PRODUCTION_DISABLED',
+      message:
+        'Nuvem Fiscal permanece restrita ao sandbox nesta versao read-only.',
+    });
+  }
+  if (config.environment !== undefined && config.environment !== 'sandbox') {
+    throw providerConfigError('Environment Nuvem Fiscal invalido.');
+  }
+  if (config.clientId !== undefined) {
+    if (typeof config.clientId !== 'string') {
+      throw providerConfigError('clientId Nuvem Fiscal invalido.');
+    }
+    const clientId = config.clientId.trim();
+    if (clientId.length < 3 || clientId.length > 191) {
+      throw providerConfigError('clientId Nuvem Fiscal invalido.');
+    }
+    config.clientId = clientId;
+  }
+  if (config.documentIds !== undefined) {
+    if (
+      !Array.isArray(config.documentIds) ||
+      config.documentIds.length > NUVEM_FISCAL_MAX_DOCUMENT_IDS
+    ) {
+      throw providerConfigError('Lista de IDs NFC-e Nuvem Fiscal invalida.');
+    }
+    const documentIds = config.documentIds.map((entry) => {
+      if (typeof entry !== 'string') {
+        throw providerConfigError('ID NFC-e Nuvem Fiscal invalido.');
+      }
+      const documentId = entry.trim();
+      if (!documentId || documentId.length > 191) {
+        throw providerConfigError('ID NFC-e Nuvem Fiscal invalido.');
+      }
+      return documentId;
+    });
+    config.documentIds = [...new Set(documentIds)];
+  }
+  return { ...config, environment: 'sandbox' };
+}
+
+function assertNoInlineSecrets(value: Prisma.InputJsonValue | undefined) {
+  const visit = (current: unknown, key = ''): void => {
+    if (
+      /secret|password|token|api.?key/i.test(key) &&
+      typeof current === 'string' &&
+      current.length > 0
+    ) {
+      throw new BadRequestException(
+        'Segredos nao podem ser persistidos no config da integracao; use secretRef.',
+      );
+    }
+    if (Array.isArray(current)) current.forEach((item) => visit(item, key));
+    else if (current && typeof current === 'object') {
+      Object.entries(current).forEach(([childKey, child]) =>
+        visit(child, childKey),
+      );
+    }
+  };
+  visit(value);
+}
+
+function integrationMode(mode: 'SHADOW_READ_ONLY' | 'READ_ONLY') {
+  return mode === 'READ_ONLY'
+    ? IntegrationMode.READ_ONLY
+    : IntegrationMode.SHADOW_READ_ONLY;
+}
+
+function assertAdapterMode(
+  mode: IntegrationMode,
+  adapterMode: 'SHADOW_READ_ONLY' | 'READ_ONLY',
+) {
+  const expected = integrationMode(adapterMode);
+  if (mode !== expected) {
+    throw new BadRequestException({
+      code: 'INTEGRATION_MODE_NOT_ALLOWED',
+      message: `O provider exige o modo ${adapterMode}.`,
+      expectedMode: adapterMode,
+    });
+  }
+}
+
+function assertAdapterVersion(stored: number, current: number) {
+  if (stored !== current) {
+    throw new ConflictException({
+      code: 'INTEGRATION_ADAPTER_VERSION_MISMATCH',
+      message:
+        'A conexao exige migracao explicita antes de executar esta versao do adapter.',
+      storedVersion: stored,
+      currentVersion: current,
+    });
+  }
+}
+
+function integrationSourceChanged(
+  current: {
+    externalAccountRef: string | null;
+    secretRef: string | null;
+    config: Prisma.JsonValue | null;
+  },
+  next: {
+    externalAccountRef: string | null | undefined;
+    externalAccountRefProvided: boolean;
+    secretRef: string | null | undefined;
+    secretRefProvided: boolean;
+    config: Prisma.InputJsonValue | undefined;
+    configProvided: boolean;
+  },
+) {
+  return (
+    (next.externalAccountRefProvided &&
+      next.externalAccountRef !== current.externalAccountRef) ||
+    (next.secretRefProvided && next.secretRef !== current.secretRef) ||
+    (next.configProvided &&
+      canonicalChecksum(integrationSourceConfig(next.config ?? null)) !==
+        canonicalChecksum(integrationSourceConfig(current.config)))
+  );
+}
+
+const OPERATIONAL_INTEGRATION_CONFIG_KEYS = new Set([
+  'syncPageSize',
+  'syncMaxPages',
+  'syncMaxItems',
+  'syncMaxWallClockMs',
+  'syncPullTimeoutMs',
+  'syncLeaseMs',
+  'webhookSecretRef',
+  'webhookSignatureVersion',
+  'webhookSecretScopeVersion',
+]);
+
+export function integrationSourceConfig(value: unknown): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>).filter(
+      ([key]) => !OPERATIONAL_INTEGRATION_CONFIG_KEYS.has(key),
+    ),
+  );
+}
+
+function normalizeExternalAccountRef(value: string | null | undefined) {
+  if (value === undefined || value === null) return value;
+  const normalized = value.trim();
+  if (!normalized || normalized.length > 191) {
+    throw new BadRequestException('Referencia externa da integracao invalida.');
+  }
+  return normalized;
+}
+
+function normalizePrivilegedReason(value: string, operation: string) {
+  const reason = value.trim();
+  if (reason.length < 12 || reason.length > 500) {
+    throw new BadRequestException(
+      `Informe uma justificativa de ${operation} entre 12 e 500 caracteres.`,
+    );
+  }
+  return reason;
+}
+
+function providerConfigError(message: string) {
+  return new BadRequestException({
+    code: 'INTEGRATION_PROVIDER_CONFIG_INVALID',
+    message,
+  });
+}
+
+function connectionStateChanged() {
+  return new ConflictException({
+    code: 'INTEGRATION_CONNECTION_STATE_CHANGED',
+    message:
+      'A conexao mudou durante o teste; o resultado nao foi aplicado automaticamente.',
+  });
+}
+
+function assertConnectionTransition(
+  current: IntegrationConnectionStatus,
+  requested: IntegrationConnectionStatus | undefined,
+) {
+  if (current === IntegrationConnectionStatus.DISCONNECTED) {
+    throw new ConflictException({
+      code: 'INTEGRATION_CONNECTION_TERMINAL',
+      message: 'Uma conexao desconectada e terminal e nao pode ser alterada.',
+    });
+  }
+  if (requested === undefined) return;
+  if (
+    requested === IntegrationConnectionStatus.DRAFT &&
+    current === IntegrationConnectionStatus.PAUSED
+  ) {
+    return;
+  }
+  if (
+    requested !== IntegrationConnectionStatus.PAUSED &&
+    requested !== IntegrationConnectionStatus.DISCONNECTED
+  ) {
+    throw new ConflictException({
+      code: 'INTEGRATION_CONNECTION_TRANSITION_INVALID',
+      message: `Transicao invalida: ${current} -> ${requested}.`,
+    });
+  }
+}
+
+function assertCapability(enabled: boolean, capability: string) {
+  if (!enabled) {
+    throw new ForbiddenException({
+      code: 'COMMERCIAL_CAPABILITY_DISABLED',
+      message: `Capability contratual indisponivel: ${capability}.`,
+      capability,
+    });
+  }
+}

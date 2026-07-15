@@ -59,4 +59,39 @@ describe('worker entrypoint', () => {
     ).rejects.toThrow('bootstrap failed');
     expect(shutdown).toHaveBeenCalledTimes(1);
   });
+
+  it('inclui o health server no shutdown do profile Railway', async () => {
+    const application = { close: jest.fn().mockResolvedValue(undefined) };
+    const health = { close: jest.fn().mockResolvedValue(undefined) };
+    const installShutdown = jest.fn(() => ({
+      dispose: jest.fn(),
+      shutdown: jest.fn(),
+    }));
+    const environment: NodeJS.ProcessEnv = {
+      WORKER_HEALTH_ENABLED: 'true',
+      BACKGROUND_JOBS_MODE: 'queue',
+    };
+
+    const result = await startWorker(environment, {
+      startTracing: () => ({
+        enabled: false,
+        shutdown: jest.fn().mockResolvedValue(undefined),
+      }),
+      loadWorker: () =>
+        Promise.resolve({
+          bootstrapWorker: () => Promise.resolve(application),
+        }),
+      startHealth: jest.fn().mockResolvedValue(health),
+      installShutdown,
+    });
+
+    await result.application.close();
+    expect(health.close).toHaveBeenCalledTimes(1);
+    expect(application.close).toHaveBeenCalledTimes(1);
+    expect(installShutdown).toHaveBeenCalledWith(
+      result.application,
+      expect.any(Object),
+      { component: 'worker' },
+    );
+  });
 });

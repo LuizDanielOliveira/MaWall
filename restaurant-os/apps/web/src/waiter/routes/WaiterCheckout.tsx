@@ -70,13 +70,14 @@ export function WaiterCheckout() {
     }
   }, [bill?.id, remaining]);
 
-  const refresh = () => {
-    void queryClient.invalidateQueries({ queryKey: ["tables"] });
-    void queryClient.invalidateQueries({ queryKey: ["table-session-detail", session?.id] });
-    void queryClient.invalidateQueries({ queryKey: ["bill", "session", session?.id] });
-    void queryClient.invalidateQueries({ queryKey: ["bills"] });
-    void queryClient.invalidateQueries({ queryKey: ["cash-register-current"] });
-  };
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["tables"] }),
+      queryClient.invalidateQueries({ queryKey: ["table-session-detail", session?.id] }),
+      queryClient.invalidateQueries({ queryKey: ["bill", "session", session?.id] }),
+      queryClient.invalidateQueries({ queryKey: ["bills"] }),
+      queryClient.invalidateQueries({ queryKey: ["cash-register-current"] }),
+    ]);
 
   const pay = useMutation({
     mutationFn: async () => {
@@ -88,17 +89,28 @@ export function WaiterCheckout() {
         throw new Error("Feche a conta antes de registrar pagamento.");
       }
 
-      return api.registerBillPayment(token ?? "", bill.id, {
+      const payment = {
         method,
         amountCents,
         note: note.trim() || undefined,
-      });
+      };
+      const registration = await api.registerBillPayment(
+        token ?? "",
+        bill.id,
+        payment,
+      );
+      return {
+        updated: registration.bill,
+        idempotencyKey: registration.idempotencyKey,
+        payment,
+      };
     },
-    onSuccess: (updated) => {
+    onSuccess: async ({ updated, payment, idempotencyKey }) => {
       setError(null);
-      refresh();
+      await refresh();
       const nextRemaining = billRemainingCents(updated);
       setAmountText(nextRemaining > 0 ? amountToInput(nextRemaining) : "0,00");
+      await api.confirmBillPaymentIntent(updated.id, payment, idempotencyKey);
       if (nextRemaining <= 0) {
         navigate(`/tables/${tableId}`);
       }

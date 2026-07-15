@@ -29,6 +29,8 @@ coverage/
 **/.prisma/
 **/.cache/
 **/node_modules/.cache/
+*.tsbuildinfo
+.claude/settings.local.json
 
 # Backups locais podem conter dados pessoais e segredos operacionais.
 restaurant-os/artifacts/backups/

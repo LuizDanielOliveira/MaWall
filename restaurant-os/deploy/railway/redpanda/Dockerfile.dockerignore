@@ -1,0 +1,8 @@
+# The broker Dockerfile has a dedicated allowlisted context. Docker/BuildKit
+# gives this file precedence over the repository-level .dockerignore.
+**
+!deploy/
+!deploy/railway/
+!deploy/railway/redpanda/
+!deploy/railway/redpanda/Dockerfile
+!deploy/railway/redpanda/broker-entrypoint.sh

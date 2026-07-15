@@ -4,9 +4,11 @@ import {
   Injectable,
   NotFoundException,
   Optional,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import {
   BillStatus,
+  IdempotencyKeyStatus,
   KitchenTicketStatus,
   OrderStatus,
   PaymentMethod,
@@ -34,11 +36,16 @@ import {
   NOOP_DOMAIN_EVENTS,
 } from '../domain-events/domain-events.service';
 import { IdempotencyService } from '../domain-events/idempotency.service';
+import { requireIdempotencyKey } from '../domain-events/idempotency-key';
 import { ApplyDiscountDto } from './dto/apply-discount.dto';
 import { BillQueryDto, BillSortMode } from './dto/bill-query.dto';
 import { CloseBillDto } from './dto/close-bill.dto';
 import { RegisterPaymentDto } from './dto/register-payment.dto';
 import { RequestPaymentDto } from './dto/request-payment.dto';
+
+const PERMANENT_PAYMENT_IDEMPOTENCY_EXPIRY = new Date(
+  '9999-12-31T23:59:59.999Z',
+);
 
 const paymentMethodSearchTerms: Record<PaymentMethod, string[]> = {
   CASH: ['cash', 'dinheiro'],
@@ -777,12 +784,12 @@ export class BillsService {
     user: JwtPayload,
     billId: string,
     dto: RegisterPaymentDto,
-    idempotencyKey?: string,
+    idempotencyKey: unknown,
   ) {
     const branchId = this.getBranchId(user);
-    const key = idempotencyKey?.trim();
+    const key = requireIdempotencyKey(idempotencyKey);
 
-    if (key && this.idempotencyService) {
+    if (this.idempotencyService) {
       return this.idempotencyService.run({
         tenantId: user.tenantId,
         branchId,
@@ -792,14 +799,46 @@ export class BillsService {
           billId,
           dto,
         },
+        expiresAt: PERMANENT_PAYMENT_IDEMPOTENCY_EXPIRY,
         resourceType: 'Bill',
         resourceId: billId,
-        handler: () =>
-          this.registerPaymentInternal(user, billId, dto, branchId),
+        serializeResult: (result) => ({ billId: result.id }),
+        replayResult: () => this.findOne(user, billId),
+        recoverResult: ({ id }) =>
+          this.recoverRegisteredPayment(user, billId, branchId, id),
+        handler: ({ id }) =>
+          this.registerPaymentInternal(user, billId, dto, branchId, id),
       });
     }
 
-    return this.registerPaymentInternal(user, billId, dto, branchId);
+    throw new ServiceUnavailableException(
+      'Journal de idempotência indisponível para registrar pagamentos.',
+    );
+  }
+
+  private async recoverRegisteredPayment(
+    user: JwtPayload,
+    billId: string,
+    branchId: string,
+    idempotencyKeyId: string,
+  ) {
+    const payment = await this.prisma.externalPaymentRecord.findFirst({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        idempotencyKeyId,
+      },
+      select: { id: true, billId: true },
+    });
+    if (!payment) return null;
+    if (payment.billId !== billId) {
+      throw new ConflictException({
+        code: 'PAYMENT_IDEMPOTENCY_EFFECT_CONFLICT',
+        message:
+          'O comando idempotente esta vinculado a outra conta. Escale para investigacao antes de tentar novamente.',
+      });
+    }
+    return { result: await this.findOne(user, billId) };
   }
 
   private async registerPaymentInternal(
@@ -807,6 +846,7 @@ export class BillsService {
     billId: string,
     dto: RegisterPaymentDto,
     branchId: string,
+    idempotencyKeyId: string,
   ) {
     const bill = await this.getBillForAction(user.tenantId, branchId, billId);
 
@@ -850,6 +890,23 @@ export class BillsService {
     let creditedAmountCents = 0;
     let changeAmountCents = 0;
     const updated = await this.prisma.$transaction(async (tx) => {
+      const lockedCommand = await tx.$queryRaw<Array<{ id: string }>>(
+        Prisma.sql`SELECT "id"
+          FROM "IdempotencyKey"
+          WHERE "id" = ${idempotencyKeyId}
+            AND "tenantId" = ${user.tenantId}
+            AND "branchId" = ${branchId}
+            AND "scope" = 'bill.register-payment'
+            AND "status" = 'IN_PROGRESS'
+          FOR UPDATE`,
+      );
+      if (lockedCommand.length !== 1) {
+        throw new ConflictException({
+          code: 'IDEMPOTENCY_COMMAND_NOT_EXECUTABLE',
+          message:
+            'O comando de pagamento nao esta mais executavel. Consulte a conta antes de criar uma nova intencao.',
+        });
+      }
       const recalculatedBefore = await this.recalculateBill(
         tx,
         bill.id,
@@ -925,6 +982,7 @@ export class BillsService {
           tenantId: user.tenantId,
           branchId,
           billId: bill.id,
+          idempotencyKeyId,
           cashRegisterId: openCashRegister?.id ?? null,
           method: dto.method,
           amountCents: creditedCents,
@@ -991,6 +1049,29 @@ export class BillsService {
         }),
         createdBy: user.sub,
       });
+
+      const finalized = await tx.idempotencyKey.updateMany({
+        where: {
+          id: idempotencyKeyId,
+          tenantId: user.tenantId,
+          branchId,
+          scope: 'bill.register-payment',
+          status: IdempotencyKeyStatus.IN_PROGRESS,
+        },
+        data: {
+          status: IdempotencyKeyStatus.COMPLETED,
+          response: this.toJson({ billId: bill.id }),
+          resourceType: 'Bill',
+          resourceId: bill.id,
+        },
+      });
+      if (finalized.count !== 1) {
+        throw new ConflictException({
+          code: 'IDEMPOTENCY_COMMAND_FINALIZATION_RACE',
+          message:
+            'O comando mudou durante o pagamento; a transacao foi revertida com seguranca.',
+        });
+      }
 
       return recalculatedAfter;
     });

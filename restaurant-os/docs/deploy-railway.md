@@ -2,18 +2,36 @@
 
 ## Objetivo
 
-Este runbook torna o deploy do backend reproduzivel e separa dois processos do
+Este runbook torna o deploy do backend reproduzivel e separa cinco processos do
 mesmo artefato:
 
 - `restaurant-os-api`: HTTP, WebSocket, schedulers/producers BullMQ e **unico
   dono das migrations**;
-- `restaurant-os-worker`: consumers BullMQ e relay de outbox, sem dominio
-  publico, sem migration e sem healthcheck HTTP ficticio.
+- `restaurant-os-worker`: lane BullMQ critica e drenagem temporaria da fila
+  legada;
+- `restaurant-os-worker-outbound`: relay de outbox, webhooks e sincronizacao de
+  integracoes;
+- `restaurant-os-worker-analytics`: carga operacional e ciclos analiticos;
+- `restaurant-os-kafka-consumer`: Inbox Kafka e invalidacao realtime.
+
+Os quatro processos sem dominio publico nunca executam migration. Cada um expoe
+somente o health server interno real em `/health/ready`, usado pelo gate de
+rollout do Railway.
 
 Os manifests versionados sao:
 
+- web: `/restaurant-os/deploy/railway/web/railway.json`;
 - API: `/restaurant-os/deploy/railway/api/railway.json`;
-- worker: `/restaurant-os/deploy/railway/worker/railway.json`.
+- worker critical: `/restaurant-os/deploy/railway/worker/railway.json`;
+- worker outbound: `/restaurant-os/deploy/railway/worker-outbound/railway.json`;
+- worker analytics: `/restaurant-os/deploy/railway/worker-analytics/railway.json`;
+- consumer Kafka: `/restaurant-os/deploy/railway/kafka-consumer/railway.json`.
+- broker Kafka: `/restaurant-os/deploy/railway/redpanda/railway.json`.
+
+A ordem de ativacao, ownership e rollback das lanes e do consumer esta em
+[`deploy/railway/ONDA3_CONTROL_PLANE.md`](../deploy/railway/ONDA3_CONTROL_PLANE.md).
+O provisionamento, PKI, retencao, limites e rollback do broker estao em
+[`docs/onda3-kafka-broker-railway.md`](./onda3-kafka-broker-railway.md).
 
 As configuracoes em codigo prevalecem sobre valores equivalentes do dashboard.
 Por isso, qualquer mudanca nesses manifests passa pelo mesmo review de codigo
@@ -37,14 +55,19 @@ com nomes de variaveis e sem imprimir valores.
 
 ## Configuracao dos servicos
 
-No Railway, os dois servicos devem apontar para o mesmo repositorio e branch.
+No Railway, todos os servicos devem apontar para o mesmo repositorio e branch.
 Em **Settings > Source** configure exatamente:
 
-| Campo              | API                                              | Worker                                              |
-| ------------------ | ------------------------------------------------ | --------------------------------------------------- |
-| Root Directory     | `/restaurant-os`                                 | `/restaurant-os`                                    |
-| Custom Config File | `/restaurant-os/deploy/railway/api/railway.json` | `/restaurant-os/deploy/railway/worker/railway.json` |
-| Public domain      | habilitado                                       | desabilitado                                        |
+| Servico          | Custom Config File                                            | Dominio publico |
+| ---------------- | ------------------------------------------------------------- | --------------- |
+| Web              | `/restaurant-os/deploy/railway/web/railway.json`              | habilitado      |
+| API              | `/restaurant-os/deploy/railway/api/railway.json`              | habilitado      |
+| Critical worker  | `/restaurant-os/deploy/railway/worker/railway.json`           | desabilitado    |
+| Outbound worker  | `/restaurant-os/deploy/railway/worker-outbound/railway.json`  | desabilitado    |
+| Analytics worker | `/restaurant-os/deploy/railway/worker-analytics/railway.json` | desabilitado    |
+| Kafka consumer   | `/restaurant-os/deploy/railway/kafka-consumer/railway.json`   | desabilitado    |
+
+Todos usam `Root Directory=/restaurant-os`.
 
 O caminho do config e absoluto a partir da raiz do repositorio; ele nao e
 resolvido relativamente ao `Root Directory`. Os watch patterns tambem partem da
@@ -52,25 +75,52 @@ raiz do repositorio. Depois do primeiro deploy, confirme em **Deployment
 Details** o icone de arquivo ao lado de build/start/pre-deploy/healthcheck: ele
 prova que o manifest foi realmente carregado.
 
-Use Railpack nos dois servicos e fixe a mesma major LTS com a variavel de
-configuracao `RAILPACK_NODE_VERSION=22`. O pnpm ja e fixado pelo campo
-`packageManager` do `package.json`; nao use `latest` em producao.
+Use Railpack nos servicos Node. O runtime e fixado em `22.23.1` por `engines`
+e pode ser reforcado no Railway com `RAILPACK_NODE_VERSION=22.23.1`. O pnpm e
+fixado com hash pelo campo `packageManager`; nao use `latest` em producao.
 
 ### Semantica dos manifests
 
-- Ambos habilitam Corepack, instalam pelo lockfile imutavel, geram Prisma Client
+- Todos habilitam Corepack, instalam pelo lockfile imutavel, geram Prisma Client
   e compilam somente o workspace `api`.
 - A API executa `deploy:preflight:api` antes de `prisma migrate deploy` e repete
   o preflight antes de `start:prod`.
-- O worker executa `deploy:preflight:worker` no pre-deploy e antes de
-  `start:worker`; ele **nunca** executa migration.
+- Cada worker executa `deploy:preflight:worker`; o consumer executa
+  `deploy:preflight:consumer`. Todos aguardam o catalogo estrito e **nunca**
+  executam migration.
 - A API so recebe trafego quando `GET /api/health/ready` retorna `200`.
 - `ON_FAILURE` tem tres tentativas, evitando um crash loop ilimitado.
 - Overlap preserva disponibilidade durante a troca. Draining concede 45 s para
-  API e 60 s para worker encerrarem conexoes, telemetria e leases apos SIGTERM.
+  API, 60 s para critical/outbound/consumer e 90 s para analytics encerrarem
+  conexoes, telemetria e leases apos SIGTERM.
 
 O healthcheck do Railway e um gate do rollout, nao monitoramento continuo.
 Mantenha um monitor externo sobre readiness e sinais do worker.
+
+### Recuperacao dos indices concorrentes da Onda 3
+
+As migrations `20260714120100` e `20260714120400` ate `20260714121000`
+contem, cada uma, exatamente um `CREATE INDEX CONCURRENTLY`. Elas cobrem os
+indices de delivery e as janelas do cockpit em `TableSession`, `DeliveryOrder`,
+`Order`, `Bill`, `CashRegister`, `Ingredient` e `OperationalDeadline`. Nao
+acrescente `SET`, `DROP` ou outro comando a esses arquivos: o PostgreSQL
+trataria a string multi-comando como bloco transacional e rejeitaria
+`CONCURRENTLY`.
+
+Se a conexao cair durante o build, interrompa o rollout e consulte
+`pg_index.indisvalid` para
+o indice citado pela migration interrompida. Um indice invalido deve ser
+removido com `DROP INDEX CONCURRENTLY` em uma sessao administrativa separada;
+depois marque a migration como rolled back e execute novamente
+`prisma migrate deploy`. Se o indice estiver valido, confirme o catalogo e
+resolva a migration como aplicada. Nunca use `IF NOT EXISTS`, pois ele poderia
+aceitar silenciosamente um indice invalido.
+
+As colunas de promessa de `DeliveryOrder` e os quatro triggers sobre tabelas
+operacionais usam migrations curtas com `lock_timeout=5s` e
+`statement_timeout=30s`. Uma contencao cancela o deploy sem deixar o lock
+atravessar a migration principal; investigue a sessao bloqueadora e repita em
+uma janela segura, sem aumentar timeouts como primeiro recurso.
 
 ## Variaveis e referencias
 
@@ -81,13 +131,13 @@ worker. Em cada servico, a referencia deve ter a forma
 diretamente os respectivos servicos Railway. Isso impede copias divergentes do
 mesmo segredo.
 
-Referencias obrigatorias para os dois processos:
+Referencias obrigatorias para todos os processos:
 
 - `DATABASE_URL` por referencia ao PostgreSQL privado;
 - `JWT_ACCESS_SECRET` e `JWT_REFRESH_SECRET`;
 - `MFA_ENCRYPTION_KEY` e `MFA_ENCRYPTION_KEY_VERSION`;
 - `NODE_ENV=production`;
-- `RAILPACK_NODE_VERSION=22`;
+- `RAILPACK_NODE_VERSION=22.23.1`;
 - `AUTOPILOT_ENABLED=false`;
 - `PATTERN_MONITOR_ENABLED=false`;
 - `OUTCOME_MONITOR_ENABLED=false`;
@@ -97,28 +147,41 @@ Referencias obrigatorias para os dois processos:
 - `BACKGROUND_JOBS_REDRIVE_ENABLED=false`.
 - `BACKGROUND_JOBS_DISCARD_ENABLED=false`.
 
-Para a topologia com fila:
+Para a topologia com lanes:
 
 - `REDIS_URL` deve referenciar o Redis privado e persistente;
-- `BACKGROUND_JOBS_CONCURRENCY=3` nos dois serviços;
-- API: `BACKGROUND_JOBS_MODE=queue` e `BACKGROUND_JOBS_ROLE=api`;
-- worker: `BACKGROUND_JOBS_MODE=queue` e `BACKGROUND_JOBS_ROLE=worker`.
+- API: `BACKGROUND_JOBS_MODE=queue`, `BACKGROUND_JOBS_ROLE=api` e
+  `BACKGROUND_JOBS_TOPOLOGY=lanes`;
+- os manifests fixam ownership e concorrencia inicial por profile: critical 4,
+  outbound 2 e analytics 1;
+- o consumer usa `BACKGROUND_JOBS_MODE=off` e exige Kafka, DLQ e emitter Redis.
 
 O entrypoint do worker reforca o papel `worker`, mas a variavel explicita torna
 a intencao operacional auditavel. Nunca suba o worker sem Redis. Nao troque
 `BACKGROUND_JOBS_MODE` para `inline` em producao e nao habilite o autopilot como
 atalho de recuperacao.
 
+Mantenha `NUVEM_FISCAL_ENABLED=false` enquanto o perfil fiscal sandbox estiver
+fora do rollout. Para promove-lo, crie primeiro `SECRETS_MASTER_KEY` com 32 bytes
+aleatorios em hexadecimal e compartilhe a mesma referencia com API e workers;
+so entao altere `NUVEM_FISCAL_ENABLED=true`. O schema e o preflight recusam a
+flag sem chave. Mesmo com a flag ausente ou falsa, o bootstrap de producao
+tambem falha se o banco ja contiver uma conexao `nuvem-fiscal` em `ACTIVE` ou
+`DEGRADED`, evitando que uma configuracao ativa seja publicada sem capacidade
+de decifrar seu secret handle. Nao consulte nem copie `secretRef` no diagnostico.
+
 Configure na API, conforme o dominio real, `CORS_ORIGIN`, `FRONTEND_URL`,
 cookies e `TRUST_PROXY`. `METRICS_TOKEN` deve ter pelo menos 32 caracteres se
-metricas estiverem expostas. Kafka continua opcional; sem brokers, o outbox
-permanece persistido e o publisher externo nao liga.
+metricas estiverem expostas. Kafka continua opt-in no codigo; sem brokers, o
+outbox permanece persistido e o publisher externo nao liga. A promocao completa
+da Onda 3, porem, exige broker, topics/DLQ provisionados e o servico consumer
+saudavel.
 
 OpenTelemetry e opcional e nao deve bloquear a recuperacao. Comece com
 `OTEL_ENABLED=false`. Habilite apenas depois de existir um endpoint OTLP HTTPS
-valido, com `OTEL_SERVICE_NAME=restaurant-os-api` na API e
-`OTEL_SERVICE_NAME=restaurant-os-worker` no worker. Nunca coloque credenciais na
-URL do endpoint.
+valido, com um `OTEL_SERVICE_NAME` distinto por processo (`api`, `critical`,
+`outbound`, `analytics` e `kafka-consumer`). Nunca coloque credenciais na URL do
+endpoint.
 
 ## Recuperacao segura da chave MFA
 

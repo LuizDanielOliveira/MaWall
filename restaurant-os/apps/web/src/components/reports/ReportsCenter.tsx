@@ -15,6 +15,7 @@ import {
   Package,
   Printer,
   RefreshCcw,
+  Sparkles,
   Table2,
   Users,
   Utensils,
@@ -27,14 +28,18 @@ import {
   ShieldCheck,
   XCircle,
 } from "lucide-react";
-import { useMemo, useState } from "react";
-import { api, type ReportRange } from "../../lib/api";
+import { useEffect, useMemo, useState } from "react";
+import { api, type ImpactCockpit as ImpactCockpitData, type ReportRange } from "../../lib/api";
+import { dashboardReportPath, parseDashboardRoute } from "../../lib/dashboard-route";
+import { csvRow, impactMetricRows } from "../../lib/impact-cockpit";
+import { ImpactCockpit } from "../impact/ImpactCockpit";
 import { PrintButton } from "../documents/PrintButton";
 
 type Props = { token: string | null; canView: boolean; canExport: boolean };
 
 type Tab =
   | "overview"
+  | "impact"
   | "reconciliation"
   | "consistency"
   | "payments"
@@ -48,6 +53,7 @@ type Tab =
 
 const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: "overview", label: "Visão geral", icon: <BarChart3 size={15} /> },
+  { id: "impact", label: "Impacto", icon: <Sparkles size={15} /> },
   { id: "reconciliation", label: "Reconciliação", icon: <ShieldCheck size={15} /> },
   { id: "consistency", label: "Saúde do sistema", icon: <Activity size={15} /> },
   { id: "payments", label: "Pagamentos", icon: <CreditCard size={15} /> },
@@ -63,7 +69,7 @@ const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
 type Preset = "today" | "yesterday" | "7d" | "30d" | "month" | "lastMonth" | "custom";
 
 export function ReportsCenter({ token, canView, canExport }: Props) {
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTab] = useState<Tab>(initialTabFromLocation);
   const [preset, setPreset] = useState<Preset>("today");
   const [custom, setCustom] = useState<ReportRange>(() => ({
     from: localDate(new Date()),
@@ -77,6 +83,37 @@ export function ReportsCenter({ token, canView, canExport }: Props) {
     queryFn: () => fetchReport(token as string, tab, range),
     enabled: Boolean(token && canView),
   });
+
+  useEffect(() => {
+    const syncTab = () => setTab(initialTabFromLocation());
+    window.addEventListener("popstate", syncTab);
+    return () => window.removeEventListener("popstate", syncTab);
+  }, []);
+
+  function selectTab(nextTab: Tab) {
+    const nextPath = dashboardReportPath(nextTab);
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({}, "", nextPath);
+    }
+    setTab(nextTab);
+  }
+
+  function moveTabFocus(event: React.KeyboardEvent<HTMLAnchorElement>, current: Tab) {
+    const currentIndex = tabs.findIndex((item) => item.id === current);
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % tabs.length;
+    if (event.key === "ArrowLeft") nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+    if (event.key === "Home") nextIndex = 0;
+    if (event.key === "End") nextIndex = tabs.length - 1;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const next = tabs[nextIndex];
+    if (!next) return;
+    selectTab(next.id);
+    window.requestAnimationFrame(() => {
+      document.getElementById(`report-tab-${next.id}`)?.focus();
+    });
+  }
 
   function printCurrentReport() {
     const cleanup = () => document.body.classList.remove("printing-report");
@@ -155,6 +192,7 @@ export function ReportsCenter({ token, canView, canExport }: Props) {
         <div className="rep-range">
           <input
             type="date"
+            aria-label="Data inicial do relatório"
             value={range.from}
             onChange={(e) => {
               setPreset("custom");
@@ -164,6 +202,7 @@ export function ReportsCenter({ token, canView, canExport }: Props) {
           <span>até</span>
           <input
             type="date"
+            aria-label="Data final do relatório"
             value={range.to}
             onChange={(e) => {
               setPreset("custom");
@@ -181,24 +220,44 @@ export function ReportsCenter({ token, canView, canExport }: Props) {
         </span>
       </div>
 
-      <nav className="rep-tabs no-print">
+      <nav className="rep-tabs no-print" aria-label="Tipos de relatório" role="tablist">
         {tabs.map((t) => (
-          <button
+          <a
             key={t.id}
+            id={`report-tab-${t.id}`}
+            href={dashboardReportPath(t.id)}
+            role="tab"
+            aria-controls="report-panel"
+            aria-selected={tab === t.id}
+            tabIndex={tab === t.id ? 0 : -1}
             className={tab === t.id ? "is-active" : ""}
-            onClick={() => setTab(t.id)}
+            onClick={(event) => {
+              event.preventDefault();
+              selectTab(t.id);
+            }}
+            onKeyDown={(event) => moveTabFocus(event, t.id)}
           >
             {t.icon}
             {t.label}
-          </button>
+          </a>
         ))}
       </nav>
 
-      <div className="rep-body">
+      <div
+        id="report-panel"
+        className="rep-body"
+        role="tabpanel"
+        aria-labelledby={`report-tab-${tab}`}
+        aria-live="polite"
+        aria-busy={query.isLoading}
+      >
         {query.isLoading ? (
-          <div className="cust-muted">Carregando relatório…</div>
+          <div className="cust-muted" role="status">Carregando relatório…</div>
         ) : query.isError ? (
-          <div className="cust-form-error">Não foi possível carregar o relatório agora.</div>
+          <div className="cust-form-error" role="alert">
+            Não foi possível carregar o relatório agora.
+            <button className="cust-ghost" onClick={() => query.refetch()}>Tentar novamente</button>
+          </div>
         ) : (
           <ReportContent tab={tab} data={query.data} />
         )}
@@ -214,6 +273,8 @@ function ReportContent({ tab, data }: { tab: Tab; data: unknown }) {
   switch (tab) {
     case "overview":
       return <OverviewPanelV2 d={data as ReportData["overview"]} />;
+    case "impact":
+      return <ImpactCockpit data={data as ReportData["impact"]} />;
     case "reconciliation":
       return <ReconciliationPanel d={data as ReportData["reconciliation"]} />;
     case "consistency":
@@ -241,6 +302,7 @@ function ReportContent({ tab, data }: { tab: Tab; data: unknown }) {
 
 type ReportData = {
   overview: Awaited<ReturnType<typeof api.reportOverview>>;
+  impact: Awaited<ReturnType<typeof api.impactCockpit>>;
   reconciliation: Awaited<ReturnType<typeof api.reportReconciliation>>;
   consistency: Awaited<ReturnType<typeof api.reportConsistency>>;
   payments: Awaited<ReturnType<typeof api.reportPayments>>;
@@ -953,6 +1015,8 @@ function fetchReport(token: string, tab: Tab, range: ReportRange): Promise<unkno
   switch (tab) {
     case "overview":
       return api.reportOverview(token, range);
+    case "impact":
+      return api.impactCockpit(token, range);
     case "reconciliation":
       return api.reportReconciliation(token, range);
     case "consistency":
@@ -984,7 +1048,10 @@ function exportCsv(tab: Tab, data: unknown) {
   let rows: (string | number)[][];
   const d = data as Record<string, unknown>;
 
-  if (tab === "products") {
+  if (tab === "impact") {
+    columns = ["Indicador", "Valor", "Unidade", "Baseline", "Direção", "Amostra", "Cobertura %", "Qualidade", "Score", "Fórmula", "Atribuição"];
+    rows = impactMetricRows(data as ImpactCockpitData);
+  } else if (tab === "products") {
     columns = ["Produto", "Categoria", "Qtd", "Receita", "Custo", "Margem", "Margem %"];
     rows = (d.products as ReportData["products"]["products"]).map((p) => [
       p.name, p.category, p.quantitySold, p.revenueCents / 100, p.costCents / 100, p.marginCents / 100, p.marginPercent,
@@ -1019,9 +1086,7 @@ function exportCsv(tab: Tab, data: unknown) {
     rows = Object.entries(flatten(d)).map(([k, v]) => [k, v]);
   }
 
-  const csv = [columns, ...rows]
-    .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(";"))
-    .join("\n");
+  const csv = [columns, ...rows].map(csvRow).join("\n");
   const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -1029,6 +1094,15 @@ function exportCsv(tab: Tab, data: unknown) {
   a.download = `relatorio-${tab}.csv`;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+function initialTabFromLocation(): Tab {
+  const route = parseDashboardRoute(window.location.pathname);
+  if (route?.section === "reports" && route.entity?.type === "report") {
+    const candidate = route.entity.id;
+    if (tabs.some((item) => item.id === candidate)) return candidate;
+  }
+  return "overview";
 }
 
 function flatten(obj: Record<string, unknown>, prefix = ""): Record<string, string | number> {

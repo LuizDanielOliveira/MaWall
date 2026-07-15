@@ -58,6 +58,9 @@ describe('background jobs operational validation', () => {
     expect(parsed.BACKGROUND_JOBS_REDRIVE_ENABLED).toBe('false');
     expect(parsed.BACKGROUND_JOBS_DISCARD_ENABLED).toBe('false');
     expect(parsed.BACKGROUND_JOBS_CONCURRENCY).toBe(3);
+    expect(parsed.BACKGROUND_JOBS_TOPOLOGY).toBe('legacy');
+    expect(parsed.BACKGROUND_JOBS_WORKER_LANES).toBe('');
+    expect(parsed.WORKER_HEALTH_ENABLED).toBe('false');
     expect(parsed.LOAD_MONITOR_ENABLED).toBe('auto');
     expect(parsed.LOAD_MONITOR_INTERVAL_MS).toBe(15_000);
     expect(parsed.ALERTS_ENGINE_ENABLED).toBe('auto');
@@ -127,6 +130,38 @@ describe('background jobs operational validation', () => {
       }).BACKGROUND_JOBS_CONCURRENCY,
     ).toBe(3);
   });
+
+  it('valida ownership de lanes e permite capacidade isolada nao critica', () => {
+    expect(
+      validateEnv({
+        ...base,
+        BACKGROUND_JOBS_MODE: 'queue',
+        BACKGROUND_JOBS_ROLE: 'worker',
+        BACKGROUND_JOBS_TOPOLOGY: 'lanes',
+        BACKGROUND_JOBS_WORKER_LANES: 'outbound',
+        BACKGROUND_JOBS_CONCURRENCY: 1,
+      }).BACKGROUND_JOBS_CONCURRENCY,
+    ).toBe(1);
+    expect(() =>
+      validateEnv({
+        ...base,
+        BACKGROUND_JOBS_MODE: 'queue',
+        BACKGROUND_JOBS_ROLE: 'worker',
+        BACKGROUND_JOBS_TOPOLOGY: 'lanes',
+        BACKGROUND_JOBS_WORKER_LANES: '',
+      }),
+    ).toThrow('declarar ao menos uma lane');
+    expect(() =>
+      validateEnv({
+        ...base,
+        BACKGROUND_JOBS_MODE: 'queue',
+        BACKGROUND_JOBS_ROLE: 'worker',
+        BACKGROUND_JOBS_TOPOLOGY: 'lanes',
+        BACKGROUND_JOBS_WORKER_LANES: 'outbound',
+        BACKGROUND_JOBS_DRAIN_LEGACY: 'true',
+      }),
+    ).toThrow('lane critical');
+  });
 });
 
 describe('outbox and Kafka operational validation', () => {
@@ -143,6 +178,52 @@ describe('outbox and Kafka operational validation', () => {
     expect(parsed.KAFKA_IDEMPOTENT).toBe('false');
     expect(parsed.OUTBOX_REDRIVE_ENABLED).toBe('false');
     expect(parsed.OUTBOX_DATABASE_STATEMENT_TIMEOUT_MS).toBe(5_000);
+    expect(parsed.KAFKA_CONSUMER_ENABLED).toBe('false');
+    expect(parsed.KAFKA_CONSUMER_PARTITIONS_CONCURRENTLY).toBe(1);
+    expect(parsed.KAFKA_CONSUMER_UNKNOWN_FAILURE_LIMIT).toBe(3);
+    expect(parsed.KAFKA_CONSUMER_SESSION_TIMEOUT_MS).toBe(30_000);
+    expect(parsed.KAFKA_CONSUMER_HEARTBEAT_INTERVAL_MS).toBe(3_000);
+    expect(parsed.INTEGRATION_SYNC_ENABLED).toBe('auto');
+    expect(parsed.INTEGRATION_SYNC_BATCH_SIZE).toBe(10);
+  });
+
+  it('exige contrato completo, DLQ distinta e Redis para o consumer', () => {
+    const consumer = {
+      ...base,
+      KAFKA_ENABLED: 'true',
+      KAFKA_BROKERS: 'kafka.internal:9092',
+      KAFKA_CONSUMER_ENABLED: 'true',
+      KAFKA_CONSUMER_TOPICS: 'restaurant.orders.v1',
+      KAFKA_CONSUMER_DLQ_TOPIC: 'restaurant.consumer.dlq.v1',
+      REALTIME_REDIS_ADAPTER_ENABLED: 'true',
+      REALTIME_REDIS_EMITTER_ENABLED: 'true',
+    } as const;
+
+    expect(validateEnv(consumer).KAFKA_CONSUMER_DLQ_TOPIC).toBe(
+      'restaurant.consumer.dlq.v1',
+    );
+    expect(() =>
+      validateEnv({
+        ...consumer,
+        KAFKA_CONSUMER_DLQ_TOPIC: 'restaurant.orders.v1',
+      }),
+    ).toThrow('distinto');
+    expect(() =>
+      validateEnv({ ...consumer, REALTIME_REDIS_EMITTER_ENABLED: 'false' }),
+    ).toThrow('emitter Redis');
+    expect(() =>
+      validateEnv({
+        ...consumer,
+        KAFKA_CONSUMER_UNKNOWN_FAILURE_LIMIT: 1,
+      }),
+    ).toThrow('KAFKA_CONSUMER_UNKNOWN_FAILURE_LIMIT');
+    expect(() =>
+      validateEnv({
+        ...consumer,
+        KAFKA_CONSUMER_SESSION_TIMEOUT_MS: 6_000,
+        KAFKA_CONSUMER_HEARTBEAT_INTERVAL_MS: 6_000,
+      }),
+    ).toThrow('deve ser menor');
   });
 
   it('valida o statement timeout PostgreSQL e seu orcamento de heartbeat', () => {
@@ -285,5 +366,107 @@ describe('outbox and Kafka operational validation', () => {
         KAFKA_RETRY_MAX_MS: 5_000,
       }),
     ).toThrow('limite absoluto de espera do outbox');
+  });
+});
+
+describe('partner API, webhooks and secret vault validation', () => {
+  const base = {
+    DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
+    JWT_ACCESS_SECRET: 'a'.repeat(32),
+    JWT_REFRESH_SECRET: 'b'.repeat(32),
+    NODE_ENV: 'development' as const,
+  };
+
+  it('mantém capacidades externas desligadas sem exigir segredos', () => {
+    const parsed = validateEnv({
+      ...base,
+      PARTNER_API_KEY_PEPPER: '',
+      PARTNER_CURSOR_SECRET: '',
+      SECRETS_MASTER_KEY: '',
+      SECRETS_MASTER_KEY_PREVIOUS: '',
+    });
+    expect(parsed.PARTNER_API_ENABLED).toBe('false');
+    expect(parsed.WEBHOOKS_ENABLED).toBe('false');
+    expect(parsed.PARTNER_API_KEY_PEPPER).toBeUndefined();
+    expect(parsed.SECRETS_MASTER_KEY).toBeUndefined();
+  });
+
+  it('exige pepper e segredo de cursor somente ao habilitar Partner API', () => {
+    expect(() => validateEnv({ ...base, PARTNER_API_ENABLED: 'true' })).toThrow(
+      'PARTNER_API_KEY_PEPPER',
+    );
+    expect(
+      validateEnv({
+        ...base,
+        PARTNER_API_ENABLED: 'true',
+        PARTNER_API_KEY_PEPPER: 'p'.repeat(32),
+        PARTNER_CURSOR_SECRET: 'c'.repeat(32),
+      }).PARTNER_API_ENABLED,
+    ).toBe('true');
+  });
+
+  it('exige master key somente ao habilitar webhooks e valida rotação', () => {
+    expect(() => validateEnv({ ...base, WEBHOOKS_ENABLED: 'true' })).toThrow(
+      'SECRETS_MASTER_KEY',
+    );
+    expect(() =>
+      validateEnv({
+        ...base,
+        SECRETS_MASTER_KEY: '11'.repeat(32),
+        SECRETS_MASTER_KEY_PREVIOUS: '22'.repeat(32),
+      }),
+    ).toThrow('SECRETS_MASTER_KEY_PREVIOUS');
+    expect(
+      validateEnv({
+        ...base,
+        WEBHOOKS_ENABLED: 'true',
+        SECRETS_MASTER_KEY: '11'.repeat(32),
+        KAFKA_ENABLED: 'true',
+        KAFKA_BROKERS: 'kafka.internal:9092',
+        OUTBOX_RELAY_ENABLED: 'true',
+      }).WEBHOOKS_ENABLED,
+    ).toBe('true');
+
+    expect(() =>
+      validateEnv({
+        ...base,
+        WEBHOOKS_ENABLED: 'true',
+        SECRETS_MASTER_KEY: '11'.repeat(32),
+        OUTBOX_RELAY_ENABLED: 'false',
+      }),
+    ).toThrow('fan-out duravel');
+  });
+
+  it('exige master key somente quando o perfil Nuvem Fiscal esta habilitado', () => {
+    expect(
+      validateEnv({ ...base, NUVEM_FISCAL_ENABLED: 'false' })
+        .NUVEM_FISCAL_ENABLED,
+    ).toBe('false');
+    expect(() =>
+      validateEnv({ ...base, NUVEM_FISCAL_ENABLED: 'true' }),
+    ).toThrow('SECRETS_MASTER_KEY');
+    expect(
+      validateEnv({
+        ...base,
+        NUVEM_FISCAL_ENABLED: 'true',
+        SECRETS_MASTER_KEY: '11'.repeat(32),
+      }).NUVEM_FISCAL_ENABLED,
+    ).toBe('true');
+  });
+
+  it('limita concorrencia e resposta de webhooks por tenant', () => {
+    const parsed = validateEnv(base);
+    expect(parsed.WEBHOOK_GLOBAL_CONCURRENCY).toBe(20);
+    expect(parsed.WEBHOOK_TENANT_CONCURRENCY).toBe(2);
+    expect(parsed.WEBHOOK_MAX_RESPONSE_BYTES).toBe(64 * 1_024);
+    expect(parsed.WEBHOOK_KEY_ROTATION_GRACE_SECONDS).toBe(600);
+    expect(parsed.WEBHOOK_CLAIM_STATEMENT_TIMEOUT_MS).toBe(2_000);
+    expect(() =>
+      validateEnv({
+        ...base,
+        WEBHOOK_GLOBAL_CONCURRENCY: 2,
+        WEBHOOK_TENANT_CONCURRENCY: 3,
+      }),
+    ).toThrow('capacidade global');
   });
 });

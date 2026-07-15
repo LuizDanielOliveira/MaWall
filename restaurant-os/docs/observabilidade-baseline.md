@@ -1,8 +1,10 @@
 # Baseline de observabilidade
 
-**Status:** fundação executável para API, worker, filas e outbox; stack completa
-validada localmente sem dependência de SaaS; promoção para homologação
-compartilhada e produção continua pendente.
+**Status:** fundação executável para API, workers por lane, consumer Kafka,
+filas e outbox; stack completa e 16 regras validadas localmente sem dependência
+de SaaS. A matriz local da Onda 3 passou, mas a topologia ainda não foi
+promovida: homologação compartilhada, produção e broker/TLS continuam
+pendentes.
 
 Este baseline combina correlação W3C, access logs estruturados, métricas
 Prometheus, readiness de PostgreSQL e BullMQ e traces OpenTelemetry/OTLP
@@ -70,6 +72,8 @@ todas as réplicas e seus counters reiniciam com o processo.
 | `restaurant_os_background_jobs_ready`                        | gauge          | decisão fail-closed atual              |
 | `restaurant_os_background_jobs_snapshot_age_seconds`         | gauge          | frescor do probe Redis/BullMQ          |
 | `restaurant_os_background_jobs_workers_active`               | gauge          | heartbeats ainda válidos               |
+| `restaurant_os_background_jobs_worker_lane_required{lane}`   | gauge          | lanes exigidas pela configuracao       |
+| `restaurant_os_background_jobs_worker_lane_active{lane}`     | gauge          | heartbeats validos por lane            |
 | `restaurant_os_background_jobs_worker_heartbeat_age_seconds` | gauge          | idade do heartbeat mais recente        |
 | `restaurant_os_background_jobs_queue_jobs{state}`            | gauge          | profundidade por estado conhecido      |
 | `restaurant_os_background_jobs_oldest_pending_age_seconds`   | gauge          | idade do pending mais antigo observado |
@@ -111,7 +115,7 @@ silenciosos em vez de transformar uma integração opcional em incidente.
 | Redis/BullMQ                 | crítico quando `BACKGROUND_JOBS_MODE=queue` | health próprio, heartbeat, depth, idade, lag, falhas e DLQ     |
 | Redis de rate limit/realtime | degradável em partes do sistema             | ainda sem probe global único                                   |
 | Kafka/outbox                 | opcional por configuração                   | métricas de estado/idade/lease/DLQ, readiness, spans e alertas |
-| Anthropic                    | opcional; fallback determinístico           | custo, erro e latência online ainda pendentes                  |
+| Anthropic                    | opcional; fallback determinístico           | custo/latência persistidos em `AiPromptLog`; métricas online de erro, custo e latência ainda pendentes |
 
 PostgreSQL continua sendo a única dependência do readiness global da API. O
 estado BullMQ usa endpoint próprio para que uma fila opcional não retire
@@ -129,6 +133,12 @@ Quando OTel está ativo, API e worker exportam spans com uma allowlist final
 antes da rede. Há spans HTTP/Express/PostgreSQL, jobs e publicação de outbox; o
 `traceparent` confiável segue HTTP → outbox → Kafka. BullMQ e WebSocket ainda
 não propagam contexto de uma origem externa.
+
+Os processos `critical`, `outbound`, `analytics` e `kafka-consumer` possuem
+entrypoints e readiness próprios. Essa separação é capacidade implementada, não
+evidência de produção: ainda é necessário coletar todas as réplicas, distinguir
+o `OTEL_SERVICE_NAME` por processo e provar broker, Redis e OTLP compartilhados
+com TLS no ambiente de homologação.
 
 ## SLIs e SLOs iniciais
 
@@ -151,7 +161,7 @@ sum(rate(restaurant_os_http_requests_total{route!~".*(health|metrics).*",status_
 sum(rate(restaurant_os_http_requests_total{route!~".*(health|metrics).*"}[5m]))
 ```
 
-Alertas mínimos:
+Alertas mínimos, materializados em 16 regras testadas no corte atual:
 
 - 5xx acima de 2% por 10 minutos;
 - p95 acima de 1 segundo por 15 minutos;
@@ -171,7 +181,7 @@ A composição versionada inclui OpenTelemetry Collector, Tempo, Prometheus,
 Alertmanager, Blackbox Exporter e Grafana. As imagens são fixadas por digest,
 as portas ficam em loopback, o dashboard operacional é provisionado e o
 Alertmanager usa receiver nulo. O comando `pnpm observability:validate` aprovou
-o Compose, os parsers oficiais de todos os componentes, as 15 regras e seus
+o Compose, os parsers oficiais de todos os componentes, as 16 regras e seus
 testes. Com a stack ativa, os targets internos ficaram saudáveis e um trace
 sintético atravessou Collector → Tempo.
 
@@ -179,6 +189,12 @@ Essa evidência é estritamente local. A composição é single-node, usa volume
 locais e não fornece TLS, HA, SSO, backup ou entrega real de alertas. O target da
 API depende de um processo local ativo em `127.0.0.1:3333`; sua ausência não é
 falha da stack, mas impede validar scrape e probe da aplicação.
+
+No Railway observado, OTel está desligado e não há promoção desta stack. O
+ambiente também não possui `METRICS_TOKEN`, `ANTHROPIC_API_KEY`, as chaves da
+Partner API ou `SECRETS_MASTER_KEY`. Assim, o verde local de configuração não
+significa scrape autenticado, exportação OTLP, telemetria online da IA ou
+observabilidade dos novos processos em produção.
 
 ## Próximo gate
 
@@ -188,4 +204,7 @@ SSO/RBAC e receiver real. Depois, inspecionar um trace representativo redigido,
 executar provas de carga/falha de Redis/Kafka e validar recuperação por duas
 janelas estáveis. Error tracking precisa seguir a mesma política de privacidade.
 Por fim, propagar contexto por BullMQ/WebSocket e acrescentar sinais online de
-IA sem transformar dependências opcionais em falha global.
+IA sem transformar dependências opcionais em falha global. O broker de
+homologação deve ser compartilhado, com autenticação/TLS, tópicos e DLQ
+provisionados explicitamente; a prova local single-broker não satisfaz esse
+gate.

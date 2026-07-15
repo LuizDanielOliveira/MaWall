@@ -31,8 +31,8 @@ function buildCsp(env: Record<string, string>): string {
     // Sem inline/eval: principal barreira contra execução de XSS.
     "script-src 'self'",
     // React/bibliotecas aplicam estilos inline; CSS de fontes do Google.
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    "font-src 'self' https://fonts.gstatic.com data:",
+    "style-src 'self' 'unsafe-inline'",
+    "font-src 'self' data:",
     // imageUrl de produtos pode apontar para qualquer host https.
     "img-src 'self' data: blob: https:",
     `connect-src ${connectSources(env).join(' ')}`,

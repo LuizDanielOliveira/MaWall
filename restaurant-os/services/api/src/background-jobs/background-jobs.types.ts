@@ -1,6 +1,27 @@
 export const BACKGROUND_QUEUE_NAME = 'background-v1';
 export const BACKGROUND_DLQ_NAME = 'background-dead-letter-v1';
 
+export const BackgroundJobLane = {
+  Critical: 'critical',
+  Outbound: 'outbound',
+  Analytics: 'analytics',
+} as const;
+
+export type BackgroundJobLane =
+  (typeof BackgroundJobLane)[keyof typeof BackgroundJobLane];
+
+export type BackgroundWorkerLane = 'legacy' | BackgroundJobLane;
+
+export const BACKGROUND_LANE_QUEUE_NAMES = {
+  [BackgroundJobLane.Critical]: 'background-critical-v1',
+  [BackgroundJobLane.Outbound]: 'background-outbound-v1',
+  [BackgroundJobLane.Analytics]: 'background-analytics-v1',
+} as const satisfies Record<BackgroundJobLane, string>;
+
+export type BackgroundSourceQueueName =
+  | typeof BACKGROUND_QUEUE_NAME
+  | (typeof BACKGROUND_LANE_QUEUE_NAMES)[BackgroundJobLane];
+
 export const BackgroundJobName = {
   ProjectionCatchUp: 'projection.catch-up',
   DeadlineScan: 'deadline.scan',
@@ -11,6 +32,8 @@ export const BackgroundJobName = {
   SinapseConsolidationRun: 'sinapse.consolidation.run',
   SinapseInitiativeScan: 'sinapse.initiative.scan',
   OutboxRelay: 'outbox.relay',
+  WebhookDelivery: 'webhook.delivery',
+  IntegrationSync: 'integration.sync',
 } as const;
 
 export type BackgroundJobName =
@@ -37,7 +60,7 @@ export type BackgroundJobData =
     };
 
 interface DeadLetterJobDataBase {
-  sourceQueue: typeof BACKGROUND_QUEUE_NAME;
+  sourceQueue: BackgroundSourceQueueName;
   sourceJobName: BackgroundJobName | 'unknown';
   sourceJobRef: string;
   attempts: number;
@@ -61,6 +84,8 @@ export type DeadLetterJobData =
 export interface BackgroundJobDefinition {
   schedulerId: string;
   name: BackgroundJobName;
+  /** Capacidade isolada usada pelo topology=lanes. */
+  lane: BackgroundJobLane;
   /** BullMQ: valores menores têm precedência; zero não é usado. */
   priority: number;
   intervalConfigKey: string;
@@ -72,6 +97,7 @@ export const BACKGROUND_JOB_DEFINITIONS: readonly BackgroundJobDefinition[] = [
   {
     schedulerId: 'projection-catch-up-v1',
     name: BackgroundJobName.ProjectionCatchUp,
+    lane: BackgroundJobLane.Critical,
     priority: 1,
     intervalConfigKey: 'PROJECTIONS_SCHEDULER_INTERVAL_MS',
     defaultIntervalMs: 2_000,
@@ -80,6 +106,7 @@ export const BACKGROUND_JOB_DEFINITIONS: readonly BackgroundJobDefinition[] = [
   {
     schedulerId: 'deadline-scan-v1',
     name: BackgroundJobName.DeadlineScan,
+    lane: BackgroundJobLane.Critical,
     priority: 1,
     intervalConfigKey: 'DEADLINE_MONITOR_INTERVAL_MS',
     defaultIntervalMs: 5_000,
@@ -88,6 +115,7 @@ export const BACKGROUND_JOB_DEFINITIONS: readonly BackgroundJobDefinition[] = [
   {
     schedulerId: 'operational-load-capture-v1',
     name: BackgroundJobName.OperationalLoadCapture,
+    lane: BackgroundJobLane.Analytics,
     priority: 20,
     intervalConfigKey: 'LOAD_MONITOR_INTERVAL_MS',
     defaultIntervalMs: 15_000,
@@ -96,6 +124,7 @@ export const BACKGROUND_JOB_DEFINITIONS: readonly BackgroundJobDefinition[] = [
   {
     schedulerId: 'operational-alerts-scan-v1',
     name: BackgroundJobName.OperationalAlertsScan,
+    lane: BackgroundJobLane.Critical,
     priority: 10,
     intervalConfigKey: 'ALERTS_ENGINE_INTERVAL_MS',
     defaultIntervalMs: 60_000,
@@ -104,6 +133,7 @@ export const BACKGROUND_JOB_DEFINITIONS: readonly BackgroundJobDefinition[] = [
   {
     schedulerId: 'sinapse-outcome-evaluate-v1',
     name: BackgroundJobName.SinapseOutcomeEvaluate,
+    lane: BackgroundJobLane.Analytics,
     priority: 5,
     intervalConfigKey: 'OUTCOME_MONITOR_INTERVAL_MS',
     defaultIntervalMs: 5 * 60_000,
@@ -112,6 +142,7 @@ export const BACKGROUND_JOB_DEFINITIONS: readonly BackgroundJobDefinition[] = [
   {
     schedulerId: 'sinapse-pattern-refresh-v1',
     name: BackgroundJobName.SinapsePatternRefresh,
+    lane: BackgroundJobLane.Analytics,
     priority: 30,
     intervalConfigKey: 'PATTERN_MONITOR_INTERVAL_MS',
     defaultIntervalMs: 30 * 60_000,
@@ -120,6 +151,7 @@ export const BACKGROUND_JOB_DEFINITIONS: readonly BackgroundJobDefinition[] = [
   {
     schedulerId: 'sinapse-consolidation-run-v1',
     name: BackgroundJobName.SinapseConsolidationRun,
+    lane: BackgroundJobLane.Analytics,
     priority: 40,
     intervalConfigKey: 'CONSOLIDATION_INTERVAL_MS',
     defaultIntervalMs: 6 * 60 * 60_000,
@@ -128,6 +160,7 @@ export const BACKGROUND_JOB_DEFINITIONS: readonly BackgroundJobDefinition[] = [
   {
     schedulerId: 'sinapse-initiative-scan-v1',
     name: BackgroundJobName.SinapseInitiativeScan,
+    lane: BackgroundJobLane.Analytics,
     priority: 50,
     intervalConfigKey: 'INITIATIVE_INTERVAL_MS',
     defaultIntervalMs: 10 * 60_000,
@@ -136,10 +169,29 @@ export const BACKGROUND_JOB_DEFINITIONS: readonly BackgroundJobDefinition[] = [
   {
     schedulerId: 'outbox-relay-v1',
     name: BackgroundJobName.OutboxRelay,
+    lane: BackgroundJobLane.Outbound,
     priority: 1,
     intervalConfigKey: 'OUTBOX_RELAY_INTERVAL_MS',
     defaultIntervalMs: 1_000,
     enabledConfigKey: 'OUTBOX_RELAY_ENABLED',
+  },
+  {
+    schedulerId: 'webhook-delivery-v1',
+    name: BackgroundJobName.WebhookDelivery,
+    lane: BackgroundJobLane.Outbound,
+    priority: 5,
+    intervalConfigKey: 'WEBHOOK_DELIVERY_INTERVAL_MS',
+    defaultIntervalMs: 1_000,
+    enabledConfigKey: 'WEBHOOKS_ENABLED',
+  },
+  {
+    schedulerId: 'integration-sync-v1',
+    name: BackgroundJobName.IntegrationSync,
+    lane: BackgroundJobLane.Outbound,
+    priority: 10,
+    intervalConfigKey: 'INTEGRATION_SYNC_INTERVAL_MS',
+    defaultIntervalMs: 1_000,
+    enabledConfigKey: 'INTEGRATION_SYNC_ENABLED',
   },
 ] as const;
 
@@ -176,16 +228,20 @@ export interface BackgroundJobsStatus {
   ready: boolean;
   mode: 'queue' | 'inline' | 'off';
   role: 'api' | 'worker' | 'all';
+  topology: 'legacy' | 'lanes';
   reason: string;
   queue: string;
   producer: {
     enabled: boolean;
     state: BackgroundJobsConnectionState;
     schedulersSyncedAt: string | null;
+    queues: readonly string[];
   };
   worker: {
     enabled: boolean;
     state: BackgroundJobsConnectionState;
+    ownedLanes: readonly BackgroundJobLane[];
+    queues: readonly string[];
   };
   operational: BackgroundJobsOperationalSnapshot;
   lastInfrastructureErrorAt: string | null;
@@ -204,6 +260,10 @@ export interface BackgroundJobsOperationalSnapshot {
   lastSuccessfulProbeAt: string | null;
   snapshotAgeSeconds: number | null;
   activeWorkers: number;
+  workerLanes: Record<
+    BackgroundWorkerLane,
+    { required: boolean; activeWorkers: number }
+  >;
   heartbeatAgeSeconds: number | null;
   queueDepth: {
     waiting: number;

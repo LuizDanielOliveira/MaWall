@@ -1,0 +1,16 @@
+# Shared Railpack context. Keep application sources visible to the API, web and
+# worker builds while excluding local artifacts and credentials.
+**/node_modules/
+**/dist/
+**/.turbo/
+**/coverage/
+**/.cache/
+**/*.tsbuildinfo
+**/*.log
+**/.env
+**/.env.*
+!**/.env.example
+.git/
+.github/
+.claude/
+artifacts/

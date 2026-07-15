@@ -77,6 +77,12 @@ const SettingsCenter = lazy(() =>
 const ReportsCenter = lazy(() =>
   import("../components/reports/ReportsCenter").then(({ ReportsCenter }) => ({ default: ReportsCenter })),
 );
+const IntegrationCenter = lazy(() =>
+  import("../components/integrations/IntegrationCenter").then(({ IntegrationCenter }) => ({ default: IntegrationCenter })),
+);
+const OnboardingChecklist = lazy(() =>
+  import("../components/onboarding/OnboardingChecklist").then(({ OnboardingChecklist }) => ({ default: OnboardingChecklist })),
+);
 const AlertsCenter = lazy(() =>
   import("../components/alerts/AlertsCenter").then(({ AlertsCenter }) => ({ default: AlertsCenter })),
 );
@@ -149,6 +155,8 @@ const sectionPermissions: Partial<Record<AppSection, string[]>> = {
   reservations: ["reservation.manage", "reservation.view"],
   alerts: ["alert.view"],
   reports: ["report.view"],
+  integrations: ["settings.manage"],
+  onboarding: ["settings.manage"],
   delivery: ["report.view"],
   settings: ["settings.view", "user.view", "role.view"],
 };
@@ -731,6 +739,12 @@ export function OperationalDashboard() {
             canExport={permissions.includes("report.export")}
           />
         );
+
+      case "integrations":
+        return <IntegrationCenter token={token} canManage={permissions.includes("settings.manage")} />;
+
+      case "onboarding":
+        return <OnboardingChecklist token={token} canManage={permissions.includes("settings.manage")} />;
 
       case "settings":
         return (
@@ -1950,6 +1964,8 @@ function getOperationalProfile(
         "reservations",
         "alerts",
         "reports",
+        "integrations",
+        "onboarding",
         "delivery",
         "ai",
         "settings",
@@ -2010,6 +2026,9 @@ function getOperationalProfile(
   if (permissions.includes("bill.view")) sections.push("billing");
   if (permissions.includes("cash_register.view")) sections.push("cash");
   if (permissions.includes("inventory.view")) sections.push("inventory");
+  if (permissions.includes("settings.manage")) {
+    sections.push("integrations", "onboarding", "settings");
+  }
 
   return {
     label: "Operação",

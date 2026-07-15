@@ -50,6 +50,9 @@ describe('BillsService workflow guards', () => {
       kitchenTicket: {
         findFirst: jest.fn().mockResolvedValue(null),
       },
+      externalPaymentRecord: {
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
       ...overrides,
     };
     const audit = { create: jest.fn().mockResolvedValue(undefined) };
@@ -59,6 +62,15 @@ describe('BillsService workflow guards', () => {
     };
     const domainEvents = {
       appendWithin: jest.fn().mockResolvedValue(undefined),
+    };
+    const idempotency = {
+      run: jest.fn(
+        ({
+          handler,
+        }: {
+          handler: (command: { id: string }) => Promise<unknown>;
+        }) => handler({ id: 'idempotency-command-1' }),
+      ),
     };
 
     const service = new BillsService(
@@ -79,10 +91,92 @@ describe('BillsService workflow guards', () => {
       } as never,
       {} as never,
       domainEvents as never,
+      idempotency as never,
     );
 
-    return { audit, domainEvents, prisma, realtime, service };
+    return { audit, domainEvents, idempotency, prisma, realtime, service };
   }
+
+  it('uses a permanent minimal domain journal for payment idempotency', async () => {
+    const { idempotency, service } = createService();
+    idempotency.run.mockResolvedValue({ id: bill.id, status: BillStatus.PAID });
+
+    await service.registerPayment(
+      user as never,
+      bill.id,
+      { method: PaymentMethod.PIX_EXTERNAL, amountCents: 2_000 },
+      'payment-command-123',
+    );
+
+    expect(idempotency.run).toHaveBeenCalledTimes(1);
+    const command = idempotency.run.mock.calls[0]?.[0] as {
+      expiresAt: Date;
+      serializeResult: (value: { id: string; secret: string }) => unknown;
+      replayResult: () => Promise<unknown>;
+      recoverResult: (command: { id: string }) => Promise<unknown>;
+    };
+    expect(command.expiresAt.toISOString()).toBe('9999-12-31T23:59:59.999Z');
+    expect(
+      command.serializeResult({ id: bill.id, secret: 'not-persisted' }),
+    ).toEqual({ billId: bill.id });
+    await expect(command.replayResult()).resolves.toMatchObject({
+      id: bill.id,
+    });
+    await expect(
+      command.recoverResult({ id: 'idempotency-command-1' }),
+    ).resolves.toBeNull();
+  });
+
+  it.each([undefined, '', '   ', 'short', 'payment key with spaces'])(
+    'rejects missing or malformed payment idempotency key %p',
+    async (key) => {
+      const { idempotency, service } = createService();
+
+      await expect(
+        service.registerPayment(
+          user as never,
+          bill.id,
+          { method: PaymentMethod.PIX_EXTERNAL, amountCents: 2_000 },
+          key,
+        ),
+      ).rejects.toThrow(/Idempotency-Key/);
+      expect(idempotency.run).not.toHaveBeenCalled();
+    },
+  );
+
+  it('aborts before the financial effect when reconciliation won the command lock', async () => {
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
+      externalPaymentRecord: { create: jest.fn() },
+      idempotencyKey: { updateMany: jest.fn() },
+    };
+    const { service } = createService({
+      bill: {
+        findFirst: jest.fn().mockResolvedValue({
+          ...bill,
+          status: BillStatus.PAYMENT_REQUESTED,
+        }),
+      },
+      $transaction: jest
+        .fn()
+        .mockImplementation(
+          (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+        ),
+    });
+
+    await expect(
+      service.registerPayment(
+        user as never,
+        bill.id,
+        { method: PaymentMethod.PIX_EXTERNAL, amountCents: 2_000 },
+        'payment-reconciled-first-001',
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'IDEMPOTENCY_COMMAND_NOT_EXECUTABLE' },
+    });
+    expect(tx.externalPaymentRecord.create).not.toHaveBeenCalled();
+    expect(tx.idempotencyKey.updateMany).not.toHaveBeenCalled();
+  });
 
   it('blocks requesting the bill while a draft order exists', async () => {
     const { service } = createService({
@@ -112,10 +206,15 @@ describe('BillsService workflow guards', () => {
     const { service } = createService();
 
     await expect(
-      service.registerPayment(user as never, bill.id, {
-        method: 'PIX_EXTERNAL',
-        amountCents: 1000,
-      } as never),
+      service.registerPayment(
+        user as never,
+        bill.id,
+        {
+          method: 'PIX_EXTERNAL',
+          amountCents: 1000,
+        } as never,
+        'payment-before-request-001',
+      ),
     ).rejects.toThrow('Solicite a conta antes de registrar um pagamento');
   });
 
@@ -265,6 +364,9 @@ describe('BillsService workflow guards', () => {
       externalPaymentRecord: {
         create: jest.fn().mockResolvedValue(payment),
       },
+      idempotencyKey: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
       tableSessionEvent: {
         create: jest.fn().mockResolvedValue({ id: 'event-1' }),
       },
@@ -287,18 +389,36 @@ describe('BillsService workflow guards', () => {
       status: BillStatus.PAID,
     } as never);
 
-    await service.registerPayment(user as never, bill.id, {
-      method: PaymentMethod.PIX_EXTERNAL,
-      amountCents: 2_000,
-    });
+    await service.registerPayment(
+      user as never,
+      bill.id,
+      {
+        method: PaymentMethod.PIX_EXTERNAL,
+        amountCents: 2_000,
+      },
+      'payment-happy-path-001',
+    );
 
     expect(tx.externalPaymentRecord.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         cashRegisterId: 'cash-1',
+        idempotencyKeyId: 'idempotency-command-1',
         method: PaymentMethod.PIX_EXTERNAL,
         amountCents: 2_000,
       }) as unknown,
     });
+    expect(tx.idempotencyKey.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          id: 'idempotency-command-1',
+          status: 'IN_PROGRESS',
+        }) as unknown,
+        data: expect.objectContaining({
+          status: 'COMPLETED',
+          response: { billId: bill.id },
+        }) as unknown,
+      }),
+    );
   });
 
   it('credits only the remaining amount and records cash change', async () => {
@@ -340,6 +460,9 @@ describe('BillsService workflow guards', () => {
         findFirst: jest.fn().mockResolvedValue({ id: 'cash-1' }),
       },
       externalPaymentRecord: { create: jest.fn().mockResolvedValue(payment) },
+      idempotencyKey: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
       tableSessionEvent: {
         create: jest.fn().mockResolvedValue({ id: 'event-1' }),
       },
@@ -366,14 +489,20 @@ describe('BillsService workflow guards', () => {
       .spyOn(service, 'findOne')
       .mockResolvedValue({ ...bill, status: BillStatus.PAID } as never);
 
-    await service.registerPayment(user as never, bill.id, {
-      method: PaymentMethod.CASH,
-      amountCents: 2_500,
-    });
+    await service.registerPayment(
+      user as never,
+      bill.id,
+      {
+        method: PaymentMethod.CASH,
+        amountCents: 2_500,
+      },
+      'payment-cash-change-001',
+    );
 
     expect(tx.externalPaymentRecord.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         amountCents: 2_000,
+        idempotencyKeyId: 'idempotency-command-1',
         tenderedCents: 2_500,
         changeCents: 500,
       }) as unknown,
@@ -434,6 +563,9 @@ describe('BillsService workflow guards', () => {
             },
           ),
       },
+      idempotencyKey: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
       tableSessionEvent: {
         create: jest.fn().mockResolvedValue({ id: 'event-1' }),
       },
@@ -466,14 +598,24 @@ describe('BillsService workflow guards', () => {
     } as never);
 
     const results = await Promise.allSettled([
-      service.registerPayment(user as never, bill.id, {
-        method: PaymentMethod.PIX_EXTERNAL,
-        amountCents: 2_000,
-      }),
-      service.registerPayment(user as never, bill.id, {
-        method: PaymentMethod.PIX_EXTERNAL,
-        amountCents: 2_000,
-      }),
+      service.registerPayment(
+        user as never,
+        bill.id,
+        {
+          method: PaymentMethod.PIX_EXTERNAL,
+          amountCents: 2_000,
+        },
+        'payment-concurrent-001',
+      ),
+      service.registerPayment(
+        user as never,
+        bill.id,
+        {
+          method: PaymentMethod.PIX_EXTERNAL,
+          amountCents: 2_000,
+        },
+        'payment-concurrent-002',
+      ),
     ]);
 
     expect(

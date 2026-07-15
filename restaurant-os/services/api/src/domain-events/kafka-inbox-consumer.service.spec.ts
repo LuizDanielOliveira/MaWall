@@ -1,0 +1,564 @@
+import {
+  assertKafkaRouting,
+  buildKafkaValidationDeadLetter,
+  classifyInboxProcessingError,
+  KafkaInboxConsumerService,
+  parseKafkaIntegrationEvent,
+  parseKafkaPartitionKey,
+  scheduleFatalWorkerRestart,
+} from './kafka-inbox-consumer.service';
+import {
+  InboxEnvelopeConflictError,
+  InboxForeignKeyViolationError,
+  InvalidInboxDeliveryError,
+} from './inbox.service';
+import { KafkaInboxDeliveryConflictError } from './kafka-inbox-attempt.service';
+
+const envelope = {
+  envelopeVersion: 2,
+  id: 'event-store-1',
+  deliveryId: 'delivery-1',
+  identityVersion: 'event-store-v1',
+  tenantId: 'tenant-1',
+  branchId: 'branch-1',
+  eventType: 'order.created',
+  eventVersion: 1,
+  aggregateType: 'Order',
+  aggregateId: 'order-1',
+  payload: { id: 'order-1' },
+  metadata: {},
+  createdAt: '2026-07-14T00:00:00.000Z',
+};
+
+describe('KafkaInboxConsumer envelope', () => {
+  it('aceita o contrato v2 com identidade separada', () => {
+    expect(
+      parseKafkaIntegrationEvent(Buffer.from(JSON.stringify(envelope))),
+    ).toEqual(envelope);
+  });
+
+  it('rejeita JSON invalido, envelope grande e identityVersion desconhecida', () => {
+    expect(() => parseKafkaIntegrationEvent(Buffer.from('{'))).toThrow(
+      'not valid JSON',
+    );
+    expect(() =>
+      parseKafkaIntegrationEvent(Buffer.from(JSON.stringify(envelope)), 10),
+    ).toThrow('size is invalid');
+    expect(() =>
+      parseKafkaIntegrationEvent(
+        Buffer.from(
+          JSON.stringify({ ...envelope, identityVersion: 'untrusted' }),
+        ),
+      ),
+    ).toThrow('identityVersion is invalid');
+  });
+
+  it('valida UTF-8 e controles na partition key', () => {
+    expect(parseKafkaPartitionKey(Buffer.from('tenant-1:order-1'))).toBe(
+      'tenant-1:order-1',
+    );
+    expect(() => parseKafkaPartitionKey(Buffer.from([0xff]))).toThrow(
+      'not valid UTF-8',
+    );
+    expect(() => parseKafkaPartitionKey(Buffer.from('bad\nkey'))).toThrow(
+      'text field is invalid',
+    );
+  });
+
+  it('vincula topic e partition key ao agregado do envelope', () => {
+    const key = 'tenant-1:branch-1:Order:order-1';
+    expect(() => assertKafkaRouting('orders.v1', key, envelope)).not.toThrow();
+    expect(() => assertKafkaRouting('billing.v1', key, envelope)).toThrow(
+      'routing is invalid',
+    );
+    expect(() =>
+      assertKafkaRouting(
+        'orders.v1',
+        'tenant-2:branch-1:Order:order-1',
+        envelope,
+      ),
+    ).toThrow('routing is invalid');
+  });
+
+  it('gera DLQ correlacionavel sem copiar payload, key ou mensagem de erro', () => {
+    const secretPayload = Buffer.from('customer-secret-sentinel');
+    const secretKey = Buffer.from('tenant-secret-sentinel');
+    const first = buildKafkaValidationDeadLetter({
+      topic: 'restaurant.orders.v1',
+      partition: 2,
+      offset: '41',
+      value: secretPayload,
+      key: secretKey,
+      error: new Error('private-error-sentinel'),
+    });
+    const second = buildKafkaValidationDeadLetter({
+      topic: 'restaurant.orders.v1',
+      partition: 2,
+      offset: '41',
+      value: secretPayload,
+      key: secretKey,
+      error: new Error('private-error-sentinel'),
+    });
+    const conflicting = buildKafkaValidationDeadLetter({
+      topic: 'restaurant.orders.v1',
+      partition: 2,
+      offset: '41',
+      value: Buffer.from('different-delivery'),
+      key: secretKey,
+      error: new Error('private-error-sentinel'),
+    });
+    const serialized = JSON.stringify(first);
+
+    expect(first.deliveryFingerprint).toBe(second.deliveryFingerprint);
+    expect(first.deliveryFingerprint).not.toBe(conflicting.deliveryFingerprint);
+    expect(first.value.byteLength).toBe(secretPayload.byteLength);
+    expect(serialized).not.toContain(secretPayload.toString());
+    expect(serialized).not.toContain(secretKey.toString());
+    expect(serialized).not.toContain('private-error-sentinel');
+  });
+});
+
+describe('KafkaInboxConsumer Inbox error classification', () => {
+  it.each([
+    new InvalidInboxDeliveryError(),
+    new InboxEnvelopeConflictError(),
+    new InboxForeignKeyViolationError(),
+  ])('reconhece %s como permanente', (error) => {
+    expect(classifyInboxProcessingError(error)).toBe('permanent');
+  });
+
+  it('reconhece indisponibilidade, deadlock e causa de rede como transientes', () => {
+    expect(
+      classifyInboxProcessingError(
+        Object.assign(new Error('database unavailable'), { code: 'P1001' }),
+      ),
+    ).toBe('transient');
+    expect(
+      classifyInboxProcessingError(
+        Object.assign(new Error('deadlock'), { code: '40P01' }),
+      ),
+    ).toBe('transient');
+    expect(
+      classifyInboxProcessingError(
+        Object.assign(new Error('wrapped'), {
+          cause: Object.assign(new Error('socket'), { code: 'ECONNRESET' }),
+        }),
+      ),
+    ).toBe('transient');
+    expect(classifyInboxProcessingError(new Error('application bug'))).toBe(
+      'unknown',
+    );
+  });
+});
+
+describe('KafkaInboxConsumer poison-pill handling', () => {
+  function fixture(unknownFailureLimit = 3) {
+    const commitOffsets = jest.fn().mockResolvedValue(undefined);
+    const send = jest.fn().mockResolvedValue([]);
+    const inbox = {
+      process: jest.fn().mockResolvedValue({ outcome: 'processed' }),
+    };
+    const attempts = {
+      recordFailure: jest
+        .fn()
+        .mockResolvedValue({ attemptCount: 1, status: 'RETRYING' }),
+      markQuarantined: jest
+        .fn()
+        .mockResolvedValue({ attemptCount: 3, status: 'QUARANTINED' }),
+    };
+    const realtime = {
+      publishIntegrationInvalidation: jest.fn().mockResolvedValue(undefined),
+      writeHeartbeat: jest.fn().mockResolvedValue(undefined),
+    };
+    const config = {
+      get: jest.fn((key: string) =>
+        key === 'KAFKA_CONSUMER_UNKNOWN_FAILURE_LIMIT'
+          ? unknownFailureLimit
+          : undefined,
+      ),
+    };
+    const service = new KafkaInboxConsumerService(
+      config as never,
+      inbox as never,
+      attempts as never,
+      realtime as never,
+    );
+    const internals = service as unknown as {
+      consumer: { commitOffsets: typeof commitOffsets };
+      deadLetterProducer: { send: typeof send };
+      groupId: string;
+      dlqTopic: string;
+      consume(
+        topic: string,
+        partition: number,
+        message: Record<string, unknown>,
+        heartbeat: () => Promise<void>,
+      ): Promise<void>;
+    };
+    internals.consumer = { commitOffsets };
+    internals.deadLetterProducer = { send };
+    internals.groupId = 'restaurant-os.realtime-v1';
+    internals.dlqTopic = 'restaurant.consumer.dlq.v1';
+    return {
+      internals,
+      commitOffsets,
+      send,
+      inbox,
+      attempts,
+      realtime,
+    };
+  }
+
+  const validMessage = (offset = '8') => ({
+    offset,
+    key: Buffer.from('tenant-1:branch-1:Order:order-1'),
+    value: Buffer.from(JSON.stringify(envelope)),
+  });
+
+  it('publica envelope invalido e avanca offset somente depois do DLQ ack', async () => {
+    const { internals, commitOffsets, send, inbox, attempts, realtime } =
+      fixture();
+
+    await internals.consume(
+      'restaurant.orders.v1',
+      0,
+      {
+        offset: '7',
+        key: Buffer.from('tenant-1:order-1'),
+        value: Buffer.from('{customer-secret-sentinel'),
+      },
+      jest.fn().mockResolvedValue(undefined),
+    );
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(send.mock.calls[0])).not.toContain(
+      'customer-secret-sentinel',
+    );
+    expect(commitOffsets).toHaveBeenCalledWith([
+      { topic: 'restaurant.orders.v1', partition: 0, offset: '8' },
+    ]);
+    expect(send.mock.invocationCallOrder[0]).toBeLessThan(
+      commitOffsets.mock.invocationCallOrder[0] ?? Number.MAX_SAFE_INTEGER,
+    );
+    expect(inbox.process).not.toHaveBeenCalled();
+    expect(attempts.recordFailure).not.toHaveBeenCalled();
+    expect(realtime.publishIntegrationInvalidation).not.toHaveBeenCalled();
+  });
+
+  it('nunca envia indisponibilidade PostgreSQL ao DLQ nem ao contador', async () => {
+    const { internals, commitOffsets, send, inbox, attempts } = fixture();
+    const unavailable = Object.assign(new Error('database unavailable'), {
+      code: 'P1001',
+    });
+    inbox.process.mockRejectedValueOnce(unavailable);
+
+    await expect(
+      internals.consume(
+        'orders.v1',
+        0,
+        validMessage(),
+        jest.fn().mockResolvedValue(undefined),
+      ),
+    ).rejects.toBe(unavailable);
+
+    expect(attempts.recordFailure).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    expect(commitOffsets).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['delivery invalida', new InvalidInboxDeliveryError()],
+    ['envelope conflitante', new InboxEnvelopeConflictError()],
+    ['FK de receipt invalida', new InboxForeignKeyViolationError()],
+  ])('quarentena erro Inbox permanente: %s', async (_label, error) => {
+    const { internals, commitOffsets, send, inbox, attempts } = fixture();
+    inbox.process.mockRejectedValueOnce(error);
+
+    await internals.consume(
+      'orders.v1',
+      0,
+      validMessage('10'),
+      jest.fn().mockResolvedValue(undefined),
+    );
+
+    const deadLetter = sentDeadLetter(send);
+    expect(deadLetter.classification).toBe('inbox-permanent');
+    expect(attempts.recordFailure).not.toHaveBeenCalled();
+    expect(send.mock.invocationCallOrder[0]).toBeLessThan(
+      commitOffsets.mock.invocationCallOrder[0] ?? Number.MAX_SAFE_INTEGER,
+    );
+  });
+
+  it('mantem erro desconhecido sem DLQ/commit antes do limite duravel', async () => {
+    const { internals, commitOffsets, send, inbox, attempts } = fixture();
+    const unknown = new Error('unexpected handler bug');
+    inbox.process.mockRejectedValueOnce(unknown);
+
+    await expect(
+      internals.consume(
+        'orders.v1',
+        0,
+        validMessage('11'),
+        jest.fn().mockResolvedValue(undefined),
+      ),
+    ).rejects.toBe(unknown);
+
+    const recordCall = attempts.recordFailure.mock.calls[0] as unknown as [
+      {
+        tenantId: string;
+        branchId: string | null;
+        consumer: string;
+        topic: string;
+        partition: number;
+        offset: string;
+        deliveryFingerprint: string;
+        errorFingerprint: string;
+      },
+    ];
+    expect(recordCall[0]).toMatchObject({
+      tenantId: envelope.tenantId,
+      branchId: envelope.branchId,
+      consumer: 'restaurant-os.realtime-v1',
+      topic: 'orders.v1',
+      partition: 0,
+      offset: '11',
+    });
+    expect(recordCall[0].deliveryFingerprint).toMatch(/^[a-f0-9]{64}$/);
+    expect(recordCall[0].errorFingerprint).toMatch(/^[a-f0-9]{64}$/);
+    expect(send).not.toHaveBeenCalled();
+    expect(commitOffsets).not.toHaveBeenCalled();
+  });
+
+  it('no limite confirma DLQ, marca QUARANTINED e so entao commita', async () => {
+    const { internals, commitOffsets, send, inbox, attempts } = fixture();
+    inbox.process.mockRejectedValueOnce(new Error('repeatable unknown'));
+    attempts.recordFailure.mockResolvedValueOnce({
+      attemptCount: 3,
+      status: 'RETRYING',
+    });
+
+    await internals.consume(
+      'orders.v1',
+      0,
+      validMessage('12'),
+      jest.fn().mockResolvedValue(undefined),
+    );
+
+    expect(sentDeadLetter(send)).toMatchObject({
+      classification: 'inbox-attempts-exhausted',
+      attemptCount: 3,
+    });
+    expect(send.mock.invocationCallOrder[0]).toBeLessThan(
+      attempts.markQuarantined.mock.invocationCallOrder[0] ??
+        Number.MAX_SAFE_INTEGER,
+    );
+    expect(attempts.markQuarantined.mock.invocationCallOrder[0]).toBeLessThan(
+      commitOffsets.mock.invocationCallOrder[0] ?? Number.MAX_SAFE_INTEGER,
+    );
+  });
+
+  it('apos QUARANTINED repete apenas o commit sem duplicar o DLQ', async () => {
+    const { internals, commitOffsets, send, inbox, attempts } = fixture();
+    inbox.process.mockRejectedValueOnce(new Error('same unknown'));
+    attempts.recordFailure.mockResolvedValueOnce({
+      attemptCount: 3,
+      status: 'QUARANTINED',
+    });
+
+    await internals.consume(
+      'orders.v1',
+      0,
+      validMessage('13'),
+      jest.fn().mockResolvedValue(undefined),
+    );
+
+    expect(send).not.toHaveBeenCalled();
+    expect(attempts.markQuarantined).not.toHaveBeenCalled();
+    expect(commitOffsets).toHaveBeenCalledWith([
+      { topic: 'orders.v1', partition: 0, offset: '14' },
+    ]);
+  });
+
+  it('quarentena conflito de fingerprint sem criar segunda identidade', async () => {
+    const { internals, commitOffsets, send, inbox, attempts } = fixture();
+    inbox.process.mockRejectedValueOnce(new Error('unknown on changed bytes'));
+    attempts.recordFailure.mockRejectedValueOnce(
+      new KafkaInboxDeliveryConflictError({
+        tenantId: 'tenant-original',
+        branchId: 'branch-original',
+        deliveryFingerprint: 'd'.repeat(64),
+      }),
+    );
+
+    await internals.consume(
+      'orders.v1',
+      0,
+      validMessage('14'),
+      jest.fn().mockResolvedValue(undefined),
+    );
+
+    expect(sentDeadLetter(send).classification).toBe('inbox-position-conflict');
+    expect(attempts.markQuarantined).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId: 'tenant-original',
+        branchId: 'branch-original',
+        deliveryFingerprint: 'd'.repeat(64),
+      }),
+    );
+    expect(send.mock.invocationCallOrder[0]).toBeLessThan(
+      attempts.markQuarantined.mock.invocationCallOrder[0] ??
+        Number.MAX_SAFE_INTEGER,
+    );
+    expect(attempts.markQuarantined.mock.invocationCallOrder[0]).toBeLessThan(
+      commitOffsets.mock.invocationCallOrder[0] ?? Number.MAX_SAFE_INTEGER,
+    );
+  });
+
+  it('falha Redis nao toca contador/DLQ/commit e redelivery tenta Redis outra vez', async () => {
+    const { internals, commitOffsets, send, inbox, attempts, realtime } =
+      fixture();
+    realtime.publishIntegrationInvalidation.mockRejectedValueOnce(
+      new Error('redis unavailable'),
+    );
+
+    await expect(
+      internals.consume(
+        'orders.v1',
+        0,
+        validMessage('15'),
+        jest.fn().mockResolvedValue(undefined),
+      ),
+    ).rejects.toThrow('redis unavailable');
+    expect(attempts.recordFailure).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    expect(commitOffsets).not.toHaveBeenCalled();
+
+    await internals.consume(
+      'orders.v1',
+      0,
+      validMessage('15'),
+      jest.fn().mockResolvedValue(undefined),
+    );
+    expect(inbox.process).toHaveBeenCalledTimes(2);
+    expect(realtime.publishIntegrationInvalidation).toHaveBeenCalledTimes(2);
+    expect(commitOffsets).toHaveBeenCalledTimes(1);
+  });
+
+  it('falha no DLQ nao marca quarentena nem confirma offset', async () => {
+    const { internals, commitOffsets, send, inbox, attempts } = fixture();
+    inbox.process.mockRejectedValueOnce(new Error('repeatable unknown'));
+    attempts.recordFailure.mockResolvedValueOnce({
+      attemptCount: 3,
+      status: 'RETRYING',
+    });
+    send.mockRejectedValueOnce(new Error('broker unavailable'));
+
+    await expect(
+      internals.consume(
+        'orders.v1',
+        0,
+        validMessage('16'),
+        jest.fn().mockResolvedValue(undefined),
+      ),
+    ).rejects.toThrow('broker unavailable');
+    expect(attempts.markQuarantined).not.toHaveBeenCalled();
+    expect(commitOffsets).not.toHaveBeenCalled();
+  });
+
+  it('falha no commit apos mark nao republica DLQ na redelivery', async () => {
+    const { internals, commitOffsets, send, inbox, attempts } = fixture();
+    inbox.process.mockRejectedValue(new Error('repeatable unknown'));
+    attempts.recordFailure
+      .mockResolvedValueOnce({ attemptCount: 3, status: 'RETRYING' })
+      .mockResolvedValueOnce({ attemptCount: 3, status: 'QUARANTINED' });
+    commitOffsets.mockRejectedValueOnce(new Error('commit unavailable'));
+
+    await expect(
+      internals.consume(
+        'orders.v1',
+        0,
+        validMessage('17'),
+        jest.fn().mockResolvedValue(undefined),
+      ),
+    ).rejects.toThrow('commit unavailable');
+    await internals.consume(
+      'orders.v1',
+      0,
+      validMessage('17'),
+      jest.fn().mockResolvedValue(undefined),
+    );
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(attempts.markQuarantined).toHaveBeenCalledTimes(1);
+    expect(commitOffsets).toHaveBeenCalledTimes(2);
+  });
+
+  it('quarentena envelope valido com rota divergente sem chamar Inbox', async () => {
+    const { internals, commitOffsets, send, inbox, attempts } = fixture();
+
+    await internals.consume(
+      'orders.v1',
+      0,
+      {
+        offset: '18',
+        key: Buffer.from('tenant-other:branch-1:Order:order-1'),
+        value: Buffer.from(JSON.stringify(envelope)),
+      },
+      jest.fn().mockResolvedValue(undefined),
+    );
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(commitOffsets).toHaveBeenCalledWith([
+      { topic: 'orders.v1', partition: 0, offset: '19' },
+    ]);
+    expect(inbox.process).not.toHaveBeenCalled();
+    expect(attempts.recordFailure).not.toHaveBeenCalled();
+  });
+});
+
+describe('KafkaInboxConsumer fatal supervision', () => {
+  it('encerra com falha controlada para a restart policy recuperar o worker', async () => {
+    const target = {
+      pid: 4321,
+      exitCode: 0,
+      kill: jest.fn(),
+    };
+
+    scheduleFatalWorkerRestart(target);
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(target.exitCode).toBe(1);
+    expect(target.kill).toHaveBeenCalledWith(4321, 'SIGTERM');
+  });
+});
+
+describe('KafkaInboxConsumer lifecycle ordering', () => {
+  it('aguarda o bootstrap da aplicacao para iniciar depois do publisher Redis', () => {
+    const service = new KafkaInboxConsumerService(
+      { get: jest.fn().mockReturnValue(undefined) } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+
+    expect(
+      Object.hasOwn(
+        Object.getPrototypeOf(service) as object,
+        'onApplicationBootstrap',
+      ),
+    ).toBe(true);
+    expect(
+      (service as unknown as { onModuleInit?: unknown }).onModuleInit,
+    ).toBeUndefined();
+  });
+});
+
+function sentDeadLetter(send: { mock: { calls: unknown[][] } }) {
+  const request = send.mock.calls[0]?.[0] as {
+    messages?: Array<{ value?: string }>;
+  };
+  return JSON.parse(request.messages?.[0]?.value ?? '{}') as Record<
+    string,
+    unknown
+  >;
+}

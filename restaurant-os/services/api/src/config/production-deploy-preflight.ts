@@ -2,7 +2,7 @@ import { isIP } from 'node:net';
 
 import { envSchema, type Env } from './env.schema';
 
-export type ProductionDeployProfile = 'api' | 'worker';
+export type ProductionDeployProfile = 'api' | 'worker' | 'consumer';
 
 export interface ProductionDeployIssue {
   code: string;
@@ -65,10 +65,42 @@ export function checkProductionDeploy(
         continue;
       }
       if (
+        name === 'SECRETS_MASTER_KEY' &&
+        (environment.NUVEM_FISCAL_ENABLED === 'true' ||
+          environment.WEBHOOKS_ENABLED === 'true')
+      ) {
+        addIssue(issues, 'SECRETS_MASTER_KEY_REQUIRED', 'SECRETS_MASTER_KEY');
+        continue;
+      }
+      if (
         name === 'OUTBOX_RELAY_ENABLED' &&
         environment.OUTBOX_RELAY_ENABLED === 'true'
       ) {
         addIssue(issues, 'OUTBOX_KAFKA_REQUIRED', 'KAFKA_ENABLED');
+        continue;
+      }
+      if (name === 'KAFKA_CONSUMER_TOPICS') {
+        addIssue(
+          issues,
+          'KAFKA_CONSUMER_TOPICS_INVALID',
+          'KAFKA_CONSUMER_TOPICS',
+        );
+        continue;
+      }
+      if (name === 'KAFKA_CONSUMER_DLQ_TOPIC') {
+        addIssue(
+          issues,
+          'KAFKA_CONSUMER_DLQ_TOPIC_INVALID',
+          'KAFKA_CONSUMER_DLQ_TOPIC',
+        );
+        continue;
+      }
+      if (name === 'REALTIME_REDIS_EMITTER_ENABLED') {
+        addIssue(
+          issues,
+          'REALTIME_REDIS_EMITTER_REQUIRED',
+          'REALTIME_REDIS_EMITTER_ENABLED',
+        );
         continue;
       }
       addIssue(issues, 'ENV_SCHEMA_INVALID', name);
@@ -80,6 +112,7 @@ export function checkProductionDeploy(
   checkProfile(parsed.data, profile, issues);
   checkRedis(parsed.data, issues);
   checkKafkaAndOutbox(parsed.data, issues);
+  checkKafkaConsumer(environment, profile, issues);
   checkPausedAutonomy(parsed.data, issues);
   checkSinapseQueueCapacity(parsed.data, issues);
 
@@ -117,7 +150,7 @@ export function productionDeployPreflightCli(
   write: (line: string) => void = (line) => console.log(line),
 ): 0 | 1 {
   const profile = argv[0];
-  if (profile !== 'api' && profile !== 'worker') {
+  if (profile !== 'api' && profile !== 'worker' && profile !== 'consumer') {
     write(
       JSON.stringify({
         code: 'DEPLOY_PROFILE_INVALID',
@@ -172,8 +205,104 @@ function checkProfile(
   if (env.BACKGROUND_JOBS_ROLE !== 'worker') {
     addIssue(issues, 'DEPLOY_PROFILE_ROLE_INVALID', 'BACKGROUND_JOBS_ROLE');
   }
-  if (env.BACKGROUND_JOBS_MODE !== 'queue') {
+  const expectedMode = profile === 'consumer' ? 'off' : 'queue';
+  if (env.BACKGROUND_JOBS_MODE !== expectedMode) {
     addIssue(issues, 'DEPLOY_PROFILE_MODE_INVALID', 'BACKGROUND_JOBS_MODE');
+  }
+  if (env.WORKER_HEALTH_ENABLED !== 'true') {
+    addIssue(issues, 'WORKER_HEALTH_REQUIRED', 'WORKER_HEALTH_ENABLED');
+  }
+  if (profile === 'worker') {
+    if (env.BACKGROUND_JOBS_TOPOLOGY !== 'lanes') {
+      addIssue(
+        issues,
+        'BACKGROUND_JOBS_TOPOLOGY_INVALID',
+        'BACKGROUND_JOBS_TOPOLOGY',
+      );
+    }
+    const lanes = env.BACKGROUND_JOBS_WORKER_LANES.split(',')
+      .map((lane) => lane.trim())
+      .filter(Boolean);
+    if (
+      lanes.length !== 1 ||
+      !['critical', 'outbound', 'analytics'].includes(lanes[0] ?? '')
+    ) {
+      addIssue(
+        issues,
+        'BACKGROUND_JOBS_WORKER_LANE_INVALID',
+        'BACKGROUND_JOBS_WORKER_LANES',
+      );
+    }
+  }
+}
+
+function checkKafkaConsumer(
+  environment: Record<string, unknown>,
+  profile: ProductionDeployProfile,
+  issues: ProductionDeployIssue[],
+) {
+  if (profile !== 'consumer') return;
+  if (environment.KAFKA_CONSUMER_ENABLED !== 'true') {
+    addIssue(issues, 'KAFKA_CONSUMER_NOT_ENABLED', 'KAFKA_CONSUMER_ENABLED');
+  }
+  if (!hasConfiguredKafkaBroker(environment.KAFKA_BROKERS)) {
+    addIssue(issues, 'KAFKA_BROKERS_REQUIRED', 'KAFKA_BROKERS');
+  }
+  const topics =
+    typeof environment.KAFKA_CONSUMER_TOPICS === 'string'
+      ? environment.KAFKA_CONSUMER_TOPICS.split(',')
+          .map((topic) => topic.trim())
+          .filter(Boolean)
+      : [];
+  if (
+    topics.length === 0 ||
+    topics.some((topic) => !/^[A-Za-z0-9._-]{1,249}$/.test(topic))
+  ) {
+    addIssue(issues, 'KAFKA_CONSUMER_TOPICS_INVALID', 'KAFKA_CONSUMER_TOPICS');
+  }
+  const dlqTopic =
+    typeof environment.KAFKA_CONSUMER_DLQ_TOPIC === 'string'
+      ? environment.KAFKA_CONSUMER_DLQ_TOPIC.trim()
+      : '';
+  if (!/^[A-Za-z0-9._-]{1,249}$/.test(dlqTopic) || topics.includes(dlqTopic)) {
+    addIssue(
+      issues,
+      'KAFKA_CONSUMER_DLQ_TOPIC_INVALID',
+      'KAFKA_CONSUMER_DLQ_TOPIC',
+    );
+  }
+  for (const [name, pattern] of [
+    ['KAFKA_CONSUMER_CLIENT_ID', /^[a-zA-Z0-9._-]{1,64}$/],
+    ['KAFKA_CONSUMER_GROUP_ID', /^[a-z][a-z0-9._-]{2,127}$/],
+  ] as const) {
+    const value = environment[name];
+    if (typeof value !== 'string' || !pattern.test(value.trim())) {
+      addIssue(issues, `${name}_INVALID`, name);
+    }
+  }
+  if (
+    environment.KAFKA_CONSUMER_FROM_BEGINNING !== 'false' &&
+    environment.KAFKA_CONSUMER_FROM_BEGINNING !== 'true'
+  ) {
+    addIssue(
+      issues,
+      'KAFKA_CONSUMER_FROM_BEGINNING_INVALID',
+      'KAFKA_CONSUMER_FROM_BEGINNING',
+    );
+  }
+  if (environment.REALTIME_REDIS_ADAPTER_ENABLED !== 'true') {
+    addIssue(
+      issues,
+      'REALTIME_REDIS_ADAPTER_REQUIRED',
+      'REALTIME_REDIS_ADAPTER_ENABLED',
+    );
+  }
+  if (environment.REALTIME_REDIS_EMITTER_ENABLED !== 'true') {
+    addIssue(
+      issues,
+      'REALTIME_REDIS_EMITTER_REQUIRED',
+      'REALTIME_REDIS_EMITTER_ENABLED',
+    );
   }
 }
 

@@ -14,6 +14,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import { ApplyDiscountDto } from './dto/apply-discount.dto';
 import { BillQueryDto } from './dto/bill-query.dto';
 import { CloseBillDto } from './dto/close-bill.dto';
@@ -83,6 +84,7 @@ export class BillsController {
   }
 
   @RequirePermissions('bill.payment.register')
+  @SkipHttpIdempotency()
   @Post(':id/payments')
   registerPayment(
     @CurrentUser() user: JwtPayload,

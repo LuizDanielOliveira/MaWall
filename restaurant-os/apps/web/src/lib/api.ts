@@ -1,4 +1,8 @@
 import { config } from "./config";
+import {
+  clearPaymentIntentIdempotencyKey,
+  paymentIntentIdempotencyKey,
+} from "./payment-intent-idempotency.js";
 
 type QueryPrimitive = string | number | boolean | null | undefined;
 type QueryParams = Record<string, QueryPrimitive>;
@@ -10,6 +14,7 @@ type ApiOptions = {
   query?: QueryParams;
   headers?: Record<string, string>;
   idempotencyKey?: string;
+  cache?: RequestCache;
 };
 
 type MfaStepUpHandler = () => Promise<void>;
@@ -211,6 +216,7 @@ async function apiFetch<T>(
       headers,
       // Envia/recebe os cookies httpOnly de autenticação.
       credentials: "include",
+      cache: options.cache,
       body:
         options.body === undefined ? undefined : JSON.stringify(options.body),
     });
@@ -547,6 +553,492 @@ export type AlertSummary = {
 
 export type ReportRange = { from?: string; to?: string };
 export type ReportPeriod = { from: string; to: string };
+
+export type ImpactQualityGrade =
+  "EXCELLENT" | "GOOD" | "LIMITED" | "INSUFFICIENT";
+
+export type ImpactMetric = {
+  key:
+    | "production_delay_rate"
+    | "table_turnover_minutes"
+    | "stockout_now"
+    | "cancellation_rate"
+    | "cash_divergence_rate"
+    | "delivery_delay_rate"
+    | "ai_acceptance_rate"
+    | "sinapse_estimated_value";
+  label: string;
+  definition: string;
+  value: number | null;
+  unit: "percent" | "minutes" | "ingredients" | "cents";
+  lowerIsBetter: boolean;
+  numerator: number | null;
+  denominator: number | null;
+  sampleSize: number;
+  coverage: number;
+  quality: {
+    grade: ImpactQualityGrade;
+    score: number;
+    issues: string[];
+  };
+  formulaVersion: string;
+  attributionMethod: string;
+  baseline: { value: number; from: string; to: string } | null;
+  comparison: {
+    absoluteDelta: number;
+    relativeDeltaPercent: number | null;
+    direction: "IMPROVED" | "WORSENED" | "STABLE";
+  } | null;
+  evidence: Record<string, number | string | null>;
+  breakdown: Array<{
+    key: string;
+    label: string;
+    value: number;
+    sampleSize?: number;
+  }>;
+};
+
+export type ImpactCockpit = {
+  generatedAt: string;
+  tenantId: string;
+  branchId: string;
+  timezone: string;
+  window: ReportPeriod & {
+    days: number;
+    startAt: string;
+    endExclusiveAt: string;
+  };
+  baselineWindow: ReportPeriod & {
+    days: number;
+    startAt: string;
+    endExclusiveAt: string;
+  };
+  dataCoverage: {
+    currentEndExclusiveAt: string;
+    baselineEndExclusiveAt: string;
+    isCurrentPartial: boolean;
+    comparisonBasis: "MATCHED_ELAPSED_TIME";
+  };
+  semantics: {
+    impactLabel: "ESTIMATE_AND_OBSERVATIONAL_ASSOCIATION";
+    causalClaim: false;
+    note: string;
+  };
+  summary: {
+    improved: number;
+    worsened: number;
+    stable: number;
+    insufficient: number;
+    averageQualityScore: number;
+  };
+  metrics: ImpactMetric[];
+};
+
+export type IntegrationMode = "SHADOW_READ_ONLY" | "READ_ONLY";
+export type IntegrationConnectionStatus =
+  "DRAFT" | "ACTIVE" | "DEGRADED" | "PAUSED" | "DISCONNECTED";
+export type IntegrationSyncStatus =
+  "PENDING" | "RUNNING" | "SUCCEEDED" | "PARTIAL" | "FAILED" | "CANCELLED";
+
+export type IntegrationProvider = {
+  provider: string;
+  contractVersion: number;
+  supportedVersions: number[];
+  streams: string[];
+  baselineStreams: string[];
+  mode: IntegrationMode;
+};
+
+export type IntegrationConnection = {
+  publicId: string;
+  provider: string;
+  adapterVersion: number;
+  executionRevision: number;
+  reconciliationRevision: number;
+  displayName: string;
+  mode: IntegrationMode;
+  status: IntegrationConnectionStatus;
+  externalAccountRef: string | null;
+  lastHealthAt: string | null;
+  lastSuccessfulSyncAt: string | null;
+  lastErrorCode: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type IntegrationSyncRun = {
+  id: string;
+  stream: string;
+  trigger: string;
+  adapterVersion: number;
+  executionRevision: number;
+  replayFromStart: boolean;
+  pagesProcessed: number;
+  sourceExhausted: boolean;
+  tombstoned: number;
+  discarded: number;
+  availableAt: string;
+  status: IntegrationSyncStatus;
+  cursorBefore: string | null;
+  cursorAfter: string | null;
+  watermarkAfter: string | null;
+  received: number;
+  persisted: number;
+  deduplicated: number;
+  rejected: number;
+  errorCode: string | null;
+  errorMessage: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type IntegrationReconciliationIssue = {
+  id: string;
+  issueKey: string;
+  issueType: string;
+  severity: string;
+  entityType: string | null;
+  externalId: string | null;
+  localEntityType: string | null;
+  localEntityId: string | null;
+  status: "OPEN" | "ACKNOWLEDGED" | "RESOLVED" | "IGNORED";
+  firstSeenAt: string;
+  lastSeenAt: string;
+  resolvedAt: string | null;
+  resolutionNote: string | null;
+};
+
+export type IntegrationMappingTarget = {
+  id: string;
+  localEntityType: string;
+  label: string;
+  description: string;
+};
+
+export type IntegrationMappingSuggestion = {
+  id: string;
+  issueId: string;
+  entityType: string;
+  externalId: string;
+  localEntityType: "Product" | "Order";
+  localEntityId: string;
+  label: string;
+  strategy: "EXACT_SKU" | "EXACT_ORDER_CODE";
+  confidence: number;
+  sourceChecksum: string;
+};
+
+export type IntegrationDataHealth = {
+  publicId: string;
+  provider: string;
+  adapterVersion: number;
+  displayName: string;
+  status: IntegrationConnectionStatus;
+  records: number;
+  openIssues: number;
+  lastSuccessfulSyncAt: string | null;
+  lastErrorCode: string | null;
+  lastRun: Pick<
+    IntegrationSyncRun,
+    | "id"
+    | "stream"
+    | "status"
+    | "received"
+    | "persisted"
+    | "rejected"
+    | "errorCode"
+    | "startedAt"
+    | "finishedAt"
+  > | null;
+  reconciliation:
+    | {
+        status: "PASSED" | "BLOCKED" | "STALE";
+        assessmentId: string;
+        evaluatedAt: string;
+        totalExternalIdentities: number;
+        reconciled: number;
+        missing: number;
+        drifted: number;
+        coverage: number;
+        fiscalTotal: number;
+        fiscalReconciled: number;
+        fiscalCoverage: number;
+        sampleSufficient: boolean;
+        baselineRunId: string | null;
+        baselineComplete: boolean;
+        fiscalSampleSufficient: boolean;
+        gatePassed: boolean;
+      }
+    | {
+        status: "NOT_EVALUATED";
+        assessmentId: null;
+        evaluatedAt: null;
+        gatePassed: false;
+      };
+};
+
+export type PlatformIntegrationDataHealth = {
+  tenantId: string;
+  branches: Array<{
+    branchId: string;
+    connections: IntegrationDataHealth[];
+  }>;
+  totals: {
+    branches: number;
+    connections: number;
+    openIssues: number;
+  };
+};
+
+export type IntegrationConnectionCreated = Pick<
+  IntegrationConnection,
+  | "publicId"
+  | "provider"
+  | "adapterVersion"
+  | "displayName"
+  | "mode"
+  | "status"
+  | "createdAt"
+> & { adapterMode: IntegrationMode };
+// The server also returns the immutable adapter contract selected at creation.
+export type IntegrationConnectionProvisioned = IntegrationConnectionCreated & {
+  adapterContractVersion: number;
+};
+
+export type IntegrationConnectionUpdated = Omit<
+  IntegrationConnection,
+  "createdAt"
+>;
+
+export type IntegrationHealthResult = {
+  ok: boolean;
+  code: string;
+  details?: Record<string, unknown>;
+};
+
+export type IntegrationReconciliationResult = {
+  assessmentId: string;
+  evaluatedAt: string;
+  totalExternalIdentities: number;
+  reconciled: number;
+  mapped: number;
+  missing: number;
+  drifted: number;
+  coverage: number;
+  targetCoverage: number;
+  sampleSufficient: boolean;
+  baselineRunId: string | null;
+  baselineComplete: boolean;
+  baselineManifest: Array<{
+    stream: string;
+    runId: string | null;
+    finishedAt: string | null;
+  }>;
+  fiscalTotal: number;
+  fiscalReconciled: number;
+  fiscalCoverage: number;
+  fiscalSampleSufficient: boolean;
+  fiscalGatePassed: boolean;
+  gatePassed: boolean;
+  adapterVersion: number;
+  executionRevision: number;
+  sourceFingerprint: string;
+};
+
+export type PartnerApplicationSummary = {
+  id: string;
+  tenantId: string;
+  branchId: string | null;
+  name: string;
+  description: string | null;
+  status: "ACTIVE" | "SUSPENDED" | "REVOKED";
+  createdAt: string;
+  updatedAt: string;
+  credentials: Array<{
+    id: string;
+    name: string;
+    prefix: string;
+    scopes: PartnerScope[];
+    expiresAt: string | null;
+    lastUsedAt: string | null;
+    revokedAt: string | null;
+    createdAt: string;
+  }>;
+};
+
+export type PartnerScope =
+  "branches:read" | "products:read" | "orders:read" | "payments:read";
+
+export type PartnerCredentialOneTimeSecret = {
+  id: string;
+  name: string;
+  prefix: string;
+  scopes: PartnerScope[];
+  expiresAt?: string | null;
+  createdAt?: string;
+  key: string;
+  displayedOnce: true;
+};
+
+export type WebhookEndpointStatus = "ACTIVE" | "PAUSED" | "DISABLED";
+export type WebhookDeliveryStatus =
+  "PENDING" | "PROCESSING" | "DELIVERED" | "FAILED" | "DEAD_LETTER";
+
+export type WebhookEndpoint = {
+  id: string;
+  applicationId: string;
+  branchId: string | null;
+  url: string;
+  description: string | null;
+  status: WebhookEndpointStatus;
+  signingKeyId: string;
+  consecutiveFailures: number;
+  disabledAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  subscriptions: Array<{
+    id: string;
+    eventType: string;
+    eventVersion: number;
+    isActive: boolean;
+  }>;
+  _count: { deliveries: number };
+};
+
+export type WebhookDelivery = {
+  id: string;
+  branchId: string | null;
+  eventId: string;
+  eventType: string;
+  eventVersion: number;
+  status: WebhookDeliveryStatus;
+  attempts: number;
+  availableAt: string;
+  responseStatus: number | null;
+  lastErrorCode: string | null;
+  deliveredAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type WebhookOneTimeSecret = {
+  id: string;
+  signingKeyId: string;
+  secret: string;
+  displayedOnce: true;
+  previousSigningKeyId?: string;
+  previousKeyValidUntil?: string;
+};
+
+export type CommercialEntitlement = {
+  capability: string;
+  enabled: boolean;
+  limit: number | null;
+  config: unknown;
+  source?: "PLAN" | "OVERRIDE" | "NONE";
+  subscriptionId?: string | null;
+  planCode?: string | null;
+  periodStart?: string | null;
+  periodEnd?: string | null;
+};
+
+export type CommercialSubscription = {
+  subscription: {
+    id: string;
+    status: "TRIAL" | "ACTIVE" | "PAST_DUE" | "SUSPENDED" | "CANCELLED";
+    planCode: string;
+    periodStart: string;
+    periodEnd: string;
+    trialEndsAt: string | null;
+    graceEndsAt: string | null;
+  } | null;
+  entitlements: CommercialEntitlement[];
+  overrides: Array<{
+    id: string;
+    capability: string;
+    enabled: boolean | null;
+    limit: number | null;
+    config: unknown;
+    reason: string;
+    expiresAt: string | null;
+    createdAt: string;
+  }>;
+};
+
+export type CommercialPlan = {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+  versions: Array<{
+    id: string;
+    planId: string;
+    version: number;
+    currency: string;
+    monthlyPriceCents: number;
+    effectiveAt: string;
+    retiredAt: string | null;
+    createdAt: string;
+    entitlements: Array<{
+      id: string;
+      planVersionId: string;
+      capability: string;
+      enabled: boolean;
+      limit: number | null;
+      config: unknown;
+    }>;
+  }>;
+};
+
+export type CommercialUsage = {
+  periodStart: string;
+  periodEnd: string;
+  metrics: Array<{
+    metric: string;
+    consumed: number;
+    activeReserved: number;
+  }>;
+};
+
+export type OnboardingStepStatus =
+  "PENDING" | "IN_PROGRESS" | "COMPLETED" | "BLOCKED" | "SKIPPED";
+export type OnboardingRun = {
+  id: string;
+  tenantId: string;
+  branchId: string | null;
+  status:
+    | "NOT_STARTED"
+    | "IN_PROGRESS"
+    | "BLOCKED"
+    | "READY"
+    | "COMPLETED"
+    | "CANCELLED";
+  ownerId: string | null;
+  startedAt: string | null;
+  targetAt: string | null;
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  steps: Array<{
+    id: string;
+    key: string;
+    label: string;
+    status: OnboardingStepStatus;
+    required: boolean;
+    sortOrder: number;
+    evidence: unknown;
+    blockedReason: string | null;
+    completedAt: string | null;
+    completedBy: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+};
 
 export type ReportOverview = {
   period: ReportPeriod;
@@ -3050,6 +3542,103 @@ export const api = {
     }>(`/platform/tenants/${id}`, { token });
   },
 
+  platformTenantSubscription(token: string, tenantId: string) {
+    return apiFetch<CommercialSubscription>(
+      `/platform/tenants/${encodeURIComponent(tenantId)}/commercial/subscription`,
+      { token },
+    );
+  },
+
+  platformTenantUsage(token: string, tenantId: string) {
+    return apiFetch<CommercialUsage>(
+      `/platform/tenants/${encodeURIComponent(tenantId)}/commercial/usage`,
+      { token },
+    );
+  },
+
+  platformCommercialPlans(token: string) {
+    return apiFetch<CommercialPlan[]>("/platform/commercial/plans", { token });
+  },
+
+  platformAssignTenantSubscription(
+    token: string,
+    tenantId: string,
+    body: {
+      planCode: string;
+      planVersion?: number;
+      status: "TRIAL" | "ACTIVE";
+      startsAt: string;
+      currentPeriodStart: string;
+      currentPeriodEnd: string;
+      trialEndsAt?: string | null;
+      idempotencyKey: string;
+    },
+  ) {
+    return apiFetch<{ id: string; status: string }>(
+      `/platform/tenants/${encodeURIComponent(tenantId)}/commercial/subscription`,
+      { method: "POST", token, body },
+    );
+  },
+
+  platformUpdateTenantSubscription(
+    token: string,
+    tenantId: string,
+    body: {
+      status: "TRIAL" | "ACTIVE" | "PAST_DUE" | "SUSPENDED" | "CANCELLED";
+      currentPeriodStart?: string;
+      currentPeriodEnd?: string;
+      graceEndsAt?: string | null;
+    },
+  ) {
+    return apiFetch<{ id: string; status: string }>(
+      `/platform/tenants/${encodeURIComponent(tenantId)}/commercial/subscription`,
+      { method: "PATCH", token, body },
+    );
+  },
+
+  platformGrantTenantOverride(
+    token: string,
+    tenantId: string,
+    body: {
+      operationKey: string;
+      capability: string;
+      enabled?: boolean | null;
+      limit?: number | null;
+      reason: string;
+      expiresAt?: string | null;
+    },
+  ) {
+    return apiFetch<{ id: string }>(
+      `/platform/tenants/${encodeURIComponent(tenantId)}/commercial/overrides`,
+      { method: "POST", token, body },
+    );
+  },
+
+  platformRevokeTenantOverride(
+    token: string,
+    tenantId: string,
+    overrideId: string,
+  ) {
+    return apiFetch<{ id: string; revokedAt: string | null }>(
+      `/platform/tenants/${encodeURIComponent(tenantId)}/commercial/overrides/${encodeURIComponent(overrideId)}/revoke`,
+      { method: "POST", token },
+    );
+  },
+
+  platformTenantIntegrationDataHealth(token: string, tenantId: string) {
+    return apiFetch<PlatformIntegrationDataHealth>(
+      `/platform/tenants/${encodeURIComponent(tenantId)}/integrations/data-health`,
+      { token },
+    );
+  },
+
+  platformTenantOnboarding(token: string, tenantId: string) {
+    return apiFetch<OnboardingRun[]>(
+      `/platform/tenants/${encodeURIComponent(tenantId)}/onboarding`,
+      { token },
+    );
+  },
+
   platformResetPassword(token: string, userId: string, newPassword: string) {
     return apiFetch<{ success: boolean }>(
       `/platform/users/${userId}/reset-password`,
@@ -4097,7 +4686,7 @@ export const api = {
     });
   },
 
-  registerBillPayment(
+  async registerBillPayment(
     token: string,
     billId: string,
     body: {
@@ -4106,11 +4695,53 @@ export const api = {
       note?: string;
     },
   ) {
-    return apiFetch<Bill>(`/bills/${billId}/payments`, {
-      method: "POST",
-      token,
-      body,
-    });
+    const intent = { billId, ...body };
+    const idempotencyKey = await paymentIntentIdempotencyKey(intent);
+    try {
+      const bill = await apiFetch<Bill>(`/bills/${billId}/payments`, {
+        method: "POST",
+        token,
+        body,
+        idempotencyKey,
+      });
+      return { bill, idempotencyKey };
+    } catch (error) {
+      const apiError = error instanceof ApiError ? error : null;
+      const payload =
+        apiError?.payload &&
+        typeof apiError.payload === "object" &&
+        !Array.isArray(apiError.payload)
+          ? (apiError.payload as Record<string, unknown>)
+          : null;
+      if (
+        apiError &&
+        payload?.code === "IDEMPOTENCY_RECONCILED_NO_RETRY"
+      ) {
+        // O backend encerrou explicitamente a intencao sem reexecutar. Libera
+        // somente a chave exata desta tentativa; o clique atual continua em
+        // erro e uma nova chave nasce apenas em uma acao posterior do usuario.
+        await clearPaymentIntentIdempotencyKey(intent, idempotencyKey);
+        throw new ApiError(
+          "Este pagamento foi reconciliado sem reexecucao. Confira o estado atual da conta e clique novamente somente se ainda precisar registrar o valor.",
+          apiError.status,
+          apiError.payload,
+        );
+      }
+      throw error;
+    }
+  },
+
+  async confirmBillPaymentIntent(
+    billId: string,
+    body: {
+      method: PaymentMethod;
+      amountCents: number;
+      note?: string;
+    },
+    idempotencyKey: string,
+  ) {
+    const intent = { billId, ...body };
+    await clearPaymentIntentIdempotencyKey(intent, idempotencyKey);
   },
 
   closeBill(
@@ -4548,6 +5179,326 @@ export const api = {
       token,
       query: range,
     });
+  },
+  impactCockpit(token: string, range: ReportRange) {
+    return apiFetch<ImpactCockpit>("/impact/cockpit", {
+      token,
+      query: range,
+    });
+  },
+
+  integrationProviders(token: string) {
+    return apiFetch<IntegrationProvider[]>("/integrations/providers", {
+      token,
+    });
+  },
+  integrationConnections(token: string) {
+    return apiFetch<IntegrationConnection[]>("/integrations/connections", {
+      token,
+    });
+  },
+  integrationDataHealth(token: string) {
+    return apiFetch<IntegrationDataHealth[]>("/integrations/data-health", {
+      token,
+    });
+  },
+  registerIntegrationSecret(token: string, provider: string, secret: string) {
+    return apiFetch<{ secretRef: string }>(
+      `/integrations/secrets/${encodeURIComponent(provider)}`,
+      { method: "POST", token, body: { secret } },
+    );
+  },
+  createIntegrationConnection(
+    token: string,
+    body: {
+      provider: string;
+      displayName: string;
+      mode: IntegrationMode;
+      externalAccountRef?: string;
+      secretRef?: string;
+      config?: Record<string, unknown>;
+    },
+  ) {
+    return apiFetch<IntegrationConnectionProvisioned>(
+      "/integrations/connections",
+      { method: "POST", token, body },
+    );
+  },
+  updateIntegrationConnection(
+    token: string,
+    publicId: string,
+    body: {
+      displayName?: string;
+      externalAccountRef?: string | null;
+      secretRef?: string | null;
+      config?: Record<string, unknown>;
+      status?: "DRAFT" | "PAUSED" | "DISCONNECTED";
+    },
+  ) {
+    return apiFetch<IntegrationConnectionUpdated>(
+      `/integrations/connections/${encodeURIComponent(publicId)}`,
+      { method: "PATCH", token, body },
+    );
+  },
+  testIntegrationConnection(token: string, publicId: string) {
+    return apiFetch<IntegrationHealthResult>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/test`,
+      { method: "POST", token },
+    );
+  },
+  syncIntegrationConnection(token: string, publicId: string, stream: string) {
+    return apiFetch<IntegrationSyncRun>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/sync/${encodeURIComponent(stream)}`,
+      { method: "POST", token },
+    );
+  },
+  replayIntegrationConnection(
+    token: string,
+    publicId: string,
+    stream: string,
+    reason: string,
+  ) {
+    return apiFetch<IntegrationSyncRun>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/replay/${encodeURIComponent(stream)}`,
+      {
+        method: "POST",
+        token,
+        body: { confirm: publicId, reason },
+      },
+    );
+  },
+  reconcileIntegrationConnection(token: string, publicId: string) {
+    return apiFetch<IntegrationReconciliationResult>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/reconcile`,
+      { method: "POST", token },
+    );
+  },
+  integrationRuns(token: string, publicId: string) {
+    return apiFetch<IntegrationSyncRun[]>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/runs`,
+      { token },
+    );
+  },
+  integrationReconciliationIssues(token: string, publicId: string) {
+    return apiFetch<IntegrationReconciliationIssue[]>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/reconciliation/issues`,
+      { token },
+    );
+  },
+  integrationMappingSuggestions(token: string, publicId: string) {
+    return apiFetch<IntegrationMappingSuggestion[]>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/reconciliation/mapping-suggestions`,
+      { token },
+    );
+  },
+  applyIntegrationMappingSuggestions(
+    token: string,
+    publicId: string,
+    body: { suggestionIds: string[]; confirm: string; reason: string },
+  ) {
+    return apiFetch<{
+      applied: number;
+      assessment: IntegrationReconciliationResult;
+    }>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/reconciliation/mapping-suggestions/apply`,
+      { method: "POST", token, body },
+    );
+  },
+  integrationMappingTargets(
+    token: string,
+    entityType: string,
+    search = "",
+  ) {
+    return apiFetch<IntegrationMappingTarget[]>(
+      `/integrations/mapping-targets/${encodeURIComponent(entityType)}`,
+      { token, query: search ? { q: search } : undefined },
+    );
+  },
+  mapIntegrationIssue(
+    token: string,
+    publicId: string,
+    issueId: string,
+    body: { localEntityId: string; confirm: string; reason: string },
+  ) {
+    return apiFetch<{
+      mapping: {
+        id: string;
+        externalEntityType: string;
+        externalId: string;
+        localEntityType: string;
+        localEntityId: string;
+      };
+      assessment: IntegrationReconciliationResult;
+    }>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/reconciliation/issues/${encodeURIComponent(issueId)}/map`,
+      { method: "POST", token, body },
+    );
+  },
+
+  partnerApplications(token: string) {
+    return apiFetch<PartnerApplicationSummary[]>("/partner-applications", {
+      token,
+    });
+  },
+  createPartnerApplication(
+    token: string,
+    body: {
+      name: string;
+      description?: string;
+      branchId?: string;
+      credentialName?: string;
+      scopes: PartnerScope[];
+      environment?: "live" | "test";
+      expiresAt?: string;
+    },
+  ) {
+    return apiFetch<{
+      application: Omit<PartnerApplicationSummary, "credentials">;
+      credential: PartnerCredentialOneTimeSecret;
+    }>("/partner-applications", {
+      method: "POST",
+      token,
+      body,
+      cache: "no-store",
+    });
+  },
+  createPartnerCredential(
+    token: string,
+    applicationId: string,
+    body: {
+      name: string;
+      scopes: PartnerScope[];
+      environment?: "live" | "test";
+      expiresAt?: string;
+    },
+  ) {
+    return apiFetch<PartnerCredentialOneTimeSecret>(
+      `/partner-applications/${encodeURIComponent(applicationId)}/credentials`,
+      { method: "POST", token, body, cache: "no-store" },
+    );
+  },
+  revokePartnerCredential(
+    token: string,
+    applicationId: string,
+    credentialId: string,
+  ) {
+    return apiFetch<{ id: string; revokedAt: string }>(
+      `/partner-applications/${encodeURIComponent(applicationId)}/credentials/${encodeURIComponent(credentialId)}`,
+      { method: "DELETE", token },
+    );
+  },
+  webhookEndpoints(token: string) {
+    return apiFetch<WebhookEndpoint[]>("/webhook-endpoints", { token });
+  },
+  createWebhookEndpoint(
+    token: string,
+    body: {
+      applicationId: string;
+      url: string;
+      description?: string;
+      eventTypes: string[];
+    },
+  ) {
+    return apiFetch<WebhookOneTimeSecret>("/webhook-endpoints", {
+      method: "POST",
+      token,
+      body,
+      cache: "no-store",
+    });
+  },
+  webhookDeliveries(
+    token: string,
+    endpointId: string,
+    status?: WebhookDeliveryStatus,
+  ) {
+    return apiFetch<WebhookDelivery[]>(
+      `/webhook-endpoints/${encodeURIComponent(endpointId)}/deliveries`,
+      { token, query: { limit: 50, status } },
+    );
+  },
+  updateWebhookEndpoint(
+    token: string,
+    endpointId: string,
+    body: { status?: WebhookEndpointStatus; description?: string },
+  ) {
+    return apiFetch<
+      Pick<
+        WebhookEndpoint,
+        | "id"
+        | "applicationId"
+        | "branchId"
+        | "url"
+        | "description"
+        | "status"
+        | "signingKeyId"
+        | "consecutiveFailures"
+        | "disabledAt"
+        | "createdAt"
+        | "updatedAt"
+      >
+    >(`/webhook-endpoints/${encodeURIComponent(endpointId)}`, {
+      method: "PATCH",
+      token,
+      body,
+    });
+  },
+  rotateWebhookSigningSecret(token: string, endpointId: string) {
+    return apiFetch<WebhookOneTimeSecret>(
+      `/webhook-endpoints/${encodeURIComponent(endpointId)}/signing-secret/rotate`,
+      { method: "POST", token, cache: "no-store" },
+    );
+  },
+  replayWebhookDelivery(token: string, deliveryId: string) {
+    return apiFetch<{ id: string; status: "PENDING" }>(
+      `/webhook-endpoints/deliveries/${encodeURIComponent(deliveryId)}/replay`,
+      { method: "POST", token },
+    );
+  },
+
+  commercialEntitlements(token: string) {
+    return apiFetch<CommercialEntitlement[]>("/commercial/entitlements", {
+      token,
+    });
+  },
+  commercialSubscription(token: string) {
+    return apiFetch<CommercialSubscription>("/commercial/subscription", {
+      token,
+    });
+  },
+  commercialUsage(token: string) {
+    return apiFetch<CommercialUsage>("/commercial/usage", { token });
+  },
+
+  onboardingCurrent(token: string) {
+    return apiFetch<OnboardingRun | null>("/onboarding/current", { token });
+  },
+  startOnboarding(token: string, targetAt?: string) {
+    return apiFetch<OnboardingRun>("/onboarding/start", {
+      method: "POST",
+      token,
+      body: targetAt ? { targetAt } : {},
+    });
+  },
+  updateOnboardingStep(
+    token: string,
+    runId: string,
+    key: string,
+    body: {
+      status: OnboardingStepStatus;
+      evidence?: unknown;
+      blockedReason?: string;
+    },
+  ) {
+    return apiFetch<OnboardingRun>(
+      `/onboarding/${encodeURIComponent(runId)}/steps/${encodeURIComponent(key)}`,
+      { method: "POST", token, body },
+    );
+  },
+  completeOnboarding(token: string, runId: string) {
+    return apiFetch<OnboardingRun>(
+      `/onboarding/${encodeURIComponent(runId)}/complete`,
+      { method: "POST", token },
+    );
   },
 
   branchSettings(token: string) {

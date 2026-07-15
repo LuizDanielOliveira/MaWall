@@ -1,6 +1,10 @@
 import { MetricsService } from '../observability/metrics.service';
 import { BackgroundJobsObservabilityService } from './background-jobs-observability.service';
-import { BackgroundJobName } from './background-jobs.types';
+import {
+  BACKGROUND_LANE_QUEUE_NAMES,
+  BACKGROUND_QUEUE_NAME,
+  BackgroundJobName,
+} from './background-jobs.types';
 
 function config(values: Record<string, unknown> = {}) {
   return {
@@ -115,6 +119,9 @@ describe('BackgroundJobsObservabilityService', () => {
     const output = metrics.renderPrometheus();
     expect(output).toContain('restaurant_os_background_jobs_ready 1');
     expect(output).toContain('restaurant_os_background_jobs_workers_active 1');
+    expect(output).toContain(
+      'restaurant_os_background_jobs_worker_lane_active{lane="legacy"} 1',
+    );
     await service.shutdown();
   });
 
@@ -137,6 +144,56 @@ describe('BackgroundJobsObservabilityService', () => {
     expect(service.status(now + 16_000)).toMatchObject({
       state: 'stale',
       ready: false,
+    });
+    await service.shutdown();
+  });
+
+  it('nao aceita heartbeat legado como ownership da lane critical', async () => {
+    const service = new BackgroundJobsObservabilityService(
+      config({
+        BACKGROUND_JOBS_TOPOLOGY: 'lanes',
+        PROJECTIONS_SCHEDULER_ENABLED: 'true',
+        DEADLINE_MONITOR_ENABLED: 'false',
+        LOAD_MONITOR_ENABLED: 'false',
+        ALERTS_ENGINE_ENABLED: 'false',
+        PATTERN_MONITOR_ENABLED: 'false',
+        OUTCOME_MONITOR_ENABLED: 'false',
+        CONSOLIDATION_MONITOR_ENABLED: 'false',
+        INITIATIVE_MONITOR_ENABLED: 'false',
+        OUTBOX_RELAY_ENABLED: 'false',
+        KAFKA_ENABLED: 'false',
+        WEBHOOKS_ENABLED: 'false',
+        INTEGRATION_SYNC_ENABLED: 'false',
+      }) as never,
+      new MetricsService(),
+      watermarks() as never,
+    );
+    const { main, dlq, redis } = queues();
+    service.attachProducers(
+      new Map([
+        [BACKGROUND_QUEUE_NAME, main],
+        [BACKGROUND_LANE_QUEUE_NAMES.critical, main],
+      ]) as never,
+      dlq as never,
+      () => new Date(now),
+    );
+
+    await service.refreshNow();
+    expect(service.status(now).ready).toBe(false);
+    expect(service.status(now).workerLanes.critical).toEqual({
+      required: true,
+      activeWorkers: 0,
+    });
+
+    redis.zrangebyscore.mockResolvedValueOnce([
+      `${BACKGROUND_LANE_QUEUE_NAMES.critical}:worker-a`,
+      String(now + 10_000),
+    ]);
+    await service.refreshNow();
+    expect(service.status(now).ready).toBe(true);
+    expect(service.status(now).workerLanes.critical).toEqual({
+      required: true,
+      activeWorkers: 1,
     });
     await service.shutdown();
   });

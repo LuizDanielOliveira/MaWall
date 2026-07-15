@@ -31,6 +31,7 @@ const requiredAlerts = [
   "MaWallApiReadinessFailed",
   "MaWallJobsReadinessFailed",
   "MaWallWorkerMissing",
+  "MaWallWorkerLaneMissing",
   "MaWallJobsSnapshotStale",
   "MaWallDeadLetterPresent",
   "MaWallOutboxNotReady",

@@ -66,16 +66,16 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           version: 11.9.0
           run_install: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
@@ -102,6 +102,9 @@ jobs:
       - name: Validate Railway deployment contract
         run: pnpm check:deploy-contract
 
+      - name: Prove production Redpanda broker image, TLS, SASL and ACLs
+        run: pnpm test:redpanda:deploy
+
       - name: Validate operations contract
         run: pnpm check:operations-contract
 
@@ -114,14 +117,26 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
+      - name: Frontend contract tests
+        run: pnpm --filter @restaurant-os/web test
+
+      - name: Public SDK and canonical integration contract tests
+        run: |
+          pnpm --filter @restaurant-os/contracts test
+          pnpm --filter @restaurant-os/api-client test
+
       - name: Build
         run: pnpm build
+
+      - name: Enforce frontend bundle, security and accessibility budgets
+        run: pnpm check:web:quality
 
       - name: Prove Onda 2C bootstrap, migrations and strict catalog
         run: |
           pnpm --filter api db:preflight:onda2c:pre
           pnpm --filter api db:migrate:deploy
           pnpm --filter api db:preflight:onda2c:strict
+          pnpm --filter api db:preflight:onda3:strict
 
       - name: Start pinned Redpanda for the outbox process proof
         shell: bash

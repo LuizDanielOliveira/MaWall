@@ -1,8 +1,8 @@
-# Background jobs — operação da Onda 2C.3
+# Background jobs — operação do control plane
 
 ## Escopo entregue
 
-O registro contém nove definições de job. Oito são executáveis neste corte:
+O registro contém onze definições de job. Dez são executáveis neste corte:
 
 - `projection.catch-up`: atualiza todos os read models a partir do Event Store;
 - `deadline.scan`: detecta prazos operacionais vencidos;
@@ -10,6 +10,8 @@ O registro contém nove definições de job. Oito são executáveis neste corte:
 - `operational-alerts.scan`: verifica alertas operacionais e transições
   automáticas vencidas;
 - `outbox.relay`: publica no Kafka os eventos já persistidos no outbox;
+- `webhook.delivery`: entrega webhooks assinados e recuperáveis;
+- `integration.sync`: processa sincronizações PDV/fiscal pendentes;
 - `sinapse.pattern.refresh`: executa o ciclo completo de padrões por filial;
 - `sinapse.outcome.evaluate`: avalia outcomes maduros e recupera ações órfãs;
 - `sinapse.consolidation.run`: consolida memória e hipóteses por filial.
@@ -28,22 +30,26 @@ Pattern, Outcome e Consolidation só são agendados com flag explicitamente
 `true`; `auto` não os liga implicitamente. O autopilot continua com default
 `AUTOPILOT_ENABLED=false` e esta mudança não altera seu gate.
 
-A Inbox transacional é uma fronteira de consumo, não um job BullMQ adicional. Ela
-está disponível para consumers Kafka, mas ainda não existe um consumer produtivo
-implantado. Os dois consumers atuais são processos filhos exclusivos da prova
-automatizada.
+A Inbox transacional é uma fronteira de consumo, não um job BullMQ adicional. O
+entrypoint produtivo existe em `node dist/worker.js --profile=kafka-consumer` e
+confirma o offset somente depois do recibo PostgreSQL e do efeito Redis. Esse
+processo ainda precisa ser promovido no Railway com broker, topics e DLQ reais;
+implementação local não é evidência de implantação.
 
 ## Topologia
 
-Em produção devem existir pelo menos dois processos do mesmo artefato:
+O control plane completo usa cinco processos do mesmo artefato:
 
 1. API: `node dist/main`, com `BACKGROUND_JOBS_ROLE=api`;
-2. worker: `node dist/worker`, que fixa o papel `worker` antes do bootstrap.
+2. worker crítico: `node dist/worker.js --profile=critical`;
+3. worker outbound: `node dist/worker.js --profile=outbound`;
+4. worker analítico: `node dist/worker.js --profile=analytics`;
+5. consumer Kafka: `node dist/worker.js --profile=kafka-consumer`.
 
-Essa topologia continua outbound-only. A continuação da Onda 2C deve concluir o
-desenho transacional da Initiative, definir recuperação para efeitos externos e
-implantar um processo consumer Kafka produtivo; não reutilize o processo de
-prova como entrypoint operacional.
+`BACKGROUND_JOBS_TOPOLOGY=legacy` continua sendo o default seguro para rollback.
+A migração para `lanes` é opt-in e segue a ordem documentada em
+`deploy/railway/ONDA3_CONTROL_PLANE.md`. Initiative e Autopilot permanecem
+bloqueados; essa separação operacional não amplia autonomia da IA.
 
 O entrypoint usa uma fronteira de importação dinâmica: papel, modo e timers são
 fixados antes de `AppModule` ser carregado. Isso é uma invariante funcional,
@@ -55,16 +61,12 @@ A API registra os schedulers no Redis. O worker consome a fila. O
 `upsertJobScheduler` usa IDs estáveis, portanto várias réplicas da API convergem
 para os mesmos agendamentos habilitados em vez de criar cópias.
 
-A fila compartilhada usa prioridades BullMQ explícitas. `outbox.relay`,
-`deadline.scan` e `projection.catch-up` usam prioridade `1` e preservam FIFO
-entre si; Outcome usa `5`, alertas `10`, carga `20`, Pattern `30`, Consolidation
-`40` e Initiative reserva `50`. Nenhum job operacional é criado sem prioridade.
-A concorrência padrão do worker é `3`, e o preflight limita o número nominal de
-ciclos analíticos simultaneamente habilitados a `concurrency - 1`. Esse limite é
-orçamento de capacidade, não isolamento: prioridade não interrompe job ativo e
-não garante uma faixa crítica livre. Até existir fila/worker crítico dedicado,
-ative somente um ciclo Sinapse por vez e acompanhe o SLO dos jobs de prioridade
-`1`. Concorrência abaixo de `3` é rejeitada no perfil consumidor.
+Em `topology=lanes`, a fila crítica recebe projeções, deadlines e alertas; a
+outbound recebe outbox, webhooks e sync de integrações; a analytics recebe carga
+e ciclos Sinapse. Cada lane mantém prioridades explícitas dentro da própria
+fila, mas não disputa slots com as demais. O critical também pode drenar a fila
+legada durante a transição. Ownership ausente ou inválido falha fechado e não
+inicia consumer. Concorrências iniciais são `4`, `2` e `1`, respectivamente.
 
 Projeções, deadlines, carga, alertas, Pattern, Outcome e Consolidation têm duas
 barreiras de concorrência:
@@ -325,12 +327,10 @@ rollout.
 6. Manter `INITIATIVE_MONITOR_ENABLED=false`,
    `INITIATIVE_ROLLOUT_ENABLED=false` e `AUTOPILOT_ENABLED=false` neste corte.
 
-O limite `concurrency - 1` do preflight impede configuração nominalmente
-incompatível, mas a fila compartilhada não oferece preempção nem reserva física
-para jobs críticos. Uma promoção por vez é requisito operacional até existir
-fila/worker crítico dedicado. Depois dos três canários isolados, uma medição de
-capacidade pode autorizar no máximo dois ciclos simultâneos com concorrência
-`3`; nunca os três.
+As lanes removem a contenção física entre Sinapse e trabalho crítico. Ainda
+assim, os canários de Pattern, Outcome e Consolidation permanecem isolados: uma
+promoção por vez é requisito de causalidade operacional e rollback, não de falta
+de capacidade. O worker analytics começa com concorrência `1`.
 
 O endpoint `GET /api/health/background-jobs` não expõe URL, credencial,
 payload, tenant ou IDs de entidades. Em modo `queue`, responde HTTP 200 apenas
@@ -401,19 +401,18 @@ Com Redpanda disponível em loopback e o build atualizado:
 pnpm test:outbox-kafka:process
 ```
 
-A prova corrigida cria schema, tópico e consumer groups aleatórios. Ela valida
-falha → retry → `PUBLISHED`, consulta o watermark e exige `low=0`/`high=1`, isto
-é, um único record no tópico. O Child A consome, confirma recibo e efeito no
-PostgreSQL e termina abruptamente sem commit do offset. O Child B recebe a mesma
-linha, obtém `duplicate`, executa zero handlers e confirma o offset. Ao final
-existem exatamente um recibo e um efeito e o payload sentinela não aparece nas
-saídas.
+A prova cria schema, tópico e consumer groups aleatórios e inicia o binário
+compilado real com `--profile=kafka-consumer`. Ela cobre: commit PostgreSQL
+seguido de falha Redis sem offset; restart com Inbox deduplicada e republicação
+do efeito; poison pill em DLQ sanitizada; e falha transitória do banco sem DLQ
+nem commit prematuro. Também exige falha → retry → `PUBLISHED`, um único record
+no tópico de origem e ausência do payload sentinela nas saídas.
 
-Todos os awaits de broker e cleanup são limitados por timeout; relay, children,
+Todos os awaits de broker e cleanup são limitados por timeout; relay, processos,
 consumer groups, tópico e schema são encerrados/removidos em `finally`. A prova
 exige Kafka sem TLS apenas em hosts allowlisted locais e falha fechado se TLS
-for solicitado. Ela não comprova multi-broker, rebalanceamento, crash do relay
-depois do send, send que conclui tarde ou um consumer de domínio produtivo.
+for solicitado. Ela não comprova multi-broker, TLS, failover, carga sustentada
+ou implantação no Railway; esses pontos exigem homologação/produção.
 
 ## Retry, falha e DLQ
 
@@ -892,6 +891,8 @@ O endpoint Prometheus expõe, sem labels de tenant ou entidade:
 - `restaurant_os_background_jobs_ready`;
 - `restaurant_os_background_jobs_snapshot_age_seconds`;
 - `restaurant_os_background_jobs_workers_active`;
+- `restaurant_os_background_jobs_worker_lane_required{lane}`;
+- `restaurant_os_background_jobs_worker_lane_active{lane}`;
 - `restaurant_os_background_jobs_worker_heartbeat_age_seconds`;
 - `restaurant_os_background_jobs_queue_jobs{state}`;
 - `restaurant_os_background_jobs_oldest_pending_age_seconds`;
@@ -935,6 +936,8 @@ Alertas mínimos recomendados:
 
 - readiness em zero por duas coletas consecutivas;
 - `workers_active < 1` em modo fila;
+- lane obrigatoria com `worker_lane_active < 1` por duas coletas, inclusive
+  quando outras lanes mantem o contador agregado positivo;
 - snapshot mais velho que o limite configurado;
 - DLQ maior que zero (acionamento imediato, sem redrive automático);
 - idade da fila/lag crescendo por mais de duas janelas;
@@ -976,8 +979,8 @@ Alertas mínimos recomendados:
 - O backlog de Outcome ainda precisa de estratégia de índice/cursor para volume
   histórico sustentado, e logs de decisão/feedback ainda carecem de FK composta
   tenant+filial embora as novas operações sejam sempre escopadas pelos dois.
-- Ainda não existe consumer Kafka produtivo; Inbox e commit manual de offset
-  foram exercitados somente pelos children da prova.
+- O consumer Kafka produtivo existe no artefato, mas ainda não foi promovido no
+  Railway nem exercitado contra broker compartilhado com TLS.
 - Broker único não cobre multi-broker, failover, rebalanceamento, crash do relay
   depois do send nem send que conclui tarde.
 - A quarentena pausa novos ciclos, mas não cancela sends em voo e não remove

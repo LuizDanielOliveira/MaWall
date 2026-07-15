@@ -4,7 +4,12 @@
 
 **Régua:** conclusão comprovada, não volume de código ou esforço gasto.
 
-## Resultado
+## Resultado oficial do último corte fechado
+
+O placar abaixo é a última fotografia cuja matriz e promoção já estavam
+encerradas. Ele não incorpora automaticamente o código ainda não promovido da
+Onda 3. A nova pontuação só será publicada depois da regressão completa no
+mesmo commit e dos canários aplicáveis.
 
 | Horizonte                                 | Peso no programa |    Conclusão | Contribuição ponderada |
 | ----------------------------------------- | ---------------: | -----------: | ---------------------: |
@@ -14,31 +19,50 @@
 | P3 — estratégia de escala                 |              10% |           0% |                 0 p.p. |
 | **Programa completo**                     |         **100%** |              |       **54,52% ≈ 55%** |
 
-A fundação técnica ativa, considerando somente P0 e P1 com o mesmo peso, está
-em **79,175% ≈ 79%**. O programa completo chegou a 55%, mas isso não significa
-que o produto está pronto para produção: a parte ainda aberta concentra
-homologação, integração, mercado, fiscal, frontend, pentest e operação real.
+A fundação técnica do último corte, considerando somente P0 e P1 com o mesmo
+peso, estava em **79,175% ≈ 79%**. O programa completo estava em 55%, mas isso
+não significava prontidão para produção: a parte aberta concentrava
+homologação, mercado, fiscal, frontend, pentest e operação real.
 Os cálculos ponderados usam a maturidade exata de P1, `65,35%`; `65%` é apenas
 o headline arredondado.
 
-A execução interna da Onda 2C está em aproximadamente **85%**. Carga, alertas,
-Pattern, Outcome e Consolidation saíram dos timers globais de produção para o
-worker; Initiative está catalogada, mas hard-blocked. O primeiro corte da Onda
-2C.3 foi promovido no Railway com CI 4/4 verde e a mesma revisão na API, worker e
-web. A limpeza terminal produtiva resolveu 13 grupos, 26 envelopes e 13 falhas
-fonte sem replay; após dois ciclos do reconciler, DLQ e lag permaneceram em zero,
-o health operacional voltou a `200` e o descarte foi restaurado para `false`.
-O segundo corte está validado localmente e leva a lease até as transações
-persistentes de carga, alertas, Pattern, Outcome, recuperação de ações e
-Consolidation, mas ainda aguarda CI/deploy. Os canários Sinapse ainda não foram
-executados. Consumer Kafka produtivo, efeitos externos cercados e fila crítica
-dedicada continuam pendentes.
+A execução interna da Onda 3 está em aproximadamente **92%** pela régua
+adversarial deste checkpoint. Já existem no código as lanes `critical`,
+`outbound` e `analytics`, o entrypoint do consumer Kafka com Inbox, a plataforma
+de adapters, a Nuvem Fiscal sandbox read-only, OpenAPI/Partner API/SDK,
+webhooks, onboarding, planos, entitlements, quotas, billing e o Cockpit de
+Impacto. Reconciliação, replay, staging terminal, revisão de segredo e mappings
+também receberam invariantes e fluxos recuperáveis.
 
-Uma leitura adversarial atribui P0 85%, P1 60%, P2 15% e P3 0%: ela penaliza
+Esse 92% mede execução e validação local da macro-onda, não conclusão do programa
+nem prontidão de produção. A matriz fechou com lint, typecheck, builds e
+observabilidade verdes; 198 suítes/1.100 testes unitários, 24/124 de integração,
+3/13 E2E, 37 testes web, 38 contratos de acessibilidade e seis cenários em
+Chrome. A prova BullMQ multiprocesso subiu API e workers `critical`, `outbound`
+e `analytics`, e a resolução terminal da DLQ passou nos seis cenários. A prova
+Kafka terminou com `exit 0` usando `dist/worker.js --profile=kafka-consumer` e
+comprovou crash depois do commit, restart deduplicado, republicação, poison pill
+sanitizada, falha transitória sem DLQ e cleanup zero. O banco passou vazio em
+78/78 migrations, upgrade real 51→78, preflights estritos e drift Prisma zero.
+
+Os 8% restantes são fronteira de promoção e operação real. Este documento
+separa deliberadamente a evidência do candidato local da evidência do SHA que
+será promovido. Na última inspeção, o Railway tinha somente API, web, worker,
+PostgreSQL e Redis — sem broker, consumer Kafka, worker outbound ou analytics.
+Também faltavam no ambiente os segredos/variáveis
+da Partner API, `SECRETS_MASTER_KEY`, `METRICS_TOKEN` e `ANTHROPIC_API_KEY`;
+OTel permanece desligado, Nuvem Fiscal não foi homologada e MFA precisa ser
+reativado para canários protegidos por step-up. A evidência produtiva anterior
+da Onda 2C continua válida, mas não comprova a Onda 3.
+
+No último corte fechado, uma leitura adversarial atribuía P0 85%, P1 60%, P2
+15% e P3 0%: ela penalizava
 RLS não universal e não converte validação local em crédito de
 homologação/produção. Essa leitura resulta em **50,25% ≈ 50%** e coloca a
-fundação em **72,5% ≈ 73%**. Portanto, a posição honesta é **50–55% do
-programa** e **73–79% da fundação P0+P1**.
+fundação em **72,5% ≈ 73%**. Portanto, o intervalo oficial congelado permanece
+em **50–55% do programa** e **73–79% da fundação P0+P1** até o fechamento da
+matriz da Onda 3. Recalcular agora converteria volume de código em crédito antes
+da prova.
 
 ## Como a pontuação foi calculada
 
@@ -55,7 +79,7 @@ Os pesos refletem risco e valor:
 - P2, 25%: prova de produto, monetização e impacto real;
 - P3, 10%: tese de escala escolhida após evidência.
 
-### Decomposição do P1
+### Decomposição do P1 no último corte fechado
 
 | Subfrente P1                        | Peso dentro do P1 | Maturidade comprovada |     Contribuição |
 | ----------------------------------- | ----------------: | --------------------: | ---------------: |
@@ -64,22 +88,23 @@ Os pesos refletem risco e valor:
 | Workers, filas e recuperabilidade   |               15% |                   95% |       14,25 p.p. |
 | Retenção e ciclo de vida            |               15% |                   50% |         7,5 p.p. |
 | Design system, WCAG, rotas e mobile |               15% |                   30% |         4,5 p.p. |
-| OpenAPI, webhooks e SDK             |               10% |                    5% |         0,5 p.p. |
+| OpenAPI, webhooks e SDK             |               10% |        5% no baseline |         0,5 p.p. |
 | Evals e linguagem científica da IA  |               10% |                   85% |         8,5 p.p. |
 | **P1 calculado**                    |          **100%** |                       | **65,35% ≈ 65%** |
 
-O ganho de 55% para 65% em P1 vem de evidência local acumulada: pilha completa com
+O ganho histórico de 55% para 65% em P1 veio de evidência local acumulada: pilha completa com
 Collector, Tempo, Prometheus, Alertmanager, Blackbox e Grafana; dashboard
 provisionado; 15 alertas testados; trace sintético percorrendo Collector →
 Tempo; relay provado contra um broker Redpanda real; recuperação segura de
 leases e dead-letter do outbox; Inbox transacional; quarentena distribuída do
 publisher; extração de Pattern, Outcome e Consolidation; lease/watermark com
-recuperação após reentrada; e validadores executáveis no workflow. A prova Kafka corrigida
+recuperação após reentrada; e validadores executáveis no workflow. A prova Kafka anterior
 observou um único record no tópico (`low=0`, `high=1`), commit PostgreSQL seguido
 de crash antes do offset, redelivery deduplicada e exatamente um recibo/efeito.
-O crédito permanece parcial porque a execução remota deste corte, a homologação
-compartilhada, TLS, alta disponibilidade, receivers reais e carga sustentada
-ainda não foram comprovados.
+O delta da Onda 3 elimina a antiga ausência de implementação de OpenAPI,
+webhooks e SDK, mas ainda não recebe crédito integral: a nova matriz, a execução
+remota, a homologação compartilhada, TLS, alta disponibilidade, receivers reais
+e carga sustentada não foram comprovados no corte final.
 
 ## Estado por horizonte
 
@@ -117,30 +142,33 @@ operação prolongada. RLS ainda depende de contexto transacional confiável em
 todos os caminhos. O `eventId` consumido ainda é o ID atual da linha do outbox,
 sem identidade estável já provada para replay histórico.
 
-### P1 — 65%
+### P1 — 65% no último corte fechado
 
 Entregue ou substancialmente concluído:
 
-- CI com instalação imutável, lint, typecheck e build do monorepo verdes; matriz
-  local com 137 suítes/735 testes unitários, 16/66 de integração e 2 suítes/6
-  testes E2E;
-- prova multiprocesso aprovada com API/worker separados, Redis real, schema
-  PostgreSQL descartável, Deadline e os três ciclos Sinapse extraídos;
+- no corte local atual, instalação imutável, Prisma, lint, typecheck, builds e
+  observabilidade verdes; matriz com 198 suítes/1.100 testes unitários, 24
+  suítes/124 testes de integração e 3 suítes/13 testes E2E;
+- prova multiprocesso aprovada com API e workers `critical`, `outbound` e
+  `analytics` separados, Redis real e schema PostgreSQL descartável; a prova de
+  resolução terminal da DLQ concluiu 6/6 cenários;
 - métricas, logs, readiness, correlação e OTel/OTLP em API/worker;
 - shutdown de API/worker com watchdog global de 30 segundos, orçamento limitado
   para aplicação/telemetria, saída forçada em timeout e fechamento do pool
   PostgreSQL tentado em `finally`;
 - spans de jobs/outbox e `traceparent` confiável até Kafka;
 - stack local reproduzível de Prometheus, Alertmanager, Blackbox, Collector,
-  Tempo e Grafana, com tags e digests SHA-256 imutáveis, dashboard e 15 regras
+  Tempo e Grafana, com tags e digests SHA-256 imutáveis, dashboard e 16 regras
   testadas;
-- prova local outbox → broker Redpanda, incluindo falha, retry, um único record,
-  crash do primeiro consumer depois do commit PostgreSQL e redelivery na qual o
-  segundo consumer não executou novamente o handler;
+- prova local outbox → Redpanda com `exit 0`, usando o worker compilado no
+  profile `kafka-consumer`; crash/restart, deduplicação, republicação, poison
+  pill sanitizada, falha transitória de banco e cleanup final comprovados;
 - endpoint operacional `/api/health/operations/outbox` fail-closed, mantendo o
   health principal restrito à dependência de banco;
-- nove definições registradas e oito executáveis no BullMQ, com heartbeat, lag,
-  DLQ e redrive manual; Initiative está catalogada, mas bloqueada;
+- na implementação atual, onze definições registradas e dez executáveis no
+  BullMQ, com lanes, heartbeat, lag, DLQ e redrive manual; Initiative está
+  catalogada, mas bloqueada. A regressão local final dessa topologia passou;
+  promoção e canários no Railway permanecem abertos;
 - prioridades e concorrência mínima fornecem orçamento nominal, sem preempção
   nem reserva física de faixa crítica;
 - lease PostgreSQL durável não prende transação durante handlers; watermark
@@ -195,29 +223,44 @@ Entregue ou substancialmente concluído:
 - URLs canônicas `/app/:section` e deep link de mesa, back/forward, bloqueio de
   rota sem permissão antes do render, links semânticos, skip link, foco após
   navegação, drawer mobile com contenção de foco e estados de alerta/realtime
-  acessíveis; parser/serializador possui 3 testes e o corte passou em 390 × 844
-  sem overflow horizontal.
+  acessíveis; parser/serializador possui 3 testes e o corte anterior passou em
+  390 × 844 sem overflow horizontal;
+- OpenAPI v1 gerado pelos controllers/DTOs reais, Partner API read-only com API
+  key, cursor assinado e escopos, SDK TypeScript inicial e webhooks HMAC com
+  lifecycle, replay, rotação e entrega recuperável;
+- control plane com profiles e manifests separados para `critical`, `outbound`,
+  `analytics` e `kafka-consumer`; o consumer possui Inbox transacional e
+  invalidação realtime, mas ainda não foi promovido;
+- design system compartilhado, rota canônica `/app/reports/impact`, budgets de
+  bundle, baseline de segurança, 37 testes web, 38 contratos determinísticos de
+  acessibilidade e seis cenários Chrome aprovados. Auditoria manual WCAG ainda é
+  necessária.
 
 Principais lacunas:
 
 - promoção da observabilidade para homologação compartilhada, storage durável,
   TLS/mTLS, HA, receiver real, error tracking, orçamento de término do
   orquestrador e carga sustentada;
-- Kafka/Redis de homologação, topologia multi-broker, TLS, failover e tracing
-  BullMQ/WebSocket;
-- consumer Kafka produtivo; crash do relay depois do send, send que conclui
-  tarde e replay histórico com identidade estável ainda não foram provados;
+- promoção da nova topologia Kafka/Redis para homologação: broker compartilhado,
+  autenticação/TLS, multi-broker, failover e tracing BullMQ/WebSocket;
+- o consumer Kafka existe como entrypoint/manifest e passou na prova local com
+  o processo real, mas ainda não existe broker nem serviço consumer no Railway;
+  multi-broker/TLS, canário, crash do relay depois do send, send que conclui
+  tarde e replay histórico com identidade estável permanecem sem prova de
+  ambiente compartilhado;
 - métricas da Inbox ainda vivem na memória do worker não coletado e registros
   expirados da quarentena ainda não possuem cleanup operacional;
 - os três ciclos Sinapse extraídos foram promovidos desligados, mas ainda não
   foram ativados/observados em produção; Initiative e autopilot permanecem
   suspensos;
 - fence/`AbortSignal` alcança as escritas PostgreSQL dos handlers extraídos, mas
-  efeitos externos não compartilham o commit e a fila compartilhada não reserva
-  capacidade crítica;
-- o commit `fcb4e6ca` foi promovido em API, worker e web, com flags equivalentes
-  fixadas como `false` na API e no worker; ainda não existe verificação cruzada
-  automática entre réplicas;
+  efeitos externos não compartilham o commit. As lanes reservam ownership por
+  processo no código, porém a capacidade real ainda precisa ser provada depois
+  da promoção;
+- a última topologia observada tinha apenas API, web e worker; as flags Sinapse
+  permanecem desligadas e ainda não existe verificação cruzada automática entre
+  réplicas nem crédito operacional para os novos processos da Onda 3 antes dos
+  canários da promoção;
   Outcome precisa de índice/cursor para backlog histórico, e decisão/feedback
   ainda precisam de FKs compostas tenant/filial no banco;
 - redrive e descarte da DLQ agora compartilham lock/tombstone terminal e journal
@@ -226,19 +269,26 @@ Principais lacunas:
   A execução controlada em produção resolveu os 13 grupos históricos, preservou
   a auditoria e terminou com DLQ zero, lag zero e health `200`;
 - KMS/object lock, restore de arquivo e particionamento medido;
-- design system único, auditoria WCAG sistemática, cobertura de componentes e
-  performance mobile; rotas reais e o primeiro baseline acessível já existem;
-- OpenAPI estável, webhook assinado e SDK.
+- auditoria WCAG manual sistemática, leitor de tela, cobertura ampliada de
+  componentes e performance mobile em dispositivo representativo;
+- estabilidade externa do OpenAPI/SDK e homologação de webhooks com parceiros;
+  a implementação mínima já existe, mas ainda não há consumo externo provado.
 
-### P2 — 15%
+### P2 — 15% no último corte fechado
 
-Há base técnica para piloto — MFA, restore, isolamento, auditoria, filas e
-observabilidade — mas faltam os resultados que definem esta fase:
+Além da base de MFA, restore, isolamento, auditoria, filas e observabilidade, a
+Onda 3 já implementou planos/versionamento, entitlements, quotas com reservas,
+ledger de uso, billing idempotente, onboarding e o Cockpit com os oito
+indicadores. Isso é capacidade de produto; ainda faltam os resultados que
+definem esta fase:
 
-- integração real com um PDV/fiscal brasileiro;
+- homologação externa do adapter Nuvem Fiscal sandbox read-only e, depois, uma
+  integração PDV/fiscal produtiva brasileira;
 - piloto com 3–10 restaurantes;
-- medição dos oito indicadores operacionais/financeiros;
-- planos, quotas e billing;
+- medição dos oito indicadores operacionais/financeiros com dados reais e
+  baseline comparável;
+- validação comercial de planos/preço e integração com um provedor externo de
+  cobrança; o ledger e o ingest de billing já existem no backend;
 - segredos centralizados, drills de infraestrutura e pentest externo.
 
 ### P3 — 0%
@@ -249,19 +299,25 @@ evidência suficiente.
 
 ## Próximos gates que mais aumentam a prontidão
 
-1. ativar Pattern isoladamente na API e no worker e observar ao menos um
-   intervalo completo; desligá-lo antes do canário isolado de Outcome e desligar
-   Outcome antes do canário de Consolidation. Initiative permanece desligada;
-2. concluir a Onda 2C promovendo o segundo corte cercado, tratando efeitos
-   externos, criando fila/worker crítico dedicado e consumer Kafka produtivo
-   usando a Inbox transacional;
-3. promover observabilidade e Redis/Kafka para homologação compartilhada, com
-   TLS, receivers reais, retenção durável e falhas exercitadas;
-4. retenção real com KMS/object lock e restore de arquivo;
-5. OpenAPI + webhook assinado + SDK mínimo;
-6. design system, WCAG, testes frontend, rotas reais e performance;
-7. integração PDV/fiscal e design partners;
-8. pentest antes de autonomia ou piloto ampliado.
+1. criar um commit intencional com o corte validado, fazer push e exigir que a
+   matriz remota reproduza o verde local antes de qualquer promoção;
+2. provisionar broker compartilhado, autenticação/TLS, tópicos e DLQ; criar os
+   serviços `outbound`, `analytics` e `kafka-consumer`, hoje ausentes no Railway;
+3. promover lanes e consumer para homologação compartilhada com Redis
+   persistente, broker provisionado, autenticação/TLS, tópicos/DLQ e readiness;
+4. configurar por referência segura Partner API, `SECRETS_MASTER_KEY`, métricas,
+   Anthropic e OTel; manter cada capacidade desligada até seu preflight passar;
+5. reativar MFA em uma conta operacional e executar canários privilegiados de
+   integração, replay, mapping, webhook e comercial. O `StepUpGuard` não deve
+   ser removido ou contornado;
+6. homologar a Nuvem Fiscal exclusivamente em sandbox/read-only, com secret
+   handle, sync limitado, reconciliação e ausência de segredo em logs;
+7. executar auditoria WCAG manual, performance mobile e
+   pentest focado em RBAC, tenant, WebSocket, Partner API, webhooks e superadmin;
+8. promover observabilidade compartilhada com storage durável, receiver real e
+   error tracking; completar retenção com KMS/object lock e restore de arquivo;
+9. iniciar design partnership com 3–10 restaurantes, validar preço/cobrança e
+   medir os oito indicadores antes de ampliar autonomia ou escolher P3.
 
 ## Regra para atualizar a porcentagem
 

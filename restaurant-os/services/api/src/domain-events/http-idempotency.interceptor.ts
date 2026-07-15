@@ -1,17 +1,18 @@
 import {
-  BadRequestException,
   CallHandler,
   ExecutionContext,
   Injectable,
   NestInterceptor,
 } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { Observable, from, lastValueFrom } from 'rxjs';
 import type { AuthenticatedRequest } from '../auth/auth.types';
 import { IdempotencyService } from './idempotency.service';
+import { normalizeIdempotencyKey } from './idempotency-key';
+import { SKIP_HTTP_IDEMPOTENCY } from './skip-http-idempotency.decorator';
 
 const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const IDEMPOTENCY_KEY = 'idempotency-key';
-const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9._:-]{8,200}$/;
 
 type IdempotencyRequest = Omit<
   AuthenticatedRequest,
@@ -30,10 +31,21 @@ type IdempotencyRequest = Omit<
 
 @Injectable()
 export class HttpIdempotencyInterceptor implements NestInterceptor {
-  constructor(private readonly idempotencyService: IdempotencyService) {}
+  constructor(
+    private readonly idempotencyService: IdempotencyService,
+    private readonly reflector: Reflector,
+  ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     if (context.getType() !== 'http') {
+      return next.handle();
+    }
+    if (
+      this.reflector.getAllAndOverride<boolean>(SKIP_HTTP_IDEMPOTENCY, [
+        context.getHandler(),
+        context.getClass(),
+      ])
+    ) {
       return next.handle();
     }
 
@@ -45,17 +57,13 @@ export class HttpIdempotencyInterceptor implements NestInterceptor {
     }
 
     const user = request.user;
-    const key = request.header(IDEMPOTENCY_KEY)?.trim();
+    const rawKey = request.header(IDEMPOTENCY_KEY);
 
-    if (!user || !key) {
+    if (!user || rawKey === undefined) {
       return next.handle();
     }
-
-    if (!IDEMPOTENCY_KEY_PATTERN.test(key)) {
-      throw new BadRequestException(
-        'Idempotency-Key deve ter 8 a 200 caracteres seguros.',
-      );
-    }
+    const key = normalizeIdempotencyKey(rawKey);
+    if (!key) return next.handle();
 
     return from(
       this.idempotencyService.run({

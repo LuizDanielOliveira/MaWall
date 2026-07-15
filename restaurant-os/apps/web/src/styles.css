@@ -65,7 +65,7 @@
   --surface-muted: #f7f8fa;
   --text: #161922;
   --text-soft: #4b515f;
-  --muted: #7b818e;
+  --muted: #646b77;
   --muted-2: #a7acb7;
   --border: rgba(18, 24, 40, 0.08);
   --border-strong: rgba(18, 24, 40, 0.14);
@@ -77,13 +77,13 @@
   /* Mantém nomes legados, agora em tons sóbrios */
   --warm: var(--accent);
   --warm-soft: var(--accent-soft);
-  --danger: #d2564e;
+  --danger: #b42318;
   --danger-soft: #fdedeb;
-  --warning: #c2891f;
+  --warning: #8a5f00;
   --warning-soft: #fbf2db;
-  --info: #3b7fb0;
+  --info: #286b9b;
   --info-soft: #eaf2f8;
-  --success: #2e9e6b;
+  --success: #18794e;
   --success-soft: #e8f6ef;
 
   /* Cores de status do mapa — dessaturadas, nada de neon */

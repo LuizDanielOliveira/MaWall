@@ -65,6 +65,16 @@ groups:
           description: The distributed heartbeat registry has reported no active worker for one minute.
           runbook: docs/resposta-a-incidentes.md#mawallworkermissing
 
+      - alert: MaWallWorkerLaneMissing
+        expr: (max by (lane) (restaurant_os_background_jobs_worker_lane_required) == 1) and on (lane) (max by (lane) (restaurant_os_background_jobs_worker_lane_active) < 1)
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: A required MaWall worker lane is stopped
+          description: Worker lane {{ $labels.lane }} has published no valid heartbeat for one minute; its Railway restart budget may be exhausted.
+          runbook: docs/resposta-a-incidentes.md#mawallworkerlanemissing
+
       - alert: MaWallJobsSnapshotStale
         expr: ((max(restaurant_os_background_jobs_snapshot_age_seconds) or vector(-1)) < 0) or (max(restaurant_os_background_jobs_snapshot_age_seconds) > 30)
         for: 2m

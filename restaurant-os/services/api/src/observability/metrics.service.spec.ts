@@ -1,5 +1,14 @@
 import { MetricsService } from './metrics.service';
 
+function workerLanes() {
+  return {
+    legacy: { required: false, activeWorkers: 0 },
+    critical: { required: true, activeWorkers: 1 },
+    outbound: { required: true, activeWorkers: 1 },
+    analytics: { required: false, activeWorkers: 0 },
+  };
+}
+
 describe('MetricsService', () => {
   it('expõe counters e histogramas Prometheus com buckets cumulativos', () => {
     const metrics = new MetricsService();
@@ -73,6 +82,7 @@ describe('MetricsService', () => {
       maxSnapshotAgeSeconds: 15,
       probeReady: true,
       activeWorkers: 2,
+      workerLanes: workerLanes(),
       heartbeatAgeSeconds: 1.5,
       queueJobs: {
         waiting: 3,
@@ -103,6 +113,12 @@ describe('MetricsService', () => {
     expect(output).toContain(
       'restaurant_os_background_jobs_dead_letter_jobs 1',
     );
+    expect(output).toContain(
+      'restaurant_os_background_jobs_worker_lane_required{lane="outbound"} 1',
+    );
+    expect(output).toContain(
+      'restaurant_os_background_jobs_worker_lane_active{lane="outbound"} 1',
+    );
     expect(output).not.toContain('tenant_id');
     expect(output).not.toContain('entity_id');
   });
@@ -117,6 +133,7 @@ describe('MetricsService', () => {
         maxSnapshotAgeSeconds: 15,
         probeReady: true,
         activeWorkers: 1,
+        workerLanes: workerLanes(),
         heartbeatAgeSeconds: 0,
         queueJobs: {
           waiting: 0,
@@ -152,6 +169,7 @@ describe('MetricsService', () => {
       maxSnapshotAgeSeconds: 15,
       probeReady: true,
       activeWorkers: 1,
+      workerLanes: workerLanes(),
       heartbeatAgeSeconds: 0,
       queueJobs: {
         waiting: 0,

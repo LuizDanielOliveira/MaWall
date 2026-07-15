@@ -20,6 +20,8 @@ describe('background jobs priority contract', () => {
         [BackgroundJobName.SinapseConsolidationRun, 40],
         [BackgroundJobName.SinapseInitiativeScan, 50],
         [BackgroundJobName.OutboxRelay, 1],
+        [BackgroundJobName.WebhookDelivery, 5],
+        [BackgroundJobName.IntegrationSync, 10],
       ]),
     );
     expect(

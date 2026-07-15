@@ -155,6 +155,22 @@ describe('BackgroundJobProcessor', () => {
       claim: jest.fn().mockResolvedValue(true),
       complete: jest.fn().mockResolvedValue(undefined),
     };
+    const realtimeEffects = {
+      publishOperationalAlertsInvalidated: jest
+        .fn()
+        .mockResolvedValue({ branches: 2 }),
+    };
+    const webhookDelivery = {
+      processDue: jest
+        .fn()
+        .mockResolvedValue({ claimed: 3, delivered: 2, failed: 1 }),
+    };
+    const integrationSync = {
+      processPending: jest.fn().mockResolvedValue([
+        { id: 'sync-1', status: 'SUCCEEDED' },
+        { id: 'sync-2', status: 'SUCCEEDED' },
+      ]),
+    };
     return {
       processor: new BackgroundJobProcessor(
         config as never,
@@ -168,6 +184,9 @@ describe('BackgroundJobProcessor', () => {
         consolidationCycle as never,
         lease as never,
         watermark as never,
+        realtimeEffects as never,
+        webhookDelivery as never,
+        integrationSync as never,
       ),
       config,
       projections,
@@ -183,6 +202,9 @@ describe('BackgroundJobProcessor', () => {
       leaseController,
       leaseExecutions,
       watermark,
+      realtimeEffects,
+      webhookDelivery,
+      integrationSync,
     };
   }
 
@@ -221,6 +243,35 @@ describe('BackgroundJobProcessor', () => {
         fence: 1n,
       }),
     );
+  });
+
+  it('processa entregas webhook somente pela lane outbound', async () => {
+    const { processor, webhookDelivery } = build(true, {
+      WEBHOOKS_ENABLED: 'true',
+    });
+
+    await expect(
+      processor.process(job(BackgroundJobName.WebhookDelivery) as never),
+    ).resolves.toEqual({
+      executed: true,
+      detail: { claimed: 3, delivered: 2, failed: 1 },
+    });
+    expect(webhookDelivery.processDue).toHaveBeenCalledTimes(1);
+  });
+
+  it('consome runs de integracao PENDING pela lane outbound', async () => {
+    const { processor, integrationSync } = build(true, {
+      INTEGRATION_SYNC_ENABLED: 'true',
+      INTEGRATION_SYNC_BATCH_SIZE: '7',
+    });
+
+    await expect(
+      processor.process(job(BackgroundJobName.IntegrationSync) as never),
+    ).resolves.toEqual({
+      executed: true,
+      detail: { processed: 2 },
+    });
+    expect(integrationSync.processPending).toHaveBeenCalledWith(7);
   });
 
   it('captura carga operacional no worker sob lease distribuido', async () => {
@@ -275,7 +326,8 @@ describe('BackgroundJobProcessor', () => {
   });
 
   it('varre alertas operacionais no worker sob lease distribuido', async () => {
-    const { processor, alertsEngine, lease, leaseExecutions } = build();
+    const { processor, alertsEngine, lease, leaseExecutions, realtimeEffects } =
+      build();
 
     await expect(
       processor.process(job(BackgroundJobName.OperationalAlertsScan) as never),
@@ -298,6 +350,12 @@ describe('BackgroundJobProcessor', () => {
     expect(lease.runExclusive).toHaveBeenCalledWith(
       BackgroundJobName.OperationalAlertsScan,
       expect.any(Function),
+    );
+    expect(
+      realtimeEffects.publishOperationalAlertsInvalidated,
+    ).toHaveBeenCalledWith(
+      scheduledAt,
+      expect.stringMatching(/^[a-f0-9]{24}$/),
     );
   });
 

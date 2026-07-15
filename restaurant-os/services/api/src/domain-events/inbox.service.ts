@@ -36,6 +36,15 @@ export class InboxEnvelopeConflictError extends Error {
   }
 }
 
+export class InboxForeignKeyViolationError extends Error {
+  readonly code = 'INBOX_FOREIGN_KEY_VIOLATION';
+
+  constructor() {
+    super('The Inbox receipt references an unknown tenant or branch.');
+    this.name = 'InboxForeignKeyViolationError';
+  }
+}
+
 class InboxReceiptCompletionError extends Error {
   readonly code = 'INBOX_RECEIPT_COMPLETION_FAILED';
 
@@ -115,16 +124,7 @@ export class InboxService {
             };
           }
 
-          const receipt = await tx.inboxMessage.create({
-            data: {
-              tenantId: delivery.event.tenantId,
-              branchId: delivery.event.branchId,
-              consumer: delivery.consumer,
-              eventId: delivery.event.id,
-              envelopeHash,
-            },
-            select: { id: true },
-          });
+          const receipt = await createInboxReceipt(tx, delivery, envelopeHash);
 
           // O INSERT valida tenant/filial/unique antes de qualquer handler. O
           // efeito continua obrigado a usar somente este TransactionClient.
@@ -203,6 +203,19 @@ function normalizeDelivery(input: InboxDelivery): InboxDelivery {
 
   const event = input.event;
   assertPattern(event.id, EVENT_ID_PATTERN);
+  if (event.deliveryId !== undefined) {
+    assertPattern(event.deliveryId, EVENT_ID_PATTERN);
+  }
+  if (
+    event.identityVersion !== undefined &&
+    event.identityVersion !== 'event-store-v1' &&
+    event.identityVersion !== 'delivery-v1'
+  ) {
+    invalid();
+  }
+  if (event.envelopeVersion !== undefined && event.envelopeVersion !== 2) {
+    invalid();
+  }
   assertText(event.tenantId, 191);
   if (event.branchId !== null) assertText(event.branchId, 191);
   assertText(event.eventType, 191);
@@ -341,6 +354,37 @@ function assertText(value: unknown, maximumLength: number) {
 
 function invalid(): never {
   throw new InvalidInboxDeliveryError();
+}
+
+function isPrismaForeignKeyViolation(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  return 'code' in error && (error as { code?: unknown }).code === 'P2003';
+}
+
+async function createInboxReceipt(
+  tx: Prisma.TransactionClient,
+  delivery: InboxDelivery,
+  envelopeHash: string,
+): Promise<{ id: string }> {
+  try {
+    return await tx.inboxMessage.create({
+      data: {
+        tenantId: delivery.event.tenantId,
+        branchId: delivery.event.branchId,
+        consumer: delivery.consumer,
+        eventId: delivery.event.id,
+        envelopeHash,
+      },
+      select: { id: true },
+    });
+  } catch (error) {
+    // P2003 neste callsite so pode vir das FKs tenant/branch do receipt. Um
+    // P2003 do handler nao passa por este catch e permanece retryable.
+    if (isPrismaForeignKeyViolation(error)) {
+      throw new InboxForeignKeyViolationError();
+    }
+    throw error;
+  }
 }
 
 function sha256(value: string) {

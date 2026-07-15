@@ -136,6 +136,31 @@ describe('background jobs runtime', () => {
     expect(shouldConnectOutboxPublisher(worker)).toBe(true);
   });
 
+  it('falha fechado quando Kafka fica apenas no outbound e nao na API producer', () => {
+    const api = config({
+      NODE_ENV: 'production',
+      REDIS_URL: 'redis://redis:6379',
+      BACKGROUND_JOBS_ROLE: 'api',
+      KAFKA_ENABLED: 'false',
+      OUTBOX_RELAY_ENABLED: 'false',
+    });
+    const outbound = config({
+      NODE_ENV: 'production',
+      REDIS_URL: 'redis://redis:6379',
+      BACKGROUND_JOBS_ROLE: 'worker',
+      KAFKA_ENABLED: 'true',
+      KAFKA_BROKERS: 'restaurant-os-kafka.railway.internal:9092',
+      OUTBOX_RELAY_ENABLED: 'true',
+    });
+
+    expect(resolveBackgroundJobsRuntime(api).producer).toBe(true);
+    expect(shouldScheduleOutboxRelay(api)).toBe(false);
+    expect(resolveBackgroundJobsRuntime(outbound).producer).toBe(false);
+    expect(resolveBackgroundJobsRuntime(outbound).consumer).toBe(true);
+    expect(shouldConnectOutboxPublisher(outbound)).toBe(true);
+    expect(shouldScheduleOutboxRelay(outbound)).toBe(true);
+  });
+
   it('delega carga e alertas somente para a fila em producao', () => {
     const input = config({
       NODE_ENV: 'production',

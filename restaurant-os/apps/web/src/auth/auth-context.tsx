@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import {
   createContext,
   useCallback,
@@ -17,6 +18,7 @@ import {
   type LoginResponse,
   type MfaFactorType,
 } from "../lib/api";
+import { clearSessionQueryCache } from "../lib/session-query-isolation";
 
 /**
  * Sentinela de sessão. O access token vive apenas em cookie httpOnly (inacessível
@@ -74,6 +76,7 @@ type AuthContextValue = {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
@@ -85,10 +88,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     reauthenticationRequired: boolean;
   } | null>(null);
   const authenticatedRef = useRef(false);
+  const isolateSessionQueries = useCallback(() => {
+    void clearSessionQueryCache(queryClient);
+  }, [queryClient]);
 
   useEffect(
     () =>
       onAuthExpired(() => {
+        isolateSessionQueries();
         const wasAuthenticated = authenticatedRef.current;
         authenticatedRef.current = false;
         withViewTransition(() => {
@@ -103,12 +110,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           );
         });
       }),
-    [],
+    [isolateSessionQueries],
   );
 
   // Restaura a sessão pelo cookie (api.me tenta refresh automático no 401).
   useEffect(() => {
     let active = true;
+    isolateSessionQueries();
 
     void (async () => {
       try {
@@ -135,10 +143,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [isolateSessionQueries]);
 
   const login = useCallback(
     async (email: string, password: string, remember = false) => {
+      isolateSessionQueries();
       setLoading(true);
       setError(null);
       setNotice(null);
@@ -160,11 +169,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoading(false);
       }
     },
-    [],
+    [isolateSessionQueries],
   );
 
   const completeMfaLogin = useCallback(
     async (challengeToken: string, type: MfaFactorType, code: string) => {
+      isolateSessionQueries();
       setLoading(true);
       setError(null);
       setNotice(null);
@@ -186,7 +196,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoading(false);
       }
     },
-    [],
+    [isolateSessionQueries],
   );
 
   const presentRecoveryCodes = useCallback(
@@ -204,15 +214,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setRecoveryCodes(null);
     if (!mustReauthenticate) return;
 
+    isolateSessionQueries();
     authenticatedRef.current = false;
     resetAuthSessionState();
     setUser(null);
     setToken(null);
     setError(null);
     setNotice("MFA ativado. Entre novamente usando seu segundo fator.");
-  }, [recoveryCodes]);
+  }, [isolateSessionQueries, recoveryCodes]);
 
   const requireReauthentication = useCallback((message: string) => {
+    isolateSessionQueries();
     void api.logout().catch(() => {
       /* o servidor ja pode ter invalidado a sessao */
     });
@@ -223,7 +235,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(null);
     setError(null);
     setNotice(message);
-  }, []);
+  }, [isolateSessionQueries]);
 
   const clearAuthMessages = useCallback(() => {
     setError(null);
@@ -231,6 +243,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
+    isolateSessionQueries();
     // Encerra a sessão no servidor (limpa cookies + revoga refresh token).
     void api.logout().catch(() => {
       /* logout é best-effort no cliente */
@@ -242,7 +255,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setRecoveryCodes(null);
     setToken(null);
     setUser(null);
-  }, []);
+  }, [isolateSessionQueries]);
 
   const value = useMemo<AuthContextValue>(
     () => ({

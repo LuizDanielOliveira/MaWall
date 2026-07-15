@@ -6,6 +6,7 @@ import type { InboxDelivery } from './domain-events.types';
 import {
   fingerprintInboxDelivery,
   InboxEnvelopeConflictError,
+  InboxForeignKeyViolationError,
   InboxService,
   InvalidInboxDeliveryError,
 } from './inbox.service';
@@ -164,6 +165,41 @@ describe('InboxService', () => {
       InvalidInboxDeliveryError,
     );
     expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it('tipa somente a FK invalida criada pelo receipt antes do handler', async () => {
+    const { service, tx } = fixture();
+    const handler = jest.fn();
+    tx.inboxMessage.create.mockRejectedValueOnce(
+      Object.assign(new Error('foreign key violation'), { code: 'P2003' }),
+    );
+
+    await expect(service.process(delivery(), handler)).rejects.toBeInstanceOf(
+      InboxForeignKeyViolationError,
+    );
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('nao mascara indisponibilidade no create nem P2003 gerado pelo handler', async () => {
+    const createFailure = Object.assign(new Error('pool timeout'), {
+      code: 'P2024',
+    });
+    const createFixture = fixture();
+    createFixture.tx.inboxMessage.create.mockRejectedValueOnce(createFailure);
+    await expect(
+      createFixture.service.process(delivery(), jest.fn()),
+    ).rejects.toBe(createFailure);
+
+    const handlerFailure = Object.assign(new Error('handler foreign key'), {
+      code: 'P2003',
+    });
+    const handlerFixture = fixture();
+    await expect(
+      handlerFixture.service.process(
+        delivery(),
+        jest.fn().mockRejectedValue(handlerFailure),
+      ),
+    ).rejects.toBe(handlerFailure);
   });
 
   it('gera o mesmo hash para objetos JSON com ordem de chaves diferente', () => {

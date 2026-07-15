@@ -479,14 +479,20 @@ export function TableActionDrawer({
       return;
     }
 
+    const payment = {
+      method: paymentMethod,
+      amountCents,
+      note: "Pagamento externo registrado pelo mapa operacional",
+    };
     const updated = await runAction(() =>
-      api.registerBillPayment(token as string, bill.id, {
-        method: paymentMethod,
-        amountCents,
-        note: "Pagamento externo registrado pelo mapa operacional",
-      }),
+      api.registerBillPayment(token as string, bill.id, payment),
     );
     if (!updated) return;
+    await api.confirmBillPaymentIntent(
+      bill.id,
+      payment,
+      updated.idempotencyKey,
+    );
     setPaymentAmount("");
     setMessage("Pagamento registrado.");
   }

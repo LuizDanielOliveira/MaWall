@@ -41,13 +41,26 @@ import {
   type BackgroundJobResult,
 } from './background-job.processor';
 import {
+  allBackgroundSourceQueueNames,
+  isBackgroundSourceQueueName,
+  queueNameForDefinition,
+  queueNameForJob,
+  queueNameForLane,
+  resolveBackgroundJobsTopology,
+  resolveOwnedBackgroundJobLanes,
+  type BackgroundJobsTopology,
+} from './background-job-topology';
+import {
   BACKGROUND_DLQ_NAME,
   BACKGROUND_JOB_DEFINITIONS,
+  BACKGROUND_LANE_QUEUE_NAMES,
   BACKGROUND_QUEUE_NAME,
+  BackgroundJobLane,
   BackgroundJobName,
   type BackgroundJobData,
   type BackgroundJobsConnectionState,
   type BackgroundJobsStatus,
+  type BackgroundSourceQueueName,
   type DeadLetterJobData,
   DeadLetterDiscardCategory,
   type DiscardDeadLetterRequest,
@@ -91,10 +104,19 @@ const DEAD_LETTER_AVAILABLE_STATES = [
 
 type DeadLetterQueueJob = Job<DeadLetterJobData, void>;
 type SourceQueueJob = Job<BackgroundJobData, BackgroundJobResult>;
+type MainQueue = Queue<
+  BackgroundJobData,
+  BackgroundJobResult,
+  string,
+  BackgroundJobData,
+  BackgroundJobResult,
+  string
+>;
+type BackgroundWorker = Worker<BackgroundJobData, BackgroundJobResult, string>;
 
 interface DeadLetterGroupIdentity {
   groupKey: string;
-  sourceQueue: string;
+  sourceQueue: BackgroundSourceQueueName;
   sourceJobRef: string;
   attempts: number;
 }
@@ -132,14 +154,22 @@ interface DeadLetterResolutionLock {
 export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(BackgroundJobsService.name);
   private readonly runtime;
-  private producerQueue: Queue<
-    BackgroundJobData,
-    BackgroundJobResult,
-    string,
-    BackgroundJobData,
-    BackgroundJobResult,
-    string
-  > | null = null;
+  private readonly topology: BackgroundJobsTopology;
+  private readonly ownedLanes: readonly BackgroundJobLane[];
+  private readonly producerQueues = new Map<
+    BackgroundSourceQueueName,
+    MainQueue
+  >();
+  private readonly failedJobsQueues = new Map<
+    BackgroundSourceQueueName,
+    MainQueue
+  >();
+  private readonly workers = new Map<
+    BackgroundSourceQueueName,
+    BackgroundWorker
+  >();
+  /** Alias legado mantido para testes e para rollbacks sem topology=lanes. */
+  private producerQueue: MainQueue | null = null;
   private deadLetterQueue: Queue<
     DeadLetterJobData,
     void,
@@ -148,19 +178,10 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
     void,
     string
   > | null = null;
-  private failedJobsQueue: Queue<
-    BackgroundJobData,
-    BackgroundJobResult,
-    string,
-    BackgroundJobData,
-    BackgroundJobResult,
-    string
-  > | null = null;
-  private worker: Worker<
-    BackgroundJobData,
-    BackgroundJobResult,
-    string
-  > | null = null;
+  private failedJobsQueue: MainQueue | null = null;
+  /** Alias legado do primeiro worker local. */
+  private worker: BackgroundWorker | null = null;
+  private readonly readyWorkers = new Set<BackgroundSourceQueueName>();
   private producerState: BackgroundJobsConnectionState = 'not-applicable';
   private workerState: BackgroundJobsConnectionState = 'not-applicable';
   private schedulersSyncedAt: Date | null = null;
@@ -169,6 +190,10 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
   private failedJobReconciliationRun: Promise<void> | null = null;
   private failedJobReconciliationTimer: ReturnType<typeof setInterval> | null =
     null;
+  private readonly failedJobReconciliationOffsets = new Map<
+    BackgroundSourceQueueName,
+    number
+  >();
   private failedJobReconciliationOffset = 0;
   private closing = false;
   private lastErrorLogAt = 0;
@@ -180,6 +205,8 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
     private readonly resolutions: BackgroundDeadLetterResolutionStore,
   ) {
     this.runtime = resolveBackgroundJobsRuntime(config);
+    this.topology = resolveBackgroundJobsTopology(config);
+    this.ownedLanes = resolveOwnedBackgroundJobLanes(config);
   }
 
   onModuleInit(): void {
@@ -216,10 +243,19 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
     if (this.failedJobReconciliationRun) {
       await Promise.allSettled([this.failedJobReconciliationRun]);
     }
+    const workers = new Set([
+      ...this.workers.values(),
+      ...(this.worker ? [this.worker] : []),
+    ]);
+    const queues = new Set([
+      ...this.producerQueues.values(),
+      ...this.failedJobsQueues.values(),
+      ...(this.producerQueue ? [this.producerQueue] : []),
+      ...(this.failedJobsQueue ? [this.failedJobsQueue] : []),
+    ]);
     await Promise.allSettled([
-      this.worker?.close(),
-      this.producerQueue?.close(),
-      this.failedJobsQueue?.close(),
+      ...[...workers].map((worker) => worker.close()),
+      ...[...queues].map((queue) => queue.close()),
       this.deadLetterQueue?.close(),
     ]);
   }
@@ -241,16 +277,23 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
       ready,
       mode: this.runtime.mode,
       role: this.runtime.role,
+      topology: this.topology,
       reason: this.runtime.reason,
-      queue: BACKGROUND_QUEUE_NAME,
+      queue:
+        this.topology === 'legacy'
+          ? BACKGROUND_QUEUE_NAME
+          : Object.values(BACKGROUND_LANE_QUEUE_NAMES).join(','),
       producer: {
         enabled: this.runtime.producer,
         state: this.producerState,
         schedulersSyncedAt: this.schedulersSyncedAt?.toISOString() ?? null,
+        queues: [...this.availableProducerQueues().keys()],
       },
       worker: {
         enabled: this.runtime.consumer,
         state: this.workerState,
+        ownedLanes: [...this.ownedLanes],
+        queues: [...this.workers.keys()],
       },
       operational,
       lastInfrastructureErrorAt:
@@ -260,98 +303,116 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
 
   private startProducer(): void {
     this.producerState = 'connecting';
-    const queue = new Queue<
-      BackgroundJobData,
-      BackgroundJobResult,
-      string,
-      BackgroundJobData,
-      BackgroundJobResult,
-      string
-    >(BACKGROUND_QUEUE_NAME, {
-      connection: this.connectionOptions('producer'),
-      prefix: this.queuePrefix(),
-    });
+    const queueNames: readonly BackgroundSourceQueueName[] =
+      this.topology === 'legacy'
+        ? [BACKGROUND_QUEUE_NAME]
+        : allBackgroundSourceQueueNames();
+    for (const queueName of queueNames) {
+      this.producerQueues.set(queueName, this.createQueue(queueName));
+    }
+    const queue =
+      this.producerQueues.get(
+        this.topology === 'legacy'
+          ? BACKGROUND_QUEUE_NAME
+          : BACKGROUND_LANE_QUEUE_NAMES.critical,
+      ) ?? null;
+    if (!queue) throw new Error('Background producer queue was not created.');
     this.producerQueue = queue;
     const deadLetterQueue = this.ensureDeadLetterQueue();
-    this.observability.attachProducer(
-      queue,
+    this.observability.attachProducers(
+      this.producerQueues,
       deadLetterQueue,
       () => this.schedulersSyncedAt,
     );
 
-    queue.on('error', (error) => {
-      this.producerState = 'down';
-      this.reportInfrastructureError('producer-queue', error);
-    });
-
-    void queue.client
-      .then((client) => {
-        client.on('ready', () => this.requestSchedulerSync());
-        client.on('close', () => {
-          if (!this.closing) this.producerState = 'down';
-        });
-      })
-      .catch((error: unknown) =>
-        this.reportInfrastructureError('producer-client', error),
-      );
-
-    void queue
-      .waitUntilReady()
-      .then(() => this.requestSchedulerSync())
-      .catch((error: unknown) =>
-        this.reportInfrastructureError('producer-startup', error),
-      );
+    for (const [queueName, producer] of this.producerQueues) {
+      producer.on('error', (error) => {
+        this.producerState = 'down';
+        this.reportInfrastructureError(`producer-queue:${queueName}`, error);
+      });
+      void producer.client
+        .then((client) => {
+          client.on('ready', () => this.requestSchedulerSync());
+          client.on('close', () => {
+            if (!this.closing) this.producerState = 'down';
+          });
+        })
+        .catch((error: unknown) =>
+          this.reportInfrastructureError(`producer-client:${queueName}`, error),
+        );
+      void producer
+        .waitUntilReady()
+        .then(() => this.requestSchedulerSync())
+        .catch((error: unknown) =>
+          this.reportInfrastructureError(
+            `producer-startup:${queueName}`,
+            error,
+          ),
+        );
+    }
   }
 
   private startWorker(): void {
     this.workerState = 'connecting';
     this.ensureDeadLetterQueue();
-    this.ensureFailedJobsQueue();
-    this.worker = new Worker<BackgroundJobData, BackgroundJobResult>(
-      BACKGROUND_QUEUE_NAME,
-      (job) => this.processor.process(job),
-      {
-        connection: this.connectionOptions('worker'),
-        prefix: this.queuePrefix(),
-        concurrency: this.config.get<number>('BACKGROUND_JOBS_CONCURRENCY', 3),
-        lockDuration: this.config.get<number>(
-          'BACKGROUND_JOBS_LOCK_DURATION_MS',
-          120_000,
-        ),
-        maxStalledCount: 1,
-        metrics: { maxDataPoints: 24 * 60 },
-      },
-    );
-    this.observability.attachWorker(this.worker);
+    const queueNames: BackgroundSourceQueueName[] = [];
+    if (this.topology === 'legacy') {
+      queueNames.push(BACKGROUND_QUEUE_NAME);
+    } else {
+      if (this.ownedLanes.length === 0) {
+        throw new Error(
+          'topology=lanes exige BACKGROUND_JOBS_WORKER_LANES valido.',
+        );
+      }
+      queueNames.push(...this.ownedLanes.map(queueNameForLane));
+      if (
+        this.ownedLanes.includes(BackgroundJobLane.Critical) &&
+        this.rawConfig('BACKGROUND_JOBS_DRAIN_LEGACY', 'true') !== 'false'
+      ) {
+        queueNames.push(BACKGROUND_QUEUE_NAME);
+      }
+    }
 
-    this.worker.on('ready', () => {
-      this.workerState = 'up';
-      this.startFailedJobReconciliation();
-      this.logger.log(
-        `Background worker pronto queue=${BACKGROUND_QUEUE_NAME} concurrency=${this.config.get<number>('BACKGROUND_JOBS_CONCURRENCY', 3)}`,
-      );
-    });
-    this.worker.on('closed', () => {
-      if (!this.closing) this.workerState = 'down';
-    });
-    this.worker.on('error', (error) => {
-      this.workerState = 'down';
-      this.reportInfrastructureError('worker', error);
-    });
-    this.worker.on('completed', (job, result) => {
-      this.logger.log(
-        JSON.stringify({
-          event: 'background_job_completed',
-          job: job.name,
-          executionRef: this.executionRef(job),
-          attempts: job.attemptsMade,
-          executed: result.executed,
-        }),
-      );
-    });
-    this.worker.on('failed', (job, error) => {
-      this.onJobFailed(job, error);
-    });
+    for (const queueName of queueNames) {
+      this.ensureFailedJobsQueue(queueName);
+      const worker = this.createWorker(queueName);
+      this.workers.set(queueName, worker);
+      this.worker ??= worker;
+      this.observability.attachWorker(worker, queueName);
+      worker.on('ready', () => {
+        this.readyWorkers.add(queueName);
+        if (this.readyWorkers.size === queueNames.length) {
+          this.workerState = 'up';
+          this.startFailedJobReconciliation();
+        }
+        this.logger.log(
+          `Background worker pronto queue=${queueName} concurrency=${this.workerConcurrency(queueName)}`,
+        );
+      });
+      worker.on('closed', () => {
+        this.readyWorkers.delete(queueName);
+        if (!this.closing) this.workerState = 'down';
+      });
+      worker.on('error', (error) => {
+        this.workerState = 'down';
+        this.reportInfrastructureError(`worker:${queueName}`, error);
+      });
+      worker.on('completed', (job, result) => {
+        this.logger.log(
+          JSON.stringify({
+            event: 'background_job_completed',
+            queue: queueName,
+            job: job.name,
+            executionRef: this.executionRef(job),
+            attempts: job.attemptsMade,
+            executed: result.executed,
+          }),
+        );
+      });
+      worker.on('failed', (job, error) => {
+        this.onJobFailed(job, error, queueName);
+      });
+    }
   }
 
   async listDeadLetters(limit = 50) {
@@ -384,9 +445,8 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
 
   async previewDeadLetterResolution(deadLetterJobId: string) {
     this.assertOperationalQueue();
-    const queue = this.producerQueue;
     const deadLetterQueue = this.deadLetterQueue;
-    if (!queue || !deadLetterQueue) {
+    if (!deadLetterQueue) {
       throw new ServiceUnavailableException('Filas indisponiveis');
     }
 
@@ -395,6 +455,7 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
       deadLetterQueue,
       requestedId,
     );
+    const queue = this.sourceQueue(identity.sourceQueue);
     const deadLetters = await this.loadDeadLetterGroup(
       deadLetterQueue,
       identity,
@@ -473,9 +534,8 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async resolveDeadLetter(operation: DeadLetterResolutionOperation) {
-    const queue = this.producerQueue;
     const deadLetterQueue = this.deadLetterQueue;
-    if (!queue || !deadLetterQueue) {
+    if (!deadLetterQueue) {
       throw new ServiceUnavailableException('Filas indisponiveis');
     }
 
@@ -488,6 +548,7 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
     const identity = existingById
       ? this.identityFromResolution(existingById)
       : await this.identityFromDeadLetter(deadLetterQueue, requestedId);
+    const queue = this.sourceQueue(identity.sourceQueue);
     const client = backgroundJobsRedisOps(await deadLetterQueue.client);
 
     return this.withDeadLetterResolutionLock(
@@ -684,7 +745,10 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
           existing.status !== BackgroundDeadLetterResolutionStatus.COMPLETED
         ) {
           await lock.assertOwned();
-          await this.enqueueRedrive(queue, existing);
+          await this.enqueueRedrive(
+            this.redriveQueue(existing.sourceJobName),
+            existing,
+          );
         }
 
         await lock.assertOwned();
@@ -780,6 +844,9 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
   private identityFromResolution(
     resolution: BackgroundDeadLetterResolutionRecord,
   ): DeadLetterGroupIdentity {
+    if (!isBackgroundSourceQueueName(resolution.sourceQueue)) {
+      throw new ConflictException('Journal referencia fila de origem invalida');
+    }
     return {
       groupKey: resolution.groupKey,
       sourceQueue: resolution.sourceQueue,
@@ -854,7 +921,11 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
       );
       for (const job of jobs) {
         if ((await job.getState()) !== 'failed') continue;
-        const data = deadLetterDataFromFailedJob(job);
+        const data = deadLetterDataFromFailedJob(
+          job,
+          undefined,
+          identity.sourceQueue,
+        );
         if (this.identityFromData(data).groupKey === identity.groupKey) {
           matches.push(job);
         }
@@ -882,7 +953,7 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
     existing: BackgroundDeadLetterResolutionRecord | null,
   ): DeadLetterGroupSummary {
     const sourceData = sourceFailures.map((job) =>
-      deadLetterDataFromFailedJob(job),
+      deadLetterDataFromFailedJob(job, undefined, identity.sourceQueue),
     );
     const envelopeData = deadLetters.map((job) => job.data);
     const knownNames = new Set<BackgroundJobName>();
@@ -999,7 +1070,11 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
       .sort((left, right) => left.id.localeCompare(right.id));
     const sourceFailures = summary.sourceFailures
       .map((job) => {
-        const data = deadLetterDataFromFailedJob(job);
+        const data = deadLetterDataFromFailedJob(
+          job,
+          undefined,
+          summary.sourceQueue,
+        );
         return {
           jobRef: this.hash(String(job.id)).slice(0, 24),
           schemaVersion: data.schemaVersion,
@@ -1215,7 +1290,11 @@ return count
     let removed = 0;
     for (const job of jobs) {
       if ((await job.getState()) !== 'failed') continue;
-      const current = deadLetterDataFromFailedJob(job);
+      const current = deadLetterDataFromFailedJob(
+        job,
+        undefined,
+        identity.sourceQueue,
+      );
       if (this.identityFromData(current).groupKey !== identity.groupKey) {
         continue;
       }
@@ -1480,40 +1559,46 @@ return 0
   }
 
   private async syncSchedulers(): Promise<void> {
-    const queue = this.producerQueue;
-    if (!queue) return;
+    const queues = this.availableProducerQueues();
+    if (queues.size === 0) return;
 
     try {
       for (const definition of BACKGROUND_JOB_DEFINITIONS) {
         const enabled = this.isDefinitionEnabled(definition);
-        if (!enabled) {
-          await queue.removeJobScheduler(definition.schedulerId);
-          continue;
-        }
+        const ownerQueueName = queueNameForDefinition(
+          definition,
+          this.topology,
+        );
+        for (const [queueName, queue] of queues) {
+          if (!enabled || queueName !== ownerQueueName) {
+            await queue.removeJobScheduler(definition.schedulerId);
+            continue;
+          }
 
-        const every = this.config.get<number>(
-          definition.intervalConfigKey,
-          definition.defaultIntervalMs,
-        );
-        await queue.upsertJobScheduler(
-          definition.schedulerId,
-          { every },
-          {
-            name: definition.name,
-            data: {
-              schemaVersion: 2,
-              source: 'job-scheduler',
-              schedulerId: definition.schedulerId,
+          const every = this.config.get<number>(
+            definition.intervalConfigKey,
+            definition.defaultIntervalMs,
+          );
+          await queue.upsertJobScheduler(
+            definition.schedulerId,
+            { every },
+            {
+              name: definition.name,
+              data: {
+                schemaVersion: 2,
+                source: 'job-scheduler',
+                schedulerId: definition.schedulerId,
+              },
+              opts: this.jobOptions(definition.priority),
             },
-            opts: this.jobOptions(definition.priority),
-          },
-        );
+          );
+        }
       }
       this.schedulersSyncedAt = new Date();
       this.producerState = 'up';
       void this.observability.refreshNow();
       this.logger.log(
-        `Background schedulers sincronizados queue=${BACKGROUND_QUEUE_NAME}`,
+        `Background schedulers sincronizados topology=${this.topology} queueCount=${queues.size}`,
       );
     } catch (error) {
       this.producerState = 'down';
@@ -1524,6 +1609,7 @@ return 0
   private onJobFailed(
     job: Job<BackgroundJobData, BackgroundJobResult> | undefined,
     error: Error,
+    sourceQueue: BackgroundSourceQueueName = BACKGROUND_QUEUE_NAME,
   ): void {
     if (!job) {
       this.reportInfrastructureError('job-failed-without-context', error);
@@ -1532,7 +1618,7 @@ return 0
 
     const maxAttempts = job.opts.attempts ?? 1;
     const finalFailure = job.attemptsMade >= maxAttempts;
-    const failureEnvelope = deadLetterData(job, error);
+    const failureEnvelope = deadLetterData(job, error, new Date(), sourceQueue);
     const errorDescriptor = safeErrorDescriptor(error);
     this.logger.error(
       JSON.stringify({
@@ -1624,12 +1710,30 @@ return 0
   }
 
   private async reconcileFinalFailedJobs(): Promise<void> {
-    const sourceQueue = this.producerQueue ?? this.failedJobsQueue;
     const deadLetterQueue = this.deadLetterQueue;
-    if (this.closing || !sourceQueue || !deadLetterQueue) return;
+    if (this.closing || !deadLetterQueue) return;
 
+    const sources = this.reconciliationQueues();
+    for (const [sourceQueueName, sourceQueue] of sources) {
+      if (this.closing) return;
+      await this.reconcileFinalFailedJobsForQueue(
+        sourceQueueName,
+        sourceQueue,
+        deadLetterQueue,
+      );
+    }
+  }
+
+  private async reconcileFinalFailedJobsForQueue(
+    sourceQueueName: BackgroundSourceQueueName,
+    sourceQueue: MainQueue,
+    deadLetterQueue: NonNullable<BackgroundJobsService['deadLetterQueue']>,
+  ): Promise<void> {
     const client = backgroundJobsRedisOps(await deadLetterQueue.client);
-    let offset = this.failedJobReconciliationOffset;
+    let offset =
+      sourceQueueName === BACKGROUND_QUEUE_NAME
+        ? this.failedJobReconciliationOffset
+        : (this.failedJobReconciliationOffsets.get(sourceQueueName) ?? 0);
     let pages = 0;
     let scanned = 0;
     let reconciled = 0;
@@ -1648,7 +1752,11 @@ return 0
       for (const job of jobs) {
         if ((await job.getState()) !== 'failed') continue;
 
-        const data = deadLetterDataFromFailedJob(job);
+        const data = deadLetterDataFromFailedJob(
+          job,
+          undefined,
+          sourceQueueName,
+        );
         const jobId = deadLetterJobId(data);
         if (
           await this.cleanupRedrivenFailure(client, job, deadLetterQueue, jobId)
@@ -1674,14 +1782,14 @@ return 0
 
       if (jobs.length < FAILED_JOB_RECONCILIATION_PAGE_SIZE) {
         offset = 0;
-        this.failedJobReconciliationOffset = 0;
+        this.setFailedJobReconciliationOffset(sourceQueueName, 0);
         break;
       }
 
       offset = pageStart + jobs.length;
       // O cursor so avanca depois de a pagina inteira estar garantida na DLQ.
       // Em crash/erro, a pagina reaparece e os IDs deterministas deduplicam.
-      this.failedJobReconciliationOffset = offset;
+      this.setFailedJobReconciliationOffset(sourceQueueName, offset);
     }
 
     if (reconciled > 0) {
@@ -1691,32 +1799,154 @@ return 0
           scanned,
           reconciled,
           pages,
-          nextOffset: this.failedJobReconciliationOffset,
+          queue: sourceQueueName,
+          nextOffset: offset,
         }),
       );
     }
   }
 
-  private ensureFailedJobsQueue() {
-    if (this.producerQueue) return this.producerQueue;
-    if (this.failedJobsQueue) return this.failedJobsQueue;
+  private ensureFailedJobsQueue(
+    queueName: BackgroundSourceQueueName = BACKGROUND_QUEUE_NAME,
+  ) {
+    const producer = this.producerQueues.get(queueName);
+    if (producer) return producer;
+    if (queueName === BACKGROUND_QUEUE_NAME && this.producerQueue) {
+      return this.producerQueue;
+    }
+    const existing = this.failedJobsQueues.get(queueName);
+    if (existing) return existing;
+    if (queueName === BACKGROUND_QUEUE_NAME && this.failedJobsQueue) {
+      return this.failedJobsQueue;
+    }
 
-    const queue = new Queue<
+    const queue = this.createQueue(queueName);
+    queue.on('error', (error) =>
+      this.reportInfrastructureError(`failed-jobs-queue:${queueName}`, error),
+    );
+    this.failedJobsQueues.set(queueName, queue);
+    if (queueName === BACKGROUND_QUEUE_NAME) this.failedJobsQueue = queue;
+    return queue;
+  }
+
+  private createQueue(queueName: BackgroundSourceQueueName): MainQueue {
+    return new Queue<
       BackgroundJobData,
       BackgroundJobResult,
       string,
       BackgroundJobData,
       BackgroundJobResult,
       string
-    >(BACKGROUND_QUEUE_NAME, {
+    >(queueName, {
       connection: this.connectionOptions('producer'),
       prefix: this.queuePrefix(),
     });
-    queue.on('error', (error) =>
-      this.reportInfrastructureError('failed-jobs-queue', error),
+  }
+
+  private createWorker(queueName: BackgroundSourceQueueName): BackgroundWorker {
+    return new Worker<BackgroundJobData, BackgroundJobResult>(
+      queueName,
+      (job) => this.processor.process(job),
+      {
+        connection: this.connectionOptions('worker'),
+        prefix: this.queuePrefix(),
+        concurrency: this.workerConcurrency(queueName),
+        lockDuration: this.config.get<number>(
+          'BACKGROUND_JOBS_LOCK_DURATION_MS',
+          120_000,
+        ),
+        maxStalledCount: 1,
+        metrics: { maxDataPoints: 24 * 60 },
+      },
     );
-    this.failedJobsQueue = queue;
-    return queue;
+  }
+
+  private workerConcurrency(queueName: BackgroundSourceQueueName): number {
+    if (this.topology === 'lanes' && queueName === BACKGROUND_QUEUE_NAME) {
+      return 1;
+    }
+    const lane = Object.entries(BACKGROUND_LANE_QUEUE_NAMES).find(
+      ([, name]) => name === queueName,
+    )?.[0];
+    const specific = lane
+      ? Number(
+          this.rawConfig(
+            `BACKGROUND_JOBS_${lane.toUpperCase()}_CONCURRENCY`,
+            '',
+          ),
+        )
+      : Number.NaN;
+    if (Number.isSafeInteger(specific) && specific > 0) return specific;
+    return this.config.get<number>('BACKGROUND_JOBS_CONCURRENCY', 3);
+  }
+
+  private availableProducerQueues(): ReadonlyMap<
+    BackgroundSourceQueueName,
+    MainQueue
+  > {
+    if (this.producerQueues.size > 0) return this.producerQueues;
+    return this.producerQueue
+      ? new Map([[BACKGROUND_QUEUE_NAME, this.producerQueue]])
+      : new Map();
+  }
+
+  private reconciliationQueues(): ReadonlyMap<
+    BackgroundSourceQueueName,
+    MainQueue
+  > {
+    if (this.failedJobsQueues.size > 0) return this.failedJobsQueues;
+    if (this.producerQueues.size > 0) return this.producerQueues;
+    const queue = this.producerQueue ?? this.failedJobsQueue;
+    return queue ? new Map([[BACKGROUND_QUEUE_NAME, queue]]) : new Map();
+  }
+
+  private setFailedJobReconciliationOffset(
+    queueName: BackgroundSourceQueueName,
+    offset: number,
+  ): void {
+    if (queueName === BACKGROUND_QUEUE_NAME) {
+      this.failedJobReconciliationOffset = offset;
+    } else {
+      this.failedJobReconciliationOffsets.set(queueName, offset);
+    }
+  }
+
+  private sourceQueue(queueName: BackgroundSourceQueueName): MainQueue {
+    const queue =
+      this.producerQueues.get(queueName) ??
+      this.failedJobsQueues.get(queueName) ??
+      (queueName === BACKGROUND_QUEUE_NAME
+        ? (this.producerQueue ?? this.failedJobsQueue)
+        : null);
+    if (queue) return queue;
+    if (!this.runtime.producer) {
+      throw new ServiceUnavailableException('Fila de origem indisponivel');
+    }
+    const created = this.createQueue(queueName);
+    created.on('error', (error) =>
+      this.reportInfrastructureError(`source-queue:${queueName}`, error),
+    );
+    this.producerQueues.set(queueName, created);
+    return created;
+  }
+
+  private redriveQueue(sourceJobName: string | null): MainQueue {
+    if (
+      !sourceJobName ||
+      !Object.values(BackgroundJobName).includes(
+        sourceJobName as BackgroundJobName,
+      )
+    ) {
+      throw new ConflictException('Journal de redrive incompleto');
+    }
+    return this.sourceQueue(
+      queueNameForJob(sourceJobName as BackgroundJobName, this.topology),
+    );
+  }
+
+  private rawConfig(key: string, fallback = ''): string {
+    const value = this.config.get<string>(key) ?? process.env[key] ?? fallback;
+    return typeof value === 'string' ? value.trim() : fallback;
   }
 
   private ensureDeadLetterQueue() {
@@ -1782,7 +2012,7 @@ return 0
             this.parseCanonicalTimestamp(candidate.scheduledAt) !== null);
     return (
       validScheduledAt &&
-      candidate.sourceQueue === BACKGROUND_QUEUE_NAME &&
+      isBackgroundSourceQueueName(candidate.sourceQueue) &&
       typeof candidate.sourceJobName === 'string' &&
       knownNames.has(candidate.sourceJobName) &&
       typeof candidate.sourceJobRef === 'string' &&
@@ -1803,6 +2033,8 @@ return 0
     switch (definition.name) {
       case BackgroundJobName.OutboxRelay:
         return shouldScheduleOutboxRelay(this.config);
+      case BackgroundJobName.WebhookDelivery:
+        return this.config.get<string>('WEBHOOKS_ENABLED', 'false') === 'true';
       case BackgroundJobName.OperationalLoadCapture:
         return shouldScheduleLoadMonitor(this.config);
       case BackgroundJobName.OperationalAlertsScan:

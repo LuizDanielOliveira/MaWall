@@ -13,6 +13,8 @@ export const DASHBOARD_SECTION_IDS: readonly [
   "reservations",
   "alerts",
   "reports",
+  "integrations",
+  "onboarding",
   "delivery",
   "ai",
   "settings",
@@ -20,9 +22,30 @@ export const DASHBOARD_SECTION_IDS: readonly [
 
 export type DashboardSection = (typeof DASHBOARD_SECTION_IDS)[number];
 
+export const DASHBOARD_REPORT_IDS: readonly [
+  "overview",
+  "impact",
+  "reconciliation",
+  "consistency",
+  "payments",
+  "products",
+  "cash",
+  "tables",
+  "production",
+  "inventory",
+  "customers",
+  "reservations",
+];
+
+export type DashboardReport = (typeof DASHBOARD_REPORT_IDS)[number];
+
 export type DashboardRoute = {
   section: DashboardSection;
-  entity: { type: "table"; id: string } | null;
+  entity:
+    | { type: "table"; id: string }
+    | { type: "report"; id: DashboardReport }
+    | { type: "settings"; id: "subscription" }
+    | null;
 };
 
 export function parseDashboardRoute(pathname: string): DashboardRoute | null;
@@ -31,6 +54,8 @@ export function dashboardTablePath(
   section: DashboardSection,
   tableId: string,
 ): string;
+export function dashboardReportPath(reportId: DashboardReport): string;
+export function dashboardSettingsPath(panelId: "subscription"): string;
 
 export type DashboardTableSelectionReconciliation =
   | { action: "preserve" }

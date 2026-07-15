@@ -50,6 +50,13 @@ import { RedisThrottlerOptionsFactory } from './rate-limit/redis-throttler.stora
 import { HttpObservabilityInterceptor } from './observability/http-observability.interceptor';
 import { ObservabilityModule } from './observability/observability.module';
 import { BackgroundJobsModule } from './background-jobs/background-jobs.module';
+import { PartnerApiModule } from './partner-api/partner-api.module';
+import { SecretsModule } from './secrets/secrets.module';
+import { WebhooksModule } from './webhooks/webhooks.module';
+import { ImpactModule } from './impact/impact.module';
+import { CommercialModule } from './commercial/commercial.module';
+import { IntegrationsModule } from './integrations/integrations.module';
+import { OnboardingModule } from './onboarding/onboarding.module';
 
 @Module({
   imports: [
@@ -64,11 +71,18 @@ import { BackgroundJobsModule } from './background-jobs/background-jobs.module';
       useClass: RedisThrottlerOptionsFactory,
     }),
     DatabaseModule,
+    SecretsModule,
     ObservabilityModule,
     DomainEventsModule,
     ProjectionsModule,
     DeadlinesModule,
     BackgroundJobsModule,
+    PartnerApiModule,
+    WebhooksModule,
+    ImpactModule,
+    CommercialModule,
+    IntegrationsModule,
+    OnboardingModule,
     SimulatorModule,
     ForensicsModule,
     OperationalLoadModule,

@@ -5,6 +5,7 @@ import { Client } from 'pg';
 
 const ALLOWED_SUITES = new Set([
   './test/jest-integration.json',
+  './test/jest-kafka-inbox.json',
   './test/jest-e2e.json',
   './test/jest-background-jobs-resolution.json',
 ]);
