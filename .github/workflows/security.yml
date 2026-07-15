@@ -80,6 +80,11 @@ jobs:
           void tlsOptions;
           EOF
 
+          # The scanner runs as an unprivileged UID. Keep the fixtures immutable
+          # while allowing that UID to traverse the mount and read both files.
+          chmod 0555 "$FIXTURE_ROOT"
+          chmod 0444 "$FIXTURE_ROOT/positive.tsx" "$FIXTURE_ROOT/negative.tsx"
+
           run_semgrep() {
             docker run --rm \
               --network none \
