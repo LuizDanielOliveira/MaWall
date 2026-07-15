@@ -1,6 +1,10 @@
 FROM docker.io/library/busybox:1.37.0-uclibc@sha256:39e0df8c4d65953b55c344f017e1ff2e0031a7454b3c24e6b76d402f207e315a AS busybox
 
-FROM docker.redpanda.com/redpandadata/redpanda:v26.1.12@sha256:3e72ea35731a893bdd3b6d283eb554416377e23766434fc85dd7941540673639
+# Redpanda publishes the same release layers to Docker Hub and its custom
+# registry. The digest below is the immutable linux/amd64 manifest from the
+# official Docker Hub repository, avoiding the custom registry's anonymous
+# pull quota in CI and Railway builds.
+FROM docker.io/redpandadata/redpanda:v26.1.12@sha256:c07c65173ceb323b2dc41fe3d8cb84a501086e5eaf3f52cbcf917255ccc255dc
 
 LABEL org.opencontainers.image.title="Restaurant OS Kafka broker" \
       org.opencontainers.image.description="Single-node, TLS/SASL-protected Redpanda broker for the Onda 3 pilot" \

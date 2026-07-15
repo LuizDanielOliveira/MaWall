@@ -52,7 +52,7 @@ jobs:
       CI: "true"
       DATABASE_URL: postgresql://restaurant:restaurant@127.0.0.1:5432/restaurant_os_test
       TEST_DATABASE_URL: postgresql://restaurant:restaurant@127.0.0.1:5432/restaurant_os_test
-      REDPANDA_IMAGE: docker.redpanda.com/redpandadata/redpanda:v26.1.12@sha256:3e72ea35731a893bdd3b6d283eb554416377e23766434fc85dd7941540673639
+      REDPANDA_IMAGE: docker.io/redpandadata/redpanda:v26.1.12@sha256:c07c65173ceb323b2dc41fe3d8cb84a501086e5eaf3f52cbcf917255ccc255dc
       PATTERN_MONITOR_ENABLED: "false"
       CONSOLIDATION_MONITOR_ENABLED: "false"
       ALERTS_ENGINE_ENABLED: "false"

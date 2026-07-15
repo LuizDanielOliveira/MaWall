@@ -344,7 +344,7 @@ function validateRedpandaManifest({
 
   for (const digest of [
     "busybox:1.37.0-uclibc@sha256:39e0df8c4d65953b55c344f017e1ff2e0031a7454b3c24e6b76d402f207e315a",
-    "redpanda:v26.1.12@sha256:3e72ea35731a893bdd3b6d283eb554416377e23766434fc85dd7941540673639",
+    "redpanda:v26.1.12@sha256:c07c65173ceb323b2dc41fe3d8cb84a501086e5eaf3f52cbcf917255ccc255dc",
   ]) {
     invariant(
       dockerfile.includes(digest),

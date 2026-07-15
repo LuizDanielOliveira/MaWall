@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const redpandaImage =
-  "docker.redpanda.com/redpandadata/redpanda:v26.1.12@sha256:3e72ea35731a893bdd3b6d283eb554416377e23766434fc85dd7941540673639";
+  "docker.io/redpandadata/redpanda:v26.1.12@sha256:c07c65173ceb323b2dc41fe3d8cb84a501086e5eaf3f52cbcf917255ccc255dc";
 const suffix = `${process.pid}-${randomBytes(4).toString("hex")}`;
 const brokerImage = `restaurant-os-redpanda:onda3-smoke-${suffix}`;
 const containerName = `restaurant-os-redpanda-${suffix}`;
