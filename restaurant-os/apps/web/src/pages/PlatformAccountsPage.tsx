@@ -695,7 +695,7 @@ export function PlatformAccountsPage() {
           </span>
           <div className="pc-titles">
             <div className="pc-kicker">Centro de comando · Plataforma</div>
-            <div className="pc-title">Operação da plataforma</div>
+            <h1 className="pc-title">Operação da plataforma</h1>
           </div>
         </div>
         <div className="pc-cmdbar-right">
@@ -944,37 +944,42 @@ export function PlatformAccountsPage() {
               }}
             >
               <div className="pc-fields-grid">
-                <Field label="Nome da conta / restaurante" required>
+                <Field label="Nome da conta / restaurante" htmlFor="platform-tenant-name" required>
                   <Input
+                    id="platform-tenant-name"
                     value={form.name}
                     placeholder="Ex.: Bar do Zé"
                     onChange={(e) => setForm({ ...form, name: e.target.value })}
                   />
                 </Field>
-                <Field label="Filial inicial">
+                <Field label="Filial inicial" htmlFor="platform-branch-name">
                   <Input
+                    id="platform-branch-name"
                     value={form.branchName}
                     placeholder="Matriz"
                     onChange={(e) => setForm({ ...form, branchName: e.target.value })}
                   />
                 </Field>
-                <Field label="Nome do dono" required>
+                <Field label="Nome do dono" htmlFor="platform-owner-name" required>
                   <Input
+                    id="platform-owner-name"
                     value={form.ownerName}
                     placeholder="Nome completo"
                     onChange={(e) => setForm({ ...form, ownerName: e.target.value })}
                   />
                 </Field>
-                <Field label="E-mail de acesso" required>
+                <Field label="E-mail de acesso" htmlFor="platform-owner-email" required>
                   <Input
+                    id="platform-owner-email"
                     type="email"
                     value={form.ownerEmail}
                     placeholder="dono@conta.com"
                     onChange={(e) => setForm({ ...form, ownerEmail: e.target.value })}
                   />
                 </Field>
-                <Field label="Senha inicial do dono" required>
+                <Field label="Senha inicial do dono" htmlFor="platform-owner-password" required>
                   <Input
+                    id="platform-owner-password"
                     type="password"
                     value={form.ownerPassword}
                     placeholder="mín. 8 caracteres"

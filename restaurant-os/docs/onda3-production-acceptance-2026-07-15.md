@@ -27,6 +27,11 @@ novos schedulers pertencem às lanes versionadas.
 - commit de ativação `dc8baf7`: CI `#25` e Security `#10` aprovados;
 - commit de retenção `4e73e05`: reduz o teto dos nove tópicos para caber com
   margem no volume de 5 GB do plano atual;
+- commit de estabilização `0086698`: Security `#12` aprovado; o CI `#27` expôs
+  uma prova de lease não determinística e, por isso, não foi aceito como gate;
+- commit `f04957c`: prova de lease durável corrigida e reproduzida localmente com
+  três execuções consecutivas da matriz de integração; CI `#28` e Security `#13`
+  aprovados;
 - broker deployment `c95010d8-0277-41a6-9426-f35caa9564bc`: `Active` e
   `BROKER_READY:tls=true,sasl=SCRAM-SHA-512,topics=9,replicas=1`;
 - consumer deployment `40e6422c-f23f-4635-a404-a3c1c079ad40`: `Active`;
@@ -123,3 +128,9 @@ e recuperação.
 - pentest externo, OTel gerenciado, integração fiscal brasileira e piloto em
   restaurantes reais pertencem às próximas ondas e não são cobertos por este
   aceite.
+
+A matriz requisito por requisito e a fronteira entre capacidade técnica e
+validação externa estão registradas em
+`docs/onda3-completion-audit-2026-07-15.md`. O aceite final continua condicionado
+aos workflows `CI` e `Security` verdes no SHA que contém a correção adversarial
+do consumer e este conjunto de documentos.

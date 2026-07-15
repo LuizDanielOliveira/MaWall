@@ -70,7 +70,7 @@
 .onboarding-step.is-in_progress > svg { color: var(--accent-strong); }
 .onboarding-step.is-blocked { border-color: color-mix(in srgb, var(--danger) 32%, var(--border)); }
 .onboarding-step.is-blocked > svg { color: var(--danger); }
-.onboarding-step-index { display: grid; width: 22px; height: 22px; place-items: center; border-radius: 7px; background: var(--surface-3); color: var(--muted); font-size: 10px; font-weight: 800; }
+.onboarding-step-index { display: grid; width: 22px; height: 22px; place-items: center; border-radius: 7px; background: var(--surface-3); color: var(--text-soft); font-size: 10px; font-weight: 800; }
 .onboarding-step-main header { display: flex; align-items: center; gap: 8px; }
 .onboarding-step-main header > span { color: var(--muted); font-size: 9px; font-weight: 750; text-transform: uppercase; }
 .onboarding-step-main p { margin: 4px 0 0; color: var(--text-soft); font-size: 11px; line-height: 1.45; }

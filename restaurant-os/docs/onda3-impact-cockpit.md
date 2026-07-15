@@ -46,8 +46,9 @@ Sinapse.
 
 A instrução extraída diretamente de `ImpactAggregationService` foi executada em PostgreSQL 16 descartável, primeiro sem dados e depois com fixtures de todas as fontes. Ela retornou exatamente duas janelas, respeitou o timeout transacional, preservou percentis discretos do contrato anterior e produziu os numeradores/denominadores esperados sem carregar linhas-fonte no Node.
 
-Essa é evidência focada da agregação, não o aceite final da Onda 3. Antes da
-promoção, o mesmo commit ainda precisa passar pela matriz completa de build,
-tipos, lint, unitários, integração, E2E e browser dinâmico. Depois da promoção,
-os oito indicadores precisam ser observados em 3–10 restaurantes para que a
-leitura deixe de ser apenas capacidade técnica e se torne evidência de produto.
+Essa evidência focada agora integra a matriz final da Onda 3, junto de build,
+tipos, lint, unitários, integração, E2E e browser dinâmico no workflow
+obrigatório. O aceite técnico está registrado em
+`docs/onda3-completion-audit-2026-07-15.md`. Os oito indicadores ainda precisam
+ser observados em 3–10 restaurantes para que a leitura deixe de ser apenas
+capacidade técnica e se torne evidência de produto.

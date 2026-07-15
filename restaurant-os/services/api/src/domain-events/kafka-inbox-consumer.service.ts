@@ -277,6 +277,72 @@ export class KafkaInboxConsumerService
       this.lastDeliveredAt = new Date().toISOString();
       await heartbeat();
 
+      const attemptKey: KafkaInboxAttemptKey = {
+        tenantId: event.tenantId,
+        branchId: event.branchId,
+        consumer: groupId,
+        topic,
+        partition,
+        offset: message.offset,
+        deliveryFingerprint: kafkaDeliveryFingerprint({
+          topic,
+          partition,
+          offset: message.offset,
+          value: message.value,
+          key: message.key,
+        }),
+      };
+      const previousAttempt = await this.attempts.inspectDelivery(attemptKey);
+      if (previousAttempt && !previousAttempt.matchesDelivery) {
+        const conflict = new KafkaInboxDeliveryConflictError({
+          tenantId: previousAttempt.existingKey.tenantId,
+          branchId: previousAttempt.existingKey.branchId,
+          deliveryFingerprint: previousAttempt.existingKey.deliveryFingerprint,
+        });
+        const deadLetter = buildKafkaValidationDeadLetter({
+          topic,
+          partition,
+          offset: message.offset,
+          value: message.value,
+          key: message.key,
+          error: conflict,
+          classification: 'inbox-position-conflict',
+        });
+        await this.attempts.publishAndMarkQuarantined(
+          previousAttempt.existingKey,
+          () => this.publishDeadLetter(deadLetter),
+          { publishIfAlreadyQuarantined: true },
+        );
+        await this.acknowledgeQuarantine(
+          consumer,
+          topic,
+          partition,
+          message.offset,
+          heartbeat,
+        );
+        return;
+      }
+      if (previousAttempt?.status === 'QUARANTINED') {
+        this.logger.warn(
+          JSON.stringify({
+            event: 'kafka_inbox_quarantined_redelivery_short_circuited',
+            sourceTopic: topic,
+            sourcePartition: partition,
+            sourceOffset: message.offset,
+            deliveryFingerprint: attemptKey.deliveryFingerprint,
+            attemptCount: previousAttempt.attemptCount,
+          }),
+        );
+        await this.acknowledgeQuarantine(
+          consumer,
+          topic,
+          partition,
+          message.offset,
+          heartbeat,
+        );
+        return;
+      }
+
       // A receipt e o handler sao confirmados na mesma transacao PostgreSQL.
       // O realtime acontece depois do commit. Se Redis falhar, o offset nao e
       // confirmado; a redelivery encontra Inbox=duplicate e tenta Redis outra
@@ -321,15 +387,6 @@ export class KafkaInboxConsumerService
           error: inboxError,
           classification: 'inbox-attempts-exhausted',
         });
-        const attemptKey: KafkaInboxAttemptKey = {
-          tenantId: event.tenantId,
-          branchId: event.branchId,
-          consumer: groupId,
-          topic,
-          partition,
-          offset: message.offset,
-          deliveryFingerprint: deadLetter.deliveryFingerprint,
-        };
         let attempt: Awaited<
           ReturnType<KafkaInboxAttemptService['recordFailure']>
         >;
@@ -348,11 +405,15 @@ export class KafkaInboxConsumerService
             branchId: attemptError.existing.branchId,
             deliveryFingerprint: attemptError.existing.deliveryFingerprint,
           };
-          await this.publishDeadLetter({
-            ...deadLetter,
-            classification: 'inbox-position-conflict',
-          });
-          await this.attempts.markQuarantined(existingKey);
+          await this.attempts.publishAndMarkQuarantined(
+            existingKey,
+            () =>
+              this.publishDeadLetter({
+                ...deadLetter,
+                classification: 'inbox-position-conflict',
+              }),
+            { publishIfAlreadyQuarantined: true },
+          );
           await this.acknowledgeQuarantine(
             consumer,
             topic,
@@ -379,11 +440,12 @@ export class KafkaInboxConsumerService
         );
         if (attempt.attemptCount < attemptLimit) throw inboxError;
 
-        await this.publishDeadLetter({
-          ...deadLetter,
-          attemptCount: attempt.attemptCount,
-        });
-        await this.attempts.markQuarantined(attemptKey);
+        await this.attempts.publishAndMarkQuarantined(attemptKey, () =>
+          this.publishDeadLetter({
+            ...deadLetter,
+            attemptCount: attempt.attemptCount,
+          }),
+        );
         await this.acknowledgeQuarantine(
           consumer,
           topic,
@@ -392,6 +454,9 @@ export class KafkaInboxConsumerService
           heartbeat,
         );
         return;
+      }
+      if (previousAttempt?.status === 'RETRYING') {
+        await this.attempts.clearMatchingRetryingAfterInboxSuccess(attemptKey);
       }
       await this.realtime.publishIntegrationInvalidation(event);
       await this.commit(consumer, topic, partition, message.offset);
@@ -688,15 +753,7 @@ export function buildKafkaValidationDeadLetter(input: {
   return {
     schemaVersion: 1,
     classification: input.classification ?? 'invalid-delivery',
-    deliveryFingerprint: sha256(
-      [
-        input.topic,
-        input.partition,
-        input.offset,
-        valueFingerprint,
-        keyFingerprint,
-      ].join('\u0000'),
-    ),
+    deliveryFingerprint: kafkaDeliveryFingerprint(input),
     source: {
       topic: input.topic,
       partition: input.partition,
@@ -717,6 +774,24 @@ export function buildKafkaValidationDeadLetter(input: {
       ? {}
       : { attemptCount: input.attemptCount }),
   };
+}
+
+export function kafkaDeliveryFingerprint(input: {
+  topic: string;
+  partition: number;
+  offset: string;
+  value: Buffer | null;
+  key: Buffer | null;
+}): string {
+  return sha256(
+    [
+      input.topic,
+      input.partition,
+      input.offset,
+      sha256(input.value ?? Buffer.alloc(0)),
+      sha256(input.key ?? Buffer.alloc(0)),
+    ].join('\u0000'),
+  );
 }
 
 export type InboxErrorDisposition = 'permanent' | 'transient' | 'unknown';

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
 import {
+  KafkaInboxAttemptCleanupBlockedError,
   KafkaInboxAttemptService,
   KafkaInboxDeliveryConflictError,
   type KafkaInboxFailure,
@@ -110,18 +111,143 @@ describe('durable Kafka Inbox attempt database boundary', () => {
   it('torna QUARANTINED idempotente e nao incrementa em retry de commit', async () => {
     const input = failure('103', 'd');
     await attemptsA.recordFailure(input);
+    const publish = jest.fn().mockResolvedValue(undefined);
 
-    await expect(attemptsA.markQuarantined(input)).resolves.toEqual({
+    await expect(
+      attemptsA.publishAndMarkQuarantined(input, publish),
+    ).resolves.toEqual({
       attemptCount: 1,
       status: 'QUARANTINED',
+      published: true,
     });
-    await expect(attemptsB.markQuarantined(input)).resolves.toEqual({
+    const duplicatePublish = jest.fn().mockResolvedValue(undefined);
+    await expect(
+      attemptsB.publishAndMarkQuarantined(input, duplicatePublish),
+    ).resolves.toEqual({
       attemptCount: 1,
       status: 'QUARANTINED',
+      published: false,
     });
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(duplicatePublish).not.toHaveBeenCalled();
     await expect(attemptsB.recordFailure(input)).resolves.toEqual({
       attemptCount: 1,
       status: 'QUARANTINED',
+    });
+    await expect(attemptsB.inspectDelivery(input)).resolves.toMatchObject({
+      attemptCount: 1,
+      status: 'QUARANTINED',
+      matchesDelivery: true,
+    });
+    await expect(
+      attemptsB.inspectDelivery({
+        ...input,
+        deliveryFingerprint: 'e'.repeat(64),
+      }),
+    ).resolves.toMatchObject({
+      attemptCount: 1,
+      status: 'QUARANTINED',
+      matchesDelivery: false,
+      existingKey: { deliveryFingerprint: input.deliveryFingerprint },
+    });
+  });
+
+  it('limpa somente RETRYING com tenant, source e fingerprint exatos', async () => {
+    const input = failure('104', 'f');
+    await attemptsA.recordFailure(input);
+
+    await expect(
+      attemptsB.clearMatchingRetryingAfterInboxSuccess({
+        ...input,
+        deliveryFingerprint: 'e'.repeat(64),
+      }),
+    ).rejects.toBeInstanceOf(KafkaInboxDeliveryConflictError);
+    await expect(
+      prismaA.kafkaInboxAttempt.count({ where: sourceWhere(input) }),
+    ).resolves.toBe(1);
+    await expect(
+      attemptsB.clearMatchingRetryingAfterInboxSuccess(input),
+    ).resolves.toEqual({ outcome: 'deleted' });
+    await expect(
+      attemptsB.clearMatchingRetryingAfterInboxSuccess(input),
+    ).resolves.toEqual({ outcome: 'already-absent' });
+
+    const quarantined = failure('105', 'a');
+    await attemptsA.recordFailure(quarantined);
+    await attemptsA.publishAndMarkQuarantined(quarantined, () =>
+      Promise.resolve(),
+    );
+    await expect(
+      attemptsB.clearMatchingRetryingAfterInboxSuccess(quarantined),
+    ).rejects.toBeInstanceOf(KafkaInboxAttemptCleanupBlockedError);
+    await expect(
+      prismaA.kafkaInboxAttempt.count({ where: sourceWhere(quarantined) }),
+    ).resolves.toBe(1);
+  });
+
+  it('mantem RETRYING quando a publicacao da quarentena falha', async () => {
+    const input = failure('106', 'b');
+    await attemptsA.recordFailure(input);
+    const publishError = new Error('broker unavailable');
+
+    await expect(
+      attemptsA.publishAndMarkQuarantined(input, () =>
+        Promise.reject(publishError),
+      ),
+    ).rejects.toBe(publishError);
+    await expect(attemptsB.inspectDelivery(input)).resolves.toMatchObject({
+      attemptCount: 1,
+      status: 'RETRYING',
+      matchesDelivery: true,
+    });
+  });
+
+  it('serializa quarantine contra cleanup concorrente da mesma source', async () => {
+    const input = failure('107', 'c');
+    await attemptsA.recordFailure(input);
+    let releasePublish: () => void = () => undefined;
+    const publishGate = new Promise<void>((resolve) => {
+      releasePublish = resolve;
+    });
+    let signalPublishStarted: () => void = () => undefined;
+    const publishStarted = new Promise<void>((resolve) => {
+      signalPublishStarted = resolve;
+    });
+    const publish = jest.fn(() => {
+      signalPublishStarted();
+      return publishGate;
+    });
+    const quarantine = attemptsA.publishAndMarkQuarantined(input, publish);
+    await publishStarted;
+    expect(publish).toHaveBeenCalledTimes(1);
+
+    let cleanupSettled = false;
+    const cleanup = attemptsB
+      .clearMatchingRetryingAfterInboxSuccess(input)
+      .then(
+        (value) => {
+          cleanupSettled = true;
+          return { value, error: null };
+        },
+        (error: unknown) => {
+          cleanupSettled = true;
+          return { value: null, error };
+        },
+      );
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(cleanupSettled).toBe(false);
+
+    releasePublish();
+    await expect(quarantine).resolves.toMatchObject({
+      status: 'QUARANTINED',
+      published: true,
+    });
+    expect((await cleanup).error).toBeInstanceOf(
+      KafkaInboxAttemptCleanupBlockedError,
+    );
+    await expect(attemptsA.inspectDelivery(input)).resolves.toMatchObject({
+      status: 'QUARANTINED',
+      matchesDelivery: true,
     });
   });
 

@@ -18,7 +18,20 @@ import { brotliCompressSync, constants as zlibConstants } from "node:zlib";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const previewUrl = "http://127.0.0.1:4173";
-const testedPaths = ["/login", "/app/reports/impact", "/app/integrations"];
+const testedPages = [
+  { path: "/login", readySelector: "main h1" },
+  { path: "/app/reports/impact", readySelector: "#impact-title" },
+  { path: "/app/integrations", readySelector: "#integrations-title" },
+  { path: "/app/onboarding", readySelector: "#onboarding-title" },
+  {
+    path: "/app/settings/subscription",
+    readySelector: "#subscription-title",
+  },
+  {
+    path: "/platform/tenants/quality-tenant/plan",
+    readySelector: "#pt-plan-title",
+  },
+];
 const viewports = [
   { name: "mobile", width: 390, height: 844, deviceScaleFactor: 1 },
   { name: "desktop", width: 1440, height: 900, deviceScaleFactor: 1 },
@@ -70,11 +83,11 @@ async function main() {
 
     const results = [];
     for (const viewport of viewports) {
-      for (const path of testedPaths) {
+      for (const page of testedPages) {
         results.push(
           await auditPage({
             browserHttpUrl: `http://127.0.0.1:${debuggingPort}`,
-            path,
+            ...page,
             viewport,
           }),
         );
@@ -95,12 +108,15 @@ async function main() {
         {
           gate: "web-browser-quality",
           browser: browserVersion.Browser,
-          pages: results.map(({ path, viewport, finalUrl, performance }) => ({
-            path,
-            viewport,
-            finalUrl,
-            performance,
-          })),
+          pages: results.map(
+            ({ path, readySelector, viewport, finalUrl, performance }) => ({
+              path,
+              readySelector,
+              viewport,
+              finalUrl,
+              performance,
+            }),
+          ),
           accessibilityChecks: [
             "document language and viewport",
             "landmarks and heading hierarchy",
@@ -128,7 +144,7 @@ async function main() {
   }
 }
 
-async function auditPage({ browserHttpUrl, path, viewport }) {
+async function auditPage({ browserHttpUrl, path, readySelector, viewport }) {
   const target = await requestJson(
     `${browserHttpUrl}/json/new?${encodeURIComponent("about:blank")}`,
     { method: "PUT" },
@@ -175,6 +191,7 @@ async function auditPage({ browserHttpUrl, path, viewport }) {
     }
     await cdp.send("Page.navigate", { url: `${previewUrl}${path}` });
     await waitForDocument(cdp, 12_000);
+    await waitForSelector(cdp, readySelector, 12_000);
     await delay(750);
 
     const accessibility = await evaluate(cdp, browserAccessibilityAudit);
@@ -229,6 +246,7 @@ async function auditPage({ browserHttpUrl, path, viewport }) {
 
     return {
       path,
+      readySelector,
       viewport: viewport.name,
       finalUrl: accessibility.finalUrl,
       performance,
@@ -242,6 +260,123 @@ async function auditPage({ browserHttpUrl, path, viewport }) {
 
 function authenticatedQualityFixtureScript() {
   const now = "2026-07-14T12:00:00.000Z";
+  const periodStart = "2026-07-01T03:00:00.000Z";
+  const periodEnd = "2026-08-01T03:00:00.000Z";
+  const commercialSubscription = {
+    subscription: {
+      id: "quality-subscription",
+      status: "ACTIVE",
+      planCode: "FOUNDATION",
+      periodStart,
+      periodEnd,
+      trialEndsAt: null,
+      graceEndsAt: null,
+    },
+    entitlements: [
+      {
+        capability: "ai.recommendations.monthly",
+        enabled: true,
+        limit: 300,
+        config: null,
+        source: "PLAN",
+        subscriptionId: "quality-subscription",
+        planCode: "FOUNDATION",
+        periodStart,
+        periodEnd,
+      },
+      {
+        capability: "integrations.connections.max",
+        enabled: true,
+        limit: 3,
+        config: null,
+        source: "PLAN",
+        subscriptionId: "quality-subscription",
+        planCode: "FOUNDATION",
+        periodStart,
+        periodEnd,
+      },
+      {
+        capability: "impact.analytics",
+        enabled: true,
+        limit: null,
+        config: null,
+        source: "PLAN",
+        subscriptionId: "quality-subscription",
+        planCode: "FOUNDATION",
+        periodStart,
+        periodEnd,
+      },
+    ],
+    overrides: [
+      {
+        id: "quality-override",
+        capability: "ai.recommendations.monthly",
+        enabled: null,
+        limit: 450,
+        config: null,
+        reason: "Capacidade adicional para o piloto auditado",
+        expiresAt: "2026-08-15T03:00:00.000Z",
+        createdAt: now,
+      },
+    ],
+  };
+  const commercialUsage = {
+    periodStart,
+    periodEnd,
+    metrics: [
+      {
+        metric: "ai.recommendations.monthly",
+        consumed: 128,
+        activeReserved: 7,
+      },
+      {
+        metric: "integrations.connections.max",
+        consumed: 1,
+        activeReserved: 1,
+      },
+    ],
+  };
+  const onboardingRun = {
+    id: "quality-onboarding",
+    tenantId: "quality-tenant",
+    branchId: "quality-branch",
+    status: "BLOCKED",
+    ownerId: "quality-user",
+    startedAt: "2026-07-08T12:00:00.000Z",
+    targetAt: "2026-07-22T12:00:00.000Z",
+    completedAt: null,
+    createdAt: "2026-07-08T12:00:00.000Z",
+    updatedAt: now,
+    steps: [
+      onboardingStep("business_profile", "Perfil do negócio", 1, "COMPLETED"),
+      onboardingStep("branch_operations", "Operação da filial", 2, "COMPLETED"),
+      onboardingStep("catalog", "Cardápio e estoque", 3, "IN_PROGRESS"),
+      onboardingStep(
+        "team_access",
+        "Equipe e permissões",
+        4,
+        "BLOCKED",
+        true,
+        "Revisar o acesso do gerente antes do go-live.",
+      ),
+      onboardingStep(
+        "pos_integration",
+        "Integração PDV em modo sombra",
+        5,
+        "SKIPPED",
+        false,
+      ),
+      onboardingStep("impact_baseline", "Baseline de impacto", 6, "PENDING"),
+      onboardingStep("go_live_review", "Revisão de go-live", 7, "PENDING"),
+    ],
+  };
+  const qualityTenant = {
+    id: "quality-tenant",
+    name: "Restaurante Qualidade",
+    slug: "restaurante-qualidade",
+    createdAt: "2026-06-01T12:00:00.000Z",
+    _count: { users: 8, branches: 2 },
+  };
   const fixtures = {
     "/api/auth/me": {
       id: "quality-user",
@@ -258,6 +393,68 @@ function authenticatedQualityFixtureScript() {
       ],
       isSuperAdmin: false,
     },
+    "/api/onboarding/current": onboardingRun,
+    "/api/commercial/subscription": commercialSubscription,
+    "/api/commercial/usage": commercialUsage,
+    "/api/platform/tenants": [qualityTenant],
+    "/api/platform/overview": {
+      tenants: 1,
+      users: 8,
+      branches: 2,
+      openSessions: 3,
+      openRegisters: 1,
+    },
+    "/api/platform/background-jobs/dead-letter": [],
+    "/api/platform/tenants/quality-tenant": {
+      ...qualityTenant,
+      branches: [
+        { id: "quality-branch", name: "Matriz" },
+        { id: "quality-branch-two", name: "Unidade Centro" },
+      ],
+      users: [
+        {
+          id: "quality-manager",
+          name: "Gestora Qualidade",
+          email: "gestora@example.invalid",
+          status: "ACTIVE",
+          createdAt: "2026-06-01T12:00:00.000Z",
+          roles: ["manager"],
+        },
+      ],
+      stats: {
+        users: 8,
+        branches: 2,
+        openSessions: 3,
+        openRegisters: 1,
+      },
+    },
+    "/api/platform/tenants/quality-tenant/commercial/subscription":
+      commercialSubscription,
+    "/api/platform/tenants/quality-tenant/commercial/usage": commercialUsage,
+    "/api/platform/commercial/plans": [
+      {
+        id: "quality-plan",
+        code: "FOUNDATION",
+        name: "Foundation",
+        description: "Plano controlado para operações em implantação.",
+        isActive: true,
+        createdAt: "2026-06-01T12:00:00.000Z",
+        updatedAt: now,
+        versions: [
+          {
+            id: "quality-plan-v1",
+            planId: "quality-plan",
+            version: 1,
+            currency: "BRL",
+            monthlyPriceCents: 49000,
+            effectiveAt: "2026-06-01T12:00:00.000Z",
+            retiredAt: null,
+            createdAt: "2026-06-01T12:00:00.000Z",
+            entitlements: [],
+          },
+        ],
+      },
+    ],
     "/api/integrations/providers": [
       {
         provider: "nuvem-fiscal",
@@ -338,6 +535,7 @@ function authenticatedQualityFixtureScript() {
   return `
     (() => {
       const fixtures = ${serialized};
+      fixtures["/api/auth/me"].isSuperAdmin = globalThis.location.pathname.startsWith("/platform");
       const nativeFetch = globalThis.fetch.bind(globalThis);
       globalThis.fetch = (input, init = {}) => {
         const raw = typeof input === "string" ? input : input.url;
@@ -363,6 +561,33 @@ function authenticatedQualityFixtureScript() {
       };
     })();
   `;
+
+  function onboardingStep(
+    key,
+    label,
+    sortOrder,
+    status,
+    required = true,
+    blockedReason = null,
+  ) {
+    const completed = status === "COMPLETED";
+    return {
+      id: `quality-step-${sortOrder}`,
+      key,
+      label,
+      status,
+      required,
+      sortOrder,
+      evidence: completed
+        ? { source: "quality-fixture", reference: key }
+        : null,
+      blockedReason,
+      completedAt: completed ? now : null,
+      completedBy: completed ? "quality-user" : null,
+      createdAt: "2026-07-08T12:00:00.000Z",
+      updatedAt: now,
+    };
+  }
 }
 
 async function auditKeyboardFocus(cdp) {
@@ -784,6 +1009,26 @@ async function waitForDocument(cdp, timeoutMs) {
     await delay(100);
   }
   throw new Error("WEB_DOCUMENT_LOAD_TIMEOUT");
+}
+
+async function waitForSelector(cdp, selector, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const response = await cdp.send("Runtime.evaluate", {
+      expression: `Boolean(document.querySelector(${JSON.stringify(selector)}))`,
+      returnByValue: true,
+    });
+    if (response.exceptionDetails) {
+      throw new Error(
+        `WEB_READY_SELECTOR_EVALUATION_FAILED:${selector}:${
+          response.exceptionDetails.text ?? "unknown"
+        }`,
+      );
+    }
+    if (response.result.value === true) return;
+    await delay(100);
+  }
+  throw new Error(`WEB_READY_SELECTOR_TIMEOUT:${selector}`);
 }
 
 async function waitForHttp(url, timeoutMs, code) {

@@ -158,13 +158,26 @@ describe('KafkaInboxConsumer poison-pill handling', () => {
     const inbox = {
       process: jest.fn().mockResolvedValue({ outcome: 'processed' }),
     };
+    const quarantinePersisted = jest.fn();
     const attempts = {
+      inspectDelivery: jest.fn().mockResolvedValue(null),
+      clearMatchingRetryingAfterInboxSuccess: jest
+        .fn()
+        .mockResolvedValue({ outcome: 'deleted' }),
       recordFailure: jest
         .fn()
         .mockResolvedValue({ attemptCount: 1, status: 'RETRYING' }),
-      markQuarantined: jest
-        .fn()
-        .mockResolvedValue({ attemptCount: 3, status: 'QUARANTINED' }),
+      publishAndMarkQuarantined: jest.fn(
+        async (_input: unknown, publish: () => Promise<void>) => {
+          await publish();
+          quarantinePersisted();
+          return {
+            attemptCount: 3,
+            status: 'QUARANTINED',
+            published: true,
+          };
+        },
+      ),
     };
     const realtime = {
       publishIntegrationInvalidation: jest.fn().mockResolvedValue(undefined),
@@ -205,6 +218,7 @@ describe('KafkaInboxConsumer poison-pill handling', () => {
       send,
       inbox,
       attempts,
+      quarantinePersisted,
       realtime,
     };
   }
@@ -213,6 +227,25 @@ describe('KafkaInboxConsumer poison-pill handling', () => {
     offset,
     key: Buffer.from('tenant-1:branch-1:Order:order-1'),
     value: Buffer.from(JSON.stringify(envelope)),
+  });
+
+  const inspectedAttempt = (
+    status: 'RETRYING' | 'QUARANTINED',
+    matchesDelivery: boolean,
+    offset: string,
+  ) => ({
+    attemptCount: 3,
+    status,
+    matchesDelivery,
+    existingKey: {
+      tenantId: matchesDelivery ? envelope.tenantId : 'tenant-original',
+      branchId: matchesDelivery ? envelope.branchId : 'branch-original',
+      consumer: 'restaurant-os.realtime-v1',
+      topic: 'orders.v1',
+      partition: 0,
+      offset,
+      deliveryFingerprint: 'd'.repeat(64),
+    },
   });
 
   it('publica envelope invalido e avanca offset somente depois do DLQ ack', async () => {
@@ -330,7 +363,14 @@ describe('KafkaInboxConsumer poison-pill handling', () => {
   });
 
   it('no limite confirma DLQ, marca QUARANTINED e so entao commita', async () => {
-    const { internals, commitOffsets, send, inbox, attempts } = fixture();
+    const {
+      internals,
+      commitOffsets,
+      send,
+      inbox,
+      attempts,
+      quarantinePersisted,
+    } = fixture();
     inbox.process.mockRejectedValueOnce(new Error('repeatable unknown'));
     attempts.recordFailure.mockResolvedValueOnce({
       attemptCount: 3,
@@ -349,12 +389,13 @@ describe('KafkaInboxConsumer poison-pill handling', () => {
       attemptCount: 3,
     });
     expect(send.mock.invocationCallOrder[0]).toBeLessThan(
-      attempts.markQuarantined.mock.invocationCallOrder[0] ??
+      quarantinePersisted.mock.invocationCallOrder[0] ??
         Number.MAX_SAFE_INTEGER,
     );
-    expect(attempts.markQuarantined.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(quarantinePersisted.mock.invocationCallOrder[0]).toBeLessThan(
       commitOffsets.mock.invocationCallOrder[0] ?? Number.MAX_SAFE_INTEGER,
     );
+    expect(attempts.publishAndMarkQuarantined).toHaveBeenCalledTimes(1);
   });
 
   it('apos QUARANTINED repete apenas o commit sem duplicar o DLQ', async () => {
@@ -373,14 +414,127 @@ describe('KafkaInboxConsumer poison-pill handling', () => {
     );
 
     expect(send).not.toHaveBeenCalled();
-    expect(attempts.markQuarantined).not.toHaveBeenCalled();
+    expect(attempts.publishAndMarkQuarantined).not.toHaveBeenCalled();
     expect(commitOffsets).toHaveBeenCalledWith([
       { topic: 'orders.v1', partition: 0, offset: '14' },
     ]);
   });
 
+  it.each(['QUARANTINED', 'RETRYING'] as const)(
+    'conflito preexistente %s vai ao DLQ sem executar Inbox',
+    async (status) => {
+      const {
+        internals,
+        commitOffsets,
+        send,
+        inbox,
+        attempts,
+        quarantinePersisted,
+        realtime,
+      } = fixture();
+      const inspection = inspectedAttempt(status, false, '14');
+      attempts.inspectDelivery.mockResolvedValueOnce(inspection);
+
+      await internals.consume(
+        'orders.v1',
+        0,
+        validMessage('14'),
+        jest.fn().mockResolvedValue(undefined),
+      );
+
+      expect(sentDeadLetter(send).classification).toBe(
+        'inbox-position-conflict',
+      );
+      expect(attempts.publishAndMarkQuarantined).toHaveBeenCalledWith(
+        inspection.existingKey,
+        expect.any(Function),
+        { publishIfAlreadyQuarantined: true },
+      );
+      expect(inbox.process).not.toHaveBeenCalled();
+      expect(
+        attempts.clearMatchingRetryingAfterInboxSuccess,
+      ).not.toHaveBeenCalled();
+      expect(realtime.publishIntegrationInvalidation).not.toHaveBeenCalled();
+      expect(send.mock.invocationCallOrder[0]).toBeLessThan(
+        quarantinePersisted.mock.invocationCallOrder[0] ??
+          Number.MAX_SAFE_INTEGER,
+      );
+      expect(quarantinePersisted.mock.invocationCallOrder[0]).toBeLessThan(
+        commitOffsets.mock.invocationCallOrder[0] ?? Number.MAX_SAFE_INTEGER,
+      );
+    },
+  );
+
+  it('Inbox duplicate limpa RETRYING antes de Redis e commit', async () => {
+    const { internals, commitOffsets, inbox, attempts, realtime } = fixture();
+    attempts.inspectDelivery.mockResolvedValueOnce(
+      inspectedAttempt('RETRYING', true, '15'),
+    );
+    inbox.process.mockResolvedValueOnce({ outcome: 'duplicate' });
+
+    await internals.consume(
+      'orders.v1',
+      0,
+      validMessage('15'),
+      jest.fn().mockResolvedValue(undefined),
+    );
+
+    const cleanup = attempts.clearMatchingRetryingAfterInboxSuccess;
+    expect(cleanup).toHaveBeenCalledTimes(1);
+    const [[cleanupInput]] = cleanup.mock.calls as unknown as [
+      [{ offset: string; deliveryFingerprint: string }],
+    ];
+    expect(cleanupInput.offset).toBe('15');
+    expect(cleanupInput.deliveryFingerprint).toMatch(/^[a-f0-9]{64}$/);
+    expect(inbox.process.mock.invocationCallOrder[0]).toBeLessThan(
+      cleanup.mock.invocationCallOrder[0] ?? Number.MAX_SAFE_INTEGER,
+    );
+    expect(cleanup.mock.invocationCallOrder[0]).toBeLessThan(
+      realtime.publishIntegrationInvalidation.mock.invocationCallOrder[0] ??
+        Number.MAX_SAFE_INTEGER,
+    );
+    expect(
+      realtime.publishIntegrationInvalidation.mock.invocationCallOrder[0],
+    ).toBeLessThan(
+      commitOffsets.mock.invocationCallOrder[0] ?? Number.MAX_SAFE_INTEGER,
+    );
+  });
+
+  it('falha de cleanup RETRYING fica fail-closed sem Redis nem commit', async () => {
+    const { internals, commitOffsets, send, inbox, attempts, realtime } =
+      fixture();
+    const cleanupError = new Error('cleanup database unavailable');
+    attempts.inspectDelivery.mockResolvedValueOnce(
+      inspectedAttempt('RETRYING', true, '16'),
+    );
+    attempts.clearMatchingRetryingAfterInboxSuccess.mockRejectedValueOnce(
+      cleanupError,
+    );
+
+    await expect(
+      internals.consume(
+        'orders.v1',
+        0,
+        validMessage('16'),
+        jest.fn().mockResolvedValue(undefined),
+      ),
+    ).rejects.toBe(cleanupError);
+    expect(inbox.process).toHaveBeenCalledTimes(1);
+    expect(realtime.publishIntegrationInvalidation).not.toHaveBeenCalled();
+    expect(commitOffsets).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    expect(attempts.recordFailure).not.toHaveBeenCalled();
+  });
+
   it('quarentena conflito de fingerprint sem criar segunda identidade', async () => {
-    const { internals, commitOffsets, send, inbox, attempts } = fixture();
+    const {
+      internals,
+      commitOffsets,
+      send,
+      inbox,
+      attempts,
+      quarantinePersisted,
+    } = fixture();
     inbox.process.mockRejectedValueOnce(new Error('unknown on changed bytes'));
     attempts.recordFailure.mockRejectedValueOnce(
       new KafkaInboxDeliveryConflictError({
@@ -398,18 +552,20 @@ describe('KafkaInboxConsumer poison-pill handling', () => {
     );
 
     expect(sentDeadLetter(send).classification).toBe('inbox-position-conflict');
-    expect(attempts.markQuarantined).toHaveBeenCalledWith(
+    expect(attempts.publishAndMarkQuarantined).toHaveBeenCalledWith(
       expect.objectContaining({
         tenantId: 'tenant-original',
         branchId: 'branch-original',
         deliveryFingerprint: 'd'.repeat(64),
       }),
+      expect.any(Function),
+      { publishIfAlreadyQuarantined: true },
     );
     expect(send.mock.invocationCallOrder[0]).toBeLessThan(
-      attempts.markQuarantined.mock.invocationCallOrder[0] ??
+      quarantinePersisted.mock.invocationCallOrder[0] ??
         Number.MAX_SAFE_INTEGER,
     );
-    expect(attempts.markQuarantined.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(quarantinePersisted.mock.invocationCallOrder[0]).toBeLessThan(
       commitOffsets.mock.invocationCallOrder[0] ?? Number.MAX_SAFE_INTEGER,
     );
   });
@@ -445,7 +601,14 @@ describe('KafkaInboxConsumer poison-pill handling', () => {
   });
 
   it('falha no DLQ nao marca quarentena nem confirma offset', async () => {
-    const { internals, commitOffsets, send, inbox, attempts } = fixture();
+    const {
+      internals,
+      commitOffsets,
+      send,
+      inbox,
+      attempts,
+      quarantinePersisted,
+    } = fixture();
     inbox.process.mockRejectedValueOnce(new Error('repeatable unknown'));
     attempts.recordFailure.mockResolvedValueOnce({
       attemptCount: 3,
@@ -461,16 +624,31 @@ describe('KafkaInboxConsumer poison-pill handling', () => {
         jest.fn().mockResolvedValue(undefined),
       ),
     ).rejects.toThrow('broker unavailable');
-    expect(attempts.markQuarantined).not.toHaveBeenCalled();
+    expect(attempts.publishAndMarkQuarantined).toHaveBeenCalledTimes(1);
+    expect(quarantinePersisted).not.toHaveBeenCalled();
     expect(commitOffsets).not.toHaveBeenCalled();
   });
 
-  it('falha no commit apos mark nao republica DLQ na redelivery', async () => {
-    const { internals, commitOffsets, send, inbox, attempts } = fixture();
-    inbox.process.mockRejectedValue(new Error('repeatable unknown'));
-    attempts.recordFailure
-      .mockResolvedValueOnce({ attemptCount: 3, status: 'RETRYING' })
-      .mockResolvedValueOnce({ attemptCount: 3, status: 'QUARANTINED' });
+  it('short-circuita quarentena duravel antes do Inbox apos falha no commit', async () => {
+    const {
+      internals,
+      commitOffsets,
+      send,
+      inbox,
+      attempts,
+      quarantinePersisted,
+      realtime,
+    } = fixture();
+    inbox.process
+      .mockRejectedValueOnce(new Error('repeatable unknown'))
+      .mockResolvedValueOnce({ outcome: 'processed' });
+    attempts.recordFailure.mockResolvedValueOnce({
+      attemptCount: 3,
+      status: 'RETRYING',
+    });
+    attempts.inspectDelivery
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(inspectedAttempt('QUARANTINED', true, '17'));
     commitOffsets.mockRejectedValueOnce(new Error('commit unavailable'));
 
     await expect(
@@ -489,7 +667,11 @@ describe('KafkaInboxConsumer poison-pill handling', () => {
     );
 
     expect(send).toHaveBeenCalledTimes(1);
-    expect(attempts.markQuarantined).toHaveBeenCalledTimes(1);
+    expect(attempts.publishAndMarkQuarantined).toHaveBeenCalledTimes(1);
+    expect(quarantinePersisted).toHaveBeenCalledTimes(1);
+    expect(attempts.recordFailure).toHaveBeenCalledTimes(1);
+    expect(inbox.process).toHaveBeenCalledTimes(1);
+    expect(realtime.publishIntegrationInvalidation).not.toHaveBeenCalled();
     expect(commitOffsets).toHaveBeenCalledTimes(2);
   });
 

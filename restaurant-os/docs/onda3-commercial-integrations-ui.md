@@ -107,10 +107,10 @@ Toda transição de identidade — restauração, login, MFA, logout, expiraçã
 5. Os checks de acessibilidade combinam contratos estáticos e navegação real em
    Chrome/Edge headless, nos viewports desktop e mobile. Eles não substituem
    auditoria WCAG manual com leitor de tela e tecnologia assistiva real.
-6. O consumer Kafka, as lanes `critical`, `outbound` e `analytics` e seus
-   manifests existem no repositório, mas ainda não foram promovidos como
-   topologia completa no Railway. Broker compartilhado, tópicos/DLQ, TLS e o
-   canário do processo continuam gates operacionais.
+6. O consumer Kafka e as lanes `critical`, `outbound` e `analytics` foram
+   promovidos como processos separados no Railway. Broker privado, TLS/SCRAM,
+   tópicos/DLQ, Inbox e canários de restart/deduplicação estão registrados em
+   `docs/onda3-production-acceptance-2026-07-15.md`.
 7. Desabilitar o segundo fator de uma conta não desabilita o `StepUpGuard`.
    Canários que criam, rotacionam, aplicam mappings, fazem replay ou alteram
    assinatura exigem uma sessão MFA válida no momento da operação.
@@ -123,7 +123,9 @@ Toda transição de identidade — restauração, login, MFA, logout, expiraçã
   94.57/100 KiB, maior rota lazy 63.11/70 KiB e caminho inicial do dashboard
   277.44/300 KiB;
 - build TypeScript/Vite, lint imutável, testes web, orçamento do bundle e browser
-  dinâmico precisam ser repetidos juntos no commit final. Resultados anteriores
-  não encerram a Onda 3 depois das mudanças de integração e reconciliação;
-- a Onda 3 permanece em validação: estas superfícies não devem ser descritas
-  como promovidas até a matriz completa e os canários operacionais passarem.
+  dinâmico fazem parte do workflow obrigatório do SHA de fechamento;
+- a auditoria final cobre login, impacto, integrações, onboarding, assinatura e
+  superfícies comerciais nos viewports desktop e mobile. O aceite continua
+  condicionado ao workflow `CI` e ao workflow `Security` verdes no mesmo SHA;
+- a promoção, os canários e os limites externos estão consolidados em
+  `docs/onda3-completion-audit-2026-07-15.md`.

@@ -15,6 +15,7 @@ const onboardingCss = read("apps/web/src/components/onboarding/onboarding.css");
 const commercial = read("apps/web/src/components/commercial/SubscriptionPanel.tsx");
 const platform = read("apps/web/src/pages/PlatformAccountsPage.tsx");
 const platformCss = read("apps/web/src/pages/platform-accounts.css");
+const browserQuality = read("scripts/check-web-browser-quality.mjs");
 
 const contracts = [
   [html.includes('<html lang="pt-BR">'), "document language"],
@@ -55,6 +56,9 @@ const contracts = [
   [platform.includes('aria-modal="true"'), "modal tenant detail state"],
   [platform.includes('aria-current={tenantTab === tab ? "page" : undefined}'), "tenant tab current-page state"],
   [platformCss.includes(".pc-drawer-tabs a:focus-visible"), "visible tenant tab focus"],
+  [browserQuality.includes('path: "/app/onboarding"'), "dynamic onboarding browser audit"],
+  [browserQuality.includes('path: "/app/settings/subscription"'), "dynamic subscription browser audit"],
+  [browserQuality.includes('path: "/platform/tenants/quality-tenant/plan"'), "dynamic platform commercial browser audit"],
 ];
 
 const missing = contracts.filter(([ok]) => !ok).map(([, label]) => label);
