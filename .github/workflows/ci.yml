@@ -184,6 +184,7 @@ jobs:
         env:
           KAFKA_BROKERS: 127.0.0.1:19092
           KAFKA_SSL: "false"
+          REDIS_URL: redis://127.0.0.1:6379
 
       - name: Stop Redpanda process-proof broker
         if: ${{ always() }}
