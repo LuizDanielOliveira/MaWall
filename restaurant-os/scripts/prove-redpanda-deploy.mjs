@@ -108,10 +108,10 @@ try {
   await waitForReadiness();
   await assertRuntimeConfinement();
   await assertTopicCatalog();
-  await assertTopicConfiguration("realtime.v1", "357913941", "604800000");
+  await assertTopicConfiguration("realtime.v1", "67108864", "604800000");
   await assertTopicConfiguration(
     "restaurant.consumer.dlq.v1",
-    "715827882",
+    "134217728",
     "2592000000",
   );
 
@@ -309,10 +309,10 @@ try {
     { capture: true, timeoutMs: 30_000 },
   );
   invariant(persisted.stdout === marker, "BROKER_SMOKE_VOLUME_NOT_PERSISTENT");
-  await assertTopicConfiguration("realtime.v1", "357913941", "604800000");
+  await assertTopicConfiguration("realtime.v1", "67108864", "604800000");
   await assertTopicConfiguration(
     "restaurant.consumer.dlq.v1",
-    "715827882",
+    "134217728",
     "2592000000",
   );
 

@@ -28,12 +28,14 @@ Crie o servico com estes valores:
 | Dominio publico    | desabilitado                                          |
 | Volume             | um volume persistente exclusivo                       |
 | Mount path         | `/var/lib/redpanda/data`                              |
-| Tamanho inicial    | 20 GB, com alerta antes de 70%                        |
+| Tamanho inicial    | 5 GB no plano atual; 20 GB apos upgrade               |
 | Limite inicial     | 2 vCPU e 4 GB de RAM                                  |
 
 O manifesto exige exatamente o mount `/var/lib/redpanda/data`, fixa uma unica
 replica e `overlapSeconds=0`. O entrypoint tambem recusa iniciar sem esse mount.
 Duas instancias nunca podem montar e escrever no mesmo volume simultaneamente.
+Alertas de uso e volumes acima de 5 GB dependem do plano Pro; apos o upgrade,
+redimensione para 20 GB e configure alerta antes de 70%.
 Para o limite acima, use `REDPANDA_SMP=2`, `REDPANDA_MEMORY_MB=3072` e
 `REDPANDA_RESERVE_MEMORY_MB=512`. Reduza somente depois de medir CPU, memoria,
 latencia de fsync e lag.
@@ -104,12 +106,13 @@ O entrypoint cria, sem auto topic creation:
 
 Todos usam tres particoes, uma replica, compressao LZ4 e segmentos de no maximo
 24 horas. Como `retention.bytes` e aplicado por particao, cada topico de dominio
-usa `357913941` bytes por particao (aproximadamente 1 GiB no total) e retem sete
-dias; a DLQ usa `715827882` bytes por particao (aproximadamente 2 GiB no total)
-e retem 30 dias. O entrypoint reconcilia esses valores em todo restart, inclusive
-para topicos preexistentes. Com 20 GB, o teto nominal e 10 GiB, preservando
-espaco para segmentos, topicos internos e margem de recuperacao. O broker
-recusa operar com menos de 512 MiB livres.
+usa `67108864` bytes por particao (aproximadamente 192 MiB por topico) e retem
+sete dias; a DLQ usa `134217728` bytes por particao (aproximadamente 384 MiB no
+total) e retem 30 dias. O entrypoint reconcilia esses valores em todo restart,
+inclusive para topicos preexistentes. No volume de 5 GB permitido pelo plano
+atual, o teto nominal dos nove topicos e de aproximadamente 1,875 GiB,
+preservando espaco para segmentos, topicos internos e margem de recuperacao. O
+broker recusa operar com menos de 512 MiB livres.
 
 Particoes preservam ordem somente por partition key. A aplicacao recalcula a
 chave a partir do agregado e o consumer valida essa correspondencia antes de

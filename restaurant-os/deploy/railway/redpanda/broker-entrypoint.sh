@@ -20,11 +20,12 @@ readonly RPC_PORT=33145
 readonly ADMIN_PORT=9644
 readonly DATA_DIRECTORY="/var/lib/redpanda/data"
 readonly SOURCE_RETENTION_MS=604800000
-# retention.bytes is enforced per partition. With three partitions these
-# values cap every source topic at ~1 GiB and the DLQ at ~2 GiB.
-readonly SOURCE_RETENTION_BYTES_PER_PARTITION=357913941
+# retention.bytes is enforced per partition. The current Railway plan caps the
+# volume at 5 GB, so eight source topics use at most ~1.5 GiB combined and the
+# DLQ ~384 MiB, leaving ample headroom for internal topics and compaction.
+readonly SOURCE_RETENTION_BYTES_PER_PARTITION=67108864
 readonly DLQ_RETENTION_MS=2592000000
-readonly DLQ_RETENTION_BYTES_PER_PARTITION=715827882
+readonly DLQ_RETENTION_BYTES_PER_PARTITION=134217728
 readonly TOPIC_SEGMENT_MS=86400000
 
 broker_pid=""
