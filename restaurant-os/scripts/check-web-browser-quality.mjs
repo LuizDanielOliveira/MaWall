@@ -4,17 +4,21 @@ import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { createServer as createHttpServer } from "node:http";
 import { createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
-import { delimiter, extname, join, resolve } from "node:path";
+import {
+  delimiter,
+  extname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
 import { fileURLToPath } from "node:url";
 import { brotliCompressSync, constants as zlibConstants } from "node:zlib";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const previewUrl = "http://127.0.0.1:4173";
-const testedPaths = [
-  "/login",
-  "/app/reports/impact",
-  "/app/integrations",
-];
+const testedPaths = ["/login", "/app/reports/impact", "/app/integrations"];
 const viewports = [
   { name: "mobile", width: 390, height: 844, deviceScaleFactor: 1 },
   { name: "desktop", width: 1440, height: 900, deviceScaleFactor: 1 },
@@ -34,80 +38,90 @@ async function main() {
   let browserProfile;
 
   try {
-  assert(
-    existsSync(resolve(root, "apps/web/dist/index.html")),
-    "WEB_BROWSER_BUILD_MISSING: execute o build antes do gate dinâmico",
-  );
+    assert(
+      existsSync(resolve(root, "apps/web/dist/index.html")),
+      "WEB_BROWSER_BUILD_MISSING: execute o build antes do gate dinâmico",
+    );
 
-  preview = await startCompressedPreview();
-  await waitForHttp(`${previewUrl}/login`, 20_000, "WEB_PREVIEW_NOT_READY");
+    preview = await startCompressedPreview();
+    await waitForHttp(`${previewUrl}/login`, 20_000, "WEB_PREVIEW_NOT_READY");
+    await expectHttpStatus(
+      `${previewUrl}/%2e%2e%2fpackage.json`,
+      400,
+      "WEB_PREVIEW_PATH_TRAVERSAL_ACCEPTED",
+    );
 
-  const debuggingPort = await availablePort();
-  browserProfile = await mkdtemp(
-    join(tmpdir(), "restaurant-os-browser-quality-"),
-  );
-  browser = launchBrowser({ debuggingPort, userDataDirectory: browserProfile });
-  const browserOutput = captureOutput(browser);
-  const browserVersion = await waitForJson(
-    `http://127.0.0.1:${debuggingPort}/json/version`,
-    20_000,
-    "HEADLESS_BROWSER_NOT_READY",
-  );
+    const debuggingPort = await availablePort();
+    browserProfile = await mkdtemp(
+      join(tmpdir(), "restaurant-os-browser-quality-"),
+    );
+    browser = launchBrowser({
+      debuggingPort,
+      userDataDirectory: browserProfile,
+    });
+    const browserOutput = captureOutput(browser);
+    const browserVersion = await waitForJson(
+      `http://127.0.0.1:${debuggingPort}/json/version`,
+      20_000,
+      "HEADLESS_BROWSER_NOT_READY",
+    );
 
-  const results = [];
-  for (const viewport of viewports) {
-    for (const path of testedPaths) {
-      results.push(
-        await auditPage({
-          browserHttpUrl: `http://127.0.0.1:${debuggingPort}`,
-          path,
-          viewport,
-        }),
-      );
+    const results = [];
+    for (const viewport of viewports) {
+      for (const path of testedPaths) {
+        results.push(
+          await auditPage({
+            browserHttpUrl: `http://127.0.0.1:${debuggingPort}`,
+            path,
+            viewport,
+          }),
+        );
+      }
     }
-  }
 
-  const failures = results.flatMap((result) =>
-    result.failures.map(
-      (failure) => `${result.viewport}/${result.path}: ${failure}`,
-    ),
-  );
-  if (failures.length > 0) {
-    throw new Error(`WEB_BROWSER_QUALITY_FAILED\n- ${failures.join("\n- ")}`);
-  }
+    const failures = results.flatMap((result) =>
+      result.failures.map(
+        (failure) => `${result.viewport}/${result.path}: ${failure}`,
+      ),
+    );
+    if (failures.length > 0) {
+      throw new Error(`WEB_BROWSER_QUALITY_FAILED\n- ${failures.join("\n- ")}`);
+    }
 
-  console.log(
-    JSON.stringify(
-      {
-        gate: "web-browser-quality",
-        browser: browserVersion.Browser,
-        pages: results.map(({ path, viewport, finalUrl, performance }) => ({
-          path,
-          viewport,
-          finalUrl,
-          performance,
-        })),
-        accessibilityChecks: [
-          "document language and viewport",
-          "landmarks and heading hierarchy",
-          "accessible controls and images",
-          "duplicate ids and ARIA focus traps",
-          "keyboard focus visibility",
-          "WCAG AA text contrast",
-          "horizontal overflow at mobile and desktop widths",
-        ],
-      },
-      null,
-      2,
-    ),
-  );
+    console.log(
+      JSON.stringify(
+        {
+          gate: "web-browser-quality",
+          browser: browserVersion.Browser,
+          pages: results.map(({ path, viewport, finalUrl, performance }) => ({
+            path,
+            viewport,
+            finalUrl,
+            performance,
+          })),
+          accessibilityChecks: [
+            "document language and viewport",
+            "landmarks and heading hierarchy",
+            "accessible controls and images",
+            "duplicate ids and ARIA focus traps",
+            "keyboard focus visibility",
+            "WCAG AA text contrast",
+            "horizontal overflow at mobile and desktop widths",
+          ],
+        },
+        null,
+        2,
+      ),
+    );
 
-  void browserOutput;
+    void browserOutput;
   } finally {
     stop(browser);
     await stopPreview(preview);
     if (browserProfile) {
-      await rm(browserProfile, { recursive: true, force: true }).catch(() => {});
+      await rm(browserProfile, { recursive: true, force: true }).catch(
+        () => {},
+      );
     }
   }
 }
@@ -427,7 +441,10 @@ function browserAccessibilityAudit() {
   const selector = (element) => {
     if (element.id) return `#${element.id}`;
     const classes = [...element.classList].slice(0, 3).join(".");
-    const text = (element.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 28);
+    const text = (element.textContent ?? "")
+      .trim()
+      .replace(/\s+/g, " ")
+      .slice(0, 28);
     return `${element.tagName.toLowerCase()}${classes ? `.${classes}` : ""}${
       text ? `[text="${text}"]` : ""
     }`;
@@ -789,6 +806,13 @@ async function waitForJson(url, timeoutMs, code) {
   throw new Error(code);
 }
 
+async function expectHttpStatus(url, expectedStatus, code) {
+  const response = await fetch(url, { redirect: "manual" });
+  if (response.status !== expectedStatus) {
+    throw new Error(`${code}:${response.status}`);
+  }
+}
+
 async function requestJson(url, init) {
   const response = await fetch(url, init);
   if (!response.ok) {
@@ -828,9 +852,14 @@ async function startCompressedPreview() {
       const pathname = decodeURIComponent(
         new URL(request.url ?? "/", previewUrl).pathname,
       );
-      const relative = pathname === "/" ? "index.html" : pathname.slice(1);
-      let file = resolve(distribution, relative);
-      if (!file.startsWith(`${distribution}\\`) && file !== distribution) {
+      const requestPath = pathname === "/" ? "index.html" : pathname.slice(1);
+      let file = resolve(distribution, requestPath);
+      const pathFromDistribution = relative(distribution, file);
+      if (
+        pathFromDistribution === ".." ||
+        pathFromDistribution.startsWith(`..${sep}`) ||
+        isAbsolute(pathFromDistribution)
+      ) {
         response.writeHead(400).end();
         return;
       }
@@ -852,7 +881,8 @@ async function startCompressedPreview() {
           extension === ".html"
             ? "no-store"
             : "public, max-age=31536000, immutable",
-        "Content-Type": contentTypes.get(extension) ?? "application/octet-stream",
+        "Content-Type":
+          contentTypes.get(extension) ?? "application/octet-stream",
         "Content-Length": encoded.byteLength,
         ...(encoded === raw ? {} : { "Content-Encoding": "br" }),
       });
