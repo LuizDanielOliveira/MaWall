@@ -198,6 +198,66 @@ describe('BackgroundJobsObservabilityService', () => {
     await service.shutdown();
   });
 
+  it('usa a conclusao efetiva mais recente entre legacy e lane durante migracao', async () => {
+    const service = new BackgroundJobsObservabilityService(
+      config({
+        BACKGROUND_JOBS_TOPOLOGY: 'lanes',
+        PROJECTIONS_SCHEDULER_ENABLED: 'true',
+        DEADLINE_MONITOR_ENABLED: 'false',
+        LOAD_MONITOR_ENABLED: 'false',
+        ALERTS_ENGINE_ENABLED: 'false',
+        PATTERN_MONITOR_ENABLED: 'false',
+        OUTCOME_MONITOR_ENABLED: 'false',
+        CONSOLIDATION_MONITOR_ENABLED: 'false',
+        INITIATIVE_MONITOR_ENABLED: 'false',
+        OUTBOX_RELAY_ENABLED: 'false',
+        KAFKA_ENABLED: 'false',
+        WEBHOOKS_ENABLED: 'false',
+        INTEGRATION_SYNC_ENABLED: 'false',
+      }) as never,
+      new MetricsService(),
+      watermarks() as never,
+    );
+    const staleLegacyCompletion = [
+      {
+        name: 'projection.catch-up',
+        timestamp: now - 61_000,
+        finishedOn: now - 60_000,
+        returnvalue: { executed: true, detail: {} },
+      },
+    ];
+    const freshLaneCompletion = [
+      {
+        name: 'projection.catch-up',
+        timestamp: now - 1_500,
+        finishedOn: now - 1_000,
+        returnvalue: { executed: true, detail: {} },
+      },
+    ];
+    const { main: legacy, dlq, redis } = queues(0, staleLegacyCompletion);
+    const { main: critical } = queues(0, freshLaneCompletion);
+    redis.zrangebyscore.mockResolvedValue([
+      `${BACKGROUND_LANE_QUEUE_NAMES.critical}:worker-a`,
+      String(now + 10_000),
+    ]);
+
+    service.attachProducers(
+      new Map([
+        [BACKGROUND_QUEUE_NAME, legacy],
+        [BACKGROUND_LANE_QUEUE_NAMES.critical, critical],
+      ]) as never,
+      dlq as never,
+      () => new Date(now - 60_000),
+    );
+    await service.refreshNow();
+
+    expect(service.status(now)).toMatchObject({
+      ready: true,
+      schedulerLagSeconds: { 'projection.catch-up': 0 },
+    });
+    await service.shutdown();
+  });
+
   it('nao aceita lease-held ou disabled como execucao efetiva para o lag', async () => {
     const service = new BackgroundJobsObservabilityService(
       config() as never,

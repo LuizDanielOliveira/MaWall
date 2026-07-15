@@ -470,14 +470,25 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
         definition.intervalConfigKey,
         definition.defaultIntervalMs,
       );
-      const latest = completedJobs.find(
-        (job) =>
-          job.name === definition.name &&
-          job.returnvalue?.executed === true &&
-          Number.isFinite(job.finishedOn ?? job.processedOn ?? job.timestamp),
+      // Durante a migracao de topology, a mesma definicao pode ter historico
+      // retido tanto na fila legacy quanto na lane nova. A ordem entre filas
+      // nao representa recencia; escolher o primeiro match mantém o lag preso
+      // na ultima execucao legacy mesmo quando a lane esta saudavel.
+      const retainedCompletion = completedJobs.reduce<number | null>(
+        (latest, job) => {
+          if (
+            job.name !== definition.name ||
+            job.returnvalue?.executed !== true
+          ) {
+            return latest;
+          }
+          const completedAt =
+            job.finishedOn ?? job.processedOn ?? job.timestamp;
+          if (!Number.isFinite(completedAt)) return latest;
+          return latest === null ? completedAt : Math.max(latest, completedAt);
+        },
+        null,
       );
-      const retainedCompletion =
-        latest?.finishedOn ?? latest?.processedOn ?? latest?.timestamp;
       const durableCompletion = completedWatermarks
         .get(definition.name)
         ?.getTime();
