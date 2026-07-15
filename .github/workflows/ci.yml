@@ -4,12 +4,16 @@ on:
   pull_request:
     paths:
       - "restaurant-os/**"
+      - ".github/security/**"
       - ".github/workflows/ci.yml"
+      - ".github/workflows/security.yml"
   push:
     branches: [main]
     paths:
       - "restaurant-os/**"
+      - ".github/security/**"
       - ".github/workflows/ci.yml"
+      - ".github/workflows/security.yml"
 
 permissions:
   contents: read

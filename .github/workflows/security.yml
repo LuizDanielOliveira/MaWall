@@ -5,12 +5,14 @@ on:
     paths:
       - "restaurant-os/**"
       - ".github/security/**"
+      - ".github/workflows/ci.yml"
       - ".github/workflows/security.yml"
   push:
     branches: [main]
     paths:
       - "restaurant-os/**"
       - ".github/security/**"
+      - ".github/workflows/ci.yml"
       - ".github/workflows/security.yml"
   schedule:
     - cron: "23 4 * * 1"
@@ -223,8 +225,19 @@ jobs:
           fetch-depth: 0
 
       - name: Scan changed history for credentials
+        if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
         uses: trufflesecurity/trufflehog@17456f8c7d042d8c82c9a8ca9e937231f9f42e26 # v3.95.2
         with:
+          version: "3.95.2"
+          extra_args: --results=verified,unknown --fail-on-scan-errors
+
+      - name: Scan the selected commit for credentials
+        if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
+        uses: trufflesecurity/trufflehog@17456f8c7d042d8c82c9a8ca9e937231f9f42e26 # v3.95.2
+        with:
+          base: "HEAD^"
+          head: "HEAD"
+          version: "3.95.2"
           extra_args: --results=verified,unknown --fail-on-scan-errors
 
   sbom:
