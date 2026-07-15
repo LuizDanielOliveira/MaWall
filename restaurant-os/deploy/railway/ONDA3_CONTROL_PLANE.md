@@ -1,16 +1,16 @@
 # Onda 3 — ativação do control plane
 
-**Estado local:** profiles, entrypoints, manifests e preflights existem e a
-matriz passou, incluindo BullMQ multiprocesso e duas execuções do consumer Kafka
-real. Esse resultado é evidência do candidato; a produção só recebe crédito
-quando o mesmo SHA passar no CI remoto e nos canários deste runbook.
+**Estado de produção em 15/07/2026:** a topologia em lanes, os workers
+`critical`, `outbound` e `analytics`, o consumer Kafka e o broker Redpanda estão
+ativos no Railway. A API opera como producer/scheduler; o outbound publica o
+Outbox; o consumer persiste Inbox e emite invalidações Redis. TLS,
+SCRAM-SHA-512, ACLs, readiness, DLQ sanitizada, restart e deduplicação foram
+comprovados no ambiente compartilhado. O aceite reproduzível está em
+[`docs/onda3-production-acceptance-2026-07-15.md`](../../docs/onda3-production-acceptance-2026-07-15.md).
 
-**Estado observado no Railway:** existem apenas API, web, worker, PostgreSQL e
-Redis. Não existem broker, serviço `kafka-consumer`, worker `outbound` nem worker
-`analytics`. Também não estão configurados Partner API,
-`SECRETS_MASTER_KEY`, `METRICS_TOKEN` ou `ANTHROPIC_API_KEY`; OTel permanece
-desligado e Nuvem Fiscal não foi homologada. Este runbook descreve a promoção
-futura e não deve ser lido como evidência de produção.
+Partner API, observabilidade OTel externa e a homologação fiscal continuam
+fora deste aceite. O broker permanece single-node para o piloto e, portanto,
+não representa alta disponibilidade.
 
 O código mantém `BACKGROUND_JOBS_TOPOLOGY=legacy` como default seguro. A troca
 para lanes é deliberadamente opt-in para evitar uma janela de jobs órfãos.

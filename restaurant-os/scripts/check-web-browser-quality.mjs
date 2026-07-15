@@ -60,11 +60,13 @@ async function main() {
       userDataDirectory: browserProfile,
     });
     const browserOutput = captureOutput(browser);
-    const browserVersion = await waitForJson(
-      `http://127.0.0.1:${debuggingPort}/json/version`,
-      20_000,
-      "HEADLESS_BROWSER_NOT_READY",
-    );
+    const browserVersion = await waitForBrowserJson({
+      url: `http://127.0.0.1:${debuggingPort}/json/version`,
+      timeoutMs: 60_000,
+      code: "HEADLESS_BROWSER_NOT_READY",
+      browser,
+      browserOutput,
+    });
 
     const results = [];
     for (const viewport of viewports) {
@@ -721,6 +723,7 @@ function launchBrowser({ debuggingPort, userDataDirectory }) {
     "--metrics-recording-only",
     "--no-first-run",
     "--no-sandbox",
+    "--remote-debugging-address=127.0.0.1",
     `--remote-debugging-port=${debuggingPort}`,
     `--user-data-dir=${userDataDirectory}`,
     "about:blank",
@@ -795,15 +798,59 @@ async function waitForHttp(url, timeoutMs, code) {
   throw new Error(code);
 }
 
-async function waitForJson(url, timeoutMs, code) {
+async function waitForBrowserJson({
+  url,
+  timeoutMs,
+  code,
+  browser,
+  browserOutput,
+}) {
   const deadline = Date.now() + timeoutMs;
+  let lastProbeError = "not-started";
   while (Date.now() < deadline) {
+    if (browser.exitCode !== null || browser.signalCode !== null) {
+      throw browserStartupError({
+        code,
+        browser,
+        browserOutput,
+        lastProbeError,
+      });
+    }
     try {
       return await requestJson(url);
-    } catch {}
-    await delay(150);
+    } catch (error) {
+      lastProbeError =
+        error instanceof Error ? error.message.slice(0, 256) : "unknown";
+    }
+    await delay(250);
   }
-  throw new Error(code);
+  throw browserStartupError({
+    code,
+    browser,
+    browserOutput,
+    lastProbeError,
+  });
+}
+
+function browserStartupError({ code, browser, browserOutput, lastProbeError }) {
+  const diagnostic = browserOutput()
+    .replace(/\u001B\[[0-?]*[ -/]*[@-~]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(-2_000);
+  const state =
+    browser.exitCode !== null
+      ? `exit-${browser.exitCode}`
+      : browser.signalCode !== null
+        ? `signal-${browser.signalCode}`
+        : "timeout";
+  return new Error(
+    [
+      `${code}:${state}`,
+      `lastProbe=${lastProbeError}`,
+      ...(diagnostic ? [`browserOutput=${diagnostic}`] : []),
+    ].join("\n"),
+  );
 }
 
 async function expectHttpStatus(url, expectedStatus, code) {
