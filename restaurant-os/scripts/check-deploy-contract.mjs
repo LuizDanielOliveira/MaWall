@@ -377,8 +377,10 @@ function validateRedpandaManifest({
     "--no-new-privs",
     'openssl verify -purpose sslserver -CAfile "$ca_file" "$cert_file"',
     'openssl x509 -in "$cert_file" -noout -checkhost "$advertised_host"',
+    'openssl x509 -in "$cert_file" -noout -checkip 127.0.0.1',
     "SCRAM-SHA-512",
     'kafka_api:\n    - name: internal\n      address: "::"',
+    "- name: bootstrap\n      address: 127.0.0.1",
     "authentication_method: sasl",
     "enable_sasl: true",
     "auto_create_topics_enabled: false",
@@ -389,6 +391,7 @@ function validateRedpandaManifest({
     '--set segment.ms="$TOPIC_SEGMENT_MS"',
     "rpk cluster info",
     "REDPANDA_KAFKA_API_UNREACHABLE",
+    'RPK_BROKERS="127.0.0.1:${BOOTSTRAP_BROKER_PORT}"',
     "readonly TOPIC_SEGMENT_MS=86400000",
     'readonly DLQ_TOPIC="restaurant.consumer.dlq.v1"',
     "BROKER_READY:tls=true,sasl=SCRAM-SHA-512,topics=%d,replicas=1",
@@ -406,6 +409,10 @@ function validateRedpandaManifest({
         "kafka_api:\n    - name: internal\n      address: 0.0.0.0",
       ),
     "REDPANDA_UNSAFE_RUNTIME_MODE",
+  );
+  invariant(
+    smokeProof.includes("subjectAltName=DNS:${advertisedHost},IP:127.0.0.1"),
+    "REDPANDA_SMOKE_CERTIFICATE_SAN_INVALID",
   );
   invariant(
     brokerDockerignore.startsWith(

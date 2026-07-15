@@ -378,7 +378,7 @@ async function generateCertificates() {
     "set -Eeuo pipefail",
     "cd /work",
     'openssl req -x509 -newkey rsa:2048 -nodes -keyout ca-key.pem -out ca.pem -subj "/CN=Restaurant OS Broker Smoke CA" -days 2 >/dev/null 2>&1',
-    `openssl req -new -newkey rsa:2048 -nodes -keyout server-key.pem -out server.csr -subj "/CN=${advertisedHost}" -addext "subjectAltName=DNS:${advertisedHost}" >/dev/null 2>&1`,
+    `openssl req -new -newkey rsa:2048 -nodes -keyout server-key.pem -out server.csr -subj "/CN=${advertisedHost}" -addext "subjectAltName=DNS:${advertisedHost},IP:127.0.0.1" >/dev/null 2>&1`,
     "openssl x509 -req -in server.csr -CA ca.pem -CAkey ca-key.pem -CAcreateserial -out server.pem -days 2 -copy_extensions copy >/dev/null 2>&1",
     "chmod 0644 ca.pem server.pem server-key.pem",
   ].join("; ");

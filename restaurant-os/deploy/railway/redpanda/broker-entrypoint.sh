@@ -15,6 +15,7 @@ readonly SOURCE_TOPICS=(
 )
 readonly DLQ_TOPIC="restaurant.consumer.dlq.v1"
 readonly BROKER_PORT=9092
+readonly BOOTSTRAP_BROKER_PORT=19092
 readonly RPC_PORT=33145
 readonly ADMIN_PORT=9644
 readonly DATA_DIRECTORY="/var/lib/redpanda/data"
@@ -153,7 +154,11 @@ validate_integer REDPANDA_MEMORY_MB 1024 32768
 validate_integer REDPANDA_RESERVE_MEMORY_MB 128 8192
 (( REDPANDA_RESERVE_MEMORY_MB < REDPANDA_MEMORY_MB )) || \
   fail "REDPANDA_MEMORY_BUDGET_INVALID"
-for reserved_port in "$BROKER_PORT" "$RPC_PORT" "$ADMIN_PORT"; do
+for reserved_port in \
+  "$BROKER_PORT" \
+  "$BOOTSTRAP_BROKER_PORT" \
+  "$RPC_PORT" \
+  "$ADMIN_PORT"; do
   [[ "$PORT" != "$reserved_port" ]] || fail "PORT_CONFLICT"
 done
 
@@ -188,6 +193,8 @@ openssl verify -purpose sslserver -CAfile "$ca_file" "$cert_file" \
   fail "REDPANDA_TLS_CHAIN_INVALID"
 openssl x509 -in "$cert_file" -noout -checkhost "$advertised_host" >/dev/null 2>&1 || \
   fail "REDPANDA_TLS_HOSTNAME_MISMATCH"
+openssl x509 -in "$cert_file" -noout -checkip 127.0.0.1 >/dev/null 2>&1 || \
+  fail "REDPANDA_TLS_LOOPBACK_IP_MISMATCH"
 
 certificate_public_key="$runtime_directory/certificate-public-key.der"
 private_public_key="$runtime_directory/private-public-key.der"
@@ -218,12 +225,25 @@ redpanda:
       address: "::"
       port: ${BROKER_PORT}
       authentication_method: sasl
+    - name: bootstrap
+      address: 127.0.0.1
+      port: ${BOOTSTRAP_BROKER_PORT}
+      authentication_method: sasl
   advertised_kafka_api:
     - name: internal
       address: ${advertised_host}
       port: ${BROKER_PORT}
+    - name: bootstrap
+      address: 127.0.0.1
+      port: ${BOOTSTRAP_BROKER_PORT}
   kafka_api_tls:
     - name: internal
+      enabled: true
+      cert_file: ${cert_file}
+      key_file: ${key_file}
+      truststore_file: ${ca_file}
+      require_client_auth: false
+    - name: bootstrap
       enabled: true
       cert_file: ${cert_file}
       key_file: ${key_file}
@@ -249,7 +269,11 @@ redpanda:
 YAML
 chmod 0400 "$config_file"
 
-export RPK_BROKERS="${advertised_host}:${BROKER_PORT}"
+# Railway does not route a deployment back to its own private DNS while that
+# deployment is still passing the initial healthcheck. Provisioning therefore
+# uses a TLS/SCRAM loopback listener; cross-service connectivity is proved by
+# the dedicated consumer before any producer relay is enabled.
+export RPK_BROKERS="127.0.0.1:${BOOTSTRAP_BROKER_PORT}"
 export RPK_TLS_ENABLED=true
 export RPK_TLS_CA="$ca_file"
 export RPK_TLS_INSECURE_SKIP_VERIFY=false
@@ -322,9 +346,9 @@ fi
 run_as_bootstrap timeout 15s rpk cluster health --exit-when-healthy \
   >/dev/null 2>&1 || fail "REDPANDA_CLUSTER_UNHEALTHY"
 
-# The Admin API health above is loopback-only. This probe must cross the same
-# private DNS, dual-stack listener, TLS, and SCRAM path used by every Railway
-# producer and consumer before readiness may be published.
+# The Admin API health above does not exercise Kafka. This probe validates the
+# broker protocol, TLS, and SCRAM on the loopback bootstrap listener. The
+# external dual-stack path is a separate rollout gate owned by the consumer.
 kafka_api_ready=false
 for _ in $(seq 1 30); do
   if run_as_bootstrap timeout 5s rpk cluster info >/dev/null 2>&1; then
