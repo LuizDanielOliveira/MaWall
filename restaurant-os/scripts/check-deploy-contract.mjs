@@ -378,6 +378,8 @@ function validateRedpandaManifest({
     'openssl verify -purpose sslserver -CAfile "$ca_file" "$cert_file"',
     'openssl x509 -in "$cert_file" -noout -checkhost "$advertised_host"',
     "SCRAM-SHA-512",
+    'kafka_api:\n    - name: internal\n      address: "::"',
+    "authentication_method: sasl",
     "enable_sasl: true",
     "auto_create_topics_enabled: false",
     "admin:\n    - address: 127.0.0.1",
@@ -385,6 +387,8 @@ function validateRedpandaManifest({
     "--resource-pattern-type prefixed",
     "--operation idempotent-write",
     '--set segment.ms="$TOPIC_SEGMENT_MS"',
+    "rpk cluster info",
+    "REDPANDA_KAFKA_API_UNREACHABLE",
     "readonly TOPIC_SEGMENT_MS=86400000",
     'readonly DLQ_TOPIC="restaurant.consumer.dlq.v1"',
     "BROKER_READY:tls=true,sasl=SCRAM-SHA-512,topics=%d,replicas=1",
@@ -397,7 +401,10 @@ function validateRedpandaManifest({
   invariant(
     !entrypoint.includes("--mode dev-container") &&
       !entrypoint.includes("--unsafe-bypass-fsync") &&
-      !entrypoint.includes("tls.insecure_skip_verify=true"),
+      !entrypoint.includes("tls.insecure_skip_verify=true") &&
+      !entrypoint.includes(
+        "kafka_api:\n    - name: internal\n      address: 0.0.0.0",
+      ),
     "REDPANDA_UNSAFE_RUNTIME_MODE",
   );
   invariant(

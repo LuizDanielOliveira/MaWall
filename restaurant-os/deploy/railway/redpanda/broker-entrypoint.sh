@@ -215,8 +215,9 @@ redpanda:
     port: ${RPC_PORT}
   kafka_api:
     - name: internal
-      address: 0.0.0.0
+      address: "::"
       port: ${BROKER_PORT}
+      authentication_method: sasl
   advertised_kafka_api:
     - name: internal
       address: ${advertised_host}
@@ -321,6 +322,20 @@ fi
 run_as_bootstrap timeout 15s rpk cluster health --exit-when-healthy \
   >/dev/null 2>&1 || fail "REDPANDA_CLUSTER_UNHEALTHY"
 
+# The Admin API health above is loopback-only. This probe must cross the same
+# private DNS, dual-stack listener, TLS, and SCRAM path used by every Railway
+# producer and consumer before readiness may be published.
+kafka_api_ready=false
+for _ in $(seq 1 30); do
+  if run_as_bootstrap timeout 5s rpk cluster info >/dev/null 2>&1; then
+    kafka_api_ready=true
+    break
+  fi
+  sleep 2
+done
+[[ "$kafka_api_ready" == "true" ]] || \
+  fail "REDPANDA_KAFKA_API_UNREACHABLE"
+
 users_json="$(run_on_local_admin timeout 10s rpk security user list --format json)" || \
   fail "REDPANDA_USER_CATALOG_UNAVAILABLE"
 if grep -Fq "\"${app_username}\"" <<<"$users_json"; then
@@ -335,26 +350,45 @@ else
     fail "REDPANDA_APP_USER_CREATE_FAILED"
 fi
 
-run_as_bootstrap timeout 15s rpk topic create "${SOURCE_TOPICS[@]}" \
-  --if-not-exists \
-  --partitions 3 \
-  --replicas 1 \
-  --topic-config cleanup.policy=delete \
-  --topic-config compression.type=lz4 \
-  --topic-config segment.ms="$TOPIC_SEGMENT_MS" \
-  --topic-config retention.ms="$SOURCE_RETENTION_MS" \
-  --topic-config retention.bytes="$SOURCE_RETENTION_BYTES_PER_PARTITION" \
-  >/dev/null 2>&1 || fail "REDPANDA_SOURCE_TOPICS_CREATE_FAILED"
-run_as_bootstrap timeout 15s rpk topic create "$DLQ_TOPIC" \
-  --if-not-exists \
-  --partitions 3 \
-  --replicas 1 \
-  --topic-config cleanup.policy=delete \
-  --topic-config compression.type=lz4 \
-  --topic-config segment.ms="$TOPIC_SEGMENT_MS" \
-  --topic-config retention.ms="$DLQ_RETENTION_MS" \
-  --topic-config retention.bytes="$DLQ_RETENTION_BYTES_PER_PARTITION" \
-  >/dev/null 2>&1 || fail "REDPANDA_DLQ_TOPIC_CREATE_FAILED"
+source_topics_created=false
+for _ in $(seq 1 3); do
+  if run_as_bootstrap timeout 30s rpk topic create "${SOURCE_TOPICS[@]}" \
+    --if-not-exists \
+    --partitions 3 \
+    --replicas 1 \
+    --topic-config cleanup.policy=delete \
+    --topic-config compression.type=lz4 \
+    --topic-config segment.ms="$TOPIC_SEGMENT_MS" \
+    --topic-config retention.ms="$SOURCE_RETENTION_MS" \
+    --topic-config retention.bytes="$SOURCE_RETENTION_BYTES_PER_PARTITION" \
+    >/dev/null 2>&1; then
+    source_topics_created=true
+    break
+  fi
+  sleep 2
+done
+[[ "$source_topics_created" == "true" ]] || \
+  fail "REDPANDA_SOURCE_TOPICS_CREATE_FAILED"
+
+dlq_topic_created=false
+for _ in $(seq 1 3); do
+  if run_as_bootstrap timeout 30s rpk topic create "$DLQ_TOPIC" \
+    --if-not-exists \
+    --partitions 3 \
+    --replicas 1 \
+    --topic-config cleanup.policy=delete \
+    --topic-config compression.type=lz4 \
+    --topic-config segment.ms="$TOPIC_SEGMENT_MS" \
+    --topic-config retention.ms="$DLQ_RETENTION_MS" \
+    --topic-config retention.bytes="$DLQ_RETENTION_BYTES_PER_PARTITION" \
+    >/dev/null 2>&1; then
+    dlq_topic_created=true
+    break
+  fi
+  sleep 2
+done
+[[ "$dlq_topic_created" == "true" ]] || \
+  fail "REDPANDA_DLQ_TOPIC_CREATE_FAILED"
 
 # --if-not-exists does not repair configuration drift on existing topics.
 run_as_bootstrap timeout 15s rpk topic alter-config "${SOURCE_TOPICS[@]}" \
