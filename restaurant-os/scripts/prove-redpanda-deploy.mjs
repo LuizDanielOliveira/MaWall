@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import {
+  chmod,
   copyFile,
   mkdtemp,
   mkdir,
@@ -79,6 +80,8 @@ try {
     join(temporaryDirectory, "ca.pem"),
     join(clientAssetsDirectory, "ca.pem"),
   );
+  await chmod(join(clientAssetsDirectory, "ca.pem"), 0o444);
+  await chmod(clientAssetsDirectory, 0o755);
 
   let adminPassword = randomBytes(32).toString("hex");
   let appPassword = randomBytes(32).toString("hex");
