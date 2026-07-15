@@ -29,9 +29,10 @@ describe('durable background job lease database boundary', () => {
     );
   });
 
-  it('renova alem do TTL e impede efeitos simultaneos entre duas replicas', async () => {
+  it('mantem a lease renovada alem da expiracao inicial enquanto o heartbeat progride', async () => {
     const name = `lease-integration-${randomUUID()}`;
-    const config = configService(process.env.DATABASE_URL!, 180);
+    const leaseTimeoutMs = 2_000;
+    const config = configService(process.env.DATABASE_URL!, leaseTimeoutMs);
     const leaseA = new BackgroundJobLeaseService(prismaA, config);
     const leaseB = new BackgroundJobLeaseService(prismaB, config);
     const entered = deferred<void>();
@@ -49,15 +50,30 @@ describe('durable background job lease database boundary', () => {
     });
     await entered.promise;
 
-    // Espera mais que o TTL inicial: sem heartbeat a segunda replica entraria.
-    await delay(360);
-    const secondEffect = jest.fn();
-    await expect(leaseB.runExclusive(name, secondEffect)).resolves.toEqual({
-      acquired: false,
-    });
-    expect(secondEffect).not.toHaveBeenCalled();
+    try {
+      const initialLease = await prismaA.backgroundJobLease.findUniqueOrThrow({
+        where: { name },
+      });
+      await waitForRenewalBeyondInitialTtl({
+        prisma: prismaB,
+        name,
+        ownerToken: initialLease.ownerToken,
+        fence: initialLease.fence,
+        initialHeartbeatAt: initialLease.heartbeatAt,
+        initialLeaseExpiresAt: initialLease.leaseExpiresAt,
+        minimumRemainingMs: Math.floor(leaseTimeoutMs / 2),
+        timeoutMs: leaseTimeoutMs * 5,
+      });
+      const secondEffect = jest.fn();
+      await expect(leaseB.runExclusive(name, secondEffect)).resolves.toEqual({
+        acquired: false,
+      });
+      expect(secondEffect).not.toHaveBeenCalled();
+    } finally {
+      release.resolve();
+      await first.catch(() => undefined);
+    }
 
-    release.resolve();
     await expect(first).resolves.toEqual({ acquired: true, value: 'first' });
     await expect(
       leaseB.runExclusive(name, () => Promise.resolve('second')),
@@ -129,4 +145,58 @@ function deferred<T>() {
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+type LeaseClock = {
+  ownerToken: string;
+  fence: bigint;
+  heartbeatAt: Date;
+  leaseExpiresAt: Date;
+  databaseNow: Date;
+};
+
+async function waitForRenewalBeyondInitialTtl({
+  prisma,
+  name,
+  ownerToken,
+  fence,
+  initialHeartbeatAt,
+  initialLeaseExpiresAt,
+  minimumRemainingMs,
+  timeoutMs,
+}: {
+  prisma: PrismaService;
+  name: string;
+  ownerToken: string;
+  fence: bigint;
+  initialHeartbeatAt: Date;
+  initialLeaseExpiresAt: Date;
+  minimumRemainingMs: number;
+  timeoutMs: number;
+}): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const [lease] = await prisma.$queryRaw<LeaseClock[]>`
+      SELECT
+        "ownerToken",
+        "fence",
+        "heartbeatAt",
+        "leaseExpiresAt",
+        CURRENT_TIMESTAMP AS "databaseNow"
+      FROM "BackgroundJobLease"
+      WHERE "name" = ${name}
+    `;
+    if (
+      lease?.ownerToken === ownerToken &&
+      lease.fence === fence &&
+      lease.heartbeatAt > initialHeartbeatAt &&
+      lease.databaseNow > initialLeaseExpiresAt &&
+      lease.leaseExpiresAt.getTime() - lease.databaseNow.getTime() >=
+        minimumRemainingMs
+    ) {
+      return;
+    }
+    await delay(50);
+  }
+  throw new Error('Lease did not remain renewed beyond its initial TTL');
 }
