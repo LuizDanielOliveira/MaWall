@@ -5,8 +5,9 @@ import {
   Search,
   Settings2,
   SlidersHorizontal,
+  Check,
 } from "lucide-react";
-import { useDeferredValue, useMemo, useState } from "react";
+import { useDeferredValue, useId, useMemo, useState } from "react";
 import {
   api,
   type Modifier,
@@ -17,6 +18,8 @@ import {
 import { formatMenuMoney, getMenuErrorMessage } from "../menu/menu.utils";
 import { ModifierForm } from "./ModifierForm";
 import { ModifierGroupForm } from "./ModifierGroupForm";
+import { Modal } from "../../ui/components";
+import "./modifier-dialog.css";
 
 export function ModifierGroupsCenter({
   token,
@@ -41,6 +44,7 @@ export function ModifierGroupsCenter({
   } | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const modifierFormId = useId();
   const deferredSearch = useDeferredValue(search.trim());
 
   const groupsQuery = useQuery({
@@ -192,7 +196,10 @@ export function ModifierGroupsCenter({
       </div>
 
       <div className="modifier-workspace">
-        <main className="modifier-groups-list">
+        <section className="modifier-groups-list" aria-labelledby="modifier-groups-list-title">
+          <h2 id="modifier-groups-list-title" className="ros-sr-only">
+            Grupos de modificadores
+          </h2>
           {groupsQuery.isLoading && (
             <div className="modifier-empty">Carregando modificadores...</div>
           )}
@@ -295,7 +302,7 @@ export function ModifierGroupsCenter({
               </footer>
             </article>
           ))}
-        </main>
+        </section>
 
         {editingGroup !== undefined && (
           <ModifierGroupForm
@@ -308,19 +315,40 @@ export function ModifierGroupsCenter({
       </div>
 
       {editingModifier && (
-        <div className="modifier-modal-backdrop">
-          <div className="modifier-modal">
-            <span className="modifier-modal-kicker">
-              {editingModifier.group.name}
-            </span>
-            <ModifierForm
-              modifier={editingModifier.modifier}
-              saving={saving}
-              onSave={saveModifier}
-              onCancel={() => setEditingModifier(null)}
-            />
-          </div>
-        </div>
+        <Modal
+          title={editingModifier.modifier ? "Editar opção" : "Nova opção"}
+          subtitle={`Grupo ${editingModifier.group.name}`}
+          size="lg"
+          onClose={() => setEditingModifier(null)}
+          className="modifier-dialog-v2"
+          bodyClassName="modifier-dialog-v2-body"
+          footerClassName="modifier-dialog-v2-foot"
+          footer={
+            <>
+              <button type="button" onClick={() => setEditingModifier(null)}>
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                form={modifierFormId}
+                className="is-primary"
+                disabled={saving}
+              >
+                <Check size={15} />
+                {saving ? "Salvando..." : "Salvar opção"}
+              </button>
+            </>
+          }
+        >
+          <ModifierForm
+            modifier={editingModifier.modifier}
+            saving={saving}
+            onSave={saveModifier}
+            onCancel={() => setEditingModifier(null)}
+            formId={modifierFormId}
+            chromeless
+          />
+        </Modal>
       )}
 
       {message && <div className="menu-message">{message}</div>}

@@ -395,6 +395,11 @@
   transform: none;
 }
 
+[data-ui-version="2"] .rd-row[role="button"]:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--rd-green) 34%, transparent);
+  outline-offset: -3px;
+}
+
 [data-ui-version="2"] .rd-row.is-sel {
   box-shadow: inset .2rem 0 var(--rd-green);
 }

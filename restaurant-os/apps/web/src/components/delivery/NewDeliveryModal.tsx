@@ -1,7 +1,9 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { X, Plus, Minus, Bike, Loader2, Search, MapPin } from "lucide-react";
 import { api, type DeliveryQuote } from "../../lib/api";
+import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 
 /**
  * "Nova entrega" (a partir de Pedidos): o cliente quer pedir para entrega. O
@@ -13,12 +15,16 @@ const brl = (c: number) => (c / 100).toLocaleString("pt-BR", { style: "currency"
 
 export function NewDeliveryModal({ token, onClose }: { token: string; onClose: (created?: boolean) => void }) {
   const queryClient = useQueryClient();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const titleId = useId();
+  const descriptionId = useId();
   const [customerName, setCustomerName] = useState("");
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
   const [search, setSearch] = useState("");
   const [qty, setQty] = useState<Record<string, number>>({});
   const [quote, setQuote] = useState<DeliveryQuote | null>(null);
+  useDialogLifecycle(dialogRef, () => onClose());
 
   const quoteMut = useMutation({
     mutationFn: () => api.deliveryQuote(token, address),
@@ -72,24 +78,35 @@ export function NewDeliveryModal({ token, onClose }: { token: string; onClose: (
 
   const canSubmit = customerName.trim().length >= 2 && address.trim().length >= 4 && itemCount > 0;
 
-  return (
-    <div className="ndl-overlay" onClick={() => onClose()}>
+  return createPortal(
+    <div
+      className="ndl-overlay"
+      data-ui-version="2"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
       <div
+        ref={dialogRef}
         className="ndl-modal"
         role="dialog"
         aria-modal="true"
-        aria-labelledby="new-delivery-title"
-        onClick={(e) => e.stopPropagation()}
+        aria-labelledby={titleId}
+        aria-describedby={descriptionId}
+        tabIndex={-1}
       >
         <header className="ndl-head">
-          <h3 id="new-delivery-title"><Bike size={17} /> Nova entrega</h3>
-          <button className="ndl-x" onClick={() => onClose()} aria-label="Fechar nova entrega"><X size={18} /></button>
+          <div>
+            <h3 id={titleId}><Bike size={17} /> Nova entrega</h3>
+            <p id={descriptionId} className="sr-only">Informe o cliente, o endereço e os itens para criar a entrega.</p>
+          </div>
+          <button type="button" className="ndl-x" onClick={() => onClose()} aria-label="Fechar nova entrega"><X size={18} /></button>
         </header>
 
         <div className="ndl-body">
           <div className="ndl-fields">
             <label>Cliente
-              <input value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="Nome do cliente" />
+              <input data-autofocus value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="Nome do cliente" />
             </label>
             <label>Telefone
               <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="(11) 9…" />
@@ -134,9 +151,9 @@ export function NewDeliveryModal({ token, onClose }: { token: string; onClose: (
                     <span>{brl(p.priceCents)}</span>
                   </div>
                   <div className="ndl-stepper">
-                    <button onClick={() => bump(p.id, -1)} disabled={!qty[p.id]}><Minus size={13} /></button>
-                    <b>{qty[p.id] ?? 0}</b>
-                    <button onClick={() => bump(p.id, +1)}><Plus size={13} /></button>
+                    <button type="button" onClick={() => bump(p.id, -1)} disabled={!qty[p.id]} aria-label={`Remover ${p.name}`}><Minus size={13} /></button>
+                    <b aria-live="polite">{qty[p.id] ?? 0}</b>
+                    <button type="button" onClick={() => bump(p.id, +1)} aria-label={`Adicionar ${p.name}`}><Plus size={13} /></button>
                   </div>
                 </div>
               ))}
@@ -153,13 +170,14 @@ export function NewDeliveryModal({ token, onClose }: { token: string; onClose: (
             </span>
             <strong>{brl(total + (quote && !quote.outOfRange ? quote.feeCents ?? 0 : 0))}</strong>
           </div>
-          <button className="ndl-submit" disabled={!canSubmit || create.isPending || quote?.outOfRange} onClick={() => create.mutate()}>
+          <button type="button" className="ndl-submit" disabled={!canSubmit || create.isPending || quote?.outOfRange} onClick={() => create.mutate()}>
             {create.isPending ? <Loader2 size={15} className="ndl-spin" /> : <Bike size={15} />}
             {create.isPending ? "Criando…" : "Criar entrega"}
           </button>
         </footer>
-        {create.isError && <p className="ndl-err">Não foi possível criar. Verifique o endereço (rua, número, cidade).</p>}
+        {create.isError && <p className="ndl-err" role="alert">Não foi possível criar. Verifique o endereço (rua, número, cidade).</p>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

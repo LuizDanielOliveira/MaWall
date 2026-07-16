@@ -17,15 +17,15 @@ import {
   StickyNote,
   UserPlus,
   Users,
-  X,
 } from "lucide-react";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import {
   ApiError,
   api,
   type Customer,
   type CustomerHistory,
 } from "../../lib/api";
+import { Modal } from "../../ui/components";
 
 type CustomersCenterProps = {
   token: string | null;
@@ -541,26 +541,51 @@ function CustomerFormDialog({
   onClose: () => void;
   onSubmit: () => void;
 }) {
+  const formId = useId();
+
   function field<K extends keyof FormState>(key: K, value: FormState[K]) {
     onChange({ ...form, [key]: value });
   }
 
   return (
-    <div className="cust-modal-backdrop" onMouseDown={onClose}>
-      <div className="cust-modal" onMouseDown={(e) => e.stopPropagation()}>
-        <header>
-          <strong>{form.id ? "Editar cliente" : "Novo cliente"}</strong>
-          <button onClick={onClose} aria-label="Fechar">
-            <X size={18} />
+    <Modal
+      title={form.id ? "Editar cliente" : "Novo cliente"}
+      subtitle="Identificação, contato e preferências do cliente"
+      size="md"
+      onClose={onClose}
+      className="cust-modal cust-modal-v2"
+      bodyClassName="cust-modal-ds-body"
+      footerClassName="cust-modal-ds-foot"
+      footer={
+        <>
+          <button type="button" className="cust-ghost" onClick={onClose}>
+            Cancelar
           </button>
-        </header>
-
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            onSubmit();
-          }}
-        >
+          <button
+            type="submit"
+            form={formId}
+            className="cust-primary"
+            disabled={saving}
+          >
+            {saving
+              ? "Salvando…"
+              : duplicateAck
+                ? "Criar mesmo assim"
+                : form.id
+                  ? "Salvar"
+                  : "Criar cliente"}
+          </button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        className="cust-modal-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSubmit();
+        }}
+      >
           <label>
             Nome*
             <input
@@ -613,7 +638,7 @@ function CustomerFormDialog({
           )}
 
           {error && (
-            <div className="cust-form-error">
+            <div className="cust-form-error" role="alert">
               {error}
               {duplicateAck && (
                 <span>Clique em salvar novamente para criar mesmo assim.</span>
@@ -621,23 +646,8 @@ function CustomerFormDialog({
             </div>
           )}
 
-          <div className="cust-modal-actions">
-            <button type="button" className="cust-ghost" onClick={onClose}>
-              Cancelar
-            </button>
-            <button type="submit" className="cust-primary" disabled={saving}>
-              {saving
-                ? "Salvando…"
-                : duplicateAck
-                  ? "Criar mesmo assim"
-                  : form.id
-                    ? "Salvar"
-                    : "Criar cliente"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </Modal>
   );
 }
 

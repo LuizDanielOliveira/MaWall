@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -61,6 +63,67 @@ function cspPlugin(csp: string): Plugin {
   };
 }
 
+function applicationChunk(id: string): string | undefined {
+  const normalized = id.replaceAll('\\', '/');
+  if (
+    normalized.includes('/socket.io') ||
+    normalized.includes('/engine.io') ||
+    normalized.includes('/@socket.io/')
+  ) {
+    return 'realtime-transport';
+  }
+  return undefined;
+}
+
+type WorkboxManifestEntry = {
+  url: string;
+  revision?: string | null;
+  integrity?: string;
+  size: number;
+};
+
+/**
+ * Mantem no precache apenas o shell publico e o grafo estatico do garcom.
+ * Assim, uma instalacao nova ainda abre `/waiter` sem rede, enquanto as telas
+ * administrativas continuam sendo baixadas e cacheadas somente quando usadas.
+ */
+function criticalOfflineManifest(manifest: WorkboxManifestEntry[]) {
+  const entries = new Map(manifest.map((entry) => [entry.url, entry]));
+  const selected = new Set<string>();
+  const pending = manifest
+    .map((entry) => entry.url)
+    .filter((url) =>
+      /^(?:index\.html|registerSW\.js|assets\/index-[^/]+\.(?:js|css)|assets\/WaiterApp-[^/]+\.(?:js|css))$/.test(
+        url,
+      ),
+    );
+
+  while (pending.length > 0) {
+    const url = pending.pop();
+    if (!url || selected.has(url) || !entries.has(url)) continue;
+    selected.add(url);
+    if (!url.endsWith('.js')) continue;
+
+    const source = readFileSync(resolve(process.cwd(), 'dist', url), 'utf8');
+    const imports = source.matchAll(
+      /(?:\bfrom\s*|\bimport\s*)["'](\.[^"']+)["']/g,
+    );
+    for (const match of imports) {
+      const dependency = new URL(match[1], `https://pwa.local/${url}`).pathname.slice(
+        1,
+      );
+      if (entries.has(dependency) && !selected.has(dependency)) {
+        pending.push(dependency);
+      }
+    }
+  }
+
+  return {
+    manifest: manifest.filter((entry) => selected.has(entry.url)),
+    warnings: [],
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   return {
@@ -88,13 +151,44 @@ export default defineConfig(({ mode }) => {
           ],
         },
         workbox: {
-          // Precache só de assets estáticos do build.
-          globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+          // O install baixa apenas o shell e o grafo estático do garçom.
+          // Outras áreas autenticadas entram no cache quando forem usadas.
+          globPatterns: ['index.html', 'registerSW.js', 'assets/*.{js,css}'],
+          manifestTransforms: [criticalOfflineManifest],
           // SPA: navegações caem no index.html — exceto API e realtime.
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api/, /^\/realtime/, /^\/socket\.io/],
-          // Não cacheia API: sem runtimeCaching = NetworkOnly para /api.
-          runtimeCaching: [],
+          // Assets possuem hash no nome: CacheFirst evita downloads repetidos e
+          // mantém as demais áreas disponíveis depois do primeiro uso online.
+          // API/realtime não casam com /assets/ e permanecem sempre na rede.
+          runtimeCaching: [
+            {
+              urlPattern: /\/assets\/.*\.(?:js|css)$/,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'restaurant-os-runtime-code-v1',
+                cacheableResponse: { statuses: [200] },
+                expiration: {
+                  maxEntries: 128,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                  purgeOnQuotaError: true,
+                },
+              },
+            },
+            {
+              urlPattern: /\/assets\/.*\.(?:woff2?|ttf|otf)$/,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'restaurant-os-runtime-fonts-v1',
+                cacheableResponse: { statuses: [200] },
+                expiration: {
+                  maxEntries: 16,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                  purgeOnQuotaError: true,
+                },
+              },
+            },
+          ],
           cleanupOutdatedCaches: true,
           skipWaiting: true,
           clientsClaim: true,
@@ -104,7 +198,12 @@ export default defineConfig(({ mode }) => {
       cspPlugin(buildCsp(env)),
     ],
     // Remove o polyfill inline de modulepreload para manter script-src 'self'.
-    build: { modulePreload: { polyfill: false } },
+    build: {
+      modulePreload: { polyfill: false },
+      rollupOptions: {
+        output: { manualChunks: applicationChunk },
+      },
+    },
     server: {
       port: 5173,
       strictPort: true,

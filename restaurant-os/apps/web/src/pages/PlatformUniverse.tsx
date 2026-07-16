@@ -4,6 +4,7 @@ import { Brain as BrainIcon, Orbit as OrbitIcon, Sparkles, X } from "lucide-reac
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import * as THREE from "three";
 import type { PlatformTenant } from "../lib/api";
+import { useImmersiveRenderPolicy } from "../lib/immersive-performance";
 
 type Mode = "planets" | "crystal";
 type Orbit = { r: number; a0: number; speed: number; tilt: number; color: THREE.Color };
@@ -73,8 +74,14 @@ function bifrostColors(crystal: boolean) {
 // ---------------------------------------------------------------------------
 // Controles de voo em primeira pessoa.
 // ---------------------------------------------------------------------------
-function FlyControls({ onExit }: { onExit: () => void }) {
-  const { camera, gl } = useThree();
+function FlyControls({
+  onExit,
+  continuous,
+}: {
+  onExit: () => void;
+  continuous: boolean;
+}) {
+  const { camera, gl, invalidate } = useThree();
   const keys = useRef<Record<string, boolean>>({});
   const drag = useRef({ on: false, x: 0, y: 0 });
   const euler = useRef(new THREE.Euler(0, 0, 0, "YXZ"));
@@ -86,8 +93,12 @@ function FlyControls({ onExit }: { onExit: () => void }) {
       if (e.code === "Escape") return onExit();
       if (e.code === "Space") e.preventDefault();
       keys.current[e.code] = true;
+      invalidate();
     };
-    const ku = (e: KeyboardEvent) => { keys.current[e.code] = false; };
+    const ku = (e: KeyboardEvent) => {
+      keys.current[e.code] = false;
+      invalidate();
+    };
     const pd = (e: PointerEvent) => {
       drag.current = { on: true, x: e.clientX, y: e.clientY };
       try { dom.setPointerCapture(e.pointerId); } catch { /* noop */ }
@@ -102,6 +113,7 @@ function FlyControls({ onExit }: { onExit: () => void }) {
       const lim = Math.PI / 2 - 0.02;
       euler.current.x = Math.max(-lim, Math.min(lim, euler.current.x));
       camera.quaternion.setFromEuler(euler.current);
+      invalidate();
     };
     const pu = () => { drag.current.on = false; };
     const wheel = (e: WheelEvent) => {
@@ -109,6 +121,7 @@ function FlyControls({ onExit }: { onExit: () => void }) {
       const dir = new THREE.Vector3();
       camera.getWorldDirection(dir);
       camera.position.addScaledVector(dir, -e.deltaY * 0.04);
+      invalidate();
     };
     window.addEventListener("keydown", kd);
     window.addEventListener("keyup", ku);
@@ -124,7 +137,7 @@ function FlyControls({ onExit }: { onExit: () => void }) {
       window.removeEventListener("pointerup", pu);
       dom.removeEventListener("wheel", wheel);
     };
-  }, [camera, gl, onExit]);
+  }, [camera, gl, invalidate, onExit]);
   useFrame((_, dt) => {
     const k = keys.current;
     const boost = k["ShiftLeft"] || k["ShiftRight"] ? 2.4 : 1;
@@ -139,7 +152,12 @@ function FlyControls({ onExit }: { onExit: () => void }) {
     if (k["KeyA"] || k["ArrowLeft"]) move.sub(right);
     if (k["Space"]) move.y += 1;
     if (k["KeyC"]) move.y -= 1;
-    if (move.lengthSq() > 0) camera.position.addScaledVector(move.normalize(), speed);
+    if (move.lengthSq() > 0) {
+      camera.position.addScaledVector(move.normalize(), speed);
+      // In demand mode a held key needs to schedule the next movement frame.
+      // Decorative animation remains disabled; only explicit input continues.
+      if (!continuous) invalidate();
+    }
   });
   return null;
 }
@@ -410,6 +428,7 @@ export default function PlatformUniverse({ tenants, activityRef, countRef, pulse
   const [mode, setMode] = useState<Mode>("planets");
   const crystal = mode === "crystal";
   const shared = useRef<Shared>({ flash: new Map(), coreFlash: { v: 0 } }).current;
+  const { dpr, shouldAnimate } = useImmersiveRenderPolicy();
 
   const orbits = useMemo(() => {
     const map = new Map<string, Orbit>();
@@ -427,20 +446,22 @@ export default function PlatformUniverse({ tenants, activityRef, countRef, pulse
     return map;
   }, [tenants]);
 
-  const [, setTick] = useState(0);
-  useEffect(() => {
-    const id = window.setInterval(() => setTick((v) => v + 1), 1000);
-    return () => clearInterval(id);
-  }, []);
-
   return (
-    <div className={`pu-overlay ${crystal ? "is-crystal" : ""}`}>
+    <div
+      className={`pu-overlay ${crystal ? "is-crystal" : ""}`}
+      data-render-mode={shouldAnimate ? "continuous" : "on-demand"}
+    >
       <div className="pu-vignette" />
-      <Canvas gl={{ antialias: true, alpha: false }} camera={{ position: [0, 14, 36], fov: 58, near: 0.1, far: 1000 }} dpr={[1, 2]}>
+      <Canvas
+        gl={{ antialias: true, alpha: false }}
+        camera={{ position: [0, 14, 36], fov: 58, near: 0.1, far: 1000 }}
+        dpr={dpr}
+        frameloop={shouldAnimate ? "always" : "demand"}
+      >
         <color attach="background" args={[crystal ? "#04080d" : "#05060f"]} />
         <fog attach="fog" args={[crystal ? "#04080d" : "#05060f", 60, 165]} />
         <ambientLight intensity={0.4} />
-        <Stars radius={150} depth={70} count={2200} factor={3.2} saturation={0} fade speed={0.4} />
+        <Stars radius={150} depth={70} count={2200} factor={3.2} saturation={0} fade speed={shouldAnimate ? 0.4 : 0} />
         <Grid
           position={[0, -0.02, 0]}
           args={[340, 340]}
@@ -466,7 +487,7 @@ export default function PlatformUniverse({ tenants, activityRef, countRef, pulse
             </group>
           );
         })}
-        <FlyControls onExit={onExit} />
+        <FlyControls onExit={onExit} continuous={shouldAnimate} />
       </Canvas>
 
       {/* HUD */}

@@ -1,0 +1,64 @@
+.modifier-dialog-v2.ds-modal {
+  width: min(680px, 100%);
+  max-height: min(820px, calc(100dvh - 24px));
+}
+
+.modifier-dialog-v2-body {
+  min-height: 0;
+  padding: 16px;
+}
+
+.modifier-dialog-v2 .modifier-option-form {
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+}
+
+.modifier-dialog-v2-foot {
+  flex-wrap: wrap;
+}
+
+.modifier-dialog-v2-foot > button {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text-soft);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.modifier-dialog-v2-foot > button.is-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: white;
+}
+
+@media (max-width: 640px) {
+  .modifier-dialog-v2.ds-modal {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(100dvh - 16px);
+  }
+
+  .modifier-dialog-v2 .modifier-option-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .modifier-dialog-v2-foot > button {
+    flex: 1 1 10rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modifier-dialog-v2,
+  .modifier-dialog-v2 * {
+    scroll-behavior: auto;
+  }
+}

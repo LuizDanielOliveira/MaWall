@@ -611,11 +611,11 @@ function CurrentCashView({
       )}
 
       <div className="cash-workspace">
-        <main className="cash-summary-panel">
+        <section className="cash-summary-panel" aria-labelledby="cash-composition-title">
           <header>
             <div>
               <span>Conferência do período</span>
-              <h3>Composição do dinheiro físico</h3>
+              <h3 id="cash-composition-title">Composição do dinheiro físico</h3>
             </div>
             {canManage && (
               <div className="cash-actions">
@@ -674,7 +674,7 @@ function CurrentCashView({
               <dd>{formatCashMoney(summary.cash.expectedCashCents)}</dd>
             </div>
           </dl>
-        </main>
+        </section>
 
         <aside className="cash-movements-panel">
           <header>

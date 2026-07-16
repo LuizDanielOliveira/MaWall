@@ -6,6 +6,7 @@ import {
   Timer,
   TriangleAlert,
 } from "lucide-react";
+import { memo, useSyncExternalStore } from "react";
 import { api, type KitchenTicket } from "../../lib/api";
 import { useBranchSettingsContext } from "../../app/settings-context";
 import { formatTime } from "../../ui/formatters";
@@ -24,6 +25,95 @@ import {
   productionStatusLabel,
   shortProductionId,
 } from "./production.utils";
+import "./production-performance.css";
+
+const productionClockListeners = new Set<() => void>();
+let productionClockNow = Date.now();
+let productionClockTimer: number | null = null;
+
+function tickProductionClock() {
+  productionClockNow = Date.now();
+  productionClockListeners.forEach((listener) => listener());
+}
+
+function subscribeProductionClock(listener: () => void) {
+  productionClockListeners.add(listener);
+  if (productionClockTimer === null) {
+    productionClockNow = Date.now();
+    productionClockTimer = window.setInterval(tickProductionClock, 1_000);
+  }
+
+  return () => {
+    productionClockListeners.delete(listener);
+    if (productionClockListeners.size === 0 && productionClockTimer !== null) {
+      window.clearInterval(productionClockTimer);
+      productionClockTimer = null;
+    }
+  };
+}
+
+function getProductionClockSnapshot() {
+  return productionClockNow;
+}
+
+function ProductionTicketTiming({
+  ticket,
+  prepMinutes,
+  isActive,
+}: {
+  ticket: KitchenTicket;
+  prepMinutes: number;
+  isActive: boolean;
+}) {
+  const now = useSyncExternalStore(
+    subscribeProductionClock,
+    getProductionClockSnapshot,
+    getProductionClockSnapshot,
+  );
+  const prepSeconds = prepMinutes * 60;
+  const elapsedSeconds = getTicketElapsedSeconds(ticket, now);
+  const progress =
+    prepSeconds > 0 ? Math.min(elapsedSeconds / prepSeconds, 1) : 0;
+  const overdue = isActive && elapsedSeconds >= prepSeconds;
+  const timerTone = overdue
+    ? "late"
+    : isActive && progress >= 0.6
+      ? "attention"
+      : "normal";
+
+  return (
+    <>
+      <div className={`production-ticket-time age-${timerTone}`}>
+        {overdue ? <TriangleAlert size={16} /> : <Timer size={16} />}
+        <strong>{formatClock(elapsedSeconds)}</strong>
+        <span>/ {prepMinutes} min</span>
+      </div>
+
+      {isActive && (
+        <div
+          className={`production-prep-bar age-${timerTone}`}
+          role="progressbar"
+          aria-label={`Tempo de preparo de ${getTableLabel(ticket)}`}
+          aria-valuemin={0}
+          aria-valuemax={prepSeconds}
+          aria-valuenow={Math.min(elapsedSeconds, prepSeconds)}
+          aria-valuetext={
+            overdue
+              ? `Prazo de ${prepMinutes} minutos excedido`
+              : `${formatClock(elapsedSeconds)} de ${prepMinutes} minutos`
+          }
+          title={
+            overdue
+              ? `Passou do tempo de preparo (${prepMinutes} min)`
+              : `Preparo: ${prepMinutes} min`
+          }
+        >
+          <span style={{ transform: `scaleX(${progress})` }} />
+        </div>
+      )}
+    </>
+  );
+}
 
 type ProductionTicketCardProps = {
   ticket: KitchenTicket;
@@ -42,9 +132,8 @@ type ProductionTicketCardProps = {
   onSelect?: (ticketId: string) => void;
 };
 
-export function ProductionTicketCard({
+function ProductionTicketCardView({
   ticket,
-  now,
   busy,
   recent,
   transitioning,
@@ -78,17 +167,6 @@ export function ProductionTicketCard({
     ticket,
     settings?.lateOrderThresholdMinutes ?? 20,
   );
-  const prepSeconds = prepMinutes * 60;
-  const elapsedSeconds = getTicketElapsedSeconds(ticket, now);
-  const progress =
-    prepSeconds > 0 ? Math.min(elapsedSeconds / prepSeconds, 1) : 0;
-  const overdue = isActive && elapsedSeconds >= prepSeconds;
-  const timerTone = overdue
-    ? "late"
-    : isActive && progress >= 0.6
-      ? "attention"
-      : "normal";
-  const ageTone = timerTone;
 
   const items = ticket.items ?? [];
   const itemCount = items.reduce(
@@ -108,8 +186,6 @@ export function ProductionTicketCard({
       className={[
         "production-ticket",
         `is-${ticket.status.toLowerCase().replace("_", "-")}`,
-        `age-${ageTone}`,
-        overdue ? "is-overdue" : "",
         recent ? "is-recent" : "",
         transitioning ? "is-transitioning" : "",
         busy ? "is-updating" : "",
@@ -122,37 +198,46 @@ export function ProductionTicketCard({
       onClick={onSelect ? () => onSelect(ticket.id) : undefined}
     >
       <header className="production-ticket-header">
-        <div>
-          <strong>{getTableLabel(ticket)}</strong>
-          <span className="production-ticket-subtitle">
-            {ticket.order?.code ?? `Pedido #${shortProductionId(ticket.orderId)}`}
-            {ticket.order?.session?.waiterName
-              ? ` · ${ticket.order.session.waiterName}`
-              : ""}
-            {" · "}
-            {formatTime(ticket.createdAt)}
-          </span>
-        </div>
+        {onSelect ? (
+          <button
+            type="button"
+            className="production-ticket-select"
+            aria-label={`Abrir detalhes de ${getTableLabel(ticket)}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              onSelect(ticket.id);
+            }}
+          >
+            <strong>{getTableLabel(ticket)}</strong>
+            <span className="production-ticket-subtitle">
+              {ticket.order?.code ?? `Pedido #${shortProductionId(ticket.orderId)}`}
+              {ticket.order?.session?.waiterName
+                ? ` · ${ticket.order.session.waiterName}`
+                : ""}
+              {" · "}
+              {formatTime(ticket.createdAt)}
+            </span>
+          </button>
+        ) : (
+          <div>
+            <strong>{getTableLabel(ticket)}</strong>
+            <span className="production-ticket-subtitle">
+              {ticket.order?.code ?? `Pedido #${shortProductionId(ticket.orderId)}`}
+              {ticket.order?.session?.waiterName
+                ? ` · ${ticket.order.session.waiterName}`
+                : ""}
+              {" · "}
+              {formatTime(ticket.createdAt)}
+            </span>
+          </div>
+        )}
 
-        <div className={`production-ticket-time age-${timerTone}`}>
-          {overdue ? <TriangleAlert size={16} /> : <Timer size={16} />}
-          <strong>{formatClock(elapsedSeconds)}</strong>
-          <span>/ {prepMinutes} min</span>
-        </div>
+        <ProductionTicketTiming
+          ticket={ticket}
+          prepMinutes={prepMinutes}
+          isActive={isActive}
+        />
       </header>
-
-      {isActive && (
-        <div
-          className={`production-prep-bar age-${timerTone}`}
-          title={
-            overdue
-              ? `Passou do tempo de preparo (${prepMinutes} min)`
-              : `Preparo: ${prepMinutes} min`
-          }
-        >
-          <span style={{ width: `${Math.round(progress * 100)}%` }} />
-        </div>
-      )}
 
       <div className="production-ticket-tags">
         <span className={`ticket-status is-${ticket.status.toLowerCase()}`}>
@@ -277,3 +362,29 @@ export function ProductionTicketCard({
     </article>
   );
 }
+
+function ticketCardPropsEqual(
+  previous: ProductionTicketCardProps,
+  next: ProductionTicketCardProps,
+) {
+  return (
+    previous.ticket === next.ticket &&
+    previous.busy === next.busy &&
+    previous.recent === next.recent &&
+    previous.transitioning === next.transitioning &&
+    previous.focused === next.focused &&
+    previous.permissions === next.permissions &&
+    previous.onAction === next.onAction &&
+    previous.onItemReady === next.onItemReady &&
+    previous.selected === next.selected &&
+    previous.onSelect === next.onSelect
+  );
+}
+
+// `now` continua no contrato com ProductionColumn por compatibilidade, mas é
+// intencionalmente ignorado na memoização: o relógio compartilhado atualiza
+// somente ProductionTicketTiming, não o card inteiro.
+export const ProductionTicketCard = memo(
+  ProductionTicketCardView,
+  ticketCardPropsEqual,
+);

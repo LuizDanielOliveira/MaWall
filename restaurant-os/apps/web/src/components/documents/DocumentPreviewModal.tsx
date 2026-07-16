@@ -1,5 +1,8 @@
 import { Printer, RotateCcw, X } from "lucide-react";
+import { useId, useRef } from "react";
+import { createPortal } from "react-dom";
 import type { DocumentEnvelope } from "../../lib/api";
+import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { PrintableDocument } from "./PrintableDocument";
 
 type DocumentPreviewModalProps = {
@@ -18,16 +21,35 @@ export function DocumentPreviewModal({
   onPrint,
   onClose,
 }: DocumentPreviewModalProps) {
-  return (
-    <div className="doc-modal-backdrop" onClick={onClose}>
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const titleId = useId();
+  const descriptionId = useId();
+  useDialogLifecycle(dialogRef, onClose);
+
+  return createPortal(
+    <div
+      className="doc-modal-backdrop"
+      data-ui-version="2"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
       <div
+        ref={dialogRef}
         className="doc-modal"
         role="dialog"
         aria-modal="true"
-        onClick={(event) => event.stopPropagation()}
+        aria-labelledby={titleId}
+        aria-describedby={descriptionId}
+        tabIndex={-1}
       >
         <header className="doc-modal-head no-print">
-          <strong>{envelope ? envelope.title : "Documento"}</strong>
+          <div>
+            <strong id={titleId}>{envelope ? envelope.title : "Documento"}</strong>
+            <span id={descriptionId} className="sr-only">
+              Pré-visualização do documento antes da impressão.
+            </span>
+          </div>
           <button
             type="button"
             className="doc-modal-close"
@@ -40,7 +62,7 @@ export function DocumentPreviewModal({
 
         <div className="doc-modal-scroll">
           {error ? (
-            <p className="doc-modal-error">{error}</p>
+            <p className="doc-modal-error" role="alert">{error}</p>
           ) : envelope ? (
             <PrintableDocument envelope={envelope} reprint={reprint} />
           ) : null}
@@ -52,6 +74,7 @@ export function DocumentPreviewModal({
               type="button"
               className="doc-btn doc-btn-primary"
               onClick={onPrint}
+              data-autofocus
             >
               {reprint ? <RotateCcw size={16} /> : <Printer size={16} />}
               {reprint ? "Reimprimir" : "Imprimir"}
@@ -62,6 +85,7 @@ export function DocumentPreviewModal({
           </button>
         </footer>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

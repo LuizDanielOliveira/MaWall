@@ -568,9 +568,10 @@
 }
 
 .ros-overview-fact footer button {
-  min-height: 32px;
+  min-width: 44px;
+  min-height: 44px;
   flex: 0 0 auto;
-  padding: 6px 8px;
+  padding: 8px 10px;
   color: var(--ros-overview-fact-tone);
   background: transparent;
   font-size: 0.7rem;
@@ -956,7 +957,20 @@
 
 .ros-overview-subhead { justify-content: space-between; }
 .ros-overview-subhead > span { color: var(--ros-overview-text-soft); font-size: 0.72rem; font-weight: 740; text-transform: uppercase; }
-.ros-overview-subhead button { border: 0; cursor: pointer; color: var(--ros-overview-accent-strong); background: transparent; font-size: 0.7rem; font-weight: 750; }
+.ros-overview-subhead button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px;
+  border: 0;
+  cursor: pointer;
+  color: var(--ros-overview-accent-strong);
+  background: transparent;
+  font-size: 0.7rem;
+  font-weight: 750;
+}
 
 .ros-overview-shift-value {
   margin-top: 22px;

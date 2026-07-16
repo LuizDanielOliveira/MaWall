@@ -39,7 +39,7 @@ export function Providers() {
           <SessionQueryBoundary>
             <RealtimeProvider>
               <SettingsProvider>
-                <RosMotionProvider features="layout">
+                <RosMotionProvider>
                   <App />
                 </RosMotionProvider>
               </SettingsProvider>

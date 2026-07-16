@@ -8,9 +8,8 @@ import {
   ShieldAlert,
   UserPlus,
   Users,
-  X,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import {
   ApiError,
   api,
@@ -24,6 +23,7 @@ import {
   groupPermissionsByModule,
   sensitivePermissions,
 } from "./admin.utils";
+import { Modal } from "../../ui/components";
 
 type Props = {
   token: string | null;
@@ -411,6 +411,7 @@ function UserForm({
   onClose: () => void;
   onSaved: (u: AdminUserDetail) => void;
 }) {
+  const formId = useId();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -425,24 +426,42 @@ function UserForm({
   });
 
   return (
-    <div className="cust-modal-backdrop" onMouseDown={onClose}>
-      <div className="cust-modal" onMouseDown={(e) => e.stopPropagation()}>
-        <header>
-          <strong>Novo usuário</strong>
-          <button onClick={onClose}>
-            <X size={18} />
+    <Modal
+      title="Novo usuário"
+      subtitle="Crie o acesso e defina os cargos iniciais"
+      size="md"
+      onClose={onClose}
+      className="cust-modal cust-modal-v2"
+      bodyClassName="cust-modal-ds-body"
+      footerClassName="cust-modal-ds-foot"
+      footer={
+        <>
+          <button type="button" className="cust-ghost" onClick={onClose}>
+            Cancelar
           </button>
-        </header>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (roleIds.length === 0) {
-              setError("Selecione ao menos um cargo.");
-              return;
-            }
-            save.mutate();
-          }}
-        >
+          <button
+            type="submit"
+            form={formId}
+            className="cust-primary"
+            disabled={save.isPending}
+          >
+            {save.isPending ? "Criando…" : "Criar usuário"}
+          </button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        className="cust-modal-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (roleIds.length === 0) {
+            setError("Selecione ao menos um cargo.");
+            return;
+          }
+          save.mutate();
+        }}
+      >
           <label>
             Nome*
             <input autoFocus value={name} onChange={(e) => setName(e.target.value)} required />
@@ -487,18 +506,9 @@ function UserForm({
               ))}
             </div>
           </div>
-          {error && <div className="cust-form-error">{error}</div>}
-          <div className="cust-modal-actions">
-            <button type="button" className="cust-ghost" onClick={onClose}>
-              Cancelar
-            </button>
-            <button type="submit" className="cust-primary" disabled={save.isPending}>
-              {save.isPending ? "Criando…" : "Criar usuário"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        {error && <div className="cust-form-error" role="alert">{error}</div>}
+      </form>
+    </Modal>
   );
 }
 
@@ -729,6 +739,7 @@ function RoleForm({
   onClose: () => void;
   onSaved: (r: AdminRoleDetail) => void;
 }) {
+  const formId = useId();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -741,20 +752,38 @@ function RoleForm({
   });
 
   return (
-    <div className="cust-modal-backdrop" onMouseDown={onClose}>
-      <div className="cust-modal" onMouseDown={(e) => e.stopPropagation()}>
-        <header>
-          <strong>Novo cargo</strong>
-          <button onClick={onClose}>
-            <X size={18} />
+    <Modal
+      title="Novo cargo"
+      subtitle="Crie o cargo e configure as permissões na matriz"
+      size="md"
+      onClose={onClose}
+      className="cust-modal cust-modal-v2"
+      bodyClassName="cust-modal-ds-body"
+      footerClassName="cust-modal-ds-foot"
+      footer={
+        <>
+          <button type="button" className="cust-ghost" onClick={onClose}>
+            Cancelar
           </button>
-        </header>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            save.mutate();
-          }}
-        >
+          <button
+            type="submit"
+            form={formId}
+            className="cust-primary"
+            disabled={save.isPending}
+          >
+            {save.isPending ? "Criando…" : "Criar cargo"}
+          </button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        className="cust-modal-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          save.mutate();
+        }}
+      >
           <label>
             Nome do cargo*
             <input autoFocus value={name} onChange={(e) => setName(e.target.value)} required />
@@ -766,18 +795,9 @@ function RoleForm({
           <p className="cust-muted" style={{ textAlign: "left", padding: 0 }}>
             Depois de criar, marque as permissões na matriz.
           </p>
-          {error && <div className="cust-form-error">{error}</div>}
-          <div className="cust-modal-actions">
-            <button type="button" className="cust-ghost" onClick={onClose}>
-              Cancelar
-            </button>
-            <button type="submit" className="cust-primary" disabled={save.isPending}>
-              {save.isPending ? "Criando…" : "Criar cargo"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        {error && <div className="cust-form-error" role="alert">{error}</div>}
+      </form>
+    </Modal>
   );
 }
 

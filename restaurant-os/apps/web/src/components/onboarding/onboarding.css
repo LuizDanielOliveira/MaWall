@@ -1,5 +1,5 @@
 .onboarding-page { display: grid; gap: 14px; }
-.onboarding-intro { padding: 24px 0 4px; }
+.onboarding-actions-only { justify-content: flex-end; margin-bottom: 0; }
 
 .onboarding-start {
   display: grid;
@@ -9,7 +9,7 @@
   padding: 24px;
   border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border));
   border-radius: 18px;
-  background: linear-gradient(135deg, var(--surface), var(--surface-2));
+  background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
 

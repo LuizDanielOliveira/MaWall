@@ -197,6 +197,7 @@ export function WaiterTables() {
         <Search size={18} />
         <input
           inputMode="search"
+          aria-label="Buscar mesa"
           placeholder="Buscar mesa..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}

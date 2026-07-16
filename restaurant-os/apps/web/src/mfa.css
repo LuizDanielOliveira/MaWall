@@ -387,18 +387,17 @@
   place-items: center;
   overflow: auto;
   padding: 28px;
-  background:
-    radial-gradient(circle at 50% 0%, var(--accent-soft), transparent 42%),
-    var(--surface-2);
+  background: var(--ros-canvas, var(--surface-2));
 }
 
 .mfa-recovery-card {
   width: min(100%, 680px);
   padding: clamp(22px, 4vw, 38px);
-  border: 1px solid var(--border);
+  border: 1px solid var(--ros-border, var(--border));
+  border-top: 4px solid var(--ros-brand-action, var(--accent));
   border-radius: 18px;
-  background: var(--surface);
-  box-shadow: var(--shadow-lg);
+  background: var(--ros-surface-raised, var(--surface));
+  box-shadow: 0 24px 64px rgb(8 42 28 / 12%);
 }
 
 .mfa-recovery-icon {

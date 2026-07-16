@@ -98,11 +98,9 @@ export function OnboardingChecklist({ token, canManage }: Props) {
   if (!run) {
     return (
       <section className="onboarding-page" aria-labelledby="onboarding-empty-title">
-        <header className="onboarding-intro">
-          <span className="cc-kicker"><Rocket size={13} /> Implantação guiada</span>
-          <h2 id="onboarding-empty-title">Da configuração ao go-live</h2>
-          <p>Um checklist persistido para preparar operação, equipe, dados e baseline antes do piloto.</p>
-        </header>
+        <h2 id="onboarding-empty-title" className="ros-sr-only">
+          Implantação guiada
+        </h2>
         <section className="onboarding-start" aria-labelledby="onboarding-start-title">
           <ListChecks size={34} aria-hidden="true" />
           <div>
@@ -130,16 +128,14 @@ export function OnboardingChecklist({ token, canManage }: Props) {
 
   return (
     <section className="onboarding-page" aria-labelledby="onboarding-title">
-      <header className="onboarding-head">
-        <div>
-          <span className="cc-kicker"><ListChecks size={13} /> Implantação</span>
-          <h2 id="onboarding-title">Checklist de go-live</h2>
-          <p>Etapas persistidas e evidências registradas pelo operador.</p>
-        </div>
+      <h2 id="onboarding-title" className="ros-sr-only">
+        Acompanhamento do go-live
+      </h2>
+      <div className="onboarding-head onboarding-actions-only" role="group" aria-label="Ações do checklist">
         <button className="cust-ghost" onClick={() => query.refetch()} disabled={query.isFetching}>
           <RefreshCcw size={14} /> {query.isFetching ? "Atualizando" : "Atualizar"}
         </button>
-      </header>
+      </div>
 
       <section className="onboarding-progress" aria-label="Progresso da implantação">
         <div
@@ -165,7 +161,7 @@ export function OnboardingChecklist({ token, canManage }: Props) {
         </div>
         <div>
           <span className={`onboarding-status is-${run.status.toLowerCase()}`}>{runStatus(run.status)}</span>
-          <h2>{completed} de {run.steps.length} etapas concluídas</h2>
+          <h2 id="onboarding-progress-title">{completed} de {run.steps.length} etapas concluídas</h2>
           <p>{requiredCompleted} de {required.length} obrigatórias prontas.</p>
         </div>
         <div className="onboarding-dates">

@@ -13,7 +13,17 @@ const js = files.filter((file) => file.name.endsWith(".js"));
 const css = files.filter((file) => file.name.endsWith(".css"));
 const entry = largest(js.filter((file) => /^index-[^.]+\.js$/.test(file.name)), "entry JS");
 const globalCss = largest(css, "global CSS");
-const three = largest(js.filter((file) => file.name.startsWith("three.module-")), "Three.js chunk");
+// Vite may name the isolated immersive runtime after our shared render policy
+// instead of Three's source module. Both names represent the same lazy 3D
+// boundary and must stay under the dedicated budget.
+const three = largest(
+  js.filter(
+    (file) =>
+      file.name.startsWith("three.module-") ||
+      file.name.startsWith("immersive-performance-"),
+  ),
+  "immersive Three.js chunk",
+);
 const dashboard = largest(js.filter((file) => file.name.startsWith("OperationalDashboard-")), "dashboard chunk");
 const route = largest(
   js.filter((file) => file !== entry && file !== three && !file.name.startsWith("workbox-")),

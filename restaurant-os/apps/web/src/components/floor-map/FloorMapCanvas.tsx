@@ -343,6 +343,7 @@ export function FloorMapCanvas({
   const [focusMode, setFocusMode] = useState(false);
   const [heatMode, setHeatMode] = useState<HeatMode>('consumo');
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
+  const committedViewportSizeRef = useRef({ width: 0, height: 0 });
   const [draftLayouts, setDraftLayouts] = useState<Record<string, TableLayout>>({});
   const [draftObjects, setDraftObjects] = useState<Record<string, FloorObjectLayout>>({});
   const [selectedObjectId, setSelectedObjectId] = useState<string | null>(null);
@@ -475,20 +476,68 @@ export function FloorMapCanvas({
     if (!viewport) return;
 
     const observedViewport = viewport;
+    let viewportResizeFrame: number | null = null;
+    let lastFrameSize = { width: -1, height: -1 };
+    let stableViewportFrames = 0;
 
-    function updateViewportSize() {
-      setViewportSize({
+    function readViewportSize() {
+      return {
         width: observedViewport.clientWidth,
         height: observedViewport.clientHeight,
-      });
+      };
     }
 
-    updateViewportSize();
+    function flushViewportSize() {
+      viewportResizeFrame = null;
 
-    const observer = new ResizeObserver(updateViewportSize);
+      const nextSize = readViewportSize();
+      const sizeStayedStable =
+        nextSize.width === lastFrameSize.width &&
+        nextSize.height === lastFrameSize.height;
+
+      lastFrameSize = nextSize;
+      stableViewportFrames = sizeStayedStable ? stableViewportFrames + 1 : 0;
+
+      // A sidebar muda a largura durante varios frames. Duas leituras
+      // consecutivas estaveis evitam publicar os pixels intermediarios no React.
+      if (stableViewportFrames < 2) {
+        viewportResizeFrame = window.requestAnimationFrame(flushViewportSize);
+        return;
+      }
+
+      const committedSize = committedViewportSizeRef.current;
+
+      if (
+        nextSize.width === committedSize.width &&
+        nextSize.height === committedSize.height
+      ) {
+        return;
+      }
+
+      committedViewportSizeRef.current = nextSize;
+      setViewportSize(nextSize);
+    }
+
+    function queueViewportMeasurement() {
+      stableViewportFrames = 0;
+
+      if (viewportResizeFrame !== null) return;
+
+      viewportResizeFrame = window.requestAnimationFrame(flushViewportSize);
+    }
+
+    queueViewportMeasurement();
+
+    const observer = new ResizeObserver(queueViewportMeasurement);
     observer.observe(observedViewport);
 
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+
+      if (viewportResizeFrame !== null) {
+        window.cancelAnimationFrame(viewportResizeFrame);
+      }
+    };
   }, [editorMode]);
 
   useEffect(() => {

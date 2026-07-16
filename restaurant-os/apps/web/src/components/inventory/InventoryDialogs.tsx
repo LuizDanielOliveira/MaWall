@@ -1,6 +1,14 @@
 import { Minus, PackagePlus, Save, Scale, Trash2, X } from "lucide-react";
 import { formatCurrency } from "../../ui/formatters";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
 import type {
   Ingredient,
   IngredientInput,
@@ -14,6 +22,7 @@ import {
   unitLabel,
   wasteReasonLabel,
 } from "./inventory.utils";
+import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 
 const units = Object.keys(unitLabel) as UnitOfMeasure[];
 const wasteReasons = Object.keys(wasteReasonLabel) as WasteReason[];
@@ -669,38 +678,54 @@ function DialogShell({
   icon,
   onClose,
   wide = false,
+  description = "Preencha os campos e confirme para salvar as alteracoes.",
   children,
 }: {
   title: string;
   icon: ReactNode;
   onClose: () => void;
   wide?: boolean;
+  description?: string;
   children: ReactNode;
 }) {
-  return (
+  const dialogRef = useRef<HTMLElement | null>(null);
+  const titleId = useId();
+  const descriptionId = useId();
+  useDialogLifecycle(dialogRef, onClose);
+
+  return createPortal(
     <div
       className="inventory-dialog-backdrop"
+      data-ui-version="2"
       role="presentation"
-      onMouseDown={onClose}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
     >
       <section
+        ref={dialogRef}
         className={wide ? "inventory-dialog is-wide" : "inventory-dialog"}
         role="dialog"
         aria-modal="true"
-        aria-label={title}
-        onMouseDown={(event) => event.stopPropagation()}
+        aria-labelledby={titleId}
+        aria-describedby={descriptionId}
+        tabIndex={-1}
       >
         <header>
           <div className="inventory-dialog-title">
             <span>{icon}</span>
-            <h3>{title}</h3>
+            <div>
+              <h3 id={titleId}>{title}</h3>
+              <p id={descriptionId} className="sr-only">{description}</p>
+            </div>
           </div>
           <button type="button" onClick={onClose} aria-label="Fechar">
             <X size={17} />
           </button>
         </header>
-        {children}
+        <div className="inventory-dialog-body">{children}</div>
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }

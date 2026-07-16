@@ -7,7 +7,8 @@ import {
   Scale,
   X,
 } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type {
   CashRegisterSummary,
   PaymentMethod,
@@ -18,6 +19,7 @@ import {
   parseCashMoney,
   paymentMethodLabel,
 } from "./cash.utils";
+import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 
 const confirmableMethods: PaymentMethod[] = [
   "CREDIT_MACHINE",
@@ -527,27 +529,41 @@ export function CashDialog({
   wide?: boolean;
   children: ReactNode;
 }) {
-  return (
-    <div className="cash-dialog-backdrop" onMouseDown={onClose}>
+  const dialogRef = useRef<HTMLElement | null>(null);
+  const titleId = useId();
+  const subtitleId = useId();
+  useDialogLifecycle(dialogRef, onClose);
+
+  return createPortal(
+    <div
+      className="cash-dialog-backdrop"
+      data-ui-version="2"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
       <section
+        ref={dialogRef}
         className={wide ? "cash-dialog is-wide" : "cash-dialog"}
         role="dialog"
         aria-modal="true"
-        aria-label={title}
-        onMouseDown={(event) => event.stopPropagation()}
+        aria-labelledby={titleId}
+        aria-describedby={subtitleId}
+        tabIndex={-1}
       >
         <header>
           <span>{icon}</span>
           <div>
-            <h3>{title}</h3>
-            <p>{subtitle}</p>
+            <h3 id={titleId}>{title}</h3>
+            <p id={subtitleId}>{subtitle}</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Fechar">
             <X size={17} />
           </button>
         </header>
-        {children}
+        <div className="cash-dialog-body">{children}</div>
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }

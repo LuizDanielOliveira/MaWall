@@ -142,6 +142,7 @@ export function AlertsBell({
         aria-expanded={open}
         aria-controls={open ? dropdownId : undefined}
         aria-haspopup="dialog"
+        title={total > 0 ? `${total} alerta(s) operacional(is)` : "Nenhum alerta ativo"}
       >
         <span
           key={`bell-${signalVersion}`}
@@ -150,15 +151,16 @@ export function AlertsBell({
         >
           <Bell size={18} />
         </span>
-        {total > 0 && (
-          <span
-            key={`badge-${signalVersion}`}
-            className={signalVersion > 0 ? "alr-bell-badge is-signaling" : "alr-bell-badge"}
-          >
-            {total > 99 ? "99+" : total}
-          </span>
-        )}
       </button>
+      {total > 0 && (
+        <span
+          key={`badge-${signalVersion}`}
+          className={signalVersion > 0 ? "alr-bell-badge is-signaling" : "alr-bell-badge"}
+          aria-hidden="true"
+        >
+          {total > 99 ? "99+" : total}
+        </span>
+      )}
 
       {open && (
         <div

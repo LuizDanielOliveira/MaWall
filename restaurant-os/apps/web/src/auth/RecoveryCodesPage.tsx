@@ -33,7 +33,7 @@ export function RecoveryCodesPage() {
   }
 
   return (
-    <main className="mfa-recovery-shell">
+    <main className="mfa-recovery-shell" data-ui-version="2">
       <section className="mfa-recovery-card" aria-labelledby="recovery-title">
         <div className="mfa-recovery-icon" aria-hidden="true">
           <ShieldCheck size={28} />

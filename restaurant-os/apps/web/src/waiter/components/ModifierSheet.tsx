@@ -1,6 +1,7 @@
-import { Check, X } from "lucide-react";
+import { Check } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { Modifier, Product, ProductModifierGroup } from "../../lib/api";
+import { Modal } from "../../ui/components";
 import { money } from "../waiter-data";
 
 export type ChosenModifier = { modifierId: string; quantity: number };
@@ -57,73 +58,74 @@ export function ModifierSheet({ product, groups, busy, onClose, onConfirm }: Pro
   };
 
   return (
-    <div className="wt-sheet-backdrop" onClick={onClose}>
-      <div className="wt-sheet" onClick={(e) => e.stopPropagation()}>
-        <div className="wt-sheet-head">
-          <strong>{product.name}</strong>
-          <button className="wt-iconbtn" onClick={onClose} aria-label="Fechar">
-            <X size={20} />
-          </button>
-        </div>
-
-        <div className="wt-sheet-body">
-          {groups.map((pg) => {
-            const g = pg.modifierGroup;
-            const chosen = selected[g.id] ?? [];
-            const single = g.maxSelected <= 1;
-            return (
-              <div key={g.id} className="wt-modgroup">
-                <div className="wt-modgroup-head">
-                  <span>{g.name}</span>
-                  <small>
-                    {g.minSelected >= 1
-                      ? "Obrigatório"
-                      : `Até ${g.maxSelected}`}
-                  </small>
-                </div>
-                <div className="wt-modopts">
-                  {g.modifiers
-                    .filter((m: Modifier) => m.isActive)
-                    .map((m) => {
-                      const on = chosen.includes(m.id);
-                      return (
-                        <button
-                          key={m.id}
-                          type="button"
-                          className={`wt-modopt ${on ? "is-on" : ""}`}
-                          onClick={() => toggle(g.id, m.id, g.maxSelected)}
-                        >
-                          <span className={`wt-modmark ${single ? "round" : ""}`}>
-                            {on && <Check size={14} />}
-                          </span>
-                          <span className="wt-modopt-name">{m.name}</span>
-                          {m.priceCents > 0 && (
-                            <span className="wt-modopt-price">
-                              +{money(m.priceCents)}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="wt-sheet-foot">
-          <button
-            type="button"
-            className="wt-btn wt-btn-primary"
-            disabled={!valid || busy}
-            onClick={confirm}
-          >
-            {busy
-              ? "Adicionando..."
-              : `Adicionar${extraCents > 0 ? ` · +${money(extraCents)}` : ""}`}
-          </button>
-        </div>
-      </div>
-    </div>
+    <Modal
+      title={product.name}
+      subtitle="Escolha as opções antes de adicionar ao pedido"
+      size="md"
+      onClose={onClose}
+      className="wt-sheet wt-sheet-dialog"
+      backdropClassName="wt-sheet-backdrop wt-sheet-backdrop-v2"
+      bodyClassName="wt-sheet-body"
+      footerClassName="wt-sheet-foot"
+      footer={
+        <button
+          type="button"
+          className="wt-btn wt-btn-primary"
+          disabled={!valid || busy}
+          onClick={confirm}
+        >
+          {busy
+            ? "Adicionando..."
+            : `Adicionar${extraCents > 0 ? ` · +${money(extraCents)}` : ""}`}
+        </button>
+      }
+    >
+      {groups.map((pg) => {
+        const g = pg.modifierGroup;
+        const chosen = selected[g.id] ?? [];
+        const single = g.maxSelected <= 1;
+        return (
+          <div key={g.id} className="wt-modgroup">
+            <div className="wt-modgroup-head">
+              <span>{g.name}</span>
+              <small>
+                {g.minSelected >= 1 ? "Obrigatório" : `Até ${g.maxSelected}`}
+              </small>
+            </div>
+            <div className="wt-modopts">
+              {g.modifiers
+                .filter((modifier: Modifier) => modifier.isActive)
+                .map((modifier) => {
+                  const on = chosen.includes(modifier.id);
+                  return (
+                    <button
+                      key={modifier.id}
+                      type="button"
+                      className={`wt-modopt ${on ? "is-on" : ""}`}
+                      aria-pressed={on}
+                      onClick={() =>
+                        toggle(g.id, modifier.id, g.maxSelected)
+                      }
+                    >
+                      <span
+                        className={`wt-modmark ${single ? "round" : ""}`}
+                        aria-hidden="true"
+                      >
+                        {on && <Check size={14} />}
+                      </span>
+                      <span className="wt-modopt-name">{modifier.name}</span>
+                      {modifier.priceCents > 0 && (
+                        <span className="wt-modopt-price">
+                          +{money(modifier.priceCents)}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+            </div>
+          </div>
+        );
+      })}
+    </Modal>
   );
 }

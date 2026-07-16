@@ -17,7 +17,10 @@ const visualCssFiles = [
   "apps/web/src/features/operations/operations-v2.css",
   "apps/web/src/features/platform/platform-v2.css",
   "apps/web/src/components/alerts/alerts-bell.css",
+  "apps/web/src/components/table-action/table-operation-v2.css",
   "apps/web/src/components/delivery/delivery-v2.css",
+  "apps/web/src/customers.css",
+  "apps/web/src/ui/components.css",
 ];
 
 const failures = [];
@@ -40,6 +43,10 @@ const delivery = [
 ].join("\n");
 const dashboard = read("apps/web/src/pages/OperationalDashboard.tsx");
 const bell = read("apps/web/src/components/alerts/AlertsBell.tsx");
+const tableOperation = read("apps/web/src/components/table-action/TableOperationModal.tsx");
+const tableOperationCss = read("apps/web/src/components/table-action/table-operation-v2.css");
+const loginCss = read("apps/web/src/login.css");
+const shellCss = read("apps/web/src/features/shell/operations-shell-v2.css");
 const designGuard = read("apps/web/src/design-system/v2/design-100.css");
 
 const contracts = [
@@ -56,6 +63,12 @@ const contracts = [
   [dashboard.includes("ros-overview-flow"), "dashboard operational flow narrative"],
   [dashboard.includes("slice(0, 4)"), "dashboard decision density limit"],
   [bell.includes("prefers-reduced-motion: reduce") || read("apps/web/src/components/alerts/alerts-bell.css").includes("prefers-reduced-motion: reduce"), "alert bell reduced-motion mode"],
+  [tableOperation.includes("table-operation-v2"), "table operation owns a dedicated v2 surface"],
+  [tableOperation.includes('aria-labelledby="table-operation-title"'), "table operation has a stable accessible title"],
+  [tableOperationCss.includes("prefers-reduced-motion: reduce"), "table operation reduced-motion mode"],
+  [tableOperationCss.includes("min-height: 44px"), "table operation touch-target floor"],
+  [loginCss.includes("height: 100dvh") && loginCss.includes("overflow: hidden"), "desktop login viewport lock"],
+  [shellCss.includes("--ros-sidebar-collapsed: 104px"), "premium collapsed navigation rail"],
   [designGuard.includes("the application topbar owns the H1"), "single-title design rule"],
   [designGuard.includes("--ros-control-md"), "shared control geometry"],
 ];

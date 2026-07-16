@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { io, type Socket } from "socket.io-client";
+import type { Socket } from "socket.io-client";
 import { useAuth } from "../auth/auth-context";
 import { config } from "../lib/config";
 import { invalidateOperationalQueries } from "./realtime-query-router";
@@ -61,25 +61,15 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
 
     setStatus("connecting");
     setLastDisconnectReason(null);
-
-    const socket: Socket = io(config.realtimeUrl, {
-      // A sessão real fica em cookie httpOnly; o token do contexto é apenas um
-      // marcador para o front saber que existe sessão ativa.
-      withCredentials: true,
-      transports: ["websocket"],
-      upgrade: false,
-      autoConnect: false,
-      reconnection: true,
-      reconnectionAttempts: Infinity,
-      reconnectionDelay: 300,
-      reconnectionDelayMax: 3000,
-      timeout: 10_000,
-    });
+    let cancelled = false;
+    let socket: Socket | null = null;
+    let connectTimer: number | null = null;
+    const pendingEvents = pendingEventsRef.current;
 
     const flushInvalidations = () => {
       invalidateTimerRef.current = null;
-      const eventNames = [...pendingEventsRef.current];
-      pendingEventsRef.current.clear();
+      const eventNames = [...pendingEvents];
+      pendingEvents.clear();
 
       if (eventNames.length > 0) {
         invalidateOperationalQueries(eventNames, queryClient);
@@ -87,92 +77,148 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     };
 
     const scheduleInvalidation = (event: string) => {
-      pendingEventsRef.current.add(event);
+      pendingEvents.add(event);
 
       if (invalidateTimerRef.current === null) {
         invalidateTimerRef.current = window.setTimeout(flushInvalidations, 50);
       }
     };
 
-    const handleConnect = () => {
-      setStatus("connecting");
-      setTransport(socket.io.engine.transport.name);
-    };
+    const initializeSocket = async () => {
+      try {
+        // O transporte não pertence ao shell público. Ele só é baixado depois
+        // de a sessão existir, mantendo login e recuperação leves.
+        const { io } = await import("socket.io-client");
+        if (cancelled) return;
 
-    const handleConnected = () => {
-      setStatus("connected");
-      setLastDisconnectReason(null);
-      setTransport(socket.io.engine.transport.name);
-    };
+        const activeSocket: Socket = io(config.realtimeUrl, {
+          // A sessão real fica em cookie httpOnly; o token do contexto é apenas
+          // um marcador para o front saber que existe sessão ativa.
+          withCredentials: true,
+          transports: ["websocket"],
+          upgrade: false,
+          autoConnect: false,
+          reconnection: true,
+          reconnectionAttempts: Infinity,
+          reconnectionDelay: 300,
+          reconnectionDelayMax: 3000,
+          timeout: 10_000,
+        });
+        if (cancelled) {
+          activeSocket.disconnect();
+          return;
+        }
+        socket = activeSocket;
 
-    const handleDisconnect = (reason: string) => {
-      setStatus("disconnected");
-      setLastDisconnectReason(reason);
-      setTransport(null);
-    };
+        const handleConnect = () => {
+          setStatus("connecting");
+          setTransport(activeSocket.io.engine.transport.name);
+        };
 
-    const handleConnectError = (error: Error) => {
-      setStatus("error");
-      setLastDisconnectReason(error.message);
-      setTransport(null);
-    };
+        const handleConnected = () => {
+          setStatus("connected");
+          setLastDisconnectReason(null);
+          setTransport(activeSocket.io.engine.transport.name);
+        };
 
-    const handleRealtimeError = (payload?: { message?: string }) => {
-      setStatus("error");
-      setLastDisconnectReason(payload?.message ?? "Falha no realtime");
-    };
+        const handleDisconnect = (reason: string) => {
+          setStatus("disconnected");
+          setLastDisconnectReason(reason);
+          setTransport(null);
+        };
 
-    const handleReconnectAttempt = () => {
-      setStatus("connecting");
-    };
+        const handleConnectError = (error: Error) => {
+          setStatus("error");
+          setLastDisconnectReason(error.message);
+          setTransport(null);
+        };
 
-    const handleAnyEvent = (
-      event: string,
-      payload?: { emittedAt?: string; data?: unknown },
-    ) => {
-      const emittedAt = payload?.emittedAt ?? new Date().toISOString();
+        const handleRealtimeError = (payload?: { message?: string }) => {
+          setStatus("error");
+          setLastDisconnectReason(payload?.message ?? "Falha no realtime");
+        };
 
-      if (import.meta.env.DEV) {
-        console.info("[realtime:event]", event, payload);
+        const handleReconnectAttempt = () => {
+          setStatus("connecting");
+        };
+
+        const handleAnyEvent = (
+          event: string,
+          payload?: { emittedAt?: string; data?: unknown },
+        ) => {
+          const emittedAt = payload?.emittedAt ?? new Date().toISOString();
+
+          if (import.meta.env.DEV) {
+            console.info("[realtime:event]", event, payload);
+          }
+
+          setLastEventAt(emittedAt);
+          setEvents((current) => [
+            { event, emittedAt, data: payload?.data },
+            ...current.slice(0, 39),
+          ]);
+          scheduleInvalidation(event);
+        };
+
+        activeSocket.on("connect", handleConnect);
+        activeSocket.on("realtime.connected", handleConnected);
+        activeSocket.on("disconnect", handleDisconnect);
+        activeSocket.on("connect_error", handleConnectError);
+        activeSocket.on("realtime.error", handleRealtimeError);
+        activeSocket.io.on("reconnect_attempt", handleReconnectAttempt);
+        activeSocket.onAny(handleAnyEvent);
+
+        connectTimer = window.setTimeout(() => {
+          connectTimer = null;
+          if (!cancelled && socket === activeSocket) activeSocket.connect();
+        }, 75);
+
+        return () => {
+          activeSocket.off("connect", handleConnect);
+          activeSocket.off("realtime.connected", handleConnected);
+          activeSocket.off("disconnect", handleDisconnect);
+          activeSocket.off("connect_error", handleConnectError);
+          activeSocket.off("realtime.error", handleRealtimeError);
+          activeSocket.io.off("reconnect_attempt", handleReconnectAttempt);
+          activeSocket.offAny(handleAnyEvent);
+          activeSocket.disconnect();
+        };
+      } catch (error) {
+        if (cancelled) return;
+        setStatus("error");
+        setLastDisconnectReason(
+          error instanceof Error
+            ? error.message
+            : "Falha ao carregar o transporte realtime",
+        );
+        setTransport(null);
       }
-
-      setLastEventAt(emittedAt);
-      setEvents((current) => [
-        { event, emittedAt, data: payload?.data },
-        ...current.slice(0, 39),
-      ]);
-      scheduleInvalidation(event);
     };
 
-    socket.on("connect", handleConnect);
-    socket.on("realtime.connected", handleConnected);
-    socket.on("disconnect", handleDisconnect);
-    socket.on("connect_error", handleConnectError);
-    socket.on("realtime.error", handleRealtimeError);
-    socket.io.on("reconnect_attempt", handleReconnectAttempt);
-    socket.onAny(handleAnyEvent);
-
-    const connectTimer = window.setTimeout(() => {
-      socket.connect();
-    }, 75);
+    let disposeSocket: (() => void) | undefined;
+    void initializeSocket().then((dispose) => {
+      if (cancelled) {
+        dispose?.();
+        return;
+      }
+      disposeSocket = dispose;
+    });
 
     return () => {
-      window.clearTimeout(connectTimer);
+      cancelled = true;
+      if (connectTimer !== null) {
+        window.clearTimeout(connectTimer);
+        connectTimer = null;
+      }
 
       if (invalidateTimerRef.current !== null) {
         window.clearTimeout(invalidateTimerRef.current);
         flushInvalidations();
       }
 
-      socket.off("connect", handleConnect);
-      socket.off("realtime.connected", handleConnected);
-      socket.off("disconnect", handleDisconnect);
-      socket.off("connect_error", handleConnectError);
-      socket.off("realtime.error", handleRealtimeError);
-      socket.io.off("reconnect_attempt", handleReconnectAttempt);
-      socket.offAny(handleAnyEvent);
-      socket.disconnect();
-      pendingEventsRef.current.clear();
+      disposeSocket?.();
+      socket = null;
+      pendingEvents.clear();
     };
   }, [queryClient, token]);
 

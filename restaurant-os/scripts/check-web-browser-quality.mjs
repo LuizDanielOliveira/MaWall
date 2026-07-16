@@ -43,10 +43,13 @@ const testedPages = [
   { path: "/app/reports/impact", readySelector: "#impact-title" },
   { path: "/app/integrations", readySelector: "#integrations-title" },
   { path: "/app/onboarding", readySelector: "#onboarding-title" },
+  { path: "/app/settings", readySelector: ".set-page" },
   {
     path: "/app/settings/subscription",
     readySelector: "#subscription-title",
   },
+  { path: "/waiter/tables", readySelector: ".wt-page" },
+  { path: "/waiter/orders", readySelector: ".wt-priorities-page" },
   {
     path: "/platform",
     readySelector: "h1.pc-title",
@@ -58,8 +61,24 @@ const testedPages = [
 ];
 const viewports = [
   { name: "mobile", width: 390, height: 844, deviceScaleFactor: 1 },
+  { name: "short", width: 1280, height: 640, deviceScaleFactor: 1 },
+  { name: "compact", width: 1366, height: 768, deviceScaleFactor: 1 },
   { name: "desktop", width: 1440, height: 900, deviceScaleFactor: 1 },
+  { name: "wide", width: 1920, height: 920, deviceScaleFactor: 1 },
 ];
+const requestedRoutes = process.argv
+  .filter((argument) => argument.startsWith("--route="))
+  .map((argument) => argument.slice("--route=".length));
+const requestedViewports = process.argv
+  .filter((argument) => argument.startsWith("--viewport="))
+  .map((argument) => argument.slice("--viewport=".length));
+const scopedAudit = requestedRoutes.length > 0 || requestedViewports.length > 0;
+const auditedPages = requestedRoutes.length
+  ? testedPages.filter((page) => requestedRoutes.includes(page.path))
+  : testedPages;
+const auditedViewports = requestedViewports.length
+  ? viewports.filter((viewport) => requestedViewports.includes(viewport.name))
+  : viewports;
 const budget = {
   cumulativeLayoutShift: 0.1,
   largestContentfulPaintMs: 2_500,
@@ -112,8 +131,10 @@ async function main() {
     });
 
     const results = [];
-    for (const viewport of viewports) {
-      for (const page of testedPages) {
+    assert(auditedPages.length > 0, "WEB_BROWSER_UNKNOWN_ROUTE_FILTER");
+    assert(auditedViewports.length > 0, "WEB_BROWSER_UNKNOWN_VIEWPORT_FILTER");
+    for (const viewport of auditedViewports) {
+      for (const page of auditedPages) {
         results.push(
           await auditPage({
             browserHttpUrl: `http://127.0.0.1:${debuggingPort}`,
@@ -131,7 +152,7 @@ async function main() {
       ),
     );
     const baseline =
-      qualityFailures.length === 0
+      qualityFailures.length === 0 && !scopedAudit
         ? await auditStructuralBaseline(results, {
             baselinePath: visualBaselinePath,
             update: updateVisualBaseline,
@@ -140,7 +161,9 @@ async function main() {
             failures: [],
             summary: {
               mode: "skipped",
-              reason: "quality failures must be resolved before baseline evaluation",
+              reason: scopedAudit
+                ? "scoped route/viewport audit"
+                : "quality failures must be resolved before baseline evaluation",
             },
           };
     const failures = [...qualityFailures, ...baseline.failures];
@@ -181,12 +204,20 @@ async function main() {
             "WCAG AA text contrast",
             "horizontal overflow at mobile and desktop widths",
             "deterministic screenshot capture with SHA-256 evidence",
-            "floor selection keeps table geometry stable",
+            "floor selection keeps scale, pan and every table position stable",
+            "floor command rail remains reachable without browser zoom",
             "table primary action opens its operational modal",
+            "free and occupied table flows use the v2 modal surface",
+            "MFA fits every viewport without global page scrolling",
+            "collapsed sidebar preserves premium proportions and icon containment",
+            "alert bell badge and dropdown stay inside their composition",
             "delivery uses vector vehicle markers without emoji",
             "delivery courier action opens its accessible modal",
+            "legacy customer, reservation, access and platform dialogs stay contained, trap focus and restore their trigger",
+            "short laptop viewport validates sticky actions and internal dialog scrolling",
             "font readiness and image decode before screenshot capture",
-            "structural rendering signature and fatal-runtime-error detection",
+            "cross-machine Chromium baseline with geometry, color, border and radius evidence",
+            "fatal-runtime-error and unhandled-rejection detection",
           ],
         },
         null,
@@ -233,6 +264,9 @@ async function auditPage({
       cdp.send("Network.enable"),
     ]);
     await cdp.send("Network.setBypassServiceWorker", { bypass: true });
+    // Every route gets a cold network budget. Reusing one browser profile is
+    // useful for speed, but HTTP cache reuse would under-report later routes.
+    await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
     await cdp.send("Emulation.setEmulatedMedia", {
       features: [{ name: "prefers-reduced-motion", value: "reduce" }],
     });
@@ -240,7 +274,13 @@ async function auditPage({
       width: viewport.width,
       height: viewport.height,
       deviceScaleFactor: viewport.deviceScaleFactor,
-      mobile: false,
+      mobile: viewport.name === "mobile",
+      screenWidth: viewport.width,
+      screenHeight: viewport.height,
+    });
+    await cdp.send("Emulation.setTouchEmulationEnabled", {
+      enabled: viewport.name === "mobile",
+      maxTouchPoints: viewport.name === "mobile" ? 5 : 1,
     });
     await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
       source: `
@@ -287,7 +327,11 @@ async function auditPage({
         } catch {}
       `,
     });
-    if (path !== "/login") {
+    if (path === "/login") {
+      await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: loginQualityFixtureScript(),
+      });
+    } else {
       await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
         source: authenticatedQualityFixtureScript(),
       });
@@ -322,12 +366,209 @@ async function auditPage({
     };
     const focus = await auditKeyboardFocus(cdp);
     const performance = await evaluate(cdp, browserPerformanceAudit);
+    const intermediateVisualFailures = [];
+    if (
+      updateVisualBaseline &&
+      path === "/app/tables" &&
+      ["desktop", "short", "mobile"].includes(viewport.name)
+    ) {
+      visual.intermediateScreenshots = {};
+      const freeTableState = await evaluateWithArgument(
+        cdp,
+        browserOpenIntermediateVisualState,
+        path,
+      );
+      if (freeTableState.ready) {
+        const freeTableScreenshotResponse = await cdp.send(
+          "Page.captureScreenshot",
+          {
+            format: "png",
+            fromSurface: true,
+            captureBeyondViewport: false,
+          },
+        );
+        const freeTableScreenshot = Buffer.from(
+          freeTableScreenshotResponse.data ?? "",
+          "base64",
+        );
+        const freeTableScreenshotName = `${viewport.name}-${routeArtifactName(path)}-free-modal.png`;
+        await writeFile(
+          join(visualArtifactsDirectory, freeTableScreenshotName),
+          freeTableScreenshot,
+        );
+        const dismissal = await evaluateWithArgument(
+          cdp,
+          browserCloseIntermediateVisualState,
+          { pathname: path, state: "free" },
+        );
+        visual.intermediateScreenshots.tableFree = {
+          name: freeTableScreenshotName,
+          bytes: freeTableScreenshot.byteLength,
+          sha256: sha256(freeTableScreenshot),
+          state: freeTableState,
+          dismissal,
+        };
+        if (
+          freeTableScreenshot.byteLength < 2_048 ||
+          !isPng(freeTableScreenshot)
+        ) {
+          intermediateVisualFailures.push(
+            `free table intermediate screenshot is invalid (${freeTableScreenshot.byteLength} bytes)`,
+          );
+        }
+        if (!dismissal.closed || !dismissal.bodyUnlocked) {
+          intermediateVisualFailures.push(
+            "free table intermediate modal did not close and unlock the page before occupied-flow capture",
+          );
+        }
+      } else {
+        visual.intermediateScreenshots.tableFree = {
+          name: null,
+          bytes: 0,
+          sha256: null,
+          state: freeTableState,
+          dismissal: null,
+        };
+        intermediateVisualFailures.push(
+          `free table intermediate screenshot could not be prepared (${freeTableState.reason ?? "unknown"})`,
+        );
+      }
+
+      const occupiedComandaState = await evaluateWithArgument(
+        cdp,
+        browserOpenOccupiedComandaVisualState,
+        path,
+      );
+      if (occupiedComandaState.ready) {
+        const occupiedComandaScreenshotResponse = await cdp.send(
+          "Page.captureScreenshot",
+          {
+            format: "png",
+            fromSurface: true,
+            captureBeyondViewport: false,
+          },
+        );
+        const occupiedComandaScreenshot = Buffer.from(
+          occupiedComandaScreenshotResponse.data ?? "",
+          "base64",
+        );
+        const occupiedComandaScreenshotName = `${viewport.name}-${routeArtifactName(path)}-occupied-comanda.png`;
+        await writeFile(
+          join(visualArtifactsDirectory, occupiedComandaScreenshotName),
+          occupiedComandaScreenshot,
+        );
+        const dismissal = await evaluateWithArgument(
+          cdp,
+          browserCloseIntermediateVisualState,
+          { pathname: path, state: "occupied-comanda" },
+        );
+        visual.intermediateScreenshots.tableOccupiedComanda = {
+          name: occupiedComandaScreenshotName,
+          bytes: occupiedComandaScreenshot.byteLength,
+          sha256: sha256(occupiedComandaScreenshot),
+          state: occupiedComandaState,
+          dismissal,
+        };
+        if (
+          occupiedComandaScreenshot.byteLength < 2_048 ||
+          !isPng(occupiedComandaScreenshot)
+        ) {
+          intermediateVisualFailures.push(
+            `occupied table Comanda intermediate screenshot is invalid (${occupiedComandaScreenshot.byteLength} bytes)`,
+          );
+        }
+        if (!occupiedComandaState.modern) {
+          intermediateVisualFailures.push(
+            "occupied table Comanda intermediate modal still uses the legacy design",
+          );
+        }
+        if (!occupiedComandaState.contained) {
+          intermediateVisualFailures.push(
+            "occupied table Comanda intermediate modal escapes the viewport",
+          );
+        }
+        if (!occupiedComandaState.bodyLocked) {
+          intermediateVisualFailures.push(
+            "occupied table Comanda intermediate modal leaves background scrolling unlocked",
+          );
+        }
+        if (occupiedComandaState.productCount < 4) {
+          intermediateVisualFailures.push(
+            `occupied table Comanda intermediate modal renders only ${occupiedComandaState.productCount} products`,
+          );
+        }
+        if (
+          !occupiedComandaState.comandaTabSelected ||
+          !occupiedComandaState.comandaPanelVisible
+        ) {
+          intermediateVisualFailures.push(
+            "occupied table intermediate capture is not on the visible Comanda tab",
+          );
+        }
+        if (!dismissal.closed || !dismissal.bodyUnlocked) {
+          intermediateVisualFailures.push(
+            "occupied table Comanda intermediate modal did not close and unlock the page before the original audit",
+          );
+        }
+      } else {
+        const dismissal = occupiedComandaState.modalOpened
+          ? await evaluateWithArgument(
+              cdp,
+              browserCloseIntermediateVisualState,
+              { pathname: path, state: "occupied-comanda" },
+            )
+          : null;
+        visual.intermediateScreenshots.tableOccupiedComanda = {
+          name: null,
+          bytes: 0,
+          sha256: null,
+          state: occupiedComandaState,
+          dismissal,
+        };
+        intermediateVisualFailures.push(
+          `occupied table Comanda intermediate screenshot could not be prepared (${occupiedComandaState.reason ?? "unknown"})`,
+        );
+      }
+    }
     const interaction = await evaluateWithArgument(
       cdp,
       browserInteractionAudit,
       path,
     );
-    const failures = [...accessibility.failures, ...interaction.failures];
+    if (interaction.checks.length > 0) {
+      await evaluate(cdp, () => {
+        if (document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur();
+        }
+      });
+      const interactionScreenshotResponse = await cdp.send(
+        "Page.captureScreenshot",
+        {
+          format: "png",
+          fromSurface: true,
+          captureBeyondViewport: false,
+        },
+      );
+      const interactionScreenshot = Buffer.from(
+        interactionScreenshotResponse.data ?? "",
+        "base64",
+      );
+      const interactionScreenshotName = `${viewport.name}-${routeArtifactName(path)}-interaction.png`;
+      await writeFile(
+        join(visualArtifactsDirectory, interactionScreenshotName),
+        interactionScreenshot,
+      );
+      visual.interactionScreenshot = {
+        name: interactionScreenshotName,
+        bytes: interactionScreenshot.byteLength,
+        sha256: sha256(interactionScreenshot),
+      };
+    }
+    const failures = [
+      ...accessibility.failures,
+      ...intermediateVisualFailures,
+      ...interaction.failures,
+    ];
 
     if (screenshot.byteLength < 2_048 || !isPng(screenshot)) {
       failures.push(
@@ -418,6 +659,39 @@ async function auditPage({
     cdp.close();
     await fetch(`${browserHttpUrl}/json/close/${target.id}`).catch(() => {});
   }
+}
+
+function loginQualityFixtureScript() {
+  return `
+    (() => {
+      const nativeFetch = globalThis.fetch.bind(globalThis);
+      globalThis.fetch = (input, init = {}) => {
+        const raw = typeof input === "string" ? input : input.url;
+        const url = new URL(raw, globalThis.location.href);
+        if (url.origin !== globalThis.location.origin || !url.pathname.startsWith("/api/")) {
+          return nativeFetch(input, init);
+        }
+        const method = String(init.method || "GET").toUpperCase();
+        if (method === "POST" && url.pathname === "/api/auth/login") {
+          return Promise.resolve(new Response(JSON.stringify({
+            mfaRequired: true,
+            challengeToken: "quality-mfa-challenge",
+            expiresAt: "2026-07-14T12:08:00.000Z",
+          }), {
+            status: 200,
+            headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+          }));
+        }
+        return Promise.resolve(new Response(JSON.stringify({
+          code: "QUALITY_UNAUTHENTICATED",
+          message: "Sessao ausente no fixture deterministico do login.",
+        }), {
+          status: 401,
+          headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+        }));
+      };
+    })();
+  `;
 }
 
 function authenticatedQualityFixtureScript() {
@@ -540,10 +814,14 @@ function authenticatedQualityFixtureScript() {
     _count: { users: 8, branches: 2 },
   };
   const operationalTables = [
-    ["quality-table-1", "01", "AVAILABLE", null, 80, 90],
-    ["quality-table-2", "02", "OCCUPIED", "quality-session-2", 280, 90],
-    ["quality-table-3", "03", "ORDER_IN_PROGRESS", "quality-session-3", 80, 260],
-    ["quality-table-4", "04", "WAITING_PAYMENT", "quality-session-4", 280, 260],
+    ["quality-table-1", "01", "AVAILABLE", null],
+    ["quality-table-2", "02", "OCCUPIED", "quality-session-2"],
+    ["quality-table-3", "03", "ORDER_IN_PROGRESS", "quality-session-3"],
+    ["quality-table-4", "04", "WAITING_PAYMENT", "quality-session-4"],
+    ["quality-table-5", "05", "AVAILABLE", null],
+    ["quality-table-6", "06", "WAITING_SERVICE", "quality-session-6"],
+    ["quality-table-7", "07", "OCCUPIED", "quality-session-7"],
+    ["quality-table-8", "08", "AVAILABLE", null],
   ].map(([id, code, status, currentSessionId], index) => ({
     id,
     tenantId: "quality-tenant",
@@ -551,7 +829,7 @@ function authenticatedQualityFixtureScript() {
     floorAreaId: "quality-area-main",
     code,
     name: `Mesa ${code}`,
-    capacity: index < 2 ? 4 : 6,
+    capacity: index % 3 === 0 ? 6 : 4,
     minCapacity: 2,
     status,
     currentSessionId,
@@ -559,7 +837,33 @@ function authenticatedQualityFixtureScript() {
     createdAt: now,
     updatedAt: now,
     floorArea: { id: "quality-area-main", name: "Salão principal" },
-    sessions: [],
+    sessions: currentSessionId
+      ? [{
+          id: currentSessionId,
+          partySize: index % 3 === 0 ? 5 : 3,
+          waiterId: "quality-user",
+          openedAt: `2026-07-14T${String(9 + index).padStart(2, "0")}:12:00.000Z`,
+          status: "OPEN",
+          customer: index === 1 ? { id: "quality-customer", name: "Marina Costa" } : null,
+          bill: {
+            id: `quality-bill-${index + 1}`,
+            status: status === "WAITING_PAYMENT" ? "PAYMENT_REQUESTED" : "OPEN",
+            totalCents: 2480 + index * 1370,
+            paidCents: 0,
+          },
+          orders: [{
+            id: `quality-order-${index + 1}`,
+            status: status === "ORDER_IN_PROGRESS" ? "IN_PREPARATION" : "OPEN",
+            createdAt: now,
+            items: [{
+              id: `quality-item-${index + 1}`,
+              quantity: 2,
+              status: status === "ORDER_IN_PROGRESS" ? "IN_PREPARATION" : "PENDING",
+            }],
+            kitchenTickets: [],
+          }],
+        }]
+      : [],
   }));
   const operationalFloorMap = {
     id: "quality-floor-map",
@@ -568,7 +872,7 @@ function authenticatedQualityFixtureScript() {
     name: "Salão principal",
     version: 1,
     isActive: true,
-    data: { width: 760, height: 560 },
+    data: { width: 1180, height: 720 },
     createdAt: now,
     updatedAt: now,
     areas: [
@@ -590,9 +894,9 @@ function authenticatedQualityFixtureScript() {
         tableId: table.id,
         type: "table",
         label: table.name,
-        x: index % 2 === 0 ? 80 : 280,
-        y: index < 2 ? 90 : 260,
-        width: 128,
+        x: 70 + (index % 4) * 155,
+        y: index < 4 ? 90 : 265,
+        width: 112,
         height: 104,
         rotation: 0,
         zIndex: index + 1,
@@ -607,16 +911,199 @@ function authenticatedQualityFixtureScript() {
         tableId: null,
         type: "kitchen",
         label: "Cozinha",
-        x: 520,
-        y: 90,
-        width: 150,
-        height: 150,
+        x: 760,
+        y: 92,
+        width: 320,
+        height: 190,
         rotation: 0,
         zIndex: 10,
         locked: true,
         metadata: null,
       },
+      {
+        id: "quality-floor-object-bar",
+        tenantId: "quality-tenant",
+        branchId: "quality-branch",
+        floorMapId: "quality-floor-map",
+        tableId: null,
+        type: "bar",
+        label: "Bar",
+        x: 760,
+        y: 318,
+        width: 320,
+        height: 165,
+        rotation: 0,
+        zIndex: 11,
+        locked: true,
+        metadata: null,
+      },
+      {
+        id: "quality-floor-object-cash",
+        tenantId: "quality-tenant",
+        branchId: "quality-branch",
+        floorMapId: "quality-floor-map",
+        tableId: null,
+        type: "cashier",
+        label: "Caixa",
+        x: 760,
+        y: 515,
+        width: 210,
+        height: 90,
+        rotation: 0,
+        zIndex: 12,
+        locked: true,
+        metadata: null,
+      },
     ],
+  };
+  const qualityCategory = {
+    id: "quality-category-main",
+    tenantId: "quality-tenant",
+    branchId: "quality-branch",
+    name: "Destaques da casa",
+    description: "Selecao operacional do turno",
+    sortOrder: 1,
+    isActive: true,
+    createdAt: now,
+    updatedAt: now,
+  };
+  const qualityProducts = [
+    ["quality-product-1", "Risoto de cogumelos", 4890, 1800, 24],
+    ["quality-product-2", "Peixe grelhado", 5690, 2100, 20],
+    ["quality-product-3", "Limonada da casa", 1490, 320, 5],
+    ["quality-product-4", "Tiramisu", 2290, 760, 8],
+  ].map(([id, name, priceCents, costCents, preparationTimeMinutes], index) => ({
+    id,
+    tenantId: "quality-tenant",
+    branchId: "quality-branch",
+    categoryId: qualityCategory.id,
+    kitchenStationId: "quality-station-main",
+    type: "SIMPLE",
+    sku: `QUALITY-${index + 1}`,
+    name,
+    description: "Produto ativo no cardapio do turno",
+    imageUrl: null,
+    priceCents,
+    costCents,
+    preparationTimeMinutes,
+    isActive: true,
+    isAvailable: true,
+    createdAt: now,
+    updatedAt: now,
+    category: qualityCategory,
+    kitchenStation: {
+      id: "quality-station-main",
+      tenantId: "quality-tenant",
+      branchId: "quality-branch",
+      name: "Cozinha principal",
+      type: "KITCHEN",
+      isActive: true,
+    },
+    modifierGroups: [],
+  }));
+  const qualityModifierGroup = {
+    id: "quality-modifier-group-1",
+    tenantId: "quality-tenant",
+    branchId: "quality-branch",
+    name: "Ponto do preparo",
+    description: "Escolha como o prato deve chegar a mesa",
+    minSelected: 1,
+    maxSelected: 1,
+    isRequired: true,
+    isActive: true,
+    sortOrder: 1,
+    createdAt: now,
+    updatedAt: now,
+    modifiers: [
+      {
+        id: "quality-modifier-1",
+        tenantId: "quality-tenant",
+        branchId: "quality-branch",
+        modifierGroupId: "quality-modifier-group-1",
+        name: "Ao ponto",
+        description: null,
+        priceCents: 0,
+        isActive: true,
+        sortOrder: 1,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: "quality-modifier-2",
+        tenantId: "quality-tenant",
+        branchId: "quality-branch",
+        modifierGroupId: "quality-modifier-group-1",
+        name: "Bem passado",
+        description: null,
+        priceCents: 300,
+        isActive: true,
+        sortOrder: 2,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ],
+  };
+  qualityProducts[0].modifierGroups = [
+    {
+      id: "quality-product-modifier-group-1",
+      productId: qualityProducts[0].id,
+      modifierGroupId: qualityModifierGroup.id,
+      sortOrder: 1,
+      createdAt: now,
+      modifierGroup: qualityModifierGroup,
+    },
+  ];
+  const occupiedSession = {
+    id: "quality-session-2",
+    tenantId: "quality-tenant",
+    branchId: "quality-branch",
+    tableId: "quality-table-2",
+    customerId: "quality-customer",
+    status: "OPEN",
+    partySize: 3,
+    openedBy: "quality-user",
+    closedBy: null,
+    waiterId: "quality-user",
+    waiterName: "Auditoria de qualidade",
+    openedAt: "2026-07-14T10:12:00.000Z",
+    closedAt: null,
+    createdAt: "2026-07-14T10:12:00.000Z",
+    updatedAt: now,
+    table: operationalTables[1],
+    customer: { id: "quality-customer", name: "Marina Costa" },
+    bill: {
+      id: "quality-bill-2",
+      tenantId: "quality-tenant",
+      branchId: "quality-branch",
+      tableSessionId: "quality-session-2",
+      orderId: "quality-order-2",
+      channel: "DINE_IN",
+      status: "OPEN",
+      subtotalCents: 9780,
+      serviceFeeCents: 978,
+      discountCents: 0,
+      totalCents: 10758,
+      paidCents: 0,
+      createdAt: "2026-07-14T10:12:00.000Z",
+      updatedAt: now,
+      items: [],
+      payments: [],
+    },
+    orders: [{
+      id: "quality-order-2",
+      tenantId: "quality-tenant",
+      branchId: "quality-branch",
+      tableSessionId: "quality-session-2",
+      channel: "DINE_IN",
+      code: "A-102",
+      status: "OPEN",
+      sentAt: null,
+      createdAt: "2026-07-14T10:20:00.000Z",
+      updatedAt: now,
+      items: [],
+      kitchenTickets: [],
+    }],
+    events: [],
   };
   const fixtures = {
     "/api/auth/me": {
@@ -637,16 +1124,22 @@ function authenticatedQualityFixtureScript() {
         "bar.item.start",
         "bar.item.ready",
         "order.view",
+        "order.create",
         "order.manage",
         "bill.view",
         "bill.manage",
         "cash_register.view",
         "cash_register.manage",
         "product.view",
+        "product.manage",
         "category.view",
         "inventory.view",
+        "inventory.manage",
         "ingredient.view",
+        "supplier.manage",
         "customer.view",
+        "customer.manage",
+        "document.print_bill",
         "reservation.view",
         "reservation.manage",
         "alert.view",
@@ -654,6 +1147,10 @@ function authenticatedQualityFixtureScript() {
         "report.export",
         "settings.view",
         "settings.manage",
+        "user.view",
+        "user.manage",
+        "role.view",
+        "role.manage",
       ],
       isSuperAdmin: false,
     },
@@ -665,8 +1162,164 @@ function authenticatedQualityFixtureScript() {
     "/api/reservations": [],
     "/api/waitlist": [],
     "/api/customers": [],
-    "/api/categories": [],
-    "/api/products": [],
+    "/api/users": [
+      {
+        id: "quality-user",
+        name: "Auditoria de qualidade",
+        email: "quality@example.invalid",
+        status: "ACTIVE",
+        lastLoginAt: now,
+        createdAt: "2026-06-01T12:00:00.000Z",
+        updatedAt: now,
+        roles: [{ id: "quality-role-owner", key: "owner", name: "Proprietario" }],
+      },
+    ],
+    "/api/users/quality-user": {
+      id: "quality-user",
+      name: "Auditoria de qualidade",
+      email: "quality@example.invalid",
+      status: "ACTIVE",
+      lastLoginAt: now,
+      createdAt: "2026-06-01T12:00:00.000Z",
+      updatedAt: now,
+      roles: [{ id: "quality-role-owner", key: "owner", name: "Proprietario" }],
+      permissions: ["user.view", "user.manage", "role.view", "role.manage"],
+    },
+    "/api/roles": [
+      {
+        id: "quality-role-owner",
+        key: "owner",
+        name: "Proprietario",
+        description: "Gestao completa da operacao auditada",
+        isSystem: true,
+        protected: true,
+        usersCount: 1,
+        permissionsCount: 4,
+      },
+    ],
+    "/api/permissions": [
+      { id: "quality-permission-user-view", key: "user.view", name: "Ver usuarios", description: null, module: "users" },
+      { id: "quality-permission-user-manage", key: "user.manage", name: "Gerir usuarios", description: null, module: "users" },
+      { id: "quality-permission-role-view", key: "role.view", name: "Ver cargos", description: null, module: "roles" },
+      { id: "quality-permission-role-manage", key: "role.manage", name: "Gerir cargos", description: null, module: "roles" },
+    ],
+    "/api/settings/branch": {
+      id: "quality-branch-settings",
+      branchId: "quality-branch",
+      timezone: "America/Sao_Paulo",
+      currency: "BRL",
+      locale: "pt-BR",
+      serviceFeePercent: 10,
+      allowDiscounts: true,
+      defaultDiscountLimitPercent: 15,
+      requireDiscountReason: true,
+      allowCourtesy: true,
+      requireCourtesyReason: true,
+      allowPartialPayments: true,
+      allowOverpayment: false,
+      requireOpenCashRegisterForPayments: true,
+      blockCashCloseWithPendingBills: true,
+      requireCloseNoteOnCashDifference: true,
+      allowCashRegisterReopen: false,
+      allowNegativeStock: false,
+      blockSaleWithoutStock: true,
+      autoMarkProductUnavailableWithoutStock: true,
+      lowStockAlertEnabled: true,
+      stockConsumptionTiming: "ORDER_SENT",
+      blockBillRequestWithPendingProduction: true,
+      allowNewOrdersAfterBillRequested: false,
+      allowCancelSentOrderBeforePreparation: true,
+      requireCancelReason: true,
+      defaultReservationDurationMinutes: 120,
+      reservationArrivalToleranceMinutes: 15,
+      reservationNoShowAfterMinutes: 20,
+      allowReservationWithoutCustomer: true,
+      allowReservationWithoutTable: true,
+      blockReservationConflict: true,
+      lateOrderThresholdMinutes: 20,
+      criticalOrderThresholdMinutes: 35,
+      allowDirectReadyFromOpen: false,
+      showDeliveredTicketsInKds: true,
+      dirtyTableAlertMinutes: 8,
+      occupiedTableAlertMinutes: 180,
+      waitingPaymentAlertMinutes: 12,
+      autoSetTableDirtyAfterSessionClose: true,
+      requireCleanBeforeNewSession: true,
+      printKitchenTickets: true,
+      printBarTickets: true,
+      printCustomerBill: true,
+      autoPrintKitchenOnOrderSent: true,
+      autoPrintBarOnOrderSent: true,
+      showTableTimers: true,
+      showReservationBadgesOnMap: true,
+      showCustomerNameOnOccupiedTable: true,
+      floorMapGridSize: 10,
+      floorMapSnapToGrid: true,
+      enableOperationalAlerts: true,
+      enableSoundAlerts: false,
+      enableBrowserNotifications: false,
+      sessionTimeoutMinutes: 30,
+      requireStrongPassword: true,
+      createdAt: "2026-06-01T12:00:00.000Z",
+      updatedAt: now,
+    },
+    "/api/settings/operational-flags": {
+      allowCourtesy: true,
+      requireCourtesyReason: true,
+      allowDiscounts: true,
+      requireDiscountReason: true,
+      allowPartialPayments: true,
+      allowOverpayment: false,
+      requireOpenCashRegisterForPayments: true,
+      blockBillRequestWithPendingProduction: true,
+      allowNewOrdersAfterBillRequested: false,
+      allowNegativeStock: false,
+    },
+    "/api/delivery/location": {
+      name: "Restaurante Qualidade",
+      lat: -23.5614,
+      lng: -46.6559,
+      addressLabel: "Avenida Paulista, Sao Paulo",
+    },
+    "/api/delivery/config": {
+      maxKm: 12,
+      zones: [
+        { maxKm: 4, feeCents: 600 },
+        { maxKm: 8, feeCents: 900 },
+        { maxKm: 12, feeCents: 1400 },
+      ],
+    },
+    "/api/auth/mfa": {
+      enabled: true,
+      enabledAt: "2026-07-01T12:00:00.000Z",
+      enrollmentExpiresAt: null,
+      recoveryCodesRemaining: 8,
+    },
+    "/api/categories": [qualityCategory],
+    "/api/products": qualityProducts,
+    "/api/products/quality-product-1": qualityProducts[0],
+    "/api/documents/bills/quality-bill-2/pre-bill": {
+      type: "CUSTOMER_PRE_BILL",
+      title: "Pre-conta da mesa 02",
+      issuedAt: now,
+      layout: "thermal-80mm",
+      branch: {
+        name: "Restaurante Qualidade",
+        timezone: "America/Sao_Paulo",
+        currency: "BRL",
+      },
+      data: {
+        table: "Mesa 02",
+        openedAt: occupiedSession.openedAt,
+        items: [],
+        subtotalCents: 9780,
+        serviceFeeCents: 978,
+        discountCents: 0,
+        totalCents: 10758,
+      },
+      footer: ["Documento operacional de qualidade"],
+    },
+    "/api/table-sessions/quality-session-2": occupiedSession,
     "/api/kitchen-stations": [],
     "/api/ingredients": { data: [], total: 0, page: 1, limit: 50 },
     "/api/stock-movements": { data: [], total: 0, page: 1, limit: 50 },
@@ -777,10 +1430,10 @@ function authenticatedQualityFixtureScript() {
           placedAt: "2026-07-14T11:30:00.000Z",
           minutesOut: 6,
           routeGeometry: [
-            [-23.5614, -46.6559],
-            [-23.5661, -46.6512],
-            [-23.5701, -46.6455],
-            [-23.5746, -46.6399],
+            [-46.6559, -23.5614],
+            [-46.6512, -23.5661],
+            [-46.6455, -23.5701],
+            [-46.6399, -23.5746],
           ],
           routeDurationSec: 900,
           routeSource: "quality-fixture",
@@ -967,6 +1620,12 @@ function authenticatedQualityFixtureScript() {
   const serialized = JSON.stringify(fixtures);
   return `
     (() => {
+      // Start every authenticated route from the same shell preference. The
+      // interaction audit deliberately collapses the sidebar afterwards, but
+      // that persisted state must not leak into the next screenshot.
+      try {
+        globalThis.localStorage.setItem("ros-sidebar-collapsed", "false");
+      } catch {}
       const fixtures = ${serialized};
       fixtures["/api/auth/me"].isSuperAdmin = globalThis.location.pathname.startsWith("/platform");
       const nativeFetch = globalThis.fetch.bind(globalThis);
@@ -1202,6 +1861,38 @@ function browserVisualStructureAudit(readySelector) {
           candidate.kind === error.kind && candidate.message === error.message,
       ),
   );
+  const quantize = (value) => Math.round(value / 4) * 4;
+  const visualAnchors = [
+    ...new Set([
+      ready,
+      main,
+      ...visibleLandmarks,
+      ...visibleSections,
+      ...visibleDialogs,
+      ...interactive,
+    ]),
+  ]
+    .filter(visible)
+    .slice(0, 48)
+    .map((element) => {
+      const bounds = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      return {
+        tag: element.tagName.toLowerCase(),
+        id: element.id || null,
+        classes: [...element.classList].sort().slice(0, 5),
+        rect4: {
+          x: quantize(bounds.x),
+          y: quantize(bounds.y),
+          width: quantize(bounds.width),
+          height: quantize(bounds.height),
+        },
+        backgroundColor: style.backgroundColor,
+        color: style.color,
+        borderColor: style.borderColor,
+        borderRadius: style.borderRadius,
+      };
+    });
 
   return {
     readyVisible: Boolean(ready && visible(ready)),
@@ -1228,6 +1919,7 @@ function browserVisualStructureAudit(readySelector) {
     visibleSectionCount: visibleSections.length,
     visibleDialogCount: visibleDialogs.length,
     visibleLandmarkCount: visibleLandmarks.length,
+    visualAnchors,
     runtimeErrors,
     fatalErrorSurface: fatalSelector ?? fatalText ?? null,
   };
@@ -1249,11 +1941,17 @@ function browserAccessibilityAudit() {
   const selector = (element) => {
     if (element.id) return `#${element.id}`;
     const classes = [...element.classList].slice(0, 3).join(".");
+    const fieldIdentity =
+      element.getAttribute("name") ||
+      element.getAttribute("placeholder") ||
+      element.getAttribute("type");
     const text = (element.textContent ?? "")
       .trim()
       .replace(/\s+/g, " ")
       .slice(0, 28);
     return `${element.tagName.toLowerCase()}${classes ? `.${classes}` : ""}${
+      fieldIdentity ? `[field="${fieldIdentity.slice(0, 36)}"]` : ""
+    }${
       text ? `[text="${text}"]` : ""
     }`;
   };
@@ -1350,6 +2048,10 @@ function browserAccessibilityAudit() {
     }
   }
   for (const element of document.querySelectorAll('[aria-hidden="true"]')) {
+    // `inert` removes the whole subtree from sequential focus and the
+    // accessibility tree. It is the correct companion for responsive drawers
+    // that remain mounted while visually closed.
+    if (element.closest("[inert]")) continue;
     if (
       element.matches(
         'a[href],button,input,select,textarea,[tabindex]:not([tabindex="-1"])',
@@ -1367,6 +2069,29 @@ function browserAccessibilityAudit() {
     if (Number(element.getAttribute("tabindex")) > 0) {
       failures.push(
         `positive tabindex changes natural order: ${selector(element)}`,
+      );
+    }
+  }
+
+  if (navigator.maxTouchPoints > 0) {
+    const undersizedTargets = [
+      ...document.querySelectorAll(
+        'button,input:not([type="hidden"]),select,textarea,[role="button"]',
+      ),
+    ]
+      .filter((element) => {
+        if (!visible(element) || element.matches(":disabled, [aria-disabled='true']")) {
+          return false;
+        }
+        const targetRect = element.getBoundingClientRect();
+        return targetRect.width < 24 || targetRect.height < 24;
+      })
+      .slice(0, 8);
+    if (undersizedTargets.length > 0) {
+      failures.push(
+        `coarse-pointer targets below WCAG 24px minimum: ${undersizedTargets
+          .map((element) => selector(element))
+          .join(", ")}`,
       );
     }
   }
@@ -1615,6 +2340,251 @@ async function evaluate(cdp, functionValue) {
   return response.result.value;
 }
 
+async function browserOpenIntermediateVisualState(pathname) {
+  if (pathname !== "/app/tables") {
+    return { ready: false, reason: "unsupported-route" };
+  }
+
+  const settle = () =>
+    new Promise((resolvePromise) =>
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => setTimeout(resolvePromise, 40)),
+      ),
+    );
+  const isVisible = (element) => {
+    if (!(element instanceof HTMLElement)) return false;
+    const style = getComputedStyle(element);
+    const bounds = element.getBoundingClientRect();
+    return (
+      bounds.width > 0 &&
+      bounds.height > 0 &&
+      style.display !== "none" &&
+      style.visibility !== "hidden" &&
+      Number(style.opacity) > 0
+    );
+  };
+  const waitFor = async (resolveValue, timeoutMs = 5_000) => {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const value = resolveValue();
+      if (value) return value;
+      await settle();
+      await new Promise((resolvePromise) => window.setTimeout(resolvePromise, 35));
+    }
+    return null;
+  };
+  const rectangle = (element) => {
+    if (!(element instanceof Element)) return null;
+    const bounds = element.getBoundingClientRect();
+    return {
+      top: bounds.top,
+      right: bounds.right,
+      bottom: bounds.bottom,
+      left: bounds.left,
+      width: bounds.width,
+      height: bounds.height,
+    };
+  };
+
+  const primaryActions = await waitFor(() => {
+    const candidates = [...document.querySelectorAll(
+      ".table-visual-card button.is-primary",
+    )].filter(isVisible);
+    return candidates.length >= 2 ? candidates : null;
+  });
+  const opener = primaryActions?.[0];
+  if (!(opener instanceof HTMLElement)) {
+    return { ready: false, reason: "free-table-action-missing" };
+  }
+
+  opener.focus({ preventScroll: true });
+  opener.click();
+  const dialog = await waitFor(() => {
+    const candidate = document.querySelector(
+      '.salon-modal[role="dialog"][aria-modal="true"]',
+    );
+    return isVisible(candidate) ? candidate : null;
+  });
+  if (!(dialog instanceof HTMLElement)) {
+    return { ready: false, reason: "free-table-modal-missing" };
+  }
+  await settle();
+
+  const style = getComputedStyle(dialog);
+  return {
+    ready: true,
+    state: "free",
+    modern: dialog.classList.contains("table-operation-v2"),
+    dialogRect: rectangle(dialog),
+    viewport: { width: window.innerWidth, height: window.innerHeight },
+    backgroundColor: style.backgroundColor,
+    backgroundImage: style.backgroundImage,
+    activeElementInside: dialog.contains(document.activeElement),
+    bodyLocked: getComputedStyle(document.body).overflow === "hidden",
+  };
+}
+
+async function browserOpenOccupiedComandaVisualState(pathname) {
+  if (pathname !== "/app/tables") {
+    return { ready: false, reason: "unsupported-route" };
+  }
+
+  const settle = () =>
+    new Promise((resolvePromise) =>
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => setTimeout(resolvePromise, 40)),
+      ),
+    );
+  const isVisible = (element) => {
+    if (!(element instanceof HTMLElement)) return false;
+    const style = getComputedStyle(element);
+    const bounds = element.getBoundingClientRect();
+    return (
+      bounds.width > 0 &&
+      bounds.height > 0 &&
+      style.display !== "none" &&
+      style.visibility !== "hidden" &&
+      Number(style.opacity) > 0
+    );
+  };
+  const waitFor = async (resolveValue, timeoutMs = 5_000) => {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const value = resolveValue();
+      if (value) return value;
+      await settle();
+      await new Promise((resolvePromise) => window.setTimeout(resolvePromise, 35));
+    }
+    return null;
+  };
+  const rectangle = (element) => {
+    if (!(element instanceof Element)) return null;
+    const bounds = element.getBoundingClientRect();
+    return {
+      top: bounds.top,
+      right: bounds.right,
+      bottom: bounds.bottom,
+      left: bounds.left,
+      width: bounds.width,
+      height: bounds.height,
+    };
+  };
+
+  const primaryActions = await waitFor(() => {
+    const candidates = [...document.querySelectorAll(
+      ".table-visual-card button.is-primary",
+    )].filter(isVisible);
+    return candidates.length >= 2 ? candidates : null;
+  });
+  const opener = primaryActions?.[1];
+  if (!(opener instanceof HTMLElement)) {
+    return { ready: false, reason: "occupied-table-action-missing" };
+  }
+
+  opener.focus({ preventScroll: true });
+  opener.click();
+  const dialog = await waitFor(() => {
+    const candidate = document.querySelector(
+      '.salon-modal[role="dialog"][aria-modal="true"]',
+    );
+    return isVisible(candidate) ? candidate : null;
+  });
+  if (!(dialog instanceof HTMLElement)) {
+    return { ready: false, reason: "occupied-table-modal-missing" };
+  }
+
+  const workPanel = await waitFor(() => {
+    const candidate = dialog.querySelector(
+      ".table-operation-v2.is-work .salon-comanda, .salon-comanda",
+    );
+    return isVisible(candidate) ? candidate : null;
+  });
+  await waitFor(() =>
+    dialog.querySelectorAll(".salon-prod").length >= 4 ? true : null,
+  );
+  await settle();
+
+  if (!(workPanel instanceof HTMLElement)) {
+    return {
+      ready: false,
+      reason: "occupied-table-comanda-missing",
+      modalOpened: true,
+    };
+  }
+
+  const dialogRect = rectangle(dialog);
+  const style = getComputedStyle(dialog);
+  const comandaTab = dialog.querySelector("#table-operation-tab-comanda");
+  const comandaPanel = dialog.querySelector("#table-operation-panel-comanda");
+  return {
+    ready: true,
+    state: "occupied-comanda",
+    modern:
+      dialog.classList.contains("table-operation-v2") &&
+      dialog.classList.contains("is-work"),
+    contained: Boolean(
+      dialogRect &&
+        dialogRect.top >= -1 &&
+        dialogRect.left >= -1 &&
+        dialogRect.right <= window.innerWidth + 1 &&
+        dialogRect.bottom <= window.innerHeight + 1
+    ),
+    dialogRect,
+    viewport: { width: window.innerWidth, height: window.innerHeight },
+    productCount: dialog.querySelectorAll(".salon-prod").length,
+    comandaTabSelected: comandaTab?.getAttribute("aria-selected") === "true",
+    comandaPanelVisible: isVisible(comandaPanel),
+    backgroundColor: style.backgroundColor,
+    backgroundImage: style.backgroundImage,
+    activeElementInside: dialog.contains(document.activeElement),
+    bodyLocked: getComputedStyle(document.body).overflow === "hidden",
+  };
+}
+
+async function browserCloseIntermediateVisualState({ pathname, state }) {
+  if (pathname !== "/app/tables") {
+    return { closed: false, reason: "unsupported-route" };
+  }
+
+  const settle = () =>
+    new Promise((resolvePromise) =>
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => setTimeout(resolvePromise, 40)),
+      ),
+    );
+  const waitFor = async (resolveValue, timeoutMs = 2_500) => {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const value = resolveValue();
+      if (value) return value;
+      await settle();
+      await new Promise((resolvePromise) => window.setTimeout(resolvePromise, 35));
+    }
+    return null;
+  };
+  const dialog = document.querySelector(
+    '.salon-modal[role="dialog"][aria-modal="true"]',
+  );
+  const close = dialog?.querySelector('[aria-label="Fechar"]');
+  if (!(close instanceof HTMLElement)) {
+    return { closed: false, reason: `${state}-table-close-missing` };
+  }
+
+  close.click();
+  const closed = await waitFor(
+    () =>
+      !document.querySelector(
+        '.salon-modal[role="dialog"][aria-modal="true"]',
+      ) || null,
+  );
+  await settle();
+  return {
+    closed: Boolean(closed),
+    reason: closed ? null : `${state}-table-modal-remained-open`,
+    bodyUnlocked: getComputedStyle(document.body).overflow !== "hidden",
+  };
+}
+
 async function browserInteractionAudit(pathname) {
   const failures = [];
   const result = { pathname, checks: [], failures };
@@ -1625,57 +2595,641 @@ async function browserInteractionAudit(pathname) {
       ),
     );
 
-  if (pathname === "/app/floor") {
-    const table = document.querySelector("[data-floor-table-id]");
-    const object = table?.closest("[data-floor-object-id]") ?? table;
-    if (!(table instanceof HTMLElement) || !(object instanceof HTMLElement)) {
-      failures.push("floor exposes no stable table interaction target");
+  const rect = (element) => {
+    if (!(element instanceof Element)) return null;
+    const value = element.getBoundingClientRect();
+    return {
+      x: value.x,
+      y: value.y,
+      top: value.top,
+      right: value.right,
+      bottom: value.bottom,
+      left: value.left,
+      width: value.width,
+      height: value.height,
+    };
+  };
+  const setInputValue = (input, value) => {
+    if (!(input instanceof HTMLInputElement)) return false;
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    setter?.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
+  };
+  const waitFor = async (resolveValue, timeoutMs = 2_500) => {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const value = resolveValue();
+      if (value) return value;
+      await settle();
+      await new Promise((resolvePromise) => window.setTimeout(resolvePromise, 35));
+    }
+    return null;
+  };
+  const isVisible = (element) => {
+    if (!(element instanceof HTMLElement)) return false;
+    const style = getComputedStyle(element);
+    const bounds = element.getBoundingClientRect();
+    return (
+      bounds.width > 0 &&
+      bounds.height > 0 &&
+      style.display !== "none" &&
+      style.visibility !== "hidden" &&
+      Number(style.opacity) > 0
+    );
+  };
+  const findButtonByText = (label, root = document) =>
+    [...root.querySelectorAll("button")].find(
+      (button) =>
+        isVisible(button) &&
+        button.textContent?.replace(/\s+/g, " ").trim().toLocaleLowerCase("pt-BR")
+          .includes(label.toLocaleLowerCase("pt-BR")),
+    );
+  const auditDialogLifecycle = async ({
+    name,
+    opener,
+    dialogSelector = '.ds-modal[role="dialog"][aria-modal="true"]',
+    reopen = true,
+  }) => {
+    if (!(opener instanceof HTMLElement)) {
+      failures.push(`${name} exposes no dialog trigger`);
+      return null;
+    }
+
+    opener.focus({ preventScroll: true });
+    opener.click();
+    const dialog = await waitFor(() => {
+      const candidate = document.querySelector(dialogSelector);
+      return isVisible(candidate) ? candidate : null;
+    });
+    if (!(dialog instanceof HTMLElement)) {
+      failures.push(`${name} trigger did not open an accessible dialog`);
+      return null;
+    }
+    await settle();
+
+    const dialogRect = rect(dialog);
+    const dialogBody = dialog.querySelector(
+      ".ds-modal-body, .pc-drawer-scroll, .waiter-sheet-body, .cash-dialog-body, .inventory-dialog-body, .ndl-body, .order-channel-body, .doc-modal-scroll",
+    );
+    const bodyStyle = dialogBody instanceof HTMLElement ? getComputedStyle(dialogBody) : null;
+    const bodyOverflow =
+      dialogBody instanceof HTMLElement
+        ? dialogBody.scrollHeight - dialogBody.clientHeight
+        : 0;
+    const boundsContained = Boolean(
+      dialogRect &&
+        dialogRect.top >= -1 &&
+        dialogRect.left >= -1 &&
+        dialogRect.right <= window.innerWidth + 1 &&
+        dialogRect.bottom <= window.innerHeight + 1,
+    );
+    const focusInside = dialog.contains(document.activeElement);
+    const bodyLocked = getComputedStyle(document.body).overflow === "hidden";
+    const focusable = [...dialog.querySelectorAll(
+      'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])',
+    )].filter(isVisible);
+    let focusWraps = true;
+    if (focusable.length > 1) {
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      last.focus({ preventScroll: true });
+      last.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Tab", code: "Tab", bubbles: true, cancelable: true }),
+      );
+      focusWraps = document.activeElement === first;
+    }
+
+    result.checks.push({
+      name: `${name}-dialog-lifecycle`,
+      dialogRect,
+      boundsContained,
+      focusInside,
+      focusWraps,
+      bodyLocked,
+      bodyOverflow,
+      bodyOverflowY: bodyStyle?.overflowY ?? null,
+    });
+    if (!boundsContained) failures.push(`${name} dialog escapes the viewport`);
+    if (!focusInside) failures.push(`${name} dialog did not receive focus`);
+    if (!focusWraps) failures.push(`${name} dialog does not trap keyboard focus`);
+    if (!bodyLocked) failures.push(`${name} dialog leaves background scrolling unlocked`);
+    if (
+      bodyOverflow > 2 &&
+      bodyStyle &&
+      !["auto", "scroll"].includes(bodyStyle.overflowY)
+    ) {
+      failures.push(`${name} dialog clips content instead of scrolling internally`);
+    }
+
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }),
+    );
+    const closed = await waitFor(
+      () => !document.querySelector(dialogSelector) || null,
+    );
+    await settle();
+    const focusRestored = document.activeElement === opener;
+    result.checks.push({
+      name: `${name}-dialog-dismissal`,
+      closed: Boolean(closed),
+      focusRestored,
+    });
+    if (!closed) failures.push(`${name} dialog does not close with Escape`);
+    if (!focusRestored) failures.push(`${name} dialog does not restore trigger focus`);
+
+    if (reopen && closed && opener.isConnected) {
+      opener.click();
+      await waitFor(() => {
+        const candidate = document.querySelector(dialogSelector);
+        return isVisible(candidate) ? candidate : null;
+      });
+      await settle();
+    }
+    return dialog;
+  };
+
+  if (pathname === "/login") {
+    const email = document.querySelector("#login-email");
+    const password = document.querySelector("#login-password");
+    const form = document.querySelector(".login-access-form");
+    if (
+      !(email instanceof HTMLInputElement) ||
+      !(password instanceof HTMLInputElement) ||
+      !(form instanceof HTMLFormElement)
+    ) {
+      failures.push("login fixture cannot reach the primary credentials form");
       return result;
     }
-    const before = object.getBoundingClientRect();
-    table.click();
-    await settle();
-    const after = object.getBoundingClientRect();
-    const delta = {
-      x: Math.abs(after.x - before.x),
-      y: Math.abs(after.y - before.y),
-      width: Math.abs(after.width - before.width),
-      height: Math.abs(after.height - before.height),
-    };
-    const maximumDelta = Math.max(...Object.values(delta));
-    result.checks.push({ name: "floor-selection-geometry", delta });
-    if (maximumDelta > 0.5) {
+
+    setInputValue(email, "quality@example.invalid");
+    setInputValue(password, "quality-password");
+    form.requestSubmit();
+    const challenge = await waitFor(() =>
+      document.querySelector(".login-mfa-challenge"),
+    );
+    const challengeVisible =
+      challenge instanceof HTMLElement &&
+      challenge.getBoundingClientRect().width > 0 &&
+      getComputedStyle(challenge).visibility !== "hidden";
+    const access = document.querySelector(".login-access");
+    const shell = document.querySelector(".login-shell");
+    const globalOverflow = Math.max(
+      document.documentElement.scrollHeight,
+      document.body.scrollHeight,
+    ) - window.innerHeight;
+    const accessOverflow =
+      access instanceof HTMLElement
+        ? access.scrollHeight - access.clientHeight
+        : Number.POSITIVE_INFINITY;
+    const shellOverflow =
+      shell instanceof HTMLElement
+        ? shell.scrollHeight - shell.clientHeight
+        : Number.POSITIVE_INFINITY;
+    result.checks.push({
+      name: "login-mfa-viewport",
+      visible: challengeVisible,
+      globalOverflow,
+      accessOverflow,
+      shellOverflow,
+      accessRect: rect(access),
+    });
+    if (!challengeVisible) failures.push("login did not render the MFA identity state");
+    if (globalOverflow > 2) {
       failures.push(
-        `floor table moved after selection (max delta ${maximumDelta.toFixed(2)}px)`,
+        `MFA creates global page scroll at ${window.innerWidth}px (${globalOverflow.toFixed(1)}px)`,
+      );
+    }
+    if (window.innerWidth >= 821 && accessOverflow > 2) {
+      failures.push(
+        `desktop MFA overflows its access panel (${accessOverflow.toFixed(1)}px)`,
       );
     }
   }
 
-  if (pathname === "/app/tables") {
-    const open = document.querySelector(
-      ".table-visual-card button.is-primary",
+  if (pathname === "/app/overview") {
+    const bell = document.querySelector(".alr-bell");
+    const bellButton = document.querySelector(".alr-bell-btn");
+    const badge = document.querySelector(".alr-bell-badge");
+    const bellRect = rect(bell);
+    const buttonRect = rect(bellButton);
+    const badgeRect = rect(badge);
+    const badgeContained = Boolean(
+      bellRect &&
+        badgeRect &&
+        badgeRect.top >= bellRect.top - 1 &&
+        badgeRect.right <= bellRect.right + 1 &&
+        badgeRect.bottom <= bellRect.bottom + 1 &&
+        badgeRect.left >= bellRect.left - 1,
     );
-    if (!(open instanceof HTMLElement)) {
+    result.checks.push({
+      name: "alerts-bell-composition",
+      bellRect,
+      buttonRect,
+      badgeRect,
+      badgeContained,
+    });
+    if (!buttonRect || buttonRect.width < 44 || buttonRect.height < 44) {
+      failures.push("alerts bell touch target is smaller than 44px");
+    }
+    if (badgeRect && !badgeContained) {
+      failures.push("alerts badge is clipped or escapes the bell composition");
+    }
+    if (bellButton instanceof HTMLElement) {
+      bellButton.click();
+      const dropdown = await waitFor(() => document.querySelector(".alr-dropdown"));
+      const dropdownRect = rect(dropdown);
+      result.checks.push({ name: "alerts-dropdown-viewport", dropdownRect });
+      if (
+        !dropdownRect ||
+        dropdownRect.left < -1 ||
+        dropdownRect.right > window.innerWidth + 1
+      ) {
+        failures.push("alerts dropdown escapes the viewport");
+      }
+      bellButton.click();
+    }
+
+    if (window.innerWidth >= 821) {
+      const collapse = document.querySelector(".ros-sidebar-collapse");
+      if (!(collapse instanceof HTMLElement)) {
+        failures.push("desktop shell exposes no sidebar collapse control");
+      } else {
+        const shell = document.querySelector(".ros-operations-shell");
+        if (!shell?.classList.contains("is-sidebar-collapsed")) {
+          collapse.click();
+          await waitFor(() =>
+            document
+              .querySelector(".ros-operations-shell")
+              ?.classList.contains("is-sidebar-collapsed"),
+          );
+        }
+        const sidebar = document.querySelector(".ros-sidebar");
+        const sidebarRect = rect(sidebar);
+        const footerRect = rect(document.querySelector(".sidebar-footer"));
+        const iconRects = [...document.querySelectorAll(".ros-sidebar .app-nav-icon")]
+          .map(rect)
+          .filter(Boolean);
+        const iconsContained = Boolean(
+          sidebarRect &&
+            iconRects.every(
+              (iconRect) =>
+                iconRect.left >= sidebarRect.left - 1 &&
+                iconRect.right <= sidebarRect.right + 1,
+            ),
+        );
+        result.checks.push({
+          name: "collapsed-sidebar-proportion",
+          sidebarRect,
+          footerRect,
+          iconsContained,
+          iconCount: iconRects.length,
+        });
+        if (!sidebarRect || sidebarRect.width < 92 || sidebarRect.width > 112) {
+          failures.push(
+            `collapsed sidebar width is outside the 92-112px premium rail (${sidebarRect?.width ?? 0}px)`,
+          );
+        }
+        if (!iconsContained) failures.push("collapsed sidebar clips navigation icons");
+        if (footerRect && footerRect.bottom > window.innerHeight + 1) {
+          failures.push("collapsed sidebar footer is below the viewport");
+        }
+      }
+    }
+  }
+
+  if (pathname === "/app/floor") {
+    const table = document.querySelector("[data-floor-table-id]");
+    const tables = [...document.querySelectorAll("[data-floor-table-id]")];
+    if (!(table instanceof HTMLElement) || tables.length < 8) {
+      failures.push("floor exposes no stable table interaction target");
+      return result;
+    }
+
+    const floorSnapshot = () => {
+      const viewport = document.querySelector(".salon-map-viewport");
+      const stage = document.querySelector(".salon-map-stage");
+      const canvas = document.querySelector(".salon-map-canvas");
+      return {
+        tables: Object.fromEntries(
+          [...document.querySelectorAll("[data-floor-table-id]")].map((item) => [
+            item.getAttribute("data-floor-table-id"),
+            rect(item),
+          ]),
+        ),
+        viewportScroll:
+          viewport instanceof HTMLElement
+            ? { left: viewport.scrollLeft, top: viewport.scrollTop }
+            : null,
+        stageScale:
+          stage instanceof HTMLElement
+            ? getComputedStyle(stage).getPropertyValue("--salon-map-scale").trim()
+            : null,
+        canvasTransform:
+          canvas instanceof HTMLElement ? getComputedStyle(canvas).transform : null,
+      };
+    };
+    const before = floorSnapshot();
+    table.click();
+    await settle();
+    await new Promise((resolvePromise) => window.setTimeout(resolvePromise, 180));
+    await settle();
+    const after = floorSnapshot();
+    const tableDeltas = Object.fromEntries(
+      Object.entries(before.tables).map(([id, beforeRect]) => {
+        const afterRect = after.tables[id];
+        if (!beforeRect || !afterRect) return [id, Number.POSITIVE_INFINITY];
+        return [
+          id,
+          Math.max(
+            Math.abs(afterRect.x - beforeRect.x),
+            Math.abs(afterRect.y - beforeRect.y),
+            Math.abs(afterRect.width - beforeRect.width),
+            Math.abs(afterRect.height - beforeRect.height),
+          ),
+        ];
+      }),
+    );
+    const maximumDelta = Math.max(...Object.values(tableDeltas));
+    const scrollDelta =
+      before.viewportScroll && after.viewportScroll
+        ? Math.max(
+            Math.abs(before.viewportScroll.left - after.viewportScroll.left),
+            Math.abs(before.viewportScroll.top - after.viewportScroll.top),
+          )
+        : Number.POSITIVE_INFINITY;
+    const scaleStable =
+      before.stageScale === after.stageScale &&
+      before.canvasTransform === after.canvasTransform;
+    result.checks.push({
+      name: "floor-selection-geometry",
+      tableDeltas,
+      maximumDelta,
+      scrollDelta,
+      scaleStable,
+      beforeScale: before.stageScale,
+      afterScale: after.stageScale,
+    });
+    if (maximumDelta > 0.5) {
+      failures.push(
+        `floor tables moved after selection (max delta ${maximumDelta.toFixed(2)}px)`,
+      );
+    }
+    if (scrollDelta > 0.5) {
+      failures.push(
+        `floor viewport panned after selection (${scrollDelta.toFixed(2)}px)`,
+      );
+    }
+    if (!scaleStable) failures.push("floor scale changed after table selection");
+
+    if (window.innerWidth >= 821) {
+      const body = document.querySelector(".salon-body");
+      const rail = document.querySelector(".salon-rail");
+      const bodyRect = rect(body);
+      const railRect = rect(rail);
+      const documentOverflow = document.documentElement.scrollWidth - window.innerWidth;
+      let railLastChildReachable = false;
+      let railOverflow = null;
+      if (rail instanceof HTMLElement) {
+        railOverflow = {
+          scrollHeight: rail.scrollHeight,
+          clientHeight: rail.clientHeight,
+          overflowY: getComputedStyle(rail).overflowY,
+        };
+        rail.scrollTop = Math.max(0, rail.scrollHeight - rail.clientHeight);
+        await settle();
+        const lastChildRect = rect(rail.lastElementChild);
+        const settledRailRect = rect(rail);
+        railLastChildReachable = Boolean(
+          lastChildRect &&
+            settledRailRect &&
+            lastChildRect.bottom <= settledRailRect.bottom + 2 &&
+            lastChildRect.top < settledRailRect.bottom,
+        );
+      }
+      result.checks.push({
+        name: "floor-command-rail-viewport",
+        bodyRect,
+        railRect,
+        railOverflow,
+        railLastChildReachable,
+        documentOverflow,
+      });
+      if (!railRect || railRect.right > window.innerWidth + 1) {
+        failures.push("floor command rail escapes the viewport horizontally");
+      }
+      if (!railRect || railRect.bottom > window.innerHeight + 1) {
+        failures.push(
+          `floor command rail extends below the viewport (${railRect?.bottom.toFixed(1) ?? "missing"}px > ${window.innerHeight}px; top ${railRect?.top.toFixed(1) ?? "missing"}px, height ${railRect?.height.toFixed(1) ?? "missing"}px)`,
+        );
+      }
+      if (!railLastChildReachable) {
+        failures.push("floor command rail hides its final operational content");
+      }
+      if (documentOverflow > 2) {
+        failures.push(`floor creates horizontal page overflow (${documentOverflow}px)`);
+      }
+    }
+  }
+
+  if (pathname === "/app/tables") {
+    const actions = [...document.querySelectorAll(
+      ".table-visual-card button.is-primary",
+    )];
+    const open = actions[0];
+    if (!(open instanceof HTMLElement) || actions.length < 2) {
       failures.push("table directory exposes no primary table action");
       return result;
     }
     open.click();
-    const dialogDeadline = Date.now() + 2_000;
-    let dialog = null;
-    while (Date.now() < dialogDeadline) {
-      await settle();
-      dialog = document.querySelector(
-        '.salon-modal[role="dialog"][aria-modal="true"]',
-      );
-      if (dialog instanceof HTMLElement) break;
-      await new Promise((resolve) => window.setTimeout(resolve, 50));
-    }
+    let dialog = await waitFor(() =>
+      document.querySelector('.salon-modal[role="dialog"][aria-modal="true"]'),
+    );
     const visible =
       dialog instanceof HTMLElement &&
       dialog.getBoundingClientRect().width > 0 &&
       getComputedStyle(dialog).visibility !== "hidden";
-    result.checks.push({ name: "table-operation-modal", visible });
+    const freeRect = rect(dialog);
+    const modernFreeState = dialog?.classList.contains("table-operation-v2") ?? false;
+    const freeBackgroundImage =
+      dialog instanceof HTMLElement ? getComputedStyle(dialog).backgroundImage : null;
+    result.checks.push({
+      name: "table-operation-free-modal",
+      visible,
+      modernFreeState,
+      freeRect,
+      freeBackgroundImage,
+    });
     if (!visible) failures.push("table primary action did not open its modal");
+    if (!modernFreeState) failures.push("free table modal still uses the legacy design");
+    if (freeBackgroundImage && freeBackgroundImage !== "none") {
+      failures.push("free table modal uses a forbidden gradient or image background");
+    }
+    if (
+      freeRect &&
+      (freeRect.top < -1 ||
+        freeRect.left < -1 ||
+        freeRect.right > window.innerWidth + 1 ||
+        freeRect.bottom > window.innerHeight + 1)
+    ) {
+      failures.push("free table modal escapes the viewport");
+    }
+
+    const close = dialog?.querySelector('[aria-label="Fechar"]');
+    if (close instanceof HTMLElement) {
+      close.click();
+      await settle();
+    }
+    const occupiedAction = actions[1];
+    if (occupiedAction instanceof HTMLElement) {
+      occupiedAction.click();
+      dialog = await waitFor(() =>
+        document.querySelector('.salon-modal[role="dialog"][aria-modal="true"]'),
+      );
+      const workPanel = await waitFor(() =>
+        document.querySelector(".table-operation-v2.is-work .salon-comanda"),
+      );
+      const occupiedRect = rect(dialog);
+      const modernOccupiedState =
+        dialog?.classList.contains("table-operation-v2") ?? false;
+      const productCount = dialog?.querySelectorAll(".salon-prod").length ?? 0;
+      const primaryAction = dialog?.querySelector(
+        ".table-operation-v2-primary-action, .salon-order-send",
+      );
+      const primaryStyle =
+        primaryAction instanceof HTMLElement ? getComputedStyle(primaryAction) : null;
+      result.checks.push({
+        name: "table-operation-occupied-modal",
+        visible: dialog instanceof HTMLElement,
+        modernOccupiedState,
+        workPanelVisible: workPanel instanceof HTMLElement,
+        productCount,
+        occupiedRect,
+        primaryBackground: primaryStyle?.backgroundColor ?? null,
+        primaryBackgroundImage: primaryStyle?.backgroundImage ?? null,
+      });
+      if (!modernOccupiedState || !(workPanel instanceof HTMLElement)) {
+        failures.push("occupied table modal did not reach the redesigned work state");
+      }
+      if (productCount < 3) {
+        failures.push(`occupied table modal renders only ${productCount} menu products`);
+      }
+      if (primaryStyle?.backgroundImage && primaryStyle.backgroundImage !== "none") {
+        failures.push("occupied table primary action uses a forbidden gradient");
+      }
+      if (
+        occupiedRect &&
+        (occupiedRect.top < -1 ||
+          occupiedRect.left < -1 ||
+          occupiedRect.right > window.innerWidth + 1 ||
+          occupiedRect.bottom > window.innerHeight + 1)
+      ) {
+        failures.push("occupied table modal escapes the viewport");
+      }
+
+      const customizerTrigger = dialog?.querySelector(".salon-prod-config");
+      if (!(customizerTrigger instanceof HTMLElement)) {
+        failures.push("table operation fixture exposes no product customizer");
+      } else {
+        customizerTrigger.focus({ preventScroll: true });
+        customizerTrigger.click();
+        const customizer = await waitFor(() => {
+          const candidate = dialog?.querySelector(
+            '.salon-customizer[role="dialog"][aria-modal="true"]',
+          );
+          return isVisible(candidate) ? candidate : null;
+        });
+        await settle();
+        const menuControls = dialog?.querySelector(".salon-menu-controls");
+        const menuScroll = dialog?.querySelector(".salon-menu-scroll");
+        const underlayInert = Boolean(
+          menuControls?.hasAttribute("inert") &&
+            menuScroll?.hasAttribute("inert") &&
+            menuControls?.getAttribute("aria-hidden") === "true" &&
+            menuScroll?.getAttribute("aria-hidden") === "true",
+        );
+        const customizerFocused = Boolean(
+          customizer instanceof HTMLElement &&
+            customizer.contains(document.activeElement),
+        );
+        document.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Escape",
+            code: "Escape",
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+        const customizerClosed = await waitFor(
+          () => !dialog?.querySelector(".salon-customizer") || null,
+        );
+        await settle();
+        const parentStillOpen = Boolean(
+          document.querySelector(
+            '.table-operation-v2[role="dialog"][aria-modal="true"]',
+          ),
+        );
+        const customizerFocusRestored =
+          document.activeElement === customizerTrigger;
+        result.checks.push({
+          name: "table-operation-customizer-lifecycle",
+          visible: customizer instanceof HTMLElement,
+          underlayInert,
+          customizerFocused,
+          customizerClosed: Boolean(customizerClosed),
+          parentStillOpen,
+          customizerFocusRestored,
+        });
+        if (!(customizer instanceof HTMLElement)) {
+          failures.push("product customizer does not open as a nested dialog");
+        }
+        if (!underlayInert) {
+          failures.push("product customizer leaves covered menu controls interactive");
+        }
+        if (!customizerFocused) {
+          failures.push("product customizer did not receive keyboard focus");
+        }
+        if (!customizerClosed || !parentStillOpen) {
+          failures.push("Escape does not close only the topmost product customizer");
+        }
+        if (!customizerFocusRestored) {
+          failures.push("product customizer does not restore its trigger focus");
+        }
+      }
+
+      const accountTab = dialog?.querySelector("#table-operation-tab-conta");
+      if (accountTab instanceof HTMLElement) {
+        accountTab.click();
+        await waitFor(() =>
+          dialog?.querySelector("#table-operation-panel-conta"),
+        );
+        const preBillTrigger = findButtonByText("pré-conta", dialog);
+        await auditDialogLifecycle({
+          name: "nested-document-preview",
+          opener: preBillTrigger,
+          dialogSelector: '.doc-modal[role="dialog"][aria-modal="true"]',
+          reopen: false,
+        });
+        const tableParentSurvived = Boolean(
+          document.querySelector(
+            '.table-operation-v2[role="dialog"][aria-modal="true"]',
+          ),
+        );
+        result.checks.push({
+          name: "nested-document-parent-survival",
+          tableParentSurvived,
+        });
+        if (!tableParentSurvived) {
+          failures.push("closing document preview also closes table operation");
+        }
+      } else {
+        failures.push("occupied table modal exposes no account tab");
+      }
+    }
   }
 
   if (pathname === "/app/delivery") {
@@ -1718,6 +3272,179 @@ async function browserInteractionAudit(pathname) {
         failures.push("courier registration action did not open its modal");
       }
     }
+  }
+
+  if (pathname === "/app/orders") {
+    const orderOpener = findButtonByText("novo pedido");
+    await auditDialogLifecycle({
+      name: "order-intake",
+      opener: orderOpener,
+      dialogSelector:
+        '.order-intake-modal[role="dialog"][aria-modal="true"]',
+    });
+
+    const intake = document.querySelector(
+      '.order-intake-modal[role="dialog"][aria-modal="true"]',
+    );
+    const deliveryTrigger = intake
+      ? findButtonByText("entrega", intake)
+      : null;
+    if (!(deliveryTrigger instanceof HTMLElement)) {
+      failures.push("order intake exposes no delivery handoff");
+    } else {
+      deliveryTrigger.focus({ preventScroll: true });
+      deliveryTrigger.click();
+      const deliveryDialog = await waitFor(() => {
+        const candidate = [...document.querySelectorAll(".ndl-modal")].find(
+          (element) =>
+            !element.classList.contains("order-intake-modal") &&
+            isVisible(element),
+        );
+        return candidate ?? null;
+      });
+      await settle();
+      const deliveryRect = rect(deliveryDialog);
+      const deliveryFocused = Boolean(
+        deliveryDialog instanceof HTMLElement &&
+          deliveryDialog.contains(document.activeElement),
+      );
+      const deliveryContained = Boolean(
+        deliveryRect &&
+          deliveryRect.top >= -1 &&
+          deliveryRect.left >= -1 &&
+          deliveryRect.right <= window.innerWidth + 1 &&
+          deliveryRect.bottom <= window.innerHeight + 1,
+      );
+      const transitionBodyLocked =
+        getComputedStyle(document.body).overflow === "hidden";
+      document.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          code: "Escape",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      const deliveryClosed = await waitFor(
+        () => !document.querySelector(".ndl-modal") || null,
+      );
+      await settle();
+      const handoffFocusRestored = document.activeElement === orderOpener;
+      result.checks.push({
+        name: "order-delivery-dialog-handoff",
+        visible: deliveryDialog instanceof HTMLElement,
+        deliveryRect,
+        deliveryContained,
+        deliveryFocused,
+        transitionBodyLocked,
+        deliveryClosed: Boolean(deliveryClosed),
+        handoffFocusRestored,
+      });
+      if (!(deliveryDialog instanceof HTMLElement) || !deliveryContained) {
+        failures.push("delivery handoff does not open a contained dialog");
+      }
+      if (!deliveryFocused) {
+        failures.push("delivery handoff dialog did not receive focus");
+      }
+      if (!transitionBodyLocked) {
+        failures.push("delivery handoff briefly unlocks background scroll");
+      }
+      if (!deliveryClosed || !handoffFocusRestored) {
+        failures.push("delivery handoff does not close and restore its launcher");
+      }
+      if (deliveryClosed && orderOpener?.isConnected) {
+        orderOpener.click();
+        await waitFor(() =>
+          document.querySelector(
+            '.order-intake-modal[role="dialog"][aria-modal="true"]',
+          ),
+        );
+        await settle();
+      }
+    }
+  }
+
+  if (pathname === "/app/cash") {
+    await auditDialogLifecycle({
+      name: "cash-open",
+      opener: findButtonByText("abrir caixa"),
+      dialogSelector: '.cash-dialog[role="dialog"][aria-modal="true"]',
+    });
+  }
+
+  if (pathname === "/app/inventory") {
+    await auditDialogLifecycle({
+      name: "inventory-ingredient",
+      opener: findButtonByText("novo ingrediente"),
+      dialogSelector:
+        '.inventory-dialog[role="dialog"][aria-modal="true"]',
+    });
+  }
+
+  if (pathname === "/app/customers") {
+    await auditDialogLifecycle({
+      name: "customer",
+      opener: findButtonByText("novo cliente"),
+    });
+  }
+
+  if (pathname === "/app/reservations") {
+    await auditDialogLifecycle({
+      name: "reservation",
+      opener: findButtonByText("nova reserva"),
+    });
+  }
+
+  if (pathname === "/app/settings") {
+    const settingsNavigation = document.querySelector(".set-nav");
+    const usersNavigation = settingsNavigation
+      ? findButtonByText("usu", settingsNavigation)
+      : null;
+    if (usersNavigation instanceof HTMLElement) {
+      usersNavigation.click();
+      await waitFor(() => document.querySelector(".adm-page"));
+      const usersPanel = document.querySelector(".adm-list-head");
+      await auditDialogLifecycle({
+        name: "access-user",
+        opener: usersPanel ? findButtonByText("novo", usersPanel) : null,
+      });
+    } else {
+      failures.push("settings exposes no users and roles navigation");
+    }
+  }
+
+  if (pathname === "/platform") {
+    const platformClient = await waitFor(() => document.querySelector(".pc-client"));
+    await auditDialogLifecycle({
+      name: "platform-tenant",
+      opener: platformClient,
+      dialogSelector: '.pc-drawer[role="dialog"][aria-modal="true"]',
+    });
+  }
+
+  if (pathname === "/platform/tenants/quality-tenant/plan") {
+    const drawer = document.querySelector('.pc-drawer[role="dialog"][aria-modal="true"]');
+    const drawerRect = rect(drawer);
+    const scrollRegion = drawer?.querySelector(".pc-drawer-scroll");
+    const drawerContained = Boolean(
+      drawerRect &&
+        drawerRect.top >= -1 &&
+        drawerRect.left >= -1 &&
+        drawerRect.right <= window.innerWidth + 1 &&
+        drawerRect.bottom <= window.innerHeight + 1,
+    );
+    const drawerScrollable =
+      scrollRegion instanceof HTMLElement &&
+      ["auto", "scroll"].includes(getComputedStyle(scrollRegion).overflowY);
+    result.checks.push({
+      name: "platform-tenant-route-drawer",
+      drawerRect,
+      drawerContained,
+      drawerScrollable,
+      focusInside: drawer instanceof HTMLElement && drawer.contains(document.activeElement),
+    });
+    if (!drawerContained) failures.push("platform tenant route drawer escapes the viewport");
+    if (!drawerScrollable) failures.push("platform tenant route drawer has no internal scroll region");
   }
 
   return result;
@@ -1782,9 +3509,9 @@ async function auditStructuralBaseline(results, { baselinePath, update }) {
       .sort(([left], [right]) => left.localeCompare(right)),
   );
   const manifest = {
-    version: 1,
+    version: 2,
     purpose:
-      "Cross-platform structural baseline for the 30-case browser quality matrix.",
+      "Cross-machine Chromium structural and visual-geometry baseline for the full multi-viewport browser quality matrix.",
     screenshotPolicy:
       "PNG SHA-256 values are diagnostic evidence only; pixel hashes do not block cross-OS builds.",
     updateCommand: "pnpm check:web:browser:update",
@@ -1813,7 +3540,7 @@ async function auditStructuralBaseline(results, { baselinePath, update }) {
   if (!existsSync(baselinePath)) {
     return {
       failures: [
-        `structural baseline is missing at ${baselineLabel}; review the 30 screenshots and run ${manifest.updateCommand}`,
+        `structural baseline is missing at ${baselineLabel}; review the full screenshot matrix and run ${manifest.updateCommand}`,
       ],
       summary: {
         mode: "missing",
@@ -1840,7 +3567,7 @@ async function auditStructuralBaseline(results, { baselinePath, update }) {
   }
 
   const failures = [];
-  if (expected.version !== 1 || !expected.entries) {
+  if (expected.version !== 2 || !expected.entries) {
     failures.push(
       `structural baseline schema is unsupported at ${baselineLabel}`,
     );
@@ -1906,6 +3633,7 @@ function structuralContract(result) {
     visibleSectionCount: structure.visibleSectionCount,
     visibleDialogCount: structure.visibleDialogCount,
     visibleLandmarkCount: structure.visibleLandmarkCount,
+    visualAnchors: structure.visualAnchors,
   };
 }
 

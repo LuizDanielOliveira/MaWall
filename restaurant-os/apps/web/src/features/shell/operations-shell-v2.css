@@ -1,6 +1,6 @@
   [data-ui-version="2"].ros-operations-shell {
     --ros-sidebar-expanded: 288px;
-    --ros-sidebar-collapsed: 84px;
+    --ros-sidebar-collapsed: 104px;
     min-height: 100dvh;
     grid-template-columns: var(--ros-sidebar-expanded) minmax(0, 1fr);
     background: var(--ros-canvas, #f4f7f5);
@@ -413,7 +413,16 @@
   }
 
   .ros-operations-shell .app-topbar-actions .ds-realtime {
+    inline-size: 140px;
+    min-inline-size: 140px;
+    justify-content: center;
     padding: 0 13px;
+  }
+
+  .ros-operations-shell .app-topbar-actions .ds-realtime-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .ros-operations-shell .app-topbar-actions .topbar-refresh {
@@ -444,8 +453,8 @@
   }
 
   .ros-operations-shell.is-sidebar-collapsed .ros-sidebar {
-    gap: 16px;
-    padding: 18px 16px 16px;
+    gap: 12px;
+    padding: 16px 14px 14px;
   }
   .ros-operations-shell.is-sidebar-collapsed .app-brand-copy,
   .ros-operations-shell.is-sidebar-collapsed .ros-command-trigger > span,
@@ -459,22 +468,23 @@
 
   .ros-operations-shell.is-sidebar-collapsed .ros-sidebar-collapse {
     position: static;
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
   }
 
   .ros-operations-shell.is-sidebar-collapsed .ros-brand {
     display: grid;
     grid-template-columns: 1fr;
     justify-items: center;
-    gap: 12px;
+    gap: 10px;
     min-height: auto;
-    padding: 0 0 16px;
+    padding: 0 0 12px;
   }
 
   .ros-operations-shell.is-sidebar-collapsed .ros-brand-mark {
-    width: 46px;
-    height: 46px;
+    width: 50px;
+    height: 50px;
+    border-radius: 16px;
   }
 
   .ros-operations-shell.is-sidebar-collapsed .ros-command-trigger,
@@ -483,29 +493,109 @@
   .ros-operations-shell.is-sidebar-collapsed .user-chip {
     grid-template-columns: 1fr;
     justify-content: center;
-    width: 52px;
+    width: 60px;
     margin-inline: auto;
     padding-inline: 6px;
   }
 
   .ros-operations-shell.is-sidebar-collapsed .ros-command-trigger,
   .ros-operations-shell.is-sidebar-collapsed .ros-operation-context {
-    width: 48px;
-    min-height: 48px;
+    width: 56px;
+    min-height: 52px;
   }
 
   .ros-operations-shell.is-sidebar-collapsed .ros-operation-context { justify-items: center; margin-top: 0; }
-  .ros-operations-shell.is-sidebar-collapsed .app-nav-link { min-height: 52px; }
-  .ros-operations-shell.is-sidebar-collapsed .app-nav-icon { margin-inline: auto; }
+  .ros-operations-shell.is-sidebar-collapsed .app-nav {
+    padding: 4px 6px 14px;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+  .ros-operations-shell.is-sidebar-collapsed .app-nav-group {
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .ros-operations-shell.is-sidebar-collapsed .app-nav-link { min-height: 58px; border-radius: 18px; }
+  .ros-operations-shell.is-sidebar-collapsed .app-nav-icon {
+    width: 42px;
+    height: 42px;
+    margin-inline: auto;
+    border-radius: 14px;
+  }
   .ros-operations-shell.is-sidebar-collapsed .app-nav-link:hover { transform: none; }
   .ros-operations-shell.is-sidebar-collapsed .app-nav-link::before { left: 1px; height: 30px; }
-  .ros-operations-shell.is-sidebar-collapsed .sidebar-footer { justify-items: center; }
-  .ros-operations-shell.is-sidebar-collapsed .user-chip { min-height: 52px; }
+  .ros-operations-shell.is-sidebar-collapsed .sidebar-footer {
+    gap: 8px;
+    justify-items: center;
+    padding-top: 10px;
+  }
+  .ros-operations-shell.is-sidebar-collapsed .user-chip { min-height: 58px; border-radius: 17px; }
+  .ros-operations-shell.is-sidebar-collapsed .user-avatar {
+    width: 42px;
+    height: 42px;
+    border-radius: 14px;
+  }
   .ros-operations-shell.is-sidebar-collapsed .sidebar-logout {
-    width: 52px;
-    min-height: 44px;
+    width: 60px;
+    min-height: 48px;
     padding: 0;
+    border-radius: 15px;
     font-size: 0;
+  }
+
+  @media (max-height: 820px) and (min-width: 981px) {
+    .ros-operations-shell.is-sidebar-collapsed .ros-sidebar {
+      gap: 9px;
+      padding-block: 12px;
+    }
+
+    .ros-operations-shell.is-sidebar-collapsed .ros-brand {
+      gap: 4px;
+      padding-bottom: 9px;
+    }
+
+    .ros-operations-shell.is-sidebar-collapsed .ros-brand-mark {
+      width: 44px;
+      height: 44px;
+    }
+
+    .ros-operations-shell.is-sidebar-collapsed .ros-sidebar-collapse {
+      width: 42px;
+      height: 42px;
+    }
+
+    .ros-operations-shell.is-sidebar-collapsed .ros-command-trigger,
+    .ros-operations-shell.is-sidebar-collapsed .ros-operation-context {
+      min-height: 48px;
+    }
+
+    .ros-operations-shell.is-sidebar-collapsed .app-nav {
+      padding-top: 2px;
+      padding-bottom: 8px;
+    }
+
+    .ros-operations-shell.is-sidebar-collapsed .app-nav-group {
+      gap: 5px;
+      margin-bottom: 9px;
+    }
+
+    .ros-operations-shell.is-sidebar-collapsed .app-nav-link {
+      min-height: 52px;
+    }
+
+    .ros-operations-shell.is-sidebar-collapsed .sidebar-footer {
+      gap: 4px;
+      padding-top: 8px;
+    }
+
+    .ros-operations-shell.is-sidebar-collapsed .user-chip,
+    .ros-operations-shell.is-sidebar-collapsed .sidebar-logout {
+      min-height: 46px;
+    }
+
+    .ros-operations-shell.is-sidebar-collapsed .user-avatar {
+      width: 38px;
+      height: 38px;
+    }
   }
 
   .ros-operations-shell > .ros-command-backdrop {
@@ -615,8 +705,21 @@
     [data-ui-version="2"].ros-operations-shell,
     [data-ui-version="2"].ros-operations-shell.is-sidebar-collapsed { display: block; }
     .ros-operations-shell .ros-topbar-context { display: none; }
-    .ros-operations-shell .ros-sidebar { position: fixed; width: min(320px, calc(100vw - 34px)); padding: 18px 14px 14px; transform: translateX(-105%); transition: transform 260ms cubic-bezier(.16, 1, .3, 1); }
-    .ros-operations-shell .ros-sidebar.is-open { transform: translateX(0); }
+    .ros-operations-shell .ros-sidebar {
+      position: fixed;
+      width: min(320px, calc(100vw - 34px));
+      padding: 18px 14px 14px;
+      visibility: hidden;
+      transform: translateX(-105%);
+      transition:
+        transform 260ms cubic-bezier(.16, 1, .3, 1),
+        visibility 0s linear 260ms;
+    }
+    .ros-operations-shell .ros-sidebar.is-open {
+      visibility: visible;
+      transform: translateX(0);
+      transition-delay: 0s;
+    }
     .ros-operations-shell.is-sidebar-collapsed .app-brand-copy,
     .ros-operations-shell.is-sidebar-collapsed .ros-command-trigger > span,
     .ros-operations-shell.is-sidebar-collapsed .ros-operation-context > div,
@@ -667,6 +770,11 @@
     .ros-operations-shell .app-topbar-actions { gap: 6px; }
     .ros-operations-shell .topbar-refresh,
     .ros-operations-shell .ds-realtime-label { display: none; }
+    .ros-operations-shell .app-topbar-actions .ds-realtime {
+      inline-size: 44px;
+      min-inline-size: 44px;
+      padding: 0;
+    }
     .ros-operations-shell > .ros-command-backdrop { padding: 0; align-items: stretch; }
     .ros-operations-shell .ros-command-palette { width: 100%; max-height: 100dvh; border: 0; border-radius: 0; }
     .ros-operations-shell .ros-command-heading { padding: 20px 18px 14px; }

@@ -337,16 +337,16 @@ button.ds-metric-clickable {
   z-index: 1200;
   display: grid;
   place-items: center;
-  padding: 24px;
+  padding: 12px;
   background: rgba(12, 16, 28, 0.5);
   backdrop-filter: blur(4px);
 }
 
 .ds-modal {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   width: 100%;
-  max-height: min(88vh, 920px);
+  max-height: min(920px, calc(100dvh - 24px));
   background: var(--surface);
   border-radius: var(--radius-lg, 17px);
   border: 1px solid var(--border);
@@ -418,8 +418,10 @@ button.ds-metric-clickable {
 }
 
 .ds-modal-body {
-  flex: 1;
+  min-height: 0;
   overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   padding: 18px;
 }
 
@@ -710,14 +712,8 @@ button.ds-metric-clickable {
 
 .ds-skeleton {
   display: block;
-  background: linear-gradient(
-    90deg,
-    var(--surface-2) 25%,
-    var(--surface-3) 37%,
-    var(--surface-2) 63%
-  );
-  background-size: 400% 100%;
-  animation: ds-shimmer 1.3s ease-in-out infinite;
+  background: var(--surface-3);
+  animation: ds-skeleton-pulse 1.3s ease-in-out infinite alternate;
 }
 
 .ds-skeleton-text {
@@ -726,12 +722,12 @@ button.ds-metric-clickable {
   gap: 8px;
 }
 
-@keyframes ds-shimmer {
-  0% {
-    background-position: 100% 50%;
+@keyframes ds-skeleton-pulse {
+  from {
+    opacity: 0.52;
   }
-  100% {
-    background-position: 0 50%;
+  to {
+    opacity: 1;
   }
 }
 

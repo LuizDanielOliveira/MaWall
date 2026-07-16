@@ -50,6 +50,7 @@ import {
 } from '../../lib/dashboard-route';
 import '../../features/shell/operations-shell-v2.css';
 import { RestaurantOsMark } from '../../design-system/v2/BrandMark';
+import { acquireBodyScrollLock } from '../../ui/dialog-lifecycle';
 
 export type AppSection = DashboardSection;
 
@@ -297,6 +298,11 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [isCompactNavigation, setIsCompactNavigation] = useState(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(max-width: 980px)').matches
+      : false,
+  );
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     if (typeof window === 'undefined') return false;
     return window.localStorage.getItem('ros-sidebar-collapsed') === 'true';
@@ -321,6 +327,30 @@ export function AppShell({
   const { t } = useTranslation();
   useIdleLogout();
   navSearchOpenRef.current = navSearchOpen;
+  const mobileMenuActive = isCompactNavigation && mobileOpen;
+  const mobileBackgroundUnavailable = mobileMenuActive || navSearchOpen;
+  const sidebarUnavailable =
+    navSearchOpen || (isCompactNavigation && !mobileMenuActive);
+
+  useEffect(() => {
+    const compactNavigation = window.matchMedia('(max-width: 980px)');
+    const synchronizeNavigationMode = (matches: boolean) => {
+      setIsCompactNavigation(matches);
+      if (!matches) {
+        focusAfterMobileCloseRef.current = 'main';
+        setMobileOpen(false);
+      }
+    };
+    const handleNavigationModeChange = (event: MediaQueryListEvent) => {
+      synchronizeNavigationMode(event.matches);
+    };
+
+    synchronizeNavigationMode(compactNavigation.matches);
+    compactNavigation.addEventListener('change', handleNavigationModeChange);
+    return () => {
+      compactNavigation.removeEventListener('change', handleNavigationModeChange);
+    };
+  }, []);
 
   // Fase 9 (Salto 3): a Sinapse te chamando — badge de nudge no launcher global.
   const initiativeQuery = useQuery({
@@ -459,6 +489,11 @@ export function AppShell({
     };
   }, [navSearchOpen]);
 
+  useEffect(() => {
+    if (!navSearchOpen) return;
+    return acquireBodyScrollLock();
+  }, [navSearchOpen]);
+
   function toggleSidebar() {
     setSidebarCollapsed((current) => {
       const next = !current;
@@ -470,17 +505,17 @@ export function AppShell({
   useEffect(() => {
     document.title = `${t(`nav.${activeItem.id}.label`)} · Restaurant OS`;
 
-    if (mobileOpen) return;
+    if (mobileMenuActive) return;
     if (previousSectionRef.current === activeSection) return;
     previousSectionRef.current = activeSection;
     const focusFrame = window.requestAnimationFrame(() => {
       mainRef.current?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(focusFrame);
-  }, [activeItem.id, activeSection, mobileOpen, t]);
+  }, [activeItem.id, activeSection, mobileMenuActive, t]);
 
   useEffect(() => {
-    if (!mobileOpen) {
+    if (!mobileMenuActive) {
       if (!wasMobileOpenRef.current) return;
       wasMobileOpenRef.current = false;
 
@@ -497,6 +532,7 @@ export function AppShell({
     }
 
     wasMobileOpenRef.current = true;
+    const releaseBodyScrollLock = acquireBodyScrollLock();
 
     const focusFrame = window.requestAnimationFrame(() => {
       if (navSearchOpenRef.current) return;
@@ -547,12 +583,13 @@ export function AppShell({
       window.cancelAnimationFrame(focusFrame);
       document.removeEventListener('keydown', closeOnEscape);
       document.removeEventListener('keydown', containFocus);
+      releaseBodyScrollLock();
     };
-  }, [mobileOpen]);
+  }, [mobileMenuActive]);
 
   function selectSection(section: AppSection) {
     onSectionChange(section);
-    if (mobileOpen) {
+    if (mobileMenuActive) {
       focusAfterMobileCloseRef.current = 'main';
       setMobileOpen(false);
       return;
@@ -659,8 +696,8 @@ export function AppShell({
       <a
         className="skip-link"
         href="#main-content"
-        inert={mobileOpen || navSearchOpen ? true : undefined}
-        aria-hidden={mobileOpen || navSearchOpen ? true : undefined}
+        inert={mobileBackgroundUnavailable ? true : undefined}
+        aria-hidden={mobileBackgroundUnavailable ? true : undefined}
       >
         Pular para o conteúdo principal
       </a>
@@ -668,12 +705,11 @@ export function AppShell({
       <aside
         ref={sidebarRef}
         id="primary-navigation"
-        className={mobileOpen ? 'app-sidebar ros-sidebar is-open' : 'app-sidebar ros-sidebar'}
-        role={mobileOpen ? 'dialog' : undefined}
-        aria-modal={mobileOpen ? true : undefined}
-        tabIndex={mobileOpen ? -1 : undefined}
-        inert={navSearchOpen ? true : undefined}
-        aria-hidden={navSearchOpen ? true : undefined}
+        className={mobileMenuActive ? 'app-sidebar ros-sidebar is-open' : 'app-sidebar ros-sidebar'}
+        role={mobileMenuActive ? 'dialog' : undefined}
+        aria-modal={mobileMenuActive ? true : undefined}
+        tabIndex={mobileMenuActive ? -1 : undefined}
+        inert={sidebarUnavailable ? true : undefined}
         aria-label="Navegação principal"
       >
         <div className="app-brand ros-brand">
@@ -706,6 +742,7 @@ export function AppShell({
           type="button"
           className="ros-command-trigger"
           onClick={openCommandPalette}
+          title={sidebarCollapsed ? 'Buscar no sistema' : undefined}
           aria-label="Buscar uma área ou ação"
           aria-haspopup="dialog"
           aria-expanded={navSearchOpen}
@@ -716,7 +753,11 @@ export function AppShell({
           <kbd>⌘ K</kbd>
         </button>
 
-        <div className="ros-operation-context" aria-label="Contexto atual">
+        <div
+          className="ros-operation-context"
+          aria-label="Contexto atual"
+          title={sidebarCollapsed ? `${profileLabel} · turno em andamento` : undefined}
+        >
           <span className="ros-live-dot" aria-hidden="true" />
           <div>
             <strong>{profileLabel}</strong>
@@ -769,14 +810,25 @@ export function AppShell({
           </div>
 
           {user?.isSuperAdmin && (
-            <a className="sidebar-logout sidebar-platform" href="/platform">
+            <a
+              className="sidebar-logout sidebar-platform"
+              href="/platform"
+              aria-label={String(t('nav.platform'))}
+              title={sidebarCollapsed ? String(t('nav.platform')) : undefined}
+            >
               <ShieldCheck size={16} />
               {t('nav.platform')}
             </a>
           )}
 
           {onLogout && (
-            <button type="button" className="sidebar-logout" onClick={onLogout}>
+            <button
+              type="button"
+              className="sidebar-logout"
+              onClick={onLogout}
+              aria-label={String(t('nav.logout'))}
+              title={sidebarCollapsed ? String(t('nav.logout')) : undefined}
+            >
               <LogOut size={16} />
               {t('nav.logout')}
             </button>
@@ -882,7 +934,7 @@ export function AppShell({
         </div>
       )}
 
-      {mobileOpen && (
+      {mobileMenuActive && (
         <button
           type="button"
           className="app-sidebar-backdrop"
@@ -900,8 +952,8 @@ export function AppShell({
         className="app-main"
         data-active-section={activeSection}
         tabIndex={-1}
-        inert={mobileOpen || navSearchOpen ? true : undefined}
-        aria-hidden={mobileOpen || navSearchOpen ? true : undefined}
+        inert={mobileBackgroundUnavailable ? true : undefined}
+        aria-hidden={mobileBackgroundUnavailable ? true : undefined}
         aria-label={`${t(`nav.${activeItem.id}.label`)} — ${t(`nav.${activeItem.id}.desc`)}`}
       >
         <header className="app-topbar">
@@ -912,7 +964,7 @@ export function AppShell({
               className="mobile-menu-button"
               onClick={openMobileMenu}
               aria-label="Abrir menu"
-              aria-expanded={mobileOpen}
+              aria-expanded={mobileMenuActive}
               aria-controls="primary-navigation"
             >
               <Menu size={20} />
@@ -975,8 +1027,8 @@ export function AppShell({
         <button
           type="button"
           className={`sinapse-fab${nudges.length > 0 ? ' has-nudge' : ''}`}
-          inert={mobileOpen || navSearchOpen ? true : undefined}
-          aria-hidden={mobileOpen || navSearchOpen ? true : undefined}
+          inert={mobileBackgroundUnavailable ? true : undefined}
+          aria-hidden={mobileBackgroundUnavailable ? true : undefined}
           onClick={onAskSinapse}
           title={
             topNudge
@@ -999,8 +1051,8 @@ export function AppShell({
         <nav
           className="role-mobile-dock"
           aria-label="Atalhos do perfil"
-          inert={mobileOpen || navSearchOpen ? true : undefined}
-          aria-hidden={mobileOpen || navSearchOpen ? true : undefined}
+          inert={mobileBackgroundUnavailable ? true : undefined}
+          aria-hidden={mobileBackgroundUnavailable ? true : undefined}
         >
           {visibleSections.slice(0, 5).map((section) => (
             <a

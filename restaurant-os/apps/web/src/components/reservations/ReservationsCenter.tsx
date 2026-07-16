@@ -21,8 +21,9 @@ import {
   UserX,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { formatTime as fmtTime } from "../../ui/formatters";
+import { Modal } from "../../ui/components";
 import {
   ApiError,
   api,
@@ -737,7 +738,17 @@ function ReservationRow({
       </div>
       <div className="rsv-card-main">
         <div className="rsv-card-line">
-          <strong>{reservation.name}</strong>
+          <button
+            type="button"
+            className="rsv-card-select"
+            aria-label={`Abrir detalhes da reserva de ${reservation.name}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              onSelect();
+            }}
+          >
+            {reservation.name}
+          </button>
           <span className={`rsv-pill tone-${status.tone}`}>{status.label}</span>
           {timing.priority === "high" && (
             <span className="rsv-alert-chip">
@@ -853,7 +864,17 @@ function WaitlistRow({
       </div>
       <div className="rsv-card-main">
         <div className="rsv-card-line">
-          <strong>{entry.name}</strong>
+          <button
+            type="button"
+            className="rsv-card-select"
+            aria-label={`Abrir detalhes da espera de ${entry.name}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              onSelect();
+            }}
+          >
+            {entry.name}
+          </button>
           <span className={`rsv-pill tone-${status.tone}`}>{status.label}</span>
           {freeTables > 0 && active && (
             <span className="rsv-alert-chip is-soft">Mesa possivel</span>
@@ -1145,15 +1166,31 @@ function SeatDialog({
   }
 
   return (
-    <div className="cust-modal-backdrop" onMouseDown={onClose}>
-      <div className="cust-modal rsv-modal" onMouseDown={(e) => e.stopPropagation()}>
-        <header>
-          <strong>{title}</strong>
-          <button onClick={onClose} aria-label="Fechar">
-            <X size={18} />
+    <Modal
+      title={title}
+      subtitle={`Mesas compatíveis para ${partySize} pessoa(s)`}
+      size="lg"
+      onClose={onClose}
+      className="cust-modal cust-modal-v2 rsv-modal"
+      bodyClassName="cust-modal-ds-body"
+      footerClassName="cust-modal-ds-foot"
+      footer={
+        <>
+          <button type="button" className="cust-ghost" onClick={onClose}>
+            Cancelar
           </button>
-        </header>
-        <div className="rsv-seat-body">
+          <button
+            type="button"
+            className="cust-primary"
+            onClick={() => void confirm()}
+            disabled={saving || (requireTable && !selected)}
+          >
+            {saving ? "Sentando..." : "Sentar e abrir mesa"}
+          </button>
+        </>
+      }
+    >
+      <div className="rsv-seat-body">
           <p className="cust-muted" style={{ padding: 0, textAlign: "left" }}>
             Mesas livres e sem conflito para {partySize} pessoa(s).
           </p>
@@ -1175,22 +1212,9 @@ function SeatDialog({
               ))}
             </div>
           )}
-          {error && <div className="cust-form-error">{error}</div>}
-          <div className="cust-modal-actions">
-            <button className="cust-ghost" onClick={onClose}>
-              Cancelar
-            </button>
-            <button
-              className="cust-primary"
-              onClick={confirm}
-              disabled={saving || (requireTable && !selected)}
-            >
-              {saving ? "Sentando..." : "Sentar e abrir mesa"}
-            </button>
-          </div>
-        </div>
+        {error && <div className="cust-form-error" role="alert">{error}</div>}
       </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -1234,6 +1258,7 @@ function ReservationFormDialog({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const formId = useId();
   const [name, setName] = useState(reservation?.name ?? "");
   const [phone, setPhone] = useState(reservation?.phone ?? "");
   const [partySize, setPartySize] = useState(reservation?.partySize ?? 2);
@@ -1287,20 +1312,42 @@ function ReservationFormDialog({
   });
 
   return (
-    <div className="cust-modal-backdrop" onMouseDown={onClose}>
-      <div className="cust-modal rsv-modal" onMouseDown={(e) => e.stopPropagation()}>
-        <header>
-          <strong>{reservation ? "Editar reserva" : "Nova reserva"}</strong>
-          <button onClick={onClose} aria-label="Fechar">
-            <X size={18} />
+    <Modal
+      title={reservation ? "Editar reserva" : "Nova reserva"}
+      subtitle="Horário, tamanho do grupo e mesa sugerida"
+      size="lg"
+      onClose={onClose}
+      className="cust-modal cust-modal-v2 rsv-modal"
+      bodyClassName="cust-modal-ds-body"
+      footerClassName="cust-modal-ds-foot"
+      footer={
+        <>
+          <button type="button" className="cust-ghost" onClick={onClose}>
+            Cancelar
           </button>
-        </header>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            save.mutate();
-          }}
-        >
+          <button
+            type="submit"
+            form={formId}
+            className="cust-primary"
+            disabled={save.isPending}
+          >
+            {save.isPending
+              ? "Salvando..."
+              : reservation
+                ? "Salvar reserva"
+                : "Criar reserva"}
+          </button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        className="cust-modal-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          save.mutate();
+        }}
+      >
           <label>
             Cliente / nome*
             <input
@@ -1386,26 +1433,9 @@ function ReservationFormDialog({
           {suggestionsQuery.isFetching && (
             <span className="rsv-form-hint">Atualizando mesas sugeridas...</span>
           )}
-          {error && <div className="cust-form-error">{error}</div>}
-          <div className="cust-modal-actions">
-            <button type="button" className="cust-ghost" onClick={onClose}>
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              className="cust-primary"
-              disabled={save.isPending}
-            >
-              {save.isPending
-                ? "Salvando..."
-                : reservation
-                  ? "Salvar reserva"
-                  : "Criar reserva"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        {error && <div className="cust-form-error" role="alert">{error}</div>}
+      </form>
+    </Modal>
   );
 }
 
@@ -1420,6 +1450,7 @@ function WaitlistFormDialog({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const formId = useId();
   const [name, setName] = useState(entry?.name ?? "");
   const [phone, setPhone] = useState(entry?.phone ?? "");
   const [partySize, setPartySize] = useState(entry?.partySize ?? 2);
@@ -1445,20 +1476,42 @@ function WaitlistFormDialog({
   });
 
   return (
-    <div className="cust-modal-backdrop" onMouseDown={onClose}>
-      <div className="cust-modal rsv-modal" onMouseDown={(e) => e.stopPropagation()}>
-        <header>
-          <strong>{entry ? "Editar fila" : "Nova entrada na fila"}</strong>
-          <button onClick={onClose} aria-label="Fechar">
-            <X size={18} />
+    <Modal
+      title={entry ? "Editar fila" : "Nova entrada na fila"}
+      subtitle="Contato, tamanho do grupo e previsão de espera"
+      size="lg"
+      onClose={onClose}
+      className="cust-modal cust-modal-v2 rsv-modal"
+      bodyClassName="cust-modal-ds-body"
+      footerClassName="cust-modal-ds-foot"
+      footer={
+        <>
+          <button type="button" className="cust-ghost" onClick={onClose}>
+            Cancelar
           </button>
-        </header>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            save.mutate();
-          }}
-        >
+          <button
+            type="submit"
+            form={formId}
+            className="cust-primary"
+            disabled={save.isPending}
+          >
+            {save.isPending
+              ? "Salvando..."
+              : entry
+                ? "Salvar fila"
+                : "Adicionar a fila"}
+          </button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        className="cust-modal-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          save.mutate();
+        }}
+      >
           <label>
             Cliente / nome*
             <input
@@ -1508,26 +1561,9 @@ function WaitlistFormDialog({
               placeholder="Preferencia, restricao ou contexto do cliente"
             />
           </label>
-          {error && <div className="cust-form-error">{error}</div>}
-          <div className="cust-modal-actions">
-            <button type="button" className="cust-ghost" onClick={onClose}>
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              className="cust-primary"
-              disabled={save.isPending}
-            >
-              {save.isPending
-                ? "Salvando..."
-                : entry
-                  ? "Salvar fila"
-                  : "Adicionar a fila"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        {error && <div className="cust-form-error" role="alert">{error}</div>}
+      </form>
+    </Modal>
   );
 }
 

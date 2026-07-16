@@ -282,7 +282,11 @@ export function LoginPage() {
           </motion.footer>
         </section>
 
-        <section className="login-access" aria-labelledby="login-title">
+        <section
+          className={`login-access${challenge ? " is-challenge" : ""}`}
+          aria-labelledby="login-title"
+          data-auth-stage={challenge ? "mfa" : "credentials"}
+        >
           <motion.div
             className="login-access-inner"
             initial={reduceMotion ? false : { opacity: 0, x: 18 }}

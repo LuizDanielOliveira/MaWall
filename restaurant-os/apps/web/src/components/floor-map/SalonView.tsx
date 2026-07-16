@@ -45,6 +45,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type WheelEvent as ReactWheelEvent,
 } from "react";
@@ -82,6 +83,34 @@ import "../../features/floor/floor-v2.css";
 
 type SalonViewMode = "operation" | "xray" | "heatmap";
 type SalonSurfaceMode = "spatial" | "list";
+
+const SALON_VIEW_MODES: readonly SalonViewMode[] = [
+  "operation",
+  "xray",
+  "heatmap",
+];
+const SALON_HEAT_MODES: readonly HeatMode[] = [
+  "consumo",
+  "permanencia",
+  "atraso",
+  "movimento",
+];
+
+function nextRovingIndex(
+  key: string,
+  currentIndex: number,
+  itemCount: number,
+): number | null {
+  if (key === "ArrowRight" || key === "ArrowDown") {
+    return (currentIndex + 1) % itemCount;
+  }
+  if (key === "ArrowLeft" || key === "ArrowUp") {
+    return (currentIndex - 1 + itemCount) % itemCount;
+  }
+  if (key === "Home") return 0;
+  if (key === "End") return itemCount - 1;
+  return null;
+}
 
 type SalonViewProps = {
   token: string | null;
@@ -235,7 +264,12 @@ function finiteNumber(value: unknown, fallback: number) {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
-function boundedNumber(value: unknown, fallback: number, min: number, max: number) {
+function boundedNumber(
+  value: unknown,
+  fallback: number,
+  min: number,
+  max: number,
+) {
   return Math.min(max, Math.max(min, finiteNumber(value, fallback)));
 }
 
@@ -254,7 +288,9 @@ function canonicalTableCode(value: unknown) {
 }
 
 function safeSpatialType(value: unknown) {
-  const type = recordString(value, "object").toLowerCase().replace(/[^a-z0-9_-]/g, "");
+  const type = recordString(value, "object")
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, "");
   return type || "object";
 }
 
@@ -272,14 +308,16 @@ function tableSourceFor(
       object.tableId === table.id &&
       (object.type == null || safeSpatialType(object.type) === "table"),
   );
-  if (mapObject) return { source: floorObjectRecord(mapObject), legacyTopLeft: false };
+  if (mapObject)
+    return { source: floorObjectRecord(mapObject), legacyTopLeft: false };
 
   const tableObject = table.floorObjects?.find(
     (object) =>
       (object.tableId === table.id || !object.tableId) &&
       (object.type == null || safeSpatialType(object.type) === "table"),
   );
-  if (tableObject) return { source: floorObjectRecord(tableObject), legacyTopLeft: false };
+  if (tableObject)
+    return { source: floorObjectRecord(tableObject), legacyTopLeft: false };
 
   const wantedCode = canonicalTableCode(table.code);
   const legacyObject = legacyTables.find((object) => {
@@ -306,11 +344,24 @@ function normalizeSpatialObject(
   if (type === "table") return null;
 
   const metadata = isRecord(source.metadata) ? source.metadata : {};
-  const width = boundedNumber(source.width, type === "wall" || type === "divider" ? 220 : 130, 12, 720);
-  const height = boundedNumber(source.height, type === "wall" || type === "divider" ? 18 : 64, 12, 480);
+  const width = boundedNumber(
+    source.width,
+    type === "wall" || type === "divider" ? 220 : 130,
+    12,
+    720,
+  );
+  const height = boundedNumber(
+    source.height,
+    type === "wall" || type === "divider" ? 18 : 64,
+    12,
+    480,
+  );
   const rawX = boundedNumber(source.x, 120 + index * 24, 0, 6_000);
   const rawY = boundedNumber(source.y, 100 + index * 24, 0, 6_000);
-  const label = recordString(source.label, spatialObjectLabels[type] ?? "Objeto do salão");
+  const label = recordString(
+    source.label,
+    spatialObjectLabels[type] ?? "Objeto do salão",
+  );
 
   return {
     id: recordString(source.id, `layout-object-${type}-${index}`),
@@ -334,16 +385,24 @@ function buildSalonSpatialPlan(
   const mapData = isRecord(activeMap?.data) ? activeMap.data : {};
   const legacyObjects = recordArray(mapData.objects);
   const legacyFixedObjects = recordArray(mapData.fixedObjects);
-  const columnCount = Math.max(3, Math.min(6, Math.ceil(Math.sqrt(Math.max(tables.length, 1) * 1.45))));
+  const columnCount = Math.max(
+    3,
+    Math.min(6, Math.ceil(Math.sqrt(Math.max(tables.length, 1) * 1.45))),
+  );
   const rowCount = Math.max(1, Math.ceil(tables.length / columnCount));
   const dataWidth = boundedNumber(mapData.width, 0, 0, 6_000);
   const dataHeight = boundedNumber(mapData.height, 0, 0, 6_000);
   const initialWidth = Math.max(900, dataWidth, columnCount * 154 + 190);
   const initialHeight = Math.max(620, dataHeight, rowCount * 128 + 270);
-  const horizontalStep = columnCount > 1 ? (initialWidth - 250) / (columnCount - 1) : 0;
+  const horizontalStep =
+    columnCount > 1 ? (initialWidth - 250) / (columnCount - 1) : 0;
 
   const spatialTables = tables.map<SalonSpatialTable>((table, index) => {
-    const { source, legacyTopLeft } = tableSourceFor(table, activeMap, legacyObjects);
+    const { source, legacyTopLeft } = tableSourceFor(
+      table,
+      activeMap,
+      legacyObjects,
+    );
     const metadata = source && isRecord(source.metadata) ? source.metadata : {};
     const fallbackWidth = index % 5 === 4 ? 112 : 94;
     const fallbackHeight = index % 5 === 4 ? 74 : 86;
@@ -353,9 +412,14 @@ function buildSalonSpatialPlan(
     const fallbackY = 178 + Math.floor(index / columnCount) * 128;
     const rawX = boundedNumber(source?.x, fallbackX, 0, 6_000);
     const rawY = boundedNumber(source?.y, fallbackY, 0, 6_000);
-    const sourceShape = recordString(metadata.shape, recordString(source?.shape));
+    const sourceShape = recordString(
+      metadata.shape,
+      recordString(source?.shape),
+    );
     const shape: SalonSpatialTable["shape"] =
-      sourceShape === "round" || sourceShape === "square" || sourceShape === "rect"
+      sourceShape === "round" ||
+      sourceShape === "square" ||
+      sourceShape === "rect"
         ? sourceShape
         : width > height * 1.25
           ? "rect"
@@ -377,22 +441,41 @@ function buildSalonSpatialPlan(
   });
 
   const persistedObjects = (activeMap?.objects ?? []).filter(
-    (object) => !(object.tableId && (object.type == null || safeSpatialType(object.type) === "table")),
+    (object) =>
+      !(
+        object.tableId &&
+        (object.type == null || safeSpatialType(object.type) === "table")
+      ),
   );
-  const singletonOperationalTypes = new Set(["bar", "kitchen", "cashier", "entrance", "exit"]);
+  const singletonOperationalTypes = new Set([
+    "bar",
+    "kitchen",
+    "cashier",
+    "entrance",
+    "exit",
+  ]);
   const shouldKeepLegacyObject = (source: Record<string, unknown>) => {
     const type = safeSpatialType(source.type);
-    const label = recordString(source.label, spatialObjectLabels[type] ?? "").toLowerCase();
+    const label = recordString(
+      source.label,
+      spatialObjectLabels[type] ?? "",
+    ).toLowerCase();
     return !persistedObjects.some((object) => {
       const persistedType = safeSpatialType(object.type);
       const persistedLabel = recordString(
         object.label,
         spatialObjectLabels[persistedType] ?? "",
       ).toLowerCase();
-      return persistedType === type && (singletonOperationalTypes.has(type) || persistedLabel === label);
+      return (
+        persistedType === type &&
+        (singletonOperationalTypes.has(type) || persistedLabel === label)
+      );
     });
   };
-  const objectCandidates: Array<{ source: Record<string, unknown>; legacyTopLeft: boolean }> = [
+  const objectCandidates: Array<{
+    source: Record<string, unknown>;
+    legacyTopLeft: boolean;
+  }> = [
     ...persistedObjects.map((object) => ({
       source: floorObjectRecord(object),
       legacyTopLeft: false,
@@ -401,12 +484,18 @@ function buildSalonSpatialPlan(
       .filter(shouldKeepLegacyObject)
       .map((source) => ({ source, legacyTopLeft: true })),
     ...legacyObjects
-      .filter((object) => safeSpatialType(object.type) !== "table" && shouldKeepLegacyObject(object))
+      .filter(
+        (object) =>
+          safeSpatialType(object.type) !== "table" &&
+          shouldKeepLegacyObject(object),
+      )
       .map((source) => ({ source, legacyTopLeft: true })),
   ];
   const seenObjects = new Set<string>();
   const spatialObjects = objectCandidates
-    .map(({ source, legacyTopLeft }, index) => normalizeSpatialObject(source, index, legacyTopLeft))
+    .map(({ source, legacyTopLeft }, index) =>
+      normalizeSpatialObject(source, index, legacyTopLeft),
+    )
     .filter((object): object is SalonSpatialObject => {
       if (!object) return false;
       const key = `${object.id}:${object.type}`;
@@ -425,10 +514,15 @@ function buildSalonSpatialPlan(
       bottom: object.y + object.height / 2,
     })),
   ];
-  const width = Math.ceil(Math.max(initialWidth, ...bounds.map((bound) => bound.right + 72)));
-  const height = Math.ceil(Math.max(initialHeight, ...bounds.map((bound) => bound.bottom + 82)));
+  const width = Math.ceil(
+    Math.max(initialWidth, ...bounds.map((bound) => bound.right + 72)),
+  );
+  const height = Math.ceil(
+    Math.max(initialHeight, ...bounds.map((bound) => bound.bottom + 82)),
+  );
 
-  const hasType = (type: string) => spatialObjects.some((object) => object.type === type);
+  const hasType = (type: string) =>
+    spatialObjects.some((object) => object.type === type);
   const syntheticObjects: SalonSpatialObject[] = [];
   const addSynthetic = (
     id: string,
@@ -454,15 +548,47 @@ function buildSalonSpatialPlan(
     });
   };
 
-  if (!hasType("bar")) addSynthetic("projected-bar", "bar", "Bar", 160, 60, 220, 76);
-  if (!hasType("kitchen")) addSynthetic("projected-kitchen", "kitchen", "Cozinha", width - 170, 62, 260, 84);
-  if (!hasType("cashier")) addSynthetic("projected-cashier", "cashier", "Caixa", width - 116, height - 50, 156, 62);
+  if (!hasType("bar"))
+    addSynthetic("projected-bar", "bar", "Bar", 160, 60, 220, 76);
+  if (!hasType("kitchen"))
+    addSynthetic(
+      "projected-kitchen",
+      "kitchen",
+      "Cozinha",
+      width - 170,
+      62,
+      260,
+      84,
+    );
+  if (!hasType("cashier"))
+    addSynthetic(
+      "projected-cashier",
+      "cashier",
+      "Caixa",
+      width - 116,
+      height - 50,
+      156,
+      62,
+    );
   if (!hasType("entrance") && !hasType("door")) {
-    addSynthetic("projected-entrance", "entrance", "Entrada", width / 2, height - 35, 170, 48);
+    addSynthetic(
+      "projected-entrance",
+      "entrance",
+      "Entrada",
+      width / 2,
+      height - 35,
+      170,
+      48,
+    );
   }
 
-  const savedAreaObjects = spatialObjects.filter((object) => object.type === "area");
-  const areaGroups = new Map<string, { label: string; tables: SalonSpatialTable[] }>();
+  const savedAreaObjects = spatialObjects.filter(
+    (object) => object.type === "area",
+  );
+  const areaGroups = new Map<
+    string,
+    { label: string; tables: SalonSpatialTable[] }
+  >();
   for (const table of spatialTables) {
     const areaId = table.table.floorAreaId ?? "main";
     const group = areaGroups.get(areaId) ?? {
@@ -475,10 +601,18 @@ function buildSalonSpatialPlan(
 
   const computedAreas = Array.from(areaGroups.entries()).map<SalonSpatialArea>(
     ([id, group]) => {
-      const left = Math.min(...group.tables.map((table) => table.x - table.width / 2)) - 42;
-      const top = Math.min(...group.tables.map((table) => table.y - table.height / 2)) - 42;
-      const right = Math.max(...group.tables.map((table) => table.x + table.width / 2)) + 42;
-      const bottom = Math.max(...group.tables.map((table) => table.y + table.height / 2)) + 42;
+      const left =
+        Math.min(...group.tables.map((table) => table.x - table.width / 2)) -
+        42;
+      const top =
+        Math.min(...group.tables.map((table) => table.y - table.height / 2)) -
+        42;
+      const right =
+        Math.max(...group.tables.map((table) => table.x + table.width / 2)) +
+        42;
+      const bottom =
+        Math.max(...group.tables.map((table) => table.y + table.height / 2)) +
+        42;
 
       return {
         id: `area-${id}`,
@@ -505,10 +639,15 @@ function buildSalonSpatialPlan(
     width,
     height,
     tables: spatialTables,
-    objects: [...spatialObjects.filter((object) => object.type !== "area"), ...syntheticObjects],
+    objects: [
+      ...spatialObjects.filter((object) => object.type !== "area"),
+      ...syntheticObjects,
+    ],
     areas,
-    persistedTableCount: spatialTables.filter((table) => table.persisted).length,
-    projectedTableCount: spatialTables.filter((table) => !table.persisted).length,
+    persistedTableCount: spatialTables.filter((table) => table.persisted)
+      .length,
+    projectedTableCount: spatialTables.filter((table) => !table.persisted)
+      .length,
   };
 }
 
@@ -526,7 +665,9 @@ export function SalonView({
   const [viewMode, setViewMode] = useState<SalonViewMode>("operation");
   const [heatMode, setHeatMode] = useState<HeatMode>("consumo");
   const [insightIdx, setInsightIdx] = useState(0);
-  const [verdictByDecision, setVerdictByDecision] = useState<Record<string, AiVerdict>>({});
+  const [verdictByDecision, setVerdictByDecision] = useState<
+    Record<string, AiVerdict>
+  >({});
   const [mapZoom, setMapZoom] = useState(() =>
     window.matchMedia?.("(max-width: 820px)").matches ? MIN_MAP_ZOOM : 1,
   );
@@ -534,11 +675,53 @@ export function SalonView({
   const [surfaceMode, setSurfaceMode] = useState<SalonSurfaceMode>("spatial");
   const [isMapPanning, setIsMapPanning] = useState(false);
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
+
+  function handleViewModeKeyDown(
+    event: ReactKeyboardEvent<HTMLButtonElement>,
+    currentMode: SalonViewMode,
+  ) {
+    const nextIndex = nextRovingIndex(
+      event.key,
+      SALON_VIEW_MODES.indexOf(currentMode),
+      SALON_VIEW_MODES.length,
+    );
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const nextMode = SALON_VIEW_MODES[nextIndex];
+    if (!nextMode) return;
+    setViewMode(nextMode);
+    window.requestAnimationFrame(() =>
+      document
+        .getElementById(`salon-view-mode-${nextMode}`)
+        ?.focus({ preventScroll: true }),
+    );
+  }
+
+  function handleHeatModeKeyDown(
+    event: ReactKeyboardEvent<HTMLButtonElement>,
+    currentMode: HeatMode,
+  ) {
+    const nextIndex = nextRovingIndex(
+      event.key,
+      SALON_HEAT_MODES.indexOf(currentMode),
+      SALON_HEAT_MODES.length,
+    );
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const nextMode = SALON_HEAT_MODES[nextIndex];
+    if (!nextMode) return;
+    setHeatMode(nextMode);
+    window.requestAnimationFrame(() =>
+      document
+        .getElementById(`salon-heat-mode-${nextMode}`)
+        ?.focus({ preventScroll: true }),
+    );
+  }
+
   const mapViewportRef = useRef<HTMLDivElement>(null);
   const tableButtonRefs = useRef(new Map<string, HTMLButtonElement>());
   const panOriginRef = useRef({ x: 0, y: 0, left: 0, top: 0 });
   const isMapPanningRef = useRef(false);
-  const hasAutoFittedRef = useRef(false);
 
   // Cérebro operacional: mesmo queryKey da aba IA → decisão compartilhada,
   // sem duplicar chamadas ao Claude nem inflar o AiDecisionLog.
@@ -598,7 +781,8 @@ export function SalonView({
   };
 
   const applyMutation = useMutation({
-    mutationFn: (id: string) => api.applyAssistantRecommendation(token as string, id),
+    mutationFn: (id: string) =>
+      api.applyAssistantRecommendation(token as string, id),
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["assistant"] });
       queryClient.invalidateQueries({ queryKey: ["tables"] });
@@ -642,7 +826,10 @@ export function SalonView({
       statementRef?: string;
     }) => api.assistantFeedback(token as string, input),
     onSuccess: (_data, input) => {
-      setVerdictByDecision((prev) => ({ ...prev, [input.decisionLogId]: input.verdict }));
+      setVerdictByDecision((prev) => ({
+        ...prev,
+        [input.decisionLogId]: input.verdict,
+      }));
       queryClient.invalidateQueries({ queryKey: ["assistant", "eval"] });
       queryClient.invalidateQueries({ queryKey: ["ai-learning"] });
     },
@@ -651,7 +838,10 @@ export function SalonView({
   // Relógio de 30s: mantém tempos ("2h13") vivos mesmo sem evento novo.
   const [, setClockTick] = useState(0);
   useEffect(() => {
-    const id = window.setInterval(() => setClockTick((tick) => tick + 1), 30_000);
+    const id = window.setInterval(
+      () => setClockTick((tick) => tick + 1),
+      30_000,
+    );
     return () => window.clearInterval(id);
   }, []);
 
@@ -675,7 +865,9 @@ export function SalonView({
     () =>
       tables
         .slice()
-        .sort((a, b) => a.sortOrder - b.sortOrder || a.code.localeCompare(b.code)),
+        .sort(
+          (a, b) => a.sortOrder - b.sortOrder || a.code.localeCompare(b.code),
+        ),
     [tables],
   );
 
@@ -764,7 +956,9 @@ export function SalonView({
 
   const activity = useSalonActivity(tables);
 
-  const priorities = cockpit.actions.filter((action) => action.priority === "high");
+  const priorities = cockpit.actions.filter(
+    (action) => action.priority === "high",
+  );
   const risks = cockpit.actions.filter(
     (action) => action.priority !== "high" && action.kind !== "opening",
   );
@@ -807,8 +1001,10 @@ export function SalonView({
       if (!viewport || nextZoom === mapZoom) return;
 
       const bounds = viewport.getBoundingClientRect();
-      const anchorX = (clientX ?? bounds.left + viewport.clientWidth / 2) - bounds.left;
-      const anchorY = (clientY ?? bounds.top + viewport.clientHeight / 2) - bounds.top;
+      const anchorX =
+        (clientX ?? bounds.left + viewport.clientWidth / 2) - bounds.left;
+      const anchorY =
+        (clientY ?? bounds.top + viewport.clientHeight / 2) - bounds.top;
       const contentX = (viewport.scrollLeft + anchorX) / mapZoom;
       const contentY = (viewport.scrollTop + anchorY) / mapZoom;
 
@@ -849,6 +1045,28 @@ export function SalonView({
     });
   }, [spatialPlan.height, spatialPlan.width]);
 
+  /**
+   * Selecting a table is a read-only change to the operational context rail.
+   * Keep it completely independent from the camera: browsers may otherwise
+   * scroll a focused button inside an overflow container, which makes the
+   * whole floor appear to jump even though its persisted coordinates did not
+   * change.
+   */
+  const selectTableWithoutMovingMap = useCallback((tableId: string) => {
+    const viewport = mapViewportRef.current;
+    const camera = viewport
+      ? { left: viewport.scrollLeft, top: viewport.scrollTop }
+      : null;
+
+    setSelectedTableId(tableId);
+    if (!viewport || !camera) return;
+
+    window.requestAnimationFrame(() => {
+      viewport.scrollLeft = camera.left;
+      viewport.scrollTop = camera.top;
+    });
+  }, []);
+
   useLayoutEffect(() => {
     if (
       activeMapQuery.isPending ||
@@ -867,7 +1085,6 @@ export function SalonView({
     const fitFrame = window.requestAnimationFrame(() => {
       fitMapToViewport();
       revealFrame = window.requestAnimationFrame(() => {
-        hasAutoFittedRef.current = true;
         setIsMapLayoutReady(true);
       });
     });
@@ -876,43 +1093,38 @@ export function SalonView({
       window.cancelAnimationFrame(fitFrame);
       window.cancelAnimationFrame(revealFrame);
     };
-  }, [activeMapQuery.isPending, fitMapToViewport, spatialPlan.tables.length, surfaceMode]);
+  }, [
+    activeMapQuery.isPending,
+    fitMapToViewport,
+    spatialPlan.tables.length,
+    surfaceMode,
+  ]);
 
   useEffect(() => {
-    const viewport = mapViewportRef.current;
-    if (
-      !viewport ||
-      !isMapLayoutReady ||
-      surfaceMode !== "spatial" ||
-      typeof ResizeObserver === "undefined"
-    ) {
-      return;
-    }
+    if (!isMapLayoutReady || surfaceMode !== "spatial") return;
 
+    // Reframe only when the browser viewport itself changes. Observing the map
+    // element coupled contextual UI changes (rail height, page scrollbar and
+    // shell transitions) to fitMapToViewport, resetting zoom and scroll every
+    // time a table was selected. The explicit "Ajustar" control remains the
+    // source of truth for every other camera change.
     let frame = 0;
-    let previousWidth = viewport.clientWidth;
-    let previousHeight = viewport.clientHeight;
-    const observer = new ResizeObserver(() => {
-      const width = viewport.clientWidth;
-      const height = viewport.clientHeight;
-      if (Math.abs(width - previousWidth) < 2 && Math.abs(height - previousHeight) < 2) {
-        return;
-      }
-      previousWidth = width;
-      previousHeight = height;
+    const handleViewportResize = () => {
       window.cancelAnimationFrame(frame);
       frame = window.requestAnimationFrame(fitMapToViewport);
-    });
+    };
 
-    observer.observe(viewport);
+    window.addEventListener("resize", handleViewportResize, { passive: true });
     return () => {
-      observer.disconnect();
+      window.removeEventListener("resize", handleViewportResize);
       window.cancelAnimationFrame(frame);
     };
   }, [fitMapToViewport, isMapLayoutReady, surfaceMode]);
 
   const panMapByKeyboard = useCallback((left: number, top: number) => {
-    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const reducedMotion = window.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
     mapViewportRef.current?.scrollBy({
       left,
       top,
@@ -921,16 +1133,24 @@ export function SalonView({
   }, []);
 
   const focusSpatialNeighbor = useCallback(
-    (tableId: string, direction: "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown") => {
-      const current = spatialPlan.tables.find((item) => item.table.id === tableId);
+    (
+      tableId: string,
+      direction: "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown",
+    ) => {
+      const current = spatialPlan.tables.find(
+        (item) => item.table.id === tableId,
+      );
       if (!current) return;
 
-      const horizontal = direction === "ArrowLeft" || direction === "ArrowRight";
+      const horizontal =
+        direction === "ArrowLeft" || direction === "ArrowRight";
       const positive = direction === "ArrowRight" || direction === "ArrowDown";
       const candidates = spatialPlan.tables
         .filter((candidate) => {
           if (candidate.table.id === tableId) return false;
-          const primaryDelta = horizontal ? candidate.x - current.x : candidate.y - current.y;
+          const primaryDelta = horizontal
+            ? candidate.x - current.x
+            : candidate.y - current.y;
           return positive ? primaryDelta > 8 : primaryDelta < -8;
         })
         .map((candidate) => {
@@ -940,18 +1160,20 @@ export function SalonView({
           const secondaryDistance = Math.abs(
             horizontal ? candidate.y - current.y : candidate.x - current.x,
           );
-          return { candidate, score: primaryDistance + secondaryDistance * 0.72 };
+          return {
+            candidate,
+            score: primaryDistance + secondaryDistance * 0.72,
+          };
         })
         .sort((left, right) => left.score - right.score);
       const next = candidates[0]?.candidate;
       if (!next) return;
 
-      setSelectedTableId(next.table.id);
+      selectTableWithoutMovingMap(next.table.id);
       const button = tableButtonRefs.current.get(next.table.id);
       button?.focus({ preventScroll: true });
-      button?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "auto" });
     },
-    [spatialPlan.tables],
+    [selectTableWithoutMovingMap, spatialPlan.tables],
   );
 
   const handleMapWheel = useCallback(
@@ -1001,70 +1223,104 @@ export function SalonView({
       if (!isMapPanningRef.current) return;
       const viewport = mapViewportRef.current;
       if (!viewport) return;
-      viewport.scrollLeft = panOriginRef.current.left - (event.clientX - panOriginRef.current.x);
-      viewport.scrollTop = panOriginRef.current.top - (event.clientY - panOriginRef.current.y);
+      viewport.scrollLeft =
+        panOriginRef.current.left - (event.clientX - panOriginRef.current.x);
+      viewport.scrollTop =
+        panOriginRef.current.top - (event.clientY - panOriginRef.current.y);
     },
     [],
   );
 
-  const finishMapPan = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-    isMapPanningRef.current = false;
-    setIsMapPanning(false);
-  }, []);
+  const finishMapPan = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+      isMapPanningRef.current = false;
+      setIsMapPanning(false);
+    },
+    [],
+  );
 
   const operationalSignalForObject = (type: string) => {
     if (type === "bar") return cockpit.areaSignals.bar;
     if (type === "kitchen") return cockpit.areaSignals.kitchen;
     if (type === "cashier") return cockpit.areaSignals.cashier;
-    if (type === "entrance" || type === "door") return cockpit.areaSignals.entrance;
+    if (type === "entrance" || type === "door")
+      return cockpit.areaSignals.entrance;
     return null;
   };
 
   const selectedLayout = selectedTableId
-    ? spatialPlan.tables.find((item) => item.table.id === selectedTableId) ?? null
+    ? (spatialPlan.tables.find((item) => item.table.id === selectedTableId) ??
+      null)
     : null;
-  const selectedRow = selectedTableId ? rowByTableId.get(selectedTableId) ?? null : null;
+  const selectedRow = selectedTableId
+    ? (rowByTableId.get(selectedTableId) ?? null)
+    : null;
   const selectedTable = selectedLayout?.table ?? null;
-  const selectedStatus = selectedTable ? statusLabel[selectedTable.status] : null;
+  const selectedStatus = selectedTable
+    ? statusLabel[selectedTable.status]
+    : null;
   const selectedCustomer = selectedTable?.sessions?.[0]?.customer?.name ?? null;
   const radarActions = [...priorities, ...risks].slice(0, 4);
-  const zoomTier = mapZoom < 0.7 ? "overview" : mapZoom < 1 ? "standard" : "detail";
+  const zoomTier =
+    mapZoom < 0.7 ? "overview" : mapZoom < 1 ? "standard" : "detail";
 
   return (
-    <div className={`salon-page ros-floor-v2 view-${viewMode}`} data-ui-version="2">
+    <div
+      className={`salon-page ros-floor-v2 view-${viewMode}`}
+      data-ui-version="2"
+    >
       {/* Um único comando espacial; o título da rota permanece no AppShell. */}
-      <div className="salon-controlbar" aria-label="Ferramentas do radar do salão">
+      <div
+        className="salon-controlbar"
+        aria-label="Ferramentas do radar do salão"
+      >
         <div className="salon-controlbar-actions">
-          <div className="ds-tabs" role="tablist" aria-label="Camada do radar">
+          <div
+            className="ds-tabs"
+            role="radiogroup"
+            aria-label="Camada do radar"
+            aria-orientation="horizontal"
+          >
             <button
               type="button"
-              role="tab"
-              aria-selected={viewMode === "operation"}
-              className={viewMode === "operation" ? "ds-tab is-active" : "ds-tab"}
+              id="salon-view-mode-operation"
+              role="radio"
+              aria-checked={viewMode === "operation"}
+              tabIndex={viewMode === "operation" ? 0 : -1}
+              className={
+                viewMode === "operation" ? "ds-tab is-active" : "ds-tab"
+              }
               onClick={() => setViewMode("operation")}
+              onKeyDown={(event) => handleViewModeKeyDown(event, "operation")}
             >
               <Radar size={14} />
               Agora
             </button>
             <button
               type="button"
-              role="tab"
-              aria-selected={viewMode === "xray"}
+              id="salon-view-mode-xray"
+              role="radio"
+              aria-checked={viewMode === "xray"}
+              tabIndex={viewMode === "xray" ? 0 : -1}
               className={viewMode === "xray" ? "ds-tab is-active" : "ds-tab"}
               onClick={() => setViewMode("xray")}
+              onKeyDown={(event) => handleViewModeKeyDown(event, "xray")}
             >
               <ScanLine size={14} />
               Riscos
             </button>
             <button
               type="button"
-              role="tab"
-              aria-selected={viewMode === "heatmap"}
+              id="salon-view-mode-heatmap"
+              role="radio"
+              aria-checked={viewMode === "heatmap"}
+              tabIndex={viewMode === "heatmap" ? 0 : -1}
               className={viewMode === "heatmap" ? "ds-tab is-active" : "ds-tab"}
               onClick={() => setViewMode("heatmap")}
+              onKeyDown={(event) => handleViewModeKeyDown(event, "heatmap")}
             >
               <Flame size={14} />
               Fluxo
@@ -1072,34 +1328,47 @@ export function SalonView({
           </div>
 
           {viewMode === "heatmap" && (
-            <div className="ds-tabs salon-heat-filter" role="tablist" aria-label="Dimensão do calor">
-              {(["consumo", "permanencia", "atraso", "movimento"] as HeatMode[]).map(
-                (mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    role="tab"
-                    aria-selected={heatMode === mode}
-                    className={heatMode === mode ? "ds-tab is-active" : "ds-tab"}
-                    onClick={() => setHeatMode(mode)}
-                  >
-                    {heatModeLabel[mode]}
-                  </button>
-                ),
-              )}
+            <div
+              className="ds-tabs salon-heat-filter"
+              role="radiogroup"
+              aria-label="Dimensão do calor"
+              aria-orientation="horizontal"
+            >
+              {SALON_HEAT_MODES.map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  id={`salon-heat-mode-${mode}`}
+                  role="radio"
+                  aria-checked={heatMode === mode}
+                  tabIndex={heatMode === mode ? 0 : -1}
+                  className={heatMode === mode ? "ds-tab is-active" : "ds-tab"}
+                  onClick={() => setHeatMode(mode)}
+                  onKeyDown={(event) => handleHeatModeKeyDown(event, mode)}
+                >
+                  {heatModeLabel[mode]}
+                </button>
+              ))}
             </div>
           )}
-
         </div>
 
         <div className="salon-command-summary" aria-label="Resumo do salão">
-          <span><b>{kpis.activeTables}</b>/{kpis.totalTables} ocupadas</span>
+          <span>
+            <b>{kpis.activeTables}</b>/{kpis.totalTables} ocupadas
+          </span>
           <i aria-hidden="true" />
-          <span><b>{kpis.freeSeats}</b> lugares livres</span>
+          <span>
+            <b>{kpis.freeSeats}</b> lugares livres
+          </span>
         </div>
 
         <div className="salon-command-actions">
-          <div className="salon-surface-switch" role="group" aria-label="Forma de visualizar o salão">
+          <div
+            className="salon-surface-switch"
+            role="group"
+            aria-label="Forma de visualizar o salão"
+          >
             <button
               type="button"
               className={surfaceMode === "spatial" ? "is-active" : ""}
@@ -1119,45 +1388,55 @@ export function SalonView({
               Lista
             </button>
           </div>
-          {surfaceMode === "spatial" && <div className="salon-map-tools" role="group" aria-label="Zoom do mapa">
-            <button
-              type="button"
-              className="salon-map-tool"
-              onClick={() => setZoomAroundPoint(mapZoom - MAP_ZOOM_STEP)}
-              disabled={mapZoom <= MIN_MAP_ZOOM}
-              aria-label="Diminuir zoom"
+          {surfaceMode === "spatial" && (
+            <div
+              className="salon-map-tools"
+              role="group"
+              aria-label="Zoom do mapa"
             >
-              <ZoomOut size={16} />
-            </button>
-            <button
-              type="button"
-              className="salon-map-zoom-value"
-              onClick={resetMapZoom}
-              aria-label={`Zoom em ${Math.round(mapZoom * 100)}%. Restaurar para 100%`}
-            >
-              <span aria-live="polite">{Math.round(mapZoom * 100)}%</span>
-            </button>
-            <button
-              type="button"
-              className="salon-map-tool"
-              onClick={() => setZoomAroundPoint(mapZoom + MAP_ZOOM_STEP)}
-              disabled={mapZoom >= MAX_MAP_ZOOM}
-              aria-label="Aumentar zoom"
-            >
-              <ZoomIn size={16} />
-            </button>
-            <button
-              type="button"
-              className="salon-map-fit"
-              onClick={fitMapToViewport}
-              aria-label="Enquadrar todo o salão"
-            >
-              <Maximize2 size={15} />
-              Ajustar
-            </button>
-          </div>}
+              <button
+                type="button"
+                className="salon-map-tool"
+                onClick={() => setZoomAroundPoint(mapZoom - MAP_ZOOM_STEP)}
+                disabled={mapZoom <= MIN_MAP_ZOOM}
+                aria-label="Diminuir zoom"
+              >
+                <ZoomOut size={16} />
+              </button>
+              <button
+                type="button"
+                className="salon-map-zoom-value"
+                onClick={resetMapZoom}
+                aria-label={`Zoom em ${Math.round(mapZoom * 100)}%. Restaurar para 100%`}
+              >
+                <span aria-live="polite">{Math.round(mapZoom * 100)}%</span>
+              </button>
+              <button
+                type="button"
+                className="salon-map-tool"
+                onClick={() => setZoomAroundPoint(mapZoom + MAP_ZOOM_STEP)}
+                disabled={mapZoom >= MAX_MAP_ZOOM}
+                aria-label="Aumentar zoom"
+              >
+                <ZoomIn size={16} />
+              </button>
+              <button
+                type="button"
+                className="salon-map-fit"
+                onClick={fitMapToViewport}
+                aria-label="Enquadrar todo o salão"
+              >
+                <Maximize2 size={15} />
+                Ajustar
+              </button>
+            </div>
+          )}
           {canEdit && (
-            <button type="button" className="ds-btn ds-btn-secondary ds-btn-md" onClick={onEditMap}>
+            <button
+              type="button"
+              className="ds-btn ds-btn-secondary ds-btn-md"
+              onClick={onEditMap}
+            >
               <Edit3 size={15} />
               Editar planta
             </button>
@@ -1186,8 +1465,13 @@ export function SalonView({
                 <div className="salon-forecast">
                   <BrainCircuit size={15} aria-hidden="true" />
                   <span>
-                    <strong>Capacidade em ~{occupancyForecast.fillsInMin} min</strong>
-                    <small>{Math.round(occupancyForecast.confidence * 100)}% de confiança</small>
+                    <strong>
+                      Capacidade em ~{occupancyForecast.fillsInMin} min
+                    </strong>
+                    <small>
+                      {Math.round(occupancyForecast.confidence * 100)}% de
+                      confiança
+                    </small>
                   </span>
                 </div>
               )}
@@ -1210,327 +1494,406 @@ export function SalonView({
             </div>
           </div>
 
-          {surfaceMode === "spatial" ? <div
-            ref={mapViewportRef}
-            className={[
-              "salon-map-viewport",
-              isMapPanning ? "is-panning" : "",
-              isMapLayoutReady ? "is-layout-ready" : "is-layout-pending",
-            ].filter(Boolean).join(" ")}
-            role="region"
-            aria-label="Mapa navegável do salão"
-            aria-describedby="salon-map-navigation-hint"
-            tabIndex={0}
-            onWheel={handleMapWheel}
-            onPointerDown={handleMapPointerDown}
-            onPointerMove={handleMapPointerMove}
-            onPointerUp={finishMapPan}
-            onPointerCancel={finishMapPan}
-            onKeyDown={(event) => {
-              if (event.target !== event.currentTarget) return;
-              if (event.key === "+" || event.key === "=") {
-                event.preventDefault();
-                setZoomAroundPoint(mapZoom + MAP_ZOOM_STEP);
-              } else if (event.key === "-") {
-                event.preventDefault();
-                setZoomAroundPoint(mapZoom - MAP_ZOOM_STEP);
-              } else if (event.key === "0") {
-                event.preventDefault();
-                resetMapZoom();
-              } else if (event.key === "ArrowLeft") {
-                event.preventDefault();
-                panMapByKeyboard(-96, 0);
-              } else if (event.key === "ArrowRight") {
-                event.preventDefault();
-                panMapByKeyboard(96, 0);
-              } else if (event.key === "ArrowUp") {
-                event.preventDefault();
-                panMapByKeyboard(0, -96);
-              } else if (event.key === "ArrowDown") {
-                event.preventDefault();
-                panMapByKeyboard(0, 96);
-              } else if (event.key.toLowerCase() === "f" || event.key === "Home") {
-                event.preventDefault();
-                fitMapToViewport();
-              }
-            }}
-          >
-            {!isMapLayoutReady && (
-              <div className="salon-map-loading" role="status" aria-live="polite">
-                <MapIcon size={18} aria-hidden="true" />
-                <span>Organizando planta…</span>
-              </div>
-            )}
+          {surfaceMode === "spatial" ? (
             <div
-              className="salon-map-stage"
-              aria-hidden={!isMapLayoutReady}
-              style={
-                {
-                  "--salon-map-scale": mapZoom,
-                  width: `${spatialPlan.width * mapZoom + 40}px`,
-                  height: `${spatialPlan.height * mapZoom + 40}px`,
-                  minWidth: "100%",
-                  minHeight: "100%",
-                } as CSSProperties
-              }
+              ref={mapViewportRef}
+              className={[
+                "salon-map-viewport",
+                isMapPanning ? "is-panning" : "",
+                isMapLayoutReady ? "is-layout-ready" : "is-layout-pending",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              role="region"
+              aria-label="Mapa navegável do salão"
+              aria-describedby="salon-map-navigation-hint"
+              tabIndex={0}
+              onWheel={handleMapWheel}
+              onPointerDown={handleMapPointerDown}
+              onPointerMove={handleMapPointerMove}
+              onPointerUp={finishMapPan}
+              onPointerCancel={finishMapPan}
+              onKeyDown={(event) => {
+                if (event.target !== event.currentTarget) return;
+                if (event.key === "+" || event.key === "=") {
+                  event.preventDefault();
+                  setZoomAroundPoint(mapZoom + MAP_ZOOM_STEP);
+                } else if (event.key === "-") {
+                  event.preventDefault();
+                  setZoomAroundPoint(mapZoom - MAP_ZOOM_STEP);
+                } else if (event.key === "0") {
+                  event.preventDefault();
+                  resetMapZoom();
+                } else if (event.key === "ArrowLeft") {
+                  event.preventDefault();
+                  panMapByKeyboard(-96, 0);
+                } else if (event.key === "ArrowRight") {
+                  event.preventDefault();
+                  panMapByKeyboard(96, 0);
+                } else if (event.key === "ArrowUp") {
+                  event.preventDefault();
+                  panMapByKeyboard(0, -96);
+                } else if (event.key === "ArrowDown") {
+                  event.preventDefault();
+                  panMapByKeyboard(0, 96);
+                } else if (
+                  event.key.toLowerCase() === "f" ||
+                  event.key === "Home"
+                ) {
+                  event.preventDefault();
+                  fitMapToViewport();
+                }
+              }}
             >
+              {!isMapLayoutReady && (
+                <div
+                  className="salon-map-loading"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <MapIcon size={18} aria-hidden="true" />
+                  <span>Organizando planta…</span>
+                </div>
+              )}
               <div
-                className="salon-map-canvas"
-                data-zoom-tier={zoomTier}
+                className="salon-map-stage"
+                aria-hidden={!isMapLayoutReady}
                 style={
                   {
-                    width: `${spatialPlan.width}px`,
-                    height: `${spatialPlan.height}px`,
-                    left: `max(20px, calc((100% - ${spatialPlan.width * mapZoom}px) / 2))`,
+                    "--salon-map-scale": mapZoom,
+                    width: `${spatialPlan.width * mapZoom + 40}px`,
+                    height: `${spatialPlan.height * mapZoom + 40}px`,
+                    minWidth: "100%",
+                    minHeight: "100%",
                   } as CSSProperties
                 }
               >
-                <div className="salon-plan">
-                  <div className="salon-plan-surface" aria-hidden="true" />
+                <div
+                  className="salon-map-canvas"
+                  data-zoom-tier={zoomTier}
+                  style={
+                    {
+                      width: `${spatialPlan.width}px`,
+                      height: `${spatialPlan.height}px`,
+                      left: `max(20px, calc((100% - ${spatialPlan.width * mapZoom}px) / 2))`,
+                    } as CSSProperties
+                  }
+                >
+                  <div className="salon-plan">
+                    <div className="salon-plan-surface" aria-hidden="true" />
 
-                  {spatialPlan.areas.map((area) => (
-                    <div
-                      key={area.id}
-                      className="salon-plan-area"
-                      style={
-                        {
-                          "--x": `${area.x}px`,
-                          "--y": `${area.y}px`,
-                          "--w": `${area.width}px`,
-                          "--h": `${area.height}px`,
-                        } as CSSProperties
-                      }
-                      aria-hidden="true"
-                    >
-                      <span>{area.label}</span>
-                    </div>
-                  ))}
-
-                  {spatialPlan.objects.map((object) => {
-                    const ObjectIcon = spatialObjectIcons[object.type] ?? Armchair;
-                    const signal = operationalSignalForObject(object.type);
-                    const isSlim = object.width <= 30 || object.height <= 30;
-
-                    return (
+                    {spatialPlan.areas.map((area) => (
                       <div
-                        key={object.id}
-                        data-floor-object-id={object.id}
-                        className={[
-                          "salon-plan-object",
-                          `object-${object.type}`,
-                          isSlim ? "is-slim" : "",
-                          object.synthetic ? "is-projected" : "is-saved",
-                        ]
-                          .filter(Boolean)
-                          .join(" ")}
+                        key={area.id}
+                        className="salon-plan-area"
                         style={
                           {
-                            "--x": `${object.x}px`,
-                            "--y": `${object.y}px`,
-                            "--w": `${object.width}px`,
-                            "--h": `${object.height}px`,
-                            "--r": `${object.rotation}deg`,
-                            "--z": object.zIndex,
+                            "--x": `${area.x}px`,
+                            "--y": `${area.y}px`,
+                            "--w": `${area.width}px`,
+                            "--h": `${area.height}px`,
                           } as CSSProperties
                         }
-                        role="img"
-                        aria-label={`${object.label}${signal ? `: ${signal.detail}` : ""}${
-                          object.synthetic ? ". Posição operacional projetada." : ""
-                        }`}
+                        aria-hidden="true"
                       >
-                        {!isSlim && <ObjectIcon size={18} aria-hidden="true" />}
-                        <span className="salon-plan-object-copy">
-                          <strong>{object.label}</strong>
-                          {signal && (
-                            <small>
-                              <b>{signal.value}</b> · {signal.detail}
-                            </small>
-                          )}
-                          {!signal && object.synthetic && <small>posição sugerida</small>}
-                        </span>
+                        <span>{area.label}</span>
                       </div>
-                    );
-                  })}
+                    ))}
 
-                  <div
-                    className="salon-plan-tables"
-                    role="listbox"
-                    aria-label={`Mesas na planta espacial de ${layoutName}`}
-                  >
-                  {spatialPlan.tables.map((layout, index) => {
-                    const row = rowByTableId.get(layout.table.id);
-                    if (!row) return null;
+                    {spatialPlan.objects.map((object) => {
+                      const ObjectIcon =
+                        spatialObjectIcons[object.type] ?? Armchair;
+                      const signal = operationalSignalForObject(object.type);
+                      const isSlim = object.width <= 30 || object.height <= 30;
 
-                    const { table, meta, risk, heat, prediction } = row;
-                    const isFree = table.status === "AVAILABLE";
-                    const isOccupied = meta.occupied;
-                    const attention =
-                      table.status === "WAITING_SERVICE" ||
-                      table.status === "WAITING_PAYMENT" ||
-                      (isOccupied && meta.orders === 0 && meta.elapsedMin > 7);
-                    const customerName = table.sessions?.[0]?.customer?.name ?? null;
-                    const tableName = table.name ?? `Mesa ${table.code}`;
-                    const status = statusLabel[table.status];
-                    const operationalDetail = isOccupied
-                      ? `${showTimers ? `${meta.elapsedLabel}, ` : ""}${formatCurrency(meta.billCents)}`
-                      : isFree
-                        ? "livre para abrir atendimento"
-                        : status.toLowerCase();
-
-                    return (
-                      <button
-                        key={table.id}
-                        data-floor-table-id={table.id}
-                        ref={(node) => {
-                          if (node) tableButtonRefs.current.set(table.id, node);
-                          else tableButtonRefs.current.delete(table.id);
-                        }}
-                        type="button"
-                        role="option"
-                        aria-selected={selectedTableId === table.id}
-                        tabIndex={
-                          selectedTableId === table.id || (selectedTableId === null && index === 0)
-                            ? 0
-                            : -1
-                        }
-                        aria-label={`${tableName}, ${status}, ${table.capacity} lugares, ${operationalDetail}`}
-                        className={[
-                          "salon-plan-table",
-                          `shape-${layout.shape}`,
-                          `status-${table.status.toLowerCase().replaceAll("_", "-")}`,
-                          `risk-${risk.level}`,
-                          isFree ? "is-free" : "",
-                          isOccupied ? "is-occupied" : "",
-                          attention ? "is-attention" : "",
-                          selectedTableId === table.id ? "is-selected" : "",
-                          layout.width < 76 || layout.height < 66 ? "is-micro" : "",
-                          layout.persisted ? "is-saved" : "is-projected",
-                        ]
-                          .filter(Boolean)
-                          .join(" ")}
-                        style={
-                          {
-                            "--x": `${layout.x}px`,
-                            "--y": `${layout.y}px`,
-                            "--w": `${layout.width}px`,
-                            "--h": `${layout.height}px`,
-                            "--r": `${layout.rotation}deg`,
-                            "--z": layout.zIndex,
-                            "--tone": statusToneVar[table.status],
-                            "--heat": heat.toFixed(3),
-                          } as CSSProperties
-                        }
-                        onFocus={() => setSelectedTableId(table.id)}
-                        onKeyDown={(event) => {
-                          if (
-                            event.key === "ArrowLeft" ||
-                            event.key === "ArrowRight" ||
-                            event.key === "ArrowUp" ||
-                            event.key === "ArrowDown"
-                          ) {
-                            event.preventDefault();
-                            focusSpatialNeighbor(table.id, event.key);
-                          } else if (event.key === "Home" || event.key === "End") {
-                            event.preventDefault();
-                            const target =
-                              event.key === "Home"
-                                ? spatialPlan.tables[0]
-                                : spatialPlan.tables[spatialPlan.tables.length - 1];
-                            if (target) {
-                              setSelectedTableId(target.table.id);
-                              tableButtonRefs.current.get(target.table.id)?.focus();
-                            }
+                      return (
+                        <div
+                          key={object.id}
+                          data-floor-object-id={object.id}
+                          className={[
+                            "salon-plan-object",
+                            `object-${object.type}`,
+                            isSlim ? "is-slim" : "",
+                            object.synthetic ? "is-projected" : "is-saved",
+                          ]
+                            .filter(Boolean)
+                            .join(" ")}
+                          style={
+                            {
+                              "--x": `${object.x}px`,
+                              "--y": `${object.y}px`,
+                              "--w": `${object.width}px`,
+                              "--h": `${object.height}px`,
+                              "--r": `${object.rotation}deg`,
+                              "--z": object.zIndex,
+                            } as CSSProperties
                           }
-                        }}
-                        onClick={() => setSelectedTableId(table.id)}
-                        onDoubleClick={() => onOpenTable(table.id)}
-                        title="Selecionar mesa. Clique duas vezes para abrir o atendimento."
-                      >
-                        {(aiTableIds.has(table.id) || (showReservationBadges && reservedTableIds.has(table.id))) && <span className="salon-plan-table-badges" aria-hidden="true">
-                          {aiTableIds.has(table.id) && (
-                            <span className="is-ai" title="Mesa citada pela inteligência operacional">
-                              <BrainCircuit size={10} />
-                            </span>
+                          role="img"
+                          aria-label={`${object.label}${signal ? `: ${signal.detail}` : ""}${
+                            object.synthetic
+                              ? ". Posição operacional projetada."
+                              : ""
+                          }`}
+                        >
+                          {!isSlim && (
+                            <ObjectIcon size={18} aria-hidden="true" />
                           )}
-                          {showReservationBadges && reservedTableIds.has(table.id) && (
-                            <span className="is-reserved" title="Reserva próxima">
-                              <CalendarClock size={10} />
-                            </span>
-                          )}
-                        </span>}
+                          <span className="salon-plan-object-copy">
+                            <strong>{object.label}</strong>
+                            {signal && (
+                              <small>
+                                <b>{signal.value}</b> · {signal.detail}
+                              </small>
+                            )}
+                            {!signal && object.synthetic && (
+                              <small>posição sugerida</small>
+                            )}
+                          </span>
+                        </div>
+                      );
+                    })}
 
-                        <span className="salon-plan-table-status">
-                          <i aria-hidden="true" />
-                          {status}
-                        </span>
-                        <strong className="salon-plan-table-name">{tableName}</strong>
-                        <span className="salon-plan-table-capacity">
-                          <Users size={11} aria-hidden="true" />
-                          {table.capacity}
-                        </span>
+                    <div
+                      className="salon-plan-tables"
+                      role="listbox"
+                      aria-label={`Mesas na planta espacial de ${layoutName}`}
+                    >
+                      {spatialPlan.tables.map((layout, index) => {
+                        const row = rowByTableId.get(layout.table.id);
+                        if (!row) return null;
 
-                        {showCustomerName && customerName && (
-                          <span className="salon-plan-table-customer">{customerName}</span>
-                        )}
+                        const { table, meta, risk, heat, prediction } = row;
+                        const isFree = table.status === "AVAILABLE";
+                        const isOccupied = meta.occupied;
+                        const attention =
+                          table.status === "WAITING_SERVICE" ||
+                          table.status === "WAITING_PAYMENT" ||
+                          (isOccupied &&
+                            meta.orders === 0 &&
+                            meta.elapsedMin > 7);
+                        const customerName =
+                          table.sessions?.[0]?.customer?.name ?? null;
+                        const tableName = table.name ?? `Mesa ${table.code}`;
+                        const status = statusLabel[table.status];
+                        const operationalDetail = isOccupied
+                          ? `${showTimers ? `${meta.elapsedLabel}, ` : ""}${formatCurrency(meta.billCents)}`
+                          : isFree
+                            ? "livre para abrir atendimento"
+                            : status.toLowerCase();
 
-                        {isOccupied ? (
-                          <span className="salon-plan-table-metric">
-                            {showTimers && (
-                              <span>
-                                <Clock size={10} aria-hidden="true" />
-                                {meta.elapsedLabel}
+                        return (
+                          <button
+                            key={table.id}
+                            data-floor-table-id={table.id}
+                            ref={(node) => {
+                              if (node)
+                                tableButtonRefs.current.set(table.id, node);
+                              else tableButtonRefs.current.delete(table.id);
+                            }}
+                            type="button"
+                            role="option"
+                            aria-selected={selectedTableId === table.id}
+                            tabIndex={
+                              selectedTableId === table.id ||
+                              (selectedTableId === null && index === 0)
+                                ? 0
+                                : -1
+                            }
+                            aria-label={`${tableName}, ${status}, ${table.capacity} lugares, ${operationalDetail}`}
+                            className={[
+                              "salon-plan-table",
+                              `shape-${layout.shape}`,
+                              `status-${table.status.toLowerCase().replaceAll("_", "-")}`,
+                              `risk-${risk.level}`,
+                              isFree ? "is-free" : "",
+                              isOccupied ? "is-occupied" : "",
+                              attention ? "is-attention" : "",
+                              selectedTableId === table.id ? "is-selected" : "",
+                              layout.width < 76 || layout.height < 66
+                                ? "is-micro"
+                                : "",
+                              layout.persisted ? "is-saved" : "is-projected",
+                            ]
+                              .filter(Boolean)
+                              .join(" ")}
+                            style={
+                              {
+                                "--x": `${layout.x}px`,
+                                "--y": `${layout.y}px`,
+                                "--w": `${layout.width}px`,
+                                "--h": `${layout.height}px`,
+                                "--r": `${layout.rotation}deg`,
+                                "--z": layout.zIndex,
+                                "--tone": statusToneVar[table.status],
+                                "--heat": heat.toFixed(3),
+                              } as CSSProperties
+                            }
+                            onPointerDown={(event) => {
+                              if (!event.isPrimary || event.button !== 0)
+                                return;
+                              // Focus first with preventScroll. Keeping the pointer
+                              // event uncancelled preserves native click and
+                              // double-click activation in every browser; the
+                              // selection helper restores the captured camera in
+                              // the next frame if a browser still tries to pan.
+                              event.currentTarget.focus({
+                                preventScroll: true,
+                              });
+                            }}
+                            onFocus={() =>
+                              selectTableWithoutMovingMap(table.id)
+                            }
+                            onKeyDown={(event) => {
+                              if (
+                                event.key === "ArrowLeft" ||
+                                event.key === "ArrowRight" ||
+                                event.key === "ArrowUp" ||
+                                event.key === "ArrowDown"
+                              ) {
+                                event.preventDefault();
+                                focusSpatialNeighbor(table.id, event.key);
+                              } else if (
+                                event.key === "Home" ||
+                                event.key === "End"
+                              ) {
+                                event.preventDefault();
+                                const target =
+                                  event.key === "Home"
+                                    ? spatialPlan.tables[0]
+                                    : spatialPlan.tables[
+                                        spatialPlan.tables.length - 1
+                                      ];
+                                if (target) {
+                                  selectTableWithoutMovingMap(target.table.id);
+                                  tableButtonRefs.current
+                                    .get(target.table.id)
+                                    ?.focus({ preventScroll: true });
+                                }
+                              }
+                            }}
+                            onClick={() =>
+                              selectTableWithoutMovingMap(table.id)
+                            }
+                            onDoubleClick={() => onOpenTable(table.id)}
+                            title="Selecionar mesa. Clique duas vezes para abrir o atendimento."
+                          >
+                            {(aiTableIds.has(table.id) ||
+                              (showReservationBadges &&
+                                reservedTableIds.has(table.id))) && (
+                              <span
+                                className="salon-plan-table-badges"
+                                aria-hidden="true"
+                              >
+                                {aiTableIds.has(table.id) && (
+                                  <span
+                                    className="is-ai"
+                                    title="Mesa citada pela inteligência operacional"
+                                  >
+                                    <BrainCircuit size={10} />
+                                  </span>
+                                )}
+                                {showReservationBadges &&
+                                  reservedTableIds.has(table.id) && (
+                                    <span
+                                      className="is-reserved"
+                                      title="Reserva próxima"
+                                    >
+                                      <CalendarClock size={10} />
+                                    </span>
+                                  )}
                               </span>
                             )}
-                            <b>{formatCurrency(meta.billCents)}</b>
-                          </span>
-                        ) : isFree ? (
-                          <span className="salon-plan-table-open">
-                            <Plus size={11} aria-hidden="true" />
-                            Abrir
-                          </span>
-                        ) : null}
 
-                        {viewMode === "xray" && prediction && isOccupied && (
-                          <span className="salon-plan-table-prediction" title={prediction.label}>
-                            <RotateCcw size={10} aria-hidden="true" />
-                            {prediction.label}
-                          </span>
-                        )}
+                            <span className="salon-plan-table-status">
+                              <i aria-hidden="true" />
+                              {status}
+                            </span>
+                            <strong className="salon-plan-table-name">
+                              {tableName}
+                            </strong>
+                            <span className="salon-plan-table-capacity">
+                              <Users size={11} aria-hidden="true" />
+                              {table.capacity}
+                            </span>
 
-                        {viewMode === "xray" && risk.level !== "calm" && (
-                          <span className={`salon-plan-risk level-${risk.level}`}>
-                            {risk.score}%
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                  </div>
+                            {showCustomerName && customerName && (
+                              <span className="salon-plan-table-customer">
+                                {customerName}
+                              </span>
+                            )}
 
-                  {spatialPlan.tables.length === 0 && (
-                    <div className="salon-plan-empty">
-                      <MapIcon size={24} aria-hidden="true" />
-                      <strong>Nenhuma mesa configurada</strong>
-                      <span>Use o editor para desenhar a primeira planta do salão.</span>
-                      {canEdit && (
-                        <button type="button" onClick={onEditMap}>
-                          <Edit3 size={14} />
-                          Editar mapa
-                        </button>
-                      )}
+                            {isOccupied ? (
+                              <span className="salon-plan-table-metric">
+                                {showTimers && (
+                                  <span>
+                                    <Clock size={10} aria-hidden="true" />
+                                    {meta.elapsedLabel}
+                                  </span>
+                                )}
+                                <b>{formatCurrency(meta.billCents)}</b>
+                              </span>
+                            ) : isFree ? (
+                              <span className="salon-plan-table-open">
+                                <Plus size={11} aria-hidden="true" />
+                                Abrir
+                              </span>
+                            ) : null}
+
+                            {viewMode === "xray" &&
+                              prediction &&
+                              isOccupied && (
+                                <span
+                                  className="salon-plan-table-prediction"
+                                  title={prediction.label}
+                                >
+                                  <RotateCcw size={10} aria-hidden="true" />
+                                  {prediction.label}
+                                </span>
+                              )}
+
+                            {viewMode === "xray" && risk.level !== "calm" && (
+                              <span
+                                className={`salon-plan-risk level-${risk.level}`}
+                              >
+                                {risk.score}%
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
                     </div>
-                  )}
+
+                    {spatialPlan.tables.length === 0 && (
+                      <div className="salon-plan-empty">
+                        <MapIcon size={24} aria-hidden="true" />
+                        <strong>Nenhuma mesa configurada</strong>
+                        <span>
+                          Use o editor para desenhar a primeira planta do salão.
+                        </span>
+                        {canEdit && (
+                          <button type="button" onClick={onEditMap}>
+                            <Edit3 size={14} />
+                            Editar mapa
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
+              <span
+                id="salon-map-navigation-hint"
+                className="salon-map-navigation-hint"
+              >
+                Ctrl + rolar para ampliar · arraste o fundo ou use as setas para
+                navegar · F ajusta a planta
+              </span>
             </div>
-            <span
-              id="salon-map-navigation-hint"
-              className="salon-map-navigation-hint"
+          ) : (
+            <div
+              className="salon-table-list"
+              aria-label={`Mesas de ${layoutName}`}
             >
-              Ctrl + rolar para ampliar · arraste o fundo ou use as setas para navegar · F ajusta a planta
-            </span>
-          </div> : (
-            <div className="salon-table-list" aria-label={`Mesas de ${layoutName}`}>
               <div className="salon-table-list-head" aria-hidden="true">
                 <span>Mesa</span>
                 <span>Estado</span>
@@ -1540,34 +1903,69 @@ export function SalonView({
               </div>
               {rows.map(({ table, meta, risk, prediction }) => {
                 const tableName = table.name ?? `Mesa ${table.code}`;
-                const customerName = table.sessions?.[0]?.customer?.name ?? null;
+                const customerName =
+                  table.sessions?.[0]?.customer?.name ?? null;
                 return (
                   <button
                     key={table.id}
                     type="button"
-                    className={selectedTableId === table.id ? "salon-table-list-row is-selected" : "salon-table-list-row"}
+                    className={
+                      selectedTableId === table.id
+                        ? "salon-table-list-row is-selected"
+                        : "salon-table-list-row"
+                    }
                     onClick={() => setSelectedTableId(table.id)}
                     onDoubleClick={() => onOpenTable(table.id)}
                     aria-label={`${tableName}, ${statusLabel[table.status]}. Selecionar; clique duas vezes para abrir.`}
                   >
                     <span className="salon-table-list-identity">
-                      <i style={{ "--tone": statusToneVar[table.status] } as CSSProperties}>{table.code}</i>
+                      <i
+                        style={
+                          {
+                            "--tone": statusToneVar[table.status],
+                          } as CSSProperties
+                        }
+                      >
+                        {table.code}
+                      </i>
                       <span>
                         <strong>{tableName}</strong>
-                        <small>{table.floorArea?.name ?? "Salão principal"}</small>
+                        <small>
+                          {table.floorArea?.name ?? "Salão principal"}
+                        </small>
                       </span>
                     </span>
-                    <span className="salon-table-list-status" style={{ "--tone": statusToneVar[table.status] } as CSSProperties}>
+                    <span
+                      className="salon-table-list-status"
+                      style={
+                        {
+                          "--tone": statusToneVar[table.status],
+                        } as CSSProperties
+                      }
+                    >
                       <i aria-hidden="true" />
                       {statusLabel[table.status]}
                     </span>
                     <span className="salon-table-list-service">
-                      <strong>{customerName ?? (meta.occupied ? `${meta.partySize || 0} pessoas` : "Pronta para receber")}</strong>
-                      <small>{meta.occupied ? meta.elapsedLabel : prediction?.label ?? "Sem sessão ativa"}</small>
+                      <strong>
+                        {customerName ??
+                          (meta.occupied
+                            ? `${meta.partySize || 0} pessoas`
+                            : "Pronta para receber")}
+                      </strong>
+                      <small>
+                        {meta.occupied
+                          ? meta.elapsedLabel
+                          : (prediction?.label ?? "Sem sessão ativa")}
+                      </small>
                     </span>
                     <span className="salon-table-list-bill">
                       <strong>{formatCurrency(meta.billCents)}</strong>
-                      <small>{risk.level === "calm" ? "Fluxo normal" : `Atenção ${risk.score}%`}</small>
+                      <small>
+                        {risk.level === "calm"
+                          ? "Fluxo normal"
+                          : `Atenção ${risk.score}%`}
+                      </small>
                     </span>
                     <ArrowRight size={16} aria-hidden="true" />
                   </button>
@@ -1586,7 +1984,11 @@ export function SalonView({
         {/* Trilho de inteligência */}
         <aside className="salon-rail">
           <section
-            className={selectedTable && selectedRow ? "salon-context is-active" : "salon-context"}
+            className={
+              selectedTable && selectedRow
+                ? "salon-context is-active"
+                : "salon-context"
+            }
             aria-live="polite"
           >
             {selectedTable && selectedRow ? (
@@ -1594,13 +1996,19 @@ export function SalonView({
                 <header className="salon-context-head">
                   <span
                     className="salon-context-code"
-                    style={{ "--tone": statusToneVar[selectedTable.status] } as CSSProperties}
+                    style={
+                      {
+                        "--tone": statusToneVar[selectedTable.status],
+                      } as CSSProperties
+                    }
                   >
                     {selectedTable.code}
                   </span>
                   <span className="salon-context-title">
                     <small>{selectedStatus}</small>
-                    <strong>{selectedTable.name ?? `Mesa ${selectedTable.code}`}</strong>
+                    <strong>
+                      {selectedTable.name ?? `Mesa ${selectedTable.code}`}
+                    </strong>
                     {selectedCustomer && <span>{selectedCustomer}</span>}
                   </span>
                   <button
@@ -1615,15 +2023,23 @@ export function SalonView({
                 <div className="salon-context-metrics">
                   <span>
                     <small>Pessoas</small>
-                    <strong>{selectedRow.meta.partySize || 0}/{selectedTable.capacity}</strong>
+                    <strong>
+                      {selectedRow.meta.partySize || 0}/{selectedTable.capacity}
+                    </strong>
                   </span>
                   <span>
                     <small>Tempo</small>
-                    <strong>{selectedRow.meta.occupied ? selectedRow.meta.elapsedLabel : "Livre"}</strong>
+                    <strong>
+                      {selectedRow.meta.occupied
+                        ? selectedRow.meta.elapsedLabel
+                        : "Livre"}
+                    </strong>
                   </span>
                   <span>
                     <small>Conta</small>
-                    <strong>{formatCurrency(selectedRow.meta.billCents)}</strong>
+                    <strong>
+                      {formatCurrency(selectedRow.meta.billCents)}
+                    </strong>
                   </span>
                 </div>
                 <div className="salon-context-signal">
@@ -1632,7 +2048,9 @@ export function SalonView({
                       ? "Fluxo normal"
                       : `Atenção ${selectedRow.risk.score}%`}
                   </span>
-                  {selectedRow.prediction && <small>{selectedRow.prediction.label}</small>}
+                  {selectedRow.prediction && (
+                    <small>{selectedRow.prediction.label}</small>
+                  )}
                 </div>
                 <button
                   type="button"
@@ -1645,10 +2063,14 @@ export function SalonView({
               </>
             ) : (
               <div className="salon-context-empty">
-                <span><Radar size={18} /></span>
+                <span>
+                  <Radar size={18} />
+                </span>
                 <div>
                   <strong>Radar espacial</strong>
-                  <small>Selecione uma mesa para ler o contexto sem sair da planta.</small>
+                  <small>
+                    Selecione uma mesa para ler o contexto sem sair da planta.
+                  </small>
                 </div>
               </div>
             )}
@@ -1745,7 +2167,10 @@ export function SalonView({
               {insight?.fromAi && givenVerdict && (
                 <span className="salon-hero-verdict-done">
                   <Check size={12} />
-                  {givenVerdict === "ACCEPTED" ? "Marcada para resolver" : "Ignorada"} · a IA aprende
+                  {givenVerdict === "ACCEPTED"
+                    ? "Marcada para resolver"
+                    : "Ignorada"}{" "}
+                  · a IA aprende
                 </span>
               )}
             </div>
@@ -1757,7 +2182,9 @@ export function SalonView({
               </div>
               <div>
                 <span>Tempo médio</span>
-                <strong>{kpis.avgStayMin ? formatElapsed(kpis.avgStayMin) : "—"}</strong>
+                <strong>
+                  {kpis.avgStayMin ? formatElapsed(kpis.avgStayMin) : "—"}
+                </strong>
               </div>
               <div>
                 <span>{kpis.staleSessions > 0 ? "Revisar" : "Liberando"}</span>
@@ -1804,12 +2231,19 @@ export function SalonView({
                 </div>
               ) : (
                 radarActions.map((action) => (
-                  <ActionRow key={action.id} action={action} onOpenTable={onOpenTable} />
+                  <ActionRow
+                    key={action.id}
+                    action={action}
+                    onOpenTable={onOpenTable}
+                  />
                 ))
               )}
             </div>
             {activity.length > 0 && (
-              <div className="salon-stream-foot" aria-label="Movimentos recentes">
+              <div
+                className="salon-stream-foot"
+                aria-label="Movimentos recentes"
+              >
                 {activity.slice(0, 3).map((entry) => (
                   <span key={entry.id}>
                     <i style={{ background: salonActivityColor[entry.kind] }} />
@@ -1856,7 +2290,9 @@ export function SalonView({
                             type="button"
                             className="ds-btn ds-btn-primary ds-btn-sm"
                             disabled={actionBusy}
-                            onClick={() => applyMutation.mutate(recommendation.id)}
+                            onClick={() =>
+                              applyMutation.mutate(recommendation.id)
+                            }
                           >
                             Aplicar
                           </button>
@@ -1866,7 +2302,9 @@ export function SalonView({
                           className="salon-action-dismiss"
                           title="Descartar (a IA aprende)"
                           disabled={actionBusy}
-                          onClick={() => dismissMutation.mutate(recommendation.id)}
+                          onClick={() =>
+                            dismissMutation.mutate(recommendation.id)
+                          }
                         >
                           <X size={14} />
                         </button>
@@ -1887,7 +2325,9 @@ export function SalonView({
 
           <div className="salon-card">
             <div className="salon-card-head">
-              <span className="salon-card-kicker is-danger">Prioridade agora</span>
+              <span className="salon-card-kicker is-danger">
+                Prioridade agora
+              </span>
               <div className="salon-priority-counts">
                 <span style={{ color: "var(--danger)" }}>
                   <i style={{ background: "var(--danger)" }} />
@@ -1913,7 +2353,11 @@ export function SalonView({
                 priorities
                   .slice(0, 4)
                   .map((action) => (
-                    <ActionRow key={action.id} action={action} onOpenTable={onOpenTable} />
+                    <ActionRow
+                      key={action.id}
+                      action={action}
+                      onOpenTable={onOpenTable}
+                    />
                   ))
               )}
             </div>
@@ -1925,12 +2369,18 @@ export function SalonView({
             </div>
             <div className="salon-card-rows">
               {risks.length === 0 ? (
-                <div className="salon-card-empty">Nenhum risco aberto no momento.</div>
+                <div className="salon-card-empty">
+                  Nenhum risco aberto no momento.
+                </div>
               ) : (
                 risks
                   .slice(0, 4)
                   .map((action) => (
-                    <ActionRow key={action.id} action={action} onOpenTable={onOpenTable} />
+                    <ActionRow
+                      key={action.id}
+                      action={action}
+                      onOpenTable={onOpenTable}
+                    />
                   ))
               )}
             </div>
@@ -1945,7 +2395,9 @@ export function SalonView({
             </div>
             <div className="salon-feed">
               {activity.length === 0 ? (
-                <div className="salon-card-empty">Aguardando movimento do salão…</div>
+                <div className="salon-card-empty">
+                  Aguardando movimento do salão…
+                </div>
               ) : (
                 activity.map((entry) => (
                   <div key={entry.id} className="salon-feed-row">

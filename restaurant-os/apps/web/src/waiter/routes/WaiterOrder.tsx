@@ -177,6 +177,7 @@ export function WaiterOrder() {
         <Search size={18} />
         <input
           inputMode="search"
+          aria-label="Buscar produto"
           placeholder="Buscar produto..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}

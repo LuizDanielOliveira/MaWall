@@ -55,10 +55,10 @@
 .doc-modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 1200;
+  z-index: 3600;
   display: grid;
   place-items: center;
-  padding: 24px;
+  padding: 12px;
   background: rgba(12, 16, 28, 0.55);
   backdrop-filter: blur(4px);
 }
@@ -67,7 +67,7 @@
   display: flex;
   flex-direction: column;
   width: min(560px, 100%);
-  max-height: min(88vh, 900px);
+  max-height: min(900px, calc(100dvh - 24px));
   background: var(--surface, #fff);
   border-radius: 18px;
   border: 1px solid var(--border, #d9dceb);
@@ -76,6 +76,7 @@
 }
 
 .doc-modal-head {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -87,8 +88,8 @@
 .doc-modal-close {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
   border: none;
   border-radius: 9px;
   background: transparent;
@@ -102,7 +103,10 @@
 
 .doc-modal-scroll {
   flex: 1;
+  min-height: 0;
   overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   padding: 22px;
   background: var(--bg-soft, #eef0f6);
   display: flex;
@@ -121,6 +125,7 @@
 }
 
 .doc-modal-toolbar {
+  flex: 0 0 auto;
   display: flex;
   justify-content: flex-end;
   gap: 10px;
@@ -133,6 +138,7 @@
   align-items: center;
   gap: 7px;
   border-radius: 11px;
+  min-height: 44px;
   padding: 9px 16px;
   font-size: 13.5px;
   font-weight: 750;

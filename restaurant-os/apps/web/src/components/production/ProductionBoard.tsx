@@ -1,5 +1,12 @@
 import { CheckCircle2 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useBranchSettingsContext } from "../../app/settings-context";
 import { playAlertSound, primeAlertSound } from "../../lib/alert-sound";
 import { api, type KitchenTicket } from "../../lib/api";
@@ -39,6 +46,22 @@ type ProductionBoardProps = {
   onRefresh: () => Promise<void> | void;
   focusedTicketId?: string | null;
 };
+
+type LiveProductionTicketPanelProps = Omit<
+  ComponentProps<typeof ProductionTicketPanel>,
+  "now"
+>;
+
+function LiveProductionTicketPanel(props: LiveProductionTicketPanelProps) {
+  const [panelNow, setPanelNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setPanelNow(Date.now()), 1_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  return <ProductionTicketPanel {...props} now={panelNow} />;
+}
 
 export function ProductionBoard({
   token,
@@ -168,42 +191,48 @@ export function ProductionBoard({
     (settings?.enableOperationalAlerts ?? true);
   const fallbackLate = settings?.lateOrderThresholdMinutes ?? 20;
   useEffect(() => {
-    if (!soundOnLate) return;
-    let fired = false;
-    for (const ticket of activeTickets) {
-      const prepSeconds = getTicketPrepMinutes(ticket, fallbackLate) * 60;
-      const elapsed = getTicketElapsedSeconds(ticket, now);
-      if (elapsed >= prepSeconds && !alertedLateRef.current.has(ticket.id)) {
-        alertedLateRef.current.add(ticket.id);
-        fired = true;
-      }
-    }
-    if (fired) playAlertSound(true);
-  }, [now, activeTickets, soundOnLate, fallbackLate]);
+    if (activeTickets.length === 0 || (!soundOnLate && !token)) return;
 
-  // Auto-pronto: quando o tempo de preparo (cardápio) expira, o ticket em
-  // preparo vai sozinho para "Pronto" (uma vez por ticket; backend é idempotente).
-  useEffect(() => {
-    if (!token) return;
-    const due = activeTickets.filter(
-      (ticket) =>
-        ticket.status === "IN_PREPARATION" &&
-        !autoReadyRef.current.has(ticket.id) &&
-        getTicketElapsedSeconds(ticket, now) >=
-          getTicketPrepMinutes(ticket, fallbackLate) * 60,
-    );
-    if (due.length === 0) return;
-    for (const ticket of due) {
-      autoReadyRef.current.add(ticket.id);
-      const call =
-        kind === "kitchen"
-          ? api.markKitchenTicketReady
-          : api.markBarTicketReady;
-      void call(token, ticket.id)
-        .then(() => onRefresh())
-        .catch(() => autoReadyRef.current.delete(ticket.id));
-    }
-  }, [now, activeTickets, token, kind, fallbackLate, onRefresh]);
+    // O relógio operacional continua preciso em segundos, mas não atualiza
+    // estado React. Alertas e auto-pronto permanecem pontuais sem reconciliar
+    // a árvore inteira de Cozinha/Bar a cada tick.
+    const runTimedOperations = () => {
+      const currentNow = Date.now();
+      let fired = false;
+
+      for (const ticket of activeTickets) {
+        const prepSeconds = getTicketPrepMinutes(ticket, fallbackLate) * 60;
+        const elapsed = getTicketElapsedSeconds(ticket, currentNow);
+        if (elapsed < prepSeconds) continue;
+
+        if (soundOnLate && !alertedLateRef.current.has(ticket.id)) {
+          alertedLateRef.current.add(ticket.id);
+          fired = true;
+        }
+
+        if (
+          token &&
+          ticket.status === "IN_PREPARATION" &&
+          !autoReadyRef.current.has(ticket.id)
+        ) {
+          autoReadyRef.current.add(ticket.id);
+          const call =
+            kind === "kitchen"
+              ? api.markKitchenTicketReady
+              : api.markBarTicketReady;
+          void call(token, ticket.id)
+            .then(() => onRefresh())
+            .catch(() => autoReadyRef.current.delete(ticket.id));
+        }
+      }
+
+      if (fired) playAlertSound(true);
+    };
+
+    runTimedOperations();
+    const timer = window.setInterval(runTimedOperations, 1_000);
+    return () => window.clearInterval(timer);
+  }, [activeTickets, fallbackLate, kind, onRefresh, soundOnLate, token]);
 
   const filteredTickets = useMemo(
     () =>
@@ -241,10 +270,27 @@ export function ProductionBoard({
   );
 
   useEffect(() => {
-    // 1s para o timer/contagem de preparo ficar fluido (mm:ss + barra).
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
+    if (activeTickets.length === 0) return;
+
+    // Métricas agregadas mudam em granularidade de minuto. Este timeout
+    // também acorda no próximo prazo de preparo para manter briefing e filtro
+    // de atrasados pontuais, sem repaint contínuo do quadro.
+    const currentNow = Date.now();
+    const nextMinute = 60_000 - (currentNow % 60_000) + 32;
+    const nextDeadline = activeTickets.reduce((closest, ticket) => {
+      if (ticket.status !== "OPEN" && ticket.status !== "IN_PREPARATION") {
+        return closest;
+      }
+      const startedAt = new Date(ticket.startedAt ?? ticket.createdAt).getTime();
+      const deadline =
+        startedAt + getTicketPrepMinutes(ticket, fallbackLate) * 60_000;
+      const remaining = deadline - currentNow;
+      return remaining > 0 ? Math.min(closest, remaining + 32) : closest;
+    }, Number.POSITIVE_INFINITY);
+    const delay = Math.max(250, Math.min(nextMinute, nextDeadline));
+    const timer = window.setTimeout(() => setNow(Date.now()), delay);
+    return () => window.clearTimeout(timer);
+  }, [activeTickets, fallbackLate, now]);
 
   useEffect(() => {
     if (!focusedTicketId) return;
@@ -368,69 +414,74 @@ export function ProductionBoard({
     }
   }
 
-  async function runTicketAction(
-    ticket: KitchenTicket,
-    action: ProductionTicketAction,
-  ) {
-    if (!token) {
-      setMessage("Sua sessão expirou. Entre novamente.");
-      return;
-    }
+  const runTicketAction = useCallback(
+    async (ticket: KitchenTicket, action: ProductionTicketAction) => {
+      if (!token) {
+        setMessage("Sua sessão expirou. Entre novamente.");
+        return;
+      }
 
-    setBusyTicketId(ticket.id);
-    setMessage(null);
+      setBusyTicketId(ticket.id);
+      setMessage(null);
 
-    try {
-      if (kind === "kitchen") {
-        if (action === "start") await api.startKitchenTicket(token, ticket.id);
-        if (action === "ready") {
-          await api.markKitchenTicketReady(token, ticket.id);
+      try {
+        if (kind === "kitchen") {
+          if (action === "start") {
+            await api.startKitchenTicket(token, ticket.id);
+          }
+          if (action === "ready") {
+            await api.markKitchenTicketReady(token, ticket.id);
+          }
+          if (action === "deliver") {
+            await api.deliverKitchenTicket(token, ticket.id);
+          }
+        } else {
+          if (action === "start") await api.startBarTicket(token, ticket.id);
+          if (action === "ready") await api.markBarTicketReady(token, ticket.id);
+          if (action === "deliver") await api.deliverBarTicket(token, ticket.id);
         }
+
         if (action === "deliver") {
-          await api.deliverKitchenTicket(token, ticket.id);
+          setDeliveryNotice(`${getTableLabel(ticket)} entregue`);
+          if (deliveryTimer.current) window.clearTimeout(deliveryTimer.current);
+          deliveryTimer.current = window.setTimeout(() => {
+            setDeliveryNotice(null);
+          }, 2_200);
         }
-      } else {
-        if (action === "start") await api.startBarTicket(token, ticket.id);
-        if (action === "ready") await api.markBarTicketReady(token, ticket.id);
-        if (action === "deliver") await api.deliverBarTicket(token, ticket.id);
-      }
 
-      if (action === "deliver") {
-        setDeliveryNotice(`${getTableLabel(ticket)} entregue`);
-        if (deliveryTimer.current) window.clearTimeout(deliveryTimer.current);
-        deliveryTimer.current = window.setTimeout(() => {
-          setDeliveryNotice(null);
-        }, 2_200);
+        await onRefresh();
+      } catch (error) {
+        setMessage(getProductionErrorMessage(error));
+      } finally {
+        setBusyTicketId(null);
       }
+    },
+    [kind, onRefresh, token],
+  );
 
-      await onRefresh();
-    } catch (error) {
-      setMessage(getProductionErrorMessage(error));
-    } finally {
-      setBusyTicketId(null);
-    }
-  }
-
-  async function runItemReady(ticket: KitchenTicket, orderItemId: string) {
-    if (!token) {
-      setMessage("Sua sessão expirou. Entre novamente.");
-      return;
-    }
-    setBusyTicketId(ticket.id);
-    setMessage(null);
-    try {
-      if (kind === "kitchen") {
-        await api.markKitchenItemReady(token, ticket.id, orderItemId);
-      } else {
-        await api.markBarItemReady(token, ticket.id, orderItemId);
+  const runItemReady = useCallback(
+    async (ticket: KitchenTicket, orderItemId: string) => {
+      if (!token) {
+        setMessage("Sua sessão expirou. Entre novamente.");
+        return;
       }
-      await onRefresh();
-    } catch (error) {
-      setMessage(getProductionErrorMessage(error));
-    } finally {
-      setBusyTicketId(null);
-    }
-  }
+      setBusyTicketId(ticket.id);
+      setMessage(null);
+      try {
+        if (kind === "kitchen") {
+          await api.markKitchenItemReady(token, ticket.id, orderItemId);
+        } else {
+          await api.markBarItemReady(token, ticket.id, orderItemId);
+        }
+        await onRefresh();
+      } catch (error) {
+        setMessage(getProductionErrorMessage(error));
+      } finally {
+        setBusyTicketId(null);
+      }
+    },
+    [kind, onRefresh, token],
+  );
 
   if (!permissions.canView) {
     return (
@@ -542,10 +593,9 @@ export function ProductionBoard({
             ))}
           </div>
           {selectedTicket && (
-            <ProductionTicketPanel
+            <LiveProductionTicketPanel
               ticket={selectedTicket}
               kind={kind}
-              now={now}
               busy={busyTicketId === selectedTicket.id}
               permissions={permissions}
               onClose={() => setSelectedTicketId(null)}

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -14,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { api, type OrderChannel } from "../../lib/api";
+import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 
 const brl = (cents: number) =>
   (cents / 100).toLocaleString("pt-BR", {
@@ -35,20 +37,16 @@ export function NewOrderIntakeModal({
   onOpenDelivery: () => void;
 }) {
   const queryClient = useQueryClient();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const titleId = useId();
+  const descriptionId = useId();
   const [channel, setChannel] = useState<DirectChannel | null>(null);
   const [customerName, setCustomerName] = useState("");
   const [phone, setPhone] = useState("");
   const [note, setNote] = useState("");
   const [search, setSearch] = useState("");
   const [qty, setQty] = useState<Record<string, number>>({});
-
-  useEffect(() => {
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [onClose]);
+  useDialogLifecycle(dialogRef, () => onClose());
 
   const productsQuery = useQuery({
     queryKey: ["products", "direct-order-picker"],
@@ -114,14 +112,22 @@ export function NewOrderIntakeModal({
 
   const title = channel === "COUNTER" ? "Pedido de balcão" : "Pedido para retirada";
 
-  return (
-    <div className="ndl-overlay" onMouseDown={() => onClose()}>
+  return createPortal(
+    <div
+      className="ndl-overlay"
+      data-ui-version="2"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
       <div
+        ref={dialogRef}
         className="ndl-modal order-intake-modal"
         role="dialog"
         aria-modal="true"
-        aria-labelledby="order-intake-title"
-        onMouseDown={(event) => event.stopPropagation()}
+        aria-labelledby={titleId}
+        aria-describedby={descriptionId}
+        tabIndex={-1}
       >
         <header className="ndl-head">
           <div className="order-intake-title">
@@ -137,9 +143,12 @@ export function NewOrderIntakeModal({
             )}
             <div>
               <span>Entrada omnicanal</span>
-              <h3 id="order-intake-title">
+              <h3 id={titleId}>
                 {channel ? title : "Como o pedido chegou?"}
               </h3>
+              <p id={descriptionId} className="sr-only">
+                Escolha o canal e informe os itens para criar o pedido.
+              </p>
             </div>
           </div>
           <button
@@ -159,7 +168,7 @@ export function NewOrderIntakeModal({
               mesmo pedido — só o atendimento muda.
             </p>
             <div className="order-channel-grid">
-              <button type="button" onClick={onOpenFloor}>
+              <button type="button" data-autofocus onClick={onOpenFloor}>
                 <i><UtensilsCrossed size={20} /></i>
                 <strong>Mesa</strong>
                 <span>Abrir o salão, selecionar a mesa e criar a comanda.</span>
@@ -196,6 +205,7 @@ export function NewOrderIntakeModal({
                     onChange={(event) => setCustomerName(event.target.value)}
                     placeholder="Nome para identificação"
                     autoFocus
+                    data-autofocus
                   />
                 </label>
                 <label>
@@ -301,6 +311,7 @@ export function NewOrderIntakeModal({
           </>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

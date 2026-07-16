@@ -19,6 +19,10 @@ const floorV2StylesSource = readFileSync(
   new URL("../features/floor/floor-v2.css", import.meta.url),
   "utf8",
 );
+const shellStylesSource = readFileSync(
+  new URL("../features/shell/operations-shell-v2.css", import.meta.url),
+  "utf8",
+);
 
 function cssBlock(source, selector) {
   const selectorIndex = source.indexOf(selector);
@@ -37,13 +41,30 @@ function cssBlock(source, selector) {
 }
 
 test("mobile navigation traps focus and restores it only after main is interactive", () => {
+  assert.match(appShellSource, /window\.matchMedia\('\(max-width: 980px\)'\)/);
   assert.match(
     appShellSource,
-    /inert=\{mobileOpen \|\| navSearchOpen \? true : undefined\}/,
+    /const mobileMenuActive = isCompactNavigation && mobileOpen/,
   );
   assert.match(
     appShellSource,
-    /aria-hidden=\{mobileOpen \|\| navSearchOpen \? true : undefined\}/,
+    /const sidebarUnavailable =[\s\S]+isCompactNavigation && !mobileMenuActive/,
+  );
+  assert.match(
+    appShellSource,
+    /inert=\{sidebarUnavailable \? true : undefined\}/,
+  );
+  assert.doesNotMatch(
+    appShellSource,
+    /aria-hidden=\{sidebarUnavailable \? true : undefined\}/,
+  );
+  assert.match(
+    shellStylesSource,
+    /\.ros-operations-shell \.ros-sidebar \{[\s\S]+visibility:\s*hidden/,
+  );
+  assert.match(
+    shellStylesSource,
+    /\.ros-operations-shell \.ros-sidebar\.is-open \{[\s\S]+visibility:\s*visible/,
   );
   assert.match(appShellSource, /if \(event\.key !== 'Tab'/);
   assert.match(appShellSource, /event\.shiftKey[\s\S]+last\.focus\(\)/);
@@ -55,18 +76,26 @@ test("mobile navigation traps focus and restores it only after main is interacti
   assert.match(appShellSource, /requestedTarget\?\.focus\(\{ preventScroll: true \}\)/);
   assert.equal(
     appShellSource.match(
-      /inert=\{mobileOpen \|\| navSearchOpen \? true : undefined\}/g,
+      /inert=\{mobileBackgroundUnavailable \? true : undefined\}/g,
     )?.length,
     4,
     "main, skip link, Sinapse FAB and role dock must all become inert",
   );
   assert.equal(
     appShellSource.match(
-      /aria-hidden=\{mobileOpen \|\| navSearchOpen \? true : undefined\}/g,
+      /aria-hidden=\{mobileBackgroundUnavailable \? true : undefined\}/g,
     )?.length,
     4,
     "every inert mobile background region must also leave the accessibility tree",
   );
+  assert.match(appShellSource, /import \{ acquireBodyScrollLock \}/);
+  assert.equal(
+    appShellSource.match(/acquireBodyScrollLock\(\)/g)?.length,
+    2,
+    "command palette and mobile navigation must share the composable lock",
+  );
+  assert.match(appShellSource, /releaseBodyScrollLock\(\)/);
+  assert.match(appShellSource, /role=\{mobileMenuActive \? 'dialog' : undefined\}/);
   assert.doesNotMatch(appShellSource, /setAttribute\('inert'/);
 });
 
@@ -80,6 +109,10 @@ test("global command palette traps focus and supports keyboard result navigation
   assert.match(appShellSource, /focusAfterCommandCloseRef\.current === 'main'/);
   assert.match(appShellSource, /inert=\{navSearchOpen \? true : undefined\}/);
   assert.match(appShellSource, /aria-hidden=\{navSearchOpen \? true : undefined\}/);
+  assert.match(
+    appShellSource,
+    /if \(!navSearchOpen\) return;[\s\S]+return acquireBodyScrollLock\(\)/,
+  );
 });
 
 test("salon map exposes bounded zoom, fit and keyboard-safe navigation", () => {
@@ -94,7 +127,10 @@ test("salon map exposes bounded zoom, fit and keyboard-safe navigation", () => {
   assert.match(salonViewSource, /event\.key === "-"/);
   assert.match(salonViewSource, /event\.key === "0"/);
   assert.match(salonViewSource, /target\.closest\("button, a, input, select, textarea"\)/);
-  assert.match(salonViewSource, /new ResizeObserver/);
+  assert.doesNotMatch(salonViewSource, /new ResizeObserver/);
+  assert.match(salonViewSource, /window\.addEventListener\("resize", handleViewportResize/);
+  assert.match(salonViewSource, /selectTableWithoutMovingMap/);
+  assert.match(salonViewSource, /focus\(\{ preventScroll: true \}\)/);
   assert.match(floorV2StylesSource, /transform-origin:\s*top left/);
   assert.match(floorV2StylesSource, /\.salon-map-viewport:focus-visible/);
 });

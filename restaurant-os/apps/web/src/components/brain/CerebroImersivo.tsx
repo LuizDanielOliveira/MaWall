@@ -19,6 +19,10 @@ import type {
   Region,
 } from "./immersive-data";
 import type { AgentStatus, Deliberation } from "../../lib/api";
+import {
+  useImmersiveFrameScheduler,
+  useImmersiveRenderPolicy,
+} from "../../lib/immersive-performance";
 
 const TONE_COLOR: Record<HubTone, string> = {
   danger: "#ff7368",
@@ -136,6 +140,15 @@ export function CerebroImersivo({
   agentsRef.current = agents;
   councilRef.current = council;
 
+  const {
+    dpr,
+    isDocumentVisible,
+    prefersReducedMotion,
+    shouldAnimate,
+  } = useImmersiveRenderPolicy();
+  const { requestFrame, subscribeFrame } =
+    useImmersiveFrameScheduler(shouldAnimate);
+
   const enterRef = useRef<() => void>(() => {});
   const starsWarpRef = useRef<() => void>(() => {});
   const focusRegionRef = useRef<(i: number) => void>(() => {});
@@ -144,14 +157,28 @@ export function CerebroImersivo({
   // (BrainDashboard); este componente É o "de dentro".
   useEffect(() => {
     enterRef.current();
-    starsWarpRef.current();
+    if (!prefersReducedMotion) starsWarpRef.current();
+    if (prefersReducedMotion) {
+      setChipsVisible(true);
+      return;
+    }
     const timer = window.setTimeout(() => setChipsVisible(true), 1300);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [prefersReducedMotion]);
+
+  useEffect(() => {
+    requestFrame();
+  }, [agents, council, edges, hubs, memory, requestFrame]);
 
   // ---- Typewriter do console de raciocínio, sobre pensamentos reais ----
   useEffect(() => {
     if (!thoughts.length) return;
+    const el = thoughtRef.current;
+    if (prefersReducedMotion) {
+      if (el) el.textContent = thoughts[0];
+      return;
+    }
+    if (!isDocumentVisible) return;
     let ti = 0;
     let ci = 0;
     let phase: "typing" | "hold" | "clear" = "typing";
@@ -181,17 +208,17 @@ export function CerebroImersivo({
       }
     }, 40);
     return () => window.clearInterval(timer);
-  }, [thoughts]);
+  }, [isDocumentVisible, prefersReducedMotion, thoughts]);
 
   // ---- Estrelas de fundo (canvas 2D) + efeito de warp ----
   useEffect(() => {
     const canvas = starsRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d")!;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
     const resize = () => {
       canvas.width = window.innerWidth * dpr;
       canvas.height = window.innerHeight * dpr;
+      requestFrame();
     };
     resize();
     window.addEventListener("resize", resize);
@@ -210,25 +237,29 @@ export function CerebroImersivo({
     }));
     const streaks: Array<{ a: number; d: number; v: number; len: number }> = [];
 
-    let mounted = true;
-    let raf = 0;
     let warping = false;
     let warpStart = 0;
     starsWarpRef.current = () => {
+      if (prefersReducedMotion) {
+        warping = false;
+        if (flashRef.current) flashRef.current.style.opacity = "0";
+        requestFrame();
+        return;
+      }
       warping = true;
       warpStart = performance.now();
+      requestFrame();
     };
 
     const t0 = performance.now();
-    const loop = () => {
-      if (!mounted) return;
-      const t = (performance.now() - t0) / 1000;
+    const drawStars = (frameTime: number) => {
+      const t = (frameTime - t0) / 1000;
       const W = canvas.width;
       const H = canvas.height;
       ctx.clearRect(0, 0, W, H);
 
       if (warping) {
-        const p = Math.min(1, (performance.now() - warpStart) / 1500);
+        const p = Math.min(1, (frameTime - warpStart) / 1500);
         if (streaks.length < 220) {
           for (let k = 0; k < 12; k++) {
             streaks.push({
@@ -265,7 +296,6 @@ export function CerebroImersivo({
           streaks.length = 0;
           if (flashRef.current) flashRef.current.style.opacity = "0";
         }
-        raf = requestAnimationFrame(loop);
         return;
       }
 
@@ -284,16 +314,15 @@ export function CerebroImersivo({
         ctx.fill();
       }
       ctx.globalAlpha = 1;
-      raf = requestAnimationFrame(loop);
     };
-    loop();
+    const unsubscribeFrame = subscribeFrame(drawStars);
+    requestFrame();
 
     return () => {
-      mounted = false;
-      cancelAnimationFrame(raf);
+      unsubscribeFrame();
       window.removeEventListener("resize", resize);
     };
-  }, []);
+  }, [dpr, prefersReducedMotion, requestFrame, subscribeFrame]);
 
   // ---- Universo 3D (WebGL) ----
   useEffect(() => {
@@ -306,7 +335,7 @@ export function CerebroImersivo({
       alpha: true,
       antialias: true,
     });
-    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    renderer.setPixelRatio(dpr);
     renderer.setSize(window.innerWidth, window.innerHeight, false);
 
     const scene = new THREE.Scene();
@@ -885,12 +914,21 @@ export function CerebroImersivo({
 
     focusRegionRef.current = (i: number) => {
       pendingFocus = i;
+      requestFrame();
     };
     enterRef.current = () => {
+      if (prefersReducedMotion) {
+        warp = false;
+        targetRad = 1.75;
+        rad = 1.75;
+        requestFrame();
+        return;
+      }
       warp = true;
       warpStart = performance.now();
       warpFromRad = rad;
       targetRad = 1.75;
+      requestFrame();
     };
 
     const onDown = (e: PointerEvent) => {
@@ -905,6 +943,7 @@ export function CerebroImersivo({
       polVel = -(e.clientY - ly) * 0.005;
       lx = e.clientX;
       ly = e.clientY;
+      requestFrame();
     };
     const onUp = () => {
       dragging = false;
@@ -916,6 +955,7 @@ export function CerebroImersivo({
         0.6,
         Math.min(7.5, targetRad * (1 + e.deltaY * 0.0011)),
       );
+      requestFrame();
     };
     canvas.addEventListener("pointerdown", onDown);
     window.addEventListener("pointermove", onMove);
@@ -926,11 +966,10 @@ export function CerebroImersivo({
       renderer.setSize(window.innerWidth, window.innerHeight, false);
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
+      requestFrame();
     };
     window.addEventListener("resize", resize);
 
-    let mounted = true;
-    let raf = 0;
     let lastT = performance.now();
     let lastSync = 0;
     const tmp = new THREE.Vector3();
@@ -995,9 +1034,7 @@ export function CerebroImersivo({
     };
     let currentEdges = syncFromData();
 
-    const animate = () => {
-      if (!mounted) return;
-      const now = performance.now();
+    const animate = (now: number) => {
       const dt = Math.min(0.05, (now - lastT) / 1000);
       lastT = now;
 
@@ -1348,13 +1385,12 @@ export function CerebroImersivo({
           Math.min(0.95, 1.7 - dist * 0.22),
         ).toFixed(2);
       }
-      raf = requestAnimationFrame(animate);
     };
-    animate();
+    const unsubscribeFrame = subscribeFrame(animate);
+    requestFrame();
 
     return () => {
-      mounted = false;
-      cancelAnimationFrame(raf);
+      unsubscribeFrame();
       canvas.removeEventListener("pointerdown", onDown);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
@@ -1376,10 +1412,14 @@ export function CerebroImersivo({
       renderer.dispose();
     };
     // Cena montada uma vez; dados vivos chegam via refs (hubsRef/edgesRef).
-  }, [regions]);
+  }, [dpr, prefersReducedMotion, regions, requestFrame, subscribeFrame]);
 
   return (
-    <div ref={rootRef} className="brain-immersive">
+    <div
+      ref={rootRef}
+      className="brain-immersive"
+      data-render-mode={shouldAnimate ? "continuous" : "on-demand"}
+    >
       <canvas ref={starsRef} className="bi-canvas bi-z1" />
       <div className="bi-glow-overlay" />
       <canvas ref={brainRef} className="bi-canvas bi-z2" />

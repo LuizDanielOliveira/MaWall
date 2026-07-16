@@ -8,11 +8,15 @@ export function ModifierForm({
   saving,
   onSave,
   onCancel,
+  formId,
+  chromeless = false,
 }: {
   modifier: Modifier | null;
   saving: boolean;
   onSave: (input: ModifierInput) => Promise<boolean>;
   onCancel: () => void;
+  formId?: string;
+  chromeless?: boolean;
 }) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -57,15 +61,18 @@ export function ModifierForm({
 
   return (
     <form
+      id={formId}
       className="modifier-option-form"
       onSubmit={(event) => void submit(event)}
     >
-      <header>
-        <strong>{modifier ? "Editar opção" : "Nova opção"}</strong>
-        <button type="button" onClick={onCancel} aria-label="Fechar formulário">
-          <X size={15} />
-        </button>
-      </header>
+      {!chromeless && (
+        <header>
+          <strong>{modifier ? "Editar opção" : "Nova opção"}</strong>
+          <button type="button" onClick={onCancel} aria-label="Fechar formulário">
+            <X size={15} />
+          </button>
+        </header>
+      )}
 
       <div className="modifier-option-form-grid">
         <label>
@@ -112,15 +119,17 @@ export function ModifierForm({
 
       {error && <div className="modifier-form-error">{error}</div>}
 
-      <footer>
-        <button type="button" onClick={onCancel}>
-          Cancelar
-        </button>
-        <button type="submit" className="is-primary" disabled={saving}>
-          <Check size={15} />
-          {saving ? "Salvando..." : "Salvar opção"}
-        </button>
-      </footer>
+      {!chromeless && (
+        <footer>
+          <button type="button" onClick={onCancel}>
+            Cancelar
+          </button>
+          <button type="submit" className="is-primary" disabled={saving}>
+            <Check size={15} />
+            {saving ? "Salvando..." : "Salvar opção"}
+          </button>
+        </footer>
+      )}
     </form>
   );
 }

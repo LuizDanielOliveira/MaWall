@@ -1,7 +1,6 @@
 import { Printer } from "lucide-react";
 import "../../documents.print.css";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { api, type DocumentEnvelope } from "../../lib/api";
 import { useAuth } from "../../auth/auth-context";
 import { usePermissions } from "../../auth/permissions";
@@ -132,27 +131,26 @@ export function PrintButton({
         type="button"
         className={buttonClass}
         onClick={handleOpen}
-        disabled={loading}
+        aria-disabled={loading}
+        aria-busy={loading}
         title={title ?? label}
       >
         {icon ?? <Printer size={15} />}
         <span>{loading ? "Abrindo…" : label}</span>
       </button>
 
-      {open &&
-        createPortal(
-          <DocumentPreviewModal
-            envelope={envelope}
-            error={error}
-            reprint={printedOnce}
-            onPrint={handlePrint}
-            onClose={() => {
-              document.body.classList.remove("printing-document");
-              setOpen(false);
-            }}
-          />,
-          document.body,
-        )}
+      {open && (
+        <DocumentPreviewModal
+          envelope={envelope}
+          error={error}
+          reprint={printedOnce}
+          onPrint={handlePrint}
+          onClose={() => {
+            document.body.classList.remove("printing-document");
+            setOpen(false);
+          }}
+        />
+      )}
     </>
   );
 }

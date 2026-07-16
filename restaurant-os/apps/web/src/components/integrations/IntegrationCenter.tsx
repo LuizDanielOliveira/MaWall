@@ -362,17 +362,13 @@ export function IntegrationCenter({ token, canManage }: Props) {
 
   return (
     <section className="integration-page" aria-labelledby="integrations-title">
-      <header className="integration-head">
-        <div>
-          <span className="cc-kicker">
-            <PlugZap size={13} /> Integration Gateway
-          </span>
-          <h2 id="integrations-title">Integrações em modo sombra</h2>
-          <p>
-            Conectores somente leitura, saúde mensurável e reconciliação antes
-            de qualquer go-live.
-          </p>
-        </div>
+      <h2 id="integrations-title" className="ros-sr-only">
+        Integrações e qualidade de dados
+      </h2>
+      <div className="integration-head" role="group" aria-label="Ações de integração">
+        <span className="cc-kicker">
+          <PlugZap size={13} /> Modo sombra · somente leitura
+        </span>
         <div className="integration-head-actions">
           <button
             className="cust-ghost"
@@ -385,7 +381,7 @@ export function IntegrationCenter({ token, canManage }: Props) {
             <Plus size={15} /> Nova conexão
           </button>
         </div>
-      </header>
+      </div>
 
       {(connections.isFetching || health.isFetching) && (
         <div className="commerce-stale" role="status">

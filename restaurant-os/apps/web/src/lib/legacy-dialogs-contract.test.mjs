@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+const read = (relativePath) =>
+  readFile(new URL(relativePath, import.meta.url), "utf8");
+
+const [
+  modal,
+  lifecycle,
+  modalStyles,
+  customers,
+  customerStyles,
+  reservations,
+  admin,
+  modifiers,
+  modifierStyles,
+  waiterSheet,
+  waiterStyles,
+  platform,
+  platformStyles,
+] = await Promise.all([
+  read("../ui/components/Modal.tsx"),
+  read("../ui/dialog-lifecycle.ts"),
+  read("../ui/components.css"),
+  read("../components/customers/CustomersCenter.tsx"),
+  read("../customers.css"),
+  read("../components/reservations/ReservationsCenter.tsx"),
+  read("../components/admin/AdminCenter.tsx"),
+  read("../components/modifiers/ModifierGroupsCenter.tsx"),
+  read("../components/modifiers/modifier-dialog.css"),
+  read("../waiter/components/ModifierSheet.tsx"),
+  read("../waiter/waiter.css"),
+  read("../pages/PlatformAccountsPage.tsx"),
+  read("../pages/platform-accounts.css"),
+]);
+
+test("design-system modal owns the complete dialog lifecycle", () => {
+  assert.match(modal, /import \{ useDialogLifecycle \}/);
+  assert.match(lifecycle, /export function useDialogLifecycle/);
+  assert.match(lifecycle, /document\.body\.style\.overflow = "hidden"/);
+  assert.match(lifecycle, /event\.key === "Escape"/);
+  assert.match(lifecycle, /event\.key !== "Tab"/);
+  assert.match(lifecycle, /event\.shiftKey && activeElement === first/);
+  assert.match(lifecycle, /previouslyFocused\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(modal, /role="dialog"/);
+  assert.match(modal, /aria-modal="true"/);
+  assert.match(modal, /aria-labelledby=\{titleId\}/);
+  assert.match(modalStyles, /grid-template-rows:\s*auto minmax\(0, 1fr\) auto/);
+  assert.match(modalStyles, /max-height:\s*min\(920px, calc\(100dvh - 24px\)\)/);
+  assert.match(modalStyles, /overscroll-behavior:\s*contain/);
+});
+
+test("customer, reservation and admin forms use the shared modal primitive", () => {
+  for (const source of [customers, reservations, admin]) {
+    assert.match(source, /import \{ Modal \}/);
+    assert.match(source, /<Modal/);
+    assert.doesNotMatch(source, /className="cust-modal-backdrop"/);
+    assert.match(source, /bodyClassName="cust-modal-ds-body"/);
+    assert.match(source, /footerClassName="cust-modal-ds-foot"/);
+  }
+
+  assert.match(reservations, /form=\{formId\}/);
+  assert.match(admin, /form=\{formId\}/);
+  assert.match(customers, /form=\{formId\}/);
+  assert.match(
+    customerStyles,
+    /\.cust-modal-v2\.ds-modal\s*\{[\s\S]*?--accent:\s*var\(--ros-brand, #137a58\)[\s\S]*?--accent-strong:\s*var\(--ros-brand-strong, #0a513c\)/,
+  );
+});
+
+test("modifier and waiter dialogs keep actions outside their scrollable bodies", () => {
+  assert.match(modifiers, /className="modifier-dialog-v2"/);
+  assert.match(modifiers, /form=\{modifierFormId\}/);
+  assert.match(modifiers, /chromeless/);
+  assert.match(modifierStyles, /max-height:\s*min\(820px, calc\(100dvh - 24px\)\)/);
+
+  assert.match(waiterSheet, /<Modal/);
+  assert.match(waiterSheet, /footerClassName="wt-sheet-foot"/);
+  assert.match(waiterSheet, /aria-pressed=\{on\}/);
+  assert.match(waiterStyles, /grid-template-rows:\s*auto minmax\(0, 1fr\) auto/);
+  assert.match(waiterStyles, /max-height:\s*calc\(100dvh - 12px\)/);
+  assert.match(waiterStyles, /--wt-pad:\s*15px/);
+});
+
+test("platform drill-down is a portal drawer with a contained scroll region", () => {
+  assert.match(platform, /import \{ createPortal \} from "react-dom"/);
+  assert.match(platform, /useDialogLifecycle\(tenantDrawerRef, closeTenant/);
+  assert.match(platform, /ref=\{tenantDrawerRef\}/);
+  assert.match(platform, /role="dialog"/);
+  assert.match(platform, /aria-modal="true"/);
+  assert.match(platform, /aria-labelledby="platform-tenant-title"/);
+  assert.match(platform, /data-ui-version="2"/);
+  assert.match(platform, /className="pc-drawer-scroll"/);
+  assert.match(platformStyles, /grid-template-rows:\s*auto auto minmax\(0, 1fr\)/);
+  assert.match(platformStyles, /height:\s*calc\(100dvh - 24px\)/);
+  assert.match(platformStyles, /\.pc-drawer-scroll\s*\{[\s\S]*?overflow:\s*auto/);
+});

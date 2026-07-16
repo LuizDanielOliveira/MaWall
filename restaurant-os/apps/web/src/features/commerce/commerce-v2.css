@@ -218,6 +218,8 @@
 }
 
 .commerce-v2 :where(.orders-search, .billing-search) input {
+  min-block-size: 24px;
+  block-size: 100%;
   color: var(--ros-text);
   font-size: var(--ros-text-sm);
 }
@@ -229,6 +231,8 @@
 }
 
 .commerce-v2 .orders-late-toggle input {
+  inline-size: 24px;
+  block-size: 24px;
   accent-color: var(--ros-danger);
 }
 

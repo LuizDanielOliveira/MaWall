@@ -19,10 +19,12 @@ import {
   Trash2,
   Utensils,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../../auth/auth-context";
 import { api, ApiError, type Bill, type RestaurantTable, type TableSession, type TableStatus } from "../../lib/api";
+import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { paymentMethodLabel } from "../../ui/status";
 import {
   billRemainingCents,
@@ -843,15 +845,82 @@ function ActionButton({
 }
 
 function TransferTableSheet({ tables, targetId, busy, onTarget, onClose, onConfirm }: { tables: RestaurantTable[]; targetId: string; busy: boolean; onTarget: (id: string) => void; onClose: () => void; onConfirm: () => void }) {
-  return (
-    <div className="wt-sheet-backdrop" role="presentation" onMouseDown={onClose}>
-      <section className="wt-transfer-sheet" role="dialog" aria-modal="true" aria-labelledby="wt-transfer-title" onMouseDown={(event) => event.stopPropagation()}>
-        <header><div><span>Movimentação auditada</span><h2 id="wt-transfer-title">Transferir atendimento</h2><p>Pedidos e conta acompanham a sessão para a nova mesa.</p></div><button className="wt-iconbtn" onClick={onClose} aria-label="Fechar"><ArrowLeft size={18} /></button></header>
-        <div className="wt-transfer-grid">{tables.map((candidate) => <button key={candidate.id} className={targetId === candidate.id ? "is-selected" : ""} onClick={() => onTarget(candidate.id)}><strong>Mesa {candidate.code}</strong><span>{candidate.capacity} lugares</span></button>)}</div>
-        {tables.length === 0 && <div className="wt-empty">Nenhuma mesa livre para transferência.</div>}
-        <footer><button onClick={onClose}>Cancelar</button><button className="is-primary" disabled={!targetId || busy} onClick={onConfirm}>{busy ? "Transferindo..." : "Confirmar transferência"}</button></footer>
+  const dialogRef = useRef<HTMLElement | null>(null);
+  const titleId = useId();
+  const descriptionId = useId();
+  useDialogLifecycle(dialogRef, onClose);
+
+  return createPortal(
+    <div
+      className="wt-sheet-backdrop wt-transfer-backdrop"
+      data-ui-version="2"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <section
+        ref={dialogRef}
+        className="wt-transfer-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={descriptionId}
+        tabIndex={-1}
+      >
+        <header>
+          <div>
+            <span>Movimentação auditada</span>
+            <h2 id={titleId}>Transferir atendimento</h2>
+            <p id={descriptionId}>Pedidos e conta acompanham a sessão para a nova mesa.</p>
+          </div>
+          <button
+            type="button"
+            className="wt-iconbtn"
+            onClick={onClose}
+            aria-label="Fechar transferência de mesa"
+            data-autofocus={tables.length === 0 ? "true" : undefined}
+          >
+            <ArrowLeft size={18} />
+          </button>
+        </header>
+
+        <div className="wt-transfer-body">
+          <div className="wt-transfer-grid" role="group" aria-label="Mesas disponíveis">
+            {tables.map((candidate, index) => (
+              <button
+                key={candidate.id}
+                type="button"
+                className={targetId === candidate.id ? "is-selected" : ""}
+                aria-pressed={targetId === candidate.id}
+                data-autofocus={index === 0 ? "true" : undefined}
+                onClick={() => onTarget(candidate.id)}
+              >
+                <strong>Mesa {candidate.code}</strong>
+                <span>{candidate.capacity} lugares</span>
+              </button>
+            ))}
+          </div>
+          {tables.length === 0 && (
+            <div className="wt-empty" role="status">
+              Nenhuma mesa livre para transferência.
+            </div>
+          )}
+        </div>
+
+        <footer>
+          <button type="button" onClick={onClose}>Cancelar</button>
+          <button
+            type="button"
+            className="is-primary"
+            disabled={!targetId || busy}
+            onClick={onConfirm}
+          >
+            {busy ? "Transferindo..." : "Confirmar transferência"}
+          </button>
+        </footer>
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

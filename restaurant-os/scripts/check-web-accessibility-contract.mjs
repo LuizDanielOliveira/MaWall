@@ -22,6 +22,7 @@ const platformCss = read("apps/web/src/pages/platform-accounts.css");
 const platformTenantCss = read("apps/web/src/components/platform/platform-tenant-panels.css");
 const browserQuality = read("scripts/check-web-browser-quality.mjs");
 const bundleBudget = read("scripts/check-web-bundle-budget.mjs");
+const sharedTabs = read("apps/web/src/ui/components/Tabs.tsx");
 
 const contracts = [
   [html.includes('<html lang="pt-BR">'), "document language"],
@@ -79,6 +80,14 @@ const contracts = [
   [browserQuality.includes('path: "/app/onboarding"'), "dynamic onboarding browser audit"],
   [browserQuality.includes('path: "/app/settings/subscription"'), "dynamic subscription browser audit"],
   [browserQuality.includes('path: "/platform/tenants/quality-tenant/plan"'), "dynamic platform commercial browser audit"],
+  [browserQuality.includes("login-mfa-viewport") && browserQuality.includes("MFA creates global page scroll"), "dynamic MFA viewport audit"],
+  [browserQuality.includes("floor-command-rail-viewport") && browserQuality.includes("floor viewport panned after selection"), "dynamic floor camera and rail audit"],
+  [browserQuality.includes("collapsed-sidebar-proportion"), "dynamic collapsed navigation audit"],
+  [browserQuality.includes("alerts-bell-composition"), "dynamic alert badge composition audit"],
+  [browserQuality.includes("table-operation-occupied-modal"), "dynamic occupied table modal audit"],
+  [sharedTabs.includes("tabIndex={tab.id === active ? 0 : -1}"), "shared tabs use roving focus"],
+  [sharedTabs.includes('event.key === "ArrowRight"') && sharedTabs.includes('event.key === "Home"'), "shared tabs support arrow and boundary keys"],
+  [sharedTabs.includes("aria-controls={tab.controls}"), "shared tabs can name their controlled panels"],
   [browserQuality.includes("page must expose exactly one h1 (found"), "diagnostic single-h1 browser contract"],
   [bundleBudget.includes("withFileTypes: true") && bundleBudget.includes("entry.isDirectory()") && bundleBudget.includes("entry.isFile()"), "recursive file-only bundle asset scan"],
 ];

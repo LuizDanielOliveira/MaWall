@@ -16,6 +16,7 @@ import {
   Zap,
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { io, type Socket } from "socket.io-client";
 import { useAuth } from "../auth/auth-context";
 import { BackgroundJobsDeadLetterPanel } from "../components/platform/BackgroundJobsDeadLetterPanel";
@@ -35,6 +36,7 @@ import {
   type PlatformTenantTab,
 } from "../lib/platform-tenant-route";
 import { Button, EmptyState, Field, Input, RealtimeStatus } from "../ui/components";
+import { useDialogLifecycle } from "../ui/dialog-lifecycle";
 import "./platform-accounts.css";
 import "../features/platform/platform-v2.css";
 
@@ -216,6 +218,7 @@ export function PlatformAccountsPage() {
   const [emailFor, setEmailFor] = useState<string | null>(null);
   const [emailValue, setEmailValue] = useState("");
   const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const tenantDrawerRef = useRef<HTMLDivElement | null>(null);
 
   const detailQuery = useQuery({
     queryKey: ["platform-tenant", openTenantId],
@@ -248,18 +251,7 @@ export function PlatformAccountsPage() {
     window.history.pushState({}, "", "/platform");
   }
 
-  useEffect(() => {
-    if (!openTenantId) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setOpenTenantId(null);
-      setTenantTab("summary");
-      setActionMsg(null);
-      window.history.pushState({}, "", "/platform");
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [openTenantId]);
+  useDialogLifecycle(tenantDrawerRef, closeTenant, Boolean(openTenantId));
 
   const resetPw = useMutation({
     mutationFn: (vars: { userId: string; newPassword: string }) =>
@@ -1042,14 +1034,21 @@ export function PlatformAccountsPage() {
       )}
 
       {/* DRILL-DOWN + poderes de admin por cliente */}
-      {openTenantId && (
-        <div className="pc-drawer-backdrop" onClick={closeTenant}>
+      {openTenantId && createPortal(
+        <div
+          className="pc-drawer-backdrop"
+          data-ui-version="2"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeTenant();
+          }}
+        >
           <div
+            ref={tenantDrawerRef}
             className="pc-drawer"
             role="dialog"
             aria-modal="true"
             aria-labelledby="platform-tenant-title"
-            onClick={(e) => e.stopPropagation()}
+            tabIndex={-1}
           >
             <header className="pc-drawer-head">
               <div>
@@ -1062,7 +1061,7 @@ export function PlatformAccountsPage() {
                 className="pc-icon-btn pc-icon-btn-light"
                 onClick={closeTenant}
                 aria-label="Fechar"
-                autoFocus
+                data-autofocus
               >
                 <X size={18} />
               </button>
@@ -1085,6 +1084,7 @@ export function PlatformAccountsPage() {
               ))}
             </nav>
 
+            <div className="pc-drawer-scroll">
             {tenantTab === "summary" ? (detailQuery.isLoading ? (
               <p className="pc-hint">Carregando detalhes…</p>
             ) : detailQuery.data ? (
@@ -1227,8 +1227,10 @@ export function PlatformAccountsPage() {
                 {tenantTab === "impact" && <PlatformTenantImpactPanel />}
               </div>
             )}
+            </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

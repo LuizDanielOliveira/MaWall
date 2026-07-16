@@ -31,8 +31,16 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import "../floor-map/salon.css";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
+import { createPortal } from "react-dom";
+import "./table-operation-v2.css";
 import {
   api,
   type Order,
@@ -42,7 +50,11 @@ import {
   type RestaurantTable,
   type TableStatus,
 } from "../../lib/api";
-import { formatCurrency, formatElapsed, minutesSince } from "../../ui/formatters";
+import {
+  formatCurrency,
+  formatElapsed,
+  minutesSince,
+} from "../../ui/formatters";
 import { usePermissions } from "../../auth/permissions";
 import { useOperationalFlags } from "../../lib/use-operational-flags";
 import { useRealtime } from "../../realtime/RealtimeProvider";
@@ -56,6 +68,7 @@ import {
 } from "../modifiers/modifiers.utils";
 import { PrintButton } from "../documents/PrintButton";
 import { paymentMethodLabel as documentPaymentMethodLabel } from "../documents/documents.utils";
+import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { SessionCustomerPicker } from "./SessionCustomerPicker";
 import {
   getProductionTickets,
@@ -125,7 +138,10 @@ function productInitials(name: string) {
     .replace(/[^\p{L}\s]/gu, "")
     .trim()
     .split(/\s+/);
-  return (((words[0] ?? "")[0] ?? "") + ((words[1] ?? "")[0] ?? "")).toUpperCase() || "?";
+  return (
+    (((words[0] ?? "")[0] ?? "") + ((words[1] ?? "")[0] ?? "")).toUpperCase() ||
+    "?"
+  );
 }
 
 export function TableOperationModal({
@@ -163,7 +179,9 @@ export function TableOperationModal({
   const [paymentAmount, setPaymentAmount] = useState("");
 
   // Personalização de item (modificadores).
-  const [customizingProductId, setCustomizingProductId] = useState<string | null>(null);
+  const [customizingProductId, setCustomizingProductId] = useState<
+    string | null
+  >(null);
   const [customQty, setCustomQty] = useState(1);
   const [customNotes, setCustomNotes] = useState("");
   const [selections, setSelections] = useState<ModifierSelection[]>([]);
@@ -173,10 +191,20 @@ export function TableOperationModal({
   const [categoryId, setCategoryId] = useState("ALL");
 
   const lastTableIdRef = useRef(table.id);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const customizerRef = useRef<HTMLDivElement>(null);
+  useDialogLifecycle(dialogRef, onClose);
+  useDialogLifecycle(
+    customizerRef,
+    () => setCustomizingProductId(null),
+    Boolean(customizingProductId),
+  );
   useEffect(() => {
     if (lastTableIdRef.current === table.id) return;
     lastTableIdRef.current = table.id;
-    setActiveSessionId(table.currentSessionId ?? table.sessions?.[0]?.id ?? null);
+    setActiveSessionId(
+      table.currentSessionId ?? table.sessions?.[0]?.id ?? null,
+    );
     setWorkTab(null);
     setPartySize(Math.min(Math.max(table.capacity || 2, 1), 30));
     setPaymentAmount("");
@@ -187,22 +215,10 @@ export function TableOperationModal({
 
   useEffect(() => {
     setActiveSessionId(
-      (current) => current ?? table.currentSessionId ?? table.sessions?.[0]?.id ?? null,
+      (current) =>
+        current ?? table.currentSessionId ?? table.sessions?.[0]?.id ?? null,
     );
   }, [table]);
-
-  useEffect(() => {
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [onClose]);
 
   useEffect(() => {
     if (!toast) return;
@@ -211,7 +227,10 @@ export function TableOperationModal({
   }, [toast]);
 
   const tableSessionId =
-    activeSessionId ?? table.currentSessionId ?? table.sessions?.[0]?.id ?? null;
+    activeSessionId ??
+    table.currentSessionId ??
+    table.sessions?.[0]?.id ??
+    null;
 
   const sessionQuery = useQuery({
     queryKey: ["table-session-detail", tableSessionId],
@@ -224,7 +243,8 @@ export function TableOperationModal({
   const bill = session?.bill ?? null;
   const orders = session?.orders ?? [];
   const openOrders = orders.filter((order) => order.status !== "CANCELLED");
-  const draftOrder = openOrders.find((order) => order.status === "DRAFT") ?? null;
+  const draftOrder =
+    openOrders.find((order) => order.status === "DRAFT") ?? null;
   const sentOrders = openOrders.filter((order) => order.status !== "DRAFT");
   const productionTickets = getProductionTickets(openOrders);
   const readyProductionTickets = productionTickets.filter(
@@ -236,7 +256,9 @@ export function TableOperationModal({
   const billClosed = billStatus === "CLOSED" || Boolean(bill?.closedAt);
   const paymentStage =
     table.status === "WAITING_PAYMENT" ||
-    ["PAYMENT_REQUESTED", "PARTIALLY_PAID", "PAID", "CLOSED"].includes(billStatus);
+    ["PAYMENT_REQUESTED", "PARTIALLY_PAID", "PAID", "CLOSED"].includes(
+      billStatus,
+    );
   const hasSession = Boolean(tableSessionId);
   const hasConsumption = openOrders.length > 0 || (bill?.totalCents ?? 0) > 0;
 
@@ -332,7 +354,8 @@ export function TableOperationModal({
   const filteredProducts = useMemo(() => {
     const term = menuSearch.trim().toLocaleLowerCase();
     return availableProducts.filter((product) => {
-      if (categoryId !== "ALL" && product.categoryId !== categoryId) return false;
+      if (categoryId !== "ALL" && product.categoryId !== categoryId)
+        return false;
       return (
         !term ||
         product.name.toLocaleLowerCase().includes(term) ||
@@ -360,7 +383,8 @@ export function TableOperationModal({
     .map((group) => getModifierSelectionError(group, selections))
     .filter(Boolean);
   const modifiersTotal = getSelectedModifiersTotal(modifierGroups, selections);
-  const customUnitCents = (customizingProduct?.priceCents ?? 0) + modifiersTotal;
+  const customUnitCents =
+    (customizingProduct?.priceCents ?? 0) + modifiersTotal;
 
   useEffect(() => {
     setCustomQty(1);
@@ -371,6 +395,35 @@ export function TableOperationModal({
 
   const activeTab: "comanda" | "conta" =
     workTab ?? (paymentStage || billClosed ? "conta" : "comanda");
+
+  function handleWorkTabKeyDown(
+    event: ReactKeyboardEvent<HTMLButtonElement>,
+    currentTab: "comanda" | "conta",
+  ) {
+    const tabs = ["comanda", "conta"] as const;
+    const currentIndex = tabs.indexOf(currentTab);
+    let nextIndex: number | null = null;
+
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+      nextIndex = (currentIndex + 1) % tabs.length;
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+      nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = tabs.length - 1;
+    }
+
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const nextTab = tabs[nextIndex];
+    setWorkTab(nextTab);
+    window.requestAnimationFrame(() =>
+      document
+        .getElementById(`table-operation-tab-${nextTab}`)
+        ?.focus({ preventScroll: true }),
+    );
+  }
 
   const tone = statusToneVar[table.status];
   const tableName = table.name ?? `Mesa ${table.code}`;
@@ -464,7 +517,9 @@ export function TableOperationModal({
         phone: reserveDraft.phone.trim() || null,
         partySize: reserveDraft.partySize,
         tableId: table.id,
-        startsAt: new Date(`${reserveDraft.date}T${reserveDraft.time}`).toISOString(),
+        startsAt: new Date(
+          `${reserveDraft.date}T${reserveDraft.time}`,
+        ).toISOString(),
         durationMinutes: 90,
       }),
     );
@@ -487,7 +542,10 @@ export function TableOperationModal({
     if (!updated) return;
     if (status === "AVAILABLE") recordAiResolution();
     setToast(message);
-    if (status === "AVAILABLE" && (table.status === "DIRTY" || table.status === "BLOCKED")) {
+    if (
+      status === "AVAILABLE" &&
+      (table.status === "DIRTY" || table.status === "BLOCKED")
+    ) {
       onClose();
     }
   }
@@ -503,7 +561,8 @@ export function TableOperationModal({
   async function quickAddProduct(product: Product) {
     const hasRequired = Boolean(
       product.modifierGroups?.some(
-        ({ modifierGroup }) => modifierGroup.isRequired || modifierGroup.minSelected > 0,
+        ({ modifierGroup }) =>
+          modifierGroup.isRequired || modifierGroup.minSelected > 0,
       ),
     );
     if (hasRequired) {
@@ -576,7 +635,11 @@ export function TableOperationModal({
   async function sendDraft() {
     if (!draftOrder || (draftOrder.items ?? []).length === 0) return;
     const sent = await runAction(() =>
-      api.sendOrder(token as string, draftOrder.id, "Pedido enviado pelo mapa operacional"),
+      api.sendOrder(
+        token as string,
+        draftOrder.id,
+        "Pedido enviado pelo mapa operacional",
+      ),
     );
     if (sent) {
       recordAiResolution();
@@ -651,7 +714,9 @@ export function TableOperationModal({
       return;
     }
     if (amountCents > remainingCents) {
-      setToast(`Pagamento maior que o restante (${formatCurrency(remainingCents)}).`);
+      setToast(
+        `Pagamento maior que o restante (${formatCurrency(remainingCents)}).`,
+      );
       return;
     }
     const payment = {
@@ -676,7 +741,9 @@ export function TableOperationModal({
 
   async function resumeBill() {
     if (!bill?.id) return;
-    const updated = await runAction(() => api.resumeBill(token as string, bill.id));
+    const updated = await runAction(() =>
+      api.resumeBill(token as string, bill.id),
+    );
     if (updated) {
       setPaymentAmount("");
       setWorkTab("comanda");
@@ -686,7 +753,9 @@ export function TableOperationModal({
 
   async function closeBill() {
     if (!bill?.id) return;
-    const updated = await runAction(() => api.closeBill(token as string, bill.id));
+    const updated = await runAction(() =>
+      api.closeBill(token as string, bill.id),
+    );
     if (updated) {
       recordAiResolution();
       setToast("Conta fechada. Encerre o atendimento.");
@@ -712,7 +781,9 @@ export function TableOperationModal({
       api.setTableSessionCustomer(token as string, tableSessionId, customerId),
     );
     if (updated) {
-      setToast(customerId ? "Cliente vinculado à mesa." : "Cliente removido da mesa.");
+      setToast(
+        customerId ? "Cliente vinculado à mesa." : "Cliente removido da mesa.",
+      );
     }
   }
 
@@ -728,37 +799,60 @@ export function TableOperationModal({
 
   const draftItems = draftOrder?.items ?? [];
   const draftTotal = draftItems.reduce(
-    (total, item) => total + (item.totalCents ?? item.unitPriceCents * item.quantity),
+    (total, item) =>
+      total + (item.totalCents ?? item.unitPriceCents * item.quantity),
     0,
   );
-  const draftCount = draftItems.reduce((total, item) => total + item.quantity, 0);
+  const draftCount = draftItems.reduce(
+    (total, item) => total + item.quantity,
+    0,
+  );
 
   const sentItems = sentOrders.flatMap((order) => order.items ?? []);
   const finalReady = billStatus === "PAID" || billStatus === "CLOSED";
 
-  return (
-    <div className="salon-modal-backdrop" onMouseDown={onClose}>
+  return createPortal(
+    <div
+      className="salon-modal-backdrop table-operation-v2-backdrop"
+      onMouseDown={onClose}
+      data-table-operation-state={view}
+      data-ui-version="2"
+    >
       <div
-        className={view === "work" ? "salon-modal is-work" : "salon-modal"}
+        ref={dialogRef}
+        className={
+          view === "work"
+            ? "salon-modal table-operation-v2 is-work"
+            : "salon-modal table-operation-v2"
+        }
         role="dialog"
         aria-modal="true"
-        aria-label={`Operação de ${tableName}`}
+        aria-labelledby="table-operation-title"
+        aria-describedby="table-operation-context"
+        aria-busy={submitting || sessionQuery.isFetching}
+        tabIndex={-1}
         onMouseDown={(event) => event.stopPropagation()}
         style={{ "--tone": tone } as CSSProperties}
       >
         {/* Cabeçalho */}
-        <header className="salon-modal-head">
+        <header
+          className="salon-modal-head"
+          inert={customizingProductId ? true : undefined}
+          aria-hidden={customizingProductId ? true : undefined}
+        >
           <div className="salon-modal-id">
             <div className="salon-modal-code">{table.code}</div>
             <div className="salon-modal-titles">
               <div className="salon-modal-kicker">Operação da mesa</div>
               <div className="salon-modal-title-row">
-                <strong>{tableName}</strong>
+                <strong id="table-operation-title">{tableName}</strong>
                 <span className="salon-status-pill">
                   <i aria-hidden="true" />
                   {statusLabel[table.status]}
                 </span>
-                <span className="salon-modal-area">{areaName}</span>
+                <span id="table-operation-context" className="salon-modal-area">
+                  {areaName}
+                </span>
               </div>
             </div>
           </div>
@@ -787,7 +881,9 @@ export function TableOperationModal({
           <button
             type="button"
             className={
-              view === "work" ? "salon-modal-close is-tight" : "salon-modal-close"
+              view === "work"
+                ? "salon-modal-close is-tight"
+                : "salon-modal-close"
             }
             onClick={onClose}
             aria-label="Fechar"
@@ -795,6 +891,44 @@ export function TableOperationModal({
             <X size={17} />
           </button>
         </header>
+
+        {view === "work" && sessionQuery.isLoading && (
+          <div
+            className="table-operation-v2-query-state"
+            role="status"
+            inert={customizingProductId ? true : undefined}
+            aria-hidden={customizingProductId ? true : undefined}
+          >
+            <span className="table-operation-v2-spinner" aria-hidden="true" />
+            <span>
+              <strong>Sincronizando atendimento</strong>
+              Buscando comanda, produção e conta desta mesa.
+            </span>
+          </div>
+        )}
+
+        {view === "work" && sessionQuery.isError && (
+          <div
+            className="table-operation-v2-query-state is-error"
+            role="alert"
+            inert={customizingProductId ? true : undefined}
+            aria-hidden={customizingProductId ? true : undefined}
+          >
+            <AlertTriangle size={18} aria-hidden="true" />
+            <span>
+              <strong>Não foi possível carregar o atendimento</strong>
+              Verifique a conexão e tente novamente.
+            </span>
+            <button
+              type="button"
+              className="ds-btn ds-btn-secondary ds-btn-sm"
+              onClick={() => void sessionQuery.refetch()}
+            >
+              <RefreshCcw size={15} />
+              Tentar novamente
+            </button>
+          </div>
+        )}
 
         {/* ===== Abrir atendimento ===== */}
         {view === "abrir" && (
@@ -804,14 +938,19 @@ export function TableOperationModal({
             </div>
             <div className="salon-abrir-kicker">Próxima ação</div>
             <h3>Abrir atendimento</h3>
-            <p>Quantas pessoas estão na mesa? Você já pode lançar o primeiro pedido em seguida.</p>
+            <p>
+              Quantas pessoas estão na mesa? Você já pode lançar o primeiro
+              pedido em seguida.
+            </p>
 
             <div className="salon-stepper-row">
               <span>Pessoas</span>
               <div className="salon-stepper">
                 <button
                   type="button"
-                  onClick={() => setPartySize((current) => Math.max(1, current - 1))}
+                  onClick={() =>
+                    setPartySize((current) => Math.max(1, current - 1))
+                  }
                   disabled={submitting || partySize <= 1}
                   aria-label="Menos pessoas"
                 >
@@ -820,7 +959,9 @@ export function TableOperationModal({
                 <strong>{partySize}</strong>
                 <button
                   type="button"
-                  onClick={() => setPartySize((current) => Math.min(30, current + 1))}
+                  onClick={() =>
+                    setPartySize((current) => Math.min(30, current + 1))
+                  }
                   disabled={submitting || partySize >= 30}
                   aria-label="Mais pessoas"
                 >
@@ -831,8 +972,7 @@ export function TableOperationModal({
 
             <button
               type="button"
-              className="ds-btn ds-btn-primary ds-btn-lg"
-              style={{ minWidth: 280 }}
+              className="ds-btn ds-btn-primary ds-btn-lg table-operation-v2-primary-action"
               disabled={submitting}
               onClick={() => void openSession()}
             >
@@ -845,6 +985,8 @@ export function TableOperationModal({
                 type="button"
                 className="ds-btn ds-btn-ghost ds-btn-md"
                 disabled={submitting}
+                aria-expanded={reserveOpen}
+                aria-controls="table-operation-reservation"
                 onClick={() => setReserveOpen((open) => !open)}
               >
                 <CalendarClock size={15} />
@@ -854,7 +996,9 @@ export function TableOperationModal({
                 type="button"
                 className="ds-btn ds-btn-ghost ds-btn-md"
                 disabled={submitting}
-                onClick={() => void updateTableStatus("BLOCKED", "Mesa bloqueada.")}
+                onClick={() =>
+                  void updateTableStatus("BLOCKED", "Mesa bloqueada.")
+                }
               >
                 <Lock size={15} />
                 Bloquear mesa
@@ -862,14 +1006,20 @@ export function TableOperationModal({
             </div>
 
             {reserveOpen && (
-              <div className="salon-reserve-form">
+              <div
+                id="table-operation-reservation"
+                className="salon-reserve-form"
+              >
                 <label className="ds-field is-wide">
                   <span className="ds-field-label">Cliente</span>
                   <span className="ds-input">
                     <input
                       value={reserveDraft.name}
                       onChange={(event) =>
-                        setReserveDraft((draft) => ({ ...draft, name: event.target.value }))
+                        setReserveDraft((draft) => ({
+                          ...draft,
+                          name: event.target.value,
+                        }))
                       }
                       placeholder="Nome de quem reservou"
                     />
@@ -881,7 +1031,10 @@ export function TableOperationModal({
                     <input
                       value={reserveDraft.phone}
                       onChange={(event) =>
-                        setReserveDraft((draft) => ({ ...draft, phone: event.target.value }))
+                        setReserveDraft((draft) => ({
+                          ...draft,
+                          phone: event.target.value,
+                        }))
                       }
                     />
                   </span>
@@ -909,7 +1062,10 @@ export function TableOperationModal({
                       type="date"
                       value={reserveDraft.date}
                       onChange={(event) =>
-                        setReserveDraft((draft) => ({ ...draft, date: event.target.value }))
+                        setReserveDraft((draft) => ({
+                          ...draft,
+                          date: event.target.value,
+                        }))
                       }
                     />
                   </span>
@@ -921,7 +1077,10 @@ export function TableOperationModal({
                       type="time"
                       value={reserveDraft.time}
                       onChange={(event) =>
-                        setReserveDraft((draft) => ({ ...draft, time: event.target.value }))
+                        setReserveDraft((draft) => ({
+                          ...draft,
+                          time: event.target.value,
+                        }))
                       }
                     />
                   </span>
@@ -946,7 +1105,9 @@ export function TableOperationModal({
             <div className="salon-simple-icon">
               {view === "suja" ? <Check size={26} /> : <Lock size={24} />}
             </div>
-            <h3>{view === "suja" ? "Mesa aguardando limpeza" : "Mesa bloqueada"}</h3>
+            <h3>
+              {view === "suja" ? "Mesa aguardando limpeza" : "Mesa bloqueada"}
+            </h3>
             <p>
               {view === "suja"
                 ? "Marque a mesa como limpa para liberá-la ao próximo cliente."
@@ -959,7 +1120,9 @@ export function TableOperationModal({
               onClick={() =>
                 void updateTableStatus(
                   "AVAILABLE",
-                  view === "suja" ? "Mesa limpa e disponível." : "Mesa desbloqueada.",
+                  view === "suja"
+                    ? "Mesa limpa e disponível."
+                    : "Mesa desbloqueada.",
                 )
               }
             >
@@ -971,14 +1134,29 @@ export function TableOperationModal({
         {/* ===== Comanda / Conta ===== */}
         {view === "work" && (
           <>
-            <div className="salon-work-tabs">
-              <div className="ds-tabs" role="tablist" aria-label="Operação da mesa">
+            <div
+              className="salon-work-tabs"
+              inert={customizingProductId ? true : undefined}
+              aria-hidden={customizingProductId ? true : undefined}
+            >
+              <div
+                className="ds-tabs"
+                role="tablist"
+                aria-label="Operação da mesa"
+                aria-orientation="horizontal"
+              >
                 <button
                   type="button"
                   role="tab"
+                  id="table-operation-tab-comanda"
+                  aria-controls="table-operation-panel-comanda"
                   aria-selected={activeTab === "comanda"}
-                  className={activeTab === "comanda" ? "ds-tab is-active" : "ds-tab"}
+                  tabIndex={activeTab === "comanda" ? 0 : -1}
+                  className={
+                    activeTab === "comanda" ? "ds-tab is-active" : "ds-tab"
+                  }
                   onClick={() => setWorkTab("comanda")}
+                  onKeyDown={(event) => handleWorkTabKeyDown(event, "comanda")}
                 >
                   <ShoppingBag size={14} />
                   Comanda
@@ -986,9 +1164,15 @@ export function TableOperationModal({
                 <button
                   type="button"
                   role="tab"
+                  id="table-operation-tab-conta"
+                  aria-controls="table-operation-panel-conta"
                   aria-selected={activeTab === "conta"}
-                  className={activeTab === "conta" ? "ds-tab is-active" : "ds-tab"}
+                  tabIndex={activeTab === "conta" ? 0 : -1}
+                  className={
+                    activeTab === "conta" ? "ds-tab is-active" : "ds-tab"
+                  }
                   onClick={() => setWorkTab("conta")}
+                  onKeyDown={(event) => handleWorkTabKeyDown(event, "conta")}
                 >
                   <ReceiptText size={14} />
                   Conta
@@ -1003,7 +1187,11 @@ export function TableOperationModal({
             </div>
 
             {canDeliverReadyTickets && (
-              <div className="salon-ready-strip">
+              <div
+                className="salon-ready-strip"
+                inert={customizingProductId ? true : undefined}
+                aria-hidden={customizingProductId ? true : undefined}
+              >
                 <PackageCheck size={16} />
                 {readyItemCount === 1
                   ? "1 item pronto na praça"
@@ -1020,10 +1208,20 @@ export function TableOperationModal({
             )}
 
             {activeTab === "comanda" ? (
-              <div className="salon-comanda">
+              <div
+                id="table-operation-panel-comanda"
+                className="salon-comanda"
+                role="tabpanel"
+                aria-labelledby="table-operation-tab-comanda"
+                tabIndex={customizingProductId ? -1 : 0}
+              >
                 {/* Cardápio */}
                 <div className="salon-menu-pane">
-                  <div className="salon-menu-controls">
+                  <div
+                    className="salon-menu-controls"
+                    inert={customizingProductId ? true : undefined}
+                    aria-hidden={customizingProductId ? true : undefined}
+                  >
                     <span className="ds-input" style={{ minHeight: 44 }}>
                       <span className="ds-input-icon">
                         <Search size={16} />
@@ -1037,7 +1235,11 @@ export function TableOperationModal({
                     <div className="salon-cats">
                       <button
                         type="button"
-                        className={categoryId === "ALL" ? "salon-cat is-active" : "salon-cat"}
+                        className={
+                          categoryId === "ALL"
+                            ? "salon-cat is-active"
+                            : "salon-cat"
+                        }
                         onClick={() => setCategoryId("ALL")}
                       >
                         Tudo
@@ -1046,7 +1248,11 @@ export function TableOperationModal({
                         <button
                           key={id}
                           type="button"
-                          className={categoryId === id ? "salon-cat is-active" : "salon-cat"}
+                          className={
+                            categoryId === id
+                              ? "salon-cat is-active"
+                              : "salon-cat"
+                          }
                           onClick={() => setCategoryId(id)}
                         >
                           {name}
@@ -1055,7 +1261,11 @@ export function TableOperationModal({
                     </div>
                   </div>
 
-                  <div className="salon-menu-scroll">
+                  <div
+                    className="salon-menu-scroll"
+                    inert={customizingProductId ? true : undefined}
+                    aria-hidden={customizingProductId ? true : undefined}
+                  >
                     {!canAddItems ? (
                       <div className="salon-menu-empty">
                         {paymentStage
@@ -1067,54 +1277,69 @@ export function TableOperationModal({
                         <div className="salon-prod-grid">
                           {filteredProducts.map((product) => {
                             const [tileBg, tileFg] = productTile(product.id);
-                            const hasModifiers = Boolean(product.modifierGroups?.length);
+                            const hasModifiers = Boolean(
+                              product.modifierGroups?.length,
+                            );
                             return (
-                              <button
-                                key={product.id}
-                                type="button"
-                                className="salon-prod"
-                                disabled={submitting}
-                                onClick={() => void quickAddProduct(product)}
-                              >
-                                <span
-                                  className="salon-prod-tile"
-                                  style={{ background: tileBg, color: tileFg }}
+                              <article key={product.id} className="salon-prod">
+                                <button
+                                  type="button"
+                                  className="salon-prod-main"
+                                  disabled={submitting}
+                                  onClick={() => void quickAddProduct(product)}
+                                  aria-label={`Adicionar ${product.name} por ${formatCurrency(product.priceCents)}`}
                                 >
-                                  {productInitials(product.name)}
-                                </span>
-                                <span className="salon-prod-copy">
-                                  <strong>{product.name}</strong>
-                                  <small>
-                                    {product.description ??
-                                      product.category?.name ??
-                                      "Sem categoria"}
-                                  </small>
-                                  <span className="salon-prod-price-row">
-                                    <b>{formatCurrency(product.priceCents)}</b>
-                                    <span className="salon-prod-add">
-                                      <Plus size={15} />
-                                    </span>
-                                  </span>
-                                </span>
-                                {hasModifiers && (
                                   <span
-                                    className="salon-prod-config"
-                                    role="button"
-                                    title="Personalizar item"
-                                    onClick={(event) => {
-                                      event.stopPropagation();
-                                      setCustomizingProductId(product.id);
+                                    className="salon-prod-tile"
+                                    style={{
+                                      background: tileBg,
+                                      color: tileFg,
                                     }}
                                   >
-                                    <SlidersHorizontal size={13} />
+                                    {productInitials(product.name)}
                                   </span>
+                                  <span className="salon-prod-copy">
+                                    <strong>{product.name}</strong>
+                                    <small>
+                                      {product.description ??
+                                        product.category?.name ??
+                                        "Sem categoria"}
+                                    </small>
+                                    <span className="salon-prod-price-row">
+                                      <b>
+                                        {formatCurrency(product.priceCents)}
+                                      </b>
+                                      <span
+                                        className="salon-prod-add"
+                                        aria-hidden="true"
+                                      >
+                                        <Plus size={15} />
+                                      </span>
+                                    </span>
+                                  </span>
+                                </button>
+                                {hasModifiers && (
+                                  <button
+                                    type="button"
+                                    className="salon-prod-config"
+                                    aria-label={`Personalizar ${product.name}`}
+                                    title={`Personalizar ${product.name}`}
+                                    disabled={submitting}
+                                    onClick={() =>
+                                      setCustomizingProductId(product.id)
+                                    }
+                                  >
+                                    <SlidersHorizontal size={13} />
+                                  </button>
                                 )}
-                              </button>
+                              </article>
                             );
                           })}
                         </div>
                         {filteredProducts.length === 0 && (
-                          <div className="salon-menu-empty">Nenhum item encontrado.</div>
+                          <div className="salon-menu-empty">
+                            Nenhum item encontrado.
+                          </div>
                         )}
                       </>
                     )}
@@ -1122,7 +1347,14 @@ export function TableOperationModal({
 
                   {/* Personalização (modificadores/observação) */}
                   {customizingProductId && (
-                    <div className="salon-customizer">
+                    <div
+                      ref={customizerRef}
+                      className="salon-customizer"
+                      role="dialog"
+                      aria-modal="true"
+                      aria-labelledby="table-operation-customizer-title"
+                      tabIndex={-1}
+                    >
                       <div className="salon-customizer-head">
                         <button
                           type="button"
@@ -1134,7 +1366,9 @@ export function TableOperationModal({
                           <X size={15} />
                         </button>
                         <div>
-                          <strong>{customizingProduct?.name ?? "Carregando…"}</strong>{" "}
+                          <strong id="table-operation-customizer-title">
+                            {customizingProduct?.name ?? "Carregando…"}
+                          </strong>{" "}
                           <small>
                             {customizingProduct
                               ? formatCurrency(customUnitCents)
@@ -1144,7 +1378,9 @@ export function TableOperationModal({
                       </div>
                       <div className="salon-customizer-body">
                         {customizingQuery.isLoading ? (
-                          <div className="salon-menu-empty">Carregando opções…</div>
+                          <div className="salon-menu-empty">
+                            Carregando opções…
+                          </div>
                         ) : customizingQuery.isError || !customizingProduct ? (
                           <div className="salon-menu-empty">
                             Não foi possível carregar este produto.
@@ -1163,7 +1399,9 @@ export function TableOperationModal({
                                 className="ds-textarea"
                                 rows={2}
                                 value={customNotes}
-                                onChange={(event) => setCustomNotes(event.target.value)}
+                                onChange={(event) =>
+                                  setCustomNotes(event.target.value)
+                                }
                                 placeholder="Ex.: cortar ao meio"
                               />
                             </label>
@@ -1180,7 +1418,11 @@ export function TableOperationModal({
                           <button
                             type="button"
                             disabled={customQty <= 1}
-                            onClick={() => setCustomQty((current) => Math.max(1, current - 1))}
+                            onClick={() =>
+                              setCustomQty((current) =>
+                                Math.max(1, current - 1),
+                              )
+                            }
                             aria-label="Diminuir quantidade"
                           >
                             <Minus size={14} />
@@ -1188,7 +1430,11 @@ export function TableOperationModal({
                           <strong>{customQty}</strong>
                           <button
                             type="button"
-                            onClick={() => setCustomQty((current) => Math.min(99, current + 1))}
+                            onClick={() =>
+                              setCustomQty((current) =>
+                                Math.min(99, current + 1),
+                              )
+                            }
                             aria-label="Aumentar quantidade"
                           >
                             <Plus size={14} />
@@ -1206,7 +1452,8 @@ export function TableOperationModal({
                           onClick={() => void addCustomizedItem()}
                         >
                           <Check size={15} />
-                          Adicionar · {formatCurrency(customUnitCents * customQty)}
+                          Adicionar ·{" "}
+                          {formatCurrency(customUnitCents * customQty)}
                         </button>
                       </div>
                     </div>
@@ -1214,7 +1461,11 @@ export function TableOperationModal({
                 </div>
 
                 {/* Comanda (rascunho real) */}
-                <div className="salon-cart-pane">
+                <div
+                  className="salon-cart-pane"
+                  inert={customizingProductId ? true : undefined}
+                  aria-hidden={customizingProductId ? true : undefined}
+                >
                   <div className="salon-cart-head">
                     <div className="salon-cart-head-id">
                       <span className="salon-cart-head-icon">
@@ -1248,7 +1499,10 @@ export function TableOperationModal({
                           <ShoppingBag size={30} />
                         </span>
                         <strong>Comanda vazia</strong>
-                        <small>Toque nos itens do cardápio à esquerda para montar o pedido.</small>
+                        <small>
+                          Toque nos itens do cardápio à esquerda para montar o
+                          pedido.
+                        </small>
                       </div>
                     ) : (
                       draftItems.map((item) => {
@@ -1263,15 +1517,21 @@ export function TableOperationModal({
                             </span>
                             <span className="salon-cart-line-copy">
                               <strong>{item.product?.name ?? "Produto"}</strong>
-                              <small>{formatCurrency(item.unitPriceCents)} / un</small>
-                              <ModifierSummary modifiers={item.modifiers ?? []} />
+                              <small>
+                                {formatCurrency(item.unitPriceCents)} / un
+                              </small>
+                              <ModifierSummary
+                                modifiers={item.modifiers ?? []}
+                              />
                               {item.notes && <small>Obs: {item.notes}</small>}
                             </span>
                             <span className="salon-qty">
                               <button
                                 type="button"
                                 disabled={submitting}
-                                onClick={() => void changeDraftItemQty(item, -1)}
+                                onClick={() =>
+                                  void changeDraftItemQty(item, -1)
+                                }
                                 aria-label="Diminuir quantidade"
                               >
                                 <Minus size={14} />
@@ -1288,7 +1548,8 @@ export function TableOperationModal({
                             </span>
                             <b>
                               {formatCurrency(
-                                item.totalCents ?? item.unitPriceCents * item.quantity,
+                                item.totalCents ??
+                                  item.unitPriceCents * item.quantity,
                               )}
                             </b>
                           </div>
@@ -1325,7 +1586,15 @@ export function TableOperationModal({
                 </div>
               </div>
             ) : (
-              <div className="salon-conta">
+              <div
+                id="table-operation-panel-conta"
+                className="salon-conta"
+                role="tabpanel"
+                aria-labelledby="table-operation-tab-conta"
+                tabIndex={0}
+                inert={customizingProductId ? true : undefined}
+                aria-hidden={customizingProductId ? true : undefined}
+              >
                 {/* Itens enviados + documentos */}
                 <div className="salon-sent-pane">
                   <div className="salon-pane-kicker">Itens enviados</div>
@@ -1337,18 +1606,23 @@ export function TableOperationModal({
                     <div className="salon-sent-list">
                       {sentItems.map((item) => (
                         <div key={item.id} className="salon-sent-line">
-                          <span className="salon-sent-qty">{item.quantity}×</span>
+                          <span className="salon-sent-qty">
+                            {item.quantity}×
+                          </span>
                           <span className="salon-sent-name">
                             {item.product?.name ?? "Produto"}
                             {(item.modifiers?.length ?? 0) > 0 && (
                               <small>
-                                <ModifierSummary modifiers={item.modifiers ?? []} />
+                                <ModifierSummary
+                                  modifiers={item.modifiers ?? []}
+                                />
                               </small>
                             )}
                           </span>
                           <b>
                             {formatCurrency(
-                              item.totalCents ?? item.unitPriceCents * item.quantity,
+                              item.totalCents ??
+                                item.unitPriceCents * item.quantity,
                             )}
                           </b>
                         </div>
@@ -1359,7 +1633,9 @@ export function TableOperationModal({
                   {bill?.id && billStatus !== "CANCELLED" && (
                     <div className="salon-docs-row">
                       <PrintButton
-                        load={(printToken) => api.documents.preBill(printToken, bill.id)}
+                        load={(printToken) =>
+                          api.documents.preBill(printToken, bill.id)
+                        }
                         reference={{ type: "bill", id: bill.id }}
                         permission="document.print_bill"
                         label="Pré-conta"
@@ -1367,7 +1643,9 @@ export function TableOperationModal({
                       />
                       {finalReady && (
                         <PrintButton
-                          load={(printToken) => api.documents.finalBill(printToken, bill.id)}
+                          load={(printToken) =>
+                            api.documents.finalBill(printToken, bill.id)
+                          }
                           reference={{ type: "bill", id: bill.id }}
                           permission="document.print_bill"
                           label="Conta final"
@@ -1394,7 +1672,10 @@ export function TableOperationModal({
                 {/* Resumo + fechamento */}
                 <div className="salon-conta-side">
                   <div className="salon-resumo">
-                    <div className="salon-pane-kicker" style={{ marginBottom: 0 }}>
+                    <div
+                      className="salon-pane-kicker"
+                      style={{ marginBottom: 0 }}
+                    >
                       Resumo
                     </div>
                     <div className="salon-resumo-line">
@@ -1439,13 +1720,16 @@ export function TableOperationModal({
                             className="ds-select"
                             value={paymentMethod}
                             onChange={(event) =>
-                              setPaymentMethod(event.target.value as PaymentMethod)
+                              setPaymentMethod(
+                                event.target.value as PaymentMethod,
+                              )
                             }
                           >
                             {paymentMethods
                               .filter(
                                 (method) =>
-                                  method.value !== "COURTESY" || flags.allowCourtesy,
+                                  method.value !== "COURTESY" ||
+                                  flags.allowCourtesy,
                               )
                               .map((method) => (
                                 <option key={method.value} value={method.value}>
@@ -1461,7 +1745,9 @@ export function TableOperationModal({
                               value={paymentAmount}
                               onChange={(event) =>
                                 setPaymentAmount(
-                                  event.target.value.replace(/[^\d,.]/g, "").slice(0, 14),
+                                  event.target.value
+                                    .replace(/[^\d,.]/g, "")
+                                    .slice(0, 14),
                                 )
                               }
                               placeholder={formatCurrency(remainingCents)}
@@ -1479,7 +1765,9 @@ export function TableOperationModal({
                           token={token}
                           customer={session?.customer ?? null}
                           busy={submitting}
-                          onSelect={(customerId) => void setSessionCustomer(customerId)}
+                          onSelect={(customerId) =>
+                            void setSessionCustomer(customerId)
+                          }
                         />
                       </div>
                     )}
@@ -1555,14 +1843,21 @@ export function TableOperationModal({
       </div>
 
       {toast && (
-        <div className="salon-toast" role="status" onMouseDown={(event) => event.stopPropagation()}>
+        <div
+          className="salon-toast"
+          role="status"
+          inert={customizingProductId ? true : undefined}
+          aria-hidden={customizingProductId ? true : undefined}
+          onMouseDown={(event) => event.stopPropagation()}
+        >
           <i aria-hidden="true">
             <Check size={13} color="#fff" />
           </i>
           {toast}
         </div>
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }
 

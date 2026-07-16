@@ -91,6 +91,7 @@ export function DeliveryLocationCard({ token, canManage }: { token: string; canM
             value={address}
             onChange={(e) => setAddress(e.target.value)}
             placeholder="Ex.: Av. Paulista, 1578, São Paulo"
+            aria-label="Endereço de origem das entregas"
             onKeyDown={(e) => { if (e.key === "Enter" && address.trim().length >= 4) save.mutate(); }}
           />
           <button
@@ -118,12 +119,37 @@ export function DeliveryLocationCard({ token, canManage }: { token: string; canM
           {(zones ?? []).map((z, i) => (
             <div key={i} className="dloc-zone">
               <span>até</span>
-              <input type="number" min={0.5} step={0.5} value={z.maxKm} disabled={!canManage} onChange={(e) => updateZone(i, { maxKm: Number(e.target.value) })} />
+              <input
+                type="number"
+                min={0.5}
+                step={0.5}
+                value={z.maxKm}
+                disabled={!canManage}
+                aria-label={`Distância máxima da faixa ${i + 1}, em quilômetros`}
+                onChange={(e) => updateZone(i, { maxKm: Number(e.target.value) })}
+              />
               <span>km</span>
               <span className="dloc-zone-arrow">→</span>
               <span>R$</span>
-              <input type="number" min={0} step={0.5} value={(z.feeCents / 100).toFixed(2)} disabled={!canManage} onChange={(e) => updateZone(i, { feeCents: Math.round(Number(e.target.value) * 100) })} />
-              {canManage && <button className="dloc-zone-x" onClick={() => removeZone(i)}><Trash2 size={13} /></button>}
+              <input
+                type="number"
+                min={0}
+                step={0.5}
+                value={(z.feeCents / 100).toFixed(2)}
+                disabled={!canManage}
+                aria-label={`Taxa da faixa ${i + 1}, em reais`}
+                onChange={(e) => updateZone(i, { feeCents: Math.round(Number(e.target.value) * 100) })}
+              />
+              {canManage && (
+                <button
+                  type="button"
+                  className="dloc-zone-x"
+                  aria-label={`Remover faixa ${i + 1}`}
+                  onClick={() => removeZone(i)}
+                >
+                  <Trash2 size={13} aria-hidden="true" />
+                </button>
+              )}
             </div>
           ))}
         </div>

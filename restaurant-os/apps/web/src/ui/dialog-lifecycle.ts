@@ -1,0 +1,170 @@
+import { useEffect, useRef, type RefObject } from "react";
+
+const FOCUSABLE_SELECTOR = [
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled]):not([type='hidden'])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  "[tabindex]:not([tabindex='-1'])",
+].join(",");
+
+let bodyScrollLocks = 0;
+let bodyOverflowBeforeLock = "";
+let bodyOverscrollBeforeLock = "";
+const activeDialogs: HTMLElement[] = [];
+const dialogRestoreTargets = new WeakMap<HTMLElement, HTMLElement | null>();
+
+/**
+ * Lock composável usado por dialogs, command palette e navegação móvel.
+ * Somente o primeiro consumidor captura o estilo original e somente o último
+ * o restaura, evitando que fechar uma camada libere o scroll de outra.
+ */
+export function acquireBodyScrollLock() {
+  if (bodyScrollLocks === 0) {
+    bodyOverflowBeforeLock = document.body.style.overflow;
+    bodyOverscrollBeforeLock = document.body.style.overscrollBehavior;
+    document.body.style.overflow = "hidden";
+    document.body.style.overscrollBehavior = "none";
+  }
+  bodyScrollLocks += 1;
+  let released = false;
+
+  return () => {
+    if (released) return;
+    released = true;
+    bodyScrollLocks = Math.max(0, bodyScrollLocks - 1);
+    if (bodyScrollLocks === 0) {
+      document.body.style.overflow = bodyOverflowBeforeLock;
+      document.body.style.overscrollBehavior = bodyOverscrollBeforeLock;
+    }
+  };
+}
+
+function getFocusableElements(container: HTMLElement): HTMLElement[] {
+  return Array.from(
+    container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+  ).filter(
+    (element) =>
+      !element.closest("[hidden], [inert], [aria-hidden='true']") &&
+      element.getClientRects().length > 0,
+  );
+}
+
+/**
+ * Ciclo de acessibilidade compartilhado por dialogs especializados (drawer e
+ * bottom sheet) que precisam preservar sua geometria própria.
+ */
+export function useDialogLifecycle<T extends HTMLElement>(
+  dialogRef: RefObject<T | null>,
+  onClose: () => void,
+  active = true,
+) {
+  const onCloseRef = useRef(onClose);
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
+  const restoreFallbackRef = useRef<HTMLElement | null>(null);
+  const wasActiveRef = useRef(false);
+  onCloseRef.current = onClose;
+
+  // Capture the launcher during render, before React commits any `autoFocus`
+  // inside the dialog. Capturing it in the passive effect is too late: by then
+  // the browser may already have moved focus to the first form field.
+  if (active && !wasActiveRef.current) {
+    const activeElement =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    restoreFocusRef.current = activeElement;
+    const containingDialog = activeElement
+      ? [...activeDialogs]
+          .reverse()
+          .find((candidate) => candidate.contains(activeElement))
+      : null;
+    restoreFallbackRef.current = containingDialog
+      ? (dialogRestoreTargets.get(containingDialog) ?? null)
+      : null;
+  }
+  wasActiveRef.current = active;
+
+  useEffect(() => {
+    if (!active) return;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    const previouslyFocused = restoreFocusRef.current;
+    const fallbackFocus = restoreFallbackRef.current;
+    activeDialogs.push(dialog);
+    dialogRestoreTargets.set(
+      dialog,
+      previouslyFocused?.isConnected ? previouslyFocused : fallbackFocus,
+    );
+    const isTopmost = () => activeDialogs[activeDialogs.length - 1] === dialog;
+    const unlockBodyScroll = acquireBodyScrollLock();
+    const focusFrame = window.requestAnimationFrame(() => {
+      if (dialog.contains(document.activeElement)) return;
+      const preferredTarget = dialog.querySelector<HTMLElement>(
+        "[autofocus], [data-autofocus]",
+      );
+      (preferredTarget ?? getFocusableElements(dialog)[0] ?? dialog).focus({
+        preventScroll: true,
+      });
+    });
+
+    const onKey = (event: KeyboardEvent) => {
+      if (!isTopmost()) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        // Keep a nested portal (for example, document preview over the table
+        // operation) from also closing an older dialog listening on `window`.
+        event.stopPropagation();
+        onCloseRef.current();
+        return;
+      }
+
+      if (event.key !== "Tab") return;
+      const focusable = getFocusableElements(dialog);
+      if (focusable.length === 0) {
+        event.preventDefault();
+        dialog.focus({ preventScroll: true });
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const activeElement = document.activeElement;
+      if (!dialog.contains(activeElement)) {
+        event.preventDefault();
+        first.focus({ preventScroll: true });
+      } else if (event.shiftKey && activeElement === first) {
+        event.preventDefault();
+        last.focus({ preventScroll: true });
+      } else if (!event.shiftKey && activeElement === last) {
+        event.preventDefault();
+        first.focus({ preventScroll: true });
+      }
+    };
+    const onFocusIn = (event: FocusEvent) => {
+      if (!isTopmost() || dialog.contains(event.target as Node)) return;
+      (getFocusableElements(dialog)[0] ?? dialog).focus({
+        preventScroll: true,
+      });
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("focusin", onFocusIn);
+
+    return () => {
+      window.cancelAnimationFrame(focusFrame);
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("focusin", onFocusIn);
+      const dialogIndex = activeDialogs.lastIndexOf(dialog);
+      if (dialogIndex >= 0) activeDialogs.splice(dialogIndex, 1);
+      dialogRestoreTargets.delete(dialog);
+      unlockBodyScroll();
+      if (previouslyFocused?.isConnected) {
+        previouslyFocused.focus({ preventScroll: true });
+      } else if (fallbackFocus?.isConnected) {
+        fallbackFocus.focus({ preventScroll: true });
+      }
+    };
+  }, [active, dialogRef]);
+}

@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BarChart3, Bike, Pencil, Plus, Power, Sparkles, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   api,
   type CourierInput,
   type DeliveryCourier,
 } from '../../lib/api';
+import { useDialogLifecycle } from '../../ui/dialog-lifecycle';
 
 type Tab = 'team' | 'summary';
 type FormState = {
@@ -76,19 +78,8 @@ export function CourierOperationsModal({
   const [form, setForm] = useState<FormState>(emptyForm);
   const [cashRegisterId, setCashRegisterId] = useState('');
   const [message, setMessage] = useState<string | null>(null);
-
-  useEffect(() => {
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [onClose]);
+  const dialogRef = useRef<HTMLElement>(null);
+  useDialogLifecycle(dialogRef, onClose);
 
   const couriersQuery = useQuery({
     queryKey: ['delivery', 'couriers', 'manage'],
@@ -170,25 +161,28 @@ export function CourierOperationsModal({
     });
   }
 
-  return (
-    <div className="rd-modal-backdrop" role="presentation" onMouseDown={onClose}>
+  return createPortal(
+    <div className="rd-modal-backdrop" data-ui-version="2" role="presentation" onMouseDown={onClose}>
       <section
+        ref={dialogRef}
         className="rd-modal"
         role="dialog"
         aria-modal="true"
         aria-labelledby="courier-modal-title"
+        aria-describedby="courier-modal-description"
+        tabIndex={-1}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <header className="rd-modal-head">
           <div>
-            <span>Operação de última milha</span>
+            <span id="courier-modal-description">Operação de última milha</span>
             <h2 id="courier-modal-title"><Bike size={19} /> Entregadores</h2>
           </div>
           <button aria-label="Fechar" onClick={onClose}><X size={18} /></button>
         </header>
 
         <nav className="rd-modal-tabs" aria-label="Seções de entregadores">
-          <button className={tab === 'team' ? 'is-on' : ''} onClick={() => setTab('team')}>
+          <button data-autofocus className={tab === 'team' ? 'is-on' : ''} onClick={() => setTab('team')}>
             <Bike size={15} /> Equipe e cadastro
           </button>
           <button className={tab === 'summary' ? 'is-on' : ''} onClick={() => setTab('summary')}>
@@ -196,7 +190,8 @@ export function CourierOperationsModal({
           </button>
         </nav>
 
-        {message && <div className="rd-modal-message" role="status">{message}</div>}
+        <div className="rd-modal-scroll">
+          {message && <div className="rd-modal-message" role="status">{message}</div>}
 
         {tab === 'team' ? (
           <div className="rd-team-grid">
@@ -292,8 +287,10 @@ export function CourierOperationsModal({
               </>
             )}
           </div>
-        )}
+          )}
+        </div>
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }
