@@ -1,4 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
+import "../../reports.css";
+import "../../customers.css";
 import {
   formatCurrency,
   formatDate as fmtDate,
@@ -140,7 +142,7 @@ export function ReportsCenter({ token, canView, canExport }: Props) {
             <BarChart3 size={13} />
             Gestão
           </span>
-          <h1>Relatórios</h1>
+          <h2>Relatórios</h2>
         </div>
         <div className="rep-actions">
           <button className="cust-ghost" onClick={() => query.refetch()}>

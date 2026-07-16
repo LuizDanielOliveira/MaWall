@@ -11,7 +11,7 @@
 .pt-plan-card > div span { color: var(--muted); font-size: 9px; text-transform: uppercase; }
 .pt-plan-card > div strong { font-size: 20px; }
 .pt-plan-card small { grid-column: 1 / -1; color: var(--text-soft); }
-.pt-chip { align-self: start; padding: 4px 7px; border-radius: 999px; background: var(--success-soft); color: var(--success); font-size: 9px; font-weight: 800; }
+.pt-chip { align-self: start; padding: 4px 7px; border-radius: 999px; background: var(--success-soft); color: var(--ros-color-success-700, #1f6246); font-size: 9px; font-weight: 800; }
 .pt-plan-card.is-past_due .pt-chip { background: var(--warning-soft); color: var(--warning); }
 .pt-admin-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .pt-admin-actions button,

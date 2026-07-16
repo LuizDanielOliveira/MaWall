@@ -373,7 +373,7 @@ export function MenuCenter({
               }
             />
 
-            <main className="menu-products-panel">
+            <section className="menu-products-panel" aria-label="Produtos do cardápio">
               <header>
                 <div>
                   <strong>{products.length} produto(s)</strong>
@@ -412,7 +412,7 @@ export function MenuCenter({
                   void updateAvailability(product, available)
                 }
               />
-            </main>
+            </section>
 
             {panel.mode === "product-form" ? (
               <ProductForm

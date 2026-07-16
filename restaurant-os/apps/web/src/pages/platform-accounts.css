@@ -635,7 +635,8 @@
   display: flex;
   gap: 9px;
   font-size: 12.5px;
-  color: var(--text-soft);
+  color: var(--ros-text, #13231b);
+  font-weight: 600;
   line-height: 1.4;
 }
 .pc-check {

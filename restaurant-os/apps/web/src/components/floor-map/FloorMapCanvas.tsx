@@ -66,6 +66,7 @@ import {
   type FloorCockpitSnapshot,
   type FloorPriority,
 } from '../../lib/floor-intel';
+import '../../features/floor/editor-v2.css';
 
 type FloorMapCanvasProps = {
   token: string | null;
@@ -1382,10 +1383,11 @@ export function FloorMapCanvas({
   return (
     <div
       className={[
-        'floor-map-shell',
+        'floor-map-shell floor-editor-v2',
         editorMode ? 'is-editor' : 'is-command',
         !editorMode ? `view-${viewMode}` : '',
       ].join(' ')}
+      aria-busy={saving || activeMapQuery.isLoading}
     >
       <div className="floor-map-toolbar">
         <div>
@@ -1401,6 +1403,7 @@ export function FloorMapCanvas({
             <button
               type="button"
               className={viewMode === 'operation' ? 'is-active' : ''}
+              aria-pressed={viewMode === 'operation'}
               onClick={() => setViewMode('operation')}
             >
               <Radar size={15} />
@@ -1409,6 +1412,7 @@ export function FloorMapCanvas({
             <button
               type="button"
               className={viewMode === 'xray' ? 'is-active' : ''}
+              aria-pressed={viewMode === 'xray'}
               onClick={() => setViewMode('xray')}
             >
               <ScanLine size={15} />
@@ -1417,6 +1421,7 @@ export function FloorMapCanvas({
             <button
               type="button"
               className={viewMode === 'heatmap' ? 'is-active' : ''}
+              aria-pressed={viewMode === 'heatmap'}
               onClick={() => setViewMode('heatmap')}
             >
               <Flame size={15} />
@@ -1438,6 +1443,7 @@ export function FloorMapCanvas({
                   key={mode}
                   type="button"
                   className={heatMode === mode ? 'is-active' : ''}
+                  aria-pressed={heatMode === mode}
                   onClick={() => setHeatMode(mode)}
                 >
                   {heatModeLabel[mode]}
@@ -1531,10 +1537,11 @@ export function FloorMapCanvas({
             </select>
           </label>
 
-          <div className="floor-map-navigation" aria-label="Navegação do mapa">
+          <div className="floor-map-navigation" role="toolbar" aria-label="Navegação do mapa">
             <button
               type="button"
               className={editorTool === 'select' ? 'is-active' : ''}
+              aria-pressed={editorTool === 'select'}
               onClick={() => setEditorTool('select')}
               title="Selecionar mesa"
             >
@@ -1543,6 +1550,7 @@ export function FloorMapCanvas({
             <button
               type="button"
               className={editorTool === 'pan' ? 'is-active' : ''}
+              aria-pressed={editorTool === 'pan'}
               onClick={() => setEditorTool('pan')}
               title="Mover mapa"
             >
@@ -1567,7 +1575,7 @@ export function FloorMapCanvas({
       )}
 
       {mapUnavailable && (
-        <div className="floor-map-warning">
+        <div className="floor-map-warning" role="alert">
           <div>
             <strong>Nenhum mapa ativo encontrado.</strong>
             <span>Crie um layout base para começar a posicionar as mesas.</span>
@@ -1587,9 +1595,10 @@ export function FloorMapCanvas({
         <div className="floor-edit-hint">
           <Grip size={16} />
           <span>Clique seleciona. Arrasto real move, redimensiona ou gira.</span>
-          <div className="floor-tool-toggle" aria-label="Ferramenta do editor">
+          <div className="floor-tool-toggle" role="toolbar" aria-label="Ferramenta do editor">
             <button
               className={editorTool === 'select' ? 'is-active' : ''}
+              aria-pressed={editorTool === 'select'}
               onClick={() => setEditorTool('select')}
               title="Selecionar e editar"
               type="button"
@@ -1598,6 +1607,7 @@ export function FloorMapCanvas({
             </button>
             <button
               className={editorTool === 'pan' ? 'is-active' : ''}
+              aria-pressed={editorTool === 'pan'}
               onClick={() => setEditorTool('pan')}
               title="Mover tela"
               type="button"
@@ -1613,10 +1623,11 @@ export function FloorMapCanvas({
             type="number"
             min={4}
             max={80}
+            aria-label="Tamanho da grade em pixels"
             value={gridSize}
             onChange={(event) => setGridSize(Number(event.target.value))}
           />
-          <div className="floor-zoom-controls" aria-label="Zoom do mapa">
+          <div className="floor-zoom-controls" role="toolbar" aria-label="Zoom do mapa">
             <button type="button" onClick={() => zoomBy(-0.1)} title="Reduzir zoom">
               <ZoomOut size={15} />
             </button>
@@ -1632,7 +1643,7 @@ export function FloorMapCanvas({
       )}
 
       {editorMode && (
-        <div className="floor-object-palette">
+        <div className="floor-object-palette" role="toolbar" aria-label="Paleta de objetos do salão">
           <span className="panel-kicker">Objetos do salao</span>
           <div>
             {objectPresets.map((preset) => (
@@ -1771,6 +1782,8 @@ export function FloorMapCanvas({
           >
             <div
               className={editorMode ? 'floor-map-stage gmap-stage is-editor' : 'floor-map-stage gmap-stage'}
+              role="group"
+              aria-label={editorMode ? 'Área editável do mapa do salão' : 'Mapa operacional do salão'}
               ref={stageRef}
               style={
                 {
@@ -2098,7 +2111,7 @@ export function FloorMapCanvas({
         </div>
 
         {editorMode && (
-          <aside className="floor-inspector">
+          <aside className="floor-inspector" aria-label="Propriedades do elemento selecionado">
             {editorMode && selectedObject ? (
               <div className="selected-table-panel floor-object-inspector">
                 <div className="selected-status-orb is-object">
@@ -2549,7 +2562,7 @@ export function FloorMapCanvas({
         <LegendItem status="BLOCKED" label="Bloqueada" />
       </div>
 
-      {message && <div className="operation-message">{message}</div>}
+      {message && <div className="operation-message" role="status">{message}</div>}
     </div>
   );
 }

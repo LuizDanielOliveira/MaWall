@@ -367,7 +367,7 @@ export function IntegrationCenter({ token, canManage }: Props) {
           <span className="cc-kicker">
             <PlugZap size={13} /> Integration Gateway
           </span>
-          <h1 id="integrations-title">Integrações em modo sombra</h1>
+          <h2 id="integrations-title">Integrações em modo sombra</h2>
           <p>
             Conectores somente leitura, saúde mensurável e reconciliação antes
             de qualquer go-live.
@@ -1450,3 +1450,4 @@ function formatDateTime(value: string) {
     timeStyle: "short",
   }).format(new Date(value));
 }
+import "../../customers.css";

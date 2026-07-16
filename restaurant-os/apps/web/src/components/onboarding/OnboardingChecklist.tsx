@@ -21,6 +21,7 @@ import {
   type OnboardingRun,
   type OnboardingStepStatus,
 } from "../../lib/api";
+import "../../customers.css";
 import "../commercial/commercial.css";
 import "./onboarding.css";
 
@@ -99,7 +100,7 @@ export function OnboardingChecklist({ token, canManage }: Props) {
       <section className="onboarding-page" aria-labelledby="onboarding-empty-title">
         <header className="onboarding-intro">
           <span className="cc-kicker"><Rocket size={13} /> Implantação guiada</span>
-          <h1 id="onboarding-empty-title">Da configuração ao go-live</h1>
+          <h2 id="onboarding-empty-title">Da configuração ao go-live</h2>
           <p>Um checklist persistido para preparar operação, equipe, dados e baseline antes do piloto.</p>
         </header>
         <section className="onboarding-start" aria-labelledby="onboarding-start-title">
@@ -132,7 +133,7 @@ export function OnboardingChecklist({ token, canManage }: Props) {
       <header className="onboarding-head">
         <div>
           <span className="cc-kicker"><ListChecks size={13} /> Implantação</span>
-          <h1 id="onboarding-title">Checklist de go-live</h1>
+          <h2 id="onboarding-title">Checklist de go-live</h2>
           <p>Etapas persistidas e evidências registradas pelo operador.</p>
         </div>
         <button className="cust-ghost" onClick={() => query.refetch()} disabled={query.isFetching}>
@@ -141,7 +142,25 @@ export function OnboardingChecklist({ token, canManage }: Props) {
       </header>
 
       <section className="onboarding-progress" aria-label="Progresso da implantação">
-        <div className="onboarding-progress-ring" style={{ "--progress": `${percent}%` } as React.CSSProperties}>
+        <div
+          className="onboarding-progress-ring"
+          role="progressbar"
+          aria-label="Progresso do checklist de go-live"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
+        >
+          <svg viewBox="0 0 44 44" aria-hidden="true">
+            <circle className="onboarding-progress-track" cx="22" cy="22" r="18" />
+            <circle
+              className="onboarding-progress-value"
+              cx="22"
+              cy="22"
+              r="18"
+              pathLength="100"
+              style={{ strokeDashoffset: 100 - percent }}
+            />
+          </svg>
           <strong>{percent}%</strong>
         </div>
         <div>

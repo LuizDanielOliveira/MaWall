@@ -200,7 +200,7 @@ export function CustomersCenter({
             <Users size={13} />
             Pessoas
           </span>
-          <h1>Clientes</h1>
+          <h2>Clientes</h2>
           <p>Quem é o cliente, quando veio e o que prefere — tudo em um lugar.</p>
         </div>
         {canManage && (
@@ -652,3 +652,4 @@ function formatDate(value: string) {
 function formatDateTime(value: string) {
   return fmtDateTime(value);
 }
+import "../../customers.css";

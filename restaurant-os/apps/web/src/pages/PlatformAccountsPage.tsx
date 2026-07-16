@@ -36,6 +36,7 @@ import {
 } from "../lib/platform-tenant-route";
 import { Button, EmptyState, Field, Input, RealtimeStatus } from "../ui/components";
 import "./platform-accounts.css";
+import "../features/platform/platform-v2.css";
 
 const PlatformUniverse = lazy(() => import("./PlatformUniverse"));
 
@@ -79,7 +80,7 @@ function statusTone(status: number): string {
   if (status >= 500) return "hsl(2 78% 62%)"; // 5xx — vermelho
   if (status >= 400) return "hsl(38 92% 60%)"; // 4xx — âmbar
   if (status >= 300) return "hsl(202 70% 52%)"; // 3xx — info
-  return "hsl(233 80% 68%)"; // 2xx — accent
+  return "hsl(151 58% 48%)"; // 2xx — brand success
 }
 
 // Estilo do pill do método HTTP no log de requisições.
@@ -414,7 +415,7 @@ export function PlatformAccountsPage() {
     ctx.beginPath();
     ctx.moveTo(X(0), Y(data[0]));
     for (let i = 1; i < n; i++) ctx.lineTo(X(i), Y(data[i]));
-    ctx.strokeStyle = "hsl(233 68% 49%)";
+    ctx.strokeStyle = "hsl(151 64% 38%)";
     ctx.lineWidth = 1.6;
     ctx.lineJoin = "round";
     ctx.stroke();
@@ -521,7 +522,7 @@ export function PlatformAccountsPage() {
         ctx.beginPath();
         ctx.moveTo(core.x, core.y);
         ctx.quadraticCurveTo(n.cxp, n.cyp, n.x, n.y);
-        ctx.strokeStyle = "rgba(150,170,220,0.13)";
+        ctx.strokeStyle = "rgba(129,195,158,0.15)";
         ctx.lineWidth = 1;
         ctx.stroke();
         for (let b = 0; b < 3; b++) {
@@ -535,7 +536,7 @@ export function PlatformAccountsPage() {
             n.x + Math.cos(ba) * len,
             n.y + Math.sin(ba) * len,
           );
-          ctx.strokeStyle = "rgba(150,170,220,0.10)";
+          ctx.strokeStyle = "rgba(129,195,158,0.11)";
           ctx.lineWidth = 0.8;
           ctx.stroke();
         }
@@ -591,19 +592,19 @@ export function PlatformAccountsPage() {
         if (n.flash > 0.01) {
           ctx.beginPath();
           ctx.arc(n.x, n.y, base + (1 - n.flash) * 18, 0, Math.PI * 2);
-          ctx.strokeStyle = `hsla(233,80%,72%,${(n.flash * 0.5).toFixed(2)})`;
+          ctx.strokeStyle = `hsla(151,70%,64%,${(n.flash * 0.5).toFixed(2)})`;
           ctx.lineWidth = 1.5;
           ctx.stroke();
         }
         const breath = 0.5 + 0.5 * Math.sin(tsec * 1.4 + n.seed);
         ctx.beginPath();
         ctx.arc(n.x, n.y, base + 5 + n.act * 4, 0, Math.PI * 2);
-        ctx.fillStyle = `hsla(225,55%,70%,${(0.05 + n.act * 0.1).toFixed(3)})`;
+        ctx.fillStyle = `hsla(151,48%,65%,${(0.05 + n.act * 0.1).toFixed(3)})`;
         ctx.fill();
         const lum = 60 + n.act * 16 + breath * 4;
         ctx.beginPath();
         ctx.arc(n.x, n.y, base, 0, Math.PI * 2);
-        ctx.fillStyle = `hsl(228 45% ${lum.toFixed(0)}%)`;
+        ctx.fillStyle = `hsl(151 38% ${lum.toFixed(0)}%)`;
         ctx.fill();
         ctx.strokeStyle = "rgba(255,255,255,0.25)";
         ctx.lineWidth = 1;
@@ -622,20 +623,20 @@ export function PlatformAccountsPage() {
       const cb = 0.5 + 0.5 * Math.sin(tsec * 1.1);
       const cr = 22 + cb * 2 + coreFlashRef.current * 6;
       const g = ctx.createRadialGradient(core.x, core.y, 4, core.x, core.y, cr + 34);
-      g.addColorStop(0, "hsla(233,80%,66%,0.30)");
-      g.addColorStop(1, "hsla(233,80%,66%,0)");
+      g.addColorStop(0, "hsla(151,70%,58%,0.30)");
+      g.addColorStop(1, "hsla(151,70%,58%,0)");
       ctx.beginPath();
       ctx.arc(core.x, core.y, cr + 34, 0, Math.PI * 2);
       ctx.fillStyle = g;
       ctx.fill();
       ctx.beginPath();
       ctx.arc(core.x, core.y, cr, 0, Math.PI * 2);
-      ctx.strokeStyle = "hsla(233,85%,75%,0.55)";
+      ctx.strokeStyle = "hsla(151,72%,72%,0.55)";
       ctx.lineWidth = 1.5;
       ctx.stroke();
       const cg = ctx.createRadialGradient(core.x - 6, core.y - 6, 2, core.x, core.y, cr);
-      cg.addColorStop(0, "hsl(233 82% 74%)");
-      cg.addColorStop(1, "hsl(233 70% 56%)");
+      cg.addColorStop(0, "hsl(151 74% 72%)");
+      cg.addColorStop(1, "hsl(151 62% 46%)");
       ctx.beginPath();
       ctx.arc(core.x, core.y, cr - 6, 0, Math.PI * 2);
       ctx.fillStyle = cg;
@@ -683,7 +684,7 @@ export function PlatformAccountsPage() {
   const dash = (v: number | undefined) => (v ?? v === 0 ? v : "—");
 
   return (
-    <div className="pc-shell">
+    <div className="pc-shell" data-ui-version="2" data-density="comfortable">
       {/* COMMAND BAR (contexto privilegiado) */}
       <header className="pc-cmdbar">
         <div className="pc-cmdbar-left">
@@ -824,7 +825,7 @@ export function PlatformAccountsPage() {
               <canvas ref={canvasRef} className="pc-canvas" />
               <div className="pc-legend">
                 <span>
-                  <span className="pc-legend-dot" style={{ background: "hsl(233 78% 66%)" }} />
+                  <span className="pc-legend-dot" style={{ background: "hsl(151 58% 48%)" }} />
                   2xx
                 </span>
                 <span>

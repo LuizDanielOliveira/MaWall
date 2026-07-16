@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Activity,
   BellRing,
   Check,
   CheckCircle2,
@@ -7,6 +8,7 @@ import {
   Eye,
   Info,
   Lock,
+  Radio,
   ShieldCheck,
   Siren,
   TriangleAlert,
@@ -175,16 +177,32 @@ export function AlertsCenter({
 
   return (
     <div className="alr-page">
-      <header className="alr-head">
-        <div>
-          <span className="cc-kicker">
-            <ShieldCheck size={13} />
-            Operação
+      <section className="alr-command-deck" aria-label="Estado operacional">
+        <div className={`alr-command-signal${totalCritical > 0 ? " is-critical" : ""}`}>
+          <span className="alr-command-icon" aria-hidden="true">
+            {totalCritical > 0 ? <Siren size={23} /> : <Activity size={23} />}
           </span>
-          <h1>Central operacional</h1>
-          <p>O sistema avisa aqui o que precisa de atenção agora.</p>
+          <div>
+            <span>Estado da operação</span>
+            <strong>
+              {totalCritical > 0
+                ? "Intervenção imediata"
+                : totalWarning > 0
+                  ? "Atenção coordenada"
+                  : "Operação estável"}
+            </strong>
+            <small>
+              {totalOpen === 0
+                ? "Nenhuma ocorrência ativa no turno."
+                : `${totalOpen} ocorrência${totalOpen === 1 ? "" : "s"} na fila de comando.`}
+            </small>
+          </div>
+          <span className="alr-command-live">
+            <i />
+            <Radio size={13} />
+            monitorando
+          </span>
         </div>
-      </header>
 
       {status === "ACTIVE" && totalCritical > 0 && (
         <div className="alr-nag" role="alert">
@@ -214,7 +232,7 @@ export function AlertsCenter({
         </div>
       )}
 
-      <div className="alr-summary">
+        <div className="alr-summary" aria-label="Contagem por severidade">
         <SummaryChip
           label="Abertos"
           value={totalOpen}
@@ -246,32 +264,67 @@ export function AlertsCenter({
           active={severity === "INFO"}
           onClick={() => setSeverityFilter("INFO")}
         />
-      </div>
+        </div>
+      </section>
 
-      <div className="alr-filters">
-        <Segmented
-          value={status}
-          onChange={(v) => setStatus(v as AlertStatus | "ACTIVE")}
-          options={[
-            ["ACTIVE", "Ativos"],
-            ["RESOLVED", "Resolvidos"],
-            ["DISMISSED", "Ignorados"],
-          ]}
-        />
-        <select
-          value={moduleFilter}
-          onChange={(e) => setModuleFilter(e.target.value as AlertModule | "ALL")}
-        >
-          <option value="ALL">Todos os módulos</option>
-          {activeModules.map(([m, n]) => (
-            <option key={m} value={m}>
-              {moduleLabel[m]} ({n})
-            </option>
-          ))}
-        </select>
-      </div>
+      <div className="alr-command-body">
+        <aside className="alr-command-rail" aria-label="Filtros da central">
+          <div className="alr-rail-heading">
+            <span>Visão da fila</span>
+            <strong>{alerts.length} em exibição</strong>
+          </div>
+          <Segmented
+            value={status}
+            onChange={(v) => setStatus(v as AlertStatus | "ACTIVE")}
+            options={[
+              ["ACTIVE", "Ativos"],
+              ["RESOLVED", "Resolvidos"],
+              ["DISMISSED", "Ignorados"],
+            ]}
+          />
+          <label className="alr-module-select">
+            <span>Módulo</span>
+            <select
+              value={moduleFilter}
+              onChange={(e) => setModuleFilter(e.target.value as AlertModule | "ALL")}
+            >
+              <option value="ALL">Todos os módulos</option>
+              {activeModules.map(([m, n]) => (
+                <option key={m} value={m}>
+                  {moduleLabel[m]} ({n})
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="alr-module-load" aria-label="Ocorrências por módulo">
+            <span>Carga por frente</span>
+            {activeModules.length === 0 ? (
+              <small>Sem frentes pressionadas.</small>
+            ) : (
+              activeModules.slice(0, 6).map(([module, count]) => (
+                <button
+                  type="button"
+                  key={module}
+                  className={moduleFilter === module ? "is-active" : ""}
+                  onClick={() => setModuleFilter(module)}
+                >
+                  <span>{moduleLabel[module]}</span>
+                  <strong>{count}</strong>
+                </button>
+              ))
+            )}
+          </div>
+        </aside>
 
-      <div className="alr-list">
+        <section className="alr-incident-stream" aria-label="Fila de incidentes">
+          <header>
+            <div>
+              <span>Fila de incidentes</span>
+              <strong>Prioridade operacional</strong>
+            </div>
+            <small>Críticos primeiro · mais recentes em seguida</small>
+          </header>
+          <div className="alr-list">
         {listQuery.isLoading ? (
           <div className="cust-muted">Carregando alertas…</div>
         ) : alerts.length === 0 ? (
@@ -314,6 +367,8 @@ export function AlertsCenter({
             />
           ))
         )}
+          </div>
+        </section>
       </div>
     </div>
   );
@@ -341,11 +396,13 @@ function AlertCard({
   const tone = severityTone[alert.severity];
   const active = alert.status === "OPEN" || alert.status === "ACKNOWLEDGED";
   return (
-    <div
+    <article
       id={`operational-alert-${alert.id}`}
       className={`alr-card sev-${tone}${focused ? " is-focused" : ""}`}
     >
-      <span className="alr-card-icon">{severityIcon[alert.severity]}</span>
+      <span className="alr-card-icon" aria-hidden="true">
+        {severityIcon[alert.severity]}
+      </span>
       <div className="alr-card-main">
         <div className="alr-card-top">
           <strong>{alert.title}</strong>
@@ -376,6 +433,7 @@ function AlertCard({
               <button
                 onClick={onAck}
                 disabled={busy}
+                aria-label="Assumir ocorrencia"
                 title="Assumir (silencia até resolver)"
               >
                 <BellRing size={14} />
@@ -384,13 +442,18 @@ function AlertCard({
             <button className="is-primary" onClick={onResolve} disabled={busy}>
               <Check size={14} /> Resolver
             </button>
-            <button onClick={onDismiss} disabled={busy} title="Ignorar">
+            <button
+              onClick={onDismiss}
+              disabled={busy}
+              title="Ignorar"
+              aria-label="Ignorar ocorrencia"
+            >
               <X size={14} />
             </button>
           </>
         )}
       </div>
-    </div>
+    </article>
   );
 }
 
@@ -445,3 +508,5 @@ function Segmented({
     </div>
   );
 }
+import "../../alerts.css";
+import "../../customers.css";

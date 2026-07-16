@@ -1,4 +1,9 @@
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import {
+  AnimatePresence,
+  m as motion,
+  useReducedMotion,
+} from "../design-system/v2/motion-elements";
+import "../login.css";
 import {
   Activity,
   ArrowRight,
@@ -8,11 +13,13 @@ import {
   KeyRound,
   LockKeyhole,
   Mail,
+  Radio,
   RotateCcw,
   ShieldCheck,
-  UtensilsCrossed,
+  Sparkles,
 } from "lucide-react";
 import { useState } from "react";
+import { RestaurantOsMark } from "../design-system/v2/BrandMark";
 import type { LoginMfaChallenge, MfaFactorType } from "../lib/api";
 import { useAuth } from "./auth-context";
 
@@ -125,25 +132,105 @@ export function LoginPage() {
   }
 
   return (
-    <main className="login-shell">
+    <main className="login-shell" data-ui-version="2">
+      <div className="login-ambient" aria-hidden="true" />
       <div className="login-frame">
-        <section className="login-visual" aria-label="Operação do restaurante">
-          <div className="login-visual-shade" aria-hidden="true" />
-
-          <motion.div
+        <section
+          className="login-visual"
+          aria-label="Restaurant OS, controle operacional para restaurantes"
+        >
+          <motion.header
             className="login-brand"
             initial={reduceMotion ? false : { opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
           >
             <span className="login-brand-mark" aria-hidden="true">
-              <UtensilsCrossed size={20} strokeWidth={2} />
+              <RestaurantOsMark width={22} height={22} />
             </span>
-            <div>
+            <div className="login-brand-copy">
               <strong>Restaurant OS</strong>
-              <span>Centro operacional</span>
+              <span>Operating intelligence</span>
             </div>
-          </motion.div>
+            <span className="login-brand-code" aria-hidden="true">
+              BR / 01
+            </span>
+          </motion.header>
+
+          <div className="login-human-scene" aria-hidden="true">
+            <motion.img
+              className="login-human-scene-image"
+              src="/assets/brand/restaurant-service-illustration-v3.webp"
+              alt=""
+              fetchPriority="high"
+              decoding="async"
+              draggable={false}
+              initial={reduceMotion ? false : { scale: 1.035, x: 0, y: 0 }}
+              animate={
+                reduceMotion
+                  ? undefined
+                  : {
+                      scale: [1.035, 1.085, 1.05],
+                      x: [0, -10, 4],
+                      y: [0, -5, 2],
+                    }
+              }
+              transition={{
+                duration: 24,
+                repeat: Infinity,
+                repeatType: "mirror",
+                ease: "easeInOut",
+              }}
+            />
+            <span className="login-human-scene-grade" />
+            <span className="login-human-scene-grain" />
+
+            <motion.span
+              className="login-service-callout is-floor"
+              animate={reduceMotion ? undefined : { y: [0, -4, 0] }}
+              transition={{ duration: 4.8, repeat: Infinity, ease: "easeInOut" }}
+            >
+              <i />
+              <span>
+                <b>Salão conectado</b>
+                <small>ritmo em tempo real</small>
+              </span>
+            </motion.span>
+
+            <motion.span
+              className="login-service-callout is-kitchen"
+              animate={reduceMotion ? undefined : { y: [0, 4, 0] }}
+              transition={{
+                duration: 5.6,
+                delay: 0.7,
+                repeat: Infinity,
+                ease: "easeInOut",
+              }}
+            >
+              <i />
+              <span>
+                <b>Cozinha no fluxo</b>
+                <small>prioridade visível</small>
+              </span>
+            </motion.span>
+
+            <motion.span
+              className="login-scene-status"
+              initial={reduceMotion ? false : { opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, delay: 0.8 }}
+            >
+              <Radio size={14} />
+              Turno vivo
+              <i />
+              <Sparkles size={13} />
+              Sinapse acompanhando
+            </motion.span>
+          </div>
+
+          <span className="login-visual-rail" aria-hidden="true">
+            Restaurant / control / system
+          </span>
 
           <motion.div
             className="login-visual-copy"
@@ -157,14 +244,45 @@ export function LoginPage() {
           >
             <span className="login-live">
               <i aria-hidden="true" />
-              Operação conectada
+              Feito para quem faz o serviço acontecer
             </span>
-            <h2>Pedido, produção e entrega falando a mesma língua.</h2>
-            <p>Mesa, balcão, retirada e delivery em uma operação só.</p>
+            <h2>
+              Pessoas no centro.
+              <em>Operação no mesmo ritmo.</em>
+            </h2>
+            <p>
+              Salão, cozinha e gestão trabalhando como uma equipe só — com
+              contexto para decidir e liberdade para servir melhor.
+            </p>
+
+            <ol className="login-service-flow" aria-label="Fluxo operacional">
+              <li>
+                <span>01</span>
+                <strong>Recebe</strong>
+              </li>
+              <li>
+                <span>02</span>
+                <strong>Conecta</strong>
+              </li>
+              <li>
+                <span>03</span>
+                <strong>Cuida</strong>
+              </li>
+            </ol>
           </motion.div>
+
+          <motion.footer
+            className="login-visual-footer"
+            initial={reduceMotion ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.7, delay: 0.35 }}
+          >
+            <span>Tecnologia que trabalha junto</span>
+            <span>Pessoas / serviço / inteligência</span>
+          </motion.footer>
         </section>
 
-        <section className="login-access">
+        <section className="login-access" aria-labelledby="login-title">
           <motion.div
             className="login-access-inner"
             initial={reduceMotion ? false : { opacity: 0, x: 18 }}
@@ -175,25 +293,34 @@ export function LoginPage() {
               ease: [0.22, 1, 0.36, 1],
             }}
           >
-            <div className="login-mobile-brand" aria-hidden="true">
+            <div className="login-mobile-brand">
               <span className="login-brand-mark">
-                <UtensilsCrossed size={18} strokeWidth={2} />
+                <RestaurantOsMark width={20} height={20} aria-hidden="true" />
               </span>
-              <strong>Restaurant OS</strong>
+              <span>
+                <strong>Restaurant OS</strong>
+                <small>Operating intelligence</small>
+              </span>
+            </div>
+
+            <div className="login-access-meta" aria-hidden="true">
+              <span>01 / Acesso</span>
+              <i />
+              <span>Ambiente protegido</span>
             </div>
 
             <header className="login-heading">
               <span className="login-secure-label">
-                <ShieldCheck size={15} />
-                Acesso seguro
+                <ShieldCheck size={15} aria-hidden="true" />
+                Identidade operacional
               </span>
-              <h1>
-                {challenge ? "Confirme que é você" : "Acesse sua operação"}
+              <h1 id="login-title">
+                {challenge ? "Confirme sua identidade" : "Entre no seu turno"}
               </h1>
               <p>
                 {challenge
-                  ? "Use o autenticador ou um dos seus códigos de recuperação."
-                  : "Seu perfil abre apenas as ferramentas certas para o seu turno."}
+                  ? "Use o autenticador ou um dos seus códigos de recuperação para continuar."
+                  : "A sua função define o que você vê, decide e opera."}
               </p>
             </header>
 
@@ -204,14 +331,14 @@ export function LoginPage() {
               <div>
                 <Activity size={16} aria-hidden="true" />
                 <span>
-                  <strong>Operação disponível</strong>Dados sincronizados em
-                  tempo real
+                  <strong>Permissões por perfil</strong>Acesso certo para cada
+                  função
                 </span>
               </div>
               <div>
                 <BrainCircuit size={16} aria-hidden="true" />
                 <span>
-                  <strong>Sinapse ativa</strong>Decisões rastreáveis e auditadas
+                  <strong>Trilha auditável</strong>Decisões e ações registradas
                 </span>
               </div>
             </div>
@@ -335,6 +462,16 @@ export function LoginPage() {
                 </>
               ) : (
                 <div className="login-mfa-challenge">
+                  <div className="login-challenge-intro">
+                    <span aria-hidden="true">
+                      <KeyRound size={18} />
+                    </span>
+                    <div>
+                      <strong>Segunda etapa de segurança</strong>
+                      <p>Escolha como deseja confirmar este acesso.</p>
+                    </div>
+                  </div>
+
                   <div
                     className="login-factor-switch"
                     role="group"
@@ -372,7 +509,11 @@ export function LoginPage() {
                         ? "Código de 6 dígitos"
                         : "Código de recuperação"}
                     </label>
-                    <div className="login-field-control">
+                    <div
+                      className={`login-field-control ${
+                        factorType === "totp" ? "is-otp" : "is-recovery"
+                      }`}
+                    >
                       <KeyRound size={18} aria-hidden="true" />
                       <input
                         id="login-mfa-code"
@@ -408,10 +549,15 @@ export function LoginPage() {
 
                   <p className="login-challenge-expiry">
                     Este desafio expira às{" "}
-                    {new Date(challenge.expiresAt).toLocaleTimeString("pt-BR", {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
+                    <time dateTime={challenge.expiresAt}>
+                      {new Date(challenge.expiresAt).toLocaleTimeString(
+                        "pt-BR",
+                        {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        },
+                      )}
+                    </time>
                     .
                   </p>
 
@@ -432,9 +578,9 @@ export function LoginPage() {
                     className="login-message is-error"
                     id="login-message"
                     role="alert"
-                    initial={{ opacity: 0, height: 0 }}
+                    initial={reduceMotion ? false : { opacity: 0, height: 0 }}
                     animate={{ opacity: 1, height: "auto" }}
-                    exit={{ opacity: 0, height: 0 }}
+                    exit={reduceMotion ? undefined : { opacity: 0, height: 0 }}
                   >
                     {errorMessage}
                   </motion.div>
@@ -443,9 +589,9 @@ export function LoginPage() {
                   <motion.div
                     className="login-message is-info"
                     role="status"
-                    initial={{ opacity: 0, height: 0 }}
+                    initial={reduceMotion ? false : { opacity: 0, height: 0 }}
                     animate={{ opacity: 1, height: "auto" }}
-                    exit={{ opacity: 0, height: 0 }}
+                    exit={reduceMotion ? undefined : { opacity: 0, height: 0 }}
                   >
                     {info ?? notice}
                   </motion.div>
@@ -457,8 +603,8 @@ export function LoginPage() {
                 className="login-submit"
                 disabled={loading}
                 aria-busy={loading}
-                whileHover={{ y: -1 }}
-                whileTap={{ scale: 0.99 }}
+                whileHover={reduceMotion ? undefined : { y: -2 }}
+                whileTap={reduceMotion ? undefined : { scale: 0.985 }}
               >
                 {loading ? (
                   <>
@@ -477,8 +623,9 @@ export function LoginPage() {
             <footer className="login-security-note">
               <ShieldCheck size={16} aria-hidden="true" />
               <span>
-                Acesso por perfil, sessão protegida e ações registradas.
+                Sessão protegida, acesso por perfil e ações registradas.
               </span>
+              <strong aria-hidden="true">TLS</strong>
             </footer>
           </motion.div>
         </section>

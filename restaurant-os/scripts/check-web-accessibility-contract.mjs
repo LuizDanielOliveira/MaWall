@@ -13,9 +13,15 @@ const integrationCss = read("apps/web/src/components/integrations/integrations.c
 const onboarding = read("apps/web/src/components/onboarding/OnboardingChecklist.tsx");
 const onboardingCss = read("apps/web/src/components/onboarding/onboarding.css");
 const commercial = read("apps/web/src/components/commercial/SubscriptionPanel.tsx");
+const commercialCss = read("apps/web/src/components/commercial/commercial.css");
+const settings = read("apps/web/src/components/settings/SettingsCenter.tsx");
+const settingsCss = read("apps/web/src/settings.css");
+const loginCss = read("apps/web/src/login.css");
 const platform = read("apps/web/src/pages/PlatformAccountsPage.tsx");
 const platformCss = read("apps/web/src/pages/platform-accounts.css");
+const platformTenantCss = read("apps/web/src/components/platform/platform-tenant-panels.css");
 const browserQuality = read("scripts/check-web-browser-quality.mjs");
+const bundleBudget = read("scripts/check-web-bundle-budget.mjs");
 
 const contracts = [
   [html.includes('<html lang="pt-BR">'), "document language"],
@@ -31,11 +37,16 @@ const contracts = [
   [impact.includes("<details"), "keyboard-native metric drilldown"],
   [impact.includes("<summary>"), "named metric drilldown control"],
   [impact.includes('aria-labelledby="impact-title"'), "named impact region"],
+  [impact.includes('<h2 id="impact-title"'), "impact content heading below shell h1"],
+  [!reports.includes("<h1"), "single shell h1 on report routes"],
   [css.includes(".impact-drilldown summary:focus-visible"), "visible drilldown focus"],
   [css.includes("@media (max-width: 680px)"), "small-screen impact layout"],
   [integrations.includes('aria-label="Conexões configuradas"'), "named integration connection navigation"],
   [integrations.includes('aria-labelledby="integration-wizard-title"'), "named integration wizard"],
   [integrations.includes('role="alert"'), "integration errors announced"],
+  [integrations.includes('<h2 id="integrations-title"') && !integrations.includes("<h1"), "single shell h1 on integrations route"],
+  [commercialCss.includes(".integration-head h2"), "integration h2 preserves page-title styling"],
+  [commercialCss.includes("color: var(--ros-color-success-700, #1f6246)"), "commercial success badge AA foreground"],
   [integrationCss.includes(".provider-grid > button:focus-visible") || integrationCss.includes(".provider-grid > button:hover,"), "integration provider keyboard focus styling"],
   [integrationCss.includes("@media (max-width: 420px)"), "390px integration layout"],
   [partnerApplications.includes('aria-labelledby="partner-manager-title"'), "named partner applications region"],
@@ -50,15 +61,26 @@ const contracts = [
   [webhookPortal.includes('disabled={!acknowledged}'), "webhook secret acknowledgement before dismissal"],
   [onboarding.includes('aria-label="Progresso da implantação"'), "named onboarding progress"],
   [onboarding.includes('role="alert"'), "onboarding errors announced"],
+  [onboarding.includes('<h2 id="onboarding-title"') && onboarding.includes('<h2 id="onboarding-empty-title"') && !onboarding.includes("<h1"), "single shell h1 across onboarding states"],
+  [commercialCss.includes(".onboarding-head h2") && commercialCss.includes(".onboarding-intro h2"), "onboarding h2 preserves page-title styling"],
   [onboardingCss.includes("@media (max-width: 420px)"), "390px onboarding layout"],
   [commercial.includes('role="progressbar"'), "commercial usage progress semantics"],
+  [commercial.includes('<h2 id="subscription-title"'), "subscription content heading below shell h1"],
+  [settings.includes('<h2>{t("settings.title")}</h2>') && !settings.includes("<h1"), "single shell h1 on settings routes"],
+  [settingsCss.includes(".set-head h2"), "settings h2 preserves page-title styling"],
+  [css.includes(".rep-head h2"), "reports h2 preserves page-title styling"],
+  [css.includes("color: var(--ros-color-success-700, #1f6246)"), "impact quality badge AA foreground"],
+  [loginCss.includes(".login-visual-copy h2") && loginCss.includes("color: #f5f7f1;"), "explicit accessible login hero heading color"],
   [platform.includes('role="dialog"'), "tenant detail dialog semantics"],
   [platform.includes('aria-modal="true"'), "modal tenant detail state"],
   [platform.includes('aria-current={tenantTab === tab ? "page" : undefined}'), "tenant tab current-page state"],
   [platformCss.includes(".pc-drawer-tabs a:focus-visible"), "visible tenant tab focus"],
+  [platformTenantCss.includes(".pt-chip") && platformTenantCss.includes("color: var(--ros-color-success-700, #1f6246)"), "platform active chip AA foreground"],
   [browserQuality.includes('path: "/app/onboarding"'), "dynamic onboarding browser audit"],
   [browserQuality.includes('path: "/app/settings/subscription"'), "dynamic subscription browser audit"],
   [browserQuality.includes('path: "/platform/tenants/quality-tenant/plan"'), "dynamic platform commercial browser audit"],
+  [browserQuality.includes("page must expose exactly one h1 (found"), "diagnostic single-h1 browser contract"],
+  [bundleBudget.includes("withFileTypes: true") && bundleBudget.includes("entry.isDirectory()") && bundleBudget.includes("entry.isFile()"), "recursive file-only bundle asset scan"],
 ];
 
 const missing = contracts.filter(([ok]) => !ok).map(([, label]) => label);

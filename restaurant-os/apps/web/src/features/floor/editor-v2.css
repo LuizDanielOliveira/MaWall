@@ -1,0 +1,1403 @@
+/*
+ * Restaurant OS — Spatial floor editor V2
+ * Scoped to FloorMapCanvas so the real coordinate editor can evolve without
+ * leaking into SalonView or the legacy operational surfaces.
+ */
+
+.floor-editor-v2 {
+  --accent: var(--ros-brand-action);
+  --accent-strong: var(--ros-color-forest-800);
+  --accent-soft: var(--ros-brand-soft);
+  --accent-soft-2: var(--ros-color-green-200);
+  --accent-ring: var(--ros-highlight);
+  --on-accent: var(--ros-on-brand);
+  --bg: var(--ros-canvas);
+  --bg-soft: var(--ros-canvas-soft);
+  --surface: var(--ros-surface);
+  --surface-2: var(--ros-color-ivory-200);
+  --surface-muted: var(--ros-color-ivory-100);
+  --text: var(--ros-text);
+  --text-soft: var(--ros-text-soft);
+  --muted: var(--ros-text-muted);
+  --muted-2: var(--ros-color-graphite-300);
+  --ink: var(--ros-color-graphite-900);
+  --border: var(--ros-border);
+  --border-strong: var(--ros-border-strong);
+  --success: var(--ros-success);
+  --success-soft: var(--ros-success-soft);
+  --warning: var(--ros-warning);
+  --warning-soft: var(--ros-warning-soft);
+  --danger: var(--ros-danger);
+  --danger-soft: var(--ros-danger-soft);
+  --info: var(--ros-info);
+  --info-soft: var(--ros-info-soft);
+  --shadow-sm: var(--ros-shadow-sm);
+  --shadow-md: var(--ros-shadow-md);
+  --shadow-lg: var(--ros-shadow-lg);
+  --radius: var(--ros-radius-lg);
+  --radius-md: var(--ros-radius-md);
+
+  /* Operational states stay semantic; green is the product accent. */
+  --st-available: #24a46d;
+  --st-occupied: #c58922;
+  --st-service: #b83b3e;
+  --st-progress: #4c7590;
+  --st-payment: #7751a6;
+  --st-dirty: #79847e;
+  --st-blocked: #34443b;
+
+  position: relative;
+  isolation: isolate;
+  min-inline-size: 0;
+  gap: 0.8rem;
+  padding: clamp(0.75rem, 1.2vw, 1.1rem);
+  overflow: clip;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-xl);
+  background: var(--ros-color-ivory-100);
+  box-shadow: var(--ros-shadow-md), var(--ros-inset-hairline);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+}
+
+.floor-editor-v2::before {
+  position: absolute;
+  z-index: -1;
+  top: -8rem;
+  right: -7rem;
+  inline-size: 24rem;
+  block-size: 24rem;
+  border: 1px solid rgba(36, 184, 116, 0.08);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 3rem rgba(36, 184, 116, 0.025),
+    0 0 0 6rem rgba(36, 184, 116, 0.018);
+  content: "";
+  pointer-events: none;
+}
+
+.floor-editor-v2 :where(button, input, select, textarea) {
+  font-family: inherit;
+}
+
+.floor-editor-v2
+  :where(button, input, select, textarea, [tabindex]):focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+/* Top command deck -------------------------------------------------------- */
+
+.floor-editor-v2 .floor-map-toolbar {
+  position: relative;
+  z-index: 30;
+  min-block-size: 6rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.15rem 1.25rem;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: var(--ros-radius-lg);
+  background: var(--ros-color-forest-950);
+  box-shadow: var(--ros-shadow-md), var(--ros-inset-hairline);
+}
+
+.floor-editor-v2 .floor-map-toolbar::after {
+  position: absolute;
+  right: -3rem;
+  bottom: -5rem;
+  inline-size: 16rem;
+  block-size: 9rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1.7rem rgba(255, 255, 255, 0.025),
+    0 0 0 3.4rem rgba(255, 255, 255, 0.018);
+  content: "";
+  pointer-events: none;
+}
+
+.floor-editor-v2 .floor-map-toolbar > * {
+  position: relative;
+  z-index: 1;
+}
+
+.floor-editor-v2 .floor-map-toolbar > div:first-child {
+  min-inline-size: 12rem;
+}
+
+.floor-editor-v2 .floor-map-toolbar > div:first-child strong {
+  display: block;
+  color: var(--ros-text-inverse);
+  font-family: var(--ros-font-display);
+  font-size: clamp(1.35rem, 1.1rem + 0.7vw, 1.85rem);
+  font-weight: 760;
+  letter-spacing: -0.045em;
+  line-height: 1;
+}
+
+.floor-editor-v2 .floor-map-toolbar > div:first-child span {
+  display: block;
+  margin-block-start: 0.4rem;
+  color: var(--ros-color-green-200);
+  font-size: var(--ros-text-2xs);
+  font-weight: 760;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+}
+
+.floor-editor-v2 .floor-map-editor-actions {
+  min-inline-size: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.floor-editor-v2 :where(.floor-map-toolbar-badge, .map-action-button) {
+  min-block-size: 2.55rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding-inline: 0.9rem;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: var(--ros-radius-sm);
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.86);
+  font-size: var(--ros-text-xs);
+  font-weight: 780;
+  line-height: 1;
+  white-space: nowrap;
+  backdrop-filter: blur(0.75rem);
+}
+
+.floor-editor-v2 .floor-map-toolbar-badge {
+  color: var(--ros-color-green-200);
+}
+
+.floor-editor-v2 .map-action-button {
+  cursor: pointer;
+  transition:
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    color var(--ros-duration-fast) var(--ros-ease-standard),
+    transform var(--ros-duration-fast) var(--ros-ease-enter);
+}
+
+.floor-editor-v2 .map-action-button:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.32);
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--ros-text-inverse);
+  transform: translateY(-1px);
+}
+
+.floor-editor-v2 .map-action-button.is-primary {
+  border-color: transparent;
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+  box-shadow: 0 0.75rem 1.75rem rgba(6, 26, 18, 0.28);
+}
+
+.floor-editor-v2 .map-action-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
+.floor-editor-v2[aria-busy="true"]
+  .floor-map-toolbar
+  > div:first-child
+  strong::after {
+  display: inline-block;
+  inline-size: 0.65rem;
+  block-size: 0.65rem;
+  margin-inline-start: 0.65rem;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  border-block-start-color: var(--ros-color-green-400);
+  border-radius: 50%;
+  content: "";
+  animation: floor-editor-spin 0.8s linear infinite;
+}
+
+/* Operation mode controls ------------------------------------------------- */
+
+.floor-editor-v2 :where(.gmap-mode-toggle, .gmap-heat-filter) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.3rem;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: var(--ros-radius-sm);
+  background: rgba(255, 255, 255, 0.07);
+  backdrop-filter: blur(0.7rem);
+}
+
+.floor-editor-v2 :where(.gmap-mode-toggle, .gmap-heat-filter) button {
+  min-block-size: 2rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding-inline: 0.7rem;
+  border: 0;
+  border-radius: var(--ros-radius-xs);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.68);
+  font-size: var(--ros-text-xs);
+  font-weight: 760;
+}
+
+.floor-editor-v2 :where(.gmap-mode-toggle, .gmap-heat-filter) button:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ros-text-inverse);
+}
+
+.floor-editor-v2 :where(.gmap-mode-toggle, .gmap-heat-filter) button.is-active {
+  background: var(--ros-surface);
+  color: var(--ros-brand-strong);
+  box-shadow: var(--ros-shadow-sm);
+}
+
+.floor-editor-v2 .floor-operation-strip {
+  min-inline-size: 0;
+  gap: 0.55rem;
+  padding: 0.6rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: color-mix(in srgb, var(--ros-surface) 96%, transparent);
+  box-shadow: var(--ros-shadow-xs), var(--ros-inset-hairline);
+}
+
+.floor-editor-v2 :where(.floor-table-search, .floor-status-filter) {
+  min-block-size: var(--ros-control-md);
+  block-size: var(--ros-control-md);
+  gap: 0.55rem;
+  padding-inline: 0.8rem;
+  border-color: var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-muted);
+}
+
+.floor-editor-v2
+  :where(.floor-table-search, .floor-status-filter):focus-within {
+  border-color: var(--ros-brand-action);
+  background: var(--ros-surface);
+  box-shadow: 0 0 0 0.2rem var(--ros-highlight);
+}
+
+.floor-editor-v2
+  :where(.floor-table-search input, .floor-status-filter select) {
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+}
+
+.floor-editor-v2
+  :where(.floor-map-navigation, .floor-tool-toggle, .floor-zoom-controls) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-xs);
+}
+
+.floor-editor-v2
+  :where(.floor-map-navigation, .floor-tool-toggle, .floor-zoom-controls)
+  button {
+  inline-size: 2.35rem;
+  block-size: 2.35rem;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ros-radius-xs);
+  background: transparent;
+  color: var(--ros-text-muted);
+  transition:
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    color var(--ros-duration-fast) var(--ros-ease-standard),
+    transform var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.floor-editor-v2
+  :where(.floor-map-navigation, .floor-tool-toggle, .floor-zoom-controls)
+  button:hover {
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+}
+
+.floor-editor-v2
+  :where(.floor-map-navigation, .floor-tool-toggle)
+  button.is-active {
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+  box-shadow: var(--ros-shadow-brand);
+}
+
+.floor-editor-v2 :where(.floor-map-navigation, .floor-zoom-controls) strong {
+  min-inline-size: 3rem;
+  color: var(--ros-brand-strong);
+  font-size: var(--ros-text-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.floor-editor-v2 .floor-visible-count {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  font-weight: 760;
+}
+
+/* Editor rail ------------------------------------------------------------- */
+
+.floor-editor-v2 .floor-edit-hint {
+  min-block-size: 3.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0.55rem 0.7rem 0.55rem 0.9rem;
+  border: 1px solid color-mix(in srgb, var(--ros-brand) 22%, transparent);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  box-shadow: var(--ros-shadow-xs);
+}
+
+.floor-editor-v2 .floor-edit-hint > svg {
+  flex: 0 0 auto;
+}
+
+.floor-editor-v2 .floor-edit-hint > span {
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+}
+
+.floor-editor-v2 .floor-edit-hint > label {
+  min-block-size: 2.35rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-inline-start: auto;
+  padding-inline: 0.7rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 760;
+}
+
+.floor-editor-v2 .floor-edit-hint input[type="checkbox"] {
+  inline-size: 1.05rem;
+  block-size: 1.05rem;
+  accent-color: var(--ros-brand-action);
+}
+
+.floor-editor-v2 .floor-edit-hint > input[type="number"] {
+  inline-size: 4.75rem;
+  block-size: 2.35rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-size: var(--ros-text-xs);
+  font-variant-numeric: tabular-nums;
+  font-weight: 780;
+  text-align: center;
+}
+
+.floor-editor-v2 .floor-object-palette {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.8rem;
+  overflow: hidden;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-xs), var(--ros-inset-hairline);
+}
+
+.floor-editor-v2 .panel-kicker {
+  color: var(--ros-brand-strong);
+  font-size: var(--ros-text-2xs);
+  font-weight: 850;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.floor-editor-v2 .floor-object-palette > div {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.floor-editor-v2 .floor-object-palette button {
+  min-block-size: 2.35rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 760;
+  transition:
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    color var(--ros-duration-fast) var(--ros-ease-standard),
+    transform var(--ros-duration-fast) var(--ros-ease-enter);
+}
+
+.floor-editor-v2 .floor-object-palette button:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--ros-brand) 38%, transparent);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  transform: translateY(-1px);
+}
+
+.floor-editor-v2 .floor-create-card {
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid color-mix(in srgb, var(--ros-brand) 24%, transparent);
+  border-radius: var(--ros-radius-lg);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-sm), var(--ros-inset-hairline);
+}
+
+.floor-editor-v2 .floor-create-card > div strong {
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-lg);
+  letter-spacing: -0.025em;
+}
+
+.floor-editor-v2 .floor-create-card label {
+  gap: 0.4rem;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-2xs);
+  letter-spacing: 0.065em;
+}
+
+.floor-editor-v2
+  :where(.floor-create-card, .floor-editor-form)
+  :where(input, select) {
+  min-block-size: var(--ros-control-md);
+  block-size: var(--ros-control-md);
+  padding-inline: 0.75rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+}
+
+.floor-editor-v2
+  :where(.floor-create-card, .floor-editor-form)
+  :where(input, select):focus {
+  border-color: var(--ros-brand-action);
+  box-shadow: 0 0 0 0.2rem var(--ros-highlight);
+}
+
+.floor-editor-v2 .floor-create-card > button {
+  min-block-size: var(--ros-control-md);
+  block-size: var(--ros-control-md);
+  border: 0;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+  box-shadow: var(--ros-shadow-brand);
+  font-size: var(--ros-text-sm);
+  font-weight: 800;
+}
+
+/* Canvas frame and stage -------------------------------------------------- */
+
+.floor-editor-v2 .floor-map-layout {
+  min-inline-size: 0;
+  grid-template-columns: minmax(0, 1fr) clamp(19rem, 24vw, 24rem);
+  gap: 0.85rem;
+  align-items: start;
+}
+
+.floor-editor-v2 .floor-map-viewport {
+  position: relative;
+  min-inline-size: 0;
+  min-block-size: 30rem;
+  height: var(--floor-viewport-height, 34rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 0.45rem solid var(--ros-color-forest-950);
+  border-radius: var(--ros-radius-lg);
+  background: var(--ros-color-forest-950);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    var(--ros-shadow-md);
+  scrollbar-color: var(--ros-color-green-400) transparent;
+  scrollbar-gutter: stable;
+}
+
+.floor-editor-v2 .floor-map-viewport::before {
+  position: sticky;
+  z-index: 25;
+  top: 0.65rem;
+  left: 0.65rem;
+  display: block;
+  inline-size: max-content;
+  padding: 0.32rem 0.55rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: var(--ros-radius-xs);
+  background: rgba(6, 26, 18, 0.82);
+  color: var(--ros-color-green-200);
+  content: "PLANTA EDITÁVEL";
+  font-size: 0.625rem;
+  font-weight: 850;
+  letter-spacing: 0.085em;
+  pointer-events: none;
+  backdrop-filter: blur(0.5rem);
+}
+
+.floor-editor-v2.is-command .floor-map-viewport::before {
+  content: "SALÃO AO VIVO";
+}
+
+.floor-editor-v2 .floor-map-stage-wrap {
+  position: relative;
+}
+
+.floor-editor-v2 .floor-map-stage.gmap-stage {
+  min-block-size: 30rem;
+  overflow: hidden;
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-color-ivory-200);
+  transform-origin: 0 0;
+  box-shadow: inset 0 0 0 1px var(--ros-border);
+}
+
+.floor-editor-v2 .gmap-floor {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  border-radius: inherit;
+  background: #f4f7f5;
+}
+
+.floor-editor-v2 .gmap-floor::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.58),
+    inset 0 0 7rem rgba(6, 26, 18, 0.055);
+  content: "";
+  pointer-events: none;
+}
+
+.floor-editor-v2 .gmap-grid {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  background-color: transparent;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'%3E%3Cpath d='M20 0H0V20' fill='none' stroke='%230d3d2a' stroke-opacity='.075'/%3E%3C/svg%3E");
+  background-size: var(--map-grid-size, 20px) var(--map-grid-size, 20px);
+  pointer-events: none;
+}
+
+.floor-editor-v2 .gmap-grid::after {
+  position: absolute;
+  inset: 1.5rem;
+  border: 1px dashed rgba(13, 61, 42, 0.13);
+  border-radius: var(--ros-radius-md);
+  content: "";
+}
+
+.floor-editor-v2 .gmap-ambient,
+.floor-editor-v2 .gmap-particles {
+  display: none !important;
+}
+
+.floor-editor-v2 .gmap-scene-label {
+  top: 1.1rem;
+  left: 1.25rem;
+  z-index: 4;
+  padding: 0.42rem 0.65rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: rgba(255, 255, 255, 0.84);
+  color: var(--ros-brand-strong);
+  box-shadow: var(--ros-shadow-xs);
+  font-size: 0.625rem;
+  letter-spacing: 0.085em;
+  backdrop-filter: blur(0.5rem);
+}
+
+.floor-editor-v2 .gmap-scene-label::before {
+  inline-size: 0.45rem;
+  block-size: 0.45rem;
+  background: var(--ros-brand);
+  box-shadow: 0 0 0 0.2rem var(--ros-brand-soft);
+}
+
+/* Spatial objects --------------------------------------------------------- */
+
+.floor-editor-v2 .gmap-object {
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-sm);
+  background: rgba(255, 255, 255, 0.88);
+  color: var(--ros-text-soft);
+  box-shadow: var(--ros-shadow-sm), var(--ros-inset-hairline);
+  transition:
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    box-shadow var(--ros-duration-base) var(--ros-ease-standard),
+    opacity var(--ros-duration-base) var(--ros-ease-standard),
+    transform var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.floor-editor-v2 .gmap-object:hover:not(.is-locked) {
+  border-color: color-mix(in srgb, var(--ros-brand) 42%, var(--ros-border));
+  box-shadow: var(--ros-shadow-md);
+}
+
+.floor-editor-v2.is-editor .gmap-object.is-selected {
+  border-color: var(--ros-brand-action);
+  box-shadow:
+    0 0 0 0.25rem var(--ros-highlight),
+    var(--ros-shadow-md);
+}
+
+.floor-editor-v2 .gmap-object-body {
+  color: inherit;
+  font-size: var(--ros-text-xs);
+  font-weight: 740;
+}
+
+.floor-editor-v2 .gmap-object-copy small {
+  color: var(--ros-text-muted);
+  font-size: 0.625rem;
+}
+
+.floor-editor-v2 .gmap-object.is-slim,
+.floor-editor-v2 .gmap-object:where(.object-type-wall, .object-type-divider) {
+  border-radius: var(--ros-radius-xs);
+  background: #cfd8d2;
+  border-color: rgba(52, 68, 59, 0.28);
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.55);
+}
+
+.floor-editor-v2 .gmap-object:where(.object-type-kitchen, .object-type-bar) {
+  border-color: color-mix(in srgb, var(--ros-warning) 26%, var(--ros-border));
+  background: #fff8e8;
+}
+
+.floor-editor-v2 .gmap-object.object-type-cashier {
+  border-color: color-mix(in srgb, var(--ros-brand) 30%, var(--ros-border));
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+}
+
+.floor-editor-v2 .gmap-object.object-type-area {
+  border: 1.5px dashed color-mix(in srgb, var(--ros-brand) 42%, transparent);
+  border-radius: var(--ros-radius-lg);
+  background: rgba(36, 184, 116, 0.025);
+  box-shadow: none;
+}
+
+.floor-editor-v2 .gmap-object.object-type-plant {
+  border-color: color-mix(in srgb, var(--ros-success) 32%, transparent);
+  background: var(--ros-success-soft);
+}
+
+.floor-editor-v2 .gmap-object.object-type-sofa {
+  border-radius: var(--ros-radius-md) var(--ros-radius-md) var(--ros-radius-xs)
+    var(--ros-radius-xs);
+  background: #eee7de;
+}
+
+.floor-editor-v2
+  .gmap-object:where(
+    .object-type-entrance,
+    .object-type-exit,
+    .object-type-door
+  ) {
+  border-color: color-mix(in srgb, var(--ros-brand) 30%, transparent);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+}
+
+/* Tables ------------------------------------------------------------------ */
+
+.floor-editor-v2 .gmap-table {
+  border: 1.5px solid color-mix(in srgb, var(--glow) 58%, var(--ros-border));
+  border-radius: var(--ros-radius-md);
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow:
+    0 0 0 0.25rem color-mix(in srgb, var(--glow) 11%, transparent),
+    var(--ros-shadow-sm),
+    var(--ros-inset-hairline);
+  transition:
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    box-shadow var(--ros-duration-base) var(--ros-ease-standard),
+    opacity var(--ros-duration-base) var(--ros-ease-standard),
+    filter var(--ros-duration-base) var(--ros-ease-standard),
+    transform var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.floor-editor-v2 .gmap-table.shape-round {
+  border-radius: 50%;
+}
+
+.floor-editor-v2 .gmap-table.shape-square {
+  border-radius: 22%;
+}
+
+.floor-editor-v2.is-editor .gmap-table:hover:not(.is-locked) {
+  border-color: color-mix(in srgb, var(--ros-brand) 52%, var(--ros-border));
+  box-shadow:
+    0 0 0 0.3rem var(--ros-highlight),
+    var(--ros-shadow-md);
+}
+
+.floor-editor-v2 .gmap-table.is-selected {
+  border-color: var(--ros-brand-action);
+  box-shadow:
+    0 0 0 0.3rem var(--ros-highlight),
+    var(--ros-shadow-md);
+  z-index: 70;
+}
+
+.floor-editor-v2 .gmap-seats i {
+  inline-size: 0.85rem;
+  block-size: 0.5rem;
+  border: 1px solid rgba(16, 27, 22, 0.1);
+  border-radius: 0.35rem;
+  background: #d6ded9;
+}
+
+.floor-editor-v2 .gmap-seats i.is-filled {
+  background: var(--glow);
+  box-shadow: 0 0 0 0.15rem color-mix(in srgb, var(--glow) 18%, transparent);
+}
+
+.floor-editor-v2 .gmap-top strong {
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-sm);
+  font-weight: 760;
+  letter-spacing: -0.025em;
+}
+
+.floor-editor-v2 .gmap-top small {
+  color: var(--ros-text-muted);
+  font-size: 0.625rem;
+  font-weight: 760;
+  letter-spacing: 0.045em;
+}
+
+.floor-editor-v2 .gmap-top em {
+  background: color-mix(in srgb, var(--glow) 13%, var(--ros-surface));
+  color: color-mix(in srgb, var(--glow) 62%, var(--ros-text));
+  font-size: 0.625rem;
+}
+
+.floor-editor-v2 .gmap-lock {
+  inline-size: 1.55rem;
+  block-size: 1.55rem;
+  border: 2px solid var(--ros-surface);
+  background: var(--ros-color-graphite-900);
+  color: var(--ros-text-inverse);
+  box-shadow: var(--ros-shadow-sm);
+}
+
+/* Transform handles: visually precise with safer pointer targets. */
+.floor-editor-v2 :where(.gmap-table, .gmap-object) .map-transform-handles {
+  inset: -0.2rem;
+}
+
+.floor-editor-v2 :where(.gmap-table, .gmap-object) .map-transform-handle {
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+  border: 0.22rem solid var(--ros-surface);
+  border-radius: 0.42rem;
+  background: var(--ros-brand-action);
+  box-shadow:
+    0 0 0 1px var(--ros-brand-action),
+    var(--ros-shadow-sm);
+}
+
+.floor-editor-v2
+  :where(.gmap-table, .gmap-object)
+  .map-transform-handle.handle-nw {
+  top: -0.65rem;
+  left: -0.65rem;
+}
+
+.floor-editor-v2
+  :where(.gmap-table, .gmap-object)
+  .map-transform-handle.handle-ne {
+  top: -0.65rem;
+  right: -0.65rem;
+}
+
+.floor-editor-v2
+  :where(.gmap-table, .gmap-object)
+  .map-transform-handle.handle-sw {
+  bottom: -0.65rem;
+  left: -0.65rem;
+}
+
+.floor-editor-v2
+  :where(.gmap-table, .gmap-object)
+  .map-transform-handle.handle-se {
+  right: -0.65rem;
+  bottom: -0.65rem;
+}
+
+.floor-editor-v2 :where(.gmap-table, .gmap-object) .map-rotate-handle {
+  top: -2.4rem;
+  inline-size: 1.8rem;
+  block-size: 1.8rem;
+  border: 0.2rem solid var(--ros-surface);
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+  box-shadow:
+    0 0 0 1px var(--ros-brand-action),
+    var(--ros-shadow-sm);
+}
+
+.floor-editor-v2 :where(.gmap-table, .gmap-object).is-draggable {
+  cursor: grab;
+  touch-action: none;
+}
+
+.floor-editor-v2 :where(.gmap-table, .gmap-object).is-draggable:active,
+.floor-editor-v2 .floor-map-viewport.is-pan-tool:active {
+  cursor: grabbing;
+}
+
+.floor-editor-v2 :where(.gmap-table, .gmap-object).is-locked {
+  cursor: not-allowed;
+  filter: saturate(0.72);
+}
+
+/* Inspector --------------------------------------------------------------- */
+
+.floor-editor-v2 .floor-inspector {
+  position: sticky;
+  top: 0.75rem;
+  min-inline-size: 0;
+  min-block-size: 30rem;
+  height: var(--floor-viewport-height, 34rem);
+  padding: 1rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-lg);
+  background: color-mix(in srgb, var(--ros-surface) 97%, transparent);
+  box-shadow: var(--ros-shadow-sm), var(--ros-inset-hairline);
+  scrollbar-gutter: stable;
+}
+
+.floor-editor-v2 :where(.selected-table-panel, .floor-inspector-empty) {
+  gap: 1rem;
+}
+
+.floor-editor-v2 .floor-inspector-empty {
+  min-block-size: 24rem;
+  place-content: center;
+  justify-items: center;
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-muted);
+  text-align: center;
+}
+
+.floor-editor-v2 .floor-inspector-empty svg {
+  color: var(--ros-brand-action);
+}
+
+.floor-editor-v2 .floor-inspector-empty strong {
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-xl);
+}
+
+.floor-editor-v2 .floor-inspector-empty span {
+  max-inline-size: 22ch;
+  font-size: var(--ros-text-sm);
+  line-height: 1.5;
+}
+
+.floor-editor-v2 .selected-status-orb {
+  inline-size: 3.5rem;
+  block-size: 3.5rem;
+  border: 1px solid color-mix(in srgb, var(--ros-brand) 22%, transparent);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  box-shadow: var(--ros-shadow-xs);
+}
+
+.floor-editor-v2 .selected-status-orb.is-object {
+  border-color: color-mix(in srgb, var(--ros-brand) 22%, transparent);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+}
+
+.floor-editor-v2 .selected-table-panel h3 {
+  margin: 0.35rem 0 0.2rem;
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+  font-size: clamp(1.5rem, 1.25rem + 0.65vw, 1.9rem);
+  letter-spacing: -0.04em;
+}
+
+.floor-editor-v2 .selected-table-panel p {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-sm);
+  line-height: 1.5;
+}
+
+.floor-editor-v2 .selected-table-grid {
+  gap: 0.55rem;
+}
+
+.floor-editor-v2 .info-tile {
+  min-inline-size: 0;
+  min-block-size: 4.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-canvas-soft);
+}
+
+.floor-editor-v2 .info-tile span {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-2xs);
+  letter-spacing: 0.065em;
+}
+
+.floor-editor-v2 .info-tile strong {
+  margin-block-start: 0.25rem;
+  overflow: hidden;
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.floor-editor-v2 .floor-editor-section {
+  gap: 0.8rem;
+  padding: 0.85rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-canvas-soft);
+}
+
+.floor-editor-v2 .floor-editor-form {
+  gap: 0.65rem;
+}
+
+.floor-editor-v2 .floor-editor-form label {
+  gap: 0.35rem;
+}
+
+.floor-editor-v2 .floor-editor-form label > span {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-2xs);
+  font-weight: 820;
+  letter-spacing: 0.055em;
+}
+
+.floor-editor-v2 :where(.editor-wide-button, .editor-inline-actions button) {
+  min-block-size: var(--ros-control-md);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 780;
+  transition:
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.floor-editor-v2 .editor-wide-button {
+  border-color: transparent;
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+  box-shadow: var(--ros-shadow-brand);
+}
+
+.floor-editor-v2 .editor-inline-actions {
+  gap: 0.55rem;
+}
+
+.floor-editor-v2 .editor-inline-actions button:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--ros-brand) 30%, transparent);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+}
+
+.floor-editor-v2 .floor-editor-danger {
+  gap: 0.5rem;
+  padding: 0.9rem;
+  border: 1px solid color-mix(in srgb, var(--ros-danger) 23%, transparent);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-danger-soft);
+}
+
+.floor-editor-v2 .floor-editor-danger strong {
+  color: var(--ros-danger-strong);
+  font-size: var(--ros-text-sm);
+}
+
+.floor-editor-v2 .floor-editor-danger span {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  line-height: 1.5;
+}
+
+.floor-editor-v2 .floor-editor-danger button {
+  min-block-size: var(--ros-control-md);
+  border: 1px solid color-mix(in srgb, var(--ros-danger) 28%, transparent);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  color: var(--ros-danger-strong);
+  font-size: var(--ros-text-xs);
+  font-weight: 800;
+}
+
+/* States, legend and feedback -------------------------------------------- */
+
+.floor-editor-v2 .floor-map-warning {
+  min-block-size: 4.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--ros-warning) 25%, transparent);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  box-shadow: var(--ros-shadow-xs);
+}
+
+.floor-editor-v2 .floor-map-warning div {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.floor-editor-v2 .floor-map-warning span {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+}
+
+.floor-editor-v2 .floor-map-warning button {
+  min-block-size: var(--ros-control-md);
+  padding-inline: 0.9rem;
+  border: 0;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+  font-size: var(--ros-text-xs);
+  font-weight: 800;
+}
+
+.floor-editor-v2 .floor-map-legend {
+  gap: 0.45rem;
+  padding: 0.65rem;
+  overflow-x: auto;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-xs);
+  scrollbar-width: none;
+}
+
+.floor-editor-v2 .floor-map-legend::-webkit-scrollbar {
+  display: none;
+}
+
+.floor-editor-v2 .legend-item {
+  min-block-size: 2rem;
+  flex: 0 0 auto;
+  gap: 0.45rem;
+  padding: 0.3rem 0.65rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-2xs);
+  font-weight: 760;
+}
+
+.floor-editor-v2 .legend-item i {
+  inline-size: 0.55rem;
+  block-size: 0.55rem;
+  border-radius: 50%;
+  box-shadow: 0 0 0 0.18rem color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.floor-editor-v2 .operation-message {
+  position: fixed;
+  z-index: var(--ros-z-toast);
+  right: 1.25rem;
+  bottom: 1.25rem;
+  max-inline-size: min(28rem, calc(100vw - 2rem));
+  padding: 0.85rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--ros-brand) 30%, transparent);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-color-forest-900);
+  color: var(--ros-text-inverse);
+  box-shadow: var(--ros-shadow-lg);
+  font-size: var(--ros-text-sm);
+  font-weight: 740;
+  animation: floor-editor-toast-in var(--ros-duration-context)
+    var(--ros-ease-enter) both;
+}
+
+/* Responsive editor ------------------------------------------------------- */
+
+@media (max-width: 74rem) {
+  .floor-editor-v2 .floor-map-toolbar {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .floor-editor-v2 .floor-map-toolbar > div:first-child {
+    flex: 1 1 14rem;
+  }
+
+  .floor-editor-v2 .floor-map-editor-actions {
+    flex: 1 1 34rem;
+  }
+
+  .floor-editor-v2 .floor-create-card {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .floor-editor-v2 .floor-create-card > div,
+  .floor-editor-v2 .floor-create-card > button {
+    grid-column: span 3;
+  }
+}
+
+@media (max-width: 61.25rem) {
+  .floor-editor-v2 .floor-map-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .floor-editor-v2 .floor-inspector {
+    position: static;
+    min-block-size: 0;
+    height: auto;
+    max-block-size: none;
+  }
+
+  .floor-editor-v2 .floor-inspector-empty {
+    min-block-size: 13rem;
+  }
+
+  .floor-editor-v2 .selected-table-panel {
+    grid-template-columns: 3.5rem minmax(0, 1fr);
+  }
+
+  .floor-editor-v2
+    .selected-table-panel
+    > :where(
+      .selected-table-grid,
+      .floor-editor-section,
+      .floor-editor-danger
+    ) {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 47.5rem) {
+  .floor-editor-v2 {
+    gap: 0.65rem;
+    padding: 0.55rem;
+    border-radius: var(--ros-radius-lg);
+  }
+
+  .floor-editor-v2 .floor-map-toolbar {
+    min-block-size: auto;
+    padding: 1rem;
+    border-radius: var(--ros-radius-md);
+  }
+
+  .floor-editor-v2 .floor-map-editor-actions {
+    inline-size: 100%;
+    justify-content: flex-start;
+  }
+
+  .floor-editor-v2 .floor-map-toolbar-badge {
+    display: inline-flex;
+  }
+
+  .floor-editor-v2 .map-action-button {
+    flex: 1 1 auto;
+  }
+
+  .floor-editor-v2 .floor-edit-hint {
+    align-items: stretch;
+  }
+
+  .floor-editor-v2 .floor-edit-hint > svg,
+  .floor-editor-v2 .floor-edit-hint > span {
+    display: none;
+  }
+
+  .floor-editor-v2 .floor-edit-hint > label {
+    flex: 1 1 auto;
+    margin-inline-start: 0;
+  }
+
+  .floor-editor-v2 .floor-zoom-controls {
+    margin-inline-start: auto;
+  }
+
+  .floor-editor-v2 .floor-object-palette > div {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-block-end: 0.25rem;
+    scrollbar-width: none;
+  }
+
+  .floor-editor-v2 .floor-object-palette > div::-webkit-scrollbar {
+    display: none;
+  }
+
+  .floor-editor-v2 .floor-object-palette button {
+    flex: 0 0 auto;
+  }
+
+  .floor-editor-v2 .floor-create-card {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .floor-editor-v2 .floor-create-card > div,
+  .floor-editor-v2 .floor-create-card > button {
+    grid-column: 1 / -1;
+  }
+
+  .floor-editor-v2 .floor-map-viewport {
+    min-block-size: 27rem;
+    height: min(62dvh, var(--floor-viewport-height, 32rem));
+    border-width: 0.3rem;
+    border-radius: var(--ros-radius-md);
+  }
+
+  .floor-editor-v2 .floor-map-stage.gmap-stage {
+    min-block-size: 27rem;
+  }
+
+  .floor-editor-v2 .floor-map-viewport::before {
+    top: 0.4rem;
+    left: 0.4rem;
+  }
+
+  .floor-editor-v2 .floor-editor-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .floor-editor-v2 .operation-message {
+    right: 0.75rem;
+    bottom: 0.75rem;
+  }
+}
+
+@media (pointer: coarse) {
+  .floor-editor-v2
+    :where(.floor-map-navigation, .floor-tool-toggle, .floor-zoom-controls)
+    button {
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+  }
+
+  .floor-editor-v2 :where(.gmap-table, .gmap-object) .map-transform-handle {
+    inline-size: 1.55rem;
+    block-size: 1.55rem;
+  }
+
+  .floor-editor-v2 :where(.gmap-table, .gmap-object) .map-rotate-handle {
+    top: -2.8rem;
+    inline-size: 2.2rem;
+    block-size: 2.2rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .floor-editor-v2 *,
+  .floor-editor-v2 *::before,
+  .floor-editor-v2 *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+@media print {
+  .floor-editor-v2 {
+    padding: 0;
+    border: 0;
+    background: #fff;
+    box-shadow: none;
+  }
+
+  .floor-editor-v2::before,
+  .floor-editor-v2 .floor-map-toolbar::after,
+  .floor-editor-v2
+    :where(.floor-edit-hint, .floor-object-palette, .floor-inspector) {
+    display: none;
+  }
+
+  .floor-editor-v2 .floor-map-toolbar {
+    border: 1px solid #dfe7e1;
+    background: #fff;
+    box-shadow: none;
+  }
+
+  .floor-editor-v2 .floor-map-toolbar > div:first-child strong {
+    color: #07130e;
+  }
+}
+
+@keyframes floor-editor-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@keyframes floor-editor-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem) scale(0.97);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

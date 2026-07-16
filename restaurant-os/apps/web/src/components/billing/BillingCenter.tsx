@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import "../../features/commerce/commerce-v2.css";
 import { Landmark, ShieldAlert } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import type { PaymentMethod, RestaurantTable } from "../../lib/api";
@@ -169,7 +170,7 @@ export function BillingCenter({
 
   if (!canView) {
     return (
-      <section className="billing-access-state">
+      <section className="commerce-v2 commerce-v2--billing billing-access-state">
         <strong>Acesso restrito</strong>
         <span>Seu perfil não pode visualizar contas da filial.</span>
       </section>
@@ -177,7 +178,7 @@ export function BillingCenter({
   }
 
   return (
-    <section className="billing-center">
+    <section className="commerce-v2 commerce-v2--billing billing-center">
       <header className="billing-center-header">
         <div>
           <span>Operação financeira externa</span>

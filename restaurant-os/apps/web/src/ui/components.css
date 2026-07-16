@@ -683,15 +683,15 @@ button.ds-metric-clickable {
 }
 
 .ds-realtime-success {
-  color: var(--success);
+  color: var(--ros-success-strong, var(--success));
   background: var(--success-soft);
 }
 .ds-realtime-warning {
-  color: var(--warning);
+  color: var(--ros-warning-strong, var(--warning));
   background: var(--warning-soft);
 }
 .ds-realtime-danger {
-  color: var(--danger);
+  color: var(--ros-danger-strong, var(--danger));
   background: var(--danger-soft);
 }
 

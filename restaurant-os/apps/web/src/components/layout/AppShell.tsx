@@ -1,36 +1,38 @@
-import {
-  BarChart3,
-  BookOpenText,
-  Bot,
-  CalendarDays,
-  ChefHat,
-  ClipboardList,
-  CreditCard,
-  Landmark,
-  LayoutDashboard,
-  LogOut,
-  ShieldCheck,
-  Map,
-  Menu,
-  PackageOpen,
-  PlugZap,
-  RefreshCw,
-  Settings,
-  ListChecks,
-  Siren,
-  Sparkles,
-  Store,
-  Bike,
-  Table2,
-  Users,
-  Wine,
-  X,
-} from 'lucide-react';
+import { ChartLineUp as BarChart3 } from '@phosphor-icons/react/ChartLineUp';
+import { BookOpenText } from '@phosphor-icons/react/BookOpenText';
+import { Brain as Bot } from '@phosphor-icons/react/Brain';
+import { CalendarDots as CalendarDays } from '@phosphor-icons/react/CalendarDots';
+import { ChefHat } from '@phosphor-icons/react/ChefHat';
+import { ClipboardText as ClipboardList } from '@phosphor-icons/react/ClipboardText';
+import { CreditCard } from '@phosphor-icons/react/CreditCard';
+import { Bank as Landmark } from '@phosphor-icons/react/Bank';
+import { SquaresFour as LayoutDashboard } from '@phosphor-icons/react/SquaresFour';
+import { SignOut as LogOut } from '@phosphor-icons/react/SignOut';
+import { ShieldCheck } from '@phosphor-icons/react/ShieldCheck';
+import { MapTrifold as Map } from '@phosphor-icons/react/MapTrifold';
+import { List as Menu } from '@phosphor-icons/react/List';
+import { Package as PackageOpen } from '@phosphor-icons/react/Package';
+import { PlugsConnected as PlugZap } from '@phosphor-icons/react/PlugsConnected';
+import { ArrowClockwise as RefreshCw } from '@phosphor-icons/react/ArrowClockwise';
+import { GearSix as Settings } from '@phosphor-icons/react/GearSix';
+import { ListChecks } from '@phosphor-icons/react/ListChecks';
+import { Siren } from '@phosphor-icons/react/Siren';
+import { Sparkle as Sparkles } from '@phosphor-icons/react/Sparkle';
+import { Motorcycle as Bike } from '@phosphor-icons/react/Motorcycle';
+import { Table as Table2 } from '@phosphor-icons/react/Table';
+import { UsersThree as Users } from '@phosphor-icons/react/UsersThree';
+import { Wine } from '@phosphor-icons/react/Wine';
+import { X } from '@phosphor-icons/react/X';
+import { MagnifyingGlass } from '@phosphor-icons/react/MagnifyingGlass';
+import { SidebarSimple } from '@phosphor-icons/react/SidebarSimple';
+import { CaretRight } from '@phosphor-icons/react/CaretRight';
+import { ClockClockwise } from '@phosphor-icons/react/ClockClockwise';
 import {
   useEffect,
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from 'react';
@@ -46,20 +48,15 @@ import {
   dashboardSectionPath,
   type DashboardSection,
 } from '../../lib/dashboard-route';
+import '../../features/shell/operations-shell-v2.css';
+import { RestaurantOsMark } from '../../design-system/v2/BrandMark';
 
 export type AppSection = DashboardSection;
 
 /**
- * Seções que NÃO renderizam um cabeçalho próprio (kicker + título) — só nelas o
- * topbar exibe o título. As demais telas já têm seu próprio header, então o
- * topbar não repete (evita título duplicado).
+ * O topbar é a única fonte do título da rota. As telas internas podem ter
+ * chamadas editoriais e títulos de seção, mas não repetem o nome da página.
  */
-const SECTIONS_WITH_TOPBAR_TITLE = new Set<AppSection>([
-  'overview',
-  'floor',
-  'tables',
-]);
-
 type AppShellProps = {
   activeSection: AppSection;
   onSectionChange: (section: AppSection) => void;
@@ -82,8 +79,23 @@ type AppShellProps = {
 };
 
 type MobileMenuCloseFocus = 'trigger' | 'main';
+type CommandPaletteCloseFocus = 'opener' | 'main';
+
+const NAV_GROUPS = [
+  { id: 'now', label: 'Agora', description: 'Operação ao vivo' },
+  { id: 'service', label: 'Atender', description: 'Jornada do cliente' },
+  { id: 'management', label: 'Gerir', description: 'Negócio e desempenho' },
+  { id: 'system', label: 'Evoluir', description: 'Inteligência e sistema' },
+] as const;
 
 const MOBILE_MENU_FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(', ');
+
+const COMMAND_PALETTE_FOCUSABLE_SELECTOR = [
+  'input:not([disabled])',
   'a[href]',
   'button:not([disabled])',
   '[tabindex]:not([tabindex="-1"])',
@@ -99,60 +111,84 @@ function mobileMenuFocusableElements(sidebar: HTMLElement) {
   );
 }
 
+function commandPaletteFocusableElements(dialog: HTMLElement) {
+  return Array.from(
+    dialog.querySelectorAll<HTMLElement>(COMMAND_PALETTE_FOCUSABLE_SELECTOR),
+  ).filter(
+    (element) =>
+      element.getClientRects().length > 0 &&
+      !element.closest('[inert], [aria-hidden="true"]'),
+  );
+}
+
+function commandResultLinks(container: HTMLElement | null) {
+  if (!container) return [];
+  return Array.from(
+    container.querySelectorAll<HTMLAnchorElement>('.ros-command-results > a'),
+  ).filter((element) => element.getClientRects().length > 0);
+}
+
+function activeCommandOpener(fallback: HTMLElement | null) {
+  const activeElement = document.activeElement;
+  return activeElement instanceof HTMLElement && activeElement !== document.body
+    ? activeElement
+    : fallback;
+}
+
 const sections: Array<{
   id: AppSection;
   label: string;
   description: string;
-  group: 'operation' | 'management' | 'system';
+  group: 'now' | 'service' | 'management' | 'system';
   icon: ReactNode;
 }> = [
   {
     id: 'overview',
     label: 'Visão geral',
     description: 'Resumo da operação',
-    group: 'operation',
+    group: 'now',
     icon: <LayoutDashboard size={18} />,
   },
   {
     id: 'floor',
     label: 'Mapa do salão',
     description: 'Mesas em tempo real',
-    group: 'operation',
+    group: 'now',
     icon: <Map size={18} />,
   },
   {
     id: 'tables',
     label: 'Mesas',
     description: 'Atendimentos e sessões',
-    group: 'operation',
+    group: 'service',
     icon: <Table2 size={18} />,
   },
   {
     id: 'kitchen',
     label: 'Cozinha',
     description: 'Fila de preparo',
-    group: 'operation',
+    group: 'now',
     icon: <ChefHat size={18} />,
   },
   {
     id: 'bar',
     label: 'Bar',
     description: 'Fila do bar',
-    group: 'operation',
+    group: 'now',
     icon: <Wine size={18} />,
   },
   {
     id: 'orders',
     label: 'Pedidos',
     description: 'Pedidos da filial',
-    group: 'management',
+    group: 'service',
     icon: <ClipboardList size={18} />,
   },
   {
     id: 'billing',
     label: 'Conta',
     description: 'Fechamento externo',
-    group: 'management',
+    group: 'service',
     icon: <CreditCard size={18} />,
   },
   {
@@ -180,21 +216,21 @@ const sections: Array<{
     id: 'customers',
     label: 'Clientes',
     description: 'Histórico e preferências',
-    group: 'management',
+    group: 'service',
     icon: <Users size={18} />,
   },
   {
     id: 'reservations',
     label: 'Reservas',
     description: 'Agenda e espera',
-    group: 'management',
+    group: 'service',
     icon: <CalendarDays size={18} />,
   },
   {
     id: 'alerts',
     label: 'Central operacional',
     description: 'Alertas e prioridades',
-    group: 'management',
+    group: 'now',
     icon: <Siren size={18} />,
   },
   {
@@ -222,7 +258,7 @@ const sections: Array<{
     id: 'delivery',
     label: 'Rotas & Entregas',
     description: 'Mapa vivo + rota da IA',
-    group: 'operation',
+    group: 'now',
     icon: <Bike size={18} />,
   },
   {
@@ -261,9 +297,22 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return window.localStorage.getItem('ros-sidebar-collapsed') === 'true';
+  });
+  const [navSearchOpen, setNavSearchOpen] = useState(false);
+  const [navSearch, setNavSearch] = useState('');
   const sidebarRef = useRef<HTMLElement | null>(null);
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
+  const commandDialogRef = useRef<HTMLElement | null>(null);
+  const commandInputRef = useRef<HTMLInputElement | null>(null);
+  const commandTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const commandOpenerRef = useRef<HTMLElement | null>(null);
+  const focusAfterCommandCloseRef = useRef<CommandPaletteCloseFocus>('opener');
+  const wasCommandOpenRef = useRef(false);
+  const navSearchOpenRef = useRef(navSearchOpen);
   const mobileMenuOpenerRef = useRef<HTMLElement | null>(null);
   const focusAfterMobileCloseRef = useRef<MobileMenuCloseFocus>('trigger');
   const wasMobileOpenRef = useRef(false);
@@ -271,6 +320,7 @@ export function AppShell({
   const { user, token } = useAuth();
   const { t } = useTranslation();
   useIdleLogout();
+  navSearchOpenRef.current = navSearchOpen;
 
   // Fase 9 (Salto 3): a Sinapse te chamando — badge de nudge no launcher global.
   const initiativeQuery = useQuery({
@@ -299,12 +349,123 @@ export function AppShell({
         return acc;
       },
       {
-        operation: [],
+        now: [],
+        service: [],
         management: [],
         system: [],
       },
     );
   }, [visibleSections]);
+
+  const commandResults = useMemo(() => {
+    const normalizedSearch = navSearch.trim().toLocaleLowerCase('pt-BR');
+    if (!normalizedSearch) return visibleSections.slice(0, 8);
+    return visibleSections.filter((section) => {
+      const label = String(t(`nav.${section.id}.label`));
+      const description = String(t(`nav.${section.id}.desc`));
+      return `${label} ${description}`.toLocaleLowerCase('pt-BR').includes(normalizedSearch);
+    });
+  }, [navSearch, t, visibleSections]);
+
+  useEffect(() => {
+    const openCommand = (event: KeyboardEvent) => {
+      const target = event.target;
+      const isTyping =
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        (target instanceof HTMLElement && target.isContentEditable);
+
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        if (navSearchOpen) {
+          commandInputRef.current?.focus({ preventScroll: true });
+          return;
+        }
+        commandOpenerRef.current = activeCommandOpener(commandTriggerRef.current);
+        focusAfterCommandCloseRef.current = 'opener';
+        setNavSearchOpen(true);
+        return;
+      }
+
+      if (!isTyping && event.key === '/') {
+        event.preventDefault();
+        commandOpenerRef.current = activeCommandOpener(commandTriggerRef.current);
+        focusAfterCommandCloseRef.current = 'opener';
+        setNavSearchOpen(true);
+      }
+    };
+
+    window.addEventListener('keydown', openCommand);
+    return () => window.removeEventListener('keydown', openCommand);
+  }, [navSearchOpen]);
+
+  useEffect(() => {
+    if (!navSearchOpen) {
+      if (!wasCommandOpenRef.current) return;
+      wasCommandOpenRef.current = false;
+      setNavSearch('');
+
+      const requestedTarget =
+        focusAfterCommandCloseRef.current === 'main'
+          ? mainRef.current
+          : commandOpenerRef.current?.isConnected
+            ? commandOpenerRef.current
+            : commandTriggerRef.current;
+      const restoreFrame = window.requestAnimationFrame(() => {
+        requestedTarget?.focus({ preventScroll: true });
+      });
+      return () => window.cancelAnimationFrame(restoreFrame);
+    }
+
+    wasCommandOpenRef.current = true;
+    const focusFrame = window.requestAnimationFrame(() => {
+      commandInputRef.current?.focus({ preventScroll: true });
+    });
+    const handleDialogKeyboard = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        focusAfterCommandCloseRef.current = 'opener';
+        setNavSearchOpen(false);
+        return;
+      }
+
+      if (event.key !== 'Tab' || !commandDialogRef.current) return;
+      const focusable = commandPaletteFocusableElements(commandDialogRef.current);
+      if (focusable.length === 0) {
+        event.preventDefault();
+        commandDialogRef.current.focus({ preventScroll: true });
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || !commandDialogRef.current.contains(active))) {
+        event.preventDefault();
+        last.focus();
+      } else if (
+        !event.shiftKey &&
+        (active === last || !commandDialogRef.current.contains(active))
+      ) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handleDialogKeyboard);
+    return () => {
+      window.cancelAnimationFrame(focusFrame);
+      document.removeEventListener('keydown', handleDialogKeyboard);
+    };
+  }, [navSearchOpen]);
+
+  function toggleSidebar() {
+    setSidebarCollapsed((current) => {
+      const next = !current;
+      window.localStorage.setItem('ros-sidebar-collapsed', String(next));
+      return next;
+    });
+  }
 
   useEffect(() => {
     document.title = `${t(`nav.${activeItem.id}.label`)} · Restaurant OS`;
@@ -338,6 +499,7 @@ export function AppShell({
     wasMobileOpenRef.current = true;
 
     const focusFrame = window.requestAnimationFrame(() => {
+      if (navSearchOpenRef.current) return;
       const sidebar = sidebarRef.current;
       if (!sidebar) return;
       const initialFocus =
@@ -348,12 +510,14 @@ export function AppShell({
       initialFocus.focus({ preventScroll: true });
     });
     const closeOnEscape = (event: KeyboardEvent) => {
+      if (navSearchOpenRef.current) return;
       if (event.key !== 'Escape') return;
       event.preventDefault();
       focusAfterMobileCloseRef.current = 'trigger';
       setMobileOpen(false);
     };
     const containFocus = (event: KeyboardEvent) => {
+      if (navSearchOpenRef.current) return;
       if (event.key !== 'Tab' || !sidebarRef.current) return;
 
       const focusable = mobileMenuFocusableElements(sidebarRef.current);
@@ -430,6 +594,46 @@ export function AppShell({
     setMobileOpen(true);
   }
 
+  function openCommandPalette() {
+    commandOpenerRef.current = activeCommandOpener(commandTriggerRef.current);
+    focusAfterCommandCloseRef.current = 'opener';
+    setNavSearchOpen(true);
+  }
+
+  function closeCommandPalette(focusTarget: CommandPaletteCloseFocus = 'opener') {
+    focusAfterCommandCloseRef.current = focusTarget;
+    setNavSearchOpen(false);
+  }
+
+  function handleCommandInputKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    const links = commandResultLinks(commandDialogRef.current);
+    if (links.length === 0) return;
+    event.preventDefault();
+    (event.key === 'ArrowDown' ? links[0] : links[links.length - 1]).focus();
+  }
+
+  function handleCommandResultsKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    const links = commandResultLinks(event.currentTarget);
+    if (links.length === 0) return;
+
+    const activeIndex = links.findIndex((link) => link === document.activeElement);
+    const nextIndex =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? links.length - 1
+          : event.key === 'ArrowDown'
+            ? (activeIndex + 1) % links.length
+            : activeIndex <= 0
+              ? links.length - 1
+              : activeIndex - 1;
+
+    event.preventDefault();
+    links[nextIndex].focus();
+  }
+
   const realtimeLabel = realtimeActive
     ? t('nav.realtimeActive')
     : realtimeConnecting
@@ -447,12 +651,16 @@ export function AppShell({
     : realtimeDisconnectReason || realtimeLabel;
 
   return (
-    <div className={focused ? 'app-shell app-shell-refined is-role-focused' : 'app-shell app-shell-refined'}>
+    <div
+      className={`app-shell app-shell-refined ros-operations-shell${focused ? ' is-role-focused' : ''}${sidebarCollapsed ? ' is-sidebar-collapsed' : ''}`}
+      data-ui-version="2"
+      data-density="comfortable"
+    >
       <a
         className="skip-link"
         href="#main-content"
-        inert={mobileOpen ? true : undefined}
-        aria-hidden={mobileOpen ? true : undefined}
+        inert={mobileOpen || navSearchOpen ? true : undefined}
+        aria-hidden={mobileOpen || navSearchOpen ? true : undefined}
       >
         Pular para o conteúdo principal
       </a>
@@ -460,41 +668,81 @@ export function AppShell({
       <aside
         ref={sidebarRef}
         id="primary-navigation"
-        className={mobileOpen ? 'app-sidebar is-open' : 'app-sidebar'}
+        className={mobileOpen ? 'app-sidebar ros-sidebar is-open' : 'app-sidebar ros-sidebar'}
         role={mobileOpen ? 'dialog' : undefined}
         aria-modal={mobileOpen ? true : undefined}
         tabIndex={mobileOpen ? -1 : undefined}
+        inert={navSearchOpen ? true : undefined}
+        aria-hidden={navSearchOpen ? true : undefined}
         aria-label="Navegação principal"
       >
-        <div className="app-brand">
-          <div className="app-brand-mark">
-            <Store size={21} />
+        <div className="app-brand ros-brand">
+          <div className="app-brand-mark ros-brand-mark" aria-hidden="true">
+            <RestaurantOsMark width={25} height={25} />
           </div>
 
           <div className="app-brand-copy">
             <strong>Restaurant OS</strong>
-            <span>{profileLabel}</span>
+            <span>Inteligência operacional</span>
           </div>
 
-          <button className="sidebar-close" onClick={closeMobileMenu} aria-label="Fechar menu">
+          <button
+            type="button"
+            className="ros-sidebar-collapse"
+            onClick={toggleSidebar}
+            aria-label={sidebarCollapsed ? 'Expandir navegação' : 'Recolher navegação'}
+            title={sidebarCollapsed ? 'Expandir navegação' : 'Recolher navegação'}
+          >
+            <SidebarSimple size={18} weight={sidebarCollapsed ? 'fill' : 'regular'} />
+          </button>
+
+          <button type="button" className="sidebar-close" onClick={closeMobileMenu} aria-label="Fechar menu">
             <X size={18} />
           </button>
         </div>
 
-        <nav className="app-nav" aria-label="Navegação principal">
-          {(Object.keys(groupedSections) as Array<keyof typeof groupedSections>)
-            .filter((group) => groupedSections[group].length > 0)
-            .map((group) => (
-              <div key={group} className="app-nav-group">
-                <span className="app-nav-group-label">{t(`nav.group.${group}`)}</span>
+        <button
+          ref={commandTriggerRef}
+          type="button"
+          className="ros-command-trigger"
+          onClick={openCommandPalette}
+          aria-label="Buscar uma área ou ação"
+          aria-haspopup="dialog"
+          aria-expanded={navSearchOpen}
+          aria-controls="ros-command-palette"
+        >
+          <MagnifyingGlass size={18} />
+          <span>Buscar no sistema</span>
+          <kbd>⌘ K</kbd>
+        </button>
 
-                {groupedSections[group].map((section) => (
+        <div className="ros-operation-context" aria-label="Contexto atual">
+          <span className="ros-live-dot" aria-hidden="true" />
+          <div>
+            <strong>{profileLabel}</strong>
+            <small>Turno em andamento</small>
+          </div>
+          <ClockClockwise size={18} weight="duotone" aria-hidden="true" />
+        </div>
+
+        <nav className="app-nav" aria-label="Navegação principal">
+          {NAV_GROUPS
+            .filter((group) => groupedSections[group.id].length > 0)
+            .map((group) => (
+              <div key={group.id} className="app-nav-group">
+                <span className="app-nav-group-label">
+                  <b>{group.label}</b>
+                  <small>{group.description}</small>
+                </span>
+
+                {groupedSections[group.id].map((section) => (
                   <a
                     key={section.id}
                     href={dashboardSectionPath(section.id)}
                     className={`app-nav-link${section.id === activeSection ? ' is-active' : ''}`}
                     onClick={(event) => selectSectionLink(event, section.id)}
                     aria-current={section.id === activeSection ? 'page' : undefined}
+                    title={sidebarCollapsed ? String(t(`nav.${section.id}.label`)) : undefined}
                   >
                     <span className="app-nav-icon">{section.icon}</span>
 
@@ -502,6 +750,8 @@ export function AppShell({
                       <strong>{t(`nav.${section.id}.label`)}</strong>
                       <small>{t(`nav.${section.id}.desc`)}</small>
                     </span>
+
+                    <CaretRight className="ros-nav-caret" size={14} weight="bold" aria-hidden="true" />
                   </a>
                 ))}
               </div>
@@ -509,7 +759,7 @@ export function AppShell({
         </nav>
 
         <div className="sidebar-footer">
-          <div className="user-chip">
+          <div className="user-chip" title={`${userName} · ${userEmail}`}>
             <div className="user-avatar">{userName.slice(0, 1).toUpperCase()}</div>
 
             <div>
@@ -526,7 +776,7 @@ export function AppShell({
           )}
 
           {onLogout && (
-            <button className="sidebar-logout" onClick={onLogout}>
+            <button type="button" className="sidebar-logout" onClick={onLogout}>
               <LogOut size={16} />
               {t('nav.logout')}
             </button>
@@ -534,12 +784,112 @@ export function AppShell({
         </div>
       </aside>
 
+      {navSearchOpen && (
+        <div
+          className="ros-command-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeCommandPalette();
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') closeCommandPalette();
+          }}
+        >
+          <section
+            ref={commandDialogRef}
+            id="ros-command-palette"
+            className="ros-command-palette"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="ros-command-title"
+            aria-describedby="ros-command-help"
+            tabIndex={-1}
+          >
+            <div className="ros-command-heading">
+              <div>
+                <span>Comando rápido</span>
+                <h2 id="ros-command-title">Aonde você quer ir?</h2>
+              </div>
+              <button type="button" onClick={() => closeCommandPalette()} aria-label="Fechar busca">
+                <X size={18} />
+              </button>
+            </div>
+
+            <p id="ros-command-help" className="ros-sr-only">
+              Digite para filtrar as áreas. Use as setas para navegar pelos resultados,
+              Enter para abrir e Escape para fechar.
+            </p>
+
+            <label className="ros-command-input">
+              <MagnifyingGlass size={20} aria-hidden="true" />
+              <input
+                ref={commandInputRef}
+                value={navSearch}
+                onChange={(event) => setNavSearch(event.target.value)}
+                onKeyDown={handleCommandInputKeyDown}
+                placeholder="Busque por salão, caixa, estoque, Sinapse…"
+                aria-label="Buscar área do sistema"
+                aria-controls="ros-command-results"
+              />
+              <kbd>ESC</kbd>
+            </label>
+
+            <span className="ros-sr-only" role="status" aria-live="polite">
+              {commandResults.length === 1
+                ? '1 resultado disponível.'
+                : `${commandResults.length} resultados disponíveis.`}
+            </span>
+
+            <div
+              id="ros-command-results"
+              className="ros-command-results"
+              role="region"
+              aria-label="Resultados da busca"
+              onKeyDown={handleCommandResultsKeyDown}
+            >
+              {commandResults.length === 0 ? (
+                <div className="ros-command-empty">
+                  <strong>Nenhuma área encontrada</strong>
+                  <span>Tente outro termo ou navegue pelas categorias.</span>
+                </div>
+              ) : (
+                commandResults.map((section, index) => (
+                  <a
+                    key={section.id}
+                    href={dashboardSectionPath(section.id)}
+                    onClick={(event) => {
+                      selectSectionLink(event, section.id);
+                      if (event.defaultPrevented) closeCommandPalette('main');
+                    }}
+                  >
+                    <span className="ros-command-result-icon">{section.icon}</span>
+                    <span>
+                      <strong>{t(`nav.${section.id}.label`)}</strong>
+                      <small>{t(`nav.${section.id}.desc`)}</small>
+                    </span>
+                    <kbd>{index + 1}</kbd>
+                  </a>
+                ))
+              )}
+            </div>
+
+            <footer>
+              <span><kbd>↑</kbd><kbd>↓</kbd> navegar</span>
+              <span><kbd>↵</kbd> abrir</span>
+              <span>Busca global Restaurant OS</span>
+            </footer>
+          </section>
+        </div>
+      )}
+
       {mobileOpen && (
         <button
           type="button"
           className="app-sidebar-backdrop"
           onClick={closeMobileMenu}
           aria-label="Fechar menu"
+          inert={navSearchOpen ? true : undefined}
+          aria-hidden={navSearchOpen ? true : undefined}
           tabIndex={-1}
         />
       )}
@@ -548,15 +898,17 @@ export function AppShell({
         ref={mainRef}
         id="main-content"
         className="app-main"
+        data-active-section={activeSection}
         tabIndex={-1}
-        inert={mobileOpen ? true : undefined}
-        aria-hidden={mobileOpen ? true : undefined}
+        inert={mobileOpen || navSearchOpen ? true : undefined}
+        aria-hidden={mobileOpen || navSearchOpen ? true : undefined}
         aria-label={`${t(`nav.${activeItem.id}.label`)} — ${t(`nav.${activeItem.id}.desc`)}`}
       >
         <header className="app-topbar">
           <div className="app-topbar-left">
             <button
               ref={menuButtonRef}
+              type="button"
               className="mobile-menu-button"
               onClick={openMobileMenu}
               aria-label="Abrir menu"
@@ -566,15 +918,21 @@ export function AppShell({
               <Menu size={20} />
             </button>
 
-            {SECTIONS_WITH_TOPBAR_TITLE.has(activeSection) && (
-              <div className="app-page-title">
-                <span>{t(`nav.${activeItem.id}.desc`)}</span>
-                <h1>{t(`nav.${activeItem.id}.label`)}</h1>
-              </div>
-            )}
+            <div className="app-page-title">
+              <span>{t(`nav.${activeItem.id}.desc`)}</span>
+              <h1>{t(`nav.${activeItem.id}.label`)}</h1>
+            </div>
           </div>
 
           <div className="app-topbar-actions">
+            <div className="ros-topbar-context" aria-label="Contexto do turno">
+              <span className="ros-live-dot" aria-hidden="true" />
+              <div>
+                <strong>Turno atual</strong>
+                <small>{new Intl.DateTimeFormat('pt-BR', { weekday: 'short', day: '2-digit', month: 'short' }).format(new Date())}</small>
+              </div>
+            </div>
+
             <AlertsBell
               onOpenCenter={(alertId) => {
                 if (onOpenAlerts) onOpenAlerts(alertId);
@@ -617,8 +975,8 @@ export function AppShell({
         <button
           type="button"
           className={`sinapse-fab${nudges.length > 0 ? ' has-nudge' : ''}`}
-          inert={mobileOpen ? true : undefined}
-          aria-hidden={mobileOpen ? true : undefined}
+          inert={mobileOpen || navSearchOpen ? true : undefined}
+          aria-hidden={mobileOpen || navSearchOpen ? true : undefined}
           onClick={onAskSinapse}
           title={
             topNudge
@@ -641,8 +999,8 @@ export function AppShell({
         <nav
           className="role-mobile-dock"
           aria-label="Atalhos do perfil"
-          inert={mobileOpen ? true : undefined}
-          aria-hidden={mobileOpen ? true : undefined}
+          inert={mobileOpen || navSearchOpen ? true : undefined}
+          aria-hidden={mobileOpen || navSearchOpen ? true : undefined}
         >
           {visibleSections.slice(0, 5).map((section) => (
             <a

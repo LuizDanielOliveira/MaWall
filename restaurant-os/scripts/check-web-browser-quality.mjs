@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createServer as createHttpServer } from "node:http";
 import { createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -17,15 +18,38 @@ import { fileURLToPath } from "node:url";
 import { brotliCompressSync, constants as zlibConstants } from "node:zlib";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
-const previewUrl = "http://127.0.0.1:4173";
+const visualBaselinePath = resolve(
+  root,
+  "scripts/baselines/web-browser-quality.json",
+);
+const updateVisualBaseline = process.argv.includes("--update-baseline");
+let previewUrl;
 const testedPages = [
-  { path: "/login", readySelector: "main h1" },
+  { path: "/login", readySelector: "main h1", minimumInteractiveControls: 2 },
+  { path: "/app/overview", readySelector: "#ros-overview-title" },
+  { path: "/app/floor", readySelector: ".salon-page.ros-floor-v2" },
+  { path: "/app/tables", readySelector: ".table-directory-page" },
+  { path: "/app/kitchen", readySelector: ".production-page-stack .production-board" },
+  { path: "/app/bar", readySelector: ".production-page-stack .production-board" },
+  { path: "/app/alerts", readySelector: ".alr-page" },
+  { path: "/app/delivery", readySelector: ".rd-page" },
+  { path: "/app/orders", readySelector: ".commerce-v2--orders" },
+  { path: "/app/billing", readySelector: ".commerce-v2--billing" },
+  { path: "/app/cash", readySelector: ".commerce-v2--cash" },
+  { path: "/app/menu", readySelector: ".menu-center" },
+  { path: "/app/inventory", readySelector: ".inventory-center" },
+  { path: "/app/customers", readySelector: ".cust-page" },
+  { path: "/app/reservations", readySelector: ".rsv-page" },
   { path: "/app/reports/impact", readySelector: "#impact-title" },
   { path: "/app/integrations", readySelector: "#integrations-title" },
   { path: "/app/onboarding", readySelector: "#onboarding-title" },
   {
     path: "/app/settings/subscription",
     readySelector: "#subscription-title",
+  },
+  {
+    path: "/platform",
+    readySelector: "h1.pc-title",
   },
   {
     path: "/platform/tenants/quality-tenant/plan",
@@ -49,6 +73,7 @@ async function main() {
   let preview;
   let browser;
   let browserProfile;
+  let visualArtifactsDirectory;
 
   try {
     assert(
@@ -56,7 +81,9 @@ async function main() {
       "WEB_BROWSER_BUILD_MISSING: execute o build antes do gate dinâmico",
     );
 
-    preview = await startCompressedPreview();
+    const previewPort = await availablePort();
+    previewUrl = `http://127.0.0.1:${previewPort}`;
+    preview = await startCompressedPreview(previewPort);
     await waitForHttp(`${previewUrl}/login`, 20_000, "WEB_PREVIEW_NOT_READY");
     await expectHttpStatus(
       `${previewUrl}/%2e%2e%2fpackage.json`,
@@ -67,6 +94,9 @@ async function main() {
     const debuggingPort = await availablePort();
     browserProfile = await mkdtemp(
       join(tmpdir(), "restaurant-os-browser-quality-"),
+    );
+    visualArtifactsDirectory = await mkdtemp(
+      join(tmpdir(), "restaurant-os-visual-regression-"),
     );
     browser = launchBrowser({
       debuggingPort,
@@ -87,6 +117,7 @@ async function main() {
         results.push(
           await auditPage({
             browserHttpUrl: `http://127.0.0.1:${debuggingPort}`,
+            visualArtifactsDirectory,
             ...page,
             viewport,
           }),
@@ -94,11 +125,25 @@ async function main() {
       }
     }
 
-    const failures = results.flatMap((result) =>
+    const qualityFailures = results.flatMap((result) =>
       result.failures.map(
         (failure) => `${result.viewport}/${result.path}: ${failure}`,
       ),
     );
+    const baseline =
+      qualityFailures.length === 0
+        ? await auditStructuralBaseline(results, {
+            baselinePath: visualBaselinePath,
+            update: updateVisualBaseline,
+          })
+        : {
+            failures: [],
+            summary: {
+              mode: "skipped",
+              reason: "quality failures must be resolved before baseline evaluation",
+            },
+          };
+    const failures = [...qualityFailures, ...baseline.failures];
     if (failures.length > 0) {
       throw new Error(`WEB_BROWSER_QUALITY_FAILED\n- ${failures.join("\n- ")}`);
     }
@@ -108,13 +153,23 @@ async function main() {
         {
           gate: "web-browser-quality",
           browser: browserVersion.Browser,
+          visualBaseline: baseline.summary,
+          screenshots: {
+            policy:
+              "Temporary PNGs are retained only during baseline updates for human review; their SHA-256 values are diagnostic and non-blocking.",
+            directory: updateVisualBaseline
+              ? visualArtifactsDirectory
+              : null,
+          },
           pages: results.map(
-            ({ path, readySelector, viewport, finalUrl, performance }) => ({
+            ({ path, readySelector, viewport, finalUrl, performance, visual, interaction }) => ({
               path,
               readySelector,
               viewport,
               finalUrl,
               performance,
+              visual,
+              interaction,
             }),
           ),
           accessibilityChecks: [
@@ -125,6 +180,13 @@ async function main() {
             "keyboard focus visibility",
             "WCAG AA text contrast",
             "horizontal overflow at mobile and desktop widths",
+            "deterministic screenshot capture with SHA-256 evidence",
+            "floor selection keeps table geometry stable",
+            "table primary action opens its operational modal",
+            "delivery uses vector vehicle markers without emoji",
+            "delivery courier action opens its accessible modal",
+            "font readiness and image decode before screenshot capture",
+            "structural rendering signature and fatal-runtime-error detection",
           ],
         },
         null,
@@ -141,10 +203,22 @@ async function main() {
         () => {},
       );
     }
+    if (visualArtifactsDirectory && !updateVisualBaseline) {
+      await rm(visualArtifactsDirectory, { recursive: true, force: true }).catch(
+        () => {},
+      );
+    }
   }
 }
 
-async function auditPage({ browserHttpUrl, path, readySelector, viewport }) {
+async function auditPage({
+  browserHttpUrl,
+  path,
+  readySelector,
+  minimumInteractiveControls = 1,
+  viewport,
+  visualArtifactsDirectory,
+}) {
   const target = await requestJson(
     `${browserHttpUrl}/json/new?${encodeURIComponent("about:blank")}`,
     { method: "PUT" },
@@ -159,6 +233,9 @@ async function auditPage({ browserHttpUrl, path, readySelector, viewport }) {
       cdp.send("Network.enable"),
     ]);
     await cdp.send("Network.setBypassServiceWorker", { bypass: true });
+    await cdp.send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+    });
     await cdp.send("Emulation.setDeviceMetricsOverride", {
       width: viewport.width,
       height: viewport.height,
@@ -167,7 +244,33 @@ async function auditPage({ browserHttpUrl, path, readySelector, viewport }) {
     });
     await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
       source: `
-        globalThis.__restaurantQuality = { cls: 0, lcp: 0 };
+        globalThis.__restaurantQuality = { cls: 0, lcp: 0, runtimeErrors: [] };
+        const qualityNow = Date.parse("2026-07-14T12:00:00.000Z");
+        const NativeDate = Date;
+        class QualityDate extends NativeDate {
+          constructor(...args) {
+            super(...(args.length === 0 ? [qualityNow] : args));
+          }
+          static now() { return qualityNow; }
+        }
+        Object.setPrototypeOf(QualityDate, NativeDate);
+        globalThis.Date = QualityDate;
+        const recordRuntimeError = (kind, value) => {
+          const message = value instanceof Error
+            ? (value.stack || value.message)
+            : typeof value === "string"
+              ? value
+              : (() => {
+                  try { return JSON.stringify(value); } catch { return String(value); }
+                })();
+          globalThis.__restaurantQuality.runtimeErrors.push({ kind, message: String(message).slice(0, 1000) });
+        };
+        globalThis.addEventListener("error", (event) => {
+          recordRuntimeError("error", event.error || event.message);
+        });
+        globalThis.addEventListener("unhandledrejection", (event) => {
+          recordRuntimeError("unhandledrejection", event.reason);
+        });
         try {
           new PerformanceObserver((list) => {
             for (const entry of list.getEntries()) {
@@ -192,12 +295,69 @@ async function auditPage({ browserHttpUrl, path, readySelector, viewport }) {
     await cdp.send("Page.navigate", { url: `${previewUrl}${path}` });
     await waitForDocument(cdp, 12_000);
     await waitForSelector(cdp, readySelector, 12_000);
-    await delay(750);
+    await evaluate(cdp, installDeterministicVisualMode);
+    await delay(250);
 
     const accessibility = await evaluate(cdp, browserAccessibilityAudit);
+    const structure = await evaluateWithArgument(
+      cdp,
+      browserVisualStructureAudit,
+      readySelector,
+    );
+    const screenshotResponse = await cdp.send("Page.captureScreenshot", {
+      format: "png",
+      fromSurface: true,
+      captureBeyondViewport: false,
+    });
+    const screenshot = Buffer.from(screenshotResponse.data ?? "", "base64");
+    const screenshotName = `${viewport.name}-${routeArtifactName(path)}.png`;
+    await writeFile(join(visualArtifactsDirectory, screenshotName), screenshot);
+    const screenshotSha256 = sha256(screenshot);
+    const structuralSha256 = sha256(Buffer.from(JSON.stringify(structure)));
+    const visual = {
+      screenshotBytes: screenshot.byteLength,
+      screenshotSha256,
+      structuralSha256,
+      structure,
+    };
     const focus = await auditKeyboardFocus(cdp);
     const performance = await evaluate(cdp, browserPerformanceAudit);
-    const failures = [...accessibility.failures];
+    const interaction = await evaluateWithArgument(
+      cdp,
+      browserInteractionAudit,
+      path,
+    );
+    const failures = [...accessibility.failures, ...interaction.failures];
+
+    if (screenshot.byteLength < 2_048 || !isPng(screenshot)) {
+      failures.push(
+        `visual screenshot is invalid (${screenshot.byteLength} bytes)`,
+      );
+    }
+    if (!structure.readyVisible) {
+      failures.push(`ready selector is not visibly rendered (${readySelector})`);
+    }
+    if (!structure.mainVisible) {
+      failures.push("main landmark has no visible rendered area");
+    }
+    if (structure.visibleTextLength < 40) {
+      failures.push(
+        `rendered page has insufficient visible text (${structure.visibleTextLength} characters)`,
+      );
+    }
+    if (structure.visibleInteractiveCount < minimumInteractiveControls) {
+      failures.push(
+        `rendered page has ${structure.visibleInteractiveCount} visible interactive controls; expected at least ${minimumInteractiveControls}`,
+      );
+    }
+    for (const runtimeError of structure.runtimeErrors) {
+      failures.push(
+        `runtime ${runtimeError.kind}: ${runtimeError.message}`,
+      );
+    }
+    if (structure.fatalErrorSurface) {
+      failures.push(`fatal render surface detected (${structure.fatalErrorSurface})`);
+    }
 
     const finalPath = new URL(accessibility.finalUrl).pathname;
     if (finalPath !== path) {
@@ -250,6 +410,8 @@ async function auditPage({ browserHttpUrl, path, readySelector, viewport }) {
       viewport: viewport.name,
       finalUrl: accessibility.finalUrl,
       performance,
+      visual,
+      interaction,
       failures,
     };
   } finally {
@@ -377,6 +539,85 @@ function authenticatedQualityFixtureScript() {
     createdAt: "2026-06-01T12:00:00.000Z",
     _count: { users: 8, branches: 2 },
   };
+  const operationalTables = [
+    ["quality-table-1", "01", "AVAILABLE", null, 80, 90],
+    ["quality-table-2", "02", "OCCUPIED", "quality-session-2", 280, 90],
+    ["quality-table-3", "03", "ORDER_IN_PROGRESS", "quality-session-3", 80, 260],
+    ["quality-table-4", "04", "WAITING_PAYMENT", "quality-session-4", 280, 260],
+  ].map(([id, code, status, currentSessionId], index) => ({
+    id,
+    tenantId: "quality-tenant",
+    branchId: "quality-branch",
+    floorAreaId: "quality-area-main",
+    code,
+    name: `Mesa ${code}`,
+    capacity: index < 2 ? 4 : 6,
+    minCapacity: 2,
+    status,
+    currentSessionId,
+    sortOrder: index + 1,
+    createdAt: now,
+    updatedAt: now,
+    floorArea: { id: "quality-area-main", name: "Salão principal" },
+    sessions: [],
+  }));
+  const operationalFloorMap = {
+    id: "quality-floor-map",
+    tenantId: "quality-tenant",
+    branchId: "quality-branch",
+    name: "Salão principal",
+    version: 1,
+    isActive: true,
+    data: { width: 760, height: 560 },
+    createdAt: now,
+    updatedAt: now,
+    areas: [
+      {
+        id: "quality-area-main",
+        tenantId: "quality-tenant",
+        branchId: "quality-branch",
+        floorMapId: "quality-floor-map",
+        name: "Salão principal",
+        sortOrder: 1,
+      },
+    ],
+    objects: [
+      ...operationalTables.map((table, index) => ({
+        id: `quality-floor-object-${index + 1}`,
+        tenantId: "quality-tenant",
+        branchId: "quality-branch",
+        floorMapId: "quality-floor-map",
+        tableId: table.id,
+        type: "table",
+        label: table.name,
+        x: index % 2 === 0 ? 80 : 280,
+        y: index < 2 ? 90 : 260,
+        width: 128,
+        height: 104,
+        rotation: 0,
+        zIndex: index + 1,
+        locked: false,
+        metadata: { shape: "rounded" },
+      })),
+      {
+        id: "quality-floor-object-kitchen",
+        tenantId: "quality-tenant",
+        branchId: "quality-branch",
+        floorMapId: "quality-floor-map",
+        tableId: null,
+        type: "kitchen",
+        label: "Cozinha",
+        x: 520,
+        y: 90,
+        width: 150,
+        height: 150,
+        rotation: 0,
+        zIndex: 10,
+        locked: true,
+        metadata: null,
+      },
+    ],
+  };
   const fixtures = {
     "/api/auth/me": {
       id: "quality-user",
@@ -386,6 +627,29 @@ function authenticatedQualityFixtureScript() {
       name: "Auditoria de qualidade",
       roles: ["owner"],
       permissions: [
+        "floor_map.view",
+        "table.view",
+        "table.manage",
+        "kitchen.queue.view",
+        "kitchen.item.start",
+        "kitchen.item.ready",
+        "bar.queue.view",
+        "bar.item.start",
+        "bar.item.ready",
+        "order.view",
+        "order.manage",
+        "bill.view",
+        "bill.manage",
+        "cash_register.view",
+        "cash_register.manage",
+        "product.view",
+        "category.view",
+        "inventory.view",
+        "ingredient.view",
+        "customer.view",
+        "reservation.view",
+        "reservation.manage",
+        "alert.view",
         "report.view",
         "report.export",
         "settings.view",
@@ -396,6 +660,175 @@ function authenticatedQualityFixtureScript() {
     "/api/onboarding/current": onboardingRun,
     "/api/commercial/subscription": commercialSubscription,
     "/api/commercial/usage": commercialUsage,
+    "/api/tables": operationalTables,
+    "/api/floor-maps/active": operationalFloorMap,
+    "/api/reservations": [],
+    "/api/waitlist": [],
+    "/api/customers": [],
+    "/api/categories": [],
+    "/api/products": [],
+    "/api/kitchen-stations": [],
+    "/api/ingredients": { data: [], total: 0, page: 1, limit: 50 },
+    "/api/stock-movements": { data: [], total: 0, page: 1, limit: 50 },
+    "/api/suppliers": [],
+    "/api/purchase-orders": [],
+    "/api/operational-alerts": [
+      {
+        id: "quality-alert-table",
+        severity: "WARNING",
+        status: "OPEN",
+        type: "TABLE_WAITING_SERVICE",
+        title: "Mesa 04 aguarda atendimento",
+        message: "O chamado foi confirmado pelo salão há 8 minutos.",
+        entity: "RestaurantTable",
+        entityId: "quality-table-4",
+        metadata: { elapsedMinutes: 8 },
+        module: "TABLES",
+        target: {
+          section: "floor",
+          entity: "RestaurantTable",
+          entityId: "quality-table-4",
+          label: "Abrir Mesa 04",
+        },
+        createdAt: "2026-07-14T11:52:00.000Z",
+        acknowledgedAt: null,
+        resolvedAt: null,
+      },
+    ],
+    "/api/operational-alerts/summary": {
+      totalOpen: 1,
+      totalCritical: 0,
+      totalWarning: 1,
+      byModule: {
+        KITCHEN: 0,
+        BAR: 0,
+        TABLES: 1,
+        BILLS: 0,
+        CASH: 0,
+        INVENTORY: 0,
+        RESERVATIONS: 0,
+        WAITLIST: 0,
+        SYSTEM: 0,
+      },
+      bySeverity: { INFO: 0, WARNING: 1, CRITICAL: 0 },
+    },
+    "/api/delivery/overview": {
+      serverNow: now,
+      liveTraffic: false,
+      mapboxToken: null,
+      deliveryConfig: {
+        maxKm: 12,
+        zones: [
+          { maxKm: 4, feeCents: 600 },
+          { maxKm: 8, feeCents: 900 },
+          { maxKm: 12, feeCents: 1400 },
+        ],
+      },
+      origin: {
+        lat: -23.5614,
+        lng: -46.6559,
+        name: "Restaurant OS · Paulista",
+        addressLabel: "Avenida Paulista, São Paulo",
+      },
+      couriers: [
+        {
+          id: "quality-courier-bike",
+          name: "Bruno Entregas",
+          phone: null,
+          vehicle: "BIKE",
+          plate: null,
+          document: null,
+          notes: null,
+          isActive: true,
+          status: "ON_ROUTE",
+          activeCount: 1,
+        },
+        {
+          id: "quality-courier-moto",
+          name: "Sandra Express",
+          phone: null,
+          vehicle: "MOTO",
+          plate: null,
+          document: null,
+          notes: null,
+          isActive: true,
+          status: "AVAILABLE",
+          activeCount: 0,
+        },
+      ],
+      deliveries: [
+        {
+          id: "quality-delivery-1",
+          code: "DEL-1042",
+          customerName: "Cliente Qualidade",
+          phone: null,
+          addressLine: "Rua Vergueiro, 1000",
+          neighborhood: "Liberdade",
+          lat: -23.5746,
+          lng: -46.6399,
+          items: [{ name: "Pedido completo", qty: 1 }],
+          totalCents: 6840,
+          status: "DISPATCHED",
+          courierId: "quality-courier-bike",
+          courierName: "Bruno Entregas",
+          routeSeq: 1,
+          distanceMeters: 3100,
+          etaMinutes: 12,
+          placedAt: "2026-07-14T11:30:00.000Z",
+          minutesOut: 6,
+          routeGeometry: [
+            [-23.5614, -46.6559],
+            [-23.5661, -46.6512],
+            [-23.5701, -46.6455],
+            [-23.5746, -46.6399],
+          ],
+          routeDurationSec: 900,
+          routeSource: "quality-fixture",
+          routeChoiceIndex: 0,
+          routeLabel: "Rota principal",
+          routeCongestion: "MODERATE",
+          deliveryFeeCents: 900,
+          returnDistanceMeters: null,
+          totalTravelMeters: null,
+          returnRouteDurationSec: null,
+          arrivedAt: null,
+          settledAt: null,
+          returnedAt: null,
+          paymentStatus: "PREPAID",
+          paymentMethod: "PIX",
+          amountReceivedCents: 6840,
+          changeCents: 0,
+          dispatchedAt: "2026-07-14T11:55:00.000Z",
+          deliveredAt: null,
+          deadlineAt: "2026-07-14T12:20:00.000Z",
+        },
+      ],
+      stats: {
+        pending: 0,
+        assigned: 0,
+        dispatched: 1,
+        deliveredToday: 4,
+        awaitingSettlement: 0,
+        awaitingReturn: 0,
+        pendingValueCents: 6840,
+        avgTicketCents: 6840,
+        feesTodayCents: 3600,
+      },
+      intel: { batches: [], routes: [], late: [] },
+    },
+    "/api/kitchen/tickets": [],
+    "/api/bar/tickets": [],
+    "/api/orders": { data: [], total: 0, page: 1, limit: 50 },
+    "/api/bills": { data: [], total: 0, page: 1, limit: 50 },
+    "/api/cash-registers/current": null,
+    "/api/cash-registers": { data: [], total: 0, page: 1, limit: 20 },
+    "/api/cash-registers/unlinked-payments": {
+      count: 0,
+      amountCents: 0,
+      records: [],
+    },
+    "/api/shifts/current": null,
+    "/api/shifts": [],
     "/api/platform/tenants": [qualityTenant],
     "/api/platform/overview": {
       tenants: 1,
@@ -652,6 +1085,154 @@ async function auditKeyboardFocus(cdp) {
   return { reachedInteractiveControl: false, visibleIndicator: false };
 }
 
+async function installDeterministicVisualMode() {
+  await document.fonts?.ready;
+  await Promise.all(
+    [...document.images].map(async (image) => {
+      if (!image.complete) {
+        await new Promise((resolvePromise) => {
+          image.addEventListener("load", resolvePromise, { once: true });
+          image.addEventListener("error", resolvePromise, { once: true });
+        });
+      }
+      if (image.naturalWidth > 0 && typeof image.decode === "function") {
+        await image.decode().catch(() => {});
+      }
+    }),
+  );
+  const style = document.createElement("style");
+  style.dataset.restaurantQuality = "deterministic-visual-mode";
+  style.textContent = `
+    *, *::before, *::after {
+      animation-delay: 0s !important;
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      caret-color: transparent !important;
+      scroll-behavior: auto !important;
+      transition-delay: 0s !important;
+      transition-duration: 0s !important;
+    }
+  `;
+  document.head.append(style);
+  window.scrollTo(0, 0);
+  for (const element of document.querySelectorAll("main, [role='main']")) {
+    element.scrollTop = 0;
+    element.scrollLeft = 0;
+  }
+  await new Promise((resolvePromise) =>
+    requestAnimationFrame(() => requestAnimationFrame(resolvePromise)),
+  );
+}
+
+function browserVisualStructureAudit(readySelector) {
+  const visible = (element) => {
+    if (!(element instanceof Element)) return false;
+    const style = getComputedStyle(element);
+    const rect = element.getBoundingClientRect();
+    return (
+      style.display !== "none" &&
+      style.visibility !== "hidden" &&
+      Number(style.opacity) > 0 &&
+      rect.width > 0 &&
+      rect.height > 0
+    );
+  };
+  const ready = document.querySelector(readySelector);
+  const main = document.querySelector("main, [role='main']");
+  const interactiveSelector = [
+    "a[href]",
+    "button",
+    "input",
+    "select",
+    "textarea",
+    "summary",
+    "[role='button']",
+    "[role='link']",
+    "[tabindex]:not([tabindex='-1'])",
+  ].join(",");
+  const interactive = [...document.querySelectorAll(interactiveSelector)].filter(
+    (element) =>
+      visible(element) &&
+      !element.matches(":disabled, [aria-disabled='true']"),
+  );
+  const mainRect = main?.getBoundingClientRect();
+  const visibleSections = [...document.querySelectorAll("section")].filter(visible);
+  const visibleDialogs = [
+    ...document.querySelectorAll("dialog, [role='dialog'], [role='alertdialog']"),
+  ].filter(visible);
+  const visibleLandmarks = [
+    ...document.querySelectorAll("main, nav, aside, header, footer, [role='main'], [role='navigation'], [role='complementary']"),
+  ].filter(visible);
+  const fatalSelectors = [
+    "vite-error-overlay",
+    "#webpack-dev-server-client-overlay",
+    "[data-error-boundary]",
+    ".error-boundary",
+  ];
+  const fatalSelector = fatalSelectors.find((selector) => {
+    const element = document.querySelector(selector);
+    return element && visible(element);
+  });
+  const bodyText = document.body?.innerText?.replace(/\s+/g, " ").trim() ?? "";
+  const volatileTextLength = [
+    ...document.querySelectorAll(
+      ".ds-realtime, .alerts-bell, [data-visual-volatile='true']",
+    ),
+  ]
+    .filter(visible)
+    .map((element) => element.innerText?.replace(/\s+/g, " ").trim() ?? "")
+    .join(" ").length;
+  const fatalText = [
+    "Unexpected Application Error!",
+    "Application error: a client-side exception",
+    "Minified React error #",
+  ].find((text) => bodyText.includes(text));
+  const h1Text = [...document.querySelectorAll("h1")]
+    .filter(visible)
+    .map((heading) => heading.textContent?.replace(/\s+/g, " ").trim() ?? "")
+    .join(" | ");
+  const readyRect = ready?.getBoundingClientRect();
+  const runtimeErrors = [
+    ...(globalThis.__restaurantQuality?.runtimeErrors ?? []),
+  ].filter(
+    (error, index, all) =>
+      index ===
+      all.findIndex(
+        (candidate) =>
+          candidate.kind === error.kind && candidate.message === error.message,
+      ),
+  );
+
+  return {
+    readyVisible: Boolean(ready && visible(ready)),
+    readyElement: ready
+      ? {
+          tag: ready.tagName.toLowerCase(),
+          id: ready.id || null,
+          classes: [...ready.classList].sort(),
+          width: Math.round(readyRect?.width ?? 0),
+          height: Math.round(readyRect?.height ?? 0),
+        }
+      : null,
+    mainVisible: Boolean(main && visible(main)),
+    mainRect: mainRect
+      ? {
+          width: Math.round(mainRect.width),
+          height: Math.round(mainRect.height),
+        }
+      : null,
+    h1Text,
+    visibleTextLength: bodyText.length,
+    volatileTextLength,
+    visibleInteractiveCount: interactive.length,
+    visibleSectionCount: visibleSections.length,
+    visibleDialogCount: visibleDialogs.length,
+    visibleLandmarkCount: visibleLandmarks.length,
+    runtimeErrors,
+    fatalErrorSurface: fatalSelector ?? fatalText ?? null,
+  };
+}
+
 function browserAccessibilityAudit() {
   const failures = [];
   const visible = (element) => {
@@ -703,8 +1284,32 @@ function browserAccessibilityAudit() {
   if (document.querySelectorAll("main").length !== 1) {
     failures.push("page must expose exactly one main landmark");
   }
-  if (document.querySelectorAll("h1").length !== 1) {
-    failures.push("page must expose exactly one h1");
+  const h1Elements = [...document.querySelectorAll("h1")];
+  if (h1Elements.length !== 1) {
+    failures.push(
+      `page must expose exactly one h1 (found ${h1Elements.length}: ${
+        h1Elements.map((element) => selector(element)).join(", ") || "none"
+      })`,
+    );
+  }
+
+  const visualRoot = document.querySelector('[data-ui-version="2"]');
+  if (visualRoot) {
+    const gradientElements = [...visualRoot.querySelectorAll("*")]
+      .filter(
+        (element) =>
+          visible(element) &&
+          !element.closest(".leaflet-container") &&
+          getComputedStyle(element).backgroundImage.includes("gradient("),
+      )
+      .slice(0, 8);
+    if (gradientElements.length > 0) {
+      failures.push(
+        `visible gradients are forbidden: ${gradientElements
+          .map((element) => selector(element))
+          .join(", ")}`,
+      );
+    }
   }
 
   const ids = [...document.querySelectorAll("[id]")].map(
@@ -786,7 +1391,7 @@ function browserAccessibilityAudit() {
     const contrast = textContrast(element);
     if (contrast && contrast.ratio + 0.01 < contrast.required) {
       failures.push(
-        `text contrast ${contrast.ratio.toFixed(2)}:1 below ${contrast.required}:1 at ${selector(element)}`,
+        `text contrast ${contrast.ratio.toFixed(2)}:1 below ${contrast.required}:1 at ${selector(element)} (foreground ${colorLabel(contrast.foreground)}, background ${colorLabel(contrast.background)})`,
       );
     }
   }
@@ -820,7 +1425,16 @@ function browserAccessibilityAudit() {
     const fontSize = Number.parseFloat(style.fontSize);
     const weight = Number.parseInt(style.fontWeight, 10) || 400;
     const large = fontSize >= 24 || (fontSize >= 18.66 && weight >= 700);
-    return { ratio, required: large ? 3 : 4.5 };
+    return {
+      ratio,
+      required: large ? 3 : 4.5,
+      foreground,
+      background,
+    };
+  }
+
+  function colorLabel(color) {
+    return `rgb(${Math.round(color.red)}, ${Math.round(color.green)}, ${Math.round(color.blue)})`;
   }
 
   function parseColor(value) {
@@ -1001,6 +1615,312 @@ async function evaluate(cdp, functionValue) {
   return response.result.value;
 }
 
+async function browserInteractionAudit(pathname) {
+  const failures = [];
+  const result = { pathname, checks: [], failures };
+  const settle = () =>
+    new Promise((resolvePromise) =>
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => setTimeout(resolvePromise, 40)),
+      ),
+    );
+
+  if (pathname === "/app/floor") {
+    const table = document.querySelector("[data-floor-table-id]");
+    const object = table?.closest("[data-floor-object-id]") ?? table;
+    if (!(table instanceof HTMLElement) || !(object instanceof HTMLElement)) {
+      failures.push("floor exposes no stable table interaction target");
+      return result;
+    }
+    const before = object.getBoundingClientRect();
+    table.click();
+    await settle();
+    const after = object.getBoundingClientRect();
+    const delta = {
+      x: Math.abs(after.x - before.x),
+      y: Math.abs(after.y - before.y),
+      width: Math.abs(after.width - before.width),
+      height: Math.abs(after.height - before.height),
+    };
+    const maximumDelta = Math.max(...Object.values(delta));
+    result.checks.push({ name: "floor-selection-geometry", delta });
+    if (maximumDelta > 0.5) {
+      failures.push(
+        `floor table moved after selection (max delta ${maximumDelta.toFixed(2)}px)`,
+      );
+    }
+  }
+
+  if (pathname === "/app/tables") {
+    const open = document.querySelector(
+      ".table-visual-card button.is-primary",
+    );
+    if (!(open instanceof HTMLElement)) {
+      failures.push("table directory exposes no primary table action");
+      return result;
+    }
+    open.click();
+    const dialogDeadline = Date.now() + 2_000;
+    let dialog = null;
+    while (Date.now() < dialogDeadline) {
+      await settle();
+      dialog = document.querySelector(
+        '.salon-modal[role="dialog"][aria-modal="true"]',
+      );
+      if (dialog instanceof HTMLElement) break;
+      await new Promise((resolve) => window.setTimeout(resolve, 50));
+    }
+    const visible =
+      dialog instanceof HTMLElement &&
+      dialog.getBoundingClientRect().width > 0 &&
+      getComputedStyle(dialog).visibility !== "hidden";
+    result.checks.push({ name: "table-operation-modal", visible });
+    if (!visible) failures.push("table primary action did not open its modal");
+  }
+
+  if (pathname === "/app/delivery") {
+    const vehicleMarkers = document.querySelectorAll(
+      ".rd-vehicle-art, .rd-courier-vehicle",
+    ).length;
+    const hasEmoji = /[\u{1F6B2}\u{1F6F5}\u{1F697}\u{1F3CD}]/u.test(
+      document.body.innerText,
+    );
+    result.checks.push({
+      name: "delivery-vector-vehicles",
+      vehicleMarkers,
+      hasEmoji,
+    });
+    if (hasEmoji) failures.push("delivery renders emoji vehicle markers");
+    if (vehicleMarkers === 0) {
+      failures.push("delivery renders no professional vector vehicle marker");
+    }
+
+    const registerCourier = [...document.querySelectorAll(
+      ".rd-couriers .rd-section-head button",
+    )].find((button) => button.textContent?.includes("Cadastrar"));
+    if (!(registerCourier instanceof HTMLElement)) {
+      failures.push("delivery exposes no courier registration action");
+    } else {
+      registerCourier.click();
+      await settle();
+      const courierDialog = document.querySelector(
+        '.rd-modal[role="dialog"][aria-modal="true"]',
+      );
+      const courierDialogVisible =
+        courierDialog instanceof HTMLElement &&
+        courierDialog.getBoundingClientRect().width > 0 &&
+        getComputedStyle(courierDialog).visibility !== "hidden";
+      result.checks.push({
+        name: "delivery-courier-modal",
+        visible: courierDialogVisible,
+      });
+      if (!courierDialogVisible) {
+        failures.push("courier registration action did not open its modal");
+      }
+    }
+  }
+
+  return result;
+}
+
+async function evaluateWithArgument(cdp, functionValue, argument) {
+  const response = await cdp.send("Runtime.evaluate", {
+    expression: `(${functionValue.toString()})(${JSON.stringify(argument)})`,
+    returnByValue: true,
+    awaitPromise: true,
+  });
+  if (response.exceptionDetails) {
+    throw new Error(
+      `BROWSER_EVALUATION_FAILED: ${response.exceptionDetails.text ?? "unknown"}`,
+    );
+  }
+  return response.result.value;
+}
+
+function routeArtifactName(pathname) {
+  if (pathname === "/") return "root";
+  return pathname
+    .replace(/^\/+|\/+$/g, "")
+    .replace(/[^a-z0-9]+/gi, "-")
+    .toLowerCase();
+}
+
+function sha256(value) {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+function isPng(value) {
+  return (
+    value.byteLength >= 8 &&
+    value[0] === 0x89 &&
+    value[1] === 0x50 &&
+    value[2] === 0x4e &&
+    value[3] === 0x47 &&
+    value[4] === 0x0d &&
+    value[5] === 0x0a &&
+    value[6] === 0x1a &&
+    value[7] === 0x0a
+  );
+}
+
+async function auditStructuralBaseline(results, { baselinePath, update }) {
+  const baselineLabel = relative(root, baselinePath).replaceAll("\\", "/");
+  const entries = Object.fromEntries(
+    results
+      .map((result) => {
+        const contract = structuralContract(result);
+        return [
+          `${result.viewport}:${result.path}`,
+          {
+            signatureSha256: sha256(
+              Buffer.from(JSON.stringify(contract), "utf8"),
+            ),
+            contract,
+          },
+        ];
+      })
+      .sort(([left], [right]) => left.localeCompare(right)),
+  );
+  const manifest = {
+    version: 1,
+    purpose:
+      "Cross-platform structural baseline for the 30-case browser quality matrix.",
+    screenshotPolicy:
+      "PNG SHA-256 values are diagnostic evidence only; pixel hashes do not block cross-OS builds.",
+    updateCommand: "pnpm check:web:browser:update",
+    entries,
+  };
+
+  if (update) {
+    await mkdir(resolve(baselinePath, ".."), { recursive: true });
+    await writeFile(
+      baselinePath,
+      `${JSON.stringify(manifest, null, 2)}\n`,
+      "utf8",
+    );
+    return {
+      failures: [],
+      summary: {
+        mode: "updated",
+        path: baselineLabel,
+        entries: Object.keys(entries).length,
+        updateCommand: manifest.updateCommand,
+        screenshotPolicy: manifest.screenshotPolicy,
+      },
+    };
+  }
+
+  if (!existsSync(baselinePath)) {
+    return {
+      failures: [
+        `structural baseline is missing at ${baselineLabel}; review the 30 screenshots and run ${manifest.updateCommand}`,
+      ],
+      summary: {
+        mode: "missing",
+        path: baselineLabel,
+        entries: 0,
+        updateCommand: manifest.updateCommand,
+        screenshotPolicy: manifest.screenshotPolicy,
+      },
+    };
+  }
+
+  let expected;
+  try {
+    expected = JSON.parse(await readFile(baselinePath, "utf8"));
+  } catch (error) {
+    return {
+      failures: [
+        `structural baseline cannot be read at ${baselineLabel}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      ],
+      summary: { mode: "invalid", path: baselineLabel, entries: 0 },
+    };
+  }
+
+  const failures = [];
+  if (expected.version !== 1 || !expected.entries) {
+    failures.push(
+      `structural baseline schema is unsupported at ${baselineLabel}`,
+    );
+  } else {
+    const expectedKeys = Object.keys(expected.entries).sort();
+    const actualKeys = Object.keys(entries).sort();
+    for (const key of actualKeys.filter((entry) => !expected.entries[entry])) {
+      failures.push(`structural baseline has no entry for ${key}`);
+    }
+    for (const key of expectedKeys.filter((entry) => !entries[entry])) {
+      failures.push(`structural baseline contains obsolete entry ${key}`);
+    }
+    for (const key of actualKeys.filter((entry) => expected.entries[entry])) {
+      const actualEntry = entries[key];
+      const expectedEntry = expected.entries[key];
+      if (actualEntry.signatureSha256 === expectedEntry.signatureSha256) continue;
+      const differences = structuralContractDifferences(
+        expectedEntry.contract ?? {},
+        actualEntry.contract,
+      );
+      failures.push(
+        `structural regression at ${key}: ${differences.join("; ") || "signature changed"}. Review screenshots before running ${manifest.updateCommand}`,
+      );
+    }
+  }
+
+  return {
+    failures,
+    summary: {
+      mode: "verified",
+      path: baselineLabel,
+      entries: Object.keys(entries).length,
+      updateCommand: manifest.updateCommand,
+      screenshotPolicy: manifest.screenshotPolicy,
+    },
+  };
+}
+
+function structuralContract(result) {
+  const structure = result.visual.structure;
+  return {
+    path: result.path,
+    viewport: result.viewport,
+    readySelector: result.readySelector,
+    readyVisible: structure.readyVisible,
+    readyElement: structure.readyElement
+      ? {
+          tag: structure.readyElement.tag,
+          id: structure.readyElement.id,
+          classes: structure.readyElement.classes,
+        }
+      : null,
+    mainVisible: structure.mainVisible,
+    h1Text: structure.h1Text,
+    stableVisibleTextLengthBand:
+      Math.floor(
+        Math.max(
+          0,
+          structure.visibleTextLength - (structure.volatileTextLength ?? 0),
+        ) / 32,
+      ) * 32,
+    visibleInteractiveCount: structure.visibleInteractiveCount,
+    visibleSectionCount: structure.visibleSectionCount,
+    visibleDialogCount: structure.visibleDialogCount,
+    visibleLandmarkCount: structure.visibleLandmarkCount,
+  };
+}
+
+function structuralContractDifferences(expected, actual) {
+  return [...new Set([...Object.keys(expected), ...Object.keys(actual)])]
+    .filter(
+      (key) => JSON.stringify(expected[key]) !== JSON.stringify(actual[key]),
+    )
+    .slice(0, 6)
+    .map(
+      (key) =>
+        `${key} expected ${JSON.stringify(expected[key])}, received ${JSON.stringify(actual[key])}`,
+    );
+}
+
 async function waitForDocument(cdp, timeoutMs) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -1028,7 +1948,20 @@ async function waitForSelector(cdp, selector, timeoutMs) {
     if (response.result.value === true) return;
     await delay(100);
   }
-  throw new Error(`WEB_READY_SELECTOR_TIMEOUT:${selector}`);
+  const diagnostics = await evaluate(cdp, () => ({
+    finalUrl: globalThis.location.href,
+    title: document.title,
+    h1: [...document.querySelectorAll("h1")].map((heading) =>
+      heading.textContent?.replace(/\s+/g, " ").trim(),
+    ),
+    body: document.body?.innerText?.replace(/\s+/g, " ").trim().slice(0, 500),
+    runtimeErrors: globalThis.__restaurantQuality?.runtimeErrors ?? [],
+  })).catch((error) => ({
+    diagnosticError: error instanceof Error ? error.message : String(error),
+  }));
+  throw new Error(
+    `WEB_READY_SELECTOR_TIMEOUT:${selector}:${JSON.stringify(diagnostics)}`,
+  );
 }
 
 async function waitForHttp(url, timeoutMs, code) {
@@ -1126,7 +2059,7 @@ async function availablePort() {
   return port;
 }
 
-async function startCompressedPreview() {
+async function startCompressedPreview(port) {
   const distribution = resolve(root, "apps/web/dist");
   const contentTypes = new Map([
     [".css", "text/css; charset=utf-8"],
@@ -1190,7 +2123,7 @@ async function startCompressedPreview() {
   });
   await new Promise((resolvePromise, reject) => {
     server.once("error", reject);
-    server.listen(4173, "127.0.0.1", resolvePromise);
+    server.listen(port, "127.0.0.1", resolvePromise);
   });
   return server;
 }

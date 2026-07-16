@@ -1,0 +1,247 @@
+[data-ui-version="2"] .alr-bell {
+  position: relative;
+}
+
+[data-ui-version="2"] .alr-bell-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  padding: 0;
+  border: 1px solid var(--ros-border, rgb(16 27 22 / 12%));
+  border-radius: 0.85rem;
+  background: var(--ros-surface-raised, #fff);
+  box-shadow: var(--ros-shadow-xs, 0 4px 12px rgb(16 27 22 / 7%));
+  color: var(--ros-text-soft, #46544c);
+  transition:
+    border-color var(--ros-duration-fast, 140ms),
+    background var(--ros-duration-fast, 140ms),
+    color var(--ros-duration-fast, 140ms),
+    transform var(--ros-duration-fast, 140ms);
+}
+
+[data-ui-version="2"] .alr-bell-btn:hover {
+  border-color: color-mix(in srgb, var(--ros-brand, #1f9d68) 35%, transparent);
+  background: var(--ros-brand-soft, #e8f6ef);
+  color: var(--ros-brand-strong, #146c4a);
+  transform: translateY(-1px);
+}
+
+[data-ui-version="2"] .alr-bell-btn:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--ros-brand, #1f9d68) 36%, transparent);
+  outline-offset: 3px;
+}
+
+[data-ui-version="2"] .alr-bell-btn.has-critical {
+  border-color: color-mix(in srgb, var(--ros-danger, #bd3a31) 34%, transparent);
+  color: var(--ros-danger, #bd3a31);
+  background: color-mix(in srgb, var(--ros-danger, #bd3a31) 4%, #fff);
+}
+
+[data-ui-version="2"] .alr-bell-glyph {
+  position: relative;
+  display: grid;
+  place-items: center;
+  transform-origin: 50% 12%;
+}
+
+[data-ui-version="2"] .alr-bell-glyph::after {
+  position: absolute;
+  inset: -0.4rem;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  content: "";
+  opacity: 0;
+  pointer-events: none;
+}
+
+[data-ui-version="2"] .alr-bell-glyph.is-signaling {
+  animation: ros-alert-bell-signal 760ms cubic-bezier(.2, .8, .2, 1) both;
+}
+
+[data-ui-version="2"] .alr-bell-glyph.is-signaling::after {
+  animation: ros-alert-bell-ring 780ms ease-out both;
+}
+
+[data-ui-version="2"] .alr-bell-badge {
+  position: absolute;
+  inset-block-start: -0.35rem;
+  inset-inline-end: -0.35rem;
+  display: grid;
+  min-inline-size: 1.3rem;
+  block-size: 1.3rem;
+  place-items: center;
+  padding-inline: 0.3rem;
+  border: 2px solid var(--ros-surface-raised, #fff);
+  border-radius: 999px;
+  background: var(--ros-danger, #bd3a31);
+  color: #fff;
+  font-size: 0.6875rem;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-ui-version="2"] .alr-bell-badge.is-signaling {
+  animation: ros-alert-badge-arrive 460ms cubic-bezier(.16, 1, .3, 1) both;
+}
+
+[data-ui-version="2"] .alr-dropdown {
+  position: absolute;
+  inset-block-start: calc(100% + 0.6rem);
+  inset-inline-end: 0;
+  z-index: 80;
+  inline-size: min(22rem, calc(100vw - 2rem));
+  overflow: hidden;
+  border: 1px solid var(--ros-border, rgb(16 27 22 / 12%));
+  border-radius: 1rem;
+  background: var(--ros-surface-raised, #fff);
+  box-shadow: var(--ros-shadow-lg, 0 24px 70px rgb(11 32 23 / 20%));
+  color: var(--ros-text, #101b16);
+  animation: ros-alert-dropdown-in 180ms var(--ros-ease-out, ease-out) both;
+}
+
+[data-ui-version="2"] .alr-dropdown header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-block-size: 3.5rem;
+  padding-inline: 1rem;
+  border-block-end: 1px solid var(--ros-border, rgb(16 27 22 / 12%));
+  background: var(--ros-color-ivory-100, #fbfaf5);
+}
+
+[data-ui-version="2"] .alr-dropdown header strong {
+  font-size: var(--ros-text-sm, 0.875rem);
+}
+
+[data-ui-version="2"] .alr-dropdown header span {
+  display: grid;
+  min-inline-size: 1.55rem;
+  block-size: 1.55rem;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--ros-danger-soft, #fdecea);
+  color: var(--ros-danger-strong, #8d241f);
+  font-size: var(--ros-text-xs, 0.75rem);
+  font-weight: 850;
+}
+
+[data-ui-version="2"] .alr-dropdown-list {
+  max-block-size: min(22rem, 48dvh);
+  overflow-y: auto;
+  padding: 0.45rem;
+}
+
+[data-ui-version="2"] .alr-dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  inline-size: 100%;
+  min-block-size: 3.5rem;
+  padding: 0.65rem 0.75rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+}
+
+[data-ui-version="2"] .alr-dropdown-item:hover,
+[data-ui-version="2"] .alr-dropdown-item:focus-visible {
+  background: var(--ros-brand-soft, #e8f6ef);
+  outline: 0;
+}
+
+[data-ui-version="2"] .alr-dot {
+  inline-size: 0.55rem;
+  block-size: 0.55rem;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: var(--ros-info, #287c9e);
+  box-shadow: 0 0 0 0.3rem color-mix(in srgb, currentColor 9%, transparent);
+}
+
+[data-ui-version="2"] .alr-dot.sev-critical { background: var(--ros-danger, #bd3a31); }
+[data-ui-version="2"] .alr-dot.sev-warning { background: var(--ros-warning, #ad6f08); }
+[data-ui-version="2"] .alr-dot.sev-info { background: var(--ros-info, #287c9e); }
+
+[data-ui-version="2"] .alr-dropdown-copy {
+  display: flex;
+  min-inline-size: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+[data-ui-version="2"] .alr-dropdown-copy strong {
+  overflow: hidden;
+  font-size: var(--ros-text-xs, 0.75rem);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-ui-version="2"] .alr-dropdown-copy small {
+  color: var(--ros-text-muted, #637168);
+  font-size: var(--ros-text-2xs, 0.6875rem);
+}
+
+[data-ui-version="2"] .alr-dropdown-empty {
+  display: grid;
+  min-block-size: 7rem;
+  place-items: center;
+  padding: 1rem;
+  color: var(--ros-text-muted, #637168);
+  font-size: var(--ros-text-sm, 0.875rem);
+  text-align: center;
+}
+
+[data-ui-version="2"] .alr-dropdown-foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  inline-size: 100%;
+  min-block-size: 3rem;
+  border: 0;
+  border-block-start: 1px solid var(--ros-border, rgb(16 27 22 / 12%));
+  background: var(--ros-color-ivory-100, #fbfaf5);
+  color: var(--ros-brand-strong, #146c4a);
+  font-size: var(--ros-text-xs, 0.75rem);
+  font-weight: 800;
+}
+
+[data-ui-version="2"] .alr-dropdown-foot:hover,
+[data-ui-version="2"] .alr-dropdown-foot:focus-visible {
+  background: var(--ros-brand-soft, #e8f6ef);
+  outline: 0;
+}
+
+@keyframes ros-alert-bell-signal {
+  0%, 100% { transform: rotate(0); }
+  20% { transform: rotate(14deg); }
+  42% { transform: rotate(-12deg); }
+  62% { transform: rotate(8deg); }
+  80% { transform: rotate(-4deg); }
+}
+
+@keyframes ros-alert-bell-ring {
+  0% { opacity: 0.36; transform: scale(0.55); }
+  100% { opacity: 0; transform: scale(1.55); }
+}
+
+@keyframes ros-alert-badge-arrive {
+  from { opacity: 0.35; transform: scale(0.62); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes ros-alert-dropdown-in {
+  from { opacity: 0; transform: translateY(-0.4rem) scale(0.98); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-ui-version="2"] .alr-bell-glyph.is-signaling,
+  [data-ui-version="2"] .alr-bell-glyph.is-signaling::after,
+  [data-ui-version="2"] .alr-bell-badge.is-signaling,
+  [data-ui-version="2"] .alr-dropdown { animation: none; }
+}

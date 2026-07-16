@@ -6,6 +6,7 @@ import { useAuth } from "../../auth/auth-context";
 import { api } from "../../lib/api";
 import { playAlertSound, primeAlertSound } from "../../lib/alert-sound";
 import { elapsedLabel, moduleLabel, severityTone } from "./alerts.utils";
+import "./alerts-bell.css";
 
 export function AlertsBell({
   onOpenCenter,
@@ -16,6 +17,7 @@ export function AlertsBell({
   const { settings } = useBranchSettingsContext();
   const canView = Boolean(user?.permissions.includes("alert.view"));
   const [open, setOpen] = useState(false);
+  const [signalVersion, setSignalVersion] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dropdownId = useId();
@@ -55,15 +57,24 @@ export function AlertsBell({
     }
   }, [notifyEnabled]);
 
-  // Toca o som / dispara notificação quando o nº de alertas abertos sobe.
-  const prevOpen = useRef<number | null>(null);
+  // Sinaliza somente quando chega um alerta novo ou quando a fila se torna
+  // mais critica. Assim o sino comunica mudanca de estado sem animacao ociosa.
+  const previousSummary = useRef<{ total: number; critical: number } | null>(null);
   useEffect(() => {
     const total = summaryQuery.data?.totalOpen;
     const critical = summaryQuery.data?.totalCritical ?? 0;
     if (total == null) return;
-    const previous = prevOpen.current;
-    prevOpen.current = total;
-    if (previous == null || total <= previous) return; // só em aumento real
+    const previous = previousSummary.current;
+    previousSummary.current = { total, critical };
+    if (
+      previous == null ||
+      (total <= previous.total && critical <= previous.critical)
+    ) {
+      return;
+    }
+
+    // Reinicia uma única animação sem manter movimento decorativo permanente.
+    setSignalVersion((version) => version + 1);
 
     if (soundEnabled) playAlertSound(critical > 0);
     if (
@@ -132,8 +143,21 @@ export function AlertsBell({
         aria-controls={open ? dropdownId : undefined}
         aria-haspopup="dialog"
       >
-        <Bell size={18} />
-        {total > 0 && <span className="alr-bell-badge">{total > 99 ? "99+" : total}</span>}
+        <span
+          key={`bell-${signalVersion}`}
+          className={signalVersion > 0 ? "alr-bell-glyph is-signaling" : "alr-bell-glyph"}
+          aria-hidden="true"
+        >
+          <Bell size={18} />
+        </span>
+        {total > 0 && (
+          <span
+            key={`badge-${signalVersion}`}
+            className={signalVersion > 0 ? "alr-bell-badge is-signaling" : "alr-bell-badge"}
+          >
+            {total > 99 ? "99+" : total}
+          </span>
+        )}
       </button>
 
       {open && (
@@ -149,7 +173,7 @@ export function AlertsBell({
           </header>
           <div className="alr-dropdown-list">
             {top.length === 0 ? (
-              <div className="cust-muted">Nenhum alerta ativo.</div>
+              <div className="alr-dropdown-empty">Nenhum alerta ativo.</div>
             ) : (
               top.map((alert) => (
                 <button

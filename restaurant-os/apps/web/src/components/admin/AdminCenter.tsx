@@ -68,7 +68,7 @@ export function AdminCenter({
             <Shield size={13} />
             Segurança
           </span>
-          <h1>Usuários e cargos</h1>
+          <h2>Usuários e cargos</h2>
           <p>Controle quem acessa o sistema e o que cada um pode fazer.</p>
         </div>
       </header>
@@ -792,3 +792,4 @@ function errorMessage(error: unknown) {
   }
   return error instanceof Error ? error.message : "Erro inesperado.";
 }
+import "../../customers.css";

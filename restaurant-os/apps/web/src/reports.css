@@ -25,9 +25,7 @@
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--border));
   border-radius: 18px;
-  background:
-    radial-gradient(circle at 90% 10%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 44%),
-    linear-gradient(135deg, var(--surface), var(--surface-2));
+  background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
 
@@ -161,7 +159,7 @@
 }
 
 .impact-quality.is-excellent,
-.impact-quality.is-good { background: var(--success-soft); color: var(--success); }
+.impact-quality.is-good { background: var(--success-soft); color: var(--ros-color-success-700, #1f6246); }
 .impact-quality.is-limited { background: var(--warning-soft); color: var(--warning); }
 .impact-quality.is-insufficient { background: var(--danger-soft); color: var(--danger); }
 
@@ -272,7 +270,7 @@
   gap: 16px;
 }
 
-.rep-head h1 {
+.rep-head h2 {
   margin: 6px 0 0;
   font-size: clamp(24px, 2.4vw, 32px);
   letter-spacing: -0.04em;

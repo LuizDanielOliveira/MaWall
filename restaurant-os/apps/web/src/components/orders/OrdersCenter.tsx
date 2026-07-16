@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import "../../features/commerce/commerce-v2.css";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import {
   api,
@@ -177,7 +178,7 @@ export function OrdersCenter({
 
   if (!canView) {
     return (
-      <section className="orders-access-state">
+      <section className="commerce-v2 commerce-v2--orders orders-access-state">
         <strong>Acesso restrito</strong>
         <span>Seu perfil não pode visualizar a Central de Pedidos.</span>
       </section>
@@ -185,7 +186,7 @@ export function OrdersCenter({
   }
 
   return (
-    <section className="orders-center">
+    <section className="commerce-v2 commerce-v2--orders orders-center">
       <header className="orders-center-header">
         <div>
           <span>Supervisão operacional</span>

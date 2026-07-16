@@ -1,4 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import "../../admin.css";
+import "../../settings.css";
+import "../../customers.css";
 import {
   AlertTriangle,
   Banknote,
@@ -105,7 +108,7 @@ export function SettingsCenter({
           <Settings2 size={13} />
           {t("settings.kicker")}
         </span>
-        <h1>{t("settings.title")}</h1>
+        <h2>{t("settings.title")}</h2>
         <p>{t("settings.subtitle")}</p>
       </header>
 

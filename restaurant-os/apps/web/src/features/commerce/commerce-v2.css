@@ -1,0 +1,1317 @@
+/*
+ * Restaurant OS — Commerce command centers (V2)
+ *
+ * A deliberately scoped compatibility layer for Orders, Billing and Cash.
+ * The modules keep their existing contracts and behaviour while sharing the
+ * same forest/ivory visual grammar, density and interaction states.
+ */
+
+.commerce-v2 {
+  --accent: var(--ros-brand-action);
+  --accent-strong: var(--ros-color-forest-800);
+  --accent-soft: var(--ros-brand-soft);
+  --bg: var(--ros-canvas);
+  --bg-soft: var(--ros-canvas-soft);
+  --surface: var(--ros-surface);
+  --surface-2: var(--ros-color-ivory-200);
+  --surface-muted: var(--ros-color-ivory-100);
+  --text: var(--ros-text);
+  --text-soft: var(--ros-text-soft);
+  --muted: var(--ros-text-muted);
+  --muted-2: var(--ros-color-graphite-300);
+  --border: var(--ros-border);
+  --border-strong: var(--ros-border-strong);
+  --success: var(--ros-success);
+  --success-soft: var(--ros-success-soft);
+  --warning: var(--ros-warning);
+  --warning-soft: var(--ros-warning-soft);
+  --danger: var(--ros-danger);
+  --danger-soft: var(--ros-danger-soft);
+  --info: var(--ros-info);
+  --info-soft: var(--ros-info-soft);
+  --shadow-sm: var(--ros-shadow-sm);
+  --shadow-md: var(--ros-shadow-md);
+  --shadow-lg: var(--ros-shadow-lg);
+
+  position: relative;
+  isolation: isolate;
+  min-inline-size: 0;
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+}
+
+.commerce-v2::before {
+  position: absolute;
+  z-index: -1;
+  inset: -1.25rem;
+  border-radius: 2rem;
+  background: transparent;
+  content: "";
+  pointer-events: none;
+}
+
+.commerce-v2.orders-center,
+.commerce-v2.billing-center,
+.commerce-v2.cash-center {
+  min-block-size: calc(100dvh - 9rem);
+  align-content: start;
+  gap: clamp(0.75rem, 1.2vw, 1.25rem);
+}
+
+/* Compact context rail. The application topbar owns the single page title. */
+
+.commerce-v2
+  :where(.orders-center-header, .billing-center-header, .cash-center-header) {
+  position: relative;
+  min-block-size: 3.75rem;
+  padding: 0.6rem 0.75rem;
+  overflow: visible;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-xs);
+  color: var(--ros-text);
+}
+
+.commerce-v2
+  :where(
+    .orders-center-header,
+    .billing-center-header,
+    .cash-center-header
+  )::after {
+  display: none;
+}
+
+.commerce-v2
+  :where(.orders-center-header, .billing-center-header, .cash-center-header)
+  > * {
+  position: relative;
+  z-index: 1;
+}
+
+.commerce-v2
+  :where(.orders-center-header, .billing-center-header, .cash-center-header)
+  h2 {
+  display: none;
+}
+
+.commerce-v2
+  :where(.orders-center-header, .billing-center-header, .cash-center-header)
+  > div:first-child
+  > span {
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-2xs);
+  font-weight: 820;
+  letter-spacing: 0.115em;
+  text-transform: uppercase;
+}
+
+.commerce-v2 :where(.orders-live, .billing-live, .cash-live) {
+  min-block-size: 2.35rem;
+  gap: 0.55rem;
+  padding-inline: 0.9rem;
+  border-color: var(--ros-border);
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-2xs);
+  letter-spacing: 0.025em;
+  backdrop-filter: none;
+}
+
+.commerce-v2 :where(.orders-live, .billing-live, .cash-live) i {
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  background: var(--ros-color-graphite-300);
+  box-shadow: 0 0 0 0.25rem rgba(255, 255, 255, 0.06);
+}
+
+.commerce-v2 :where(.orders-live, .billing-live, .cash-live).is-active {
+  border-color: color-mix(in srgb, var(--ros-brand) 30%, var(--ros-border));
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+}
+
+.commerce-v2 :where(.orders-live, .billing-live, .cash-live).is-active i {
+  background: var(--ros-color-green-400);
+  box-shadow:
+    0 0 0 0.25rem rgba(79, 213, 148, 0.1),
+    0 0 1rem rgba(79, 213, 148, 0.75);
+}
+
+.commerce-v2 :where(.orders-head-actions, .cash-header-actions) {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.commerce-v2 :where(.orders-new-delivery, .cash-header-actions > button) {
+  min-block-size: 2.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  color: var(--ros-color-forest-800);
+  box-shadow: var(--ros-shadow-sm);
+  font-size: var(--ros-text-xs);
+  font-weight: 800;
+  transition:
+    transform var(--ros-duration-fast) var(--ros-ease-enter),
+    box-shadow var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.commerce-v2 .orders-new-delivery {
+  padding-inline: 1rem;
+  border-color: var(--ros-brand-action);
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+}
+
+.commerce-v2
+  :where(.orders-new-delivery, .cash-header-actions > button):hover:not(
+    :disabled
+  ) {
+  box-shadow: var(--ros-shadow-md);
+  transform: translateY(-1px);
+}
+
+/* Filters and control rail ------------------------------------------------ */
+
+.commerce-v2 :where(.orders-toolbar, .billing-toolbar) {
+  gap: 0.55rem;
+  padding: 0.75rem;
+  border-color: var(--ros-border);
+  border-radius: var(--ros-radius-lg);
+  background: color-mix(in srgb, var(--ros-surface) 96%, transparent);
+  box-shadow: var(--ros-shadow-sm), var(--ros-inset-hairline);
+}
+
+.commerce-v2
+  :where(.orders-toolbar, .billing-toolbar)
+  :where(select, .orders-search, .billing-search, .orders-late-toggle) {
+  min-block-size: var(--ros-control-md);
+  block-size: var(--ros-control-md);
+  border-color: var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  transition:
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    box-shadow var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.commerce-v2
+  :where(.orders-toolbar, .billing-toolbar)
+  :where(select, .orders-search, .billing-search):focus-within,
+.commerce-v2 :where(.orders-toolbar, .billing-toolbar) select:focus-visible {
+  border-color: var(--ros-brand-action);
+  background: var(--ros-surface);
+  box-shadow: 0 0 0 0.2rem var(--ros-highlight);
+}
+
+.commerce-v2 :where(.orders-search, .billing-search) {
+  padding-inline: 0.85rem;
+  color: var(--ros-text-muted);
+}
+
+.commerce-v2 :where(.orders-search, .billing-search) input {
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+}
+
+.commerce-v2 .orders-late-toggle {
+  padding-inline: 0.85rem;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+}
+
+.commerce-v2 .orders-late-toggle input {
+  accent-color: var(--ros-danger);
+}
+
+.commerce-v2 :where(.orders-refresh-button, .billing-refresh-button) {
+  inline-size: var(--ros-control-md);
+  block-size: var(--ros-control-md);
+  border-color: var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-canvas-soft);
+  color: var(--ros-brand-strong);
+  transition:
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    transform var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.commerce-v2
+  :where(.orders-refresh-button, .billing-refresh-button):hover:not(:disabled) {
+  background: var(--ros-brand-soft);
+  transform: rotate(-7deg);
+}
+
+/* Metrics ----------------------------------------------------------------- */
+
+.commerce-v2
+  :where(
+    .orders-metrics,
+    .billing-metrics,
+    .cash-primary-metrics,
+    .cash-report-metrics,
+    .shift-metrics
+  ) {
+  gap: 0.65rem;
+}
+
+.commerce-v2 :where(.orders-metric, .billing-metric, .cash-metric) {
+  position: relative;
+  min-block-size: 5.25rem;
+  display: grid;
+  align-content: space-between;
+  align-items: initial;
+  gap: 0.65rem;
+  padding: 1rem 1.05rem;
+  overflow: hidden;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-xs), var(--ros-inset-hairline);
+}
+
+.commerce-v2 :where(.orders-metric, .billing-metric, .cash-metric)::after {
+  position: absolute;
+  right: -1rem;
+  bottom: -1.8rem;
+  inline-size: 4.5rem;
+  block-size: 4.5rem;
+  border-radius: 50%;
+  background: var(--ros-brand-soft);
+  content: "";
+  opacity: 0.55;
+}
+
+.commerce-v2 :where(.orders-metric, .billing-metric, .cash-metric) span {
+  position: relative;
+  z-index: 1;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-2xs);
+  font-weight: 800;
+  letter-spacing: 0.075em;
+  text-transform: uppercase;
+}
+
+.commerce-v2 :where(.orders-metric, .billing-metric, .cash-metric) strong {
+  position: relative;
+  z-index: 1;
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+  font-size: clamp(1.35rem, 1.1rem + 0.7vw, 1.8rem);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.035em;
+  line-height: 1;
+}
+
+.commerce-v2 :where(.orders-metric.is-alert, .cash-metric.is-danger) {
+  border-color: color-mix(in srgb, var(--ros-danger) 28%, transparent);
+  background: var(--ros-danger-soft);
+}
+
+.commerce-v2 :where(.orders-metric.is-alert, .cash-metric.is-danger)::after {
+  background: var(--ros-danger-soft);
+}
+
+.commerce-v2 .billing-metric.is-money {
+  border-color: color-mix(in srgb, var(--ros-brand) 30%, transparent);
+  background: var(--ros-brand-soft);
+}
+
+/* Shared two-pane workspace ---------------------------------------------- */
+
+.commerce-v2 :where(.orders-workspace, .billing-workspace) {
+  min-block-size: min(43rem, calc(100dvh - 24rem));
+  gap: 0.85rem;
+}
+
+.commerce-v2
+  :where(
+    .orders-list-panel,
+    .billing-list-panel,
+    .order-detail-panel,
+    .bill-detail-panel
+  ) {
+  border-color: var(--ros-border);
+  border-radius: var(--ros-radius-lg);
+  background: color-mix(in srgb, var(--ros-surface) 97%, transparent);
+  box-shadow: var(--ros-shadow-sm), var(--ros-inset-hairline);
+}
+
+.commerce-v2 :where(.orders-list-heading, .billing-list-heading) {
+  min-block-size: 3.35rem;
+  padding-inline: 1rem;
+  border-color: var(--ros-border);
+  background: var(--ros-canvas-soft);
+}
+
+.commerce-v2 :where(.orders-list-heading, .billing-list-heading) strong {
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+  font-weight: 800;
+}
+
+.commerce-v2 :where(.orders-list-heading, .billing-list-heading) span {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.commerce-v2 :where(.orders-list, .bills-list) {
+  gap: 0.6rem;
+  padding: 0.75rem;
+  scrollbar-gutter: stable;
+}
+
+.commerce-v2
+  :where(.orders-list-state, .billing-list-state, .billing-inline-empty) {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-sm);
+}
+
+.commerce-v2 :where(.orders-list-state, .billing-list-state) strong {
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-lg);
+}
+
+.commerce-v2 :where(.order-card, .bill-card) {
+  position: relative;
+  gap: 0.8rem;
+  padding: 1rem;
+  overflow: hidden;
+  border: 1px solid var(--ros-border);
+  border-inline-start: 0.25rem solid transparent;
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text);
+  box-shadow: 0 0 0 transparent;
+  transition:
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    box-shadow var(--ros-duration-base) var(--ros-ease-standard),
+    transform var(--ros-duration-base) var(--ros-ease-enter);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .commerce-v2 :where(.order-card, .bill-card):hover {
+    border-color: color-mix(in srgb, var(--ros-brand) 28%, var(--ros-border));
+    background: var(--ros-surface);
+    box-shadow: var(--ros-shadow-sm);
+    transform: translateY(-2px);
+  }
+}
+
+.commerce-v2 :where(.order-card, .bill-card).is-selected {
+  border-color: color-mix(in srgb, var(--ros-brand) 42%, transparent);
+  border-inline-start-color: var(--ros-brand-action);
+  background: var(--ros-brand-soft);
+  box-shadow:
+    0 0 0 0.2rem var(--ros-highlight),
+    var(--ros-shadow-sm);
+}
+
+.commerce-v2 :where(.order-card, .bill-card).is-late {
+  border-color: color-mix(in srgb, var(--ros-warning) 34%, transparent);
+  border-inline-start-color: var(--ros-warning);
+}
+
+.commerce-v2 .order-card.is-critical {
+  border-color: color-mix(in srgb, var(--ros-danger) 38%, transparent);
+  border-inline-start-color: var(--ros-danger);
+}
+
+.commerce-v2 :where(.order-card-topline, .bill-card-topline) > div > strong {
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-lg);
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+
+.commerce-v2 :where(.order-card-topline, .bill-card-topline) > div > span,
+.commerce-v2 :where(.order-card-meta, .order-card-footer, .bill-card-footer) {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+}
+
+.commerce-v2 .order-channel-badge {
+  margin-inline-end: 0.35rem;
+  padding: 0.17rem 0.42rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-color-ivory-300);
+  color: var(--ros-text-soft);
+  font-size: 0.625rem;
+  font-style: normal;
+  font-weight: 850;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.commerce-v2 :where(.order-status-pill, .bill-status-pill) {
+  min-block-size: 1.65rem;
+  padding-inline: 0.65rem;
+  border-radius: var(--ros-radius-pill);
+  font-size: 0.625rem;
+  letter-spacing: 0.055em;
+}
+
+.commerce-v2 .order-card-meta {
+  gap: 0.55rem;
+  color: var(--ros-text-soft);
+  font-weight: 700;
+}
+
+.commerce-v2 .order-card-meta span + span::before {
+  color: var(--ros-color-graphite-300);
+}
+
+.commerce-v2 .bill-card-values {
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: color-mix(in srgb, var(--ros-surface) 82%, transparent);
+}
+
+.commerce-v2 .bill-card-values span {
+  padding: 0.65rem 0.7rem;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-2xs);
+}
+
+.commerce-v2 .bill-card-values strong {
+  margin-block-start: 0.15rem;
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.commerce-v2 :where(.orders-pagination, .billing-pagination) {
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-color: var(--ros-border);
+}
+
+.commerce-v2 :where(.orders-pagination, .billing-pagination) button {
+  min-block-size: 2.4rem;
+  padding-inline: 0.9rem;
+  border-color: var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 800;
+}
+
+/* Detail panes ------------------------------------------------------------ */
+
+.commerce-v2 :where(.order-detail-panel, .bill-detail-panel) {
+  gap: 1rem;
+  padding: 1.15rem;
+  scrollbar-gutter: stable;
+}
+
+.commerce-v2 :where(.order-detail-panel, .bill-detail-panel).is-empty {
+  min-block-size: 28rem;
+  gap: 0.5rem;
+  background: var(--ros-surface);
+  color: var(--ros-text-muted);
+}
+
+.commerce-v2 :where(.order-detail-panel, .bill-detail-panel).is-empty strong {
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-xl);
+}
+
+.commerce-v2 :where(.order-detail-header, .bill-detail-header) {
+  padding-block-end: 0.25rem;
+}
+
+.commerce-v2 :where(.order-detail-header, .bill-detail-header) span {
+  color: var(--ros-brand-strong);
+  font-size: var(--ros-text-2xs);
+  font-weight: 850;
+  letter-spacing: 0.08em;
+}
+
+.commerce-v2 :where(.order-detail-header, .bill-detail-header) h3 {
+  margin-block-start: 0.25rem;
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+  font-size: clamp(1.45rem, 1.2rem + 0.75vw, 2rem);
+  letter-spacing: -0.04em;
+}
+
+.commerce-v2 :where(.order-detail-header, .bill-detail-header) button {
+  inline-size: 2.4rem;
+  block-size: 2.4rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-muted);
+}
+
+.commerce-v2 :where(.order-detail-status, .bill-detail-status) {
+  gap: 0.5rem;
+  padding-block-end: 0.2rem;
+}
+
+.commerce-v2
+  :where(.order-detail-status, .bill-detail-status)
+  > span:not(.order-status-pill):not(.bill-status-pill) {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-2xs);
+}
+
+.commerce-v2 :where(.order-detail-summary, .bill-financial-summary) {
+  border-color: var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-canvas-soft);
+}
+
+.commerce-v2 :where(.order-detail-summary, .bill-financial-summary) > div {
+  min-block-size: 4.25rem;
+  align-content: center;
+  gap: 0.3rem;
+  padding: 0.75rem;
+  border-color: var(--ros-border);
+  background: transparent;
+}
+
+.commerce-v2 :where(.order-detail-summary, .bill-financial-summary) span {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-2xs);
+  font-weight: 800;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+}
+
+.commerce-v2 :where(.order-detail-summary, .bill-financial-summary) strong {
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.commerce-v2
+  :where(
+    .order-detail-section,
+    .bill-detail-section,
+    .order-timeline,
+    .bill-timeline
+  ) {
+  gap: 0.7rem;
+  padding-block-start: 1rem;
+  border-color: var(--ros-border);
+}
+
+.commerce-v2
+  :where(.order-detail-section, .bill-detail-section)
+  > header
+  strong,
+.commerce-v2 :where(.order-timeline, .bill-timeline) summary strong {
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+  font-weight: 800;
+}
+
+.commerce-v2 :where(.order-detail-section, .bill-detail-section) > header span,
+.commerce-v2 :where(.order-timeline, .bill-timeline) summary span {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+}
+
+.commerce-v2
+  :where(
+    .order-detail-item,
+    .bill-items-list article,
+    .bill-payments-list article
+  ) {
+  padding: 0.75rem;
+  border-color: var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-canvas-soft);
+}
+
+.commerce-v2 :where(.order-production-list > div, .order-bill-link) {
+  min-block-size: 2.75rem;
+  padding-inline: 0.75rem;
+  border-radius: var(--ros-radius-sm);
+}
+
+.commerce-v2 .order-bill-link {
+  border-color: color-mix(in srgb, var(--ros-success) 24%, transparent);
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
+.commerce-v2 :where(.bill-workflow-action, .register-payment-form) {
+  gap: 0.8rem;
+  padding: 1rem;
+  border: 1px solid color-mix(in srgb, var(--ros-brand) 25%, transparent);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-brand-soft);
+}
+
+.commerce-v2 .bill-workflow-action > div > span,
+.commerce-v2 .payment-form-heading span {
+  color: var(--ros-brand-strong);
+  font-size: var(--ros-text-2xs);
+  font-weight: 850;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.commerce-v2 .bill-workflow-action p {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  line-height: 1.5;
+}
+
+.commerce-v2
+  :where(.bill-workflow-action, .register-payment-form, .billing-confirmation)
+  button.is-primary,
+.commerce-v2 :where(.ndl-submit, .cash-form button.is-primary) {
+  border-color: transparent;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-gradient-brand);
+  color: var(--ros-on-brand);
+  box-shadow: var(--ros-shadow-brand);
+}
+
+.commerce-v2
+  :where(.payment-form-fields, .ndl-fields)
+  :where(input, select, textarea),
+.commerce-v2 .order-cancel-form textarea {
+  border-color: var(--ros-border-strong);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+}
+
+.commerce-v2 :where(.payment-form-warning, .billing-confirmation) {
+  border-radius: var(--ros-radius-sm);
+}
+
+.commerce-v2
+  :where(.order-detail-actions, .payment-form-actions, .bill-doc-actions)
+  button,
+.commerce-v2 .bill-open-table {
+  min-block-size: 2.5rem;
+  border-color: var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 800;
+}
+
+/* Cash -------------------------------------------------------------------- */
+
+.commerce-v2 .cash-tabs {
+  inline-size: fit-content;
+  gap: 0.35rem;
+  padding: 0.35rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-xs);
+}
+
+.commerce-v2 .cash-tabs button {
+  min-block-size: 2.5rem;
+  gap: 0.45rem;
+  padding-inline: 0.9rem;
+  border: 0;
+  border-radius: var(--ros-radius-sm);
+  background: transparent;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  font-weight: 800;
+}
+
+.commerce-v2 .cash-tabs button.is-active {
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--ros-brand) 18%, transparent);
+}
+
+.commerce-v2
+  :where(
+    .cash-unlinked-warning,
+    .cash-pending-warning,
+    .billing-cash-warning,
+    .shift-cash-warning
+  ) {
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  border-radius: var(--ros-radius-md);
+  box-shadow: var(--ros-shadow-xs);
+}
+
+.commerce-v2 .cash-unlinked-warning {
+  border-color: color-mix(in srgb, var(--ros-warning) 24%, transparent);
+  background: var(--ros-warning-soft);
+}
+
+.commerce-v2
+  :where(
+    .cash-status-bar,
+    .cash-summary-panel,
+    .cash-movements-panel,
+    .cash-payment-summary,
+    .cash-history-list,
+    .cash-report,
+    .shift-current,
+    .shift-open-panel,
+    .shift-history,
+    .cash-no-open
+  ) {
+  overflow: hidden;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-lg);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-sm), var(--ros-inset-hairline);
+}
+
+.commerce-v2 .cash-status-bar {
+  min-block-size: 4.75rem;
+  padding: 0.9rem 1.1rem;
+  background: var(--ros-surface);
+}
+
+.commerce-v2 .cash-open-dot {
+  inline-size: 0.65rem;
+  block-size: 0.65rem;
+  background: var(--ros-brand);
+  box-shadow: 0 0 0 0.3rem var(--ros-brand-soft);
+}
+
+.commerce-v2 .cash-workspace {
+  gap: 0.85rem;
+}
+
+.commerce-v2
+  :where(
+    .cash-summary-panel > header,
+    .cash-movements-panel > header,
+    .cash-payment-summary > header,
+    .cash-report > header,
+    .cash-history-list > header,
+    .shift-history > header
+  ) {
+  min-block-size: 4.5rem;
+  padding: 0.9rem 1rem;
+  border-block-end: 1px solid var(--ros-border);
+  background: var(--ros-canvas-soft);
+}
+
+.commerce-v2
+  :where(.cash-summary-panel > header, .cash-movements-panel > header)
+  h3,
+.commerce-v2 .cash-no-open h3 {
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-xl);
+  letter-spacing: -0.035em;
+}
+
+.commerce-v2
+  :where(.cash-summary-panel > header, .cash-movements-panel > header)
+  span {
+  color: var(--ros-brand-strong);
+  font-size: var(--ros-text-2xs);
+}
+
+.commerce-v2 .cash-actions {
+  flex-wrap: wrap;
+}
+
+.commerce-v2 :where(.cash-actions, .cash-report-actions) button,
+.commerce-v2
+  :where(
+    .cash-unlinked-review-btn,
+    .cash-unlinked-ignore-btn,
+    .cash-unlinked-outside
+  ) {
+  min-block-size: 2.35rem;
+  gap: 0.4rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 800;
+}
+
+.commerce-v2 .cash-equation {
+  padding: 0.75rem 1rem 1rem;
+}
+
+.commerce-v2 .cash-equation > div {
+  min-block-size: 2.65rem;
+  border-color: var(--ros-border);
+}
+
+.commerce-v2 .cash-equation-total {
+  margin-block-start: 0.5rem;
+  padding: 1rem;
+  border: 1px solid color-mix(in srgb, var(--ros-brand) 25%, transparent);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-brand-soft);
+}
+
+.commerce-v2 .cash-equation-total dd {
+  color: var(--ros-brand-strong);
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-xl);
+  font-variant-numeric: tabular-nums;
+}
+
+.commerce-v2 .cash-movements-list article {
+  min-block-size: 4.25rem;
+  padding: 0.8rem 1rem;
+  border-color: var(--ros-border);
+}
+
+.commerce-v2 .cash-movement-icon,
+.commerce-v2 :where(.cash-no-open-icon, .shift-current-icon) {
+  inline-size: 2.6rem;
+  block-size: 2.6rem;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+}
+
+.commerce-v2 .cash-close-button {
+  min-block-size: 2.75rem;
+  border-color: transparent !important;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-gradient-brand) !important;
+  box-shadow: var(--ros-shadow-brand);
+}
+
+.commerce-v2 .cash-no-open > section {
+  min-block-size: 17rem;
+  padding: clamp(1.5rem, 3vw, 2.5rem);
+}
+
+.commerce-v2 .cash-no-open > aside {
+  border-color: var(--ros-border);
+  background: var(--ros-canvas-soft);
+}
+
+.commerce-v2 .cash-history-workspace {
+  gap: 0.85rem;
+}
+
+.commerce-v2 .cash-history-list > button {
+  min-block-size: 4.5rem;
+  padding: 0.85rem 1rem;
+  border-color: var(--ros-border);
+  color: var(--ros-text);
+}
+
+.commerce-v2 .cash-history-list > button.is-selected {
+  background: var(--ros-brand-soft);
+  box-shadow: inset 0.25rem 0 var(--ros-brand-action);
+}
+
+.commerce-v2 .cash-report-block > header {
+  min-block-size: 4rem;
+  padding: 0.75rem 1rem;
+  background: var(--ros-canvas-soft);
+}
+
+.commerce-v2 .cash-report-block > header > span {
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  border-radius: var(--ros-radius-sm);
+  color: var(--ros-brand-strong);
+}
+
+.commerce-v2 .cash-reconciliation-table > div {
+  min-block-size: 3.1rem;
+  padding-inline: 1rem;
+  border-color: var(--ros-border);
+}
+
+.commerce-v2 .cash-reconciliation-table :where(span, strong) {
+  font-size: var(--ros-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.commerce-v2 .cash-reconciliation-head {
+  background: var(--ros-color-ivory-200);
+  color: var(--ros-text-muted);
+}
+
+.commerce-v2 .shift-open-panel {
+  min-block-size: 15rem;
+  padding: 1.5rem;
+}
+
+.commerce-v2
+  :where(
+    .shift-open-panel input,
+    .cash-form input,
+    .cash-form select,
+    .cash-form textarea
+  ) {
+  min-block-size: var(--ros-control-md);
+  border-color: var(--ros-border-strong);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+}
+
+.commerce-v2 .shift-history > div > article {
+  min-block-size: 4.35rem;
+  padding-inline: 1rem;
+  border-color: var(--ros-border);
+}
+
+/* Modals, payment and order intake --------------------------------------- */
+
+.commerce-v2 :where(.cash-dialog-backdrop, .ndl-overlay) {
+  background: rgba(6, 26, 18, 0.62);
+  backdrop-filter: blur(0.3rem);
+}
+
+.commerce-v2 :where(.cash-dialog, .ndl-modal) {
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: var(--ros-radius-lg);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-lg), var(--ros-inset-hairline);
+}
+
+.commerce-v2 :where(.cash-dialog > header, .ndl-head) {
+  min-block-size: 4.75rem;
+  padding: 0.9rem 1rem;
+  border-color: var(--ros-border);
+  background: var(--ros-canvas-soft);
+}
+
+.commerce-v2 :where(.cash-dialog > header > span, .order-intake-title > span) {
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+}
+
+.commerce-v2 :where(.cash-dialog, .ndl-modal) h3 {
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-xl);
+  letter-spacing: -0.035em;
+}
+
+.commerce-v2 .cash-form {
+  gap: 1rem;
+  padding: 1rem;
+}
+
+.commerce-v2 .cash-form label,
+.commerce-v2 .ndl-fields label {
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+}
+
+.commerce-v2 :where(.cash-form footer button, .ndl-x, .ndl-stepper button) {
+  min-block-size: 2.5rem;
+  border-radius: var(--ros-radius-sm);
+  font-size: var(--ros-text-xs);
+}
+
+.commerce-v2
+  :where(.cash-form-error, .cash-close-warning, .ndl-err, .payment-form-error) {
+  border-color: color-mix(in srgb, var(--ros-danger) 24%, transparent);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+  font-size: var(--ros-text-xs);
+}
+
+.commerce-v2
+  :where(
+    .cash-close-summary,
+    .cash-difference-preview,
+    .cash-physical-notice,
+    .cash-close-methods,
+    .cash-close-pending
+  ) {
+  border-radius: var(--ros-radius-sm);
+}
+
+.commerce-v2 .cash-physical-notice {
+  border-color: color-mix(in srgb, var(--ros-success) 24%, transparent);
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
+.commerce-v2 :where(.cash-close-methods-head, .cash-reconciliation-head) {
+  min-block-size: 2.4rem !important;
+  font-size: var(--ros-text-2xs);
+  letter-spacing: 0.045em;
+}
+
+.commerce-v2 .order-channel-grid {
+  gap: 0.75rem;
+}
+
+.commerce-v2 .order-channel-grid button,
+.commerce-v2 .ndl-prod {
+  border-color: var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text);
+  transition:
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    box-shadow var(--ros-duration-base) var(--ros-ease-standard),
+    transform var(--ros-duration-base) var(--ros-ease-enter);
+}
+
+.commerce-v2 :where(.order-channel-grid button, .ndl-prod):hover {
+  border-color: color-mix(in srgb, var(--ros-brand) 36%, transparent);
+  background: var(--ros-brand-soft);
+  box-shadow: var(--ros-shadow-sm);
+  transform: translateY(-2px);
+}
+
+.commerce-v2 .ndl-prod.is-picked {
+  border-color: var(--ros-brand-action);
+  background: var(--ros-brand-soft);
+  box-shadow: 0 0 0 0.2rem var(--ros-highlight);
+}
+
+.commerce-v2
+  :where(.ndl-menu-search, .cash-unlinked-target)
+  :where(input, select) {
+  border-color: var(--ros-border-strong);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+}
+
+.commerce-v2 .cash-unlinked-row {
+  min-block-size: 4.25rem;
+  border-color: var(--ros-border);
+  background: var(--ros-surface);
+}
+
+.commerce-v2 .cash-unlinked-row:hover {
+  background: var(--ros-brand-soft);
+}
+
+/* Messages and access states --------------------------------------------- */
+
+.commerce-v2 :where(.orders-message, .billing-message, .cash-message) {
+  min-block-size: 3.25rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid color-mix(in srgb, var(--ros-brand) 30%, transparent);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-color-forest-900);
+  color: var(--ros-text-inverse);
+  box-shadow: var(--ros-shadow-lg);
+  font-size: var(--ros-text-sm);
+}
+
+.commerce-v2 :where(.orders-message, .billing-message, .cash-message) button {
+  border: 0;
+  border-radius: var(--ros-radius-xs);
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--ros-text-inverse);
+}
+
+.commerce-v2:where(
+  .orders-access-state,
+  .billing-access-state,
+  .cash-access-state
+) {
+  min-block-size: min(36rem, calc(100dvh - 10rem));
+  gap: 0.65rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-xl);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-sm);
+  color: var(--ros-text-muted);
+}
+
+.commerce-v2:where(
+    .orders-access-state,
+    .billing-access-state,
+    .cash-access-state
+  )
+  strong {
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-2xl);
+}
+
+.commerce-v2:where(
+    .orders-access-state,
+    .billing-access-state,
+    .cash-access-state
+  )
+  span {
+  font-size: var(--ros-text-sm);
+}
+
+/* Responsive composition ------------------------------------------------- */
+
+@media (max-width: 82.5rem) {
+  .commerce-v2 :where(.orders-metric, .billing-metric, .cash-metric) {
+    min-block-size: 4.75rem;
+    padding: 0.85rem;
+  }
+}
+
+@media (max-width: 64rem) {
+  .commerce-v2
+    :where(.orders-center-header, .billing-center-header, .cash-center-header) {
+    min-block-size: 3.75rem;
+  }
+
+  .commerce-v2 :where(.orders-workspace, .billing-workspace) {
+    min-block-size: auto;
+  }
+
+  .commerce-v2 :where(.orders-list-panel, .billing-list-panel) {
+    min-block-size: 24rem;
+  }
+}
+
+@media (max-width: 47.5rem) {
+  .commerce-v2::before {
+    inset: -0.75rem;
+  }
+
+  .commerce-v2
+    :where(.orders-center-header, .billing-center-header, .cash-center-header) {
+    min-block-size: auto;
+    align-items: flex-start;
+    padding: 1.15rem;
+  }
+
+  .commerce-v2 :where(.orders-head-actions, .cash-header-actions) {
+    inline-size: 100%;
+    justify-content: flex-start;
+  }
+
+  .commerce-v2 :where(.orders-toolbar, .billing-toolbar) {
+    padding: 0.65rem;
+  }
+
+  .commerce-v2 :where(.orders-metric, .billing-metric, .cash-metric) {
+    min-block-size: 4.5rem;
+  }
+
+  .commerce-v2 :where(.order-detail-panel, .bill-detail-panel):not(.is-empty) {
+    z-index: var(--ros-z-overlay);
+    padding: 1rem;
+    border-radius: 0;
+  }
+
+  .commerce-v2 .cash-status-bar {
+    gap: 0.75rem;
+  }
+
+  .commerce-v2 .cash-tabs {
+    inline-size: 100%;
+    overflow-x: auto;
+  }
+
+  .commerce-v2 .cash-tabs button {
+    flex: 1 0 max-content;
+  }
+
+  .commerce-v2 .cash-no-open > section {
+    grid-template-columns: 2.75rem minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .commerce-v2 .cash-no-open > section button {
+    grid-column: 1 / -1;
+  }
+
+  .commerce-v2 :where(.cash-reconciliation-table, .cash-close-methods) {
+    overflow-x: auto;
+  }
+
+  .commerce-v2
+    :where(
+      .cash-reconciliation-table > div,
+      .cash-close-methods-head,
+      .cash-close-method-row
+    ) {
+    min-inline-size: 37.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .commerce-v2 *,
+  .commerce-v2 *::before,
+  .commerce-v2 *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+.commerce-v2 :is(
+  .orders-pagination button,
+  .billing-pagination button,
+  .order-detail-header button,
+  .bill-detail-header button
+) {
+  min-inline-size: 2.5rem;
+  min-block-size: 2.5rem;
+}
+
+@media (pointer: coarse) {
+  .commerce-v2 :is(
+    .orders-pagination button,
+    .billing-pagination button,
+    .order-detail-header button,
+    .bill-detail-header button
+  ) {
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+  }
+}
+
+@media print {
+  .commerce-v2::before,
+  .commerce-v2
+    :where(
+      .orders-center-header,
+      .billing-center-header,
+      .cash-center-header
+    )::after {
+    display: none;
+  }
+
+  .commerce-v2
+    :where(.orders-center-header, .billing-center-header, .cash-center-header) {
+    border: 1px solid #cbd5cf;
+    background: #fff;
+    box-shadow: none;
+    color: #07130e;
+  }
+
+  .commerce-v2
+    :where(.orders-center-header, .billing-center-header, .cash-center-header)
+    h2 {
+    color: #07130e;
+  }
+}

@@ -4,8 +4,8 @@ import { gzipSync } from "node:zlib";
 
 const dist = join(process.cwd(), "apps", "web", "dist");
 const assetsDir = join(dist, "assets");
-const files = readdirSync(assetsDir).map((name) => {
-  const content = readFileSync(join(assetsDir, name));
+const files = assetFiles(assetsDir).map(({ name, path }) => {
+  const content = readFileSync(path);
   return { name, raw: content.length, gzip: gzipSync(content).length };
 });
 
@@ -56,4 +56,14 @@ function largest(list, label) {
 
 function kib(bytes) {
   return `${(bytes / KIB).toFixed(2)} KiB`;
+}
+
+function assetFiles(directory, prefix = "") {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const name = prefix ? `${prefix}/${entry.name}` : entry.name;
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) return assetFiles(path, name);
+    if (entry.isFile()) return [{ name, path }];
+    return [];
+  });
 }

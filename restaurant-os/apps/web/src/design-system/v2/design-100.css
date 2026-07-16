@@ -1,0 +1,211 @@
+/*
+ * Restaurant OS — Design 100 guardrail
+ *
+ * This layer is intentionally loaded after the legacy styles. It gives every
+ * authenticated V2 surface the same flat visual grammar while older modules
+ * are migrated without changing their business contracts.
+ */
+
+[data-ui-version="2"] {
+  --ros-canvas: #f4f6f4;
+  --ros-canvas-soft: #f8faf8;
+  --ros-surface: #ffffff;
+  --ros-surface-raised: #ffffff;
+  --ros-brand: #1b9560;
+  --ros-brand-action: #126b43;
+  --ros-brand-strong: #0d5234;
+  --ros-brand-soft: #e2f3e9;
+  background-color: var(--ros-canvas);
+}
+
+[data-ui-version="2"] :where(
+  .menu-center,
+  .inventory-center,
+  .cust-page,
+  .rsv-page,
+  .rep-page,
+  .set-page,
+  .adm-page
+) {
+  min-inline-size: 0;
+  background-color: transparent;
+  background-image: none;
+}
+
+/* One title per route: the application topbar owns the H1. */
+[data-ui-version="2"] :where(
+  .menu-center-header,
+  .inventory-header,
+  .cust-head,
+  .rsv-head,
+  .rep-head,
+  .set-head,
+  .adm-head
+) {
+  min-block-size: 3.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0 0 0.85rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+  background-image: none;
+  box-shadow: var(--ros-shadow-xs);
+  color: var(--ros-text);
+}
+
+[data-ui-version="2"] :where(
+  .menu-center-header h2,
+  .inventory-header h2,
+  .cust-head h2,
+  .rsv-head h2,
+  .rep-head > div > h2,
+  .set-head > h2,
+  .adm-head h2
+) {
+  display: none;
+}
+
+[data-ui-version="2"] :where(
+  .menu-center-header > div:first-child > span,
+  .inventory-header > div:first-child > span,
+  .cust-head .cc-kicker,
+  .rsv-head .cc-kicker,
+  .rep-head .cc-kicker,
+  .set-head .cc-kicker,
+  .adm-head .cc-kicker
+) {
+  color: var(--ros-brand-strong);
+  font-size: var(--ros-text-2xs);
+  font-weight: 820;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+[data-ui-version="2"] :where(.cust-head p, .rsv-head p, .set-head p, .adm-head p) {
+  margin: 0.18rem 0 0;
+  max-inline-size: 62ch;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  line-height: 1.45;
+}
+
+/* A single control geometry across operational and management screens. */
+[data-ui-version="2"] :where(
+  .cust-primary,
+  .cust-ghost,
+  .adm-ghost,
+  .set-ghost,
+  .rep-ghost,
+  .alr-ghost,
+  .menu-live,
+  .inventory-live,
+  .orders-live,
+  .billing-live,
+  .cash-live
+) {
+  min-block-size: var(--ros-control-md);
+  border-radius: var(--ros-radius-sm);
+}
+
+[data-ui-version="2"] :where(.cust-primary, .doc-print-btn-primary) {
+  border-color: var(--ros-brand-action);
+  background: var(--ros-brand-action);
+  background-image: none;
+  color: var(--ros-on-brand);
+  box-shadow: none;
+}
+
+[data-ui-version="2"] :where(
+  .cust-head-actions,
+  .rsv-head-actions,
+  .rep-actions,
+  .adm-head-actions,
+  .set-head-actions,
+  .cash-header-actions,
+  .orders-head-actions
+) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* Shared modal language: white working surface, quiet backdrop, no glow. */
+[data-ui-version="2"] :where(
+  .cust-modal-backdrop,
+  .inventory-dialog-backdrop,
+  .salon-modal-backdrop,
+  .cash-dialog-backdrop,
+  .ndl-overlay,
+  .rd-modal-backdrop,
+  .doc-modal-backdrop
+) {
+  background: rgb(7 19 14 / 58%);
+  background-image: none;
+  backdrop-filter: blur(4px);
+}
+
+[data-ui-version="2"] :where(
+  .cust-modal,
+  .inventory-dialog,
+  .salon-modal,
+  .cash-dialog,
+  .ndl-modal,
+  .rd-modal,
+  .doc-modal
+) {
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-lg);
+  background: var(--ros-surface);
+  background-image: none;
+  box-shadow: 0 28px 72px rgb(7 19 14 / 24%);
+}
+
+[data-ui-version="2"] :where(
+  .salon-modal-head,
+  .inventory-dialog > header,
+  .cash-dialog > header,
+  .ndl-head,
+  .rd-modal-head,
+  .doc-modal-head
+) {
+  border-block-end: 1px solid var(--ros-border);
+  background: var(--ros-canvas-soft);
+  background-image: none;
+}
+
+/* Color communicates status; shape/text remain available without color. */
+[data-ui-version="2"] :where(.is-active, .is-selected):focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--ros-focus-color) 38%, transparent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 47.5rem) {
+  [data-ui-version="2"] :where(
+    .menu-center-header,
+    .inventory-header,
+    .cust-head,
+    .rsv-head,
+    .rep-head,
+    .set-head,
+    .adm-head
+  ) {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-ui-version="2"] *,
+  [data-ui-version="2"] *::before,
+  [data-ui-version="2"] *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}

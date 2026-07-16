@@ -11,6 +11,7 @@ import {
   type PaymentMethod,
 } from "../../lib/api";
 import { CourierOperationsModal } from './CourierOperationsModal';
+import './delivery-v2.css';
 
 /**
  * ROTAS & ENTREGAS — mapa VIVO. Roteamento de rua real (OSRM, vindo do backend),
@@ -21,13 +22,19 @@ import { CourierOperationsModal } from './CourierOperationsModal';
  */
 
 const STATUS_META: Record<DeliveryDto["status"], { label: string; color: string }> = {
-  PENDING: { label: "Pendente", color: "#f59e0b" },
-  ASSIGNED: { label: "Atribuída", color: "#3b82f6" },
-  DISPATCHED: { label: "Em rota", color: "#8b5cf6" },
-  DELIVERED: { label: "Entregue", color: "#16a34a" },
-  CANCELLED: { label: "Cancelada", color: "#94a3b8" },
+  PENDING: { label: "Pendente", color: "#8a5a00" },
+  ASSIGNED: { label: "Atribuída", color: "#2458b8" },
+  DISPATCHED: { label: "Em rota", color: "#6941a5" },
+  DELIVERED: { label: "Entregue", color: "#137a47" },
+  CANCELLED: { label: "Cancelada", color: "#59636f" },
 };
-const COURIER_COLORS = ["#2563eb", "#db2777", "#0891b2", "#ca8a04", "#7c3aed"];
+const COURIER_COLORS = ["#2458b8", "#b91c5c", "#0e7490", "#8a5a00", "#6941a5"];
+
+function nameInteractiveMarker(marker: L.Marker, label: string) {
+  const element = marker.getElement();
+  element?.setAttribute("aria-label", label);
+  element?.setAttribute("title", label);
+}
 
 function vehicleMarkerHtml(vehicle: string, color: string, courierName: string, returning: boolean): string {
   const initials = escapeHtml(courierName.split(/\s+/).slice(0, 2).map((part) => part[0] ?? '').join('').toUpperCase() || 'MT');
@@ -38,7 +45,40 @@ function vehicleMarkerHtml(vehicle: string, color: string, courierName: string, 
       : '<rect class="rd-veh-wheel" x="27" y="5" width="10" height="16" rx="5"/><rect class="rd-veh-wheel" x="27" y="43" width="10" height="16" rx="5"/><path d="M32 18 21 34l11 13 11-13-11-16Z"/><rect class="rd-veh-seat" x="27" y="27" width="10" height="16" rx="5"/>';
   return `<div class="rd-veh${returning ? ' is-returning' : ''}" style="--rd:${color}"><span class="rd-veh-tag"><b>${initials}</b><em>${returning ? 'retorno' : 'entrega'}</em></span><i class="rd-veh-signal"></i><svg class="rd-vehicle-art" viewBox="0 0 64 64" aria-hidden="true">${art}<path class="rd-veh-arrow" d="M32 1 25 10h14Z"/></svg></div>`;
 }
-const VEH_EMOJI: Record<string, string> = { MOTO: "🛵", BIKE: "🚲", CAR: "🚗" };
+
+function originMarkerHtml(): string {
+  return '<div class="rd-pin rd-pin-origin" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5v8.25A1.25 1.25 0 0 1 18.75 20H5.25A1.25 1.25 0 0 1 4 18.75Z"/><path d="M9.5 20v-5.5h5V20"/></svg></div>';
+}
+
+function CourierVehicleIcon({ vehicle }: { vehicle: string }) {
+  if (vehicle === "CAR") {
+    return (
+      <svg viewBox="0 0 32 32" aria-hidden="true">
+        <path d="m7 18 2.4-7.2A2.7 2.7 0 0 1 12 9h8a2.7 2.7 0 0 1 2.6 1.8L25 18" />
+        <path d="M5.5 18.5h21v6h-21z" />
+        <circle cx="9" cy="25" r="2" />
+        <circle cx="23" cy="25" r="2" />
+        <path d="M9 17h14" />
+      </svg>
+    );
+  }
+  if (vehicle === "BIKE") {
+    return (
+      <svg viewBox="0 0 32 32" aria-hidden="true">
+        <circle cx="8" cy="23" r="5" />
+        <circle cx="24" cy="23" r="5" />
+        <path d="m8 23 5-10 5 10H8Zm5-10h6l5 10m-8-14h4" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 32 32" aria-hidden="true">
+      <circle cx="7" cy="23" r="4" />
+      <circle cx="25" cy="23" r="4" />
+      <path d="m7 23 6-9h6l6 9M13 14l3 9m1-12h5m-3 3 3 4" />
+    </svg>
+  );
+}
 
 const brl = (c: number) => (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const km = (m: number) => (m / 1000).toFixed(1);
@@ -119,7 +159,6 @@ interface Vehicle {
   durationSec: number;
   dispatchedMs: number;
   color: string;
-  emoji: string;
   marker: L.Marker;
   traveled: L.Polyline;
   remaining: L.Polyline;
@@ -197,7 +236,31 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
     return m;
   }, [data?.couriers]);
 
-  const serverNow = () => Date.now() + clockOffset.current;
+  const movingSignature = useMemo(
+    () =>
+      (data?.deliveries ?? [])
+        .filter((delivery) => {
+          const returning =
+            delivery.status === "DELIVERED" && !delivery.returnedAt;
+          const moving = delivery.status === "DISPATCHED" || returning;
+          const startedAt = returning
+            ? delivery.deliveredAt
+            : delivery.dispatchedAt;
+          return (
+            moving &&
+            Boolean(startedAt) &&
+            Array.isArray(delivery.routeGeometry) &&
+            delivery.routeGeometry.length >= 2
+          );
+        })
+        .map(
+          (delivery) =>
+            `${delivery.id}:${delivery.status}:${delivery.returnedAt ?? ""}`,
+        )
+        .sort()
+        .join("|"),
+    [data?.deliveries],
+  );
 
   // Init do mapa (uma vez). O tile-layer é gerido por outro effect (troca de estilo).
   useEffect(() => {
@@ -282,8 +345,10 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
 
     // Origem.
     L.marker([data.origin.lat, data.origin.lng], {
-      icon: L.divIcon({ className: "", html: `<div class="rd-pin rd-pin-origin">🏠</div>`, iconSize: [32, 32], iconAnchor: [16, 16] }),
+      icon: L.divIcon({ className: "", html: originMarkerHtml(), iconSize: [36, 36], iconAnchor: [18, 18] }),
       zIndexOffset: 1000,
+      interactive: false,
+      keyboard: false,
     }).addTo(stat);
 
     for (const d of data.deliveries) {
@@ -294,9 +359,13 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
       }
       const meta = STATUS_META[d.status];
       const label = d.routeSeq ? `<b>${d.routeSeq}</b>` : d.status === 'DELIVERED' ? '<b>✓</b>' : '';
+      const markerLabel = `${d.code}, ${d.customerName}, ${meta.label}`;
       const m = L.marker([d.lat, d.lng], {
         icon: L.divIcon({ className: "", html: `<div class="rd-pin rd-pin-drop" style="--rd:${meta.color}">${label}</div>`, iconSize: [26, 26], iconAnchor: [13, 26] }),
+        title: markerLabel,
+        alt: markerLabel,
       }).addTo(stat);
+      nameInteractiveMarker(m, markerLabel);
       deliveryMarkers.current.set(d.id, m);
       m.bindTooltip(
         `${escapeHtml(d.code)} · ${escapeHtml(d.customerName)}<br>${escapeHtml(d.neighborhood ?? d.addressLine)} · ${brl(d.totalCents)}`,
@@ -311,27 +380,32 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
         const routePoints = d.routeGeometry.map(([lng, lat]) => [lat, lng] as [number, number]);
         const pts = capRoutePoints(returning ? routePoints.reverse() : routePoints);
         const { cum, total } = cumulative(pts);
-        const color = d.courierId ? courierColor.get(d.courierId) ?? "#2563eb" : "#8b5cf6";
+        const color = d.courierId
+          ? courierColor.get(d.courierId) ?? "#2458b8"
+          : STATUS_META.DISPATCHED.color;
         const vehName = data.couriers.find((c) => c.id === d.courierId)?.vehicle ?? "MOTO";
         L.polyline(pts, { color, weight: 13, opacity: 0.11, lineCap: 'round', interactive: false, className: 'rd-live-route-halo' }).addTo(vlayer);
         const remaining = L.polyline(pts, { color, weight: 4, opacity: 0.46, dashArray: "7 11", lineCap: 'round', className: 'rd-live-route-remaining' }).addTo(vlayer);
         const traveled = L.polyline([pts[0]], { color, weight: 6, opacity: 0.98, lineCap: 'round', lineJoin: 'round', className: 'rd-live-route-traveled' }).addTo(vlayer);
+        const vehicleLabel = `${d.courierName ?? "Entregador"}, ${returning ? "retornando ao restaurante" : `em rota para ${d.customerName}`}`;
         const marker = L.marker(pts[0], {
-          icon: L.divIcon({ className: "", html: `<div class="rd-veh" style="--rd:${color}"><span>${VEH_EMOJI[vehName] ?? "🛵"}</span></div>`, iconSize: [30, 30], iconAnchor: [15, 15] }),
+          icon: L.divIcon({
+            className: "rd-vehicle-marker",
+            html: vehicleMarkerHtml(vehName, color, d.courierName ?? 'Entregador', returning),
+            iconSize: [72, 72],
+            iconAnchor: [36, 36],
+          }),
           zIndexOffset: 900,
+          title: vehicleLabel,
+          alt: vehicleLabel,
         }).addTo(vlayer);
-        marker.setIcon(L.divIcon({
-          className: "rd-vehicle-marker",
-          html: vehicleMarkerHtml(vehName, color, d.courierName ?? 'Entregador', returning),
-          iconSize: [72, 72],
-          iconAnchor: [36, 36],
-        }));
+        nameInteractiveMarker(marker, vehicleLabel);
         marker.on("click", () => setSelectedId(d.id));
         vehicles.current.set(d.id, {
           pts, cum, total,
           durationSec: returning ? (d.returnRouteDurationSec ?? d.routeDurationSec ?? 600) : (d.routeDurationSec ?? (d.etaMinutes ?? 15) * 60),
           dispatchedMs: Date.parse(movementStartedAt),
-          color, emoji: VEH_EMOJI[vehName] ?? "🛵",
+          color,
           marker, traveled, remaining, lastIdx: -1,
         });
       }
@@ -412,10 +486,17 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
     }
   }, [selectedId, data, routePlanningId]);
 
-  // Atualização limitada a 10 fps: visualmente fluida sem ocupar a thread principal.
+  // Renderiza apenas enquanto existe uma rota ativa. O rAF acompanha a janela,
+  // pausa em abas ocultas e é limitado a 10 fps para preservar a thread principal.
   useEffect(() => {
-    const step = () => {
-      const t = serverNow();
+    if (!movingSignature) return;
+
+    const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let frame = 0;
+    let lastFrameAt = 0;
+
+    const renderVehicles = () => {
+      const t = Date.now() + clockOffset.current;
       for (const [id, v] of vehicles.current) {
         const elapsed = ((t - v.dispatchedMs) / 1000) * simRef.current;
         const frac = Math.max(0, Math.min(1, v.durationSec > 0 ? elapsed / v.durationSec : 1));
@@ -436,9 +517,31 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
         }
       }
     };
-    const timer = window.setInterval(step, 100);
-    return () => window.clearInterval(timer);
-  }, []);
+
+    const tick = (timestamp: number) => {
+      if (timestamp - lastFrameAt >= 100) {
+        renderVehicles();
+        lastFrameAt = timestamp;
+      }
+      frame = window.requestAnimationFrame(tick);
+    };
+
+    const syncMotion = () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      frame = 0;
+      renderVehicles();
+      if (!motionPreference.matches) {
+        frame = window.requestAnimationFrame(tick);
+      }
+    };
+
+    syncMotion();
+    motionPreference.addEventListener("change", syncMotion);
+    return () => {
+      motionPreference.removeEventListener("change", syncMotion);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, [movingSignature]);
 
   if (!token) return null;
 
@@ -512,7 +615,8 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
       <aside className="rd-panel">
         <header className="rd-head">
           <div>
-            <h2><Bike size={18} /> Rotas &amp; Entregas</h2>
+            <span className="rd-head-kicker"><Bike size={15} /> Despacho ao vivo</span>
+            <strong className="rd-head-title">Malha da filial</strong>
             <p>
               Mapa vivo · {data?.origin?.name ?? "—"}
               {data && (
@@ -581,7 +685,9 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
             const route = data?.intel.routes.find((r) => r.courierId === c.id) ?? null;
             return (
               <div key={c.id} className="rd-courier">
-                <span className="rd-courier-dot" style={{ background: courierColor.get(c.id) }}>{VEH_EMOJI[c.vehicle] ?? "🛵"}</span>
+                <span className="rd-courier-dot" style={{ color: courierColor.get(c.id) }}>
+                  <CourierVehicleIcon vehicle={c.vehicle} />
+                </span>
                 <div className="rd-courier-body">
                   <strong>{c.name}</strong>
                   <span className={`rd-courier-st st-${c.status}`}>

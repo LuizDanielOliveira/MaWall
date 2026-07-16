@@ -1,0 +1,974 @@
+{
+  "version": 1,
+  "purpose": "Cross-platform structural baseline for the 30-case browser quality matrix.",
+  "screenshotPolicy": "PNG SHA-256 values are diagnostic evidence only; pixel hashes do not block cross-OS builds.",
+  "updateCommand": "pnpm check:web:browser:update",
+  "entries": {
+    "desktop:/app/alerts": {
+      "signatureSha256": "7e8f8affe4178e9081ed501f50d763044841906877457c1a1a5328ba9f43fa16",
+      "contract": {
+        "path": "/app/alerts",
+        "viewport": "desktop",
+        "readySelector": ".alr-page",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "div",
+          "id": null,
+          "classes": [
+            "alr-page"
+          ]
+        },
+        "mainVisible": true,
+        "h1Text": "Central operacional",
+        "stableVisibleTextLengthBand": 1440,
+        "visibleInteractiveCount": 36,
+        "visibleSectionCount": 2,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 6
+      }
+    },
+    "desktop:/app/bar": {
+      "signatureSha256": "c1a3c97062fdaa49cd9cb2f4361aa3b8e6f8ec16d07eafedcfa149967838affa",
+      "contract": {
+        "path": "/app/bar",
+        "viewport": "desktop",
+        "readySelector": ".production-page-stack .production-board",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "section",
+          "id": null,
+          "classes": [
+            "density-comfortable",
+            "production-board",
+            "production-board-kds"
+          ]
+        },
+        "mainVisible": true,
+        "h1Text": "Bar",
+        "stableVisibleTextLengthBand": 1408,
+        "visibleInteractiveCount": 43,
+        "visibleSectionCount": 1,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 5
+      }
+    },
+    "desktop:/app/billing": {
+      "signatureSha256": "7834aa372f732910613064f37ea1d403aedc500260ee3f9082acc2276aa70480",
+      "contract": {
+        "path": "/app/billing",
+        "viewport": "desktop",
+        "readySelector": ".commerce-v2--billing",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "section",
+          "id": null,
+          "classes": [
+            "billing-center",
+            "commerce-v2",
+            "commerce-v2--billing"
+          ]
+        },
+        "mainVisible": true,
+        "h1Text": "Conta",
+        "stableVisibleTextLengthBand": 1600,
+        "visibleInteractiveCount": 32,
+        "visibleSectionCount": 1,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 6
+      }
+    },
+    "desktop:/app/cash": {
+      "signatureSha256": "d2f984b144798d52f9be3b5fc1501c518f0316cffcb12215092a24cb3732c3ee",
+      "contract": {
+        "path": "/app/cash",
+        "viewport": "desktop",
+        "readySelector": ".commerce-v2--cash",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "section",
+          "id": null,
+          "classes": [
+            "cash-center",
+            "commerce-v2",
+            "commerce-v2--cash"
+          ]
+        },
+        "mainVisible": true,
+        "h1Text": "Caixa",
+        "stableVisibleTextLengthBand": 1344,
+        "visibleInteractiveCount": 30,
+        "visibleSectionCount": 2,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 7
+      }
+    },
+    "desktop:/app/customers": {
+      "signatureSha256": "7a8fb2bad9208294488e788e4f03f7e2d42faddffb70864b122b7d2e25333591",
+      "contract": {
+        "path": "/app/customers",
+        "viewport": "desktop",
+        "readySelector": ".cust-page",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "div",
+          "id": null,
+          "classes": [
+            "cust-page"
+          ]
+        },
+        "mainVisible": true,
+        "h1Text": "Clientes",
+        "stableVisibleTextLengthBand": 1280,
+        "visibleInteractiveCount": 27,
+        "visibleSectionCount": 2,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 5
+      }
+    },
+    "desktop:/app/delivery": {
+      "signatureSha256": "d33786184f8fdfc1b07821a0613ac56776218613f94966494f06dbccf565fb62",
+      "contract": {
+        "path": "/app/delivery",
+        "viewport": "desktop",
+        "readySelector": ".rd-page",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "div",
+          "id": null,
+          "classes": [
+            "rd-page"
+          ]
+        },
+        "mainVisible": true,
+        "h1Text": "Rotas & Entregas",
+        "stableVisibleTextLengthBand": 1536,
+        "visibleInteractiveCount": 43,
+        "visibleSectionCount": 3,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 6
+      }
+    },
+    "desktop:/app/floor": {
+      "signatureSha256": "39b01cc554eda5a3d9f92680feb74080eb397a15d2261e6253502492a27a127d",
+      "contract": {
+        "path": "/app/floor",
+        "viewport": "desktop",
+        "readySelector": ".salon-page.ros-floor-v2",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "div",
+          "id": null,
+          "classes": [
+            "ros-floor-v2",
+            "salon-page",
+            "view-operation"
+          ]
+        },
+        "mainVisible": true,
+        "h1Text": "Mapa do salão",
+        "stableVisibleTextLengthBand": 1824,
+        "visibleInteractiveCount": 43,
+        "visibleSectionCount": 3,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 5
+      }
+    },
+    "desktop:/app/integrations": {
+      "signatureSha256": "c31315147c67469737e86648449850f275d9f307de6ed69e5a945110ab6f52d5",
+      "contract": {
+        "path": "/app/integrations",
+        "viewport": "desktop",
+        "readySelector": "#integrations-title",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "h2",
+          "id": "integrations-title",
+          "classes": []
+        },
+        "mainVisible": true,
+        "h1Text": "Integrações",
+        "stableVisibleTextLengthBand": 1600,
+        "visibleInteractiveCount": 30,
+        "visibleSectionCount": 4,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 6
+      }
+    },
+    "desktop:/app/inventory": {
+      "signatureSha256": "b77803010b0a90e1abbfc239d003ac24bef05c6411e5789b73c4151541aa0f8e",
+      "contract": {
+        "path": "/app/inventory",
+        "viewport": "desktop",
+        "readySelector": ".inventory-center",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "section",
+          "id": null,
+          "classes": [
+            "inventory-center"
+          ]
+        },
+        "mainVisible": true,
+        "h1Text": "Estoque",
+        "stableVisibleTextLengthBand": 1664,
+        "visibleInteractiveCount": 38,
+        "visibleSectionCount": 2,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 8
+      }
+    },
+    "desktop:/app/kitchen": {
+      "signatureSha256": "329d68406b6048be03ef120c1db057dd1ff71ce27d77b8694b54e1dca768f38e",
+      "contract": {
+        "path": "/app/kitchen",
+        "viewport": "desktop",
+        "readySelector": ".production-page-stack .production-board",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "section",
+          "id": null,
+          "classes": [
+            "density-comfortable",
+            "production-board",
+            "production-board-kds"
+          ]
+        },
+        "mainVisible": true,
+        "h1Text": "Cozinha",
+        "stableVisibleTextLengthBand": 1408,
+        "visibleInteractiveCount": 43,
+        "visibleSectionCount": 1,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 5
+      }
+    },
+    "desktop:/app/menu": {
+      "signatureSha256": "94281e23c92adb4e02cc544b65fb25acd9716e4dad39ccf6c5cfce6ba6cb0940",
+      "contract": {
+        "path": "/app/menu",
+        "viewport": "desktop",
+        "readySelector": ".menu-center",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "section",
+          "id": null,
+          "classes": [
+            "menu-center"
+          ]
+        },
+        "mainVisible": true,
+        "h1Text": "Cardápio",
+        "stableVisibleTextLengthBand": 1920,
+        "visibleInteractiveCount": 42,
+        "visibleSectionCount": 3,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 11
+      }
+    },
+    "desktop:/app/onboarding": {
+      "signatureSha256": "a74f9bd063647a0b37c0952321ae03f9c3a00a1553cb1bd3ce5e42042a92c95d",
+      "contract": {
+        "path": "/app/onboarding",
+        "viewport": "desktop",
+        "readySelector": "#onboarding-title",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "h2",
+          "id": "onboarding-title",
+          "classes": []
+        },
+        "mainVisible": true,
+        "h1Text": "Implantação",
+        "stableVisibleTextLengthBand": 2048,
+        "visibleInteractiveCount": 40,
+        "visibleSectionCount": 2,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 12
+      }
+    },
+    "desktop:/app/orders": {
+      "signatureSha256": "10e40a55f68803e2aabf0540a84fa04ff4646e1663624c963b66a237699a2ace",
+      "contract": {
+        "path": "/app/orders",
+        "viewport": "desktop",
+        "readySelector": ".commerce-v2--orders",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "section",
+          "id": null,
+          "classes": [
+            "commerce-v2",
+            "commerce-v2--orders",
+            "orders-center"
+          ]
+        },
+        "mainVisible": true,
+        "h1Text": "Pedidos",
+        "stableVisibleTextLengthBand": 1504,
+        "visibleInteractiveCount": 33,
+        "visibleSectionCount": 1,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 6
+      }
+    },
+    "desktop:/app/overview": {
+      "signatureSha256": "a8080543dbe5db9d672e2410abf4f555595f24e0e09dba6c359d3029b199f0cc",
+      "contract": {
+        "path": "/app/overview",
+        "viewport": "desktop",
+        "readySelector": "#ros-overview-title",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "h2",
+          "id": "ros-overview-title",
+          "classes": []
+        },
+        "mainVisible": true,
+        "h1Text": "Visão geral",
+        "stableVisibleTextLengthBand": 3616,
+        "visibleInteractiveCount": 40,
+        "visibleSectionCount": 7,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 24
+      }
+    },
+    "desktop:/app/reports/impact": {
+      "signatureSha256": "f627d3178a9bf385d3023a55ad487d7e0c2f899ffcc881fa5551ccef322de1ea",
+      "contract": {
+        "path": "/app/reports/impact",
+        "viewport": "desktop",
+        "readySelector": "#impact-title",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "h2",
+          "id": "impact-title",
+          "classes": []
+        },
+        "mainVisible": true,
+        "h1Text": "Relatórios",
+        "stableVisibleTextLengthBand": 1888,
+        "visibleInteractiveCount": 50,
+        "visibleSectionCount": 1,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 11
+      }
+    },
+    "desktop:/app/reservations": {
+      "signatureSha256": "45967fb937457b326e0635adf8da7144c5a78050e31ba965ef44ebd9160af3ad",
+      "contract": {
+        "path": "/app/reservations",
+        "viewport": "desktop",
+        "readySelector": ".rsv-page",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "div",
+          "id": null,
+          "classes": [
+            "rsv-page",
+            "rsv-page-pro"
+          ]
+        },
+        "mainVisible": true,
+        "h1Text": "Reservas",
+        "stableVisibleTextLengthBand": 1664,
+        "visibleInteractiveCount": 38,
+        "visibleSectionCount": 7,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 6
+      }
+    },
+    "desktop:/app/settings/subscription": {
+      "signatureSha256": "e27c4c749f2dadbabab4ec0ca02b97e9d51f5998baedcc46b7a7fb6647a3f8ce",
+      "contract": {
+        "path": "/app/settings/subscription",
+        "viewport": "desktop",
+        "readySelector": "#subscription-title",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "h2",
+          "id": "subscription-title",
+          "classes": []
+        },
+        "mainVisible": true,
+        "h1Text": "Configurações",
+        "stableVisibleTextLengthBand": 1664,
+        "visibleInteractiveCount": 41,
+        "visibleSectionCount": 1,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 14
+      }
+    },
+    "desktop:/app/tables": {
+      "signatureSha256": "317f8aff3552c01cdb74f895d8b0025aa032aaa5d5909b59e629b1f1ee21cdbd",
+      "contract": {
+        "path": "/app/tables",
+        "viewport": "desktop",
+        "readySelector": ".table-directory-page",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "div",
+          "id": null,
+          "classes": [
+            "page-stack",
+            "table-directory-page"
+          ]
+        },
+        "mainVisible": true,
+        "h1Text": "Mesas",
+        "stableVisibleTextLengthBand": 1728,
+        "visibleInteractiveCount": 37,
+        "visibleSectionCount": 2,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 13
+      }
+    },
+    "desktop:/login": {
+      "signatureSha256": "7119641a3d3aa2abf4a31ad8957cdf5898dc975f3746585edf8bcb595e095ffb",
+      "contract": {
+        "path": "/login",
+        "viewport": "desktop",
+        "readySelector": "main h1",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "h1",
+          "id": "login-title",
+          "classes": []
+        },
+        "mainVisible": true,
+        "h1Text": "Entre no seu turno",
+        "stableVisibleTextLengthBand": 800,
+        "visibleInteractiveCount": 6,
+        "visibleSectionCount": 2,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 5
+      }
+    },
+    "desktop:/platform": {
+      "signatureSha256": "b18676819eecd7496501c12b1eecd32648e7d68317f9f6441fc35c6b4b40657a",
+      "contract": {
+        "path": "/platform",
+        "viewport": "desktop",
+        "readySelector": "h1.pc-title",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "h1",
+          "id": null,
+          "classes": [
+            "pc-title"
+          ]
+        },
+        "mainVisible": true,
+        "h1Text": "Operação da plataforma",
+        "stableVisibleTextLengthBand": 1120,
+        "visibleInteractiveCount": 8,
+        "visibleSectionCount": 4,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 3
+      }
+    },
+    "desktop:/platform/tenants/quality-tenant/plan": {
+      "signatureSha256": "e03844e13b9f89013b80d10b4b36fbe961ebfe0a21eb83d9d88d9be3112479a4",
+      "contract": {
+        "path": "/platform/tenants/quality-tenant/plan",
+        "viewport": "desktop",
+        "readySelector": "#pt-plan-title",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "h3",
+          "id": "pt-plan-title",
+          "classes": []
+        },
+        "mainVisible": true,
+        "h1Text": "Operação da plataforma",
+        "stableVisibleTextLengthBand": 1792,
+        "visibleInteractiveCount": 20,
+        "visibleSectionCount": 6,
+        "visibleDialogCount": 1,
+        "visibleLandmarkCount": 13
+      }
+    },
+    "mobile:/app/alerts": {
+      "signatureSha256": "5aa90a4e2f241364ddb90ab18cd15428b7bcf82927e8d155ecdf4cedacb247e8",
+      "contract": {
+        "path": "/app/alerts",
+        "viewport": "mobile",
+        "readySelector": ".alr-page",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "div",
+          "id": null,
+          "classes": [
+            "alr-page"
+          ]
+        },
+        "mainVisible": true,
+        "h1Text": "Central operacional",
+        "stableVisibleTextLengthBand": 480,
+        "visibleInteractiveCount": 13,
+        "visibleSectionCount": 2,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 4
+      }
+    },
+    "mobile:/app/bar": {
+      "signatureSha256": "154ddc6905e75278a2a0189fe85624d715ffef4e6ae6e4e6991d89f030b6d64f",
+      "contract": {
+        "path": "/app/bar",
+        "viewport": "mobile",
+        "readySelector": ".production-page-stack .production-board",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "section",
+          "id": null,
+          "classes": [
+            "density-comfortable",
+            "production-board",
+            "production-board-kds"
+          ]
+        },
+        "mainVisible": true,
+        "h1Text": "Bar",
+        "stableVisibleTextLengthBand": 416,
+        "visibleInteractiveCount": 18,
+        "visibleSectionCount": 1,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 3
+      }
+    },
+    "mobile:/app/billing": {
+      "signatureSha256": "57f2e7b83bade8570e9afe6f0ea6df114eda6e0cafafdaa456aa93be2dcbd511",
+      "contract": {
+        "path": "/app/billing",
+        "viewport": "mobile",
+        "readySelector": ".commerce-v2--billing",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "section",
+          "id": null,
+          "classes": [
+            "billing-center",
+            "commerce-v2",
+            "commerce-v2--billing"
+          ]
+        },
+        "mainVisible": true,
+        "h1Text": "Conta",
+        "stableVisibleTextLengthBand": 608,
+        "visibleInteractiveCount": 10,
+        "visibleSectionCount": 1,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 3
+      }
+    },
+    "mobile:/app/cash": {
+      "signatureSha256": "a6f9b22548f8cff320db0c36cdc6b00b6432b03cf471d2731d72516b1a1ad452",
+      "contract": {
+        "path": "/app/cash",
+        "viewport": "mobile",
+        "readySelector": ".commerce-v2--cash",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "section",
+          "id": null,
+          "classes": [
+            "cash-center",
+            "commerce-v2",
+            "commerce-v2--cash"
+          ]
+        },
+        "mainVisible": true,
+        "h1Text": "Caixa",
+        "stableVisibleTextLengthBand": 384,
+        "visibleInteractiveCount": 8,
+        "visibleSectionCount": 2,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 5
+      }
+    },
+    "mobile:/app/customers": {
+      "signatureSha256": "db0b541703307b66dd7cfd62bdd4b71bf343e6b4d0aafa4ce8ea27890b1741aa",
+      "contract": {
+        "path": "/app/customers",
+        "viewport": "mobile",
+        "readySelector": ".cust-page",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "div",
+          "id": null,
+          "classes": [
+            "cust-page"
+          ]
+        },
+        "mainVisible": true,
+        "h1Text": "Clientes",
+        "stableVisibleTextLengthBand": 320,
+        "visibleInteractiveCount": 5,
+        "visibleSectionCount": 2,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 3
+      }
+    },
+    "mobile:/app/delivery": {
+      "signatureSha256": "d6493f87fe36ed95f1b4710c5b39e6c76c3aadf93cb5fab7898eac737a9863e1",
+      "contract": {
+        "path": "/app/delivery",
+        "viewport": "mobile",
+        "readySelector": ".rd-page",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "div",
+          "id": null,
+          "classes": [
+            "rd-page"
+          ]
+        },
+        "mainVisible": true,
+        "h1Text": "Rotas & Entregas",
+        "stableVisibleTextLengthBand": 608,
+        "visibleInteractiveCount": 21,
+        "visibleSectionCount": 3,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 4
+      }
+    },
+    "mobile:/app/floor": {
+      "signatureSha256": "2172b734d7e031a49cb1d50e6d064c09d1b5c47a087173fed192ee0c9d1d2d3e",
+      "contract": {
+        "path": "/app/floor",
+        "viewport": "mobile",
+        "readySelector": ".salon-page.ros-floor-v2",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "div",
+          "id": null,
+          "classes": [
+            "ros-floor-v2",
+            "salon-page",
+            "view-operation"
+          ]
+        },
+        "mainVisible": true,
+        "h1Text": "Mapa do salão",
+        "stableVisibleTextLengthBand": 768,
+        "visibleInteractiveCount": 21,
+        "visibleSectionCount": 3,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 3
+      }
+    },
+    "mobile:/app/integrations": {
+      "signatureSha256": "93968682bf19f97b82e9efa6d9d89eb32a5ae1ea79d76d4581588e913cf2f0ba",
+      "contract": {
+        "path": "/app/integrations",
+        "viewport": "mobile",
+        "readySelector": "#integrations-title",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "h2",
+          "id": "integrations-title",
+          "classes": []
+        },
+        "mainVisible": true,
+        "h1Text": "Integrações",
+        "stableVisibleTextLengthBand": 640,
+        "visibleInteractiveCount": 8,
+        "visibleSectionCount": 4,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 4
+      }
+    },
+    "mobile:/app/inventory": {
+      "signatureSha256": "4a864450b3d0c6cc50174efcc79b9b9aed7ee74e827faa5c896f60853733a0c2",
+      "contract": {
+        "path": "/app/inventory",
+        "viewport": "mobile",
+        "readySelector": ".inventory-center",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "section",
+          "id": null,
+          "classes": [
+            "inventory-center"
+          ]
+        },
+        "mainVisible": true,
+        "h1Text": "Estoque",
+        "stableVisibleTextLengthBand": 672,
+        "visibleInteractiveCount": 16,
+        "visibleSectionCount": 2,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 6
+      }
+    },
+    "mobile:/app/kitchen": {
+      "signatureSha256": "8b9f3d4b76709395f3497c0024dc84820cb3d400382ac6a27d4a97bb78d7d460",
+      "contract": {
+        "path": "/app/kitchen",
+        "viewport": "mobile",
+        "readySelector": ".production-page-stack .production-board",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "section",
+          "id": null,
+          "classes": [
+            "density-comfortable",
+            "production-board",
+            "production-board-kds"
+          ]
+        },
+        "mainVisible": true,
+        "h1Text": "Cozinha",
+        "stableVisibleTextLengthBand": 416,
+        "visibleInteractiveCount": 18,
+        "visibleSectionCount": 1,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 3
+      }
+    },
+    "mobile:/app/menu": {
+      "signatureSha256": "fd2c123c31b053f800be2b5f844f31d24e9bc4cb4ce8cb7eba8a5c6a9bda555e",
+      "contract": {
+        "path": "/app/menu",
+        "viewport": "mobile",
+        "readySelector": ".menu-center",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "section",
+          "id": null,
+          "classes": [
+            "menu-center"
+          ]
+        },
+        "mainVisible": true,
+        "h1Text": "Cardápio",
+        "stableVisibleTextLengthBand": 800,
+        "visibleInteractiveCount": 19,
+        "visibleSectionCount": 3,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 6
+      }
+    },
+    "mobile:/app/onboarding": {
+      "signatureSha256": "5b1ea6fa032c3b4f510e408de89cf35adad8aaafa5f73fc875e9784454b1f930",
+      "contract": {
+        "path": "/app/onboarding",
+        "viewport": "mobile",
+        "readySelector": "#onboarding-title",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "h2",
+          "id": "onboarding-title",
+          "classes": []
+        },
+        "mainVisible": true,
+        "h1Text": "Implantação",
+        "stableVisibleTextLengthBand": 1120,
+        "visibleInteractiveCount": 18,
+        "visibleSectionCount": 2,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 10
+      }
+    },
+    "mobile:/app/orders": {
+      "signatureSha256": "e3974d3e6be33101d5cabb171b341fc0c2cef3398ae13f530ec7e043e54230d8",
+      "contract": {
+        "path": "/app/orders",
+        "viewport": "mobile",
+        "readySelector": ".commerce-v2--orders",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "section",
+          "id": null,
+          "classes": [
+            "commerce-v2",
+            "commerce-v2--orders",
+            "orders-center"
+          ]
+        },
+        "mainVisible": true,
+        "h1Text": "Pedidos",
+        "stableVisibleTextLengthBand": 480,
+        "visibleInteractiveCount": 11,
+        "visibleSectionCount": 1,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 3
+      }
+    },
+    "mobile:/app/overview": {
+      "signatureSha256": "64527c3694dbee25f64fc60fa82dd3a1e3ce10008ebb5c1737be0e32edbbe5de",
+      "contract": {
+        "path": "/app/overview",
+        "viewport": "mobile",
+        "readySelector": "#ros-overview-title",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "h2",
+          "id": "ros-overview-title",
+          "classes": []
+        },
+        "mainVisible": true,
+        "h1Text": "Visão geral",
+        "stableVisibleTextLengthBand": 2688,
+        "visibleInteractiveCount": 18,
+        "visibleSectionCount": 7,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 22
+      }
+    },
+    "mobile:/app/reports/impact": {
+      "signatureSha256": "7cfb89885a609f4eb515641e2af227387d3aae81a91eb5b21d84f832c05d78ec",
+      "contract": {
+        "path": "/app/reports/impact",
+        "viewport": "mobile",
+        "readySelector": "#impact-title",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "h2",
+          "id": "impact-title",
+          "classes": []
+        },
+        "mainVisible": true,
+        "h1Text": "Relatórios",
+        "stableVisibleTextLengthBand": 960,
+        "visibleInteractiveCount": 28,
+        "visibleSectionCount": 1,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 9
+      }
+    },
+    "mobile:/app/reservations": {
+      "signatureSha256": "36337b824235f95a3e609e54583e4e83747a3085f2680f08ad9c15743ee46317",
+      "contract": {
+        "path": "/app/reservations",
+        "viewport": "mobile",
+        "readySelector": ".rsv-page",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "div",
+          "id": null,
+          "classes": [
+            "rsv-page",
+            "rsv-page-pro"
+          ]
+        },
+        "mainVisible": true,
+        "h1Text": "Reservas",
+        "stableVisibleTextLengthBand": 736,
+        "visibleInteractiveCount": 16,
+        "visibleSectionCount": 7,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 4
+      }
+    },
+    "mobile:/app/settings/subscription": {
+      "signatureSha256": "8909b1b9116ac72a13df410775347ff4e10ec0fea678d505941490d36d08ff95",
+      "contract": {
+        "path": "/app/settings/subscription",
+        "viewport": "mobile",
+        "readySelector": "#subscription-title",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "h2",
+          "id": "subscription-title",
+          "classes": []
+        },
+        "mainVisible": true,
+        "h1Text": "Configurações",
+        "stableVisibleTextLengthBand": 736,
+        "visibleInteractiveCount": 19,
+        "visibleSectionCount": 1,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 12
+      }
+    },
+    "mobile:/app/tables": {
+      "signatureSha256": "326cb8b81e4d9ad2a6a18f8d36464523a9c2187c8702a4f5b8f2889ec8f7ba8f",
+      "contract": {
+        "path": "/app/tables",
+        "viewport": "mobile",
+        "readySelector": ".table-directory-page",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "div",
+          "id": null,
+          "classes": [
+            "page-stack",
+            "table-directory-page"
+          ]
+        },
+        "mainVisible": true,
+        "h1Text": "Mesas",
+        "stableVisibleTextLengthBand": 416,
+        "visibleInteractiveCount": 15,
+        "visibleSectionCount": 2,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 11
+      }
+    },
+    "mobile:/login": {
+      "signatureSha256": "ab3893be3e16bed500bf21625d36e5c211198f44c8503144f68a82170edfa219",
+      "contract": {
+        "path": "/login",
+        "viewport": "mobile",
+        "readySelector": "main h1",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "h1",
+          "id": "login-title",
+          "classes": []
+        },
+        "mainVisible": true,
+        "h1Text": "Entre no seu turno",
+        "stableVisibleTextLengthBand": 416,
+        "visibleInteractiveCount": 6,
+        "visibleSectionCount": 2,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 4
+      }
+    },
+    "mobile:/platform": {
+      "signatureSha256": "78476f020787e253e273f99ce507c3935551f74f5f8cac33589beb208b95e894",
+      "contract": {
+        "path": "/platform",
+        "viewport": "mobile",
+        "readySelector": "h1.pc-title",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "h1",
+          "id": null,
+          "classes": [
+            "pc-title"
+          ]
+        },
+        "mainVisible": true,
+        "h1Text": "Operação da plataforma",
+        "stableVisibleTextLengthBand": 1056,
+        "visibleInteractiveCount": 8,
+        "visibleSectionCount": 4,
+        "visibleDialogCount": 0,
+        "visibleLandmarkCount": 3
+      }
+    },
+    "mobile:/platform/tenants/quality-tenant/plan": {
+      "signatureSha256": "cdb4d2422a0d33e9debb752176d2e40f976b8cef609887ec1e7a7da42b591558",
+      "contract": {
+        "path": "/platform/tenants/quality-tenant/plan",
+        "viewport": "mobile",
+        "readySelector": "#pt-plan-title",
+        "readyVisible": true,
+        "readyElement": {
+          "tag": "h3",
+          "id": "pt-plan-title",
+          "classes": []
+        },
+        "mainVisible": true,
+        "h1Text": "Operação da plataforma",
+        "stableVisibleTextLengthBand": 1728,
+        "visibleInteractiveCount": 20,
+        "visibleSectionCount": 6,
+        "visibleDialogCount": 1,
+        "visibleLandmarkCount": 13
+      }
+    }
+  }
+}

@@ -1,0 +1,74 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const root = process.cwd();
+const read = (relative) => readFileSync(join(root, relative), "utf8");
+
+const visualCssFiles = [
+  "apps/web/src/design-system/v2/tokens.css",
+  "apps/web/src/design-system/v2/foundations.css",
+  "apps/web/src/design-system/v2/design-100.css",
+  "apps/web/src/login.css",
+  "apps/web/src/features/shell/operations-shell-v2.css",
+  "apps/web/src/features/overview/overview-v2.css",
+  "apps/web/src/features/floor/floor-v2.css",
+  "apps/web/src/features/floor/editor-v2.css",
+  "apps/web/src/features/commerce/commerce-v2.css",
+  "apps/web/src/features/operations/operations-v2.css",
+  "apps/web/src/features/platform/platform-v2.css",
+  "apps/web/src/components/alerts/alerts-bell.css",
+  "apps/web/src/components/delivery/delivery-v2.css",
+];
+
+const failures = [];
+const gradientPattern = /\b(?:repeating-)?(?:linear|radial|conic)-gradient\s*\(/g;
+
+for (const file of visualCssFiles) {
+  const source = read(file);
+  const gradients = [...source.matchAll(gradientPattern)];
+  if (gradients.length > 0) {
+    failures.push(`${file}: ${gradients.length} gradient(s) found`);
+  }
+}
+
+const shell = read("apps/web/src/components/layout/AppShell.tsx");
+const floor = read("apps/web/src/components/floor-map/SalonView.tsx");
+const floorCss = read("apps/web/src/features/floor/floor-v2.css");
+const delivery = [
+  read("apps/web/src/components/delivery/RoutesDeliveries.tsx"),
+  read("apps/web/src/components/delivery/CourierOperationsModal.tsx"),
+].join("\n");
+const dashboard = read("apps/web/src/pages/OperationalDashboard.tsx");
+const bell = read("apps/web/src/components/alerts/AlertsBell.tsx");
+const designGuard = read("apps/web/src/design-system/v2/design-100.css");
+
+const contracts = [
+  [(shell.match(/<h1[\s>]/g) ?? []).length === 1, "shell owns exactly one H1"],
+  [floor.includes("data-floor-table-id"), "floor table interaction selector"],
+  [floor.includes("data-floor-object-id"), "floor object position selector"],
+  [floorCss.includes("prefers-reduced-motion: reduce"), "floor reduced-motion mode"],
+  [
+    !/[\u{1F6B2}\u{1F6F5}\u{1F697}\u{1F3CD}]/u.test(delivery),
+    "delivery uses no emoji vehicles",
+  ],
+  [delivery.includes("requestAnimationFrame"), "delivery frame-synchronized motion"],
+  [delivery.includes("prefers-reduced-motion: reduce"), "delivery reduced-motion mode"],
+  [dashboard.includes("ros-overview-flow"), "dashboard operational flow narrative"],
+  [dashboard.includes("slice(0, 4)"), "dashboard decision density limit"],
+  [bell.includes("prefers-reduced-motion: reduce") || read("apps/web/src/components/alerts/alerts-bell.css").includes("prefers-reduced-motion: reduce"), "alert bell reduced-motion mode"],
+  [designGuard.includes("the application topbar owns the H1"), "single-title design rule"],
+  [designGuard.includes("--ros-control-md"), "shared control geometry"],
+];
+
+for (const [ok, label] of contracts) {
+  if (!ok) failures.push(`contract missing: ${label}`);
+}
+
+if (failures.length > 0) {
+  console.error(`FAIL web design contract\n- ${failures.join("\n- ")}`);
+  process.exit(1);
+}
+
+console.log(
+  `PASS ${contracts.length} design contracts; ${visualCssFiles.length} flat CSS surfaces audited.`,
+);

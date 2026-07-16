@@ -1,4 +1,5 @@
 import { Printer } from "lucide-react";
+import "../../documents.print.css";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { api, type DocumentEnvelope } from "../../lib/api";

@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import "./waiter.css";
 import { useAuth } from "../auth/auth-context";
 import { WaiterShell } from "./WaiterShell";
 import { canUseWaiterApp } from "./waiter-data";

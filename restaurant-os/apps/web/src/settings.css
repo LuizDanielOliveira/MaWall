@@ -9,7 +9,7 @@
   animation: ember-rise 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.set-head h1 {
+.set-head h2 {
   margin: 6px 0 4px;
   font-size: clamp(24px, 2.4vw, 32px);
   letter-spacing: -0.04em;

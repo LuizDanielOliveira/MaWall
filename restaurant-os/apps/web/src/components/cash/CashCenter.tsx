@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import "../../features/commerce/commerce-v2.css";
 import { formatDateTime as fmtDateTime } from "../../ui/formatters";
 import {
   ArrowDownToLine,
@@ -344,7 +345,7 @@ export function CashCenter({
 
   if (!canView) {
     return (
-      <section className="cash-access-state">
+      <section className="commerce-v2 commerce-v2--cash cash-access-state">
         <Landmark size={28} />
         <strong>Acesso restrito</strong>
         <span>Seu perfil não pode visualizar o caixa da filial.</span>
@@ -353,7 +354,7 @@ export function CashCenter({
   }
 
   return (
-    <section className="cash-center">
+    <section className="commerce-v2 commerce-v2--cash cash-center">
       <header className="cash-center-header">
         <div>
           <span>Conferência financeira operacional</span>

@@ -34,6 +34,7 @@ import {
   type WaitlistEntry,
   type WaitlistStatus,
 } from "../../lib/api";
+import "../../customers.css";
 
 type Props = {
   token: string | null;
@@ -255,7 +256,7 @@ export function ReservationsCenter({
             <CalendarClock size={13} />
             Pessoas
           </span>
-          <h1>Reservas e fila</h1>
+          <h2>Reservas e fila</h2>
           <p>Agenda, espera, chegada e mesa conectadas ao salao em tempo real.</p>
         </div>
         {canManage && (
@@ -369,7 +370,7 @@ export function ReservationsCenter({
       </section>
 
       <div className="rsv-shell">
-        <main className="rsv-main-panel">
+        <section className="rsv-main-panel" aria-label="Agenda e fila de reservas">
           <section className="rsv-list-panel">
             <div className="rsv-section-title">
               <div>
@@ -384,6 +385,7 @@ export function ReservationsCenter({
               </div>
               {tab === "reservations" ? (
                 <select
+                  aria-label="Filtrar reservas por status"
                   value={reservationFilter}
                   onChange={(event) =>
                     setReservationFilter(event.target.value as ReservationFilter)
@@ -398,6 +400,7 @@ export function ReservationsCenter({
                 </select>
               ) : (
                 <select
+                  aria-label="Filtrar fila por status"
                   value={waitlistFilter}
                   onChange={(event) =>
                     setWaitlistFilter(event.target.value as WaitlistFilter)
@@ -486,7 +489,7 @@ export function ReservationsCenter({
               </div>
             )}
           </section>
-        </main>
+        </section>
 
         <aside className="rsv-side-panel">
           <section className="rsv-live-panel">

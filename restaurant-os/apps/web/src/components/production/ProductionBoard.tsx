@@ -132,6 +132,34 @@ export function ProductionBoard({
       ),
     [stationTickets, now, settings?.lateOrderThresholdMinutes, showDelivered],
   );
+  const operationalBrief = useMemo(() => {
+    if (metrics.late > 0) {
+      return {
+        tone: "attention",
+        headline: `${metrics.late} ticket${metrics.late === 1 ? "" : "s"} fora do tempo`,
+        detail: "A fila foi ordenada por urgência. Ataque os atrasos antes de puxar novos tickets.",
+      } as const;
+    }
+    if (metrics.ready > 0) {
+      return {
+        tone: "ready",
+        headline: `${metrics.ready} pedido${metrics.ready === 1 ? "" : "s"} aguardando saída`,
+        detail: "Libere a expedição para evitar perda de temperatura e acúmulo na passarela.",
+      } as const;
+    }
+    if (metrics.active > 0) {
+      return {
+        tone: "steady",
+        headline: "Fluxo dentro do ritmo esperado",
+        detail: `${metrics.preparing} em preparo · média de ${metrics.averageMinutes} min no turno atual.`,
+      } as const;
+    }
+    return {
+      tone: "calm",
+      headline: "Linha pronta para o próximo pedido",
+      detail: "Nenhum ticket ativo neste momento.",
+    } as const;
+  }, [metrics]);
 
   // Som quando um ticket ESTOURA o tempo de preparo do cardápio (uma vez por
   // ticket), respeitando "Ativar som nos alertas" das Configurações.
@@ -416,6 +444,8 @@ export function ProductionBoard({
     <section
       ref={boardRef}
       className={`production-board production-board-kds density-${density} ${fullscreen ? "is-fullscreen" : ""}`}
+      data-production-kind={kind}
+      aria-label={title}
     >
       <ProductionToolbar
         kind={kind}
@@ -447,6 +477,31 @@ export function ProductionBoard({
         onRefresh={() => void refreshQueue()}
         onToggleFullscreen={() => void toggleFullscreen()}
       />
+
+      <div
+        className={`production-command-brief tone-${operationalBrief.tone}`}
+        role="status"
+      >
+        <div className="production-command-copy">
+          <span>{kind === "kitchen" ? "Pulso da cozinha" : "Pulso do bar"}</span>
+          <strong>{operationalBrief.headline}</strong>
+          <small>{operationalBrief.detail}</small>
+        </div>
+        <ol className="production-flow-line" aria-label="Fluxo dos tickets">
+          <li className="is-open">
+            <span>Entrada</span>
+            <strong>{metrics.open}</strong>
+          </li>
+          <li className="is-preparing">
+            <span>Produção</span>
+            <strong>{metrics.preparing}</strong>
+          </li>
+          <li className="is-ready">
+            <span>Expedição</span>
+            <strong>{metrics.ready}</strong>
+          </li>
+        </ol>
+      </div>
 
       <ProductionMetrics
         metrics={metrics}

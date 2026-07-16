@@ -11,6 +11,14 @@ const alertsBellSource = readFileSync(
   "utf8",
 );
 const stylesSource = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+const salonViewSource = readFileSync(
+  new URL("../components/floor-map/SalonView.tsx", import.meta.url),
+  "utf8",
+);
+const floorV2StylesSource = readFileSync(
+  new URL("../features/floor/floor-v2.css", import.meta.url),
+  "utf8",
+);
 
 function cssBlock(source, selector) {
   const selectorIndex = source.indexOf(selector);
@@ -29,8 +37,14 @@ function cssBlock(source, selector) {
 }
 
 test("mobile navigation traps focus and restores it only after main is interactive", () => {
-  assert.match(appShellSource, /inert=\{mobileOpen \? true : undefined\}/);
-  assert.match(appShellSource, /aria-hidden=\{mobileOpen \? true : undefined\}/);
+  assert.match(
+    appShellSource,
+    /inert=\{mobileOpen \|\| navSearchOpen \? true : undefined\}/,
+  );
+  assert.match(
+    appShellSource,
+    /aria-hidden=\{mobileOpen \|\| navSearchOpen \? true : undefined\}/,
+  );
   assert.match(appShellSource, /if \(event\.key !== 'Tab'/);
   assert.match(appShellSource, /event\.shiftKey[\s\S]+last\.focus\(\)/);
   assert.match(
@@ -40,16 +54,49 @@ test("mobile navigation traps focus and restores it only after main is interacti
   assert.match(appShellSource, /focusAfterMobileCloseRef\.current === 'main'/);
   assert.match(appShellSource, /requestedTarget\?\.focus\(\{ preventScroll: true \}\)/);
   assert.equal(
-    appShellSource.match(/inert=\{mobileOpen \? true : undefined\}/g)?.length,
+    appShellSource.match(
+      /inert=\{mobileOpen \|\| navSearchOpen \? true : undefined\}/g,
+    )?.length,
     4,
     "main, skip link, Sinapse FAB and role dock must all become inert",
   );
   assert.equal(
-    appShellSource.match(/aria-hidden=\{mobileOpen \? true : undefined\}/g)?.length,
+    appShellSource.match(
+      /aria-hidden=\{mobileOpen \|\| navSearchOpen \? true : undefined\}/g,
+    )?.length,
     4,
     "every inert mobile background region must also leave the accessibility tree",
   );
   assert.doesNotMatch(appShellSource, /setAttribute\('inert'/);
+});
+
+test("global command palette traps focus and supports keyboard result navigation", () => {
+  assert.match(appShellSource, /aria-modal="true"/);
+  assert.match(appShellSource, /aria-controls="ros-command-palette"/);
+  assert.match(appShellSource, /if \(event\.key !== 'Tab'/);
+  assert.match(appShellSource, /event\.key === 'ArrowDown'/);
+  assert.match(appShellSource, /event\.key === 'Home'/);
+  assert.match(appShellSource, /event\.key === 'End'/);
+  assert.match(appShellSource, /focusAfterCommandCloseRef\.current === 'main'/);
+  assert.match(appShellSource, /inert=\{navSearchOpen \? true : undefined\}/);
+  assert.match(appShellSource, /aria-hidden=\{navSearchOpen \? true : undefined\}/);
+});
+
+test("salon map exposes bounded zoom, fit and keyboard-safe navigation", () => {
+  assert.match(salonViewSource, /const MIN_MAP_ZOOM = 0\.25/);
+  assert.match(salonViewSource, /const MAX_MAP_ZOOM = 1\.4/);
+  assert.match(salonViewSource, /aria-label="Zoom do mapa"/);
+  assert.match(salonViewSource, /aria-label="Enquadrar todo o sal.o"/);
+  assert.match(salonViewSource, /aria-label="Mapa naveg.vel do sal.o"/);
+  assert.match(salonViewSource, /tabIndex=\{0\}/);
+  assert.match(salonViewSource, /!event\.ctrlKey && !event\.metaKey/);
+  assert.match(salonViewSource, /event\.key === "\+" \|\| event\.key === "="/);
+  assert.match(salonViewSource, /event\.key === "-"/);
+  assert.match(salonViewSource, /event\.key === "0"/);
+  assert.match(salonViewSource, /target\.closest\("button, a, input, select, textarea"\)/);
+  assert.match(salonViewSource, /new ResizeObserver/);
+  assert.match(floorV2StylesSource, /transform-origin:\s*top left/);
+  assert.match(floorV2StylesSource, /\.salon-map-viewport:focus-visible/);
 });
 
 test("alerts trigger and controlled popup expose the same popup role", () => {

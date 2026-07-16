@@ -4,6 +4,7 @@ import { AuthProvider } from "../auth/auth-context";
 import { MfaStepUpProvider } from "../auth/MfaStepUpProvider";
 import { onAuthExpired } from "../lib/api";
 import { RealtimeProvider } from "../realtime/RealtimeProvider";
+import { RosMotionProvider } from "../design-system/v2";
 import { App } from "./App";
 import { SettingsProvider } from "./settings-context";
 
@@ -38,7 +39,9 @@ export function Providers() {
           <SessionQueryBoundary>
             <RealtimeProvider>
               <SettingsProvider>
-                <App />
+                <RosMotionProvider features="layout">
+                  <App />
+                </RosMotionProvider>
               </SettingsProvider>
             </RealtimeProvider>
           </SessionQueryBoundary>

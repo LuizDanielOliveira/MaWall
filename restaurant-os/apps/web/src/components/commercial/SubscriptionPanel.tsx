@@ -213,3 +213,4 @@ function formatDate(value: string) {
 function formatDateTime(value: number) {
   return new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(value));
 }
+import "../../customers.css";
