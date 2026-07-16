@@ -12,9 +12,15 @@ function config(values: Record<string, string | number>): ConfigService {
 }
 
 describe('operational timer ownership', () => {
+  let errorSpy: jest.SpyInstance;
+  let logSpy: jest.SpyInstance;
+  let warnSpy: jest.SpyInstance;
+
   beforeEach(() => {
     jest.useFakeTimers();
-    jest.spyOn(Logger.prototype, 'log').mockImplementation();
+    errorSpy = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    logSpy = jest.spyOn(Logger.prototype, 'log').mockImplementation();
+    warnSpy = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
   });
 
   afterEach(() => {
@@ -73,7 +79,7 @@ describe('operational timer ownership', () => {
 
     services.loadMonitor.onModuleInit();
     services.alertsEngine.onModuleInit();
-    expect(jest.getTimerCount()).toBe(3);
+    expect(jest.getTimerCount()).toBe(2);
 
     await jest.advanceTimersByTimeAsync(8_000);
     expect(services.prisma.branch.findMany).toHaveBeenCalledTimes(1);
@@ -84,5 +90,81 @@ describe('operational timer ownership', () => {
     services.loadMonitor.onModuleDestroy();
     services.alertsEngine.onModuleDestroy();
     expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('reduz a frequencia durante falhas e registra recuperacao sem vazar o erro', async () => {
+    const services = build(
+      config({
+        NODE_ENV: 'development',
+        ALERTS_ENGINE_INTERVAL_MS: 5_000,
+      }),
+    );
+    const secret =
+      'postgresql://admin:secret@database.internal:5432/restaurant_os';
+    services.prisma.branch.findMany
+      .mockRejectedValueOnce(new Error(`ECONNREFUSED ${secret}`))
+      .mockRejectedValueOnce(new Error(`ECONNREFUSED ${secret}`))
+      .mockResolvedValue([]);
+
+    services.alertsEngine.onModuleInit();
+
+    await jest.advanceTimersByTimeAsync(8_000);
+    expect(services.prisma.branch.findMany).toHaveBeenCalledTimes(1);
+
+    await jest.advanceTimersByTimeAsync(5_000);
+    expect(services.prisma.branch.findMany).toHaveBeenCalledTimes(2);
+
+    await jest.advanceTimersByTimeAsync(9_999);
+    expect(services.prisma.branch.findMany).toHaveBeenCalledTimes(2);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(services.prisma.branch.findMany).toHaveBeenCalledTimes(3);
+
+    const errors = errorSpy.mock.calls.flat().join(' ');
+    expect(errors).toContain('operational_alerts_scan_failed');
+    expect(errors).toContain('errorFingerprint');
+    expect(errors).not.toContain(secret);
+    expect(errors).not.toContain('ECONNREFUSED');
+
+    const backoffLogs = warnSpy.mock.calls.flat().join(' ');
+    expect(backoffLogs).toContain('operational_alerts_scheduler_backoff');
+    expect(backoffLogs).toContain('"retryInMs":5000');
+    expect(backoffLogs).toContain('"retryInMs":10000');
+
+    const recoveryLogs = logSpy.mock.calls.flat().join(' ');
+    expect(recoveryLogs).toContain('operational_alerts_scheduler_recovered');
+    expect(recoveryLogs).toContain('"failedAttempts":2');
+
+    services.alertsEngine.onModuleDestroy();
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('mantem a cadencia normal quando somente uma filial falha', async () => {
+    const services = build(
+      config({
+        NODE_ENV: 'development',
+        ALERTS_ENGINE_INTERVAL_MS: 5_000,
+      }),
+    );
+    const runAllChecksSpy = jest
+      .spyOn(services.alertsEngine, 'runAllChecks')
+      .mockResolvedValue({
+        branches: 3,
+        checked: 2,
+        disabled: 0,
+        superseded: 0,
+        failed: 1,
+        skipped: false,
+      });
+
+    services.alertsEngine.onModuleInit();
+    await jest.advanceTimersByTimeAsync(8_000);
+    await jest.advanceTimersByTimeAsync(5_000);
+
+    expect(runAllChecksSpy).toHaveBeenCalledTimes(2);
+    expect(warnSpy).not.toHaveBeenCalledWith(
+      expect.stringContaining('operational_alerts_scheduler_backoff'),
+    );
+
+    services.alertsEngine.onModuleDestroy();
   });
 });

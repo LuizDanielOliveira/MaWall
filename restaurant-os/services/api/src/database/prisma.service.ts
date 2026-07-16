@@ -5,6 +5,58 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import { assertIsolatedTestDatabase } from './test-database.guard';
 
+const DATABASE_READINESS_POLICY = {
+  maxAttempts: 8,
+  initialDelayMs: 250,
+  maxDelayMs: 2_000,
+} as const;
+
+type DatabaseReadinessOptions = {
+  maxAttempts: number;
+  initialDelayMs: number;
+  maxDelayMs: number;
+  sleep?: (delayMs: number) => Promise<void>;
+};
+
+export class DatabaseStartupUnavailableError extends Error {
+  constructor(maxAttempts: number) {
+    super(
+      `PostgreSQL indisponivel apos ${maxAttempts} tentativas de inicializacao.`,
+    );
+    this.name = 'DatabaseStartupUnavailableError';
+  }
+}
+
+/**
+ * Bloqueia o bootstrap ate o banco responder a uma consulta real. O erro da
+ * ultima tentativa nao e encadeado de proposito: URLs, SQL e stack interna do
+ * driver nao devem aparecer no log de inicializacao.
+ */
+export async function waitForDatabaseReadiness(
+  probe: () => Promise<void>,
+  options: DatabaseReadinessOptions,
+): Promise<void> {
+  const sleep =
+    options.sleep ??
+    ((delayMs: number) =>
+      new Promise<void>((resolve) => setTimeout(resolve, delayMs)));
+  let nextDelayMs = options.initialDelayMs;
+
+  for (let attempt = 1; attempt <= options.maxAttempts; attempt += 1) {
+    try {
+      await probe();
+      return;
+    } catch {
+      if (attempt === options.maxAttempts) {
+        throw new DatabaseStartupUnavailableError(options.maxAttempts);
+      }
+
+      await sleep(nextDelayMs);
+      nextDelayMs = Math.min(nextDelayMs * 2, options.maxDelayMs);
+    }
+  }
+}
+
 @Injectable()
 export class PrismaService
   extends PrismaClient
@@ -51,7 +103,10 @@ export class PrismaService
   }
 
   async onModuleInit() {
-    await this.$connect();
+    await waitForDatabaseReadiness(async () => {
+      await this.$connect();
+      await this.$queryRaw`SELECT 1`;
+    }, DATABASE_READINESS_POLICY);
   }
 
   async onModuleDestroy() {

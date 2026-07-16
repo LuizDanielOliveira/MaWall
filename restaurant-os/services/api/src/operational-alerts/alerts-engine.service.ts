@@ -36,6 +36,8 @@ import {
  * eternamente com minutos absurdos.
  */
 const STALE_OPERATIONAL_MIN = 6 * 60;
+const ALERTS_ENGINE_BOOT_DELAY_MS = 8_000;
+const MAX_ALERTS_ENGINE_BACKOFF_MS = 10 * 60_000;
 
 type BranchScanClaim = {
   tenantId: string;
@@ -62,6 +64,8 @@ export interface AlertsEngineScanResult {
   superseded: number;
   failed: number;
   skipped: boolean;
+  /** Falha global de enumeracao ou indisponibilidade em todas as filiais. */
+  systemicFailure?: boolean;
 }
 
 export class AlertsEngineScanError extends Error {
@@ -74,9 +78,12 @@ export class AlertsEngineScanError extends Error {
 @Injectable()
 export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(AlertsEngineService.name);
-  private bootTimer: ReturnType<typeof setTimeout> | null = null;
-  private timer: ReturnType<typeof setInterval> | null = null;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private active = false;
   private running = false;
+  private intervalMs = 60_000;
+  private scheduledFailures = 0;
+  private degradedSinceMs: number | null = null;
 
   constructor(
     private readonly config: ConfigService,
@@ -91,26 +98,86 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
       this.logger.log('Alerts engine inline desabilitado ou delegado a fila');
       return;
     }
-    const intervalMs = this.config.get<number>(
+    this.intervalMs = this.config.get<number>(
       'ALERTS_ENGINE_INTERVAL_MS',
       60_000,
     );
-    // Primeira varredura logo apos o boot; recorrencia configuravel depois.
-    this.bootTimer = setTimeout(() => void this.runAllChecks(), 8_000);
-    this.timer = setInterval(() => void this.runAllChecks(), intervalMs);
-    this.bootTimer.unref?.();
-    this.timer.unref?.();
+    this.active = true;
+    // Primeira varredura logo apos o boot; recorrencia adaptativa depois.
+    this.scheduleNext(ALERTS_ENGINE_BOOT_DELAY_MS);
   }
 
   onModuleDestroy() {
-    if (this.bootTimer) {
-      clearTimeout(this.bootTimer);
-      this.bootTimer = null;
-    }
+    this.active = false;
     if (this.timer) {
-      clearInterval(this.timer);
+      clearTimeout(this.timer);
       this.timer = null;
     }
+  }
+
+  private scheduleNext(delayMs: number): void {
+    if (!this.active) return;
+    this.timer = setTimeout(() => {
+      void this.runScheduledChecks();
+    }, delayMs);
+    this.timer.unref?.();
+  }
+
+  private async runScheduledChecks(): Promise<void> {
+    try {
+      const result = await this.runAllChecks();
+      if (!result.skipped) {
+        if (result.systemicFailure) this.recordScheduledFailure();
+        else this.recordScheduledRecovery();
+      }
+    } catch (error) {
+      // Barreira final: o callback do timer nunca pode produzir rejeicao nao
+      // observada. O descritor seguro evita mensagem, stack, URL ou PII.
+      this.logFailure('scheduler', error);
+      this.recordScheduledFailure();
+    } finally {
+      this.scheduleNext(this.scheduledRetryDelayMs());
+    }
+  }
+
+  private recordScheduledFailure(): void {
+    if (this.scheduledFailures === 0) {
+      this.degradedSinceMs = Date.now();
+    }
+    this.scheduledFailures += 1;
+    this.logger.warn(
+      JSON.stringify({
+        event: 'operational_alerts_scheduler_backoff',
+        consecutiveFailures: this.scheduledFailures,
+        retryInMs: this.scheduledRetryDelayMs(),
+      }),
+    );
+  }
+
+  private recordScheduledRecovery(): void {
+    if (this.scheduledFailures === 0) return;
+    const recoveredAt = Date.now();
+    this.logger.log(
+      JSON.stringify({
+        event: 'operational_alerts_scheduler_recovered',
+        failedAttempts: this.scheduledFailures,
+        degradedForMs: Math.max(
+          0,
+          recoveredAt - (this.degradedSinceMs ?? recoveredAt),
+        ),
+      }),
+    );
+    this.scheduledFailures = 0;
+    this.degradedSinceMs = null;
+  }
+
+  private scheduledRetryDelayMs(): number {
+    if (this.scheduledFailures === 0) return this.intervalMs;
+    const exponent = Math.min(this.scheduledFailures - 1, 10);
+    return Math.min(
+      Math.max(this.intervalMs, MAX_ALERTS_ENGINE_BACKOFF_MS),
+      this.intervalMs * 2 ** exponent,
+    );
   }
 
   async runAllChecks(
@@ -141,6 +208,7 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
       skipped: false,
     };
     const now = options.now ?? new Date();
+    let unavailableBranchFailures = 0;
     try {
       const branches = await this.prisma.branch.findMany({
         select: { id: true, tenantId: true },
@@ -185,6 +253,9 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
             continue;
           }
           result.failed += 1;
+          if (isDatabaseUnavailable(error)) {
+            unavailableBranchFailures += 1;
+          }
           if (claim) {
             try {
               await this.abandonBranchScan(claim);
@@ -195,9 +266,16 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
           this.logFailure('branch-scan', error, branch.id);
         }
       }
+      if (
+        result.branches > 0 &&
+        unavailableBranchFailures === result.branches
+      ) {
+        result.systemicFailure = true;
+      }
     } catch (error) {
       options.execution?.signal.throwIfAborted();
       result.failed += 1;
+      result.systemicFailure = true;
       this.logFailure('branch-enumeration', error);
     } finally {
       this.running = false;
@@ -939,4 +1017,45 @@ function alertScanLeaseName(tenantId: string, branchId: string): string {
 
 function alertScanLockIdentity(tenantId: string, branchId: string): string {
   return JSON.stringify(['operational-alerts.scan-v2', tenantId, branchId]);
+}
+
+const DATABASE_UNAVAILABLE_CODES = new Set([
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'P1000',
+  'P1001',
+  'P1002',
+  'P1003',
+  'P1008',
+  'P1017',
+  'P2024',
+  '08000',
+  '08001',
+  '08003',
+  '08004',
+  '08006',
+  '08007',
+  '08P01',
+  '57P01',
+  '57P02',
+  '57P03',
+]);
+
+function isDatabaseUnavailable(error: unknown): boolean {
+  const candidate = error as {
+    name?: unknown;
+    code?: unknown;
+    cause?: { code?: unknown };
+  };
+  if (candidate?.name === 'PrismaClientInitializationError') return true;
+  const code =
+    typeof candidate?.code === 'string'
+      ? candidate.code
+      : typeof candidate?.cause?.code === 'string'
+        ? candidate.cause.code
+        : undefined;
+  return code ? DATABASE_UNAVAILABLE_CODES.has(code) : false;
 }

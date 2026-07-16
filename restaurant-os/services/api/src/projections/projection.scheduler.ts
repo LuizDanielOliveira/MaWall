@@ -7,8 +7,48 @@ import {
 import { ConfigService } from '@nestjs/config';
 import type { BackgroundJobLeaseExecutionContext } from '../background-jobs/background-job-lease.service';
 import { shouldRunProjectionScheduler } from '../config/runtime-flags';
+import { safeErrorDescriptor } from '../observability/safe-log';
 import { ProjectionRegistry } from './projection-registry.service';
 import { ProjectionRunner, type CatchUpResult } from './projection.runner';
+
+const DEFAULT_SCHEDULER_INTERVAL_MS = 2_000;
+const DATABASE_BACKOFF_BASE_MS = 5_000;
+const DATABASE_BACKOFF_MAX_MS = 60_000;
+const DATABASE_BACKOFF_JITTER_RATIO = 0.2;
+
+const DATABASE_UNAVAILABLE_CODES = new Set([
+  'P1000',
+  'P1001',
+  'P1002',
+  'P1003',
+  'P1017',
+  'P2024',
+  'P2037',
+  '53300',
+  '53400',
+  '57P01',
+  '57P02',
+  '57P03',
+  '58030',
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'EAI_AGAIN',
+  'ENETUNREACH',
+  'EHOSTUNREACH',
+  'EPIPE',
+]);
+
+const DATABASE_UNAVAILABLE_ERROR_NAMES = new Set([
+  'PrismaClientInitializationError',
+  'PrismaClientRustPanicError',
+]);
+
+interface DatabaseOutageState {
+  startedAtMs: number;
+  consecutiveFailures: number;
+  nextAttemptAtMs: number;
+}
 
 export interface ProjectionTickResult {
   projections: number;
@@ -25,6 +65,70 @@ export class ProjectionCatchUpError extends Error {
 }
 
 /**
+ * Reconhece apenas falhas de infraestrutura compartilhada. Erros de handler,
+ * constraint ou payload continuam isolados por projecao e nao abrem o gate.
+ */
+export function isProjectionDatabaseUnavailable(error: unknown): boolean {
+  const pending: unknown[] = [error];
+  const visited = new Set<object>();
+  for (let inspected = 0; inspected < 8 && pending.length > 0; inspected += 1) {
+    const candidate = pending.shift();
+    if (!candidate || typeof candidate !== 'object') continue;
+    if (visited.has(candidate)) continue;
+    visited.add(candidate);
+    const record = candidate as {
+      code?: unknown;
+      originalCode?: unknown;
+      name?: unknown;
+      kind?: unknown;
+      cause?: unknown;
+      meta?: unknown;
+    };
+    const code =
+      typeof record.code === 'string'
+        ? record.code
+        : typeof record.originalCode === 'string'
+          ? record.originalCode
+          : '';
+    const name = typeof record.name === 'string' ? record.name : '';
+    if (
+      DATABASE_UNAVAILABLE_CODES.has(code) ||
+      /^08[A-Z0-9]{3}$/.test(code) ||
+      record.kind === 'ConnectionError' ||
+      DATABASE_UNAVAILABLE_ERROR_NAMES.has(name)
+    ) {
+      return true;
+    }
+
+    pending.push(record.cause, projectionDriverErrorCause(record.meta));
+  }
+  return false;
+}
+
+function projectionDriverErrorCause(meta: unknown): unknown {
+  if (!meta || typeof meta !== 'object') return undefined;
+  const driverAdapterError = (meta as { driverAdapterError?: unknown })
+    .driverAdapterError;
+  if (!driverAdapterError || typeof driverAdapterError !== 'object') {
+    return undefined;
+  }
+  return (driverAdapterError as { cause?: unknown }).cause;
+}
+
+function databaseRetryDelayMs(consecutiveFailures: number): number {
+  const exponent = Math.min(Math.max(consecutiveFailures - 1, 0), 10);
+  const bounded = Math.min(
+    DATABASE_BACKOFF_BASE_MS * 2 ** exponent,
+    DATABASE_BACKOFF_MAX_MS,
+  );
+  const jitter =
+    1 +
+    (Math.max(0, Math.min(1, Math.random())) * 2 - 1) *
+      DATABASE_BACKOFF_JITTER_RATIO;
+  return Math.max(1, Math.round(bounded * jitter));
+}
+
+/**
  * Worker que mantém os read models vivos: a cada intervalo, faz catch-up de
  * todas as projeções registradas a partir do event store. Roda FORA do caminho
  * crítico (mesmo padrão de OutboxService/alerts-engine) — nunca bloqueia
@@ -35,6 +139,7 @@ export class ProjectionScheduler implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(ProjectionScheduler.name);
   private timer: NodeJS.Timeout | null = null;
   private running = false;
+  private databaseOutage: DatabaseOutageState | null = null;
 
   constructor(
     private readonly configService: ConfigService,
@@ -50,7 +155,7 @@ export class ProjectionScheduler implements OnModuleInit, OnModuleDestroy {
 
     const intervalMs = this.configService.get<number>(
       'PROJECTIONS_SCHEDULER_INTERVAL_MS',
-      2000,
+      DEFAULT_SCHEDULER_INTERVAL_MS,
     );
 
     this.timer = setInterval(() => {
@@ -78,6 +183,14 @@ export class ProjectionScheduler implements OnModuleInit, OnModuleDestroy {
     if (this.running) {
       return { projections: 0, applied: 0, failures: [], skipped: true };
     }
+    if (
+      !options.throwOnFailure &&
+      !options.execution &&
+      this.databaseOutage &&
+      Date.now() < this.databaseOutage.nextAttemptAtMs
+    ) {
+      return { projections: 0, applied: 0, failures: [], skipped: true };
+    }
     this.running = true;
     let projections = 0;
     let applied = 0;
@@ -92,16 +205,28 @@ export class ProjectionScheduler implements OnModuleInit, OnModuleDestroy {
             undefined,
             options.execution,
           );
+          this.recordDatabaseRecovery();
           applied += result.applied;
         } catch (error) {
           // Perda de ownership nao e uma falha local da projecao: interrompe o
           // tick inteiro para que BullMQ aplique retry sob uma nova lease.
           options.execution?.signal.throwIfAborted();
           failures.push(projection.name);
-          const message =
-            error instanceof Error ? error.message : String(error);
+          if (isProjectionDatabaseUnavailable(error)) {
+            this.recordDatabaseUnavailable(error);
+            // Todas as projecoes usam o mesmo pool/checkpoint. Continuar esta
+            // rodada repetiria a mesma falha e multiplicaria os logs.
+            break;
+          }
+
+          // Uma falha nao sistemica prova que a transacao chegou ao banco.
+          this.recordDatabaseRecovery();
           this.logger.error(
-            `Catch-up falhou para "${projection.name}": ${message}`,
+            JSON.stringify({
+              event: 'projection_catch_up_failed',
+              projection: projection.name,
+              ...safeErrorDescriptor(error),
+            }),
           );
         }
       }
@@ -123,5 +248,44 @@ export class ProjectionScheduler implements OnModuleInit, OnModuleDestroy {
       throw new Error(`Projeção desconhecida: ${name}`);
     }
     return this.runner.rebuild(projection);
+  }
+
+  private recordDatabaseUnavailable(error: unknown) {
+    const now = Date.now();
+    const firstFailure = this.databaseOutage === null;
+    const consecutiveFailures =
+      (this.databaseOutage?.consecutiveFailures ?? 0) + 1;
+    const retryDelayMs = databaseRetryDelayMs(consecutiveFailures);
+
+    this.databaseOutage = {
+      startedAtMs: this.databaseOutage?.startedAtMs ?? now,
+      consecutiveFailures,
+      nextAttemptAtMs: now + retryDelayMs,
+    };
+
+    // Registra somente a transicao para indisponivel. Novas tentativas seguem
+    // backoff silencioso ate a recuperacao, evitando tempestade de logs.
+    if (firstFailure) {
+      this.logger.error(
+        JSON.stringify({
+          event: 'projection_database_unavailable',
+          retryDelayMs,
+          ...safeErrorDescriptor(error),
+        }),
+      );
+    }
+  }
+
+  private recordDatabaseRecovery() {
+    if (!this.databaseOutage) return;
+    const outage = this.databaseOutage;
+    this.databaseOutage = null;
+    this.logger.log(
+      JSON.stringify({
+        event: 'projection_database_recovered',
+        outageDurationMs: Math.max(0, Date.now() - outage.startedAtMs),
+        failedAttempts: outage.consecutiveFailures,
+      }),
+    );
   }
 }
