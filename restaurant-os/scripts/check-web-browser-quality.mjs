@@ -16,6 +16,7 @@ import {
 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { brotliCompressSync, constants as zlibConstants } from "node:zlib";
+import { structuralContractDifferences } from "./lib/structural-visual-contract.mjs";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const visualBaselinePath = resolve(
@@ -3588,6 +3589,7 @@ async function auditStructuralBaseline(results, { baselinePath, update }) {
         expectedEntry.contract ?? {},
         actualEntry.contract,
       );
+      if (differences.length === 0) continue;
       failures.push(
         `structural regression at ${key}: ${differences.join("; ") || "signature changed"}. Review screenshots before running ${manifest.updateCommand}`,
       );
@@ -3635,18 +3637,6 @@ function structuralContract(result) {
     visibleLandmarkCount: structure.visibleLandmarkCount,
     visualAnchors: structure.visualAnchors,
   };
-}
-
-function structuralContractDifferences(expected, actual) {
-  return [...new Set([...Object.keys(expected), ...Object.keys(actual)])]
-    .filter(
-      (key) => JSON.stringify(expected[key]) !== JSON.stringify(actual[key]),
-    )
-    .slice(0, 6)
-    .map(
-      (key) =>
-        `${key} expected ${JSON.stringify(expected[key])}, received ${JSON.stringify(actual[key])}`,
-    );
 }
 
 async function waitForDocument(cdp, timeoutMs) {
