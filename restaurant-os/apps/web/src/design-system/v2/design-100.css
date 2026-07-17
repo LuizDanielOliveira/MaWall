@@ -15,7 +15,29 @@
   --ros-brand-action: #126b43;
   --ros-brand-strong: #0d5234;
   --ros-brand-soft: #e2f3e9;
+}
+
+/* Pintura de root só em roots — portais (data-ui-scope="portal") ficam de fora. */
+[data-ui-version="2"]:not([data-ui-scope="portal"]) {
   background-color: var(--ros-canvas);
+}
+
+/*
+ * Tema escuro (D3): este arquivo é deliberadamente sem @layer (vence os
+ * layers), então o dark precisa ser re-declarado aqui com os equivalentes
+ * escuros das mesmas 8 variáveis — senão os literais claros acima vencem o
+ * bloco dark de tokens.css.
+ */
+[data-theme="dark"] [data-ui-version="2"],
+[data-theme="dark"][data-ui-version="2"] {
+  --ros-canvas: #0c1210;
+  --ros-canvas-soft: #101815;
+  --ros-surface: #141d18;
+  --ros-surface-raised: #1a2620;
+  --ros-brand: #24b874;
+  --ros-brand-action: #24b874;
+  --ros-brand-strong: #4fd594;
+  --ros-brand-soft: #143526;
 }
 
 [data-ui-version="2"] :where(

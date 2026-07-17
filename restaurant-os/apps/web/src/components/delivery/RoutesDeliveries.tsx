@@ -1083,7 +1083,7 @@ function DeliverySettlementModal({
   const changeCents = method === 'CASH' ? Math.max(0, tenderedCents - delivery.totalCents) : 0;
 
   return createPortal(
-    <div className="rd-modal-backdrop rd-settlement-backdrop" data-ui-version="2" role="presentation" onMouseDown={onClose}>
+    <div className="rd-modal-backdrop rd-settlement-backdrop" data-ui-version="2" data-ui-scope="portal" role="presentation" onMouseDown={onClose}>
       <form ref={dialogRef} className="rd-settlement" role="dialog" aria-modal="true" aria-labelledby="rd-settlement-title" aria-describedby="rd-settlement-description" tabIndex={-1} onMouseDown={(event) => event.stopPropagation()} onSubmit={(event) => {
         event.preventDefault();
         onConfirm(method === 'PREPAID' ? { proofNote } : { paymentMethod: method, tenderedCents: method === 'CASH' ? tenderedCents : delivery.totalCents, proofNote });

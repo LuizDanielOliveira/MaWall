@@ -5,6 +5,7 @@ export * from "./motion";
 export * from "./motion-config";
 export * from "./motion-elements";
 export * from "./BrandMark";
+export * from "./theme";
 
 export const ROS_UI_VERSION = "2" as const;
 export const ROS_UI_SELECTOR = '[data-ui-version="2"]' as const;

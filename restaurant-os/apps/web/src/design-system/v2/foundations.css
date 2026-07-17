@@ -37,9 +37,19 @@
 }
 
 @layer ros-base {
-  [data-ui-version="2"] {
+  /*
+   * Pintura e altura de ROOT de página. Portais (toast, backdrops de modal)
+   * carregam o atributo apenas para resolver tokens — marcados com
+   * data-ui-scope="portal", nunca recebem fundo/altura de root.
+   */
+  [data-ui-version="2"]:not([data-ui-scope="portal"]) {
     min-block-size: 100%;
     background: var(--ros-gradient-canvas);
+    isolation: isolate;
+  }
+
+  /* Tipografia base vale para roots E portais (modais, toast). */
+  [data-ui-version="2"] {
     color: var(--ros-text);
     font-family: var(--ros-font-ui);
     font-size: var(--ros-text-md);
@@ -49,7 +59,6 @@
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    isolation: isolate;
   }
 
   [data-ui-version="2"] ::selection {

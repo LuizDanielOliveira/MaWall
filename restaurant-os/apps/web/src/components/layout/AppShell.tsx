@@ -16,6 +16,7 @@ import {
   LogOut,
   Map,
   Menu,
+  Moon,
   PackageOpen,
   PanelLeft as SidebarSimple,
   PlugZap,
@@ -25,6 +26,7 @@ import {
   ShieldCheck,
   Siren,
   Sparkles,
+  Sun,
   Table2,
   Users,
   Wine,
@@ -41,6 +43,7 @@ import {
 } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertsBell } from "../alerts/AlertsBell";
+import { useTheme } from "../../design-system/v2/theme";
 import { Button, RealtimeStatus } from "../../ui/components";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../../auth/auth-context";
@@ -343,6 +346,7 @@ export function AppShell({
   const previousSectionRef = useRef(activeSection);
   const { user, token } = useAuth();
   const { t } = useTranslation();
+  const { resolved: resolvedTheme, toggle: toggleTheme } = useTheme();
   useIdleLogout();
   navSearchOpenRef.current = navSearchOpen;
   const mobileMenuActive = isCompactNavigation && mobileOpen;
@@ -1267,6 +1271,30 @@ export function AppShell({
                 if (onOpenAlerts) onOpenAlerts(alertId);
                 else selectSection("alerts");
               }}
+            />
+
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={
+                resolvedTheme === "dark" ? (
+                  <Sun size={16} />
+                ) : (
+                  <Moon size={16} />
+                )
+              }
+              className="topbar-theme-toggle"
+              aria-label={
+                resolvedTheme === "dark"
+                  ? "Mudar para tema claro"
+                  : "Mudar para tema escuro"
+              }
+              title={
+                resolvedTheme === "dark"
+                  ? "Mudar para tema claro"
+                  : "Mudar para tema escuro"
+              }
+              onClick={toggleTheme}
             />
 
             <RealtimeStatus

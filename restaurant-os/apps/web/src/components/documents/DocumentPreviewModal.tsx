@@ -30,6 +30,7 @@ export function DocumentPreviewModal({
     <div
       className="doc-modal-backdrop"
       data-ui-version="2"
+      data-ui-scope="portal"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}

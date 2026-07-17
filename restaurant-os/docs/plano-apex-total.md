@@ -46,10 +46,15 @@ Objetivo: `[data-ui-version="2"]` deixa de ser opt-in e vira o único sistema; `
 
 ### D3 — Dark mode de verdade
 Pré-requisito: D1 (não faz sentido tematizar 3 sistemas).
+
+**Bugfix estrutural 2026-07-17 (reportado pelo usuário: "sidebar da cozinha bugada"):** a causa era pintura de root aplicada a portais — `foundations.css` dava `min-block-size: 100% + background` a TODO `[data-ui-version="2"]`, e `design-100.css` (sem @layer, vence os layers) pintava `background-color` neles; o viewport do toast virou uma coluna canvas de 420px sobre a tela inteira em todas as rotas, e os backdrops de modal renderizavam canvas OPACO em vez de overlay translúcido. Fix: novo marcador **`data-ui-scope="portal"`** (recebe tokens e tipografia, nunca pintura/altura de root); regras de root viraram `:not([data-ui-scope="portal"])`; 12 portais marcados (Toast, ds-Modal e 10 backdrops legados). Descoberto e corrigido no mesmo passo: design-100 sobrescrevia o tema dark (literais claros sem layer) — bloco dark re-declarado nele. Tudo pinado em `theme-contract.test.mjs` (7 contratos). Evidência visual antes/depois via screenshots do gate.
+
+**Fundação entregue 2026-07-17:** bloco `[data-theme="dark"]` em tokens.css (redefine aliases semânticos + primitivos ivory/graphite/forest usados como quase-semânticos pela migração — dívida de nomenclatura documentada no próprio arquivo), `design-system/v2/theme.ts` (preferência light/dark/system em localStorage, `initTheme()` no boot sem flash, hook `useTheme`), toggle acessível no topbar do AppShell (Sun/Moon), baseline do gate atualizada para o novo botão, e `theme-contract.test.mjs` (5 contratos permanentes). **Default deliberado: "light"** — dark é opt-in até as telas com hex hardcoded passarem pelo gate em dark; aí o default vira "system".
 - [ ] Camada semântica sobre a ramp: telas consomem `--ros-surface-*`/`--ros-text-*`/`--ros-border-*` (semânticos), nunca `--ros-color-graphite-800` (primitivos) — auditar com D0.
 - [ ] `[data-theme="dark"]` + `prefers-color-scheme` + toggle persistido em Settings (padrão: seguir sistema). `color-scheme` dinâmico.
+- [ ] Limpar hex hardcoded que quebra o dark (waiter.css ~200, floor ~160, shell ~75 — ver placar D0 coluna hexCSS) tela a tela, validando visualmente em dark.
 - [ ] KDS e waiter primeiro (são as telas usadas em ambiente escuro de cozinha/salão à noite — valor operacional real, não estética).
-- [ ] Gate: `check-web-browser-quality.mjs` roda as 24 rotas × 5 viewports **× 2 temas**, com baselines e contraste AA nos dois.
+- [ ] Gate: `check-web-browser-quality.mjs` roda as 24 rotas × 5 viewports **× 2 temas**, com baselines e contraste AA nos dois. Ao ficar verde: default do theme.ts vira "system".
 
 ### D4 — i18n ligado
 A infra existe (i18next, locales pt-BR/en-US, formatters `Intl` já regionalizados). Falta extrair as strings.

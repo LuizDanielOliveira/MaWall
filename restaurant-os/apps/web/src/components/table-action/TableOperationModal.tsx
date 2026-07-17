@@ -812,6 +812,7 @@ export function TableOperationModal({
       onMouseDown={onClose}
       data-table-operation-state={view}
       data-ui-version="2"
+      data-ui-scope="portal"
     >
       <div
         ref={dialogRef}

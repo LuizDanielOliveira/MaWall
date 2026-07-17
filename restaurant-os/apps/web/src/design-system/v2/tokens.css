@@ -260,4 +260,79 @@
     --ros-space-6: 1.25rem;
     --ros-space-8: 1.5rem;
   }
+
+  /*
+   * Tema escuro (D3 do plano-apex-total). Ativado por data-theme="dark" no
+   * <html> (ver design-system/v2/theme.ts). Redefine os aliases semânticos e
+   * também os primitivos ivory/graphite/forest — a migração D1 deixou telas
+   * consumindo esses primitivos como quase-semânticos, então eles precisam
+   * flipar junto. Os nomes ("ivory") ficam historicamente errados no escuro;
+   * é dívida de nomenclatura assumida, não bug.
+   */
+  [data-theme="dark"] [data-ui-version="2"],
+  [data-theme="dark"][data-ui-version="2"] {
+    color-scheme: dark;
+
+    --ros-color-ivory-50: #141d18;
+    --ros-color-ivory-100: #17211c;
+    --ros-color-ivory-200: #1d2a23;
+    --ros-color-ivory-300: #28362e;
+    --ros-color-graphite-950: #f2f7f4;
+    --ros-color-graphite-900: #e7efe9;
+    --ros-color-graphite-800: #d2ded6;
+    --ros-color-graphite-700: #b3c2b9;
+    --ros-color-graphite-600: #91a198;
+    --ros-color-graphite-500: #75847b;
+    --ros-color-graphite-300: #4b584f;
+
+    --ros-color-forest-700: #4fd594;
+    --ros-color-forest-600: #2fc07f;
+    --ros-color-forest-800: #79e0ae;
+    --ros-color-green-200: #1c4a34;
+    --ros-color-green-100: #143526;
+
+    --ros-canvas: #0c1210;
+    --ros-canvas-soft: #101815;
+    --ros-surface: var(--ros-color-ivory-50);
+    --ros-surface-raised: #1a2620;
+    --ros-surface-inverse: #f4f7f5;
+    --ros-surface-inverse-raised: #ffffff;
+    --ros-text: var(--ros-color-graphite-900);
+    --ros-text-soft: var(--ros-color-graphite-700);
+    --ros-text-muted: var(--ros-color-graphite-600);
+    --ros-text-disabled: var(--ros-color-graphite-500);
+    --ros-text-inverse: #101b16;
+    --ros-brand: var(--ros-color-green-500);
+    --ros-brand-action: var(--ros-color-green-500);
+    --ros-brand-strong: var(--ros-color-green-400);
+    --ros-brand-soft: var(--ros-color-green-100);
+    --ros-on-brand: #06130c;
+    --ros-border: rgba(231, 239, 233, 0.14);
+    --ros-border-strong: rgba(231, 239, 233, 0.26);
+    --ros-border-inverse: rgba(16, 27, 22, 0.2);
+    --ros-overlay: rgba(2, 8, 5, 0.66);
+    --ros-highlight: rgba(36, 184, 116, 0.16);
+
+    --ros-success: #3ecf87;
+    --ros-success-strong: #6adfa4;
+    --ros-success-soft: #12301f;
+    --ros-warning: #e2b53e;
+    --ros-warning-strong: #edc968;
+    --ros-warning-soft: #33270b;
+    --ros-danger: #ef8b8d;
+    --ros-danger-strong: #f5adae;
+    --ros-danger-soft: #351718;
+    --ros-info: #7db6d4;
+    --ros-info-soft: #12232c;
+
+    --ros-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --ros-shadow-sm: 0 8px 24px rgba(0, 0, 0, 0.42);
+    --ros-shadow-md: 0 18px 48px rgba(0, 0, 0, 0.5);
+    --ros-shadow-lg: 0 32px 80px rgba(0, 0, 0, 0.58);
+    --ros-shadow-brand: 0 16px 36px rgba(36, 184, 116, 0.18);
+    --ros-inset-hairline: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+
+    --ros-focus-color: #4fd594;
+    --ros-focus-ring: 0 0 0 2px var(--ros-surface), 0 0 0 5px var(--ros-focus-color);
+  }
 }

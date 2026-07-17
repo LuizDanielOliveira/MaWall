@@ -142,7 +142,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       {typeof document !== "undefined" &&
         createPortal(
-          <div className="ros-toast-viewport" data-ui-version="2">
+          <div
+            className="ros-toast-viewport"
+            data-ui-version="2"
+            data-ui-scope="portal"
+          >
             {items.map((item) => (
               <div
                 key={item.id}

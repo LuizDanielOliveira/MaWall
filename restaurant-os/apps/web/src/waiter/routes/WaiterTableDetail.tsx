@@ -854,6 +854,7 @@ function TransferTableSheet({ tables, targetId, busy, onTarget, onClose, onConfi
     <div
       className="wt-sheet-backdrop wt-transfer-backdrop"
       data-ui-version="2"
+      data-ui-scope="portal"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}

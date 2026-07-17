@@ -5,7 +5,7 @@
   "updateCommand": "pnpm check:web:browser:update",
   "entries": {
     "compact:/app/alerts": {
-      "signatureSha256": "2a96e1a17aa7669943482589b24a02301a8f0d0d2e9322b7391c50d16b12f600",
+      "signatureSha256": "b085fba35e9b22d9b683a2491840b960d955c42ce63d2e2e0f17e85046fcdf58",
       "contract": {
         "path": "/app/alerts",
         "viewport": "compact",
@@ -21,7 +21,7 @@
         "mainVisible": true,
         "h1Text": "Central operacional",
         "stableVisibleTextLengthBand": 1472,
-        "visibleInteractiveCount": 36,
+        "visibleInteractiveCount": 37,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -578,7 +578,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1012,
+              "x": 964,
               "y": 20,
               "width": 44,
               "height": 44
@@ -587,6 +587,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1020,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -793,7 +813,7 @@
       }
     },
     "compact:/app/bar": {
-      "signatureSha256": "8847c1ca2260b23b16c8a564e70deeb15ca1e232d9fde3824cab9d2476d08027",
+      "signatureSha256": "c9459dcc1d71046e4e33da0aecb32d0e5f6e6f3414e6b9f350cfeafec8691afd",
       "contract": {
         "path": "/app/bar",
         "viewport": "compact",
@@ -811,7 +831,7 @@
         "mainVisible": true,
         "h1Text": "Bar",
         "stableVisibleTextLengthBand": 1408,
-        "visibleInteractiveCount": 43,
+        "visibleInteractiveCount": 44,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -1321,7 +1341,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1012,
+              "x": 964,
               "y": 20,
               "width": 44,
               "height": 44
@@ -1330,6 +1350,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1020,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -1608,29 +1648,12 @@
             "color": "rgb(16, 27, 22)",
             "borderColor": "rgb(16, 27, 22) rgb(16, 27, 22) rgb(16, 27, 22) rgb(215, 222, 219)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "production-metric"
-            ],
-            "rect4": {
-              "x": 1148,
-              "y": 384,
-              "width": 156,
-              "height": 56
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(16, 27, 22)",
-            "borderColor": "rgb(16, 27, 22) rgb(16, 27, 22) rgb(16, 27, 22) rgb(215, 222, 219)",
-            "borderRadius": "0px"
           }
         ]
       }
     },
     "compact:/app/billing": {
-      "signatureSha256": "0966ea12a0dbc36bf99323ed99923e5a7fadba0061dc2c7709e934ddb286bf41",
+      "signatureSha256": "906061dbbdaecd3f2942f140051b585f195d17f8713f7e236de9fc5b9f623831",
       "contract": {
         "path": "/app/billing",
         "viewport": "compact",
@@ -1648,7 +1671,7 @@
         "mainVisible": true,
         "h1Text": "Conta",
         "stableVisibleTextLengthBand": 1664,
-        "visibleInteractiveCount": 32,
+        "visibleInteractiveCount": 33,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -2176,7 +2199,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1012,
+              "x": 964,
               "y": 20,
               "width": 44,
               "height": 44
@@ -2185,6 +2208,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1020,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -2319,7 +2362,7 @@
       }
     },
     "compact:/app/cash": {
-      "signatureSha256": "b5c0b780d2e456cf6ecd71a2909d7f09ca266af237d5254c9909fc1ca4b6650d",
+      "signatureSha256": "374916603d57fc56633d51672e376bef37b19a796ff3880265e3596bba0ce5ab",
       "contract": {
         "path": "/app/cash",
         "viewport": "compact",
@@ -2337,7 +2380,7 @@
         "mainVisible": true,
         "h1Text": "Caixa",
         "stableVisibleTextLengthBand": 1376,
-        "visibleInteractiveCount": 30,
+        "visibleInteractiveCount": 31,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -2894,7 +2937,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1012,
+              "x": 964,
               "y": 20,
               "width": 44,
               "height": 44
@@ -2903,6 +2946,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1020,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -3007,7 +3070,7 @@
       }
     },
     "compact:/app/customers": {
-      "signatureSha256": "e0702611d7ab2bdd6f6f167323eb1f835bfec9030dcc361bfb2800df4a84d026",
+      "signatureSha256": "2bbb79056fef225177337a2a918df8df160977951958c19575795e14528a2bd4",
       "contract": {
         "path": "/app/customers",
         "viewport": "compact",
@@ -3023,7 +3086,7 @@
         "mainVisible": true,
         "h1Text": "Clientes",
         "stableVisibleTextLengthBand": 1312,
-        "visibleInteractiveCount": 28,
+        "visibleInteractiveCount": 29,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -3565,7 +3628,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1024,
+              "x": 976,
               "y": 20,
               "width": 44,
               "height": 44
@@ -3574,6 +3637,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1032,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -3648,7 +3731,7 @@
       }
     },
     "compact:/app/delivery": {
-      "signatureSha256": "9c5c11e0235502c26c254a8e1b78583d31fc96a4ce6e1dccf82c4a8bb9735b0d",
+      "signatureSha256": "c49aa1de8c3370a225498394473114d9239f3e7215231930196c44adc1f73f31",
       "contract": {
         "path": "/app/delivery",
         "viewport": "compact",
@@ -3664,7 +3747,7 @@
         "mainVisible": true,
         "h1Text": "Rotas & Entregas",
         "stableVisibleTextLengthBand": 1568,
-        "visibleInteractiveCount": 44,
+        "visibleInteractiveCount": 45,
         "visibleSectionCount": 3,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -4240,7 +4323,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1012,
+              "x": 964,
               "y": 20,
               "width": 44,
               "height": 44
@@ -4249,6 +4332,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1020,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -4474,27 +4577,12 @@
             "color": "rgb(104, 115, 109)",
             "borderColor": "rgb(217, 223, 220)",
             "borderRadius": "7px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 1260,
-              "y": 252,
-              "width": 40,
-              "height": 28
-            },
-            "backgroundColor": "rgb(255, 255, 255)",
-            "color": "rgb(104, 115, 109)",
-            "borderColor": "rgb(217, 223, 220)",
-            "borderRadius": "7px"
           }
         ]
       }
     },
     "compact:/app/floor": {
-      "signatureSha256": "c3c533b436ac6c50cfd228ddfc2fa7809e5f05733546a9b5f8ef730f53032d5c",
+      "signatureSha256": "2b86336569433f074021ff4accafb8898ed78d4f616feac8c3ca292ca22a4e90",
       "contract": {
         "path": "/app/floor",
         "viewport": "compact",
@@ -4513,7 +4601,7 @@
         "mainVisible": true,
         "h1Text": "Mapa do salão",
         "stableVisibleTextLengthBand": 1824,
-        "visibleInteractiveCount": 41,
+        "visibleInteractiveCount": 42,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -5041,7 +5129,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1024,
+              "x": 976,
               "y": 20,
               "width": 44,
               "height": 44
@@ -5050,6 +5138,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1032,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -5325,29 +5433,12 @@
             "color": "rgb(20, 100, 71)",
             "borderColor": "rgb(20, 100, 71)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1156,
-              "y": 696,
-              "width": 188,
-              "height": 52
-            },
-            "backgroundColor": "rgb(16, 37, 28)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "rgba(255, 255, 255, 0.2)",
-            "borderRadius": "17px"
           }
         ]
       }
     },
     "compact:/app/integrations": {
-      "signatureSha256": "307f7a58d118881b16b7e6e07e7d38119f6132ed76736cc29b53302b003ccab8",
+      "signatureSha256": "350022fd279a5b47b02efe9737293df100dcb28dbc041aa78cfc4c5095c4c7c5",
       "contract": {
         "path": "/app/integrations",
         "viewport": "compact",
@@ -5363,7 +5454,7 @@
         "mainVisible": true,
         "h1Text": "Integrações",
         "stableVisibleTextLengthBand": 1568,
-        "visibleInteractiveCount": 30,
+        "visibleInteractiveCount": 31,
         "visibleSectionCount": 4,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -5939,7 +6030,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1012,
+              "x": 964,
               "y": 20,
               "width": 44,
               "height": 44
@@ -5948,6 +6039,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1020,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -6058,7 +6169,7 @@
       }
     },
     "compact:/app/inventory": {
-      "signatureSha256": "e55f803a32cad6eef87dd6117fb9a4ace532b63d2cf811a4fb1a8a9f6487e218",
+      "signatureSha256": "4b3be845816392d0431752826314b2956437e3856c0c7de20d0cefc0b4417cf6",
       "contract": {
         "path": "/app/inventory",
         "viewport": "compact",
@@ -6074,7 +6185,7 @@
         "mainVisible": true,
         "h1Text": "Estoque",
         "stableVisibleTextLengthBand": 1696,
-        "visibleInteractiveCount": 39,
+        "visibleInteractiveCount": 40,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 8,
@@ -6649,7 +6760,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1012,
+              "x": 964,
               "y": 20,
               "width": 44,
               "height": 44
@@ -6658,6 +6769,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1020,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -6862,29 +6993,12 @@
             "color": "rgb(16, 27, 22)",
             "borderColor": "rgba(16, 27, 22, 0.13)",
             "borderRadius": "7px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "is-primary"
-            ],
-            "rect4": {
-              "x": 1176,
-              "y": 496,
-              "width": 132,
-              "height": 40
-            },
-            "backgroundColor": "rgb(18, 107, 67)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "rgb(18, 107, 67)",
-            "borderRadius": "7px"
           }
         ]
       }
     },
     "compact:/app/kitchen": {
-      "signatureSha256": "a24e8dce98e0ed7cccf5de944c6e382d5b409d674216ccee0dc65f98c950216e",
+      "signatureSha256": "e919e97518b1eeff7520fbd557542eb8981b3ce848b434e68c52ed898fd3e728",
       "contract": {
         "path": "/app/kitchen",
         "viewport": "compact",
@@ -6902,7 +7016,7 @@
         "mainVisible": true,
         "h1Text": "Cozinha",
         "stableVisibleTextLengthBand": 1440,
-        "visibleInteractiveCount": 43,
+        "visibleInteractiveCount": 44,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -7412,7 +7526,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1012,
+              "x": 964,
               "y": 20,
               "width": 44,
               "height": 44
@@ -7421,6 +7535,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1020,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -7699,29 +7833,12 @@
             "color": "rgb(16, 27, 22)",
             "borderColor": "rgb(16, 27, 22) rgb(16, 27, 22) rgb(16, 27, 22) rgb(215, 222, 219)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "production-metric"
-            ],
-            "rect4": {
-              "x": 1148,
-              "y": 384,
-              "width": 156,
-              "height": 56
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(16, 27, 22)",
-            "borderColor": "rgb(16, 27, 22) rgb(16, 27, 22) rgb(16, 27, 22) rgb(215, 222, 219)",
-            "borderRadius": "0px"
           }
         ]
       }
     },
     "compact:/app/menu": {
-      "signatureSha256": "4e4c50ee71cdfdf763f4bdfcf5476c246707aeb89e664112836f99bfa28019da",
+      "signatureSha256": "923139fddf19a8ef8e59dc07351dc1430c3e108fc9765508d26a5d8e1d52d9f5",
       "contract": {
         "path": "/app/menu",
         "viewport": "compact",
@@ -7737,7 +7854,7 @@
         "mainVisible": true,
         "h1Text": "Cardápio",
         "stableVisibleTextLengthBand": 3136,
-        "visibleInteractiveCount": 62,
+        "visibleInteractiveCount": 63,
         "visibleSectionCount": 6,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 14,
@@ -8473,7 +8590,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1012,
+              "x": 964,
               "y": 20,
               "width": 44,
               "height": 44
@@ -8482,6 +8599,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1020,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -8534,27 +8671,12 @@
             "color": "rgb(83, 99, 90)",
             "borderColor": "rgb(83, 99, 90)",
             "borderRadius": "6px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 580,
-              "y": 216,
-              "width": 124,
-              "height": 36
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(83, 99, 90)",
-            "borderColor": "rgb(83, 99, 90)",
-            "borderRadius": "6px"
           }
         ]
       }
     },
     "compact:/app/onboarding": {
-      "signatureSha256": "a4494b276e4d1b7dc3acf7fe31f70a396e00984681db06202d9a6fdcf110dd6e",
+      "signatureSha256": "dd31c21f6d3cdc745dbd674094aa6941a2b6dd2bf1cbc0aafd7883767ffcae9b",
       "contract": {
         "path": "/app/onboarding",
         "viewport": "compact",
@@ -8570,7 +8692,7 @@
         "mainVisible": true,
         "h1Text": "Implantação",
         "stableVisibleTextLengthBand": 2016,
-        "visibleInteractiveCount": 40,
+        "visibleInteractiveCount": 41,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 11,
@@ -9200,7 +9322,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1012,
+              "x": 964,
               "y": 20,
               "width": 44,
               "height": 44
@@ -9209,6 +9331,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1020,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -9365,29 +9507,12 @@
             "color": "rgb(52, 68, 59)",
             "borderColor": "rgba(16, 27, 22, 0.24)",
             "borderRadius": "9px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "cust-ghost"
-            ],
-            "rect4": {
-              "x": 768,
-              "y": 896,
-              "width": 84,
-              "height": 44
-            },
-            "backgroundColor": "rgb(255, 255, 255)",
-            "color": "rgb(52, 68, 59)",
-            "borderColor": "rgba(16, 27, 22, 0.24)",
-            "borderRadius": "9px"
           }
         ]
       }
     },
     "compact:/app/orders": {
-      "signatureSha256": "8eb1aa7f7fb2bf3fd5018eab485ebff315b43c48051e75eae92fdae4b685b466",
+      "signatureSha256": "0b2de071cfcd08d0b6a6d0eb1c8f89e77c5bf473b9cc4706b3e23d45df2a6090",
       "contract": {
         "path": "/app/orders",
         "viewport": "compact",
@@ -9405,7 +9530,7 @@
         "mainVisible": true,
         "h1Text": "Pedidos",
         "stableVisibleTextLengthBand": 1568,
-        "visibleInteractiveCount": 34,
+        "visibleInteractiveCount": 35,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -9933,7 +10058,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1012,
+              "x": 964,
               "y": 20,
               "width": 44,
               "height": 44
@@ -9942,6 +10067,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1020,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -10108,7 +10253,7 @@
       }
     },
     "compact:/app/overview": {
-      "signatureSha256": "10f89ea3d46d27bca5eef54484d0bad2e37e245eff9ef27ce4cdc76ccbefdd2e",
+      "signatureSha256": "210ba0efcb10fd87d763b20b6ef5e1d72e3f58bc6971a62e7666238138ee1e9e",
       "contract": {
         "path": "/app/overview",
         "viewport": "compact",
@@ -10122,7 +10267,7 @@
         "mainVisible": true,
         "h1Text": "Visão geral",
         "stableVisibleTextLengthBand": 3808,
-        "visibleInteractiveCount": 41,
+        "visibleInteractiveCount": 42,
         "visibleSectionCount": 7,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 24,
@@ -10918,7 +11063,7 @@
       }
     },
     "compact:/app/reports/impact": {
-      "signatureSha256": "ee6412d7da0272b3914ca53ab8574e77e4404d42b706d12768dc9a46ec0e1f29",
+      "signatureSha256": "0920e2c080001043c250352ea585f04e1cba78fe9e75332aba5185e7a46c215c",
       "contract": {
         "path": "/app/reports/impact",
         "viewport": "compact",
@@ -10932,7 +11077,7 @@
         "mainVisible": true,
         "h1Text": "Relatórios",
         "stableVisibleTextLengthBand": 1920,
-        "visibleInteractiveCount": 50,
+        "visibleInteractiveCount": 51,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 11,
@@ -11558,7 +11703,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1012,
+              "x": 964,
               "y": 20,
               "width": 44,
               "height": 44
@@ -11567,6 +11712,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1020,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -11730,27 +11895,12 @@
             "color": "rgb(52, 68, 59)",
             "borderColor": "rgba(0, 0, 0, 0)",
             "borderRadius": "8px"
-          },
-          {
-            "tag": "input",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 1008,
-              "y": 220,
-              "width": 132,
-              "height": 40
-            },
-            "backgroundColor": "rgb(255, 255, 255)",
-            "color": "rgb(16, 27, 22)",
-            "borderColor": "rgba(16, 27, 22, 0.24)",
-            "borderRadius": "9px"
           }
         ]
       }
     },
     "compact:/app/reservations": {
-      "signatureSha256": "499509d65c954f4639118443baa4c5b0fd4112ee5ab8fc529d1eb8057b72c8e5",
+      "signatureSha256": "2aacf08e534e9401167c9bab457b4e7d46a1545363f161c947734b565854106a",
       "contract": {
         "path": "/app/reservations",
         "viewport": "compact",
@@ -11767,7 +11917,7 @@
         "mainVisible": true,
         "h1Text": "Reservas",
         "stableVisibleTextLengthBand": 1696,
-        "visibleInteractiveCount": 38,
+        "visibleInteractiveCount": 39,
         "visibleSectionCount": 7,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -12413,7 +12563,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1012,
+              "x": 964,
               "y": 20,
               "width": 44,
               "height": 44
@@ -12422,6 +12572,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1020,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -12572,29 +12742,12 @@
             "color": "rgb(52, 68, 59)",
             "borderColor": "rgba(16, 27, 22, 0.13)",
             "borderRadius": "13px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "rsv-today"
-            ],
-            "rect4": {
-              "x": 1196,
-              "y": 276,
-              "width": 68,
-              "height": 48
-            },
-            "backgroundColor": "rgb(255, 255, 255)",
-            "color": "rgb(52, 68, 59)",
-            "borderColor": "rgba(16, 27, 22, 0.13)",
-            "borderRadius": "13px"
           }
         ]
       }
     },
     "compact:/app/settings": {
-      "signatureSha256": "f0324d4f75fd7e2e63f0a7f2ef9c5f9ee57c8f47603d7924c0f7433753ef696c",
+      "signatureSha256": "9d1fdf8dc38fab251c689dcf7405ef950d6508174c25d58023a7f9a58fc3f79e",
       "contract": {
         "path": "/app/settings",
         "viewport": "compact",
@@ -12610,7 +12763,7 @@
         "mainVisible": true,
         "h1Text": "Configurações",
         "stableVisibleTextLengthBand": 1792,
-        "visibleInteractiveCount": 57,
+        "visibleInteractiveCount": 58,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -13152,7 +13305,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1012,
+              "x": 964,
               "y": 20,
               "width": 44,
               "height": 44
@@ -13161,6 +13314,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1020,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -13393,27 +13566,12 @@
             "color": "rgb(52, 68, 59)",
             "borderColor": "rgb(52, 68, 59)",
             "borderRadius": "10px"
-          },
-          {
-            "tag": "input",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 580,
-              "y": 320,
-              "width": 564,
-              "height": 40
-            },
-            "backgroundColor": "rgb(248, 250, 248)",
-            "color": "rgb(16, 27, 22)",
-            "borderColor": "rgba(16, 27, 22, 0.13)",
-            "borderRadius": "9px"
           }
         ]
       }
     },
     "compact:/app/settings/subscription": {
-      "signatureSha256": "cdd72f605e6af67cdb9d5e22b6613cf67b18dd53462a17d06c87ad4d75f25186",
+      "signatureSha256": "4b5fbae444abd35a332a017465eb8d62847cb7b4fbb3505c6fdb9f40f9941ae5",
       "contract": {
         "path": "/app/settings/subscription",
         "viewport": "compact",
@@ -13427,7 +13585,7 @@
         "mainVisible": true,
         "h1Text": "Configurações",
         "stableVisibleTextLengthBand": 1696,
-        "visibleInteractiveCount": 42,
+        "visibleInteractiveCount": 43,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 14,
@@ -14091,7 +14249,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1012,
+              "x": 964,
               "y": 20,
               "width": 44,
               "height": 44
@@ -14100,6 +14258,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1020,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -14210,27 +14388,12 @@
             "color": "rgb(52, 68, 59)",
             "borderColor": "rgb(52, 68, 59)",
             "borderRadius": "10px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 332,
-              "y": 468,
-              "width": 204,
-              "height": 40
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(52, 68, 59)",
-            "borderColor": "rgb(52, 68, 59)",
-            "borderRadius": "10px"
           }
         ]
       }
     },
     "compact:/app/tables": {
-      "signatureSha256": "c44c0c338e976cb495e198c53dc68da8aa61694ab3d15b32ae102b2b57731acc",
+      "signatureSha256": "c8614fba607770c5d602114499fa5c5bb94af2b81b4f6d0a976c682fe66cf090",
       "contract": {
         "path": "/app/tables",
         "viewport": "compact",
@@ -14247,7 +14410,7 @@
         "mainVisible": true,
         "h1Text": "Mesas",
         "stableVisibleTextLengthBand": 2272,
-        "visibleInteractiveCount": 41,
+        "visibleInteractiveCount": 42,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 21,
@@ -15029,7 +15192,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1012,
+              "x": 964,
               "y": 20,
               "width": 44,
               "height": 44
@@ -17078,7 +17241,7 @@
       }
     },
     "desktop:/app/alerts": {
-      "signatureSha256": "79fc57c69bb0eeba3b525c47be18de051ca19c9330dbd02e380115cb73c64c92",
+      "signatureSha256": "75bd590a18f391b03bc962635ae848b4731064dd79202f7365038fca98ac1a40",
       "contract": {
         "path": "/app/alerts",
         "viewport": "desktop",
@@ -17094,7 +17257,7 @@
         "mainVisible": true,
         "h1Text": "Central operacional",
         "stableVisibleTextLengthBand": 1472,
-        "visibleInteractiveCount": 36,
+        "visibleInteractiveCount": 37,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -17651,7 +17814,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1100,
+              "x": 1048,
               "y": 20,
               "width": 44,
               "height": 44
@@ -17660,6 +17823,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1104,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -17866,7 +18049,7 @@
       }
     },
     "desktop:/app/bar": {
-      "signatureSha256": "c1b541e466dcd71eb956f7af6d13d2d3073b8106c0a72591ed3089b067a41a3e",
+      "signatureSha256": "e1d81930d2f539219e9917ae270e2b73fd1a01328d6dc20c4ac37c2fe8b86856",
       "contract": {
         "path": "/app/bar",
         "viewport": "desktop",
@@ -17884,7 +18067,7 @@
         "mainVisible": true,
         "h1Text": "Bar",
         "stableVisibleTextLengthBand": 1408,
-        "visibleInteractiveCount": 43,
+        "visibleInteractiveCount": 44,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -18394,7 +18577,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1088,
+              "x": 1036,
               "y": 20,
               "width": 44,
               "height": 44
@@ -18403,6 +18586,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1092,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -18681,29 +18884,12 @@
             "color": "rgb(16, 27, 22)",
             "borderColor": "rgb(16, 27, 22) rgb(16, 27, 22) rgb(16, 27, 22) rgb(215, 222, 219)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "production-metric"
-            ],
-            "rect4": {
-              "x": 1208,
-              "y": 388,
-              "width": 164,
-              "height": 56
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(16, 27, 22)",
-            "borderColor": "rgb(16, 27, 22) rgb(16, 27, 22) rgb(16, 27, 22) rgb(215, 222, 219)",
-            "borderRadius": "0px"
           }
         ]
       }
     },
     "desktop:/app/billing": {
-      "signatureSha256": "71fe8c17096b6235797a296e0f009f2a4a62ff9940e70a2e5398fd4814768c26",
+      "signatureSha256": "5674fbb7e40185f0974dc58f7f17c83fc18a83b8b5a340f1052397cd2c981d16",
       "contract": {
         "path": "/app/billing",
         "viewport": "desktop",
@@ -18721,7 +18907,7 @@
         "mainVisible": true,
         "h1Text": "Conta",
         "stableVisibleTextLengthBand": 1664,
-        "visibleInteractiveCount": 32,
+        "visibleInteractiveCount": 33,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -19249,7 +19435,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1088,
+              "x": 1036,
               "y": 20,
               "width": 44,
               "height": 44
@@ -19258,6 +19444,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1092,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -19392,7 +19598,7 @@
       }
     },
     "desktop:/app/cash": {
-      "signatureSha256": "a6af2abf99b3abc8ede8409f0ef91ac3cd3cf8d3aced08c439a9bf45f5c07b14",
+      "signatureSha256": "ae907c35bdb040cf76ff0b3a5d073bb52cb8a4f10ffbb230ccaefad9cadc6672",
       "contract": {
         "path": "/app/cash",
         "viewport": "desktop",
@@ -19410,7 +19616,7 @@
         "mainVisible": true,
         "h1Text": "Caixa",
         "stableVisibleTextLengthBand": 1376,
-        "visibleInteractiveCount": 30,
+        "visibleInteractiveCount": 31,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -19967,7 +20173,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1088,
+              "x": 1036,
               "y": 20,
               "width": 44,
               "height": 44
@@ -19976,6 +20182,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1092,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -20080,7 +20306,7 @@
       }
     },
     "desktop:/app/customers": {
-      "signatureSha256": "532cfac9d76b2bf931eaead9eaa6e4f071d1c7d05206372feeea3dbd2a2eacbd",
+      "signatureSha256": "6aca2e94f1fd9421d97307b4f650073da76a6a26e5d42b37f9359e6fe1ac47e7",
       "contract": {
         "path": "/app/customers",
         "viewport": "desktop",
@@ -20096,7 +20322,7 @@
         "mainVisible": true,
         "h1Text": "Clientes",
         "stableVisibleTextLengthBand": 1312,
-        "visibleInteractiveCount": 28,
+        "visibleInteractiveCount": 29,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -20638,7 +20864,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1100,
+              "x": 1048,
               "y": 20,
               "width": 44,
               "height": 44
@@ -20647,6 +20873,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1104,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -20721,7 +20967,7 @@
       }
     },
     "desktop:/app/delivery": {
-      "signatureSha256": "89573f70f425643e9f61c5e904c931e4e3bb2e9d9a2efd8d96d162b49602261c",
+      "signatureSha256": "641f960163b1c6524ddba2941c29c1db47c3763ebe38c349c71a38bf0c37ce17",
       "contract": {
         "path": "/app/delivery",
         "viewport": "desktop",
@@ -20737,7 +20983,7 @@
         "mainVisible": true,
         "h1Text": "Rotas & Entregas",
         "stableVisibleTextLengthBand": 1568,
-        "visibleInteractiveCount": 44,
+        "visibleInteractiveCount": 45,
         "visibleSectionCount": 3,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -21313,7 +21559,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1088,
+              "x": 1036,
               "y": 20,
               "width": 44,
               "height": 44
@@ -21322,6 +21568,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1092,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -21547,27 +21813,12 @@
             "color": "rgb(104, 115, 109)",
             "borderColor": "rgb(217, 223, 220)",
             "borderRadius": "7px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 1332,
-              "y": 256,
-              "width": 40,
-              "height": 28
-            },
-            "backgroundColor": "rgb(255, 255, 255)",
-            "color": "rgb(104, 115, 109)",
-            "borderColor": "rgb(217, 223, 220)",
-            "borderRadius": "7px"
           }
         ]
       }
     },
     "desktop:/app/floor": {
-      "signatureSha256": "414b68ec5194a837ba4a5e20789c587e068d4a5c63521231c1e28148ddd4caf4",
+      "signatureSha256": "a5ba861fe791e7c88c0b509c7b4f56e904d65b1a39c47bf22b303ef2ecd10704",
       "contract": {
         "path": "/app/floor",
         "viewport": "desktop",
@@ -21586,7 +21837,7 @@
         "mainVisible": true,
         "h1Text": "Mapa do salão",
         "stableVisibleTextLengthBand": 1824,
-        "visibleInteractiveCount": 41,
+        "visibleInteractiveCount": 42,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -22114,7 +22365,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1100,
+              "x": 1048,
               "y": 20,
               "width": 44,
               "height": 44
@@ -22123,6 +22374,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1104,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -22398,29 +22669,12 @@
             "color": "rgb(20, 100, 71)",
             "borderColor": "rgb(20, 100, 71)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1228,
-              "y": 828,
-              "width": 188,
-              "height": 52
-            },
-            "backgroundColor": "rgb(16, 37, 28)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "rgba(255, 255, 255, 0.2)",
-            "borderRadius": "17px"
           }
         ]
       }
     },
     "desktop:/app/integrations": {
-      "signatureSha256": "9d8985e3cb625cab184df0987263f359645a4ce194ac36e4a17d53db59f9bdcf",
+      "signatureSha256": "f8762170dc5e267196ad1a54102dba80d6df74afd8b7be20226bd2168e5a7145",
       "contract": {
         "path": "/app/integrations",
         "viewport": "desktop",
@@ -22436,7 +22690,7 @@
         "mainVisible": true,
         "h1Text": "Integrações",
         "stableVisibleTextLengthBand": 1568,
-        "visibleInteractiveCount": 30,
+        "visibleInteractiveCount": 31,
         "visibleSectionCount": 4,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -23012,7 +23266,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1088,
+              "x": 1036,
               "y": 20,
               "width": 44,
               "height": 44
@@ -23021,6 +23275,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1092,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -23131,7 +23405,7 @@
       }
     },
     "desktop:/app/inventory": {
-      "signatureSha256": "6c0c323889878bf39499aeef08b422635fdef8b182c12438865dda3f0582d0e1",
+      "signatureSha256": "89e966bfe488dcf3d2c21055518583ae234b79050cfc572d701d53b41068b3ed",
       "contract": {
         "path": "/app/inventory",
         "viewport": "desktop",
@@ -23147,7 +23421,7 @@
         "mainVisible": true,
         "h1Text": "Estoque",
         "stableVisibleTextLengthBand": 1696,
-        "visibleInteractiveCount": 39,
+        "visibleInteractiveCount": 40,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 8,
@@ -23722,7 +23996,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1088,
+              "x": 1036,
               "y": 20,
               "width": 44,
               "height": 44
@@ -23731,6 +24005,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1092,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -23935,29 +24229,12 @@
             "color": "rgb(16, 27, 22)",
             "borderColor": "rgba(16, 27, 22, 0.13)",
             "borderRadius": "7px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "is-primary"
-            ],
-            "rect4": {
-              "x": 1248,
-              "y": 496,
-              "width": 132,
-              "height": 40
-            },
-            "backgroundColor": "rgb(18, 107, 67)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "rgb(18, 107, 67)",
-            "borderRadius": "7px"
           }
         ]
       }
     },
     "desktop:/app/kitchen": {
-      "signatureSha256": "286fad5ffa734fc010586b63435a493e856303a85c748f07199be585ee30d027",
+      "signatureSha256": "ae11a69880522f4687a150b08fd0a40b9794e8fdef61ce58c34262e8f3f48bc7",
       "contract": {
         "path": "/app/kitchen",
         "viewport": "desktop",
@@ -23975,7 +24252,7 @@
         "mainVisible": true,
         "h1Text": "Cozinha",
         "stableVisibleTextLengthBand": 1440,
-        "visibleInteractiveCount": 43,
+        "visibleInteractiveCount": 44,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -24485,7 +24762,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1088,
+              "x": 1036,
               "y": 20,
               "width": 44,
               "height": 44
@@ -24494,6 +24771,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1092,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -24772,29 +25069,12 @@
             "color": "rgb(16, 27, 22)",
             "borderColor": "rgb(16, 27, 22) rgb(16, 27, 22) rgb(16, 27, 22) rgb(215, 222, 219)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "production-metric"
-            ],
-            "rect4": {
-              "x": 1208,
-              "y": 388,
-              "width": 164,
-              "height": 56
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(16, 27, 22)",
-            "borderColor": "rgb(16, 27, 22) rgb(16, 27, 22) rgb(16, 27, 22) rgb(215, 222, 219)",
-            "borderRadius": "0px"
           }
         ]
       }
     },
     "desktop:/app/menu": {
-      "signatureSha256": "ce8896fe7604c2e9fd2aeee2efd1cc89ca3723396b021388c28936e48a64c166",
+      "signatureSha256": "8bc56b626b7323af86783f5b1b8709ed69e1dd2811b3c3d810e037a4eabd93a6",
       "contract": {
         "path": "/app/menu",
         "viewport": "desktop",
@@ -24810,7 +25090,7 @@
         "mainVisible": true,
         "h1Text": "Cardápio",
         "stableVisibleTextLengthBand": 3136,
-        "visibleInteractiveCount": 62,
+        "visibleInteractiveCount": 63,
         "visibleSectionCount": 6,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 14,
@@ -25546,7 +25826,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1088,
+              "x": 1036,
               "y": 20,
               "width": 44,
               "height": 44
@@ -25555,6 +25835,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1092,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -25607,27 +25907,12 @@
             "color": "rgb(83, 99, 90)",
             "borderColor": "rgb(83, 99, 90)",
             "borderRadius": "6px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 584,
-              "y": 216,
-              "width": 124,
-              "height": 36
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(83, 99, 90)",
-            "borderColor": "rgb(83, 99, 90)",
-            "borderRadius": "6px"
           }
         ]
       }
     },
     "desktop:/app/onboarding": {
-      "signatureSha256": "9e23cb907d639591d32ee3eb60fa894106cc62f315964d2f30eaf0a02a3a598b",
+      "signatureSha256": "b38d4b150b2e0807c527721c74d220d608937ec31730b41c093dca4c86e9ebba",
       "contract": {
         "path": "/app/onboarding",
         "viewport": "desktop",
@@ -25643,7 +25928,7 @@
         "mainVisible": true,
         "h1Text": "Implantação",
         "stableVisibleTextLengthBand": 2016,
-        "visibleInteractiveCount": 40,
+        "visibleInteractiveCount": 41,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 11,
@@ -26273,7 +26558,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1088,
+              "x": 1036,
               "y": 20,
               "width": 44,
               "height": 44
@@ -26282,6 +26567,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1092,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -26438,29 +26743,12 @@
             "color": "rgb(52, 68, 59)",
             "borderColor": "rgba(16, 27, 22, 0.24)",
             "borderRadius": "9px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "cust-ghost"
-            ],
-            "rect4": {
-              "x": 768,
-              "y": 900,
-              "width": 84,
-              "height": 44
-            },
-            "backgroundColor": "rgb(255, 255, 255)",
-            "color": "rgb(52, 68, 59)",
-            "borderColor": "rgba(16, 27, 22, 0.24)",
-            "borderRadius": "9px"
           }
         ]
       }
     },
     "desktop:/app/orders": {
-      "signatureSha256": "de54b92d40e1bcdc42a0017d060b27da2f568fb85ffe5da3bfc26fdd79ecb8ee",
+      "signatureSha256": "e6a43984549f6ee99368df3bf75830b777ebfaf168b7c7d605cb3db80134fb4e",
       "contract": {
         "path": "/app/orders",
         "viewport": "desktop",
@@ -26478,7 +26766,7 @@
         "mainVisible": true,
         "h1Text": "Pedidos",
         "stableVisibleTextLengthBand": 1568,
-        "visibleInteractiveCount": 34,
+        "visibleInteractiveCount": 35,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -27006,7 +27294,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1088,
+              "x": 1036,
               "y": 20,
               "width": 44,
               "height": 44
@@ -27015,6 +27303,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1092,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -27181,7 +27489,7 @@
       }
     },
     "desktop:/app/overview": {
-      "signatureSha256": "41d52cdfc1eae073a5fa42ab45656d62805875d22c403f0177d9aea0e973c1f6",
+      "signatureSha256": "e36e5811ce0f087943301ad09a2e094e0a6732946027e9ba8c6057cb7f2669c2",
       "contract": {
         "path": "/app/overview",
         "viewport": "desktop",
@@ -27195,7 +27503,7 @@
         "mainVisible": true,
         "h1Text": "Visão geral",
         "stableVisibleTextLengthBand": 3808,
-        "visibleInteractiveCount": 41,
+        "visibleInteractiveCount": 42,
         "visibleSectionCount": 7,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 24,
@@ -27991,7 +28299,7 @@
       }
     },
     "desktop:/app/reports/impact": {
-      "signatureSha256": "530650395a2e50ffff3060082dbdcb4b0353e9bfa9cada329c290e3f4999cc15",
+      "signatureSha256": "ad178fafc5e79eecceda0cee8a0c67c120dfb494bf6491cfecedc36be3b67dbb",
       "contract": {
         "path": "/app/reports/impact",
         "viewport": "desktop",
@@ -28005,7 +28313,7 @@
         "mainVisible": true,
         "h1Text": "Relatórios",
         "stableVisibleTextLengthBand": 1920,
-        "visibleInteractiveCount": 50,
+        "visibleInteractiveCount": 51,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 11,
@@ -28631,7 +28939,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1088,
+              "x": 1036,
               "y": 20,
               "width": 44,
               "height": 44
@@ -28640,6 +28948,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1092,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -28803,27 +29131,12 @@
             "color": "rgb(52, 68, 59)",
             "borderColor": "rgba(0, 0, 0, 0)",
             "borderRadius": "8px"
-          },
-          {
-            "tag": "input",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 1080,
-              "y": 224,
-              "width": 132,
-              "height": 40
-            },
-            "backgroundColor": "rgb(255, 255, 255)",
-            "color": "rgb(16, 27, 22)",
-            "borderColor": "rgba(16, 27, 22, 0.24)",
-            "borderRadius": "9px"
           }
         ]
       }
     },
     "desktop:/app/reservations": {
-      "signatureSha256": "557deadcecc0c0c2be26a68a9101a98757578e7069c2f6b9849cfddeb926f144",
+      "signatureSha256": "3329046dc22881ecd47d4c38924cdab5bd3cdf7f9bea29d9bfafcdef27163079",
       "contract": {
         "path": "/app/reservations",
         "viewport": "desktop",
@@ -28840,7 +29153,7 @@
         "mainVisible": true,
         "h1Text": "Reservas",
         "stableVisibleTextLengthBand": 1696,
-        "visibleInteractiveCount": 38,
+        "visibleInteractiveCount": 39,
         "visibleSectionCount": 7,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -29486,7 +29799,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1088,
+              "x": 1036,
               "y": 20,
               "width": 44,
               "height": 44
@@ -29495,6 +29808,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1092,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -29645,29 +29978,12 @@
             "color": "rgb(52, 68, 59)",
             "borderColor": "rgba(16, 27, 22, 0.13)",
             "borderRadius": "13px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "rsv-today"
-            ],
-            "rect4": {
-              "x": 1268,
-              "y": 276,
-              "width": 68,
-              "height": 48
-            },
-            "backgroundColor": "rgb(255, 255, 255)",
-            "color": "rgb(52, 68, 59)",
-            "borderColor": "rgba(16, 27, 22, 0.13)",
-            "borderRadius": "13px"
           }
         ]
       }
     },
     "desktop:/app/settings": {
-      "signatureSha256": "0528293000200b597dc8b6d35bf80890e9119a71ba0351b338904064d142976c",
+      "signatureSha256": "cf290cd8e298c2a2ab31f6b34c40dccb1c90c35960ab680f50baebc862a611d0",
       "contract": {
         "path": "/app/settings",
         "viewport": "desktop",
@@ -29683,7 +29999,7 @@
         "mainVisible": true,
         "h1Text": "Configurações",
         "stableVisibleTextLengthBand": 1792,
-        "visibleInteractiveCount": 57,
+        "visibleInteractiveCount": 58,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -30225,7 +30541,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1088,
+              "x": 1036,
               "y": 20,
               "width": 44,
               "height": 44
@@ -30234,6 +30550,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1092,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -30466,27 +30802,12 @@
             "color": "rgb(52, 68, 59)",
             "borderColor": "rgb(52, 68, 59)",
             "borderRadius": "10px"
-          },
-          {
-            "tag": "input",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 580,
-              "y": 324,
-              "width": 632,
-              "height": 40
-            },
-            "backgroundColor": "rgb(248, 250, 248)",
-            "color": "rgb(16, 27, 22)",
-            "borderColor": "rgba(16, 27, 22, 0.13)",
-            "borderRadius": "9px"
           }
         ]
       }
     },
     "desktop:/app/settings/subscription": {
-      "signatureSha256": "bb45aab243475c1a511f4606425df3991d1297c41562b0349e565aee68e4b663",
+      "signatureSha256": "b17e6b77d746af5277614be16b0df6e1d41bb8eb2cc5b88641dc1c831dc55c73",
       "contract": {
         "path": "/app/settings/subscription",
         "viewport": "desktop",
@@ -30500,7 +30821,7 @@
         "mainVisible": true,
         "h1Text": "Configurações",
         "stableVisibleTextLengthBand": 1696,
-        "visibleInteractiveCount": 42,
+        "visibleInteractiveCount": 43,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 14,
@@ -31164,7 +31485,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1100,
+              "x": 1048,
               "y": 20,
               "width": 44,
               "height": 44
@@ -31173,6 +31494,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1104,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -31283,27 +31624,12 @@
             "color": "rgb(52, 68, 59)",
             "borderColor": "rgb(52, 68, 59)",
             "borderRadius": "10px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 336,
-              "y": 472,
-              "width": 204,
-              "height": 40
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(52, 68, 59)",
-            "borderColor": "rgb(52, 68, 59)",
-            "borderRadius": "10px"
           }
         ]
       }
     },
     "desktop:/app/tables": {
-      "signatureSha256": "0743b8dae15c936838ac9b050a5c92d15b5267fda1959ccd7d77e7ef78a8cef4",
+      "signatureSha256": "b64114018e51b00fab03c74f2dfe62255587a6d3975ed95d78f4ee8556b76651",
       "contract": {
         "path": "/app/tables",
         "viewport": "desktop",
@@ -31320,7 +31646,7 @@
         "mainVisible": true,
         "h1Text": "Mesas",
         "stableVisibleTextLengthBand": 2272,
-        "visibleInteractiveCount": 41,
+        "visibleInteractiveCount": 42,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 21,
@@ -32102,7 +32428,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1088,
+              "x": 1036,
               "y": 20,
               "width": 44,
               "height": 44
@@ -34151,7 +34477,7 @@
       }
     },
     "mobile:/app/alerts": {
-      "signatureSha256": "f026ac2c72761751fd501a7da4e8656841dbea10ae67613ceeef85f8fc190354",
+      "signatureSha256": "81de6e33225958f8f81a705636b257eb8cf4fe9eaeca81d96ec584e56fa20769",
       "contract": {
         "path": "/app/alerts",
         "viewport": "mobile",
@@ -34167,7 +34493,7 @@
         "mainVisible": true,
         "h1Text": "Central operacional",
         "stableVisibleTextLengthBand": 512,
-        "visibleInteractiveCount": 13,
+        "visibleInteractiveCount": 14,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -34315,7 +34641,7 @@
             "rect4": {
               "x": 20,
               "y": 16,
-              "width": 44,
+              "width": 40,
               "height": 44
             },
             "backgroundColor": "rgb(255, 255, 255)",
@@ -34331,7 +34657,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 272,
+              "x": 240,
               "y": 16,
               "width": 44,
               "height": 44
@@ -34340,6 +34666,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 296,
+              "y": 16,
+              "width": 44,
+              "height": 44
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -34511,7 +34857,7 @@
       }
     },
     "mobile:/app/bar": {
-      "signatureSha256": "d4711355ff7e7f4d68a0501a628671585a87d7567d5ea6b8c5e17f24d930b7e1",
+      "signatureSha256": "31a23d5e4fe43be7d8ce34b9c4c769bb96d6a72df79940e811a98e3e55a8383f",
       "contract": {
         "path": "/app/bar",
         "viewport": "mobile",
@@ -34529,7 +34875,7 @@
         "mainVisible": true,
         "h1Text": "Bar",
         "stableVisibleTextLengthBand": 448,
-        "visibleInteractiveCount": 18,
+        "visibleInteractiveCount": 19,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 3,
@@ -34646,7 +34992,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 272,
+              "x": 224,
               "y": 16,
               "width": 44,
               "height": 44
@@ -34655,6 +35001,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 280,
+              "y": 16,
+              "width": 44,
+              "height": 44
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -34905,7 +35271,7 @@
       }
     },
     "mobile:/app/billing": {
-      "signatureSha256": "f39b121d07b5feff24bbbd0c9a137118f749e8f948c9d4d9b637f8d3a6ae6079",
+      "signatureSha256": "5351f8749593d6fdaadfa08c8fc03b9e12cc081fae0683bc4177afa8f7e78926",
       "contract": {
         "path": "/app/billing",
         "viewport": "mobile",
@@ -34923,7 +35289,7 @@
         "mainVisible": true,
         "h1Text": "Conta",
         "stableVisibleTextLengthBand": 672,
-        "visibleInteractiveCount": 10,
+        "visibleInteractiveCount": 11,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 3,
@@ -35040,7 +35406,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 272,
+              "x": 224,
               "y": 16,
               "width": 44,
               "height": 44
@@ -35049,6 +35415,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 280,
+              "y": 16,
+              "width": 44,
+              "height": 44
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "input",
@@ -35163,7 +35549,7 @@
       }
     },
     "mobile:/app/cash": {
-      "signatureSha256": "cbc752ce2ab6539c932604fb31b7661e4d817d977de20c66a3a290f65b4f3f5d",
+      "signatureSha256": "ffbd8006748aa17d66715b2349d556cc35f4322953920c3121bddd38b9031ad7",
       "contract": {
         "path": "/app/cash",
         "viewport": "mobile",
@@ -35181,7 +35567,7 @@
         "mainVisible": true,
         "h1Text": "Caixa",
         "stableVisibleTextLengthBand": 416,
-        "visibleInteractiveCount": 8,
+        "visibleInteractiveCount": 9,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -35345,7 +35731,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 272,
+              "x": 224,
               "y": 16,
               "width": 44,
               "height": 44
@@ -35354,6 +35740,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 280,
+              "y": 16,
+              "width": 44,
+              "height": 44
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -35438,7 +35844,7 @@
       }
     },
     "mobile:/app/customers": {
-      "signatureSha256": "ca0a3187628fc23ebd999337bfceade009433f5e576e28a3404af2e24f8354a2",
+      "signatureSha256": "f9e0e092e73ba8a176fa3e78c53cd2972961a750ae6e2fd2691ceb17e8113fd0",
       "contract": {
         "path": "/app/customers",
         "viewport": "mobile",
@@ -35454,7 +35860,7 @@
         "mainVisible": true,
         "h1Text": "Clientes",
         "stableVisibleTextLengthBand": 352,
-        "visibleInteractiveCount": 6,
+        "visibleInteractiveCount": 7,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 3,
@@ -35603,7 +36009,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 272,
+              "x": 224,
               "y": 16,
               "width": 44,
               "height": 44
@@ -35612,6 +36018,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 280,
+              "y": 16,
+              "width": 44,
+              "height": 44
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -35666,7 +36092,7 @@
       }
     },
     "mobile:/app/delivery": {
-      "signatureSha256": "070f3b80c64c6c430bf8bf60a20db7cc31bd4328390deabd390a057d2a7c5fd5",
+      "signatureSha256": "c8cda38e52b00d740461991f617dfe237ea25b470e2d356ede8fc65af12851d9",
       "contract": {
         "path": "/app/delivery",
         "viewport": "mobile",
@@ -35682,7 +36108,7 @@
         "mainVisible": true,
         "h1Text": "Rotas & Entregas",
         "stableVisibleTextLengthBand": 640,
-        "visibleInteractiveCount": 22,
+        "visibleInteractiveCount": 23,
         "visibleSectionCount": 3,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -35849,7 +36275,7 @@
             "rect4": {
               "x": 20,
               "y": 16,
-              "width": 44,
+              "width": 40,
               "height": 44
             },
             "backgroundColor": "rgb(255, 255, 255)",
@@ -35865,7 +36291,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 272,
+              "x": 236,
               "y": 16,
               "width": 44,
               "height": 44
@@ -35874,6 +36300,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 292,
+              "y": 16,
+              "width": 44,
+              "height": 44
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "div",
@@ -36198,7 +36644,7 @@
       }
     },
     "mobile:/app/floor": {
-      "signatureSha256": "46293739ed451f6d0c6e1fee114627b94d5fe524cf68a06b524af0951948785e",
+      "signatureSha256": "cfa4959b5b1f2297f9e236d190ba13fbcffa344caa79f970ba310000a2768967",
       "contract": {
         "path": "/app/floor",
         "viewport": "mobile",
@@ -36217,7 +36663,7 @@
         "mainVisible": true,
         "h1Text": "Mapa do salão",
         "stableVisibleTextLengthBand": 704,
-        "visibleInteractiveCount": 18,
+        "visibleInteractiveCount": 19,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 2,
@@ -36352,7 +36798,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 272,
+              "x": 224,
               "y": 16,
               "width": 44,
               "height": 44
@@ -36361,6 +36807,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 280,
+              "y": 16,
+              "width": 44,
+              "height": 44
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -36621,7 +37087,7 @@
       }
     },
     "mobile:/app/integrations": {
-      "signatureSha256": "06940bf0f2365dbe046d6b30feb78e319c47516961e9356058c6d76ed189e2c9",
+      "signatureSha256": "4bce2ab357f86e1f27b41fb0f24d350a0d5e070fdb558d6ab949510209ca819c",
       "contract": {
         "path": "/app/integrations",
         "viewport": "mobile",
@@ -36637,7 +37103,7 @@
         "mainVisible": true,
         "h1Text": "Integrações",
         "stableVisibleTextLengthBand": 608,
-        "visibleInteractiveCount": 8,
+        "visibleInteractiveCount": 9,
         "visibleSectionCount": 4,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 3,
@@ -36820,7 +37286,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 272,
+              "x": 224,
               "y": 16,
               "width": 44,
               "height": 44
@@ -36829,6 +37295,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 280,
+              "y": 16,
+              "width": 44,
+              "height": 44
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -36919,7 +37405,7 @@
       }
     },
     "mobile:/app/inventory": {
-      "signatureSha256": "3ed0ab022148e7e80409606a5135d9304f6cfdaad86267cfb00a01cf7380ed6e",
+      "signatureSha256": "b9e910310342d681420fcc85a69a8c8dda0f7235b25b05d114727d426e08a804",
       "contract": {
         "path": "/app/inventory",
         "viewport": "mobile",
@@ -36935,7 +37421,7 @@
         "mainVisible": true,
         "h1Text": "Estoque",
         "stableVisibleTextLengthBand": 736,
-        "visibleInteractiveCount": 17,
+        "visibleInteractiveCount": 18,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -37117,7 +37603,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 272,
+              "x": 224,
               "y": 16,
               "width": 44,
               "height": 44
@@ -37126,6 +37612,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 280,
+              "y": 16,
+              "width": 44,
+              "height": 44
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -37349,7 +37855,7 @@
       }
     },
     "mobile:/app/kitchen": {
-      "signatureSha256": "890a22899b7629f4b74c935d581fc945465c92a26dab30418e008e48bb056bb5",
+      "signatureSha256": "655b75f5a6bda76ab5c5493a1cffdf9e4aa247b205e30090974b790939feef48",
       "contract": {
         "path": "/app/kitchen",
         "viewport": "mobile",
@@ -37367,7 +37873,7 @@
         "mainVisible": true,
         "h1Text": "Cozinha",
         "stableVisibleTextLengthBand": 448,
-        "visibleInteractiveCount": 18,
+        "visibleInteractiveCount": 19,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 3,
@@ -37484,7 +37990,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 272,
+              "x": 224,
               "y": 16,
               "width": 44,
               "height": 44
@@ -37493,6 +37999,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 280,
+              "y": 16,
+              "width": 44,
+              "height": 44
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -37743,7 +38269,7 @@
       }
     },
     "mobile:/app/menu": {
-      "signatureSha256": "936d9b025a5eb382c6e7d07bf139c905c2c8d54d7501d394f68e2088ffb6ac30",
+      "signatureSha256": "edab99f5b8a847fd459c8cf2b7087c00fd518295bf70cb477d7467199443d77f",
       "contract": {
         "path": "/app/menu",
         "viewport": "mobile",
@@ -37759,7 +38285,7 @@
         "mainVisible": true,
         "h1Text": "Cardápio",
         "stableVisibleTextLengthBand": 2176,
-        "visibleInteractiveCount": 37,
+        "visibleInteractiveCount": 38,
         "visibleSectionCount": 6,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 10,
@@ -38070,7 +38596,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 272,
+              "x": 224,
               "y": 16,
               "width": 44,
               "height": 44
@@ -38079,6 +38605,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 280,
+              "y": 16,
+              "width": 44,
+              "height": 44
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -38519,27 +39065,12 @@
             "color": "rgb(16, 27, 22)",
             "borderColor": "rgba(16, 27, 22, 0.13)",
             "borderRadius": "7px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 296,
-              "y": 988,
-              "width": 80,
-              "height": 28
-            },
-            "backgroundColor": "rgb(255, 255, 255)",
-            "color": "rgb(52, 68, 59)",
-            "borderColor": "rgba(16, 27, 22, 0.13)",
-            "borderRadius": "6px"
           }
         ]
       }
     },
     "mobile:/app/onboarding": {
-      "signatureSha256": "dc11fa4de7f4db7260a64e1f00cf742b9d3d13f08a88a72049217a67affb6413",
+      "signatureSha256": "c98b1f40726befcc55eddaa1ec2a92f40982049a3141d69f2a16bdef48de8bb9",
       "contract": {
         "path": "/app/onboarding",
         "viewport": "mobile",
@@ -38555,7 +39086,7 @@
         "mainVisible": true,
         "h1Text": "Implantação",
         "stableVisibleTextLengthBand": 1088,
-        "visibleInteractiveCount": 18,
+        "visibleInteractiveCount": 19,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 9,
@@ -38792,7 +39323,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 272,
+              "x": 224,
               "y": 16,
               "width": 44,
               "height": 44
@@ -38801,6 +39332,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 280,
+              "y": 16,
+              "width": 44,
+              "height": 44
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -39061,7 +39612,7 @@
       }
     },
     "mobile:/app/orders": {
-      "signatureSha256": "1a0d1a36073cf05259a882137e1d70e1b84877a711a39a47aa6198952de522b0",
+      "signatureSha256": "701c45ce53ebf95d6f6dd5a7596d0fc0bd6848ea7dc861f1df2985cef4de56b8",
       "contract": {
         "path": "/app/orders",
         "viewport": "mobile",
@@ -39079,7 +39630,7 @@
         "mainVisible": true,
         "h1Text": "Pedidos",
         "stableVisibleTextLengthBand": 544,
-        "visibleInteractiveCount": 12,
+        "visibleInteractiveCount": 13,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 3,
@@ -39196,7 +39747,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 272,
+              "x": 224,
               "y": 16,
               "width": 44,
               "height": 44
@@ -39205,6 +39756,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 280,
+              "y": 16,
+              "width": 44,
+              "height": 44
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -39351,7 +39922,7 @@
       }
     },
     "mobile:/app/overview": {
-      "signatureSha256": "54033c1c7d0a7d6bb94b591db5920934f0686f8ebbbdd885184820390b625191",
+      "signatureSha256": "45a7a2462e4c637870b47ade9cc4cd94e5afbc9321076be0967973740850d6e8",
       "contract": {
         "path": "/app/overview",
         "viewport": "mobile",
@@ -39365,7 +39936,7 @@
         "mainVisible": true,
         "h1Text": "Visão geral",
         "stableVisibleTextLengthBand": 2848,
-        "visibleInteractiveCount": 19,
+        "visibleInteractiveCount": 20,
         "visibleSectionCount": 7,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 22,
@@ -39891,7 +40462,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 272,
+              "x": 224,
               "y": 16,
               "width": 44,
               "height": 44
@@ -39900,6 +40471,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 280,
+              "y": 16,
+              "width": 44,
+              "height": 44
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -40121,27 +40712,12 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "rgb(13, 82, 52)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 292,
-              "y": 4516,
-              "width": 44,
-              "height": 44
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(13, 82, 52)",
-            "borderColor": "rgb(13, 82, 52)",
-            "borderRadius": "0px"
           }
         ]
       }
     },
     "mobile:/app/reports/impact": {
-      "signatureSha256": "51db9aa438e3e857f5df3b53d3847aefff76c1a5de7d59d96193fd2df3633291",
+      "signatureSha256": "6f67813f29b3f52338605fa0fe717e00fb9d7882d386ece29d38f1c72434b868",
       "contract": {
         "path": "/app/reports/impact",
         "viewport": "mobile",
@@ -40155,7 +40731,7 @@
         "mainVisible": true,
         "h1Text": "Relatórios",
         "stableVisibleTextLengthBand": 992,
-        "visibleInteractiveCount": 28,
+        "visibleInteractiveCount": 29,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 9,
@@ -40388,7 +40964,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 272,
+              "x": 224,
               "y": 16,
               "width": 44,
               "height": 44
@@ -40397,6 +40973,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 280,
+              "y": 16,
+              "width": 44,
+              "height": 44
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -40789,7 +41385,7 @@
       }
     },
     "mobile:/app/reservations": {
-      "signatureSha256": "230b54f19f5adb77724cead0ec2c1309a4093104e409f0c1635d6937146b5b84",
+      "signatureSha256": "0158aadf9c3120abdda6856bb53f67efeae4676e75b1d4c1140be5466c3c65af",
       "contract": {
         "path": "/app/reservations",
         "viewport": "mobile",
@@ -40806,7 +41402,7 @@
         "mainVisible": true,
         "h1Text": "Reservas",
         "stableVisibleTextLengthBand": 768,
-        "visibleInteractiveCount": 16,
+        "visibleInteractiveCount": 17,
         "visibleSectionCount": 7,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -41059,7 +41655,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 272,
+              "x": 224,
               "y": 16,
               "width": 44,
               "height": 44
@@ -41068,6 +41664,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 280,
+              "y": 16,
+              "width": 44,
+              "height": 44
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -41287,7 +41903,7 @@
       }
     },
     "mobile:/app/settings": {
-      "signatureSha256": "ff3f1f00c4e4be753d4aedb24dd0ea862e50a2f174551270f8c75bc47237e5d9",
+      "signatureSha256": "2f40d4d961f22c3480220a202776f21c3bd0ed7e266de5cd990616b875e0cffd",
       "contract": {
         "path": "/app/settings",
         "viewport": "mobile",
@@ -41303,7 +41919,7 @@
         "mainVisible": true,
         "h1Text": "Configurações",
         "stableVisibleTextLengthBand": 864,
-        "visibleInteractiveCount": 35,
+        "visibleInteractiveCount": 36,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -41436,7 +42052,7 @@
             "rect4": {
               "x": 20,
               "y": 16,
-              "width": 44,
+              "width": 40,
               "height": 44
             },
             "backgroundColor": "rgb(255, 255, 255)",
@@ -41452,7 +42068,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 272,
+              "x": 224,
               "y": 16,
               "width": 44,
               "height": 44
@@ -41461,6 +42077,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 280,
+              "y": 16,
+              "width": 44,
+              "height": 44
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -41962,7 +42598,7 @@
       }
     },
     "mobile:/app/settings/subscription": {
-      "signatureSha256": "d2a6b00d5456402b3bf2a956e2e6f91cb223b870da4d149b7e83bfd8d18b41b3",
+      "signatureSha256": "2607fa1aab083689734264f0f17b4cdbb864a1e183941d10939515b91d7721b5",
       "contract": {
         "path": "/app/settings/subscription",
         "viewport": "mobile",
@@ -41976,7 +42612,7 @@
         "mainVisible": true,
         "h1Text": "Configurações",
         "stableVisibleTextLengthBand": 768,
-        "visibleInteractiveCount": 20,
+        "visibleInteractiveCount": 21,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 12,
@@ -42231,7 +42867,7 @@
             "rect4": {
               "x": 20,
               "y": 16,
-              "width": 44,
+              "width": 40,
               "height": 44
             },
             "backgroundColor": "rgb(255, 255, 255)",
@@ -42247,7 +42883,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 272,
+              "x": 224,
               "y": 16,
               "width": 44,
               "height": 44
@@ -42256,6 +42892,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 280,
+              "y": 16,
+              "width": 44,
+              "height": 44
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -42522,7 +43178,7 @@
       }
     },
     "mobile:/app/tables": {
-      "signatureSha256": "6c2b8abe54c9e08491fb095a08cb95ced052c6f0418d2247148394d8667af1d6",
+      "signatureSha256": "5518b6066e562c39f2b1812d64605ac4a927df711c727cbaad05352bde7523c2",
       "contract": {
         "path": "/app/tables",
         "viewport": "mobile",
@@ -42539,7 +43195,7 @@
         "mainVisible": true,
         "h1Text": "Mesas",
         "stableVisibleTextLengthBand": 768,
-        "visibleInteractiveCount": 19,
+        "visibleInteractiveCount": 20,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 19,
@@ -42928,7 +43584,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 272,
+              "x": 224,
               "y": 16,
               "width": 44,
               "height": 44
@@ -42937,6 +43593,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 280,
+              "y": 16,
+              "width": 44,
+              "height": 44
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "input",
@@ -45224,7 +45900,7 @@
       }
     },
     "short:/app/alerts": {
-      "signatureSha256": "115cda518dcc30cefde689663643b4dc9971f7c23dfe4f23015675a53e68a824",
+      "signatureSha256": "08718ec0df004b25cd0fc0a0d1bf203f9895fd4b244d0074f7718820c79a0ac1",
       "contract": {
         "path": "/app/alerts",
         "viewport": "short",
@@ -45240,7 +45916,7 @@
         "mainVisible": true,
         "h1Text": "Central operacional",
         "stableVisibleTextLengthBand": 1472,
-        "visibleInteractiveCount": 36,
+        "visibleInteractiveCount": 37,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -45797,7 +46473,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 928,
+              "x": 880,
               "y": 20,
               "width": 44,
               "height": 44
@@ -45806,6 +46482,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 936,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -46012,7 +46708,7 @@
       }
     },
     "short:/app/bar": {
-      "signatureSha256": "c94855b2d07f994346723c389dd8dc4ddebce01fed12ebecb9fd2d8b7138593b",
+      "signatureSha256": "c2c1fab26dc2c8936a296a661ded7bf9ce58f66ee9312610d87bf90df4193402",
       "contract": {
         "path": "/app/bar",
         "viewport": "short",
@@ -46030,7 +46726,7 @@
         "mainVisible": true,
         "h1Text": "Bar",
         "stableVisibleTextLengthBand": 1408,
-        "visibleInteractiveCount": 43,
+        "visibleInteractiveCount": 44,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -46540,7 +47236,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 928,
+              "x": 880,
               "y": 20,
               "width": 44,
               "height": 44
@@ -46549,6 +47245,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 936,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -46827,29 +47543,12 @@
             "color": "rgb(16, 27, 22)",
             "borderColor": "rgb(16, 27, 22) rgb(16, 27, 22) rgb(16, 27, 22) rgb(215, 222, 219)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "production-metric"
-            ],
-            "rect4": {
-              "x": 1076,
-              "y": 436,
-              "width": 140,
-              "height": 56
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(16, 27, 22)",
-            "borderColor": "rgb(16, 27, 22) rgb(16, 27, 22) rgb(16, 27, 22) rgb(215, 222, 219)",
-            "borderRadius": "0px"
           }
         ]
       }
     },
     "short:/app/billing": {
-      "signatureSha256": "da8bff66ea155a6f7a0db6638d82dd4583e9f4237766d2c37001596b32e714dd",
+      "signatureSha256": "37674fab66278b50a2a311a517517d18d5e2a8969e6799a92f59b2097b8449b5",
       "contract": {
         "path": "/app/billing",
         "viewport": "short",
@@ -46867,7 +47566,7 @@
         "mainVisible": true,
         "h1Text": "Conta",
         "stableVisibleTextLengthBand": 1664,
-        "visibleInteractiveCount": 32,
+        "visibleInteractiveCount": 33,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -47395,7 +48094,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 928,
+              "x": 880,
               "y": 20,
               "width": 44,
               "height": 44
@@ -47404,6 +48103,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 936,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -47538,7 +48257,7 @@
       }
     },
     "short:/app/cash": {
-      "signatureSha256": "dd156b2967e983ef5ec11e1e8dc397688404f1f66ff7ce634f15428db83019ba",
+      "signatureSha256": "e6063df84ac8a37133573a8cd48340438563bb84652c93b53f120a7b35bdea12",
       "contract": {
         "path": "/app/cash",
         "viewport": "short",
@@ -47556,7 +48275,7 @@
         "mainVisible": true,
         "h1Text": "Caixa",
         "stableVisibleTextLengthBand": 1376,
-        "visibleInteractiveCount": 30,
+        "visibleInteractiveCount": 31,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -48113,7 +48832,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 928,
+              "x": 880,
               "y": 20,
               "width": 44,
               "height": 44
@@ -48122,6 +48841,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 936,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -48226,7 +48965,7 @@
       }
     },
     "short:/app/customers": {
-      "signatureSha256": "575ac7f96173c97394dd8df418a1df6134903038ec80c25ab040d4d8086cf471",
+      "signatureSha256": "c98fa7a321fa2cc3ac56bff16955fa9e5c0ebc4dbe65a0ec94c1874ebb419a93",
       "contract": {
         "path": "/app/customers",
         "viewport": "short",
@@ -48242,7 +48981,7 @@
         "mainVisible": true,
         "h1Text": "Clientes",
         "stableVisibleTextLengthBand": 1312,
-        "visibleInteractiveCount": 28,
+        "visibleInteractiveCount": 29,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -48784,7 +49523,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 928,
+              "x": 880,
               "y": 20,
               "width": 44,
               "height": 44
@@ -48793,6 +49532,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 936,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -48867,7 +49626,7 @@
       }
     },
     "short:/app/delivery": {
-      "signatureSha256": "0a4d22f2ed526df1561e157dee136c0692b7c54809d37aaf781a4b0520b546e5",
+      "signatureSha256": "c78bf9d978fedcf19312dcea31eea6abdbc09f0f469930c6008c9210d48f3d13",
       "contract": {
         "path": "/app/delivery",
         "viewport": "short",
@@ -48883,7 +49642,7 @@
         "mainVisible": true,
         "h1Text": "Rotas & Entregas",
         "stableVisibleTextLengthBand": 1568,
-        "visibleInteractiveCount": 44,
+        "visibleInteractiveCount": 45,
         "visibleSectionCount": 3,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -49459,7 +50218,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 928,
+              "x": 880,
               "y": 20,
               "width": 44,
               "height": 44
@@ -49468,6 +50227,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 936,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -49693,27 +50472,12 @@
             "color": "rgb(104, 115, 109)",
             "borderColor": "rgb(217, 223, 220)",
             "borderRadius": "7px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 1164,
-              "y": 216,
-              "width": 40,
-              "height": 28
-            },
-            "backgroundColor": "rgb(255, 255, 255)",
-            "color": "rgb(104, 115, 109)",
-            "borderColor": "rgb(217, 223, 220)",
-            "borderRadius": "7px"
           }
         ]
       }
     },
     "short:/app/floor": {
-      "signatureSha256": "954fadb163355baa9bb7b4ef9b809881a638ec25f6f5f042ef716ccb8c7762ea",
+      "signatureSha256": "ef8d2cf288d409c169c999b55421739b87e118c0fd26ce1594331d38d5a2e4b3",
       "contract": {
         "path": "/app/floor",
         "viewport": "short",
@@ -49732,7 +50496,7 @@
         "mainVisible": true,
         "h1Text": "Mapa do salão",
         "stableVisibleTextLengthBand": 1792,
-        "visibleInteractiveCount": 41,
+        "visibleInteractiveCount": 42,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -50260,7 +51024,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 940,
+              "x": 892,
               "y": 20,
               "width": 44,
               "height": 44
@@ -50269,6 +51033,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 948,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -50544,29 +51328,12 @@
             "color": "rgb(20, 100, 71)",
             "borderColor": "rgb(20, 100, 71)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1068,
-              "y": 568,
-              "width": 188,
-              "height": 52
-            },
-            "backgroundColor": "rgb(16, 37, 28)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "rgba(255, 255, 255, 0.2)",
-            "borderRadius": "17px"
           }
         ]
       }
     },
     "short:/app/integrations": {
-      "signatureSha256": "5522886d7239216cd6ee8f07e7086273a5693d22e13b9491ee9d8c7a3ea548fa",
+      "signatureSha256": "03899c6b68e5e0430ac119362f8734ab6265d886f0abe1314ab944dc40a07f10",
       "contract": {
         "path": "/app/integrations",
         "viewport": "short",
@@ -50582,7 +51349,7 @@
         "mainVisible": true,
         "h1Text": "Integrações",
         "stableVisibleTextLengthBand": 1568,
-        "visibleInteractiveCount": 30,
+        "visibleInteractiveCount": 31,
         "visibleSectionCount": 4,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -51158,7 +51925,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 928,
+              "x": 880,
               "y": 20,
               "width": 44,
               "height": 44
@@ -51167,6 +51934,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 936,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -51277,7 +52064,7 @@
       }
     },
     "short:/app/inventory": {
-      "signatureSha256": "5d721c84fa43f85e20c3e85a72b7175e9c542eeb6275c36272091a61859f6754",
+      "signatureSha256": "cf4cf4149ccceea5c5cd716a782725c03bc73c976d8ddb6589502422af3ec05b",
       "contract": {
         "path": "/app/inventory",
         "viewport": "short",
@@ -51293,7 +52080,7 @@
         "mainVisible": true,
         "h1Text": "Estoque",
         "stableVisibleTextLengthBand": 1696,
-        "visibleInteractiveCount": 39,
+        "visibleInteractiveCount": 40,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 8,
@@ -51868,7 +52655,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 928,
+              "x": 880,
               "y": 20,
               "width": 44,
               "height": 44
@@ -51877,6 +52664,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 936,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -52081,29 +52888,12 @@
             "color": "rgb(16, 27, 22)",
             "borderColor": "rgba(16, 27, 22, 0.13)",
             "borderRadius": "7px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "is-primary"
-            ],
-            "rect4": {
-              "x": 1092,
-              "y": 508,
-              "width": 132,
-              "height": 40
-            },
-            "backgroundColor": "rgb(18, 107, 67)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "rgb(18, 107, 67)",
-            "borderRadius": "7px"
           }
         ]
       }
     },
     "short:/app/kitchen": {
-      "signatureSha256": "ac5f2aae6f39c5e3e34fa04524d6139f67dd39e45a002e57857ae2788d9d8700",
+      "signatureSha256": "b03019cdf04c1c2d97a6a725f5e9859de73473b3697d9c1e5b504671ddfa47c1",
       "contract": {
         "path": "/app/kitchen",
         "viewport": "short",
@@ -52121,7 +52911,7 @@
         "mainVisible": true,
         "h1Text": "Cozinha",
         "stableVisibleTextLengthBand": 1440,
-        "visibleInteractiveCount": 43,
+        "visibleInteractiveCount": 44,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -52631,7 +53421,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 928,
+              "x": 880,
               "y": 20,
               "width": 44,
               "height": 44
@@ -52640,6 +53430,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 936,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -52918,29 +53728,12 @@
             "color": "rgb(16, 27, 22)",
             "borderColor": "rgb(16, 27, 22) rgb(16, 27, 22) rgb(16, 27, 22) rgb(215, 222, 219)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "production-metric"
-            ],
-            "rect4": {
-              "x": 1076,
-              "y": 436,
-              "width": 140,
-              "height": 56
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(16, 27, 22)",
-            "borderColor": "rgb(16, 27, 22) rgb(16, 27, 22) rgb(16, 27, 22) rgb(215, 222, 219)",
-            "borderRadius": "0px"
           }
         ]
       }
     },
     "short:/app/menu": {
-      "signatureSha256": "dfc25260a6790c344491e5d93ac573781a2d1a8858312dde1e4abbdb05dd6574",
+      "signatureSha256": "236a4efcc40a4a7d7b421fe63cfbca175bc6a4b5bceee855dfc3df79540c8ba8",
       "contract": {
         "path": "/app/menu",
         "viewport": "short",
@@ -52956,7 +53749,7 @@
         "mainVisible": true,
         "h1Text": "Cardápio",
         "stableVisibleTextLengthBand": 3136,
-        "visibleInteractiveCount": 62,
+        "visibleInteractiveCount": 63,
         "visibleSectionCount": 6,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 14,
@@ -53692,7 +54485,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 928,
+              "x": 880,
               "y": 20,
               "width": 44,
               "height": 44
@@ -53701,6 +54494,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 936,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -53753,27 +54566,12 @@
             "color": "rgb(83, 99, 90)",
             "borderColor": "rgb(83, 99, 90)",
             "borderRadius": "6px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 580,
-              "y": 212,
-              "width": 124,
-              "height": 36
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(83, 99, 90)",
-            "borderColor": "rgb(83, 99, 90)",
-            "borderRadius": "6px"
           }
         ]
       }
     },
     "short:/app/onboarding": {
-      "signatureSha256": "36c8d98e977bfbd92652a6ae4e30fdfb4f1e28ea31305e78aaca28a73a432779",
+      "signatureSha256": "78b3a9938482cedd06606cc1a5d6eddd328707471e6701bbe6722f88faa201b9",
       "contract": {
         "path": "/app/onboarding",
         "viewport": "short",
@@ -53789,7 +54587,7 @@
         "mainVisible": true,
         "h1Text": "Implantação",
         "stableVisibleTextLengthBand": 2016,
-        "visibleInteractiveCount": 40,
+        "visibleInteractiveCount": 41,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 11,
@@ -54419,7 +55217,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 928,
+              "x": 880,
               "y": 20,
               "width": 44,
               "height": 44
@@ -54428,6 +55226,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 936,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -54584,29 +55402,12 @@
             "color": "rgb(52, 68, 59)",
             "borderColor": "rgba(16, 27, 22, 0.24)",
             "borderRadius": "9px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "cust-ghost"
-            ],
-            "rect4": {
-              "x": 764,
-              "y": 896,
-              "width": 84,
-              "height": 44
-            },
-            "backgroundColor": "rgb(255, 255, 255)",
-            "color": "rgb(52, 68, 59)",
-            "borderColor": "rgba(16, 27, 22, 0.24)",
-            "borderRadius": "9px"
           }
         ]
       }
     },
     "short:/app/orders": {
-      "signatureSha256": "f27c6e98f83589745ecde030599d1768e56c9f8919e5d58b43cc34c5315b96eb",
+      "signatureSha256": "32f56705543d9e177066e5d7b81bfe53486c2b80dce126a80b940f5db08f2ba7",
       "contract": {
         "path": "/app/orders",
         "viewport": "short",
@@ -54624,7 +55425,7 @@
         "mainVisible": true,
         "h1Text": "Pedidos",
         "stableVisibleTextLengthBand": 1568,
-        "visibleInteractiveCount": 34,
+        "visibleInteractiveCount": 35,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -55152,7 +55953,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 928,
+              "x": 880,
               "y": 20,
               "width": 44,
               "height": 44
@@ -55161,6 +55962,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 936,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -55327,7 +56148,7 @@
       }
     },
     "short:/app/overview": {
-      "signatureSha256": "c414f74aa902926c1c741a90d19b1c7d943d445b6fdd4c5662bf18803b9877dd",
+      "signatureSha256": "5a11bbed07a95c1301a322cc43c61466313a4b103fd22888dc12fe2885de9ff7",
       "contract": {
         "path": "/app/overview",
         "viewport": "short",
@@ -55341,7 +56162,7 @@
         "mainVisible": true,
         "h1Text": "Visão geral",
         "stableVisibleTextLengthBand": 3808,
-        "visibleInteractiveCount": 41,
+        "visibleInteractiveCount": 42,
         "visibleSectionCount": 7,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 24,
@@ -56137,7 +56958,7 @@
       }
     },
     "short:/app/reports/impact": {
-      "signatureSha256": "e49b791d552ce83ad2ae5800e3d50fd0242c5b08ccc6d8a90409e61a1c4fcc7f",
+      "signatureSha256": "015c96a9ab1f0fdc1ea8f111bf8049bdc75373b7ba56d5ae54a470df83a7ae3d",
       "contract": {
         "path": "/app/reports/impact",
         "viewport": "short",
@@ -56151,7 +56972,7 @@
         "mainVisible": true,
         "h1Text": "Relatórios",
         "stableVisibleTextLengthBand": 1920,
-        "visibleInteractiveCount": 50,
+        "visibleInteractiveCount": 51,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 11,
@@ -56777,7 +57598,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 928,
+              "x": 880,
               "y": 20,
               "width": 44,
               "height": 44
@@ -56786,6 +57607,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 936,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -56949,27 +57790,12 @@
             "color": "rgb(52, 68, 59)",
             "borderColor": "rgba(0, 0, 0, 0)",
             "borderRadius": "8px"
-          },
-          {
-            "tag": "input",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 924,
-              "y": 220,
-              "width": 132,
-              "height": 40
-            },
-            "backgroundColor": "rgb(255, 255, 255)",
-            "color": "rgb(16, 27, 22)",
-            "borderColor": "rgba(16, 27, 22, 0.24)",
-            "borderRadius": "9px"
           }
         ]
       }
     },
     "short:/app/reservations": {
-      "signatureSha256": "8335a7e56e73bdee8d54e5aa7b342c3d2e780c8919379c571ec9dc90b196c003",
+      "signatureSha256": "8e40e3f98719f44e1ef843beece825c5a9bc6b7b362e82527f8cdc1bcb773764",
       "contract": {
         "path": "/app/reservations",
         "viewport": "short",
@@ -56986,7 +57812,7 @@
         "mainVisible": true,
         "h1Text": "Reservas",
         "stableVisibleTextLengthBand": 1696,
-        "visibleInteractiveCount": 38,
+        "visibleInteractiveCount": 39,
         "visibleSectionCount": 7,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -57632,7 +58458,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 928,
+              "x": 880,
               "y": 20,
               "width": 44,
               "height": 44
@@ -57641,6 +58467,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 936,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -57791,29 +58637,12 @@
             "color": "rgb(52, 68, 59)",
             "borderColor": "rgba(16, 27, 22, 0.13)",
             "borderRadius": "13px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "rsv-today"
-            ],
-            "rect4": {
-              "x": 1112,
-              "y": 272,
-              "width": 68,
-              "height": 48
-            },
-            "backgroundColor": "rgb(255, 255, 255)",
-            "color": "rgb(52, 68, 59)",
-            "borderColor": "rgba(16, 27, 22, 0.13)",
-            "borderRadius": "13px"
           }
         ]
       }
     },
     "short:/app/settings": {
-      "signatureSha256": "1b7c51ab96c9513fd4bc684ad59284eda1fc3e5017a74b49b4f5c124fa7e871c",
+      "signatureSha256": "7a0beda8f727f715ca4dfece2787c07530fb044ab592dcfbc6aca51ab518bda0",
       "contract": {
         "path": "/app/settings",
         "viewport": "short",
@@ -57829,7 +58658,7 @@
         "mainVisible": true,
         "h1Text": "Configurações",
         "stableVisibleTextLengthBand": 1792,
-        "visibleInteractiveCount": 57,
+        "visibleInteractiveCount": 58,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -58371,7 +59200,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 928,
+              "x": 880,
               "y": 20,
               "width": 44,
               "height": 44
@@ -58380,6 +59209,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 936,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -58612,27 +59461,12 @@
             "color": "rgb(52, 68, 59)",
             "borderColor": "rgb(52, 68, 59)",
             "borderRadius": "10px"
-          },
-          {
-            "tag": "input",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 576,
-              "y": 320,
-              "width": 480,
-              "height": 40
-            },
-            "backgroundColor": "rgb(248, 250, 248)",
-            "color": "rgb(16, 27, 22)",
-            "borderColor": "rgba(16, 27, 22, 0.13)",
-            "borderRadius": "9px"
           }
         ]
       }
     },
     "short:/app/settings/subscription": {
-      "signatureSha256": "269723b8c1cae9e36f0cde09521ffca22cd00345c4898b636debf4de734b6988",
+      "signatureSha256": "7029ee2675bb2ee33ef3e1be7b6dae49167b0953c551e79a4edb17d61c3c7083",
       "contract": {
         "path": "/app/settings/subscription",
         "viewport": "short",
@@ -58646,7 +59480,7 @@
         "mainVisible": true,
         "h1Text": "Configurações",
         "stableVisibleTextLengthBand": 1696,
-        "visibleInteractiveCount": 42,
+        "visibleInteractiveCount": 43,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 14,
@@ -59310,7 +60144,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 928,
+              "x": 880,
               "y": 20,
               "width": 44,
               "height": 44
@@ -59319,6 +60153,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 936,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -59429,27 +60283,12 @@
             "color": "rgb(52, 68, 59)",
             "borderColor": "rgb(52, 68, 59)",
             "borderRadius": "10px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 332,
-              "y": 468,
-              "width": 204,
-              "height": 40
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(52, 68, 59)",
-            "borderColor": "rgb(52, 68, 59)",
-            "borderRadius": "10px"
           }
         ]
       }
     },
     "short:/app/tables": {
-      "signatureSha256": "5290a31926664dcf27ae2e4dca23095d95fbb9961d3c61fa81f5fc377d277f4a",
+      "signatureSha256": "3c4d7f257df932673e27199f3e101bb6619526021bf3d82844e56c29b98359c5",
       "contract": {
         "path": "/app/tables",
         "viewport": "short",
@@ -59466,7 +60305,7 @@
         "mainVisible": true,
         "h1Text": "Mesas",
         "stableVisibleTextLengthBand": 2272,
-        "visibleInteractiveCount": 41,
+        "visibleInteractiveCount": 42,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 21,
@@ -60248,7 +61087,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 928,
+              "x": 880,
               "y": 20,
               "width": 44,
               "height": 44
@@ -62297,7 +63136,7 @@
       }
     },
     "wide:/app/alerts": {
-      "signatureSha256": "bb036b9f015f7f8cd94a88af3a6bd573ee45a8e5374838f6a843e162237b0eec",
+      "signatureSha256": "aa9f5cfa34e559da6ffaca5f7a646e15745cf657bb87fc2825566f7ce3928952",
       "contract": {
         "path": "/app/alerts",
         "viewport": "wide",
@@ -62313,7 +63152,7 @@
         "mainVisible": true,
         "h1Text": "Central operacional",
         "stableVisibleTextLengthBand": 1472,
-        "visibleInteractiveCount": 36,
+        "visibleInteractiveCount": 37,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -62870,7 +63709,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1580,
+              "x": 1528,
               "y": 20,
               "width": 44,
               "height": 44
@@ -62879,6 +63718,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1584,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -63085,7 +63944,7 @@
       }
     },
     "wide:/app/bar": {
-      "signatureSha256": "a988144f7b4297575e31728ea3e655ad5e6e6618cd61c88a294b5e0427a3ffee",
+      "signatureSha256": "7fbdd26fb9671868b819cccd3232fe9c272351430deacaa7d6d6da3cc936aa85",
       "contract": {
         "path": "/app/bar",
         "viewport": "wide",
@@ -63103,7 +63962,7 @@
         "mainVisible": true,
         "h1Text": "Bar",
         "stableVisibleTextLengthBand": 1408,
-        "visibleInteractiveCount": 43,
+        "visibleInteractiveCount": 44,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -63613,7 +64472,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1568,
+              "x": 1516,
               "y": 20,
               "width": 44,
               "height": 44
@@ -63622,6 +64481,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1572,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -63900,29 +64779,12 @@
             "color": "rgb(16, 27, 22)",
             "borderColor": "rgb(16, 27, 22) rgb(16, 27, 22) rgb(16, 27, 22) rgb(215, 222, 219)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "production-metric"
-            ],
-            "rect4": {
-              "x": 1612,
-              "y": 396,
-              "width": 240,
-              "height": 56
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(16, 27, 22)",
-            "borderColor": "rgb(16, 27, 22) rgb(16, 27, 22) rgb(16, 27, 22) rgb(215, 222, 219)",
-            "borderRadius": "0px"
           }
         ]
       }
     },
     "wide:/app/billing": {
-      "signatureSha256": "c21dea8d72f13da700c403bd97e5e15ab33a3fabfd31e7c28b7c9d19856c6df3",
+      "signatureSha256": "18bc235a10b18bac39546bab54878aa2006b66da22857d767950aa1ebf7b31da",
       "contract": {
         "path": "/app/billing",
         "viewport": "wide",
@@ -63940,7 +64802,7 @@
         "mainVisible": true,
         "h1Text": "Conta",
         "stableVisibleTextLengthBand": 1664,
-        "visibleInteractiveCount": 32,
+        "visibleInteractiveCount": 33,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -64468,7 +65330,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1568,
+              "x": 1516,
               "y": 20,
               "width": 44,
               "height": 44
@@ -64477,6 +65339,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1572,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -64611,7 +65493,7 @@
       }
     },
     "wide:/app/cash": {
-      "signatureSha256": "91afde53479a289751085af612f47d48b79bc7866c76cf83422952982df6723d",
+      "signatureSha256": "daa9f85b3d118dcbc42ca13adcda2e62f5bd800feefe7d2f282d872403c9e462",
       "contract": {
         "path": "/app/cash",
         "viewport": "wide",
@@ -64629,7 +65511,7 @@
         "mainVisible": true,
         "h1Text": "Caixa",
         "stableVisibleTextLengthBand": 1376,
-        "visibleInteractiveCount": 30,
+        "visibleInteractiveCount": 31,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -65186,7 +66068,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1568,
+              "x": 1516,
               "y": 20,
               "width": 44,
               "height": 44
@@ -65195,6 +66077,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1572,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -65299,7 +66201,7 @@
       }
     },
     "wide:/app/customers": {
-      "signatureSha256": "5d07d7d9981b2b0fdaa21790e913f4ca38e9d8f59e361870c466c4cac01e0eba",
+      "signatureSha256": "9e5146fdf9c1ba15754dd616c45b8dc06f57427542e16fdd6885e47366579b9b",
       "contract": {
         "path": "/app/customers",
         "viewport": "wide",
@@ -65315,7 +66217,7 @@
         "mainVisible": true,
         "h1Text": "Clientes",
         "stableVisibleTextLengthBand": 1312,
-        "visibleInteractiveCount": 28,
+        "visibleInteractiveCount": 29,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -65857,7 +66759,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1580,
+              "x": 1528,
               "y": 20,
               "width": 44,
               "height": 44
@@ -65866,6 +66768,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1584,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -65940,7 +66862,7 @@
       }
     },
     "wide:/app/delivery": {
-      "signatureSha256": "947745efac96631fa653f4293a043f5ce279d01a6c5e1d0fa9040110322bb551",
+      "signatureSha256": "e0bf6aef33724793cc9bf9e1f747adb31bf1aa14324b8a76410754050d3e75bf",
       "contract": {
         "path": "/app/delivery",
         "viewport": "wide",
@@ -65956,7 +66878,7 @@
         "mainVisible": true,
         "h1Text": "Rotas & Entregas",
         "stableVisibleTextLengthBand": 1568,
-        "visibleInteractiveCount": 44,
+        "visibleInteractiveCount": 45,
         "visibleSectionCount": 3,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -66532,7 +67454,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1568,
+              "x": 1516,
               "y": 20,
               "width": 44,
               "height": 44
@@ -66541,6 +67463,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1572,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -66766,27 +67708,12 @@
             "color": "rgb(104, 115, 109)",
             "borderColor": "rgb(217, 223, 220)",
             "borderRadius": "7px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 1808,
-              "y": 236,
-              "width": 40,
-              "height": 28
-            },
-            "backgroundColor": "rgb(255, 255, 255)",
-            "color": "rgb(104, 115, 109)",
-            "borderColor": "rgb(217, 223, 220)",
-            "borderRadius": "7px"
           }
         ]
       }
     },
     "wide:/app/floor": {
-      "signatureSha256": "d4de56df6ba224e039675eca64ba43894595e17a26283315bba720f10ecee764",
+      "signatureSha256": "8fee7228f526dc230e0888ca7c988804dcc921f2d8abc4d46f5bd878f222bf26",
       "contract": {
         "path": "/app/floor",
         "viewport": "wide",
@@ -66805,7 +67732,7 @@
         "mainVisible": true,
         "h1Text": "Mapa do salão",
         "stableVisibleTextLengthBand": 1824,
-        "visibleInteractiveCount": 41,
+        "visibleInteractiveCount": 42,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -67333,7 +68260,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1580,
+              "x": 1528,
               "y": 20,
               "width": 44,
               "height": 44
@@ -67342,6 +68269,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1584,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -67617,29 +68564,12 @@
             "color": "rgb(20, 100, 71)",
             "borderColor": "rgb(20, 100, 71)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1708,
-              "y": 848,
-              "width": 188,
-              "height": 52
-            },
-            "backgroundColor": "rgb(16, 37, 28)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "rgba(255, 255, 255, 0.2)",
-            "borderRadius": "17px"
           }
         ]
       }
     },
     "wide:/app/integrations": {
-      "signatureSha256": "6bd4bf96bdd116a68a548abab52a49a3340d3ce5e1636465b79d92bd7a7dbe51",
+      "signatureSha256": "84929ff00e136955051bccf9903adf794b2ba79fa0c5623fe92d008f8e361598",
       "contract": {
         "path": "/app/integrations",
         "viewport": "wide",
@@ -67655,7 +68585,7 @@
         "mainVisible": true,
         "h1Text": "Integrações",
         "stableVisibleTextLengthBand": 1568,
-        "visibleInteractiveCount": 30,
+        "visibleInteractiveCount": 31,
         "visibleSectionCount": 4,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -68231,7 +69161,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1568,
+              "x": 1516,
               "y": 20,
               "width": 44,
               "height": 44
@@ -68240,6 +69170,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1572,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -68350,7 +69300,7 @@
       }
     },
     "wide:/app/inventory": {
-      "signatureSha256": "4d92b7a3f02fa6a8ad08c0923ba7c40c0e65bdea650308c0c9f4d45ebf1b34ec",
+      "signatureSha256": "e5bf5a8f99cd61d946ca64f2179b67d690aff73256f785ab2912293fc197bd21",
       "contract": {
         "path": "/app/inventory",
         "viewport": "wide",
@@ -68366,7 +69316,7 @@
         "mainVisible": true,
         "h1Text": "Estoque",
         "stableVisibleTextLengthBand": 1696,
-        "visibleInteractiveCount": 39,
+        "visibleInteractiveCount": 40,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 8,
@@ -68941,7 +69891,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1568,
+              "x": 1516,
               "y": 20,
               "width": 44,
               "height": 44
@@ -68950,6 +69900,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1572,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -69154,29 +70124,12 @@
             "color": "rgb(16, 27, 22)",
             "borderColor": "rgba(16, 27, 22, 0.13)",
             "borderRadius": "7px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "is-primary"
-            ],
-            "rect4": {
-              "x": 1728,
-              "y": 500,
-              "width": 132,
-              "height": 40
-            },
-            "backgroundColor": "rgb(18, 107, 67)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "rgb(18, 107, 67)",
-            "borderRadius": "7px"
           }
         ]
       }
     },
     "wide:/app/kitchen": {
-      "signatureSha256": "49339614772acbcb837f5ec3c8775ec8bd8f32ff756e493bdb3bcb7e7ec6ed11",
+      "signatureSha256": "b4e4447b9fa159d2c661a93cf105ecc4b284808043fbaacb33bff1d8901fe889",
       "contract": {
         "path": "/app/kitchen",
         "viewport": "wide",
@@ -69194,7 +70147,7 @@
         "mainVisible": true,
         "h1Text": "Cozinha",
         "stableVisibleTextLengthBand": 1440,
-        "visibleInteractiveCount": 43,
+        "visibleInteractiveCount": 44,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -69704,7 +70657,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1568,
+              "x": 1516,
               "y": 20,
               "width": 44,
               "height": 44
@@ -69713,6 +70666,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1572,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -69991,29 +70964,12 @@
             "color": "rgb(16, 27, 22)",
             "borderColor": "rgb(16, 27, 22) rgb(16, 27, 22) rgb(16, 27, 22) rgb(215, 222, 219)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "production-metric"
-            ],
-            "rect4": {
-              "x": 1612,
-              "y": 396,
-              "width": 240,
-              "height": 56
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(16, 27, 22)",
-            "borderColor": "rgb(16, 27, 22) rgb(16, 27, 22) rgb(16, 27, 22) rgb(215, 222, 219)",
-            "borderRadius": "0px"
           }
         ]
       }
     },
     "wide:/app/menu": {
-      "signatureSha256": "cdbb9b54fe7ba7b19b925c21ca3e59e3dfb4bae35f72f9edb0782c99027bdcd0",
+      "signatureSha256": "5c9516cb8c9fda4924674bb32c6dd3b6e709e190fdff9c51cbf6b7c790169c0f",
       "contract": {
         "path": "/app/menu",
         "viewport": "wide",
@@ -70029,7 +70985,7 @@
         "mainVisible": true,
         "h1Text": "Cardápio",
         "stableVisibleTextLengthBand": 3136,
-        "visibleInteractiveCount": 62,
+        "visibleInteractiveCount": 63,
         "visibleSectionCount": 6,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 14,
@@ -70765,7 +71721,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1568,
+              "x": 1516,
               "y": 20,
               "width": 44,
               "height": 44
@@ -70774,6 +71730,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1572,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -70826,27 +71802,12 @@
             "color": "rgb(83, 99, 90)",
             "borderColor": "rgb(83, 99, 90)",
             "borderRadius": "6px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 584,
-              "y": 220,
-              "width": 124,
-              "height": 36
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(83, 99, 90)",
-            "borderColor": "rgb(83, 99, 90)",
-            "borderRadius": "6px"
           }
         ]
       }
     },
     "wide:/app/onboarding": {
-      "signatureSha256": "0145ac1886c14d32fb7bc0660a9247f663cf2a61248e6387b009b1d08f9ebec3",
+      "signatureSha256": "ffe1ad5338b11ca66386514fca56c584398e740aea612b77fcc2fc8346c315f9",
       "contract": {
         "path": "/app/onboarding",
         "viewport": "wide",
@@ -70862,7 +71823,7 @@
         "mainVisible": true,
         "h1Text": "Implantação",
         "stableVisibleTextLengthBand": 2016,
-        "visibleInteractiveCount": 40,
+        "visibleInteractiveCount": 41,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 11,
@@ -71492,7 +72453,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1568,
+              "x": 1516,
               "y": 20,
               "width": 44,
               "height": 44
@@ -71501,6 +72462,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1572,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -71657,29 +72638,12 @@
             "color": "rgb(52, 68, 59)",
             "borderColor": "rgba(16, 27, 22, 0.24)",
             "borderRadius": "9px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "cust-ghost"
-            ],
-            "rect4": {
-              "x": 904,
-              "y": 900,
-              "width": 84,
-              "height": 44
-            },
-            "backgroundColor": "rgb(255, 255, 255)",
-            "color": "rgb(52, 68, 59)",
-            "borderColor": "rgba(16, 27, 22, 0.24)",
-            "borderRadius": "9px"
           }
         ]
       }
     },
     "wide:/app/orders": {
-      "signatureSha256": "2c77e04f99fb050c2fc3f2a46c9ba4b3639da670c28867b2ed382d718d6a87b9",
+      "signatureSha256": "36ee0c46c1392236afa81c1b0da2ec041ab8784b5fa6a7717552dc467ad1a220",
       "contract": {
         "path": "/app/orders",
         "viewport": "wide",
@@ -71697,7 +72661,7 @@
         "mainVisible": true,
         "h1Text": "Pedidos",
         "stableVisibleTextLengthBand": 1568,
-        "visibleInteractiveCount": 34,
+        "visibleInteractiveCount": 35,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -72225,7 +73189,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1568,
+              "x": 1516,
               "y": 20,
               "width": 44,
               "height": 44
@@ -72234,6 +73198,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1572,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -72400,7 +73384,7 @@
       }
     },
     "wide:/app/overview": {
-      "signatureSha256": "83d72f28d081cd55bac0606cc0f82c20de1a634d11ffb23f287ba54e9645a077",
+      "signatureSha256": "b02cf23ca07a83d52f2b765f6de5c631d41cb6cc30929ad5be585d8d6eb4c64c",
       "contract": {
         "path": "/app/overview",
         "viewport": "wide",
@@ -72414,7 +73398,7 @@
         "mainVisible": true,
         "h1Text": "Visão geral",
         "stableVisibleTextLengthBand": 3808,
-        "visibleInteractiveCount": 41,
+        "visibleInteractiveCount": 42,
         "visibleSectionCount": 7,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 24,
@@ -73210,7 +74194,7 @@
       }
     },
     "wide:/app/reports/impact": {
-      "signatureSha256": "10bfd5b1d541b21b16323859a81c6847a4ac874f8d260df0728b27c0d74c9aea",
+      "signatureSha256": "f1337fd1ac905d8d8927027eb7c690d4355e7fffaf8e6e1cce0a45132ee4f6c4",
       "contract": {
         "path": "/app/reports/impact",
         "viewport": "wide",
@@ -73224,7 +74208,7 @@
         "mainVisible": true,
         "h1Text": "Relatórios",
         "stableVisibleTextLengthBand": 1920,
-        "visibleInteractiveCount": 50,
+        "visibleInteractiveCount": 51,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 11,
@@ -73850,7 +74834,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1568,
+              "x": 1516,
               "y": 20,
               "width": 44,
               "height": 44
@@ -73859,6 +74843,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1572,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -74022,27 +75026,12 @@
             "color": "rgb(52, 68, 59)",
             "borderColor": "rgba(0, 0, 0, 0)",
             "borderRadius": "8px"
-          },
-          {
-            "tag": "input",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 1560,
-              "y": 224,
-              "width": 132,
-              "height": 40
-            },
-            "backgroundColor": "rgb(255, 255, 255)",
-            "color": "rgb(16, 27, 22)",
-            "borderColor": "rgba(16, 27, 22, 0.24)",
-            "borderRadius": "9px"
           }
         ]
       }
     },
     "wide:/app/reservations": {
-      "signatureSha256": "4bf0afc00ad70166539ee0a6f7243491b5abe19d04390e729e7fadf57ebd40a1",
+      "signatureSha256": "9974dcfe6a493c95af8d8bdec21ef34c9a423ee68cfc9978c074ffed3dd6e916",
       "contract": {
         "path": "/app/reservations",
         "viewport": "wide",
@@ -74059,7 +75048,7 @@
         "mainVisible": true,
         "h1Text": "Reservas",
         "stableVisibleTextLengthBand": 1696,
-        "visibleInteractiveCount": 38,
+        "visibleInteractiveCount": 39,
         "visibleSectionCount": 7,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -74705,7 +75694,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1568,
+              "x": 1516,
               "y": 20,
               "width": 44,
               "height": 44
@@ -74714,6 +75703,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1572,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -74864,29 +75873,12 @@
             "color": "rgb(52, 68, 59)",
             "borderColor": "rgba(16, 27, 22, 0.13)",
             "borderRadius": "13px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "rsv-today"
-            ],
-            "rect4": {
-              "x": 1744,
-              "y": 280,
-              "width": 68,
-              "height": 48
-            },
-            "backgroundColor": "rgb(255, 255, 255)",
-            "color": "rgb(52, 68, 59)",
-            "borderColor": "rgba(16, 27, 22, 0.13)",
-            "borderRadius": "13px"
           }
         ]
       }
     },
     "wide:/app/settings": {
-      "signatureSha256": "cf305d3584698c49a37a62b3dd1fa4d827a46e4374292e052fdf63791d9bf8b8",
+      "signatureSha256": "22ad8809e66090c5f5a2f25b914f9a912cde43b919d6b1b5e540c527391ca88e",
       "contract": {
         "path": "/app/settings",
         "viewport": "wide",
@@ -74902,7 +75894,7 @@
         "mainVisible": true,
         "h1Text": "Configurações",
         "stableVisibleTextLengthBand": 1792,
-        "visibleInteractiveCount": 57,
+        "visibleInteractiveCount": 58,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -75444,7 +76436,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1568,
+              "x": 1516,
               "y": 20,
               "width": 44,
               "height": 44
@@ -75453,6 +76445,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1572,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -75685,27 +76697,12 @@
             "color": "rgb(52, 68, 59)",
             "borderColor": "rgb(52, 68, 59)",
             "borderRadius": "10px"
-          },
-          {
-            "tag": "input",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 584,
-              "y": 324,
-              "width": 1108,
-              "height": 40
-            },
-            "backgroundColor": "rgb(248, 250, 248)",
-            "color": "rgb(16, 27, 22)",
-            "borderColor": "rgba(16, 27, 22, 0.13)",
-            "borderRadius": "9px"
           }
         ]
       }
     },
     "wide:/app/settings/subscription": {
-      "signatureSha256": "dd3e90c79e6a2fccf8c970b1a6f2608378f277226025fc2648c17496a1330361",
+      "signatureSha256": "c826fa625feea856b1508c7a270fb300c4482d5ebc2100c6eb0fdbc597f3e416",
       "contract": {
         "path": "/app/settings/subscription",
         "viewport": "wide",
@@ -75719,7 +76716,7 @@
         "mainVisible": true,
         "h1Text": "Configurações",
         "stableVisibleTextLengthBand": 1696,
-        "visibleInteractiveCount": 42,
+        "visibleInteractiveCount": 43,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 14,
@@ -76383,7 +77380,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1580,
+              "x": 1528,
               "y": 20,
               "width": 44,
               "height": 44
@@ -76392,6 +77389,26 @@
             "color": "rgb(13, 82, 52)",
             "borderColor": "color(srgb 0.105882 0.584314 0.376471 / 0.42)",
             "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm",
+              "topbar-theme-toggle"
+            ],
+            "rect4": {
+              "x": 1584,
+              "y": 24,
+              "width": 44,
+              "height": 32
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(16, 27, 22)",
+            "borderColor": "rgba(16, 27, 22, 0.24)",
+            "borderRadius": "11px"
           },
           {
             "tag": "button",
@@ -76502,27 +77519,12 @@
             "color": "rgb(52, 68, 59)",
             "borderColor": "rgb(52, 68, 59)",
             "borderRadius": "10px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 336,
-              "y": 472,
-              "width": 204,
-              "height": 40
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(52, 68, 59)",
-            "borderColor": "rgb(52, 68, 59)",
-            "borderRadius": "10px"
           }
         ]
       }
     },
     "wide:/app/tables": {
-      "signatureSha256": "739bd4e92c8636d2a6a0506349ca9f3a633c99a6ebdded15ee7b6cfc1b91d173",
+      "signatureSha256": "cbeaae7f1a920d06225b8673a6871fccb9a9f9269b744ac0c31c7a92899947ae",
       "contract": {
         "path": "/app/tables",
         "viewport": "wide",
@@ -76539,7 +77541,7 @@
         "mainVisible": true,
         "h1Text": "Mesas",
         "stableVisibleTextLengthBand": 2272,
-        "visibleInteractiveCount": 41,
+        "visibleInteractiveCount": 42,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 21,
@@ -77321,7 +78323,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1568,
+              "x": 1516,
               "y": 20,
               "width": 44,
               "height": 44

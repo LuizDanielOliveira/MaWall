@@ -162,7 +162,7 @@ export function CourierOperationsModal({
   }
 
   return createPortal(
-    <div className="rd-modal-backdrop" data-ui-version="2" role="presentation" onMouseDown={onClose}>
+    <div className="rd-modal-backdrop" data-ui-version="2" data-ui-scope="portal" role="presentation" onMouseDown={onClose}>
       <section
         ref={dialogRef}
         className="rd-modal"
