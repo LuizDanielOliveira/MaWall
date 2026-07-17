@@ -1,4 +1,5 @@
 import { RefreshCcw, Search } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import type { OrderStatus, RestaurantTable } from "../../lib/api";
 import type {
   OrdersFilters,
@@ -20,6 +21,7 @@ export function OrdersToolbar({
   onChange: (next: Partial<OrdersFilters>) => void;
   onRefresh: () => void;
 }) {
+  const { t } = useTranslation();
   const statuses: Array<"ALL" | OrderStatus> = [
     "ALL",
     "DRAFT",
@@ -38,7 +40,7 @@ export function OrdersToolbar({
         <input
           value={filters.search}
           onChange={(event) => onChange({ search: event.target.value })}
-          placeholder="Buscar mesa, produto ou código"
+          placeholder={t("orders.toolbar.searchPlaceholder")}
         />
       </label>
 
@@ -47,11 +49,13 @@ export function OrdersToolbar({
         onChange={(event) =>
           onChange({ status: event.target.value as OrdersFilters["status"] })
         }
-        aria-label="Filtrar por status"
+        aria-label={t("orders.toolbar.filterStatus")}
       >
         {statuses.map((status) => (
           <option key={status} value={status}>
-            {status === "ALL" ? "Todos os status" : orderStatusLabel[status]}
+            {status === "ALL"
+              ? t("orders.toolbar.allStatuses")
+              : orderStatusLabel(t, status)}
           </option>
         ))}
       </select>
@@ -59,12 +63,12 @@ export function OrdersToolbar({
       <select
         value={filters.tableId}
         onChange={(event) => onChange({ tableId: event.target.value })}
-        aria-label="Filtrar por mesa"
+        aria-label={t("orders.toolbar.filterTable")}
       >
-        <option value="ALL">Todas as mesas</option>
+        <option value="ALL">{t("orders.toolbar.allTables")}</option>
         {tables.map((table) => (
           <option key={table.id} value={table.id}>
-            {table.name ?? `Mesa ${table.code}`}
+            {table.name ?? t("orders.common.table", { code: table.code })}
           </option>
         ))}
       </select>
@@ -74,11 +78,11 @@ export function OrdersToolbar({
         onChange={(event) =>
           onChange({ period: event.target.value as OrdersPeriod })
         }
-        aria-label="Filtrar por período"
+        aria-label={t("orders.toolbar.filterPeriod")}
       >
-        <option value="today">Hoje</option>
-        <option value="24h">Últimas 24h</option>
-        <option value="7d">Últimos 7 dias</option>
+        <option value="today">{t("orders.toolbar.periodToday")}</option>
+        <option value="24h">{t("orders.toolbar.period24h")}</option>
+        <option value="7d">{t("orders.toolbar.period7d")}</option>
       </select>
 
       <label className="orders-late-toggle">
@@ -87,7 +91,7 @@ export function OrdersToolbar({
           checked={filters.lateOnly}
           onChange={(event) => onChange({ lateOnly: event.target.checked })}
         />
-        Só atrasados
+        {t("orders.toolbar.lateOnly")}
       </label>
 
       <select
@@ -95,21 +99,21 @@ export function OrdersToolbar({
         onChange={(event) =>
           onChange({ sort: event.target.value as OrdersSortMode })
         }
-        aria-label="Ordenar pedidos"
+        aria-label={t("orders.toolbar.sortOrders")}
       >
-        <option value="recent">Mais recentes</option>
-        <option value="oldest">Mais antigos</option>
-        <option value="late">Mais atrasados</option>
-        <option value="table">Por mesa</option>
-        <option value="status">Por status</option>
+        <option value="recent">{t("orders.toolbar.sortRecent")}</option>
+        <option value="oldest">{t("orders.toolbar.sortOldest")}</option>
+        <option value="late">{t("orders.toolbar.sortLate")}</option>
+        <option value="table">{t("orders.toolbar.sortTable")}</option>
+        <option value="status">{t("orders.toolbar.sortStatus")}</option>
       </select>
 
       <button
         className="orders-refresh-button"
         onClick={onRefresh}
         disabled={refreshing}
-        title="Atualizar pedidos"
-        aria-label="Atualizar pedidos"
+        title={t("orders.toolbar.refresh")}
+        aria-label={t("orders.toolbar.refresh")}
       >
         <RefreshCcw size={17} className={refreshing ? "is-spinning" : ""} />
       </button>

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** Estado vazio útil: ícone + título + descrição + ações opcionais. */
+/** Estado vazio util: icone + titulo + descricao + acoes opcionais. */
 export function EmptyState({
   icon,
   title,

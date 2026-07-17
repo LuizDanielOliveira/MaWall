@@ -604,7 +604,7 @@
 .table-operation-v2 .ds-btn-primary {
   border-color: var(--to-forest-700);
   background: var(--to-forest-700);
-  color: #fff;
+  color: var(--ros-on-brand, #fff);
   box-shadow: 0 10px 24px rgb(18 107 67 / 18%);
 }
 
@@ -621,7 +621,7 @@
 
 .table-operation-v2 .ds-btn-secondary {
   border-color: var(--to-line-strong);
-  background: #fff;
+  background: var(--ros-surface-raised);
   color: var(--to-forest-800);
 }
 
@@ -647,7 +647,7 @@
   gap: 18px;
   padding: 18px 20px 18px 24px;
   border-block-end: 1px solid var(--to-line);
-  background: #fff;
+  background: var(--ros-surface-raised);
 }
 
 .table-operation-v2 .salon-modal-id {
@@ -925,7 +925,7 @@
   padding: 3px;
   border: 1px solid var(--to-line);
   border-radius: 13px;
-  background: #fff;
+  background: var(--ros-surface-raised);
 }
 
 .table-operation-v2 .salon-stepper button,
@@ -977,7 +977,7 @@
 
 .table-operation-v2 :where(.ds-input, .ds-select, .ds-textarea) {
   border-color: var(--to-line-strong);
-  background: #fff;
+  background: var(--ros-surface-raised);
   color: var(--to-ink);
 }
 
@@ -1040,7 +1040,7 @@
 }
 
 .table-operation-v2 .salon-work-tabs .ds-tab.is-active {
-  background: #fff;
+  background: var(--ros-surface-raised);
   color: var(--to-forest-700);
   box-shadow: 0 3px 12px rgb(6 41 29 / 8%);
 }
@@ -1073,7 +1073,7 @@
 
 .table-operation-v2 .salon-menu-pane {
   border-inline-end: 1px solid var(--to-line);
-  background: #fff;
+  background: var(--ros-surface-raised);
 }
 
 .table-operation-v2 .salon-menu-controls {
@@ -1106,7 +1106,7 @@
   padding: 8px 14px;
   border-color: var(--to-line);
   border-radius: 11px;
-  background: #fff;
+  background: var(--ros-surface-raised);
   color: var(--to-ink-soft);
 }
 
@@ -1118,7 +1118,7 @@
 .table-operation-v2 .salon-cat.is-active {
   border-color: var(--to-forest-700);
   background: var(--to-forest-700);
-  color: #fff;
+  color: var(--ros-on-brand, #fff);
 }
 
 .table-operation-v2 .salon-menu-scroll {
@@ -1138,7 +1138,7 @@
   overflow: hidden;
   border: 1px solid var(--to-line);
   border-radius: 16px;
-  background: #fff;
+  background: var(--ros-surface-raised);
   box-shadow: 0 5px 16px rgb(6 41 29 / 4%);
   transition:
     border-color 150ms ease,
@@ -1217,7 +1217,7 @@
   min-block-size: 44px;
   border: 1px solid var(--to-line);
   border-radius: 10px;
-  background: #fff;
+  background: var(--ros-surface-raised);
   color: var(--to-muted);
   z-index: 2;
 }
@@ -1241,7 +1241,7 @@
 
 /* Customizer is a local sheet, never a second global modal. */
 .table-operation-v2 .salon-customizer {
-  background: #fff;
+  background: var(--ros-surface-raised);
   animation: table-operation-sheet-in 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -1358,7 +1358,7 @@
   padding: 12px;
   border-color: var(--to-line);
   border-radius: 15px;
-  background: #fff;
+  background: var(--ros-surface-raised);
   box-shadow: 0 4px 14px rgb(6 41 29 / 5%);
 }
 
@@ -1387,7 +1387,7 @@
   block-size: 44px;
   min-inline-size: 44px;
   min-block-size: 44px;
-  background: #fff;
+  background: var(--ros-surface-raised);
 }
 
 .table-operation-v2 .salon-qty strong {
@@ -1399,7 +1399,7 @@
   flex: 0 0 auto;
   padding: 15px 18px 16px;
   border-color: var(--to-line);
-  background: #fff;
+  background: var(--ros-surface-raised);
   box-shadow: 0 -10px 26px rgb(6 41 29 / 5%);
 }
 
@@ -1422,7 +1422,7 @@
 .table-operation-v2 .salon-sent-pane {
   padding: 22px;
   border-inline-end: 1px solid var(--to-line);
-  background: #fff;
+  background: var(--ros-surface-raised);
   scrollbar-gutter: stable;
 }
 
@@ -1510,7 +1510,7 @@
   padding: 14px;
   border-color: var(--to-line);
   border-radius: 15px;
-  background: #fff;
+  background: var(--ros-surface-raised);
 }
 
 .table-operation-v2 .salon-payment-form :where(.ds-select, .ds-input) {
@@ -1530,7 +1530,7 @@
   gap: 9px;
   padding: 14px 18px 16px;
   border-color: var(--to-line);
-  background: #fff;
+  background: var(--ros-surface-raised);
   box-shadow: 0 -10px 26px rgb(6 41 29 / 5%);
 }
 
@@ -1723,7 +1723,7 @@
     inset-block-start: 0;
     z-index: 3;
     padding: 12px;
-    background: #fff;
+    background: var(--ros-surface-raised);
   }
 
   .table-operation-v2 .salon-menu-scroll {
@@ -1939,4 +1939,25 @@
   to {
     rotate: 360deg;
   }
+}
+
+/* Tema escuro do modal de mesa: forests continuam escuros (funcionam sobre
+   dark); papel/ivory/ink/softs flipam. */
+[data-theme="dark"] .table-operation-v2-backdrop {
+  --to-green-200: #1c4a34;
+  --to-green-100: #143526;
+  --to-green-050: #12301f;
+  --to-ivory-100: #1d2a23;
+  --to-ivory-050: #17211c;
+  --to-paper: #141d18;
+  --to-ink: #e7efe9;
+  --to-ink-soft: #c2cec7;
+  --to-muted: #91a198;
+  --to-line: rgb(231 239 233 / 14%);
+  --to-line-strong: rgb(231 239 233 / 26%);
+  --to-danger: #ef8b8d;
+  --to-danger-soft: #351718;
+  --to-warning: #e2b53e;
+  --to-warning-soft: #33270b;
+  --to-shadow: 0 32px 96px rgb(0 0 0 / 55%);
 }

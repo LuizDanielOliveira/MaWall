@@ -1,9 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Banknote, CreditCard, ReceiptText } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../../auth/auth-context";
 import { api, ApiError, type Bill, type PaymentMethod } from "../../lib/api";
+import { haptic } from "../../lib/haptics";
 import { parseMoneyToCents } from "../../ui/formatters";
 import { paymentMethodLabel } from "../../ui/status";
 import {
@@ -28,13 +30,14 @@ function amountToInput(cents: number) {
 }
 
 export function WaiterCheckout() {
+  const { t } = useTranslation();
   const { tableId } = useParams();
   const navigate = useNavigate();
   const { token } = useAuth();
   const queryClient = useQueryClient();
 
   const { data: tables } = useWaiterTables();
-  const table = (tables ?? []).find((t) => t.id === tableId);
+  const table = (tables ?? []).find((candidate) => candidate.id === tableId);
   const tableSession = table ? openSessionOf(table) : null;
   const { data: detail } = useSessionDetail(tableSession?.id);
   const { data: sessionBill } = useBillBySession(tableSession?.id);
@@ -52,16 +55,16 @@ export function WaiterCheckout() {
   const quickAmounts = useMemo(
     () => method === "CASH"
       ? [
-          { label: "Exato", value: remaining },
-          { label: "Próx. R$ 10", value: Math.ceil(remaining / 1000) * 1000 },
-          { label: "Próx. R$ 50", value: Math.ceil(remaining / 5000) * 5000 },
+          { label: t("waiter.checkout.quickExact"), value: remaining },
+          { label: t("waiter.checkout.quickNext10"), value: Math.ceil(remaining / 1000) * 1000 },
+          { label: t("waiter.checkout.quickNext50"), value: Math.ceil(remaining / 5000) * 5000 },
         ]
       : [
-          { label: "Restante", value: remaining },
-          { label: "50%", value: Math.ceil(remaining / 2) },
-          { label: "25%", value: Math.ceil(remaining / 4) },
+          { label: t("waiter.checkout.quickRemaining"), value: remaining },
+          { label: t("waiter.checkout.quickHalf"), value: Math.ceil(remaining / 2) },
+          { label: t("waiter.checkout.quickQuarter"), value: Math.ceil(remaining / 4) },
         ],
-    [remaining, method],
+    [remaining, method, t],
   );
 
   useEffect(() => {
@@ -81,12 +84,12 @@ export function WaiterCheckout() {
 
   const pay = useMutation({
     mutationFn: async () => {
-      if (!bill) throw new Error("Conta não encontrada.");
-      if (amountCents <= 0) throw new Error("Informe um valor para receber.");
-      if (amountCents > remaining && method !== "CASH") throw new Error("Valor acima do restante só é permitido em dinheiro para cálculo de troco.");
+      if (!bill) throw new Error(t("waiter.checkout.errors.noBill"));
+      if (amountCents <= 0) throw new Error(t("waiter.checkout.errors.noAmount"));
+      if (amountCents > remaining && method !== "CASH") throw new Error(t("waiter.checkout.errors.overCash"));
 
       if (bill.status !== "PAYMENT_REQUESTED" && bill.status !== "PARTIALLY_PAID") {
-        throw new Error("Feche a conta antes de registrar pagamento.");
+        throw new Error(t("waiter.checkout.errors.notRequested"));
       }
 
       const payment = {
@@ -106,6 +109,7 @@ export function WaiterCheckout() {
       };
     },
     onSuccess: async ({ updated, payment, idempotencyKey }) => {
+      haptic("success");
       setError(null);
       await refresh();
       const nextRemaining = billRemainingCents(updated);
@@ -115,12 +119,14 @@ export function WaiterCheckout() {
         navigate(`/tables/${tableId}`);
       }
     },
-    onError: (err) =>
+    onError: (err) => {
+      haptic("error");
       setError(
         err instanceof ApiError || err instanceof Error
           ? err.message
-          : "Não foi possível registrar.",
-      ),
+          : t("waiter.checkout.errors.generic"),
+      );
+    },
   });
 
   return (
@@ -129,21 +135,21 @@ export function WaiterCheckout() {
         <button className="wt-iconbtn" onClick={() => navigate(`/tables/${tableId}`)}>
           <ArrowLeft size={20} />
         </button>
-        <strong>Mesa {table?.code} · Pagamento</strong>
+        <strong>{t("waiter.checkout.header", { code: table?.code })}</strong>
       </div>
 
       <section className="wt-hero wt-hero-payment">
-        <span>Falta receber</span>
+        <span>{t("waiter.checkout.heroRemaining")}</span>
         <strong>{money(remaining)}</strong>
         <small>
-          Total {money(bill?.totalCents ?? 0)} · Pago {money(bill?.paidCents ?? 0)}{changeCents > 0 ? ` · Troco ${money(changeCents)}` : ""}
+          {t("waiter.checkout.heroDetail", { total: money(bill?.totalCents ?? 0), paid: money(bill?.paidCents ?? 0) })}{changeCents > 0 ? t("waiter.checkout.heroChange", { change: money(changeCents) }) : ""}
         </small>
       </section>
 
       <section className="wt-panel">
         <div className="wt-section-title">
           <ReceiptText size={18} />
-          <strong>Valor do pagamento</strong>
+          <strong>{t("waiter.checkout.amountTitle")}</strong>
         </div>
         <div className="wt-money-input">
           <span>R$</span>
@@ -154,7 +160,7 @@ export function WaiterCheckout() {
             placeholder="0,00"
           />
         </div>
-        {method === "CASH" && <div className="wt-change-preview"><span>Valor que baixa a conta <strong>{money(Math.min(amountCents, remaining))}</strong></span><span>Troco ao cliente <strong>{money(changeCents)}</strong></span></div>}
+        {method === "CASH" && <div className="wt-change-preview"><span>{t("waiter.checkout.applied")} <strong>{money(Math.min(amountCents, remaining))}</strong></span><span>{t("waiter.checkout.changeToCustomer")} <strong>{money(changeCents)}</strong></span></div>}
         <div className="wt-quick-grid">
           {quickAmounts.map((item) => (
             <button
@@ -173,7 +179,7 @@ export function WaiterCheckout() {
       <section className="wt-panel">
         <div className="wt-section-title">
           <CreditCard size={18} />
-          <strong>Forma de pagamento</strong>
+          <strong>{t("waiter.checkout.methodTitle")}</strong>
         </div>
         <div className="wt-pay-methods">
           {METHODS.map((m) => (
@@ -191,11 +197,11 @@ export function WaiterCheckout() {
       </section>
 
       <label className="wt-note-field">
-        <span>Observação</span>
+        <span>{t("waiter.checkout.noteLabel")}</span>
         <textarea
           value={note}
           onChange={(event) => setNote(event.target.value)}
-          placeholder="Ex.: recebeu no Pix da maquininha 2"
+          placeholder={t("waiter.checkout.notePlaceholder")}
           rows={3}
         />
       </label>
@@ -216,7 +222,7 @@ export function WaiterCheckout() {
           }
           onClick={() => pay.mutate()}
         >
-          {pay.isPending ? "Registrando..." : `Registrar ${money(amountCents)}`}
+          {pay.isPending ? t("waiter.checkout.registering") : t("waiter.checkout.register", { amount: money(amountCents) })}
         </button>
       </div>
     </div>

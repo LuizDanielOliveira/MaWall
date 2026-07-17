@@ -9,7 +9,6 @@ import type {
   BillTimelineEntry,
   BillWorkflowState,
 } from './billing.types';
-import * as status from '../../ui/status';
 import {
   formatCurrency as formatMoney,
   formatDateTime,
@@ -17,14 +16,40 @@ import {
   parseMoneyToCents,
 } from '../../ui/formatters';
 
-// Status e formatadores agora vêm do Design System (ui/). Reexportado para
-// manter os call sites existentes funcionando.
-export const billStatusLabel = Object.fromEntries(
-  Object.entries(status.billStatus).map(([key, info]) => [key, info.label]),
-) as Record<BillStatus, string>;
+/** Assinatura minima de traducao aceita pelos helpers (t do react-i18next). */
+export type Translator = (
+  key: string,
+  options?: Record<string, unknown>,
+) => string;
 
-export const paymentMethodLabel: Record<PaymentMethod, string> =
-  status.paymentMethodLabel;
+// Rotulos agora saem do i18n: funcoes que recebem `t` para que a troca de
+// idioma re-renderize os call sites via useTranslation.
+const billStatusKey: Record<BillStatus, string> = {
+  OPEN: 'billing.status.open',
+  PAYMENT_REQUESTED: 'billing.status.paymentRequested',
+  PARTIALLY_PAID: 'billing.status.partiallyPaid',
+  PAID: 'billing.status.paid',
+  CLOSED: 'billing.status.closed',
+  CANCELLED: 'billing.status.cancelled',
+};
+
+export function billStatusLabel(t: Translator, status: BillStatus) {
+  return t(billStatusKey[status]);
+}
+
+const paymentMethodKey: Record<PaymentMethod, string> = {
+  CASH: 'billing.paymentMethod.cash',
+  CREDIT_MACHINE: 'billing.paymentMethod.creditMachine',
+  DEBIT_MACHINE: 'billing.paymentMethod.debitMachine',
+  PIX_EXTERNAL: 'billing.paymentMethod.pixExternal',
+  VOUCHER: 'billing.paymentMethod.voucher',
+  COURTESY: 'billing.paymentMethod.courtesy',
+  PENDING: 'billing.paymentMethod.pending',
+};
+
+export function paymentMethodLabel(t: Translator, method: PaymentMethod) {
+  return t(paymentMethodKey[method]);
+}
 
 export { formatMoney, parseMoneyToCents };
 
@@ -39,14 +64,17 @@ export function getBillElapsedMinutes(bill: Bill, now = Date.now()) {
   );
 }
 
-export function getBillTableLabel(bill: Bill) {
+export function getBillTableLabel(t: Translator, bill: Bill) {
   const table = bill.session?.table;
-  if (table) return table.name || `Mesa ${table.code}`;
+  if (table)
+    return table.name || t('billing.labels.table', { code: table.code });
   const code = bill.order?.code || `#${shortBillId(bill.orderId ?? bill.id)}`;
-  if (bill.channel === 'DELIVERY') return `Entrega ${code}`;
-  if (bill.channel === 'TAKEAWAY') return `Retirada ${code}`;
-  if (bill.channel === 'COUNTER') return `Balcão ${code}`;
-  return `Venda ${code}`;
+  if (bill.channel === 'DELIVERY')
+    return t('billing.labels.delivery', { code });
+  if (bill.channel === 'TAKEAWAY')
+    return t('billing.labels.takeaway', { code });
+  if (bill.channel === 'COUNTER') return t('billing.labels.counter', { code });
+  return t('billing.labels.sale', { code });
 }
 
 export function getBillItemsCount(bill: Bill) {
@@ -97,6 +125,7 @@ export function getBillingPeriodRange(period: BillingPeriod) {
 }
 
 export function getBillWorkflowState(
+  t: Translator,
   bill: Bill,
   session?: TableSession | null,
 ): BillWorkflowState {
@@ -113,19 +142,17 @@ export function getBillWorkflowState(
 
   if (bill.status === 'OPEN') {
     const blockedReasons = [
-      ...(!sessionOpen ? ['A sessão da mesa não está aberta.'] : []),
-      ...(hasDraftOrder
-        ? ['Existe um pedido em rascunho. Envie ou resolva o pedido primeiro.']
-        : []),
+      ...(!sessionOpen ? [t('billing.workflow.blockedSessionNotOpen')] : []),
+      ...(hasDraftOrder ? [t('billing.workflow.blockedDraftOrder')] : []),
       ...(hasPendingProduction
-        ? ['Finalize a produção antes de pedir a conta.']
+        ? [t('billing.workflow.blockedProductionBeforeRequest')]
         : []),
     ];
 
     return {
       state: bill.status,
-      title: 'Solicitar a conta',
-      description: 'Encerra novos pedidos e inicia o recebimento.',
+      title: t('billing.workflow.requestTitle'),
+      description: t('billing.workflow.requestDescription'),
       primaryAction: 'request-payment',
       blockedReasons,
     };
@@ -139,25 +166,29 @@ export function getBillWorkflowState(
       state: bill.status,
       title:
         bill.status === 'PARTIALLY_PAID'
-          ? 'Registrar pagamento restante'
-          : 'Registrar pagamento',
-      description: `${formatMoney(getRemainingCents(bill))} ainda em aberto.`,
+          ? t('billing.workflow.registerRemainingTitle')
+          : t('billing.workflow.registerTitle'),
+      description: t('billing.workflow.remainingOpen', {
+        amount: formatMoney(getRemainingCents(bill)),
+      }),
       primaryAction: 'register-payment',
       blockedReasons:
-        getRemainingCents(bill) > 0 ? [] : ['A conta já está integralmente paga.'],
+        getRemainingCents(bill) > 0
+          ? []
+          : [t('billing.workflow.alreadyPaid')],
     };
   }
 
   if (bill.status === 'PAID') {
     return {
       state: bill.status,
-      title: 'Fechar conta',
-      description: 'Pagamento completo. A conta está pronta para fechamento.',
+      title: t('billing.workflow.closeBillTitle'),
+      description: t('billing.workflow.closeBillDescription'),
       primaryAction: 'close-bill',
       blockedReasons:
         getRemainingCents(bill) === 0
           ? []
-          : ['Ainda existe valor em aberto.'],
+          : [t('billing.workflow.openAmount')],
     };
   }
 
@@ -165,22 +196,24 @@ export function getBillWorkflowState(
     if (direct) {
       return {
         state: bill.status,
-        title: 'Venda concluída',
-        description: 'Pedido, recebimento e conta estão encerrados.',
+        title: t('billing.workflow.saleDoneTitle'),
+        description: t('billing.workflow.saleDoneDescription'),
         primaryAction: null,
         blockedReasons: [],
       };
     }
     const blockedReasons = hasPendingProduction
-      ? ['Finalize a produção antes de fechar a sessão.']
+      ? [t('billing.workflow.blockedProductionBeforeClose')]
       : [];
 
     return {
       state: bill.status,
-      title: sessionOpen ? 'Fechar sessão' : 'Sessão encerrada',
+      title: sessionOpen
+        ? t('billing.workflow.closeSessionTitle')
+        : t('billing.workflow.sessionClosedTitle'),
       description: sessionOpen
-        ? 'A mesa será marcada como suja e seguirá para limpeza.'
-        : 'Conta e sessão concluídas.',
+        ? t('billing.workflow.closeSessionDescription')
+        : t('billing.workflow.sessionClosedDescription'),
       primaryAction: sessionOpen ? 'close-session' : null,
       blockedReasons,
     };
@@ -188,22 +221,24 @@ export function getBillWorkflowState(
 
   return {
     state: bill.status,
-    title: 'Conta cancelada',
-    description: 'Consulte a timeline e a auditoria para entender o motivo.',
+    title: t('billing.workflow.cancelledTitle'),
+    description: t('billing.workflow.cancelledDescription'),
     primaryAction: null,
     blockedReasons: [],
   };
 }
 
-export function getBillTimeline(bill: Bill): BillTimelineEntry[] {
+export function getBillTimeline(t: Translator, bill: Bill): BillTimelineEntry[] {
   const entries: BillTimelineEntry[] = [
     {
       id: 'created',
       at: bill.createdAt,
-      label: 'Conta criada',
+      label: t('billing.timeline.created'),
       tone: 'neutral',
     },
   ];
+
+  const closedLabel = t('billing.timeline.closed');
 
   for (const event of bill.session?.events ?? []) {
     if (!event.type.startsWith('bill.') && event.type !== 'session.closed') {
@@ -211,11 +246,11 @@ export function getBillTimeline(bill: Bill): BillTimelineEntry[] {
     }
 
     const labels: Record<string, string> = {
-      'bill.payment_requested': 'Conta solicitada',
-      'bill.payment_registered': 'Pagamento externo registrado',
-      'bill.discount_applied': 'Desconto aplicado',
-      'bill.closed': 'Conta fechada',
-      'session.closed': 'Sessão encerrada',
+      'bill.payment_requested': t('billing.timeline.paymentRequested'),
+      'bill.payment_registered': t('billing.timeline.paymentRegistered'),
+      'bill.discount_applied': t('billing.timeline.discountApplied'),
+      'bill.closed': closedLabel,
+      'session.closed': t('billing.timeline.sessionClosed'),
     };
 
     entries.push({
@@ -234,12 +269,12 @@ export function getBillTimeline(bill: Bill): BillTimelineEntry[] {
 
   if (
     bill.closedAt &&
-    !entries.some((entry) => entry.label === 'Conta fechada')
+    !entries.some((entry) => entry.label === closedLabel)
   ) {
     entries.push({
       id: 'closed',
       at: bill.closedAt,
-      label: 'Conta fechada',
+      label: closedLabel,
       tone: 'success',
     });
   }
@@ -249,27 +284,29 @@ export function getBillTimeline(bill: Bill): BillTimelineEntry[] {
   );
 }
 
-export function getBillErrorMessage(error: unknown) {
+export function getBillErrorMessage(t: Translator, error: unknown) {
   const message =
-    error instanceof Error
-      ? error.message
-      : 'Não foi possível atualizar a conta.';
-  const normalized = message.toLowerCase();
+    error instanceof Error ? error.message : t('billing.errors.update');
+  // Normaliza sem diacriticos para casar com as mensagens do backend.
+  const normalized = message
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '');
 
-  if (normalized.includes('produção') || normalized.includes('producao')) {
-    return 'Finalize a produção antes de continuar.';
+  if (normalized.includes('producao')) {
+    return t('billing.errors.production');
   }
   if (normalized.includes('maior que o valor restante')) {
-    return 'O valor informado é maior que o restante da conta.';
+    return t('billing.errors.overRemaining');
   }
-  if (normalized.includes('ainda não está paga')) {
-    return 'Registre o pagamento restante antes de fechar.';
+  if (normalized.includes('ainda nao esta paga')) {
+    return t('billing.errors.notPaid');
   }
-  if (normalized.includes('já fechada')) {
-    return 'Esta conta já foi fechada.';
+  if (normalized.includes('ja fechada')) {
+    return t('billing.errors.alreadyClosed');
   }
   if (normalized.includes('permiss')) {
-    return 'Você não tem permissão para executar esta ação.';
+    return t('billing.errors.permission');
   }
 
   return message;

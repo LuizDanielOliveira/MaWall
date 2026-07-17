@@ -1,5 +1,6 @@
 import type { ModifierGroup, ProductModifierGroup } from "../../lib/api";
 import type { ModifierSelection } from "./modifiers.types";
+import i18n from "../../i18n";
 
 export function getActiveProductModifierGroups(
   groups: ProductModifierGroup[] = [],
@@ -26,12 +27,14 @@ export function getModifierSelectionError(
 
   if (selectedCount < minimum) {
     return minimum === 1
-      ? "Escolha 1 opção."
-      : `Escolha pelo menos ${minimum} opções.`;
+      ? i18n.t("modifiers.selection.chooseOne")
+      : i18n.t("modifiers.selection.chooseAtLeast", { count: minimum });
   }
 
   if (selectedCount > group.maxSelected) {
-    return `Selecione no máximo ${group.maxSelected} opções.`;
+    return i18n.t("modifiers.selection.chooseAtMost", {
+      count: group.maxSelected,
+    });
   }
 
   return null;

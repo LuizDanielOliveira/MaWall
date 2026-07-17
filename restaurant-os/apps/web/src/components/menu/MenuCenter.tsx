@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpenText, ChefHat, PackageSearch, Settings2, X } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   api,
   type Product,
@@ -44,6 +45,7 @@ export function MenuCenter({
   canManageInventory: boolean;
   realtimeActive: boolean;
 }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [view, setView] = useState<"products" | "modifiers" | "stations">(
     "products",
@@ -156,7 +158,11 @@ export function MenuCenter({
       await refresh();
       setLastProductId(product.id);
       setPanel({ mode: "detail", productId: product.id });
-      setMessage(current ? "Produto atualizado." : "Produto criado.");
+      setMessage(
+        current
+          ? t("menu.center.toasts.productUpdated")
+          : t("menu.center.toasts.productCreated"),
+      );
       return true;
     } catch (error) {
       setMessage(getMenuErrorMessage(error));
@@ -182,7 +188,11 @@ export function MenuCenter({
         : api.createCategory(token, input));
       await refresh();
       setPanel({ mode: "detail", productId: lastProductId });
-      setMessage(current ? "Categoria atualizada." : "Categoria criada.");
+      setMessage(
+        current
+          ? t("menu.center.toasts.categoryUpdated")
+          : t("menu.center.toasts.categoryCreated"),
+      );
       return true;
     } catch (error) {
       setMessage(getMenuErrorMessage(error));
@@ -202,8 +212,8 @@ export function MenuCenter({
       await refresh();
       setMessage(
         available
-          ? `${product.name} disponível para venda.`
-          : `${product.name} marcado como indisponível.`,
+          ? t("menu.center.toasts.availabilityOn", { name: product.name })
+          : t("menu.center.toasts.availabilityOff", { name: product.name }),
       );
     } catch (error) {
       setMessage(getMenuErrorMessage(error));
@@ -225,8 +235,8 @@ export function MenuCenter({
       await refresh();
       setMessage(
         product.isActive
-          ? "Produto inativado e preservado no histórico."
-          : "Produto reativado. Revise a disponibilidade antes da venda.",
+          ? t("menu.center.toasts.deactivated")
+          : t("menu.center.toasts.reactivated"),
       );
     } catch (error) {
       setMessage(getMenuErrorMessage(error));
@@ -239,8 +249,8 @@ export function MenuCenter({
     return (
       <section className="menu-access-state">
         <BookOpenText size={28} />
-        <strong>Acesso restrito</strong>
-        <span>Seu perfil não pode visualizar produtos e categorias.</span>
+        <strong>{t("common.accessRestricted")}</strong>
+        <span>{t("menu.center.accessHint")}</span>
       </section>
     );
   }
@@ -257,23 +267,25 @@ export function MenuCenter({
     <section className="menu-center">
       <header className="menu-center-header">
         <div>
-          <span>Gestão do que é vendido</span>
-          <h2>Cardápio e Produtos</h2>
+          <span>{t("menu.center.kicker")}</span>
+          <h2>{t("menu.center.title")}</h2>
         </div>
         <span className={realtimeActive ? "menu-live is-active" : "menu-live"}>
           <i />
-          {realtimeActive ? "Atualização ao vivo" : "Atualização periódica"}
+          {realtimeActive
+            ? t("menu.center.liveOn")
+            : t("menu.center.liveOff")}
         </span>
       </header>
 
-      <div className="menu-view-switch" aria-label="Área do cardápio">
+      <div className="menu-view-switch" aria-label={t("menu.center.viewSwitchAria")}>
         <button
           type="button"
           className={view === "products" ? "is-active" : ""}
           onClick={() => setView("products")}
         >
           <PackageSearch size={16} />
-          Produtos
+          {t("menu.center.tabs.products")}
           <span className="menu-tab-badge">{allProducts.length}</span>
         </button>
         <button
@@ -282,7 +294,7 @@ export function MenuCenter({
           onClick={() => setView("modifiers")}
         >
           <Settings2 size={16} />
-          Modificadores
+          {t("menu.center.tabs.modifiers")}
         </button>
         <button
           type="button"
@@ -291,7 +303,7 @@ export function MenuCenter({
         >
           <ChefHat size={16} />
           <span className="menu-tab-badge">{stations.length}</span>
-          Estações
+          {t("menu.center.tabs.stations")}
         </button>
       </div>
 
@@ -373,14 +385,19 @@ export function MenuCenter({
               }
             />
 
-            <section className="menu-products-panel" aria-label="Produtos do cardápio">
+            <section
+              className="menu-products-panel"
+              aria-label={t("menu.center.productsPanelAria")}
+            >
               <header>
                 <div>
-                  <strong>{products.length} produto(s)</strong>
+                  <strong>
+                    {t("menu.center.productCount", { count: products.length })}
+                  </strong>
                   <span>
                     {hasFilters
-                      ? "Resultado dos filtros atuais"
-                      : "Ordenados por categoria e nome"}
+                      ? t("menu.center.filteredHint")
+                      : t("menu.center.sortedHint")}
                   </span>
                 </div>
                 {hasFilters && (
@@ -388,7 +405,7 @@ export function MenuCenter({
                     type="button"
                     onClick={() => setFilters(initialFilters)}
                   >
-                    Limpar filtros
+                    {t("menu.center.clearFilters")}
                   </button>
                 )}
               </header>
@@ -473,7 +490,7 @@ export function MenuCenter({
           <button
             type="button"
             onClick={() => setMessage(null)}
-            aria-label="Fechar mensagem"
+            aria-label={t("menu.center.closeMessage")}
           >
             <X size={14} />
           </button>

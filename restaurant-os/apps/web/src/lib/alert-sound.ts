@@ -1,8 +1,8 @@
 /**
  * Som de alerta operacional via Web Audio API (sem depender de arquivo de
- * áudio). Tocado quando um novo alerta entra e "Ativar som nos alertas" está
- * ligado nas Configurações. Navegadores bloqueiam áudio até um gesto do
- * usuário; por isso retomamos o AudioContext no primeiro clique/tecla.
+ * audio). Tocado quando um novo alerta entra e "Ativar som nos alertas" esta
+ * ligado nas Configuracoes. Navegadores bloqueiam audio ate um gesto do
+ * usuario; por isso retomamos o AudioContext no primeiro clique/tecla.
  */
 
 let audioCtx: AudioContext | null = null;
@@ -19,7 +19,7 @@ function getCtx(): AudioContext | null {
   return audioCtx;
 }
 
-/** Libera o áudio no primeiro gesto do usuário (autoplay policy). */
+/** Libera o audio no primeiro gesto do usuario (autoplay policy). */
 export function primeAlertSound(): void {
   if (unlocked) return;
   const ctx = getCtx();
@@ -56,6 +56,6 @@ export function playAlertSound(critical = false): void {
       beep(ctx, 660, now, 0.3);
     }
   } catch {
-    /* áudio indisponível — ignora silenciosamente */
+    /* audio indisponivel — ignora silenciosamente */
   }
 }

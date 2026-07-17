@@ -8,22 +8,36 @@ import type {
 import type { OrderTimelineEntry, OrdersPeriod } from "./orders.types";
 import { formatCurrency, formatTime } from "../../ui/formatters";
 
-export const orderStatusLabel: Record<OrderStatus, string> = {
-  DRAFT: "Rascunho",
-  SENT: "Enviado",
-  IN_PREPARATION: "Em preparo",
-  PARTIALLY_READY: "Parcialmente pronto",
-  READY: "Pronto",
-  DELIVERED: "Entregue",
-  CANCELLED: "Cancelado",
+/** Assinatura minima de traducao aceita pelos helpers (t do react-i18next). */
+export type Translator = (
+  key: string,
+  options?: Record<string, unknown>,
+) => string;
+
+const orderStatusKey: Record<OrderStatus, string> = {
+  DRAFT: "orders.status.draft",
+  SENT: "orders.status.sent",
+  IN_PREPARATION: "orders.status.inPreparation",
+  PARTIALLY_READY: "orders.status.partiallyReady",
+  READY: "orders.status.ready",
+  DELIVERED: "orders.status.delivered",
+  CANCELLED: "orders.status.cancelled",
 };
 
-export const orderChannelLabel: Record<OrderChannel, string> = {
-  DINE_IN: "Mesa",
-  COUNTER: "Balcão",
-  TAKEAWAY: "Retirada",
-  DELIVERY: "Entrega",
+export function orderStatusLabel(t: Translator, status: OrderStatus) {
+  return t(orderStatusKey[status]);
+}
+
+const orderChannelKey: Record<OrderChannel, string> = {
+  DINE_IN: "orders.channel.dineIn",
+  COUNTER: "orders.channel.counter",
+  TAKEAWAY: "orders.channel.takeaway",
+  DELIVERY: "orders.channel.delivery",
 };
+
+export function orderChannelLabel(t: Translator, channel: OrderChannel) {
+  return t(orderChannelKey[channel]);
+}
 
 export const activeOrderStatuses = new Set<OrderStatus>([
   "DRAFT",
@@ -54,15 +68,20 @@ export function isOrderCritical(order: Order, now = Date.now()) {
   return isOrderLate(order, now) && getOrderElapsedMinutes(order, now) >= 35;
 }
 
-export function getOrderTableLabel(order: Order) {
+export function getOrderTableLabel(t: Translator, order: Order) {
   const table = order.session?.table;
   if (order.channel === "DINE_IN") {
-    return table?.name || (table?.code ? `Mesa ${table.code}` : "Mesa");
+    return (
+      table?.name ||
+      (table?.code
+        ? t("orders.common.table", { code: table.code })
+        : t("orders.common.tableFallback"))
+    );
   }
   const identity = order.customerName || order.code;
   return identity
-    ? `${orderChannelLabel[order.channel]} · ${identity}`
-    : orderChannelLabel[order.channel];
+    ? `${orderChannelLabel(t, order.channel)} · ${identity}`
+    : orderChannelLabel(t, order.channel);
 }
 
 export function getOrderItemsCount(order: Order) {
@@ -109,12 +128,15 @@ export function getOrderPeriodRange(period: OrdersPeriod) {
   };
 }
 
-export function getOrderTimeline(order: Order): OrderTimelineEntry[] {
+export function getOrderTimeline(
+  t: Translator,
+  order: Order,
+): OrderTimelineEntry[] {
   const entries: OrderTimelineEntry[] = [
     {
       id: "created",
       at: order.createdAt,
-      label: "Pedido criado",
+      label: t("orders.timelineEvents.created"),
       tone: "neutral",
     },
   ];
@@ -123,13 +145,13 @@ export function getOrderTimeline(order: Order): OrderTimelineEntry[] {
     entries.push({
       id: "sent",
       at: order.sentAt,
-      label: "Pedido enviado para produção",
+      label: t("orders.timelineEvents.sentToProduction"),
       tone: "info",
     });
   }
 
   for (const ticket of order.kitchenTickets ?? []) {
-    addTicketTimeline(entries, ticket);
+    addTicketTimeline(t, entries, ticket);
   }
 
   if (order.cancelledAt) {
@@ -137,8 +159,10 @@ export function getOrderTimeline(order: Order): OrderTimelineEntry[] {
       id: "cancelled",
       at: order.cancelledAt,
       label: order.cancelReason
-        ? `Pedido cancelado: ${order.cancelReason}`
-        : "Pedido cancelado",
+        ? t("orders.timelineEvents.cancelledWithReason", {
+            reason: order.cancelReason,
+          })
+        : t("orders.timelineEvents.cancelled"),
       tone: "danger",
     });
   }
@@ -149,15 +173,17 @@ export function getOrderTimeline(order: Order): OrderTimelineEntry[] {
 }
 
 function addTicketTimeline(
+  t: Translator,
   entries: OrderTimelineEntry[],
   ticket: KitchenTicket,
 ) {
-  const station = ticket.kitchenStation?.name ?? "Produção";
+  const station =
+    ticket.kitchenStation?.name ?? t("orders.timelineEvents.stationFallback");
 
   entries.push({
     id: `${ticket.id}-created`,
     at: ticket.createdAt,
-    label: `Ticket criado: ${station}`,
+    label: t("orders.timelineEvents.ticketCreated", { station }),
     tone: "neutral",
   });
 
@@ -165,7 +191,7 @@ function addTicketTimeline(
     entries.push({
       id: `${ticket.id}-started`,
       at: ticket.startedAt,
-      label: `${station} iniciou o preparo`,
+      label: t("orders.timelineEvents.ticketStarted", { station }),
       tone: "warning",
     });
   }
@@ -174,7 +200,7 @@ function addTicketTimeline(
     entries.push({
       id: `${ticket.id}-ready`,
       at: ticket.readyAt,
-      label: `${station} marcou o ticket como pronto`,
+      label: t("orders.timelineEvents.ticketReady", { station }),
       tone: "success",
     });
   }
@@ -183,7 +209,7 @@ function addTicketTimeline(
     entries.push({
       id: `${ticket.id}-delivered`,
       at: ticket.deliveredAt,
-      label: `${station} entregou o ticket`,
+      label: t("orders.timelineEvents.ticketDelivered", { station }),
       tone: "success",
     });
   }
@@ -202,23 +228,25 @@ export function shortOrderId(value: string) {
   return value.slice(-6).toUpperCase();
 }
 
-export function getOrderErrorMessage(error: unknown) {
+export function getOrderErrorMessage(t: Translator, error: unknown) {
   const message =
-    error instanceof Error
-      ? error.message
-      : "Não foi possível atualizar o pedido.";
-  const normalized = message.toLowerCase();
+    error instanceof Error ? error.message : t("orders.errors.update");
+  // Normaliza sem diacriticos para casar com as mensagens do backend.
+  const normalized = message
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "");
 
-  if (normalized.includes("não encontrado")) {
-    return "Pedido não encontrado. Atualize a lista.";
+  if (normalized.includes("nao encontrado")) {
+    return t("orders.errors.notFound");
   }
 
   if (normalized.includes("somente pedidos em rascunho")) {
-    return "Este pedido já avançou e não pode ser cancelado por aqui.";
+    return t("orders.errors.draftOnly");
   }
 
   if (normalized.includes("permiss")) {
-    return "Você não tem permissão para executar esta ação.";
+    return t("orders.errors.permission");
   }
 
   return message;

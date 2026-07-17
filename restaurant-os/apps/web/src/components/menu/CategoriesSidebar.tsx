@@ -1,4 +1,5 @@
 import { FolderPlus, Pencil, Tags } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { Category, Product } from '../../lib/api';
 
 export function CategoriesSidebar({
@@ -18,6 +19,7 @@ export function CategoriesSidebar({
   onEdit: (category: Category) => void;
   onCreate: () => void;
 }) {
+  const { t } = useTranslation();
   const countFor = (categoryId: string | null) =>
     products.filter((product) => product.categoryId === categoryId).length;
 
@@ -25,15 +27,15 @@ export function CategoriesSidebar({
     <aside className="menu-categories">
       <header>
         <div>
-          <span>Categorias</span>
-          <strong>Organização do cardápio</strong>
+          <span>{t('menu.categories.kicker')}</span>
+          <strong>{t('menu.categories.title')}</strong>
         </div>
         {canManage && (
           <button
             type="button"
             onClick={onCreate}
-            title="Criar categoria"
-            aria-label="Criar categoria"
+            title={t('menu.categories.create')}
+            aria-label={t('menu.categories.create')}
           >
             <FolderPlus size={16} />
           </button>
@@ -47,7 +49,7 @@ export function CategoriesSidebar({
           onClick={() => onSelect('ALL')}
         >
           <Tags size={15} />
-          <span>Todas</span>
+          <span>{t('menu.categories.all')}</span>
           <small>{products.length}</small>
         </button>
         <button
@@ -56,7 +58,7 @@ export function CategoriesSidebar({
           onClick={() => onSelect('none')}
         >
           <span className="menu-category-dot" />
-          <span>Sem categoria</span>
+          <span>{t('menu.categories.none')}</span>
           <small>{countFor(null)}</small>
         </button>
 
@@ -79,7 +81,7 @@ export function CategoriesSidebar({
               />
               <span>
                 {category.name}
-                {!category.isActive && <i>Inativa</i>}
+                {!category.isActive && <i>{t('menu.categories.inactive')}</i>}
               </span>
               <small>{countFor(category.id)}</small>
             </button>
@@ -88,8 +90,8 @@ export function CategoriesSidebar({
                 type="button"
                 className="menu-category-edit"
                 onClick={() => onEdit(category)}
-                title={`Editar ${category.name}`}
-                aria-label={`Editar ${category.name}`}
+                title={t('menu.categories.edit', { name: category.name })}
+                aria-label={t('menu.categories.edit', { name: category.name })}
               >
                 <Pencil size={14} />
               </button>
@@ -100,8 +102,8 @@ export function CategoriesSidebar({
 
       {categories.length === 0 && (
         <div className="menu-category-empty">
-          <strong>Nenhuma categoria</strong>
-          <span>Crie Pratos, Bebidas ou Serviços para organizar os produtos.</span>
+          <strong>{t('menu.categories.emptyTitle')}</strong>
+          <span>{t('menu.categories.emptyHint')}</span>
         </div>
       )}
     </aside>

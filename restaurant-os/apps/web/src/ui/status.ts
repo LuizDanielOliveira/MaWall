@@ -1,7 +1,11 @@
 /* ==========================================================================
- * Mapa canônico de status do RestaurantOS Design System.
- * Fonte ÚNICA de label + tom (cor) para mesa, pedido, conta, caixa, alerta,
- * reserva, fila e compra. Demais módulos delegam para cá.
+ * Mapa canonico de status do RestaurantOS Design System.
+ * Fonte UNICA de label + tom (cor) para mesa, pedido, conta, caixa, alerta,
+ * reserva, fila e compra. Demais modulos delegam para ca.
+ *
+ * i18n: os labels sao resolvidos em tempo de leitura (getters) via i18n.t,
+ * entao nada acentuado/traduzido e avaliado no import do modulo e a troca
+ * de idioma reflete na proxima leitura.
  * ======================================================================== */
 
 import type {
@@ -17,6 +21,7 @@ import type {
   TableStatus,
   WaitlistStatus,
 } from "../lib/api";
+import i18n from "../i18n";
 
 export type Tone =
   | "success"
@@ -28,97 +33,119 @@ export type Tone =
 
 export type StatusInfo = { label: string; tone: Tone };
 
+/** Cria um StatusInfo cujo label e traduzido no momento da leitura. */
+function statusInfo(key: string, tone: Tone): StatusInfo {
+  return {
+    get label() {
+      return i18n.t(key);
+    },
+    tone,
+  };
+}
+
 export const tableStatus: Record<TableStatus, StatusInfo> = {
-  AVAILABLE: { label: "Disponível", tone: "success" },
-  OCCUPIED: { label: "Ocupada", tone: "warning" },
-  WAITING_SERVICE: { label: "Chamando", tone: "warning" },
-  ORDER_IN_PROGRESS: { label: "Em preparo", tone: "info" },
-  WAITING_PAYMENT: { label: "Aguardando pagamento", tone: "primary" },
-  DIRTY: { label: "Suja", tone: "neutral" },
-  BLOCKED: { label: "Bloqueada", tone: "danger" },
+  AVAILABLE: statusInfo("ui.status.table.available", "success"),
+  OCCUPIED: statusInfo("ui.status.table.occupied", "warning"),
+  WAITING_SERVICE: statusInfo("ui.status.table.waitingService", "warning"),
+  ORDER_IN_PROGRESS: statusInfo("ui.status.table.orderInProgress", "info"),
+  WAITING_PAYMENT: statusInfo("ui.status.table.waitingPayment", "primary"),
+  DIRTY: statusInfo("ui.status.table.dirty", "neutral"),
+  BLOCKED: statusInfo("ui.status.table.blocked", "danger"),
 };
 
 export const orderStatus: Record<OrderStatus, StatusInfo> = {
-  DRAFT: { label: "Rascunho", tone: "neutral" },
-  SENT: { label: "Enviado", tone: "info" },
-  IN_PREPARATION: { label: "Em preparo", tone: "warning" },
-  PARTIALLY_READY: { label: "Parcialmente pronto", tone: "warning" },
-  READY: { label: "Pronto", tone: "primary" },
-  DELIVERED: { label: "Entregue", tone: "success" },
-  CANCELLED: { label: "Cancelado", tone: "danger" },
+  DRAFT: statusInfo("ui.status.order.draft", "neutral"),
+  SENT: statusInfo("ui.status.order.sent", "info"),
+  IN_PREPARATION: statusInfo("ui.status.order.inPreparation", "warning"),
+  PARTIALLY_READY: statusInfo("ui.status.order.partiallyReady", "warning"),
+  READY: statusInfo("ui.status.order.ready", "primary"),
+  DELIVERED: statusInfo("ui.status.order.delivered", "success"),
+  CANCELLED: statusInfo("ui.status.order.cancelled", "danger"),
 };
 
 export const billStatus: Record<BillStatus, StatusInfo> = {
-  OPEN: { label: "Aberta", tone: "info" },
-  PAYMENT_REQUESTED: { label: "Conta solicitada", tone: "warning" },
-  PARTIALLY_PAID: { label: "Parcialmente paga", tone: "warning" },
-  PAID: { label: "Paga", tone: "success" },
-  CLOSED: { label: "Fechada", tone: "neutral" },
-  CANCELLED: { label: "Cancelada", tone: "danger" },
+  OPEN: statusInfo("ui.status.bill.open", "info"),
+  PAYMENT_REQUESTED: statusInfo("ui.status.bill.paymentRequested", "warning"),
+  PARTIALLY_PAID: statusInfo("ui.status.bill.partiallyPaid", "warning"),
+  PAID: statusInfo("ui.status.bill.paid", "success"),
+  CLOSED: statusInfo("ui.status.bill.closed", "neutral"),
+  CANCELLED: statusInfo("ui.status.bill.cancelled", "danger"),
 };
 
 export const cashRegisterStatus: Record<CashRegisterStatus, StatusInfo> = {
-  OPEN: { label: "Aberto", tone: "success" },
-  CLOSED: { label: "Fechado", tone: "neutral" },
+  OPEN: statusInfo("ui.status.cashRegister.open", "success"),
+  CLOSED: statusInfo("ui.status.cashRegister.closed", "neutral"),
 };
 
 export const reservationStatus: Record<ReservationStatus, StatusInfo> = {
-  PENDING: { label: "Pendente", tone: "neutral" },
-  CONFIRMED: { label: "Confirmada", tone: "info" },
-  SEATED: { label: "Sentada", tone: "success" },
-  CANCELLED: { label: "Cancelada", tone: "danger" },
-  NO_SHOW: { label: "No-show", tone: "warning" },
+  PENDING: statusInfo("ui.status.reservation.pending", "neutral"),
+  CONFIRMED: statusInfo("ui.status.reservation.confirmed", "info"),
+  SEATED: statusInfo("ui.status.reservation.seated", "success"),
+  CANCELLED: statusInfo("ui.status.reservation.cancelled", "danger"),
+  NO_SHOW: statusInfo("ui.status.reservation.noShow", "warning"),
 };
 
 export const waitlistStatus: Record<WaitlistStatus, StatusInfo> = {
-  WAITING: { label: "Aguardando", tone: "warning" },
-  CALLED: { label: "Chamado", tone: "info" },
-  SEATED: { label: "Sentado", tone: "success" },
-  CANCELLED: { label: "Cancelado", tone: "danger" },
-  EXPIRED: { label: "Expirado", tone: "neutral" },
+  WAITING: statusInfo("ui.status.waitlist.waiting", "warning"),
+  CALLED: statusInfo("ui.status.waitlist.called", "info"),
+  SEATED: statusInfo("ui.status.waitlist.seated", "success"),
+  CANCELLED: statusInfo("ui.status.waitlist.cancelled", "danger"),
+  EXPIRED: statusInfo("ui.status.waitlist.expired", "neutral"),
 };
 
 export const purchaseStatus: Record<PurchaseOrderStatus, StatusInfo> = {
-  DRAFT: { label: "Rascunho", tone: "neutral" },
-  ORDERED: { label: "Pedido", tone: "info" },
-  PARTIALLY_RECEIVED: { label: "Parcialmente recebido", tone: "warning" },
-  RECEIVED: { label: "Recebido", tone: "success" },
-  CANCELLED: { label: "Cancelado", tone: "danger" },
+  DRAFT: statusInfo("ui.status.purchase.draft", "neutral"),
+  ORDERED: statusInfo("ui.status.purchase.ordered", "info"),
+  PARTIALLY_RECEIVED: statusInfo("ui.status.purchase.partiallyReceived", "warning"),
+  RECEIVED: statusInfo("ui.status.purchase.received", "success"),
+  CANCELLED: statusInfo("ui.status.purchase.cancelled", "danger"),
 };
 
 export const alertSeverity: Record<AlertSeverity, StatusInfo> = {
-  INFO: { label: "Informativo", tone: "info" },
-  WARNING: { label: "Atenção", tone: "warning" },
-  CRITICAL: { label: "Crítico", tone: "danger" },
+  INFO: statusInfo("ui.status.alertSeverity.info", "info"),
+  WARNING: statusInfo("ui.status.alertSeverity.warning", "warning"),
+  CRITICAL: statusInfo("ui.status.alertSeverity.critical", "danger"),
 };
 
 export const alertStatus: Record<AlertStatus, StatusInfo> = {
-  OPEN: { label: "Aberto", tone: "warning" },
-  ACKNOWLEDGED: { label: "Em atendimento", tone: "info" },
-  RESOLVED: { label: "Resolvido", tone: "success" },
-  DISMISSED: { label: "Ignorado", tone: "neutral" },
+  OPEN: statusInfo("ui.status.alertStatus.open", "warning"),
+  ACKNOWLEDGED: statusInfo("ui.status.alertStatus.acknowledged", "info"),
+  RESOLVED: statusInfo("ui.status.alertStatus.resolved", "success"),
+  DISMISSED: statusInfo("ui.status.alertStatus.dismissed", "neutral"),
 };
 
-/* ---- rótulos simples (sem tom) ----------------------------------------- */
+/* ---- rotulos simples (sem tom) ------------------------------------------ */
 
-export const paymentMethodLabel: Record<PaymentMethod, string> = {
-  CASH: "Dinheiro",
-  CREDIT_MACHINE: "Crédito na maquininha",
-  DEBIT_MACHINE: "Débito na maquininha",
-  PIX_EXTERNAL: "Pix externo",
-  VOUCHER: "Voucher",
-  COURTESY: "Cortesia",
-  PENDING: "Pendente",
-};
+/** Mapa de rotulos com traducao em tempo de leitura (getters por chave). */
+function labelMap<K extends string>(keys: Record<K, string>): Record<K, string> {
+  const map = {} as Record<K, string>;
+  for (const prop of Object.keys(keys) as K[]) {
+    Object.defineProperty(map, prop, {
+      enumerable: true,
+      get: () => i18n.t(keys[prop]),
+    });
+  }
+  return map;
+}
 
-export const cashMovementLabel: Record<CashMovementType, string> = {
-  OPENING: "Abertura",
-  IN: "Entrada",
-  OUT: "Saída",
-  WITHDRAWAL: "Sangria",
-  CLOSING: "Fechamento",
-  ADJUSTMENT: "Ajuste",
-};
+export const paymentMethodLabel: Record<PaymentMethod, string> = labelMap({
+  CASH: "ui.status.paymentMethod.cash",
+  CREDIT_MACHINE: "ui.status.paymentMethod.creditMachine",
+  DEBIT_MACHINE: "ui.status.paymentMethod.debitMachine",
+  PIX_EXTERNAL: "ui.status.paymentMethod.pixExternal",
+  VOUCHER: "ui.status.paymentMethod.voucher",
+  COURTESY: "ui.status.paymentMethod.courtesy",
+  PENDING: "ui.status.paymentMethod.pending",
+});
+
+export const cashMovementLabel: Record<CashMovementType, string> = labelMap({
+  OPENING: "ui.status.cashMovement.opening",
+  IN: "ui.status.cashMovement.in",
+  OUT: "ui.status.cashMovement.out",
+  WITHDRAWAL: "ui.status.cashMovement.withdrawal",
+  CLOSING: "ui.status.cashMovement.closing",
+  ADJUSTMENT: "ui.status.cashMovement.adjustment",
+});
 
 /* ---- helpers ------------------------------------------------------------ */
 

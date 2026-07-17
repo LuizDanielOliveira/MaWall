@@ -49,7 +49,7 @@ test("ticket clock is shared and rerenders only the temporal leaf", () => {
   assert.match(cardSource, /const productionClockListeners = new Set/);
   assert.match(cardSource, /function ProductionTicketTiming/);
   assert.match(cardSource, /export const ProductionTicketCard = memo\(/);
-  assert.match(cardSource, /intencionalmente ignorado na memoização/);
+  assert.match(cardSource, /intencionalmente ignorado na memoizacao/);
   assert.doesNotMatch(
     cardSource,
     /style=\{\{\s*width:\s*`\$\{Math\.round\(progress/,

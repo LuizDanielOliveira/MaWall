@@ -6,10 +6,12 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useAuth } from "./auth-context";
 
 export function RecoveryCodesPage() {
   const { recoveryCodes, acknowledgeRecoveryCodes } = useAuth();
+  const { t } = useTranslation();
   const [acknowledged, setAcknowledged] = useState(false);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "error">(
     "idle",
@@ -39,23 +41,17 @@ export function RecoveryCodesPage() {
           <ShieldCheck size={28} />
         </div>
         <header>
-          <span>Proteção da conta</span>
-          <h1 id="recovery-title">Guarde seus códigos de recuperação</h1>
-          <p>
-            Eles são a sua única alternativa se você perder o acesso ao
-            autenticador. Cada código funciona uma vez.
-          </p>
+          <span>{t("auth.recovery.kicker")}</span>
+          <h1 id="recovery-title">{t("auth.recovery.title")}</h1>
+          <p>{t("auth.recovery.subtitle")}</p>
         </header>
 
         <div className="mfa-recovery-warning">
           <TriangleAlert size={18} aria-hidden="true" />
-          <span>
-            Esta lista não poderá ser exibida novamente. Salve-a agora em um
-            gerenciador de senhas ou local seguro.
-          </span>
+          <span>{t("auth.recovery.warning")}</span>
         </div>
 
-        <ol className="mfa-recovery-grid" aria-label="Códigos de recuperação">
+        <ol className="mfa-recovery-grid" aria-label={t("auth.recovery.listAria")}>
           {recoveryCodes.codes.map((code) => (
             <li key={code}>
               <KeyRound size={14} aria-hidden="true" />
@@ -74,12 +70,13 @@ export function RecoveryCodesPage() {
           ) : (
             <Clipboard size={17} aria-hidden="true" />
           )}
-          {copyState === "copied" ? "Códigos copiados" : "Copiar todos"}
+          {copyState === "copied"
+            ? t("auth.recovery.copied")
+            : t("auth.recovery.copyAll")}
         </button>
         {copyState === "error" && (
           <p className="mfa-inline-error" role="alert">
-            O navegador bloqueou a cópia. Selecione e copie os códigos
-            manualmente.
+            {t("auth.recovery.copyBlocked")}
           </p>
         )}
 
@@ -89,7 +86,7 @@ export function RecoveryCodesPage() {
             checked={acknowledged}
             onChange={(event) => setAcknowledged(event.target.checked)}
           />
-          <span>Confirmei que os códigos estão guardados em local seguro.</span>
+          <span>{t("auth.recovery.ack")}</span>
         </label>
 
         <button
@@ -99,8 +96,8 @@ export function RecoveryCodesPage() {
           onClick={acknowledgeRecoveryCodes}
         >
           {recoveryCodes.reauthenticationRequired
-            ? "Concluir e entrar novamente"
-            : "Concluir"}
+            ? t("auth.recovery.finishReauth")
+            : t("auth.recovery.finish")}
         </button>
       </section>
     </main>

@@ -118,7 +118,7 @@
   background: var(--ros-brand-action);
   box-shadow: inset 0 0 0 1px
     color-mix(in srgb, var(--ros-brand-strong) 38%, transparent);
-  color: #fff;
+  color: var(--ros-on-brand, #fff);
   font-weight: 800;
   font-size: 12px;
   flex: 0 0 auto;

@@ -66,7 +66,9 @@ const contracts = [
   ],
   [css.includes("@media (max-width: 680px)"), "small-screen impact layout"],
   [
-    integrations.includes('aria-label="Conexões configuradas"'),
+    integrations.includes(
+      'aria-label={t("integrations.center.connectionsNavAria")}',
+    ),
     "named integration connection navigation",
   ],
   [
@@ -121,7 +123,9 @@ const contracts = [
     "named webhook portal region",
   ],
   [
-    webhookPortal.includes('aria-label="Endpoints de webhook"'),
+    webhookPortal.includes(
+      'aria-label={t("integrations.webhooks.endpointsNavAria")}',
+    ),
     "named webhook endpoint navigation",
   ],
   [
@@ -142,7 +146,7 @@ const contracts = [
     "webhook secret acknowledgement before dismissal",
   ],
   [
-    onboarding.includes('aria-label="Progresso da implantação"'),
+    onboarding.includes('aria-label={t("onboarding.progressAria")}'),
     "named onboarding progress",
   ],
   [onboarding.includes('role="alert"'), "onboarding errors announced"],

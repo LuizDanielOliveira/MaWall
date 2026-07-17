@@ -1,4 +1,5 @@
 import { ChevronRight, Clock3 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import type { Order } from "../../lib/api";
 import { OrderStatusPill } from "./OrderStatusPill";
 import {
@@ -26,6 +27,7 @@ export function OrderCard({
   now: number;
   onSelect: () => void;
 }) {
+  const { t } = useTranslation();
   const late = isOrderLate(order, now);
   const critical = isOrderCritical(order, now);
   const stations = getOrderStations(order);
@@ -44,12 +46,13 @@ export function OrderCard({
     >
       <div className="order-card-topline">
         <div>
-          <strong>{getOrderTableLabel(order)}</strong>
+          <strong>{getOrderTableLabel(t, order)}</strong>
           <span>
             <i className={`order-channel-badge is-${order.channel.toLowerCase()}`}>
-              {orderChannelLabel[order.channel]}
+              {orderChannelLabel(t, order.channel)}
             </i>
-            {order.code ?? `Pedido #${shortOrderId(order.id)}`}
+            {order.code ??
+              t("orders.common.orderNumber", { id: shortOrderId(order.id) })}
           </span>
         </div>
         <OrderStatusPill status={order.status} />
@@ -60,7 +63,7 @@ export function OrderCard({
           <Clock3 size={14} />
           {getOrderElapsedMinutes(order, now)} min
         </span>
-        <span>{getOrderItemsCount(order)} item(ns)</span>
+        <span>{t("orders.common.items", { count: getOrderItemsCount(order) })}</span>
         <span>{formatOrderMoney(getOrderTotalCents(order))}</span>
       </div>
 
@@ -68,12 +71,16 @@ export function OrderCard({
         <span>
           {stations.length > 0
             ? stations.join(" / ")
-            : `Criado às ${formatOrderTime(order.createdAt)}`}
+            : t("orders.common.createdAtTime", {
+                time: formatOrderTime(order.createdAt),
+              })}
         </span>
         {critical ? (
-          <strong className="order-delay critical">Crítico</strong>
+          <strong className="order-delay critical">
+            {t("orders.card.critical")}
+          </strong>
         ) : late ? (
-          <strong className="order-delay">Atrasado</strong>
+          <strong className="order-delay">{t("orders.card.late")}</strong>
         ) : null}
         <ChevronRight size={17} />
       </div>

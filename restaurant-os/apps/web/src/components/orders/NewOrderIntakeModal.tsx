@@ -14,6 +14,7 @@ import {
   UtensilsCrossed,
   X,
 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { api, type OrderChannel } from "../../lib/api";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 
@@ -36,6 +37,7 @@ export function NewOrderIntakeModal({
   onOpenFloor: () => void;
   onOpenDelivery: () => void;
 }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const titleId = useId();
@@ -110,7 +112,10 @@ export function NewOrderIntakeModal({
       return copy;
     });
 
-  const title = channel === "COUNTER" ? "Pedido de balcão" : "Pedido para retirada";
+  const title =
+    channel === "COUNTER"
+      ? t("orders.intake.counterTitle")
+      : t("orders.intake.takeawayTitle");
 
   return createPortal(
     <div
@@ -137,18 +142,18 @@ export function NewOrderIntakeModal({
                 type="button"
                 className="ndl-x"
                 onClick={() => setChannel(null)}
-                aria-label="Voltar para canais"
+                aria-label={t("orders.intake.backToChannels")}
               >
                 <ArrowLeft size={18} />
               </button>
             )}
             <div>
-              <span>Entrada omnicanal</span>
+              <span>{t("orders.intake.kicker")}</span>
               <h3 id={titleId}>
-                {channel ? title : "Como o pedido chegou?"}
+                {channel ? title : t("orders.intake.channelQuestion")}
               </h3>
               <p id={descriptionId} className="sr-only">
-                Escolha o canal e informe os itens para criar o pedido.
+                {t("orders.intake.dialogDescription")}
               </p>
             </div>
           </div>
@@ -156,7 +161,7 @@ export function NewOrderIntakeModal({
             type="button"
             className="ndl-x"
             onClick={() => onClose()}
-            aria-label="Fechar novo pedido"
+            aria-label={t("orders.intake.closeAria")}
           >
             <X size={18} />
           </button>
@@ -164,35 +169,32 @@ export function NewOrderIntakeModal({
 
         {!channel ? (
           <div className="order-channel-body">
-            <p>
-              Escolha o canal. Cozinha, bar, estoque, auditoria e IA recebem o
-              mesmo pedido — só o atendimento muda.
-            </p>
+            <p>{t("orders.intake.channelIntro")}</p>
             <div className="order-channel-grid">
               <button type="button" data-autofocus onClick={onOpenFloor}>
                 <i><UtensilsCrossed size={20} /></i>
-                <strong>Mesa</strong>
-                <span>Abrir o salão, selecionar a mesa e criar a comanda.</span>
+                <strong>{t("orders.intake.channelDineIn")}</strong>
+                <span>{t("orders.intake.channelDineInDesc")}</span>
               </button>
               <button type="button" onClick={() => setChannel("COUNTER")}>
                 <i><Store size={20} /></i>
-                <strong>Balcão</strong>
-                <span>Consumo imediato ou atendimento rápido sem mesa.</span>
+                <strong>{t("orders.intake.channelCounter")}</strong>
+                <span>{t("orders.intake.channelCounterDesc")}</span>
               </button>
               <button type="button" onClick={() => setChannel("TAKEAWAY")}>
                 <i><ShoppingBag size={20} /></i>
-                <strong>Retirada</strong>
-                <span>Produzir agora e identificar o cliente na retirada.</span>
+                <strong>{t("orders.intake.channelTakeaway")}</strong>
+                <span>{t("orders.intake.channelTakeawayDesc")}</span>
               </button>
               <button type="button" onClick={onOpenDelivery}>
                 <i><Bike size={20} /></i>
-                <strong>Entrega</strong>
-                <span>Endereço, taxa, produção e roteirização integrados.</span>
+                <strong>{t("orders.intake.channelDelivery")}</strong>
+                <span>{t("orders.intake.channelDeliveryDesc")}</span>
               </button>
             </div>
             <div className="order-channel-spine">
               <PackageCheck size={17} />
-              <span>Pedido → produção → estoque → conclusão → indicadores → IA</span>
+              <span>{t("orders.intake.spine")}</span>
             </div>
           </div>
         ) : (
@@ -200,34 +202,37 @@ export function NewOrderIntakeModal({
             <div className="ndl-body">
               <div className="ndl-fields">
                 <label>
-                  Cliente {channel === "TAKEAWAY" && <em>recomendado</em>}
+                  {t("orders.intake.customer")}{" "}
+                  {channel === "TAKEAWAY" && (
+                    <em>{t("orders.intake.recommended")}</em>
+                  )}
                   <input
                     value={customerName}
                     onChange={(event) => setCustomerName(event.target.value)}
-                    placeholder="Nome para identificação"
+                    placeholder={t("orders.intake.customerPlaceholder")}
                     autoFocus
                     data-autofocus
                   />
                 </label>
                 <label>
-                  Telefone
+                  {t("orders.intake.phone")}
                   <input
                     value={phone}
                     onChange={(event) => setPhone(event.target.value)}
-                    placeholder="(11) 99999-9999"
+                    placeholder={t("orders.intake.phonePlaceholder")}
                     inputMode="tel"
                     autoComplete="tel"
                   />
                 </label>
                 <label className="ndl-full">
-                  Observação de atendimento
+                  {t("orders.intake.note")}
                   <input
                     value={note}
                     onChange={(event) => setNote(event.target.value)}
                     placeholder={
                       channel === "TAKEAWAY"
-                        ? "Ex.: retirar às 19h, avisar quando pronto"
-                        : "Ex.: cliente aguardando no caixa"
+                        ? t("orders.intake.notePlaceholderTakeaway")
+                        : t("orders.intake.notePlaceholderCounter")
                     }
                   />
                 </label>
@@ -236,16 +241,20 @@ export function NewOrderIntakeModal({
               <div className="ndl-menu">
                 <label className="ndl-menu-search">
                   <Search size={14} />
-                  <span className="sr-only">Buscar no cardápio</span>
+                  <span className="sr-only">
+                    {t("orders.intake.menuSearchAria")}
+                  </span>
                   <input
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Buscar no cardápio…"
+                    placeholder={t("orders.intake.menuSearchPlaceholder")}
                   />
                 </label>
                 <div className="ndl-menu-list">
                   {productsQuery.isLoading && (
-                    <p className="ndl-muted">Carregando cardápio…</p>
+                    <p className="ndl-muted">
+                      {t("orders.intake.loadingMenu")}
+                    </p>
                   )}
                   {filtered.map((product) => (
                     <div
@@ -261,7 +270,9 @@ export function NewOrderIntakeModal({
                           type="button"
                           onClick={() => bump(product.id, -1)}
                           disabled={!qty[product.id]}
-                          aria-label={`Remover ${product.name}`}
+                          aria-label={t("orders.intake.removeProduct", {
+                            name: product.name,
+                          })}
                         >
                           <Minus size={13} />
                         </button>
@@ -269,7 +280,9 @@ export function NewOrderIntakeModal({
                         <button
                           type="button"
                           onClick={() => bump(product.id, 1)}
-                          aria-label={`Adicionar ${product.name}`}
+                          aria-label={t("orders.intake.addProduct", {
+                            name: product.name,
+                          })}
                         >
                           <Plus size={13} />
                         </button>
@@ -277,7 +290,7 @@ export function NewOrderIntakeModal({
                     </div>
                   ))}
                   {!productsQuery.isLoading && filtered.length === 0 && (
-                    <p className="ndl-muted">Nenhum produto disponível.</p>
+                    <p className="ndl-muted">{t("orders.intake.emptyMenu")}</p>
                   )}
                 </div>
               </div>
@@ -285,7 +298,7 @@ export function NewOrderIntakeModal({
 
             <footer className="ndl-foot">
               <div className="ndl-total">
-                <span>{itemCount} item(ns)</span>
+                <span>{t("orders.common.items", { count: itemCount })}</span>
                 <strong>{brl(total)}</strong>
               </div>
               <button
@@ -299,14 +312,16 @@ export function NewOrderIntakeModal({
                 ) : (
                   <PackageCheck size={15} />
                 )}
-                {create.isPending ? "Enviando…" : "Criar e produzir"}
+                {create.isPending
+                  ? t("orders.intake.sending")
+                  : t("orders.intake.submit")}
               </button>
             </footer>
             {create.isError && (
               <p className="ndl-err" role="alert">
                 {create.error instanceof Error
                   ? create.error.message
-                  : "Não foi possível criar o pedido."}
+                  : t("orders.intake.createError")}
               </p>
             )}
           </>

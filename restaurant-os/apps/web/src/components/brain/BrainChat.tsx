@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowUp, History, Sparkles, Table2, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   api,
   type ChatHistoryItem,
@@ -13,13 +14,14 @@ import {
   AGENT_FALLBACK_ICON,
   AGENT_ICON,
   SINAPSE_NAME,
+  type Translator,
 } from "./agents";
 
 /**
- * "Pergunte à Sinapse" (Degrau 3, redesenho). Chat sobre a MESMA verdade do
- * briefing: cada resposta vem de tool-use nos serviços de evidência, renderizada
+ * "Pergunte a Sinapse" (Degrau 3, redesenho). Chat sobre a MESMA verdade do
+ * briefing: cada resposta vem de tool-use nos servicos de evidencia, renderizada
  * em markdown, com o TRACE real dos agentes consultados. Os chips de ref levam
- * o gestor direto à mesa no salão — mesmo pulmão.
+ * o gestor direto a mesa no salao — mesmo pulmao.
  */
 
 type Turn = ChatMessage & {
@@ -32,20 +34,20 @@ type Turn = ChatMessage & {
 };
 
 /** tool do backend → agente que a executa (trace da Sinapse). */
-const TOOL_AGENT: Record<string, { key: string; name: string }> = {
-  get_current_situation: { key: "sentinela", name: "Sentinela" },
-  get_forecast: { key: "oraculo", name: "Oráculo" },
-  get_operating_profile: { key: "cronista", name: "Cronista" },
-  get_ai_performance: { key: "auditor", name: "Auditor" },
-  get_pending_actions: { key: "estrategista", name: "Estrategista" },
+const TOOL_AGENT: Record<string, { key: string; nameKey: string }> = {
+  get_current_situation: { key: "sentinela", nameKey: "brain.chat.toolAgent.sentinela" },
+  get_forecast: { key: "oraculo", nameKey: "brain.chat.toolAgent.oraculo" },
+  get_operating_profile: { key: "cronista", nameKey: "brain.chat.toolAgent.cronista" },
+  get_ai_performance: { key: "auditor", nameKey: "brain.chat.toolAgent.auditor" },
+  get_pending_actions: { key: "estrategista", nameKey: "brain.chat.toolAgent.estrategista" },
 };
 
-const SUGGESTIONS = [
-  "Como está o salão agora?",
-  "O que eu faço primeiro?",
-  "O movimento está acima do normal de hoje?",
-  "Alguma mesa em risco?",
-  "Vale a pena ligar o piloto automático de alguma ação?",
+const SUGGESTION_KEYS = [
+  "brain.chat.suggestions.salonNow",
+  "brain.chat.suggestions.whatFirst",
+  "brain.chat.suggestions.aboveNormal",
+  "brain.chat.suggestions.tableAtRisk",
+  "brain.chat.suggestions.autopilotWorth",
 ];
 
 export function BrainChat({
@@ -57,6 +59,7 @@ export function BrainChat({
   onBack: () => void;
   onOpenTable?: (tableId: string) => void;
 }) {
+  const { t } = useTranslation();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -69,7 +72,7 @@ export function BrainChat({
     refetchInterval: 30_000,
   });
 
-  // Histórico de conversas (só busca quando o gestor abre o painel).
+  // Historico de conversas (so busca quando o gestor abre o painel).
   const historyQuery = useQuery({
     queryKey: ["assistant", "chat-history"],
     queryFn: () => api.assistantChatHistory(token as string),
@@ -95,8 +98,8 @@ export function BrainChat({
   const history = useMemo<ChatMessage[]>(
     () =>
       turns
-        .filter((t) => !t.pending && !t.error)
-        .map((t) => ({ role: t.role, content: t.content })),
+        .filter((turn) => !turn.pending && !turn.error)
+        .map((turn) => ({ role: turn.role, content: turn.content })),
     [turns],
   );
 
@@ -124,32 +127,32 @@ export function BrainChat({
     askMutation.mutate(trimmed, {
       onSuccess: (reply) => {
         setTurns((prev) =>
-          prev.map((t) =>
-            t.id === pendingId
+          prev.map((turn) =>
+            turn.id === pendingId
               ? {
-                  ...t,
+                  ...turn,
                   content: reply.answer,
                   source: reply.source,
                   sources: reply.sources,
                   toolsUsed: reply.toolsUsed,
                   pending: false,
                 }
-              : t,
+              : turn,
           ),
         );
       },
       onError: (error) => {
         setTurns((prev) =>
-          prev.map((t) =>
-            t.id === pendingId
+          prev.map((turn) =>
+            turn.id === pendingId
               ? {
-                  ...t,
+                  ...turn,
                   content:
-                    error instanceof Error ? error.message : "Não consegui responder agora.",
+                    error instanceof Error ? error.message : t("brain.chat.answerError"),
                   pending: false,
                   error: true,
                 }
-              : t,
+              : turn,
           ),
         );
       },
@@ -163,15 +166,15 @@ export function BrainChat({
       <div className="bchat-aurora" aria-hidden="true" />
       <header className="bchat-head">
         <button type="button" className="bchat-back" onClick={onBack}>
-          <ArrowLeft size={16} /> Painel
+          <ArrowLeft size={16} /> {t("brain.chat.backToPanel")}
         </button>
         <div className="bchat-title">
           <span className="bchat-title-icon">
             <Sparkles size={18} />
           </span>
           <div>
-            <strong>Pergunte à {SINAPSE_NAME}</strong>
-            <span>fundamentado na verdade viva do salão · somente leitura</span>
+            <strong>{t("brain.chat.title", { name: SINAPSE_NAME })}</strong>
+            <span>{t("brain.chat.subtitle")}</span>
           </div>
         </div>
         <div className="bchat-head-tools">
@@ -183,22 +186,22 @@ export function BrainChat({
                 setTurns([]);
                 setDraft("");
               }}
-              title="Começar uma nova conversa"
+              title={t("brain.chat.newChatTitle")}
             >
-              <Trash2 size={14} /> <span>Nova</span>
+              <Trash2 size={14} /> <span>{t("brain.chat.newChat")}</span>
             </button>
           )}
           <button
             type="button"
             className={`bchat-tool-btn${historyOpen ? " is-active" : ""}`}
             onClick={() => setHistoryOpen((v) => !v)}
-            title="Ver conversas anteriores"
+            title={t("brain.chat.historyTitle")}
           >
-            <History size={14} /> <span>Histórico</span>
+            <History size={14} /> <span>{t("brain.chat.history")}</span>
           </button>
         </div>
         {agents.length > 0 && (
-          <div className="bchat-agents" title="Os agentes que sustentam cada resposta">
+          <div className="bchat-agents" title={t("brain.chat.agentsTitle")}>
             {agents.map((agent) => {
               const Icon = AGENT_ICON[agent.key] ?? AGENT_FALLBACK_ICON;
               return (
@@ -222,23 +225,22 @@ export function BrainChat({
             <span className="bchat-empty-icon">
               <Sparkles size={28} />
             </span>
-            <strong>A {SINAPSE_NAME} conhece a operação inteira.</strong>
-            <p>
-              Pergunte sobre o salão, a previsão, o padrão da casa ou o que fazer
-              agora. Seis agentes leem a verdade viva e cada resposta cita a
-              evidência que a sustenta.
-            </p>
+            <strong>{t("brain.chat.emptyTitle", { name: SINAPSE_NAME })}</strong>
+            <p>{t("brain.chat.emptyBody")}</p>
             <div className="bchat-suggestions">
-              {SUGGESTIONS.map((q, i) => (
-                <button
-                  key={q}
-                  type="button"
-                  style={{ animationDelay: `${i * 60}ms` }}
-                  onClick={() => send(q)}
-                >
-                  {q}
-                </button>
-              ))}
+              {SUGGESTION_KEYS.map((key, i) => {
+                const q = t(key);
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    style={{ animationDelay: `${i * 60}ms` }}
+                    onClick={() => send(q)}
+                  >
+                    {q}
+                  </button>
+                );
+              })}
             </div>
           </div>
         ) : (
@@ -263,11 +265,11 @@ export function BrainChat({
                           return (
                             <span key={agent.key} className="bchat-trace-agent">
                               <Icon size={11} />
-                              {agent.name}
+                              {t(agent.nameKey)}
                             </span>
                           );
                         })}
-                      <span className="bchat-trace-label">consultados</span>
+                      <span className="bchat-trace-label">{t("brain.chat.consulted")}</span>
                     </div>
                   )}
                 {turn.pending ? (
@@ -275,7 +277,7 @@ export function BrainChat({
                     <i />
                     <i />
                     <i />
-                    <em>A {SINAPSE_NAME} está pensando…</em>
+                    <em>{t("brain.chat.thinking", { name: SINAPSE_NAME })}</em>
                   </span>
                 ) : turn.role === "assistant" && !turn.error ? (
                   <div className="bchat-answer">
@@ -298,7 +300,7 @@ export function BrainChat({
                           type="button"
                           className="bchat-source"
                           disabled={!tableId || !onOpenTable}
-                          title={tableId ? "Abrir a mesa no salão" : s.label}
+                          title={tableId ? t("brain.common.openTableInSalon") : s.label}
                           onClick={() => tableId && onOpenTable?.(tableId)}
                         >
                           {tableId && <Table2 size={11} />}
@@ -311,8 +313,8 @@ export function BrainChat({
                 {turn.role === "assistant" && !turn.pending && turn.source && (
                   <span className="bchat-source-tag">
                     {turn.source === "llm"
-                      ? "Claude · sobre evidência real"
-                      : "Modo determinístico"}
+                      ? t("brain.chat.sourceLlm")
+                      : t("brain.chat.sourceDeterministic")}
                   </span>
                 )}
               </div>
@@ -331,7 +333,7 @@ export function BrainChat({
         <input
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
-          placeholder={`Pergunte à ${SINAPSE_NAME}…`}
+          placeholder={t("brain.chat.placeholder", { name: SINAPSE_NAME })}
           disabled={askMutation.isPending}
         />
         <button type="submit" disabled={askMutation.isPending || !draft.trim()}>
@@ -340,7 +342,7 @@ export function BrainChat({
       </form>
 
       {historyOpen && (
-        <div className="bchat-history" role="dialog" aria-label="Histórico de conversas">
+        <div className="bchat-history" role="dialog" aria-label={t("brain.chat.historyAria")}>
           <div
             className="bchat-history-overlay"
             onClick={() => setHistoryOpen(false)}
@@ -349,19 +351,17 @@ export function BrainChat({
           <aside className="bchat-history-panel">
             <header className="bchat-history-head">
               <strong>
-                <History size={15} /> Conversas anteriores
+                <History size={15} /> {t("brain.chat.previousChats")}
               </strong>
-              <button type="button" onClick={() => setHistoryOpen(false)} title="Fechar">
+              <button type="button" onClick={() => setHistoryOpen(false)} title={t("brain.chat.close")}>
                 <X size={16} />
               </button>
             </header>
             <div className="bchat-history-list">
               {historyQuery.isLoading ? (
-                <p className="bchat-history-empty">Carregando…</p>
+                <p className="bchat-history-empty">{t("common.loading")}</p>
               ) : (historyQuery.data ?? []).length === 0 ? (
-                <p className="bchat-history-empty">
-                  Nenhuma conversa ainda. Faça uma pergunta e ela aparece aqui.
-                </p>
+                <p className="bchat-history-empty">{t("brain.chat.historyEmpty")}</p>
               ) : (
                 (historyQuery.data ?? []).map((item, i) => (
                   <button
@@ -373,8 +373,8 @@ export function BrainChat({
                   >
                     <span className="bchat-history-q">{item.question}</span>
                     <span className="bchat-history-meta">
-                      {formatWhen(item.createdAt)}
-                      {item.source === "deterministic" ? " · modo local" : ""}
+                      {formatWhen(t, item.createdAt)}
+                      {item.source === "deterministic" ? t("brain.chat.localModeSuffix") : ""}
                     </span>
                   </button>
                 ))
@@ -387,13 +387,13 @@ export function BrainChat({
   );
 }
 
-/** Data curta e amigável para o histórico ("hoje 14:32" / "07/07 14:32"). */
-function formatWhen(iso: string): string {
+/** Data curta e amigavel para o historico ("hoje 14:32" / "07/07 14:32"). */
+function formatWhen(t: Translator, iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   const now = new Date();
   const sameDay = d.toDateString() === now.toDateString();
   const time = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-  if (sameDay) return `hoje ${time}`;
+  if (sameDay) return t("brain.chat.todayAt", { time });
   return `${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} ${time}`;
 }

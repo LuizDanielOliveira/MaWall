@@ -15,6 +15,7 @@ import {
   SkipForward,
 } from "lucide-react";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   ApiError,
   api,
@@ -28,6 +29,7 @@ import "./onboarding.css";
 type Props = { token: string | null; canManage: boolean };
 
 export function OnboardingChecklist({ token, canManage }: Props) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [targetAt, setTargetAt] = useState("");
   const [blockingStep, setBlockingStep] = useState<string | null>(null);
@@ -75,21 +77,21 @@ export function OnboardingChecklist({ token, canManage }: Props) {
   }
 
   function showError(error: unknown) {
-    setActionError(error instanceof ApiError ? error.message : "A ação não pôde ser concluída.");
+    setActionError(error instanceof ApiError ? error.message : t("onboarding.actionError"));
   }
 
   if (!canManage) {
-    return <div className="commerce-state"><strong>Acesso restrito</strong><span>A implantação exige settings.manage.</span></div>;
+    return <div className="commerce-state"><strong>{t("common.accessRestricted")}</strong><span>{t("onboarding.restrictedBody")}</span></div>;
   }
   if (query.isLoading) {
-    return <div className="commerce-state" role="status">Carregando checklist de implantação…</div>;
+    return <div className="commerce-state" role="status">{t("onboarding.loading")}</div>;
   }
   if (query.isError) {
     return (
       <div className="commerce-state is-error" role="alert">
         <AlertTriangle size={20} />
-        <strong>Não foi possível carregar a implantação.</strong>
-        <button className="cust-ghost" onClick={() => query.refetch()}>Tentar novamente</button>
+        <strong>{t("onboarding.loadError")}</strong>
+        <button className="cust-ghost" onClick={() => query.refetch()}>{t("onboarding.retry")}</button>
       </div>
     );
   }
@@ -99,20 +101,20 @@ export function OnboardingChecklist({ token, canManage }: Props) {
     return (
       <section className="onboarding-page" aria-labelledby="onboarding-empty-title">
         <h2 id="onboarding-empty-title" className="ros-sr-only">
-          Implantação guiada
+          {t("onboarding.guidedTitle")}
         </h2>
         <section className="onboarding-start" aria-labelledby="onboarding-start-title">
           <ListChecks size={34} aria-hidden="true" />
           <div>
-            <h2 id="onboarding-start-title">Nenhuma implantação iniciada</h2>
-            <p>Ao iniciar, o backend cria sete etapas auditáveis. Nada será marcado como concluído automaticamente.</p>
+            <h2 id="onboarding-start-title">{t("onboarding.start.title")}</h2>
+            <p>{t("onboarding.start.body")}</p>
           </div>
           <label>
-            Data-alvo opcional
+            {t("onboarding.start.targetDate")}
             <input type="date" value={targetAt} onChange={(event) => setTargetAt(event.target.value)} />
           </label>
           <button className="cust-primary" onClick={() => start.mutate()} disabled={start.isPending}>
-            <Rocket size={15} /> {start.isPending ? "Iniciando…" : "Iniciar implantação"}
+            <Rocket size={15} /> {start.isPending ? t("onboarding.start.starting") : t("onboarding.start.cta")}
           </button>
           {actionError && <div className="cust-form-error" role="alert">{actionError}</div>}
         </section>
@@ -129,19 +131,19 @@ export function OnboardingChecklist({ token, canManage }: Props) {
   return (
     <section className="onboarding-page" aria-labelledby="onboarding-title">
       <h2 id="onboarding-title" className="ros-sr-only">
-        Acompanhamento do go-live
+        {t("onboarding.srTitle")}
       </h2>
-      <div className="onboarding-head onboarding-actions-only" role="group" aria-label="Ações do checklist">
+      <div className="onboarding-head onboarding-actions-only" role="group" aria-label={t("onboarding.actionsAria")}>
         <button className="cust-ghost" onClick={() => query.refetch()} disabled={query.isFetching}>
-          <RefreshCcw size={14} /> {query.isFetching ? "Atualizando" : "Atualizar"}
+          <RefreshCcw size={14} /> {query.isFetching ? t("onboarding.refreshing") : t("onboarding.refresh")}
         </button>
       </div>
 
-      <section className="onboarding-progress" aria-label="Progresso da implantação">
+      <section className="onboarding-progress" aria-label={t("onboarding.progressAria")}>
         <div
           className="onboarding-progress-ring"
           role="progressbar"
-          aria-label="Progresso do checklist de go-live"
+          aria-label={t("onboarding.ringAria")}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={percent}
@@ -160,17 +162,17 @@ export function OnboardingChecklist({ token, canManage }: Props) {
           <strong>{percent}%</strong>
         </div>
         <div>
-          <span className={`onboarding-status is-${run.status.toLowerCase()}`}>{runStatus(run.status)}</span>
-          <h2 id="onboarding-progress-title">{completed} de {run.steps.length} etapas concluídas</h2>
-          <p>{requiredCompleted} de {required.length} obrigatórias prontas.</p>
+          <span className={`onboarding-status is-${run.status.toLowerCase()}`}>{runStatus(t, run.status)}</span>
+          <h2 id="onboarding-progress-title">{t("onboarding.stepsDone", { completed, total: run.steps.length })}</h2>
+          <p>{t("onboarding.requiredReady", { completed: requiredCompleted, total: required.length })}</p>
         </div>
         <div className="onboarding-dates">
-          <span><Clock3 size={14} /> iniciada {formatDate(run.startedAt ?? run.createdAt)}</span>
-          <span><CalendarDays size={14} /> alvo {run.targetAt ? formatDate(run.targetAt) : "não definido"}</span>
+          <span><Clock3 size={14} /> {t("onboarding.startedAt", { date: formatDate(run.startedAt ?? run.createdAt) })}</span>
+          <span><CalendarDays size={14} /> {t("onboarding.targetAt", { date: run.targetAt ? formatDate(run.targetAt) : t("onboarding.notDefined") })}</span>
         </div>
       </section>
 
-      {query.isFetching && <div className="commerce-stale" role="status">Atualizando dados sem ocultar a última leitura…</div>}
+      {query.isFetching && <div className="commerce-stale" role="status">{t("onboarding.staleNotice")}</div>}
       {actionError && <div className="cust-form-error" role="alert">{actionError}</div>}
 
       <ol className="onboarding-steps">
@@ -184,11 +186,11 @@ export function OnboardingChecklist({ token, canManage }: Props) {
               <div className="onboarding-step-main">
                 <header>
                   <strong>{item.label}</strong>
-                  <span>{item.required ? "Obrigatória" : "Opcional"}</span>
+                  <span>{item.required ? t("onboarding.required") : t("onboarding.optional")}</span>
                 </header>
-                <p>{stepDescription(item.key)}</p>
+                <p>{stepDescription(t, item.key)}</p>
                 {item.blockedReason && <div className="onboarding-blocked"><Ban size={14} /> {item.blockedReason}</div>}
-                {item.completedAt && <small>Concluída em {formatDateTime(item.completedAt)}</small>}
+                {item.completedAt && <small>{t("onboarding.completedAt", { date: formatDateTime(item.completedAt) })}</small>}
 
                 {blockingStep === item.key && !closed && (
                   <form
@@ -198,10 +200,10 @@ export function OnboardingChecklist({ token, canManage }: Props) {
                       if (blockedReason.trim()) step.mutate({ key: item.key, status: "BLOCKED", blockedReason: blockedReason.trim() });
                     }}
                   >
-                    <label htmlFor={`blocked-${item.id}`}>Motivo do bloqueio</label>
+                    <label htmlFor={`blocked-${item.id}`}>{t("onboarding.blockReasonLabel")}</label>
                     <input id={`blocked-${item.id}`} value={blockedReason} onChange={(event) => setBlockedReason(event.target.value)} maxLength={240} autoFocus />
-                    <button type="submit" className="cust-danger" disabled={!blockedReason.trim() || busy}>Registrar bloqueio</button>
-                    <button type="button" className="cust-ghost" onClick={() => setBlockingStep(null)}>Cancelar</button>
+                    <button type="submit" className="cust-danger" disabled={!blockedReason.trim() || busy}>{t("onboarding.registerBlock")}</button>
+                    <button type="button" className="cust-ghost" onClick={() => setBlockingStep(null)}>{t("onboarding.cancel")}</button>
                   </form>
                 )}
               </div>
@@ -209,22 +211,22 @@ export function OnboardingChecklist({ token, canManage }: Props) {
                 <div className="onboarding-step-actions">
                   {item.status === "PENDING" && (
                     <button className="cust-ghost" onClick={() => step.mutate({ key: item.key, status: "IN_PROGRESS" })} disabled={busy}>
-                      <CircleDot size={14} /> Iniciar
+                      <CircleDot size={14} /> {t("onboarding.stepStart")}
                     </button>
                   )}
                   {item.status !== "COMPLETED" && (
                     <button className="cust-primary" onClick={() => step.mutate({ key: item.key, status: "COMPLETED" })} disabled={busy}>
-                      <Check size={14} /> Concluir
+                      <Check size={14} /> {t("onboarding.stepComplete")}
                     </button>
                   )}
                   {item.status !== "COMPLETED" && (
                     <button className="cust-ghost" onClick={() => { setBlockingStep(item.key); setBlockedReason(item.blockedReason ?? ""); }} disabled={busy}>
-                      <Ban size={14} /> Bloquear
+                      <Ban size={14} /> {t("onboarding.stepBlock")}
                     </button>
                   )}
                   {!item.required && item.status !== "COMPLETED" && (
                     <button className="cust-ghost" onClick={() => step.mutate({ key: item.key, status: "SKIPPED" })} disabled={busy}>
-                      <SkipForward size={14} /> Ignorar
+                      <SkipForward size={14} /> {t("onboarding.stepSkip")}
                     </button>
                   )}
                 </div>
@@ -237,9 +239,9 @@ export function OnboardingChecklist({ token, canManage }: Props) {
       {run.status === "READY" && (
         <section className="onboarding-ready">
           <Flag size={24} aria-hidden="true" />
-          <div><strong>Pronto para encerrar</strong><p>Todas as etapas obrigatórias têm evidência de conclusão.</p></div>
+          <div><strong>{t("onboarding.ready.title")}</strong><p>{t("onboarding.ready.body")}</p></div>
           <button className="cust-primary" onClick={() => complete.mutate()} disabled={complete.isPending}>
-            <CheckCircle2 size={15} /> {complete.isPending ? "Encerrando…" : "Concluir implantação"}
+            <CheckCircle2 size={15} /> {complete.isPending ? t("onboarding.ready.finishing") : t("onboarding.ready.cta")}
           </button>
         </section>
       )}
@@ -255,20 +257,31 @@ function stepIcon(status: OnboardingStepStatus) {
   return Circle;
 }
 
-function runStatus(value: OnboardingRun["status"]) {
-  return ({ NOT_STARTED: "Não iniciada", IN_PROGRESS: "Em andamento", BLOCKED: "Bloqueada", READY: "Pronta", COMPLETED: "Concluída", CANCELLED: "Cancelada" } as const)[value];
+/** Assinatura minima de traducao aceita pelos helpers (t do react-i18next). */
+type Translator = (key: string, options?: Record<string, unknown>) => string;
+
+function runStatus(t: Translator, value: OnboardingRun["status"]) {
+  return t(({
+    NOT_STARTED: "onboarding.runStatus.notStarted",
+    IN_PROGRESS: "onboarding.runStatus.inProgress",
+    BLOCKED: "onboarding.runStatus.blocked",
+    READY: "onboarding.runStatus.ready",
+    COMPLETED: "onboarding.runStatus.completed",
+    CANCELLED: "onboarding.runStatus.cancelled",
+  } as const)[value]);
 }
 
-function stepDescription(key: string) {
-  return ({
-    business_profile: "Identidade, responsáveis e contexto operacional do restaurante.",
-    branch_operations: "Horários, mesas, fluxo de caixa e parâmetros da filial.",
-    catalog: "Cardápio, fichas e saldos mínimos prontos para operar.",
-    team_access: "Equipe cadastrada com menor privilégio necessário.",
-    pos_integration: "PDV em leitura sombra, sem substituir o sistema fiscal atual.",
-    impact_baseline: "Janela inicial dos KPIs registrada antes das recomendações.",
-    go_live_review: "Revisão final de riscos, suporte e critério de rollback.",
-  } as Record<string, string>)[key] ?? "Etapa operacional registrada pelo backend.";
+function stepDescription(t: Translator, key: string) {
+  const descriptionKey = ({
+    business_profile: "onboarding.steps.businessProfile",
+    branch_operations: "onboarding.steps.branchOperations",
+    catalog: "onboarding.steps.catalog",
+    team_access: "onboarding.steps.teamAccess",
+    pos_integration: "onboarding.steps.posIntegration",
+    impact_baseline: "onboarding.steps.impactBaseline",
+    go_live_review: "onboarding.steps.goLiveReview",
+  } as Record<string, string>)[key];
+  return descriptionKey ? t(descriptionKey) : t("onboarding.steps.fallback");
 }
 
 function formatDate(value: string) {

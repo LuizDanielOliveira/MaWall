@@ -25,6 +25,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useTranslation } from "react-i18next";
 import {
   api,
   type Ingredient,
@@ -35,6 +36,7 @@ import {
   type WasteReason,
 } from "../../lib/api";
 import { PrintButton } from "../documents/PrintButton";
+import { Skeleton } from "../../ui/components";
 import {
   IngredientDialog,
   PurchaseOrderDialog,
@@ -83,6 +85,7 @@ export function InventoryCenter({
   realtimeActive: boolean;
   focusedIngredientId?: string | null;
 }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<InventoryTab>("ingredients");
   const [search, setSearch] = useState("");
@@ -279,7 +282,9 @@ export function InventoryCenter({
       setSelectedIngredientId(result.id);
       setDialog(null);
       setMessage(
-        dialog.ingredient ? "Ingrediente atualizado." : "Ingrediente criado.",
+        dialog.ingredient
+          ? t("inventory.center.toasts.ingredientUpdated")
+          : t("inventory.center.toasts.ingredientCreated"),
       );
       return true;
     } catch (error) {
@@ -331,7 +336,7 @@ export function InventoryCenter({
       await refresh();
       setSelectedIngredientId(input.ingredientId);
       setDialog(null);
-      setMessage("Movimentação registrada.");
+      setMessage(t("inventory.center.toasts.movementRegistered"));
       return true;
     } catch (error) {
       setMessage(getInventoryErrorMessage(error));
@@ -358,7 +363,9 @@ export function InventoryCenter({
       await refresh();
       setDialog(null);
       setMessage(
-        dialog.supplier ? "Fornecedor atualizado." : "Fornecedor criado.",
+        dialog.supplier
+          ? t("inventory.center.toasts.supplierUpdated")
+          : t("inventory.center.toasts.supplierCreated"),
       );
       return true;
     } catch (error) {
@@ -385,7 +392,7 @@ export function InventoryCenter({
       await refresh();
       setDialog(null);
       setTab("purchases");
-      setMessage("Pedido de compra criado.");
+      setMessage(t("inventory.center.toasts.purchaseCreated"));
       return true;
     } catch (error) {
       setMessage(getInventoryErrorMessage(error));
@@ -401,7 +408,7 @@ export function InventoryCenter({
     try {
       await api.receivePurchaseOrder(token, purchase.id);
       await refresh();
-      setMessage("Compra recebida e estoque atualizado.");
+      setMessage(t("inventory.center.toasts.purchaseReceived"));
     } catch (error) {
       setMessage(getInventoryErrorMessage(error));
     } finally {
@@ -413,8 +420,8 @@ export function InventoryCenter({
     return (
       <section className="inventory-access-state">
         <Boxes size={28} />
-        <strong>Acesso restrito</strong>
-        <span>Seu perfil não pode visualizar o estoque.</span>
+        <strong>{t("common.accessRestricted")}</strong>
+        <span>{t("inventory.center.accessHint")}</span>
       </section>
     );
   }
@@ -423,8 +430,8 @@ export function InventoryCenter({
     <section className="inventory-center">
       <header className="inventory-header">
         <div>
-          <span>Controle operacional</span>
-          <h2>Estoque e insumos</h2>
+          <span>{t("inventory.center.kicker")}</span>
+          <h2>{t("inventory.center.title")}</h2>
         </div>
         <div className="inventory-header-actions">
           <span
@@ -433,11 +440,13 @@ export function InventoryCenter({
             }
           >
             <i />
-            {realtimeActive ? "Atualização ao vivo" : "Atualização periódica"}
+            {realtimeActive
+              ? t("inventory.center.liveOn")
+              : t("inventory.center.liveOff")}
           </span>
           <button
             type="button"
-            title="Atualizar"
+            title={t("inventory.center.refresh")}
             onClick={() => void refresh()}
           >
             <RefreshCcw size={15} />
@@ -445,33 +454,33 @@ export function InventoryCenter({
         </div>
       </header>
 
-      <nav className="inventory-tabs" aria-label="Áreas do estoque">
+      <nav className="inventory-tabs" aria-label={t("inventory.center.tabsAria")}>
         <InventoryTabButton
           active={tab === "ingredients"}
           onClick={() => setTab("ingredients")}
           icon={<Boxes size={16} />}
-          label="Ingredientes"
+          label={t("inventory.center.tabs.ingredients")}
           badge={metrics.total}
         />
         <InventoryTabButton
           active={tab === "movements"}
           onClick={() => setTab("movements")}
           icon={<ClipboardList size={16} />}
-          label="Movimentações"
+          label={t("inventory.center.tabs.movements")}
           badge={movements.length}
         />
         <InventoryTabButton
           active={tab === "suppliers"}
           onClick={() => setTab("suppliers")}
           icon={<Users size={16} />}
-          label="Fornecedores"
+          label={t("inventory.center.tabs.suppliers")}
           badge={suppliers.filter((supplier) => supplier.isActive).length}
         />
         <InventoryTabButton
           active={tab === "purchases"}
           onClick={() => setTab("purchases")}
           icon={<Truck size={16} />}
-          label="Compras"
+          label={t("inventory.center.tabs.purchases")}
           badge={inventorySignals.openPurchases.length}
         />
       </nav>
@@ -480,24 +489,24 @@ export function InventoryCenter({
         <Metric
           icon={<Boxes size={17} />}
           value={metrics.total}
-          label="Ingredientes ativos"
+          label={t("inventory.center.metrics.activeIngredients")}
         />
         <Metric
           icon={<TriangleAlert size={17} />}
           value={metrics.low}
-          label="Abaixo do mínimo"
+          label={t("inventory.center.metrics.belowMin")}
           tone="warning"
         />
         <Metric
           icon={<PackageCheck size={17} />}
           value={metrics.out}
-          label="Sem estoque"
+          label={t("inventory.center.metrics.outOfStock")}
           tone="danger"
         />
         <Metric
           icon={<ShoppingCart size={17} />}
           value={formatInventoryMoney(metrics.value)}
-          label="Valor em estoque"
+          label={t("inventory.center.metrics.stockValue")}
           tone="info"
         />
       </div>
@@ -529,10 +538,13 @@ export function InventoryCenter({
               <input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Buscar ingrediente"
+                placeholder={t("inventory.center.searchPlaceholder")}
               />
             </label>
-            <div className="inventory-segmented" aria-label="Filtrar por saldo">
+            <div
+              className="inventory-segmented"
+              aria-label={t("inventory.center.balanceFilterAria")}
+            >
               {(["ALL", "OK", "LOW", "OUT"] as StockFilter[]).map((value) => (
                 <button
                   type="button"
@@ -542,10 +554,10 @@ export function InventoryCenter({
                 >
                   {
                     {
-                      ALL: "Todos",
-                      OK: "Regular",
-                      LOW: "Baixo",
-                      OUT: "Zerado",
+                      ALL: t("inventory.center.filterAll"),
+                      OK: t("inventory.center.stockStatus.ok"),
+                      LOW: t("inventory.center.stockStatus.low"),
+                      OUT: t("inventory.center.stockStatus.out"),
                     }[value]
                   }
                 </button>
@@ -556,9 +568,9 @@ export function InventoryCenter({
               onChange={(event) =>
                 setUnitFilter(event.target.value as "ALL" | UnitOfMeasure)
               }
-              aria-label="Filtrar unidade"
+              aria-label={t("inventory.center.unitFilterAria")}
             >
-              <option value="ALL">Todas as unidades</option>
+              <option value="ALL">{t("inventory.center.allUnits")}</option>
               {(Object.keys(unitLabel) as UnitOfMeasure[]).map((unit) => (
                 <option value={unit} key={unit}>
                   {unitLabel[unit]}
@@ -574,7 +586,7 @@ export function InventoryCenter({
                 }
               >
                 <PackagePlus size={15} />
-                Novo ingrediente
+                {t("inventory.center.newIngredient")}
               </button>
             )}
           </div>
@@ -583,30 +595,34 @@ export function InventoryCenter({
             <div className="inventory-list-panel">
               <header>
                 <div>
-                  <strong>{filteredIngredients.length} ingrediente(s)</strong>
-                  <span>Ordenados pela necessidade de reposição</span>
+                  <strong>
+                    {t("inventory.center.ingredientCount", {
+                      count: filteredIngredients.length,
+                    })}
+                  </strong>
+                  <span>{t("inventory.center.sortedByNeed")}</span>
                 </div>
               </header>
               {ingredientsQuery.isLoading ? (
-                <InventoryEmpty
-                  icon={<RefreshCcw size={20} />}
-                  title="Carregando estoque..."
+                <InventoryLoading
+                  label={t("inventory.center.loadingStock")}
+                  variant="table"
                 />
               ) : filteredIngredients.length === 0 ? (
                 <InventoryEmpty
                   icon={<Search size={20} />}
-                  title="Nenhum ingrediente encontrado"
+                  title={t("inventory.center.emptySearch")}
                 />
               ) : (
                 <div className="inventory-table-wrap">
                   <table className="inventory-table">
                     <thead>
                       <tr>
-                        <th>Ingrediente</th>
-                        <th>Saldo</th>
-                        <th>Mínimo</th>
-                        <th>Custo médio</th>
-                        <th>Status</th>
+                        <th>{t("inventory.center.table.ingredient")}</th>
+                        <th>{t("inventory.center.table.balance")}</th>
+                        <th>{t("inventory.center.table.minimum")}</th>
+                        <th>{t("inventory.center.table.avgCost")}</th>
+                        <th>{t("inventory.center.table.status")}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -631,7 +647,9 @@ export function InventoryCenter({
                           <td>
                             <strong>{ingredient.name}</strong>
                             <span>
-                              {ingredient._count?.recipeItems ?? 0} receita(s)
+                              {t("inventory.center.recipeCount", {
+                                count: ingredient._count?.recipeItems ?? 0,
+                              })}
                             </span>
                           </td>
                           <td>
@@ -759,7 +777,7 @@ export function InventoryCenter({
           <button
             type="button"
             onClick={() => setMessage(null)}
-            aria-label="Fechar mensagem"
+            aria-label={t("inventory.center.closeMessage")}
           >
             <X size={14} />
           </button>
@@ -792,6 +810,7 @@ function InventoryOperationsPanel({
   onShowPurchases: () => void;
   onPurchaseIngredient: (ingredient: Ingredient) => void;
 }) {
+  const { t } = useTranslation();
   const attention = [...critical, ...low].slice(0, 4);
   const healthTone = critical.length
     ? "is-danger"
@@ -800,34 +819,39 @@ function InventoryOperationsPanel({
       : "is-ok";
 
   return (
-    <section className="inventory-ops-panel" aria-label="Prioridades do estoque">
+    <section
+      className="inventory-ops-panel"
+      aria-label={t("inventory.center.ops.panelAria")}
+    >
       <article className={healthTone}>
         <div>
-          <span>Prioridade agora</span>
+          <span>{t("inventory.center.ops.priorityNow")}</span>
           <strong>
             {critical.length
-              ? `${critical.length} ingrediente(s) zerado(s)`
+              ? t("inventory.center.ops.zeroCount", { count: critical.length })
               : low.length
-                ? `${low.length} abaixo do mínimo`
-                : "Estoque dentro dos mínimos"}
+                ? t("inventory.center.ops.belowMinCount", {
+                    count: low.length,
+                  })
+                : t("inventory.center.ops.withinMin")}
           </strong>
           <p>
             {critical.length
-              ? "Reponha antes de continuar vendendo itens vinculados."
+              ? t("inventory.center.ops.zeroHint")
               : low.length
-                ? "Planeje reposição para evitar bloqueio no cardápio."
-                : "Nenhum ingrediente ativo exige reposição imediata."}
+                ? t("inventory.center.ops.lowHint")
+                : t("inventory.center.ops.okHint")}
           </p>
         </div>
         <div className="inventory-ops-actions">
           {critical.length > 0 && (
             <button type="button" onClick={onShowOut}>
-              Ver zerados
+              {t("inventory.center.ops.viewZero")}
             </button>
           )}
           {low.length > 0 && (
             <button type="button" onClick={onShowLow}>
-              Ver baixos
+              {t("inventory.center.ops.viewLow")}
             </button>
           )}
         </div>
@@ -835,27 +859,35 @@ function InventoryOperationsPanel({
 
       <article>
         <div>
-          <span>Compras abertas</span>
+          <span>{t("inventory.center.ops.openPurchases")}</span>
           <strong>{openPurchases.length}</strong>
-          <p>{formatInventoryMoney(openPurchaseTotalCents)} aguardando recebimento.</p>
+          <p>
+            {t("inventory.center.ops.awaitingReceipt", {
+              amount: formatInventoryMoney(openPurchaseTotalCents),
+            })}
+          </p>
         </div>
         <button type="button" onClick={onShowPurchases}>
-          Abrir compras
+          {t("inventory.center.ops.openPurchasesButton")}
         </button>
       </article>
 
       <article>
         <div>
-          <span>Consumo 24h</span>
+          <span>{t("inventory.center.ops.consumption24h")}</span>
           <strong>{recentConsumptionCount}</strong>
-          <p>{formatInventoryMoney(recentConsumptionCostCents)} baixados por venda.</p>
+          <p>
+            {t("inventory.center.ops.consumedBySales", {
+              amount: formatInventoryMoney(recentConsumptionCostCents),
+            })}
+          </p>
         </div>
       </article>
 
       <article className="inventory-restock-card">
         <div>
-          <span>Fila de reposição</span>
-          <strong>{attention.length || "Livre"}</strong>
+          <span>{t("inventory.center.ops.restockQueue")}</span>
+          <strong>{attention.length || t("inventory.center.ops.free")}</strong>
         </div>
         {attention.length ? (
           <ul>
@@ -864,21 +896,29 @@ function InventoryOperationsPanel({
                 <span>
                   {ingredient.name}
                   <small>
-                    {formatQuantity(ingredient.currentStock, ingredient.unit)} / min.{" "}
-                    {formatQuantity(ingredient.minimumStock, ingredient.unit)}
+                    {t("inventory.center.ops.currentVsMin", {
+                      current: formatQuantity(
+                        ingredient.currentStock,
+                        ingredient.unit,
+                      ),
+                      minimum: formatQuantity(
+                        ingredient.minimumStock,
+                        ingredient.unit,
+                      ),
+                    })}
                   </small>
                 </span>
                 <button
                   type="button"
                   onClick={() => onPurchaseIngredient(ingredient)}
                 >
-                  Comprar
+                  {t("inventory.center.ops.buy")}
                 </button>
               </li>
             ))}
           </ul>
         ) : (
-          <p>Sem reposição pendente com os saldos atuais.</p>
+          <p>{t("inventory.center.ops.noRestock")}</p>
         )}
       </article>
     </section>
@@ -900,12 +940,13 @@ function IngredientDetailPanel({
   onAction: (mode: StockActionMode) => void;
   onPurchase: () => void;
 }) {
+  const { t } = useTranslation();
   if (!ingredient) {
     return (
       <aside className="inventory-detail is-empty">
         <Boxes size={24} />
-        <strong>Selecione um ingrediente</strong>
-        <span>Saldo, custo, receitas e histórico aparecerão aqui.</span>
+        <strong>{t("inventory.center.detail.emptyTitle")}</strong>
+        <span>{t("inventory.center.detail.emptyHint")}</span>
       </aside>
     );
   }
@@ -914,11 +955,15 @@ function IngredientDetailPanel({
     <aside className="inventory-detail">
       <header>
         <div>
-          <span>Ingrediente selecionado</span>
+          <span>{t("inventory.center.detail.kicker")}</span>
           <h3>{ingredient.name}</h3>
         </div>
         {canManage && (
-          <button type="button" title="Editar ingrediente" onClick={onEdit}>
+          <button
+            type="button"
+            title={t("inventory.center.detail.edit")}
+            onClick={onEdit}
+          >
             <Pencil size={15} />
           </button>
         )}
@@ -926,24 +971,26 @@ function IngredientDetailPanel({
       <div className="inventory-detail-status">
         <StockStatus status={ingredient.stockStatus} />
         {!ingredient.isActive && (
-          <span className="inventory-inactive">Inativo</span>
+          <span className="inventory-inactive">
+            {t("inventory.center.detail.inactive")}
+          </span>
         )}
       </div>
       <dl className="inventory-detail-grid">
         <div>
-          <dt>Saldo atual</dt>
+          <dt>{t("inventory.center.detail.currentBalance")}</dt>
           <dd>{formatQuantity(ingredient.currentStock, ingredient.unit)}</dd>
         </div>
         <div>
-          <dt>Estoque mínimo</dt>
+          <dt>{t("inventory.center.detail.minStock")}</dt>
           <dd>{formatQuantity(ingredient.minimumStock, ingredient.unit)}</dd>
         </div>
         <div>
-          <dt>Custo médio</dt>
+          <dt>{t("inventory.center.detail.avgCost")}</dt>
           <dd>{formatInventoryMoney(ingredient.averageCostCents)}</dd>
         </div>
         <div>
-          <dt>Valor em estoque</dt>
+          <dt>{t("inventory.center.detail.stockValue")}</dt>
           <dd>{formatInventoryMoney(ingredient.stockValueCents)}</dd>
         </div>
       </dl>
@@ -951,15 +998,15 @@ function IngredientDetailPanel({
         <div className="inventory-quick-actions">
           <button type="button" onClick={() => onAction("in")}>
             <ArrowDownToLine size={15} />
-            Entrada
+            {t("inventory.center.detail.in")}
           </button>
           <button type="button" onClick={() => onAction("out")}>
             <ArrowUpFromLine size={15} />
-            Saída
+            {t("inventory.center.detail.out")}
           </button>
           <button type="button" onClick={() => onAction("adjust")}>
             <Scale size={15} />
-            Ajustar
+            {t("inventory.center.detail.adjust")}
           </button>
           <button
             type="button"
@@ -967,17 +1014,17 @@ function IngredientDetailPanel({
             onClick={() => onAction("waste")}
           >
             <Trash2 size={15} />
-            Perda
+            {t("inventory.center.detail.waste")}
           </button>
           <button type="button" className="is-wide" onClick={onPurchase}>
             <ShoppingCart size={15} />
-            Criar compra
+            {t("inventory.center.detail.createPurchase")}
           </button>
         </div>
       )}
       <section className="inventory-detail-section">
         <header>
-          <strong>Usado em produtos</strong>
+          <strong>{t("inventory.center.detail.usedInProducts")}</strong>
           <span>
             {detail?.recipeItems.length ?? ingredient._count?.recipeItems ?? 0}
           </span>
@@ -994,12 +1041,12 @@ function IngredientDetailPanel({
             ))}
           </ul>
         ) : (
-          <p>Nenhuma ficha técnica usa este ingrediente.</p>
+          <p>{t("inventory.center.detail.noRecipes")}</p>
         )}
       </section>
       <section className="inventory-detail-section">
         <header>
-          <strong>Últimas movimentações</strong>
+          <strong>{t("inventory.center.detail.lastMovements")}</strong>
           {loading && <RefreshCcw size={13} />}
         </header>
         {detail?.stockMovements.length ? (
@@ -1019,7 +1066,7 @@ function IngredientDetailPanel({
             ))}
           </ul>
         ) : (
-          <p>Sem movimentações registradas.</p>
+          <p>{t("inventory.center.detail.noMovements")}</p>
         )}
       </section>
     </aside>
@@ -1037,55 +1084,56 @@ function MovementsView({
   canManage: boolean;
   onAction: (mode: StockActionMode) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <section className="inventory-section-view">
       <header>
         <div>
-          <span>Histórico auditável</span>
-          <h3>Movimentações de estoque</h3>
+          <span>{t("inventory.center.movements.kicker")}</span>
+          <h3>{t("inventory.center.movements.title")}</h3>
         </div>
         {canManage && (
           <div className="inventory-section-actions">
             <button type="button" onClick={() => onAction("in")}>
               <ArrowDownToLine size={15} />
-              Entrada
+              {t("inventory.center.detail.in")}
             </button>
             <button type="button" onClick={() => onAction("out")}>
               <ArrowUpFromLine size={15} />
-              Saída
+              {t("inventory.center.detail.out")}
             </button>
             <button type="button" onClick={() => onAction("adjust")}>
               <Scale size={15} />
-              Ajuste
+              {t("inventory.center.movements.adjust")}
             </button>
             <button type="button" onClick={() => onAction("waste")}>
               <Trash2 size={15} />
-              Perda
+              {t("inventory.center.detail.waste")}
             </button>
           </div>
         )}
       </header>
       {loading ? (
-        <InventoryEmpty
-          icon={<RefreshCcw size={20} />}
-          title="Carregando movimentações..."
+        <InventoryLoading
+          label={t("inventory.center.movements.loading")}
+          variant="table"
         />
       ) : movements.length === 0 ? (
         <InventoryEmpty
           icon={<ClipboardList size={20} />}
-          title="Nenhuma movimentação encontrada"
+          title={t("inventory.center.movements.empty")}
         />
       ) : (
         <div className="inventory-table-wrap">
           <table className="inventory-table">
             <thead>
               <tr>
-                <th>Data</th>
-                <th>Ingrediente</th>
-                <th>Movimento</th>
-                <th>Quantidade</th>
-                <th>Motivo</th>
-                <th>Custo</th>
+                <th>{t("inventory.center.movements.date")}</th>
+                <th>{t("inventory.center.table.ingredient")}</th>
+                <th>{t("inventory.center.movements.movement")}</th>
+                <th>{t("inventory.center.movements.quantity")}</th>
+                <th>{t("inventory.center.movements.reason")}</th>
+                <th>{t("inventory.center.movements.cost")}</th>
               </tr>
             </thead>
             <tbody>
@@ -1109,7 +1157,9 @@ function MovementsView({
                       movement.ingredient.unit,
                     )}
                   </td>
-                  <td>{movement.reason || "Sem observação"}</td>
+                  <td>
+                    {movement.reason || t("inventory.center.movements.noNote")}
+                  </td>
                   <td>
                     {movement.totalCostCents == null
                       ? "—"
@@ -1138,29 +1188,30 @@ function SuppliersView({
   onCreate: () => void;
   onEdit: (supplier: Supplier) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <section className="inventory-section-view">
       <header>
         <div>
-          <span>Base de compras</span>
-          <h3>Fornecedores</h3>
+          <span>{t("inventory.center.suppliers.kicker")}</span>
+          <h3>{t("inventory.center.suppliers.title")}</h3>
         </div>
         {canManage && (
           <button type="button" className="is-primary" onClick={onCreate}>
             <PackagePlus size={15} />
-            Novo fornecedor
+            {t("inventory.center.suppliers.newSupplier")}
           </button>
         )}
       </header>
       {loading ? (
-        <InventoryEmpty
-          icon={<RefreshCcw size={20} />}
-          title="Carregando fornecedores..."
+        <InventoryLoading
+          label={t("inventory.center.suppliers.loading")}
+          variant="cards"
         />
       ) : suppliers.length === 0 ? (
         <InventoryEmpty
           icon={<Users size={20} />}
-          title="Nenhum fornecedor cadastrado"
+          title={t("inventory.center.suppliers.empty")}
         />
       ) : (
         <div className="supplier-list">
@@ -1171,16 +1222,19 @@ function SuppliersView({
                 <span>
                   {supplier.document ||
                     supplier.email ||
-                    "Sem documento ou e-mail"}
+                    t("inventory.center.suppliers.noDocEmail")}
                 </span>
               </div>
               <dl>
                 <div>
-                  <dt>Telefone</dt>
-                  <dd>{supplier.phone || "Não informado"}</dd>
+                  <dt>{t("inventory.center.suppliers.phone")}</dt>
+                  <dd>
+                    {supplier.phone ||
+                      t("inventory.center.suppliers.notInformed")}
+                  </dd>
                 </div>
                 <div>
-                  <dt>Compras</dt>
+                  <dt>{t("inventory.center.suppliers.purchases")}</dt>
                   <dd>{supplier._count?.purchaseOrders ?? 0}</dd>
                 </div>
               </dl>
@@ -1191,12 +1245,14 @@ function SuppliersView({
                     : "supplier-state"
                 }
               >
-                {supplier.isActive ? "Ativo" : "Inativo"}
+                {supplier.isActive
+                  ? t("inventory.center.suppliers.active")
+                  : t("inventory.center.suppliers.inactive")}
               </span>
               {canManage && (
                 <button
                   type="button"
-                  title="Editar fornecedor"
+                  title={t("inventory.center.suppliers.edit")}
                   onClick={() => onEdit(supplier)}
                 >
                   <Pencil size={15} />
@@ -1225,29 +1281,30 @@ function PurchasesView({
   onCreate: () => void;
   onReceive: (purchase: PurchaseOrder) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <section className="inventory-section-view">
       <header>
         <div>
-          <span>Reposição de estoque</span>
-          <h3>Pedidos de compra</h3>
+          <span>{t("inventory.center.purchases.kicker")}</span>
+          <h3>{t("inventory.center.purchases.title")}</h3>
         </div>
         {canManage && (
           <button type="button" className="is-primary" onClick={onCreate}>
             <PackagePlus size={15} />
-            Novo pedido
+            {t("inventory.center.purchases.newOrder")}
           </button>
         )}
       </header>
       {loading ? (
-        <InventoryEmpty
-          icon={<RefreshCcw size={20} />}
-          title="Carregando compras..."
+        <InventoryLoading
+          label={t("inventory.center.purchases.loading")}
+          variant="cards"
         />
       ) : purchases.length === 0 ? (
         <InventoryEmpty
           icon={<Truck size={20} />}
-          title="Nenhum pedido de compra"
+          title={t("inventory.center.purchases.empty")}
         />
       ) : (
         <div className="purchase-list">
@@ -1255,7 +1312,10 @@ function PurchasesView({
             <article key={purchase.id}>
               <header>
                 <div>
-                  <span>{purchase.supplier?.name ?? "Sem fornecedor"}</span>
+                  <span>
+                    {purchase.supplier?.name ??
+                      t("inventory.center.purchases.noSupplier")}
+                  </span>
                   <strong>{formatInventoryMoney(purchase.totalCents)}</strong>
                 </div>
                 <PurchaseStatus status={purchase.status} />
@@ -1273,8 +1333,9 @@ function PurchasesView({
               </ul>
               <footer>
                 <span>
-                  Criado em{" "}
-                  {formatDate(purchase.createdAt)}
+                  {t("inventory.center.purchases.createdAt", {
+                    date: formatDate(purchase.createdAt),
+                  })}
                 </span>
                 <div className="inv-po-actions">
                   <PrintButton
@@ -1283,7 +1344,7 @@ function PurchasesView({
                     }
                     reference={{ type: "purchase_order", id: purchase.id }}
                     permission="document.print_purchase_order"
-                    label="Imprimir"
+                    label={t("inventory.center.purchases.print")}
                   />
                   {canManage &&
                     purchase.status !== "RECEIVED" &&
@@ -1294,7 +1355,7 @@ function PurchasesView({
                         onClick={() => onReceive(purchase)}
                       >
                         <PackageCheck size={15} />
-                        Receber compra
+                        {t("inventory.center.purchases.receive")}
                       </button>
                     )}
                 </div>
@@ -1356,20 +1417,28 @@ function Metric({
 }
 
 function StockStatus({ status }: { status: Ingredient["stockStatus"] }) {
+  const { t } = useTranslation();
   return (
     <span className={`stock-status is-${status.toLocaleLowerCase()}`}>
-      {{ OK: "Regular", LOW: "Baixo", OUT: "Zerado" }[status]}
+      {
+        {
+          OK: t("inventory.center.stockStatus.ok"),
+          LOW: t("inventory.center.stockStatus.low"),
+          OUT: t("inventory.center.stockStatus.out"),
+        }[status]
+      }
     </span>
   );
 }
 
 function PurchaseStatus({ status }: { status: PurchaseOrder["status"] }) {
+  const { t } = useTranslation();
   const label = {
-    DRAFT: "Rascunho",
-    ORDERED: "Pedido",
-    PARTIALLY_RECEIVED: "Parcial",
-    RECEIVED: "Recebido",
-    CANCELLED: "Cancelado",
+    DRAFT: t("inventory.center.purchaseStatus.draft"),
+    ORDERED: t("inventory.center.purchaseStatus.ordered"),
+    PARTIALLY_RECEIVED: t("inventory.center.purchaseStatus.partial"),
+    RECEIVED: t("inventory.center.purchaseStatus.received"),
+    CANCELLED: t("inventory.center.purchaseStatus.cancelled"),
   }[status];
   return (
     <span className={`purchase-status is-${status.toLocaleLowerCase()}`}>
@@ -1383,6 +1452,41 @@ function InventoryEmpty({ icon, title }: { icon: ReactNode; title: string }) {
     <div className="inventory-empty">
       {icon}
       <strong>{title}</strong>
+    </div>
+  );
+}
+
+function InventoryLoading({
+  label,
+  variant,
+}: {
+  label: string;
+  variant: "table" | "cards";
+}) {
+  return (
+    <div role="status" style={{ padding: 12 }}>
+      <span className="ros-sr-only">{label}</span>
+      {variant === "cards" ? (
+        <div
+          aria-hidden="true"
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+            gap: 10,
+          }}
+        >
+          {[0, 1, 2, 3].map((index) => (
+            <Skeleton key={index} height={94} radius={10} />
+          ))}
+        </div>
+      ) : (
+        <div aria-hidden="true" style={{ display: "grid", gap: 10 }}>
+          <Skeleton width="38%" height={12} radius={6} />
+          {[0, 1, 2, 3, 4].map((index) => (
+            <Skeleton key={index} height={18} radius={6} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

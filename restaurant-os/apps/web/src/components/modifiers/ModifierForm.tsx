@@ -1,5 +1,6 @@
 import { Check, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import type { Modifier, ModifierInput } from "../../lib/api";
 import { moneyInputValue, parseMenuMoney } from "../menu/menu.utils";
 
@@ -18,6 +19,7 @@ export function ModifierForm({
   formId?: string;
   chromeless?: boolean;
 }) {
+  const { t } = useTranslation();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [price, setPrice] = useState("0,00");
@@ -39,12 +41,12 @@ export function ModifierForm({
     const priceCents = parseMenuMoney(price);
 
     if (!name.trim()) {
-      setError("Informe o nome da opção.");
+      setError(t("modifiers.optionForm.errors.nameRequired"));
       return;
     }
 
     if (priceCents < 0) {
-      setError("Informe um preço adicional válido.");
+      setError(t("modifiers.optionForm.errors.priceInvalid"));
       return;
     }
 
@@ -67,8 +69,16 @@ export function ModifierForm({
     >
       {!chromeless && (
         <header>
-          <strong>{modifier ? "Editar opção" : "Nova opção"}</strong>
-          <button type="button" onClick={onCancel} aria-label="Fechar formulário">
+          <strong>
+            {modifier
+              ? t("modifiers.optionForm.editTitle")
+              : t("modifiers.optionForm.newTitle")}
+          </strong>
+          <button
+            type="button"
+            onClick={onCancel}
+            aria-label={t("modifiers.common.closeForm")}
+          >
             <X size={15} />
           </button>
         </header>
@@ -76,21 +86,21 @@ export function ModifierForm({
 
       <div className="modifier-option-form-grid">
         <label>
-          Nome
+          {t("modifiers.optionForm.name")}
           <input
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
         </label>
         <label>
-          Preço adicional
+          {t("modifiers.optionForm.price")}
           <input
             value={price}
             onChange={(event) => setPrice(event.target.value)}
           />
         </label>
         <label>
-          Ordem
+          {t("modifiers.optionForm.order")}
           <input
             type="number"
             min={0}
@@ -101,7 +111,7 @@ export function ModifierForm({
       </div>
 
       <label>
-        Descrição interna
+        {t("modifiers.optionForm.description")}
         <input
           value={description}
           onChange={(event) => setDescription(event.target.value)}
@@ -114,7 +124,7 @@ export function ModifierForm({
           checked={isActive}
           onChange={(event) => setIsActive(event.target.checked)}
         />
-        Disponível em novos pedidos
+        {t("modifiers.optionForm.activeLabel")}
       </label>
 
       {error && <div className="modifier-form-error">{error}</div>}
@@ -122,11 +132,13 @@ export function ModifierForm({
       {!chromeless && (
         <footer>
           <button type="button" onClick={onCancel}>
-            Cancelar
+            {t("modifiers.common.cancel")}
           </button>
           <button type="submit" className="is-primary" disabled={saving}>
             <Check size={15} />
-            {saving ? "Salvando..." : "Salvar opção"}
+            {saving
+              ? t("modifiers.common.saving")
+              : t("modifiers.optionForm.save")}
           </button>
         </footer>
       )}

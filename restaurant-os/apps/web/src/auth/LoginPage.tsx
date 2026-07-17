@@ -19,6 +19,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { RestaurantOsMark } from "../design-system/v2/BrandMark";
 import type { LoginMfaChallenge, MfaFactorType } from "../lib/api";
 import { useAuth } from "./auth-context";
@@ -26,6 +27,7 @@ import { useAuth } from "./auth-context";
 export function LoginPage() {
   const { login, completeMfaLogin, clearAuthMessages, loading, error, notice } =
     useAuth();
+  const { t } = useTranslation();
   const reduceMotion = useReducedMotion();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -53,8 +55,8 @@ export function LoginPage() {
       if (!valid) {
         setLocalError(
           factorType === "totp"
-            ? "Digite os 6 dígitos do autenticador."
-            : "Digite um código de recuperação válido.",
+            ? t("auth.mfa.totpDigits")
+            : t("auth.mfa.recoveryInvalid"),
         );
         setShake((value) => value + 1);
         return;
@@ -71,9 +73,7 @@ export function LoginPage() {
       } catch (err) {
         setMfaCode("");
         setLocalError(
-          err instanceof Error
-            ? err.message
-            : "Não foi possível confirmar o segundo fator.",
+          err instanceof Error ? err.message : t("auth.mfa.confirmFailed"),
         );
         setShake((value) => value + 1);
       }
@@ -87,13 +87,13 @@ export function LoginPage() {
     const submittedPassword = String(formData.get("password") ?? "");
 
     if (!submittedEmail || !submittedEmail.includes("@")) {
-      setLocalError("Informe um e-mail válido.");
+      setLocalError(t("auth.login.emailInvalid"));
       setShake((value) => value + 1);
       return;
     }
 
     if (submittedPassword.length < 6) {
-      setLocalError("A senha deve ter pelo menos 6 caracteres.");
+      setLocalError(t("auth.login.passwordMin"));
       setShake((value) => value + 1);
       return;
     }
@@ -108,7 +108,7 @@ export function LoginPage() {
       }
     } catch (err) {
       setLocalError(
-        err instanceof Error ? err.message : "Não foi possível entrar.",
+        err instanceof Error ? err.message : t("auth.login.failed"),
       );
       setShake((value) => value + 1);
     }
@@ -116,9 +116,7 @@ export function LoginPage() {
 
   function handleForgot() {
     setLocalError(null);
-    setInfo(
-      "A recuperação é administrada pela sua operação. Solicite uma nova senha ao administrador responsável.",
-    );
+    setInfo(t("auth.login.forgotInfo"));
   }
 
   const errorMessage = localError ?? error;
@@ -137,7 +135,7 @@ export function LoginPage() {
       <div className="login-frame">
         <section
           className="login-visual"
-          aria-label="Restaurant OS, controle operacional para restaurantes"
+          aria-label={t("auth.login.brandAria")}
         >
           <motion.header
             className="login-brand"
@@ -192,8 +190,8 @@ export function LoginPage() {
             >
               <i />
               <span>
-                <b>Salão conectado</b>
-                <small>ritmo em tempo real</small>
+                <b>{t("auth.login.calloutFloorTitle")}</b>
+                <small>{t("auth.login.calloutFloorDesc")}</small>
               </span>
             </motion.span>
 
@@ -209,8 +207,8 @@ export function LoginPage() {
             >
               <i />
               <span>
-                <b>Cozinha no fluxo</b>
-                <small>prioridade visível</small>
+                <b>{t("auth.login.calloutKitchenTitle")}</b>
+                <small>{t("auth.login.calloutKitchenDesc")}</small>
               </span>
             </motion.span>
 
@@ -221,10 +219,10 @@ export function LoginPage() {
               transition={{ duration: 0.6, delay: 0.8 }}
             >
               <Radio size={14} />
-              Turno vivo
+              {t("auth.login.liveShift")}
               <i />
               <Sparkles size={13} />
-              Sinapse acompanhando
+              {t("auth.login.sinapseWatching")}
             </motion.span>
           </div>
 
@@ -244,29 +242,29 @@ export function LoginPage() {
           >
             <span className="login-live">
               <i aria-hidden="true" />
-              Feito para quem faz o serviço acontecer
+              {t("app.brand.tagline")}
             </span>
             <h2>
-              Pessoas no centro.
-              <em>Operação no mesmo ritmo.</em>
+              {t("auth.login.heroTitle")}
+              <em>{t("auth.login.heroTitleEm")}</em>
             </h2>
-            <p>
-              Salão, cozinha e gestão trabalhando como uma equipe só — com
-              contexto para decidir e liberdade para servir melhor.
-            </p>
+            <p>{t("auth.login.heroLead")}</p>
 
-            <ol className="login-service-flow" aria-label="Fluxo operacional">
+            <ol
+              className="login-service-flow"
+              aria-label={t("auth.login.flowAria")}
+            >
               <li>
                 <span>01</span>
-                <strong>Recebe</strong>
+                <strong>{t("auth.login.flowReceive")}</strong>
               </li>
               <li>
                 <span>02</span>
-                <strong>Conecta</strong>
+                <strong>{t("auth.login.flowConnect")}</strong>
               </li>
               <li>
                 <span>03</span>
-                <strong>Cuida</strong>
+                <strong>{t("auth.login.flowCare")}</strong>
               </li>
             </ol>
           </motion.div>
@@ -277,8 +275,8 @@ export function LoginPage() {
             animate={{ opacity: 1 }}
             transition={{ duration: 0.7, delay: 0.35 }}
           >
-            <span>Tecnologia que trabalha junto</span>
-            <span>Pessoas / serviço / inteligência</span>
+            <span>{t("auth.login.footerTech")}</span>
+            <span>{t("auth.login.footerPeople")}</span>
           </motion.footer>
         </section>
 
@@ -308,41 +306,42 @@ export function LoginPage() {
             </div>
 
             <div className="login-access-meta" aria-hidden="true">
-              <span>01 / Acesso</span>
+              <span>{t("auth.login.metaStep")}</span>
               <i />
-              <span>Ambiente protegido</span>
+              <span>{t("auth.login.metaSecure")}</span>
             </div>
 
             <header className="login-heading">
               <span className="login-secure-label">
                 <ShieldCheck size={15} aria-hidden="true" />
-                Identidade operacional
+                {t("auth.login.secureLabel")}
               </span>
               <h1 id="login-title">
-                {challenge ? "Confirme sua identidade" : "Entre no seu turno"}
+                {challenge ? t("auth.mfa.title") : t("auth.login.title")}
               </h1>
               <p>
                 {challenge
-                  ? "Use o autenticador ou um dos seus códigos de recuperação para continuar."
-                  : "A sua função define o que você vê, decide e opera."}
+                  ? t("auth.mfa.subtitle")
+                  : t("auth.login.subtitle")}
               </p>
             </header>
 
             <div
               className="login-operation-context"
-              aria-label="Estado da plataforma"
+              aria-label={t("auth.login.platformStateAria")}
             >
               <div>
                 <Activity size={16} aria-hidden="true" />
                 <span>
-                  <strong>Permissões por perfil</strong>Acesso certo para cada
-                  função
+                  <strong>{t("auth.login.contextPermissionsTitle")}</strong>
+                  {t("auth.login.contextPermissionsDesc")}
                 </span>
               </div>
               <div>
                 <BrainCircuit size={16} aria-hidden="true" />
                 <span>
-                  <strong>Trilha auditável</strong>Decisões e ações registradas
+                  <strong>{t("auth.login.contextAuditTitle")}</strong>
+                  {t("auth.login.contextAuditDesc")}
                 </span>
               </div>
             </div>
@@ -366,7 +365,9 @@ export function LoginPage() {
               {!challenge ? (
                 <>
                   <div className="login-field-group">
-                    <label htmlFor="login-email">E-mail</label>
+                    <label htmlFor="login-email">
+                      {t("auth.login.emailLabel")}
+                    </label>
                     <div className="login-field-control">
                       <Mail size={18} aria-hidden="true" />
                       <input
@@ -376,7 +377,7 @@ export function LoginPage() {
                         type="email"
                         inputMode="email"
                         autoComplete="username"
-                        placeholder="nome@empresa.com"
+                        placeholder={t("auth.login.emailPlaceholder")}
                         required
                         maxLength={254}
                         autoFocus
@@ -391,13 +392,15 @@ export function LoginPage() {
 
                   <div className="login-field-group">
                     <div className="login-label-row">
-                      <label htmlFor="login-password">Senha</label>
+                      <label htmlFor="login-password">
+                        {t("auth.login.passwordLabel")}
+                      </label>
                       <button
                         type="button"
                         className="login-link"
                         onClick={handleForgot}
                       >
-                        Esqueci a senha
+                        {t("auth.login.forgot")}
                       </button>
                     </div>
                     <div className="login-field-control">
@@ -408,7 +411,7 @@ export function LoginPage() {
                         value={password}
                         type={showPassword ? "text" : "password"}
                         autoComplete="current-password"
-                        placeholder="Digite sua senha"
+                        placeholder={t("auth.login.passwordPlaceholder")}
                         required
                         minLength={6}
                         maxLength={128}
@@ -433,9 +436,15 @@ export function LoginPage() {
                         className="login-eye"
                         onClick={() => setShowPassword((value) => !value)}
                         aria-label={
-                          showPassword ? "Ocultar senha" : "Mostrar senha"
+                          showPassword
+                            ? t("auth.login.hidePassword")
+                            : t("auth.login.showPassword")
                         }
-                        title={showPassword ? "Ocultar senha" : "Mostrar senha"}
+                        title={
+                          showPassword
+                            ? t("auth.login.hidePassword")
+                            : t("auth.login.showPassword")
+                        }
                       >
                         {showPassword ? (
                           <EyeOff size={18} />
@@ -450,7 +459,7 @@ export function LoginPage() {
                         className="login-caps-lock"
                         role="status"
                       >
-                        Caps Lock está ativado
+                        {t("auth.login.capsLock")}
                       </span>
                     )}
                   </div>
@@ -461,7 +470,7 @@ export function LoginPage() {
                       checked={remember}
                       onChange={(event) => setRemember(event.target.checked)}
                     />
-                    Manter conectado neste dispositivo
+                    {t("auth.login.remember")}
                   </label>
                 </>
               ) : (
@@ -471,15 +480,15 @@ export function LoginPage() {
                       <KeyRound size={18} />
                     </span>
                     <div>
-                      <strong>Segunda etapa de segurança</strong>
-                      <p>Escolha como deseja confirmar este acesso.</p>
+                      <strong>{t("auth.mfa.stepTitle")}</strong>
+                      <p>{t("auth.mfa.stepSubtitle")}</p>
                     </div>
                   </div>
 
                   <div
                     className="login-factor-switch"
                     role="group"
-                    aria-label="Método de confirmação"
+                    aria-label={t("auth.mfa.methodAria")}
                   >
                     <button
                       type="button"
@@ -491,7 +500,7 @@ export function LoginPage() {
                         setLocalError(null);
                       }}
                     >
-                      Autenticador
+                      {t("auth.mfa.totp")}
                     </button>
                     <button
                       type="button"
@@ -503,15 +512,15 @@ export function LoginPage() {
                         setLocalError(null);
                       }}
                     >
-                      Recuperação
+                      {t("auth.mfa.recovery")}
                     </button>
                   </div>
 
                   <div className="login-field-group">
                     <label htmlFor="login-mfa-code">
                       {factorType === "totp"
-                        ? "Código de 6 dígitos"
-                        : "Código de recuperação"}
+                        ? t("auth.mfa.totpCodeLabel")
+                        : t("auth.mfa.recoveryCodeLabel")}
                     </label>
                     <div
                       className={`login-field-control ${
@@ -552,7 +561,7 @@ export function LoginPage() {
                   </div>
 
                   <p className="login-challenge-expiry">
-                    Este desafio expira às{" "}
+                    {t("auth.mfa.expiresPrefix")}{" "}
                     <time dateTime={challenge.expiresAt}>
                       {new Date(challenge.expiresAt).toLocaleTimeString(
                         "pt-BR",
@@ -571,7 +580,7 @@ export function LoginPage() {
                     onClick={resetChallenge}
                   >
                     <RotateCcw size={14} />
-                    Entrar com outra conta
+                    {t("auth.mfa.backToLogin")}
                   </button>
                 </div>
               )}
@@ -613,11 +622,13 @@ export function LoginPage() {
                 {loading ? (
                   <>
                     <span className="login-spinner" aria-hidden="true" />
-                    {challenge ? "Confirmando código" : "Verificando acesso"}
+                    {challenge
+                      ? t("auth.mfa.confirming")
+                      : t("auth.login.verifying")}
                   </>
                 ) : (
                   <>
-                    {challenge ? "Confirmar e entrar" : "Entrar"}
+                    {challenge ? t("auth.mfa.submit") : t("auth.login.submit")}
                     <ArrowRight size={19} />
                   </>
                 )}
@@ -626,9 +637,7 @@ export function LoginPage() {
 
             <footer className="login-security-note">
               <ShieldCheck size={16} aria-hidden="true" />
-              <span>
-                Sessão protegida, acesso por perfil e ações registradas.
-              </span>
+              <span>{t("auth.login.securityNote")}</span>
               <strong aria-hidden="true">TLS</strong>
             </footer>
           </motion.div>

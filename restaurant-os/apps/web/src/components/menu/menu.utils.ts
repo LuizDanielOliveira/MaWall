@@ -1,10 +1,19 @@
 import { ApiError, type Product, type ProductType } from '../../lib/api';
 import { formatCurrency } from '../../ui/formatters';
+import i18n from '../../i18n';
 
+// Labels resolvidos no momento do acesso (getters) para acompanhar o idioma
+// ativo sem quebrar a interface Record usada pelos consumidores.
 export const productTypeLabel: Record<ProductType, string> = {
-  SIMPLE: 'Simples',
-  COMBO: 'Combo',
-  SERVICE: 'Serviço',
+  get SIMPLE() {
+    return i18n.t('menu.productType.simple');
+  },
+  get COMBO() {
+    return i18n.t('menu.productType.combo');
+  },
+  get SERVICE() {
+    return i18n.t('menu.productType.service');
+  },
 };
 
 export function formatMenuMoney(value: number) {
@@ -48,7 +57,7 @@ export function getMenuErrorMessage(error: unknown) {
     return error.message;
   }
 
-  return 'Não foi possível concluir a alteração.';
+  return i18n.t('menu.errors.generic');
 }
 
 export function productCanBeSold(product: Product) {
@@ -86,75 +95,91 @@ export function getProductSaleChecks(product: Product): ProductSaleCheck[] {
   const hasStation = isService || Boolean(product.kitchenStationId);
   const stationActive = product.kitchenStation?.isActive ?? true;
   const categoryActive = product.category?.isActive ?? true;
+  const t = (key: string, options?: Record<string, unknown>) =>
+    i18n.t(key, options);
 
   return [
     {
       id: 'active',
-      label: 'Produto ativo',
+      label: t('menu.saleChecks.active.label'),
       detail: product.isActive
-        ? 'Pode fazer parte do cardapio.'
-        : 'Produto arquivado nao aparece para a equipe.',
+        ? t('menu.saleChecks.active.okDetail')
+        : t('menu.saleChecks.active.badDetail'),
       ok: product.isActive,
       severity: 'high',
     },
     {
       id: 'availability',
-      label: 'Disponivel agora',
+      label: t('menu.saleChecks.availability.label'),
       detail: product.isAvailable
-        ? 'Liberado para novos pedidos.'
-        : 'Indisponivel para venda ate ser reativado.',
+        ? t('menu.saleChecks.availability.okDetail')
+        : t('menu.saleChecks.availability.badDetail'),
       ok: product.isActive && product.isAvailable,
       severity: 'high',
     },
     {
       id: 'routing',
-      label: isService ? 'Sem producao' : 'Roteamento de preparo',
+      label: isService
+        ? t('menu.saleChecks.routing.serviceLabel')
+        : t('menu.saleChecks.routing.label'),
       detail: hasStation
         ? isService
-          ? 'Servico nao precisa passar por cozinha ou bar.'
-          : `Envia para ${product.kitchenStation?.name ?? 'a estacao configurada'}.`
-        : 'Escolha uma estacao para aparecer no pedido.',
+          ? t('menu.saleChecks.routing.serviceDetail')
+          : t('menu.saleChecks.routing.sendsTo', {
+              station:
+                product.kitchenStation?.name ??
+                t('menu.saleChecks.routing.stationFallback'),
+            })
+        : t('menu.saleChecks.routing.missing'),
       ok: hasStation,
       severity: 'high',
     },
     {
       id: 'station-active',
-      label: 'Estacao ativa',
+      label: t('menu.saleChecks.stationActive.label'),
       detail:
         isService || stationActive
-          ? 'A rota de producao esta operacional.'
-          : 'A estacao vinculada esta inativa.',
+          ? t('menu.saleChecks.stationActive.okDetail')
+          : t('menu.saleChecks.stationActive.badDetail'),
       ok: isService || stationActive,
       severity: 'high',
     },
     {
       id: 'category',
-      label: 'Categoria',
+      label: t('menu.saleChecks.category.label'),
       detail: product.categoryId
         ? categoryActive
-          ? `Organizado em ${product.category?.name ?? 'categoria ativa'}.`
-          : 'A categoria esta inativa.'
-        : 'Sem categoria; ainda vende, mas fica ruim de encontrar.',
+          ? t('menu.saleChecks.category.organizedIn', {
+              category:
+                product.category?.name ??
+                t('menu.saleChecks.category.categoryFallback'),
+            })
+          : t('menu.saleChecks.category.inactive')
+        : t('menu.saleChecks.category.missing'),
       ok: categoryActive,
       severity: product.categoryId ? 'medium' : 'low',
     },
     {
       id: 'price',
-      label: 'Preco de venda',
+      label: t('menu.saleChecks.price.label'),
       detail:
         product.priceCents > 0
-          ? `${formatMenuMoney(product.priceCents)} configurado.`
-          : 'Preco zerado deixa relatorios e venda inconsistentes.',
+          ? t('menu.saleChecks.price.configured', {
+              price: formatMenuMoney(product.priceCents),
+            })
+          : t('menu.saleChecks.price.zero'),
       ok: product.priceCents > 0,
       severity: 'medium',
     },
     {
       id: 'prep-time',
-      label: 'Tempo de preparo',
+      label: t('menu.saleChecks.prepTime.label'),
       detail:
         product.preparationTimeMinutes && product.preparationTimeMinutes > 0
-          ? `${product.preparationTimeMinutes} min usado no KDS.`
-          : 'Defina o tempo para timers de cozinha/bar.',
+          ? t('menu.saleChecks.prepTime.configured', {
+              minutes: product.preparationTimeMinutes,
+            })
+          : t('menu.saleChecks.prepTime.missing'),
       ok:
         product.type === 'SERVICE' ||
         Boolean(product.preparationTimeMinutes && product.preparationTimeMinutes > 0),
@@ -164,9 +189,9 @@ export function getProductSaleChecks(product: Product): ProductSaleCheck[] {
 }
 
 export function getProductSaleBlockLabel(product: Product) {
-  if (productCanBeSold(product)) return 'No pedido';
+  if (productCanBeSold(product)) return i18n.t('menu.saleChecks.inOrder');
   const firstHighBlock = getProductSaleChecks(product).find(
     (check) => !check.ok && check.severity === 'high',
   );
-  return firstHighBlock?.label ?? 'Revisar';
+  return firstHighBlock?.label ?? i18n.t('menu.saleChecks.review');
 }

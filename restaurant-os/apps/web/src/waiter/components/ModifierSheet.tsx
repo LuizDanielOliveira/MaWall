@@ -1,5 +1,6 @@
 import { Check } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import type { Modifier, Product, ProductModifierGroup } from "../../lib/api";
 import { Modal } from "../../ui/components";
 import { money } from "../waiter-data";
@@ -15,7 +16,8 @@ type Props = {
 };
 
 export function ModifierSheet({ product, groups, busy, onClose, onConfirm }: Props) {
-  // seleção por grupo: groupId -> modifierIds[]
+  const { t } = useTranslation();
+  // selecao por grupo: groupId -> modifierIds[]
   const [selected, setSelected] = useState<Record<string, string[]>>({});
 
   const toggle = (groupId: string, modifierId: string, maxSelected: number) => {
@@ -60,7 +62,7 @@ export function ModifierSheet({ product, groups, busy, onClose, onConfirm }: Pro
   return (
     <Modal
       title={product.name}
-      subtitle="Escolha as opções antes de adicionar ao pedido"
+      subtitle={t("waiter.modifierSheet.subtitle")}
       size="md"
       onClose={onClose}
       className="wt-sheet wt-sheet-dialog"
@@ -75,8 +77,10 @@ export function ModifierSheet({ product, groups, busy, onClose, onConfirm }: Pro
           onClick={confirm}
         >
           {busy
-            ? "Adicionando..."
-            : `Adicionar${extraCents > 0 ? ` · +${money(extraCents)}` : ""}`}
+            ? t("waiter.modifierSheet.adding")
+            : extraCents > 0
+              ? t("waiter.modifierSheet.addWithPrice", { price: money(extraCents) })
+              : t("waiter.modifierSheet.add")}
         </button>
       }
     >
@@ -89,7 +93,9 @@ export function ModifierSheet({ product, groups, busy, onClose, onConfirm }: Pro
             <div className="wt-modgroup-head">
               <span>{g.name}</span>
               <small>
-                {g.minSelected >= 1 ? "Obrigatório" : `Até ${g.maxSelected}`}
+                {g.minSelected >= 1
+                  ? t("waiter.modifierSheet.required")
+                  : t("waiter.modifierSheet.upTo", { max: g.maxSelected })}
               </small>
             </div>
             <div className="wt-modopts">

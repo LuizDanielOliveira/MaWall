@@ -27,6 +27,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { useAuth } from "../auth/auth-context";
 import { AppShell, type AppSection } from "../components/layout/AppShell";
 import {
@@ -117,27 +119,27 @@ const TableOperationModal = lazy(() =>
   import("../components/table-action/TableOperationModal").then(({ TableOperationModal }) => ({ default: TableOperationModal })),
 );
 
-const statusLabel: Record<string, string> = {
-  AVAILABLE: "Disponível",
-  OCCUPIED: "Ocupada",
-  WAITING_SERVICE: "Chamando atendimento",
-  ORDER_IN_PROGRESS: "Pedido em preparo",
-  WAITING_PAYMENT: "Aguardando pagamento",
-  DIRTY: "Suja",
-  BLOCKED: "Bloqueada",
+const tableStatusKey: Record<string, string> = {
+  AVAILABLE: "available",
+  OCCUPIED: "occupied",
+  WAITING_SERVICE: "waitingService",
+  ORDER_IN_PROGRESS: "orderInProgress",
+  WAITING_PAYMENT: "waitingPayment",
+  DIRTY: "dirty",
+  BLOCKED: "blocked",
 };
 
-const statusDescription: Record<string, string> = {
-  AVAILABLE: "Livre para abrir atendimento.",
-  OCCUPIED: "Mesa em atendimento.",
-  WAITING_SERVICE: "Mesa chamou atendimento.",
-  ORDER_IN_PROGRESS: "Há pedido em produção.",
-  WAITING_PAYMENT: "Conta solicitada ou pagamento pendente.",
-  DIRTY: "Mesa precisa ser limpa antes de liberar.",
-  BLOCKED: "Mesa indisponível para operação.",
-};
+function tableStatusLabel(t: TFunction, status: string) {
+  const key = tableStatusKey[status];
+  return key ? t(`overview.status.${key}`) : status;
+}
 
-// Permissões que liberam cada seção da sidebar (qualquer uma basta).
+function tableStatusDescription(t: TFunction, status: string) {
+  const key = tableStatusKey[status];
+  return key ? t(`overview.statusDescription.${key}`) : status;
+}
+
+// Permissions that unlock each sidebar section (any one is enough).
 const sectionPermissions: Partial<Record<AppSection, string[]>> = {
   floor: ["floor_map.view", "table.view"],
   tables: ["table.view"],
@@ -159,6 +161,7 @@ const sectionPermissions: Partial<Record<AppSection, string[]>> = {
 };
 
 export function OperationalDashboard() {
+  const { t } = useTranslation();
   const { token, user, logout } = useAuth();
   const queryClient = useQueryClient();
   const {
@@ -170,15 +173,15 @@ export function OperationalDashboard() {
   } = useRealtime();
   const permissions = user?.permissions ?? [];
   const operationalProfile = useMemo(
-    () => getOperationalProfile(user?.roles ?? [], permissions),
-    [permissions, user?.roles],
+    () => getOperationalProfile(user?.roles ?? [], permissions, t),
+    [permissions, user?.roles, t],
   );
   const initialRoute = useMemo(
     () => parseDashboardRoute(window.location.pathname),
     [],
   );
 
-  // Gating visual: cada seção só aparece se o usuário tiver alguma das permissões.
+  // Visual gating: each section only appears if the user has one of its permissions.
   const visibleSections = useMemo(() => {
     return operationalProfile.sections.filter((section) => {
       const required = sectionPermissions[section];
@@ -211,7 +214,7 @@ export function OperationalDashboard() {
   );
   // Launcher global da Sinapse: um nonce que sinaliza "abra o chat" ao BrainCenter.
   const [sinapseChatNonce, setSinapseChatNonce] = useState(0);
-  // Recomendação da IA que originou a abertura do modal (feedback implícito).
+  // AI recommendation that triggered opening the modal (implicit feedback).
   const [tableServiceAiDecisionId, setTableServiceAiDecisionId] = useState<string | null>(null);
   const [focusedAlertId, setFocusedAlertId] = useState<string | null>(null);
   const [operationTarget, setOperationTarget] =
@@ -502,7 +505,7 @@ export function OperationalDashboard() {
 
   function renderActiveSection() {
     if (permissions.includes("table.view") && tablesQuery.isLoading) {
-      return <LoadingPanel label="Carregando operação da filial..." />;
+      return <LoadingPanel label={t("overview.loading.operation")} />;
     }
 
     switch (activeSection) {
@@ -590,7 +593,7 @@ export function OperationalDashboard() {
           <ProductionSection
             token={token}
             kind="kitchen"
-            title="Cozinha"
+            title={t("overview.production.kitchen")}
             tickets={kitchenTickets}
             permissions={{
               canView: permissions.includes("kitchen.queue.view"),
@@ -613,7 +616,7 @@ export function OperationalDashboard() {
           <ProductionSection
             token={token}
             kind="bar"
-            title="Bar"
+            title={t("overview.production.bar")}
             tickets={barTickets}
             permissions={{
               canView: permissions.includes("bar.queue.view"),
@@ -804,7 +807,7 @@ export function OperationalDashboard() {
         availableSections={visibleSections}
         profileLabel={operationalProfile.label}
         focused={operationalProfile.focused}
-        userName={user?.name ?? "Administrador"}
+        userName={user?.name ?? t("overview.common.userFallback")}
         userEmail={user?.email ?? "admin@demo.com"}
         realtimeActive={connected}
         realtimeConnecting={connecting}
@@ -824,7 +827,7 @@ export function OperationalDashboard() {
           setSinapseChatNonce((n) => n + 1);
         }}
       >
-        <Suspense fallback={<LoadingPanel label="Preparando esta área..." />}>
+        <Suspense fallback={<LoadingPanel label={t("overview.loading.area")} />}>
           {renderActiveSection()}
         </Suspense>
       </AppShell>
@@ -884,6 +887,7 @@ function OverviewSection({
   onGoToDelivery: () => void;
   onFocusTable: (tableId: string) => void;
 }) {
+  const { t } = useTranslation();
   const pulse = useMemo(() => salonPulse(tables), [tables]);
   const alerts = useMemo(() => buildAlerts(tables), [tables]);
 
@@ -914,7 +918,9 @@ function OverviewSection({
         pulse,
         topRiskTable: topRisk
           ? {
-              label: topRisk.table.name ?? `Mesa ${topRisk.table.code}`,
+              label:
+                topRisk.table.name ??
+                t("overview.common.tableFallback", { code: topRisk.table.code }),
               risk: topRisk.risk,
             }
           : null,
@@ -922,7 +928,9 @@ function OverviewSection({
           ? {
               label:
                 topConsumption.table.name ??
-                `Mesa ${topConsumption.table.code}`,
+                t("overview.common.tableFallback", {
+                  code: topConsumption.table.code,
+                }),
               billCents: topConsumption.meta.billCents,
             }
           : null,
@@ -930,7 +938,7 @@ function OverviewSection({
         closedBills,
         avgTicketCents,
       }),
-    [pulse, topRisk, topConsumption, grossCents, closedBills, avgTicketCents],
+    [pulse, topRisk, topConsumption, grossCents, closedBills, avgTicketCents, t],
   );
 
   const deliveryActive =
@@ -943,7 +951,7 @@ function OverviewSection({
   ).length;
   const urgentFronts = criticalAlerts + (deliveryLate > 0 ? 1 : 0);
 
-  const decisions = buildOverviewDecisions({
+  const decisions = buildOverviewDecisions(t, {
     alerts,
     cashSummary,
     deliveryOverview,
@@ -961,36 +969,25 @@ function OverviewSection({
         : pulse.total === 0
           ? "neutral"
           : "positive";
-  const stateLabel =
-    stateTone === "critical"
-      ? "Intervenção necessária"
-      : stateTone === "attention"
-        ? "Acompanhamento ativo"
-        : stateTone === "positive"
-          ? "Operação estável"
-          : "Operação em preparação";
+  const stateLabel = t(`overview.header.state.${stateTone}`);
   const stateTitle =
     stateTone === "critical"
-      ? `${urgentFronts} frente${urgentFronts === 1 ? " pede" : "s pedem"} ação agora.`
-      : stateTone === "attention"
-        ? "O turno está ativo, com decisões na fila."
-        : stateTone === "positive"
-          ? "O turno está fluindo com estabilidade."
-          : "Prepare a operação antes de abrir o salão.";
+      ? t("overview.header.title.critical", { count: urgentFronts })
+      : t(`overview.header.title.${stateTone}`);
 
   const facts: OverviewFact[] = [
     {
       id: "attention",
-      label: "Decisões agora",
+      label: t("overview.facts.decisionsNow"),
       value: String(decisions.length),
       detail:
         criticalAlerts > 0
-          ? `${criticalAlerts} de alta prioridade`
+          ? t("overview.facts.highPriority", { count: criticalAlerts })
           : decisions.length > 0
-            ? "Fila operacional priorizada"
-            : "Nenhuma intervenção pendente",
-      source: "Mesas, tickets, caixa e rotas",
-      timeframe: "Agora",
+            ? t("overview.facts.queuePrioritized")
+            : t("overview.facts.noPending"),
+      source: t("overview.facts.decisionsSource"),
+      timeframe: t("overview.common.now"),
       tone: criticalAlerts > 0 ? "critical" : decisions.length > 0 ? "attention" : "positive",
       icon: <AlertCircle size={18} />,
       status: mergeOverviewStates(sourceStates.floor, sourceStates.delivery),
@@ -998,11 +995,14 @@ function OverviewSection({
     },
     {
       id: "occupancy",
-      label: "Ocupação",
+      label: t("overview.facts.occupancy"),
       value: `${pulse.occupancyPct}%`,
-      detail: `${pulse.total - pulse.free} de ${pulse.total} mesas em uso`,
-      source: "Status das mesas",
-      timeframe: "Agora",
+      detail: t("overview.facts.occupancyDetail", {
+        used: pulse.total - pulse.free,
+        total: pulse.total,
+      }),
+      source: t("overview.facts.occupancySource"),
+      timeframe: t("overview.common.now"),
       tone: pulse.occupancyPct >= 85 ? "attention" : "neutral",
       icon: <Table2 size={18} />,
       status: sourceStates.floor,
@@ -1010,14 +1010,14 @@ function OverviewSection({
     },
     {
       id: "production",
-      label: "Produção ativa",
+      label: t("overview.facts.productionActive"),
       value: String(operationalHealth.activeProduction),
       detail:
         pulse.barReady > 0
-          ? `${pulse.barReady} pronto${pulse.barReady === 1 ? "" : "s"} para entregar`
-          : "Cozinha e bar sincronizados",
-      source: "Tickets de cozinha e bar",
-      timeframe: "Agora",
+          ? t("overview.facts.readyToDeliver", { count: pulse.barReady })
+          : t("overview.facts.productionSynced"),
+      source: t("overview.facts.productionSource"),
+      timeframe: t("overview.common.now"),
       tone: pulse.barReady > 0 ? "attention" : "neutral",
       icon: <ChefHat size={18} />,
       status: sourceStates.production,
@@ -1025,15 +1025,17 @@ function OverviewSection({
     },
     {
       id: "revenue",
-      label: "Faturamento",
+      label: t("overview.facts.revenue"),
       value: cashSummary
         ? formatMoney(cashSummary.totals.grossPaymentsCents)
-        : "Caixa fechado",
+        : t("overview.facts.cashClosed"),
       detail: cashSummary
-        ? `${cashSummary.totals.closedBillsCount} conta${cashSummary.totals.closedBillsCount === 1 ? "" : "s"} fechada${cashSummary.totals.closedBillsCount === 1 ? "" : "s"}`
-        : "Abra o caixa para iniciar a leitura",
-      source: "Caixa e pagamentos",
-      timeframe: "Turno",
+        ? t("overview.facts.closedBills", {
+            count: cashSummary.totals.closedBillsCount,
+          })
+        : t("overview.facts.openCashHint"),
+      source: t("overview.facts.revenueSource"),
+      timeframe: t("overview.common.shift"),
       tone: cashSummary ? "positive" : "attention",
       icon: <CircleDollarSign size={18} />,
       status: sourceStates.cash,
@@ -1041,14 +1043,16 @@ function OverviewSection({
     },
     {
       id: "delivery",
-      label: "Entregas em curso",
+      label: t("overview.facts.deliveries"),
       value: String(deliveryActive),
       detail:
         deliveryLate > 0
-          ? `${deliveryLate} atrasada${deliveryLate === 1 ? "" : "s"}`
-          : `${deliveryOverview?.stats.deliveredToday ?? 0} concluída${deliveryOverview?.stats.deliveredToday === 1 ? "" : "s"} hoje`,
-      source: "Malha de delivery",
-      timeframe: "Agora",
+          ? t("overview.facts.deliveriesLate", { count: deliveryLate })
+          : t("overview.facts.deliveredToday", {
+              count: deliveryOverview?.stats.deliveredToday ?? 0,
+            }),
+      source: t("overview.facts.deliverySource"),
+      timeframe: t("overview.common.now"),
       tone: deliveryLate > 0 ? "critical" : "neutral",
       icon: <Truck size={18} />,
       status: sourceStates.delivery,
@@ -1056,7 +1060,7 @@ function OverviewSection({
     },
   ];
 
-  const recommendation = buildOverviewRecommendation({
+  const recommendation = buildOverviewRecommendation(t, {
     topRisk,
     deliveryLate,
     cashSummary,
@@ -1074,33 +1078,33 @@ function OverviewSection({
     {
       id: "arrival",
       step: "01",
-      label: "Pessoas",
+      label: t("overview.flow.people"),
       value: String(pulse.guests),
-      detail: "no salão agora",
+      detail: t("overview.flow.peopleDetail"),
       tone: pulse.guests > 0 ? "positive" : "neutral",
     },
     {
       id: "service",
       step: "02",
-      label: "Atendimento",
+      label: t("overview.flow.service"),
       value: String(operationalHealth.openSessions),
-      detail: "sessões ativas",
+      detail: t("overview.flow.serviceDetail"),
       tone: operationalHealth.tablesNeedingAction > 0 ? "attention" : "positive",
     },
     {
       id: "production",
       step: "03",
-      label: "Produção",
+      label: t("overview.flow.production"),
       value: String(operationalHealth.activeProduction),
-      detail: "itens em preparo",
+      detail: t("overview.flow.productionDetail"),
       tone: operationalHealth.activeProduction > 0 ? "attention" : "neutral",
     },
     {
       id: "completion",
       step: "04",
-      label: "Conclusão",
+      label: t("overview.flow.completion"),
       value: String(closedBills ?? 0),
-      detail: "contas fechadas",
+      detail: t("overview.flow.completionDetail"),
       tone: closedBills && closedBills > 0 ? "positive" : "neutral",
     },
   ] as const;
@@ -1113,7 +1117,7 @@ function OverviewSection({
       <section className={`ros-overview-opening is-${stateTone}`} aria-labelledby="ros-overview-title">
         <div className="ros-overview-opening-copy">
           <div className="ros-overview-opening-topline">
-            <span className="ros-overview-eyebrow">Central operacional</span>
+            <span className="ros-overview-eyebrow">{t("overview.header.eyebrow")}</span>
             <span className="ros-overview-state-label">
               <i aria-hidden="true" />
               {stateLabel}
@@ -1123,27 +1127,27 @@ function OverviewSection({
           <p>{summaryLines[0]}</p>
           <div className="ros-overview-opening-actions">
             <button type="button" className="ros-overview-button is-primary" onClick={decisions[0]?.onAction ?? onGoToFloor}>
-              {decisions[0]?.actionLabel ?? "Abrir mapa do salão"}
+              {decisions[0]?.actionLabel ?? t("overview.header.openFloorMap")}
               <ArrowUpRight size={16} aria-hidden="true" />
             </button>
             <button type="button" className="ros-overview-button is-secondary" onClick={onGoToKitchen}>
-              Ver produção
+              {t("overview.header.seeProduction")}
             </button>
           </div>
         </div>
 
-        <aside className="ros-overview-shift-state" aria-label="Estado do turno">
+        <aside className="ros-overview-shift-state" aria-label={t("overview.header.shiftState")}>
           <div className="ros-overview-shift-state-head">
-            <span>Estado do turno</span>
-            <strong>{overviewCashStateLabel(sourceStates.cash, cashSummary)}</strong>
+            <span>{t("overview.header.shiftState")}</span>
+            <strong>{overviewCashStateLabel(t, sourceStates.cash, cashSummary)}</strong>
           </div>
           <div className="ros-overview-occupancy">
             <strong>{pulse.occupancyPct}%</strong>
-            <span>ocupação agora</span>
+            <span>{t("overview.header.occupancyNow")}</span>
             <span
               className="ros-overview-progress"
               role="progressbar"
-              aria-label="Ocupação do salão"
+              aria-label={t("overview.header.occupancyAria")}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={pulse.occupancyPct}
@@ -1152,18 +1156,18 @@ function OverviewSection({
             </span>
           </div>
           <dl className="ros-overview-shift-signals">
-            <div><dt>Pessoas</dt><dd>{pulse.guests}</dd></div>
-            <div><dt>Sessões</dt><dd>{operationalHealth.openSessions}</dd></div>
-            <div><dt>Atrasos</dt><dd>{deliveryLate}</dd></div>
+            <div><dt>{t("overview.header.people")}</dt><dd>{pulse.guests}</dd></div>
+            <div><dt>{t("overview.header.sessions")}</dt><dd>{operationalHealth.openSessions}</dd></div>
+            <div><dt>{t("overview.header.delays")}</dt><dd>{deliveryLate}</dd></div>
           </dl>
         </aside>
       </section>
 
-      <ul className="ros-overview-source-strip" aria-label="Disponibilidade das fontes">
-        <OverviewSourceBadge label="Salão" state={sourceStates.floor} />
-        <OverviewSourceBadge label="Produção" state={sourceStates.production} />
-        <OverviewSourceBadge label="Caixa" state={sourceStates.cash} />
-        <OverviewSourceBadge label="Delivery" state={sourceStates.delivery} />
+      <ul className="ros-overview-source-strip" aria-label={t("overview.sources.stripAria")}>
+        <OverviewSourceBadge label={t("overview.sources.floor")} state={sourceStates.floor} />
+        <OverviewSourceBadge label={t("overview.sources.production")} state={sourceStates.production} />
+        <OverviewSourceBadge label={t("overview.sources.cash")} state={sourceStates.cash} />
+        <OverviewSourceBadge label={t("overview.sources.delivery")} state={sourceStates.delivery} />
       </ul>
 
       {sourceStates.floor === "error" && (
@@ -1173,11 +1177,11 @@ function OverviewSection({
       {sourceStates.floor === "ready" && tables.length === 0 && (
         <section className="ros-overview-empty" aria-live="polite">
           <div>
-            <span>Operação sem mesas</span>
-            <strong>Cadastre ou importe o salão para ativar a leitura operacional.</strong>
+            <span>{t("overview.empty.title")}</span>
+            <strong>{t("overview.empty.body")}</strong>
           </div>
           <button type="button" className="ros-overview-button is-secondary" onClick={onGoToFloor}>
-            Configurar salão
+            {t("overview.empty.action")}
           </button>
         </section>
       )}
@@ -1185,10 +1189,10 @@ function OverviewSection({
       <section className="ros-overview-flow" aria-labelledby="ros-overview-flow-title">
         <header>
           <div>
-            <span>Ritmo do turno</span>
-            <h2 id="ros-overview-flow-title">A operação, de ponta a ponta</h2>
+            <span>{t("overview.flow.kicker")}</span>
+            <h2 id="ros-overview-flow-title">{t("overview.flow.title")}</h2>
           </div>
-          <p>Volumes ao vivo por etapa. Uma leitura de ritmo, não um funil de conversão.</p>
+          <p>{t("overview.flow.subtitle")}</p>
         </header>
         <ol>
           {operationalFlow.map((stage) => (
@@ -1207,10 +1211,10 @@ function OverviewSection({
       <section className="ros-overview-section ros-overview-signal-band" aria-labelledby="ros-overview-facts-title">
         <header className="ros-overview-section-head">
           <div>
-            <span>Leitura essencial</span>
-            <h2 id="ros-overview-facts-title">Sinais que mudam a próxima decisão</h2>
+            <span>{t("overview.facts.kicker")}</span>
+            <h2 id="ros-overview-facts-title">{t("overview.facts.title")}</h2>
           </div>
-          <p>Sem projeções artificiais: cada número aponta período e origem.</p>
+          <p>{t("overview.facts.subtitle")}</p>
         </header>
         <div className="ros-overview-facts-grid">
           {facts.map((fact) => (
@@ -1227,10 +1231,10 @@ function OverviewSection({
       <section className="ros-overview-section" aria-labelledby="ros-overview-horizons-title">
         <header className="ros-overview-section-head">
           <div>
-            <span>Horizontes separados</span>
-            <h2 id="ros-overview-horizons-title">Agora, turno e tendência não são a mesma leitura</h2>
+            <span>{t("overview.horizons.kicker")}</span>
+            <h2 id="ros-overview-horizons-title">{t("overview.horizons.title")}</h2>
           </div>
-          <p>A interface mantém dados vivos, acumulados e comparáveis em contextos distintos.</p>
+          <p>{t("overview.horizons.subtitle")}</p>
         </header>
         <div className="ros-overview-horizons">
           <OverviewNowPanel
@@ -1277,7 +1281,7 @@ type OverviewFact = {
   value: string;
   detail: string;
   source: string;
-  timeframe: "Agora" | "Turno";
+  timeframe: string;
   tone: OverviewTone;
   icon: ReactNode;
   status: OverviewSourceState;
@@ -1307,31 +1311,24 @@ type OverviewRecommendation = {
   onAction: () => void;
 };
 
-const overviewSeverityLabel: Record<FloorAlert["severity"], string> = {
-  critical: "Crítica",
-  high: "Alta",
-  warning: "Média",
-  info: "Baixa",
+const overviewDecisionSourceKey: Record<FloorAlert["kind"], string> = {
+  service: "sourceService",
+  payment: "sourcePayment",
+  delay: "sourceDelay",
+  ready: "sourceReady",
+  dirty: "sourceDirty",
+  bottleneck: "sourceBottleneck",
+  integrity: "sourceIntegrity",
 };
 
-const overviewDecisionSource: Record<FloorAlert["kind"], string> = {
-  service: "Salão · status e tempo da mesa",
-  payment: "Contas · solicitação de pagamento",
-  delay: "Produção · tempo do ticket",
-  ready: "Produção · item marcado como pronto",
-  dirty: "Salão · status de limpeza",
-  bottleneck: "Produção · fila ativa",
-  integrity: "Sessões · duração do atendimento",
-};
-
-const overviewDecisionImpact: Record<FloorAlert["kind"], string> = {
-  service: "Experiência do cliente e tempo de atendimento",
-  payment: "Recebimento e giro da mesa",
-  delay: "Prazo de produção e satisfação",
-  ready: "Temperatura do prato e tempo de entrega",
-  dirty: "Capacidade disponível do salão",
-  bottleneck: "Vazão da cozinha e tempo de espera",
-  integrity: "Confiabilidade do giro e dos indicadores",
+const overviewDecisionImpactKey: Record<FloorAlert["kind"], string> = {
+  service: "impactService",
+  payment: "impactPayment",
+  delay: "impactDelay",
+  ready: "impactReady",
+  dirty: "impactDirty",
+  bottleneck: "impactBottleneck",
+  integrity: "impactIntegrity",
 };
 
 function mergeOverviewStates(
@@ -1345,16 +1342,19 @@ function mergeOverviewStates(
 }
 
 function overviewCashStateLabel(
+  t: TFunction,
   state: OverviewSourceState,
   cashSummary: CashRegisterSummary | null,
 ) {
-  if (state === "loading") return "Atualizando caixa";
-  if (state === "error") return "Caixa indisponível";
-  if (state === "unavailable") return "Caixa restrito";
-  return cashSummary ? "Em andamento" : "Caixa fechado";
+  if (state === "loading") return t("overview.cashState.loading");
+  if (state === "error") return t("overview.cashState.error");
+  if (state === "unavailable") return t("overview.cashState.unavailable");
+  return cashSummary
+    ? t("overview.cashState.open")
+    : t("overview.cashState.closed");
 }
 
-function buildOverviewDecisions({
+function buildOverviewDecisions(t: TFunction, {
   alerts,
   cashSummary,
   deliveryOverview,
@@ -1375,8 +1375,8 @@ function buildOverviewDecisions({
     id: alert.id,
     title: alert.title,
     detail: alert.detail,
-    impact: overviewDecisionImpact[alert.kind],
-    source: overviewDecisionSource[alert.kind],
+    impact: t(`overview.decisions.${overviewDecisionImpactKey[alert.kind]}`),
+    source: t(`overview.decisions.${overviewDecisionSourceKey[alert.kind]}`),
     actionLabel: alert.action,
     severity: alert.severity,
     kind: alert.kind,
@@ -1393,11 +1393,11 @@ function buildOverviewDecisions({
   if (late > 0) {
     decisions.push({
       id: "delivery-late",
-      title: `${late} entrega${late === 1 ? " está" : "s estão"} fora do prazo`,
-      detail: "A malha de delivery confirmou atraso e precisa de replanejamento.",
-      impact: "Prazo prometido, retenção e custo da rota",
-      source: "Delivery · rotas marcadas como atrasadas",
-      actionLabel: "Revisar rotas",
+      title: t("overview.decisions.deliveryLateTitle", { count: late }),
+      detail: t("overview.decisions.deliveryLateDetail"),
+      impact: t("overview.decisions.deliveryLateImpact"),
+      source: t("overview.decisions.deliveryLateSource"),
+      actionLabel: t("overview.decisions.reviewRoutes"),
       severity: "high",
       kind: "delivery",
       onAction: onGoToDelivery,
@@ -1407,11 +1407,11 @@ function buildOverviewDecisions({
   if (!cashSummary && cashState === "ready") {
     decisions.push({
       id: "cash-closed",
-      title: "Abra o caixa para consolidar o turno",
-      detail: "Sem um caixa aberto, faturamento e recebimentos não têm leitura corrente.",
-      impact: "Conciliação financeira e fechamento do turno",
-      source: "Caixa · nenhuma sessão atual",
-      actionLabel: "Abrir caixa",
+      title: t("overview.decisions.cashClosedTitle"),
+      detail: t("overview.decisions.cashClosedDetail"),
+      impact: t("overview.decisions.cashClosedImpact"),
+      source: t("overview.decisions.cashClosedSource"),
+      actionLabel: t("overview.decisions.openCash"),
       severity: "warning",
       kind: "cash",
       onAction: onGoToCash,
@@ -1436,7 +1436,7 @@ function overviewSeverityWeight(severity: FloorAlert["severity"]) {
   return 1;
 }
 
-function buildOverviewRecommendation({
+function buildOverviewRecommendation(t: TFunction, {
   topRisk,
   deliveryLate,
   cashSummary,
@@ -1466,20 +1466,25 @@ function buildOverviewRecommendation({
   onGoToKitchen: () => void;
 }): OverviewRecommendation {
   if (topRisk) {
-    const tableLabel = topRisk.table.name ?? `Mesa ${topRisk.table.code}`;
+    const tableLabel =
+      topRisk.table.name ??
+      t("overview.common.tableFallback", { code: topRisk.table.code });
     return {
-      title: `Priorize ${tableLabel} antes do próximo giro.`,
+      title: t("overview.recommendation.prioritizeTable", { table: tableLabel }),
       explanation:
-        topRisk.risk.reasons[0] ??
-        "Sinais operacionais combinados colocaram esta mesa no topo da fila.",
+        topRisk.risk.reasons[0] ?? t("overview.recommendation.combinedSignals"),
       confidence: `${Math.round(topRisk.risk.confidence * 100)}%`,
-      source: "Mesas, sessões e tickets · regras auditáveis",
+      source: t("overview.recommendation.auditableSource"),
       evidence: [
         ...topRisk.risk.reasons.slice(0, 2),
-        `Status atual: ${statusLabel[topRisk.table.status] ?? topRisk.table.status}.`,
-        `Score determinístico: ${topRisk.risk.score}/100.`,
+        t("overview.recommendation.currentStatus", {
+          status: tableStatusLabel(t, topRisk.table.status),
+        }),
+        t("overview.recommendation.deterministicScore", {
+          score: topRisk.risk.score,
+        }),
       ],
-      actionLabel: "Abrir mesa",
+      actionLabel: t("overview.recommendation.openTable"),
       tone:
         topRisk.risk.level === "critical" || topRisk.risk.level === "high"
           ? "critical"
@@ -1490,15 +1495,17 @@ function buildOverviewRecommendation({
 
   if (deliveryLate > 0) {
     return {
-      title: "Reordene as rotas com atraso confirmado.",
-      explanation: `${deliveryLate} entrega${deliveryLate === 1 ? " foi marcada" : "s foram marcadas"} como atrasada${deliveryLate === 1 ? "" : "s"} pela leitura operacional.`,
-      confidence: "Alta · sinal confirmado",
-      source: "Delivery · inteligência de rotas",
+      title: t("overview.recommendation.reorderRoutes"),
+      explanation: t("overview.recommendation.lateConfirmed", {
+        count: deliveryLate,
+      }),
+      confidence: t("overview.recommendation.confidenceConfirmed"),
+      source: t("overview.recommendation.deliverySource"),
       evidence: [
-        `${deliveryLate} rota${deliveryLate === 1 ? "" : "s"} fora do prazo.`,
-        "A recomendação não estima tráfego sem uma fonte válida.",
+        t("overview.recommendation.lateRoutes", { count: deliveryLate }),
+        t("overview.recommendation.noTrafficGuess"),
       ],
-      actionLabel: "Abrir delivery",
+      actionLabel: t("overview.recommendation.openDelivery"),
       tone: "critical",
       onAction: onGoToDelivery,
     };
@@ -1506,16 +1513,15 @@ function buildOverviewRecommendation({
 
   if (!cashSummary && cashState === "ready") {
     return {
-      title: "Abra o caixa antes de confiar no acumulado do turno.",
-      explanation:
-        "A leitura financeira está intencionalmente suspensa enquanto não existe caixa atual.",
-      confidence: "Alta · estado direto",
-      source: "Caixa · sessão atual",
+      title: t("overview.recommendation.openCashTitle"),
+      explanation: t("overview.recommendation.cashSuspended"),
+      confidence: t("overview.recommendation.confidenceDirect"),
+      source: t("overview.recommendation.cashSource"),
       evidence: [
-        "Nenhum caixa aberto foi retornado.",
-        "Faturamento e ticket médio não são inferidos sem pagamentos válidos.",
+        t("overview.recommendation.noCashReturned"),
+        t("overview.recommendation.noInferredRevenue"),
       ],
-      actionLabel: "Ir para o caixa",
+      actionLabel: t("overview.recommendation.goToCash"),
       tone: "attention",
       onAction: onGoToCash,
     };
@@ -1525,34 +1531,43 @@ function buildOverviewRecommendation({
     return {
       title:
         pulse.barReady > 0
-          ? "Entregue os itens prontos antes de abrir nova frente."
-          : "Mantenha a produção no ritmo atual.",
+          ? t("overview.recommendation.deliverReadyTitle")
+          : t("overview.recommendation.keepPaceTitle"),
       explanation:
         summaryLines[1] ??
-        `${pulse.kitchenLoad} item${pulse.kitchenLoad === 1 ? "" : "s"} em preparo e ${pulse.barReady} pronto${pulse.barReady === 1 ? "" : "s"}.`,
-      confidence: "Alta · contagens diretas",
-      source: "Tickets ativos de cozinha e bar",
+        t("overview.recommendation.prepAndReady", {
+          prep: t("overview.recommendation.inPrep", {
+            count: pulse.kitchenLoad,
+          }),
+          ready: t("overview.recommendation.readyCount", {
+            count: pulse.barReady,
+          }),
+        }),
+      confidence: t("overview.recommendation.confidenceCounts"),
+      source: t("overview.recommendation.activeTicketsSource"),
       evidence: [
-        `${pulse.kitchenLoad} em preparo.`,
-        `${pulse.barReady} pronto${pulse.barReady === 1 ? "" : "s"} para entrega.`,
+        t("overview.recommendation.inPrepEvidence", {
+          count: pulse.kitchenLoad,
+        }),
+        t("overview.recommendation.readyEvidence", { count: pulse.barReady }),
       ],
-      actionLabel: "Ver produção",
+      actionLabel: t("overview.recommendation.seeProduction"),
       tone: pulse.barReady > 0 ? "attention" : "positive",
       onAction: onGoToKitchen,
     };
   }
 
   return {
-    title: "Mantenha o ritmo e acompanhe o salão.",
+    title: t("overview.recommendation.keepWatchTitle"),
     explanation:
-      summaryLines[1] ?? "Nenhum sinal operacional exige intervenção neste momento.",
-    confidence: "Alta · contagens diretas",
-    source: "Mesas, sessões e tickets",
+      summaryLines[1] ?? t("overview.recommendation.noIntervention"),
+    confidence: t("overview.recommendation.confidenceCounts"),
+    source: t("overview.recommendation.countsSource"),
     evidence: [
-      "Nenhum alerta acionável foi identificado.",
-      `${pulse.free} mesa${pulse.free === 1 ? "" : "s"} livre${pulse.free === 1 ? "" : "s"} agora.`,
+      t("overview.recommendation.noActionableAlert"),
+      t("overview.recommendation.freeTables", { count: pulse.free }),
     ],
-    actionLabel: "Abrir salão",
+    actionLabel: t("overview.recommendation.openFloor"),
     tone: "positive",
     onAction: onGoToFloor,
   };
@@ -1565,11 +1580,12 @@ function OverviewSourceBadge({
   label: string;
   state: OverviewSourceState;
 }) {
+  const { t } = useTranslation();
   const copy: Record<OverviewSourceState, string> = {
-    loading: "Atualizando",
-    error: "Com falha",
-    ready: "Ao vivo",
-    unavailable: "Restrita",
+    loading: t("overview.sources.state.loading"),
+    error: t("overview.sources.state.error"),
+    ready: t("overview.sources.state.ready"),
+    unavailable: t("overview.sources.state.unavailable"),
   };
 
   return (
@@ -1582,15 +1598,16 @@ function OverviewSourceBadge({
 }
 
 function OverviewErrorBanner({ onRetry }: { onRetry: () => void }) {
+  const { t } = useTranslation();
   return (
     <section className="ros-overview-error" role="alert">
       <AlertCircle size={20} aria-hidden="true" />
       <div>
-        <strong>A leitura do salão está temporariamente indisponível.</strong>
-        <span>Os demais blocos continuam visíveis e identificam a origem dos dados.</span>
+        <strong>{t("overview.errorBanner.title")}</strong>
+        <span>{t("overview.errorBanner.body")}</span>
       </div>
       <button type="button" className="ros-overview-button is-secondary" onClick={onRetry}>
-        Tentar novamente
+        {t("overview.common.retry")}
       </button>
     </section>
   );
@@ -1603,22 +1620,23 @@ function OverviewFactCard({
   fact: OverviewFact;
   onRetry: () => void;
 }) {
+  const { t } = useTranslation();
   const isLoading = fact.status === "loading";
   const isError = fact.status === "error";
   const isUnavailable = fact.status === "unavailable";
   const value = isLoading
-    ? "Atualizando"
+    ? t("overview.facts.updating")
     : isError
-      ? "Indisponível"
+      ? t("overview.facts.unavailable")
       : isUnavailable
-        ? "Restrito"
+        ? t("overview.facts.restricted")
         : fact.value;
   const detail = isLoading
-    ? "Buscando a fonte desta leitura"
+    ? t("overview.facts.loadingDetail")
     : isError
-      ? "A fonte não respondeu"
+      ? t("overview.facts.errorDetail")
       : isUnavailable
-        ? "Seu perfil não acessa esta fonte"
+        ? t("overview.facts.restrictedDetail")
         : fact.detail;
 
   return (
@@ -1634,10 +1652,10 @@ function OverviewFactCard({
       <h3>{fact.label}</h3>
       <p>{detail}</p>
       <footer>
-        <span>{isError ? "Fonte temporariamente indisponível" : fact.source}</span>
+        <span>{isError ? t("overview.facts.errorSource") : fact.source}</span>
         {!isLoading && !isUnavailable && (
           <button type="button" onClick={isError ? onRetry : fact.onClick}>
-            {isError ? "Atualizar" : "Abrir"}
+            {isError ? t("overview.facts.updating") : t("overview.common.open")}
             <ArrowUpRight size={14} aria-hidden="true" />
           </button>
         )}
@@ -1647,12 +1665,13 @@ function OverviewFactCard({
 }
 
 function OverviewDecisionQueue({ decisions }: { decisions: OverviewDecision[] }) {
+  const { t } = useTranslation();
   return (
     <section className="ros-overview-decisions" aria-labelledby="ros-overview-decisions-title">
       <header className="ros-overview-card-head">
         <div>
-          <span>Prioridade verificada · agora</span>
-          <h2 id="ros-overview-decisions-title">Próximas decisões</h2>
+          <span>{t("overview.decisions.kicker")}</span>
+          <h2 id="ros-overview-decisions-title">{t("overview.decisions.title")}</h2>
         </div>
         <strong className="ros-overview-count">{decisions.length}</strong>
       </header>
@@ -1661,8 +1680,8 @@ function OverviewDecisionQueue({ decisions }: { decisions: OverviewDecision[] })
         <div className="ros-overview-calm" aria-live="polite">
           <PackageCheck size={22} aria-hidden="true" />
           <div>
-            <strong>Nenhuma decisão urgente.</strong>
-            <span>A fila volta a aparecer quando uma fonte confirmar uma ação.</span>
+            <strong>{t("overview.decisions.calmTitle")}</strong>
+            <span>{t("overview.decisions.calmBody")}</span>
           </div>
         </div>
       ) : (
@@ -1674,13 +1693,13 @@ function OverviewDecisionQueue({ decisions }: { decisions: OverviewDecision[] })
               </span>
               <div className="ros-overview-decision-copy">
                 <div className="ros-overview-decision-title">
-                  <span>{overviewSeverityLabel[decision.severity]}</span>
+                  <span>{t(`overview.severity.${decision.severity}`)}</span>
                   <strong>{decision.title}</strong>
                 </div>
                 <p>{decision.detail}</p>
                 <dl>
-                  <div><dt>Impacto</dt><dd>{decision.impact}</dd></div>
-                  <div><dt>Origem</dt><dd>{decision.source}</dd></div>
+                  <div><dt>{t("overview.decisions.impact")}</dt><dd>{decision.impact}</dd></div>
+                  <div><dt>{t("overview.decisions.origin")}</dt><dd>{decision.source}</dd></div>
                 </dl>
               </div>
               <button type="button" onClick={decision.onAction}>
@@ -1706,25 +1725,26 @@ function OverviewRecommendationPanel({
 }: {
   recommendation: OverviewRecommendation;
 }) {
+  const { t } = useTranslation();
   return (
     <aside className={`ros-overview-recommendation is-${recommendation.tone}`} aria-labelledby="ros-overview-ai-title">
       <header className="ros-overview-card-head">
         <div>
-          <span>Sinapse · síntese auditável</span>
-          <h2 id="ros-overview-ai-title">Recomendação operacional</h2>
+          <span>{t("overview.recommendation.kicker")}</span>
+          <h2 id="ros-overview-ai-title">{t("overview.recommendation.title")}</h2>
         </div>
-        <span className="ros-overview-ai-status">IA assistiva</span>
+        <span className="ros-overview-ai-status">{t("overview.recommendation.aiBadge")}</span>
       </header>
       <div className="ros-overview-ai-copy">
         <strong>{recommendation.title}</strong>
         <p>{recommendation.explanation}</p>
       </div>
       <dl className="ros-overview-ai-meta">
-        <div><dt>Confiança</dt><dd>{recommendation.confidence}</dd></div>
-        <div><dt>Origem</dt><dd>{recommendation.source}</dd></div>
+        <div><dt>{t("overview.recommendation.confidence")}</dt><dd>{recommendation.confidence}</dd></div>
+        <div><dt>{t("overview.recommendation.origin")}</dt><dd>{recommendation.source}</dd></div>
       </dl>
       <details className="ros-overview-evidence">
-        <summary>Ver evidências usadas</summary>
+        <summary>{t("overview.recommendation.evidenceToggle")}</summary>
         <ul>
           {recommendation.evidence.map((item) => <li key={item}>{item}</li>)}
         </ul>
@@ -1733,7 +1753,7 @@ function OverviewRecommendationPanel({
         {recommendation.actionLabel}
         <ArrowUpRight size={16} aria-hidden="true" />
       </button>
-      <small>A Sinapse recomenda; a decisão e a execução continuam sob controle humano.</small>
+      <small>{t("overview.recommendation.humanNote")}</small>
     </aside>
   );
 }
@@ -1751,25 +1771,26 @@ function OverviewNowPanel({
   };
   onGoToFloor: () => void;
 }) {
+  const { t } = useTranslation();
   const segments = [
-    { key: "free", label: "Livres", value: pulse.free },
-    { key: "occupied", label: "Ocupadas", value: pulse.occupied },
-    { key: "service", label: "Chamando", value: pulse.service },
-    { key: "payment", label: "Pagamento", value: pulse.payment },
-    { key: "dirty", label: "Sujas", value: pulse.dirty },
-    { key: "blocked", label: "Bloqueadas", value: pulse.blocked },
+    { key: "free", label: t("overview.now.free"), value: pulse.free },
+    { key: "occupied", label: t("overview.now.occupied"), value: pulse.occupied },
+    { key: "service", label: t("overview.now.calling"), value: pulse.service },
+    { key: "payment", label: t("overview.now.payment"), value: pulse.payment },
+    { key: "dirty", label: t("overview.now.dirty"), value: pulse.dirty },
+    { key: "blocked", label: t("overview.now.blocked"), value: pulse.blocked },
   ].filter((segment) => segment.value > 0);
 
   return (
     <article className="ros-overview-horizon is-now">
       <header>
-        <span>Agora · estado vivo</span>
-        <h3>Salão e produção</h3>
+        <span>{t("overview.now.kicker")}</span>
+        <h3>{t("overview.now.title")}</h3>
       </header>
       <div
         className="ros-overview-distribution"
         role="img"
-        aria-label={`${pulse.occupancyPct}% do salão ocupado`}
+        aria-label={t("overview.now.distributionAria", { pct: pulse.occupancyPct })}
       >
         {segments.length === 0 ? (
           <i className="is-empty" style={{ flexGrow: 1 }} />
@@ -1794,13 +1815,13 @@ function OverviewNowPanel({
         ))}
       </ul>
       <dl className="ros-overview-horizon-stats">
-        <div><dt>Pessoas</dt><dd>{pulse.guests}</dd></div>
-        <div><dt>Sessões abertas</dt><dd>{operationalHealth.openSessions}</dd></div>
-        <div><dt>Produção ativa</dt><dd>{operationalHealth.activeProduction}</dd></div>
-        <div><dt>Precisam de ação</dt><dd>{operationalHealth.tablesNeedingAction}</dd></div>
+        <div><dt>{t("overview.now.people")}</dt><dd>{pulse.guests}</dd></div>
+        <div><dt>{t("overview.now.openSessions")}</dt><dd>{operationalHealth.openSessions}</dd></div>
+        <div><dt>{t("overview.now.activeProduction")}</dt><dd>{operationalHealth.activeProduction}</dd></div>
+        <div><dt>{t("overview.now.needAction")}</dt><dd>{operationalHealth.tablesNeedingAction}</dd></div>
       </dl>
       <button type="button" className="ros-overview-inline-action" onClick={onGoToFloor}>
-        Abrir mapa do salão <ArrowUpRight size={14} aria-hidden="true" />
+        {t("overview.now.openFloorMap")} <ArrowUpRight size={14} aria-hidden="true" />
       </button>
     </article>
   );
@@ -1827,14 +1848,15 @@ function OverviewShiftPanel({
   onGoToDelivery: () => void;
   onRetry: () => void;
 }) {
+  const { t } = useTranslation();
   const paymentRows = cashSummary
     ? (
         [
-          ["CASH", "Dinheiro"],
-          ["CREDIT_MACHINE", "Crédito"],
-          ["DEBIT_MACHINE", "Débito"],
-          ["PIX_EXTERNAL", "Pix"],
-          ["VOUCHER", "Voucher"],
+          ["CASH", t("overview.payments.cash")],
+          ["CREDIT_MACHINE", t("overview.payments.credit")],
+          ["DEBIT_MACHINE", t("overview.payments.debit")],
+          ["PIX_EXTERNAL", t("overview.payments.pix")],
+          ["VOUCHER", t("overview.payments.voucher")],
         ] as const
       )
         .map(([key, label]) => ({
@@ -1853,14 +1875,14 @@ function OverviewShiftPanel({
   return (
     <article className="ros-overview-horizon is-shift">
       <header>
-        <span>Turno · acumulado</span>
-        <h3>Financeiro e entregas</h3>
+        <span>{t("overview.shiftPanel.kicker")}</span>
+        <h3>{t("overview.shiftPanel.title")}</h3>
       </header>
       <div className="ros-overview-shift-block">
         <section>
           <div className="ros-overview-subhead">
-            <span>Caixa</span>
-            <button type="button" onClick={onGoToCash}>Abrir</button>
+            <span>{t("overview.shiftPanel.cash")}</span>
+            <button type="button" onClick={onGoToCash}>{t("overview.shiftPanel.open")}</button>
           </div>
           {cashState !== "ready" ? (
             <OverviewInlineState state={cashState} onRetry={onRetry} />
@@ -1868,9 +1890,9 @@ function OverviewShiftPanel({
             <>
               <strong className="ros-overview-shift-value">{formatMoney(cashSummary.totals.grossPaymentsCents)}</strong>
               <dl className="ros-overview-mini-stats">
-                <div><dt>Contas</dt><dd>{cashSummary.totals.closedBillsCount}</dd></div>
-                <div><dt>Ticket médio</dt><dd>{avgTicketCents ? formatMoney(avgTicketCents) : "—"}</dd></div>
-                <div><dt>Dinheiro esperado</dt><dd>{formatMoney(cashSummary.cash.expectedCashCents)}</dd></div>
+                <div><dt>{t("overview.shiftPanel.bills")}</dt><dd>{cashSummary.totals.closedBillsCount}</dd></div>
+                <div><dt>{t("overview.shiftPanel.avgTicket")}</dt><dd>{avgTicketCents ? formatMoney(avgTicketCents) : "—"}</dd></div>
+                <div><dt>{t("overview.shiftPanel.expectedCash")}</dt><dd>{formatMoney(cashSummary.cash.expectedCashCents)}</dd></div>
               </dl>
               {paymentRows.length > 0 && (
                 <ul className="ros-overview-payment-list">
@@ -1883,42 +1905,42 @@ function OverviewShiftPanel({
                 </ul>
               )}
               <button type="button" className="ros-overview-inline-action" onClick={onGoToBilling}>
-                Ver contas <ArrowUpRight size={14} aria-hidden="true" />
+                {t("overview.shiftPanel.seeBills")} <ArrowUpRight size={14} aria-hidden="true" />
               </button>
             </>
           ) : (
             <div className="ros-overview-inline-empty">
-              <strong>Caixa fechado</strong>
-              <span>O acumulado começa quando um caixa for aberto.</span>
+              <strong>{t("overview.shiftPanel.cashClosedTitle")}</strong>
+              <span>{t("overview.shiftPanel.cashClosedBody")}</span>
             </div>
           )}
         </section>
 
         <section>
           <div className="ros-overview-subhead">
-            <span>Delivery</span>
-            <button type="button" onClick={onGoToDelivery}>Abrir</button>
+            <span>{t("overview.shiftPanel.delivery")}</span>
+            <button type="button" onClick={onGoToDelivery}>{t("overview.shiftPanel.open")}</button>
           </div>
           {deliveryState !== "ready" ? (
             <OverviewInlineState state={deliveryState} onRetry={onRetry} />
           ) : deliveryOverview ? (
             <>
-              <strong className="ros-overview-shift-value">{deliveryActive} em curso</strong>
+              <strong className="ros-overview-shift-value">{t("overview.shiftPanel.inProgress", { count: deliveryActive })}</strong>
               <dl className="ros-overview-mini-stats">
-                <div><dt>Aguardando</dt><dd>{deliveryOverview.stats.pending}</dd></div>
-                <div><dt>Em rota</dt><dd>{deliveryOverview.stats.dispatched}</dd></div>
-                <div><dt>Concluídas</dt><dd>{deliveryOverview.stats.deliveredToday}</dd></div>
+                <div><dt>{t("overview.shiftPanel.waiting")}</dt><dd>{deliveryOverview.stats.pending}</dd></div>
+                <div><dt>{t("overview.shiftPanel.enRoute")}</dt><dd>{deliveryOverview.stats.dispatched}</dd></div>
+                <div><dt>{t("overview.shiftPanel.completed")}</dt><dd>{deliveryOverview.stats.deliveredToday}</dd></div>
               </dl>
               <p className={deliveryOverview.intel.late.length > 0 ? "ros-overview-risk-note" : "ros-overview-ok-note"}>
                 {deliveryOverview.intel.late.length > 0
-                  ? `${deliveryOverview.intel.late.length} rota${deliveryOverview.intel.late.length === 1 ? "" : "s"} com atraso confirmado.`
-                  : "Rotas no prazo nesta leitura."}
+                  ? t("overview.shiftPanel.lateRoutes", { count: deliveryOverview.intel.late.length })
+                  : t("overview.shiftPanel.onTime")}
               </p>
             </>
           ) : (
             <div className="ros-overview-inline-empty">
-              <strong>Sem entregas no turno</strong>
-              <span>A malha aparece aqui quando houver atividade.</span>
+              <strong>{t("overview.shiftPanel.noDeliveriesTitle")}</strong>
+              <span>{t("overview.shiftPanel.noDeliveriesBody")}</span>
             </div>
           )}
         </section>
@@ -1934,17 +1956,18 @@ function OverviewInlineState({
   state: Exclude<OverviewSourceState, "ready">;
   onRetry: () => void;
 }) {
+  const { t } = useTranslation();
   const message =
     state === "loading"
-      ? "Atualizando a fonte..."
+      ? t("overview.inlineState.loading")
       : state === "error"
-        ? "A fonte não respondeu."
-        : "Fonte não disponível para este perfil.";
+        ? t("overview.inlineState.error")
+        : t("overview.inlineState.unavailable");
 
   return (
     <div className={`ros-overview-inline-state is-${state}`} aria-live={state === "error" ? "assertive" : "polite"}>
       <span>{message}</span>
-      {state === "error" && <button type="button" onClick={onRetry}>Tentar novamente</button>}
+      {state === "error" && <button type="button" onClick={onRetry}>{t("overview.common.retry")}</button>}
     </div>
   );
 }
@@ -1962,41 +1985,42 @@ function OverviewTrendPanel({
   lastCashDifferenceCents: number | null;
   deliveryOverview: DeliveryOverview | null;
 }) {
+  const { t } = useTranslation();
   return (
     <article className="ros-overview-horizon is-trend">
       <header>
-        <span>Tendência · comparável</span>
-        <h3>Histórico sem adivinhação</h3>
+        <span>{t("overview.trend.kicker")}</span>
+        <h3>{t("overview.trend.title")}</h3>
       </header>
       <div className="ros-overview-trend-primary">
-        <span>Último fechamento</span>
+        <span>{t("overview.trend.lastClose")}</span>
         <strong>
           {lastCashDifferenceCents === null
-            ? "Base em formação"
+            ? t("overview.trend.baseForming")
             : formatSignedMoney(lastCashDifferenceCents)}
         </strong>
         <p>
           {lastCashDifferenceCents === null
-            ? "Ainda não há um fechamento comparável válido."
-            : "Diferença entre o caixa esperado e o realizado no último fechamento."}
+            ? t("overview.trend.noComparableClose")
+            : t("overview.trend.closeDifference")}
         </p>
       </div>
       <dl className="ros-overview-trend-context">
         <div>
-          <dt>Referência atual, fora da tendência</dt>
+          <dt>{t("overview.trend.currentReference")}</dt>
           <dd>
             {topConsumption
-              ? `${topConsumption.table.name ?? `Mesa ${topConsumption.table.code}`} · ${formatMoney(topConsumption.meta.billCents)}`
-              : "Nenhum consumo aberto"}
+              ? `${topConsumption.table.name ?? t("overview.common.tableFallback", { code: topConsumption.table.code })} · ${formatMoney(topConsumption.meta.billCents)}`
+              : t("overview.trend.noOpenConsumption")}
           </dd>
         </div>
         <div>
-          <dt>Volume do turno, fora da tendência</dt>
-          <dd>{deliveryOverview?.stats.deliveredToday ?? 0} entregas concluídas</dd>
+          <dt>{t("overview.trend.shiftVolume")}</dt>
+          <dd>{t("overview.trend.deliveriesDone", { count: deliveryOverview?.stats.deliveredToday ?? 0 })}</dd>
         </div>
       </dl>
       <p className="ros-overview-honesty-note">
-        A central só mostrará uma curva quando existir série histórica suficiente; até lá, não fabrica direção.
+        {t("overview.trend.honestyNote")}
       </p>
     </article>
   );
@@ -2034,6 +2058,7 @@ function FloorSection({
   ) => Promise<void>;
   onRefresh: () => Promise<void>;
 }) {
+  const { t } = useTranslation();
   const [editingMap, setEditingMap] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [seedError, setSeedError] = useState<string | null>(null);
@@ -2049,7 +2074,7 @@ function FloorSection({
       setSeedError(
         err instanceof ApiError
           ? err.message
-          : "Não foi possível criar o mapa padrão.",
+          : t("overview.floor.seedError"),
       );
     } finally {
       setSeeding(false);
@@ -2062,11 +2087,11 @@ function FloorSection({
         <section className="panel panel-large floor-page-panel">
           <PanelHeader
             icon={<Map />}
-            title="Seu salão começa aqui"
-            subtitle="Monte o espaço para ativar a operação em tempo real."
+            title={t("overview.floor.emptyTitle")}
+            subtitle={t("overview.floor.emptySubtitle")}
           />
           <div className="empty-state floor-empty-state">
-            <p>Nenhuma mesa cadastrada para esta filial.</p>
+            <p>{t("overview.floor.noTables")}</p>
             {canEditMap && (
               <button
                 type="button"
@@ -2074,7 +2099,7 @@ function FloorSection({
                 onClick={() => void handleSeedDefault()}
                 disabled={seeding}
               >
-                {seeding ? "Criando salão..." : "Criar salão padrão (8 mesas)"}
+                {seeding ? t("overview.floor.creating") : t("overview.floor.createDefault")}
               </button>
             )}
             {seedError && <span className="floor-empty-error">{seedError}</span>}
@@ -2132,6 +2157,7 @@ function TablesSection({
     status: TableStatus,
   ) => Promise<void>;
 }) {
+  const { t } = useTranslation();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<
     TableStatus | "ALL" | "ATTENTION"
@@ -2159,7 +2185,7 @@ function TablesSection({
       table.floorArea?.name?.toLocaleLowerCase().includes(normalizedSearch)
     );
   });
-  const tableGroups = [...groupTablesByArea(visibleTables).entries()];
+  const tableGroups = [...groupTablesByArea(visibleTables, t).entries()];
   const occupiedCount = tables.filter((table) =>
     ["OCCUPIED", "WAITING_SERVICE", "ORDER_IN_PROGRESS"].includes(table.status),
   ).length;
@@ -2167,7 +2193,7 @@ function TablesSection({
     ["WAITING_SERVICE", "WAITING_PAYMENT", "DIRTY"].includes(table.status),
   ).length;
   const readyCount = tables.reduce(
-    (total, table) => total + getTableDirectoryMeta(table).readyCount,
+    (total, table) => total + getTableDirectoryMeta(table, t).readyCount,
     0,
   );
   const availableCount = tables.filter(
@@ -2183,22 +2209,22 @@ function TablesSection({
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Buscar mesa ou área"
+              placeholder={t("overview.tables.searchPlaceholder")}
             />
           </label>
 
           <div
             className="table-directory-filters"
             role="group"
-            aria-label="Filtrar mesas"
+            aria-label={t("overview.tables.filterAria")}
           >
             {[
-              ["ALL", "Todas"],
-              ["AVAILABLE", "Livres"],
-              ["OCCUPIED", "Ocupadas"],
-              ["ORDER_IN_PROGRESS", "Produção"],
-              ["WAITING_PAYMENT", "Conta"],
-              ["ATTENTION", "Atenção"],
+              ["ALL", t("overview.tables.filters.all")],
+              ["AVAILABLE", t("overview.tables.filters.available")],
+              ["OCCUPIED", t("overview.tables.filters.occupied")],
+              ["ORDER_IN_PROGRESS", t("overview.tables.filters.production")],
+              ["WAITING_PAYMENT", t("overview.tables.filters.payment")],
+              ["ATTENTION", t("overview.tables.filters.attention")],
             ].map(([value, label]) => (
               <button
                 key={value}
@@ -2214,44 +2240,44 @@ function TablesSection({
           </div>
 
           <span className="table-directory-count">
-            {visibleTables.length} mesa{visibleTables.length === 1 ? "" : "s"}
+            {t("overview.tables.count", { count: visibleTables.length })}
           </span>
         </div>
 
         <div
           className="table-directory-mobile-summary"
-          aria-label="Resumo das mesas"
+          aria-label={t("overview.tables.summaryAria")}
         >
-          <strong>{tables.length} mesas</strong>
-          <span>{occupiedCount} ocupada{occupiedCount === 1 ? "" : "s"}</span>
-          <span>{availableCount} livre{availableCount === 1 ? "" : "s"}</span>
+          <strong>{t("overview.tables.count", { count: tables.length })}</strong>
+          <span>{t("overview.tables.occupiedCount", { count: occupiedCount })}</span>
+          <span>{t("overview.tables.freeCount", { count: availableCount })}</span>
           <span className={actionCount > 0 ? "needs-action" : ""}>
-            {actionCount} atenção
+            {t("overview.tables.attentionCount", { count: actionCount })}
           </span>
         </div>
 
         <div className="table-directory-overview">
           <div>
-            <span>Em atendimento</span>
+            <span>{t("overview.tables.inService")}</span>
             <strong>{occupiedCount}</strong>
-            <small>mesas com sessão ativa</small>
+            <small>{t("overview.tables.inServiceDetail")}</small>
           </div>
           <div>
-            <span>Itens prontos</span>
+            <span>{t("overview.tables.readyItems")}</span>
             <strong>{readyCount}</strong>
-            <small>aguardando entrega</small>
+            <small>{t("overview.tables.readyItemsDetail")}</small>
           </div>
           <div className={actionCount > 0 ? "needs-action" : ""}>
-            <span>Precisam de ação</span>
+            <span>{t("overview.tables.needAction")}</span>
             <strong>{actionCount}</strong>
-            <small>atendimento, conta ou limpeza</small>
+            <small>{t("overview.tables.needActionDetail")}</small>
           </div>
           <div>
-            <span>Disponibilidade</span>
+            <span>{t("overview.tables.availability")}</span>
             <strong>
               {availableCount}
             </strong>
-            <small>mesas livres agora</small>
+            <small>{t("overview.tables.availabilityDetail")}</small>
           </div>
         </div>
 
@@ -2260,17 +2286,17 @@ function TablesSection({
             <section key={area} className="table-area-group">
               <header>
                 <div>
-                  <span>Área do salão</span>
+                  <span>{t("overview.tables.areaKicker")}</span>
                   <h3>{area}</h3>
                 </div>
-                <strong>{areaTables.length} mesas</strong>
+                <strong>{t("overview.tables.count", { count: areaTables.length })}</strong>
               </header>
 
               <div className="table-visual-grid">
                 {areaTables.map((table) => {
                   const hasOpenSession = Boolean(table.currentSessionId);
                   const statusClass = getTableStatusClass(table.status);
-                  const meta = getTableDirectoryMeta(table);
+                  const meta = getTableDirectoryMeta(table, t);
 
                   return (
                     <article
@@ -2287,30 +2313,30 @@ function TablesSection({
                         </div>
                         <div>
                           <small>{area}</small>
-                          <h4>{table.name ?? `Mesa ${table.code}`}</h4>
+                          <h4>{table.name ?? t("overview.common.tableFallback", { code: table.code })}</h4>
                         </div>
-                        <b>{statusLabel[table.status] ?? table.status}</b>
+                        <b>{tableStatusLabel(t, table.status)}</b>
                       </header>
 
                       <div className="table-visual-main">
                         <div>
                           <Users size={16} />
-                          <span>Pessoas</span>
+                          <span>{t("overview.tables.people")}</span>
                           <strong>{meta.partyValue}</strong>
                         </div>
                         <div>
                           <Clock size={16} />
-                          <span>Tempo</span>
+                          <span>{t("overview.tables.time")}</span>
                           <strong>{meta.elapsed}</strong>
                         </div>
                         <div>
                           <ReceiptText size={16} />
-                          <span>Pedidos</span>
+                          <span>{t("overview.tables.orders")}</span>
                           <strong>{meta.orderCount}</strong>
                         </div>
                         <div>
                           <CircleDollarSign size={16} />
-                          <span>Conta</span>
+                          <span>{t("overview.tables.bill")}</span>
                           <strong>{meta.billLabel}</strong>
                         </div>
                       </div>
@@ -2326,20 +2352,20 @@ function TablesSection({
                         <div className="table-production-flow">
                           <span>
                             <ChefHat size={14} />
-                            {meta.preparingCount} em preparo
+                            {t("overview.tables.inPrep", { count: meta.preparingCount })}
                           </span>
                           <span
                             className={meta.readyCount > 0 ? "is-ready" : ""}
                           >
                             <PackageCheck size={14} />
-                            {meta.readyCount} pronto
+                            {t("overview.tables.ready", { count: meta.readyCount })}
                           </span>
                         </div>
                       )}
 
                       <footer>
                         <span>
-                          {statusDescription[table.status] ?? table.status}
+                          {tableStatusDescription(t, table.status)}
                         </span>
                         <div>
                           {table.status === "BLOCKED" && (
@@ -2349,7 +2375,7 @@ function TablesSection({
                                 void onChangeStatus(table, "AVAILABLE")
                               }
                             >
-                              Liberar
+                              {t("overview.tables.release")}
                             </button>
                           )}
                           {table.status === "DIRTY" && (
@@ -2359,7 +2385,7 @@ function TablesSection({
                                 void onChangeStatus(table, "AVAILABLE")
                               }
                             >
-                              Marcar limpa
+                              {t("overview.tables.markClean")}
                             </button>
                           )}
                           <button
@@ -2368,6 +2394,7 @@ function TablesSection({
                             onClick={() => onSelectTable(table.id)}
                           >
                             {getTablePrimaryActionLabel(
+                              t,
                               table,
                               meta,
                               hasOpenSession,
@@ -2386,7 +2413,7 @@ function TablesSection({
 
         {visibleTables.length === 0 && (
           <div className="table-directory-empty">
-            Nenhuma mesa corresponde ao filtro atual.
+            {t("overview.tables.emptyFilter")}
           </div>
         )}
       </section>
@@ -2476,7 +2503,7 @@ function getTableStatusClass(status: string) {
   return `table-status-${normalized}`;
 }
 
-function getTableDirectoryMeta(table: RestaurantTable) {
+function getTableDirectoryMeta(table: RestaurantTable, t: TFunction) {
   const session = table.sessions?.[0];
   const orders = session?.orders ?? [];
   const activeOrders = orders.filter(
@@ -2493,12 +2520,12 @@ function getTableDirectoryMeta(table: RestaurantTable) {
 
   if (!session) {
     return {
-      partyLabel: `${table.capacity} lugares`,
+      partyLabel: t("overview.tables.meta.seats", { count: table.capacity }),
       partyValue: `0/${table.capacity}`,
-      elapsed: "Livre",
-      orderLabel: "Sem pedidos",
+      elapsed: t("overview.tables.meta.free"),
+      orderLabel: t("overview.tables.meta.noOrders"),
       orderCount: 0,
-      billLabel: "R$ 0,00",
+      billLabel: formatMoney(0),
       preparingCount: 0,
       readyCount: 0,
     };
@@ -2506,15 +2533,17 @@ function getTableDirectoryMeta(table: RestaurantTable) {
 
   const orderLabel =
     readyTickets > 0
-      ? `${readyTickets} pronto${readyTickets === 1 ? "" : "s"}`
+      ? t("overview.tables.meta.ready", { count: readyTickets })
       : activeOrders.length > 0
-        ? `${activeOrders.length} em produção`
+        ? t("overview.tables.meta.inProduction", { count: activeOrders.length })
         : orders.length > 0
-          ? `${orders.length} pedido${orders.length === 1 ? "" : "s"}`
-          : "Sem pedidos";
+          ? t("overview.tables.meta.orders", { count: orders.length })
+          : t("overview.tables.meta.noOrders");
 
   return {
-    partyLabel: `${session.partySize ?? table.capacity} pessoas`,
+    partyLabel: t("overview.tables.meta.people", {
+      count: session.partySize ?? table.capacity,
+    }),
     partyValue: `${session.partySize ?? table.capacity}/${table.capacity}`,
     elapsed: formatElapsed(session.openedAt),
     orderLabel,
@@ -2526,16 +2555,23 @@ function getTableDirectoryMeta(table: RestaurantTable) {
 }
 
 function getTablePrimaryActionLabel(
+  t: TFunction,
   table: RestaurantTable,
   meta: ReturnType<typeof getTableDirectoryMeta>,
   hasOpenSession: boolean,
   canDeliverReady: boolean,
 ) {
-  if (meta.readyCount > 0 && canDeliverReady) return "Entregar itens";
-  if (table.status === "WAITING_PAYMENT") return "Receber";
-  if (table.status === "BLOCKED") return "Ver bloqueio";
-  if (table.status === "DIRTY") return "Ver limpeza";
-  return hasOpenSession ? "Atender" : "Abrir mesa";
+  if (meta.readyCount > 0 && canDeliverReady) {
+    return t("overview.tables.action.deliverItems");
+  }
+  if (table.status === "WAITING_PAYMENT") {
+    return t("overview.tables.action.receive");
+  }
+  if (table.status === "BLOCKED") return t("overview.tables.action.viewBlock");
+  if (table.status === "DIRTY") return t("overview.tables.action.viewCleaning");
+  return hasOpenSession
+    ? t("overview.tables.action.serve")
+    : t("overview.tables.action.openTable");
 }
 
 function canDeliverReadyItems(
@@ -2556,11 +2592,11 @@ function canDeliverReadyItems(
   );
 }
 
-function groupTablesByArea(tables: RestaurantTable[]) {
+function groupTablesByArea(tables: RestaurantTable[], t: TFunction) {
   const groups = new globalThis.Map<string, RestaurantTable[]>();
 
   for (const table of tables) {
-    const area = table.floorArea?.name ?? "Salão principal";
+    const area = table.floorArea?.name ?? t("overview.tables.mainArea");
     groups.set(area, [...(groups.get(area) ?? []), table]);
   }
 
@@ -2579,6 +2615,7 @@ function formatElapsed(value: string) {
 function getOperationalProfile(
   roles: string[],
   permissions: string[],
+  t: TFunction,
 ): {
   label: string;
   defaultSection: AppSection;
@@ -2587,7 +2624,7 @@ function getOperationalProfile(
 } {
   if (roles.includes("owner") || roles.includes("manager")) {
     return {
-      label: "Gestão e operação",
+      label: t("overview.profile.management"),
       defaultSection: "floor",
       sections: [
         "overview",
@@ -2616,7 +2653,7 @@ function getOperationalProfile(
 
   if (roles.includes("kitchen")) {
     return {
-      label: "Estação de cozinha",
+      label: t("overview.profile.kitchen"),
       defaultSection: "kitchen",
       sections: ["kitchen"],
       focused: true,
@@ -2625,7 +2662,7 @@ function getOperationalProfile(
 
   if (roles.includes("bar")) {
     return {
-      label: "Estação de bar",
+      label: t("overview.profile.bar"),
       defaultSection: "bar",
       sections: ["bar"],
       focused: true,
@@ -2634,7 +2671,7 @@ function getOperationalProfile(
 
   if (roles.includes("cashier")) {
     return {
-      label: "Frente de caixa",
+      label: t("overview.profile.cashier"),
       defaultSection: "billing",
       sections: ["billing", "cash"],
       focused: true,
@@ -2643,7 +2680,7 @@ function getOperationalProfile(
 
   if (roles.includes("waiter")) {
     return {
-      label: "Atendimento de salão",
+      label: t("overview.profile.waiter"),
       defaultSection: "tables",
       sections: ["tables", "floor", "orders"],
       focused: true,
@@ -2652,7 +2689,7 @@ function getOperationalProfile(
 
   if (roles.includes("stock")) {
     return {
-      label: "Estoque e compras",
+      label: t("overview.profile.stock"),
       defaultSection: "inventory",
       sections: ["inventory", "menu"],
       focused: true,
@@ -2671,7 +2708,7 @@ function getOperationalProfile(
   }
 
   return {
-    label: "Operação",
+    label: t("overview.profile.operation"),
     defaultSection: sections[0] ?? "overview",
     sections: sections.length > 0 ? sections : ["overview"],
     focused: true,

@@ -9,6 +9,7 @@ import {
   Wine,
   X,
 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import type { KitchenTicket } from "../../lib/api";
 import { formatTime } from "../../ui/formatters";
 import { ModifierSummary } from "../modifiers/ModifierSummary";
@@ -52,8 +53,9 @@ export function ProductionTicketPanel({
   onAction: (ticket: KitchenTicket, action: ProductionTicketAction) => void;
   onItemReady: (ticket: KitchenTicket, orderItemId: string) => void;
 }) {
+  const { t } = useTranslation();
   const items = ticket.items ?? [];
-  const action = getPrimaryTicketAction(ticket);
+  const action = getPrimaryTicketAction(t, ticket);
   const prepMinutes = getTicketPrepMinutes(ticket, 20);
   const elapsedSeconds = getTicketElapsedSeconds(ticket, now);
   const overdue =
@@ -61,15 +63,15 @@ export function ProductionTicketPanel({
     elapsedSeconds >= prepMinutes * 60;
 
   const steps: TimelineStep[] = [
-    { label: "Recebido", at: ticket.createdAt, done: true },
+    { label: t("kds.panel.received"), at: ticket.createdAt, done: true },
     {
-      label: "Em preparo",
+      label: t("kds.panel.preparing"),
       at: ticket.startedAt,
       done: Boolean(ticket.startedAt),
     },
-    { label: "Pronto", at: ticket.readyAt, done: Boolean(ticket.readyAt) },
+    { label: t("kds.panel.ready"), at: ticket.readyAt, done: Boolean(ticket.readyAt) },
     {
-      label: "Entregue",
+      label: t("kds.panel.delivered"),
       at: ticket.deliveredAt,
       done: Boolean(ticket.deliveredAt),
     },
@@ -83,12 +85,12 @@ export function ProductionTicketPanel({
         : permissions.canDeliver;
 
   return (
-    <aside className="production-detail-panel" aria-label="Detalhe do ticket">
+    <aside className="production-detail-panel" aria-label={t("kds.panel.aria")}>
       <header className="production-detail-head">
         <div>
           <strong>{getTableLabel(ticket)}</strong>
           <span>
-            {ticket.order?.code ?? `Pedido #${shortProductionId(ticket.orderId)}`}
+            {ticket.order?.code ?? t("kds.ticket.orderCode", { code: shortProductionId(ticket.orderId) })}
             {ticket.order?.session?.waiterName
               ? ` · ${ticket.order.session.waiterName}`
               : ""}
@@ -100,7 +102,7 @@ export function ProductionTicketPanel({
           type="button"
           className="production-detail-close"
           onClick={onClose}
-          aria-label="Fechar painel"
+          aria-label={t("kds.panel.close")}
         >
           <X size={18} />
         </button>
@@ -113,12 +115,10 @@ export function ProductionTicketPanel({
         </span>
         <span className="production-detail-chip">
           {kind === "bar" ? <Wine size={13} /> : <ChefHat size={13} />}
-          {ticket.kitchenStation?.name ?? "Sem estação"}
+          {ticket.kitchenStation?.name ?? t("kds.ticket.noStation")}
         </span>
         <span className="production-detail-chip">
-          {productionStatusLabel[
-            ticket.status as keyof typeof productionStatusLabel
-          ] ?? ticket.status}
+          {productionStatusLabel(t, ticket.status)}
         </span>
       </div>
 
@@ -156,7 +156,7 @@ export function ProductionTicketPanel({
                   onClick={() =>
                     canBump && onItemReady(ticket, item.orderItemId)
                   }
-                  aria-label={done ? "Item pronto" : "Marcar item pronto"}
+                  aria-label={done ? t("kds.ticket.itemReady") : t("kds.panel.markReady")}
                 >
                   <CheckCircle2 size={15} />
                 </button>
@@ -164,12 +164,12 @@ export function ProductionTicketPanel({
               <div>
                 <strong>{item.orderItem?.quantity ?? 1}x</strong>{" "}
                 <span>
-                  {item.orderItem?.product?.name ?? `Item ${item.orderItemId}`}
+                  {item.orderItem?.product?.name ?? t("kds.ticket.itemFallback", { id: item.orderItemId })}
                 </span>
                 <ModifierSummary modifiers={item.orderItem?.modifiers ?? []} />
                 {item.orderItem?.notes && (
                   <p className="production-item-note">
-                    Obs: {item.orderItem.notes}
+                    {t("kds.ticket.notes", { notes: item.orderItem.notes })}
                   </p>
                 )}
               </div>
@@ -187,7 +187,7 @@ export function ProductionTicketPanel({
           {action.id === "start" && <PlayCircle size={19} />}
           {action.id === "ready" && <CheckCircle2 size={19} />}
           {action.id === "deliver" && <PackageCheck size={19} />}
-          {busy ? "Atualizando..." : action.label}
+          {busy ? t("kds.ticket.updating") : action.label}
         </button>
       )}
     </aside>

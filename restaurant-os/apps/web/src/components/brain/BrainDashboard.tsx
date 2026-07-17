@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import {
   Activity,
   BrainCircuit,
@@ -59,16 +60,16 @@ import {
   AGENT_COLOR,
   AGENT_FALLBACK_ICON,
   AGENT_ICON,
-  AGENT_STATE_LABEL,
-  COUNCIL_ACT_LABEL,
+  agentStateLabel,
+  councilActLabel,
   SINAPSE_NAME,
 } from "./agents";
 
-const RISK_LABEL: Record<OperationalRiskLevel, string> = {
-  NORMAL: "Normal",
-  ATTENTION: "Atenção",
-  OVERLOAD: "Sobrecarga",
-  CRITICAL: "Crítico",
+const RISK_KEY: Record<OperationalRiskLevel, string> = {
+  NORMAL: "brain.dashboard.risk.normal",
+  ATTENTION: "brain.dashboard.risk.attention",
+  OVERLOAD: "brain.dashboard.risk.overload",
+  CRITICAL: "brain.dashboard.risk.critical",
 };
 const RISK_CLASS: Record<OperationalRiskLevel, string> = {
   NORMAL: "is-success",
@@ -77,48 +78,48 @@ const RISK_CLASS: Record<OperationalRiskLevel, string> = {
   CRITICAL: "is-danger",
 };
 
-const LEARNING_KIND_LABEL: Record<string, string> = {
-  load: "Carga operacional",
-  deadline_breach: "Prazos estourados",
-  ranking: "Fila de preparo",
-  table: "Mesas do salão",
-  salon: "Salão (padrões/previsão)",
-  other: "Outros",
+const LEARNING_KIND_KEY: Record<string, string> = {
+  load: "brain.dashboard.learningKind.load",
+  deadline_breach: "brain.dashboard.learningKind.deadlineBreach",
+  ranking: "brain.dashboard.learningKind.ranking",
+  table: "brain.dashboard.learningKind.table",
+  salon: "brain.dashboard.learningKind.salon",
+  other: "brain.dashboard.learningKind.other",
 };
 
-// Passo 2: rótulos do crédito aprendido por tipo × contexto (bandit).
-const CREDIT_KIND_LABEL: Record<string, string> = {
-  table: "Mesas",
-  stock: "Estoque",
-  menu: "Cardápio",
-  forecast: "Previsão",
-  pattern: "Padrão de salão",
-  load: "Carga",
-  deadline: "Prazos",
-  rank: "Fila de preparo",
-  salon: "Salão",
-  customer: "Clientes",
+// Passo 2: rotulos do credito aprendido por tipo × contexto (bandit).
+const CREDIT_KIND_KEY: Record<string, string> = {
+  table: "brain.dashboard.creditKind.table",
+  stock: "brain.dashboard.creditKind.stock",
+  menu: "brain.dashboard.creditKind.menu",
+  forecast: "brain.dashboard.creditKind.forecast",
+  pattern: "brain.dashboard.creditKind.pattern",
+  load: "brain.dashboard.creditKind.load",
+  deadline: "brain.dashboard.creditKind.deadline",
+  rank: "brain.dashboard.creditKind.rank",
+  salon: "brain.dashboard.creditKind.salon",
+  customer: "brain.dashboard.creditKind.customer",
 };
-const CREDIT_BUCKET_LABEL: Record<string, string> = {
-  manha: "manhã",
-  almoco: "almoço",
-  tarde: "tarde",
-  jantar: "jantar",
-  noite: "noite",
+const CREDIT_BUCKET_KEY: Record<string, string> = {
+  manha: "brain.dashboard.creditBucket.morning",
+  almoco: "brain.dashboard.creditBucket.lunch",
+  tarde: "brain.dashboard.creditBucket.afternoon",
+  jantar: "brain.dashboard.creditBucket.dinner",
+  noite: "brain.dashboard.creditBucket.night",
 };
 
-// Os 5 degraus da escada de autonomia, do menos ao mais autônomo.
-const AUTONOMY_STEPS: { level: AutonomyLevel; short: string }[] = [
-  { level: "observe", short: "Observa" },
-  { level: "suggest", short: "Sugere" },
-  { level: "assist", short: "1 clique" },
-  { level: "confirm", short: "Confirma" },
-  { level: "auto", short: "Sozinha" },
+// Os 5 degraus da escada de autonomia, do menos ao mais autonomo.
+const AUTONOMY_STEPS: { level: AutonomyLevel; shortKey: string }[] = [
+  { level: "observe", shortKey: "brain.dashboard.autonomyStep.observe" },
+  { level: "suggest", shortKey: "brain.dashboard.autonomyStep.suggest" },
+  { level: "assist", shortKey: "brain.dashboard.autonomyStep.assist" },
+  { level: "confirm", shortKey: "brain.dashboard.autonomyStep.confirm" },
+  { level: "auto", shortKey: "brain.dashboard.autonomyStep.auto" },
 ];
 const autonomyStepIndex = (level: AutonomyLevel): number =>
   AUTONOMY_STEPS.findIndex((s) => s.level === level);
 
-/** Minutos → "Xh Ymin" compacto (impacto econômico). */
+/** Minutos → "Xh Ymin" compacto (impacto economico). */
 function formatMinutesShort(min: number): string {
   if (min < 60) return `${min}min`;
   const h = Math.floor(min / 60);
@@ -126,7 +127,7 @@ function formatMinutesShort(min: number): string {
   return m > 0 ? `${h}h ${m}min` : `${h}h`;
 }
 
-/** Cor de carga: verde tranquilo → âmbar sob pressão → vermelho crítico. */
+/** Cor de carga: verde tranquilo → ambar sob pressao → vermelho critico. */
 function loadColor(pct: number): string {
   if (pct >= 85) return "var(--ros-danger)";
   if (pct >= 50) return "var(--st-occupied)";
@@ -138,12 +139,12 @@ const ACTION_PERMISSION: Record<string, string> = {
   "table.mark_clean": "table.manage",
 };
 
-const DAYPART_LABEL: Record<string, string> = {
-  manha: "Manhã",
-  almoco: "Almoço",
-  tarde: "Tarde",
-  jantar: "Jantar",
-  noite: "Noite",
+const DAYPART_KEY: Record<string, string> = {
+  manha: "brain.dashboard.daypart.morning",
+  almoco: "brain.dashboard.daypart.lunch",
+  tarde: "brain.dashboard.daypart.afternoon",
+  jantar: "brain.dashboard.daypart.dinner",
+  noite: "brain.dashboard.daypart.night",
 };
 
 export function BrainDashboard({
@@ -235,6 +236,7 @@ export function BrainDashboard({
   onEnterCerebro: () => void;
   onEnterChat: () => void;
 }) {
+  const { t } = useTranslation();
   const { can } = usePermissions();
   const data = useBrainDashboard(token, brain, realtimeActive);
   const risk = brain?.riskLevel ?? "NORMAL";
@@ -249,7 +251,7 @@ export function BrainDashboard({
   const [discoveriesOpen, setDiscoveriesOpen] = useState(false);
   const [initiativeOpen, setInitiativeOpen] = useState(false);
 
-  // Relógio com segundos, como no design.
+  // Relogio com segundos, como no design.
   useEffect(() => {
     const timer = window.setInterval(() => setClock(new Date().toLocaleTimeString("pt-BR")), 1_000);
     return () => window.clearInterval(timer);
@@ -269,32 +271,32 @@ export function BrainDashboard({
     <div className="brain-dash">
       <div className="bd-toolbar">
         <span className="bd-branch">
-          {branchQuery.data?.name ?? "Filial"} <i>·</i> {clock}
+          {branchQuery.data?.name ?? t("brain.dashboard.toolbar.branchFallback")} <i>·</i> {clock}
         </span>
         <div className="bd-toolbar-actions">
           {council && (
             <Button variant="secondary" icon={<Users size={15} />} onClick={() => setCouncilOpen(true)}>
-              Conselho
+              {t("brain.dashboard.toolbar.council")}
             </Button>
           )}
           {menu && menu.itemsSampled > 0 && (
             <Button variant="secondary" icon={<UtensilsCrossed size={15} />} onClick={() => setMenuOpen(true)}>
-              Cardápio
+              {t("brain.dashboard.toolbar.menu")}
             </Button>
           )}
           {stock && stock.ingredientsSampled > 0 && (
             <Button variant="secondary" icon={<Boxes size={15} />} onClick={() => setStockOpen(true)}>
-              Estoque
+              {t("brain.dashboard.toolbar.stock")}
             </Button>
           )}
           {daily && (
             <Button variant="secondary" icon={<CalendarDays size={15} />} onClick={() => setDailyOpen(true)}>
-              Resumo do dia
+              {t("brain.dashboard.toolbar.daily")}
             </Button>
           )}
           {benchmark && benchmark.branches > 1 && (
             <Button variant="secondary" icon={<BarChart3 size={15} />} onClick={() => setBenchmarkOpen(true)}>
-              Benchmark
+              {t("brain.dashboard.toolbar.benchmark")}
             </Button>
           )}
           {(episodes.length > 0 || recall.length > 0) && (
@@ -304,17 +306,18 @@ export function BrainDashboard({
               className={recall.length > 0 ? "bd-btn-recall" : undefined}
               onClick={() => setMemoryOpen(true)}
             >
-              Memória{recall.length > 0 ? " · lembra" : ""}
+              {t("brain.dashboard.toolbar.memory")}
+              {recall.length > 0 ? t("brain.dashboard.toolbar.memoryRecalls") : ""}
             </Button>
           )}
           {metacognition && (
             <Button variant="secondary" icon={<GaugeIcon size={15} />} onClick={() => setMetacogOpen(true)}>
-              Autoconsciência
+              {t("brain.dashboard.toolbar.metacognition")}
             </Button>
           )}
           {hypotheses && hypotheses.items.length > 0 && (
             <Button variant="secondary" icon={<Moon size={15} />} onClick={() => setDiscoveriesOpen(true)}>
-              Descobertas
+              {t("brain.dashboard.toolbar.discoveries")}
             </Button>
           )}
           {initiative && (
@@ -324,23 +327,24 @@ export function BrainDashboard({
               className={initiative.nudges.length > 0 ? "bd-btn-recall" : undefined}
               onClick={() => setInitiativeOpen(true)}
             >
-              Iniciativa{initiative.nudges.length > 0 ? ` · ${initiative.nudges.length}` : ""}
+              {t("brain.dashboard.toolbar.initiative")}
+              {initiative.nudges.length > 0 ? ` · ${initiative.nudges.length}` : ""}
             </Button>
           )}
           <Button variant="secondary" icon={<Sparkles size={15} />} onClick={onEnterChat}>
-            Pergunte ao cérebro
+            {t("brain.dashboard.toolbar.askBrain")}
           </Button>
           <Button variant="primary" icon={<BrainCircuit size={15} />} onClick={onEnterCerebro}>
-            Entrar no Cérebro
+            {t("brain.dashboard.toolbar.enterBrain")}
           </Button>
         </div>
       </div>
 
       <PageHeader
-        kicker={`${SINAPSE_NAME.toUpperCase()} · IA OPERACIONAL`}
+        kicker={t("brain.dashboard.header.kicker", { name: SINAPSE_NAME.toUpperCase() })}
         kickerIcon={<Sparkles size={13} />}
-        title="Sinapse"
-        subtitle="A inteligência viva do Restaurant OS — dez agentes lendo a operação em tempo real, rastreáveis à verdade do salão."
+        title={SINAPSE_NAME}
+        subtitle={t("brain.dashboard.header.subtitle")}
         actions={
           <div className="bd-header-stats">
             <div className={`bd-risk-card ${RISK_CLASS[risk]}`}>
@@ -348,23 +352,23 @@ export function BrainDashboard({
                 <Activity size={17} />
               </span>
               <div>
-                <span className="bd-risk-eyebrow">Estado</span>
-                <strong>{RISK_LABEL[risk]}</strong>
+                <span className="bd-risk-eyebrow">{t("brain.dashboard.header.state")}</span>
+                <strong>{t(RISK_KEY[risk])}</strong>
               </div>
             </div>
             <div className="bd-stat-chip">
               <strong>{brain?.pulse ?? 0}</strong>
-              <span>eventos / 10min</span>
+              <span>{t("brain.dashboard.header.pulseUnit")}</span>
             </div>
             <div className="bd-stat-chip is-accent">
               <strong>{acceptanceRate != null ? `${Math.round(acceptanceRate * 100)}%` : "—"}</strong>
-              <span>aceitação IA</span>
+              <span>{t("brain.dashboard.header.acceptance")}</span>
             </div>
             <div className="bd-stat-chip is-success">
               <strong>
                 {resolution?.rate != null ? `${Math.round(resolution.rate * 100)}%` : "—"}
               </strong>
-              <span>resolvidas no mundo real</span>
+              <span>{t("brain.dashboard.header.resolvedReal")}</span>
             </div>
           </div>
         }
@@ -377,28 +381,28 @@ export function BrainDashboard({
               <Sparkles size={16} />
             </span>
             <div>
-              <strong>Impacto da Sinapse · últimos {economics.windowDays} dias</strong>
-              <p>Valor que se concretizou no mundo real (não estimativa de atividade).</p>
+              <strong>{t("brain.dashboard.impact.title", { name: SINAPSE_NAME, days: economics.windowDays })}</strong>
+              <p>{t("brain.dashboard.impact.subtitle")}</p>
             </div>
           </div>
           <div className="bd-impact-stats">
             <div className="bd-impact-stat">
               <strong>{formatMinutesShort(economics.realizedMinutes)}</strong>
-              <span>tempo operacional protegido</span>
+              <span>{t("brain.dashboard.impact.timeProtected")}</span>
             </div>
             <div className="bd-impact-stat is-money">
               <strong>{formatCurrency(economics.realizedCents)}</strong>
-              <span>giro de mesa protegido</span>
+              <span>{t("brain.dashboard.impact.turnProtected")}</span>
             </div>
             <div className="bd-impact-stat">
               <strong>{economics.hitRate != null ? `${Math.round(economics.hitRate * 100)}%` : "—"}</strong>
-              <span>{economics.resolved}/{economics.observed} concretizadas</span>
+              <span>{t("brain.dashboard.impact.realized", { resolved: economics.resolved, observed: economics.observed })}</span>
             </div>
           </div>
           <p className="bd-impact-foot">
-            Base: desfecho observado das recomendações + ticket médio real da casa
-            {economics.avgTicketCents ? ` (${formatCurrency(economics.avgTicketCents)})` : ""}.
-            R$ = 25% do ticket por giro liberado (conservador).
+            {t("brain.dashboard.impact.footBase")}
+            {economics.avgTicketCents ? ` (${formatCurrency(economics.avgTicketCents)})` : ""}.{" "}
+            {t("brain.dashboard.impact.footTail")}
           </p>
         </div>
       )}
@@ -407,9 +411,10 @@ export function BrainDashboard({
         <div className="bd-llm-banner">
           <TriangleAlert size={16} />
           <p>
-            <strong>Sinapse em modo local.</strong> Sem a chave do Claude
-            (<code>ANTHROPIC_API_KEY</code>), a IA responde por regras — sem o raciocínio
-            completo. Configure a chave no deploy (Railway) para ligar a inteligência de verdade.
+            <strong>{t("brain.dashboard.llmBanner.title", { name: SINAPSE_NAME })}</strong>{" "}
+            {t("brain.dashboard.llmBanner.before")}
+            <code>ANTHROPIC_API_KEY</code>
+            {t("brain.dashboard.llmBanner.after")}
           </p>
         </div>
       )}
@@ -433,7 +438,7 @@ export function BrainDashboard({
                   <div className="bd-agent-top">
                     <strong>{agent.name}</strong>
                     <span className={`bd-agent-state state-${agent.state}`}>
-                      {AGENT_STATE_LABEL[agent.state] ?? agent.state}
+                      {agentStateLabel(t, agent.state)}
                     </span>
                   </div>
                   <span className="bd-agent-role">{agent.role}</span>
@@ -448,36 +453,38 @@ export function BrainDashboard({
       <section className="bd-panel bd-vitals">
         <header className="bd-panel-head">
           <Activity size={16} />
-          <strong>Sinais vitais</strong>
-          <span className="bd-panel-updated">{realtimeActive ? "ao vivo · eventos do salão" : "atualizando por intervalo"}</span>
+          <strong>{t("brain.dashboard.vitals.title")}</strong>
+          <span className="bd-panel-updated">
+            {realtimeActive ? t("brain.dashboard.vitals.live") : t("brain.dashboard.vitals.polling")}
+          </span>
         </header>
         <div className="bd-gauges">
           <Gauge
             pct={data.vitals.cargaCozinhaPct}
             value={`${Math.round(data.vitals.cargaCozinhaPct)}%`}
-            label="Carga cozinha"
-            sub={`${data.vitals.pratosAtivos} prato(s) ativo(s)`}
+            label={t("brain.dashboard.vitals.kitchenLoad")}
+            sub={t("brain.dashboard.vitals.activeDishes", { count: data.vitals.pratosAtivos })}
             color={loadColor(data.vitals.cargaCozinhaPct)}
           />
           <Gauge
             pct={data.vitals.ocupacaoSalaoPct}
             value={`${data.vitals.ocupacaoSalaoPct}%`}
-            label="Ocupação salão"
-            sub={`${data.vitals.guests} de ${data.vitals.totalSeats} lugares`}
+            label={t("brain.dashboard.vitals.occupancy")}
+            sub={t("brain.dashboard.vitals.seats", { guests: data.vitals.guests, total: data.vitals.totalSeats })}
             color={loadColor(data.vitals.ocupacaoSalaoPct)}
           />
           <Gauge
             pct={Math.min(100, data.vitals.filaPagamento * 25)}
             value={String(data.vitals.filaPagamento)}
-            label="Fila pagamento"
-            sub={`${data.vitals.filaPagamento} mesa(s)`}
+            label={t("brain.dashboard.vitals.paymentQueue")}
+            sub={t("brain.dashboard.vitals.paymentTables", { count: data.vitals.filaPagamento })}
             color={data.vitals.filaPagamento >= 3 ? "var(--ros-danger)" : "var(--st-available)"}
           />
           <Gauge
             pct={Math.min(100, data.vitals.ritmoPedidos * 8)}
             value={`${data.vitals.ritmoPedidos}/h`}
-            label="Ritmo pedidos"
-            sub="última hora"
+            label={t("brain.dashboard.vitals.orderPace")}
+            sub={t("brain.dashboard.vitals.lastHour")}
             color="var(--st-progress)"
           />
         </div>
@@ -488,16 +495,16 @@ export function BrainDashboard({
           <section className="bd-panel">
             <header className="bd-panel-head">
               <TrendingUp size={16} />
-              <strong>Previsão do salão</strong>
+              <strong>{t("brain.dashboard.forecast.title")}</strong>
               <span className="bd-panel-updated">
                 {forecast ? (
                   <Badge tone={forecast.fillsInMin !== null ? "warning" : "success"} dot>
                     {forecast.fillsInMin !== null
-                      ? `lota em ~${forecast.fillsInMin}min`
-                      : "sem aperto previsto"}
+                      ? t("brain.dashboard.forecast.fills", { min: forecast.fillsInMin })
+                      : t("brain.dashboard.forecast.noPressure")}
                   </Badge>
                 ) : (
-                  "coletando padrão…"
+                  t("brain.dashboard.forecast.collecting")
                 )}
               </span>
             </header>
@@ -510,7 +517,9 @@ export function BrainDashboard({
                       : 0;
                     return (
                       <div key={window.atMin} className="bd-forecast-window">
-                        <span className="bd-forecast-at">+{window.atMin}min</span>
+                        <span className="bd-forecast-at">
+                          {t("brain.dashboard.forecast.atMin", { min: window.atMin })}
+                        </span>
                         <div className="bd-forecast-bar">
                           <span
                             style={{
@@ -525,42 +534,47 @@ export function BrainDashboard({
                           />
                         </div>
                         <span className="bd-forecast-detail">
-                          {window.expectedActive}/{forecast.totalTables} · {window.expectedFree} livre
-                          {window.expectedFree === 1 ? "" : "s"}
-                          {window.reservations > 0 && ` · ${window.reservations} reserva(s)`}
+                          {window.expectedActive}/{forecast.totalTables} ·{" "}
+                          {t("brain.dashboard.forecast.free", { count: window.expectedFree })}
+                          {window.reservations > 0 &&
+                            ` · ${t("brain.dashboard.forecast.reservations", { count: window.reservations })}`}
                         </span>
                       </div>
                     );
                   })}
                 </div>
                 <p className="bd-forecast-foot">
-                  Perfil aprendido + reservas confirmadas + giro atual · confiança{" "}
-                  {Math.round(forecast.confidence * 100)}% ({forecast.activeNow} ativas agora)
+                  {t("brain.dashboard.forecast.foot", {
+                    pct: Math.round(forecast.confidence * 100),
+                    active: forecast.activeNow,
+                  })}
                 </p>
                 {forecast.accuracy && forecast.accuracy.maeMesas !== null && (
                   <p className="bd-forecast-accuracy">
-                    <Check size={12} /> Mira medida: erra ±{forecast.accuracy.maeMesas} mesa
-                    {forecast.accuracy.maeMesas === 1 ? "" : "s"} em média
+                    <Check size={12} />{" "}
+                    {t("brain.dashboard.forecast.accuracy", { count: forecast.accuracy.maeMesas })}
                     {forecast.accuracy.directionalRate !== null &&
-                      ` · acerta a direção ${Math.round(forecast.accuracy.directionalRate * 100)}%`}{" "}
-                    ({forecast.accuracy.samples} previsões medidas)
+                      t("brain.dashboard.forecast.accuracyDirection", {
+                        pct: Math.round(forecast.accuracy.directionalRate * 100),
+                      })}{" "}
+                    {t("brain.dashboard.forecast.accuracySamples", { count: forecast.accuracy.samples })}
                   </p>
                 )}
               </div>
             ) : (
-              <p className="bd-learning-empty">
-                A previsão nasce do histórico da casa — o monitor de padrões ainda está coletando.
-              </p>
+              <p className="bd-learning-empty">{t("brain.dashboard.forecast.empty")}</p>
             )}
           </section>
 
           <section className="bd-panel">
             <header className="bd-panel-head">
               <GraduationCap size={16} />
-              <strong>Memória de aprendizado</strong>
+              <strong>{t("brain.dashboard.learning.title")}</strong>
               <span className="bd-panel-updated">
                 <Badge tone="primary" dot>
-                  {(learning?.memorySize ?? 0).toLocaleString("pt-BR")} registros
+                  {t("brain.dashboard.learning.records", {
+                    value: (learning?.memorySize ?? 0).toLocaleString("pt-BR"),
+                  })}
                 </Badge>
               </span>
             </header>
@@ -569,58 +583,68 @@ export function BrainDashboard({
                 <div>
                   <Database size={14} />
                   <strong>{(learning?.decisions ?? 0).toLocaleString("pt-BR")}</strong>
-                  <span>decisões registradas</span>
+                  <span>{t("brain.dashboard.learning.decisions")}</span>
                 </div>
                 <div>
                   <Check size={14} />
                   <strong>{(learning?.feedbacks ?? 0).toLocaleString("pt-BR")}</strong>
-                  <span>vereditos humanos</span>
+                  <span>{t("brain.dashboard.learning.verdicts")}</span>
                 </div>
               </div>
               {learning?.resolution && learning.resolution.observed > 0 && (
                 <p className="bd-learning-resolution">
-                  Desfecho real: <strong>
+                  {t("brain.dashboard.learning.outcomePrefix")}{" "}
+                  <strong>
                     {learning.resolution.rate !== null
                       ? `${Math.round(learning.resolution.rate * 100)}%`
                       : "—"}
                   </strong>{" "}
-                  das recomendações de mesa resolvidas
+                  {t("brain.dashboard.learning.outcomeSuffix")}
                   {learning.resolution.avgMinutes
-                    ? ` em ~${learning.resolution.avgMinutes}min`
+                    ? ` ${t("brain.dashboard.learning.outcomeIn", { min: learning.resolution.avgMinutes })}`
                     : ""}{" "}
-                  ({learning.resolution.observed} observada
-                  {learning.resolution.observed === 1 ? "" : "s"} · sem clique humano)
+                  {t("brain.dashboard.learning.outcomeObserved", { count: learning.resolution.observed })}
                 </p>
               )}
               {profile && profile.sessionsSampled > 0 && (
                 <div className="bd-profile">
                   <span className="bd-profile-label">
-                    O normal da casa <em>({profile.sessionsSampled} sessões · {profile.windowDays}d)</em>
+                    {t("brain.dashboard.learning.houseNormal")}{" "}
+                    <em>
+                      {t("brain.dashboard.learning.houseSample", {
+                        sessions: profile.sessionsSampled,
+                        days: profile.windowDays,
+                      })}
+                    </em>
                   </span>
                   <div className="bd-profile-chips">
                     {profile.stayOverallMin != null && (
                       <span className="bd-profile-chip">
-                        Permanência <strong>{formatElapsed(profile.stayOverallMin)}</strong>
+                        {t("brain.dashboard.learning.stay")} <strong>{formatElapsed(profile.stayOverallMin)}</strong>
                       </span>
                     )}
                     {profile.cleaningMedianMin != null && (
                       <span className="bd-profile-chip">
-                        Limpeza <strong>{profile.cleaningMedianMin}min</strong>
+                        {t("brain.dashboard.learning.cleaning")} <strong>{profile.cleaningMedianMin}min</strong>
                       </span>
                     )}
                     {profile.paymentMedianMin != null && (
                       <span className="bd-profile-chip">
-                        Espera pgto <strong>{formatElapsed(profile.paymentMedianMin)}</strong>
+                        {t("brain.dashboard.learning.paymentWait")} <strong>{formatElapsed(profile.paymentMedianMin)}</strong>
                       </span>
                     )}
                     {Object.entries(profile.prepByStation).map(([station, stat]) => (
                       <span key={station} className="bd-profile-chip">
-                        Preparo {station === "BAR" ? "bar" : "cozinha"} <strong>{stat.medianMin}min</strong>
+                        {station === "BAR"
+                          ? t("brain.dashboard.learning.prepBar")
+                          : t("brain.dashboard.learning.prepKitchen")}{" "}
+                        <strong>{stat.medianMin}min</strong>
                       </span>
                     ))}
                     {Object.entries(profile.ticketByDaypart).map(([daypart, stat]) => (
                       <span key={daypart} className="bd-profile-chip">
-                        Ticket {DAYPART_LABEL[daypart] ?? daypart}{" "}
+                        {t("brain.dashboard.learning.ticketPrefix")}{" "}
+                        {DAYPART_KEY[daypart] ? t(DAYPART_KEY[daypart]) : daypart}{" "}
                         <strong>{formatCurrency(stat.avgCents)}</strong>
                       </span>
                     ))}
@@ -633,26 +657,29 @@ export function BrainDashboard({
                     const rate = Math.round((kind.acceptanceRate ?? 0) * 100);
                     return (
                       <div key={kind.kind} className="bd-learning-kind">
-                        <span className="bd-learning-kind-label">{LEARNING_KIND_LABEL[kind.kind] ?? kind.kind}</span>
+                        <span className="bd-learning-kind-label">
+                          {LEARNING_KIND_KEY[kind.kind] ? t(LEARNING_KIND_KEY[kind.kind]) : kind.kind}
+                        </span>
                         <div className="bd-learning-bar">
                           <span style={{ width: `${rate}%`, background: rate >= 60 ? "var(--ros-success)" : rate >= 34 ? "var(--ros-warning)" : "var(--ros-danger)" }} />
                         </div>
                         <span className="bd-learning-kind-rate">
-                          {rate}% · {kind.accepted + kind.rejected} veredito(s)
+                          {t("brain.dashboard.learning.kindRate", {
+                            pct: rate,
+                            count: kind.accepted + kind.rejected,
+                          })}
                         </span>
                       </div>
                     );
                   })}
                 </div>
               ) : (
-                <p className="bd-learning-empty">
-                  A IA ainda não recebeu vereditos suficientes nesta janela — cada "Resolver" ou "Ignorar" vira memória e recalibra os próximos briefings.
-                </p>
+                <p className="bd-learning-empty">{t("brain.dashboard.learning.empty")}</p>
               )}
               {learningArms.length > 0 && (
                 <div className="bd-credit">
                   <span className="bd-credit-title">
-                    O que funciona, por contexto <i>· crédito medido (feedback + desfecho)</i>
+                    {t("brain.dashboard.credit.title")} <i>{t("brain.dashboard.credit.note")}</i>
                   </span>
                   <div className="bd-credit-list">
                     {learningArms.slice(0, 6).map((arm) => {
@@ -661,14 +688,20 @@ export function BrainDashboard({
                       return (
                         <div key={arm.key} className={`bd-credit-arm is-${tone}`}>
                           <span className="bd-credit-arm-name">
-                            {CREDIT_KIND_LABEL[arm.kind] ?? arm.kind}
-                            <em>{CREDIT_BUCKET_LABEL[arm.bucket] ?? arm.bucket}</em>
+                            {CREDIT_KIND_KEY[arm.kind] ? t(CREDIT_KIND_KEY[arm.kind]) : arm.kind}
+                            <em>
+                              {CREDIT_BUCKET_KEY[arm.bucket] ? t(CREDIT_BUCKET_KEY[arm.bucket]) : arm.bucket}
+                            </em>
                           </span>
                           <div className="bd-credit-bar">
                             <span style={{ width: `${pct}%` }} />
                           </div>
                           <span className="bd-credit-arm-rate">
-                            {pct}% · {arm.successes}✓/{arm.failures}✗
+                            {t("brain.dashboard.credit.rate", {
+                              pct,
+                              successes: arm.successes,
+                              failures: arm.failures,
+                            })}
                           </span>
                         </div>
                       );
@@ -684,14 +717,14 @@ export function BrainDashboard({
                   return (
                     <div className="bd-observed-association">
                       <span className="bd-observed-association-title">
-                        Associação observada <i>· aceites vs. não aceites; não prova causalidade</i>
+                        {t("brain.dashboard.observed.title")} <i>{t("brain.dashboard.observed.note")}</i>
                       </span>
                       {sampleSufficient.length > 0 ? (
                         sampleSufficient.map((a) => (
                           <div key={a.key} className="bd-observed-association-row">
                             <span className="bd-observed-association-name">
-                              {CREDIT_KIND_LABEL[a.kind] ?? a.kind} ·{" "}
-                              {CREDIT_BUCKET_LABEL[a.bucket] ?? a.bucket}
+                              {CREDIT_KIND_KEY[a.kind] ? t(CREDIT_KIND_KEY[a.kind]) : a.kind} ·{" "}
+                              {CREDIT_BUCKET_KEY[a.bucket] ? t(CREDIT_BUCKET_KEY[a.bucket]) : a.bucket}
                             </span>
                             <span
                               className={`bd-observed-association-delta ${a.upliftPp > 0 ? "up" : a.upliftPp < 0 ? "down" : ""}`}
@@ -703,9 +736,7 @@ export function BrainDashboard({
                         ))
                       ) : (
                         <p className="bd-observed-association-empty">
-                          A IA já mede o desfecho, mas ainda faltam aceites/rejeições
-                          para comparar os grupos. Cada "Aplicar" ou feedback melhora
-                          a leitura, ainda sujeita a viés de seleção e outros confundidores.
+                          {t("brain.dashboard.observed.empty")}
                         </p>
                       )}
                     </div>
@@ -714,7 +745,7 @@ export function BrainDashboard({
               {autonomy && autonomy.rungs.length > 0 && (
                 <div className="bd-autonomy">
                   <span className="bd-autonomy-title">
-                    Escada de autonomia <i>· a IA conquista (e perde) o direito de agir por mérito</i>
+                    {t("brain.dashboard.autonomy.title")} <i>{t("brain.dashboard.autonomy.note")}</i>
                   </span>
                   <div className="bd-autonomy-list">
                     {autonomy.rungs.map((rung) => {
@@ -731,7 +762,11 @@ export function BrainDashboard({
                               {rung.levelLabel}
                             </span>
                           </div>
-                          <div className="bd-autonomy-ladder" role="img" aria-label={`Degrau ${rung.levelLabel}`}>
+                          <div
+                            className="bd-autonomy-ladder"
+                            role="img"
+                            aria-label={t("brain.dashboard.autonomy.rungAria", { level: rung.levelLabel })}
+                          >
                             {AUTONOMY_STEPS.map((step, i) => {
                               const state =
                                 i === activeIdx
@@ -742,8 +777,12 @@ export function BrainDashboard({
                                       ? "earned"
                                       : "empty";
                               return (
-                                <span key={step.level} className={`bd-autonomy-step is-${state}`} title={step.short}>
-                                  <em>{step.short}</em>
+                                <span
+                                  key={step.level}
+                                  className={`bd-autonomy-step is-${state}`}
+                                  title={t(step.shortKey)}
+                                >
+                                  <em>{t(step.shortKey)}</em>
                                 </span>
                               );
                             })}
@@ -752,12 +791,16 @@ export function BrainDashboard({
                             <div className="bd-autonomy-merit-bar">
                               <span style={{ width: `${meritPct}%` }} />
                             </div>
-                            <span className="bd-autonomy-merit-val">mérito {meritPct}%</span>
+                            <span className="bd-autonomy-merit-val">
+                              {t("brain.dashboard.autonomy.merit", { pct: meritPct })}
+                            </span>
                           </div>
                           <p className="bd-autonomy-reason">
                             {rung.reason}
                             {rung.readyForMore && (
-                              <em className="bd-autonomy-ready"> — pronta para mais, libere no piloto automático</em>
+                              <em className="bd-autonomy-ready">
+                                {t("brain.dashboard.autonomy.readyMore")}
+                              </em>
                             )}
                           </p>
                         </div>
@@ -766,10 +809,10 @@ export function BrainDashboard({
                   </div>
                   {autonomy.transitions.length > 0 && (
                     <div className="bd-autonomy-log">
-                      <span>Movimentos recentes:</span>
-                      {autonomy.transitions.slice(0, 4).map((t, i) => (
-                        <em key={`${t.actionKey}-${t.at}-${i}`} className={`mv-${t.direction}`}>
-                          {t.direction === "up" ? "▲" : "▼"} {t.label}: {t.from} → {t.to}
+                      <span>{t("brain.dashboard.autonomy.recentMoves")}</span>
+                      {autonomy.transitions.slice(0, 4).map((tr, i) => (
+                        <em key={`${tr.actionKey}-${tr.at}-${i}`} className={`mv-${tr.direction}`}>
+                          {tr.direction === "up" ? "▲" : "▼"} {tr.label}: {tr.from} → {tr.to}
                         </em>
                       ))}
                     </div>
@@ -778,7 +821,7 @@ export function BrainDashboard({
               )}
               {learning && learning.lastAdjustments.length > 0 && (
                 <div className="bd-learning-adjustments">
-                  <span>Ajustes aplicados no último briefing:</span>
+                  <span>{t("brain.dashboard.learning.adjustments")}</span>
                   {learning.lastAdjustments.map((adj) => (
                     <em key={adj}>{adj}</em>
                   ))}
@@ -794,18 +837,21 @@ export function BrainDashboard({
               <BrainCircuit size={18} />
             </span>
             <div>
-              <strong>Assistente</strong>
-              <span>analisando em tempo real</span>
+              <strong>{t("brain.dashboard.assistant.title")}</strong>
+              <span>{t("brain.dashboard.assistant.subtitle")}</span>
             </div>
             <Badge tone={briefing?.source === "llm" ? "primary" : "neutral"} className="bd-assistant-tag">
-              <Sparkles size={11} /> {briefing?.source === "llm" ? "CLAUDE" : "REGRAS"}
+              <Sparkles size={11} />{" "}
+              {briefing?.source === "llm"
+                ? t("brain.dashboard.assistant.sourceLlm")
+                : t("brain.dashboard.assistant.sourceRules")}
             </Badge>
           </header>
 
           {actionRecommendations.length > 0 && (
             <div className="bd-actions">
               <span className="bd-recos-label">
-                <Zap size={12} /> Ações prontas · 1 clique · auditado
+                <Zap size={12} /> {t("brain.dashboard.actions.label")}
               </span>
               {actionRecommendations.slice(0, 3).map((action) => {
                 const allowed = can(ACTION_PERMISSION[action.actionKey] ?? "report.view");
@@ -823,13 +869,13 @@ export function BrainDashboard({
                           disabled={actionBusy}
                           onClick={() => onApplyAction(action.id)}
                         >
-                          Aplicar
+                          {t("brain.dashboard.actions.apply")}
                         </Button>
                       )}
                       <button
                         type="button"
                         className="bd-action-dismiss"
-                        title="Descartar (a IA aprende)"
+                        title={t("brain.dashboard.actions.dismissTitle")}
                         disabled={actionBusy}
                         onClick={() => onDismissAction(action.id)}
                       >
@@ -847,16 +893,13 @@ export function BrainDashboard({
             <div className="bd-autopilot">
               <div className="bd-autopilot-head">
                 <span className="bd-recos-label">
-                  <Zap size={12} /> Piloto automático
+                  <Zap size={12} /> {t("brain.dashboard.autopilot.title")}
                 </span>
                 {!autopilot.killSwitch && (
-                  <span className="bd-autopilot-kill">parada de emergência ativa</span>
+                  <span className="bd-autopilot-kill">{t("brain.dashboard.autopilot.killSwitch")}</span>
                 )}
               </div>
-              <p className="bd-autopilot-hint">
-                A IA age sozinha só no que você liberar — e cada tipo destrava
-                depois de você aplicá-lo à mão algumas vezes.
-              </p>
+              <p className="bd-autopilot-hint">{t("brain.dashboard.autopilot.hint")}</p>
               {autopilot.actions.map((action) => (
                 <div key={action.actionKey} className="bd-autopilot-row">
                   <div className="bd-autopilot-copy">
@@ -864,9 +907,12 @@ export function BrainDashboard({
                     <small>
                       {action.eligible
                         ? action.autoApplied > 0
-                          ? `Liberado · ${action.autoApplied} auto-aplicações`
-                          : `Liberado · ${action.manualApplied} aplicações manuais`
-                        : `Trava: ${action.manualApplied}/${action.minManual} aplicações manuais`}
+                          ? t("brain.dashboard.autopilot.unlockedAuto", { count: action.autoApplied })
+                          : t("brain.dashboard.autopilot.unlockedManual", { count: action.manualApplied })
+                        : t("brain.dashboard.autopilot.locked", {
+                            done: action.manualApplied,
+                            min: action.minManual,
+                          })}
                     </small>
                   </div>
                   <Toggle
@@ -881,13 +927,13 @@ export function BrainDashboard({
           )}
 
           <div className="bd-recos">
-            <span className="bd-recos-label">Recomendações priorizadas</span>
+            <span className="bd-recos-label">{t("brain.dashboard.recos.label")}</span>
             {recommendations.length > 0 ? (
               recommendations.map((rec, i) => (
                 <div key={i} className={`bd-reco sev-${rec.severity ?? "info"}`}>
                   {rec.severity === "critical" && (
                     <div className="bd-reco-tag">
-                      <TriangleAlert size={12} /> Ação imediata
+                      <TriangleAlert size={12} /> {t("brain.dashboard.recos.immediate")}
                     </div>
                   )}
                   <p>{rec.text}</p>
@@ -905,7 +951,7 @@ export function BrainDashboard({
                     <div className="bd-reco-actions">
                       {givenVerdict ? (
                         <span className="bd-reco-done">
-                          <Check size={14} /> Feedback registrado — a IA aprendeu com você
+                          <Check size={14} /> {t("brain.dashboard.recos.feedbackDone")}
                         </span>
                       ) : (
                         <>
@@ -916,10 +962,10 @@ export function BrainDashboard({
                             onClick={() => onFeedback("ACCEPTED")}
                             disabled={feedbackPending}
                           >
-                            Resolver
+                            {t("brain.dashboard.recos.resolve")}
                           </Button>
                           <Button variant="secondary" size="sm" onClick={() => onFeedback("REJECTED")} disabled={feedbackPending}>
-                            Ignorar
+                            {t("brain.dashboard.recos.ignore")}
                           </Button>
                         </>
                       )}
@@ -929,13 +975,17 @@ export function BrainDashboard({
               ))
             ) : (
               <EmptyState
-                title="Operação sob controle"
-                description={briefing?.refusedAll ? "A IA recusou-se a afirmar: sem evidência suficiente." : "Nada crítico agora."}
+                title={t("brain.dashboard.recos.emptyTitle")}
+                description={
+                  briefing?.refusedAll
+                    ? t("brain.dashboard.recos.emptyRefused")
+                    : t("brain.dashboard.recos.emptyOk")
+                }
               />
             )}
             {briefing && briefing.refused.length > 0 && (
               <span className="bd-refused">
-                {briefing.refused.length} afirmação(ões) recusada(s) pelo guard — evidência ausente ou inexistente.
+                {t("brain.dashboard.recos.refused", { count: briefing.refused.length })}
               </span>
             )}
           </div>
@@ -944,7 +994,7 @@ export function BrainDashboard({
 
       {councilOpen && council && (
         <Modal
-          title={`Conselho da ${SINAPSE_NAME}`}
+          title={t("brain.dashboard.council.modalTitle", { name: SINAPSE_NAME })}
           subtitle={council.question}
           icon={<Users size={18} />}
           size="lg"
@@ -957,7 +1007,9 @@ export function BrainDashboard({
               disabled={councilLoading}
               onClick={onDeliberate}
             >
-              {councilLoading ? "Deliberando…" : "Deliberar de novo"}
+              {councilLoading
+                ? t("brain.dashboard.council.deliberating")
+                : t("brain.dashboard.council.deliberateAgain")}
             </Button>
           }
         >
@@ -967,8 +1019,8 @@ export function BrainDashboard({
 
       {menuOpen && menu && (
         <Modal
-          title="Engenharia de cardápio"
-          subtitle="Margem × popularidade — dados reais das vendas"
+          title={t("brain.dashboard.modals.menuTitle")}
+          subtitle={t("brain.dashboard.modals.menuSubtitle")}
           icon={<UtensilsCrossed size={18} />}
           size="lg"
           onClose={() => setMenuOpen(false)}
@@ -979,8 +1031,8 @@ export function BrainDashboard({
 
       {stockOpen && stock && (
         <Modal
-          title="Demanda & estoque"
-          subtitle="Risco de ruptura pela curva de consumo — dados reais"
+          title={t("brain.dashboard.modals.stockTitle")}
+          subtitle={t("brain.dashboard.modals.stockSubtitle")}
           icon={<Boxes size={18} />}
           size="lg"
           onClose={() => setStockOpen(false)}
@@ -991,7 +1043,7 @@ export function BrainDashboard({
 
       {dailyOpen && daily && (
         <Modal
-          title="Resumo do dia"
+          title={t("brain.dashboard.toolbar.daily")}
           subtitle={daily.date}
           icon={<CalendarDays size={18} />}
           size="lg"
@@ -1003,8 +1055,8 @@ export function BrainDashboard({
 
       {benchmarkOpen && benchmark && (
         <Modal
-          title="Benchmark da rede"
-          subtitle={`${benchmark.branches} filiais do grupo`}
+          title={t("brain.dashboard.modals.benchmarkTitle")}
+          subtitle={t("brain.dashboard.modals.benchmarkSubtitle", { count: benchmark.branches })}
           icon={<BarChart3 size={18} />}
           size="lg"
           onClose={() => setBenchmarkOpen(false)}
@@ -1015,8 +1067,8 @@ export function BrainDashboard({
 
       {memoryOpen && (
         <Modal
-          title="Memória episódica"
-          subtitle="Os casos que a Sinapse viveu — e o que ela recorda agora"
+          title={t("brain.dashboard.modals.memoryTitle")}
+          subtitle={t("brain.dashboard.modals.memorySubtitle", { name: SINAPSE_NAME })}
           icon={<BrainCog size={18} />}
           size="lg"
           onClose={() => setMemoryOpen(false)}
@@ -1027,8 +1079,8 @@ export function BrainDashboard({
 
       {metacogOpen && metacognition && (
         <Modal
-          title="O que a IA sabe (e não sabe)"
-          subtitle="A autoavaliação honesta da Sinapse"
+          title={t("brain.dashboard.modals.metacognitionTitle")}
+          subtitle={t("brain.dashboard.modals.metacognitionSubtitle", { name: SINAPSE_NAME })}
           icon={<GaugeIcon size={18} />}
           size="lg"
           onClose={() => setMetacogOpen(false)}
@@ -1039,8 +1091,8 @@ export function BrainDashboard({
 
       {discoveriesOpen && hypotheses && (
         <Modal
-          title="O que a IA descobriu"
-          subtitle="Padrões observacionais detectados no histórico"
+          title={t("brain.dashboard.modals.discoveriesTitle")}
+          subtitle={t("brain.dashboard.modals.discoveriesSubtitle")}
           icon={<Moon size={18} />}
           size="lg"
           onClose={() => setDiscoveriesOpen(false)}
@@ -1051,8 +1103,8 @@ export function BrainDashboard({
 
       {initiativeOpen && initiative && (
         <Modal
-          title="Iniciativa da Sinapse"
-          subtitle="Quando a IA te procura — e como você controla isso"
+          title={t("brain.dashboard.modals.initiativeTitle", { name: SINAPSE_NAME })}
+          subtitle={t("brain.dashboard.modals.initiativeSubtitle")}
           icon={<BellRing size={18} />}
           size="lg"
           onClose={() => setInitiativeOpen(false)}
@@ -1064,8 +1116,8 @@ export function BrainDashboard({
   );
 }
 
-/** Conteúdo do Conselho dentro do modal: conclusão + raciocínio completo
- * (agente a agente, com quem responde a quem e as refs clicáveis). O cabeçalho
+/** Conteudo do Conselho dentro do modal: conclusao + raciocinio completo
+ * (agente a agente, com quem responde a quem e as refs clicaveis). O cabecalho
  * e o "Deliberar de novo" ficam por conta do Modal que o embrulha. */
 function CouncilBody({
   council,
@@ -1074,10 +1126,11 @@ function CouncilBody({
   council: Deliberation;
   onOpenTable?: (tableId: string) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <div className="bd-council-modal">
       <div className="bd-council-conclusion">
-        <span>Conclusão do conselho</span>
+        <span>{t("brain.dashboard.council.conclusion")}</span>
         <strong>{council.conclusion}</strong>
       </div>
 
@@ -1097,7 +1150,7 @@ function CouncilBody({
               <div className="bd-council-bubble">
                 <div className="bd-council-meta">
                   <strong>{step.agentName}</strong>
-                  <span className="bd-council-act">{COUNCIL_ACT_LABEL[step.act] ?? step.act}</span>
+                  <span className="bd-council-act">{councilActLabel(t, step.act)}</span>
                   {step.addressed && (
                     <span className="bd-council-to">→ {capitalize(step.addressed)}</span>
                   )}
@@ -1115,7 +1168,7 @@ function CouncilBody({
                           type="button"
                           className="bd-council-ref"
                           disabled={!tableId || !onOpenTable}
-                          title={tableId ? "Abrir a mesa no salão" : ref}
+                          title={tableId ? t("brain.common.openTableInSalon") : ref}
                           onClick={() => tableId && onOpenTable?.(tableId)}
                         >
                           {tableId && <Table2 size={10} />}

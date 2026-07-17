@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Bell, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useBranchSettingsContext } from "../../app/settings-context";
 import { useAuth } from "../../auth/auth-context";
 import { api } from "../../lib/api";
@@ -34,6 +35,7 @@ export function AlertsBell({
 }: {
   onOpenCenter: (alertId?: string) => void;
 }) {
+  const { t } = useTranslation();
   const { token, user } = useAuth();
   const { settings } = useBranchSettingsContext();
   const canView = Boolean(user?.permissions.includes("alert.view"));
@@ -133,12 +135,10 @@ export function AlertsBell({
     signalBell(
       critical > 0,
       isInitialState
-        ? `${total} alerta${
-            total === 1 ? " operacional ativo" : "s operacionais ativos"
-          }.`
-        : `Novo alerta operacional. ${total} ativo${total === 1 ? "" : "s"}${
+        ? t("alerts.bell.initialAnnouncement", { count: total })
+        : `${t("alerts.bell.newAnnouncement", { count: total })}${
             critical > 0
-              ? `, ${critical} crítico${critical === 1 ? "" : "s"}`
+              ? `, ${t("alerts.bell.criticalCount", { count: critical })}`
               : ""
           }.`,
     );
@@ -152,9 +152,11 @@ export function AlertsBell({
       Notification.permission === "granted"
     ) {
       try {
-        new Notification("Novo alerta operacional", {
-          body: `${total} alerta(s) ativo(s)${
-            critical > 0 ? ` · ${critical} crítico(s)` : ""
+        new Notification(t("alerts.bell.notificationTitle"), {
+          body: `${t("alerts.bell.activeCount", { count: total })}${
+            critical > 0
+              ? ` · ${t("alerts.bell.criticalCount", { count: critical })}`
+              : ""
           }`,
         });
       } catch {
@@ -167,6 +169,7 @@ export function AlertsBell({
     signalBell,
     soundEnabled,
     summaryQuery.data?.totalOpen,
+    t,
     total,
     warning,
   ]);
@@ -262,16 +265,16 @@ export function AlertsBell({
         ref={triggerRef}
         className={buttonClassName}
         onClick={toggleDropdown}
-        aria-label={`Alertas operacionais${
-          total > 0 ? `, ${total} ativo${total === 1 ? "" : "s"}` : ""
-        }${hasUnacknowledgedSignal ? ", não visualizados" : ""}`}
+        aria-label={`${t("alerts.bell.aria")}${
+          total > 0 ? `, ${t("alerts.bell.activeCount", { count: total })}` : ""
+        }${hasUnacknowledgedSignal ? `, ${t("alerts.bell.unseen")}` : ""}`}
         aria-expanded={open}
         aria-controls={open ? dropdownId : undefined}
         aria-haspopup="dialog"
         title={
           total > 0
-            ? `${total} alerta(s) operacional(is)`
-            : "Nenhum alerta ativo"
+            ? t("alerts.bell.titleActive", { count: total })
+            : t("alerts.bell.noneActive")
         }
       >
         <span
@@ -319,12 +322,12 @@ export function AlertsBell({
           aria-labelledby={dropdownTitleId}
         >
           <header>
-            <strong id={dropdownTitleId}>Alertas ativos</strong>
+            <strong id={dropdownTitleId}>{t("alerts.bell.headerTitle")}</strong>
             <span>{total}</span>
           </header>
           <div className="alr-dropdown-list">
             {top.length === 0 ? (
-              <div className="alr-dropdown-empty">Nenhum alerta ativo.</div>
+              <div className="alr-dropdown-empty">{t("alerts.bell.empty")}</div>
             ) : (
               top.map((alert) => (
                 <button
@@ -342,7 +345,7 @@ export function AlertsBell({
                   <span className="alr-dropdown-copy">
                     <strong>{alert.title}</strong>
                     <small>
-                      {moduleLabel[alert.module]} ·{" "}
+                      {moduleLabel(t, alert.module)} ·{" "}
                       {elapsedLabel(alert.createdAt)}
                     </small>
                   </span>
@@ -358,7 +361,7 @@ export function AlertsBell({
               onOpenCenter();
             }}
           >
-            Ver central operacional
+            {t("alerts.bell.openCenter")}
             <ChevronRight size={15} />
           </button>
         </div>

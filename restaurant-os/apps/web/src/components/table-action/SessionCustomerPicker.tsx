@@ -1,8 +1,9 @@
 import { Search, UserPlus, UserRound, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { api, type Customer } from "../../lib/api";
 
-/** Vincula/troca/remove o cliente da sessão — busca por nome ou telefone. */
+/** Vincula/troca/remove o cliente da sessao — busca por nome ou telefone. */
 export function SessionCustomerPicker({
   token,
   customer,
@@ -14,6 +15,7 @@ export function SessionCustomerPicker({
   busy: boolean;
   onSelect: (customerId: string | null) => void;
 }) {
+  const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Customer[]>([]);
   const [searching, setSearching] = useState(false);
@@ -51,15 +53,19 @@ export function SessionCustomerPicker({
         </span>
         <div className="tac-customer-info">
           <strong>{customer.name}</strong>
-          <small>{customer.phone ?? customer.email ?? "Cliente vinculado"}</small>
+          <small>
+            {customer.phone ??
+              customer.email ??
+              t("tableOp.customerPicker.linked")}
+          </small>
         </div>
         <button
           type="button"
           className="tac-customer-remove"
           disabled={busy}
           onClick={() => onSelect(null)}
-          aria-label="Remover cliente"
-          title="Remover cliente da mesa"
+          aria-label={t("tableOp.customerPicker.removeAria")}
+          title={t("tableOp.customerPicker.removeTitle")}
         >
           <X size={15} />
         </button>
@@ -73,16 +79,22 @@ export function SessionCustomerPicker({
         <Search size={14} />
         <input
           value={query}
-          placeholder="Vincular cliente (nome ou telefone)"
+          placeholder={t("tableOp.customerPicker.placeholder")}
           onChange={(event) => setQuery(event.target.value)}
           disabled={busy}
         />
       </label>
       {query.trim().length >= 2 && (
         <ul className="tac-customer-results">
-          {searching && <li className="tac-customer-hint">Buscando…</li>}
+          {searching && (
+            <li className="tac-customer-hint">
+              {t("tableOp.customerPicker.searching")}
+            </li>
+          )}
           {!searching && results.length === 0 && (
-            <li className="tac-customer-hint">Nenhum cliente encontrado.</li>
+            <li className="tac-customer-hint">
+              {t("tableOp.customerPicker.empty")}
+            </li>
           )}
           {results.map((item) => (
             <li key={item.id}>

@@ -1,12 +1,14 @@
+import { useTranslation } from "react-i18next";
 import type { DocumentEnvelope, TicketDocumentData } from "../../lib/api";
 import { formatDateTime } from "./documents.utils";
 
-/** Comanda da cozinha ou do bar — sem preço, foco no preparo. */
+/** Comanda da cozinha ou do bar — sem preco, foco no preparo. */
 export function TicketDocument({
   envelope,
 }: {
   envelope: DocumentEnvelope<TicketDocumentData>;
 }) {
+  const { t } = useTranslation();
   const d = envelope.data;
   const tz = envelope.branch.timezone;
 
@@ -14,28 +16,28 @@ export function TicketDocument({
     <div className="doc-body doc-ticket">
       <dl className="doc-meta">
         <div>
-          <dt>Mesa</dt>
+          <dt>{t("documents.ticket.table")}</dt>
           <dd>{d.table}</dd>
         </div>
         <div>
-          <dt>Pedido</dt>
+          <dt>{t("documents.ticket.order")}</dt>
           <dd>{d.orderCode}</dd>
         </div>
         <div>
-          <dt>Ticket</dt>
+          <dt>{t("documents.ticket.ticket")}</dt>
           <dd>{d.ticketCode}</dd>
         </div>
         <div>
-          <dt>Estação</dt>
+          <dt>{t("documents.ticket.station")}</dt>
           <dd>{d.station}</dd>
         </div>
         <div>
-          <dt>Enviado</dt>
+          <dt>{t("documents.ticket.sentAt")}</dt>
           <dd>{formatDateTime(d.sentAt, tz)}</dd>
         </div>
         {d.attendant && (
           <div>
-            <dt>Atendente</dt>
+            <dt>{t("documents.ticket.attendant")}</dt>
             <dd>{d.attendant}</dd>
           </div>
         )}
@@ -59,14 +61,20 @@ export function TicketDocument({
                 ))}
               </ul>
             )}
-            {item.notes && <p className="doc-ticket-note">Obs: {item.notes}</p>}
+            {item.notes && (
+              <p className="doc-ticket-note">
+                {t("documents.ticket.notes", { notes: item.notes })}
+              </p>
+            )}
           </li>
         ))}
       </ul>
 
       <hr className="doc-rule" />
 
-      <p className="doc-ticket-total">Total de itens: {d.itemCount}</p>
+      <p className="doc-ticket-total">
+        {t("documents.ticket.itemCount", { count: d.itemCount })}
+      </p>
     </div>
   );
 }

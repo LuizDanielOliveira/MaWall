@@ -31,13 +31,18 @@ import {
   XCircle,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { api, type ImpactCockpit as ImpactCockpitData, type ReportRange } from "../../lib/api";
 import { dashboardReportPath, parseDashboardRoute } from "../../lib/dashboard-route";
 import { csvRow, impactMetricRows } from "../../lib/impact-cockpit";
 import { ImpactCockpit } from "../impact/ImpactCockpit";
 import { PrintButton } from "../documents/PrintButton";
+import { Skeleton } from "../../ui/components";
 
 type Props = { token: string | null; canView: boolean; canExport: boolean };
+
+/** Assinatura minima de traducao aceita pelos helpers (t do react-i18next). */
+type Translator = (key: string, options?: Record<string, unknown>) => string;
 
 type Tab =
   | "overview"
@@ -53,24 +58,26 @@ type Tab =
   | "customers"
   | "reservations";
 
-const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
-  { id: "overview", label: "Visão geral", icon: <BarChart3 size={15} /> },
-  { id: "impact", label: "Impacto", icon: <Sparkles size={15} /> },
-  { id: "reconciliation", label: "Reconciliação", icon: <ShieldCheck size={15} /> },
-  { id: "consistency", label: "Saúde do sistema", icon: <Activity size={15} /> },
-  { id: "payments", label: "Pagamentos", icon: <CreditCard size={15} /> },
-  { id: "products", label: "Produtos", icon: <Utensils size={15} /> },
-  { id: "cash", label: "Caixa", icon: <Landmark size={15} /> },
-  { id: "tables", label: "Mesas", icon: <Table2 size={15} /> },
-  { id: "production", label: "Produção", icon: <ChefHat size={15} /> },
-  { id: "inventory", label: "Estoque", icon: <Package size={15} /> },
-  { id: "customers", label: "Clientes", icon: <Users size={15} /> },
-  { id: "reservations", label: "Reservas", icon: <CalendarDays size={15} /> },
+const tabs: { id: Tab; labelKey: string; icon: React.ReactNode }[] = [
+  { id: "overview", labelKey: "reports.tabs.overview", icon: <BarChart3 size={15} /> },
+  { id: "impact", labelKey: "reports.tabs.impact", icon: <Sparkles size={15} /> },
+  { id: "reconciliation", labelKey: "reports.tabs.reconciliation", icon: <ShieldCheck size={15} /> },
+  { id: "consistency", labelKey: "reports.tabs.consistency", icon: <Activity size={15} /> },
+  { id: "payments", labelKey: "reports.tabs.payments", icon: <CreditCard size={15} /> },
+  { id: "products", labelKey: "reports.tabs.products", icon: <Utensils size={15} /> },
+  { id: "cash", labelKey: "reports.tabs.cash", icon: <Landmark size={15} /> },
+  { id: "tables", labelKey: "reports.tabs.tables", icon: <Table2 size={15} /> },
+  { id: "production", labelKey: "reports.tabs.production", icon: <ChefHat size={15} /> },
+  { id: "inventory", labelKey: "reports.tabs.inventory", icon: <Package size={15} /> },
+  { id: "customers", labelKey: "reports.tabs.customers", icon: <Users size={15} /> },
+  { id: "reservations", labelKey: "reports.tabs.reservations", icon: <CalendarDays size={15} /> },
 ];
 
 type Preset = "today" | "yesterday" | "7d" | "30d" | "month" | "lastMonth" | "custom";
 
 export function ReportsCenter({ token, canView, canExport }: Props) {
+  // Alias para nao colidir com a variavel `t` do map de abas abaixo.
+  const { t: translate } = useTranslation();
   const [tab, setTab] = useState<Tab>(initialTabFromLocation);
   const [preset, setPreset] = useState<Preset>("today");
   const [custom, setCustom] = useState<ReportRange>(() => ({
@@ -128,8 +135,8 @@ export function ReportsCenter({ token, canView, canExport }: Props) {
     return (
       <div className="cc-empty-card">
         <Lock size={26} />
-        <strong>Acesso restrito</strong>
-        <span>Você não tem permissão para ver os relatórios.</span>
+        <strong>{translate("common.accessRestricted")}</strong>
+        <span>{translate("reports.noPermission")}</span>
       </div>
     );
   }
@@ -140,31 +147,31 @@ export function ReportsCenter({ token, canView, canExport }: Props) {
         <div>
           <span className="cc-kicker">
             <BarChart3 size={13} />
-            Gestão
+            {translate("nav.group.management")}
           </span>
-          <h2>Relatórios</h2>
+          <h2>{translate("nav.reports.label")}</h2>
         </div>
         <div className="rep-actions">
           <button className="cust-ghost" onClick={() => query.refetch()}>
-            <RefreshCcw size={14} /> Atualizar
+            <RefreshCcw size={14} /> {translate("nav.refresh")}
           </button>
           {canExport && (
             <button
               className="cust-ghost"
-              onClick={() => exportCsv(tab, query.data)}
+              onClick={() => exportCsv(translate, tab, query.data)}
               disabled={!query.data}
             >
               <Download size={14} /> CSV
             </button>
           )}
           <button className="cust-ghost" onClick={printCurrentReport}>
-            <Printer size={14} /> Imprimir tela
+            <Printer size={14} /> {translate("reports.printScreen")}
           </button>
           <PrintButton
             load={(token) => api.documents.dailyReport(token, range)}
             reference={{ type: 'report', id: 'daily' }}
             permission="document.print_report"
-            label="Relatório diário"
+            label={translate("reports.dailyReport")}
             icon={<FileText size={14} />}
           />
         </div>
@@ -174,12 +181,12 @@ export function ReportsCenter({ token, canView, canExport }: Props) {
         <div className="rep-presets">
           {(
             [
-              ["today", "Hoje"],
-              ["yesterday", "Ontem"],
-              ["7d", "7 dias"],
-              ["30d", "30 dias"],
-              ["month", "Este mês"],
-              ["lastMonth", "Mês anterior"],
+              ["today", translate("reports.presets.today")],
+              ["yesterday", translate("reports.presets.yesterday")],
+              ["7d", translate("reports.presets.last7")],
+              ["30d", translate("reports.presets.last30")],
+              ["month", translate("reports.presets.month")],
+              ["lastMonth", translate("reports.presets.lastMonth")],
             ] as [Preset, string][]
           ).map(([id, label]) => (
             <button
@@ -194,17 +201,17 @@ export function ReportsCenter({ token, canView, canExport }: Props) {
         <div className="rep-range">
           <input
             type="date"
-            aria-label="Data inicial do relatório"
+            aria-label={translate("reports.range.fromAria")}
             value={range.from}
             onChange={(e) => {
               setPreset("custom");
               setCustom((c) => ({ ...c, from: e.target.value }));
             }}
           />
-          <span>até</span>
+          <span>{translate("reports.range.to")}</span>
           <input
             type="date"
-            aria-label="Data final do relatório"
+            aria-label={translate("reports.range.toAria")}
             value={range.to}
             onChange={(e) => {
               setPreset("custom");
@@ -215,14 +222,17 @@ export function ReportsCenter({ token, canView, canExport }: Props) {
       </div>
 
       <div className="rep-print-header print-only">
-        <strong>Restaurant OS — Relatório</strong>
+        <strong>{translate("reports.print.title")}</strong>
         <span>
-          Período: {formatDate(range.from)} a {formatDate(range.to)} · Emitido em{" "}
-          {fmtDateTime(new Date().toISOString())}
+          {translate("reports.print.period", {
+            from: formatDate(range.from),
+            to: formatDate(range.to),
+            issuedAt: fmtDateTime(new Date().toISOString()),
+          })}
         </span>
       </div>
 
-      <nav className="rep-tabs no-print" aria-label="Tipos de relatório" role="tablist">
+      <nav className="rep-tabs no-print" aria-label={translate("reports.tabsAria")} role="tablist">
         {tabs.map((t) => (
           <a
             key={t.id}
@@ -240,7 +250,7 @@ export function ReportsCenter({ token, canView, canExport }: Props) {
             onKeyDown={(event) => moveTabFocus(event, t.id)}
           >
             {t.icon}
-            {t.label}
+            {translate(t.labelKey)}
           </a>
         ))}
       </nav>
@@ -254,11 +264,30 @@ export function ReportsCenter({ token, canView, canExport }: Props) {
         aria-busy={query.isLoading}
       >
         {query.isLoading ? (
-          <div className="cust-muted" role="status">Carregando relatório…</div>
+          <div role="status">
+            <span className="ros-sr-only">{translate("reports.loading")}</span>
+            <div aria-hidden="true" style={{ display: "grid", gap: 14 }}>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+                  gap: 12,
+                }}
+              >
+                {[0, 1, 2, 3].map((index) => (
+                  <Skeleton key={index} height={84} radius={14} />
+                ))}
+              </div>
+              <Skeleton height={240} radius={14} />
+              <Skeleton height={140} radius={14} />
+            </div>
+          </div>
         ) : query.isError ? (
           <div className="cust-form-error" role="alert">
-            Não foi possível carregar o relatório agora.
-            <button className="cust-ghost" onClick={() => query.refetch()}>Tentar novamente</button>
+            {translate("reports.loadError")}
+            <button className="cust-ghost" onClick={() => query.refetch()}>
+              {translate("reports.retry")}
+            </button>
           </div>
         ) : (
           <ReportContent tab={tab} data={query.data} />
@@ -318,8 +347,10 @@ type ReportData = {
 };
 
 function OverviewPanelV2({ d }: { d: ReportData["overview"] }) {
+  const { t } = useTranslation();
   const indicators = d.indicators ?? fallbackOverviewIndicators(d);
-  const diagnostics = d.diagnostics ?? fallbackOverviewDiagnostics(d, indicators);
+  const diagnostics =
+    d.diagnostics ?? fallbackOverviewDiagnostics(t, d, indicators);
   const diagnosticClass =
     diagnostics.status === "CRITICAL"
       ? "is-critical"
@@ -332,21 +363,21 @@ function OverviewPanelV2({ d }: { d: ReportData["overview"] }) {
     <>
       <section className={`rep-executive ${diagnosticClass}`}>
         <div className="rep-executive-main">
-          <span className="rep-eyebrow">Resumo executivo</span>
+          <span className="rep-eyebrow">{t("reports.overview.executiveSummary")}</span>
           <h2>{diagnostics.title}</h2>
           <p>{diagnostics.message}</p>
           <div className="rep-executive-facts">
             <span>
               <strong>{money(d.sales.netSalesCents)}</strong>
-              vendas líquidas
+              {t("reports.overview.facts.netSales")}
             </span>
             <span>
               <strong>{money(d.payments.totalCents)}</strong>
-              recebido
+              {t("reports.overview.facts.received")}
             </span>
             <span>
               <strong>{indicators.grossMarginPercent}%</strong>
-              margem bruta estimada
+              {t("reports.overview.facts.grossMargin")}
             </span>
           </div>
         </div>
@@ -354,7 +385,7 @@ function OverviewPanelV2({ d }: { d: ReportData["overview"] }) {
           {diagnostics.items.slice(0, 4).map((item) => (
             <article key={item.key} className={`rep-diagnostic is-${item.severity.toLowerCase()}`}>
               <div>
-                <span>{severityUiLabel(item.severity)}</span>
+                <span>{severityUiLabel(t, item.severity)}</span>
                 <strong>{item.title}</strong>
               </div>
               <p>{item.message}</p>
@@ -367,47 +398,51 @@ function OverviewPanelV2({ d }: { d: ReportData["overview"] }) {
       <MetricsGrid
         items={[
           {
-            label: "Vendas líquidas",
+            label: t("reports.overview.metrics.netSales"),
             value: money(d.sales.netSalesCents),
             big: true,
-            hint: "Somente contas fechadas no período.",
-            source: "Contas",
+            hint: t("reports.overview.metrics.netSalesHint"),
+            source: t("reports.overview.sources.bills"),
           },
           {
-            label: "Ticket médio",
+            label: t("reports.overview.metrics.avgTicket"),
             value: money(d.sales.averageTicketCents),
-            hint: "Vendas líquidas divididas por contas fechadas.",
-            source: "Contas",
+            hint: t("reports.overview.metrics.avgTicketHint"),
+            source: t("reports.overview.sources.bills"),
           },
           {
-            label: "Contas fechadas",
+            label: t("reports.overview.metrics.billsClosed"),
             value: String(d.sales.billsClosed),
-            hint: "Base financeira usada para venda e ticket.",
-            source: "Fechamento",
+            hint: t("reports.overview.metrics.billsClosedHint"),
+            source: t("reports.overview.sources.closing"),
           },
           {
-            label: "Itens vendidos",
+            label: t("reports.overview.metrics.itemsSold"),
             value: String(d.sales.itemsSold),
-            hint: `${indicators.averageItemsPerBill} item(ns) por conta em média.`,
-            source: "Pedidos",
+            hint: t("reports.overview.metrics.itemsSoldHint", {
+              value: indicators.averageItemsPerBill,
+            }),
+            source: t("reports.overview.sources.orders"),
           },
           {
-            label: "Recebido",
+            label: t("reports.overview.metrics.received"),
             value: money(d.payments.totalCents),
-            hint: `${indicators.paymentCoveragePercent}% da venda líquida do período.`,
-            source: "Pagamentos",
+            hint: t("reports.overview.metrics.receivedHint", {
+              percent: indicators.paymentCoveragePercent,
+            }),
+            source: t("reports.overview.sources.payments"),
             tone: paymentDelta === 0 ? "ok" : "attention",
           },
           {
-            label: "CMV estimado",
+            label: t("reports.overview.metrics.cmv"),
             value: (
               <>
                 {money(d.inventory.cmvCents)}{" "}
                 <small className="rep-metric-sub">{d.inventory.cmvPercent}%</small>
               </>
             ),
-            hint: "Baixas de estoque geradas pelas vendas.",
-            source: "Estoque",
+            hint: t("reports.overview.metrics.cmvHint"),
+            source: t("reports.overview.sources.inventory"),
             tone:
               d.inventory.cmvPercent >= 45
                 ? "danger"
@@ -416,49 +451,56 @@ function OverviewPanelV2({ d }: { d: ReportData["overview"] }) {
                   : "ok",
           },
           {
-            label: "Margem bruta est.",
+            label: t("reports.overview.metrics.grossMargin"),
             value: money(d.inventory.marginCents),
-            hint: `${indicators.grossMarginPercent}% depois do CMV estimado.`,
-            source: "Venda - CMV",
+            hint: t("reports.overview.metrics.grossMarginHint", {
+              percent: indicators.grossMarginPercent,
+            }),
+            source: t("reports.overview.sources.salesMinusCmv"),
           },
           {
-            label: "Taxa de serviço",
+            label: t("reports.overview.metrics.serviceFee"),
             value: money(d.sales.serviceFeeCents),
-            hint: `${indicators.serviceFeePercent}% sobre a venda bruta.`,
-            source: "Contas",
+            hint: t("reports.overview.metrics.serviceFeeHint", {
+              percent: indicators.serviceFeePercent,
+            }),
+            source: t("reports.overview.sources.bills"),
           },
         ]}
       />
 
       <div className="rep-cols">
         <Section
-          title="Recebimentos por método"
-          description="Mostra como o dinheiro entrou no sistema no período selecionado."
+          title={t("reports.overview.sections.paymentsByMethod")}
+          description={t("reports.overview.sections.paymentsByMethodDesc")}
         >
           <Bars
             rows={[
-              ["Dinheiro", d.payments.cashCents],
-              ["Crédito", d.payments.creditMachineCents],
-              ["Débito", d.payments.debitMachineCents],
-              ["Pix", d.payments.pixExternalCents],
-              ["Voucher", d.payments.voucherCents],
+              [t("reports.methods.cash"), d.payments.cashCents],
+              [t("reports.methods.credit"), d.payments.creditMachineCents],
+              [t("reports.methods.debit"), d.payments.debitMachineCents],
+              [t("reports.methods.pix"), d.payments.pixExternalCents],
+              [t("reports.methods.voucher"), d.payments.voucherCents],
             ]}
           />
         </Section>
         <Section
-          title="Operação"
-          description="Resume giro de mesa, produção entregue e pressão de reservas."
+          title={t("reports.overview.sections.operation")}
+          description={t("reports.overview.sections.operationDesc")}
         >
           <KeyVals
             rows={[
-              ["Sessões atendidas", String(d.operations.sessionsCount)],
-              ["Mesas servidas", String(d.operations.tablesServed)],
-              ["Tempo médio na mesa", `${d.operations.averageSessionMinutes} min`],
-              ["Tickets entregues", String(d.operations.ticketsDelivered)],
-              ["Reservas", String(d.operations.reservationsCount)],
-              ["No-shows", String(d.operations.noShowCount)],
-              ["Perdas (estoque)", money(d.inventory.wasteCostCents)],
-              ["Compras", money(d.inventory.purchasesCents)],
+              [t("reports.overview.keyvals.sessions"), String(d.operations.sessionsCount)],
+              [t("reports.overview.keyvals.tablesServed"), String(d.operations.tablesServed)],
+              [
+                t("reports.overview.keyvals.avgTableTime"),
+                t("reports.minutes", { value: d.operations.averageSessionMinutes }),
+              ],
+              [t("reports.overview.keyvals.ticketsDelivered"), String(d.operations.ticketsDelivered)],
+              [t("reports.overview.keyvals.reservations"), String(d.operations.reservationsCount)],
+              [t("reports.overview.keyvals.noShows"), String(d.operations.noShowCount)],
+              [t("reports.overview.keyvals.losses"), money(d.inventory.wasteCostCents)],
+              [t("reports.overview.keyvals.purchases"), money(d.inventory.purchasesCents)],
             ]}
           />
         </Section>
@@ -466,32 +508,76 @@ function OverviewPanelV2({ d }: { d: ReportData["overview"] }) {
 
       <div className="rep-cols">
         <Section
-          title="Leitura financeira"
-          description="Quebra a venda até chegar no valor líquido usado no relatório."
+          title={t("reports.overview.sections.financialReading")}
+          description={t("reports.overview.sections.financialReadingDesc")}
         >
           <ReportTable
-            columns={["Linha", "Valor", "Motivo"]}
-            rows={[
-              ["Venda bruta", money(d.sales.grossSalesCents), "Subtotal dos itens nas contas fechadas."],
-              ["Taxa de serviço", money(d.sales.serviceFeeCents), "Valor cobrado sobre o consumo quando aplicado."],
-              ["Descontos", money(d.sales.discountCents), "Reduções registradas antes do fechamento."],
-              ["Venda líquida", money(d.sales.netSalesCents), "Total final das contas fechadas."],
-              ["Recebido", money(d.payments.totalCents), "Pagamentos registrados no período."],
-              ["Diferença", signedMoney(paymentDelta), "Recebido no período menos venda líquida fechada no período."],
+            columns={[
+              t("reports.columns.line"),
+              t("reports.columns.value"),
+              t("reports.columns.reason"),
             ]}
-            empty="Sem leitura financeira para o período."
+            rows={[
+              [
+                t("reports.overview.reading.grossSales"),
+                money(d.sales.grossSalesCents),
+                t("reports.overview.reading.grossSalesWhy"),
+              ],
+              [
+                t("reports.overview.reading.serviceFee"),
+                money(d.sales.serviceFeeCents),
+                t("reports.overview.reading.serviceFeeWhy"),
+              ],
+              [
+                t("reports.overview.reading.discounts"),
+                money(d.sales.discountCents),
+                t("reports.overview.reading.discountsWhy"),
+              ],
+              [
+                t("reports.overview.reading.netSales"),
+                money(d.sales.netSalesCents),
+                t("reports.overview.reading.netSalesWhy"),
+              ],
+              [
+                t("reports.overview.reading.received"),
+                money(d.payments.totalCents),
+                t("reports.overview.reading.receivedWhy"),
+              ],
+              [
+                t("reports.overview.reading.difference"),
+                signedMoney(paymentDelta),
+                t("reports.overview.reading.differenceWhy"),
+              ],
+            ]}
+            empty={t("reports.overview.reading.empty")}
           />
         </Section>
         <Section
-          title="Por que confiar"
-          description="Mostra a origem operacional de cada grupo de dados."
+          title={t("reports.overview.sections.whyTrust")}
+          description={t("reports.overview.sections.whyTrustDesc")}
         >
           <div className="rep-source-grid">
             {[
-              ["Vendas", "Contas fechadas", "Evita somar mesas ainda abertas ou pedidos em rascunho."],
-              ["Recebimentos", "Registros de pagamento", "Separa dinheiro, cartão, Pix, voucher e pendências."],
-              ["CMV", "Baixas de estoque", "Usa consumo real por ficha técnica quando o pedido é entregue."],
-              ["Operação", "Sessões e tickets", "Mede tempo de mesa e produção a partir de eventos reais."],
+              [
+                t("reports.overview.trust.sales"),
+                t("reports.overview.trust.salesSource"),
+                t("reports.overview.trust.salesReason"),
+              ],
+              [
+                t("reports.overview.trust.receipts"),
+                t("reports.overview.trust.receiptsSource"),
+                t("reports.overview.trust.receiptsReason"),
+              ],
+              [
+                t("reports.overview.trust.cmv"),
+                t("reports.overview.trust.cmvSource"),
+                t("reports.overview.trust.cmvReason"),
+              ],
+              [
+                t("reports.overview.trust.operation"),
+                t("reports.overview.trust.operationSource"),
+                t("reports.overview.trust.operationReason"),
+              ],
             ].map(([label, source, reason]) => (
               <article key={label}>
                 <span>{label}</span>
@@ -504,18 +590,18 @@ function OverviewPanelV2({ d }: { d: ReportData["overview"] }) {
       </div>
 
       <Section
-        title="Motivo dos alertas"
-        description="Cada item abaixo foi calculado pela API a partir dos dados do período."
+        title={t("reports.overview.sections.alertReasons")}
+        description={t("reports.overview.sections.alertReasonsDesc")}
       >
         <div className="rep-reason-list">
           {diagnostics.items.map((item) => (
             <article key={item.key} className={`rep-reason is-${item.severity.toLowerCase()}`}>
               <header>
-                <span>{severityUiLabel(item.severity)}</span>
+                <span>{severityUiLabel(t, item.severity)}</span>
                 <strong>{item.title}</strong>
               </header>
               <p>{item.reason}</p>
-              <small>Origem: {item.source}</small>
+              <small>{t("reports.overview.origin", { source: item.source })}</small>
             </article>
           ))}
         </div>
@@ -524,15 +610,16 @@ function OverviewPanelV2({ d }: { d: ReportData["overview"] }) {
   );
 }
 
-const severityLabel: Record<string, string> = {
-  INFO: "Info",
-  LOW: "Baixo",
-  MEDIUM: "Atenção",
-  HIGH: "Alto",
-  CRITICAL: "Crítico",
+const severityKey: Record<string, string> = {
+  INFO: "reports.severity.info",
+  LOW: "reports.severity.low",
+  MEDIUM: "reports.severity.medium",
+  HIGH: "reports.severity.high",
+  CRITICAL: "reports.severity.critical",
 };
 
 function ConsistencyPanel({ d }: { d: ReportData["consistency"] }) {
+  const { t } = useTranslation();
   const tone =
     d.status === "OK"
       ? "is-ok"
@@ -541,10 +628,10 @@ function ConsistencyPanel({ d }: { d: ReportData["consistency"] }) {
         : "is-bad";
   const title =
     d.status === "OK"
-      ? "Sistema consistente"
+      ? t("reports.consistency.okTitle")
       : d.status === "CRITICAL"
-        ? "Inconsistências críticas"
-        : "Pontos de atenção";
+        ? t("reports.consistency.criticalTitle")
+        : t("reports.consistency.attentionTitle");
   return (
     <>
       <div className={`rep-recon-banner ${tone}`}>
@@ -556,8 +643,11 @@ function ConsistencyPanel({ d }: { d: ReportData["consistency"] }) {
         <div>
           <strong>{title}</strong>
           <span>
-            {d.totals.ok}/{d.totals.checks} verificações OK ·{" "}
-            {d.totals.issues} pendência(s)
+            {t("reports.consistency.summary", {
+              ok: d.totals.ok,
+              checks: d.totals.checks,
+              issues: d.totals.issues,
+            })}
           </span>
         </div>
       </div>
@@ -572,7 +662,7 @@ function ConsistencyPanel({ d }: { d: ReportData["consistency"] }) {
               <strong>
                 {c.label}
                 <span className={`rep-sev rep-sev-${c.severity.toLowerCase()}`}>
-                  {severityLabel[c.severity] ?? c.severity}
+                  {severityKey[c.severity] ? t(severityKey[c.severity]) : c.severity}
                 </span>
               </strong>
               <span>{c.message}</span>
@@ -586,6 +676,7 @@ function ConsistencyPanel({ d }: { d: ReportData["consistency"] }) {
 }
 
 function ReconciliationPanel({ d }: { d: ReportData["reconciliation"] }) {
+  const { t } = useTranslation();
   const s = d.summary;
   return (
     <>
@@ -597,12 +688,14 @@ function ReconciliationPanel({ d }: { d: ReportData["reconciliation"] }) {
         {d.allOk ? <CheckCircle2 size={20} /> : <AlertTriangle size={20} />}
         <div>
           <strong>
-            {d.allOk ? "Tudo reconciliado" : "Divergências encontradas"}
+            {d.allOk
+              ? t("reports.reconciliation.okTitle")
+              : t("reports.reconciliation.issuesTitle")}
           </strong>
           <span>
             {d.allOk
-              ? "Os números batem entre contas, pagamentos e caixa."
-              : "Revise os itens marcados abaixo antes de confiar nos relatórios."}
+              ? t("reports.reconciliation.okMessage")
+              : t("reports.reconciliation.issuesMessage")}
           </span>
         </div>
       </div>
@@ -630,14 +723,14 @@ function ReconciliationPanel({ d }: { d: ReportData["reconciliation"] }) {
       <MetricsGrid
         items={[
           {
-            label: "Vendas (contas fechadas)",
+            label: t("reports.reconciliation.sales"),
             value: money(s.sales.totalCents),
           },
-          { label: "Recebido", value: money(s.payments.totalCents) },
-          { label: "Conferido em caixa", value: money(s.payments.inCashCents) },
-          { label: "Fora de caixa", value: money(s.payments.outCashCents) },
-          { label: "CMV (consumo)", value: money(s.cost.cmvCents) },
-          { label: "Compras", value: money(s.cost.purchasesCents) },
+          { label: t("reports.reconciliation.received"), value: money(s.payments.totalCents) },
+          { label: t("reports.reconciliation.inCash"), value: money(s.payments.inCashCents) },
+          { label: t("reports.reconciliation.outCash"), value: money(s.payments.outCashCents) },
+          { label: t("reports.reconciliation.cmv"), value: money(s.cost.cmvCents) },
+          { label: t("reports.reconciliation.purchases"), value: money(s.cost.purchasesCents) },
         ]}
       />
     </>
@@ -645,41 +738,58 @@ function ReconciliationPanel({ d }: { d: ReportData["reconciliation"] }) {
 }
 
 function PaymentsPanel({ d }: { d: ReportData["payments"] }) {
+  const { t } = useTranslation();
   const rec = d.reconciliation;
   return (
     <>
-      <MetricsGrid items={[{ label: "Total recebido", value: money(d.totalCents), big: true }]} />
+      <MetricsGrid
+        items={[{ label: t("reports.payments.total"), value: money(d.totalCents), big: true }]}
+      />
       {rec && (
         <MetricsGrid
           items={[
-            { label: "Recebido no sistema", value: money(rec.receivedCents) },
-            { label: "Conferido em caixa", value: money(rec.inCashRegisterCents) },
-            { label: "Fora de caixa", value: money(rec.outsideCashCents) },
+            { label: t("reports.payments.received"), value: money(rec.receivedCents) },
+            { label: t("reports.payments.inCash"), value: money(rec.inCashRegisterCents) },
+            { label: t("reports.payments.outCash"), value: money(rec.outsideCashCents) },
             {
-              label: "Fora · pendente de revisão",
+              label: t("reports.payments.pendingOutside"),
               value: money(rec.pendingOutsideCents),
             },
           ]}
         />
       )}
       <ReportTable
-        columns={["Método", "Pagamentos", "Valor", "%"]}
+        columns={[
+          t("reports.columns.method"),
+          t("reports.columns.payments"),
+          t("reports.columns.value"),
+          "%",
+        ]}
         rows={d.methods.map((m) => [
-          methodLabel(m.method),
+          methodLabel(t, m.method),
           String(m.count),
           money(m.amountCents),
           `${m.percent}%`,
         ])}
-        empty="Nenhum pagamento registrado neste período."
+        empty={t("reports.payments.empty")}
       />
     </>
   );
 }
 
 function ProductsPanel({ d }: { d: ReportData["products"] }) {
+  const { t } = useTranslation();
   return (
     <ReportTable
-      columns={["Produto", "Categoria", "Qtd", "Receita", "Custo", "Margem", "Margem %"]}
+      columns={[
+        t("reports.columns.product"),
+        t("reports.columns.category"),
+        t("reports.columns.qty"),
+        t("reports.columns.revenue"),
+        t("reports.columns.cost"),
+        t("reports.columns.margin"),
+        t("reports.columns.marginPercent"),
+      ]}
       rows={d.products.map((p) => [
         p.name,
         p.category,
@@ -689,24 +799,32 @@ function ProductsPanel({ d }: { d: ReportData["products"] }) {
         money(p.marginCents),
         `${p.marginPercent}%`,
       ])}
-      empty="Nenhuma venda de produto neste período."
+      empty={t("reports.products.empty")}
     />
   );
 }
 
 function CashPanel({ d }: { d: ReportData["cash"] }) {
+  const { t } = useTranslation();
   return (
     <>
       <MetricsGrid
         items={[
-          { label: "Caixas fechados", value: String(d.summary.closedCount) },
-          { label: "Sangrias", value: money(d.summary.withdrawalsCents) },
-          { label: "Dif. positiva", value: money(d.summary.positiveDifferenceCents) },
-          { label: "Dif. negativa", value: money(d.summary.negativeDifferenceCents) },
+          { label: t("reports.cash.closedCount"), value: String(d.summary.closedCount) },
+          { label: t("reports.cash.withdrawals"), value: money(d.summary.withdrawalsCents) },
+          { label: t("reports.cash.positiveDiff"), value: money(d.summary.positiveDifferenceCents) },
+          { label: t("reports.cash.negativeDiff"), value: money(d.summary.negativeDifferenceCents) },
         ]}
       />
       <ReportTable
-        columns={["Abertura", "Aberto por", "Fechado por", "Esperado", "Contado", "Diferença"]}
+        columns={[
+          t("reports.columns.opening"),
+          t("reports.columns.openedBy"),
+          t("reports.columns.closedBy"),
+          t("reports.columns.expected"),
+          t("reports.columns.counted"),
+          t("reports.columns.difference"),
+        ]}
         rows={d.registers.map((r) => [
           r.closedAt ? formatDateTime(r.closedAt) : "—",
           r.openedByUser ?? "—",
@@ -715,63 +833,90 @@ function CashPanel({ d }: { d: ReportData["cash"] }) {
           money(r.countedCashCents),
           money(r.differenceCents),
         ])}
-        empty="Nenhum caixa fechado neste período."
+        empty={t("reports.cash.empty")}
       />
     </>
   );
 }
 
 function TablesPanel({ d }: { d: ReportData["tables"] }) {
+  const { t } = useTranslation();
   return (
     <ReportTable
-      columns={["Mesa", "Sessões", "Total vendido", "Ticket médio", "Tempo médio"]}
-      rows={d.tables.map((t) => [
-        t.label,
-        String(t.sessions),
-        money(t.revenueCents),
-        money(t.averageTicketCents),
-        `${t.averageMinutes} min`,
+      columns={[
+        t("reports.columns.table"),
+        t("reports.columns.sessions"),
+        t("reports.columns.totalSold"),
+        t("reports.columns.avgTicket"),
+        t("reports.columns.avgTime"),
+      ]}
+      rows={d.tables.map((row) => [
+        row.label,
+        String(row.sessions),
+        money(row.revenueCents),
+        money(row.averageTicketCents),
+        t("reports.minutes", { value: row.averageMinutes }),
       ])}
-      empty="Nenhuma sessão fechada neste período."
+      empty={t("reports.tables.empty")}
     />
   );
 }
 
 function ProductionPanel({ d }: { d: ReportData["production"] }) {
+  const { t } = useTranslation();
   return (
     <>
       <MetricsGrid
         items={[
-          { label: "Tickets criados", value: String(d.summary.ticketsCreated) },
-          { label: "Entregues", value: String(d.summary.ticketsDelivered) },
-          { label: "Preparo médio", value: `${d.summary.avgPrepMinutes} min` },
-          { label: "Até entrega", value: `${d.summary.avgToDeliverMinutes} min` },
+          { label: t("reports.production.created"), value: String(d.summary.ticketsCreated) },
+          { label: t("reports.production.delivered"), value: String(d.summary.ticketsDelivered) },
+          {
+            label: t("reports.production.avgPrep"),
+            value: t("reports.minutes", { value: d.summary.avgPrepMinutes }),
+          },
+          {
+            label: t("reports.production.avgToDeliver"),
+            value: t("reports.minutes", { value: d.summary.avgToDeliverMinutes }),
+          },
         ]}
       />
       <ReportTable
-        columns={["Estação", "Tickets", "Tempo médio"]}
-        rows={d.stations.map((s) => [s.station, String(s.tickets), `${s.avgMinutes} min`])}
-        empty="Nenhum ticket de produção neste período."
+        columns={[
+          t("reports.columns.station"),
+          t("reports.columns.tickets"),
+          t("reports.columns.avgTime"),
+        ]}
+        rows={d.stations.map((s) => [
+          s.station,
+          String(s.tickets),
+          t("reports.minutes", { value: s.avgMinutes }),
+        ])}
+        empty={t("reports.production.empty")}
       />
     </>
   );
 }
 
 function InventoryPanel({ d }: { d: ReportData["inventory"] }) {
+  const { t } = useTranslation();
   return (
     <>
       <MetricsGrid
         items={[
-          { label: "CMV (consumo)", value: money(d.cmvCents), big: true },
-          { label: "Perdas", value: money(d.wasteCostCents) },
-          { label: "Compras", value: money(d.purchasesCents) },
+          { label: t("reports.inventory.cmv"), value: money(d.cmvCents), big: true },
+          { label: t("reports.inventory.losses"), value: money(d.wasteCostCents) },
+          { label: t("reports.inventory.purchases"), value: money(d.purchasesCents) },
         ]}
       />
-      <Section title="Consumo por ingrediente">
+      <Section title={t("reports.inventory.consumptionSection")}>
         <ReportTable
-          columns={["Ingrediente", "Quantidade", "Custo"]}
+          columns={[
+            t("reports.columns.ingredient"),
+            t("reports.columns.quantity"),
+            t("reports.columns.cost"),
+          ]}
           rows={d.consumption.map((c) => [c.name, `${c.quantity} ${c.unit}`, money(c.costCents)])}
-          empty="Nenhum consumo registrado neste período."
+          empty={t("reports.inventory.empty")}
         />
       </Section>
     </>
@@ -779,9 +924,16 @@ function InventoryPanel({ d }: { d: ReportData["inventory"] }) {
 }
 
 function CustomersPanel({ d }: { d: ReportData["customers"] }) {
+  const { t } = useTranslation();
   return (
     <ReportTable
-      columns={["Cliente", "Visitas", "Total gasto", "Ticket médio", "Última visita"]}
+      columns={[
+        t("reports.columns.customer"),
+        t("reports.columns.visits"),
+        t("reports.columns.totalSpent"),
+        t("reports.columns.avgTicket"),
+        t("reports.columns.lastVisit"),
+      ]}
       rows={d.customers.map((c) => [
         c.name,
         String(c.visits),
@@ -789,22 +941,23 @@ function CustomersPanel({ d }: { d: ReportData["customers"] }) {
         money(c.averageTicketCents),
         c.lastVisitAt ? formatDate(c.lastVisitAt.slice(0, 10)) : "—",
       ])}
-      empty="Nenhum cliente atendido neste período."
+      empty={t("reports.customers.empty")}
     />
   );
 }
 
 function ReservationsPanel({ d }: { d: ReportData["reservations"] }) {
+  const { t } = useTranslation();
   return (
     <MetricsGrid
       items={[
-        { label: "Reservas", value: String(d.total), big: true },
-        { label: "Confirmadas", value: String(d.confirmed) },
-        { label: "Sentadas", value: String(d.seated) },
-        { label: "Canceladas", value: String(d.cancelled) },
-        { label: "No-show", value: String(d.noShow) },
-        { label: "Conversão", value: `${d.conversionRate}%` },
-        { label: "Taxa no-show", value: `${d.noShowRate}%` },
+        { label: t("reports.reservations.total"), value: String(d.total), big: true },
+        { label: t("reports.reservations.confirmed"), value: String(d.confirmed) },
+        { label: t("reports.reservations.seated"), value: String(d.seated) },
+        { label: t("reports.reservations.cancelled"), value: String(d.cancelled) },
+        { label: t("reports.reservations.noShow"), value: String(d.noShow) },
+        { label: t("reports.reservations.conversion"), value: `${d.conversionRate}%` },
+        { label: t("reports.reservations.noShowRate"), value: `${d.noShowRate}%` },
       ]}
     />
   );
@@ -934,7 +1087,8 @@ function KeyVals({ rows }: { rows: [string, string][] }) {
 }
 
 function Empty() {
-  return <div className="cust-muted">Nenhum dado para o período selecionado.</div>;
+  const { t } = useTranslation();
+  return <div className="cust-muted">{t("reports.empty")}</div>;
 }
 
 /* ----------------------------------------------------------- helpers */
@@ -968,6 +1122,7 @@ function fallbackOverviewIndicators(
 }
 
 function fallbackOverviewDiagnostics(
+  t: Translator,
   d: ReportData["overview"],
   indicators: NonNullable<ReportData["overview"]["indicators"]>,
 ): NonNullable<ReportData["overview"]["diagnostics"]> {
@@ -985,28 +1140,32 @@ function fallbackOverviewDiagnostics(
     status: severity === "HIGH" ? "CRITICAL" : severity === "MEDIUM" ? "ATTENTION" : "OK",
     title:
       severity === "HIGH"
-        ? "Pontos críticos no período"
+        ? t("reports.overview.fallback.criticalTitle")
         : severity === "MEDIUM"
-          ? "Período pede revisão"
-          : "Período operacionalmente saudável",
+          ? t("reports.overview.fallback.reviewTitle")
+          : t("reports.overview.fallback.healthyTitle"),
     message:
       severity === "LOW"
-        ? "Os indicadores principais não apontam divergência relevante."
-        : "A leitura foi calculada localmente até a API nova estar disponível.",
+        ? t("reports.overview.fallback.okMessage")
+        : t("reports.overview.fallback.localMessage"),
     items: [
       {
         key: "fallback_overview",
         severity,
         title: hasPaymentDelta
-          ? "Recebido e contas fechadas precisam ser conferidos"
+          ? t("reports.overview.fallback.paymentDeltaTitle")
           : hasCmvAttention
-            ? "CMV merece acompanhamento"
-            : "Leitura geral disponível",
+            ? t("reports.overview.fallback.cmvTitle")
+            : t("reports.overview.fallback.genericTitle"),
         message: hasPaymentDelta
-          ? `Diferença de ${signedMoney(indicators.receiptsVsClosedBillsDeltaCents)} entre recebido e vendas líquidas.`
-          : `Margem estimada em ${indicators.grossMarginPercent}%.`,
-        reason: "Fallback do frontend usando os totais reais já retornados pela API antiga.",
-        action: "Atualize a API para receber o diagnóstico detalhado por origem.",
+          ? t("reports.overview.fallback.paymentDeltaMessage", {
+              delta: signedMoney(indicators.receiptsVsClosedBillsDeltaCents),
+            })
+          : t("reports.overview.fallback.marginMessage", {
+              percent: indicators.grossMarginPercent,
+            }),
+        reason: t("reports.overview.fallback.reason"),
+        action: t("reports.overview.fallback.action"),
         source: "ReportOverview",
       },
     ],
@@ -1044,47 +1203,95 @@ function fetchReport(token: string, tab: Tab, range: ReportRange): Promise<unkno
   }
 }
 
-function exportCsv(tab: Tab, data: unknown) {
+function exportCsv(t: Translator, tab: Tab, data: unknown) {
   if (!data) return;
   let columns: string[];
   let rows: (string | number)[][];
   const d = data as Record<string, unknown>;
 
   if (tab === "impact") {
-    columns = ["Indicador", "Valor", "Unidade", "Baseline", "Direção", "Amostra", "Cobertura %", "Qualidade", "Score", "Fórmula", "Atribuição"];
+    columns = [
+      t("reports.csv.impact.indicator"),
+      t("reports.csv.impact.value"),
+      t("reports.csv.impact.unit"),
+      t("reports.csv.impact.baseline"),
+      t("reports.csv.impact.direction"),
+      t("reports.csv.impact.sample"),
+      t("reports.csv.impact.coverage"),
+      t("reports.csv.impact.quality"),
+      t("reports.csv.impact.score"),
+      t("reports.csv.impact.formula"),
+      t("reports.csv.impact.attribution"),
+    ];
     rows = impactMetricRows(data as ImpactCockpitData);
   } else if (tab === "products") {
-    columns = ["Produto", "Categoria", "Qtd", "Receita", "Custo", "Margem", "Margem %"];
+    columns = [
+      t("reports.columns.product"),
+      t("reports.columns.category"),
+      t("reports.columns.qty"),
+      t("reports.columns.revenue"),
+      t("reports.columns.cost"),
+      t("reports.columns.margin"),
+      t("reports.columns.marginPercent"),
+    ];
     rows = (d.products as ReportData["products"]["products"]).map((p) => [
       p.name, p.category, p.quantitySold, p.revenueCents / 100, p.costCents / 100, p.marginCents / 100, p.marginPercent,
     ]);
   } else if (tab === "payments") {
-    columns = ["Método", "Pagamentos", "Valor", "%"];
+    columns = [
+      t("reports.columns.method"),
+      t("reports.columns.payments"),
+      t("reports.columns.value"),
+      "%",
+    ];
     rows = (d.methods as ReportData["payments"]["methods"]).map((m) => [
-      methodLabel(m.method), m.count, m.amountCents / 100, m.percent,
+      methodLabel(t, m.method), m.count, m.amountCents / 100, m.percent,
     ]);
   } else if (tab === "cash") {
-    columns = ["Fechado em", "Aberto por", "Fechado por", "Esperado", "Contado", "Diferença"];
+    columns = [
+      t("reports.columns.closedAt"),
+      t("reports.columns.openedBy"),
+      t("reports.columns.closedBy"),
+      t("reports.columns.expected"),
+      t("reports.columns.counted"),
+      t("reports.columns.difference"),
+    ];
     rows = (d.registers as ReportData["cash"]["registers"]).map((r) => [
       r.closedAt ?? "", r.openedByUser ?? "", r.closedByUser ?? "", r.expectedCashCents / 100, r.countedCashCents / 100, r.differenceCents / 100,
     ]);
   } else if (tab === "tables") {
-    columns = ["Mesa", "Sessões", "Total", "Ticket médio", "Tempo médio"];
-    rows = (d.tables as ReportData["tables"]["tables"]).map((t) => [
-      t.label, t.sessions, t.revenueCents / 100, t.averageTicketCents / 100, t.averageMinutes,
+    columns = [
+      t("reports.columns.table"),
+      t("reports.columns.sessions"),
+      t("reports.columns.total"),
+      t("reports.columns.avgTicket"),
+      t("reports.columns.avgTime"),
+    ];
+    rows = (d.tables as ReportData["tables"]["tables"]).map((row) => [
+      row.label, row.sessions, row.revenueCents / 100, row.averageTicketCents / 100, row.averageMinutes,
     ]);
   } else if (tab === "inventory") {
-    columns = ["Ingrediente", "Quantidade", "Unidade", "Custo"];
+    columns = [
+      t("reports.columns.ingredient"),
+      t("reports.columns.quantity"),
+      t("reports.columns.unit"),
+      t("reports.columns.cost"),
+    ];
     rows = (d.consumption as ReportData["inventory"]["consumption"]).map((c) => [
       c.name, c.quantity, c.unit, c.costCents / 100,
     ]);
   } else if (tab === "customers") {
-    columns = ["Cliente", "Visitas", "Total gasto", "Ticket médio"];
+    columns = [
+      t("reports.columns.customer"),
+      t("reports.columns.visits"),
+      t("reports.columns.totalSpent"),
+      t("reports.columns.avgTicket"),
+    ];
     rows = (d.customers as ReportData["customers"]["customers"]).map((c) => [
       c.name, c.visits, c.totalSpentCents / 100, c.averageTicketCents / 100,
     ]);
   } else {
-    columns = ["Métrica", "Valor"];
+    columns = [t("reports.columns.metric"), t("reports.columns.value")];
     rows = Object.entries(flatten(d)).map(([k, v]) => [k, v]);
   }
 
@@ -1167,8 +1374,12 @@ function signedMoney(cents: number): string {
   return `${cents > 0 ? "+" : "-"}${money(Math.abs(cents))}`;
 }
 
-function severityUiLabel(severity: "LOW" | "MEDIUM" | "HIGH"): string {
-  return severity === "HIGH" ? "Alta" : severity === "MEDIUM" ? "Média" : "Baixa";
+function severityUiLabel(t: Translator, severity: "LOW" | "MEDIUM" | "HIGH"): string {
+  return severity === "HIGH"
+    ? t("reports.severityFem.high")
+    : severity === "MEDIUM"
+      ? t("reports.severityFem.medium")
+      : t("reports.severityFem.low");
 }
 
 function formatDate(value: string): string {
@@ -1179,16 +1390,17 @@ function formatDateTime(value: string): string {
   return fmtDateTime(value);
 }
 
-function methodLabel(method: string): string {
-  return (
-    {
-      CASH: "Dinheiro",
-      CREDIT_MACHINE: "Crédito",
-      DEBIT_MACHINE: "Débito",
-      PIX_EXTERNAL: "Pix",
-      VOUCHER: "Voucher",
-      COURTESY: "Cortesia",
-      PENDING: "Pendente",
-    }[method] ?? method
-  );
+const methodKey: Record<string, string> = {
+  CASH: "reports.methods.cash",
+  CREDIT_MACHINE: "reports.methods.credit",
+  DEBIT_MACHINE: "reports.methods.debit",
+  PIX_EXTERNAL: "reports.methods.pix",
+  VOUCHER: "reports.methods.voucher",
+  COURTESY: "reports.methods.courtesy",
+  PENDING: "reports.methods.pending",
+};
+
+function methodLabel(t: Translator, method: string): string {
+  const key = methodKey[method];
+  return key ? t(key) : method;
 }

@@ -369,3 +369,11 @@
 @media (pointer: coarse) {
   [data-ui-version="2"] .pc-drawer-tabs a { min-block-size: 2.75rem; }
 }
+
+/* Painéis do platform são forest-escuros nos DOIS temas: o inverso deles é
+   sempre claro, e o acento verde-claro não pode escurecer no dark. */
+[data-theme="dark"] [data-ui-version="2"].pc-shell,
+[data-theme="dark"] .pc-drawer-backdrop {
+  --ros-text-inverse: #f2f7f4;
+  --ros-color-green-200: #aeeacb;
+}

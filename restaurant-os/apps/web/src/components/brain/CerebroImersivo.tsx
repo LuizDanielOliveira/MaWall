@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import * as THREE from "three";
 import {
   BrainCircuit,
@@ -23,30 +24,36 @@ import {
   useImmersiveFrameScheduler,
   useImmersiveRenderPolicy,
 } from "../../lib/immersive-performance";
+import { readBrainPalette } from "./brain-palette";
+import i18n from "../../i18n";
+
+/** Tokens --ros-brain-* materializados (CSS var nao vale no WebGL). O modulo
+ *  so carrega ao entrar no cerebro (lazy), com o DOM tokenizado ja montado. */
+const BRAIN = readBrainPalette();
 
 const TONE_COLOR: Record<HubTone, string> = {
-  danger: "#ff7368",
-  warn: "#ffcf72",
-  ok: "#5fe6a6",
-  neutral: "#8fb0ff",
-  bar: "#b79cff",
+  danger: BRAIN.danger,
+  warn: BRAIN.warm,
+  ok: BRAIN.ok,
+  neutral: BRAIN.node,
+  bar: BRAIN.violet,
 };
 
-/** Cor 3D de cada agente da Sinapse (hex — CSS var não vale no WebGL). */
+/** Cor 3D de cada agente da Sinapse. */
 const AGENT_HEX: Record<string, string> = {
-  info: "#5aa9d6",
-  violet: "#b79cff",
-  cyan: "#6fd8e6",
-  accent: "#8f9dff",
-  amber: "#ffcf72",
-  success: "#5fe6a6",
-  danger: "#ff7368",
+  info: BRAIN.info,
+  violet: BRAIN.violet,
+  cyan: BRAIN.cyan,
+  accent: BRAIN.accent,
+  amber: BRAIN.warm,
+  success: BRAIN.ok,
+  danger: BRAIN.danger,
 };
 
-/** Para onde cada agente projeta seu "nervo" (região que ele observa/age). */
+/** Para onde cada agente projeta seu "nervo" (regiao que ele observa/age). */
 const AGENT_REGION: Record<string, string | null> = {
   sentinela: "salao",
-  cronista: null, // alimenta o próprio núcleo (memória)
+  cronista: null, // alimenta o proprio nucleo (memoria)
   oraculo: "previsao",
   estrategista: "cozinha",
   piloto: "caixa",
@@ -88,10 +95,10 @@ export type BrainMemory = {
   decisions: number;
   feedbacks: number;
   acceptanceRate: number | null;
-  /** Fase 8-B: % das recomendações resolvidas no mundo real (sem clique). */
+  /** Fase 8-B: % das recomendacoes resolvidas no mundo real (sem clique). */
   resolutionRate: number | null;
   avgResolutionMin: number | null;
-  /** Fase 8-A: permanência mediana aprendida da casa (min). */
+  /** Fase 8-A: permanencia mediana aprendida da casa (min). */
   stayMedianMin: number | null;
 };
 
@@ -118,6 +125,7 @@ export function CerebroImersivo({
   council: Deliberation | null;
   onExit: () => void;
 }) {
+  const { t } = useTranslation();
   const [chipsVisible, setChipsVisible] = useState(false);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -128,7 +136,7 @@ export function CerebroImersivo({
   const thoughtRef = useRef<HTMLSpanElement | null>(null);
   const deliberationRef = useRef<HTMLDivElement | null>(null);
 
-  // Dados vivos: refs (não disparam nem esperam re-render da cena 3D).
+  // Dados vivos: refs (nao disparam nem esperam re-render da cena 3D).
   const hubsRef = useRef<Hub[]>(hubs);
   const edgesRef = useRef<Edge[]>(edges);
   const memoryRef = useRef<BrainMemory | null>(memory);
@@ -153,8 +161,8 @@ export function CerebroImersivo({
   const starsWarpRef = useRef<() => void>(() => {});
   const focusRegionRef = useRef<(i: number) => void>(() => {});
 
-  // Entra automaticamente ao montar: o "de fora" já é o painel claro
-  // (BrainDashboard); este componente É o "de dentro".
+  // Entra automaticamente ao montar: o "de fora" ja e o painel claro
+  // (BrainDashboard); este componente E o "de dentro".
   useEffect(() => {
     enterRef.current();
     if (!prefersReducedMotion) starsWarpRef.current();
@@ -170,7 +178,7 @@ export function CerebroImersivo({
     requestFrame();
   }, [agents, council, edges, hubs, memory, requestFrame]);
 
-  // ---- Typewriter do console de raciocínio, sobre pensamentos reais ----
+  // ---- Typewriter do console de raciocinio, sobre pensamentos reais ----
   useEffect(() => {
     if (!thoughts.length) return;
     const el = thoughtRef.current;
@@ -223,7 +231,7 @@ export function CerebroImersivo({
     resize();
     window.addEventListener("resize", resize);
 
-    const palette = ["#ffffff", "#cfe4ff", "#bcd0ff", "#e9f3ff", "#a9c6ff"];
+    const palette = BRAIN.stars;
     const stars = Array.from({ length: 260 }, (_, i) => ({
       x: Math.random(),
       y: Math.random(),
@@ -408,7 +416,7 @@ export function CerebroImersivo({
     );
     scene.add(ambGroup);
 
-    // Ilhas-região: glow suave + rótulo.
+    // Ilhas-regiao: glow suave + rotulo.
     const regions3D = regions.map((r) => ({
       ...r,
       pos: new THREE.Vector3(...r.center),
@@ -443,9 +451,9 @@ export function CerebroImersivo({
       ),
     );
 
-    // ---- Núcleo de MEMÓRIA: para onde os dados vão depois de usados. ----
-    // Cresce com o conhecimento real (decisões + vereditos) e pulsa a cada
-    // ingestão. É o "aprendizado" visível: neurônios → núcleo → memória.
+    // ---- Nucleo de MEMORIA: para onde os dados vao depois de usados. ----
+    // Cresce com o conhecimento real (decisoes + vereditos) e pulsa a cada
+    // ingestao. E o "aprendizado" visivel: neuronios → nucleo → memoria.
     const memCenter = new THREE.Vector3(0, 0, 0);
     const makeMemSprite = (color: number, opacity: number) => {
       const s = new THREE.Sprite(
@@ -470,14 +478,14 @@ export function CerebroImersivo({
       return 0.34 + Math.min(0.85, Math.log10(1 + size) * 0.3);
     };
 
-    // ---- CORPO DO CÉREBRO: osso (esqueleto de lattice) + carne (membrana
-    // translúcida). O organismo ganha VOLUME — não é mais só um ponto de luz.
-    // A carne respira com o coração; o esqueleto gira devagar, vivo.
+    // ---- CORPO DO CEREBRO: osso (esqueleto de lattice) + carne (membrana
+    // translucida). O organismo ganha VOLUME — nao e mais so um ponto de luz.
+    // A carne respira com o coracao; o esqueleto gira devagar, vivo.
     const brainBody = new THREE.Group();
     brainBody.rotation.z = 0.25;
     scene.add(brainBody);
 
-    // Osso: duas cascas de lattice (o esqueleto que sustenta a memória).
+    // Osso: duas cascas de lattice (o esqueleto que sustenta a memoria).
     const boneMatA = new THREE.LineBasicMaterial({
       color: 0x9aa6ff,
       transparent: true,
@@ -516,7 +524,7 @@ export function CerebroImersivo({
     const flesh = new THREE.Mesh(fleshGeo, fleshMat);
     brainBody.add(flesh);
 
-    // Pacotes de ingestão: cada dado usado viaja do seu hub até o núcleo.
+    // Pacotes de ingestao: cada dado usado viaja do seu hub ate o nucleo.
     const ING = 120;
     const ingestion = Array.from({ length: ING }, () => ({
       h: 0,
@@ -545,9 +553,9 @@ export function CerebroImersivo({
     );
     const whiteColor = new THREE.Color(0xffffff);
 
-    // ---- AGENTES da Sinapse: 6 entidades vivas orbitando o núcleo. Cada uma
-    // é um serviço real; o estado (alert/working/idle) vem do backend e muda
-    // o brilho, a velocidade da órbita e a intensidade do nervo até o núcleo.
+    // ---- AGENTES da Sinapse: 6 entidades vivas orbitando o nucleo. Cada uma
+    // e um servico real; o estado (alert/working/idle) vem do backend e muda
+    // o brilho, a velocidade da orbita e a intensidade do nervo ate o nucleo.
     type AgentEntity = {
       key: string;
       core: THREE.Sprite;
@@ -583,7 +591,7 @@ export function CerebroImersivo({
       agentEntities.length = 0;
       const list = agentsRef.current;
       list.forEach((agent, i) => {
-        const hex = AGENT_HEX[agent.tone] ?? "#8f9dff";
+        const hex = AGENT_HEX[agent.tone] ?? BRAIN.accent;
         const color = new THREE.Color(hex);
         const core = new THREE.Sprite(
           new THREE.SpriteMaterial({
@@ -641,13 +649,13 @@ export function CerebroImersivo({
       agentsRef.current.map((a) => `${a.key}:${a.state}:${a.metric}`).join("|");
     let lastAgentSig = agentSig();
 
-    // ---- Coração: o núcleo bate num ritmo. A batida pulsa o próprio núcleo e
-    // dá um empurrão no sangue (sem anel expandindo — só o pulso interno).
+    // ---- Coracao: o nucleo bate num ritmo. A batida pulsa o proprio nucleo e
+    // da um empurrao no sangue (sem anel expandindo — so o pulso interno).
     const HEART_PERIOD = 1.5;
     let lastBeat = -HEART_PERIOD;
     let beatPulse = 0;
 
-    // ---- Nervos: fluxo agente → núcleo (o agente alimentando a memória).
+    // ---- Nervos: fluxo agente → nucleo (o agente alimentando a memoria).
     const NERVE = 96;
     const nerve = Array.from({ length: NERVE }, () => ({
       a: 0,
@@ -675,10 +683,10 @@ export function CerebroImersivo({
       ),
     );
 
-    // ---- CONSELHO ao vivo: a deliberação REAL acontecendo no organismo.
+    // ---- CONSELHO ao vivo: a deliberacao REAL acontecendo no organismo.
     // Percorre os passos em ordem; o agente que "fala" acende, e quando ele
     // responde a outro (addressed) um arco de sinapse liga os dois com um
-    // pulso viajando. É literalmente ver os agentes trabalhando juntos.
+    // pulso viajando. E literalmente ver os agentes trabalhando juntos.
     const COUNCIL_STEP_MS = 2400;
     let councilIdx = 0;
     let councilStepAt = performance.now();
@@ -727,42 +735,55 @@ export function CerebroImersivo({
       );
     };
 
-    // Rótulo da memória (HTML projetado, atualizado com dados reais).
+    // Rotulo da memoria (HTML projetado, atualizado com dados reais).
+    // Texto via i18n.t em tempo de sync (a cada ~2.5s), nunca por frame.
     const memLabel = document.createElement("div");
     memLabel.className = "bi-mem-lbl";
     labelsHost.appendChild(memLabel);
     const memLabelPos = new THREE.Vector3(0, -0.62, 0);
     const updateMemLabel = () => {
       const mem = memoryRef.current;
+      const title = i18n.t("brainImmersive.memoryLabel.title");
       if (!mem) {
-        memLabel.textContent = "MEMÓRIA VIVA";
+        memLabel.textContent = title;
         return;
       }
       const acc =
         mem.acceptanceRate != null
-          ? ` · ${Math.round(mem.acceptanceRate * 100)}% aceitação`
+          ? ` · ${i18n.t("brainImmersive.memoryLabel.acceptance", { pct: Math.round(mem.acceptanceRate * 100) })}`
           : "";
       const summary = document.createElement("span");
-      summary.textContent = `${mem.size.toLocaleString("pt-BR")} registros (${mem.decisions.toLocaleString("pt-BR")} decisões · ${mem.feedbacks.toLocaleString("pt-BR")} vereditos)${acc}`;
-      const children: Node[] = [
-        document.createTextNode("MEMÓRIA VIVA"),
-        summary,
-      ];
+      summary.textContent =
+        i18n.t("brainImmersive.memoryLabel.summary", {
+          records: mem.size.toLocaleString("pt-BR"),
+          decisions: mem.decisions.toLocaleString("pt-BR"),
+          feedbacks: mem.feedbacks.toLocaleString("pt-BR"),
+        }) + acc;
+      const children: Node[] = [document.createTextNode(title), summary];
       if (mem.resolutionRate != null) {
         const resolution = document.createElement("span");
-        resolution.textContent = `${Math.round(mem.resolutionRate * 100)}% resolvidas no mundo real${mem.avgResolutionMin ? ` em ~${mem.avgResolutionMin}min` : ""} · sem clique humano`;
+        resolution.textContent = mem.avgResolutionMin
+          ? i18n.t("brainImmersive.memoryLabel.resolvedRealWithTime", {
+              pct: Math.round(mem.resolutionRate * 100),
+              minutes: mem.avgResolutionMin,
+            })
+          : i18n.t("brainImmersive.memoryLabel.resolvedReal", {
+              pct: Math.round(mem.resolutionRate * 100),
+            });
         children.push(resolution);
       }
       if (mem.stayMedianMin != null) {
         const pattern = document.createElement("span");
-        pattern.textContent = `normal da casa: permanência mediana de ${mem.stayMedianMin}min`;
+        pattern.textContent = i18n.t("brainImmersive.memoryLabel.stayPattern", {
+          minutes: mem.stayMedianMin,
+        });
         children.push(pattern);
       }
       memLabel.replaceChildren(...children);
     };
     updateMemLabel();
 
-    // Hubs: posição fixa por id (jitter estável dentro da região).
+    // Hubs: posicao fixa por id (jitter estavel dentro da regiao).
     const jitterById = new Map<string, THREE.Vector3>();
     function nodeFor(hub: Hub): HubNode {
       const region =
@@ -856,7 +877,7 @@ export function CerebroImersivo({
       ),
     );
 
-    // Rótulos HTML projetados por frame.
+    // Rotulos HTML projetados por frame.
     const regionLabels: RegionLabelHandle[] = regions3D.map((r) => {
       const el = document.createElement("div");
       el.className = "bi-rlbl";
@@ -881,7 +902,7 @@ export function CerebroImersivo({
         nm.className = "bi-lbl-nm";
         const mt = document.createElement("span");
         mt.className = "bi-lbl-mt";
-        mt.style.color = "#8ea0b2";
+        mt.style.color = BRAIN.muted;
         mt.style.fontSize = "10px";
         const bar = document.createElement("i");
         bar.className = "bi-lbl-bar";
@@ -895,7 +916,7 @@ export function CerebroImersivo({
     }
     rebuildLabels();
 
-    // Controles de órbita (arrastar + scroll) + foco por região.
+    // Controles de orbita (arrastar + scroll) + foco por regiao.
     let az = 0.6;
     let pol = 1.2;
     let rad = 6.4;
@@ -1114,7 +1135,7 @@ export function CerebroImersivo({
       pgeo.attributes.position.needsUpdate = true;
       pgeo.attributes.color.needsUpdate = true;
 
-      // Ingestão: dado usado viaja hub → núcleo (aprendizado visível).
+      // Ingestao: dado usado viaja hub → nucleo (aprendizado visivel).
       for (let i = 0; i < ingestion.length; i++) {
         const ig = ingestion[i];
         if (!nodes.length) break;
@@ -1143,8 +1164,8 @@ export function CerebroImersivo({
       igeo.attributes.position.needsUpdate = true;
       igeo.attributes.color.needsUpdate = true;
 
-      // ---- CORAÇÃO: batida rítmica. A cada batida o núcleo pulsa e o sangue
-      // ganha um empurrão (o organismo pulsa como um todo — sem anel).
+      // ---- CORACAO: batida ritmica. A cada batida o nucleo pulsa e o sangue
+      // ganha um empurrao (o organismo pulsa como um todo — sem anel).
       const tSec = now / 1000;
       if (tSec - lastBeat >= HEART_PERIOD) {
         lastBeat = tSec;
@@ -1153,7 +1174,7 @@ export function CerebroImersivo({
       }
       beatPulse = Math.max(0, beatPulse - dt * 1.7);
 
-      // ---- CONSELHO ao vivo: qual agente está "falando" agora e a quem responde.
+      // ---- CONSELHO ao vivo: qual agente esta "falando" agora e a quem responde.
       const council = councilRef.current;
       let speakerKey: string | null = null;
       let addressedKey: string | null = null;
@@ -1174,10 +1195,10 @@ export function CerebroImersivo({
         const step = council.steps[councilIdx];
         speakerKey = step.agentKey;
         addressedKey = step.addressed ?? null;
-        // Legenda sincronizada (atualiza só na virada do passo, não a cada frame).
+        // Legenda sincronizada (atualiza so na virada do passo, nao a cada frame).
         if (councilIdx !== lastCaptionIdx && deliberationRef.current) {
           lastCaptionIdx = councilIdx;
-          const hex = AGENT_HEX[step.tone] ?? "#8f9dff";
+          const hex = AGENT_HEX[step.tone] ?? BRAIN.accent;
           const indicator = document.createElement("i");
           indicator.style.background = hex;
           indicator.style.boxShadow = `0 0 10px ${hex}`;
@@ -1204,7 +1225,7 @@ export function CerebroImersivo({
         }
       }
 
-      // ---- AGENTES: orbitam o núcleo; alert = mais rápido e mais brilhante.
+      // ---- AGENTES: orbitam o nucleo; alert = mais rapido e mais brilhante.
       // O agente que fala no Conselho ganha um destaque forte (pulso vivo).
       for (const ag of agentEntities) {
         const speed =
@@ -1235,8 +1256,8 @@ export function CerebroImersivo({
         if (ag.labelEl) ag.labelEl.classList.toggle("is-speaking", isSpeaking);
       }
 
-      // Arco de sinapse: liga quem fala a quem ele responde (a colaboração
-      // visível), com um pulso branco viajando de um agente ao outro.
+      // Arco de sinapse: liga quem fala a quem ele responde (a colaboracao
+      // visivel), com um pulso branco viajando de um agente ao outro.
       const arcMat = arcLine.material as THREE.LineBasicMaterial;
       const pulseMat = arcPulse.material as THREE.SpriteMaterial;
       const speaker = speakerKey
@@ -1270,7 +1291,7 @@ export function CerebroImersivo({
         pulseMat.opacity *= 0.86;
       }
 
-      // ---- NERVOS: sangue do agente → núcleo (alimenta a memória).
+      // ---- NERVOS: sangue do agente → nucleo (alimenta a memoria).
       for (let i = 0; i < nerve.length; i++) {
         const nv = nerve[i];
         if (agentEntities.length === 0) break;
@@ -1281,7 +1302,7 @@ export function CerebroImersivo({
           nv.sp = 0.012 + Math.random() * 0.02;
         }
         const ag = agentEntities[nv.a % agentEntities.length];
-        // agentes em espera quase não emitem; alert emitem forte.
+        // agentes em espera quase nao emitem; alert emitem forte.
         const emit =
           ag.state === "idle" ? 0.15 : ag.state === "alert" ? 1 : 0.6;
         const t = nv.t;
@@ -1301,8 +1322,8 @@ export function CerebroImersivo({
       nvgeo.attributes.position.needsUpdate = true;
       nvgeo.attributes.color.needsUpdate = true;
 
-      // Núcleo (MEMÓRIA VIVA): ESTÁVEL — cresce só com o tamanho real da
-      // memória, sem pulsar (o batimento saiu a pedido do usuário).
+      // Nucleo (MEMORIA VIVA): ESTAVEL — cresce so com o tamanho real da
+      // memoria, sem pulsar (o batimento saiu a pedido do usuario).
       memPulse = Math.max(0, memPulse - dt * 1.6);
       const base = memBaseScale();
       memCore.scale.setScalar(base * 0.8);
@@ -1311,11 +1332,11 @@ export function CerebroImersivo({
       (memCore.material as THREE.SpriteMaterial).opacity = 0.9;
 
       // Corpo: o esqueleto (osso) gira devagar; a carne (membrana) fica
-      // ESTÁVEL — sem respirar/pulsar (só o giro é vivo).
+      // ESTAVEL — sem respirar/pulsar (so o giro e vivo).
       brainBody.rotation.y += dt * 0.12;
       boneB.rotation.y -= dt * 0.09;
       boneB.rotation.x += dt * 0.05;
-      // Fica sempre confortavelmente dentro da órbita dos agentes (1.05).
+      // Fica sempre confortavelmente dentro da orbita dos agentes (1.05).
       const bodyScale = Math.min(1.18, base * 1.12);
       brainBody.scale.setScalar(bodyScale);
       flesh.scale.setScalar(1);
@@ -1355,7 +1376,7 @@ export function CerebroImersivo({
         l.el.style.transform = `translate(-50%,-50%) translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${sc.toFixed(2)})`;
         l.el.style.opacity = op.toFixed(2);
       }
-      // Rótulos dos agentes (nome + papel + métrica), projetados por frame.
+      // Rotulos dos agentes (nome + papel + metrica), projetados por frame.
       for (const ag of agentEntities) {
         tmp.copy(ag.pos).project(camera);
         if (tmp.z > 1) {
@@ -1433,15 +1454,15 @@ export function CerebroImersivo({
             <BrainCircuit size={21} />
           </div>
           <div>
-            <div className="bi-brand-title">Sinapse · Organismo</div>
+            <div className="bi-brand-title">{t("brainImmersive.header.title")}</div>
             <div className="bi-brand-sub">
-              dentro do sistema · o sangue correndo
+              {t("brainImmersive.header.subtitle")}
             </div>
           </div>
         </div>
         <div className="bi-header-actions">
           <button type="button" className="bi-exit" onClick={onExit}>
-            <X size={15} /> Voltar ao painel
+            <X size={15} /> {t("brainImmersive.header.exit")}
           </button>
         </div>
       </div>
@@ -1478,11 +1499,11 @@ export function CerebroImersivo({
         ))}
         {memory && (
           <div className="bi-orb bi-orb-memory">
-            <span className="bi-orb-dot" style={{ background: "#b79cff" }} />
+            <span className="bi-orb-dot" style={{ background: BRAIN.violet }} />
             <span className="bi-orb-value">
               {memory.size.toLocaleString("pt-BR")}
             </span>
-            <span className="bi-orb-label">Memória</span>
+            <span className="bi-orb-label">{t("brainImmersive.orbs.memory")}</span>
           </div>
         )}
       </div>
@@ -1494,24 +1515,27 @@ export function CerebroImersivo({
               <Sparkles size={12} />
             </span>
             <span className="bi-console-title">
-              Sinapse · raciocínio ao vivo
+              {t("brainImmersive.console.title")}
             </span>
-            <span className="bi-console-tag">10 agentes · tempo real</span>
+            <span className="bi-console-tag">{t("brainImmersive.console.tag")}</span>
           </div>
           <div
             className="bi-console-flow"
-            aria-label="Fluxo auditável da inteligência"
+            aria-label={t("brainImmersive.console.flowAria")}
           >
             <span>
-              <b>Entrada</b> eventos reais
+              <b>{t("brainImmersive.console.inputLabel")}</b>{" "}
+              {t("brainImmersive.console.inputDetail")}
             </span>
             <i>→</i>
             <span>
-              <b>Decisão</b> IA + regras
+              <b>{t("brainImmersive.console.decisionLabel")}</b>{" "}
+              {t("brainImmersive.console.decisionDetail")}
             </span>
             <i>→</i>
             <span>
-              <b>Saída</b> ação auditada
+              <b>{t("brainImmersive.console.outputLabel")}</b>{" "}
+              {t("brainImmersive.console.outputDetail")}
             </span>
           </div>
           <div className="bi-console-body">
@@ -1522,8 +1546,8 @@ export function CerebroImersivo({
       </div>
 
       <div className={`bi-hint ${chipsVisible ? "is-visible" : ""}`}>
-        <span>arraste para orbitar</span>
-        <span>scroll para mergulhar · toque numa ilha para focar</span>
+        <span>{t("brainImmersive.hint.drag")}</span>
+        <span>{t("brainImmersive.hint.scroll")}</span>
       </div>
     </div>
   );
@@ -1540,17 +1564,18 @@ function fmtMin(min: number): string {
 }
 
 /**
- * HUD de INTELIGÊNCIA dentro do organismo: tudo que a Sinapse mediu/aprendeu,
- * com dado real — impacto econômico (Passo 3), crédito por contexto (Passo 2,
- * bandit), confiança (metacognição), descobertas (sono) e iniciativa.
+ * HUD de INTELIGENCIA dentro do organismo: tudo que a Sinapse mediu/aprendeu,
+ * com dado real — impacto economico (Passo 3), credito por contexto (Passo 2,
+ * bandit), confianca (metacognicao), descobertas (sono) e iniciativa.
  */
 function IntelPanel({ intel }: { intel: ImmersiveIntel }) {
+  const { t } = useTranslation();
   const hasArms = intel.arms.length > 0;
   return (
-    <aside className="bi-intel" aria-label="Inteligência da Sinapse">
+    <aside className="bi-intel" aria-label={t("brainImmersive.intel.aria")}>
       <div className="bi-intel-head">
         <span className="bi-intel-pulse" />
-        Inteligência viva
+        {t("brainImmersive.intel.title")}
       </div>
 
       {intel.impact && (
@@ -1560,17 +1585,21 @@ function IntelPanel({ intel }: { intel: ImmersiveIntel }) {
           </div>
           <div className="bi-intel-impact-body">
             <span className="bi-intel-impact-label">
-              Impacto · {intel.impact.windowDays}d
+              {t("brainImmersive.intel.impactWindow", {
+                days: intel.impact.windowDays,
+              })}
             </span>
             <strong className="bi-intel-impact-money">
               {fmtMoney(intel.impact.realizedCents)}
             </strong>
             <span className="bi-intel-impact-sub">
-              {fmtMin(intel.impact.realizedMinutes)} protegidos ·{" "}
-              {intel.impact.hitRate != null
-                ? Math.round(intel.impact.hitRate * 100)
-                : "—"}
-              % concretizadas
+              {t("brainImmersive.intel.impactSub", {
+                time: fmtMin(intel.impact.realizedMinutes),
+                rate:
+                  intel.impact.hitRate != null
+                    ? Math.round(intel.impact.hitRate * 100)
+                    : "—",
+              })}
             </span>
           </div>
         </div>
@@ -1579,7 +1608,7 @@ function IntelPanel({ intel }: { intel: ImmersiveIntel }) {
       {hasArms && (
         <div className="bi-intel-block">
           <span className="bi-intel-block-title">
-            <TrendingUp size={12} /> O que funciona
+            <TrendingUp size={12} /> {t("brainImmersive.intel.whatWorks")}
           </span>
           {intel.arms.map((a) => {
             const pct = Math.round(a.rate * 100);
@@ -1605,7 +1634,7 @@ function IntelPanel({ intel }: { intel: ImmersiveIntel }) {
       {intel.autonomy.length > 0 && (
         <div className="bi-intel-block">
           <span className="bi-intel-block-title">
-            <Gauge size={12} /> Autonomia conquistada
+            <Gauge size={12} /> {t("brainImmersive.intel.autonomy")}
           </span>
           {intel.autonomy.map((r) => (
             <div key={r.label} className={`bi-intel-auton dir-${r.direction}`}>
@@ -1633,17 +1662,20 @@ function IntelPanel({ intel }: { intel: ImmersiveIntel }) {
         (intel.delivery.dispatched > 0 || intel.delivery.pending > 0) && (
           <div className="bi-intel-block">
             <span className="bi-intel-block-title">
-              <Navigation size={12} /> Rotas &amp; Entregas
+              <Navigation size={12} /> {t("brainImmersive.intel.routes")}
             </span>
             <div className="bi-intel-deliv">
               <span>
-                <b>{intel.delivery.dispatched}</b> em rota
+                <b>{intel.delivery.dispatched}</b>{" "}
+                {t("brainImmersive.intel.enRoute")}
               </span>
               <span>
-                <b>{intel.delivery.pending}</b> pendentes
+                <b>{intel.delivery.pending}</b>{" "}
+                {t("brainImmersive.intel.pendingDeliveries")}
               </span>
               <span>
-                <b>{intel.delivery.routeKm}</b> km roteirizados
+                <b>{intel.delivery.routeKm}</b>{" "}
+                {t("brainImmersive.intel.routedKm")}
               </span>
             </div>
           </div>
@@ -1657,23 +1689,23 @@ function IntelPanel({ intel }: { intel: ImmersiveIntel }) {
               ? `${Math.round(intel.confidence * 100)}%`
               : "—"}
           </strong>
-          <span>confiança</span>
+          <span>{t("brainImmersive.intel.confidence")}</span>
         </div>
         <div className="bi-intel-stat">
           <Moon size={13} />
           <strong>{intel.hypotheses}</strong>
-          <span>descobertas</span>
+          <span>{t("brainImmersive.intel.discoveries")}</span>
         </div>
         <div className="bi-intel-stat">
           <Sparkles size={13} />
           <strong>{intel.nudges}</strong>
-          <span>iniciativas</span>
+          <span>{t("brainImmersive.intel.initiatives")}</span>
         </div>
         {intel.fillsInMin != null && (
           <div className="bi-intel-stat">
             <TrendingUp size={13} />
             <strong>~{intel.fillsInMin}min</strong>
-            <span>lota em</span>
+            <span>{t("brainImmersive.intel.fillsIn")}</span>
           </div>
         )}
       </div>

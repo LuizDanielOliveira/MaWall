@@ -19,15 +19,16 @@ import {
   type MfaFactorType,
 } from "../lib/api";
 import { clearSessionQueryCache } from "../lib/session-query-isolation";
+import i18n from "../i18n";
 
 /**
- * Sentinela de sessão. O access token vive apenas em cookie httpOnly (inacessível
- * ao JS), então o front não guarda o token de verdade — usa este marcador só para
+ * Sentinela de sessao. O access token vive apenas em cookie httpOnly (inacessivel
+ * ao JS), entao o front nao guarda o token de verdade — usa este marcador so para
  * sinalizar "logado" aos componentes que ainda recebem `token`.
  */
 const COOKIE_SESSION = "cookie";
 
-/** Cross-fade cinematográfico entre login e dashboard (View Transitions API). */
+/** Cross-fade cinematografico entre login e dashboard (View Transitions API). */
 function withViewTransition(update: () => void) {
   const doc = document as Document & {
     startViewTransition?: (cb: () => void) => void;
@@ -104,16 +105,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setLoading(false);
           setInitializing(false);
           setError(
-            wasAuthenticated
-              ? "Sua sessão expirou. Entre novamente para continuar."
-              : null,
+            wasAuthenticated ? i18n.t("auth.session.expired") : null,
           );
         });
       }),
     [isolateSessionQueries],
   );
 
-  // Restaura a sessão pelo cookie (api.me tenta refresh automático no 401).
+  // Restaura a sessao pelo cookie (api.me tenta refresh automatico no 401).
   useEffect(() => {
     let active = true;
     isolateSessionQueries();
@@ -163,7 +162,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         return response;
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Erro ao fazer login");
+        setError(
+          err instanceof Error ? err.message : i18n.t("auth.errors.login"),
+        );
         throw err;
       } finally {
         setLoading(false);
@@ -189,7 +190,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setError(
           err instanceof Error
             ? err.message
-            : "Erro ao confirmar o segundo fator",
+            : i18n.t("auth.errors.mfaConfirm"),
         );
         throw err;
       } finally {
@@ -220,7 +221,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
     setToken(null);
     setError(null);
-    setNotice("MFA ativado. Entre novamente usando seu segundo fator.");
+    setNotice(i18n.t("auth.mfa.enabledReauth"));
   }, [isolateSessionQueries, recoveryCodes]);
 
   const requireReauthentication = useCallback((message: string) => {
@@ -244,9 +245,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(() => {
     isolateSessionQueries();
-    // Encerra a sessão no servidor (limpa cookies + revoga refresh token).
+    // Encerra a sessao no servidor (limpa cookies + revoga refresh token).
     void api.logout().catch(() => {
-      /* logout é best-effort no cliente */
+      /* logout e best-effort no cliente */
     });
     resetAuthSessionState();
     authenticatedRef.current = false;
@@ -299,7 +300,7 @@ export function useAuth() {
   const context = useContext(AuthContext);
 
   if (!context) {
-    throw new Error("useAuth deve ser usado dentro de AuthProvider");
+    throw new Error("useAuth must be used within AuthProvider");
   }
 
   return context;

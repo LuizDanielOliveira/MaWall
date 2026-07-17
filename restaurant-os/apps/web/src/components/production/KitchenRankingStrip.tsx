@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Flame, ListOrdered } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api";
 
 /**
  * Faixa "Fila inteligente" — mostra a ordem de prioridade vinda do spine
- * (projeção item-level + score determinístico). Cada item exibe o fator que
- * justifica sua posição, sem alterar o board existente (zero regressão).
+ * (projecao item-level + score deterministico). Cada item exibe o fator que
+ * justifica sua posicao, sem alterar o board existente (zero regressao).
  */
 export function KitchenRankingStrip({
   token,
@@ -14,6 +15,7 @@ export function KitchenRankingStrip({
   token: string | null;
   realtimeActive: boolean;
 }) {
+  const { t } = useTranslation();
   const { data } = useQuery({
     queryKey: ["kitchen", "ranking"],
     queryFn: () => api.kitchenRanking(token as string),
@@ -27,11 +29,11 @@ export function KitchenRankingStrip({
   }
 
   return (
-    <section className="kitchen-ranking-strip panel" aria-label="Fila priorizada">
+    <section className="kitchen-ranking-strip panel" aria-label={t("kds.ranking.aria")}>
       <header className="kitchen-ranking-head">
         <ListOrdered size={16} />
-        <strong>Fila inteligente</strong>
-        <span className="kitchen-ranking-sub">prioridade explicável</span>
+        <strong>{t("kds.ranking.title")}</strong>
+        <span className="kitchen-ranking-sub">{t("kds.ranking.subtitle")}</span>
       </header>
       <ol className="kitchen-ranking-list">
         {items.map((item, index) => {
@@ -48,11 +50,11 @@ export function KitchenRankingStrip({
             >
               <span className="kitchen-ranking-pos">{index + 1}</span>
               <span className="kitchen-ranking-name">
-                {item.productName ?? "Item"}
+                {item.productName ?? t("kds.ranking.itemFallback")}
               </span>
               <span className="kitchen-ranking-reason">
                 {late && <Flame size={12} />}
-                {reason?.detail ?? `esperando ${item.waitedMinutes}min`}
+                {reason?.detail ?? t("kds.ranking.waiting", { minutes: item.waitedMinutes })}
               </span>
               <span className="kitchen-ranking-score">{item.score}</span>
             </li>

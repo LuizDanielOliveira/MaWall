@@ -29,7 +29,7 @@ function describedBy(
   return [existing, messageId].filter(Boolean).join(" ") || undefined;
 }
 
-/** Casca padrão de campo: label + controle + hint/erro. */
+/** Casca padrao de campo: label + controle + hint/erro. */
 export function Field({
   label,
   hint,
@@ -75,7 +75,7 @@ type InputProps = InputHTMLAttributes<HTMLInputElement> & {
   hint?: ReactNode;
   error?: ReactNode;
   icon?: ReactNode;
-  /** Prefixo fixo à esquerda do valor (ex.: "R$"). */
+  /** Prefixo fixo a esquerda do valor (ex.: "R$"). */
   prefix?: ReactNode;
 };
 

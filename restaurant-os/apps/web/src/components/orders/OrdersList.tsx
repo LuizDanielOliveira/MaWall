@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { Order } from "../../lib/api";
 import { OrderCard } from "./OrderCard";
 
@@ -14,15 +15,17 @@ export function OrdersList({
   loading: boolean;
   onSelect: (orderId: string) => void;
 }) {
+  const { t } = useTranslation();
+
   if (loading) {
-    return <div className="orders-list-state">Carregando pedidos...</div>;
+    return <div className="orders-list-state">{t("orders.list.loading")}</div>;
   }
 
   if (orders.length === 0) {
     return (
       <div className="orders-list-state">
-        <strong>Nenhum pedido encontrado</strong>
-        <span>Ajuste os filtros ou aguarde um novo pedido.</span>
+        <strong>{t("orders.list.emptyTitle")}</strong>
+        <span>{t("orders.list.emptyBody")}</span>
       </div>
     );
   }

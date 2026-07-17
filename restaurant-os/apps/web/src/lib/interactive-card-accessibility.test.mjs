@@ -22,7 +22,10 @@ const customerStyles = readFileSync(
 
 test("production ticket exposes a dedicated keyboard trigger outside nested actions", () => {
   assert.match(productionSource, /className="production-ticket-select"/);
-  assert.match(productionSource, /aria-label=\{`Abrir detalhes de/);
+  assert.match(
+    productionSource,
+    /aria-label=\{t\("kds\.ticket\.openDetails"/,
+  );
   assert.match(
     productionSource,
     /className="production-ticket-select"[\s\S]+event\.stopPropagation\(\);[\s\S]+onSelect\(ticket\.id\)/,

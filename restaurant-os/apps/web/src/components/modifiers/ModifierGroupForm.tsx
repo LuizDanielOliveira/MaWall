@@ -1,5 +1,6 @@
 import { Check, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import type { ModifierGroup, ModifierGroupInput } from "../../lib/api";
 
 export function ModifierGroupForm({
@@ -13,6 +14,7 @@ export function ModifierGroupForm({
   onSave: (input: ModifierGroupInput) => Promise<boolean>;
   onCancel: () => void;
 }) {
+  const { t } = useTranslation();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [minSelected, setMinSelected] = useState(0);
@@ -39,12 +41,12 @@ export function ModifierGroupForm({
     const minimum = isRequired ? Math.max(1, minSelected) : minSelected;
 
     if (!normalizedName) {
-      setError("Informe o nome do grupo.");
+      setError(t("modifiers.groupForm.errors.nameRequired"));
       return;
     }
 
     if (minimum < 0 || maxSelected < minimum) {
-      setError("Revise o mínimo e o máximo de escolhas.");
+      setError(t("modifiers.groupForm.errors.rangeInvalid"));
       return;
     }
 
@@ -68,21 +70,29 @@ export function ModifierGroupForm({
     >
       <header>
         <div>
-          <span>Grupo de escolhas</span>
-          <h3>{group ? "Editar grupo" : "Novo grupo"}</h3>
+          <span>{t("modifiers.groupForm.kicker")}</span>
+          <h3>
+            {group
+              ? t("modifiers.groupForm.editTitle")
+              : t("modifiers.groupForm.newTitle")}
+          </h3>
         </div>
-        <button type="button" onClick={onCancel} aria-label="Fechar formulário">
+        <button
+          type="button"
+          onClick={onCancel}
+          aria-label={t("modifiers.common.closeForm")}
+        >
           <X size={17} />
         </button>
       </header>
 
       <label className="is-wide">
-        Nome
+        {t("modifiers.groupForm.name")}
         <input value={name} onChange={(event) => setName(event.target.value)} />
       </label>
 
       <label className="is-wide">
-        Descrição interna
+        {t("modifiers.groupForm.description")}
         <textarea
           rows={3}
           value={description}
@@ -92,7 +102,7 @@ export function ModifierGroupForm({
 
       <div className="modifier-form-grid">
         <label>
-          Mínimo
+          {t("modifiers.groupForm.min")}
           <input
             type="number"
             min={0}
@@ -101,7 +111,7 @@ export function ModifierGroupForm({
           />
         </label>
         <label>
-          Máximo
+          {t("modifiers.groupForm.max")}
           <input
             type="number"
             min={1}
@@ -110,7 +120,7 @@ export function ModifierGroupForm({
           />
         </label>
         <label>
-          Ordem
+          {t("modifiers.groupForm.order")}
           <input
             type="number"
             min={0}
@@ -131,8 +141,8 @@ export function ModifierGroupForm({
             }}
           />
           <span>
-            <strong>Escolha obrigatória</strong>
-            <small>O item só pode ser adicionado depois da seleção.</small>
+            <strong>{t("modifiers.groupForm.requiredLabel")}</strong>
+            <small>{t("modifiers.groupForm.requiredHint")}</small>
           </span>
         </label>
         <label>
@@ -142,8 +152,8 @@ export function ModifierGroupForm({
             onChange={(event) => setIsActive(event.target.checked)}
           />
           <span>
-            <strong>Grupo ativo</strong>
-            <small>Disponível para novos pedidos.</small>
+            <strong>{t("modifiers.groupForm.activeLabel")}</strong>
+            <small>{t("modifiers.groupForm.activeHint")}</small>
           </span>
         </label>
       </div>
@@ -152,11 +162,13 @@ export function ModifierGroupForm({
 
       <footer>
         <button type="button" onClick={onCancel}>
-          Cancelar
+          {t("modifiers.common.cancel")}
         </button>
         <button type="submit" className="is-primary" disabled={saving}>
           <Check size={16} />
-          {saving ? "Salvando..." : "Salvar grupo"}
+          {saving
+            ? t("modifiers.common.saving")
+            : t("modifiers.groupForm.save")}
         </button>
       </footer>
     </form>

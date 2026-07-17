@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { EmptyState } from "./EmptyState";
 import { Skeleton } from "./Skeleton";
 
@@ -10,14 +11,14 @@ export type Column<T> = {
   render: (row: T) => ReactNode;
 };
 
-/** Tabela de dados padronizada: header, vazio, skeleton, totalizador, ações. */
+/** Tabela de dados padronizada: header, vazio, skeleton, totalizador, acoes. */
 export function DataTable<T>({
   columns,
   rows,
   rowKey,
   loading = false,
   skeletonRows = 5,
-  emptyTitle = "Nada por aqui",
+  emptyTitle,
   emptyDescription,
   emptyIcon,
   onRowClick,
@@ -38,6 +39,7 @@ export function DataTable<T>({
   footer?: ReactNode;
   className?: string;
 }) {
+  const { t } = useTranslation();
   return (
     <div className={["ds-table-wrap", className].filter(Boolean).join(" ")}>
       <table className="ds-table">
@@ -93,7 +95,7 @@ export function DataTable<T>({
       {!loading && rows.length === 0 && (
         <EmptyState
           icon={emptyIcon}
-          title={emptyTitle}
+          title={emptyTitle ?? t("ui.table.emptyTitle")}
           description={emptyDescription}
         />
       )}

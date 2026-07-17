@@ -10,6 +10,7 @@ import {
 } from "react";
 import type { Socket } from "socket.io-client";
 import { useAuth } from "../auth/auth-context";
+import i18n from "../i18n";
 import { config } from "../lib/config";
 import { invalidateOperationalQueries } from "./realtime-query-router";
 
@@ -86,14 +87,14 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
 
     const initializeSocket = async () => {
       try {
-        // O transporte não pertence ao shell público. Ele só é baixado depois
-        // de a sessão existir, mantendo login e recuperação leves.
+        // O transporte nao pertence ao shell publico. Ele so e baixado depois
+        // de a sessao existir, mantendo login e recuperacao leves.
         const { io } = await import("socket.io-client");
         if (cancelled) return;
 
         const activeSocket: Socket = io(config.realtimeUrl, {
-          // A sessão real fica em cookie httpOnly; o token do contexto é apenas
-          // um marcador para o front saber que existe sessão ativa.
+          // A sessao real fica em cookie httpOnly; o token do contexto e apenas
+          // um marcador para o front saber que existe sessao ativa.
           withCredentials: true,
           transports: ["websocket"],
           upgrade: false,
@@ -135,7 +136,9 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
 
         const handleRealtimeError = (payload?: { message?: string }) => {
           setStatus("error");
-          setLastDisconnectReason(payload?.message ?? "Falha no realtime");
+          setLastDisconnectReason(
+            payload?.message ?? i18n.t("realtime.errors.generic"),
+          );
         };
 
         const handleReconnectAttempt = () => {
@@ -189,7 +192,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
         setLastDisconnectReason(
           error instanceof Error
             ? error.message
-            : "Falha ao carregar o transporte realtime",
+            : i18n.t("realtime.errors.transport"),
         );
         setTransport(null);
       }

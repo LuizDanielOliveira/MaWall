@@ -173,7 +173,7 @@
 }
 
 .ros-overview-button.is-primary {
-  color: #ffffff;
+  color: var(--ros-on-brand, #ffffff);
   background: var(--ros-overview-accent-action);
 }
 

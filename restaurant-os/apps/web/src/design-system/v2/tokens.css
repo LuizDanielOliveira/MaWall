@@ -35,20 +35,13 @@
     --ros-color-green-200: #aeeacb;
     --ros-color-green-100: #dcf6e8;
 
-    /* Deprecated compatibility aliases for V2 consumers still being migrated. */
-    --ros-color-coral-700: var(--ros-color-forest-700);
-    --ros-color-coral-600: var(--ros-color-forest-600);
-    --ros-color-coral-500: var(--ros-color-green-500);
-    --ros-color-coral-400: var(--ros-color-green-400);
-    --ros-color-coral-200: var(--ros-color-green-200);
-    --ros-color-coral-100: var(--ros-color-green-100);
 
     /* Semantic colors are intentionally separate from the brand palette. */
     --ros-color-success-700: #1f6246;
-    --ros-color-success-600: #287a57;
+    --ros-color-success-600: #236e4e;
     --ros-color-success-100: #dcefe5;
     --ros-color-warning-700: #805006;
-    --ros-color-warning-600: #9b6508;
+    --ros-color-warning-600: #8a5a07;
     --ros-color-warning-100: #fff0c7;
     --ros-color-danger-700: #8e282b;
     --ros-color-danger-600: #a93436;
@@ -61,6 +54,9 @@
     --ros-canvas-soft: var(--ros-color-ivory-100);
     --ros-surface: var(--ros-color-ivory-50);
     --ros-surface-raised: #ffffff;
+    --ros-surface-soft: #f5f5f4;
+    --ros-critical: #c73737;
+    --ros-attention: #b75b0a;
     --ros-surface-inverse: var(--ros-color-graphite-900);
     --ros-surface-inverse-raised: var(--ros-color-graphite-800);
     --ros-text: var(--ros-color-graphite-900);
@@ -104,9 +100,31 @@
     --ros-table-occupied: #d49a42;
     --ros-table-service: #df6a61;
     --ros-table-progress: #4a93c2;
-    --ros-table-payment: #8678d2;
+    --ros-table-payment: #6f60c8;
     --ros-table-dirty: #b1a690;
     --ros-table-blocked: #99a0ac;
+
+    /*
+     * Cérebro Imersivo (aba IA, cosmos 3D/WebGL). Identidade azul-violeta
+     * própria — deliberadamente fora da paleta forest — promovida a tokens de
+     * primeira classe. O WebGL não resolve var(--...): o runtime materializa
+     * estes valores via getComputedStyle (components/brain/brain-palette.ts),
+     * por isso eles precisam permanecer hex literais.
+     */
+    --ros-brain-danger: #ff7368; /* hubs em risco / agente danger */
+    --ros-brain-warm: #ffcf72; /* hubs em atenção / agente amber */
+    --ros-brain-ok: #5fe6a6; /* hubs saudáveis / agente success */
+    --ros-brain-node: #8fb0ff; /* nó/hub neutro da rede neural */
+    --ros-brain-violet: #b79cff; /* tom "bar", orbe e barras */
+    --ros-brain-info: #5aa9d6; /* agente info */
+    --ros-brain-cyan: #6fd8e6; /* agente cyan */
+    --ros-brain-accent: #8f9dff; /* destaque padrão de agentes/sinapses */
+    --ros-brain-muted: #8ea0b2; /* texto meta dos rótulos 3D */
+    --ros-brain-star-core: #ffffff; /* estrelas do fundo (5 tons) */
+    --ros-brain-star-ice: #cfe4ff;
+    --ros-brain-star-veil: #bcd0ff;
+    --ros-brain-star-halo: #e9f3ff;
+    --ros-brain-star-dusk: #a9c6ff;
 
     /* Type scale */
     --ros-text-2xs: 0.6875rem;
@@ -213,6 +231,7 @@
     --accent-soft-2: var(--ros-color-green-200);
     --accent-ring: color-mix(in srgb, var(--ros-focus-color) 30%, transparent);
     --on-accent: var(--ros-on-brand);
+    --accent-contrast: var(--ros-on-brand);
     --bg: var(--ros-canvas);
     --bg-soft: var(--ros-canvas-soft);
     --surface: var(--ros-surface);
@@ -247,6 +266,19 @@
     --dur-fast: var(--ros-duration-fast);
     --dur-base: var(--ros-duration-base);
     --dur-slow: var(--ros-duration-context);
+
+    /*
+     * D1 endgame: a geometria legada adota a escala V2 (vizinho mais
+     * próximo). Herança vence o :root do styles.css porque a ponte vive num
+     * elemento mais profundo. 10→8, 13→12, 17→16, 20→24 (cards generosos,
+     * o intent do V2 desde o início).
+     */
+    --radius-sm: var(--ros-radius-xs);
+    --radius-md: var(--ros-radius-sm);
+    --radius-lg: var(--ros-radius-md);
+    --radius: var(--ros-radius-lg);
+    --radius-xl: var(--ros-radius-xl);
+    --radius-pill: var(--ros-radius-pill);
   }
 
   [data-ui-version="2"][data-density="compact"],
@@ -295,6 +327,9 @@
     --ros-canvas-soft: #101815;
     --ros-surface: var(--ros-color-ivory-50);
     --ros-surface-raised: #1a2620;
+    --ros-surface-soft: #17211c;
+    --ros-critical: #ef8b8d;
+    --ros-attention: #f0a45c;
     --ros-surface-inverse: #f4f7f5;
     --ros-surface-inverse-raised: #ffffff;
     --ros-text: var(--ros-color-graphite-900);
@@ -324,6 +359,46 @@
     --ros-danger-soft: #351718;
     --ros-info: #7db6d4;
     --ros-info-soft: #12232c;
+
+    /* Primitivos semânticos também flipam: o contrato de a11y manda chips
+       consumirem -700 direto, então eles precisam clarear no escuro. */
+    --ros-color-success-700: #6adfa4;
+    --ros-color-success-600: #3ecf87;
+    --ros-color-success-100: #12301f;
+    --ros-color-warning-700: #edc968;
+    --ros-color-warning-600: #e2b53e;
+    --ros-color-warning-100: #33270b;
+    --ros-color-danger-700: #f5adae;
+    --ros-color-danger-600: #ef8b8d;
+    --ros-color-danger-100: #351718;
+    --ros-color-info-700: #7db6d4;
+    --ros-color-info-100: #12232c;
+
+    /* Status de mesa clareiam no escuro (usados como texto/borda). */
+    --ros-table-available: #4ecf95;
+    --ros-table-occupied: #e6b566;
+    --ros-table-service: #f09a92;
+    --ros-table-progress: #7db6d4;
+    --ros-table-payment: #b3a6ea;
+    --ros-table-dirty: #cfc3ab;
+    --ros-table-blocked: #aab3bd;
+
+    /* Cérebro Imersivo: o cosmos 3D já é escuro por natureza — os valores são
+       idênticos ao tema claro por contrato de identidade. */
+    --ros-brain-danger: #ff7368;
+    --ros-brain-warm: #ffcf72;
+    --ros-brain-ok: #5fe6a6;
+    --ros-brain-node: #8fb0ff;
+    --ros-brain-violet: #b79cff;
+    --ros-brain-info: #5aa9d6;
+    --ros-brain-cyan: #6fd8e6;
+    --ros-brain-accent: #8f9dff;
+    --ros-brain-muted: #8ea0b2;
+    --ros-brain-star-core: #ffffff;
+    --ros-brain-star-ice: #cfe4ff;
+    --ros-brain-star-veil: #bcd0ff;
+    --ros-brain-star-halo: #e9f3ff;
+    --ros-brain-star-dusk: #a9c6ff;
 
     --ros-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
     --ros-shadow-sm: 0 8px 24px rgba(0, 0, 0, 0.42);

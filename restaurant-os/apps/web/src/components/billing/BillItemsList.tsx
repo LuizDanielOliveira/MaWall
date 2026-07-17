@@ -1,10 +1,13 @@
+import { useTranslation } from "react-i18next";
 import type { BillItem } from "../../lib/api";
 import { ModifierSummary } from "../modifiers/ModifierSummary";
 import { formatMoney, shortBillId } from "./billing.utils";
 
 export function BillItemsList({ items }: { items: BillItem[] }) {
+  const { t } = useTranslation();
+
   if (items.length === 0) {
-    return <div className="billing-inline-empty">Nenhum item lançado.</div>;
+    return <div className="billing-inline-empty">{t("billing.items.empty")}</div>;
   }
 
   return (
@@ -19,10 +22,14 @@ export function BillItemsList({ items }: { items: BillItem[] }) {
                 item.description}
             </b>
             <span>
-              {formatMoney(item.unitPriceCents)} un.
+              {t("billing.items.unit", {
+                amount: formatMoney(item.unitPriceCents),
+              })}
               {item.orderItem?.order?.id
-                ? ` · Pedido ${shortBillId(item.orderItem.order.id)}`
-                : " · Item manual"}
+                ? ` · ${t("billing.items.orderRef", {
+                    id: shortBillId(item.orderItem.order.id),
+                  })}`
+                : ` · ${t("billing.items.manual")}`}
             </span>
             <ModifierSummary
               modifiers={item.orderItem?.modifiers ?? []}

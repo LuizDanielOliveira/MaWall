@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react";
 
-/** Toggle (switch) acessível com label e descrição opcional. */
+/** Toggle (switch) acessivel com label e descricao opcional. */
 export function Toggle({
   checked,
   onChange,

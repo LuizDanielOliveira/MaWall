@@ -23,7 +23,7 @@
   overflow: hidden;
   border: 1px solid var(--alr-line);
   border-radius: 1.15rem;
-  background: #fff;
+  background: var(--ros-surface-raised);
   box-shadow: 0 16px 42px rgba(16, 32, 25, .08);
 }
 
@@ -194,7 +194,7 @@
   gap: 0;
   max-inline-size: none;
   padding: .75rem 1rem;
-  background: #fff;
+  background: var(--ros-surface-raised);
 }
 
 .alr-chip {
@@ -221,7 +221,7 @@
 .alr-chip:hover,
 .alr-chip.is-active {
   border-color: var(--alr-line);
-  background: #f1f6f3;
+  background: var(--ros-canvas-soft);
   box-shadow: none;
   transform: none;
 }
@@ -255,11 +255,11 @@
   text-transform: uppercase;
 }
 
-.alr-chip.tone-critical :is(.alr-chip-icon, strong) { color: #a83229; }
+.alr-chip.tone-critical :is(.alr-chip-icon, strong) { color: var(--ros-danger); }
 .alr-chip.tone-critical .alr-chip-icon { background: #fff0ee; }
-.alr-chip.tone-warning :is(.alr-chip-icon, strong) { color: #976112; }
+.alr-chip.tone-warning :is(.alr-chip-icon, strong) { color: var(--ros-warning); }
 .alr-chip.tone-warning .alr-chip-icon { background: #fff7e7; }
-.alr-chip.tone-info :is(.alr-chip-icon, strong) { color: #356d86; }
+.alr-chip.tone-info :is(.alr-chip-icon, strong) { color: var(--ros-info); }
 .alr-chip.tone-info .alr-chip-icon { background: #edf5f8; }
 
 .alr-command-body {
@@ -269,7 +269,7 @@
   overflow: hidden;
   border: 1px solid var(--alr-line);
   border-radius: 1.15rem;
-  background: #fff;
+  background: var(--ros-surface-raised);
   box-shadow: 0 14px 36px rgba(16, 32, 25, .06);
 }
 
@@ -282,7 +282,7 @@
   gap: .9rem;
   padding: 1rem;
   border-inline-end: 1px solid var(--alr-line);
-  background: #f7f9f8;
+  background: var(--ros-canvas-soft);
 }
 
 .alr-rail-heading {
@@ -327,7 +327,7 @@
 }
 
 .alr-seg button.is-active {
-  background: #fff;
+  background: var(--ros-surface-raised);
   box-shadow: 0 2px 8px rgba(16, 32, 25, .07);
   color: var(--alr-green-strong);
 }
@@ -343,7 +343,7 @@
   padding-inline: .7rem;
   border: 1px solid var(--alr-line);
   border-radius: .7rem;
-  background: #fff;
+  background: var(--ros-surface-raised);
   color: var(--alr-ink);
   font: inherit;
   font-size: .7rem;
@@ -396,14 +396,14 @@
   block-size: 1.55rem;
   place-items: center;
   border-radius: 50%;
-  background: #e6ebe8;
+  background: var(--ros-color-ivory-300);
   color: var(--alr-ink);
   font-size: .62rem;
 }
 
 .alr-incident-stream {
   min-inline-size: 0;
-  background: #fff;
+  background: var(--ros-surface-raised);
 }
 
 .alr-incident-stream > header {
@@ -469,7 +469,7 @@
   border: 0;
   border-block-end: 1px solid var(--alr-line);
   border-radius: 0;
-  background: #fff;
+  background: var(--ros-surface-raised);
   box-shadow: none;
   transition: background-color .15s ease;
 }
@@ -500,17 +500,17 @@
 
 .alr-card.sev-critical .alr-card-icon {
   background: #ffe9e6;
-  color: #a83229;
+  color: var(--ros-danger);
 }
 
 .alr-card.sev-warning .alr-card-icon {
   background: #fff2d8;
-  color: #976112;
+  color: var(--ros-warning);
 }
 
 .alr-card.sev-info .alr-card-icon {
   background: #e9f3f7;
-  color: #356d86;
+  color: var(--ros-info);
 }
 
 .alr-card-main {
@@ -551,7 +551,7 @@
 .alr-card-main p {
   margin: 0;
   overflow: hidden;
-  color: #46534c;
+  color: var(--ros-text-soft);
   font-size: .71rem;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -581,8 +581,8 @@
   padding-inline: .65rem;
   border: 1px solid var(--alr-line);
   border-radius: .68rem;
-  background: #fff;
-  color: #425049;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text-soft);
   font-size: .67rem;
   font-weight: 760;
   white-space: nowrap;
@@ -618,7 +618,7 @@
   place-items: center;
   align-content: center;
   gap: .35rem;
-  background: #fff;
+  background: var(--ros-surface-raised);
   color: var(--alr-muted);
   text-align: center;
 }
@@ -781,4 +781,15 @@
   .alr-card {
     transition: none !important;
   }
+}
+
+/* Tema escuro da central de alertas. */
+[data-theme="dark"] .alr-page {
+  --alr-green: #2fc07f;
+  --alr-green-strong: #4fd594;
+  --alr-green-soft: #143526;
+  --alr-ink: #e7efe9;
+  --alr-muted: #91a198;
+  --alr-line: rgba(231, 239, 233, 0.16);
+  --alr-canvas: #101815;
 }

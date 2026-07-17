@@ -365,11 +365,11 @@ async function auditPage({
         } catch {}
       `,
     });
-    if (requestedTheme === "dark") {
-      await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
-        source: `try { localStorage.setItem("ros-theme", "dark"); } catch {}`,
-      });
-    }
+    // Determinismo: o default do app é "system", e o headless herda o tema do
+    // SO da máquina. O gate SEMPRE pina o tema auditado via localStorage.
+    await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `try { localStorage.setItem("ros-theme", ${JSON.stringify(requestedTheme)}); } catch {}`,
+    });
     if (path === "/login") {
       await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
         source: loginQualityFixtureScript(),

@@ -19,6 +19,8 @@ import {
   Users,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import {
   api,
   type Bill,
@@ -51,43 +53,68 @@ type TableActionDrawerProps = {
   onRefresh: () => Promise<void> | void;
 };
 
-const statusLabel: Record<string, string> = {
-  AVAILABLE: "Disponível",
-  OCCUPIED: "Ocupada",
-  WAITING_SERVICE: "Chamando atendimento",
-  ORDER_IN_PROGRESS: "Pedido em preparo",
-  WAITING_PAYMENT: "Aguardando pagamento",
-  DIRTY: "Suja",
-  BLOCKED: "Bloqueada",
+const statusLabelKey: Record<string, string> = {
+  AVAILABLE: "available",
+  OCCUPIED: "occupied",
+  WAITING_SERVICE: "waitingService",
+  ORDER_IN_PROGRESS: "orderInProgress",
+  WAITING_PAYMENT: "waitingPayment",
+  DIRTY: "dirty",
+  BLOCKED: "blocked",
 };
 
-const orderStatusLabel: Record<string, string> = {
-  DRAFT: "Rascunho",
-  SENT: "Enviado",
-  IN_PREPARATION: "Em preparo",
-  PARTIALLY_READY: "Parcialmente pronto",
-  READY: "Pronto",
-  DELIVERED: "Entregue",
-  CANCELLED: "Cancelado",
+function statusLabel(t: TFunction, status: string) {
+  const key = statusLabelKey[status];
+  return key ? t(`tableOp.drawer.status.${key}`) : status;
+}
+
+const orderStatusKey: Record<string, string> = {
+  DRAFT: "draft",
+  SENT: "sent",
+  IN_PREPARATION: "preparing",
+  PARTIALLY_READY: "partiallyReady",
+  READY: "ready",
+  DELIVERED: "delivered",
+  CANCELLED: "cancelled",
 };
 
-const billStatusLabel: Record<string, string> = {
-  OPEN: "Aberta",
-  PAYMENT_REQUESTED: "Conta solicitada",
-  PARTIALLY_PAID: "Parcialmente paga",
-  PAID: "Paga",
-  CLOSED: "Fechada",
-  CANCELLED: "Cancelada",
+function orderStatusLabel(t: TFunction, status: string) {
+  const key = orderStatusKey[status];
+  return key ? t(`tableOp.drawer.orderStatus.${key}`) : status;
+}
+
+const billStatusKey: Record<string, string> = {
+  OPEN: "open",
+  PAYMENT_REQUESTED: "requested",
+  PARTIALLY_PAID: "partiallyPaid",
+  PAID: "paid",
+  CLOSED: "closed",
+  CANCELLED: "cancelled",
 };
 
-const paymentMethods: Array<{ value: PaymentMethod; label: string }> = [
-  { value: "CASH", label: "Dinheiro" },
-  { value: "CREDIT_MACHINE", label: "Crédito na maquininha" },
-  { value: "DEBIT_MACHINE", label: "Débito na maquininha" },
-  { value: "PIX_EXTERNAL", label: "Pix externo" },
-  { value: "VOUCHER", label: "Voucher" },
-  { value: "COURTESY", label: "Cortesia" },
-];
+function billStatusLabel(t: TFunction, status: string) {
+  const key = billStatusKey[status];
+  return key ? t(`tableOp.drawer.billStatus.${key}`) : "-";
+}
+
+function getPaymentMethods(
+  t: TFunction,
+): Array<{ value: PaymentMethod; label: string }> {
+  return [
+    { value: "CASH", label: t("tableOp.payment.methods.cash") },
+    {
+      value: "CREDIT_MACHINE",
+      label: t("tableOp.payment.methods.creditMachine"),
+    },
+    {
+      value: "DEBIT_MACHINE",
+      label: t("tableOp.payment.methods.debitMachine"),
+    },
+    { value: "PIX_EXTERNAL", label: t("tableOp.payment.methods.pixExternal") },
+    { value: "VOUCHER", label: t("tableOp.payment.methods.voucher") },
+    { value: "COURTESY", label: t("tableOp.payment.methods.courtesy") },
+  ];
+}
 
 export function TableActionDrawer({
   token,
@@ -96,6 +123,7 @@ export function TableActionDrawer({
   onRefresh,
 }: TableActionDrawerProps) {
   const queryClient = useQueryClient();
+  const { t } = useTranslation();
   const { can } = usePermissions();
   const flags = useOperationalFlags(token);
   const { connected: realtimeConnected } = useRealtime();
@@ -183,8 +211,8 @@ export function TableActionDrawer({
     return (
       <section className="table-service-shell is-empty">
         <ClipboardList size={27} />
-        <strong>Selecione uma mesa</strong>
-        <span>O atendimento completo aparecerá aqui, sem sair do mapa.</span>
+        <strong>{t("tableOp.drawer.emptyTitle")}</strong>
+        <span>{t("tableOp.drawer.emptyBody")}</span>
       </section>
     );
   }
@@ -292,7 +320,7 @@ export function TableActionDrawer({
 
   async function runAction<T>(action: () => Promise<T>) {
     if (!token) {
-      setMessage("Sessão expirada. Faça login novamente.");
+      setMessage(t("tableOp.toasts.sessionExpired"));
       return null;
     }
 
@@ -303,7 +331,7 @@ export function TableActionDrawer({
       await refreshDrawer();
       return result;
     } catch (error) {
-      setMessage(formatOperationalError(error));
+      setMessage(formatOperationalError(error, t));
       return null;
     } finally {
       setSubmitting(false);
@@ -315,18 +343,18 @@ export function TableActionDrawer({
       api.openTableSession(token as string, {
         tableId: selectedTable.id,
         partySize,
-        note: `Atendimento aberto pelo mapa para ${partySize} pessoa(s)`,
+        note: t("tableOp.reasons.sessionOpened", { count: partySize }),
       }),
     );
     if (!created) return;
     setActiveSessionId(created.id);
     setCurrentOrder(null);
-    setMessage("Atendimento aberto.");
+    setMessage(t("tableOp.drawer.messages.sessionOpened"));
   }
 
   async function createReservationForTable() {
     if (!reserveDraft.name.trim()) {
-      setMessage("Informe o nome de quem reservou.");
+      setMessage(t("tableOp.reserve.nameRequired"));
       return;
     }
     const created = await runAction(() =>
@@ -344,7 +372,7 @@ export function TableActionDrawer({
     if (!created) return;
     setReserveOpen(false);
     setReserveDraft((draft) => ({ ...draft, name: "", phone: "" }));
-    setMessage(`Reserva criada para ${reserveDraft.time}.`);
+    setMessage(t("tableOp.reserve.created", { time: reserveDraft.time }));
   }
 
   async function createOrder() {
@@ -357,7 +385,7 @@ export function TableActionDrawer({
     );
     if (!created) return;
     setCurrentOrder(created);
-    setMessage("Pedido pronto para receber itens.");
+    setMessage(t("tableOp.drawer.messages.orderCreated"));
   }
 
   async function addItem(input: {
@@ -372,7 +400,7 @@ export function TableActionDrawer({
     );
     if (!updated) return false;
     setCurrentOrder(updated);
-    setMessage("Item adicionado ao pedido.");
+    setMessage(t("tableOp.drawer.messages.itemAdded"));
     return true;
   }
 
@@ -382,44 +410,44 @@ export function TableActionDrawer({
       api.sendOrder(
         token as string,
         draftOrder.id,
-        "Pedido enviado pelo mapa operacional",
+        t("tableOp.reasons.orderSent"),
       ),
     );
     if (!updated) return;
     setCurrentOrder(updated);
-    setMessage("Pedido enviado para preparo.");
+    setMessage(t("tableOp.drawer.messages.orderSent"));
   }
 
   async function cancelDraftOrder() {
     if (!draftOrder) return;
     if (
       (draftOrder.items ?? []).length > 0 &&
-      !window.confirm("Cancelar este pedido em rascunho?")
+      !window.confirm(t("tableOp.confirm.cancelDraft"))
     ) {
       return;
     }
 
     const cancelled = await runAction(() =>
       api.cancelOrder(token as string, draftOrder.id, {
-        reason: "Pedido em rascunho cancelado pelo mapa operacional",
+        reason: t("tableOp.reasons.draftCancelled"),
       }),
     );
     if (!cancelled) return;
     setCurrentOrder(null);
-    setMessage("Pedido cancelado. Atendimento mantido aberto.");
+    setMessage(t("tableOp.drawer.messages.orderCancelled"));
   }
 
   async function requestBill() {
     if (!bill?.id) return;
     const updated = await runAction(() =>
       api.requestBill(token as string, bill.id, {
-        note: "Conta solicitada pelo mapa operacional",
+        note: t("tableOp.reasons.billRequested"),
       }),
     );
     if (!updated) return;
     setCurrentOrder(null);
     setPaymentAmount("");
-    setMessage("Fechamento aberto. Registre o pagamento para concluir.");
+    setMessage(t("tableOp.toasts.billRequested"));
   }
 
   async function resumeBill() {
@@ -429,7 +457,7 @@ export function TableActionDrawer({
     );
     if (!updated) return;
     setPaymentAmount("");
-    setMessage("Conta retomada para novo consumo.");
+    setMessage(t("tableOp.toasts.billResumed"));
   }
 
   async function deliverReadyItems() {
@@ -445,11 +473,7 @@ export function TableActionDrawer({
       return true;
     });
     if (!delivered) return;
-    setMessage(
-      readyItemCount === 1
-        ? "Item entregue à mesa."
-        : `${readyItemCount} itens entregues à mesa.`,
-    );
+    setMessage(t("tableOp.toasts.itemsDelivered", { count: readyItemCount }));
   }
 
   async function setSessionCustomer(customerId: string | null) {
@@ -459,7 +483,9 @@ export function TableActionDrawer({
     );
     if (!updated) return;
     setMessage(
-      customerId ? "Cliente vinculado à mesa." : "Cliente removido da mesa.",
+      customerId
+        ? t("tableOp.toasts.customerLinked")
+        : t("tableOp.toasts.customerRemoved"),
     );
   }
 
@@ -469,12 +495,14 @@ export function TableActionDrawer({
       ? parseMoneyToCents(paymentAmount)
       : remainingCents;
     if (amountCents <= 0) {
-      setMessage("Informe um valor de pagamento válido.");
+      setMessage(t("tableOp.payment.invalidAmount"));
       return;
     }
     if (amountCents > remainingCents) {
       setMessage(
-        `Pagamento maior que o valor restante. Restante: ${formatMoney(remainingCents)}.`,
+        t("tableOp.payment.overRemainingDetail", {
+          amount: formatMoney(remainingCents),
+        }),
       );
       return;
     }
@@ -482,7 +510,7 @@ export function TableActionDrawer({
     const payment = {
       method: paymentMethod,
       amountCents,
-      note: "Pagamento externo registrado pelo mapa operacional",
+      note: t("tableOp.reasons.paymentRegistered"),
     };
     const updated = await runAction(() =>
       api.registerBillPayment(token as string, bill.id, payment),
@@ -494,7 +522,7 @@ export function TableActionDrawer({
       updated.idempotencyKey,
     );
     setPaymentAmount("");
-    setMessage("Pagamento registrado.");
+    setMessage(t("tableOp.toasts.paymentRegistered"));
   }
 
   function updatePaymentAmount(value: string) {
@@ -507,46 +535,42 @@ export function TableActionDrawer({
       api.closeBill(token as string, bill.id),
     );
     if (!updated) return;
-    setMessage("Conta fechada. Encerre o atendimento.");
+    setMessage(t("tableOp.toasts.billClosed"));
   }
 
   async function closeSession() {
     if (!session?.id) return;
     const updated = await runAction(() =>
       api.closeTableSession(token as string, session.id, {
-        note: "Atendimento encerrado pelo mapa operacional",
+        note: t("tableOp.reasons.sessionClosed"),
       }),
     );
     if (!updated) return;
     setActiveSessionId(null);
     setCurrentOrder(null);
-    setMessage("Atendimento encerrado. Mesa enviada para limpeza.");
+    setMessage(t("tableOp.drawer.messages.sessionClosed"));
   }
 
   async function cancelEmptySession() {
     if (!session?.id) return;
-    if (
-      !window.confirm(
-        "Cancelar este atendimento sem consumo? Esta ação não pode ser desfeita.",
-      )
-    ) {
+    if (!window.confirm(t("tableOp.confirm.cancelEmptySession"))) {
       return;
     }
     const updated = await runAction(() =>
       api.cancelTableSession(token as string, session.id, {
-        reason: "Atendimento sem consumo cancelado pelo mapa",
+        reason: t("tableOp.reasons.emptySessionCancelled"),
       }),
     );
     if (!updated) return;
     setActiveSessionId(null);
     setCurrentOrder(null);
-    setMessage("Atendimento cancelado.");
+    setMessage(t("tableOp.toasts.sessionCancelled"));
   }
 
   async function updateTableStatus(status: TableStatus, reason: string) {
     if (
       status === "BLOCKED" &&
-      !window.confirm("Bloquear esta mesa e retirá-la da operação?")
+      !window.confirm(t("tableOp.confirm.blockTable"))
     ) {
       return;
     }
@@ -566,10 +590,7 @@ export function TableActionDrawer({
 
     if (canDeliverReadyTickets) {
       return {
-        label:
-          readyItemCount === 1
-            ? "Entregar item pronto"
-            : `Entregar ${readyItemCount} itens prontos`,
+        label: t("tableOp.drawer.deliverReady", { count: readyItemCount }),
         icon: <PackageCheck size={19} />,
         disabled: submitting,
         run: deliverReadyItems,
@@ -578,26 +599,26 @@ export function TableActionDrawer({
 
     if (selectedTable.status === "BLOCKED") {
       return {
-        label: "Liberar mesa",
+        label: t("tableOp.actions.releaseTable"),
         icon: <Unlock size={19} />,
         disabled: submitting,
-        run: () => updateTableStatus("AVAILABLE", "Mesa liberada."),
+        run: () => updateTableStatus("AVAILABLE", t("tableOp.drawer.messages.tableReleased")),
       };
     }
 
     if (selectedTable.status === "DIRTY") {
       return {
-        label: "Marcar como limpa",
+        label: t("tableOp.actions.markClean"),
         icon: <Sparkles size={19} />,
         disabled: submitting,
         run: () =>
-          updateTableStatus("AVAILABLE", "Mesa limpa e disponível."),
+          updateTableStatus("AVAILABLE", t("tableOp.toasts.tableCleaned")),
       };
     }
 
     if (!hasSession) {
       return {
-        label: "Abrir atendimento",
+        label: t("tableOp.open.title"),
         icon: <Users size={19} />,
         disabled: submitting,
         run: openSession,
@@ -607,7 +628,9 @@ export function TableActionDrawer({
     if (paymentStage) {
       if (canRegisterPayment) {
         return {
-          label: `Registrar ${formatMoney(remainingCents)}`,
+          label: t("tableOp.drawer.registerAmount", {
+            amount: formatMoney(remainingCents),
+          }),
           icon: <CreditCard size={19} />,
           disabled: submitting,
           run: registerPayment,
@@ -615,7 +638,7 @@ export function TableActionDrawer({
       }
       if (canCloseBill) {
         return {
-          label: "Fechar conta",
+          label: t("tableOp.actions.closeBill"),
           icon: <CheckCircle2 size={19} />,
           disabled: submitting,
           run: closeBill,
@@ -623,7 +646,7 @@ export function TableActionDrawer({
       }
       if (canCloseSession) {
         return {
-          label: "Encerrar atendimento",
+          label: t("tableOp.actions.closeSession"),
           icon: <RefreshCcw size={19} />,
           disabled: submitting,
           run: closeSession,
@@ -634,7 +657,7 @@ export function TableActionDrawer({
 
     if (canCreateOrder) {
       return {
-        label: "Novo pedido",
+        label: t("tableOp.actions.newOrder"),
         icon: <Plus size={19} />,
         disabled: submitting,
         run: createOrder,
@@ -643,7 +666,7 @@ export function TableActionDrawer({
 
     if (canRequestBill) {
       return {
-        label: "Fechar conta",
+        label: t("tableOp.actions.requestBill"),
         icon: <FileText size={19} />,
         disabled: submitting,
         run: requestBill,
@@ -663,19 +686,26 @@ export function TableActionDrawer({
     >
       <header className="table-service-header">
         <div>
-          <span>Mesa selecionada</span>
-          <h3>{selectedTable.name || `Mesa ${selectedTable.code}`}</h3>
+          <span>{t("tableOp.drawer.selectedTable")}</span>
+          <h3>
+            {selectedTable.name ||
+              t("tableOp.header.tableFallback", { code: selectedTable.code })}
+          </h3>
           <div>
             <b
               className={`table-service-status ${statusClass(selectedTable.status)}`}
             >
-              {statusLabel[selectedTable.status] ?? selectedTable.status}
+              {statusLabel(t, selectedTable.status)}
             </b>
-            <span>{selectedTable.capacity} lugares</span>
+            <span>
+              {t("tableOp.drawer.seats", { count: selectedTable.capacity })}
+            </span>
             {session && (
               <span>
-                {session.partySize ?? selectedTable.capacity} pessoas ·{" "}
-                {formatElapsed(session.openedAt)}
+                {t("tableOp.drawer.peopleElapsed", {
+                  count: session.partySize ?? selectedTable.capacity,
+                  elapsed: formatElapsed(session.openedAt),
+                })}
               </span>
             )}
           </div>
@@ -684,13 +714,15 @@ export function TableActionDrawer({
         <div className="table-service-header-actions">
           <div className="table-service-totals">
             <span>
-              Pedidos <strong>{openOrders.length}</strong>
+              {t("tableOp.header.orders")} <strong>{openOrders.length}</strong>
             </span>
             <span>
-              Conta <strong>{formatMoney(bill?.totalCents ?? 0)}</strong>
+              {t("tableOp.header.bill")}{" "}
+              <strong>{formatMoney(bill?.totalCents ?? 0)}</strong>
             </span>
             <span>
-              Restante <strong>{formatMoney(remainingCents)}</strong>
+              {t("tableOp.conta.remaining")}{" "}
+              <strong>{formatMoney(remainingCents)}</strong>
             </span>
           </div>
 
@@ -702,7 +734,7 @@ export function TableActionDrawer({
               onClick={() => void createOrder()}
             >
               <Plus size={17} />
-              Novo pedido
+              {t("tableOp.actions.newOrder")}
             </button>
           )}
         </div>
@@ -719,39 +751,39 @@ export function TableActionDrawer({
           {selectedTable.status === "BLOCKED" ? (
             <StateAction
               icon={<Lock size={23} />}
-              eyebrow="Mesa indisponível"
-              title="Mesa bloqueada"
-              description="Libere a mesa quando ela puder voltar à operação."
-              actionLabel="Liberar mesa"
+              eyebrow={t("tableOp.drawer.blockedEyebrow")}
+              title={t("tableOp.state.blockedTitle")}
+              description={t("tableOp.drawer.blockedBody")}
+              actionLabel={t("tableOp.actions.releaseTable")}
               actionIcon={<Unlock size={17} />}
               busy={submitting}
               onAction={() =>
-                void updateTableStatus("AVAILABLE", "Mesa liberada.")
+                void updateTableStatus("AVAILABLE", t("tableOp.drawer.messages.tableReleased"))
               }
             />
           ) : selectedTable.status === "DIRTY" ? (
             <StateAction
               icon={<Sparkles size={23} />}
-              eyebrow="Limpeza"
-              title="Preparar para o próximo atendimento"
-              description="Confirme a limpeza para deixar a mesa disponível."
-              actionLabel="Marcar como limpa"
+              eyebrow={t("tableOp.drawer.cleaningEyebrow")}
+              title={t("tableOp.drawer.dirtyTitle")}
+              description={t("tableOp.drawer.dirtyBody")}
+              actionLabel={t("tableOp.actions.markClean")}
               actionIcon={<CheckCircle2 size={17} />}
               busy={submitting}
               onAction={() =>
-                void updateTableStatus("AVAILABLE", "Mesa limpa e disponível.")
+                void updateTableStatus("AVAILABLE", t("tableOp.toasts.tableCleaned"))
               }
             />
           ) : !hasSession ? (
             <section className="table-start-service">
               <div className="table-service-section-title">
-                <span>Próxima ação</span>
-                <h4>Abrir atendimento</h4>
-                <p>Informe quantas pessoas estão na mesa para começar.</p>
+                <span>{t("tableOp.open.kicker")}</span>
+                <h4>{t("tableOp.open.title")}</h4>
+                <p>{t("tableOp.drawer.openBody")}</p>
               </div>
               <div className="table-party-control">
                 <label>
-                  Pessoas
+                  {t("tableOp.open.people")}
                   <input
                     type="number"
                     min={1}
@@ -768,7 +800,7 @@ export function TableActionDrawer({
                   onClick={() => void openSession()}
                 >
                   <Users size={17} />
-                  Abrir atendimento
+                  {t("tableOp.open.title")}
                 </button>
               </div>
               <div className="table-start-secondary">
@@ -779,30 +811,35 @@ export function TableActionDrawer({
                   onClick={() => setReserveOpen((open) => !open)}
                 >
                   <CalendarClock size={15} />
-                  {reserveOpen ? "Fechar reserva" : "Reservar mesa"}
+                  {reserveOpen
+                    ? t("tableOp.reserve.closeForm")
+                    : t("tableOp.reserve.open")}
                 </button>
                 <button
                   type="button"
                   className="table-secondary-link"
                   disabled={submitting}
                   onClick={() =>
-                    void updateTableStatus("BLOCKED", "Mesa bloqueada.")
+                    void updateTableStatus(
+                      "BLOCKED",
+                      t("tableOp.toasts.tableBlocked"),
+                    )
                   }
                 >
                   <Lock size={15} />
-                  Bloquear mesa
+                  {t("tableOp.actions.blockTable")}
                 </button>
               </div>
 
               {reserveOpen && (
                 <div className="table-reserve-form">
                   <div className="table-service-section-title">
-                    <span>Reserva nesta mesa</span>
-                    <h4>Agendar chegada</h4>
+                    <span>{t("tableOp.reserve.kicker")}</span>
+                    <h4>{t("tableOp.reserve.scheduleTitle")}</h4>
                   </div>
                   <div className="table-reserve-grid">
                     <label className="table-reserve-wide">
-                      Cliente
+                      {t("tableOp.reserve.customer")}
                       <input
                         value={reserveDraft.name}
                         onChange={(event) =>
@@ -811,11 +848,11 @@ export function TableActionDrawer({
                             name: event.target.value,
                           }))
                         }
-                        placeholder="Nome de quem reservou"
+                        placeholder={t("tableOp.reserve.namePlaceholder")}
                       />
                     </label>
                     <label>
-                      Telefone
+                      {t("tableOp.reserve.phone")}
                       <input
                         value={reserveDraft.phone}
                         onChange={(event) =>
@@ -827,7 +864,7 @@ export function TableActionDrawer({
                       />
                     </label>
                     <label>
-                      Pessoas
+                      {t("tableOp.reserve.people")}
                       <input
                         type="number"
                         min={1}
@@ -841,7 +878,7 @@ export function TableActionDrawer({
                       />
                     </label>
                     <label>
-                      Data
+                      {t("tableOp.reserve.date")}
                       <input
                         type="date"
                         value={reserveDraft.date}
@@ -854,7 +891,7 @@ export function TableActionDrawer({
                       />
                     </label>
                     <label>
-                      Hora
+                      {t("tableOp.reserve.time")}
                       <input
                         type="time"
                         value={reserveDraft.time}
@@ -874,7 +911,7 @@ export function TableActionDrawer({
                     onClick={() => void createReservationForTable()}
                   >
                     <CalendarClock size={16} />
-                    Criar reserva
+                    {t("tableOp.reserve.create")}
                   </button>
                 </div>
               )}
@@ -915,24 +952,21 @@ export function TableActionDrawer({
           ) : productionPending ? (
             <section className="table-production-state">
               <div className="table-service-section-title">
-                <span>Produção</span>
-                <h4>Pedido em preparo</h4>
-                <p>
-                  Cozinha e bar atualizam esta mesa automaticamente. Novas
-                  rodadas continuam liberadas.
-                </p>
+                <span>{t("tableOp.drawer.productionEyebrow")}</span>
+                <h4>{t("tableOp.drawer.productionTitle")}</h4>
+                <p>{t("tableOp.drawer.productionBody")}</p>
               </div>
               <div className="table-production-metrics">
                 <div>
-                  <span>Cozinha</span>
+                  <span>{t("tableOp.drawer.kitchen")}</span>
                   <strong>{productionSummary.kitchen}</strong>
                 </div>
                 <div>
-                  <span>Bar</span>
+                  <span>{t("tableOp.drawer.bar")}</span>
                   <strong>{productionSummary.bar}</strong>
                 </div>
                 <div>
-                  <span>Prontos</span>
+                  <span>{t("tableOp.drawer.ready")}</span>
                   <strong>{productionSummary.ready}</strong>
                 </div>
               </div>
@@ -944,9 +978,7 @@ export function TableActionDrawer({
                   onClick={() => void deliverReadyItems()}
                 >
                   <PackageCheck size={18} />
-                  {readyItemCount === 1
-                    ? "Entregar item pronto"
-                    : `Entregar ${readyItemCount} itens prontos`}
+                  {t("tableOp.drawer.deliverReady", { count: readyItemCount })}
                 </button>
               )}
               {canCreateOrder && (
@@ -957,23 +989,20 @@ export function TableActionDrawer({
                   onClick={() => void createOrder()}
                 >
                   <Plus size={17} />
-                  Novo pedido
+                  {t("tableOp.actions.newOrder")}
                 </button>
               )}
               <div className="table-production-note">
                 <RefreshCcw size={18} />
-                <span>
-                  Você pode lançar outro pedido agora. A conta fica disponível
-                  quando todos os itens forem entregues.
-                </span>
+                <span>{t("tableOp.drawer.productionNote")}</span>
               </div>
             </section>
           ) : (
             <section className="table-next-actions">
               <div className="table-service-section-title">
-                <span>Atendimento em andamento</span>
-                <h4>O que a mesa precisa agora?</h4>
-                <p>Continue o consumo ou avance para o fechamento.</p>
+                <span>{t("tableOp.drawer.inProgressEyebrow")}</span>
+                <h4>{t("tableOp.drawer.nextTitle")}</h4>
+                <p>{t("tableOp.drawer.nextBody")}</p>
               </div>
               <div className="table-next-action-grid">
                 <button
@@ -983,8 +1012,8 @@ export function TableActionDrawer({
                 >
                   <Plus size={20} />
                   <span>
-                    <strong>Novo pedido</strong>
-                    <small>Adicionar produtos à mesa</small>
+                    <strong>{t("tableOp.actions.newOrder")}</strong>
+                    <small>{t("tableOp.drawer.newOrderHint")}</small>
                   </span>
                 </button>
                 <button
@@ -994,8 +1023,8 @@ export function TableActionDrawer({
                 >
                   <FileText size={20} />
                   <span>
-                    <strong>Fechar conta</strong>
-                    <small>Encerrar o consumo da mesa</small>
+                    <strong>{t("tableOp.actions.closeBill")}</strong>
+                    <small>{t("tableOp.drawer.closeBillHint")}</small>
                   </span>
                 </button>
               </div>
@@ -1006,7 +1035,7 @@ export function TableActionDrawer({
                   disabled={submitting}
                   onClick={() => void cancelEmptySession()}
                 >
-                  Cancelar atendimento sem consumo
+                  {t("tableOp.actions.cancelEmptySession")}
                 </button>
               )}
             </section>
@@ -1024,7 +1053,7 @@ export function TableActionDrawer({
             aria-expanded={mobileDetailsOpen}
             onClick={() => setMobileDetailsOpen((open) => !open)}
           >
-            <span>Resumo e pedidos da mesa</span>
+            <span>{t("tableOp.drawer.mobileSummaryToggle")}</span>
             <ChevronDown size={18} />
           </button>
         )}
@@ -1139,42 +1168,54 @@ function PaymentWorkspace({
   onCloseBill: () => void;
   onCloseSession: () => void;
 }) {
+  const { t } = useTranslation();
+  const paymentMethods = getPaymentMethods(t);
   const status = bill?.status ?? "OPEN";
   const billId = bill?.id ?? null;
   const payments = bill?.payments ?? [];
   const finalReady = status === "PAID" || status === "CLOSED";
   const paymentTitle =
     status === "PAID" || status === "CLOSED"
-      ? "Pagamento recebido"
-      : "Receber pagamento";
+      ? t("tableOp.drawer.paymentReceivedTitle")
+      : t("tableOp.drawer.paymentReceiveTitle");
   const paymentDescription =
     status === "PAID" || status === "CLOSED"
-      ? "Conferência concluída. Feche a conta e encerre o atendimento."
-      : "Registre o recebimento real feito na maquininha, dinheiro ou Pix.";
+      ? t("tableOp.drawer.paymentReceivedBody")
+      : t("tableOp.drawer.paymentReceiveBody");
 
   return (
     <section className="table-payment-workspace">
       <div className="table-service-section-title">
-        <span>Fechamento</span>
+        <span>{t("tableOp.drawer.paymentEyebrow")}</span>
         <h4>{paymentTitle}</h4>
         <p>{paymentDescription}</p>
       </div>
 
       <div className="table-payment-total">
-        <span>{remainingCents > 0 ? "Valor restante" : "Conta quitada"}</span>
+        <span>
+          {remainingCents > 0
+            ? t("tableOp.drawer.remainingLabel")
+            : t("tableOp.drawer.settledLabel")}
+        </span>
         <strong>{formatMoney(remainingCents)}</strong>
-        <small>Total da conta: {formatMoney(bill?.totalCents ?? 0)}</small>
+        <small>
+          {t("tableOp.drawer.billTotal", {
+            amount: formatMoney(bill?.totalCents ?? 0),
+          })}
+        </small>
       </div>
 
       {billId && status !== "CANCELLED" && (
         <div className="table-payment-docs">
-          <span className="table-payment-docs-label">Documentos</span>
+          <span className="table-payment-docs-label">
+            {t("tableOp.drawer.documents")}
+          </span>
           <div className="table-payment-docs-actions">
             <PrintButton
               load={(token) => api.documents.preBill(token, billId)}
               reference={{ type: "bill", id: billId }}
               permission="document.print_bill"
-              label="Pré-conta"
+              label={t("tableOp.conta.preBill")}
               icon={<ReceiptText size={15} />}
             />
             {finalReady && (
@@ -1182,7 +1223,7 @@ function PaymentWorkspace({
                 load={(token) => api.documents.finalBill(token, billId)}
                 reference={{ type: "bill", id: billId }}
                 permission="document.print_bill"
-                label="Conta final"
+                label={t("tableOp.conta.finalBill")}
                 variant="primary"
                 icon={<FileText size={15} />}
               />
@@ -1202,7 +1243,7 @@ function PaymentWorkspace({
                     }
                     reference={{ type: "payment", id: payment.id }}
                     permission="document.print_bill"
-                    label="Recibo"
+                    label={t("tableOp.conta.receiptLabel")}
                     variant="chip"
                   />
                 </li>
@@ -1216,17 +1257,17 @@ function PaymentWorkspace({
         <div className="table-payment-entry">
           <div className="table-payment-quick-actions">
             <button type="button" disabled={busy} onClick={onUseRemaining}>
-              Receber restante
+              {t("tableOp.drawer.useRemaining")}
             </button>
             {paymentAmount && (
               <button type="button" disabled={busy} onClick={onClearAmount}>
-                Limpar valor
+                {t("tableOp.drawer.clearAmount")}
               </button>
             )}
           </div>
           <div className="table-payment-form">
             <label>
-              Forma de pagamento
+              {t("tableOp.payment.method")}
               <select
                 value={paymentMethod}
                 onChange={(event) =>
@@ -1243,7 +1284,7 @@ function PaymentWorkspace({
               </select>
             </label>
             <label>
-              Valor recebido
+              {t("tableOp.payment.amountReceived")}
               <input
                 value={paymentAmount}
                 onChange={(event) => onAmountChange(event.target.value)}
@@ -1253,7 +1294,7 @@ function PaymentWorkspace({
             </label>
             <button type="button" disabled={busy} onClick={onRegister}>
               <CreditCard size={17} />
-              Registrar pagamento
+              {t("tableOp.actions.registerPayment")}
             </button>
           </div>
         </div>
@@ -1267,7 +1308,7 @@ function PaymentWorkspace({
           onClick={onResume}
         >
           <RefreshCcw size={17} />
-          Retomar consumo
+          {t("tableOp.actions.resumeBill")}
         </button>
       )}
 
@@ -1279,7 +1320,7 @@ function PaymentWorkspace({
           onClick={onCloseBill}
         >
           <CheckCircle2 size={17} />
-          Fechar conta
+          {t("tableOp.actions.closeBill")}
         </button>
       )}
 
@@ -1291,14 +1332,14 @@ function PaymentWorkspace({
           onClick={onCloseSession}
         >
           <RefreshCcw size={17} />
-          Encerrar atendimento
+          {t("tableOp.actions.closeSession")}
         </button>
       )}
 
       {!canRegister && !canResume && !canCloseBill && !canCloseSession && (
         <div className="table-production-note">
           <AlertTriangle size={18} />
-          <span>Aguarde a atualização da conta para continuar.</span>
+          <span>{t("tableOp.drawer.waitBillUpdate")}</span>
         </div>
       )}
     </section>
@@ -1333,29 +1374,30 @@ function TableContext({
   customerBusy: boolean;
   onSetCustomer: (customerId: string | null) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <aside className="table-service-context">
       <section>
         <header>
-          <strong>Resumo da mesa</strong>
+          <strong>{t("tableOp.drawer.contextSummary")}</strong>
           <CircleDollarSign size={18} />
         </header>
         <div className="table-context-metrics">
           <div>
-            <span>Pessoas</span>
+            <span>{t("tableOp.header.people")}</span>
             <strong>{partySize ?? "-"}</strong>
           </div>
           <div>
-            <span>Tempo</span>
+            <span>{t("tableOp.drawer.timeLabel")}</span>
             <strong>{formatElapsed(sessionOpenedAt)}</strong>
           </div>
           <div>
-            <span>Pago</span>
+            <span>{t("tableOp.conta.paid")}</span>
             <strong>{formatMoney(bill?.paidCents ?? 0)}</strong>
           </div>
           <div>
-            <span>Conta</span>
-            <strong>{billStatusLabel[bill?.status ?? "OPEN"] ?? "-"}</strong>
+            <span>{t("tableOp.header.bill")}</span>
+            <strong>{billStatusLabel(t, bill?.status ?? "OPEN")}</strong>
           </div>
         </div>
       </section>
@@ -1363,7 +1405,7 @@ function TableContext({
       {hasSession && token && (
         <section className="table-context-customer">
           <header>
-            <strong>Cliente</strong>
+            <strong>{t("tableOp.conta.customer")}</strong>
             <Users size={16} />
           </header>
           <SessionCustomerPicker
@@ -1377,19 +1419,17 @@ function TableContext({
 
       <section>
         <header>
-          <strong>Pedidos</strong>
+          <strong>{t("tableOp.header.orders")}</strong>
           <span>{orders.length}</span>
         </header>
         <div className="table-context-orders">
-          {orders.length === 0 && <p>Nenhum pedido nesta mesa.</p>}
+          {orders.length === 0 && <p>{t("tableOp.drawer.noOrders")}</p>}
           {orders.map((order) => (
             <details key={order.id} open={order.status === "DRAFT"}>
               <summary>
                 <span>
                   <strong>#{order.id.slice(-4).toUpperCase()}</strong>
-                  <small>
-                    {orderStatusLabel[order.status] ?? order.status}
-                  </small>
+                  <small>{orderStatusLabel(t, order.status)}</small>
                 </span>
                 <b>{formatMoney(getOrderTotal(order))}</b>
               </summary>
@@ -1397,10 +1437,16 @@ function TableContext({
                 {(order.items ?? []).map((item) => (
                   <article key={item.id}>
                     <span>
-                      {item.quantity}x {item.product?.name ?? "Produto"}
+                      {item.quantity}x{" "}
+                      {item.product?.name ??
+                        t("tableOp.comanda.productFallback")}
                     </span>
                     <ModifierSummary modifiers={item.modifiers ?? []} />
-                    {item.notes && <small>Obs: {item.notes}</small>}
+                    {item.notes && (
+                      <small>
+                        {t("tableOp.cart.notes", { notes: item.notes })}
+                      </small>
+                    )}
                   </article>
                 ))}
               </div>
@@ -1411,7 +1457,7 @@ function TableContext({
 
       {events.length > 0 && (
         <details className="table-context-history">
-          <summary>Últimas atividades</summary>
+          <summary>{t("tableOp.drawer.recentActivity")}</summary>
           <div>
             {events
               .slice(-5)
@@ -1448,8 +1494,11 @@ function formatInputMoney(cents: number) {
   });
 }
 
-function formatOperationalError(error: unknown) {
-  const message = error instanceof Error ? error.message : "Erro operacional";
+function formatOperationalError(error: unknown, t: TFunction) {
+  const message =
+    error instanceof Error
+      ? error.message
+      : t("tableOp.toasts.operationalError");
   return message.replace(/Restante:\s*(\d+)(?![\d,.])/i, (_, cents) => {
     return `Restante: ${formatMoney(Number(cents))}`;
   });

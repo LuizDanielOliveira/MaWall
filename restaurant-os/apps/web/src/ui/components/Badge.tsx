@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { StatusInfo, Tone } from "../status";
 
-/** Badge genérico, tom (cor) do Design System. */
+/** Badge generico, tom (cor) do Design System. */
 export function Badge({
   tone = "neutral",
   dot = false,
@@ -24,7 +24,7 @@ export function Badge({
   );
 }
 
-/** Badge de status — consome `{ label, tone }` do mapa canônico (ui/status). */
+/** Badge de status — consome `{ label, tone }` do mapa canonico (ui/status). */
 export function StatusBadge({
   info,
   dot = false,

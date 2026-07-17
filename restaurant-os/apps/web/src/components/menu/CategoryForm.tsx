@@ -1,5 +1,6 @@
 import { Save, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { Category } from '../../lib/api';
 
 export function CategoryForm({
@@ -17,6 +18,7 @@ export function CategoryForm({
   }) => Promise<boolean>;
   onCancel: () => void;
 }) {
+  const { t } = useTranslation();
   const [name, setName] = useState('');
   const [sortOrder, setSortOrder] = useState('0');
   const [isActive, setIsActive] = useState(true);
@@ -35,12 +37,12 @@ export function CategoryForm({
     const order = Number(sortOrder);
 
     if (name.trim().length < 2) {
-      setError('Informe um nome para a categoria.');
+      setError(t('menu.categoryForm.errors.nameRequired'));
       return;
     }
 
     if (!Number.isInteger(order) || order < 0) {
-      setError('A ordem precisa ser um número inteiro positivo.');
+      setError(t('menu.categoryForm.errors.sortInvalid'));
       return;
     }
 
@@ -51,7 +53,7 @@ export function CategoryForm({
     });
 
     if (!saved) {
-      setError('Não foi possível salvar a categoria.');
+      setError(t('menu.categoryForm.errors.saveFailed'));
     }
   }
 
@@ -59,27 +61,35 @@ export function CategoryForm({
     <aside className="menu-form-panel menu-category-form-panel">
       <header>
         <div>
-          <span>{category ? 'Editar categoria' : 'Nova categoria'}</span>
-          <h3>{category?.name ?? 'Organizar produtos'}</h3>
+          <span>
+            {category
+              ? t('menu.categoryForm.editTitle')
+              : t('menu.categoryForm.newTitle')}
+          </span>
+          <h3>{category?.name ?? t('menu.categoryForm.fallbackTitle')}</h3>
         </div>
-        <button type="button" onClick={onCancel} aria-label="Fechar formulário">
+        <button
+          type="button"
+          onClick={onCancel}
+          aria-label={t('menu.common.closeForm')}
+        >
           <X size={17} />
         </button>
       </header>
 
       <form onSubmit={submit} className="menu-category-form">
         <label>
-          Nome
+          {t('menu.categoryForm.name')}
           <input
             value={name}
             onChange={(event) => setName(event.target.value)}
-            placeholder="Ex.: Bebidas"
+            placeholder={t('menu.categoryForm.namePlaceholder')}
             autoFocus
           />
         </label>
 
         <label>
-          Ordem de exibição
+          {t('menu.categoryForm.sortOrder')}
           <input
             value={sortOrder}
             onChange={(event) => setSortOrder(event.target.value)}
@@ -96,15 +106,14 @@ export function CategoryForm({
             onChange={(event) => setIsActive(event.target.checked)}
           />
           <span>
-            <strong>Categoria ativa</strong>
-            <small>Produtos desta categoria podem aparecer no pedido</small>
+            <strong>{t('menu.categoryForm.activeLabel')}</strong>
+            <small>{t('menu.categoryForm.activeHint')}</small>
           </span>
         </label>
 
         {!isActive && (
           <div className="menu-form-warning">
-            Os produtos serão preservados, mas deixarão de aparecer em novos
-            pedidos enquanto a categoria estiver inativa.
+            {t('menu.categoryForm.inactiveWarning')}
           </div>
         )}
 
@@ -112,11 +121,11 @@ export function CategoryForm({
 
         <footer>
           <button type="button" onClick={onCancel}>
-            Cancelar
+            {t('menu.common.cancel')}
           </button>
           <button type="submit" className="is-primary" disabled={saving}>
             <Save size={16} />
-            {saving ? 'Salvando...' : 'Salvar categoria'}
+            {saving ? t('menu.common.saving') : t('menu.categoryForm.save')}
           </button>
         </footer>
       </form>

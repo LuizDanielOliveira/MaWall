@@ -1,15 +1,17 @@
 import { AlertTriangle, PackageCheck, ShoppingCart } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import type { IngredientRisk, StockForecast } from "../../lib/api";
 import { formatCurrency } from "../../ui/formatters";
 
 /**
  * Demanda + estoque (Degrau 4): ingredientes em risco de ruptura antes do turno,
- * pela curva de consumo real (vendas × receita), com sugestão de compra.
+ * pela curva de consumo real (vendas × receita), com sugestao de compra.
  */
 
 const fmt = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(2));
 
 function RiskRow({ item }: { item: IngredientRisk }) {
+  const { t } = useTranslation();
   const isRupture = item.risk === "rupture";
   return (
     <li className={`sr-item is-${item.risk}`}>
@@ -17,13 +19,17 @@ function RiskRow({ item }: { item: IngredientRisk }) {
         <span className="sr-item-name">{item.name}</span>
         <span className="sr-item-cover">
           {item.daysOfStock != null
-            ? `~${item.daysOfStock.toFixed(1)} dia(s) de estoque`
-            : `abaixo do mínimo (${fmt(item.currentStock)}/${fmt(item.minimumStock)} ${item.unit})`}
+            ? t("brain.stock.daysOfStock", { days: item.daysOfStock.toFixed(1) })
+            : t("brain.stock.belowMinimum", {
+                current: fmt(item.currentStock),
+                minimum: fmt(item.minimumStock),
+                unit: item.unit,
+              })}
         </span>
       </div>
       <div className="sr-item-side">
         <span className={`sr-badge is-${item.risk}`}>
-          {isRupture ? "ruptura" : "vigiar"}
+          {isRupture ? t("brain.stock.rupture") : t("brain.stock.watch")}
         </span>
         {item.suggestQty > 0 && (
           <span className="sr-buy">
@@ -37,6 +43,7 @@ function RiskRow({ item }: { item: IngredientRisk }) {
 }
 
 export function StockRisk({ forecast }: { forecast: StockForecast }) {
+  const { t } = useTranslation();
   const atRisk = forecast.items.filter((i) => i.risk !== "ok");
   const rupture = atRisk.filter((i) => i.risk === "rupture");
 
@@ -45,19 +52,21 @@ export function StockRisk({ forecast }: { forecast: StockForecast }) {
       <div className="sr-summary">
         <div className="sr-summary-stat">
           <strong>{forecast.ingredientsSampled}</strong>
-          <span>ingredientes</span>
+          <span>{t("brain.stock.ingredients")}</span>
         </div>
         <div className="sr-summary-stat is-danger">
           <strong>{rupture.length}</strong>
-          <span>em ruptura</span>
+          <span>{t("brain.stock.inRupture")}</span>
         </div>
         <div className="sr-summary-stat is-warning">
           <strong>{atRisk.length - rupture.length}</strong>
-          <span>em vigília</span>
+          <span>{t("brain.stock.onWatch")}</span>
         </div>
         <span className="sr-summary-note">
-          Consumo estimado pela venda × receita · janela {forecast.windowDays}d ·
-          alvo {forecast.targetDays}d de cobertura
+          {t("brain.stock.summaryNote", {
+            days: forecast.windowDays,
+            target: forecast.targetDays,
+          })}
         </span>
       </div>
 
@@ -72,15 +81,12 @@ export function StockRisk({ forecast }: { forecast: StockForecast }) {
           {forecast.ingredientsSampled === 0 ? (
             <>
               <AlertTriangle size={16} />
-              <p>
-                Sem ingredientes com receita cadastrada — cadastre receitas
-                (produto → ingredientes) para a IA prever ruptura.
-              </p>
+              <p>{t("brain.stock.noRecipes")}</p>
             </>
           ) : (
             <>
               <PackageCheck size={16} />
-              <p>Estoque saudável — nenhum ingrediente em risco de ruptura no ritmo atual.</p>
+              <p>{t("brain.stock.healthy")}</p>
             </>
           )}
         </div>

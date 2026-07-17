@@ -142,10 +142,19 @@ test("salon map exposes bounded zoom, fit and keyboard-safe navigation", () => {
     floorSceneStateSource,
     /case "select":[\s\S]+camera: state\.camera/,
   );
-  assert.match(salonLiveSceneSource, /aria-label="C.mera da planta"/);
-  assert.match(salonLiveSceneSource, /aria-label=\{`Zoom em/);
-  assert.match(salonLiveSceneSource, />\s*Ajustar\s*</);
-  assert.match(salonLiveSceneSource, /aria-label="Planta viva do sal.o"/);
+  assert.match(
+    salonLiveSceneSource,
+    /aria-label=\{t\("floor\.scene\.cameraAria"\)\}/,
+  );
+  assert.match(
+    salonLiveSceneSource,
+    /aria-label=\{t\("floor\.scene\.zoomAria",/,
+  );
+  assert.match(salonLiveSceneSource, /\{t\("floor\.scene\.fit"\)\}/);
+  assert.match(
+    salonLiveSceneSource,
+    /aria-label=\{t\("floor\.scene\.viewportAria"\)\}/,
+  );
   assert.match(salonLiveSceneSource, /tabIndex=\{0\}/);
   assert.match(salonLiveSceneSource, /!event\.ctrlKey && !event\.metaKey/);
   assert.match(

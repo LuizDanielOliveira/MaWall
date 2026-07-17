@@ -9,6 +9,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { useAuth } from "../../auth/auth-context";
 import { ApiError, api, type MfaEnrollment } from "../../lib/api";
 import { Button, ConfirmDialog, Input } from "../../ui/components";
@@ -35,6 +36,7 @@ function secretFromUri(uri: string) {
 }
 
 export function MfaSecurityPanel({ token }: { token: string }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { presentRecoveryCodes, requireReauthentication } = useAuth();
   const [currentPassword, setCurrentPassword] = useState("");
@@ -70,9 +72,7 @@ export function MfaSecurityPanel({ token }: { token: string }) {
       setCopyState(kind);
       setError(null);
     } catch {
-      setError(
-        "O navegador bloqueou a cópia. Selecione o valor e copie manualmente.",
-      );
+      setError(t("settings.mfa.copyBlocked"));
     }
   }
 
@@ -91,7 +91,7 @@ export function MfaSecurityPanel({ token }: { token: string }) {
       await queryClient.invalidateQueries({ queryKey: ["auth", "mfa"] });
     } catch (startError) {
       setEnrollment(null);
-      setError(messageFrom(startError, "Não foi possível iniciar a ativação."));
+      setError(messageFrom(startError, t("settings.mfa.startError")));
     } finally {
       setBusy(null);
     }
@@ -101,7 +101,7 @@ export function MfaSecurityPanel({ token }: { token: string }) {
     event.preventDefault();
     const code = confirmationCode.replace(/\D/g, "");
     if (!/^\d{6}$/.test(code) || busy) {
-      setError("Digite os 6 dígitos gerados pelo autenticador.");
+      setError(t("settings.mfa.invalidCode"));
       return;
     }
 
@@ -116,9 +116,7 @@ export function MfaSecurityPanel({ token }: { token: string }) {
         result.reauthenticationRequired,
       );
     } catch (confirmError) {
-      setError(
-        messageFrom(confirmError, "Não foi possível confirmar o código."),
-      );
+      setError(messageFrom(confirmError, t("settings.mfa.confirmError")));
     } finally {
       setBusy(null);
     }
@@ -134,7 +132,7 @@ export function MfaSecurityPanel({ token }: { token: string }) {
       await queryClient.invalidateQueries({ queryKey: ["auth", "mfa"] });
     } catch (regenerateError) {
       setError(
-        messageFrom(regenerateError, "Não foi possível gerar novos códigos."),
+        messageFrom(regenerateError, t("settings.mfa.regenerateError")),
       );
     } finally {
       setBusy(null);
@@ -149,12 +147,10 @@ export function MfaSecurityPanel({ token }: { token: string }) {
       const result = await api.disableMfa(token);
       setShowDisable(false);
       if (result.reauthenticationRequired) {
-        requireReauthentication(
-          "MFA desativado. Entre novamente para continuar com segurança.",
-        );
+        requireReauthentication(t("settings.mfa.reauthMessage"));
       }
     } catch (disableError) {
-      setError(messageFrom(disableError, "Não foi possível desativar o MFA."));
+      setError(messageFrom(disableError, t("settings.mfa.disableError")));
       setShowDisable(false);
     } finally {
       setBusy(null);
@@ -166,7 +162,7 @@ export function MfaSecurityPanel({ token }: { token: string }) {
       <section className="set-panel mfa-settings-card" aria-busy="true">
         <div className="mfa-step-state" role="status">
           <span className="login-spinner" aria-hidden="true" />
-          Verificando proteção da conta…
+          {t("settings.mfa.checking")}
         </div>
       </section>
     );
@@ -176,13 +172,13 @@ export function MfaSecurityPanel({ token }: { token: string }) {
     return (
       <section className="set-panel mfa-settings-card">
         <div className="mfa-inline-error" role="alert">
-          Não foi possível carregar o estado do MFA.
+          {t("settings.mfa.statusLoadError")}
           <Button
             size="sm"
             variant="secondary"
             onClick={() => void statusQuery.refetch()}
           >
-            Tentar novamente
+            {t("settings.mfa.retry")}
           </Button>
         </div>
       </section>
@@ -207,15 +203,14 @@ export function MfaSecurityPanel({ token }: { token: string }) {
             )}
           </span>
           <div>
-            <h2 id="mfa-title">Autenticação em dois fatores</h2>
-            <p>
-              Proteja o acesso e confirme novamente operações administrativas
-              sensíveis.
-            </p>
+            <h2 id="mfa-title">{t("settings.mfa.title")}</h2>
+            <p>{t("settings.mfa.subtitle")}</p>
           </div>
         </div>
         <span className={status.enabled ? "mfa-status is-on" : "mfa-status"}>
-          {status.enabled ? "Ativo" : "Inativo"}
+          {status.enabled
+            ? t("settings.mfa.statusOn")
+            : t("settings.mfa.statusOff")}
         </span>
       </div>
 
@@ -223,11 +218,11 @@ export function MfaSecurityPanel({ token }: { token: string }) {
         <div className="mfa-enabled-body">
           <div className="mfa-security-stats">
             <div>
-              <span>Ativado em</span>
+              <span>{t("settings.mfa.enabledAt")}</span>
               <strong>{formatDate(status.enabledAt) ?? "—"}</strong>
             </div>
             <div>
-              <span>Códigos restantes</span>
+              <span>{t("settings.mfa.codesRemaining")}</span>
               <strong>{status.recoveryCodesRemaining}</strong>
             </div>
           </div>
@@ -235,8 +230,7 @@ export function MfaSecurityPanel({ token }: { token: string }) {
           {status.recoveryCodesRemaining <= 2 && (
             <div className="mfa-settings-warning">
               <TriangleAlert size={17} aria-hidden="true" />
-              Restam poucos códigos de recuperação. Gere um novo conjunto e
-              substitua o anterior.
+              {t("settings.mfa.lowCodesWarning")}
             </div>
           )}
 
@@ -247,7 +241,9 @@ export function MfaSecurityPanel({ token }: { token: string }) {
               disabled={Boolean(busy)}
               onClick={() => void regenerateRecoveryCodes()}
             >
-              {busy === "regenerate" ? "Gerando…" : "Gerar novos códigos"}
+              {busy === "regenerate"
+                ? t("settings.mfa.regenerating")
+                : t("settings.mfa.regenerate")}
             </Button>
             <Button
               variant="danger-outline"
@@ -255,7 +251,7 @@ export function MfaSecurityPanel({ token }: { token: string }) {
               disabled={Boolean(busy)}
               onClick={() => setShowDisable(true)}
             >
-              Desativar MFA
+              {t("settings.mfa.disable")}
             </Button>
           </div>
         </div>
@@ -264,17 +260,17 @@ export function MfaSecurityPanel({ token }: { token: string }) {
           <div className="mfa-enrollment-step">
             <span>1</span>
             <div>
-              <strong>Adicione a conta ao autenticador</strong>
+              <strong>{t("settings.mfa.step1Title")}</strong>
               <p>
-                Use a chave manual ou copie o URI de configuração. Esses dados
-                ficam somente nesta tela e expiram em{" "}
-                {formatDate(enrollment.expiresAt)}.
+                {t("settings.mfa.step1Body", {
+                  expiresAt: formatDate(enrollment.expiresAt),
+                })}
               </p>
             </div>
           </div>
 
           <div className="mfa-secret-box">
-            <span>Chave manual</span>
+            <span>{t("settings.mfa.manualKey")}</span>
             <code>{manualSecret}</code>
             <Button
               size="sm"
@@ -288,12 +284,14 @@ export function MfaSecurityPanel({ token }: { token: string }) {
               }
               onClick={() => void copy(manualSecret, "secret")}
             >
-              {copyState === "secret" ? "Copiada" : "Copiar chave"}
+              {copyState === "secret"
+                ? t("settings.mfa.keyCopied")
+                : t("settings.mfa.copyKey")}
             </Button>
           </div>
 
           <details className="mfa-uri-details">
-            <summary>Configuração avançada por URI</summary>
+            <summary>{t("settings.mfa.advancedUri")}</summary>
             <code>{enrollment.otpauthUri}</code>
             <Button
               size="sm"
@@ -307,7 +305,9 @@ export function MfaSecurityPanel({ token }: { token: string }) {
               }
               onClick={() => void copy(enrollment.otpauthUri, "uri")}
             >
-              {copyState === "uri" ? "URI copiado" : "Copiar URI"}
+              {copyState === "uri"
+                ? t("settings.mfa.uriCopied")
+                : t("settings.mfa.copyUri")}
             </Button>
           </details>
 
@@ -315,13 +315,13 @@ export function MfaSecurityPanel({ token }: { token: string }) {
             <div className="mfa-enrollment-step">
               <span>2</span>
               <div>
-                <strong>Confirme o primeiro código</strong>
-                <p>Digite o código atual mostrado pelo seu autenticador.</p>
+                <strong>{t("settings.mfa.step2Title")}</strong>
+                <p>{t("settings.mfa.step2Body")}</p>
               </div>
             </div>
             <Input
               id="mfa-confirm-code"
-              label="Código de 6 dígitos"
+              label={t("settings.mfa.codeLabel")}
               value={confirmationCode}
               type="text"
               inputMode="numeric"
@@ -346,34 +346,34 @@ export function MfaSecurityPanel({ token }: { token: string }) {
                   setError(null);
                 }}
               >
-                Cancelar
+                {t("settings.mfa.cancel")}
               </Button>
               <Button
                 type="submit"
                 variant="primary"
                 disabled={busy === "confirm" || confirmationCode.length !== 6}
               >
-                {busy === "confirm" ? "Ativando…" : "Ativar MFA"}
+                {busy === "confirm"
+                  ? t("settings.mfa.activating")
+                  : t("settings.mfa.activate")}
               </Button>
             </div>
           </form>
         </div>
       ) : (
         <form className="mfa-start-form" onSubmit={startEnrollment}>
-          <p>
-            Você precisará de um aplicativo autenticador compatível com TOTP.
-            Confirme sua senha para gerar uma chave temporária de ativação.
-          </p>
+          <p>{t("settings.mfa.startIntro")}</p>
           {enrollmentExpiresAt && (
             <div className="mfa-settings-warning">
               <TriangleAlert size={17} aria-hidden="true" />
-              Uma ativação anterior expira em {enrollmentExpiresAt}. Confirme
-              sua senha para gerar uma nova chave.
+              {t("settings.mfa.previousEnrollmentExpires", {
+                expiresAt: enrollmentExpiresAt,
+              })}
             </div>
           )}
           <Input
             id="mfa-current-password"
-            label="Senha atual"
+            label={t("settings.mfa.currentPassword")}
             value={currentPassword}
             type="password"
             autoComplete="current-password"
@@ -388,7 +388,9 @@ export function MfaSecurityPanel({ token }: { token: string }) {
               variant="primary"
               disabled={busy === "start" || currentPassword.length < 6}
             >
-              {busy === "start" ? "Preparando…" : "Iniciar ativação"}
+              {busy === "start"
+                ? t("settings.mfa.preparing")
+                : t("settings.mfa.start")}
             </Button>
           </div>
         </form>
@@ -402,10 +404,10 @@ export function MfaSecurityPanel({ token }: { token: string }) {
 
       {showDisable && (
         <ConfirmDialog
-          title="Desativar autenticação em dois fatores?"
-          description="Sua conta perderá a proteção adicional e todos os códigos de recuperação serão invalidados. Uma confirmação MFA será solicitada antes da alteração."
+          title={t("settings.mfa.disableConfirmTitle")}
+          description={t("settings.mfa.disableConfirmDescription")}
           icon={<ShieldOff size={20} />}
-          confirmLabel="Desativar MFA"
+          confirmLabel={t("settings.mfa.disable")}
           tone="danger"
           busy={busy === "disable"}
           onClose={() => setShowDisable(false)}

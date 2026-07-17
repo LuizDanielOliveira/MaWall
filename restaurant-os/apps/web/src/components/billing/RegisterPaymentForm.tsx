@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CreditCard, WalletCards } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { PaymentMethod } from '../../lib/api';
 import {
   formatMoney,
@@ -36,6 +37,7 @@ export function RegisterPaymentForm({
     note?: string;
   }) => Promise<boolean>;
 }) {
+  const { t } = useTranslation();
   const methods = allMethods.filter(
     (m) => m !== 'COURTESY' || allowCourtesy,
   );
@@ -54,11 +56,11 @@ export function RegisterPaymentForm({
     const amountCents = parseMoneyToCents(amount);
 
     if (amountCents <= 0) {
-      setError('Informe um valor maior que zero.');
+      setError(t('billing.paymentForm.errorAmount'));
       return;
     }
     if (amountCents > remainingCents && (!allowOverpayment || method !== 'CASH')) {
-      setError('O valor informado é maior que o restante da conta.');
+      setError(t('billing.paymentForm.errorOverRemaining'));
       return;
     }
 
@@ -94,14 +96,18 @@ export function RegisterPaymentForm({
       <div className="payment-form-heading">
         <WalletCards size={18} />
         <div>
-          <strong>Pagamento externo</strong>
-          <span>Restante {formatMoney(remainingCents)}</span>
+          <strong>{t('billing.paymentForm.title')}</strong>
+          <span>
+            {t('billing.paymentForm.remaining', {
+              amount: formatMoney(remainingCents),
+            })}
+          </span>
         </div>
       </div>
 
       <div className="payment-form-fields">
         <label>
-          Método
+          {t('billing.paymentForm.method')}
           <select
             value={method}
             disabled={disabled || busy}
@@ -112,14 +118,14 @@ export function RegisterPaymentForm({
           >
             {methods.map((item) => (
               <option key={item} value={item}>
-                {paymentMethodLabel[item]}
+                {paymentMethodLabel(t, item)}
               </option>
             ))}
           </select>
         </label>
 
         <label>
-          Valor
+          {t('billing.paymentForm.amount')}
           <input
             inputMode="decimal"
             value={amount}
@@ -130,12 +136,12 @@ export function RegisterPaymentForm({
       </div>
 
       <label>
-        Observação
+        {t('billing.paymentForm.note')}
         <textarea
           rows={2}
           value={note}
           disabled={disabled || busy}
-          placeholder="Opcional"
+          placeholder={t('billing.paymentForm.optional')}
           onChange={(event) => setNote(event.target.value)}
         />
       </label>
@@ -143,17 +149,25 @@ export function RegisterPaymentForm({
       {['COURTESY', 'PENDING'].includes(method) && (
         <div className="payment-form-warning">
           {method === 'COURTESY'
-            ? 'Cortesia reduz o restante. Confirme a autorização antes de registrar.'
-            : 'Pendente cria somente um registro e não reduz o saldo da conta.'}
+            ? t('billing.paymentForm.courtesyWarning')
+            : t('billing.paymentForm.pendingWarning')}
           {confirmedMethod === method && (
-            <strong> Clique novamente para confirmar.</strong>
+            <strong> {t('billing.paymentForm.clickAgain')}</strong>
           )}
         </div>
       )}
       {changeCents > 0 && (
         <div className="payment-form-change" role="status">
-          <span>Valor recebido {formatMoney(enteredCents)}</span>
-          <strong>Troco {formatMoney(changeCents)}</strong>
+          <span>
+            {t('billing.paymentForm.received', {
+              amount: formatMoney(enteredCents),
+            })}
+          </span>
+          <strong>
+            {t('billing.paymentForm.change', {
+              amount: formatMoney(changeCents),
+            })}
+          </strong>
         </div>
       )}
       {error && <div className="payment-form-error">{error}</div>}
@@ -166,7 +180,7 @@ export function RegisterPaymentForm({
             setAmount((remainingCents / 100).toFixed(2).replace('.', ','))
           }
         >
-          Usar restante
+          {t('billing.paymentForm.useRemaining')}
         </button>
         <button
           type="button"
@@ -176,10 +190,10 @@ export function RegisterPaymentForm({
         >
           <CreditCard size={15} />
           {busy
-            ? 'Registrando...'
+            ? t('billing.paymentForm.registering')
             : confirmedMethod === method
-              ? 'Confirmar registro'
-              : 'Registrar pagamento'}
+              ? t('billing.paymentForm.confirmRegister')
+              : t('billing.paymentForm.register')}
         </button>
       </div>
     </div>

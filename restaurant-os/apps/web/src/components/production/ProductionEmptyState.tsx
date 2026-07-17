@@ -7,6 +7,7 @@ import {
   Wifi,
   WifiOff,
 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import type { ProductionKind } from "./production.types";
 
 export function ProductionEmptyState({
@@ -22,12 +23,14 @@ export function ProductionEmptyState({
   realtimeActive?: boolean;
   soundOn?: boolean;
 }) {
+  const { t } = useTranslation();
+
   if (forbidden) {
     return (
       <div className="production-empty-state">
         <ShieldAlert size={30} />
-        <strong>Acesso restrito</strong>
-        <span>Seu perfil não pode visualizar esta fila de produção.</span>
+        <strong>{t("kds.empty.forbiddenTitle")}</strong>
+        <span>{t("kds.empty.forbiddenBody")}</span>
       </div>
     );
   }
@@ -36,8 +39,8 @@ export function ProductionEmptyState({
     return (
       <div className="production-empty-state">
         <FilterX size={30} />
-        <strong>Nenhum ticket neste filtro</strong>
-        <span>Ajuste o status ou a estação para ver outros preparos.</span>
+        <strong>{t("kds.empty.filteredTitle")}</strong>
+        <span>{t("kds.empty.filteredBody")}</span>
       </div>
     );
   }
@@ -47,19 +50,16 @@ export function ProductionEmptyState({
       <div className="production-empty-mark">
         <CheckCircle2 size={34} />
       </div>
-      <strong>{kind === "kitchen" ? "Cozinha em dia" : "Bar em dia"}</strong>
-      <span>
-        Fila limpa. Novos pedidos entram aqui automaticamente e já começam o
-        preparo.
-      </span>
+      <strong>{kind === "kitchen" ? t("kds.empty.kitchenClear") : t("kds.empty.barClear")}</strong>
+      <span>{t("kds.empty.clearBody")}</span>
       <div className="production-empty-status">
         <span className={realtimeActive ? "is-on" : "is-off"}>
           {realtimeActive ? <Wifi size={13} /> : <WifiOff size={13} />}
-          {realtimeActive ? "Tempo real ativo" : "Sem tempo real"}
+          {realtimeActive ? t("nav.realtimeActive") : t("nav.realtimeOffline")}
         </span>
         <span className={soundOn ? "is-on" : "is-off"}>
           {soundOn ? <BellRing size={13} /> : <BellOff size={13} />}
-          {soundOn ? "Som ligado" : "Som desligado"}
+          {soundOn ? t("kds.empty.soundOn") : t("kds.empty.soundOff")}
         </span>
       </div>
     </div>

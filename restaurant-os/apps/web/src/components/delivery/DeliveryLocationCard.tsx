@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import { MapPin, Loader2, Check, Plus, Trash2, CircleDollarSign } from "lucide-react";
 import { api, type DeliveryZone } from "../../lib/api";
 
 /**
- * Configurações → Localização da entrega. O operador digita o endereço REAL da
+ * Configuracoes → Localizacao da entrega. O operador digita o endereco REAL da
  * filial; geocodificamos de verdade (Nominatim) e gravamos como origem das rotas.
  * O mapa de Rotas & Entregas passa a abrir/centralizar automaticamente aqui para
  * qualquer um logado nesta conta.
  */
 export function DeliveryLocationCard({ token, canManage }: { token: string; canManage: boolean }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [address, setAddress] = useState("");
   const [ok, setOk] = useState(false);
@@ -71,8 +73,8 @@ export function DeliveryLocationCard({ token, canManage }: { token: string; canM
       <div className="dloc-head">
         <span className="dloc-icon"><MapPin size={16} /></span>
         <div>
-          <h3>Localização da entrega</h3>
-          <p>Endereço real da loja — o mapa de Rotas &amp; Entregas centraliza aqui automaticamente.</p>
+          <h3>{t("delivery.location.title")}</h3>
+          <p>{t("delivery.location.subtitle")}</p>
         </div>
       </div>
 
@@ -82,7 +84,7 @@ export function DeliveryLocationCard({ token, canManage }: { token: string; canM
           <span>{loc.addressLabel ?? `${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}`}</span>
         </div>
       ) : (
-        <div className="dloc-current is-empty">Nenhuma origem definida — o mapa não sabe de onde saem as entregas.</div>
+        <div className="dloc-current is-empty">{t("delivery.location.noOrigin")}</div>
       )}
 
       {canManage && (
@@ -90,8 +92,8 @@ export function DeliveryLocationCard({ token, canManage }: { token: string; canM
           <input
             value={address}
             onChange={(e) => setAddress(e.target.value)}
-            placeholder="Ex.: Av. Paulista, 1578, São Paulo"
-            aria-label="Endereço de origem das entregas"
+            placeholder={t("delivery.location.addressPlaceholder")}
+            aria-label={t("delivery.location.addressAria")}
             onKeyDown={(e) => { if (e.key === "Enter" && address.trim().length >= 4) save.mutate(); }}
           />
           <button
@@ -100,32 +102,32 @@ export function DeliveryLocationCard({ token, canManage }: { token: string; canM
             onClick={() => save.mutate()}
           >
             {save.isPending ? <Loader2 size={14} className="dloc-spin" /> : ok ? <Check size={14} /> : <MapPin size={14} />}
-            {save.isPending ? "Localizando…" : ok ? "Salvo!" : "Localizar e salvar"}
+            {save.isPending ? t("delivery.location.locating") : ok ? t("delivery.location.saved") : t("delivery.location.locateAndSave")}
           </button>
         </div>
       )}
-      {save.isError && <p className="dloc-err">Endereço não encontrado. Seja mais específico (rua, número, cidade).</p>}
+      {save.isError && <p className="dloc-err">{t("delivery.location.notFound")}</p>}
 
-      {/* Zonas de entrega: raio + taxa por distância */}
+      {/* Zonas de entrega: raio + taxa por distancia */}
       <div className="dloc-zones">
         <div className="dloc-zones-head">
-          <span className="dloc-zones-title"><CircleDollarSign size={14} /> Zonas de entrega (taxa por distância)</span>
+          <span className="dloc-zones-title"><CircleDollarSign size={14} /> {t("delivery.location.zonesTitle")}</span>
           <label className="dloc-maxkm">
-            Raio máx.
+            {t("delivery.location.maxRadius")}
             <input type="number" min={1} step={0.5} value={maxKm} disabled={!canManage} onChange={(e) => setMaxKm(Number(e.target.value))} /> km
           </label>
         </div>
         <div className="dloc-zone-list">
           {(zones ?? []).map((z, i) => (
             <div key={i} className="dloc-zone">
-              <span>até</span>
+              <span>{t("delivery.location.zoneUpTo")}</span>
               <input
                 type="number"
                 min={0.5}
                 step={0.5}
                 value={z.maxKm}
                 disabled={!canManage}
-                aria-label={`Distância máxima da faixa ${i + 1}, em quilômetros`}
+                aria-label={t("delivery.location.zoneMaxAria", { index: i + 1 })}
                 onChange={(e) => updateZone(i, { maxKm: Number(e.target.value) })}
               />
               <span>km</span>
@@ -137,14 +139,14 @@ export function DeliveryLocationCard({ token, canManage }: { token: string; canM
                 step={0.5}
                 value={(z.feeCents / 100).toFixed(2)}
                 disabled={!canManage}
-                aria-label={`Taxa da faixa ${i + 1}, em reais`}
+                aria-label={t("delivery.location.zoneFeeAria", { index: i + 1 })}
                 onChange={(e) => updateZone(i, { feeCents: Math.round(Number(e.target.value) * 100) })}
               />
               {canManage && (
                 <button
                   type="button"
                   className="dloc-zone-x"
-                  aria-label={`Remover faixa ${i + 1}`}
+                  aria-label={t("delivery.location.zoneRemoveAria", { index: i + 1 })}
                   onClick={() => removeZone(i)}
                 >
                   <Trash2 size={13} aria-hidden="true" />
@@ -155,10 +157,10 @@ export function DeliveryLocationCard({ token, canManage }: { token: string; canM
         </div>
         {canManage && (
           <div className="dloc-zone-actions">
-            <button className="dloc-zone-add" onClick={addZone}><Plus size={13} /> Adicionar faixa</button>
+            <button className="dloc-zone-add" onClick={addZone}><Plus size={13} /> {t("delivery.location.addZone")}</button>
             <button className="dloc-save" disabled={saveZones.isPending} onClick={() => saveZones.mutate()}>
               {saveZones.isPending ? <Loader2 size={13} className="dloc-spin" /> : zoneOk ? <Check size={13} /> : <CircleDollarSign size={13} />}
-              {saveZones.isPending ? "Salvando…" : zoneOk ? "Salvo!" : "Salvar zonas"}
+              {saveZones.isPending ? t("delivery.location.savingZones") : zoneOk ? t("delivery.location.saved") : t("delivery.location.saveZones")}
             </button>
           </div>
         )}

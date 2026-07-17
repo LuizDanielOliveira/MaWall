@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   ApiError,
   api,
@@ -48,6 +49,9 @@ type WizardDraft = {
   documentIds: string;
 };
 
+/** Assinatura minima de traducao aceita pelos helpers (t do react-i18next). */
+type Translator = (key: string, options?: Record<string, unknown>) => string;
+
 const emptyDraft: WizardDraft = {
   provider: "",
   displayName: "",
@@ -58,45 +62,41 @@ const emptyDraft: WizardDraft = {
   documentIds: "",
 };
 
-const providerPresentation: Record<
+const providerPresentationKeys: Record<
   string,
   {
-    title: string;
-    badge: string;
-    description: string;
-    readiness: string;
+    titleKey: string;
+    badgeKey: string;
+    descriptionKey: string;
+    readinessKey: string;
     icon: typeof FlaskConical;
   }
 > = {
   "fixture-br-pos": {
-    title: "Fixture BR-POS",
-    badge: "Validação",
-    description:
-      "Dataset determinístico para provar o pipeline sem conectar um PDV real.",
-    readiness: "Disponível para ambiente de teste; nunca representa produção.",
+    titleKey: "integrations.center.providers.fixture.title",
+    badgeKey: "integrations.center.providers.fixture.badge",
+    descriptionKey: "integrations.center.providers.fixture.description",
+    readinessKey: "integrations.center.providers.fixture.readiness",
     icon: FlaskConical,
   },
   "csv-br-pos": {
-    title: "CSV BR-POS",
-    badge: "Contrato pronto",
-    description:
-      "Importação sombra a partir de uma referência de arquivo gerenciada pelo servidor.",
-    readiness:
-      "O carregador seguro de CSV precisa estar configurado no backend.",
+    titleKey: "integrations.center.providers.csv.title",
+    badgeKey: "integrations.center.providers.csv.badge",
+    descriptionKey: "integrations.center.providers.csv.description",
+    readinessKey: "integrations.center.providers.csv.readiness",
     icon: FileSpreadsheet,
   },
   "nuvem-fiscal": {
-    title: "Nuvem Fiscal",
-    badge: "Sandbox-ready",
-    description:
-      "Espelho somente leitura de documentos NFC-e no sandbox da Nuvem Fiscal.",
-    readiness:
-      "Exige credencial lacrada e escopada no servidor; não substitui emissão ou obrigação fiscal.",
+    titleKey: "integrations.center.providers.nuvemFiscal.title",
+    badgeKey: "integrations.center.providers.nuvemFiscal.badge",
+    descriptionKey: "integrations.center.providers.nuvemFiscal.description",
+    readinessKey: "integrations.center.providers.nuvemFiscal.readiness",
     icon: CloudCog,
   },
 };
 
 export function IntegrationCenter({ token, canManage }: Props) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
@@ -186,7 +186,11 @@ export function IntegrationCenter({ token, canManage }: Props) {
       }
     },
     onSuccess: (created) => {
-      setNotice(`${created.displayName} criada em modo sombra.`);
+      setNotice(
+        t("integrations.center.notices.created", {
+          name: created.displayName,
+        }),
+      );
       setError(null);
       setWizardOpen(false);
       setWizardStep(1);
@@ -200,7 +204,9 @@ export function IntegrationCenter({ token, canManage }: Props) {
     mutationFn: (connection: IntegrationConnection) =>
       api.testIntegrationConnection(token as string, connection.publicId),
     onSuccess: (result) => {
-      setNotice(`Teste concluído pelo backend: ${result.code}.`);
+      setNotice(
+        t("integrations.center.notices.testDone", { code: result.code }),
+      );
       setError(null);
       invalidate();
     },
@@ -216,8 +222,13 @@ export function IntegrationCenter({ token, canManage }: Props) {
     onSuccess: (run) => {
       setNotice(
         run.status === "PENDING"
-          ? "Sincronização enfileirada com segurança. Acompanhe a execução na timeline."
-          : `Sincronização ${run.status.toLowerCase()}: ${run.persisted} registro(s) confirmado(s), ${run.discarded} descartado(s), ${run.deduplicated} deduplicado(s).`,
+          ? t("integrations.center.notices.syncQueued")
+          : t("integrations.center.notices.syncResult", {
+              status: run.status.toLowerCase(),
+              persisted: run.persisted,
+              discarded: run.discarded,
+              deduplicated: run.deduplicated,
+            }),
       );
       setError(null);
       invalidate();
@@ -233,8 +244,16 @@ export function IntegrationCenter({ token, canManage }: Props) {
       });
       setNotice(
         result.gatePassed
-          ? `Reconciliação aprovada: ${coverage}% (${result.reconciled}/${result.totalExternalIdentities}), acima da meta de 95%.`
-          : `Reconciliação bloqueada: ${coverage}% de cobertura; ${result.missing} ausência(s) e ${result.drifted} divergência(s).`,
+          ? t("integrations.center.notices.reconcilePassed", {
+              coverage,
+              reconciled: result.reconciled,
+              total: result.totalExternalIdentities,
+            })
+          : t("integrations.center.notices.reconcileBlocked", {
+              coverage,
+              missing: result.missing,
+              drifted: result.drifted,
+            }),
       );
       setError(null);
       invalidate();
@@ -257,7 +276,10 @@ export function IntegrationCenter({ token, canManage }: Props) {
       ),
     onSuccess: (run) => {
       setNotice(
-        `Replay completo ${run.id.slice(0, 8)} enfileirado no adapter v${run.adapterVersion}; cursor reiniciado com auditoria.`,
+        t("integrations.center.notices.replayQueued", {
+          id: run.id.slice(0, 8),
+          version: run.adapterVersion,
+        }),
       );
       setReplayDraft(null);
       setError(null);
@@ -288,10 +310,10 @@ export function IntegrationCenter({ token, canManage }: Props) {
       );
       setNotice(
         updated.status === "DISCONNECTED"
-          ? "Conexão desconectada."
+          ? t("integrations.center.notices.disconnected")
           : updated.status === "DRAFT"
-            ? "Retomada preparada. Teste a conexão antes de sincronizar."
-            : "Conexão pausada.",
+            ? t("integrations.center.notices.resumePrepared")
+            : t("integrations.center.notices.paused"),
       );
       setError(null);
       invalidate();
@@ -307,7 +329,7 @@ export function IntegrationCenter({ token, canManage }: Props) {
     setError(
       value instanceof ApiError
         ? value.message
-        : "A operação não pôde ser concluída.",
+        : t("integrations.center.errors.operationFailed"),
     );
   }
   function openWizard() {
@@ -320,15 +342,15 @@ export function IntegrationCenter({ token, canManage }: Props) {
   if (!canManage) {
     return (
       <div className="commerce-state">
-        <strong>Acesso restrito</strong>
-        <span>Integrações exigem settings.manage.</span>
+        <strong>{t("common.accessRestricted")}</strong>
+        <span>{t("integrations.center.requiresPermission")}</span>
       </div>
     );
   }
   if (providers.isLoading || connections.isLoading || health.isLoading) {
     return (
       <div className="commerce-state" role="status">
-        Carregando integrações e qualidade de dados…
+        {t("integrations.center.loading")}
       </div>
     );
   }
@@ -336,9 +358,9 @@ export function IntegrationCenter({ token, canManage }: Props) {
     return (
       <div className="commerce-state is-error" role="alert">
         <AlertTriangle size={20} />
-        <strong>Não foi possível carregar o gateway de integrações.</strong>
+        <strong>{t("integrations.center.loadError")}</strong>
         <button className="cust-ghost" onClick={invalidate}>
-          Tentar novamente
+          {t("integrations.center.retry")}
         </button>
       </div>
     );
@@ -363,11 +385,15 @@ export function IntegrationCenter({ token, canManage }: Props) {
   return (
     <section className="integration-page" aria-labelledby="integrations-title">
       <h2 id="integrations-title" className="ros-sr-only">
-        Integrações e qualidade de dados
+        {t("integrations.center.title")}
       </h2>
-      <div className="integration-head" role="group" aria-label="Ações de integração">
+      <div
+        className="integration-head"
+        role="group"
+        aria-label={t("integrations.center.headActionsAria")}
+      >
         <span className="cc-kicker">
-          <PlugZap size={13} /> Modo sombra · somente leitura
+          <PlugZap size={13} /> {t("integrations.center.shadowMode")}
         </span>
         <div className="integration-head-actions">
           <button
@@ -375,17 +401,17 @@ export function IntegrationCenter({ token, canManage }: Props) {
             onClick={invalidate}
             disabled={connections.isFetching || health.isFetching}
           >
-            <RefreshCcw size={14} /> Atualizar
+            <RefreshCcw size={14} /> {t("integrations.center.refresh")}
           </button>
           <button className="cust-primary" onClick={openWizard}>
-            <Plus size={15} /> Nova conexão
+            <Plus size={15} /> {t("integrations.center.newConnection")}
           </button>
         </div>
       </div>
 
       {(connections.isFetching || health.isFetching) && (
         <div className="commerce-stale" role="status">
-          Atualizando em segundo plano; a última leitura permanece visível.
+          {t("integrations.center.backgroundRefresh")}
         </div>
       )}
       {notice && (
@@ -401,26 +427,26 @@ export function IntegrationCenter({ token, canManage }: Props) {
 
       <section
         className="integration-kpis"
-        aria-label="Resumo de saúde dos dados"
+        aria-label={t("integrations.center.kpis.aria")}
       >
         <HealthFact
           icon={Link2}
-          label="Conexões"
+          label={t("integrations.center.kpis.connections")}
           value={String(dataHealth.length)}
         />
         <HealthFact
           icon={Database}
-          label="Registros espelhados"
+          label={t("integrations.center.kpis.mirroredRecords")}
           value={totalRecords.toLocaleString("pt-BR")}
         />
         <HealthFact
           icon={ShieldCheck}
-          label="Sem pendências"
+          label={t("integrations.center.kpis.noPending")}
           value={`${healthy}/${dataHealth.length}`}
         />
         <HealthFact
           icon={AlertTriangle}
-          label="Pendências abertas"
+          label={t("integrations.center.kpis.openIssues")}
           value={String(totalIssues)}
           tone={totalIssues > 0 ? "warning" : "good"}
         />
@@ -445,18 +471,18 @@ export function IntegrationCenter({ token, canManage }: Props) {
       {(connections.data?.length ?? 0) === 0 ? (
         <section className="integration-empty">
           <PlugZap size={32} aria-hidden="true" />
-          <h2>Nenhuma conexão configurada</h2>
-          <p>
-            Comece pela fixture para validar o fluxo sem atribuir capacidade
-            produtiva.
-          </p>
+          <h2>{t("integrations.center.empty.title")}</h2>
+          <p>{t("integrations.center.empty.body")}</p>
           <button className="cust-primary" onClick={openWizard}>
-            <Plus size={15} /> Configurar primeira conexão
+            <Plus size={15} /> {t("integrations.center.empty.cta")}
           </button>
         </section>
       ) : (
         <div className="integration-shell">
-          <nav className="integration-list" aria-label="Conexões configuradas">
+          <nav
+            className="integration-list"
+            aria-label={t("integrations.center.connectionsNavAria")}
+          >
             {connections.data?.map((connection) => (
               <button
                 key={connection.publicId}
@@ -473,9 +499,9 @@ export function IntegrationCenter({ token, canManage }: Props) {
                 />
                 <span>
                   <strong>{connection.displayName}</strong>
-                  <small>{providerTitle(connection.provider)}</small>
+                  <small>{providerTitle(t, connection.provider)}</small>
                 </span>
-                <em>{connectionStatus(connection.status)}</em>
+                <em>{connectionStatus(t, connection.status)}</em>
               </button>
             ))}
           </nav>
@@ -488,22 +514,26 @@ export function IntegrationCenter({ token, canManage }: Props) {
               <header>
                 <div>
                   <span>
-                    {providerTitle(selected.provider)} · adapter v
+                    {providerTitle(t, selected.provider)} · adapter v
                     {selected.adapterVersion} ·{" "}
                     {selected.mode === "SHADOW_READ_ONLY"
-                      ? "sombra, somente leitura"
-                      : "somente leitura"}
+                      ? t("integrations.center.detail.shadowReadOnly")
+                      : t("integrations.center.detail.readOnly")}
                   </span>
                   <h2 id="integration-detail-title">{selected.displayName}</h2>
                   <p>
-                    {providerPresentation[selected.provider]?.readiness ??
-                      "Capacidade declarada pelo adapter."}
+                    {providerPresentationKeys[selected.provider]
+                      ? t(
+                          providerPresentationKeys[selected.provider]!
+                            .readinessKey,
+                        )
+                      : t("integrations.center.detail.defaultReadiness")}
                   </p>
                 </div>
                 <span
                   className={`integration-status is-${selected.status.toLowerCase()}`}
                 >
-                  {connectionStatus(selected.status)}
+                  {connectionStatus(t, selected.status)}
                 </span>
               </header>
 
@@ -517,14 +547,20 @@ export function IntegrationCenter({ token, canManage }: Props) {
                     >
                       <Gauge size={14} />{" "}
                       {testConnection.isPending
-                        ? "Testando…"
-                        : "Testar antes de ativar"}
+                        ? t("integrations.center.actions.testing")
+                        : t("integrations.center.actions.testBeforeActivate")}
                     </button>
                     <div className="integration-operation-lock" role="status">
                       <AlertTriangle size={14} />
                       <span>
-                        <strong>Validação obrigatória</strong>
-                        Sincronização e replay serão liberados após um teste bem-sucedido.
+                        <strong>
+                          {t(
+                            "integrations.center.actions.validationRequired",
+                          )}
+                        </strong>
+                        {t(
+                          "integrations.center.actions.validationRequiredBody",
+                        )}
                       </span>
                     </div>
                   </>
@@ -537,8 +573,8 @@ export function IntegrationCenter({ token, canManage }: Props) {
                     >
                       <Gauge size={14} />{" "}
                       {testConnection.isPending
-                        ? "Testando…"
-                        : "Testar conexão"}
+                        ? t("integrations.center.actions.testing")
+                        : t("integrations.center.actions.testConnection")}
                     </button>
                     <button
                       className="cust-primary"
@@ -547,8 +583,10 @@ export function IntegrationCenter({ token, canManage }: Props) {
                     >
                       <RotateCw size={14} />{" "}
                       {sync.isPending
-                        ? "Sincronizando…"
-                        : `Sincronizar ${streamLabel(selected.provider)}`}
+                        ? t("integrations.center.actions.syncing")
+                        : t("integrations.center.actions.sync", {
+                            stream: streamLabel(t, selected.provider),
+                          })}
                     </button>
                     <button
                       className="cust-ghost"
@@ -560,7 +598,8 @@ export function IntegrationCenter({ token, canManage }: Props) {
                       }
                       disabled={replay.isPending}
                     >
-                      <RefreshCcw size={14} /> Replay completo
+                      <RefreshCcw size={14} />{" "}
+                      {t("integrations.center.actions.fullReplay")}
                     </button>
                   </>
                 ) : (
@@ -569,11 +608,10 @@ export function IntegrationCenter({ token, canManage }: Props) {
                     <span>
                       <strong>
                         {selected.status === "PAUSED"
-                          ? "Conexão pausada"
-                          : "Conexão desconectada"}
+                          ? t("integrations.center.actions.pausedLock")
+                          : t("integrations.center.actions.disconnectedLock")}
                       </strong>
-                      Teste e sincronização estão bloqueados. A retomada exige
-                      uma nova configuração.
+                      {t("integrations.center.actions.lockBody")}
                     </span>
                   </div>
                 )}
@@ -588,7 +626,8 @@ export function IntegrationCenter({ token, canManage }: Props) {
                     }
                     disabled={updateStatus.isPending}
                   >
-                    <RotateCw size={14} /> Preparar retomada
+                    <RotateCw size={14} />{" "}
+                    {t("integrations.center.actions.prepareResume")}
                   </button>
                 )}
                 <button
@@ -596,7 +635,8 @@ export function IntegrationCenter({ token, canManage }: Props) {
                   onClick={() => reconcile.mutate(selected)}
                   disabled={reconcile.isPending}
                 >
-                  <ShieldCheck size={14} /> Reconciliar
+                  <ShieldCheck size={14} />{" "}
+                  {t("integrations.center.actions.reconcile")}
                 </button>
                 {selected.status !== "PAUSED" &&
                   selected.status !== "DISCONNECTED" && (
@@ -610,7 +650,8 @@ export function IntegrationCenter({ token, canManage }: Props) {
                       }
                       disabled={updateStatus.isPending}
                     >
-                      <Pause size={14} /> Pausar
+                      <Pause size={14} />{" "}
+                      {t("integrations.center.actions.pause")}
                     </button>
                   )}
                 {selected.status !== "DISCONNECTED" && (
@@ -618,7 +659,7 @@ export function IntegrationCenter({ token, canManage }: Props) {
                     className="cust-danger"
                     onClick={() =>
                       window.confirm(
-                        "Desconectar esta integração? A retomada exige nova configuração.",
+                        t("integrations.center.actions.disconnectConfirm"),
                       ) &&
                       updateStatus.mutate({
                         connection: selected,
@@ -627,7 +668,8 @@ export function IntegrationCenter({ token, canManage }: Props) {
                     }
                     disabled={updateStatus.isPending}
                   >
-                    <Unplug size={14} /> Desconectar
+                    <Unplug size={14} />{" "}
+                    {t("integrations.center.actions.disconnect")}
                   </button>
                 )}
               </div>
@@ -639,15 +681,12 @@ export function IntegrationCenter({ token, canManage }: Props) {
                 >
                   <div>
                     <strong id="integration-replay-title">
-                      Reiniciar o cursor e reler a fonte
+                      {t("integrations.center.replay.title")}
                     </strong>
-                    <p>
-                      O replay é idempotente, preserva o histórico e exige
-                      step-up MFA. Informe por que esta releitura é necessária.
-                    </p>
+                    <p>{t("integrations.center.replay.body")}</p>
                   </div>
                   <label htmlFor="integration-replay-reason">
-                    Justificativa auditável
+                    {t("integrations.center.auditReason")}
                   </label>
                   <textarea
                     id="integration-replay-reason"
@@ -669,7 +708,7 @@ export function IntegrationCenter({ token, canManage }: Props) {
                       onClick={() => setReplayDraft(null)}
                       disabled={replay.isPending}
                     >
-                      Cancelar
+                      {t("integrations.center.cancel")}
                     </button>
                     <button
                       type="button"
@@ -687,8 +726,8 @@ export function IntegrationCenter({ token, canManage }: Props) {
                     >
                       <RefreshCcw size={14} />
                       {replay.isPending
-                        ? "Preparando replay…"
-                        : "Confirmar replay"}
+                        ? t("integrations.center.replay.preparing")
+                        : t("integrations.center.replay.confirm")}
                     </button>
                   </div>
                 </section>
@@ -712,7 +751,9 @@ export function IntegrationCenter({ token, canManage }: Props) {
                   onRetry={() => issues.refetch()}
                   onMapped={(coverage) => {
                     setNotice(
-                      `Mapeamento salvo e reconciliado: ${Math.round(coverage * 100)}% de cobertura.`,
+                      t("integrations.center.notices.mappingSaved", {
+                        coverage: Math.round(coverage * 100),
+                      }),
                     );
                     setError(null);
                     invalidate();
@@ -747,7 +788,8 @@ function ConnectionWizard({
   onClose: () => void;
   onCreate: () => void;
 }) {
-  const presentation = providerPresentation[draft.provider];
+  const { t } = useTranslation();
+  const presentation = providerPresentationKeys[draft.provider];
   const configReady =
     draft.provider === "fixture-br-pos" ||
     (draft.provider === "csv-br-pos" && Boolean(draft.sourceRef.trim())) ||
@@ -769,25 +811,30 @@ function ConnectionWizard({
     >
       <header>
         <div>
-          <span>Etapa {step} de 3</span>
-          <h2 id="integration-wizard-title">Nova conexão em modo sombra</h2>
+          <span>{t("integrations.center.wizard.step", { step })}</span>
+          <h2 id="integration-wizard-title">
+            {t("integrations.center.wizard.title")}
+          </h2>
         </div>
         <button
           className="cust-ghost"
           onClick={onClose}
-          aria-label="Fechar configuração"
+          aria-label={t("integrations.center.wizard.closeAria")}
         >
           <X size={17} />
         </button>
       </header>
-      <div className="wizard-progress" aria-label={`Etapa ${step} de 3`}>
+      <div
+        className="wizard-progress"
+        aria-label={t("integrations.center.wizard.step", { step })}
+      >
         <span style={{ width: `${step * 33.333}%` }} />
       </div>
 
       {step === 1 && (
         <div className="provider-grid">
           {providers.map((provider) => {
-            const meta = providerPresentation[provider.provider];
+            const meta = providerPresentationKeys[provider.provider];
             const Icon = meta?.icon ?? PlugZap;
             return (
               <button
@@ -799,23 +846,29 @@ function ConnectionWizard({
                   onDraft({
                     ...draft,
                     provider: provider.provider,
-                    displayName: meta?.title ?? provider.provider,
+                    displayName: meta ? t(meta.titleKey) : provider.provider,
                   })
                 }
               >
                 <Icon size={22} />
                 <span>
-                  <strong>{meta?.title ?? provider.provider}</strong>
-                  <em>{meta?.badge ?? provider.mode}</em>
+                  <strong>
+                    {meta ? t(meta.titleKey) : provider.provider}
+                  </strong>
+                  <em>{meta ? t(meta.badgeKey) : provider.mode}</em>
                 </span>
-                <p>{meta?.description ?? "Adapter registrado pelo backend."}</p>
-                <small>{meta?.readiness}</small>
+                <p>
+                  {meta
+                    ? t(meta.descriptionKey)
+                    : t("integrations.center.wizard.defaultDescription")}
+                </p>
+                <small>{meta ? t(meta.readinessKey) : null}</small>
               </button>
             );
           })}
           {providers.length === 0 && (
             <div className="commerce-empty">
-              Nenhum adapter registrado pelo backend.
+              {t("integrations.center.wizard.noAdapters")}
             </div>
           )}
         </div>
@@ -826,12 +879,14 @@ function ConnectionWizard({
           <div className="wizard-provider-note">
             <CircleDot size={16} />
             <span>
-              <strong>{presentation?.title ?? draft.provider}</strong>
-              {presentation?.readiness}
+              <strong>
+                {presentation ? t(presentation.titleKey) : draft.provider}
+              </strong>
+              {presentation ? t(presentation.readinessKey) : null}
             </span>
           </div>
           <label>
-            Nome da conexão
+            {t("integrations.center.wizard.connectionName")}
             <input
               value={draft.displayName}
               maxLength={120}
@@ -841,18 +896,20 @@ function ConnectionWizard({
             />
           </label>
           <label>
-            Referência externa opcional
+            {t("integrations.center.wizard.externalRef")}
             <input
               value={draft.externalAccountRef}
               onChange={(event) =>
                 onDraft({ ...draft, externalAccountRef: event.target.value })
               }
-              placeholder="Conta/estabelecimento no provedor"
+              placeholder={t(
+                "integrations.center.wizard.externalRefPlaceholder",
+              )}
             />
           </label>
           {draft.provider === "csv-br-pos" && (
             <label>
-              sourceRef gerenciado pelo servidor
+              {t("integrations.center.wizard.sourceRefLabel")}
               <input
                 value={draft.sourceRef}
                 onChange={(event) =>
@@ -860,16 +917,13 @@ function ConnectionWizard({
                 }
                 placeholder="storage://imports/catalogo.csv"
               />
-              <small>
-                Não há upload no navegador. Sem CSV_SOURCE_LOADER no backend, o
-                teste falhará fechado.
-              </small>
+              <small>{t("integrations.center.wizard.sourceRefHint")}</small>
             </label>
           )}
           {draft.provider === "nuvem-fiscal" && (
             <>
               <label>
-                Credencial do sandbox
+                {t("integrations.center.wizard.sandboxSecret")}
                 <input
                   type="password"
                   autoComplete="new-password"
@@ -879,14 +933,10 @@ function ConnectionWizard({
                     onDraft({ ...draft, secret: event.target.value })
                   }
                 />
-                <small>
-                  Enviada uma vez por TLS para gerar um handle scoped:v*. O
-                  texto é limpo da memória do wizard após a tentativa e nunca
-                  entra no config.
-                </small>
+                <small>{t("integrations.center.wizard.secretHint")}</small>
               </label>
               <label>
-                Client ID do sandbox
+                {t("integrations.center.wizard.clientId")}
                 <input
                   value={draft.clientId}
                   onChange={(event) =>
@@ -895,13 +945,15 @@ function ConnectionWizard({
                 />
               </label>
               <label>
-                IDs da NFC-e opcionais
+                {t("integrations.center.wizard.documentIds")}
                 <textarea
                   value={draft.documentIds}
                   onChange={(event) =>
                     onDraft({ ...draft, documentIds: event.target.value })
                   }
-                  placeholder="Um ID gerado pela Nuvem Fiscal por linha"
+                  placeholder={t(
+                    "integrations.center.wizard.documentIdsPlaceholder",
+                  )}
                 />
               </label>
             </>
@@ -914,19 +966,19 @@ function ConnectionWizard({
           <ShieldCheck size={28} />
           <div>
             <strong>{draft.displayName}</strong>
-            <p>{presentation?.description}</p>
+            <p>{presentation ? t(presentation.descriptionKey) : null}</p>
           </div>
           <dl>
             <div>
-              <dt>Provider</dt>
+              <dt>{t("integrations.center.wizard.review.provider")}</dt>
               <dd>{draft.provider}</dd>
             </div>
             <div>
-              <dt>Modo</dt>
+              <dt>{t("integrations.center.wizard.review.mode")}</dt>
               <dd>SHADOW_READ_ONLY</dd>
             </div>
             <div>
-              <dt>Ambiente</dt>
+              <dt>{t("integrations.center.wizard.review.environment")}</dt>
               <dd>
                 {draft.provider === "nuvem-fiscal"
                   ? "sandbox"
@@ -936,16 +988,17 @@ function ConnectionWizard({
               </dd>
             </div>
             <div>
-              <dt>Credencial</dt>
+              <dt>{t("integrations.center.wizard.review.credential")}</dt>
               <dd>
-                {draft.secret ? "será lacrada no servidor" : "não requerida"}
+                {draft.secret
+                  ? t("integrations.center.wizard.review.sealed")
+                  : t("integrations.center.wizard.review.notRequired")}
               </dd>
             </div>
           </dl>
           <aside>
-            <AlertTriangle size={16} /> O servidor registra a credencial com
-            step-up MFA, devolve um handle scoped ao tenant, filial e provider,
-            e só esse handle segue para a conexão.
+            <AlertTriangle size={16} />{" "}
+            {t("integrations.center.wizard.review.aside")}
           </aside>
         </div>
       )}
@@ -953,7 +1006,7 @@ function ConnectionWizard({
       <footer>
         {step > 1 && (
           <button className="cust-ghost" onClick={() => onStep(step - 1)}>
-            <ArrowLeft size={14} /> Voltar
+            <ArrowLeft size={14} /> {t("integrations.center.wizard.back")}
           </button>
         )}
         <span />
@@ -963,7 +1016,7 @@ function ConnectionWizard({
             onClick={() => onStep(step + 1)}
             disabled={!canContinue}
           >
-            Continuar <ArrowRight size={14} />
+            {t("integrations.center.wizard.continue")} <ArrowRight size={14} />
           </button>
         ) : (
           <button
@@ -971,7 +1024,10 @@ function ConnectionWizard({
             onClick={onCreate}
             disabled={pending}
           >
-            {pending ? "Criando…" : "Criar conexão"} <Check size={14} />
+            {pending
+              ? t("integrations.center.wizard.creating")
+              : t("integrations.center.wizard.create")}{" "}
+            <Check size={14} />
           </button>
         )}
       </footer>
@@ -986,6 +1042,7 @@ function DataHealthCard({
   health: IntegrationDataHealth | null;
   connection: IntegrationConnection;
 }) {
+  const { t } = useTranslation();
   const stale = isIntegrationDataStale(
     health?.lastSuccessfulSyncAt ?? connection.lastSuccessfulSyncAt,
   );
@@ -996,47 +1053,69 @@ function DataHealthCard({
       : reconciliationStatus === "BLOCKED"
         ? "is-warning"
         : "is-stale";
-  const reconciliationLabel = {
-    PASSED: "Aprovada",
-    BLOCKED: "Bloqueada",
-    STALE: "Desatualizada",
-    NOT_EVALUATED: "Não avaliada",
-  }[reconciliationStatus];
+  const reconciliationLabel = t(
+    {
+      PASSED: "integrations.center.health.reconciliationStatus.passed",
+      BLOCKED: "integrations.center.health.reconciliationStatus.blocked",
+      STALE: "integrations.center.health.reconciliationStatus.stale",
+      NOT_EVALUATED:
+        "integrations.center.health.reconciliationStatus.notEvaluated",
+    }[reconciliationStatus],
+  );
   return (
     <section
       className={`data-health-card ${reconciliationTone}`}
     >
       <header>
         <Gauge size={18} />
-        <strong>Saúde dos dados</strong>
-        <span>{health ? "leitura canônica" : "sem amostra"}</span>
+        <strong>{t("integrations.center.health.title")}</strong>
+        <span>
+          {health
+            ? t("integrations.center.health.canonical")
+            : t("integrations.center.health.noSample")}
+        </span>
       </header>
       <div>
         <span>
-          <strong>{health?.records ?? 0}</strong> registros
+          <strong>{health?.records ?? 0}</strong>{" "}
+          {t("integrations.center.health.records")}
         </span>
         <span>
-          <strong>{health?.openIssues ?? 0}</strong> pendências
+          <strong>{health?.openIssues ?? 0}</strong>{" "}
+          {t("integrations.center.health.issues")}
         </span>
         <span>
-          <strong>{health?.lastRun?.status ?? "—"}</strong> último sync
+          <strong>{health?.lastRun?.status ?? "—"}</strong>{" "}
+          {t("integrations.center.health.lastSync")}
         </span>
         <span>
-          <strong>{stale ? "Sim" : "Não"}</strong> leitura antiga
+          <strong>
+            {stale
+              ? t("integrations.center.health.yes")
+              : t("integrations.center.health.no")}
+          </strong>{" "}
+          {t("integrations.center.health.staleReading")}
         </span>
         <span>
-          <strong>{reconciliationLabel}</strong> reconciliação
+          <strong>{reconciliationLabel}</strong>{" "}
+          {t("integrations.center.health.reconciliation")}
         </span>
       </div>
       {health && health.reconciliation.status !== "NOT_EVALUATED" && (
         <p>
-          Cobertura geral {Math.round(health.reconciliation.coverage * 100)}%
+          {t("integrations.center.health.overallCoverage", {
+            coverage: Math.round(health.reconciliation.coverage * 100),
+          })}
           {health.reconciliation.fiscalSampleSufficient
-            ? ` · fiscal ${Math.round(health.reconciliation.fiscalCoverage * 100)}%`
-            : " · sem amostra fiscal"}
+            ? t("integrations.center.health.fiscalCoverage", {
+                coverage: Math.round(
+                  health.reconciliation.fiscalCoverage * 100,
+                ),
+              })
+            : t("integrations.center.health.noFiscalSample")}
           {health.reconciliation.baselineComplete
-            ? " · baseline completo"
-            : " · baseline incompleto"}
+            ? t("integrations.center.health.baselineComplete")
+            : t("integrations.center.health.baselineIncomplete")}
         </p>
       )}
       {connection.lastErrorCode && (
@@ -1045,7 +1124,7 @@ function DataHealthCard({
         </p>
       )}
       {!health?.lastSuccessfulSyncAt && (
-        <p>Nenhuma sincronização bem-sucedida foi registrada.</p>
+        <p>{t("integrations.center.health.noSuccessfulSync")}</p>
       )}
     </section>
   );
@@ -1062,23 +1141,24 @@ function SyncTimeline({
   runs: Awaited<ReturnType<typeof api.integrationRuns>>;
   onRetry: () => unknown;
 }) {
+  const { t } = useTranslation();
   return (
     <section className="integration-subpanel">
       <header>
         <RotateCw size={16} />
         <div>
-          <strong>Timeline de sincronização</strong>
-          <span>Últimas 50 execuções persistidas</span>
+          <strong>{t("integrations.center.timeline.title")}</strong>
+          <span>{t("integrations.center.timeline.subtitle")}</span>
         </div>
       </header>
       {loading ? (
-        <p role="status">Carregando execuções…</p>
+        <p role="status">{t("integrations.center.timeline.loading")}</p>
       ) : error ? (
         <button className="cust-ghost" onClick={onRetry}>
-          Recarregar timeline
+          {t("integrations.center.timeline.reload")}
         </button>
       ) : runs.length === 0 ? (
-        <p>Nenhuma execução registrada.</p>
+        <p>{t("integrations.center.timeline.empty")}</p>
       ) : (
         <ol className="sync-timeline">
           {runs.map((run) => (
@@ -1090,8 +1170,13 @@ function SyncTimeline({
               </div>
               <em>{run.status}</em>
               <p>
-                {run.persisted} confirmados · {run.discarded} descartados · {run.deduplicated} deduplicados ·{" "}
-                {run.tombstoned} tombstones · {run.rejected} rejeitados
+                {t("integrations.center.timeline.counters", {
+                  persisted: run.persisted,
+                  discarded: run.discarded,
+                  deduplicated: run.deduplicated,
+                  tombstoned: run.tombstoned,
+                  rejected: run.rejected,
+                })}
               </p>
               {run.errorCode && <code>{run.errorCode}</code>}
             </li>
@@ -1119,6 +1204,7 @@ function IssueList({
   onRetry: () => unknown;
   onMapped: (coverage: number) => void;
 }) {
+  const { t } = useTranslation();
   const [mapping, setMapping] = useState<{
     issueId: string;
     entityType: string;
@@ -1187,20 +1273,19 @@ function IssueList({
       <header>
         <ShieldCheck size={16} />
         <div>
-          <strong>Reconciliação</strong>
-          <span>Pendências reais de mapeamento</span>
+          <strong>{t("integrations.center.issues.title")}</strong>
+          <span>{t("integrations.center.issues.subtitle")}</span>
         </div>
       </header>
       {(suggestions.data?.length ?? 0) > 0 && (
         <div className="integration-suggestion-batch">
           <div>
             <strong>
-              {suggestions.data?.length} correspondência(s) exata(s)
+              {t("integrations.center.issues.exactMatches", {
+                count: suggestions.data?.length ?? 0,
+              })}
             </strong>
-            <span>
-              SKU e código de pedido únicos; o lote é recalculado no servidor
-              antes do commit.
-            </span>
+            <span>{t("integrations.center.issues.batchHint")}</span>
           </div>
           <ul>
             {(suggestions.data ?? []).slice(0, 5).map((suggestion) => (
@@ -1210,7 +1295,7 @@ function IssueList({
             ))}
           </ul>
           <label>
-            Confirme o ID público
+            {t("integrations.center.issues.confirmPublicId")}
             <input
               value={bulkConfirm}
               onChange={(event) => setBulkConfirm(event.target.value)}
@@ -1218,7 +1303,7 @@ function IssueList({
             />
           </label>
           <label>
-            Justificativa auditável
+            {t("integrations.center.auditReason")}
             <textarea
               value={bulkReason}
               onChange={(event) => setBulkReason(event.target.value)}
@@ -1226,9 +1311,7 @@ function IssueList({
             />
           </label>
           {applySuggestions.isError && (
-            <p role="alert">
-              O lote mudou ou um destino foi ocupado. Atualize e revise.
-            </p>
+            <p role="alert">{t("integrations.center.issues.batchError")}</p>
           )}
           <button
             className="cust-primary"
@@ -1240,23 +1323,25 @@ function IssueList({
             }
           >
             {applySuggestions.isPending
-              ? "Aplicando…"
-              : `Aplicar ${suggestions.data?.length} correspondência(s)`}
+              ? t("integrations.center.issues.applying")
+              : t("integrations.center.issues.applyMatches", {
+                  count: suggestions.data?.length ?? 0,
+                })}
           </button>
         </div>
       )}
       {loading ? (
-        <p role="status">Carregando pendências…</p>
+        <p role="status">{t("integrations.center.issues.loading")}</p>
       ) : error ? (
         <button className="cust-ghost" onClick={onRetry}>
-          Recarregar pendências
+          {t("integrations.center.issues.reload")}
         </button>
       ) : open.length === 0 ? (
         <div className="integration-all-clear">
           <ShieldCheck size={21} />
           <span>
-            <strong>Sem pendências abertas</strong>Execute reconciliar após cada
-            sync relevante.
+            <strong>{t("integrations.center.issues.allClearTitle")}</strong>
+            {t("integrations.center.issues.allClearBody")}
           </span>
         </div>
       ) : (
@@ -1266,9 +1351,14 @@ function IssueList({
               <AlertTriangle size={15} />
               <span>
                 <strong>{issue.issueType}</strong>
-                {issue.entityType ?? "entidade"} ·{" "}
-                {issue.externalId ?? "sem ID"}
-                <small>visto {formatDateTime(issue.lastSeenAt)}</small>
+                {issue.entityType ??
+                  t("integrations.center.issues.entityFallback")}{" "}
+                · {issue.externalId ?? t("integrations.center.issues.noExternalId")}
+                <small>
+                  {t("integrations.center.issues.seenAt", {
+                    date: formatDateTime(issue.lastSeenAt),
+                  })}
+                </small>
               </span>
               <em>{issue.severity}</em>
               {(issue.issueType === "MAPPING_MISSING" ||
@@ -1289,23 +1379,25 @@ function IssueList({
                       })
                     }
                   >
-                    Mapear
+                    {t("integrations.center.issues.map")}
                   </button>
                 )}
               {mapping?.issueId === issue.id && (
                 <div className="integration-mapping-form">
                   <label>
-                    Buscar destino nesta filial
+                    {t("integrations.center.issues.searchTarget")}
                     <input
                       value={mapping.search}
                       onChange={(event) =>
                         setMapping({ ...mapping, search: event.target.value })
                       }
-                      placeholder="Nome, código ou ID"
+                      placeholder={t(
+                        "integrations.center.issues.searchPlaceholder",
+                      )}
                     />
                   </label>
                   <label>
-                    Destino local
+                    {t("integrations.center.issues.localTarget")}
                     <select
                       value={mapping.targetId}
                       onChange={(event) =>
@@ -1315,8 +1407,8 @@ function IssueList({
                     >
                       <option value="">
                         {targets.isLoading
-                          ? "Carregando…"
-                          : "Selecione um destino"}
+                          ? t("integrations.center.issues.loadingOption")
+                          : t("integrations.center.issues.selectTarget")}
                       </option>
                       {(targets.data ?? []).map((target) => (
                         <option key={target.id} value={target.id}>
@@ -1326,7 +1418,7 @@ function IssueList({
                     </select>
                   </label>
                   <label>
-                    Confirme o ID externo
+                    {t("integrations.center.issues.confirmExternalId")}
                     <input
                       value={mapping.confirm}
                       onChange={(event) =>
@@ -1336,7 +1428,7 @@ function IssueList({
                     />
                   </label>
                   <label>
-                    Justificativa auditável
+                    {t("integrations.center.auditReason")}
                     <textarea
                       value={mapping.reason}
                       onChange={(event) =>
@@ -1346,13 +1438,15 @@ function IssueList({
                     />
                   </label>
                   {targets.isError && (
-                    <p role="alert">Não foi possível listar destinos.</p>
+                    <p role="alert">
+                      {t("integrations.center.issues.targetsError")}
+                    </p>
                   )}
                   {mapIssue.isError && (
                     <p role="alert">
                       {mapIssue.error instanceof ApiError
                         ? mapIssue.error.message
-                        : "Não foi possível salvar o mapeamento."}
+                        : t("integrations.center.issues.mapError")}
                     </p>
                   )}
                   <div>
@@ -1360,7 +1454,7 @@ function IssueList({
                       className="cust-ghost"
                       onClick={() => setMapping(null)}
                     >
-                      Cancelar
+                      {t("integrations.center.cancel")}
                     </button>
                     <button
                       className="cust-primary"
@@ -1373,8 +1467,8 @@ function IssueList({
                       }
                     >
                       {mapIssue.isPending
-                        ? "Mapeando e reconciliando…"
-                        : "Confirmar mapeamento"}
+                        ? t("integrations.center.issues.mappingProgress")
+                        : t("integrations.center.issues.confirmMapping")}
                     </button>
                   </div>
                 </div>
@@ -1420,24 +1514,32 @@ function streamFor(
   );
 }
 
-function streamLabel(provider: string) {
-  return provider === "nuvem-fiscal" ? "documentos fiscais" : "produtos";
+function streamLabel(t: Translator, provider: string) {
+  return provider === "nuvem-fiscal"
+    ? t("integrations.center.streams.fiscalDocuments")
+    : t("integrations.center.streams.products");
 }
 
-function providerTitle(provider: string) {
-  return providerPresentation[provider]?.title ?? provider;
+function providerTitle(t: Translator, provider: string) {
+  const meta = providerPresentationKeys[provider];
+  return meta ? t(meta.titleKey) : provider;
 }
 
-function connectionStatus(status: IntegrationConnection["status"]) {
-  return (
-    {
-      DRAFT: "Rascunho",
-      ACTIVE: "Ativa",
-      DEGRADED: "Degradada",
-      PAUSED: "Pausada",
-      DISCONNECTED: "Desconectada",
-    } as const
-  )[status];
+function connectionStatus(
+  t: Translator,
+  status: IntegrationConnection["status"],
+) {
+  return t(
+    (
+      {
+        DRAFT: "integrations.center.status.draft",
+        ACTIVE: "integrations.center.status.active",
+        DEGRADED: "integrations.center.status.degraded",
+        PAUSED: "integrations.center.status.paused",
+        DISCONNECTED: "integrations.center.status.disconnected",
+      } as const
+    )[status],
+  );
 }
 
 function formatDateTime(value: string) {

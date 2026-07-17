@@ -1,12 +1,13 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 import { ToastContext, type ToastApi, type ToastSeverity } from "./toast-context";
 import "./toast.css";
 
 /**
- * Toast global (D2 do plano-apex-total): feedback transitório único para o app
+ * Toast global (D2 do plano-apex-total): feedback transitorio unico para o app
  * inteiro, no lugar dos toasts ad hoc por tela. Portal direto no <body> — fora
- * das regiões que os dialogs marcam como inert — com dedupe por mensagem e
+ * das regioes que os dialogs marcam como inert — com dedupe por mensagem e
  * live region correta por severidade (status/alert).
  */
 
@@ -27,6 +28,7 @@ const DEFAULT_DURATION: Record<ToastSeverity, number> = {
 };
 
 export function ToastProvider({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
   const [items, setItems] = useState<ToastItem[]>([]);
   const nextId = useRef(1);
   const timers = useRef(new Map<number, number>());
@@ -65,7 +67,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     ) => {
       const duration = options?.duration ?? DEFAULT_DURATION[severity];
       setItems((current) => {
-        // Dedupe: mensagem idêntica visível só reinicia o relógio.
+        // Dedupe: mensagem identica visivel so reinicia o relogio.
         const existing = current.find(
           (item) =>
             !item.leaving &&
@@ -132,7 +134,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 <button
                   type="button"
                   className="ros-toast-close"
-                  aria-label="Fechar aviso"
+                  aria-label={t("ui.toast.close")}
                   onClick={() => dismiss(item.id)}
                 >
                   ×

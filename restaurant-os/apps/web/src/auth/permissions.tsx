@@ -45,7 +45,7 @@ type CanProps = {
   children: ReactNode;
 };
 
-/** Renderiza children apenas se o usuário tiver a(s) permissão(ões). */
+/** Renderiza children apenas se o usuario tiver a(s) permissao(oes). */
 export function Can({ permission, anyOf, allOf, fallback = null, children }: CanProps) {
   const { user } = useAuth();
   const allowed =

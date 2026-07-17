@@ -1,8 +1,8 @@
 /* -------------------------------------------------------------------------- */
-/* Cérebro Imersivo — camada de dados.                                         */
-/* Traduz entidades reais (mesas, pedidos, produção, caixa, estoque, reservas) */
-/* em "hubs" 3D + arestas de relação, sem nenhum dado fictício. Cada hub carrega*/
-/* o id real da entidade que representa, então nada aqui é encenado.          */
+/* Cerebro Imersivo — camada de dados.                                         */
+/* Traduz entidades reais (mesas, pedidos, producao, caixa, estoque, reservas) */
+/* em "hubs" 3D + arestas de relacao, sem nenhum dado ficticio. Cada hub carrega*/
+/* o id real da entidade que representa, entao nada aqui e encenado.          */
 /* -------------------------------------------------------------------------- */
 
 import { useMemo } from "react";
@@ -27,6 +27,7 @@ import {
   type StockForecast,
 } from "../../lib/api";
 import { formatCurrency, formatTime } from "../../ui/formatters";
+import i18n from "../../i18n";
 import { salonPulse, tableMeta, tableRisk } from "../../lib/floor-intel";
 import { getTicketElapsedSeconds } from "../production/production.utils";
 
@@ -67,20 +68,29 @@ export type ImmersiveOrb = {
   color: string;
 };
 
-export const REGIONS: Region[] = [
-  { key: "salao", name: "Salão", color: "#7fb2ff", center: [-1.7, 0.55, 0.5] },
-  { key: "cozinha", name: "Cozinha", color: "#ffcf72", center: [1.55, 0.35, -0.15] },
-  { key: "bar", name: "Bar", color: "#b79cff", center: [0.35, 1.35, 0.7] },
-  { key: "caixa", name: "Caixa", color: "#5fe6a6", center: [0.1, -1.25, 0.55] },
-  { key: "estoque", name: "Estoque", color: "#f0a35a", center: [1.4, -0.55, -1.45] },
-  { key: "reservas", name: "Reservas", color: "#8f9dff", center: [-1.35, -0.7, -1.15] },
-  // Fase 8-A dentro do cérebro: o FUTURO como região — a linha do tempo da
-  // ocupação prevista (perfil aprendido + reservas + giro atual).
-  { key: "previsao", name: "Previsão", color: "#6fd8e6", center: [-0.35, 1.9, -0.95] },
-  // Degrau 4: o CARDÁPIO como região — a engenharia de menu (estrelas/abacaxis)
-  // vive no organismo, não só numa tela.
-  { key: "cardapio", name: "Cardápio", color: "#ff9db0", center: [1.85, 1.15, 0.95] },
+/** Regioes sem texto acentuado em tempo de import: o nome vem de i18n na hora
+ *  do uso (buildRegions), nunca no top-level do modulo. */
+const REGION_DEFS: Array<Omit<Region, "name"> & { nameKey: string }> = [
+  { key: "salao", nameKey: "brainImmersive.regions.salao", color: "#7fb2ff", center: [-1.7, 0.55, 0.5] },
+  { key: "cozinha", nameKey: "brainImmersive.regions.cozinha", color: "#ffcf72", center: [1.55, 0.35, -0.15] },
+  { key: "bar", nameKey: "brainImmersive.regions.bar", color: "#b79cff", center: [0.35, 1.35, 0.7] },
+  { key: "caixa", nameKey: "brainImmersive.regions.caixa", color: "#5fe6a6", center: [0.1, -1.25, 0.55] },
+  { key: "estoque", nameKey: "brainImmersive.regions.estoque", color: "#f0a35a", center: [1.4, -0.55, -1.45] },
+  { key: "reservas", nameKey: "brainImmersive.regions.reservas", color: "#8f9dff", center: [-1.35, -0.7, -1.15] },
+  // Fase 8-A dentro do cerebro: o FUTURO como regiao — a linha do tempo da
+  // ocupacao prevista (perfil aprendido + reservas + giro atual).
+  { key: "previsao", nameKey: "brainImmersive.regions.previsao", color: "#6fd8e6", center: [-0.35, 1.9, -0.95] },
+  // Degrau 4: o CARDAPIO como regiao — a engenharia de menu (estrelas/abacaxis)
+  // vive no organismo, nao so numa tela.
+  { key: "cardapio", nameKey: "brainImmersive.regions.cardapio", color: "#ff9db0", center: [1.85, 1.15, 0.95] },
 ];
+
+function buildRegions(): Region[] {
+  return REGION_DEFS.map(({ nameKey, ...rest }) => ({
+    ...rest,
+    name: i18n.t(nameKey),
+  }));
+}
 
 function localDate(date: Date): string {
   const offset = date.getTimezoneOffset() * 60000;
@@ -91,7 +101,7 @@ function shortId(id: string): string {
   return id.slice(-4).toUpperCase();
 }
 
-/** Hubs de mesas (salão): só mesas com sessão viva, priorizadas por risco. */
+/** Hubs de mesas (salao): so mesas com sessao viva, priorizadas por risco. */
 function buildTableHubs(tables: RestaurantTable[]) {
   const hubs: Hub[] = [];
   const edges: Edge[] = [];
@@ -106,24 +116,25 @@ function buildTableHubs(tables: RestaurantTable[]) {
   for (const { table, meta } of withMeta) {
     const id = `table:${table.id}`;
     tableHubId.set(table.id, id);
-    const name = table.name || `Mesa ${table.code}`;
+    const name =
+      table.name || i18n.t("floorIntel.common.table", { code: table.code });
 
-    let message = "ocupada";
+    let message = i18n.t("brainImmersive.hub.occupied");
     let tone: HubTone = "neutral";
     if (table.status === "WAITING_SERVICE") {
-      message = "chamando";
+      message = i18n.t("brainImmersive.hub.calling");
       tone = "danger";
     } else if (table.status === "WAITING_PAYMENT") {
-      message = "conta";
+      message = i18n.t("brainImmersive.hub.bill");
       tone = "ok";
     } else if (meta.ready > 0) {
-      message = "pronto p/ servir";
+      message = i18n.t("brainImmersive.hub.readyToServe");
       tone = "ok";
     } else if (meta.preparing > 0) {
-      message = "em preparo";
+      message = i18n.t("brainImmersive.hub.preparing");
       tone = "warn";
     } else if (meta.orders > 0) {
-      message = "pedido enviado";
+      message = i18n.t("brainImmersive.hub.orderSent");
       tone = "neutral";
     }
 
@@ -143,7 +154,7 @@ function buildTableHubs(tables: RestaurantTable[]) {
 type EmbeddedSession = NonNullable<RestaurantTable["sessions"]>[number];
 type EmbeddedOrder = NonNullable<EmbeddedSession["orders"]>[number];
 
-/** Hubs de pedidos ativos (ligados à mesa de origem). */
+/** Hubs de pedidos ativos (ligados a mesa de origem). */
 function buildOrderHubs(tables: RestaurantTable[], tableHubId: Map<string, string>) {
   const hubs: Hub[] = [];
   const edges: Edge[] = [];
@@ -166,22 +177,22 @@ function buildOrderHubs(tables: RestaurantTable[], tableHubId: Map<string, strin
     const items = order.items ?? [];
     const readyItems = items.filter((i) => i.status === "READY" || i.status === "DELIVERED").length;
 
-    let message = "recebido";
+    let message = i18n.t("brainImmersive.hub.received");
     let tone: HubTone = "neutral";
     if (order.status === "READY") {
-      message = "pronto";
+      message = i18n.t("brainImmersive.hub.ready");
       tone = "ok";
     } else if (order.status === "PARTIALLY_READY") {
-      message = "parcialmente pronto";
+      message = i18n.t("brainImmersive.hub.partiallyReady");
       tone = "warn";
     } else if (order.status === "IN_PREPARATION") {
-      message = "em preparo";
+      message = i18n.t("brainImmersive.hub.preparing");
       tone = "warn";
     }
 
     hubs.push({
       id,
-      name: `Pedido #${shortId(order.id)}`,
+      name: i18n.t("brainImmersive.hub.order", { id: shortId(order.id) }),
       region: "salao",
       message,
       tone,
@@ -195,7 +206,7 @@ function buildOrderHubs(tables: RestaurantTable[], tableHubId: Map<string, strin
   return { hubs, edges, orderHubId };
 }
 
-/** Hubs de produção (cozinha ou bar) a partir de tickets ativos. */
+/** Hubs de producao (cozinha ou bar) a partir de tickets ativos. */
 function buildProductionHubs(
   tickets: KitchenTicket[],
   region: "cozinha" | "bar",
@@ -227,13 +238,15 @@ function buildProductionHubs(
     const { ticket, name, qty, elapsedMin, targetMin } = row;
     const id = `prod:${ticket.id}:${name}`;
 
-    let message = `em preparo · ${elapsedMin}min`;
+    let message = i18n.t("brainImmersive.hub.preparingFor", {
+      minutes: elapsedMin,
+    });
     let tone: HubTone = region === "bar" ? "bar" : "warn";
     if (ticket.status === "READY") {
-      message = "pronto";
+      message = i18n.t("brainImmersive.hub.ready");
       tone = "ok";
     } else if (ticket.status === "OPEN") {
-      message = "na fila";
+      message = i18n.t("brainImmersive.hub.queued");
       tone = "neutral";
     } else if (elapsedMin > targetMin) {
       tone = "danger";
@@ -283,7 +296,7 @@ function buildCaixaHubs(
       id,
       name: formatCurrency(remaining),
       region: "caixa",
-      message: `aguardando · ${elapsedMin}min`,
+      message: i18n.t("brainImmersive.hub.awaitingFor", { minutes: elapsedMin }),
       tone: elapsedMin > 10 ? "danger" : "warn",
       progress: Math.min(1, elapsedMin / 20),
     });
@@ -295,7 +308,7 @@ function buildCaixaHubs(
     const reg = summary.cashRegister;
     hubs.push({
       id: `register:${reg.id}`,
-      name: reg.name || "Caixa",
+      name: reg.name || i18n.t("brainImmersive.hub.register"),
       region: "caixa",
       message: formatCurrency(summary.cash.expectedCashCents),
       tone: "neutral",
@@ -316,8 +329,10 @@ function buildEstoqueHubs(ingredients: Awaited<ReturnType<typeof api.ingredients
       region: "estoque",
       message:
         ingredient.stockStatus === "OUT"
-          ? "esgotado"
-          : `baixo · ${ingredient.currentStock}${ingredient.unit.toLowerCase()}`,
+          ? i18n.t("brainImmersive.hub.outOfStock")
+          : i18n.t("brainImmersive.hub.lowStock", {
+              stock: `${ingredient.currentStock}${ingredient.unit.toLowerCase()}`,
+            }),
       tone: ingredient.stockStatus === "OUT" ? "danger" : "warn",
       progress: ingredient.minimumStock > 0 ? Math.min(1, ingredient.currentStock / ingredient.minimumStock) : 0,
     });
@@ -325,7 +340,7 @@ function buildEstoqueHubs(ingredients: Awaited<ReturnType<typeof api.ingredients
   return { hubs };
 }
 
-/** Hubs de reservas próximas (ligadas à mesa quando já atribuída). */
+/** Hubs de reservas proximas (ligadas a mesa quando ja atribuida). */
 function buildReservasHubs(
   reservations: Awaited<ReturnType<typeof api.reservations>> | undefined,
   tableHubId: Map<string, string>,
@@ -346,9 +361,9 @@ function buildReservasHubs(
     const id = `reservation:${r.id}`;
     hubs.push({
       id,
-      name: r.name || "Reserva",
+      name: r.name || i18n.t("brainImmersive.hub.reservation"),
       region: "reservas",
-      message: `${formatTime(r.startsAt)} · ${r.partySize} lugares`,
+      message: `${formatTime(r.startsAt)} · ${i18n.t("brainImmersive.hub.seats", { count: r.partySize })}`,
       tone: r.status === "SEATED" ? "ok" : r.status === "CONFIRMED" ? "neutral" : "warn",
       progress: 0.5,
     });
@@ -360,9 +375,9 @@ function buildReservasHubs(
 }
 
 /**
- * Hubs da região PREVISÃO (Fase 8-A): a linha do tempo da ocupação prevista.
+ * Hubs da regiao PREVISAO (Fase 8-A): a linha do tempo da ocupacao prevista.
  * Cada janela vira uma ilha encadeada (+30 → +60 → +90 → +120); quando a
- * previsão diz que o salão lota, nasce um hub de alerta no fim da linha.
+ * previsao diz que o salao lota, nasce um hub de alerta no fim da linha.
  */
 function buildForecastHubs(forecast: BrainOccupancyForecast | null | undefined) {
   const hubs: Hub[] = [];
@@ -377,7 +392,7 @@ function buildForecastHubs(forecast: BrainOccupancyForecast | null | undefined) 
       id,
       name: `+${window.atMin}min`,
       region: "previsao",
-      message: `${window.expectedActive}/${forecast.totalTables} mesas · ${free} livre${free === 1 ? "" : "s"}`,
+      message: `${i18n.t("brainImmersive.hub.windowOccupancy", { active: window.expectedActive, total: forecast.totalTables })} · ${i18n.t("brainImmersive.hub.freeTables", { count: free })}`,
       tone: free <= 1 ? "danger" : free <= 3 ? "warn" : "neutral",
       progress: Math.min(1, window.expectedActive / forecast.totalTables),
     });
@@ -389,9 +404,11 @@ function buildForecastHubs(forecast: BrainOccupancyForecast | null | undefined) 
     const id = "forecast:fill";
     hubs.push({
       id,
-      name: `Lota em ~${forecast.fillsInMin}min`,
+      name: i18n.t("brainImmersive.hub.fillsIn", {
+        minutes: forecast.fillsInMin,
+      }),
       region: "previsao",
-      message: `${forecast.freeingBeforeFill} mesa(s) liberam antes · ${Math.round(forecast.confidence * 100)}% confiança`,
+      message: `${i18n.t("brainImmersive.hub.tablesFreeBefore", { count: forecast.freeingBeforeFill })} · ${i18n.t("brainImmersive.hub.confidencePct", { pct: Math.round(forecast.confidence * 100) })}`,
       tone: "danger",
       progress: 1,
     });
@@ -401,13 +418,14 @@ function buildForecastHubs(forecast: BrainOccupancyForecast | null | undefined) 
   return { hubs, edges };
 }
 
-/** Hubs de CARDÁPIO (Degrau 4): os pratos que a engenharia de menu destaca. */
-const MENU_CLASS_PT: Record<string, string> = {
-  star: "estrela",
-  plowhorse: "cavalo de carga",
-  puzzle: "quebra-cabeça",
-  dog: "abacaxi",
-  unknown: "sem custo",
+/** Hubs de CARDAPIO (Degrau 4): os pratos que a engenharia de menu destaca.
+ *  Mapa guarda so chaves i18n (nada acentado avaliado em tempo de import). */
+const MENU_CLASS_KEY: Record<string, string> = {
+  star: "brainImmersive.menuClass.star",
+  plowhorse: "brainImmersive.menuClass.plowhorse",
+  puzzle: "brainImmersive.menuClass.puzzle",
+  dog: "brainImmersive.menuClass.dog",
+  unknown: "brainImmersive.menuClass.unknown",
 };
 function buildMenuHubs(matrix: MenuMatrix | null | undefined) {
   const hubs: Hub[] = [];
@@ -430,8 +448,10 @@ function buildMenuHubs(matrix: MenuMatrix | null | undefined) {
       name: i.name,
       region: "cardapio",
       message:
-        MENU_CLASS_PT[i.classification] +
-        (i.hasCost && i.marginPct != null ? ` · ${Math.round(i.marginPct * 100)}% margem` : ""),
+        i18n.t(MENU_CLASS_KEY[i.classification] ?? "brainImmersive.menuClass.unknown") +
+        (i.hasCost && i.marginPct != null
+          ? ` · ${i18n.t("brainImmersive.hub.marginPct", { pct: Math.round(i.marginPct * 100) })}`
+          : ""),
       tone: toneOf(i.classification),
       progress: Math.min(1, i.popularityShare * 5),
     });
@@ -451,9 +471,11 @@ function buildStockRiskHubs(forecast: StockForecast | null | undefined) {
       message:
         i.risk === "rupture"
           ? i.daysOfStock != null
-            ? `ruptura · ~${i.daysOfStock.toFixed(1)}d`
-            : "abaixo do mínimo"
-          : "vigiar",
+            ? i18n.t("brainImmersive.hub.rupture", {
+                days: i.daysOfStock.toFixed(1),
+              })
+            : i18n.t("brainImmersive.hub.belowMinimum")
+          : i18n.t("brainImmersive.hub.watch"),
       tone: i.risk === "rupture" ? "danger" : "warn",
       progress: i.daysOfStock != null ? Math.min(1, i.daysOfStock / 7) : 0.3,
     });
@@ -461,8 +483,8 @@ function buildStockRiskHubs(forecast: StockForecast | null | undefined) {
   return { hubs };
 }
 
-/** Leitura viva da INTELIGÊNCIA da Sinapse (tudo o que ela aprendeu/mediu) —
- *  o HUD de dados dentro do "Entrar no Cérebro". */
+/** Leitura viva da INTELIGENCIA da Sinapse (tudo o que ela aprendeu/mediu) —
+ *  o HUD de dados dentro do "Entrar no Cerebro". */
 export type ImmersiveIntel = {
   impact: {
     realizedMinutes: number;
@@ -507,24 +529,25 @@ export type ImmersiveUniverse = {
 
 const AUTONOMY_ORDER = ["observe", "suggest", "assist", "confirm", "auto"];
 
-const CREDIT_KIND_PT: Record<string, string> = {
-  table: "Mesas",
-  stock: "Estoque",
-  menu: "Cardápio",
-  forecast: "Previsão",
-  pattern: "Salão",
-  load: "Carga",
-  deadline: "Prazos",
-  rank: "Fila",
-  salon: "Salão",
-  customer: "Clientes",
+// Mapas guardam so chaves i18n (nada acentado avaliado em tempo de import).
+const CREDIT_KIND_KEY: Record<string, string> = {
+  table: "brainImmersive.creditKind.table",
+  stock: "brainImmersive.creditKind.stock",
+  menu: "brainImmersive.creditKind.menu",
+  forecast: "brainImmersive.creditKind.forecast",
+  pattern: "brainImmersive.creditKind.pattern",
+  load: "brainImmersive.creditKind.load",
+  deadline: "brainImmersive.creditKind.deadline",
+  rank: "brainImmersive.creditKind.rank",
+  salon: "brainImmersive.creditKind.salon",
+  customer: "brainImmersive.creditKind.customer",
 };
-const CREDIT_BUCKET_PT: Record<string, string> = {
-  manha: "manhã",
-  almoco: "almoço",
-  tarde: "tarde",
-  jantar: "jantar",
-  noite: "noite",
+const CREDIT_BUCKET_KEY: Record<string, string> = {
+  manha: "brainImmersive.creditBucket.manha",
+  almoco: "brainImmersive.creditBucket.almoco",
+  tarde: "brainImmersive.creditBucket.tarde",
+  jantar: "brainImmersive.creditBucket.jantar",
+  noite: "brainImmersive.creditBucket.noite",
 };
 
 export function useImmersiveUniverse(
@@ -538,7 +561,7 @@ export function useImmersiveUniverse(
   const permissions = user?.permissions ?? [];
   const has = (perm: string) => permissions.includes(perm);
 
-  // Com socket ativo, a invalidação por evento manda; polling é só fallback.
+  // Com socket ativo, a invalidacao por evento manda; polling e so fallback.
   const poll = (ms: number) => (enabled ? (realtimeActive ? false : ms) : false);
 
   const tablesQuery = useQuery({
@@ -583,7 +606,7 @@ export function useImmersiveUniverse(
     enabled: Boolean(token && enabled && has("report.view")),
     refetchInterval: enabled ? 30_000 : false,
   });
-  // Fase 8: previsão de ocupação + ações executáveis dentro do cérebro.
+  // Fase 8: previsao de ocupacao + acoes executaveis dentro do cerebro.
   const forecastQuery = useQuery({
     queryKey: ["brain", "forecast"],
     queryFn: () => api.brainForecast(token as string),
@@ -598,7 +621,7 @@ export function useImmersiveUniverse(
     refetchInterval: poll(30_000),
     staleTime: 20_000,
   });
-  // Degrau 4/5 dentro do cérebro: cardápio, estoque (ruptura) e o resumo do dia.
+  // Degrau 4/5 dentro do cerebro: cardapio, estoque (ruptura) e o resumo do dia.
   const menuQuery = useQuery({
     queryKey: ["brain", "menu"],
     queryFn: () => api.brainMenu(token as string),
@@ -617,21 +640,21 @@ export function useImmersiveUniverse(
     enabled: Boolean(token && enabled && has("report.view")),
     staleTime: 15 * 60_000,
   });
-  // Fase 9: o que a memória recorda agora (entra no raciocínio do organismo).
+  // Fase 9: o que a memoria recorda agora (entra no raciocinio do organismo).
   const recallQuery = useQuery({
     queryKey: ["brain", "recall"],
     queryFn: () => api.brainRecall(token as string),
     enabled: Boolean(token && enabled && has("report.view")),
     staleTime: 60_000,
   });
-  // Fase 9 (Salto 4): a autoavaliação (o cérebro sabendo o que não sabe).
+  // Fase 9 (Salto 4): a autoavaliacao (o cerebro sabendo o que nao sabe).
   const metacognitionQuery = useQuery({
     queryKey: ["brain", "metacognition"],
     queryFn: () => api.brainMetacognition(token as string),
     enabled: Boolean(token && enabled && has("report.view")),
     staleTime: 5 * 60_000,
   });
-  // Padrões observacionais encontrados durante a consolidação.
+  // Padroes observacionais encontrados durante a consolidacao.
   const hypothesesQuery = useQuery({
     queryKey: ["brain", "hypotheses"],
     queryFn: () => api.brainHypotheses(token as string),
@@ -645,21 +668,21 @@ export function useImmersiveUniverse(
     enabled: Boolean(token && enabled && has("report.view")),
     staleTime: 30_000,
   });
-  // Passo 3: impacto econômico medido (quanto a Sinapse poupou).
+  // Passo 3: impacto economico medido (quanto a Sinapse poupou).
   const economicsQuery = useQuery({
     queryKey: ["brain", "economics"],
     queryFn: () => api.brainEconomics(token as string),
     enabled: Boolean(token && enabled && has("report.view")),
     staleTime: 5 * 60_000,
   });
-  // Passo 2: crédito aprendido por tipo × contexto (o que funciona).
+  // Passo 2: credito aprendido por tipo × contexto (o que funciona).
   const learningQuery = useQuery({
     queryKey: ["brain", "learning"],
     queryFn: () => api.brainLearning(token as string),
     enabled: Boolean(token && enabled && has("report.view")),
     staleTime: 5 * 60_000,
   });
-  // Escada de autonomia por mérito (a IA sobe/desce sozinha).
+  // Escada de autonomia por merito (a IA sobe/desce sozinha).
   const autonomyQuery = useQuery({
     queryKey: ["brain", "autonomy"],
     queryFn: () => api.brainAutonomy(token as string),
@@ -731,32 +754,32 @@ export function useImmersiveUniverse(
     const stockRisk: StockForecast | null = stockRiskQuery.data ?? null;
 
     const orbs: ImmersiveOrb[] = [
-      { key: "mesas", label: "Mesas", value: stageCount("mesas") || pulse.occupied + pulse.service + pulse.payment, unit: "", color: "#9fb0c4" },
-      { key: "pedidos", label: "Pedidos", value: stageCount("pedidos"), unit: "", color: "#9fb0c4" },
-      { key: "carga", label: "Cozinha", value: Math.min(100, stageCount("cozinha") * 12 + stageCount("prontos") * 6), unit: "%", color: "#ffcf72" },
-      { key: "pag", label: "Pgto", value: stageCount("contas"), unit: "", color: "#9fb0c4" },
-      { key: "fat", label: "Faturam.", value: Math.round(grossCents / 100) / 10, unit: "k", color: "#5fe6a6" },
-      // Fase 8-C: quantas ações executáveis o cérebro tem prontas agora.
-      { key: "acoes", label: "Ações 1-clique", value: pendingActions.length, unit: "", color: "#8f9dff" },
+      { key: "mesas", label: i18n.t("brainImmersive.orbs.tables"), value: stageCount("mesas") || pulse.occupied + pulse.service + pulse.payment, unit: "", color: "#9fb0c4" },
+      { key: "pedidos", label: i18n.t("brainImmersive.orbs.orders"), value: stageCount("pedidos"), unit: "", color: "#9fb0c4" },
+      { key: "carga", label: i18n.t("brainImmersive.orbs.kitchen"), value: Math.min(100, stageCount("cozinha") * 12 + stageCount("prontos") * 6), unit: "%", color: "#ffcf72" },
+      { key: "pag", label: i18n.t("brainImmersive.orbs.payment"), value: stageCount("contas"), unit: "", color: "#9fb0c4" },
+      { key: "fat", label: i18n.t("brainImmersive.orbs.revenue"), value: Math.round(grossCents / 100) / 10, unit: "k", color: "#5fe6a6" },
+      // Fase 8-C: quantas acoes executaveis o cerebro tem prontas agora.
+      { key: "acoes", label: i18n.t("brainImmersive.orbs.oneClickActions"), value: pendingActions.length, unit: "", color: "#8f9dff" },
       // Fase 8-A: livres previstas em +60min (o futuro no HUD).
       ...(forecast && forecast.windows.length >= 2
         ? [{
             key: "prev60",
-            label: "Livres +60min",
+            label: i18n.t("brainImmersive.orbs.freeIn60"),
             value: forecast.windows[1].expectedFree,
             unit: "",
             color: "#6fd8e6",
           }]
         : []),
-      // Degrau 5: o cérebro medindo a si mesmo — decisões que tomou hoje.
+      // Degrau 5: o cerebro medindo a si mesmo — decisoes que tomou hoje.
       ...(daily
-        ? [{ key: "ia-dia", label: "Decisões IA hoje", value: daily.ai.decisions, unit: "", color: "#8f9dff" }]
+        ? [{ key: "ia-dia", label: i18n.t("brainImmersive.orbs.aiDecisionsToday"), value: daily.ai.decisions, unit: "", color: "#8f9dff" }]
         : []),
-      // Degrau 4: pratos em risco no cardápio (cavalo/abacaxi).
+      // Degrau 4: pratos em risco no cardapio (cavalo/abacaxi).
       ...(menu && menu.itemsSampled > 0
         ? [{
             key: "menu-risco",
-            label: "Pratos a rever",
+            label: i18n.t("brainImmersive.orbs.dishesToReview"),
             value: menu.byClass.plowhorse + menu.byClass.dog,
             unit: "",
             color: "#ff9db0",
@@ -764,61 +787,94 @@ export function useImmersiveUniverse(
         : []),
     ];
 
-    const actionThoughts = pendingActions.map(
-      (action) => `Ação pronta (1 clique): ${action.title} — ${action.description}`,
+    const actionThoughts = pendingActions.map((action) =>
+      i18n.t("brainImmersive.thoughts.actionReady", {
+        title: action.title,
+        description: action.description,
+      }),
     );
     const forecastThought =
       forecast && forecast.fillsInMin !== null
-        ? [`Previsão: o salão lota em ~${forecast.fillsInMin}min — ${forecast.freeingBeforeFill} mesa(s) devem liberar antes.`]
+        ? [
+            i18n.t("brainImmersive.thoughts.forecastFill", {
+              minutes: forecast.fillsInMin,
+              count: forecast.freeingBeforeFill,
+            }),
+          ]
         : [];
     const baseThoughts =
       briefing?.recommendations.length
         ? briefing.recommendations.map((r) => r.text)
         : [
             pulse.total > 0
-              ? `Salão com ${pulse.occupancyPct}% de ocupação — ${pulse.guests} pessoas na casa agora.`
-              : "Nenhuma mesa aberta no momento — operação em repouso.",
+              ? i18n.t("brainImmersive.thoughts.occupancy", {
+                  pct: pulse.occupancyPct,
+                  guests: pulse.guests,
+                })
+              : i18n.t("brainImmersive.thoughts.noTables"),
             pulse.kitchenLoad > 0 || pulse.barReady > 0
-              ? `Produção: ${pulse.kitchenLoad} item(ns) em preparo, ${pulse.barReady} pronto(s) para entrega.`
-              : "Cozinha e bar sem fila no momento.",
+              ? i18n.t("brainImmersive.thoughts.production", {
+                  preparing: i18n.t("brainImmersive.thoughts.productionPreparing", { count: pulse.kitchenLoad }),
+                  ready: i18n.t("brainImmersive.thoughts.productionReady", { count: pulse.barReady }),
+                })
+              : i18n.t("brainImmersive.thoughts.idleProduction"),
           ];
-    // Degrau 4/5: a inteligência estratégica também "pensa" no organismo.
+    // Degrau 4/5: a inteligencia estrategica tambem "pensa" no organismo.
     const stockThought =
       stockRisk && stockRisk.atRisk > 0
-        ? [`Estoque: ${stockRisk.atRisk} ingrediente(s) em risco de ruptura pela curva de consumo.`]
+        ? [i18n.t("brainImmersive.thoughts.stockRisk", { count: stockRisk.atRisk })]
         : [];
     const menuThought =
       menu && menu.itemsSampled > 0 && menu.byClass.plowhorse + menu.byClass.dog > 0
         ? [
-            `Cardápio: ${menu.byClass.star} estrela(s), ${menu.byClass.plowhorse} cavalo(s) de carga, ${menu.byClass.dog} abacaxi(s) — margem × popularidade.`,
+            i18n.t("brainImmersive.thoughts.menuSummary", {
+              stars: i18n.t("brainImmersive.thoughts.menuStars", { count: menu.byClass.star }),
+              plowhorses: i18n.t("brainImmersive.thoughts.menuPlowhorses", { count: menu.byClass.plowhorse }),
+              dogs: i18n.t("brainImmersive.thoughts.menuDogs", { count: menu.byClass.dog }),
+            }),
           ]
         : [];
     const dailyThought =
-      daily && daily.narrative ? [`Resumo do dia — ${daily.narrative}`] : [];
+      daily && daily.narrative
+        ? [i18n.t("brainImmersive.thoughts.dailySummary", { narrative: daily.narrative })]
+        : [];
 
-    // Fase 9: a memória "acende" — o caso passado que a situação atual evoca.
+    // Fase 9: a memoria "acende" — o caso passado que a situacao atual evoca.
     const recalled: RankedEpisode[] = recallQuery.data ?? [];
     const recallThought = recalled.length
-      ? [`Memória: isso lembra ${new Date(recalled[0].episode.at).toLocaleDateString("pt-BR")} (${Math.round(recalled[0].similarity * 100)}% parecido) — ${recalled[0].episode.context.note}.`]
+      ? [
+          i18n.t("brainImmersive.thoughts.recall", {
+            date: new Date(recalled[0].episode.at).toLocaleDateString("pt-BR"),
+            similarity: Math.round(recalled[0].similarity * 100),
+            note: recalled[0].episode.context.note,
+          }),
+        ]
       : [];
 
-    // Fase 9 (Salto 4): a IA admitindo o que sabe e o que não sabe.
+    // Fase 9 (Salto 4): a IA admitindo o que sabe e o que nao sabe.
     const meta: SelfAssessment | null = metacognitionQuery.data ?? null;
-    const metaThought = meta?.headline ? [`Autoavaliação: ${meta.headline}`] : [];
+    const metaThought = meta?.headline
+      ? [i18n.t("brainImmersive.thoughts.selfAssessment", { headline: meta.headline })]
+      : [];
 
-    // Padrão observacional recorrente detectado durante a consolidação.
+    // Padrao observacional recorrente detectado durante a consolidacao.
     const hypotheses: HypothesisSet | null = hypothesesQuery.data ?? null;
     const topHypothesis = (hypotheses?.items ?? [])
       .filter((h) => h.status === "recurring")
       .sort((a, b) => b.signalStrength - a.signalStrength)[0];
     const hypothesisThought = topHypothesis
-      ? [`Descoberta no "sono": ${topHypothesis.statement}`]
+      ? [i18n.t("brainImmersive.thoughts.sleepDiscovery", { statement: topHypothesis.statement })]
       : [];
 
     // Fase 9 (Salto 3): a IA tomando a iniciativa — vem antes de tudo (ela te chama).
     const topNudge = initiativeQuery.data?.nudges?.[0];
     const initiativeThought = topNudge
-      ? [`Iniciativa — a Sinapse chama: ${topNudge.title}. ${topNudge.message}`]
+      ? [
+          i18n.t("brainImmersive.thoughts.initiative", {
+            title: topNudge.title,
+            message: topNudge.message,
+          }),
+        ]
       : [];
 
     const thoughts = [
@@ -834,7 +890,7 @@ export function useImmersiveUniverse(
       ...dailyThought,
     ];
 
-    // HUD de inteligência: TUDO que a Sinapse aprendeu/mediu, com dado real.
+    // HUD de inteligencia: TUDO que a Sinapse aprendeu/mediu, com dado real.
     const eco: EconomicsImpact | null = economicsQuery.data ?? null;
     const learnedArms: LearningArm[] = learningQuery.data ?? [];
     const intel: ImmersiveIntel = {
@@ -853,8 +909,8 @@ export function useImmersiveUniverse(
         .sort((a, b) => b.sample - a.sample || b.rate - a.rate)
         .slice(0, 4)
         .map((a) => ({
-          label: CREDIT_KIND_PT[a.kind] ?? a.kind,
-          bucket: CREDIT_BUCKET_PT[a.bucket] ?? a.bucket,
+          label: CREDIT_KIND_KEY[a.kind] ? i18n.t(CREDIT_KIND_KEY[a.kind]) : a.kind,
+          bucket: CREDIT_BUCKET_KEY[a.bucket] ? i18n.t(CREDIT_BUCKET_KEY[a.bucket]) : a.bucket,
           rate: a.rate,
           sample: a.sample,
         })),
@@ -889,7 +945,7 @@ export function useImmersiveUniverse(
       enabled &&
       (tablesQuery.isLoading || kitchenQuery.isLoading || barQuery.isLoading);
 
-    return { regions: REGIONS, hubs, edges, orbs, thoughts, intel, isLoading };
+    return { regions: buildRegions(), hubs, edges, orbs, thoughts, intel, isLoading };
   }, [
     tablesQuery.data,
     tablesQuery.isLoading,

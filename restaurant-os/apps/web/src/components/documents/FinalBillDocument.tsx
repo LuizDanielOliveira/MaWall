@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { DocumentEnvelope, FinalBillDocumentData } from "../../lib/api";
 import {
   billStatusLabel,
@@ -12,6 +13,7 @@ export function FinalBillDocument({
 }: {
   envelope: DocumentEnvelope<FinalBillDocumentData>;
 }) {
+  const { t } = useTranslation();
   const d = envelope.data;
   const currency = envelope.branch.currency;
   const tz = envelope.branch.timezone;
@@ -20,15 +22,15 @@ export function FinalBillDocument({
     <div className="doc-body doc-bill">
       <dl className="doc-meta">
         <div>
-          <dt>Mesa</dt>
+          <dt>{t("documents.bill.table")}</dt>
           <dd>{d.table}</dd>
         </div>
         <div>
-          <dt>Conta</dt>
+          <dt>{t("documents.bill.bill")}</dt>
           <dd>{d.billCode}</dd>
         </div>
         <div>
-          <dt>Fechada em</dt>
+          <dt>{t("documents.bill.closedAt")}</dt>
           <dd>{formatDateTime(d.closedAt, tz)}</dd>
         </div>
       </dl>
@@ -53,21 +55,21 @@ export function FinalBillDocument({
 
       <dl className="doc-totals">
         <div>
-          <dt>Subtotal</dt>
+          <dt>{t("documents.bill.subtotal")}</dt>
           <dd>{formatMoney(d.subtotalCents, currency)}</dd>
         </div>
         {d.discountCents > 0 && (
           <div>
-            <dt>Desconto</dt>
+            <dt>{t("documents.bill.discount")}</dt>
             <dd>- {formatMoney(d.discountCents, currency)}</dd>
           </div>
         )}
         <div>
-          <dt>Taxa de serviço</dt>
+          <dt>{t("documents.bill.serviceFee")}</dt>
           <dd>{formatMoney(d.serviceFeeCents, currency)}</dd>
         </div>
         <div className="doc-totals-grand">
-          <dt>Total</dt>
+          <dt>{t("documents.bill.total")}</dt>
           <dd>{formatMoney(d.totalCents, currency)}</dd>
         </div>
       </dl>
@@ -75,7 +77,7 @@ export function FinalBillDocument({
       {d.payments.length > 0 && (
         <>
           <hr className="doc-rule" />
-          <p className="doc-section-title">Pagamentos</p>
+          <p className="doc-section-title">{t("documents.bill.payments")}</p>
           <dl className="doc-totals">
             {d.payments.map((payment, index) => (
               <div key={index}>
@@ -84,12 +86,12 @@ export function FinalBillDocument({
               </div>
             ))}
             <div>
-              <dt>Total pago</dt>
+              <dt>{t("documents.bill.totalPaid")}</dt>
               <dd>{formatMoney(d.paidCents, currency)}</dd>
             </div>
             <div className="doc-totals-grand">
-              <dt>Status</dt>
-              <dd>{billStatusLabel(d.status)}</dd>
+              <dt>{t("documents.bill.status")}</dt>
+              <dd>{billStatusLabel(t, d.status)}</dd>
             </div>
           </dl>
         </>

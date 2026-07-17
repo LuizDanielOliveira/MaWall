@@ -1362,7 +1362,7 @@
   .floor-editor-v2 {
     padding: 0;
     border: 0;
-    background: #fff;
+    background: var(--ros-surface-raised);
     box-shadow: none;
   }
 
@@ -1375,7 +1375,7 @@
 
   .floor-editor-v2 .floor-map-toolbar {
     border: 1px solid #dfe7e1;
-    background: #fff;
+    background: var(--ros-surface-raised);
     box-shadow: none;
   }
 

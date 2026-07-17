@@ -7,6 +7,7 @@ import {
   X,
 } from "lucide-react";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import type { Order } from "../../lib/api";
 import { OrderItemsList } from "./OrderItemsList";
 import { OrderStatusPill } from "./OrderStatusPill";
@@ -19,6 +20,15 @@ import {
   orderChannelLabel,
   shortOrderId,
 } from "./orders.utils";
+
+const billStatusKey: Record<string, string> = {
+  OPEN: "orders.detail.billStatus.open",
+  PAYMENT_REQUESTED: "orders.detail.billStatus.requested",
+  PARTIALLY_PAID: "orders.detail.billStatus.partiallyPaid",
+  PAID: "orders.detail.billStatus.paid",
+  CLOSED: "orders.detail.billStatus.closed",
+  CANCELLED: "orders.detail.billStatus.cancelled",
+};
 
 export function OrderDetailPanel({
   order,
@@ -43,18 +53,21 @@ export function OrderDetailPanel({
   onGoToBilling: () => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   const [showCancel, setShowCancel] = useState(false);
   const [reason, setReason] = useState("");
 
   if (loading) {
-    return <aside className="order-detail-panel">Carregando detalhe...</aside>;
+    return (
+      <aside className="order-detail-panel">{t("orders.detail.loading")}</aside>
+    );
   }
 
   if (!order) {
     return (
       <aside className="order-detail-panel is-empty">
-        <strong>Selecione um pedido</strong>
-        <span>Os itens, produção e histórico aparecerão aqui.</span>
+        <strong>{t("orders.detail.emptyTitle")}</strong>
+        <span>{t("orders.detail.emptyBody")}</span>
       </aside>
     );
   }
@@ -80,37 +93,46 @@ export function OrderDetailPanel({
     <aside className="order-detail-panel">
       <header className="order-detail-header">
         <div>
-          <span>{order.code ?? `Pedido #${shortOrderId(order.id)}`}</span>
-          <h3>{getOrderTableLabel(order)}</h3>
+          <span>
+            {order.code ??
+              t("orders.common.orderNumber", { id: shortOrderId(order.id) })}
+          </span>
+          <h3>{getOrderTableLabel(t, order)}</h3>
         </div>
-        <button onClick={onClose} aria-label="Fechar detalhe">
+        <button onClick={onClose} aria-label={t("orders.detail.closeAria")}>
           <X size={18} />
         </button>
       </header>
 
       <div className="order-detail-status">
         <OrderStatusPill status={order.status} />
-        <span>Criado às {formatOrderTime(order.createdAt)}</span>
+        <span>
+          {t("orders.detail.createdAt", {
+            time: formatOrderTime(order.createdAt),
+          })}
+        </span>
         {order.sentAt && (
-          <span>Enviado às {formatOrderTime(order.sentAt)}</span>
+          <span>
+            {t("orders.detail.sentAt", { time: formatOrderTime(order.sentAt) })}
+          </span>
         )}
       </div>
 
       <div className="order-detail-summary">
         <div>
-          <span>Canal</span>
-          <strong>{orderChannelLabel[order.channel]}</strong>
+          <span>{t("orders.detail.channel")}</span>
+          <strong>{orderChannelLabel(t, order.channel)}</strong>
         </div>
         <div>
-          <span>Itens</span>
+          <span>{t("orders.detail.items")}</span>
           <strong>{order.items?.length ?? 0}</strong>
         </div>
         <div>
-          <span>Total do pedido</span>
+          <span>{t("orders.detail.orderTotal")}</span>
           <strong>{formatOrderMoney(getOrderTotalCents(order))}</strong>
         </div>
         <div>
-          <span>Criado por</span>
+          <span>{t("orders.detail.createdBy")}</span>
           <strong>#{shortOrderId(order.createdBy ?? "sistema")}</strong>
         </div>
       </div>
@@ -118,27 +140,29 @@ export function OrderDetailPanel({
       {order.channel !== "DINE_IN" && (
         <section className="order-detail-section order-fulfillment-card">
           <header>
-            <strong>Atendimento</strong>
+            <strong>{t("orders.detail.fulfillment")}</strong>
           </header>
           <div>
-            <span>Cliente</span>
-            <strong>{order.customerName || "Não informado"}</strong>
+            <span>{t("orders.detail.customer")}</span>
+            <strong>
+              {order.customerName || t("orders.detail.customerFallback")}
+            </strong>
           </div>
           {order.customerPhone && (
             <div>
-              <span>Telefone</span>
+              <span>{t("orders.detail.phone")}</span>
               <strong>{order.customerPhone}</strong>
             </div>
           )}
           {order.delivery?.addressLine && (
             <div>
-              <span>Destino</span>
+              <span>{t("orders.detail.destination")}</span>
               <strong>{order.delivery.addressLine}</strong>
             </div>
           )}
           {order.fulfillmentNote && (
             <div>
-              <span>Orientação</span>
+              <span>{t("orders.detail.instruction")}</span>
               <strong>{order.fulfillmentNote}</strong>
             </div>
           )}
@@ -147,7 +171,7 @@ export function OrderDetailPanel({
 
       <section className="order-detail-section">
         <header>
-          <strong>Itens do pedido</strong>
+          <strong>{t("orders.detail.orderItems")}</strong>
         </header>
         <OrderItemsList items={order.items ?? []} />
       </section>
@@ -155,12 +179,15 @@ export function OrderDetailPanel({
       {(order.kitchenTickets?.length ?? 0) > 0 && (
         <section className="order-detail-section">
           <header>
-            <strong>Produção</strong>
+            <strong>{t("orders.detail.production")}</strong>
           </header>
           <div className="order-production-list">
             {order.kitchenTickets?.map((ticket) => (
               <div key={ticket.id}>
-                <span>{ticket.kitchenStation?.name ?? "Estação"}</span>
+                <span>
+                  {ticket.kitchenStation?.name ??
+                    t("orders.detail.stationFallback")}
+                </span>
                 <strong>{ticket.status.replaceAll("_", " ")}</strong>
               </div>
             ))}
@@ -171,24 +198,17 @@ export function OrderDetailPanel({
       {bill && (
         <section className="order-detail-section">
           <header>
-            <strong>Conta vinculada</strong>
+            <strong>{t("orders.detail.linkedBill")}</strong>
           </header>
           <div className="order-bill-link">
             <CircleDollarSign size={18} />
             <div>
-              <strong>
-                {
-                  {
-                    OPEN: "Conta aberta",
-                    PAYMENT_REQUESTED: "Conta solicitada",
-                    PARTIALLY_PAID: "Conta parcialmente paga",
-                    PAID: "Conta paga",
-                    CLOSED: "Conta fechada",
-                    CANCELLED: "Conta cancelada",
-                  }[bill.status]
-                }
-              </strong>
-              <span>Total da conta: {formatOrderMoney(bill.totalCents)}</span>
+              <strong>{t(billStatusKey[bill.status])}</strong>
+              <span>
+                {t("orders.detail.billTotal", {
+                  amount: formatOrderMoney(bill.totalCents),
+                })}
+              </span>
             </div>
           </div>
         </section>
@@ -200,25 +220,25 @@ export function OrderDetailPanel({
         {table?.id && (
           <button onClick={() => onOpenTable(table.id)}>
             <MapPin size={17} />
-            Abrir mesa
+            {t("orders.detail.openTable")}
           </button>
         )}
         {hasKitchen && (
           <button onClick={onGoToKitchen}>
             <ChefHat size={17} />
-            Ver cozinha
+            {t("orders.detail.viewKitchen")}
           </button>
         )}
         {hasBar && (
           <button onClick={onGoToBar}>
             <Wine size={17} />
-            Ver bar
+            {t("orders.detail.viewBar")}
           </button>
         )}
         {table?.status === "WAITING_PAYMENT" && (
           <button onClick={onGoToBilling}>
             <CreditCard size={17} />
-            Ver conta
+            {t("orders.detail.viewBill")}
           </button>
         )}
         {order.status === "DRAFT" && canCancel && (
@@ -226,7 +246,7 @@ export function OrderDetailPanel({
             className="is-danger"
             onClick={() => setShowCancel((current) => !current)}
           >
-            Cancelar pedido
+            {t("orders.detail.cancelOrder")}
           </button>
         )}
       </footer>
@@ -234,22 +254,26 @@ export function OrderDetailPanel({
       {showCancel && (
         <div className="order-cancel-form">
           <label>
-            Motivo do cancelamento
+            {t("orders.detail.cancelReason")}
             <textarea
               value={reason}
               onChange={(event) => setReason(event.target.value)}
-              placeholder="Informe o motivo para auditoria"
+              placeholder={t("orders.detail.cancelReasonPlaceholder")}
               rows={3}
             />
           </label>
           <div>
-            <button onClick={() => setShowCancel(false)}>Voltar</button>
+            <button onClick={() => setShowCancel(false)}>
+              {t("orders.detail.back")}
+            </button>
             <button
               className="is-danger"
               disabled={reason.trim().length < 3 || cancelling}
               onClick={() => void confirmCancellation()}
             >
-              {cancelling ? "Cancelando..." : "Confirmar cancelamento"}
+              {cancelling
+                ? t("orders.detail.cancelling")
+                : t("orders.detail.confirmCancel")}
             </button>
           </div>
         </div>

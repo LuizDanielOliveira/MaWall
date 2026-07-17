@@ -1,20 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
 import { Activity, AlertTriangle, Flame, ShieldCheck } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { api, type OperationalRiskLevel } from "../../lib/api";
 
 const RISK_META: Record<
   OperationalRiskLevel,
-  { label: string; icon: typeof Activity }
+  { labelKey: string; icon: typeof Activity }
 > = {
-  NORMAL: { label: "Normal", icon: ShieldCheck },
-  ATTENTION: { label: "Atenção", icon: Activity },
-  OVERLOAD: { label: "Sobrecarga", icon: AlertTriangle },
-  CRITICAL: { label: "Crítico", icon: Flame },
+  NORMAL: { labelKey: "kds.risk.level.normal", icon: ShieldCheck },
+  ATTENTION: { labelKey: "kds.risk.level.attention", icon: Activity },
+  OVERLOAD: { labelKey: "kds.risk.level.overload", icon: AlertTriangle },
+  CRITICAL: { labelKey: "kds.risk.level.critical", icon: Flame },
 };
 
 /**
  * Badge de carga/risco operacional (Fase 3) servido do spine
- * (OperationalMetricSnapshot). Mostra nível + contagens + p95 de preparo.
+ * (OperationalMetricSnapshot). Mostra nivel + contagens + p95 de preparo.
  */
 export function OperationalRiskBadge({
   token,
@@ -23,6 +24,7 @@ export function OperationalRiskBadge({
   token: string | null;
   realtimeActive: boolean;
 }) {
+  const { t } = useTranslation();
   const { data } = useQuery({
     queryKey: ["operational-load", "current"],
     queryFn: () => api.operationalLoadCurrent(token as string),
@@ -41,19 +43,24 @@ export function OperationalRiskBadge({
     <div
       className={`risk-badge risk-${data.riskLevel.toLowerCase()}`}
       data-risk={data.riskLevel}
-      title={`p50 ${fmt(data.prepP50)} · p95 ${fmt(data.prepP95)} · p99 ${fmt(data.prepP99)} (amostra ${data.sampleSize})`}
+      title={t("kds.risk.title", {
+        p50: fmt(data.prepP50),
+        p95: fmt(data.prepP95),
+        p99: fmt(data.prepP99),
+        sample: data.sampleSize,
+      })}
     >
       <span className="risk-badge-head">
         <Icon size={15} />
-        <strong>{meta.label}</strong>
+        <strong>{t(meta.labelKey)}</strong>
       </span>
       <span className="risk-badge-stats">
-        <span>{data.pendingItems} em preparo</span>
-        {data.lateItems > 0 && <span className="is-warn">{data.lateItems} atrasados</span>}
+        <span>{t("kds.risk.preparing", { n: data.pendingItems })}</span>
+        {data.lateItems > 0 && <span className="is-warn">{t("kds.risk.late", { n: data.lateItems })}</span>}
         {data.breachedDeadlines > 0 && (
-          <span className="is-bad">{data.breachedDeadlines} estourados</span>
+          <span className="is-bad">{t("kds.risk.breached", { n: data.breachedDeadlines })}</span>
         )}
-        {data.prepP95 != null && <span>p95 {fmt(data.prepP95)}</span>}
+        {data.prepP95 != null && <span>{t("kds.risk.p95", { value: fmt(data.prepP95) })}</span>}
       </span>
     </div>
   );

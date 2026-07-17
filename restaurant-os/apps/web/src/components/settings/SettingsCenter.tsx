@@ -119,7 +119,7 @@ export function SettingsCenter({
             onClick={() => selectPanel("personal-security")}
           >
             <ShieldCheck size={16} />
-            Minha segurança
+            {t("settings.personalSecurityTab")}
           </button>
           {canView &&
             settingGroups.map((group) => (
@@ -147,7 +147,7 @@ export function SettingsCenter({
               onClick={() => selectPanel("subscription")}
             >
               <CreditCard size={16} />
-              Plano e uso
+              {t("settings.subscriptionTab")}
             </button>
           )}
         </nav>
@@ -305,7 +305,7 @@ function SettingsPanel({
 
       {saved && (
         <div className="set-applied" role="status">
-          Configuração aplicada à operação.
+          {t("settings.applied")}
         </div>
       )}
       {error && (
@@ -333,16 +333,16 @@ function SettingRow({
     <div className="set-row">
       <div className="set-row-copy">
         <strong>
-          {field.label}
-          {field.warning && (
-            <span className="set-warn-badge" title={field.warning}>
+          {t(field.labelKey)}
+          {field.warningKey && (
+            <span className="set-warn-badge" title={t(field.warningKey)}>
               <ShieldAlert size={12} />
               {t("settings.sensitive")}
             </span>
           )}
         </strong>
-        <span>{field.description}</span>
-        {field.warning && <em className="set-warn">{field.warning}</em>}
+        <span>{t(field.descriptionKey)}</span>
+        {field.warningKey && <em className="set-warn">{t(field.warningKey)}</em>}
       </div>
       <div className="set-row-control">
         {field.type === "toggle" ? (
@@ -352,27 +352,27 @@ function SettingRow({
             disabled={disabled}
             onClick={() => onChange(!value)}
             aria-pressed={Boolean(value)}
-            aria-label={field.label}
+            aria-label={t(field.labelKey)}
           >
             <i />
           </button>
         ) : field.type === "select" ? (
           <select
-            aria-label={field.label}
+            aria-label={t(field.labelKey)}
             value={String(value ?? "")}
             disabled={disabled}
             onChange={(e) => onChange(e.target.value)}
           >
             {field.options?.map((opt) => (
               <option key={opt.value} value={opt.value}>
-                {opt.label}
+                {t(opt.labelKey)}
               </option>
             ))}
           </select>
         ) : field.type === "number" ? (
           <div className="set-number">
             <input
-              aria-label={field.label}
+              aria-label={t(field.labelKey)}
               type="number"
               min={field.min}
               max={field.max}
@@ -385,7 +385,7 @@ function SettingRow({
         ) : (
           <input
             type="text"
-            aria-label={field.label}
+            aria-label={t(field.labelKey)}
             value={String(value ?? "")}
             disabled={disabled}
             onChange={(e) => onChange(e.target.value)}

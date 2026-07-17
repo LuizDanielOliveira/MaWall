@@ -1,21 +1,22 @@
 /* -------------------------------------------------------------------------- */
-/* Camada de inteligência operacional (MVP por regras).                       */
-/* Calcula, a partir das mesas/sessões reais, métricas vivas: tempo, carga,   */
-/* risco de insatisfação, alertas acionáveis e um resumo em linguagem natural.*/
-/* É determinística e auditável — quando a IA real entrar, troca-se só aqui.  */
+/* Camada de inteligencia operacional (MVP por regras).                        */
+/* Calcula, a partir das mesas/sessoes reais, metricas vivas: tempo, carga,    */
+/* risco de insatisfacao, alertas acionaveis e um resumo em linguagem natural. */
+/* E deterministica e auditavel — quando a IA real entrar, troca-se so aqui.   */
 /* -------------------------------------------------------------------------- */
 
 import type { RestaurantTable, TableStatus } from './api';
 import { formatCurrency, formatElapsed, minutesSince } from '../ui/formatters';
+import i18n from '../i18n';
 
-// Duração: fonte única no Design System (ui/formatters), reexportada.
+// Duracao: fonte unica no Design System (ui/formatters), reexportada.
 export { formatElapsed, minutesSince };
 
 export type RiskLevel = 'calm' | 'attention' | 'high' | 'critical';
 
 export type TableMeta = {
   occupied: boolean;
-  /** Sessão aberta por tempo incompatível com uma operação normal. */
+  /** Sessao aberta por tempo incompativel com uma operacao normal. */
   staleSession: boolean;
   partySize: number;
   capacity: number;
@@ -84,8 +85,12 @@ const activeStatuses: TableStatus[] = [
   'WAITING_PAYMENT',
 ];
 
-/** Acima deste limite, a sessão exige saneamento e não alimenta previsão de giro. */
+/** Acima deste limite, a sessao exige saneamento e nao alimenta previsao de giro. */
 export const STALE_SESSION_MIN = 12 * 60;
+
+function tableLabelOf(table: RestaurantTable): string {
+  return table.name ?? i18n.t('floorIntel.common.table', { code: table.code });
+}
 
 export function tableMeta(table: RestaurantTable): TableMeta {
   const session = table.sessions?.[0] ?? null;
@@ -110,8 +115,10 @@ export function tableMeta(table: RestaurantTable): TableMeta {
     staleSession,
     partySize: session?.partySize ?? 0,
     capacity: table.capacity,
+    elapsedLabel: staleSession
+      ? i18n.t('floorIntel.predictions.reviewSession')
+      : formatElapsed(elapsedMin),
     elapsedMin,
-    elapsedLabel: staleSession ? 'revisar sessão' : formatElapsed(elapsedMin),
     orders: realOrders.length,
     lastOrderMin: lastOrderAt ? minutesSince(lastOrderAt) : elapsedMin,
     preparing,
@@ -126,35 +133,37 @@ export function tableRisk(table: RestaurantTable, meta = tableMeta(table)): Tabl
 
   if (meta.staleSession) {
     score += 80;
-    reasons.push(`Sessão aberta há ${formatElapsed(meta.elapsedMin)} — revisar integridade`);
+    reasons.push(
+      i18n.t('floorIntel.risk.staleOpen', { elapsed: formatElapsed(meta.elapsedMin) }),
+    );
   }
 
   if (table.status === 'WAITING_SERVICE') {
     score += 48;
-    reasons.push('Cliente chamou atendimento');
+    reasons.push(i18n.t('floorIntel.risk.serviceCalled'));
   }
 
   if (table.status === 'WAITING_PAYMENT') {
     score += 26;
-    reasons.push('Conta solicitada, aguardando fechamento');
+    reasons.push(i18n.t('floorIntel.risk.paymentRequested'));
   }
 
   if (meta.occupied && !meta.staleSession && meta.orders === 0 && meta.elapsedMin > 7) {
     const add = Math.min(38, (meta.elapsedMin - 7) * 3);
     score += add;
-    reasons.push(`${meta.elapsedMin}min sentado sem nenhum pedido`);
+    reasons.push(i18n.t('floorIntel.risk.seatedNoOrder', { minutes: meta.elapsedMin }));
   }
 
   if (!meta.staleSession && meta.preparing > 0 && meta.lastOrderMin > 16) {
     const add = Math.min(32, (meta.lastOrderMin - 16) * 2.4);
     score += add;
-    reasons.push(`Pedido há ${meta.lastOrderMin}min em produção`);
+    reasons.push(i18n.t('floorIntel.risk.orderInProduction', { minutes: meta.lastOrderMin }));
   }
 
   if (meta.ready > 0) {
     const add = Math.min(24, 9 + meta.ready * 6);
     score += add;
-    reasons.push(`${meta.ready} item(ns) pronto(s) aguardando entrega`);
+    reasons.push(i18n.t('floorIntel.risk.readyWaiting', { count: meta.ready }));
   }
 
   if (
@@ -167,12 +176,12 @@ export function tableRisk(table: RestaurantTable, meta = tableMeta(table)): Tabl
   ) {
     const add = Math.min(20, meta.lastOrderMin - 22);
     score += add;
-    reasons.push(`${meta.lastOrderMin}min sem novo pedido`);
+    reasons.push(i18n.t('floorIntel.risk.noNewOrder', { minutes: meta.lastOrderMin }));
   }
 
   if (table.status === 'DIRTY') {
     score = Math.max(score, 14);
-    reasons.push('Mesa suja, precisa de limpeza');
+    reasons.push(i18n.t('floorIntel.risk.dirtyTable'));
   }
 
   score = Math.round(Math.min(100, Math.max(0, score)));
@@ -186,7 +195,7 @@ export function tableRisk(table: RestaurantTable, meta = tableMeta(table)): Tabl
   return { score, level, confidence, reasons };
 }
 
-/** Métrica de "calor" 0..1 para o heatmap — combina consumo e permanência. */
+/** Metrica de "calor" 0..1 para o heatmap — combina consumo e permanencia. */
 export function tableHeat(table: RestaurantTable, meta = tableMeta(table)): number {
   if (!meta.occupied) return 0;
   const moneyHeat = Math.min(1, meta.billCents / 20_000);
@@ -196,21 +205,38 @@ export function tableHeat(table: RestaurantTable, meta = tableMeta(table)): numb
 
 export type HeatMode = 'consumo' | 'permanencia' | 'atraso' | 'movimento';
 
+// Getters: a traducao e resolvida no ACESSO, nunca no import (idioma pode mudar).
 export const heatModeLabel: Record<HeatMode, string> = {
-  consumo: 'Consumo',
-  permanencia: 'Permanência',
-  atraso: 'Atraso',
-  movimento: 'Movimento',
+  get consumo() {
+    return i18n.t('floorIntel.heat.consumptionLabel');
+  },
+  get permanencia() {
+    return i18n.t('floorIntel.heat.stayLabel');
+  },
+  get atraso() {
+    return i18n.t('floorIntel.heat.delayLabel');
+  },
+  get movimento() {
+    return i18n.t('floorIntel.heat.movementLabel');
+  },
 };
 
 export const heatModeHint: Record<HeatMode, string> = {
-  consumo: 'Mais quente = mais gastou.',
-  permanencia: 'Mais quente = sentada há mais tempo.',
-  atraso: 'Mais quente = pedido/conta/chamada esperando.',
-  movimento: 'Mais quente = mais pedidos e ocupação.',
+  get consumo() {
+    return i18n.t('floorIntel.heat.consumptionHint');
+  },
+  get permanencia() {
+    return i18n.t('floorIntel.heat.stayHint');
+  },
+  get atraso() {
+    return i18n.t('floorIntel.heat.delayHint');
+  },
+  get movimento() {
+    return i18n.t('floorIntel.heat.movementHint');
+  },
 };
 
-/** Calor 0..1 por dimensão — alimenta os subfiltros do mapa de calor. */
+/** Calor 0..1 por dimensao — alimenta os subfiltros do mapa de calor. */
 export function tableHeatBy(
   table: RestaurantTable,
   meta = tableMeta(table),
@@ -290,14 +316,17 @@ export function salonPulse(tables: RestaurantTable[]): SalonPulse {
   };
 }
 
-const alertCopy = {
-  service: { title: 'Cliente chamando', action: 'Ir até a mesa', severity: 'high' as const },
-  payment: { title: 'Conta para fechar', action: 'Abrir conta', severity: 'warning' as const },
-  delay: { title: 'Pedido atrasado', action: 'Verificar produção', severity: 'high' as const },
-  ready: { title: 'Pronto para entregar', action: 'Entregar agora', severity: 'warning' as const },
-  dirty: { title: 'Mesa para limpar', action: 'Marcar limpa', severity: 'info' as const },
-  integrity: { title: 'Sessão pendente', action: 'Revisar atendimento', severity: 'high' as const },
-};
+// Severidade e id de tipo do alerta sao contratos (ids); o texto vem do i18n.
+const alertSeverity = {
+  service: 'high',
+  payment: 'warning',
+  delay: 'high',
+  ready: 'warning',
+  dirty: 'info',
+  integrity: 'high',
+} as const;
+
+type CopyAlertKind = keyof typeof alertSeverity;
 
 export function buildAlerts(tables: RestaurantTable[]): FloorAlert[] {
   const alerts: FloorAlert[] = [];
@@ -305,7 +334,7 @@ export function buildAlerts(tables: RestaurantTable[]): FloorAlert[] {
   for (const table of tables) {
     const meta = tableMeta(table);
     const risk = tableRisk(table, meta);
-    const label = table.name ?? `Mesa ${table.code}`;
+    const label = tableLabelOf(table);
 
     if (meta.staleSession) {
       alerts.push(
@@ -313,7 +342,9 @@ export function buildAlerts(tables: RestaurantTable[]): FloorAlert[] {
           'integrity',
           table,
           label,
-          `Aberta há ${formatElapsed(meta.elapsedMin)}. Confirme ou encerre a sessão antes de usar o giro.`,
+          i18n.t('floorIntel.alerts.integrity.detail', {
+            elapsed: formatElapsed(meta.elapsedMin),
+          }),
           risk.score + 50,
         ),
       );
@@ -321,29 +352,65 @@ export function buildAlerts(tables: RestaurantTable[]): FloorAlert[] {
     }
 
     if (table.status === 'WAITING_SERVICE') {
-      alerts.push(makeAlert('service', table, label, `Esperando há ${meta.elapsedLabel}.`, risk.score + 40));
+      alerts.push(
+        makeAlert(
+          'service',
+          table,
+          label,
+          i18n.t('floorIntel.alerts.service.waitingDetail', { elapsed: meta.elapsedLabel }),
+          risk.score + 40,
+        ),
+      );
       continue;
     }
     if (meta.ready > 0) {
       alerts.push(
-        makeAlert('ready', table, label, `${meta.ready} item(ns) pronto(s) na praça.`, risk.score + 25),
+        makeAlert(
+          'ready',
+          table,
+          label,
+          i18n.t('floorIntel.alerts.ready.detail', { count: meta.ready }),
+          risk.score + 25,
+        ),
       );
     }
     if (meta.preparing > 0 && meta.lastOrderMin > 16) {
       alerts.push(
-        makeAlert('delay', table, label, `Em produção há ${meta.lastOrderMin}min.`, risk.score + 20),
+        makeAlert(
+          'delay',
+          table,
+          label,
+          i18n.t('floorIntel.alerts.delay.detail', { minutes: meta.lastOrderMin }),
+          risk.score + 20,
+        ),
       );
     }
     if (table.status === 'WAITING_PAYMENT') {
-      alerts.push(makeAlert('payment', table, label, `Aguardando há ${meta.elapsedLabel}.`, risk.score + 10));
+      alerts.push(
+        makeAlert(
+          'payment',
+          table,
+          label,
+          i18n.t('floorIntel.alerts.payment.detail', { elapsed: meta.elapsedLabel }),
+          risk.score + 10,
+        ),
+      );
     }
     if (meta.occupied && meta.orders === 0 && meta.elapsedMin > 7) {
       alerts.push(
-        makeAlert('service', table, label, `${meta.elapsedLabel} sentado sem pedido.`, risk.score + 15),
+        makeAlert(
+          'service',
+          table,
+          label,
+          i18n.t('floorIntel.alerts.service.idleDetail', { elapsed: meta.elapsedLabel }),
+          risk.score + 15,
+        ),
       );
     }
     if (table.status === 'DIRTY') {
-      alerts.push(makeAlert('dirty', table, label, 'Liberar para o próximo cliente.', risk.score));
+      alerts.push(
+        makeAlert('dirty', table, label, i18n.t('floorIntel.alerts.dirty.detail'), risk.score),
+      );
     }
   }
 
@@ -379,7 +446,7 @@ function buildCockpitActions(tables: RestaurantTable[]): FloorCockpitAction[] {
     return {
       id: alert.id,
       tableId: alert.tableId,
-      tableLabel: table ? table.name ?? `Mesa ${table.code}` : null,
+      tableLabel: table ? tableLabelOf(table) : null,
       title: alert.title,
       detail: alert.detail,
       action: alert.action,
@@ -395,16 +462,19 @@ function buildCockpitActions(tables: RestaurantTable[]): FloorCockpitAction[] {
 
   for (const table of tables) {
     const meta = tableMeta(table);
-    const label = table.name ?? `Mesa ${table.code}`;
+    const label = tableLabelOf(table);
 
     if (meta.occupied && meta.billCents >= 15_000 && table.status !== 'WAITING_PAYMENT') {
       flowActions.push({
         id: `flow-ticket-${table.id}`,
         tableId: table.id,
         tableLabel: label,
-        title: `${label} com consumo alto`,
-        detail: `${formatMoneyShort(meta.billCents)} em aberto ha ${meta.elapsedLabel}.`,
-        action: 'Acompanhar mesa',
+        title: i18n.t('floorIntel.cockpit.highSpend.title', { label }),
+        detail: i18n.t('floorIntel.cockpit.highSpend.detail', {
+          amount: formatMoneyShort(meta.billCents),
+          elapsed: meta.elapsedLabel,
+        }),
+        action: i18n.t('floorIntel.cockpit.highSpend.action'),
         priority: 'medium',
         kind: 'flow',
         score: 42,
@@ -427,13 +497,15 @@ function buildCockpitActions(tables: RestaurantTable[]): FloorCockpitAction[] {
       id: 'opening-large-group',
       tableId: candidates[0]?.id ?? null,
       tableLabel: null,
-      title: `Grupo de ${minCapacity}+ pode ser acomodado`,
-      detail: `Opcoes: ${formatTableList(candidates)}.`,
-      action: 'Direcionar chegada',
+      title: i18n.t('floorIntel.cockpit.largeGroup.title', { capacity: minCapacity }),
+      detail: i18n.t('floorIntel.cockpit.largeGroup.detail', {
+        options: formatTableList(candidates),
+      }),
+      action: i18n.t('floorIntel.cockpit.largeGroup.action'),
       priority: 'low',
       kind: 'opening',
       score: 8 + candidates.length,
-      metric: `${candidates.length} opcoes`,
+      metric: i18n.t('floorIntel.cockpit.largeGroup.metric', { count: candidates.length }),
     });
   }
 
@@ -454,23 +526,13 @@ function compactCockpitActions(actions: FloorCockpitAction[]): FloorCockpitActio
       id: `group-${kind}`,
       tableId: matches[0]?.tableId ?? null,
       tableLabel: null,
-      title:
-        kind === 'ready'
-          ? 'Itens prontos aguardando entrega'
-          : kind === 'dirty'
-            ? 'Mesas aguardando limpeza'
-            : 'Mesas com consumo alto',
+      title: i18n.t(`floorIntel.cockpit.groups.${kind}.title`),
       detail: `${formatActionTableList(matches)}.`,
-      action:
-        kind === 'ready'
-          ? 'Organizar entrega'
-          : kind === 'dirty'
-            ? 'Priorizar limpeza'
-            : 'Acompanhar atendimento',
+      action: i18n.t(`floorIntel.cockpit.groups.${kind}.action`),
       priority: kind === 'dirty' && matches.length < 3 ? 'low' : 'medium',
       kind,
       score: Math.max(...matches.map((action) => action.score)) + matches.length,
-      metric: `${matches.length} mesas`,
+      metric: i18n.t('floorIntel.common.tables', { count: matches.length }),
     });
   }
 
@@ -494,13 +556,15 @@ function formatActionTableList(actions: FloorCockpitAction[]) {
 }
 
 function formatTableList(tables: RestaurantTable[]) {
-  return joinList(tables.map((table) => table.name ?? `Mesa ${table.code}`));
+  return joinList(tables.map((table) => tableLabelOf(table)));
 }
 
 function joinList(values: string[]) {
   if (values.length <= 1) return values[0] ?? '';
-  if (values.length === 2) return `${values[0]} ou ${values[1]}`;
-  return `${values.slice(0, -1).join(', ')} ou ${values[values.length - 1]}`;
+  return i18n.t('floorIntel.common.listOr', {
+    items: values.slice(0, -1).join(', '),
+    last: values[values.length - 1],
+  });
 }
 
 function buildAreaSignals(tables: RestaurantTable[]): Record<FloorAreaSignal['key'], FloorAreaSignal> {
@@ -509,12 +573,15 @@ function buildAreaSignals(tables: RestaurantTable[]): Record<FloorAreaSignal['ke
   return {
     kitchen: {
       key: 'kitchen',
-      label: 'Cozinha',
+      label: i18n.t('floorIntel.areas.kitchen'),
       value: `${stats.kitchenActive}`,
       detail:
         stats.kitchenActive > 0
-          ? `${stats.kitchenPreparing} em preparo, ${stats.kitchenReady} pronto(s)`
-          : 'Fila sem pressao',
+          ? i18n.t('floorIntel.areas.productionDetail', {
+              preparing: stats.kitchenPreparing,
+              ready: stats.kitchenReady,
+            })
+          : i18n.t('floorIntel.areas.kitchenCalm'),
       tone: stats.kitchenReady > 0 || stats.kitchenPreparing >= 6 ? 'high' : stats.kitchenActive > 0 ? 'medium' : 'neutral',
       counters: {
         active: stats.kitchenActive,
@@ -524,12 +591,15 @@ function buildAreaSignals(tables: RestaurantTable[]): Record<FloorAreaSignal['ke
     },
     bar: {
       key: 'bar',
-      label: 'Bar',
+      label: i18n.t('floorIntel.areas.bar'),
       value: `${stats.barActive}`,
       detail:
         stats.barActive > 0
-          ? `${stats.barPreparing} em preparo, ${stats.barReady} pronto(s)`
-          : 'Bebidas em dia',
+          ? i18n.t('floorIntel.areas.productionDetail', {
+              preparing: stats.barPreparing,
+              ready: stats.barReady,
+            })
+          : i18n.t('floorIntel.areas.barCalm'),
       tone: stats.barReady > 0 || stats.barPreparing >= 4 ? 'high' : stats.barActive > 0 ? 'medium' : 'neutral',
       counters: {
         active: stats.barActive,
@@ -539,12 +609,14 @@ function buildAreaSignals(tables: RestaurantTable[]): Record<FloorAreaSignal['ke
     },
     cashier: {
       key: 'cashier',
-      label: 'Caixa',
+      label: i18n.t('floorIntel.areas.cashier'),
       value: `${stats.paymentTables}`,
       detail:
         stats.paymentTables > 0
-          ? `${formatMoneyShort(stats.paymentRemainingCents)} para receber`
-          : 'Nenhuma conta esperando',
+          ? i18n.t('floorIntel.areas.cashierDetail', {
+              amount: formatMoneyShort(stats.paymentRemainingCents),
+            })
+          : i18n.t('floorIntel.areas.cashierCalm'),
       tone: stats.paymentTables >= 3 ? 'high' : stats.paymentTables > 0 ? 'medium' : 'neutral',
       counters: {
         waiting: stats.paymentTables,
@@ -553,9 +625,12 @@ function buildAreaSignals(tables: RestaurantTable[]): Record<FloorAreaSignal['ke
     },
     entrance: {
       key: 'entrance',
-      label: 'Entrada',
+      label: i18n.t('floorIntel.areas.entrance'),
       value: `${stats.availableTables}`,
-      detail: `${stats.availableSeats} lugares livres, ${stats.dirtyTables} limpeza`,
+      detail: i18n.t('floorIntel.areas.entranceDetail', {
+        seats: stats.availableSeats,
+        dirty: stats.dirtyTables,
+      }),
       tone: stats.availableTables === 0 ? 'high' : stats.dirtyTables > 0 ? 'medium' : 'neutral',
       counters: {
         tables: stats.availableTables,
@@ -634,34 +709,33 @@ function priorityWeight(priority: FloorPriority) {
 }
 
 function makeAlert(
-  kind: keyof typeof alertCopy,
+  kind: CopyAlertKind,
   table: RestaurantTable,
   label: string,
   detail: string,
   score: number,
 ): FloorAlert {
-  const copy = alertCopy[kind];
   return {
     id: `${kind}-${table.id}`,
     tableId: table.id,
-    title: `${copy.title} - ${label}`,
+    title: `${i18n.t(`floorIntel.alerts.${kind}.title`)} - ${label}`,
     detail,
-    action: copy.action,
-    severity: copy.severity,
+    action: i18n.t(`floorIntel.alerts.${kind}.action`),
+    severity: alertSeverity[kind],
     kind,
     score,
   };
 }
 
 /* -------------------------------------------------------------------------- */
-/* Camada do "Salão vivo" (redesign 2026-07): predição de giro por mesa,       */
+/* Camada do "Salao vivo" (redesign 2026-07): predicao de giro por mesa,       */
 /* KPIs agregados e insights rotativos — tudo derivado das mesas reais.        */
 /* -------------------------------------------------------------------------- */
 
-/** Permanência esperada (min) — FALLBACK quando não há perfil aprendido. */
+/** Permanencia esperada (min) — FALLBACK quando nao ha perfil aprendido. */
 export const EXPECTED_STAY_MIN = 85;
 
-/** Espelho do perfil operacional do backend (Fase 8-A) — só o que o preditor usa. */
+/** Espelho do perfil operacional do backend (Fase 8-A) — so o que o preditor usa. */
 export type OperatingProfileLike = {
   stayByBucket: Record<string, { medianMin: number; sample: number }>;
   stayOverallMin: number | null;
@@ -685,9 +759,9 @@ function sizeBandOf(partySize: number): string {
 }
 
 /**
- * Permanência esperada APRENDIDA (mediana do bucket dia×horário×grupo do
- * perfil da filial). Cadeia de fallback honesta: bucket exato → sem dia da
- * semana → mediana global → null (chamador usa EXPECTED_STAY_MIN).
+ * Permanencia esperada APRENDIDA (mediana do bucket dia x horario x grupo do
+ * perfil da filial). Cadeia de fallback honesta: bucket exato -> sem dia da
+ * semana -> mediana global -> null (chamador usa EXPECTED_STAY_MIN).
  */
 export function expectedStayFromProfile(
   profile: OperatingProfileLike | null | undefined,
@@ -705,13 +779,13 @@ export function expectedStayFromProfile(
 }
 
 export type TurnPrediction = {
-  /** Rótulo curto exibido no card ("girando · libera logo", "libera em ~12min"...). */
+  /** Rotulo curto exibido no card ("girando · libera logo", "libera em ~12min"...). */
   label: string;
-  /** True quando a mesa deve liberar nos próximos ~15 minutos. */
+  /** True quando a mesa deve liberar nos proximos ~15 minutos. */
   releasingSoon: boolean;
 };
 
-/** Predição de giro da mesa — regra determinística sobre dados reais. */
+/** Predicao de giro da mesa — regra deterministica sobre dados reais. */
 export function tableTurnPrediction(
   table: RestaurantTable,
   meta = tableMeta(table),
@@ -720,26 +794,30 @@ export function tableTurnPrediction(
   if (!meta.occupied) return null;
 
   if (meta.staleSession) {
-    return { label: 'revisar sessão', releasingSoon: false };
+    return { label: i18n.t('floorIntel.predictions.reviewSession'), releasingSoon: false };
   }
 
   if (table.status === 'WAITING_PAYMENT') {
-    return { label: 'girando · libera logo', releasingSoon: true };
+    return { label: i18n.t('floorIntel.predictions.releasingSoon'), releasingSoon: true };
   }
 
   if (meta.orders === 0) {
-    return { label: 'aguardando 1º pedido', releasingSoon: false };
+    return { label: i18n.t('floorIntel.predictions.awaitingFirstOrder'), releasingSoon: false };
   }
 
   const remaining = expectedStay - meta.elapsedMin;
-  if (remaining <= 8) return { label: 'girando · libera logo', releasingSoon: true };
+  if (remaining <= 8) {
+    return { label: i18n.t('floorIntel.predictions.releasingSoon'), releasingSoon: true };
+  }
   if (remaining <= 25) {
     return {
-      label: `libera em ~${Math.max(1, Math.round(remaining))}min`,
+      label: i18n.t('floorIntel.predictions.releasesIn', {
+        minutes: Math.max(1, Math.round(remaining)),
+      }),
       releasingSoon: remaining <= 15,
     };
   }
-  return { label: 'no tempo ideal', releasingSoon: false };
+  return { label: i18n.t('floorIntel.predictions.onTrack'), releasingSoon: false };
 }
 
 export type SalonKpis = {
@@ -750,17 +828,17 @@ export type SalonKpis = {
   dirtyTables: number;
   occupancyPct: number;
   guests: number;
-  /** Ticket médio (centavos) entre as mesas ativas agora. */
+  /** Ticket medio (centavos) entre as mesas ativas agora. */
   avgTicketCents: number;
-  /** Tempo médio de permanência (min) entre as mesas ativas agora. */
+  /** Tempo medio de permanencia (min) entre as mesas ativas agora. */
   avgStayMin: number;
-  /** Mesas que devem liberar nos próximos ~15 minutos. */
+  /** Mesas que devem liberar nos proximos ~15 minutos. */
   releasingSoon: number;
-  /** Sessões anômalas, excluídas de médias e previsões. */
+  /** Sessoes anomalas, excluidas de medias e previsoes. */
   staleSessions: number;
 };
 
-/** KPIs vivos do salão — alimentam o hero de inteligência e a ocupação. */
+/** KPIs vivos do salao — alimentam o hero de inteligencia e a ocupacao. */
 export function salonKpis(
   tables: RestaurantTable[],
   expectedStayFor?: (table: RestaurantTable, meta: TableMeta) => number | null,
@@ -808,13 +886,12 @@ export type SalonInsight = {
   tableId: string | null;
 };
 
-/** Recomendações rotativas do hero "Inteligência ao vivo" — regras reais. */
+/** Recomendacoes rotativas do hero "Inteligencia ao vivo" — regras reais. */
 export function buildSalonInsights(
   tables: RestaurantTable[],
   kpis = salonKpis(tables),
 ): SalonInsight[] {
   const insights: SalonInsight[] = [];
-  const label = (table: RestaurantTable) => table.name ?? `Mesa ${table.code}`;
 
   const stale = tables
     .map((table) => ({ table, meta: tableMeta(table) }))
@@ -822,8 +899,8 @@ export function buildSalonInsights(
   if (stale.length > 0) {
     insights.push({
       id: 'stale-sessions',
-      text: `${stale.length} ${stale.length === 1 ? 'sessão está' : 'sessões estão'} aberta${stale.length === 1 ? '' : 's'} há mais de 12h. Revise antes de confiar no giro.`,
-      cta: 'Revisar sessão',
+      text: i18n.t('floorIntel.insights.staleSessions', { count: stale.length }),
+      cta: i18n.t('floorIntel.insights.staleSessionsCta'),
       tableId: stale[0].table.id,
     });
   }
@@ -838,8 +915,11 @@ export function buildSalonInsights(
   if (calling) {
     insights.push({
       id: `call-${calling.table.id}`,
-      text: `${label(calling.table)} está há ${calling.meta.elapsedLabel} sem pedido. Envie um garçom.`,
-      cta: 'Atender',
+      text: i18n.t('floorIntel.insights.noOrder', {
+        label: tableLabelOf(calling.table),
+        elapsed: calling.meta.elapsedLabel,
+      }),
+      cta: i18n.t('floorIntel.insights.noOrderCta'),
       tableId: calling.table.id,
     });
   }
@@ -850,8 +930,11 @@ export function buildSalonInsights(
     const remaining = Math.max(0, (bill?.totalCents ?? 0) - (bill?.paidCents ?? 0));
     insights.push({
       id: `pay-${payment.id}`,
-      text: `${label(payment)} pronta para fechar — ${formatMoneyShort(remaining)} a receber.`,
-      cta: 'Abrir conta',
+      text: i18n.t('floorIntel.insights.readyToClose', {
+        label: tableLabelOf(payment),
+        amount: formatMoneyShort(remaining),
+      }),
+      cta: i18n.t('floorIntel.insights.readyToCloseCta'),
       tableId: payment.id,
     });
   }
@@ -859,10 +942,7 @@ export function buildSalonInsights(
   if (kpis.releasingSoon > 0) {
     insights.push({
       id: 'releasing',
-      text:
-        kpis.releasingSoon === 1
-          ? '1 mesa deve liberar nos próximos 15 min.'
-          : `${kpis.releasingSoon} mesas devem liberar nos próximos 15 min.`,
+      text: i18n.t('floorIntel.insights.releasingSoon', { count: kpis.releasingSoon }),
       cta: null,
       tableId: null,
     });
@@ -871,10 +951,7 @@ export function buildSalonInsights(
   if (kpis.freeTables > 0) {
     insights.push({
       id: 'free',
-      text:
-        kpis.freeTables === 1
-          ? '1 mesa livre agora — bom momento para encaixe.'
-          : `${kpis.freeTables} mesas livres agora — bom momento para encaixe.`,
+      text: i18n.t('floorIntel.insights.freeTables', { count: kpis.freeTables }),
       cta: null,
       tableId: null,
     });
@@ -883,7 +960,9 @@ export function buildSalonInsights(
   if (kpis.avgTicketCents > 0) {
     insights.push({
       id: 'ticket',
-      text: `Ticket médio em ${formatMoneyShort(kpis.avgTicketCents)} no salão agora.`,
+      text: i18n.t('floorIntel.insights.avgTicket', {
+        amount: formatMoneyShort(kpis.avgTicketCents),
+      }),
       cta: null,
       tableId: null,
     });
@@ -893,8 +972,8 @@ export function buildSalonInsights(
   if (dirty) {
     insights.push({
       id: `dirty-${dirty.id}`,
-      text: `${label(dirty)} aguardando limpeza para girar.`,
-      cta: 'Liberar',
+      text: i18n.t('floorIntel.insights.dirtyTable', { label: tableLabelOf(dirty) }),
+      cta: i18n.t('floorIntel.insights.dirtyTableCta'),
       tableId: dirty.id,
     });
   }
@@ -902,7 +981,7 @@ export function buildSalonInsights(
   if (insights.length === 0) {
     insights.push({
       id: 'calm',
-      text: 'Operação fluindo. Nenhuma ação urgente agora.',
+      text: i18n.t('floorIntel.insights.calm'),
       cta: null,
       tableId: null,
     });
@@ -920,53 +999,74 @@ export type DaySummaryInput = {
   avgTicketCents: number | null;
 };
 
-/** Resumo em linguagem natural — o "gerente invisível" do plano (por regras). */
+/** Resumo em linguagem natural — o "gerente invisivel" do plano (por regras). */
 export function buildDaySummary(input: DaySummaryInput): string[] {
   const lines: string[] = [];
   const { pulse } = input;
 
   if (pulse.total === 0) {
-    return ['Nenhuma mesa cadastrada ainda. Monte o salão no editor do mapa para começar.'];
+    return [i18n.t('floorIntel.summary.noTables')];
   }
 
   const moodWord =
     pulse.occupancyPct >= 75
-      ? 'salão cheio'
+      ? i18n.t('floorIntel.summary.moodFull')
       : pulse.occupancyPct >= 40
-        ? 'movimento saudável'
+        ? i18n.t('floorIntel.summary.moodHealthy')
         : pulse.occupancyPct > 0
-          ? 'movimento tranquilo'
-          : 'salão vazio';
+          ? i18n.t('floorIntel.summary.moodQuiet')
+          : i18n.t('floorIntel.summary.moodEmpty');
 
   lines.push(
-    `Agora: ${moodWord} — ${pulse.occupied + pulse.service + pulse.payment} de ${pulse.total} mesas ocupadas (${pulse.occupancyPct}%), ${pulse.guests} pessoas no salão.`,
+    i18n.t('floorIntel.summary.now', {
+      mood: moodWord,
+      occupied: pulse.occupied + pulse.service + pulse.payment,
+      total: pulse.total,
+      pct: pulse.occupancyPct,
+      guests: pulse.guests,
+    }),
   );
 
   if (input.topRiskTable && input.topRiskTable.risk.level !== 'calm') {
     const r = input.topRiskTable.risk;
     lines.push(
-      `Atenção: ${input.topRiskTable.label} com risco de insatisfação ${r.score}% (confiança ${Math.round(
-        r.confidence * 100,
-      )}%) — ${r.reasons[0] ?? 'sinais combinados'}.`,
+      i18n.t('floorIntel.summary.risk', {
+        label: input.topRiskTable.label,
+        score: r.score,
+        confidence: Math.round(r.confidence * 100),
+        reason: r.reasons[0] ?? i18n.t('floorIntel.summary.riskFallbackReason'),
+      }),
     );
   } else if (pulse.kitchenLoad > 0 || pulse.barReady > 0) {
     lines.push(
-      `Produção sob controle: ${pulse.kitchenLoad} item(ns) em preparo e ${pulse.barReady} pronto(s) para entrega.`,
+      i18n.t('floorIntel.summary.production', {
+        preparing: pulse.kitchenLoad,
+        ready: pulse.barReady,
+      }),
     );
   } else {
-    lines.push('Tudo fluindo: nenhuma mesa em risco e produção em dia.');
+    lines.push(i18n.t('floorIntel.summary.allClear'));
   }
 
   if (input.grossCents !== null && input.grossCents > 0) {
-    const ticket = input.avgTicketCents ? ` · ticket médio ${formatMoneyShort(input.avgTicketCents)}` : '';
+    const ticket = input.avgTicketCents
+      ? i18n.t('floorIntel.summary.avgTicketSuffix', {
+          amount: formatMoneyShort(input.avgTicketCents),
+        })
+      : '';
     lines.push(
-      `Caixa do turno: ${formatMoneyShort(input.grossCents)} em ${input.closedBills ?? 0} conta(s) fechada(s)${ticket}.`,
+      i18n.t('floorIntel.summary.cash', {
+        amount: formatMoneyShort(input.grossCents),
+        closed: input.closedBills ?? 0,
+        ticket,
+      }),
     );
   } else if (input.topConsumptionTable && input.topConsumptionTable.billCents > 0) {
     lines.push(
-      `Maior consumo agora: ${input.topConsumptionTable.label} com ${formatMoneyShort(
-        input.topConsumptionTable.billCents,
-      )} em aberto.`,
+      i18n.t('floorIntel.summary.topConsumption', {
+        label: input.topConsumptionTable.label,
+        amount: formatMoneyShort(input.topConsumptionTable.billCents),
+      }),
     );
   }
 
@@ -977,9 +1077,18 @@ function formatMoneyShort(cents: number): string {
   return formatCurrency(cents);
 }
 
+// Getters: traducao resolvida no acesso (ver heatModeLabel).
 export const riskLevelLabel: Record<RiskLevel, string> = {
-  calm: 'Tranquila',
-  attention: 'Atenção',
-  high: 'Risco alto',
-  critical: 'Crítico',
+  get calm() {
+    return i18n.t('floorIntel.risk.levelCalm');
+  },
+  get attention() {
+    return i18n.t('floorIntel.risk.levelAttention');
+  },
+  get high() {
+    return i18n.t('floorIntel.risk.levelHigh');
+  },
+  get critical() {
+    return i18n.t('floorIntel.risk.levelCritical');
+  },
 };

@@ -16,8 +16,8 @@ const DEFAULTS: OperationalFlags = {
 
 /**
  * Flags operacionais da filial para gating de UX (esconder cortesia/desconto
- * quando desativados). Cacheado e disponível a qualquer usuário autenticado.
- * Enquanto carrega, usa defaults permissivos (o backend é a fonte de verdade).
+ * quando desativados). Cacheado e disponivel a qualquer usuario autenticado.
+ * Enquanto carrega, usa defaults permissivos (o backend e a fonte de verdade).
  */
 export function useOperationalFlags(token: string | null): OperationalFlags {
   const query = useQuery({

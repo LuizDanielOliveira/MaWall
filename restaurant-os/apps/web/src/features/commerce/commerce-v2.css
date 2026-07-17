@@ -1308,7 +1308,7 @@
   .commerce-v2
     :where(.orders-center-header, .billing-center-header, .cash-center-header) {
     border: 1px solid #cbd5cf;
-    background: #fff;
+    background: var(--ros-surface-raised);
     box-shadow: none;
     color: #07130e;
   }

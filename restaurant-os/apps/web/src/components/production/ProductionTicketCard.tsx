@@ -7,6 +7,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { memo, useSyncExternalStore } from "react";
+import { useTranslation } from "react-i18next";
 import { api, type KitchenTicket } from "../../lib/api";
 import { useBranchSettingsContext } from "../../app/settings-context";
 import { formatTime } from "../../ui/formatters";
@@ -65,6 +66,7 @@ function ProductionTicketTiming({
   prepMinutes: number;
   isActive: boolean;
 }) {
+  const { t } = useTranslation();
   const now = useSyncExternalStore(
     subscribeProductionClock,
     getProductionClockSnapshot,
@@ -93,19 +95,19 @@ function ProductionTicketTiming({
         <div
           className={`production-prep-bar age-${timerTone}`}
           role="progressbar"
-          aria-label={`Tempo de preparo de ${getTableLabel(ticket)}`}
+          aria-label={t("kds.ticket.prepBarAria", { table: getTableLabel(ticket) })}
           aria-valuemin={0}
           aria-valuemax={prepSeconds}
           aria-valuenow={Math.min(elapsedSeconds, prepSeconds)}
           aria-valuetext={
             overdue
-              ? `Prazo de ${prepMinutes} minutos excedido`
-              : `${formatClock(elapsedSeconds)} de ${prepMinutes} minutos`
+              ? t("kds.ticket.overdueValue", { minutes: prepMinutes })
+              : t("kds.ticket.progressValue", { elapsed: formatClock(elapsedSeconds), minutes: prepMinutes })
           }
           title={
             overdue
-              ? `Passou do tempo de preparo (${prepMinutes} min)`
-              : `Preparo: ${prepMinutes} min`
+              ? t("kds.ticket.overdueTitle", { minutes: prepMinutes })
+              : t("kds.ticket.prepTitle", { minutes: prepMinutes })
           }
         >
           <span style={{ transform: `scaleX(${progress})` }} />
@@ -144,13 +146,14 @@ function ProductionTicketCardView({
   selected,
   onSelect,
 }: ProductionTicketCardProps) {
+  const { t } = useTranslation();
   const { settings } = useBranchSettingsContext();
   const isBar = ticket.kitchenStation?.type === "BAR";
   const printEnabled = isBar
     ? (settings?.printBarTickets ?? false)
     : (settings?.printKitchenTickets ?? false);
-  // Auto-print quando o ticket acaba de chegar (≈ pedido enviado), respeitando
-  // a flag. O navegador abre o diálogo de impressão (não imprime silencioso).
+  // Auto-print quando o ticket acaba de chegar (= pedido enviado), respeitando
+  // a flag. O navegador abre o dialogo de impressao (nao imprime silencioso).
   const autoPrint =
     recent &&
     (ticket.status === "OPEN" || ticket.status === "IN_PREPARATION") &&
@@ -158,9 +161,9 @@ function ProductionTicketCardView({
       ? (settings?.autoPrintBarOnOrderSent ?? false)
       : (settings?.autoPrintKitchenOnOrderSent ?? false));
 
-  const action = getPrimaryTicketAction(ticket);
+  const action = getPrimaryTicketAction(t, ticket);
 
-  // Timer baseado no tempo de preparo do cardápio (maior prep dos itens).
+  // Timer baseado no tempo de preparo do cardapio (maior prep dos itens).
   const isActive =
     ticket.status === "OPEN" || ticket.status === "IN_PREPARATION";
   const prepMinutes = getTicketPrepMinutes(
@@ -202,7 +205,7 @@ function ProductionTicketCardView({
           <button
             type="button"
             className="production-ticket-select"
-            aria-label={`Abrir detalhes de ${getTableLabel(ticket)}`}
+            aria-label={t("kds.ticket.openDetails", { table: getTableLabel(ticket) })}
             onClick={(event) => {
               event.stopPropagation();
               onSelect(ticket.id);
@@ -210,7 +213,7 @@ function ProductionTicketCardView({
           >
             <strong>{getTableLabel(ticket)}</strong>
             <span className="production-ticket-subtitle">
-              {ticket.order?.code ?? `Pedido #${shortProductionId(ticket.orderId)}`}
+              {ticket.order?.code ?? t("kds.ticket.orderCode", { code: shortProductionId(ticket.orderId) })}
               {ticket.order?.session?.waiterName
                 ? ` · ${ticket.order.session.waiterName}`
                 : ""}
@@ -222,7 +225,7 @@ function ProductionTicketCardView({
           <div>
             <strong>{getTableLabel(ticket)}</strong>
             <span className="production-ticket-subtitle">
-              {ticket.order?.code ?? `Pedido #${shortProductionId(ticket.orderId)}`}
+              {ticket.order?.code ?? t("kds.ticket.orderCode", { code: shortProductionId(ticket.orderId) })}
               {ticket.order?.session?.waiterName
                 ? ` · ${ticket.order.session.waiterName}`
                 : ""}
@@ -241,23 +244,19 @@ function ProductionTicketCardView({
 
       <div className="production-ticket-tags">
         <span className={`ticket-status is-${ticket.status.toLowerCase()}`}>
-          {
-            productionStatusLabel[
-              ticket.status as keyof typeof productionStatusLabel
-            ]
-          }
+          {productionStatusLabel(t, ticket.status)}
         </span>
-        <span>{ticket.kitchenStation?.name ?? "Sem estação"}</span>
-        <span>{itemCount} item(ns)</span>
+        <span>{ticket.kitchenStation?.name ?? t("kds.ticket.noStation")}</span>
+        <span>{t("kds.ticket.items", { count: itemCount })}</span>
         {ticket.priority > 0 && (
-          <span className="ticket-priority">Prioridade {ticket.priority}</span>
+          <span className="ticket-priority">{t("kds.ticket.priority", { level: ticket.priority })}</span>
         )}
       </div>
 
       <div className="production-ticket-items">
         {items.length === 0 && (
           <span className="production-ticket-empty-item">
-            Itens não disponíveis.
+            {t("kds.ticket.noItems")}
           </span>
         )}
 
@@ -281,9 +280,9 @@ function ProductionTicketCardView({
                     type="button"
                     className={`production-item-check ${itemDone ? "is-done" : ""}`}
                     disabled={busy || !canBump}
-                    title={itemDone ? "Item pronto" : "Marcar item como pronto"}
+                    title={itemDone ? t("kds.ticket.itemReady") : t("kds.ticket.markReady")}
                     aria-label={
-                      itemDone ? "Item pronto" : "Marcar item como pronto"
+                      itemDone ? t("kds.ticket.itemReady") : t("kds.ticket.markReady")
                     }
                     aria-pressed={itemDone}
                     onClick={(e) => {
@@ -296,14 +295,14 @@ function ProductionTicketCardView({
                 )}
                 <strong>{item.orderItem?.quantity ?? 1}x</strong>
                 <span className="production-ticket-item-name">
-                  {item.orderItem?.product?.name ?? `Item ${item.orderItemId}`}
+                  {item.orderItem?.product?.name ?? t("kds.ticket.itemFallback", { id: item.orderItemId })}
                 </span>
               </div>
 
               <ModifierSummary modifiers={item.orderItem?.modifiers ?? []} />
               {item.orderItem?.notes && (
                 <p className="production-item-note">
-                  Obs: {item.orderItem.notes}
+                  {t("kds.ticket.notes", { notes: item.orderItem.notes })}
                 </p>
               )}
             </div>
@@ -329,7 +328,7 @@ function ProductionTicketCardView({
             permission={isBar ? "document.print_bar" : "document.print_kitchen"}
             enabled={printEnabled || autoPrint}
             autoOpen={autoPrint}
-            label="Imprimir comanda"
+            label={t("kds.ticket.print")}
             variant="ghost"
           />
         </span>
@@ -341,7 +340,7 @@ function ProductionTicketCardView({
           disabled={busy || !actionPermission}
           title={
             !actionPermission
-              ? "Seu perfil não tem permissão para esta ação."
+              ? t("kds.ticket.noPermission")
               : undefined
           }
           onClick={(e) => {
@@ -352,7 +351,7 @@ function ProductionTicketCardView({
           {action.id === "start" && <PlayCircle size={19} />}
           {action.id === "ready" && <CheckCircle2 size={19} />}
           {action.id === "deliver" && <PackageCheck size={19} />}
-          {busy ? "Atualizando..." : action.label}
+          {busy ? t("kds.ticket.updating") : action.label}
         </button>
       )}
 
@@ -381,9 +380,9 @@ function ticketCardPropsEqual(
   );
 }
 
-// `now` continua no contrato com ProductionColumn por compatibilidade, mas é
-// intencionalmente ignorado na memoização: o relógio compartilhado atualiza
-// somente ProductionTicketTiming, não o card inteiro.
+// `now` continua no contrato com ProductionColumn por compatibilidade, mas e
+// intencionalmente ignorado na memoizacao: o relogio compartilhado atualiza
+// somente ProductionTicketTiming, nao o card inteiro.
 export const ProductionTicketCard = memo(
   ProductionTicketCardView,
   ticketCardPropsEqual,

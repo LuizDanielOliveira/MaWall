@@ -3,9 +3,9 @@ import { useBranchSettingsContext } from "../app/settings-context";
 import { useAuth } from "../auth/auth-context";
 
 /**
- * Auto-logout por inatividade. Lê "Tempo de sessão" (sessionTimeoutMinutes) das
- * Configurações → Segurança. 0 = desativado. Qualquer atividade (ponteiro,
- * teclado, toque, scroll) reinicia o cronômetro. Ao expirar, faz logout.
+ * Auto-logout por inatividade. Le "Tempo de sessao" (sessionTimeoutMinutes) das
+ * Configuracoes → Seguranca. 0 = desativado. Qualquer atividade (ponteiro,
+ * teclado, toque, scroll) reinicia o cronometro. Ao expirar, faz logout.
  */
 export function useIdleLogout() {
   const { settings } = useBranchSettingsContext();

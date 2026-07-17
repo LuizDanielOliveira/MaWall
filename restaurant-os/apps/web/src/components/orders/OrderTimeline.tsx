@@ -1,14 +1,16 @@
+import { useTranslation } from "react-i18next";
 import type { Order } from "../../lib/api";
 import { formatOrderTime, getOrderTimeline } from "./orders.utils";
 
 export function OrderTimeline({ order }: { order: Order }) {
-  const entries = getOrderTimeline(order);
+  const { t } = useTranslation();
+  const entries = getOrderTimeline(t, order);
 
   return (
     <details className="order-timeline">
       <summary>
-        <strong>Histórico do pedido</strong>
-        <span>{entries.length} evento(s)</span>
+        <strong>{t("orders.timeline.title")}</strong>
+        <span>{t("orders.timeline.events", { count: entries.length })}</span>
       </summary>
 
       <div>

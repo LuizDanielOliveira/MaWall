@@ -1,22 +1,30 @@
+import { useTranslation } from 'react-i18next';
 import type { Bill } from '../../lib/api';
 import { formatMoney, getRemainingCents } from './billing.utils';
 
 export function BillingMetrics({ bills }: { bills: Bill[] }) {
+  const { t } = useTranslation();
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const metrics = [
-    ['Abertas', bills.filter((bill) => bill.status === 'OPEN').length],
     [
-      'Aguardando',
+      t('billing.metrics.open'),
+      bills.filter((bill) => bill.status === 'OPEN').length,
+    ],
+    [
+      t('billing.metrics.waiting'),
       bills.filter((bill) => bill.status === 'PAYMENT_REQUESTED').length,
     ],
     [
-      'Parciais',
+      t('billing.metrics.partial'),
       bills.filter((bill) => bill.status === 'PARTIALLY_PAID').length,
     ],
-    ['Pagas', bills.filter((bill) => bill.status === 'PAID').length],
     [
-      'Fechadas hoje',
+      t('billing.metrics.paid'),
+      bills.filter((bill) => bill.status === 'PAID').length,
+    ],
+    [
+      t('billing.metrics.closedToday'),
       bills.filter(
         (bill) =>
           bill.status === 'CLOSED' &&
@@ -25,7 +33,7 @@ export function BillingMetrics({ bills }: { bills: Bill[] }) {
       ).length,
     ],
     [
-      'Em aberto',
+      t('billing.metrics.outstanding'),
       formatMoney(
         bills
           .filter((bill) =>

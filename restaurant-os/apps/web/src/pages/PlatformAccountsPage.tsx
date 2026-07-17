@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 import { io, type Socket } from "socket.io-client";
 import { useAuth } from "../auth/auth-context";
 import { BackgroundJobsDeadLetterPanel } from "../components/platform/BackgroundJobsDeadLetterPanel";
@@ -42,13 +43,13 @@ import "../features/platform/platform-v2.css";
 
 const PlatformUniverse = lazy(() => import("./PlatformUniverse"));
 
-const tenantTabLabels: Record<PlatformTenantTab, string> = {
-  summary: "Resumo",
-  plan: "Plano",
-  onboarding: "Onboarding",
-  integrations: "Integrações",
-  "data-health": "Qualidade",
-  impact: "Impacto",
+const tenantTabKeys: Record<PlatformTenantTab, string> = {
+  summary: "platformPage.accounts.tabs.summary",
+  plan: "platformPage.accounts.tabs.plan",
+  onboarding: "platformPage.accounts.tabs.onboarding",
+  integrations: "platformPage.accounts.tabs.integrations",
+  "data-health": "platformPage.accounts.tabs.dataHealth",
+  impact: "platformPage.accounts.tabs.impact",
 };
 
 const empty = {
@@ -77,26 +78,26 @@ type Packet = {
   color: string;
 };
 
-// Cor do "fio" da sinapse pelo status HTTP — vocabulário do design system.
+// Cor do "fio" da sinapse pelo status HTTP — vocabulario do design system.
 function statusTone(status: number): string {
   if (status >= 500) return "hsl(2 78% 62%)"; // 5xx — vermelho
-  if (status >= 400) return "hsl(38 92% 60%)"; // 4xx — âmbar
+  if (status >= 400) return "hsl(38 92% 60%)"; // 4xx — ambar
   if (status >= 300) return "hsl(202 70% 52%)"; // 3xx — info
   return "hsl(151 58% 48%)"; // 2xx — brand success
 }
 
-// Estilo do pill do método HTTP no log de requisições.
-function methodStyle(method: string): React.CSSProperties {
+// Tom do pill do metodo HTTP no log — reusa os tons do ds-badge (tokens).
+function methodToneClass(method: string): string {
   switch (method) {
     case "POST":
-      return { background: "#e8f6ef", color: "#2e9e6b" };
+      return "ds-badge-success";
     case "PATCH":
     case "PUT":
-      return { background: "#fbf2db", color: "#a9760f" };
+      return "ds-badge-warning";
     case "DELETE":
-      return { background: "#fdedeb", color: "#c2473f" };
+      return "ds-badge-danger";
     default:
-      return { background: "#eaf2f8", color: "#3b7fb0" };
+      return "ds-badge-info";
   }
 }
 
@@ -129,6 +130,7 @@ function fmtTime(ts: string): string {
 }
 
 export function PlatformAccountsPage() {
+  const { t } = useTranslation();
   const { token, user } = useAuth();
   const queryClient = useQueryClient();
   const [form, setForm] = useState(empty);
@@ -158,7 +160,7 @@ export function PlatformAccountsPage() {
 
   const tenants = useMemo(() => tenantsQuery.data ?? [], [tenantsQuery.data]);
 
-  // --- estado mutável da animação (refs p/ não re-renderizar a cada batida) ---
+  // --- estado mutavel da animacao (refs p/ nao re-renderizar a cada batida) ---
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const sparkRef = useRef<HTMLCanvasElement | null>(null);
   const glowRef = useRef<Map<string, number>>(new Map());
@@ -169,11 +171,11 @@ export function PlatformAccountsPage() {
   const historyRef = useRef<number[]>([]); // req/s por segundo p/ o sparkline
   const secondRef = useRef(0); // contador do segundo atual
   const coreFlashRef = useRef(0);
-  // buffer de eventos por tenant p/ o Universo 3D (núcleo → ilha correta)
+  // buffer de eventos por tenant p/ o Universo 3D (nucleo → ilha correta)
   const pulseSeqRef = useRef(0);
   const pulseBufRef = useRef<Array<{ seq: number; tenantId: string; status: number }>>([]);
 
-  // ranking de clientes por atividade recente (re-render só a cada tick)
+  // ranking de clientes por atividade recente (re-render so a cada tick)
   const [ranking, setRanking] = useState<
     Array<{
       id: string;
@@ -205,7 +207,7 @@ export function PlatformAccountsPage() {
     },
     onError: (err) =>
       setError(
-        err instanceof ApiError ? err.message : "Não foi possível criar a conta.",
+        err instanceof ApiError ? err.message : t("platformPage.accounts.errors.provision"),
       ),
   });
 
@@ -257,36 +259,36 @@ export function PlatformAccountsPage() {
     mutationFn: (vars: { userId: string; newPassword: string }) =>
       api.platformResetPassword(token ?? "", vars.userId, vars.newPassword),
     onSuccess: () => {
-      setActionMsg("Senha redefinida — o usuário precisa entrar de novo.");
+      setActionMsg(t("platformPage.accounts.passwordReset"));
       setPwFor(null);
       setPwValue("");
     },
     onError: (err) =>
-      setActionMsg(err instanceof ApiError ? err.message : "Falha ao redefinir senha."),
+      setActionMsg(err instanceof ApiError ? err.message : t("platformPage.accounts.errors.resetPassword")),
   });
 
   const updateEmail = useMutation({
     mutationFn: (vars: { userId: string; email: string }) =>
       api.platformUpdateEmail(token ?? "", vars.userId, vars.email),
     onSuccess: () => {
-      setActionMsg("E-mail atualizado.");
+      setActionMsg(t("platformPage.accounts.emailUpdated"));
       setEmailFor(null);
       setEmailValue("");
       void detailQuery.refetch();
     },
     onError: (err) =>
-      setActionMsg(err instanceof ApiError ? err.message : "Falha ao trocar e-mail."),
+      setActionMsg(err instanceof ApiError ? err.message : t("platformPage.accounts.errors.updateEmail")),
   });
 
   const impersonate = useMutation({
     mutationFn: (userId: string) => api.impersonate(token ?? "", userId),
     onSuccess: () => {
-      // a sessão agora é do alvo — recarrega na raiz "como" o cliente
+      // a sessao agora e do alvo — recarrega na raiz "como" o cliente
       void clearSessionQueryCache(queryClient);
       window.location.href = "/";
     },
     onError: (err) =>
-      setActionMsg(err instanceof ApiError ? err.message : "Falha ao impersonar."),
+      setActionMsg(err instanceof ApiError ? err.message : t("platformPage.accounts.errors.impersonate")),
   });
 
   // --- socket dedicado: recebe `platform.activity` (sala platform, super-admin) ---
@@ -337,7 +339,7 @@ export function PlatformAccountsPage() {
     };
   }, [isSuper]);
 
-  // --- tique de 1s: histórico do sparkline, pulso, pico/média e ranking ---
+  // --- tique de 1s: historico do sparkline, pulso, pico/media e ranking ---
   useEffect(() => {
     if (!isSuper) return;
     const id = window.setInterval(() => {
@@ -413,7 +415,7 @@ export function PlatformAccountsPage() {
     ctx.stroke();
   }
 
-  // --- loop de animação da rede neural (sinapses do núcleo aos clientes) ---
+  // --- loop de animacao da rede neural (sinapses do nucleo aos clientes) ---
   useEffect(() => {
     if (!isSuper) return;
     const canvas = canvasRef.current;
@@ -578,7 +580,7 @@ export function PlatformAccountsPage() {
       }
       particlesRef.current = alive;
 
-      // 3) nós (clientes)
+      // 3) nos (clientes)
       nodes.forEach((n) => {
         const base = 6.5 + n.act * 3.2;
         if (n.flash > 0.01) {
@@ -611,7 +613,7 @@ export function PlatformAccountsPage() {
         );
       });
 
-      // 4) núcleo (o cérebro da plataforma)
+      // 4) nucleo (o cerebro da plataforma)
       const cb = 0.5 + 0.5 * Math.sin(tsec * 1.1);
       const cr = 22 + cb * 2 + coreFlashRef.current * 6;
       const g = ctx.createRadialGradient(core.x, core.y, 4, core.x, core.y, cr + 34);
@@ -640,7 +642,7 @@ export function PlatformAccountsPage() {
       ctx.fillText("OS", core.x, core.y + 0.5);
       ctx.textBaseline = "alphabetic";
 
-      // suaviza o glow dos nós usados pelo flash do feed
+      // suaviza o glow dos nos usados pelo flash do feed
       glowRef.current.forEach((v, k) => glowRef.current.set(k, v * 0.94));
 
       raf = requestAnimationFrame(draw);
@@ -657,10 +659,10 @@ export function PlatformAccountsPage() {
     return (
       <div className="pc-denied">
         <ShieldCheck size={28} />
-        <strong>Área restrita</strong>
-        <p>Somente o super-admin da plataforma acessa o centro de comando.</p>
+        <strong>{t("platformPage.accounts.denied.title")}</strong>
+        <p>{t("platformPage.accounts.denied.body")}</p>
         <a className="ds-btn ds-btn-primary ds-btn-md" href="/">
-          Voltar ao sistema
+          {t("platformPage.accounts.denied.back")}
         </a>
       </div>
     );
@@ -680,27 +682,27 @@ export function PlatformAccountsPage() {
       {/* COMMAND BAR (contexto privilegiado) */}
       <header className="pc-cmdbar">
         <div className="pc-cmdbar-left">
-          <a className="pc-icon-btn" href="/" title="Voltar ao sistema">
+          <a className="pc-icon-btn" href="/" title={t("platformPage.accounts.backToSystem")}>
             <ArrowLeft size={17} />
           </a>
           <span className="pc-shield">
             <ShieldCheck size={18} />
           </span>
           <div className="pc-titles">
-            <div className="pc-kicker">Centro de comando · Plataforma</div>
-            <h1 className="pc-title">Operação da plataforma</h1>
+            <div className="pc-kicker">{t("platformPage.accounts.kicker")}</div>
+            <h1 className="pc-title">{t("platformPage.accounts.title")}</h1>
           </div>
         </div>
         <div className="pc-cmdbar-right">
           <span className="pc-region">
             <span className="pc-region-dot" />
-            PRODUÇÃO · sa-east-1
+            {t("platformPage.accounts.region")}
           </span>
           <RealtimeStatus
             state={live ? "connected" : "disconnected"}
-            label={live ? "Conectado ao stream" : "Offline"}
+            label={live ? t("platformPage.accounts.streamConnected") : t("platformPage.accounts.offline")}
           />
-          <span className="pc-sa">{initials(user?.name ?? "Super Admin")}</span>
+          <span className="pc-sa">{initials(user?.name ?? t("platformPage.accounts.superAdminFallback"))}</span>
         </div>
       </header>
 
@@ -709,68 +711,68 @@ export function PlatformAccountsPage() {
         <section className="pc-kpis">
           <div className="ds-metric">
             <div className="ds-metric-head">
-              <span className="ds-metric-label">Clientes</span>
+              <span className="ds-metric-label">{t("platformPage.accounts.kpis.clients")}</span>
               <span className="ds-metric-icon">
                 <Building2 size={15} />
               </span>
             </div>
             <span className="ds-metric-value">{dash(ov?.tenants)}</span>
-            <span className="ds-metric-sub">contas ativas isoladas</span>
+            <span className="ds-metric-sub">{t("platformPage.accounts.kpis.clientsSub")}</span>
           </div>
 
           <div className="ds-metric">
             <div className="ds-metric-head">
-              <span className="ds-metric-label">Usuários</span>
+              <span className="ds-metric-label">{t("platformPage.accounts.kpis.users")}</span>
               <span className="ds-metric-icon">
                 <Users size={15} />
               </span>
             </div>
             <span className="ds-metric-value">{dash(ov?.users)}</span>
-            <span className="ds-metric-sub">em todas as contas</span>
+            <span className="ds-metric-sub">{t("platformPage.accounts.kpis.usersSub")}</span>
           </div>
 
           <div className="ds-metric">
             <div className="ds-metric-head">
-              <span className="ds-metric-label">Filiais</span>
+              <span className="ds-metric-label">{t("platformPage.accounts.kpis.branches")}</span>
               <span className="ds-metric-icon">
                 <GitBranch size={15} />
               </span>
             </div>
             <span className="ds-metric-value">{dash(ov?.branches)}</span>
-            <span className="ds-metric-sub">unidades provisionadas</span>
+            <span className="ds-metric-sub">{t("platformPage.accounts.kpis.branchesSub")}</span>
           </div>
 
           <div className="ds-metric">
             <div className="ds-metric-head">
-              <span className="ds-metric-label">Sessões abertas</span>
+              <span className="ds-metric-label">{t("platformPage.accounts.kpis.openSessions")}</span>
               <span className="ds-metric-icon">
                 <Activity size={15} />
               </span>
             </div>
             <span className="ds-metric-value">{dash(ov?.openSessions)}</span>
-            <span className="ds-metric-sub is-up">operando agora</span>
+            <span className="ds-metric-sub is-up">{t("platformPage.accounts.kpis.openSessionsSub")}</span>
           </div>
 
           <div className="ds-metric">
             <div className="ds-metric-head">
-              <span className="ds-metric-label">Caixas abertos</span>
+              <span className="ds-metric-label">{t("platformPage.accounts.kpis.openRegisters")}</span>
               <span className="ds-metric-icon">
                 <CreditCard size={15} />
               </span>
             </div>
             <span className="ds-metric-value">{dash(ov?.openRegisters)}</span>
-            <span className="ds-metric-sub">com movimento</span>
+            <span className="ds-metric-sub">{t("platformPage.accounts.kpis.openRegistersSub")}</span>
           </div>
 
           <div className="ds-metric pc-metric-accent">
             <div className="ds-metric-head">
-              <span className="ds-metric-label pc-accent-label">Throughput</span>
+              <span className="ds-metric-label pc-accent-label">{t("platformPage.accounts.kpis.throughput")}</span>
               <span className="ds-metric-icon">
                 <Zap size={15} />
               </span>
             </div>
             <span className="ds-metric-value pc-accent-value">
-              {pulse} <span className="pc-unit">req/s</span>
+              {pulse} <span className="pc-unit">{t("platformPage.common.reqsPerSec")}</span>
             </span>
             <canvas ref={sparkRef} className="pc-spark" />
           </div>
@@ -780,16 +782,16 @@ export function PlatformAccountsPage() {
 
         {/* GRID PRINCIPAL */}
         <section className="pc-grid">
-          {/* ESQUERDA: monitor ao vivo + log de requisições */}
+          {/* ESQUERDA: monitor ao vivo + log de requisicoes */}
           <div className="ds-card pc-monitor">
             <div className="pc-monitor-head">
               <div>
                 <div className="pc-live-label">
                   <span className="pc-live-dot" />
-                  Atividade ao vivo
+                  {t("platformPage.accounts.monitor.liveActivity")}
                 </div>
                 <div className="pc-monitor-sub">
-                  Cada requisição percorre a sinapse do núcleo até o cliente
+                  {t("platformPage.accounts.monitor.sub")}
                 </div>
               </div>
               <div className="pc-monitor-head-right">
@@ -797,17 +799,17 @@ export function PlatformAccountsPage() {
                   type="button"
                   className="pc-universe-btn"
                   onClick={() => setUniverse(true)}
-                  title="Explorar o universo dos clientes em 3D"
+                  title={t("platformPage.accounts.monitor.exploreTitle")}
                 >
-                  <OrbitIcon size={15} /> Explorar universo
+                  <OrbitIcon size={15} /> {t("platformPage.accounts.monitor.explore")}
                 </button>
                 <div className="pc-monitor-rate">
                   <div className="pc-rate-value">
                     {pulse}
-                    <span className="pc-rate-unit"> req/s</span>
+                    <span className="pc-rate-unit"> {t("platformPage.common.reqsPerSec")}</span>
                   </div>
                   <div className="pc-rate-meta">
-                    pico {peak} · média {avg}
+                    {t("platformPage.accounts.monitor.peakAvg", { peak, avg })}
                   </div>
                 </div>
               </div>
@@ -829,23 +831,23 @@ export function PlatformAccountsPage() {
                   5xx
                 </span>
               </div>
-              <div className="pc-canvas-tag">núcleo · plataforma</div>
+              <div className="pc-canvas-tag">{t("platformPage.accounts.monitor.coreTag")}</div>
             </div>
 
             <div className="pc-log-head">
-              <span className="pc-log-title">Log de requisições</span>
-              <span className="pc-log-count">{feed.length} eventos · ao vivo</span>
+              <span className="pc-log-title">{t("platformPage.accounts.monitor.logTitle")}</span>
+              <span className="pc-log-count">{t("platformPage.accounts.monitor.logCount", { count: feed.length })}</span>
             </div>
             <div className="pc-log">
               {feed.length === 0 ? (
-                <div className="pc-log-empty">Aguardando atividade dos clientes…</div>
+                <div className="pc-log-empty">{t("platformPage.accounts.monitor.logEmpty")}</div>
               ) : (
                 feed.map((e, i) => {
                   const tenant = tenants.find((t) => t.id === e.tenantId);
                   return (
                     <div className="pc-log-row" key={`${e.ts}-${i}`}>
                       <span className="pc-log-time">{fmtTime(e.ts)}</span>
-                      <span className="pc-log-method" style={methodStyle(e.method)}>
+                      <span className={`pc-log-method ${methodToneClass(e.method)}`}>
                         {e.method}
                       </span>
                       <span className="pc-log-route">{e.path}</span>
@@ -869,18 +871,18 @@ export function PlatformAccountsPage() {
           <div className="ds-card pc-clients">
             <div className="pc-clients-head">
               <div className="pc-clients-title">
-                <span>Clientes</span>
-                <span className="pc-clients-count">{tenants.length} contas</span>
+                <span>{t("platformPage.accounts.clients.title")}</span>
+                <span className="pc-clients-count">{t("platformPage.accounts.clients.accounts", { count: tenants.length })}</span>
               </div>
-              <span className="pc-clients-by">por atividade</span>
+              <span className="pc-clients-by">{t("platformPage.accounts.clients.byActivity")}</span>
             </div>
             <div className="pc-clients-list">
               {tenantsQuery.isLoading ? (
-                <div className="pc-log-empty">Carregando…</div>
+                <div className="pc-log-empty">{t("common.loading")}</div>
               ) : tenants.length === 0 ? (
                 <EmptyState
-                  title="Nenhuma conta ainda"
-                  description="Provisione o primeiro cliente abaixo."
+                  title={t("platformPage.accounts.clients.emptyTitle")}
+                  description={t("platformPage.accounts.clients.emptyBody")}
                 />
               ) : (
                 ranking.map((c) => (
@@ -897,7 +899,7 @@ export function PlatformAccountsPage() {
                         {c.live && <span className="pc-client-live">●</span>}
                       </div>
                       <div className="pc-client-meta">
-                        {c.slug} · {c.users}u · {c.branches}f
+                        {t("platformPage.accounts.clients.meta", { slug: c.slug, users: c.users, branches: c.branches })}
                       </div>
                       <div className="pc-client-bar">
                         <div className="pc-client-bar-fill" style={{ width: `${c.barPct}%` }} />
@@ -905,7 +907,7 @@ export function PlatformAccountsPage() {
                     </div>
                     <div className="pc-client-count">
                       <div className="pc-client-count-value">{c.count}</div>
-                      <div className="pc-client-count-label">reqs</div>
+                      <div className="pc-client-count-label">{t("platformPage.accounts.clients.reqs")}</div>
                     </div>
                   </button>
                 ))
@@ -922,9 +924,9 @@ export function PlatformAccountsPage() {
                 <Plus size={16} />
               </span>
               <div>
-                <div className="pc-provision-title">Provisionar novo cliente</div>
+                <div className="pc-provision-title">{t("platformPage.accounts.provision.title")}</div>
                 <div className="pc-provision-sub">
-                  Cria uma conta isolada com filial e dono iniciais.
+                  {t("platformPage.accounts.provision.sub")}
                 </div>
               </div>
             </div>
@@ -937,52 +939,52 @@ export function PlatformAccountsPage() {
               }}
             >
               <div className="pc-fields-grid">
-                <Field label="Nome da conta / restaurante" htmlFor="platform-tenant-name" required>
+                <Field label={t("platformPage.accounts.provision.nameLabel")} htmlFor="platform-tenant-name" required>
                   <Input
                     id="platform-tenant-name"
                     value={form.name}
-                    placeholder="Ex.: Bar do Zé"
+                    placeholder={t("platformPage.accounts.provision.namePlaceholder")}
                     onChange={(e) => setForm({ ...form, name: e.target.value })}
                   />
                 </Field>
-                <Field label="Filial inicial" htmlFor="platform-branch-name">
+                <Field label={t("platformPage.accounts.provision.branchLabel")} htmlFor="platform-branch-name">
                   <Input
                     id="platform-branch-name"
                     value={form.branchName}
-                    placeholder="Matriz"
+                    placeholder={t("platformPage.accounts.provision.branchPlaceholder")}
                     onChange={(e) => setForm({ ...form, branchName: e.target.value })}
                   />
                 </Field>
-                <Field label="Nome do dono" htmlFor="platform-owner-name" required>
+                <Field label={t("platformPage.accounts.provision.ownerNameLabel")} htmlFor="platform-owner-name" required>
                   <Input
                     id="platform-owner-name"
                     value={form.ownerName}
-                    placeholder="Nome completo"
+                    placeholder={t("platformPage.accounts.provision.ownerNamePlaceholder")}
                     onChange={(e) => setForm({ ...form, ownerName: e.target.value })}
                   />
                 </Field>
-                <Field label="E-mail de acesso" htmlFor="platform-owner-email" required>
+                <Field label={t("platformPage.accounts.provision.emailLabel")} htmlFor="platform-owner-email" required>
                   <Input
                     id="platform-owner-email"
                     type="email"
                     value={form.ownerEmail}
-                    placeholder="dono@conta.com"
+                    placeholder={t("platformPage.accounts.provision.emailPlaceholder")}
                     onChange={(e) => setForm({ ...form, ownerEmail: e.target.value })}
                   />
                 </Field>
-                <Field label="Senha inicial do dono" htmlFor="platform-owner-password" required>
+                <Field label={t("platformPage.accounts.provision.passwordLabel")} htmlFor="platform-owner-password" required>
                   <Input
                     id="platform-owner-password"
                     type="password"
                     value={form.ownerPassword}
-                    placeholder="mín. 8 caracteres"
+                    placeholder={t("platformPage.accounts.provision.passwordPlaceholder")}
                     onChange={(e) => setForm({ ...form, ownerPassword: e.target.value })}
                   />
                 </Field>
               </div>
 
               {error && <div className="pc-error">{error}</div>}
-              {created && <div className="pc-success">Conta criada: {created}</div>}
+              {created && <div className="pc-success">{t("platformPage.accounts.provision.created", { name: created })}</div>}
 
               <div className="pc-provision-actions">
                 <Button
@@ -992,35 +994,35 @@ export function PlatformAccountsPage() {
                   icon={<Plus size={15} />}
                   disabled={!valid || provision.isPending}
                 >
-                  {provision.isPending ? "Provisionando…" : "Provisionar cliente"}
+                  {provision.isPending ? t("platformPage.accounts.provision.provisioning") : t("platformPage.accounts.provision.cta")}
                 </Button>
                 <span className="pc-provision-note">
-                  O dono recebe acesso total à conta dele. Ação auditada.
+                  {t("platformPage.accounts.provision.note")}
                 </span>
               </div>
             </form>
           </div>
 
           <aside className="pc-isolation">
-            <div className="pc-isolation-title">Isolamento</div>
+            <div className="pc-isolation-title">{t("platformPage.accounts.isolation.title")}</div>
             <ul className="pc-isolation-list">
               <li>
-                <span className="pc-check">✓</span>Dados, mesas, produtos e usuários próprios
+                <span className="pc-check">✓</span>{t("platformPage.accounts.isolation.ownData")}
               </li>
               <li>
-                <span className="pc-check">✓</span>Nenhum dado cruza entre contas
+                <span className="pc-check">✓</span>{t("platformPage.accounts.isolation.noCrossing")}
               </li>
               <li>
-                <span className="pc-check">✓</span>Acesso de plataforma sempre auditado
+                <span className="pc-check">✓</span>{t("platformPage.accounts.isolation.audited")}
               </li>
             </ul>
           </aside>
         </section>
       </main>
 
-      {/* MODO UNIVERSO — visão 3D navegável dos clientes em órbita */}
+      {/* MODO UNIVERSO — visao 3D navegavel dos clientes em orbita */}
       {universe && (
-        <Suspense fallback={<div className="pu-overlay pu-loading">Carregando universo…</div>}>
+        <Suspense fallback={<div className="pu-overlay pu-loading">{t("platformPage.accounts.universeLoading")}</div>}>
           <PlatformUniverse
             tenants={tenants}
             activityRef={recentRef}
@@ -1054,21 +1056,21 @@ export function PlatformAccountsPage() {
             <header className="pc-drawer-head">
               <div>
                 <span className="pc-kicker pc-kicker-accent">
-                  <Building2 size={13} /> Cliente
+                  <Building2 size={13} /> {t("platformPage.accounts.drawer.kicker")}
                 </span>
-                <strong id="platform-tenant-title">{detailQuery.data?.name ?? "Carregando…"}</strong>
+                <strong id="platform-tenant-title">{detailQuery.data?.name ?? t("common.loading")}</strong>
               </div>
               <button
                 className="pc-icon-btn pc-icon-btn-light"
                 onClick={closeTenant}
-                aria-label="Fechar"
+                aria-label={t("platformPage.common.close")}
                 data-autofocus
               >
                 <X size={18} />
               </button>
             </header>
 
-            <nav className="pc-drawer-tabs" aria-label="Seções do cliente">
+            <nav className="pc-drawer-tabs" aria-label={t("platformPage.accounts.drawer.tabsAria")}>
               {PLATFORM_TENANT_TABS.map((tab) => (
                 <a
                   key={tab}
@@ -1080,38 +1082,38 @@ export function PlatformAccountsPage() {
                     openTenant(openTenantId, tab);
                   }}
                 >
-                  {tenantTabLabels[tab]}
+                  {t(tenantTabKeys[tab])}
                 </a>
               ))}
             </nav>
 
             <div className="pc-drawer-scroll">
             {tenantTab === "summary" ? (detailQuery.isLoading ? (
-              <p className="pc-hint">Carregando detalhes…</p>
+              <p className="pc-hint">{t("platformPage.accounts.drawer.loadingDetails")}</p>
             ) : detailQuery.data ? (
               <>
                 <div className="pc-drawer-stats">
                   <div className="pc-drawer-stat">
-                    <span>Usuários</span>
+                    <span>{t("platformPage.accounts.drawer.statUsers")}</span>
                     <strong>{detailQuery.data.stats.users}</strong>
                   </div>
                   <div className="pc-drawer-stat">
-                    <span>Filiais</span>
+                    <span>{t("platformPage.accounts.drawer.statBranches")}</span>
                     <strong>{detailQuery.data.stats.branches}</strong>
                   </div>
                   <div className="pc-drawer-stat">
-                    <span>Sessões abertas</span>
+                    <span>{t("platformPage.accounts.drawer.statOpenSessions")}</span>
                     <strong>{detailQuery.data.stats.openSessions}</strong>
                   </div>
                   <div className="pc-drawer-stat">
-                    <span>Caixas abertos</span>
+                    <span>{t("platformPage.accounts.drawer.statOpenRegisters")}</span>
                     <strong>{detailQuery.data.stats.openRegisters}</strong>
                   </div>
                 </div>
 
                 {actionMsg && <div className="pc-success">{actionMsg}</div>}
 
-                <h3 className="pc-drawer-sub">Usuários · poderes de admin</h3>
+                <h3 className="pc-drawer-sub">{t("platformPage.accounts.drawer.usersTitle")}</h3>
                 <ul className="pc-user-list">
                   {detailQuery.data.users.map((u) => (
                     <li key={u.id} className="pc-user">
@@ -1119,7 +1121,7 @@ export function PlatformAccountsPage() {
                         <div className="pc-user-id">
                           <strong>{u.name}</strong>
                           <span>
-                            {u.email} · {u.roles.join(", ") || "sem cargo"} · {u.status}
+                            {u.email} · {u.roles.join(", ") || t("platformPage.accounts.drawer.noRole")} · {u.status}
                           </span>
                         </div>
                         <div className="pc-user-actions">
@@ -1127,7 +1129,7 @@ export function PlatformAccountsPage() {
                             onClick={() => {
                               if (
                                 window.confirm(
-                                  `Entrar como ${u.name} (${u.email})? Sua sessão de super-admin será substituída.`,
+                                  t("platformPage.accounts.drawer.impersonateConfirm", { name: u.name, email: u.email }),
                                 )
                               ) {
                                 impersonate.mutate(u.id);
@@ -1135,7 +1137,7 @@ export function PlatformAccountsPage() {
                             }}
                             disabled={impersonate.isPending}
                           >
-                            <LogIn size={13} /> Entrar como
+                            <LogIn size={13} /> {t("platformPage.accounts.drawer.impersonate")}
                           </button>
                           <button
                             onClick={() => {
@@ -1145,7 +1147,7 @@ export function PlatformAccountsPage() {
                               setActionMsg(null);
                             }}
                           >
-                            <KeyRound size={13} /> Senha
+                            <KeyRound size={13} /> {t("platformPage.accounts.drawer.password")}
                           </button>
                           <button
                             onClick={() => {
@@ -1155,7 +1157,7 @@ export function PlatformAccountsPage() {
                               setActionMsg(null);
                             }}
                           >
-                            <Mail size={13} /> E-mail
+                            <Mail size={13} /> {t("platformPage.accounts.drawer.email")}
                           </button>
                         </div>
                       </div>
@@ -1171,13 +1173,13 @@ export function PlatformAccountsPage() {
                         >
                           <input
                             type="text"
-                            placeholder="nova senha (mín. 8)"
+                            placeholder={t("platformPage.accounts.drawer.newPasswordPlaceholder")}
                             value={pwValue}
                             onChange={(e) => setPwValue(e.target.value)}
                             autoFocus
                           />
                           <button type="submit" disabled={pwValue.length < 8 || resetPw.isPending}>
-                            Redefinir
+                            {t("platformPage.accounts.drawer.reset")}
                           </button>
                         </form>
                       )}
@@ -1197,7 +1199,7 @@ export function PlatformAccountsPage() {
                             autoFocus
                           />
                           <button type="submit" disabled={updateEmail.isPending}>
-                            Salvar
+                            {t("platformPage.accounts.drawer.save")}
                           </button>
                         </form>
                       )}
@@ -1206,7 +1208,7 @@ export function PlatformAccountsPage() {
                 </ul>
               </>
             ) : (
-              <p className="pc-error">Não foi possível carregar o cliente.</p>
+              <p className="pc-error">{t("platformPage.accounts.errors.tenantLoad")}</p>
             )) : (
               <div className="pc-drawer-tab-body">
                 {tenantTab === "plan" && (

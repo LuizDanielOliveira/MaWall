@@ -16,14 +16,14 @@ const BranchSettingsContext = createContext<BranchSettingsContextValue>({
 });
 
 /**
- * Carrega as Configurações da filial e aplica a REGIONALIZAÇÃO (moeda, locale,
- * fuso) na fonte única de formatação. Como `configureFormatting` é chamado
- * durante o render — antes de qualquer componente filho formatar — e o app é
- * remontado via `key` quando a regionalização muda, trocar a moeda/locale nas
- * Configurações reflete imediatamente em todas as telas.
+ * Carrega as Configuracoes da filial e aplica a REGIONALIZACAO (moeda, locale,
+ * fuso) na fonte unica de formatacao. Como `configureFormatting` e chamado
+ * durante o render — antes de qualquer componente filho formatar — e o app e
+ * remontado via `key` quando a regionalizacao muda, trocar a moeda/locale nas
+ * Configuracoes reflete imediatamente em todas as telas.
  *
  * O React Query usa a mesma key ["branch-settings"]; a SettingsCenter invalida
- * essa key ao salvar, então a troca propaga sem reload.
+ * essa key ao salvar, entao a troca propaga sem reload.
  */
 export function SettingsProvider({ children }: { children: ReactNode }) {
   const { token } = useAuth();
@@ -37,7 +37,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
   const settings = query.data ?? null;
 
-  // Aplica a regionalização ANTES de renderizar os filhos (idempotente).
+  // Aplica a regionalizacao ANTES de renderizar os filhos (idempotente).
   configureFormatting({
     locale: settings?.locale,
     currency: settings?.currency,
@@ -54,8 +54,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     }
   }, [settings?.locale]);
 
-  // Remonta a árvore quando a regionalização muda, garantindo que todo valor
-  // já formatado (datas, dinheiro) seja recalculado com a nova config.
+  // Remonta a arvore quando a regionalizacao muda, garantindo que todo valor
+  // ja formatado (datas, dinheiro) seja recalculado com a nova config.
   const regionKey = `${settings?.locale ?? "pt-BR"}|${settings?.currency ?? "BRL"}|${settings?.timezone ?? ""}`;
 
   return (
@@ -67,7 +67,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** Configurações efetivas da filial (regionalização, flags, limiares). */
+/** Configuracoes efetivas da filial (regionalizacao, flags, limiares). */
 export function useBranchSettingsContext(): BranchSettingsContextValue {
   return useContext(BranchSettingsContext);
 }

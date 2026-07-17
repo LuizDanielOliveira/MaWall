@@ -11,16 +11,16 @@ type Size = "sm" | "md" | "lg";
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: Variant;
   size?: Size;
-  /** Ícone antes do rótulo. Alias retrocompatível de `iconLeft`. */
+  /** Icone antes do rotulo. Alias retrocompativel de `iconLeft`. */
   icon?: ReactNode;
-  /** Ícone antes do rótulo (API canônica do Design System). */
+  /** Icone antes do rotulo (API canonica do Design System). */
   iconLeft?: ReactNode;
-  /** Ícone depois do rótulo. */
+  /** Icone depois do rotulo. */
   iconRight?: ReactNode;
   block?: boolean;
 };
 
-/** Botão canônico do Design System (variantes + tamanhos tokenizados). */
+/** Botao canonico do Design System (variantes + tamanhos tokenizados). */
 export function Button({
   variant = "secondary",
   size = "md",

@@ -13,6 +13,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import {
   ApiError,
   api,
@@ -37,6 +38,9 @@ type Props = {
 
 type Environment = "live" | "test";
 
+/** Assinatura minima de traducao aceita pelos helpers (t do react-i18next). */
+type Translator = (key: string, options?: Record<string, unknown>) => string;
+
 const initialApplicationDraft = {
   name: "",
   description: "",
@@ -54,14 +58,20 @@ const initialCredentialDraft = {
   expiresAt: "",
 };
 
-const scopeLabels: Record<PartnerScope, string> = {
-  "branches:read": "Filiais",
-  "products:read": "Produtos",
-  "orders:read": "Pedidos",
-  "payments:read": "Pagamentos",
+const scopeLabelKeys: Record<PartnerScope, string> = {
+  "branches:read": "integrations.partners.scopes.branches",
+  "products:read": "integrations.partners.scopes.products",
+  "orders:read": "integrations.partners.scopes.orders",
+  "payments:read": "integrations.partners.scopes.payments",
 };
 
+function scopeLabel(t: Translator, scope: PartnerScope) {
+  const key = scopeLabelKeys[scope];
+  return key ? t(key) : scope;
+}
+
 export function PartnerApplicationManager({ token, onCredentialSecret }: Props) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [createOpen, setCreateOpen] = useState(false);
   const [credentialOpen, setCredentialOpen] = useState(false);
@@ -110,7 +120,7 @@ export function PartnerApplicationManager({ token, onCredentialSecret }: Props) 
     event.preventDefault();
     const payload = buildPartnerApplicationPayload(applicationDraft);
     if (payload.name.length < 2 || payload.scopes.length === 0) {
-      setError("Informe um nome e ao menos um escopo de leitura.");
+      setError(t("integrations.partners.errors.nameAndScope"));
       return;
     }
     setBusy("application:create");
@@ -124,10 +134,10 @@ export function PartnerApplicationManager({ token, onCredentialSecret }: Props) 
       setSelectedApplicationId(created.application.id);
       setApplicationDraft(initialApplicationDraft);
       setCreateOpen(false);
-      setNotice("Aplicação criada e chave inicial emitida. Guarde a chave antes de fechar.");
+      setNotice(t("integrations.partners.notices.applicationCreated"));
       await refreshApplications();
     } catch (value) {
-      showError(value, "A aplicação parceira não pôde ser criada.");
+      showError(value, t("integrations.partners.errors.createApplication"));
     } finally {
       setBusy(null);
     }
@@ -138,7 +148,7 @@ export function PartnerApplicationManager({ token, onCredentialSecret }: Props) 
     const application = activeApplications.find((item) => item.id === selectedApplicationId);
     const payload = buildPartnerCredentialPayload(credentialDraft);
     if (!application || payload.name.length < 2 || payload.scopes.length === 0) {
-      setError("Selecione uma aplicação, informe o nome e ao menos um escopo.");
+      setError(t("integrations.partners.errors.selectAppNameScope"));
       return;
     }
     setBusy("credential:create");
@@ -155,10 +165,10 @@ export function PartnerApplicationManager({ token, onCredentialSecret }: Props) 
       );
       setCredentialDraft(initialCredentialDraft);
       setCredentialOpen(false);
-      setNotice("Credencial adicional emitida. Guarde a chave antes de fechar.");
+      setNotice(t("integrations.partners.notices.credentialCreated"));
       await refreshApplications();
     } catch (value) {
-      showError(value, "A credencial não pôde ser emitida.");
+      showError(value, t("integrations.partners.errors.createCredential"));
     } finally {
       setBusy(null);
     }
@@ -170,19 +180,24 @@ export function PartnerApplicationManager({ token, onCredentialSecret }: Props) 
   ) {
     const activeCount = application.credentials.filter((item) => credentialState(item) === "active").length;
     const lastKeyWarning = activeCount === 1
-      ? " Esta é a última chave ativa e a integração perderá o acesso imediatamente."
+      ? ` ${t("integrations.partners.revoke.lastKeyWarning")}`
       : "";
     if (!window.confirm(
-      `Revogar ${credential.name} (${credential.prefix}) de ${application.name}?${lastKeyWarning} Esta ação não pode ser desfeita.`,
+      t("integrations.partners.revoke.confirm", {
+        name: credential.name,
+        prefix: credential.prefix,
+        application: application.name,
+        warning: lastKeyWarning,
+      }),
     )) return;
     setBusy(`credential:revoke:${credential.id}`);
     setError(null);
     try {
       await api.revokePartnerCredential(token, application.id, credential.id);
-      setNotice(`Credencial ${credential.name} revogada.`);
+      setNotice(t("integrations.partners.notices.credentialRevoked", { name: credential.name }));
       await refreshApplications();
     } catch (value) {
-      showError(value, "A credencial não pôde ser revogada.");
+      showError(value, t("integrations.partners.errors.revokeCredential"));
     } finally {
       setBusy(null);
     }
@@ -193,8 +208,8 @@ export function PartnerApplicationManager({ token, onCredentialSecret }: Props) 
       <header className="partner-manager-head">
         <div>
           <span className="cc-kicker"><AppWindow size={14} /> Partner API</span>
-          <h2 id="partner-manager-title">Aplicações e credenciais</h2>
-          <p>Controle explícito por tenant ou filial. Chaves são exibidas uma vez e nunca entram no cache da interface.</p>
+          <h2 id="partner-manager-title">{t("integrations.partners.title")}</h2>
+          <p>{t("integrations.partners.subtitle")}</p>
         </div>
         <div>
           <button
@@ -203,7 +218,10 @@ export function PartnerApplicationManager({ token, onCredentialSecret }: Props) 
             onClick={() => void refreshApplications()}
             disabled={applications.isFetching}
           >
-            <RefreshCcw size={14} /> {applications.isFetching ? "Atualizando…" : "Atualizar"}
+            <RefreshCcw size={14} />{" "}
+            {applications.isFetching
+              ? t("integrations.partners.refreshing")
+              : t("integrations.partners.refresh")}
           </button>
           <button
             type="button"
@@ -213,7 +231,7 @@ export function PartnerApplicationManager({ token, onCredentialSecret }: Props) 
             aria-expanded={credentialOpen}
             aria-controls={credentialOpen ? "partner-credential-form" : undefined}
           >
-            <KeyRound size={14} /> Nova credencial
+            <KeyRound size={14} /> {t("integrations.partners.newCredential")}
           </button>
           <button
             type="button"
@@ -222,13 +240,13 @@ export function PartnerApplicationManager({ token, onCredentialSecret }: Props) 
             aria-expanded={createOpen}
             aria-controls={createOpen ? "partner-application-form" : undefined}
           >
-            <Plus size={14} /> Nova aplicação
+            <Plus size={14} /> {t("integrations.partners.newApplication")}
           </button>
         </div>
       </header>
 
       {applications.isFetching && !applications.isLoading && (
-        <div className="commerce-stale" role="status">Atualizando aplicações; a última leitura permanece visível.</div>
+        <div className="commerce-stale" role="status">{t("integrations.partners.stale")}</div>
       )}
       {notice && <div className="commerce-notice" role="status"><Check size={15} /> {notice}</div>}
       {error && <div className="cust-form-error" role="alert">{error}</div>}
@@ -236,11 +254,14 @@ export function PartnerApplicationManager({ token, onCredentialSecret }: Props) 
       {createOpen && (
         <form id="partner-application-form" className="partner-form" onSubmit={(event) => void createApplication(event)}>
           <header>
-            <div><strong>Nova aplicação parceira</strong><span>O Step-up de segurança será solicitado automaticamente.</span></div>
+            <div>
+              <strong>{t("integrations.partners.createForm.title")}</strong>
+              <span>{t("integrations.partners.createForm.stepUpHint")}</span>
+            </div>
             <ShieldCheck size={18} />
           </header>
           <label>
-            Nome da aplicação
+            {t("integrations.partners.createForm.nameLabel")}
             <input
               required
               minLength={2}
@@ -252,7 +273,7 @@ export function PartnerApplicationManager({ token, onCredentialSecret }: Props) 
             />
           </label>
           <label>
-            Nome da chave inicial
+            {t("integrations.partners.createForm.initialKeyName")}
             <input
               minLength={2}
               maxLength={120}
@@ -262,7 +283,7 @@ export function PartnerApplicationManager({ token, onCredentialSecret }: Props) 
             />
           </label>
           <label className="is-wide">
-            Descrição opcional
+            {t("integrations.partners.createForm.descriptionLabel")}
             <textarea
               maxLength={500}
               rows={2}
@@ -271,16 +292,16 @@ export function PartnerApplicationManager({ token, onCredentialSecret }: Props) 
             />
           </label>
           <label>
-            Escopo organizacional
+            {t("integrations.partners.createForm.orgScope")}
             <select
               value={applicationDraft.branchId}
               onChange={(event) => setApplicationDraft((current) => ({ ...current, branchId: event.target.value }))}
               disabled={branches.isLoading || branches.isError}
             >
-              <option value="">Tenant inteiro</option>
+              <option value="">{t("integrations.partners.wholeTenant")}</option>
               {branches.data?.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
             </select>
-            {branches.isError && <small role="alert">Filiais indisponíveis; somente tenant inteiro pode ser escolhido.</small>}
+            {branches.isError && <small role="alert">{t("integrations.partners.createForm.branchesUnavailable")}</small>}
           </label>
           <EnvironmentAndExpiry
             environment={applicationDraft.environment}
@@ -293,9 +314,12 @@ export function PartnerApplicationManager({ token, onCredentialSecret }: Props) 
             onChange={(scopes) => setApplicationDraft((current) => ({ ...current, scopes }))}
           />
           <footer>
-            <button type="button" className="cust-ghost" onClick={() => { setCreateOpen(false); setApplicationDraft(initialApplicationDraft); }}>Cancelar</button>
+            <button type="button" className="cust-ghost" onClick={() => { setCreateOpen(false); setApplicationDraft(initialApplicationDraft); }}>{t("integrations.partners.cancel")}</button>
             <button type="submit" className="cust-primary" disabled={busy !== null || applicationDraft.name.trim().length < 2 || applicationDraft.scopes.length === 0}>
-              <KeyRound size={14} /> {busy === "application:create" ? "Criando…" : "Criar e emitir chave"}
+              <KeyRound size={14} />{" "}
+              {busy === "application:create"
+                ? t("integrations.partners.createForm.creating")
+                : t("integrations.partners.createForm.createAndIssue")}
             </button>
           </footer>
         </form>
@@ -304,20 +328,23 @@ export function PartnerApplicationManager({ token, onCredentialSecret }: Props) 
       {credentialOpen && (
         <form id="partner-credential-form" className="partner-form" onSubmit={(event) => void createCredential(event)}>
           <header>
-            <div><strong>Credencial adicional</strong><span>Use chaves separadas por consumidor para permitir rotação e revogação seletivas.</span></div>
+            <div>
+              <strong>{t("integrations.partners.credentialForm.title")}</strong>
+              <span>{t("integrations.partners.credentialForm.hint")}</span>
+            </div>
             <KeyRound size={18} />
           </header>
           <label>
-            Aplicação
+            {t("integrations.partners.credentialForm.application")}
             <select required autoFocus value={selectedApplicationId} onChange={(event) => setSelectedApplicationId(event.target.value)}>
-              <option value="">Selecione</option>
+              <option value="">{t("integrations.partners.credentialForm.select")}</option>
               {activeApplications.map((application) => (
                 <option key={application.id} value={application.id}>{application.name}</option>
               ))}
             </select>
           </label>
           <label>
-            Nome da credencial
+            {t("integrations.partners.credentialForm.credentialName")}
             <input
               required
               minLength={2}
@@ -338,27 +365,30 @@ export function PartnerApplicationManager({ token, onCredentialSecret }: Props) 
             onChange={(scopes) => setCredentialDraft((current) => ({ ...current, scopes }))}
           />
           <footer>
-            <button type="button" className="cust-ghost" onClick={() => { setCredentialOpen(false); setCredentialDraft(initialCredentialDraft); }}>Cancelar</button>
+            <button type="button" className="cust-ghost" onClick={() => { setCredentialOpen(false); setCredentialDraft(initialCredentialDraft); }}>{t("integrations.partners.cancel")}</button>
             <button type="submit" className="cust-primary" disabled={busy !== null || !selectedApplicationId || credentialDraft.name.trim().length < 2 || credentialDraft.scopes.length === 0}>
-              <KeyRound size={14} /> {busy === "credential:create" ? "Emitindo…" : "Emitir chave"}
+              <KeyRound size={14} />{" "}
+              {busy === "credential:create"
+                ? t("integrations.partners.credentialForm.issuing")
+                : t("integrations.partners.credentialForm.issueKey")}
             </button>
           </footer>
         </form>
       )}
 
       {applications.isLoading ? (
-        <div className="partner-state" role="status">Carregando aplicações parceiras…</div>
+        <div className="partner-state" role="status">{t("integrations.partners.loading")}</div>
       ) : applications.isError ? (
         <div className="partner-state is-error" role="alert">
           <AlertTriangle size={18} />
-          <strong>Não foi possível carregar as aplicações.</strong>
-          <button type="button" className="cust-ghost" onClick={() => void applications.refetch()}>Tentar novamente</button>
+          <strong>{t("integrations.partners.loadError")}</strong>
+          <button type="button" className="cust-ghost" onClick={() => void applications.refetch()}>{t("integrations.partners.retry")}</button>
         </div>
       ) : (applications.data?.length ?? 0) === 0 ? (
         <div className="partner-state">
           <Inbox size={23} />
-          <strong>Nenhuma aplicação parceira</strong>
-          <span>Crie a primeira aplicação para emitir uma chave e liberar o cadastro de webhooks.</span>
+          <strong>{t("integrations.partners.emptyTitle")}</strong>
+          <span>{t("integrations.partners.emptyBody")}</span>
         </div>
       ) : (
         <div className="partner-application-list">
@@ -366,16 +396,24 @@ export function PartnerApplicationManager({ token, onCredentialSecret }: Props) 
             <details key={application.id} className="partner-application-card">
               <summary>
                 <span className="partner-app-icon"><AppWindow size={16} /></span>
-                <span><strong>{application.name}</strong><small>{application.branchId ? branchName(branches.data, application.branchId) : "Tenant inteiro"} · {application.credentials.length} credencial(is)</small></span>
+                <span>
+                  <strong>{application.name}</strong>
+                  <small>
+                    {application.branchId
+                      ? branchName(t, branches.data, application.branchId)
+                      : t("integrations.partners.wholeTenant")}{" "}
+                    · {t("integrations.partners.credentialCount", { count: application.credentials.length })}
+                  </small>
+                </span>
                 <span className={`partner-app-status is-${application.status.toLowerCase()}`}>
-                  {partnerApplicationStatusLabel(application.status)}
+                  {partnerApplicationStatusLabel(t, application.status)}
                 </span>
                 <ChevronDown size={15} aria-hidden="true" />
               </summary>
               <div className="partner-application-body">
-                <p>{application.description || "Sem descrição."}</p>
+                <p>{application.description || t("integrations.partners.noDescription")}</p>
                 {application.credentials.length === 0 ? (
-                  <div className="partner-credential-empty"><KeyRound size={15} /> Nenhuma credencial emitida.</div>
+                  <div className="partner-credential-empty"><KeyRound size={15} /> {t("integrations.partners.credentialEmpty")}</div>
                 ) : (
                   <ul className="partner-credential-list">
                     {application.credentials.map((credential) => {
@@ -386,14 +424,14 @@ export function PartnerApplicationManager({ token, onCredentialSecret }: Props) 
                             <strong>{credential.name}</strong>
                             <code>{credential.prefix}</code>
                           </div>
-                          <div className="partner-credential-scopes" aria-label="Escopos">
-                            {credential.scopes.map((scope) => <span key={scope}>{scopeLabels[scope] ?? scope}</span>)}
+                          <div className="partner-credential-scopes" aria-label={t("integrations.partners.scopesAria")}>
+                            {credential.scopes.map((scope) => <span key={scope}>{scopeLabel(t, scope)}</span>)}
                           </div>
                           <dl>
-                            <div><dt>Expira</dt><dd>{credential.expiresAt ? formatDateTime(credential.expiresAt) : "Sem expiração"}</dd></div>
-                            <div><dt>Último uso</dt><dd>{credential.lastUsedAt ? formatDateTime(credential.lastUsedAt) : "Nunca"}</dd></div>
+                            <div><dt>{t("integrations.partners.expires")}</dt><dd>{credential.expiresAt ? formatDateTime(credential.expiresAt) : t("integrations.partners.noExpiry")}</dd></div>
+                            <div><dt>{t("integrations.partners.lastUse")}</dt><dd>{credential.lastUsedAt ? formatDateTime(credential.lastUsedAt) : t("integrations.partners.never")}</dd></div>
                           </dl>
-                          <span className={`partner-credential-status is-${state}`}>{credentialStateLabel(state)}</span>
+                          <span className={`partner-credential-status is-${state}`}>{credentialStateLabel(t, state)}</span>
                           {state === "active" && (
                             <button
                               type="button"
@@ -401,7 +439,10 @@ export function PartnerApplicationManager({ token, onCredentialSecret }: Props) 
                               onClick={() => void revokeCredential(application, credential)}
                               disabled={busy !== null}
                             >
-                              <Trash2 size={13} /> {busy === `credential:revoke:${credential.id}` ? "Revogando…" : "Revogar"}
+                              <Trash2 size={13} />{" "}
+                              {busy === `credential:revoke:${credential.id}`
+                                ? t("integrations.partners.revoking")
+                                : t("integrations.partners.revoke.action")}
                             </button>
                           )}
                         </li>
@@ -409,7 +450,13 @@ export function PartnerApplicationManager({ token, onCredentialSecret }: Props) 
                     })}
                   </ul>
                 )}
-                <footer><Clock3 size={13} /> Criada em {formatDateTime(application.createdAt)} · ID {shortId(application.id)}</footer>
+                <footer>
+                  <Clock3 size={13} />{" "}
+                  {t("integrations.partners.createdFooter", {
+                    date: formatDateTime(application.createdAt),
+                    id: shortId(application.id),
+                  })}
+                </footer>
               </div>
             </details>
           ))}
@@ -426,9 +473,10 @@ function ScopePicker({
   scopes: PartnerScope[];
   onChange: (scopes: PartnerScope[]) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <fieldset className="partner-scopes">
-      <legend>Escopos mínimos de leitura</legend>
+      <legend>{t("integrations.partners.scopeLegend")}</legend>
       {PARTNER_SCOPES.map((scope) => (
         <label key={scope}>
           <input
@@ -438,7 +486,7 @@ function ScopePicker({
               ? [...scopes, scope]
               : scopes.filter((item) => item !== scope))}
           />
-          <span><strong>{scopeLabels[scope]}</strong><code>{scope}</code></span>
+          <span><strong>{scopeLabel(t, scope)}</strong><code>{scope}</code></span>
         </label>
       ))}
     </fieldset>
@@ -456,18 +504,23 @@ function EnvironmentAndExpiry({
   onEnvironment: (environment: Environment) => void;
   onExpiry: (expiresAt: string) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <>
       <label>
-        Ambiente
+        {t("integrations.partners.environment.label")}
         <select value={environment} onChange={(event) => onEnvironment(event.target.value as Environment)}>
-          <option value="live">Live</option>
-          {!import.meta.env.PROD && <option value="test">Teste</option>}
+          <option value="live">{t("integrations.partners.environment.live")}</option>
+          {!import.meta.env.PROD && <option value="test">{t("integrations.partners.environment.test")}</option>}
         </select>
-        <small>{import.meta.env.PROD ? "Este ambiente emite somente chaves live." : "Teste fica isolado do ambiente live."}</small>
+        <small>
+          {import.meta.env.PROD
+            ? t("integrations.partners.environment.prodOnlyLive")
+            : t("integrations.partners.environment.testIsolated")}
+        </small>
       </label>
       <label>
-        Expiração opcional
+        {t("integrations.partners.environment.expiryLabel")}
         <input
           type="datetime-local"
           min={minimumLocalExpiry()}
@@ -498,16 +551,28 @@ function credentialState(credential: PartnerApplicationSummary["credentials"][nu
   return "active" as const;
 }
 
-function credentialStateLabel(state: ReturnType<typeof credentialState>) {
-  return ({ active: "Ativa", expired: "Expirada", revoked: "Revogada" } as const)[state];
+function credentialStateLabel(t: Translator, state: ReturnType<typeof credentialState>) {
+  return t(
+    ({
+      active: "integrations.partners.credentialState.active",
+      expired: "integrations.partners.credentialState.expired",
+      revoked: "integrations.partners.credentialState.revoked",
+    } as const)[state],
+  );
 }
 
-function partnerApplicationStatusLabel(status: PartnerApplicationSummary["status"]) {
-  return ({ ACTIVE: "Ativa", SUSPENDED: "Suspensa", REVOKED: "Revogada" } as const)[status];
+function partnerApplicationStatusLabel(t: Translator, status: PartnerApplicationSummary["status"]) {
+  return t(
+    ({
+      ACTIVE: "integrations.partners.status.active",
+      SUSPENDED: "integrations.partners.status.suspended",
+      REVOKED: "integrations.partners.status.revoked",
+    } as const)[status],
+  );
 }
 
-function branchName(branches: Array<{ id: string; name: string }> | undefined, branchId: string) {
-  return branches?.find((branch) => branch.id === branchId)?.name ?? "Filial específica";
+function branchName(t: Translator, branches: Array<{ id: string; name: string }> | undefined, branchId: string) {
+  return branches?.find((branch) => branch.id === branchId)?.name ?? t("integrations.partners.specificBranch");
 }
 
 function minimumLocalExpiry() {

@@ -1,19 +1,21 @@
 import { CircleHelp, ShieldCheck, TriangleAlert } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import type { CalibrationDomain, SelfAssessment } from "../../lib/api";
 
 /**
- * Metacognição (Fase 9 · Salto 4): a Sinapse sabe o que sabe e o que NÃO sabe.
- * Mostra a confiança por domínio e as lacunas — honestidade acima do chute.
+ * Metacognicao (Fase 9 · Salto 4): a Sinapse sabe o que sabe e o que NAO sabe.
+ * Mostra a confianca por dominio e as lacunas — honestidade acima do chute.
  */
 
-const TRUST_LABEL: Record<string, string> = {
-  trusted: "confio",
-  tentative: "calibrando",
-  blind: "não confio ainda",
+const TRUST_KEY: Record<string, string> = {
+  trusted: "brain.metacognition.trust.trusted",
+  tentative: "brain.metacognition.trust.tentative",
+  blind: "brain.metacognition.trust.blind",
 };
 const TrustIcon = { trusted: ShieldCheck, tentative: CircleHelp, blind: TriangleAlert };
 
 function Row({ d }: { d: CalibrationDomain }) {
+  const { t } = useTranslation();
   const Icon = TrustIcon[d.trust];
   return (
     <li className={`mc-row trust-${d.trust}`}>
@@ -23,7 +25,7 @@ function Row({ d }: { d: CalibrationDomain }) {
       <div className="mc-body">
         <div className="mc-top">
           <strong>{d.label}</strong>
-          <span className="mc-badge">{TRUST_LABEL[d.trust]}</span>
+          <span className="mc-badge">{TRUST_KEY[d.trust] ? t(TRUST_KEY[d.trust]) : d.trust}</span>
         </div>
         <span className="mc-note">{d.note}</span>
       </div>
@@ -32,6 +34,7 @@ function Row({ d }: { d: CalibrationDomain }) {
 }
 
 export function Metacognition({ data }: { data: SelfAssessment }) {
+  const { t } = useTranslation();
   return (
     <div className="metacog">
       <div className="mc-head">
@@ -39,7 +42,7 @@ export function Metacognition({ data }: { data: SelfAssessment }) {
           <strong>
             {data.overallConfidence != null ? `${Math.round(data.overallConfidence * 100)}%` : "—"}
           </strong>
-          <span>confiança medida</span>
+          <span>{t("brain.metacognition.measuredConfidence")}</span>
         </div>
         <p className="mc-headline">{data.headline}</p>
       </div>
@@ -53,7 +56,7 @@ export function Metacognition({ data }: { data: SelfAssessment }) {
       {data.curiosities.length > 0 && (
         <div className="mc-gaps">
           <span className="mc-gaps-tag">
-            <CircleHelp size={13} /> O que a Sinapse ainda quer aprender
+            <CircleHelp size={13} /> {t("brain.metacognition.wantsToLearn")}
           </span>
           <ul>
             {data.curiosities.map((c) => (

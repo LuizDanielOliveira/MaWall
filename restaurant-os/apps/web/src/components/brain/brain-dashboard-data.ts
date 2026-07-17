@@ -1,12 +1,13 @@
 /* -------------------------------------------------------------------------- */
-/* Painel "Cérebro Operacional" (tela de fora) — camada de dados.              */
-/* Tudo aqui vem de entidades reais; onde não existe um dado real equivalente  */
-/* (ex.: canal de entrega, meta de pedidos/hora), o campo é omitido em vez de  */
+/* Painel "Cerebro Operacional" (tela de fora) — camada de dados.              */
+/* Tudo aqui vem de entidades reais; onde nao existe um dado real equivalente  */
+/* (ex.: canal de entrega, meta de pedidos/hora), o campo e omitido em vez de  */
 /* inventado.                                                                  */
 /* -------------------------------------------------------------------------- */
 
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import { useAuth } from "../../auth/auth-context";
 import { api, type BrainState, type KitchenTicket, type RestaurantTable } from "../../lib/api";
 import { salonPulse, tableMeta } from "../../lib/floor-intel";
@@ -71,13 +72,17 @@ function elapsedLabel(seconds: number): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
-function ticketToFlow(ticket: KitchenTicket): FlowTicket {
+type Translator = (key: string, options?: Record<string, unknown>) => string;
+
+function ticketToFlow(t: Translator, ticket: KitchenTicket): FlowTicket {
   const item = ticket.items?.[0]?.orderItem;
   const extra = (ticket.items?.length ?? 0) - 1;
-  const name = item?.product?.name ? item.product.name + (extra > 0 ? ` +${extra}` : "") : "Item";
+  const name = item?.product?.name
+    ? item.product.name + (extra > 0 ? ` +${extra}` : "")
+    : t("waiter.common.itemFallback");
   const targetMin = item?.product?.preparationTimeMinutes ?? 12;
 
-  // Servido: mostra "há X" desde a entrega (humanizado), barra cheia.
+  // Servido: mostra "ha X" desde a entrega (humanizado), barra cheia.
   if (ticket.status === "DELIVERED" && ticket.deliveredAt) {
     const agoSec = Math.max(0, Math.floor((Date.now() - new Date(ticket.deliveredAt).getTime()) / 1000));
     return {
@@ -85,7 +90,10 @@ function ticketToFlow(ticket: KitchenTicket): FlowTicket {
       code: shortCode(ticket.orderId),
       name,
       table: getTableLabel(ticket),
-      elapsedLabel: agoSec < 90 ? `há ${elapsedLabel(agoSec)}` : formatDuration(minutesSince(ticket.deliveredAt)),
+      elapsedLabel:
+        agoSec < 90
+          ? t("brain.data.agoTime", { time: elapsedLabel(agoSec) })
+          : formatDuration(minutesSince(ticket.deliveredAt)),
       progress: 1,
     };
   }
@@ -106,12 +114,13 @@ export function useBrainDashboard(
   brain: BrainState | null,
   realtimeActive = false,
 ): BrainDashboardData {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const permissions = user?.permissions ?? [];
   const has = (perm: string) => permissions.includes(perm);
 
-  // Tempo real de verdade: com socket conectado, quem atualiza é a invalidação
-  // por evento (realtime-query-router); o polling vira só fallback offline.
+  // Tempo real de verdade: com socket conectado, quem atualiza e a invalidacao
+  // por evento (realtime-query-router); o polling vira so fallback offline.
   const tablesQuery = useQuery({
     queryKey: ["tables"],
     queryFn: () => api.tables(token as string),
@@ -145,7 +154,7 @@ export function useBrainDashboard(
 
   return useMemo(() => {
     const tables: RestaurantTable[] = tablesQuery.data ?? [];
-    // Produção completa: cozinha + bar (o cérebro conta os dois na carga).
+    // Producao completa: cozinha + bar (o cerebro conta os dois na carga).
     const kitchenTickets = [...(kitchenQuery.data ?? []), ...(barQuery.data ?? [])];
     const pulse = salonPulse(tables);
 
@@ -168,22 +177,24 @@ export function useBrainDashboard(
     }
     const pedidosAtivos = pedidosSent + pedidosInPrep;
     const pedidosSubLabel =
-      pedidosAtivos > 0 ? `${pedidosSent} enviado(s), ${pedidosInPrep} em preparo` : "nenhum pedido ativo";
+      pedidosAtivos > 0
+        ? t("brain.data.ordersSubLabel", { sent: pedidosSent, preparing: pedidosInPrep })
+        : t("brain.data.noActiveOrders");
 
-    // ---- Cozinha (produção) ----
-    const active = kitchenTickets.filter((t) => t.status !== "DELIVERED" && t.status !== "CANCELLED");
-    const fila = active.filter((t) => t.status === "OPEN");
-    const emPreparo = active.filter((t) => t.status === "IN_PREPARATION");
-    const pronto = active.filter((t) => t.status === "READY");
-    // Servido: só entregas recentes (últimas 2h) — é um quadro vivo, não histórico.
+    // ---- Cozinha (producao) ----
+    const active = kitchenTickets.filter((ticket) => ticket.status !== "DELIVERED" && ticket.status !== "CANCELLED");
+    const fila = active.filter((ticket) => ticket.status === "OPEN");
+    const emPreparo = active.filter((ticket) => ticket.status === "IN_PREPARATION");
+    const pronto = active.filter((ticket) => ticket.status === "READY");
+    // Servido: so entregas recentes (ultimas 2h) — e um quadro vivo, nao historico.
     const servido = kitchenTickets
-      .filter((t) => t.status === "DELIVERED" && t.deliveredAt && now - new Date(t.deliveredAt).getTime() < 2 * 3_600_000)
+      .filter((ticket) => ticket.status === "DELIVERED" && ticket.deliveredAt && now - new Date(ticket.deliveredAt).getTime() < 2 * 3_600_000)
       .sort((a, b) => (a.deliveredAt! < b.deliveredAt! ? 1 : -1))
       .slice(0, 6);
 
-    const overdueCount = emPreparo.filter((t) => {
-      const targetMin = t.items?.[0]?.orderItem?.product?.preparationTimeMinutes ?? 12;
-      return getTicketElapsedSeconds(t) / 60 > targetMin;
+    const overdueCount = emPreparo.filter((ticket) => {
+      const targetMin = ticket.items?.[0]?.orderItem?.product?.preparationTimeMinutes ?? 12;
+      return getTicketElapsedSeconds(ticket) / 60 > targetMin;
     }).length;
 
     // ---- Caixa ----
@@ -195,7 +206,7 @@ export function useBrainDashboard(
       }
     }
 
-    // ---- Faturamento do turno vs média real dos últimos turnos ----
+    // ---- Faturamento do turno vs media real dos ultimos turnos ----
     const shiftCurrent = shiftCurrentQuery.data ?? null;
     const pastShifts = (shiftsQuery.data ?? []).filter((s) => s.shift.id !== shiftCurrent?.shift.id);
     const avgGross =
@@ -221,7 +232,8 @@ export function useBrainDashboard(
         emPreparo: active.length,
         emPreparoNoPrazo: active.length - overdueCount,
         prontos: pronto.length,
-        prontosSubLabel: pronto.length > 0 ? "aguardando retirada" : "nenhum pronto agora",
+        prontosSubLabel:
+          pronto.length > 0 ? t("brain.data.awaitingPickup") : t("brain.data.noneReadyNow"),
         aguardPgto: pulse.payment,
         aguardPgtoCents,
         faturamentoCents,
@@ -237,12 +249,12 @@ export function useBrainDashboard(
         ritmoPedidos: ordersLastHour,
       },
       kitchenFlow: {
-        fila: fila.map(ticketToFlow),
-        emPreparo: emPreparo.map(ticketToFlow),
-        pronto: pronto.map(ticketToFlow),
-        servido: servido.map(ticketToFlow),
+        fila: fila.map((ticket) => ticketToFlow(t, ticket)),
+        emPreparo: emPreparo.map((ticket) => ticketToFlow(t, ticket)),
+        pronto: pronto.map((ticket) => ticketToFlow(t, ticket)),
+        servido: servido.map((ticket) => ticketToFlow(t, ticket)),
       },
       isLoading,
     };
-  }, [tablesQuery.data, tablesQuery.isLoading, kitchenQuery.data, kitchenQuery.isLoading, barQuery.data, barQuery.isLoading, shiftCurrentQuery.data, shiftsQuery.data, brain]);
+  }, [tablesQuery.data, tablesQuery.isLoading, kitchenQuery.data, kitchenQuery.isLoading, barQuery.data, barQuery.isLoading, shiftCurrentQuery.data, shiftsQuery.data, brain, t]);
 }

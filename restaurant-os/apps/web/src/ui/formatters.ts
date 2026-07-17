@@ -1,12 +1,12 @@
 /* ==========================================================================
- * Formatadores canônicos do RestaurantOS Design System.
- * Fonte ÚNICA de formatação — dinheiro, datas, duração, percentual, etc.
- * Outros módulos (billing/cash/documents utils) delegam para cá.
+ * Formatadores canonicos do RestaurantOS Design System.
+ * Fonte UNICA de formatacao — dinheiro, datas, duracao, percentual, etc.
+ * Outros modulos (billing/cash/documents utils) delegam para ca.
  *
- * A formatação é REGIONALIZADA: moeda, locale e fuso vêm das Configurações
- * da filial (Configurações → Geral) via `configureFormatting()`, chamado pelo
- * SettingsProvider. Como todo o app passa por estas funções, trocar a moeda
- * ou o locale nas Configurações reflete instantaneamente em todas as telas.
+ * A formatacao e REGIONALIZADA: moeda, locale e fuso vem das Configuracoes
+ * da filial (Configuracoes → Geral) via `configureFormatting()`, chamado pelo
+ * SettingsProvider. Como todo o app passa por estas funcoes, trocar a moeda
+ * ou o locale nas Configuracoes reflete instantaneamente em todas as telas.
  * ======================================================================== */
 
 type FormattingConfig = {
@@ -23,7 +23,7 @@ const DEFAULT_CONFIG: FormattingConfig = {
 
 let active: FormattingConfig = { ...DEFAULT_CONFIG };
 
-// Cache de Intl.NumberFormat por moeda (reconstruído quando o locale muda).
+// Cache de Intl.NumberFormat por moeda (reconstruido quando o locale muda).
 let currencyFormatters = new Map<string, Intl.NumberFormat>();
 
 function currencyFormatter(currency: string): Intl.NumberFormat {
@@ -43,9 +43,9 @@ function currencyFormatter(currency: string): Intl.NumberFormat {
 }
 
 /**
- * Define a regionalização ativa (moeda/locale/fuso) usada por todos os
- * formatadores. Idempotente: se nada mudar, não faz nada (barato chamar a cada
- * render). Chamado pelo SettingsProvider a partir das Configurações da filial.
+ * Define a regionalizacao ativa (moeda/locale/fuso) usada por todos os
+ * formatadores. Idempotente: se nada mudar, nao faz nada (barato chamar a cada
+ * render). Chamado pelo SettingsProvider a partir das Configuracoes da filial.
  */
 export function configureFormatting(partial: Partial<FormattingConfig>): void {
   const next: FormattingConfig = {
@@ -61,16 +61,29 @@ export function configureFormatting(partial: Partial<FormattingConfig>): void {
     return;
   }
   active = next;
-  // Locale mudou → invalida o cache de formatadores monetários.
+  // Locale mudou → invalida os caches de formatadores.
   currencyFormatters = new Map();
+  relativeTimeFormatter = null;
 }
 
-/** Regionalização ativa (somente leitura) — útil para defaults de UI. */
+let relativeTimeFormatter: Intl.RelativeTimeFormat | null = null;
+
+function rtf(): Intl.RelativeTimeFormat {
+  if (!relativeTimeFormatter) {
+    relativeTimeFormatter = new Intl.RelativeTimeFormat(active.locale, {
+      numeric: "auto",
+      style: "narrow",
+    });
+  }
+  return relativeTimeFormatter;
+}
+
+/** Regionalizacao ativa (somente leitura) — util para defaults de UI. */
 export function getActiveFormatting(): Readonly<FormattingConfig> {
   return active;
 }
 
-/** Valor monetário a partir de centavos. Usa a moeda ativa por padrão. */
+/** Valor monetario a partir de centavos. Usa a moeda ativa por padrao. */
 export function formatCurrency(
   cents: number,
   currency?: string,
@@ -85,16 +98,16 @@ export function formatCurrency(
         maximumFractionDigits: opts.maximumFractionDigits,
       }).format((cents ?? 0) / 100);
     } catch {
-      /* moeda inválida → cai no formatador padrão abaixo */
+      /* moeda invalida → cai no formatador padrao abaixo */
     }
   }
   return currencyFormatter(cur).format((cents ?? 0) / 100);
 }
 
-/** Alias histórico. */
+/** Alias historico. */
 export const formatMoney = formatCurrency;
 
-/** Converte texto digitado (R$, vírgula) em centavos. */
+/** Converte texto digitado (R$, virgula) em centavos. */
 export function parseMoneyToCents(value: string): number {
   const cleaned = value.replace(/[^\d,.-]/g, "");
   const normalized = cleaned.includes(",")
@@ -154,7 +167,7 @@ export function minutesSince(value?: string | null): number {
 }
 
 /**
- * Duração compacta para timers (mesa ocupada, etc.): "45min", "2h05".
+ * Duracao compacta para timers (mesa ocupada, etc.): "45min", "2h05".
  */
 export function formatElapsed(minutes: number): string {
   const m = Math.max(0, Math.round(minutes));
@@ -163,17 +176,18 @@ export function formatElapsed(minutes: number): string {
 }
 
 /**
- * Duração humanizada e COM TETO para "tempo atrás" — evita "há 9770 min".
- * Ex.: "agora", "há 5 min", "há 3h", "há 6 dias".
+ * Duracao humanizada e COM TETO para "tempo atras" — evita rotulos absurdos.
+ * Locale-aware via Intl.RelativeTimeFormat — segue o locale configurado da
+ * filial, sem arquivo de traducao.
  */
 export function formatDuration(minutes: number): string {
   const m = Math.max(0, Math.round(minutes));
-  if (m < 1) return "agora";
-  if (m < 60) return `há ${m} min`;
+  if (m < 1) return rtf().format(0, "minute");
+  if (m < 60) return rtf().format(-m, "minute");
   const hours = Math.floor(m / 60);
-  if (hours < 24) return `há ${hours}h`;
+  if (hours < 24) return rtf().format(-hours, "hour");
   const days = Math.floor(hours / 24);
-  return `há ${days} ${days === 1 ? "dia" : "dias"}`;
+  return rtf().format(-days, "day");
 }
 
 /** Igual ao acima, a partir de um timestamp ISO. */

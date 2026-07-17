@@ -1,14 +1,15 @@
 import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { Button } from "./Button";
 import { Modal } from "./Modal";
 
-/** Confirmação de ação (sensível/destrutiva). Pequeno, foco na decisão. */
+/** Confirmacao de acao (sensivel/destrutiva). Pequeno, foco na decisao. */
 export function ConfirmDialog({
   title,
   description,
   icon,
-  confirmLabel = "Confirmar",
-  cancelLabel = "Cancelar",
+  confirmLabel,
+  cancelLabel,
   tone = "primary",
   busy = false,
   onConfirm,
@@ -24,6 +25,7 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <Modal
       title={title}
@@ -33,14 +35,16 @@ export function ConfirmDialog({
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={busy}>
-            {cancelLabel}
+            {cancelLabel ?? t("ui.confirm.cancel")}
           </Button>
           <Button
             variant={tone === "danger" ? "danger" : "primary"}
             onClick={onConfirm}
             disabled={busy}
           >
-            {busy ? "Processando…" : confirmLabel}
+            {busy
+              ? t("ui.confirm.processing")
+              : (confirmLabel ?? t("ui.confirm.confirm"))}
           </Button>
         </>
       }

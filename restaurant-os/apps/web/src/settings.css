@@ -149,7 +149,7 @@
   padding: 2px 8px;
   border-radius: 999px;
   background: var(--ros-warning-soft);
-  color: #9a6c14;
+  color: var(--ros-warning);
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.02em;
@@ -179,7 +179,7 @@
   width: 21px;
   height: 21px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--ros-surface-raised);
   box-shadow: var(--ros-shadow-xs);
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }

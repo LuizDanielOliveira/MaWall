@@ -16,8 +16,8 @@ const activeDialogs: HTMLElement[] = [];
 const dialogRestoreTargets = new WeakMap<HTMLElement, HTMLElement | null>();
 
 /**
- * Lock composável usado por dialogs, command palette e navegação móvel.
- * Somente o primeiro consumidor captura o estilo original e somente o último
+ * Lock composavel usado por dialogs, command palette e navegacao movel.
+ * Somente o primeiro consumidor captura o estilo original e somente o ultimo
  * o restaura, evitando que fechar uma camada libere o scroll de outra.
  */
 export function acquireBodyScrollLock() {
@@ -53,7 +53,7 @@ function getFocusableElements(container: HTMLElement): HTMLElement[] {
 
 /**
  * Ciclo de acessibilidade compartilhado por dialogs especializados (drawer e
- * bottom sheet) que precisam preservar sua geometria própria.
+ * bottom sheet) que precisam preservar sua geometria propria.
  */
 export function useDialogLifecycle<T extends HTMLElement>(
   dialogRef: RefObject<T | null>,

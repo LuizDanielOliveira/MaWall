@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import "./restaurant-boot-screen.css";
 
 type RestaurantBootScreenProps = {
@@ -5,76 +6,27 @@ type RestaurantBootScreenProps = {
   phase?: "session" | "route" | "redirect";
 };
 
-const routeMessages: Array<{
+/** Mapeia a rota para o grupo de mensagens do boot (chaves i18n em boot.messages.*). */
+const routeMessageKeys: Array<{
   match: (path: string) => boolean;
-  eyebrow: string;
-  title: string;
-  detail: string;
+  key: string;
 }> = [
-  {
-    match: (path) => path.startsWith("/app/floor"),
-    eyebrow: "Sala viva",
-    title: "Abrindo o salão",
-    detail: "Sincronizando planta, mesas e prioridades.",
-  },
-  {
-    match: (path) => path.startsWith("/app/kitchen"),
-    eyebrow: "Produção",
-    title: "Preparando a cozinha",
-    detail: "Organizando fila, tempos e estações.",
-  },
-  {
-    match: (path) => path.startsWith("/app/bar"),
-    eyebrow: "Produção",
-    title: "Preparando o bar",
-    detail: "Conectando pedidos e ritmo de serviço.",
-  },
-  {
-    match: (path) => path.startsWith("/app/delivery"),
-    eyebrow: "Rotas ao vivo",
-    title: "Traçando a operação",
-    detail: "Atualizando entregas, equipe e território.",
-  },
-  {
-    match: (path) => path.startsWith("/waiter"),
-    eyebrow: "Atendimento",
-    title: "Abrindo o salão",
-    detail: "Levando mesas e pedidos para a sua jornada.",
-  },
-  {
-    match: (path) => path.startsWith("/platform"),
-    eyebrow: "Plataforma",
-    title: "Preparando o controle",
-    detail: "Carregando contas, segurança e governança.",
-  },
+  { match: (path) => path.startsWith("/app/floor"), key: "floor" },
+  { match: (path) => path.startsWith("/app/kitchen"), key: "kitchen" },
+  { match: (path) => path.startsWith("/app/bar"), key: "bar" },
+  { match: (path) => path.startsWith("/app/delivery"), key: "delivery" },
+  { match: (path) => path.startsWith("/waiter"), key: "waiter" },
+  { match: (path) => path.startsWith("/platform"), key: "platform" },
 ];
 
-function messageFor(
+function messageKeyFor(
   routePath: string,
   phase: RestaurantBootScreenProps["phase"],
 ) {
-  if (phase === "session") {
-    return {
-      eyebrow: "Acesso protegido",
-      title: "Reconectando a operação",
-      detail: "Validando identidade, filial e permissões.",
-    };
-  }
-
-  if (phase === "redirect") {
-    return {
-      eyebrow: "Jornada certa",
-      title: "Levando você ao salão",
-      detail: "Ajustando a experiência ao seu perfil.",
-    };
-  }
-
+  if (phase === "session") return "session";
+  if (phase === "redirect") return "redirect";
   return (
-    routeMessages.find(({ match }) => match(routePath)) ?? {
-      eyebrow: "Inteligência operacional",
-      title: "Colocando o turno em movimento",
-      detail: "Conectando salão, produção e gestão.",
-    }
+    routeMessageKeys.find(({ match }) => match(routePath))?.key ?? "default"
   );
 }
 
@@ -82,14 +34,15 @@ export function RestaurantBootScreen({
   routePath = "/",
   phase = "route",
 }: RestaurantBootScreenProps) {
-  const message = messageFor(routePath, phase);
+  const { t } = useTranslation();
+  const messageKey = messageKeyFor(routePath, phase);
 
   return (
     <main
       className="ros-boot-screen"
       data-boot-phase={phase}
       aria-busy="true"
-      aria-label="Restaurant OS está carregando"
+      aria-label={t("boot.loadingAria")}
     >
       <div className="ros-boot-grid" aria-hidden="true" />
 
@@ -133,9 +86,13 @@ export function RestaurantBootScreen({
           </svg>
         </div>
 
-        <p className="ros-boot-eyebrow">{message.eyebrow}</p>
-        <h1>{message.title}</h1>
-        <p className="ros-boot-detail">{message.detail}</p>
+        <p className="ros-boot-eyebrow">
+          {t(`boot.messages.${messageKey}.eyebrow`)}
+        </p>
+        <h1>{t(`boot.messages.${messageKey}.title`)}</h1>
+        <p className="ros-boot-detail">
+          {t(`boot.messages.${messageKey}.detail`)}
+        </p>
 
         <div className="ros-boot-progress" aria-hidden="true">
           <span />
@@ -144,7 +101,7 @@ export function RestaurantBootScreen({
 
       <footer className="ros-boot-footer" aria-hidden="true">
         <span>BR / 01</span>
-        <span>Feito para quem faz o serviço acontecer</span>
+        <span>{t("app.brand.tagline")}</span>
         <span>TLS</span>
       </footer>
     </main>

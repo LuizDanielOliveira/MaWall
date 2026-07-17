@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { Order } from "../../lib/api";
 import { activeOrderStatuses, isOrderLate } from "./orders.utils";
 
@@ -8,38 +9,39 @@ export function OrdersMetrics({
   orders: Order[];
   now: number;
 }) {
+  const { t } = useTranslation();
   const metrics = [
     {
       id: "active",
-      label: "Ativos",
+      label: t("orders.metrics.active"),
       value: orders.filter((order) => activeOrderStatuses.has(order.status))
         .length,
     },
     {
       id: "preparing",
-      label: "Em preparo",
+      label: t("orders.metrics.preparing"),
       value: orders.filter((order) =>
         ["SENT", "IN_PREPARATION", "PARTIALLY_READY"].includes(order.status),
       ).length,
     },
     {
       id: "ready",
-      label: "Prontos",
+      label: t("orders.metrics.ready"),
       value: orders.filter((order) => order.status === "READY").length,
     },
     {
       id: "delivered",
-      label: "Entregues",
+      label: t("orders.metrics.delivered"),
       value: orders.filter((order) => order.status === "DELIVERED").length,
     },
     {
       id: "cancelled",
-      label: "Cancelados",
+      label: t("orders.metrics.cancelled"),
       value: orders.filter((order) => order.status === "CANCELLED").length,
     },
     {
       id: "late",
-      label: "Atrasados",
+      label: t("orders.metrics.late"),
       value: orders.filter((order) => isOrderLate(order, now)).length,
       alert: true,
     },

@@ -47,6 +47,8 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import {
   api,
   type FloorMap,
@@ -78,7 +80,7 @@ type FloorMapCanvasProps = {
   onRefresh: () => Promise<void> | void;
   canEdit?: boolean;
   onEditorModeChange?: (editing: boolean) => void;
-  /** Abre já no modo edição (o SalonView usa o canvas só como editor de layout). */
+  /** Abre ja no modo edicao (o SalonView usa o canvas so como editor de layout). */
   defaultEditorMode?: boolean;
 };
 
@@ -154,58 +156,55 @@ const STAGE_MIN_HEIGHT = 420;
 const EMPTY_STAGE_WIDTH = 860;
 const EMPTY_STAGE_HEIGHT = 480;
 
-const statusLabel: Record<TableStatus, string> = {
-  AVAILABLE: 'Disponível',
-  OCCUPIED: 'Ocupada',
-  WAITING_SERVICE: 'Chamando',
-  ORDER_IN_PROGRESS: 'Em preparo',
-  WAITING_PAYMENT: 'Pagamento',
-  DIRTY: 'Suja',
-  BLOCKED: 'Bloqueada',
+const statusKeys: Record<TableStatus, string> = {
+  AVAILABLE: 'available',
+  OCCUPIED: 'occupied',
+  WAITING_SERVICE: 'waitingService',
+  ORDER_IN_PROGRESS: 'orderInProgress',
+  WAITING_PAYMENT: 'waitingPayment',
+  DIRTY: 'dirty',
+  BLOCKED: 'blocked',
 };
 
-const statusHint: Record<TableStatus, string> = {
-  AVAILABLE: 'Livre para abrir atendimento.',
-  OCCUPIED: 'Mesa em atendimento.',
-  WAITING_SERVICE: 'Cliente precisa de atendimento.',
-  ORDER_IN_PROGRESS: 'Há pedido em preparo.',
-  WAITING_PAYMENT: 'Conta solicitada.',
-  DIRTY: 'Mesa precisa ser limpa.',
-  BLOCKED: 'Mesa indisponível.',
+function statusLabelOf(t: TFunction, status: TableStatus) {
+  return t(`floor.canvas.status.${statusKeys[status]}`);
+}
+
+function statusHintOf(t: TFunction, status: TableStatus) {
+  return t(`floor.canvas.statusHint.${statusKeys[status]}`);
+}
+
+function shortStatusLabelOf(t: TFunction, status: TableStatus) {
+  return t(`floor.canvas.statusShort.${statusKeys[status]}`);
+}
+
+const shapeValues = ['round', 'square', 'rect'] as const;
+
+function shapeLabelOf(t: TFunction, shape: string) {
+  return t(`floor.canvas.shape.${shape}`);
+}
+
+const objectTypeKeys: Record<string, string> = {
+  wall: 'wall',
+  divider: 'divider',
+  door: 'door',
+  window: 'window',
+  bar: 'bar',
+  kitchen: 'kitchen',
+  cashier: 'cashier',
+  bathroom: 'bathroom',
+  plant: 'plant',
+  sofa: 'sofa',
+  area: 'area',
+  text: 'text',
+  entrance: 'entrance',
+  exit: 'exit',
 };
 
-const shortStatusLabel: Record<TableStatus, string> = {
-  AVAILABLE: 'Livre',
-  OCCUPIED: 'Ocupada',
-  WAITING_SERVICE: 'Chamou',
-  ORDER_IN_PROGRESS: 'Preparo',
-  WAITING_PAYMENT: 'Pagamento',
-  DIRTY: 'Suja',
-  BLOCKED: 'Bloqueada',
-};
-
-const shapeLabels: Record<string, string> = {
-  round: 'Redonda',
-  square: 'Quadrada',
-  rect: 'Retangular',
-};
-
-const objectTypeLabels: Record<string, string> = {
-  wall: 'Parede',
-  divider: 'Divisoria',
-  door: 'Porta',
-  window: 'Janela',
-  bar: 'Bar',
-  kitchen: 'Cozinha',
-  cashier: 'Caixa',
-  bathroom: 'Banheiro',
-  plant: 'Planta',
-  sofa: 'Sofa',
-  area: 'Area',
-  text: 'Texto',
-  entrance: 'Entrada',
-  exit: 'Saida',
-};
+function objectTypeLabelOf(t: TFunction, type: string): string | undefined {
+  const key = objectTypeKeys[type];
+  return key ? t(`floor.objectType.${key}`) : undefined;
+}
 
 const objectTypeIcons: Record<string, typeof ChefHat> = {
   door: DoorOpen,
@@ -221,11 +220,9 @@ const objectTypeIcons: Record<string, typeof ChefHat> = {
   exit: LogOut,
 };
 
-const priorityLabel: Record<FloorPriority, string> = {
-  high: 'Alta',
-  medium: 'Media',
-  low: 'Baixa',
-};
+function priorityLabelOf(t: TFunction, priority: FloorPriority) {
+  return t(`floor.canvas.priority.${priority}`);
+}
 
 type SeatSpot = { x: number; y: number; angle: number };
 
@@ -279,28 +276,27 @@ const ambientParticles = Array.from({ length: 16 }, (_, index) => ({
 
 const objectPresets: Array<{
   type: string;
-  label: string;
   width: number;
   height: number;
 }> = [
-  { type: 'wall', label: 'Parede', width: 220, height: 18 },
-  { type: 'divider', label: 'Divisoria', width: 180, height: 14 },
-  { type: 'door', label: 'Porta', width: 72, height: 18 },
-  { type: 'window', label: 'Janela', width: 120, height: 16 },
-  { type: 'bar', label: 'Bar', width: 180, height: 72 },
-  { type: 'kitchen', label: 'Cozinha', width: 190, height: 90 },
-  { type: 'cashier', label: 'Caixa', width: 96, height: 72 },
-  { type: 'bathroom', label: 'Banheiro', width: 112, height: 76 },
-  { type: 'plant', label: 'Planta', width: 54, height: 54 },
-  { type: 'sofa', label: 'Sofa', width: 150, height: 62 },
-  { type: 'area', label: 'Area', width: 260, height: 150 },
-  { type: 'text', label: 'Texto', width: 140, height: 42 },
+  { type: 'wall', width: 220, height: 18 },
+  { type: 'divider', width: 180, height: 14 },
+  { type: 'door', width: 72, height: 18 },
+  { type: 'window', width: 120, height: 16 },
+  { type: 'bar', width: 180, height: 72 },
+  { type: 'kitchen', width: 190, height: 90 },
+  { type: 'cashier', width: 96, height: 72 },
+  { type: 'bathroom', width: 112, height: 76 },
+  { type: 'plant', width: 54, height: 54 },
+  { type: 'sofa', width: 150, height: 62 },
+  { type: 'area', width: 260, height: 150 },
+  { type: 'text', width: 140, height: 42 },
 ];
 
-function createEmptyNewTableDraft(tablesCount: number): NewTableDraft {
+function createEmptyNewTableDraft(tablesCount: number, t: TFunction): NewTableDraft {
   return {
     code: String(tablesCount + 1).padStart(2, '0'),
-    name: `Mesa ${tablesCount + 1}`,
+    name: t('floor.common.table', { code: tablesCount + 1 }),
     capacity: 4,
     minCapacity: 1,
     x: 128,
@@ -323,6 +319,7 @@ export function FloorMapCanvas({
   onEditorModeChange,
   defaultEditorMode = false,
 }: FloorMapCanvasProps) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const pointerRef = useRef<PointerDraft | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -353,7 +350,7 @@ export function FloorMapCanvas({
   const [tableSearch, setTableSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<TableStatus | 'ALL'>('ALL');
   const [showCreateForm, setShowCreateForm] = useState(false);
-  const [newTableDraft, setNewTableDraft] = useState<NewTableDraft>(() => createEmptyNewTableDraft(tables.length));
+  const [newTableDraft, setNewTableDraft] = useState<NewTableDraft>(() => createEmptyNewTableDraft(tables.length, t));
   const [tableDraft, setTableDraft] = useState({
     code: '',
     name: '',
@@ -379,7 +376,7 @@ export function FloorMapCanvas({
     staleTime: 60_000,
   });
 
-  // Mesas com reserva confirmada começando entre -15min e +2h (badge no mapa).
+  // Mesas com reserva confirmada comecando entre -15min e +2h (badge no mapa).
   const reservedTableIds = useMemo(() => {
     const ids = new Set<string>();
     if (!showReservationBadges) return ids;
@@ -404,17 +401,17 @@ export function FloorMapCanvas({
   const baseFloorObjects = useMemo(() => {
     return (activeMap?.objects ?? [])
       .filter((object) => !object.tableId && (object.type ?? 'object') !== 'table')
-      .map((object, index) => buildVisualObject(object, index));
-  }, [activeMap]);
+      .map((object, index) => buildVisualObject(object, index, t));
+  }, [activeMap, t]);
 
-  // Mantém edições em andamento a salvo de refetches em tempo real: se há mudanças
-  // não salvas no editor, NÃO reconstruir as posições (senão "muda tudo" sozinho).
+  // Mantem edicoes em andamento a salvo de refetches em tempo real: se ha mudancas
+  // nao salvas no editor, NAO reconstruir as posicoes (senao "muda tudo" sozinho).
   const dirtyRef = useRef(false);
   useEffect(() => {
     dirtyRef.current = dirty;
   }, [dirty]);
 
-  // Modo Foco: vira tela cheia e reajusta o salão ao novo espaço.
+  // Modo Foco: vira tela cheia e reajusta o salao ao novo espaco.
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle('floor-focus-mode', focusMode);
@@ -467,8 +464,8 @@ export function FloorMapCanvas({
   }, [baseFloorObjects]);
 
   useEffect(() => {
-    setNewTableDraft(createEmptyNewTableDraft(tables.length));
-  }, [tables.length]);
+    setNewTableDraft(createEmptyNewTableDraft(tables.length, t));
+  }, [tables.length, t]);
 
   useEffect(() => {
     const viewport = viewportRef.current;
@@ -644,9 +641,9 @@ export function FloorMapCanvas({
     const contentWidth = Math.ceil(Math.max(maxX + STAGE_PADDING, STAGE_MIN_WIDTH));
     const contentHeight = Math.ceil(Math.max(maxY + STAGE_PADDING, STAGE_MIN_HEIGHT));
 
-    // Operação: ancorar nas dimensões SALVAS do layout para a visão ficar idêntica
-    // ao que foi arrumado/salvo — sem re-centralizar/re-escalar a cada mudança de
-    // status ou refetch em tempo real. Só cresce se uma mesa estiver além do salvo.
+    // Operacao: ancorar nas dimensoes SALVAS do layout para a visao ficar identica
+    // ao que foi arrumado/salvo — sem re-centralizar/re-escalar a cada mudanca de
+    // status ou refetch em tempo real. So cresce se uma mesa estiver alem do salvo.
     if (!editorMode) {
       const savedWidth = numberFrom(activeMap?.data?.width, 0);
       const savedHeight = numberFrom(activeMap?.data?.height, 0);
@@ -698,18 +695,18 @@ export function FloorMapCanvas({
     return roundNumber(clamp(Math.min(horizontal, vertical), 0.34, 1.45));
   }, [stageSize.width, stageSize.height, viewportSize.width, viewportSize.height]);
 
-  // Operação: encaixa o salão inteiro na tela (sem scroll) até o usuário dar zoom manual.
+  // Operacao: encaixa o salao inteiro na tela (sem scroll) ate o usuario dar zoom manual.
   useEffect(() => {
     if (editorMode || !autoFit) return;
     setZoom((current) => (Math.abs(current - fitZoom) < 0.005 ? current : fitZoom));
   }, [autoFit, editorMode, fitZoom]);
 
-  // Ao voltar para operação, religa o auto-fit.
+  // Ao voltar para operacao, religa o auto-fit.
   useEffect(() => {
     if (!editorMode) setAutoFit(true);
   }, [editorMode]);
 
-  // Inteligência operacional viva, derivada das mesas reais.
+  // Inteligencia operacional viva, derivada das mesas reais.
   const rankedTables = useMemo(() => {
     return tables
       .map((table) => {
@@ -758,11 +755,11 @@ export function FloorMapCanvas({
     if (activeMap) return activeMap;
 
     if (!token) {
-      throw new Error('Token ausente. Faça login novamente.');
+      throw new Error(t('floor.canvas.messages.tokenMissing'));
     }
 
     return api.createFloorMap(token, {
-      name: 'Layout Principal',
+      name: t('floor.canvas.newMapName'),
       isActive: true,
       data: {
         version: 1,
@@ -777,12 +774,12 @@ export function FloorMapCanvas({
     event.preventDefault();
 
     if (!token) {
-      setMessage('Token ausente. Faça login novamente.');
+      setMessage(t('floor.canvas.messages.tokenMissing'));
       return;
     }
 
     if (!newTableDraft.code.trim()) {
-      setMessage('Informe o código da mesa.');
+      setMessage(t('floor.canvas.messages.codeRequired'));
       return;
     }
 
@@ -791,7 +788,7 @@ export function FloorMapCanvas({
     );
 
     if (duplicate) {
-      setMessage('Já existe uma mesa com esse código.');
+      setMessage(t('floor.canvas.messages.duplicateCode'));
       return;
     }
 
@@ -802,7 +799,9 @@ export function FloorMapCanvas({
       const map = await ensureActiveMap();
       const table = await api.createTable(token, {
         code: newTableDraft.code.trim(),
-        name: newTableDraft.name.trim() || `Mesa ${newTableDraft.code.trim()}`,
+        name:
+          newTableDraft.name.trim() ||
+          t('floor.common.table', { code: newTableDraft.code.trim() }),
         capacity: Number(newTableDraft.capacity),
         minCapacity: Number(newTableDraft.minCapacity),
         sortOrder: tables.length + 1,
@@ -820,7 +819,7 @@ export function FloorMapCanvas({
       };
 
       const tableObjects = [
-        ...visualTables.map((item, index) => tableLayoutToInput(item, index)),
+        ...visualTables.map((item, index) => tableLayoutToInput(item, index, t)),
         tableLayoutToInput(
           {
             ...createdLayout,
@@ -828,10 +827,11 @@ export function FloorMapCanvas({
             hasRealObject: true,
           },
           visualTables.length,
+          t,
         ),
       ];
 
-      const floorObjects = visualObjects.map((object, index) => floorObjectToInput(object, index));
+      const floorObjects = visualObjects.map((object, index) => floorObjectToInput(object, index, t));
 
       await api.saveFloorMapLayout(token, map.id, {
         objects: [...floorObjects, ...tableObjects],
@@ -856,9 +856,9 @@ export function FloorMapCanvas({
 
       await refreshMap();
 
-      setMessage('Mesa criada e posicionada no layout.');
+      setMessage(t('floor.canvas.messages.tableCreated'));
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Erro ao criar mesa.');
+      setMessage(err instanceof Error ? err.message : t('floor.canvas.messages.createError'));
     } finally {
       setSaving(false);
     }
@@ -880,9 +880,9 @@ export function FloorMapCanvas({
       });
 
       await refreshMap();
-      setMessage('Dados da mesa atualizados.');
+      setMessage(t('floor.canvas.messages.tableUpdated'));
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Erro ao alterar mesa.');
+      setMessage(err instanceof Error ? err.message : t('floor.canvas.messages.updateError'));
     } finally {
       setSaving(false);
     }
@@ -894,12 +894,14 @@ export function FloorMapCanvas({
     const hasSession = Boolean(selectedTable.currentSessionId || selectedTable.sessions?.length);
 
     if (hasSession) {
-      setMessage('Mesa com sessão ou histórico não deve ser excluída.');
+      setMessage(t('floor.canvas.messages.hasSessionNoDelete'));
       return;
     }
 
     const confirmed = window.confirm(
-      `Excluir ${selectedTable.name ?? `Mesa ${selectedTable.code}`}? Essa ação só deve ser usada para mesa criada por engano e sem histórico.`,
+      t('floor.canvas.messages.confirmDelete', {
+        table: selectedTable.name ?? t('floor.common.table', { code: selectedTable.code }),
+      }),
     );
 
     if (!confirmed) return;
@@ -910,9 +912,9 @@ export function FloorMapCanvas({
     try {
       await api.deleteTable(token, selectedTable.id);
       await refreshMap();
-      setMessage('Mesa excluída.');
+      setMessage(t('floor.canvas.messages.tableDeleted'));
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Erro ao excluir mesa.');
+      setMessage(err instanceof Error ? err.message : t('floor.canvas.messages.deleteError'));
     } finally {
       setSaving(false);
     }
@@ -938,12 +940,12 @@ export function FloorMapCanvas({
 
     setDraftLayouts(next);
     setDirty(true);
-    setMessage('Layout reorganizado. Salve para persistir.');
+    setMessage(t('floor.canvas.messages.rearranged'));
   }
 
   async function handleSaveLayout() {
     if (!token) {
-      setMessage('Token ausente. Faça login novamente.');
+      setMessage(t('floor.canvas.messages.tokenMissing'));
       return;
     }
 
@@ -952,10 +954,10 @@ export function FloorMapCanvas({
 
     try {
       const map = await ensureActiveMap();
-      const floorObjects = visualObjects.map((object, index) => floorObjectToInput(object, index));
+      const floorObjects = visualObjects.map((object, index) => floorObjectToInput(object, index, t));
 
       const tableObjects: FloorMapLayoutObjectInput[] = visualTables.map((item, index) =>
-        tableLayoutToInput(item, index),
+        tableLayoutToInput(item, index, t),
       );
 
       await api.saveFloorMapLayout(token, map.id, {
@@ -973,9 +975,9 @@ export function FloorMapCanvas({
       setSelectedObjectId(null);
       setDirty(false);
       await refreshMap();
-      setMessage('Layout salvo.');
+      setMessage(t('floor.canvas.messages.layoutSaved'));
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Erro ao salvar layout.');
+      setMessage(err instanceof Error ? err.message : t('floor.canvas.messages.saveError'));
     } finally {
       setSaving(false);
     }
@@ -1005,7 +1007,7 @@ export function FloorMapCanvas({
     pointerRef.current = null;
     setDraftLayouts(next);
     setDraftObjects(nextObjects);
-    setNewTableDraft(createEmptyNewTableDraft(tables.length));
+    setNewTableDraft(createEmptyNewTableDraft(tables.length, t));
 
     if (selectedTable) {
       setTableDraft({
@@ -1074,7 +1076,7 @@ export function FloorMapCanvas({
       [id]: {
         id,
         type: preset.type,
-        label: preset.label,
+        label: objectTypeLabelOf(t, preset.type) ?? t('floor.common.objectFallback'),
         x: snap(center.x),
         y: snap(center.y),
         width: preset.width,
@@ -1101,7 +1103,7 @@ export function FloorMapCanvas({
       [id]: {
         ...selectedObject,
         id,
-        label: `${selectedObject.label} copia`,
+        label: t('floor.canvas.copySuffix', { label: selectedObject.label }),
         x: snap(selectedObject.x + 34),
         y: snap(selectedObject.y + 34),
         zIndex: selectedObject.zIndex + 1,
@@ -1125,7 +1127,7 @@ export function FloorMapCanvas({
 
     setSelectedObjectId(null);
     setDirty(true);
-    setMessage('Objeto removido do layout. Salve para persistir.');
+    setMessage(t('floor.canvas.messages.objectRemoved'));
   }
 
   function zoomBy(delta: number) {
@@ -1440,15 +1442,16 @@ export function FloorMapCanvas({
     >
       <div className="floor-map-toolbar">
         <div>
-          <strong>Salão visual</strong>
+          <strong>{t('floor.canvas.toolbar.title')}</strong>
           <span>
-            {tables.length} mesas · {areaCount || 1} área
-            {areaCount === 1 ? '' : 's'} · {editorMode ? 'modo edição' : 'tempo real'}
+            {t('floor.canvas.toolbar.tables', { count: tables.length })} ·{' '}
+            {t('floor.canvas.toolbar.areas', { count: areaCount || 1 })} ·{' '}
+            {editorMode ? t('floor.canvas.toolbar.modeEdit') : t('floor.canvas.toolbar.modeLive')}
           </span>
         </div>
 
         {!editorMode && (
-          <div className="gmap-mode-toggle" role="group" aria-label="Modo de visualização">
+          <div className="gmap-mode-toggle" role="group" aria-label={t('floor.canvas.toolbar.viewAria')}>
             <button
               type="button"
               className={viewMode === 'operation' ? 'is-active' : ''}
@@ -1456,7 +1459,7 @@ export function FloorMapCanvas({
               onClick={() => setViewMode('operation')}
             >
               <Radar size={15} />
-              Operação
+              {t('floor.canvas.toolbar.operation')}
             </button>
             <button
               type="button"
@@ -1465,7 +1468,7 @@ export function FloorMapCanvas({
               onClick={() => setViewMode('xray')}
             >
               <ScanLine size={15} />
-              Raio-X
+              {t('floor.canvas.toolbar.xray')}
             </button>
             <button
               type="button"
@@ -1474,7 +1477,7 @@ export function FloorMapCanvas({
               onClick={() => setViewMode('heatmap')}
             >
               <Flame size={15} />
-              Calor
+              {t('floor.canvas.toolbar.heat')}
             </button>
           </div>
         )}
@@ -1483,7 +1486,7 @@ export function FloorMapCanvas({
           <div
             className="gmap-heat-filter"
             role="group"
-            aria-label="Dimensão do mapa de calor"
+            aria-label={t('floor.canvas.toolbar.heatAria')}
             title={heatModeHint[heatMode]}
           >
             {(['consumo', 'permanencia', 'atraso', 'movimento'] as HeatMode[]).map(
@@ -1505,24 +1508,24 @@ export function FloorMapCanvas({
         <div className="floor-map-editor-actions">
           <span className="floor-map-toolbar-badge">
             <Layers3 size={14} />
-            Layout v{activeMap?.version ?? 1}
+            {t('floor.canvas.toolbar.layoutVersion', { version: activeMap?.version ?? 1 })}
           </span>
 
           {!editorMode && (
             <button
               className={`map-action-button${focusMode ? ' is-primary' : ''}`}
               onClick={() => setFocusMode((current) => !current)}
-              title={focusMode ? 'Sair do modo foco (Esc)' : 'Modo foco operacional'}
+              title={focusMode ? t('floor.canvas.toolbar.exitFocusTitle') : t('floor.canvas.toolbar.focusTitle')}
             >
               {focusMode ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-              {focusMode ? 'Sair do foco' : 'Foco'}
+              {focusMode ? t('floor.canvas.toolbar.exitFocus') : t('floor.canvas.toolbar.focus')}
             </button>
           )}
 
           {!editorMode && canEdit && (
             <button className="map-action-button is-primary" onClick={() => setEditorMode(true)} disabled={saving}>
               <Edit3 size={15} />
-              Editar mapa
+              {t('floor.canvas.toolbar.editMap')}
             </button>
           )}
 
@@ -1534,17 +1537,17 @@ export function FloorMapCanvas({
                 disabled={saving}
               >
                 <Plus size={15} />
-                Nova mesa
+                {t('floor.canvas.toolbar.newTable')}
               </button>
 
               <button className="map-action-button" onClick={handleRearrange} disabled={saving}>
                 <Undo2 size={15} />
-                Reorganizar
+                {t('floor.canvas.toolbar.rearrange')}
               </button>
 
               <button className="map-action-button" onClick={cancelEditing} disabled={saving}>
                 <X size={15} />
-                Cancelar
+                {t('floor.canvas.toolbar.cancel')}
               </button>
 
               <button
@@ -1553,7 +1556,7 @@ export function FloorMapCanvas({
                 disabled={saving || !dirty}
               >
                 <Save size={15} />
-                {saving ? 'Salvando...' : 'Salvar layout'}
+                {saving ? t('floor.canvas.toolbar.saving') : t('floor.canvas.toolbar.saveLayout')}
               </button>
             </>
           )}
@@ -1567,7 +1570,7 @@ export function FloorMapCanvas({
             <input
               value={tableSearch}
               onChange={(event) => setTableSearch(event.target.value)}
-              placeholder="Buscar mesa ou área"
+              placeholder={t('floor.canvas.strip.searchPlaceholder')}
             />
           </label>
 
@@ -1577,22 +1580,22 @@ export function FloorMapCanvas({
               value={statusFilter}
               onChange={(event) => setStatusFilter(event.target.value as TableStatus | 'ALL')}
             >
-              <option value="ALL">Todas as mesas</option>
-              {Object.entries(statusLabel).map(([status, label]) => (
+              <option value="ALL">{t('floor.canvas.strip.allTables')}</option>
+              {Object.keys(statusKeys).map((status) => (
                 <option key={status} value={status}>
-                  {label}
+                  {statusLabelOf(t, status as TableStatus)}
                 </option>
               ))}
             </select>
           </label>
 
-          <div className="floor-map-navigation" role="toolbar" aria-label="Navegação do mapa">
+          <div className="floor-map-navigation" role="toolbar" aria-label={t('floor.canvas.strip.navAria')}>
             <button
               type="button"
               className={editorTool === 'select' ? 'is-active' : ''}
               aria-pressed={editorTool === 'select'}
               onClick={() => setEditorTool('select')}
-              title="Selecionar mesa"
+              title={t('floor.canvas.strip.selectTool')}
             >
               <MousePointer2 size={15} />
             </button>
@@ -1601,24 +1604,27 @@ export function FloorMapCanvas({
               className={editorTool === 'pan' ? 'is-active' : ''}
               aria-pressed={editorTool === 'pan'}
               onClick={() => setEditorTool('pan')}
-              title="Mover mapa"
+              title={t('floor.canvas.strip.panTool')}
             >
               <Hand size={15} />
             </button>
-            <button type="button" onClick={() => zoomBy(-0.1)} title="Reduzir zoom">
+            <button type="button" onClick={() => zoomBy(-0.1)} title={t('floor.canvas.strip.zoomOut')}>
               <ZoomOut size={15} />
             </button>
             <strong>{Math.round(zoom * 100)}%</strong>
-            <button type="button" onClick={() => zoomBy(0.1)} title="Aumentar zoom">
+            <button type="button" onClick={() => zoomBy(0.1)} title={t('floor.canvas.strip.zoomIn')}>
               <ZoomIn size={15} />
             </button>
-            <button type="button" onClick={fitStageToViewport} title="Ajustar à tela">
+            <button type="button" onClick={fitStageToViewport} title={t('floor.canvas.strip.fit')}>
               <Maximize2 size={15} />
             </button>
           </div>
 
           <span className="floor-visible-count">
-            {displayedVisualTables.length} de {tables.length}
+            {t('floor.canvas.strip.visibleCount', {
+              visible: displayedVisualTables.length,
+              total: tables.length,
+            })}
           </span>
         </div>
       )}
@@ -1626,8 +1632,8 @@ export function FloorMapCanvas({
       {mapUnavailable && (
         <div className="floor-map-warning" role="alert">
           <div>
-            <strong>Nenhum mapa ativo encontrado.</strong>
-            <span>Crie um layout base para começar a posicionar as mesas.</span>
+            <strong>{t('floor.canvas.warning.title')}</strong>
+            <span>{t('floor.canvas.warning.body')}</span>
           </div>
           <button
             onClick={() => {
@@ -1635,7 +1641,7 @@ export function FloorMapCanvas({
             }}
             disabled={saving}
           >
-            Criar mapa base
+            {t('floor.canvas.warning.cta')}
           </button>
         </div>
       )}
@@ -1643,13 +1649,13 @@ export function FloorMapCanvas({
       {editorMode && (
         <div className="floor-edit-hint">
           <Grip size={16} />
-          <span>Clique seleciona. Arrasto real move, redimensiona ou gira.</span>
-          <div className="floor-tool-toggle" role="toolbar" aria-label="Ferramenta do editor">
+          <span>{t('floor.canvas.hint.drag')}</span>
+          <div className="floor-tool-toggle" role="toolbar" aria-label={t('floor.canvas.hint.toolAria')}>
             <button
               className={editorTool === 'select' ? 'is-active' : ''}
               aria-pressed={editorTool === 'select'}
               onClick={() => setEditorTool('select')}
-              title="Selecionar e editar"
+              title={t('floor.canvas.hint.selectTitle')}
               type="button"
             >
               <MousePointer2 size={15} />
@@ -1658,7 +1664,7 @@ export function FloorMapCanvas({
               className={editorTool === 'pan' ? 'is-active' : ''}
               aria-pressed={editorTool === 'pan'}
               onClick={() => setEditorTool('pan')}
-              title="Mover tela"
+              title={t('floor.canvas.hint.panTitle')}
               type="button"
             >
               <Hand size={15} />
@@ -1666,25 +1672,25 @@ export function FloorMapCanvas({
           </div>
           <label>
             <input type="checkbox" checked={snapToGrid} onChange={(event) => setSnapToGrid(event.target.checked)} />
-            Encaixar na grade
+            {t('floor.canvas.hint.snap')}
           </label>
           <input
             type="number"
             min={4}
             max={80}
-            aria-label="Tamanho da grade em pixels"
+            aria-label={t('floor.canvas.hint.gridSizeAria')}
             value={gridSize}
             onChange={(event) => setGridSize(Number(event.target.value))}
           />
-          <div className="floor-zoom-controls" role="toolbar" aria-label="Zoom do mapa">
-            <button type="button" onClick={() => zoomBy(-0.1)} title="Reduzir zoom">
+          <div className="floor-zoom-controls" role="toolbar" aria-label={t('floor.canvas.hint.zoomAria')}>
+            <button type="button" onClick={() => zoomBy(-0.1)} title={t('floor.canvas.strip.zoomOut')}>
               <ZoomOut size={15} />
             </button>
             <strong>{Math.round(zoom * 100)}%</strong>
-            <button type="button" onClick={() => zoomBy(0.1)} title="Aumentar zoom">
+            <button type="button" onClick={() => zoomBy(0.1)} title={t('floor.canvas.strip.zoomIn')}>
               <ZoomIn size={15} />
             </button>
-            <button type="button" onClick={fitStageToViewport} title="Ajustar à tela">
+            <button type="button" onClick={fitStageToViewport} title={t('floor.canvas.strip.fit')}>
               <Maximize2 size={15} />
             </button>
           </div>
@@ -1692,13 +1698,13 @@ export function FloorMapCanvas({
       )}
 
       {editorMode && (
-        <div className="floor-object-palette" role="toolbar" aria-label="Paleta de objetos do salão">
-          <span className="panel-kicker">Objetos do salao</span>
+        <div className="floor-object-palette" role="toolbar" aria-label={t('floor.canvas.palette.aria')}>
+          <span className="panel-kicker">{t('floor.canvas.palette.kicker')}</span>
           <div>
             {objectPresets.map((preset) => (
               <button key={preset.type} type="button" onClick={() => handleAddObject(preset.type)} disabled={saving}>
                 <Plus size={14} />
-                {preset.label}
+                {objectTypeLabelOf(t, preset.type) ?? t('floor.common.objectFallback')}
               </button>
             ))}
           </div>
@@ -1708,12 +1714,12 @@ export function FloorMapCanvas({
       {editorMode && showCreateForm && (
         <form className="floor-create-card" onSubmit={handleCreateTable}>
           <div>
-            <span className="panel-kicker">Nova mesa</span>
-            <strong>Adicionar mesa ao salão</strong>
+            <span className="panel-kicker">{t('floor.canvas.create.kicker')}</span>
+            <strong>{t('floor.canvas.create.title')}</strong>
           </div>
 
           <label>
-            Código
+            {t('floor.canvas.create.code')}
             <input
               value={newTableDraft.code}
               onChange={(event) =>
@@ -1726,7 +1732,7 @@ export function FloorMapCanvas({
           </label>
 
           <label>
-            Nome
+            {t('floor.canvas.create.name')}
             <input
               value={newTableDraft.name}
               onChange={(event) =>
@@ -1739,7 +1745,7 @@ export function FloorMapCanvas({
           </label>
 
           <label>
-            Lugares
+            {t('floor.canvas.create.seats')}
             <input
               type="number"
               min={1}
@@ -1754,7 +1760,7 @@ export function FloorMapCanvas({
           </label>
 
           <label>
-            Mínimo
+            {t('floor.canvas.create.min')}
             <input
               type="number"
               min={1}
@@ -1769,7 +1775,7 @@ export function FloorMapCanvas({
           </label>
 
           <label>
-            Formato
+            {t('floor.canvas.create.shape')}
             <select
               value={newTableDraft.shape}
               onChange={(event) =>
@@ -1779,9 +1785,9 @@ export function FloorMapCanvas({
                 }))
               }
             >
-              {Object.entries(shapeLabels).map(([value, label]) => (
+              {shapeValues.map((value) => (
                 <option key={value} value={value}>
-                  {label}
+                  {shapeLabelOf(t, value)}
                 </option>
               ))}
             </select>
@@ -1789,7 +1795,7 @@ export function FloorMapCanvas({
 
           <button type="submit" disabled={saving}>
             <Plus size={16} />
-            Criar mesa
+            {t('floor.canvas.create.submit')}
           </button>
         </form>
       )}
@@ -1832,7 +1838,7 @@ export function FloorMapCanvas({
             <div
               className={editorMode ? 'floor-map-stage gmap-stage is-editor' : 'floor-map-stage gmap-stage'}
               role="group"
-              aria-label={editorMode ? 'Área editável do mapa do salão' : 'Mapa operacional do salão'}
+              aria-label={editorMode ? t('floor.canvas.stage.editableAria') : t('floor.canvas.stage.operationalAria')}
               ref={stageRef}
               style={
                 {
@@ -1868,7 +1874,7 @@ export function FloorMapCanvas({
                 ))}
               </div>
               {editorMode && <div className="gmap-grid" aria-hidden="true" />}
-              <div className="gmap-scene-label">{activeMap?.name ?? 'Salão principal'}</div>
+              <div className="gmap-scene-label">{activeMap?.name ?? t('floor.common.mainArea')}</div>
 
               {visualObjects.map((object) => {
                 const ObjectIcon = objectTypeIcons[object.type];
@@ -1902,14 +1908,14 @@ export function FloorMapCanvas({
                     onPointerMove={handleNodePointerMove}
                     onPointerUp={handleNodePointerUp}
                     onPointerCancel={handleNodePointerUp}
-                    aria-label={`Selecionar ${object.label}`}
+                    aria-label={t('floor.canvas.selectAria', { label: object.label })}
                   >
                     <span className="gmap-object-body">
                       {ObjectIcon && !isSlim && <ObjectIcon size={15} />}
                       {!editorMode && areaSignal && !isSlim && (
                         <span className="gmap-object-metric">
                           <b>{areaSignal.value}</b>
-                          <small>{areaObjectMetricLabel(areaSignal.key)}</small>
+                          <small>{t(`floor.canvas.areaMetric.${areaObjectMetricLabel(areaSignal.key)}`)}</small>
                         </span>
                       )}
                       <span className="gmap-object-copy">
@@ -1964,8 +1970,8 @@ export function FloorMapCanvas({
                 const needsAttention = Boolean(intel && intel.risk.level !== 'calm');
                 const cockpitAction = actionByTableId.get(item.table.id);
                 const priority = cockpitAction?.priority ?? priorityFromRisk(intel?.risk.level);
-                const tableLabel = `Mesa ${item.table.code}`;
-                const mapMetric = getMapTableMetric(item.table, operational);
+                const tableLabel = t('floor.common.table', { code: item.table.code });
+                const mapMetric = getMapTableMetric(item.table, operational, t);
 
                 return (
                   <button
@@ -1999,7 +2005,7 @@ export function FloorMapCanvas({
                     onPointerMove={handleNodePointerMove}
                     onPointerUp={handleNodePointerUp}
                     onPointerCancel={handleNodePointerUp}
-                    aria-label={`Selecionar ${item.table.name ?? `Mesa ${item.table.code}`}`}
+                    aria-label={t('floor.canvas.selectAria', { label: item.table.name ?? tableLabel })}
                   >
                     <span className="gmap-halo" aria-hidden="true" />
 
@@ -2017,7 +2023,7 @@ export function FloorMapCanvas({
 
                     <span className="gmap-top">
                       <strong>{tableLabel}</strong>
-                      <small>{shortStatusLabel[status]}</small>
+                      <small>{shortStatusLabelOf(t, status)}</small>
                       {(branchSettings?.showCustomerNameOnOccupiedTable ?? false) &&
                         operational?.customerName && (
                           <span className="gmap-customer">
@@ -2061,10 +2067,10 @@ export function FloorMapCanvas({
                           <i>{formatCompactMoney(operational.billCents)}</i>
                         )}
                         {operational.orders > 0 && (
-                          <i>{operational.orders} ped</i>
+                          <i>{t('floor.canvas.xray.orders', { count: operational.orders })}</i>
                         )}
                         {operational.ready > 0 && (
-                          <i className="is-ready">{operational.ready} pronto</i>
+                          <i className="is-ready">{t('floor.canvas.xray.ready', { count: operational.ready })}</i>
                         )}
                       </span>
                     )}
@@ -2086,7 +2092,7 @@ export function FloorMapCanvas({
                       reservedTableIds.has(item.table.id) && (
                         <span
                           className="gmap-beacon is-reservation"
-                          title="Reserva próxima"
+                          title={t('floor.canvas.reservationSoon')}
                           aria-hidden="true"
                         >
                           <CalendarClock size={12} />
@@ -2160,7 +2166,7 @@ export function FloorMapCanvas({
         </div>
 
         {editorMode && (
-          <aside className="floor-inspector" aria-label="Propriedades do elemento selecionado">
+          <aside className="floor-inspector" aria-label={t('floor.canvas.inspector.aria')}>
             {editorMode && selectedObject ? (
               <div className="selected-table-panel floor-object-inspector">
                 <div className="selected-status-orb is-object">
@@ -2168,27 +2174,33 @@ export function FloorMapCanvas({
                 </div>
 
                 <div>
-                  <span className="panel-kicker">Editor do objeto</span>
+                  <span className="panel-kicker">{t('floor.canvas.inspector.objectKicker')}</span>
                   <h3>{selectedObject.label}</h3>
-                  <p>{objectTypeLabels[selectedObject.type] ?? 'Objeto do salao'}</p>
+                  <p>{objectTypeLabelOf(t, selectedObject.type) ?? t('floor.objectType.salonObject')}</p>
                 </div>
 
                 <div className="selected-table-grid">
-                  <InfoTile label="Tipo" value={objectTypeLabels[selectedObject.type] ?? selectedObject.type} />
-                  <InfoTile label="Camada" value={String(selectedObject.zIndex)} />
                   <InfoTile
-                    label="Tamanho"
+                    label={t('floor.canvas.inspector.type')}
+                    value={objectTypeLabelOf(t, selectedObject.type) ?? selectedObject.type}
+                  />
+                  <InfoTile label={t('floor.canvas.inspector.layer')} value={String(selectedObject.zIndex)} />
+                  <InfoTile
+                    label={t('floor.canvas.inspector.size')}
                     value={`${Math.round(selectedObject.width)} x ${Math.round(selectedObject.height)}`}
                   />
-                  <InfoTile label="Rotacao" value={`${Math.round(selectedObject.rotation)} graus`} />
+                  <InfoTile
+                    label={t('floor.canvas.inspector.rotation')}
+                    value={t('floor.canvas.inspector.degrees', { value: Math.round(selectedObject.rotation) })}
+                  />
                 </div>
 
                 <div className="floor-editor-section">
-                  <span className="panel-kicker">Objeto</span>
+                  <span className="panel-kicker">{t('floor.canvas.inspector.objectSection')}</span>
 
                   <div className="floor-editor-form">
                     <label>
-                      <span>Nome</span>
+                      <span>{t('floor.canvas.inspector.name')}</span>
                       <input
                         value={selectedObject.label}
                         onChange={(event) => updateSelectedObject({ label: event.target.value })}
@@ -2196,19 +2208,19 @@ export function FloorMapCanvas({
                     </label>
 
                     <label>
-                      <span>Tipo</span>
+                      <span>{t('floor.canvas.inspector.type')}</span>
                       <select
                         value={selectedObject.type}
                         onChange={(event) =>
                           updateSelectedObject({
                             type: event.target.value,
-                            label: objectTypeLabels[event.target.value] ?? selectedObject.label,
+                            label: objectTypeLabelOf(t, event.target.value) ?? selectedObject.label,
                           })
                         }
                       >
-                        {Object.entries(objectTypeLabels).map(([value, label]) => (
+                        {Object.keys(objectTypeKeys).map((value) => (
                           <option key={value} value={value}>
-                            {label}
+                            {objectTypeLabelOf(t, value)}
                           </option>
                         ))}
                       </select>
@@ -2217,7 +2229,7 @@ export function FloorMapCanvas({
                 </div>
 
                 <div className="floor-editor-section">
-                  <span className="panel-kicker">Posicao e forma</span>
+                  <span className="panel-kicker">{t('floor.canvas.inspector.position')}</span>
 
                   <div className="floor-editor-form">
                     <label>
@@ -2247,7 +2259,7 @@ export function FloorMapCanvas({
                     </label>
 
                     <label>
-                      <span>Largura</span>
+                      <span>{t('floor.canvas.inspector.width')}</span>
                       <input
                         type="number"
                         min={28}
@@ -2261,7 +2273,7 @@ export function FloorMapCanvas({
                     </label>
 
                     <label>
-                      <span>Altura</span>
+                      <span>{t('floor.canvas.inspector.height')}</span>
                       <input
                         type="number"
                         min={18}
@@ -2275,7 +2287,7 @@ export function FloorMapCanvas({
                     </label>
 
                     <label>
-                      <span>Rotacao</span>
+                      <span>{t('floor.canvas.inspector.rotation')}</span>
                       <input
                         type="number"
                         value={Math.round(selectedObject.rotation)}
@@ -2288,7 +2300,7 @@ export function FloorMapCanvas({
                     </label>
 
                     <label>
-                      <span>Camada</span>
+                      <span>{t('floor.canvas.inspector.layer')}</span>
                       <input
                         type="number"
                         value={selectedObject.zIndex}
@@ -2304,29 +2316,29 @@ export function FloorMapCanvas({
                   <div className="editor-inline-actions">
                     <button type="button" onClick={() => updateSelectedObject({ rotation: 0 })}>
                       <RotateCcw size={15} />
-                      Zerar rotacao
+                      {t('floor.canvas.inspector.resetRotation')}
                     </button>
 
                     <button type="button" onClick={() => updateSelectedObject({ locked: !selectedObject.locked })}>
                       <Lock size={15} />
-                      {selectedObject.locked ? 'Destravar' : 'Travar'}
+                      {selectedObject.locked ? t('floor.canvas.inspector.unlock') : t('floor.canvas.inspector.lock')}
                     </button>
                   </div>
 
                   <div className="editor-inline-actions">
                     <button type="button" onClick={handleDuplicateSelectedObject}>
                       <Copy size={15} />
-                      Duplicar
+                      {t('floor.canvas.inspector.duplicate')}
                     </button>
                   </div>
                 </div>
 
                 <div className="floor-editor-danger">
-                  <strong>Remover objeto</strong>
-                  <span>Remove o elemento do layout salvo do salao.</span>
+                  <strong>{t('floor.canvas.inspector.removeObject')}</strong>
+                  <span>{t('floor.canvas.inspector.removeObjectHint')}</span>
                   <button type="button" onClick={handleDeleteSelectedObject}>
                     <Trash2 size={15} />
-                    Remover objeto
+                    {t('floor.canvas.inspector.removeObject')}
                   </button>
                 </div>
               </div>
@@ -2337,26 +2349,34 @@ export function FloorMapCanvas({
                 </div>
 
                 <div>
-                  <span className="panel-kicker">{editorMode ? 'Editor da mesa' : 'Mesa selecionada'}</span>
-                  <h3>{selectedTable.name ?? `Mesa ${selectedTable.code}`}</h3>
-                  <p>{statusHint[selectedTable.status]}</p>
+                  <span className="panel-kicker">
+                    {editorMode ? t('floor.canvas.inspector.tableEditorKicker') : t('floor.canvas.inspector.tableSelectedKicker')}
+                  </span>
+                  <h3>{selectedTable.name ?? t('floor.common.table', { code: selectedTable.code })}</h3>
+                  <p>{statusHintOf(t, selectedTable.status)}</p>
                 </div>
 
                 <div className="selected-table-grid">
-                  <InfoTile label="Código" value={selectedTable.code} />
-                  <InfoTile label="Status" value={statusLabel[selectedTable.status]} />
-                  <InfoTile label="Capacidade" value={`${selectedTable.capacity} lugares`} />
-                  <InfoTile label="Área" value={selectedTable.floorArea?.name ?? 'Sem área'} />
+                  <InfoTile label={t('floor.canvas.inspector.code')} value={selectedTable.code} />
+                  <InfoTile label={t('floor.canvas.inspector.status')} value={statusLabelOf(t, selectedTable.status)} />
+                  <InfoTile
+                    label={t('floor.canvas.inspector.capacity')}
+                    value={t('floor.common.seats', { count: selectedTable.capacity })}
+                  />
+                  <InfoTile
+                    label={t('floor.canvas.inspector.area')}
+                    value={selectedTable.floorArea?.name ?? t('floor.canvas.inspector.noArea')}
+                  />
                 </div>
 
                 {editorMode && selectedVisualTable && (
                   <>
                     <div className="floor-editor-section">
-                      <span className="panel-kicker">Dados</span>
+                      <span className="panel-kicker">{t('floor.canvas.inspector.dataSection')}</span>
 
                       <div className="floor-editor-form">
                         <label>
-                          <span>Código</span>
+                          <span>{t('floor.canvas.create.code')}</span>
                           <input
                             value={tableDraft.code}
                             onChange={(event) =>
@@ -2369,7 +2389,7 @@ export function FloorMapCanvas({
                         </label>
 
                         <label>
-                          <span>Nome</span>
+                          <span>{t('floor.canvas.create.name')}</span>
                           <input
                             value={tableDraft.name}
                             onChange={(event) =>
@@ -2382,7 +2402,7 @@ export function FloorMapCanvas({
                         </label>
 
                         <label>
-                          <span>Lugares</span>
+                          <span>{t('floor.canvas.create.seats')}</span>
                           <input
                             type="number"
                             min={1}
@@ -2397,7 +2417,7 @@ export function FloorMapCanvas({
                         </label>
 
                         <label>
-                          <span>Mínimo</span>
+                          <span>{t('floor.canvas.create.min')}</span>
                           <input
                             type="number"
                             min={1}
@@ -2417,12 +2437,12 @@ export function FloorMapCanvas({
                         onClick={() => void handleUpdateSelectedTable()}
                         disabled={saving}
                       >
-                        Salvar dados da mesa
+                        {t('floor.canvas.inspector.saveTableData')}
                       </button>
                     </div>
 
                     <div className="floor-editor-section">
-                      <span className="panel-kicker">Posição e forma</span>
+                      <span className="panel-kicker">{t('floor.canvas.inspector.position')}</span>
 
                       <div className="floor-editor-form">
                         <label>
@@ -2452,7 +2472,7 @@ export function FloorMapCanvas({
                         </label>
 
                         <label>
-                          <span>Largura</span>
+                          <span>{t('floor.canvas.inspector.width')}</span>
                           <input
                             type="number"
                             min={64}
@@ -2466,7 +2486,7 @@ export function FloorMapCanvas({
                         </label>
 
                         <label>
-                          <span>Altura</span>
+                          <span>{t('floor.canvas.inspector.height')}</span>
                           <input
                             type="number"
                             min={56}
@@ -2480,7 +2500,7 @@ export function FloorMapCanvas({
                         </label>
 
                         <label>
-                          <span>Rotação</span>
+                          <span>{t('floor.canvas.inspector.rotation')}</span>
                           <input
                             type="number"
                             value={Math.round(selectedVisualTable.rotation)}
@@ -2493,7 +2513,7 @@ export function FloorMapCanvas({
                         </label>
 
                         <label>
-                          <span>Camada</span>
+                          <span>{t('floor.canvas.inspector.layer')}</span>
                           <input
                             type="number"
                             value={selectedVisualTable.zIndex}
@@ -2506,7 +2526,7 @@ export function FloorMapCanvas({
                         </label>
 
                         <label>
-                          <span>Formato</span>
+                          <span>{t('floor.canvas.create.shape')}</span>
                           <select
                             value={selectedVisualTable.shape}
                             onChange={(event) =>
@@ -2515,9 +2535,9 @@ export function FloorMapCanvas({
                               })
                             }
                           >
-                            {Object.entries(shapeLabels).map(([value, label]) => (
+                            {shapeValues.map((value) => (
                               <option key={value} value={value}>
-                                {label}
+                                {shapeLabelOf(t, value)}
                               </option>
                             ))}
                           </select>
@@ -2533,7 +2553,7 @@ export function FloorMapCanvas({
                           }
                         >
                           <RotateCcw size={15} />
-                          Zerar rotação
+                          {t('floor.canvas.inspector.resetRotation')}
                         </button>
 
                         <button
@@ -2544,17 +2564,17 @@ export function FloorMapCanvas({
                           }
                         >
                           <Lock size={15} />
-                          {selectedVisualTable.locked ? 'Destravar' : 'Travar'}
+                          {selectedVisualTable.locked ? t('floor.canvas.inspector.unlock') : t('floor.canvas.inspector.lock')}
                         </button>
                       </div>
                     </div>
 
                     <div className="floor-editor-danger">
-                      <strong>Excluir mesa</strong>
-                      <span>Só funciona para mesa sem atendimento, reserva ou histórico.</span>
+                      <strong>{t('floor.canvas.inspector.deleteTable')}</strong>
+                      <span>{t('floor.canvas.inspector.deleteTableHint')}</span>
                       <button onClick={() => void handleDeleteSelectedTable()} disabled={saving}>
                         <Trash2 size={15} />
-                        Excluir mesa
+                        {t('floor.canvas.inspector.deleteTable')}
                       </button>
                     </div>
                   </>
@@ -2564,10 +2584,12 @@ export function FloorMapCanvas({
                   <div className="session-mini-card">
                     <Users size={18} />
                     <div>
-                      <strong>Sessão aberta</strong>
+                      <strong>{t('floor.canvas.inspector.sessionOpen')}</strong>
                       <span>
-                        {selectedTable.sessions[0].partySize ?? selectedTable.capacity} pessoas ·{' '}
-                        {formatTime(selectedTable.sessions[0].openedAt)}
+                        {t('floor.common.people', {
+                          count: selectedTable.sessions[0].partySize ?? selectedTable.capacity,
+                        })}{' '}
+                        · {formatTime(selectedTable.sessions[0].openedAt)}
                       </span>
                     </div>
                   </div>
@@ -2578,8 +2600,8 @@ export function FloorMapCanvas({
             ) : (
               <div className="floor-inspector-empty">
                 <Armchair size={34} />
-                <strong>Selecione uma mesa</strong>
-                <span>Escolha uma mesa no mapa para operar ou editar.</span>
+                <strong>{t('floor.canvas.inspector.emptyTitle')}</strong>
+                <span>{t('floor.canvas.inspector.emptyBody')}</span>
               </div>
             )}
           </aside>
@@ -2603,12 +2625,12 @@ export function FloorMapCanvas({
       </div>
 
       <div className="floor-map-legend">
-        <LegendItem status="AVAILABLE" label="Disponível" />
-        <LegendItem status="OCCUPIED" label="Ocupada" />
-        <LegendItem status="ORDER_IN_PROGRESS" label="Em preparo" />
-        <LegendItem status="WAITING_PAYMENT" label="Pagamento" />
-        <LegendItem status="DIRTY" label="Suja" />
-        <LegendItem status="BLOCKED" label="Bloqueada" />
+        <LegendItem status="AVAILABLE" label={t('floor.legend.available')} />
+        <LegendItem status="OCCUPIED" label={t('floor.legend.occupied')} />
+        <LegendItem status="ORDER_IN_PROGRESS" label={t('floor.legend.preparing')} />
+        <LegendItem status="WAITING_PAYMENT" label={t('floor.legend.payment')} />
+        <LegendItem status="DIRTY" label={t('floor.legend.dirty')} />
+        <LegendItem status="BLOCKED" label={t('floor.legend.blocked')} />
       </div>
 
       {message && <div className="operation-message" role="status">{message}</div>}
@@ -2642,7 +2664,8 @@ function FloorIntelPanel({
   onToggleCollapsed: () => void;
   onPick: (tableId: string) => void;
 }) {
-  // Central de decisão: agrupa por intenção em vez de uma lista plana.
+  const { t } = useTranslation();
+  // Central de decisao: agrupa por intencao em vez de uma lista plana.
   const actionGroups = (() => {
     const all = cockpit.actions;
     const now = all.filter((a) => a.priority === 'high').slice(0, 4);
@@ -2651,9 +2674,9 @@ function FloorIntelPanel({
       .filter((a) => a.priority !== 'high' && a.kind !== 'opening')
       .slice(0, 4);
     return [
-      { key: 'now', label: 'Prioridade agora', rows: now },
-      { key: 'risk', label: 'Riscos', rows: risks },
-      { key: 'opp', label: 'Oportunidades', rows: opportunities },
+      { key: 'now', label: t('floor.canvas.intel.groupNow'), rows: now },
+      { key: 'risk', label: t('floor.canvas.intel.groupRisks'), rows: risks },
+      { key: 'opp', label: t('floor.canvas.intel.groupOpportunities'), rows: opportunities },
     ].filter((group) => group.rows.length > 0);
   })();
   const hasActions = actionGroups.some((group) => group.rows.length > 0);
@@ -2664,20 +2687,22 @@ function FloorIntelPanel({
     .slice(0, 4);
 
   const cleanModeCopy: Record<FloorViewMode, { title: string; hint: string }> = {
-    operation: { title: 'Inteligencia ao vivo', hint: 'O que vale fazer agora, sem repetir mesa por mesa.' },
-    xray: { title: 'Raio-X operacional', hint: 'Riscos, atrasos e travas aparecem primeiro.' },
-    heatmap: { title: 'Mapa de calor', hint: 'Quanto mais quente, maior o consumo da mesa.' },
+    operation: { title: t('floor.canvas.intel.opTitle'), hint: t('floor.canvas.intel.opHint') },
+    xray: { title: t('floor.canvas.intel.xrayTitle'), hint: t('floor.canvas.intel.xrayHint') },
+    heatmap: { title: t('floor.canvas.intel.heatTitle'), hint: t('floor.canvas.intel.heatHint') },
   };
   const attentionSummary =
-    attentionCount > 0 ? `${attentionCount} ponto${attentionCount === 1 ? '' : 's'} pedindo acao` : 'Salao tranquilo';
+    attentionCount > 0
+      ? t('floor.canvas.intel.attention', { count: attentionCount })
+      : t('floor.canvas.intel.calm');
 
   if (collapsed) {
     return (
       <aside className="gmap-intel is-collapsed">
-        <button type="button" onClick={onToggleCollapsed} title="Expandir inteligencia ao vivo">
+        <button type="button" onClick={onToggleCollapsed} title={t('floor.canvas.intel.expand')}>
           <Radar size={17} />
           <strong>{attentionCount}</strong>
-          <span>IA</span>
+          <span>{t('floor.scene.badgeAi')}</span>
           <ChevronRight size={15} />
         </button>
       </aside>
@@ -2695,7 +2720,7 @@ function FloorIntelPanel({
           type="button"
           className={attentionCount > 0 ? 'gmap-intel-pip is-on' : 'gmap-intel-pip'}
           onClick={onToggleCollapsed}
-          title="Recolher painel"
+          title={t('floor.canvas.intel.collapse')}
         >
           <ChevronRight size={16} />
         </button>
@@ -2703,10 +2728,10 @@ function FloorIntelPanel({
 
       <p className="gmap-intel-hint">{cleanModeCopy[viewMode].hint}</p>
 
-      <div className="gmap-priority-summary" aria-label="Prioridades do salao">
+      <div className="gmap-priority-summary" aria-label={t('floor.canvas.intel.prioritiesAria')}>
         {(['high', 'medium', 'low'] as const).map((priority) => (
           <span key={priority} className={`priority-${priority}`}>
-            <b>{priorityLabel[priority]}</b>
+            <b>{priorityLabelOf(t, priority)}</b>
             <strong>{cockpit.priorityCounts[priority]}</strong>
           </span>
         ))}
@@ -2747,13 +2772,13 @@ function FloorIntelPanel({
       ) : (
         <div className="gmap-intel-calm">
           <Radar size={18} />
-          <strong>Nenhuma acao urgente</strong>
-          <span>Continue acompanhando o movimento em tempo real.</span>
+          <strong>{t('floor.canvas.intel.noUrgent')}</strong>
+          <span>{t('floor.canvas.intel.keepWatching')}</span>
         </div>
       )}
 
-      <span className="gmap-intel-group-label gmap-resumo-label">Resumo operacional</span>
-      <div className="gmap-area-pulse" aria-label="Resumo operacional por area">
+      <span className="gmap-intel-group-label gmap-resumo-label">{t('floor.canvas.intel.summary')}</span>
+      <div className="gmap-area-pulse" aria-label={t('floor.canvas.intel.summaryAria')}>
         {Object.values(cockpit.areaSignals).map((signal) => (
           <article key={signal.key} className={`area-tone-${signal.tone}`}>
             <span>{signal.label}</span>
@@ -2766,7 +2791,7 @@ function FloorIntelPanel({
       {viewMode === 'heatmap' && (
       <div className="gmap-intel-list" role="list">
         {topConsumptionRows.map((row) => {
-          const label = row.table.name ?? `Mesa ${row.table.code}`;
+          const label = row.table.name ?? t('floor.common.table', { code: row.table.code });
           return (
             <button
               key={row.table.id}
@@ -2785,8 +2810,8 @@ function FloorIntelPanel({
                 <strong>{label}</strong>
                 <small>
                   {row.meta.occupied
-                    ? `${row.meta.partySize} pessoas · ${row.meta.elapsedLabel}`
-                    : statusLabel[row.table.status]}
+                    ? `${t('floor.common.people', { count: row.meta.partySize })} · ${row.meta.elapsedLabel}`
+                    : statusLabelOf(t, row.table.status)}
                 </small>
               </span>
               <span className="gmap-intel-value">{formatMoney(row.meta.billCents)}</span>
@@ -2806,6 +2831,7 @@ function SelectedActions({
   table: RestaurantTable;
   onChangeStatus: (table: RestaurantTable, status: TableStatus) => void | Promise<void>;
 }) {
+  const { t } = useTranslation();
   const currentSession = table.sessions?.[0] ?? null;
   const hasOpenSession = Boolean(table.currentSessionId || currentSession);
 
@@ -2818,18 +2844,18 @@ function SelectedActions({
     <div className="selected-actions">
       {hasOpenSession && (
         <div className="operational-hint">
-          Esta mesa tem atendimento aberto. Para bloquear, liberar ou excluir, finalize a conta e feche a sessão.
+          {t('floor.canvas.actions.openSessionHint')}
         </div>
       )}
 
-      {canBlock && <button onClick={() => void onChangeStatus(table, 'BLOCKED')}>Bloquear</button>}
+      {canBlock && <button onClick={() => void onChangeStatus(table, 'BLOCKED')}>{t('floor.canvas.actions.block')}</button>}
 
-      {canRelease && <button onClick={() => void onChangeStatus(table, 'AVAILABLE')}>Liberar</button>}
+      {canRelease && <button onClick={() => void onChangeStatus(table, 'AVAILABLE')}>{t('floor.canvas.actions.release')}</button>}
 
-      {canClean && <button onClick={() => void onChangeStatus(table, 'AVAILABLE')}>Limpar mesa</button>}
+      {canClean && <button onClick={() => void onChangeStatus(table, 'AVAILABLE')}>{t('floor.canvas.actions.clean')}</button>}
 
       {canCallService && (
-        <button onClick={() => void onChangeStatus(table, 'WAITING_SERVICE')}>Chamar atendimento</button>
+        <button onClick={() => void onChangeStatus(table, 'WAITING_SERVICE')}>{t('floor.canvas.actions.callService')}</button>
       )}
     </div>
   );
@@ -2902,13 +2928,13 @@ function buildVisualTable(table: RestaurantTable, index: number, activeMap: Floo
   };
 }
 
-function buildVisualObject(object: FloorObject, index: number): FloorObjectLayout {
+function buildVisualObject(object: FloorObject, index: number, t: TFunction): FloorObjectLayout {
   const type = object.type ?? 'object';
 
   return {
     id: object.id,
     type,
-    label: object.label ?? objectTypeLabels[type] ?? 'Objeto',
+    label: object.label ?? objectTypeLabelOf(t, type) ?? t('floor.common.objectFallback'),
     x: numberFrom(object.x, 180 + index * 24),
     y: numberFrom(object.y, 180 + index * 24),
     width: numberFrom(object.width, 120),
@@ -2920,11 +2946,11 @@ function buildVisualObject(object: FloorObject, index: number): FloorObjectLayou
   };
 }
 
-function tableLayoutToInput(item: VisualTable, index: number): FloorMapLayoutObjectInput {
+function tableLayoutToInput(item: VisualTable, index: number, t: TFunction): FloorMapLayoutObjectInput {
   return {
     tableId: item.table.id,
     type: 'table',
-    label: item.table.name ?? `Mesa ${item.table.code}`,
+    label: item.table.name ?? t('floor.common.table', { code: item.table.code }),
     x: roundNumber(item.x),
     y: roundNumber(item.y),
     width: roundNumber(item.width),
@@ -2938,11 +2964,11 @@ function tableLayoutToInput(item: VisualTable, index: number): FloorMapLayoutObj
   };
 }
 
-function floorObjectToInput(object: FloorObjectLayout, index: number): FloorMapLayoutObjectInput {
+function floorObjectToInput(object: FloorObjectLayout, index: number, t: TFunction): FloorMapLayoutObjectInput {
   return {
     tableId: null,
     type: object.type,
-    label: object.label || objectTypeLabels[object.type] || 'Objeto',
+    label: object.label || objectTypeLabelOf(t, object.type) || t('floor.common.objectFallback'),
     x: roundNumber(object.x),
     y: roundNumber(object.y),
     width: roundNumber(object.width),
@@ -3006,12 +3032,12 @@ function getObjectAreaSignal(type: string, signals: FloorCockpitSnapshot['areaSi
 }
 
 function areaObjectMetricLabel(key: FloorCockpitSnapshot['areaSignals'][keyof FloorCockpitSnapshot['areaSignals']]['key']) {
-  if (key === 'cashier') return 'contas';
-  if (key === 'entrance') return 'livres';
-  return 'ativos';
+  if (key === 'cashier') return 'cashier';
+  if (key === 'entrance') return 'entrance';
+  return 'default';
 }
 
-function getMapTableMetric(table: RestaurantTable, operational: ReturnType<typeof getTableOperationalMeta>) {
+function getMapTableMetric(table: RestaurantTable, operational: ReturnType<typeof getTableOperationalMeta>, t: TFunction) {
   if (table.status === 'WAITING_PAYMENT' && operational?.remainingCents && operational.remainingCents > 0) {
     return {
       kind: 'money' as const,
@@ -3029,7 +3055,7 @@ function getMapTableMetric(table: RestaurantTable, operational: ReturnType<typeo
 
   return {
     kind: 'capacity' as const,
-    label: `${table.capacity} lugar${table.capacity === 1 ? '' : 'es'}`,
+    label: t('floor.common.seats', { count: table.capacity }),
   };
 }
 

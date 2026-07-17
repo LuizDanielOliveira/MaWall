@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { ModifierGroup } from "../../lib/api";
 import { formatMenuMoney } from "../menu/menu.utils";
 import type { ModifierSelection } from "./modifiers.types";
@@ -14,6 +15,8 @@ export function ModifierSelector({
   touched: boolean;
   onChange: (selections: ModifierSelection[]) => void;
 }) {
+  const { t } = useTranslation();
+
   function select(group: ModifierGroup, modifierId: string, checked: boolean) {
     const withoutGroup =
       group.maxSelected === 1
@@ -50,12 +53,14 @@ export function ModifierSelector({
             <legend>
               <span>
                 <strong>{group.name}</strong>
-                {group.isRequired && <b>Obrigatório</b>}
+                {group.isRequired && <b>{t("modifiers.selector.required")}</b>}
               </span>
               <small>
                 {group.maxSelected === 1
-                  ? "Escolha uma opção"
-                  : `Até ${group.maxSelected} opções`}
+                  ? t("modifiers.selector.chooseOne")
+                  : t("modifiers.selector.upTo", {
+                      count: group.maxSelected,
+                    })}
               </small>
             </legend>
 
@@ -83,7 +88,7 @@ export function ModifierSelector({
                       <strong>
                         {modifier.priceCents > 0
                           ? `+ ${formatMenuMoney(modifier.priceCents)}`
-                          : "Incluso"}
+                          : t("modifiers.selector.included")}
                       </strong>
                     </label>
                   );

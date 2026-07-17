@@ -7,6 +7,8 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+import { useTranslation } from "react-i18next";
+import i18n from "../i18n";
 import {
   ApiError,
   api,
@@ -24,16 +26,17 @@ type Deferred = {
 type Availability = "checking" | "ready" | "disabled" | "error";
 
 function cancellationError() {
-  return new ApiError("Confirmação MFA cancelada.", 403, {
+  return new ApiError(i18n.t("auth.stepUp.cancelled"), 403, {
     code: "MFA_STEP_UP_CANCELLED",
   });
 }
 
 /**
- * Pausa chamadas privilegiadas que exigem step-up, obtém um novo access
- * cookie e libera o retry. Códigos existem apenas no estado efêmero do modal.
+ * Pausa chamadas privilegiadas que exigem step-up, obtem um novo access
+ * cookie e libera o retry. Codigos existem apenas no estado efemero do modal.
  */
 export function MfaStepUpProvider({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
   const pendingRef = useRef<Deferred | null>(null);
   const mountedRef = useRef(true);
   const [open, setOpen] = useState(false);
@@ -76,7 +79,7 @@ export function MfaStepUpProvider({ children }: { children: ReactNode }) {
         setError(
           statusError instanceof Error
             ? statusError.message
-            : "Não foi possível verificar o estado do MFA.",
+            : i18n.t("auth.stepUp.statusFailed"),
         );
       });
 
@@ -115,8 +118,8 @@ export function MfaStepUpProvider({ children }: { children: ReactNode }) {
     if (!valid) {
       setError(
         factorType === "totp"
-          ? "Digite os 6 dígitos do autenticador."
-          : "Digite um código de recuperação válido.",
+          ? t("auth.mfa.totpDigits")
+          : t("auth.mfa.recoveryInvalid"),
       );
       return;
     }
@@ -135,7 +138,7 @@ export function MfaStepUpProvider({ children }: { children: ReactNode }) {
       setError(
         submitError instanceof Error
           ? submitError.message
-          : "Não foi possível confirmar o segundo fator.",
+          : t("auth.mfa.confirmFailed"),
       );
     } finally {
       setSubmitting(false);
@@ -153,8 +156,8 @@ export function MfaStepUpProvider({ children }: { children: ReactNode }) {
       {children}
       {open && (
         <Modal
-          title="Confirmação de segurança"
-          subtitle="Esta ação altera dados sensíveis e exige uma verificação recente."
+          title={t("auth.stepUp.title")}
+          subtitle={t("auth.stepUp.subtitle")}
           icon={<ShieldCheck size={20} />}
           size="sm"
           onClose={close}
@@ -162,27 +165,24 @@ export function MfaStepUpProvider({ children }: { children: ReactNode }) {
           {availability === "checking" ? (
             <div className="mfa-step-state" role="status">
               <span className="login-spinner" aria-hidden="true" />
-              Verificando sua proteção MFA…
+              {t("auth.stepUp.checking")}
             </div>
           ) : availability === "disabled" ? (
             <div className="mfa-step-unavailable">
               <ShieldAlert size={24} aria-hidden="true" />
-              <strong>Ative o MFA antes de continuar</strong>
-              <p>
-                Acesse Configurações › Segurança, conclua a ativação e tente
-                esta operação novamente.
-              </p>
+              <strong>{t("auth.stepUp.disabledTitle")}</strong>
+              <p>{t("auth.stepUp.disabledBody")}</p>
               <Button variant="secondary" onClick={close}>
-                Entendi
+                {t("auth.stepUp.understood")}
               </Button>
             </div>
           ) : availability === "error" ? (
             <div className="mfa-step-unavailable">
               <ShieldAlert size={24} aria-hidden="true" />
-              <strong>Não foi possível iniciar a confirmação</strong>
+              <strong>{t("auth.stepUp.errorTitle")}</strong>
               {error && <p role="alert">{error}</p>}
               <Button variant="secondary" onClick={close}>
-                Fechar
+                {t("auth.stepUp.close")}
               </Button>
             </div>
           ) : (
@@ -190,7 +190,7 @@ export function MfaStepUpProvider({ children }: { children: ReactNode }) {
               <div
                 className="mfa-factor-switch"
                 role="group"
-                aria-label="Método de confirmação"
+                aria-label={t("auth.mfa.methodAria")}
               >
                 <button
                   type="button"
@@ -198,7 +198,7 @@ export function MfaStepUpProvider({ children }: { children: ReactNode }) {
                   aria-pressed={factorType === "totp"}
                   onClick={() => switchFactor("totp")}
                 >
-                  Autenticador
+                  {t("auth.mfa.totp")}
                 </button>
                 <button
                   type="button"
@@ -206,15 +206,15 @@ export function MfaStepUpProvider({ children }: { children: ReactNode }) {
                   aria-pressed={factorType === "recovery"}
                   onClick={() => switchFactor("recovery")}
                 >
-                  Recuperação
+                  {t("auth.mfa.recovery")}
                 </button>
               </div>
 
               <label className="mfa-code-field" htmlFor="mfa-step-code">
                 <span>
                   {factorType === "totp"
-                    ? "Código de 6 dígitos"
-                    : "Código de recuperação"}
+                    ? t("auth.mfa.totpCodeLabel")
+                    : t("auth.mfa.recoveryCodeLabel")}
                 </span>
                 <span className="mfa-code-control">
                   <KeyRound size={18} aria-hidden="true" />
@@ -255,10 +255,12 @@ export function MfaStepUpProvider({ children }: { children: ReactNode }) {
 
               <div className="mfa-step-actions">
                 <Button variant="ghost" onClick={close} disabled={submitting}>
-                  Cancelar
+                  {t("auth.stepUp.cancel")}
                 </Button>
                 <Button type="submit" variant="primary" disabled={submitting}>
-                  {submitting ? "Confirmando…" : "Confirmar e continuar"}
+                  {submitting
+                    ? t("auth.stepUp.confirming")
+                    : t("auth.stepUp.submit")}
                 </Button>
               </div>
             </form>

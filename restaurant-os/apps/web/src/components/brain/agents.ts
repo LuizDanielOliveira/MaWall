@@ -14,12 +14,21 @@ import {
 } from "lucide-react";
 
 /**
- * SINAPSE — identidade dos 6 agentes. O backend manda o status vivo por `key`;
- * aqui mora só o visual (ícone, cor). Cada agente é um serviço real.
+ * SINAPSE — identidade dos agentes. O backend manda o status vivo por `key`;
+ * aqui mora so o visual (icone, cor). Cada agente e um servico real.
  */
 
+/** Assinatura minima de traducao aceita pelos helpers (t do react-i18next). */
+export type Translator = (
+  key: string,
+  options?: Record<string, unknown>,
+) => string;
+
 export const SINAPSE_NAME = "Sinapse";
-export const SINAPSE_TAGLINE = "a inteligência que corre pelo sistema";
+
+export function sinapseTagline(t: Translator) {
+  return t("brain.agents.tagline");
+}
 
 export const AGENT_ICON: Record<string, LucideIcon> = {
   sentinela: Radar,
@@ -36,16 +45,21 @@ export const AGENT_ICON: Record<string, LucideIcon> = {
 
 export const AGENT_FALLBACK_ICON = Activity;
 
-/** Como a UI nomeia cada ato da deliberação (verbo do agente). */
-export const COUNCIL_ACT_LABEL: Record<string, string> = {
-  observa: "observa",
-  contextualiza: "contextualiza",
-  antecipa: "antecipa",
-  propoe: "propõe",
-  questiona: "questiona",
-  protege: "protege",
-  decide: "decide",
+/** Como a UI nomeia cada ato da deliberacao (verbo do agente). */
+const COUNCIL_ACT_KEY: Record<string, string> = {
+  observa: "brain.agents.act.observes",
+  contextualiza: "brain.agents.act.contextualizes",
+  antecipa: "brain.agents.act.anticipates",
+  propoe: "brain.agents.act.proposes",
+  questiona: "brain.agents.act.questions",
+  protege: "brain.agents.act.protects",
+  decide: "brain.agents.act.decides",
 };
+
+export function councilActLabel(t: Translator, act: string): string {
+  const key = COUNCIL_ACT_KEY[act];
+  return key ? t(key) : act;
+}
 
 /** Cor de cada agente (tokens do DS). */
 export const AGENT_COLOR: Record<string, string> = {
@@ -58,8 +72,13 @@ export const AGENT_COLOR: Record<string, string> = {
   danger: "var(--ros-danger)",
 };
 
-export const AGENT_STATE_LABEL: Record<string, string> = {
-  alert: "agindo",
-  working: "ativo",
-  idle: "em espera",
+const AGENT_STATE_KEY: Record<string, string> = {
+  alert: "brain.agents.state.alert",
+  working: "brain.agents.state.working",
+  idle: "brain.agents.state.idle",
 };
+
+export function agentStateLabel(t: Translator, state: string): string {
+  const key = AGENT_STATE_KEY[state];
+  return key ? t(key) : state;
+}

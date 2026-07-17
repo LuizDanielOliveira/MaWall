@@ -3,11 +3,11 @@ import { useEffect, useState } from "react";
 /**
  * Tema claro/escuro (D3 do plano-apex-total).
  *
- * A preferência é por dispositivo (localStorage), com três estados:
- * "system" (padrão — segue prefers-color-scheme), "light" e "dark".
- * O tema resolvido é estampado em <html data-theme="..."> e o CSS em
+ * A preferencia e por dispositivo (localStorage), com tres estados:
+ * "system" (padrao — segue prefers-color-scheme), "light" e "dark".
+ * O tema resolvido e estampado em <html data-theme="..."> e o CSS em
  * tokens.css faz o resto. Portais (modais, toast) ficam sob <html>,
- * então herdam o tema sem trabalho extra.
+ * entao herdam o tema sem trabalho extra.
  */
 
 export type ThemePreference = "light" | "dark" | "system";
@@ -29,9 +29,9 @@ export function getThemePreference(): ThemePreference {
   if (stored === "light" || stored === "dark" || stored === "system") {
     return stored;
   }
-  // Default deliberadamente "light" (não "system") enquanto as telas com hex
-  // hardcoded não passam pelo gate em dark — dark é opt-in via toggle.
-  return "light";
+  // Default "system": as 24 rotas passam o gate de qualidade nos DOIS temas
+  // (contraste AA, foco, perf), entao seguir o SO e seguro.
+  return "system";
 }
 
 export function resolveTheme(
@@ -64,7 +64,7 @@ export function initTheme() {
     });
 }
 
-/** Hook para UI de alternância (ex.: botão no shell). */
+/** Hook para UI de alternancia (ex.: botao no shell). */
 export function useTheme() {
   const [preference, setPreferenceState] = useState<ThemePreference>(() =>
     getThemePreference(),

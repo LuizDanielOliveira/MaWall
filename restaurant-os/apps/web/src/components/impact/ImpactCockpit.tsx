@@ -11,98 +11,109 @@ import {
   Sparkles,
   TriangleAlert,
 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import type { ImpactCockpit as ImpactCockpitData, ImpactMetric } from "../../lib/api";
 import { formatCurrency } from "../../ui/formatters";
 
 type Props = { data: ImpactCockpitData };
 
-const qualityLabel = {
-  EXCELLENT: "Excelente",
-  GOOD: "Boa",
-  LIMITED: "Limitada",
-  INSUFFICIENT: "Insuficiente",
+/** Assinatura minima de traducao aceita pelos helpers (t do react-i18next). */
+type Translator = (key: string, options?: Record<string, unknown>) => string;
+
+const qualityLabelKeys = {
+  EXCELLENT: "impact.quality.excellent",
+  GOOD: "impact.quality.good",
+  LIMITED: "impact.quality.limited",
+  INSUFFICIENT: "impact.quality.insufficient",
 } as const;
 
-const evidenceLabels: Record<string, string> = {
-  dueDeadlines: "Prazos vencidos",
-  breachedDeadlines: "Prazos violados",
-  closedSessions: "Sessões encerradas",
-  p50Minutes: "P50",
-  p95Minutes: "P95",
-  activeIngredients: "Ingredientes ativos",
-  stockoutIngredients: "Em ruptura",
-  sentOrders: "Pedidos enviados",
-  cancelledOrders: "Cancelados",
-  cancellationReasonCoverage: "Motivos preenchidos",
-  closedRegisters: "Caixas fechados",
-  reconciledRegisters: "Caixas conciliados",
-  expectedCashCents: "Esperado",
-  absoluteDivergenceCents: "Divergência absoluta",
-  signedDivergenceCents: "Saldo da divergência",
-  deliveredOrders: "Entregas concluídas",
-  promisedOrders: "Com promessa",
-  frozenPromiseCoverage: "Promessa congelada",
-  p50DelayMinutes: "Atraso P50",
-  p95DelayMinutes: "Atraso P95",
-  eligibleExposures: "Elegíveis",
-  exposedRecommendations: "Expostas",
-  decidedRecommendations: "Com decisão",
-  feedbackDecisions: "Feedbacks decididos",
-  acceptedRecommendations: "Aceitas",
-  grossEstimatedValueCents: "Valor bruto estimado",
-  recordedAiCostCents: "Custo de IA registrado",
-  estimatedNetValueCents: "Valor líquido estimado",
-  observedOutcomes: "Desfechos observados",
-  resolvedOutcomes: "Desfechos resolvidos",
-  estimatedMinutesProtected: "Minutos estimados protegidos",
-  averageTicketCents: "Ticket médio observado",
+const evidenceLabelKeys: Record<string, string> = {
+  dueDeadlines: "impact.evidence.dueDeadlines",
+  breachedDeadlines: "impact.evidence.breachedDeadlines",
+  closedSessions: "impact.evidence.closedSessions",
+  p50Minutes: "impact.evidence.p50Minutes",
+  p95Minutes: "impact.evidence.p95Minutes",
+  activeIngredients: "impact.evidence.activeIngredients",
+  stockoutIngredients: "impact.evidence.stockoutIngredients",
+  sentOrders: "impact.evidence.sentOrders",
+  cancelledOrders: "impact.evidence.cancelledOrders",
+  cancellationReasonCoverage: "impact.evidence.cancellationReasonCoverage",
+  closedRegisters: "impact.evidence.closedRegisters",
+  reconciledRegisters: "impact.evidence.reconciledRegisters",
+  expectedCashCents: "impact.evidence.expectedCashCents",
+  absoluteDivergenceCents: "impact.evidence.absoluteDivergenceCents",
+  signedDivergenceCents: "impact.evidence.signedDivergenceCents",
+  deliveredOrders: "impact.evidence.deliveredOrders",
+  promisedOrders: "impact.evidence.promisedOrders",
+  frozenPromiseCoverage: "impact.evidence.frozenPromiseCoverage",
+  p50DelayMinutes: "impact.evidence.p50DelayMinutes",
+  p95DelayMinutes: "impact.evidence.p95DelayMinutes",
+  eligibleExposures: "impact.evidence.eligibleExposures",
+  exposedRecommendations: "impact.evidence.exposedRecommendations",
+  decidedRecommendations: "impact.evidence.decidedRecommendations",
+  feedbackDecisions: "impact.evidence.feedbackDecisions",
+  acceptedRecommendations: "impact.evidence.acceptedRecommendations",
+  grossEstimatedValueCents: "impact.evidence.grossEstimatedValueCents",
+  recordedAiCostCents: "impact.evidence.recordedAiCostCents",
+  estimatedNetValueCents: "impact.evidence.estimatedNetValueCents",
+  observedOutcomes: "impact.evidence.observedOutcomes",
+  resolvedOutcomes: "impact.evidence.resolvedOutcomes",
+  estimatedMinutesProtected: "impact.evidence.estimatedMinutesProtected",
+  averageTicketCents: "impact.evidence.averageTicketCents",
 };
 
 export function ImpactCockpit({ data }: Props) {
+  const { t } = useTranslation();
   return (
     <section className="impact" aria-labelledby="impact-title">
       <header className="impact-hero">
         <div>
           <span className="impact-kicker">
-            <Sparkles size={14} aria-hidden="true" /> Cockpit de impacto
+            <Sparkles size={14} aria-hidden="true" /> {t("impact.kicker")}
           </span>
-          <h2 id="impact-title">O que mudou na operação</h2>
+          <h2 id="impact-title">{t("impact.title")}</h2>
           <p>
-            Oito indicadores comparados com os {data.baselineWindow.days} dias
-            anteriores, respeitando <strong>{data.timezone}</strong>.
+            {t("impact.introPrefix", { days: data.baselineWindow.days })}{" "}
+            <strong>{data.timezone}</strong>.
           </p>
         </div>
-        <div className="impact-score" aria-label={`Qualidade média ${data.summary.averageQualityScore} de 100`}>
+        <div
+          className="impact-score"
+          aria-label={t("impact.qualityScoreAria", {
+            score: data.summary.averageQualityScore,
+          })}
+        >
           <CircleGauge size={22} aria-hidden="true" />
           <strong>{data.summary.averageQualityScore}</strong>
-          <span>qualidade média</span>
+          <span>{t("impact.qualityAverage")}</span>
         </div>
       </header>
 
-      <div className="impact-summary" aria-label="Resumo da comparação">
-        <SummaryFact tone="good" value={data.summary.improved} label="melhoraram" />
-        <SummaryFact tone="bad" value={data.summary.worsened} label="pioraram" />
-        <SummaryFact tone="neutral" value={data.summary.stable} label="estáveis" />
-        <SummaryFact tone="muted" value={data.summary.insufficient} label="sem amostra" />
+      <div className="impact-summary" aria-label={t("impact.summaryAria")}>
+        <SummaryFact tone="good" value={data.summary.improved} label={t("impact.summary.improved")} />
+        <SummaryFact tone="bad" value={data.summary.worsened} label={t("impact.summary.worsened")} />
+        <SummaryFact tone="neutral" value={data.summary.stable} label={t("impact.summary.stable")} />
+        <SummaryFact tone="muted" value={data.summary.insufficient} label={t("impact.summary.noSample")} />
       </div>
 
-      <aside className="impact-honesty" aria-label="Limite de interpretação">
+      <aside className="impact-honesty" aria-label={t("impact.honestyAria")}>
         <FlaskConical size={18} aria-hidden="true" />
         <div>
-          <strong>Leitura honesta do impacto</strong>
+          <strong>{t("impact.honestyTitle")}</strong>
           <p>{data.semantics.note}</p>
         </div>
       </aside>
 
       {data.dataCoverage.isCurrentPartial && (
-        <aside className="impact-honesty is-partial" role="status" aria-label="Janela parcial comparável">
+        <aside className="impact-honesty is-partial" role="status" aria-label={t("impact.partialAria")}>
           <Clock3 size={18} aria-hidden="true" />
           <div>
-            <strong>Período atual ainda em andamento</strong>
+            <strong>{t("impact.partialTitle")}</strong>
             <p>
-              Para evitar viés, a baseline foi cortada no mesmo tempo decorrido:
-              atual até {displayDataThrough(data.dataCoverage.currentEndExclusiveAt, data.timezone)} e
-              baseline até {displayDataThrough(data.dataCoverage.baselineEndExclusiveAt, data.timezone)}.
+              {t("impact.partialBody", {
+                current: displayDataThrough(data.dataCoverage.currentEndExclusiveAt, data.timezone),
+                baseline: displayDataThrough(data.dataCoverage.baselineEndExclusiveAt, data.timezone),
+              })}
             </p>
           </div>
         </aside>
@@ -116,9 +127,13 @@ export function ImpactCockpit({ data }: Props) {
 
       <footer className="impact-footer">
         <ShieldCheck size={15} aria-hidden="true" />
-        Janela atual: {displayDate(data.window.from)} a {displayDate(data.window.to)} ·
-        baseline: {displayDate(data.baselineWindow.from)} a {displayDate(data.baselineWindow.to)} ·
-        atualizado {new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(data.generatedAt))}
+        {t("impact.footer", {
+          from: displayDate(data.window.from),
+          to: displayDate(data.window.to),
+          baselineFrom: displayDate(data.baselineWindow.from),
+          baselineTo: displayDate(data.baselineWindow.to),
+          updated: new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(data.generatedAt)),
+        })}
       </footer>
     </section>
   );
@@ -133,6 +148,7 @@ function displayDataThrough(value: string, timezone: string) {
 }
 
 function MetricCard({ metric }: { metric: ImpactMetric }) {
+  const { t } = useTranslation();
   const direction = metric.comparison?.direction;
   const DirectionIcon =
     direction === "IMPROVED"
@@ -148,18 +164,18 @@ function MetricCard({ metric }: { metric: ImpactMetric }) {
         <span className="impact-card-label">{metric.label}</span>
         <span
           className={`impact-quality is-${qualityTone}`}
-          title={metric.quality.issues.join(" ") || "Cobertura e amostra adequadas."}
+          title={metric.quality.issues.join(" ") || t("impact.qualityOk")}
         >
-          {qualityLabel[metric.quality.grade]} · {metric.quality.score}
+          {t(qualityLabelKeys[metric.quality.grade])} · {metric.quality.score}
         </span>
       </header>
 
       <div className="impact-value-row">
-        <strong className="impact-value">{formatMetric(metric.value, metric.unit)}</strong>
+        <strong className="impact-value">{formatMetric(t, metric.value, metric.unit)}</strong>
         {metric.comparison && (
           <span className={`impact-trend is-${direction?.toLowerCase()}`}>
             <DirectionIcon size={15} aria-hidden="true" />
-            {directionLabel(metric.comparison.direction)}
+            {directionLabel(t, metric.comparison.direction)}
           </span>
         )}
       </div>
@@ -168,42 +184,42 @@ function MetricCard({ metric }: { metric: ImpactMetric }) {
 
       <div className="impact-baseline">
         <span>
-          baseline
-          <strong>{formatMetric(metric.baseline?.value ?? null, metric.unit)}</strong>
+          {t("impact.card.baseline")}
+          <strong>{formatMetric(t, metric.baseline?.value ?? null, metric.unit)}</strong>
         </span>
         <span>
-          cobertura
+          {t("impact.card.coverage")}
           <strong>{Math.round(metric.coverage * 100)}%</strong>
         </span>
         <span>
-          amostra
+          {t("impact.card.sample")}
           <strong>{metric.sampleSize}</strong>
         </span>
       </div>
 
       <details className="impact-drilldown">
-        <summary>Ver cálculo e evidências</summary>
+        <summary>{t("impact.card.drilldown")}</summary>
         <div className="impact-drilldown-body">
           <dl>
             <div>
-              <dt>Fórmula</dt>
+              <dt>{t("impact.card.formula")}</dt>
               <dd>{metric.formulaVersion}</dd>
             </div>
             <div>
-              <dt>Atribuição</dt>
-              <dd>{attributionLabel(metric.attributionMethod)}</dd>
+              <dt>{t("impact.card.attribution")}</dt>
+              <dd>{attributionLabel(t, metric.attributionMethod)}</dd>
             </div>
             <div>
-              <dt>Numerador / denominador</dt>
+              <dt>{t("impact.card.numeratorDenominator")}</dt>
               <dd>{metric.numerator ?? "—"} / {metric.denominator ?? "—"}</dd>
             </div>
           </dl>
 
           {Object.keys(metric.evidence).length > 0 && (
-            <div className="impact-evidence" aria-label="Evidências do cálculo">
+            <div className="impact-evidence" aria-label={t("impact.card.evidenceAria")}>
               {Object.entries(metric.evidence).map(([key, value]) => (
                 <span key={key}>
-                  {evidenceLabels[key] ?? readableKey(key)}
+                  {evidenceLabelKeys[key] ? t(evidenceLabelKeys[key]!) : readableKey(key)}
                   <strong>{formatEvidence(key, value)}</strong>
                 </span>
               ))}
@@ -222,7 +238,7 @@ function MetricCard({ metric }: { metric: ImpactMetric }) {
 
           {metric.breakdown.length > 0 && (
             <div className="impact-breakdown">
-              <strong>Detalhamento</strong>
+              <strong>{t("impact.card.breakdown")}</strong>
               <ul>
                 {metric.breakdown.map((row) => (
                   <li key={row.key}>
@@ -256,12 +272,15 @@ function SummaryFact({
   );
 }
 
-function formatMetric(value: number | null, unit: ImpactMetric["unit"]): string {
-  if (value === null) return "Sem amostra";
+function formatMetric(t: Translator, value: number | null, unit: ImpactMetric["unit"]): string {
+  if (value === null) return t("impact.units.noSample");
   if (unit === "cents") return formatCurrency(value);
   if (unit === "percent") return `${formatNumber(value)}%`;
   if (unit === "minutes") return `${formatNumber(value)} min`;
-  return `${formatNumber(value)} ingrediente${value === 1 ? "" : "s"}`;
+  return t("impact.units.ingredients", {
+    count: value,
+    value: formatNumber(value),
+  });
 }
 
 function formatEvidence(key: string, value: number | string | null): string {
@@ -282,20 +301,25 @@ function displayDate(value: string): string {
   return `${day}/${month}/${year}`;
 }
 
-function directionLabel(direction: NonNullable<ImpactMetric["comparison"]>["direction"]): string {
-  return direction === "IMPROVED" ? "melhorou" : direction === "WORSENED" ? "piorou" : "estável";
+function directionLabel(t: Translator, direction: NonNullable<ImpactMetric["comparison"]>["direction"]): string {
+  return direction === "IMPROVED"
+    ? t("impact.direction.improved")
+    : direction === "WORSENED"
+      ? t("impact.direction.worsened")
+      : t("impact.direction.stable");
 }
 
-function attributionLabel(value: string): string {
-  const labels: Record<string, string> = {
-    DIRECT_OPERATIONAL_OBSERVATION: "observação operacional direta",
-    DIRECT_FINANCIAL_OBSERVATION: "observação financeira direta",
-    POINT_IN_TIME_OBSERVATION: "fotografia do estado atual",
-    EXPOSURE_FUNNEL: "funil de exposição",
-    HUMAN_FEEDBACK_ONLY: "somente feedback humano",
-    OBSERVATIONAL_HEURISTIC_NOT_CAUSAL: "estimativa observacional, não causal",
+function attributionLabel(t: Translator, value: string): string {
+  const keys: Record<string, string> = {
+    DIRECT_OPERATIONAL_OBSERVATION: "impact.attribution.directOperational",
+    DIRECT_FINANCIAL_OBSERVATION: "impact.attribution.directFinancial",
+    POINT_IN_TIME_OBSERVATION: "impact.attribution.pointInTime",
+    EXPOSURE_FUNNEL: "impact.attribution.exposureFunnel",
+    HUMAN_FEEDBACK_ONLY: "impact.attribution.humanFeedbackOnly",
+    OBSERVATIONAL_HEURISTIC_NOT_CAUSAL: "impact.attribution.observationalHeuristic",
   };
-  return labels[value] ?? readableKey(value);
+  const key = keys[value];
+  return key ? t(key) : readableKey(value);
 }
 
 function readableKey(value: string): string {

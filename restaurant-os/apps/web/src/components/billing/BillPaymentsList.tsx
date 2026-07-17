@@ -1,4 +1,5 @@
 import { CreditCard } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { ExternalPaymentRecord } from '../../lib/api';
 import {
   formatBillDateTime,
@@ -12,11 +13,13 @@ export function BillPaymentsList({
 }: {
   payments: ExternalPaymentRecord[];
 }) {
+  const { t } = useTranslation();
+
   if (payments.length === 0) {
     return (
       <div className="billing-inline-empty">
         <CreditCard size={18} />
-        Nenhum pagamento externo registrado.
+        {t('billing.payments.empty')}
       </div>
     );
   }
@@ -26,14 +29,23 @@ export function BillPaymentsList({
       {payments.map((payment) => (
         <article key={payment.id}>
           <div>
-            <strong>{paymentMethodLabel[payment.method]}</strong>
+            <strong>{paymentMethodLabel(t, payment.method)}</strong>
             <span>
-              {formatBillDateTime(payment.createdAt)} · usuário{' '}
-              {shortBillId(payment.createdBy)}
+              {formatBillDateTime(payment.createdAt)} ·{' '}
+              {t('billing.payments.user', {
+                id: shortBillId(payment.createdBy),
+              })}
             </span>
             {payment.note && <p>{payment.note}</p>}
             {(payment.changeCents ?? 0) > 0 && (
-              <p>Recebido {formatMoney(payment.tenderedCents ?? payment.amountCents)} · troco {formatMoney(payment.changeCents ?? 0)}</p>
+              <p>
+                {t('billing.payments.received', {
+                  amount: formatMoney(
+                    payment.tenderedCents ?? payment.amountCents,
+                  ),
+                  change: formatMoney(payment.changeCents ?? 0),
+                })}
+              </p>
             )}
           </div>
           <strong>{formatMoney(payment.amountCents)}</strong>

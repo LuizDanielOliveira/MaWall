@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type {
   DocumentEnvelope,
   PurchaseOrderDocumentData,
@@ -10,12 +11,13 @@ import {
   unitLabel,
 } from "./documents.utils";
 
-/** Pedido de compra imprimível. */
+/** Pedido de compra imprimivel. */
 export function PurchaseOrderDocument({
   envelope,
 }: {
   envelope: DocumentEnvelope<PurchaseOrderDocumentData>;
 }) {
+  const { t } = useTranslation();
   const d = envelope.data;
   const currency = envelope.branch.currency;
   const tz = envelope.branch.timezone;
@@ -24,24 +26,24 @@ export function PurchaseOrderDocument({
     <div className="doc-body doc-purchase">
       <dl className="doc-meta doc-meta-grid">
         <div>
-          <dt>Fornecedor</dt>
+          <dt>{t("documents.purchase.supplier")}</dt>
           <dd>{d.supplier}</dd>
         </div>
         <div>
-          <dt>Pedido</dt>
+          <dt>{t("documents.purchase.order")}</dt>
           <dd>{d.code}</dd>
         </div>
         <div>
-          <dt>Status</dt>
-          <dd>{purchaseStatusLabel(d.status)}</dd>
+          <dt>{t("documents.purchase.status")}</dt>
+          <dd>{purchaseStatusLabel(t, d.status)}</dd>
         </div>
         <div>
-          <dt>Criado em</dt>
+          <dt>{t("documents.purchase.createdAt")}</dt>
           <dd>{formatDate(d.createdAt, tz)}</dd>
         </div>
         {d.receivedAt && (
           <div>
-            <dt>Recebido em</dt>
+            <dt>{t("documents.purchase.receivedAt")}</dt>
             <dd>{formatDate(d.receivedAt, tz)}</dd>
           </div>
         )}
@@ -50,10 +52,10 @@ export function PurchaseOrderDocument({
       <table className="doc-table">
         <thead>
           <tr>
-            <th>Item</th>
-            <th className="doc-num">Qtd</th>
-            <th className="doc-num">Custo un.</th>
-            <th className="doc-num">Total</th>
+            <th>{t("documents.purchase.item")}</th>
+            <th className="doc-num">{t("documents.purchase.quantity")}</th>
+            <th className="doc-num">{t("documents.purchase.unitCost")}</th>
+            <th className="doc-num">{t("documents.purchase.total")}</th>
           </tr>
         </thead>
         <tbody>
@@ -61,7 +63,7 @@ export function PurchaseOrderDocument({
             <tr key={index}>
               <td>{item.name}</td>
               <td className="doc-num">
-                {formatQuantity(item.quantity)} {unitLabel(item.unit)}
+                {formatQuantity(item.quantity)} {unitLabel(t, item.unit)}
               </td>
               <td className="doc-num">
                 {formatMoney(item.unitCostCents, currency)}
@@ -75,7 +77,7 @@ export function PurchaseOrderDocument({
         <tfoot>
           <tr>
             <td colSpan={3} className="doc-num doc-strong">
-              Total
+              {t("documents.purchase.total")}
             </td>
             <td className="doc-num doc-strong">
               {formatMoney(d.totalCents, currency)}
@@ -84,7 +86,9 @@ export function PurchaseOrderDocument({
         </tfoot>
       </table>
 
-      {d.notes && <p className="doc-note">Obs: {d.notes}</p>}
+      {d.notes && (
+        <p className="doc-note">{t("documents.purchase.notes", { notes: d.notes })}</p>
+      )}
     </div>
   );
 }

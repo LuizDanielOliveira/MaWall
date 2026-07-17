@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { api, type Order, type Product } from "../../lib/api";
 import { useToast } from "../../ui/components";
 import { ModifierSelector } from "../modifiers/ModifierSelector";
@@ -58,6 +59,7 @@ export function OrderComposer({
   const [cartOpen, setCartOpen] = useState(false);
   const [quickAddingId, setQuickAddingId] = useState<string | null>(null);
   const toast = useToast();
+  const { t } = useTranslation();
 
   const categories = useMemo(() => {
     const byId = new Map<string, string>();
@@ -117,7 +119,7 @@ export function OrderComposer({
   }, [selectedProductId]);
 
   function showAddedNotice() {
-    toast.success("Item adicionado");
+    toast.success(t("tableOp.composer.itemAdded"));
   }
 
   async function selectProduct(product: Product) {
@@ -182,9 +184,11 @@ export function OrderComposer({
       <section className="order-catalog">
         <header>
           <div>
-            <span>Cardápio</span>
+            <span>{t("tableOp.composer.menu")}</span>
             <strong>
-              {isCustomizing ? "Personalize o item" : "Escolha um produto"}
+              {isCustomizing
+                ? t("tableOp.composer.customizeTitle")
+                : t("tableOp.composer.chooseTitle")}
             </strong>
           </div>
           {isCustomizing && (
@@ -192,7 +196,7 @@ export function OrderComposer({
               type="button"
               className="order-header-icon-button"
               onClick={() => setSelectedProductId(null)}
-              title="Voltar ao cardápio"
+              title={t("tableOp.customizer.backToMenu")}
             >
               <ChevronLeft size={17} />
             </button>
@@ -205,7 +209,7 @@ export function OrderComposer({
               onClick={() => void cancelCurrentOrder()}
             >
               <X size={15} />
-              Cancelar
+              {t("tableOp.actions.cancel")}
             </button>
           )}
         </header>
@@ -217,7 +221,7 @@ export function OrderComposer({
               <input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Buscar item"
+                placeholder={t("tableOp.composer.searchPlaceholder")}
               />
             </label>
 
@@ -227,7 +231,7 @@ export function OrderComposer({
                 className={categoryId === "ALL" ? "is-active" : ""}
                 onClick={() => setCategoryId("ALL")}
               >
-                Todos
+                {t("tableOp.composer.allCategories")}
               </button>
               {categories.map(([id, name]) => (
                 <button
@@ -244,7 +248,7 @@ export function OrderComposer({
             <div className="order-product-grid">
               {filteredProducts.length === 0 && (
                 <div className="order-composer-empty">
-                  Nenhum produto encontrado.
+                  {t("tableOp.composer.noProducts")}
                 </div>
               )}
               {filteredProducts.map((product) => {
@@ -267,8 +271,9 @@ export function OrderComposer({
                         <strong>{product.name}</strong>
                         <small>
                           {hasRequiredModifiers
-                            ? "Escolha obrigatória"
-                            : product.category?.name ?? "Sem categoria"}
+                            ? t("tableOp.composer.requiredChoice")
+                            : (product.category?.name ??
+                              t("tableOp.comanda.noCategory"))}
                         </small>
                       </span>
                       <b>{formatMoney(product.priceCents)}</b>
@@ -281,8 +286,10 @@ export function OrderComposer({
                         className="order-product-configure"
                         disabled={busy}
                         onClick={() => setSelectedProductId(product.id)}
-                        aria-label={`Personalizar ${product.name}`}
-                        title="Personalizar item"
+                        aria-label={t("tableOp.comanda.customizeAria", {
+                          name: product.name,
+                        })}
+                        title={t("tableOp.composer.customizeItem")}
                       >
                         <SlidersHorizontal size={16} />
                       </button>
@@ -293,17 +300,19 @@ export function OrderComposer({
             </div>
           </>
         ) : productQuery.isLoading ? (
-          <div className="order-composer-empty">Carregando opções...</div>
+          <div className="order-composer-empty">
+            {t("tableOp.customizer.loadingOptions")}
+          </div>
         ) : productQuery.isError || !selectedProduct ? (
           <div className="order-product-error" role="alert">
-            <strong>Não foi possível carregar este produto.</strong>
-            <span>Tente novamente ou volte para escolher outro item.</span>
+            <strong>{t("tableOp.customizer.loadError")}</strong>
+            <span>{t("tableOp.composer.loadErrorHint")}</span>
             <div>
               <button type="button" onClick={() => void productQuery.refetch()}>
-                Tentar novamente
+                {t("tableOp.actions.retry")}
               </button>
               <button type="button" onClick={() => setSelectedProductId(null)}>
-                Voltar
+                {t("tableOp.actions.back")}
               </button>
             </div>
           </div>
@@ -311,7 +320,10 @@ export function OrderComposer({
           <div className="order-customizer">
             <div className="order-selected-product">
               <div>
-                <span>{selectedProduct.category?.name ?? "Produto"}</span>
+                <span>
+                  {selectedProduct.category?.name ??
+                    t("tableOp.comanda.productFallback")}
+                </span>
                 <strong>{selectedProduct.name}</strong>
               </div>
               <b>{formatMoney(selectedProduct.priceCents)}</b>
@@ -326,7 +338,7 @@ export function OrderComposer({
 
             <div className="order-customizer-controls">
               <div className="order-quantity-control">
-                <span>Quantidade</span>
+                <span>{t("tableOp.composer.quantity")}</span>
                 <div>
                   <button
                     type="button"
@@ -334,7 +346,7 @@ export function OrderComposer({
                     onClick={() =>
                       setQuantity((current) => Math.max(1, current - 1))
                     }
-                    title="Diminuir quantidade"
+                    title={t("tableOp.customizer.decreaseQty")}
                   >
                     <Minus size={16} />
                   </button>
@@ -344,7 +356,7 @@ export function OrderComposer({
                     onClick={() =>
                       setQuantity((current) => Math.min(99, current + 1))
                     }
-                    title="Aumentar quantidade"
+                    title={t("tableOp.customizer.increaseQty")}
                   >
                     <Plus size={16} />
                   </button>
@@ -352,34 +364,37 @@ export function OrderComposer({
               </div>
 
               <label>
-                Observação
+                {t("tableOp.customizer.notes")}
                 <textarea
                   rows={2}
                   value={notes}
                   onChange={(event) => setNotes(event.target.value)}
-                  placeholder="Ex.: cortar ao meio"
+                  placeholder={t("tableOp.customizer.notesPlaceholder")}
                 />
               </label>
             </div>
 
             <div className="order-price-summary">
               <span>
-                Base <b>{formatMoney(selectedProduct.priceCents)}</b>
+                {t("tableOp.composer.base")}{" "}
+                <b>{formatMoney(selectedProduct.priceCents)}</b>
               </span>
               <span>
-                Adicionais <b>{formatMoney(modifiersTotal)}</b>
+                {t("tableOp.composer.addons")}{" "}
+                <b>{formatMoney(modifiersTotal)}</b>
               </span>
               <span>
-                Unitário <b>{formatMoney(finalUnitPrice)}</b>
+                {t("tableOp.composer.unit")} <b>{formatMoney(finalUnitPrice)}</b>
               </span>
               <strong>
-                Subtotal <b>{formatMoney(estimatedSubtotal)}</b>
+                {t("tableOp.composer.subtotal")}{" "}
+                <b>{formatMoney(estimatedSubtotal)}</b>
               </strong>
             </div>
 
             {validationErrors.length > 0 && (
               <p className="order-required-hint">
-                Selecione as opções obrigatórias para adicionar.
+                {t("tableOp.customizer.requiredHint")}
               </p>
             )}
 
@@ -394,12 +409,12 @@ export function OrderComposer({
               onClick={() => void addItem()}
             >
               <Check size={17} />
-              Adicionar ao pedido
+              {t("tableOp.composer.addToOrder")}
             </button>
 
             <div className="order-customizer-mobile-action">
               <div>
-                <span>Subtotal</span>
+                <span>{t("tableOp.composer.subtotal")}</span>
                 <strong>{formatMoney(estimatedSubtotal)}</strong>
               </div>
               <button
@@ -412,7 +427,7 @@ export function OrderComposer({
                 onClick={() => void addItem()}
               >
                 <Check size={18} />
-                Adicionar
+                {t("tableOp.composer.add")}
               </button>
             </div>
           </div>
@@ -423,7 +438,7 @@ export function OrderComposer({
         <button
           type="button"
           className="order-cart-mobile-backdrop"
-          aria-label="Fechar resumo do pedido"
+          aria-label={t("tableOp.composer.closeSummaryAria")}
           onClick={() => setCartOpen(false)}
         />
       )}
@@ -431,15 +446,17 @@ export function OrderComposer({
       <aside className={cartOpen ? "order-cart is-mobile-open" : "order-cart"}>
         <header>
           <div>
-            <span>Pedido atual</span>
-            <strong>{(order.items ?? []).length} item(ns)</strong>
+            <span>{t("tableOp.composer.currentOrder")}</span>
+            <strong>
+              {t("tableOp.cart.items", { count: (order.items ?? []).length })}
+            </strong>
           </div>
           <ShoppingBag size={20} />
           <button
             type="button"
             className="order-cart-close"
             onClick={() => setCartOpen(false)}
-            aria-label="Fechar carrinho"
+            aria-label={t("tableOp.composer.closeCartAria")}
           >
             <ChevronDown size={19} />
           </button>
@@ -448,26 +465,29 @@ export function OrderComposer({
         <div className="order-cart-items">
           {(order.items ?? []).length === 0 && (
             <div className="order-composer-empty">
-              Selecione os produtos para montar o pedido.
+              {t("tableOp.composer.emptyCart")}
             </div>
           )}
           {(order.items ?? []).map((item) => (
             <article key={item.id}>
               <div>
                 <strong>
-                  {item.quantity}x {item.product?.name ?? "Produto"}
+                  {item.quantity}x{" "}
+                  {item.product?.name ?? t("tableOp.comanda.productFallback")}
                 </strong>
                 <b>{formatMoney(item.unitPriceCents * item.quantity)}</b>
               </div>
               <ModifierSummary modifiers={item.modifiers ?? []} showPrices />
-              {item.notes && <p>Obs: {item.notes}</p>}
+              {item.notes && (
+                <p>{t("tableOp.cart.notes", { notes: item.notes })}</p>
+              )}
             </article>
           ))}
         </div>
 
         <footer>
           <div>
-            <span>Total do pedido</span>
+            <span>{t("tableOp.cart.total")}</span>
             <strong>{formatMoney(getOrderTotal(order))}</strong>
           </div>
           <div className="order-cart-actions">
@@ -478,7 +498,7 @@ export function OrderComposer({
               onClick={() => void cancelCurrentOrder()}
             >
               <X size={16} />
-              Cancelar
+              {t("tableOp.actions.cancel")}
             </button>
             <button
               type="button"
@@ -486,7 +506,7 @@ export function OrderComposer({
               onClick={() => void sendCurrentOrder()}
             >
               <Send size={17} />
-              Enviar preparo
+              {t("tableOp.composer.send")}
             </button>
           </div>
         </footer>
@@ -503,7 +523,7 @@ export function OrderComposer({
             <ShoppingBag size={18} />
             <span>
               <strong>
-                {cartItemCount} {cartItemCount === 1 ? "item" : "itens"}
+                {t("tableOp.cart.items", { count: cartItemCount })}
               </strong>
               <small>{formatMoney(cartTotal)}</small>
             </span>
@@ -515,7 +535,7 @@ export function OrderComposer({
             onClick={() => void sendCurrentOrder()}
           >
             <Send size={18} />
-            Enviar
+            {t("tableOp.composer.sendShort")}
           </button>
         </div>
       )}

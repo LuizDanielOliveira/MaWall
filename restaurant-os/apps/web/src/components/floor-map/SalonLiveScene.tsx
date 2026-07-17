@@ -22,6 +22,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type WheelEvent as ReactWheelEvent,
 } from "react";
+import { useTranslation } from "react-i18next";
 import {
   FLOOR_CAMERA_MAX_ZOOM,
   FLOOR_CAMERA_MIN_ZOOM,
@@ -166,6 +167,7 @@ export function SalonLiveScene({
   onOpenTable,
   onOpenMovementQueue,
 }: SalonLiveSceneProps) {
+  const { t } = useTranslation();
   const [scene, dispatch] = useReducer(
     floorSceneReducer,
     { width: geometry.width, height: geometry.height },
@@ -424,7 +426,7 @@ export function SalonLiveScene({
       data-camera-zoom={scene.camera.zoom.toFixed(2)}
       data-telemetry-version={scene.telemetryVersion}
       role="region"
-      aria-label="Planta viva do salão"
+      aria-label={t("floor.scene.viewportAria")}
       aria-describedby="salon-live-navigation-hint"
       tabIndex={0}
       onWheel={handleWheel}
@@ -439,7 +441,7 @@ export function SalonLiveScene({
       {pending && (
         <div className="salon-live-loading" role="status" aria-live="polite">
           <Layers3 size={18} aria-hidden="true" />
-          <span>Sincronizando geometria do salão…</span>
+          <span>{t("floor.scene.syncing")}</span>
         </div>
       )}
 
@@ -451,7 +453,7 @@ export function SalonLiveScene({
         data-camera-zoom={scene.camera.zoom.toFixed(2)}
         viewBox={viewBoxValue}
         preserveAspectRatio="xMidYMid meet"
-        aria-label="Mesas, áreas e estruturas do salão"
+        aria-label={t("floor.scene.svgAria")}
       >
         <defs>
           <pattern
@@ -551,7 +553,7 @@ export function SalonLiveScene({
           );
         })}
 
-        <g role="listbox" aria-label="Mesas da planta viva">
+        <g role="listbox" aria-label={t("floor.scene.tablesAria")}>
           {orderedTables.map((table, index) => {
             const info = telemetry.get(table.id);
             if (!info) return null;
@@ -591,7 +593,7 @@ export function SalonLiveScene({
                 }
                 role="option"
                 aria-selected={selected}
-                aria-label={`${info.name}, ${info.statusLabel}, ${info.capacity} lugares${info.occupied ? `, ${info.elapsedLabel}, conta ${info.billLabel}` : ""}`}
+                aria-label={`${t("floor.scene.tableAria", { name: info.name, status: info.statusLabel, capacity: info.capacity })}${info.occupied ? t("floor.scene.tableAriaOccupied", { elapsed: info.elapsedLabel, bill: info.billLabel }) : ""}`}
                 tabIndex={
                   selected || (!scene.selectedTableId && index === 0) ? 0 : -1
                 }
@@ -664,7 +666,7 @@ export function SalonLiveScene({
                   {info.occupied
                     ? `${info.showTimer ? `${info.elapsedLabel} · ` : ""}${info.billLabel}`
                     : info.free
-                      ? "+ Abrir"
+                      ? t("floor.scene.openFree")
                       : info.statusLabel}
                 </text>
                 <text
@@ -682,7 +684,9 @@ export function SalonLiveScene({
                   >
                     <circle r={9} />
                     <text textAnchor="middle" y={3}>
-                      {info.ai ? "IA" : "R"}
+                      {info.ai
+                        ? t("floor.scene.badgeAi")
+                        : t("floor.scene.badgeReserved")}
                     </text>
                   </g>
                 )}
@@ -706,17 +710,17 @@ export function SalonLiveScene({
       <div
         className="salon-live-camera"
         role="group"
-        aria-label="Câmera da planta"
+        aria-label={t("floor.scene.cameraAria")}
       >
         <span className="salon-live-camera-mode">
           <Move size={14} aria-hidden="true" />
-          Navegar
+          {t("floor.scene.navigate")}
         </span>
         <button
           type="button"
           onClick={() => zoomTo(scene.camera.zoom - CAMERA_STEP)}
           disabled={scene.camera.zoom <= FLOOR_CAMERA_MIN_ZOOM}
-          aria-label="Diminuir zoom"
+          aria-label={t("floor.scene.zoomOut")}
         >
           <ZoomOut size={16} />
         </button>
@@ -724,7 +728,9 @@ export function SalonLiveScene({
           type="button"
           className="salon-live-camera-value"
           onClick={() => dispatch({ type: "fit" })}
-          aria-label={`Zoom em ${Math.round(scene.camera.zoom * 100)}%. Enquadrar planta`}
+          aria-label={t("floor.scene.zoomAria", {
+            percent: Math.round(scene.camera.zoom * 100),
+          })}
         >
           {Math.round(scene.camera.zoom * 100)}%
         </button>
@@ -732,7 +738,7 @@ export function SalonLiveScene({
           type="button"
           onClick={() => zoomTo(scene.camera.zoom + CAMERA_STEP)}
           disabled={scene.camera.zoom >= FLOOR_CAMERA_MAX_ZOOM}
-          aria-label="Aumentar zoom"
+          aria-label={t("floor.scene.zoomIn")}
         >
           <ZoomIn size={16} />
         </button>
@@ -742,7 +748,7 @@ export function SalonLiveScene({
           onClick={() => dispatch({ type: "fit" })}
         >
           <Maximize2 size={15} />
-          Ajustar
+          {t("floor.scene.fit")}
         </button>
       </div>
 
@@ -750,7 +756,9 @@ export function SalonLiveScene({
         <aside
           className="salon-live-inspector"
           data-floor-inspector={selectedTelemetry.id}
-          aria-label={`Contexto da ${selectedTelemetry.name}`}
+          aria-label={t("floor.scene.inspectorAria", {
+            name: selectedTelemetry.name,
+          })}
         >
           <header>
             <span
@@ -770,7 +778,7 @@ export function SalonLiveScene({
               type="button"
               data-floor-inspector-close
               onClick={closeInspector}
-              aria-label="Fechar contexto da mesa"
+              aria-label={t("floor.scene.inspectorClose")}
             >
               <X size={17} />
             </button>
@@ -778,35 +786,38 @@ export function SalonLiveScene({
           <div className="salon-live-inspector-metrics">
             <span>
               <Users size={14} aria-hidden="true" />
-              <small>Pessoas</small>
+              <small>{t("floor.common.peopleLabel")}</small>
               <strong>
                 {selectedTelemetry.partySize || 0}/{selectedTelemetry.capacity}
               </strong>
             </span>
             <span>
               <Clock3 size={14} aria-hidden="true" />
-              <small>Tempo</small>
+              <small>{t("floor.common.timeLabel")}</small>
               <strong>
                 {selectedTelemetry.occupied
                   ? selectedTelemetry.elapsedLabel
-                  : "Livre"}
+                  : t("floor.common.freeLabel")}
               </strong>
             </span>
             <span>
-              <small>Conta</small>
+              <small>{t("floor.common.billLabel")}</small>
               <strong>{selectedTelemetry.billLabel}</strong>
             </span>
           </div>
           {selectedTelemetry.customerName && selectedTelemetry.showCustomer && (
             <div className="salon-live-inspector-customer">
-              Atendimento de <strong>{selectedTelemetry.customerName}</strong>
+              {t("floor.scene.servingPrefix")}{" "}
+              <strong>{selectedTelemetry.customerName}</strong>
             </div>
           )}
           <div className="salon-live-inspector-signal" aria-live="polite">
             <span className={`level-${selectedTelemetry.riskLevel}`}>
               {selectedTelemetry.riskLevel === "calm"
-                ? "Fluxo normal"
-                : `Atenção ${selectedTelemetry.riskScore}%`}
+                ? t("floor.risk.calm")
+                : t("floor.risk.attention", {
+                    score: selectedTelemetry.riskScore,
+                  })}
             </span>
             {selectedTelemetry.predictionLabel && (
               <small>{selectedTelemetry.predictionLabel}</small>
@@ -817,7 +828,9 @@ export function SalonLiveScene({
             className="salon-live-inspector-open"
             onClick={() => onOpenTable(selectedTelemetry.id)}
           >
-            {selectedTelemetry.free ? "Abrir atendimento" : "Operar mesa"}
+            {selectedTelemetry.free
+              ? t("floor.common.openService")
+              : t("floor.scene.operateTable")}
             <ArrowRight size={16} />
           </button>
         </aside>
@@ -826,20 +839,20 @@ export function SalonLiveScene({
       <section
         className="salon-live-movement-dock"
         data-floor-movement-dock
-        aria-label="Próximos movimentos"
+        aria-label={t("floor.stream.kicker")}
       >
         <div className="salon-live-dock-label">
           <ScanLine size={15} aria-hidden="true" />
           <span>
-            <small>Radar operacional</small>
-            <strong>Próximos movimentos</strong>
+            <small>{t("floor.drawer.radarKicker")}</small>
+            <strong>{t("floor.stream.kicker")}</strong>
           </span>
         </div>
         <div className="salon-live-dock-items">
           {movements.length === 0 ? (
             <span className="salon-live-dock-calm">
               <Check size={15} aria-hidden="true" />
-              Salão em ritmo normal
+              {t("floor.scene.dockCalm")}
             </span>
           ) : (
             movements.slice(0, 3).map((movement, index) => (
@@ -870,7 +883,7 @@ export function SalonLiveScene({
           className="salon-live-dock-more"
           onClick={onOpenMovementQueue}
         >
-          Ver fila
+          {t("floor.scene.seeQueue")}
           <ArrowRight size={14} />
         </button>
       </section>
@@ -879,8 +892,7 @@ export function SalonLiveScene({
         id="salon-live-navigation-hint"
         className="salon-live-navigation-hint"
       >
-        Ctrl e rolagem para zoom; arraste o piso ou use as setas para navegar;
-        Enter abre a mesa.
+        {t("floor.scene.navHint")}
       </span>
     </div>
   );

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import "./waiter.css";
 import { useAuth } from "../auth/auth-context";
@@ -10,15 +11,16 @@ import { WaiterCheckout } from "./routes/WaiterCheckout";
 import { WaiterOrders } from "./routes/WaiterOrders";
 
 export function WaiterApp() {
+  const { t } = useTranslation();
   const { user } = useAuth();
 
   if (!canUseWaiterApp(user)) {
     return (
       <div className="wt-denied" data-ui-version="2">
-        <strong>Sem acesso ao salão</strong>
-        <p>Seu usuário não tem permissão para operar mesas.</p>
+        <strong>{t("waiter.denied.title")}</strong>
+        <p>{t("waiter.denied.body")}</p>
         <a className="wt-btn wt-btn-primary" href="/">
-          Voltar
+          {t("waiter.denied.back")}
         </a>
       </div>
     );

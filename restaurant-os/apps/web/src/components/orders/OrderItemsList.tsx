@@ -1,18 +1,21 @@
+import { useTranslation } from "react-i18next";
 import type { OrderItem } from "../../lib/api";
 import { ModifierSummary } from "../modifiers/ModifierSummary";
 import { formatOrderMoney, getOrderItemTotalCents } from "./orders.utils";
 
-const itemStatusLabel: Record<OrderItem["status"], string> = {
-  DRAFT: "Rascunho",
-  QUEUED: "Na fila",
-  SENT: "Enviado",
-  IN_PREPARATION: "Em preparo",
-  READY: "Pronto",
-  DELIVERED: "Entregue",
-  CANCELLED: "Cancelado",
+const itemStatusKey: Record<OrderItem["status"], string> = {
+  DRAFT: "orders.itemStatus.draft",
+  QUEUED: "orders.itemStatus.queued",
+  SENT: "orders.itemStatus.sent",
+  IN_PREPARATION: "orders.itemStatus.inPreparation",
+  READY: "orders.itemStatus.ready",
+  DELIVERED: "orders.itemStatus.delivered",
+  CANCELLED: "orders.itemStatus.cancelled",
 };
 
 export function OrderItemsList({ items }: { items: OrderItem[] }) {
+  const { t } = useTranslation();
+
   return (
     <div className="order-detail-items">
       {items.map((item) => {
@@ -25,9 +28,12 @@ export function OrderItemsList({ items }: { items: OrderItem[] }) {
             <div className="order-detail-item-main">
               <strong>{item.quantity}x</strong>
               <div>
-                <b>{item.product?.name ?? `Item ${item.productId}`}</b>
+                <b>
+                  {item.product?.name ??
+                    t("orders.itemsList.itemFallback", { id: item.productId })}
+                </b>
                 <span>
-                  {itemStatusLabel[item.status]}
+                  {t(itemStatusKey[item.status])}
                   {station ? ` · ${station}` : ""}
                 </span>
               </div>
@@ -35,7 +41,11 @@ export function OrderItemsList({ items }: { items: OrderItem[] }) {
             </div>
 
             <ModifierSummary modifiers={item.modifiers ?? []} showPrices />
-            {item.notes && <p className="order-item-note">Obs: {item.notes}</p>}
+            {item.notes && (
+              <p className="order-item-note">
+                {t("orders.itemsList.notes", { notes: item.notes })}
+              </p>
+            )}
           </article>
         );
       })}

@@ -1,6 +1,7 @@
 import { Printer, RotateCcw, X } from "lucide-react";
 import { useId, useRef } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 import type { DocumentEnvelope } from "../../lib/api";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { PrintableDocument } from "./PrintableDocument";
@@ -13,7 +14,7 @@ type DocumentPreviewModalProps = {
   onClose: () => void;
 };
 
-/** Pré-visualização antes de imprimir — evita impressão acidental. */
+/** Pre-visualizacao antes de imprimir — evita impressao acidental. */
 export function DocumentPreviewModal({
   envelope,
   error,
@@ -21,6 +22,7 @@ export function DocumentPreviewModal({
   onPrint,
   onClose,
 }: DocumentPreviewModalProps) {
+  const { t } = useTranslation();
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const titleId = useId();
   const descriptionId = useId();
@@ -46,16 +48,18 @@ export function DocumentPreviewModal({
       >
         <header className="doc-modal-head no-print">
           <div>
-            <strong id={titleId}>{envelope ? envelope.title : "Documento"}</strong>
+            <strong id={titleId}>
+              {envelope ? envelope.title : t("documents.preview.fallbackTitle")}
+            </strong>
             <span id={descriptionId} className="sr-only">
-              Pré-visualização do documento antes da impressão.
+              {t("documents.preview.description")}
             </span>
           </div>
           <button
             type="button"
             className="doc-modal-close"
             onClick={onClose}
-            aria-label="Fechar"
+            aria-label={t("documents.preview.close")}
           >
             <X size={18} />
           </button>
@@ -78,11 +82,13 @@ export function DocumentPreviewModal({
               data-autofocus
             >
               {reprint ? <RotateCcw size={16} /> : <Printer size={16} />}
-              {reprint ? "Reimprimir" : "Imprimir"}
+              {reprint
+                ? t("documents.preview.reprint")
+                : t("documents.preview.print")}
             </button>
           )}
           <button type="button" className="doc-btn doc-btn-ghost" onClick={onClose}>
-            Fechar
+            {t("documents.preview.close")}
           </button>
         </footer>
       </div>

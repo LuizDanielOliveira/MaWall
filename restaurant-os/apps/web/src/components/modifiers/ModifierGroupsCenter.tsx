@@ -8,6 +8,7 @@ import {
   Check,
 } from "lucide-react";
 import { useDeferredValue, useId, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   api,
   type Modifier,
@@ -30,6 +31,7 @@ export function ModifierGroupsCenter({
   canManage: boolean;
   realtimeActive: boolean;
 }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [activeFilter, setActiveFilter] = useState<
@@ -90,10 +92,10 @@ export function ModifierGroupsCenter({
     try {
       if (editingGroup) {
         await api.updateModifierGroup(token, editingGroup.id, input);
-        setMessage("Grupo atualizado.");
+        setMessage(t("modifiers.center.toasts.groupUpdated"));
       } else {
         await api.createModifierGroup(token, input);
-        setMessage("Grupo criado.");
+        setMessage(t("modifiers.center.toasts.groupCreated"));
       }
       await refresh();
       return true;
@@ -117,10 +119,10 @@ export function ModifierGroupsCenter({
           editingModifier.modifier.id,
           input,
         );
-        setMessage("Opção atualizada.");
+        setMessage(t("modifiers.center.toasts.optionUpdated"));
       } else {
         await api.createModifier(token, editingModifier.group.id, input);
-        setMessage("Opção criada.");
+        setMessage(t("modifiers.center.toasts.optionCreated"));
       }
       await refresh();
       return true;
@@ -140,7 +142,7 @@ export function ModifierGroupsCenter({
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Buscar grupo ou opção"
+            placeholder={t("modifiers.center.searchPlaceholder")}
           />
         </label>
 
@@ -150,16 +152,18 @@ export function ModifierGroupsCenter({
             setActiveFilter(event.target.value as typeof activeFilter)
           }
         >
-          <option value="ALL">Todos os status</option>
-          <option value="ACTIVE">Ativos</option>
-          <option value="INACTIVE">Inativos</option>
+          <option value="ALL">{t("modifiers.center.statusAll")}</option>
+          <option value="ACTIVE">{t("modifiers.center.statusActive")}</option>
+          <option value="INACTIVE">
+            {t("modifiers.center.statusInactive")}
+          </option>
         </select>
 
         <button
           type="button"
           className="modifier-refresh-button"
           onClick={() => void groupsQuery.refetch()}
-          title="Atualizar modificadores"
+          title={t("modifiers.center.refresh")}
         >
           <SlidersHorizontal size={16} />
         </button>
@@ -171,26 +175,26 @@ export function ModifierGroupsCenter({
             onClick={() => setEditingGroup(null)}
           >
             <CirclePlus size={17} />
-            Novo grupo
+            {t("modifiers.center.newGroup")}
           </button>
         )}
       </div>
 
       <div className="modifier-metrics">
         <div>
-          <span>Grupos</span>
+          <span>{t("modifiers.center.metrics.groups")}</span>
           <strong>{metrics.groups}</strong>
         </div>
         <div>
-          <span>Obrigatórios</span>
+          <span>{t("modifiers.center.metrics.required")}</span>
           <strong>{metrics.required}</strong>
         </div>
         <div>
-          <span>Opções</span>
+          <span>{t("modifiers.center.metrics.options")}</span>
           <strong>{metrics.options}</strong>
         </div>
         <div>
-          <span>Produtos vinculados</span>
+          <span>{t("modifiers.center.metrics.linkedProducts")}</span>
           <strong>{metrics.products}</strong>
         </div>
       </div>
@@ -198,19 +202,19 @@ export function ModifierGroupsCenter({
       <div className="modifier-workspace">
         <section className="modifier-groups-list" aria-labelledby="modifier-groups-list-title">
           <h2 id="modifier-groups-list-title" className="ros-sr-only">
-            Grupos de modificadores
+            {t("modifiers.center.listTitle")}
           </h2>
           {groupsQuery.isLoading && (
-            <div className="modifier-empty">Carregando modificadores...</div>
+            <div className="modifier-empty">
+              {t("modifiers.center.loading")}
+            </div>
           )}
 
           {!groupsQuery.isLoading && groups.length === 0 && (
             <div className="modifier-empty">
               <Settings2 size={24} />
-              <strong>Nenhum grupo encontrado</strong>
-              <span>
-                Crie escolhas reutilizáveis para os produtos do cardápio.
-              </span>
+              <strong>{t("modifiers.center.emptyTitle")}</strong>
+              <span>{t("modifiers.center.emptyHint")}</span>
             </div>
           )}
 
@@ -227,12 +231,21 @@ export function ModifierGroupsCenter({
                 <div>
                   <div className="modifier-group-title">
                     <strong>{group.name}</strong>
-                    <span>{group.isRequired ? "Obrigatório" : "Opcional"}</span>
-                    {!group.isActive && <span>Inativo</span>}
+                    <span>
+                      {group.isRequired
+                        ? t("modifiers.center.required")
+                        : t("modifiers.center.optional")}
+                    </span>
+                    {!group.isActive && (
+                      <span>{t("modifiers.center.inactive")}</span>
+                    )}
                   </div>
                   <p>
                     {group.description ||
-                      `${group.minSelected} a ${group.maxSelected} escolha(s)`}
+                      t("modifiers.center.choicesRange", {
+                        min: group.minSelected,
+                        max: group.maxSelected,
+                      })}
                   </p>
                 </div>
                 {canManage && (
@@ -240,7 +253,7 @@ export function ModifierGroupsCenter({
                     <button
                       type="button"
                       onClick={() => setEditingGroup(group)}
-                      title="Editar grupo"
+                      title={t("modifiers.center.editGroup")}
                     >
                       <Pencil size={15} />
                     </button>
@@ -251,7 +264,7 @@ export function ModifierGroupsCenter({
                       }
                     >
                       <CirclePlus size={15} />
-                      Opção
+                      {t("modifiers.center.option")}
                     </button>
                   </div>
                 )}
@@ -260,7 +273,7 @@ export function ModifierGroupsCenter({
               <div className="modifier-options-list">
                 {group.modifiers.length === 0 && (
                   <span className="modifier-no-options">
-                    Nenhuma opção cadastrada.
+                    {t("modifiers.center.noOptions")}
                   </span>
                 )}
                 {group.modifiers.map((modifier) => (
@@ -274,7 +287,9 @@ export function ModifierGroupsCenter({
                     <span>
                       <strong>{modifier.name}</strong>
                       <small>
-                        {modifier.isActive ? "Disponível" : "Inativa"}
+                        {modifier.isActive
+                          ? t("modifiers.center.optionAvailable")
+                          : t("modifiers.center.optionInactive")}
                         {modifier.description
                           ? ` · ${modifier.description}`
                           : ""}
@@ -283,7 +298,7 @@ export function ModifierGroupsCenter({
                     <b>
                       {modifier.priceCents > 0
                         ? `+ ${formatMenuMoney(modifier.priceCents)}`
-                        : "Sem acréscimo"}
+                        : t("modifiers.center.noSurcharge")}
                     </b>
                   </button>
                 ))}
@@ -292,12 +307,19 @@ export function ModifierGroupsCenter({
               <footer>
                 <span>
                   {group.minSelected === group.maxSelected
-                    ? `${group.minSelected} escolha(s)`
-                    : `${group.minSelected} a ${group.maxSelected} escolhas`}
+                    ? t("modifiers.center.choicesExact", {
+                        count: group.minSelected,
+                      })
+                    : t("modifiers.center.choicesBetween", {
+                        min: group.minSelected,
+                        max: group.maxSelected,
+                      })}
                 </span>
                 <span>
-                  {group._count?.products ?? group.products?.length ?? 0}{" "}
-                  produto(s)
+                  {t("modifiers.center.productCount", {
+                    count:
+                      group._count?.products ?? group.products?.length ?? 0,
+                  })}
                 </span>
               </footer>
             </article>
@@ -316,8 +338,14 @@ export function ModifierGroupsCenter({
 
       {editingModifier && (
         <Modal
-          title={editingModifier.modifier ? "Editar opção" : "Nova opção"}
-          subtitle={`Grupo ${editingModifier.group.name}`}
+          title={
+            editingModifier.modifier
+              ? t("modifiers.optionForm.editTitle")
+              : t("modifiers.optionForm.newTitle")
+          }
+          subtitle={t("modifiers.center.dialogGroup", {
+            name: editingModifier.group.name,
+          })}
           size="lg"
           onClose={() => setEditingModifier(null)}
           className="modifier-dialog-v2"
@@ -326,7 +354,7 @@ export function ModifierGroupsCenter({
           footer={
             <>
               <button type="button" onClick={() => setEditingModifier(null)}>
-                Cancelar
+                {t("modifiers.common.cancel")}
               </button>
               <button
                 type="submit"
@@ -335,7 +363,9 @@ export function ModifierGroupsCenter({
                 disabled={saving}
               >
                 <Check size={15} />
-                {saving ? "Salvando..." : "Salvar opção"}
+                {saving
+                  ? t("modifiers.common.saving")
+                  : t("modifiers.optionForm.save")}
               </button>
             </>
           }

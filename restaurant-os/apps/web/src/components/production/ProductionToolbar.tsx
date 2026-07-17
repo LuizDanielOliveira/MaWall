@@ -9,6 +9,7 @@ import {
   StretchHorizontal,
   Wine,
 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import type {
   ActiveProductionStatus,
   ProductionKind,
@@ -63,6 +64,7 @@ export function ProductionToolbar({
   onRefresh,
   onToggleFullscreen,
 }: ProductionToolbarProps) {
+  const { t } = useTranslation();
   const statuses: ("ALL" | ActiveProductionStatus)[] = [
     "ALL",
     "OPEN",
@@ -84,10 +86,10 @@ export function ProductionToolbar({
               className={realtimeActive ? "kds-live is-active" : "kds-live"}
             >
               <i />
-              {realtimeActive ? "Ao vivo" : "Reconectando"}
+              {realtimeActive ? t("kds.toolbar.live") : t("kds.toolbar.reconnecting")}
             </span>
           </div>
-          <p>{activeCount} ticket(s) ativo(s)</p>
+          <p>{t("kds.toolbar.activeTickets", { count: activeCount })}</p>
         </div>
       </div>
 
@@ -96,16 +98,16 @@ export function ProductionToolbar({
           className="production-icon-button"
           onClick={onRefresh}
           disabled={refreshing}
-          title="Atualizar fila"
-          aria-label="Atualizar fila"
+          title={t("kds.toolbar.refresh")}
+          aria-label={t("kds.toolbar.refresh")}
         >
           <RefreshCcw size={18} className={refreshing ? "is-spinning" : ""} />
         </button>
         <button
           className="production-icon-button"
           onClick={onToggleFullscreen}
-          title={fullscreen ? "Sair da tela cheia" : "Abrir em tela cheia"}
-          aria-label={fullscreen ? "Sair da tela cheia" : "Abrir em tela cheia"}
+          title={fullscreen ? t("kds.toolbar.exitFullscreen") : t("kds.toolbar.enterFullscreen")}
+          aria-label={fullscreen ? t("kds.toolbar.exitFullscreen") : t("kds.toolbar.enterFullscreen")}
         >
           {fullscreen ? <Minimize2 size={18} /> : <Expand size={18} />}
         </button>
@@ -114,7 +116,7 @@ export function ProductionToolbar({
       <div className="production-filter-row">
         <div
           className="production-status-filter"
-          aria-label="Filtrar por status"
+          aria-label={t("kds.toolbar.filterStatus")}
         >
           {statuses.map((status) => {
             const count =
@@ -132,7 +134,7 @@ export function ProductionToolbar({
                 onClick={() => onStatusChange(status)}
                 aria-pressed={selectedStatus === status}
               >
-                {status === "ALL" ? "Todos" : productionStatusLabel[status]}
+                {status === "ALL" ? t("kds.toolbar.all") : productionStatusLabel(t, status)}
                 <span>{count}</span>
               </button>
             );
@@ -144,9 +146,9 @@ export function ProductionToolbar({
           <select
             value={selectedStationId}
             onChange={(event) => onStationChange(event.target.value)}
-            aria-label="Filtrar por estação"
+            aria-label={t("kds.toolbar.filterStation")}
           >
-            <option value="ALL">Todas as estações</option>
+            <option value="ALL">{t("kds.toolbar.allStations")}</option>
             {stations.map((station) => (
               <option key={station.id} value={station.id}>
                 {station.name}
@@ -161,23 +163,23 @@ export function ProductionToolbar({
             onChange={(event) =>
               onSortModeChange(event.target.value as ProductionSortMode)
             }
-            aria-label="Ordenar tickets"
+            aria-label={t("kds.toolbar.sortTickets")}
           >
-            <option value="priority">Prioridade</option>
-            <option value="oldest">Mais antigos</option>
-            <option value="table">Mesa</option>
+            <option value="priority">{t("kds.toolbar.sortPriority")}</option>
+            <option value="oldest">{t("kds.toolbar.sortOldest")}</option>
+            <option value="table">{t("kds.toolbar.sortTable")}</option>
           </select>
         </label>
 
         <div
           className="production-view-toggle"
-          aria-label="Modo de visualização"
+          aria-label={t("kds.toolbar.viewMode")}
         >
           <button
             className={viewMode === "status" ? "is-active" : ""}
             onClick={() => onViewModeChange("status")}
-            title="Colunas por status"
-            aria-label="Colunas por status"
+            title={t("kds.toolbar.byStatus")}
+            aria-label={t("kds.toolbar.byStatus")}
             aria-pressed={viewMode === "status"}
           >
             <Columns3 size={17} />
@@ -185,20 +187,20 @@ export function ProductionToolbar({
           <button
             className={viewMode === "station" ? "is-active" : ""}
             onClick={() => onViewModeChange("station")}
-            title="Colunas por estação"
-            aria-label="Colunas por estação"
+            title={t("kds.toolbar.byStation")}
+            aria-label={t("kds.toolbar.byStation")}
             aria-pressed={viewMode === "station"}
           >
             <ChefHat size={17} />
           </button>
         </div>
 
-        <div className="production-view-toggle" aria-label="Densidade">
+        <div className="production-view-toggle" aria-label={t("kds.toolbar.density")}>
           <button
             className={density === "comfortable" ? "is-active" : ""}
             onClick={() => onDensityChange("comfortable")}
-            title="Modo confortável (cards maiores)"
-            aria-label="Modo confortável"
+            title={t("kds.toolbar.comfortableTitle")}
+            aria-label={t("kds.toolbar.comfortable")}
             aria-pressed={density === "comfortable"}
           >
             <StretchHorizontal size={17} />
@@ -206,8 +208,8 @@ export function ProductionToolbar({
           <button
             className={density === "compact" ? "is-active" : ""}
             onClick={() => onDensityChange("compact")}
-            title="Modo compacto (mais tickets na tela)"
-            aria-label="Modo compacto"
+            title={t("kds.toolbar.compactTitle")}
+            aria-label={t("kds.toolbar.compact")}
             aria-pressed={density === "compact"}
           >
             <Rows3 size={17} />

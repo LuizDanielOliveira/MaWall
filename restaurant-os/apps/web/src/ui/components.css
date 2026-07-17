@@ -584,7 +584,7 @@ button.ds-metric-clickable {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--ros-surface-raised);
   box-shadow: var(--ros-shadow-xs);
   transition: transform 0.18s ease;
 }
@@ -659,7 +659,7 @@ button.ds-metric-clickable {
   place-items: center;
   border-radius: 999px;
   background: var(--ros-brand-action);
-  color: #fff;
+  color: var(--ros-on-brand, #fff);
   font-size: 10px;
   font-weight: 800;
 }

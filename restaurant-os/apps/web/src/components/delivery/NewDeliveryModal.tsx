@@ -1,19 +1,21 @@
 import { useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import { X, Plus, Minus, Bike, Loader2, Search, MapPin } from "lucide-react";
 import { api, type DeliveryQuote } from "../../lib/api";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 
 /**
  * "Nova entrega" (a partir de Pedidos): o cliente quer pedir para entrega. O
- * operador escolhe PRODUTOS REAIS do cardápio (total calculado do preço real),
- * informa nome/telefone e o ENDEREÇO (geocodificado de verdade no backend). A
+ * operador escolhe PRODUTOS REAIS do cardapio (total calculado do preco real),
+ * informa nome/telefone e o ENDERECO (geocodificado de verdade no backend). A
  * entrega nasce PENDING e aparece na hora no board de Rotas & Entregas.
  */
 const brl = (c: number) => (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 export function NewDeliveryModal({ token, onClose }: { token: string; onClose: (created?: boolean) => void }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const titleId = useId();
@@ -98,30 +100,30 @@ export function NewDeliveryModal({ token, onClose }: { token: string; onClose: (
       >
         <header className="ndl-head">
           <div>
-            <h3 id={titleId}><Bike size={17} /> Nova entrega</h3>
-            <p id={descriptionId} className="sr-only">Informe o cliente, o endereço e os itens para criar a entrega.</p>
+            <h3 id={titleId}><Bike size={17} /> {t("delivery.new.title")}</h3>
+            <p id={descriptionId} className="sr-only">{t("delivery.new.description")}</p>
           </div>
-          <button type="button" className="ndl-x" onClick={() => onClose()} aria-label="Fechar nova entrega"><X size={18} /></button>
+          <button type="button" className="ndl-x" onClick={() => onClose()} aria-label={t("delivery.new.closeAria")}><X size={18} /></button>
         </header>
 
         <div className="ndl-body">
           <div className="ndl-fields">
-            <label>Cliente
-              <input data-autofocus value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="Nome do cliente" />
+            <label>{t("delivery.new.customer")}
+              <input data-autofocus value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder={t("delivery.new.customerPlaceholder")} />
             </label>
-            <label>Telefone
-              <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="(11) 9…" />
+            <label>{t("delivery.new.phone")}
+              <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={t("delivery.new.phonePlaceholder")} />
             </label>
-            <label className="ndl-full">Endereço de entrega
+            <label className="ndl-full">{t("delivery.new.address")}
               <div className="ndl-addr">
                 <input
                   value={address}
                   onChange={(e) => { setAddress(e.target.value); setQuote(null); }}
                   onBlur={() => { if (address.trim().length >= 6) quoteMut.mutate(); }}
-                  placeholder="Rua, número, bairro, cidade"
+                  placeholder={t("delivery.new.addressPlaceholder")}
                 />
                 <button type="button" className="ndl-quote-btn" disabled={quoteMut.isPending || address.trim().length < 6} onClick={() => quoteMut.mutate()}>
-                  {quoteMut.isPending ? <Loader2 size={13} className="ndl-spin" /> : <MapPin size={13} />} Cotar
+                  {quoteMut.isPending ? <Loader2 size={13} className="ndl-spin" /> : <MapPin size={13} />} {t("delivery.new.quote")}
                 </button>
               </div>
             </label>
@@ -131,9 +133,9 @@ export function NewDeliveryModal({ token, onClose }: { token: string; onClose: (
             <div className={`ndl-quote${quote.outOfRange ? " is-out" : ""}`}>
               <MapPin size={14} />
               {quote.outOfRange ? (
-                <span><b>{quote.distanceKm} km</b> — fora do raio de entrega. Ajuste as zonas em Configurações.</span>
+                <span><b>{quote.distanceKm} km</b> — {t("delivery.new.outOfRange")}</span>
               ) : (
-                <span>{quote.label.slice(0, 42)} · <b>{quote.distanceKm} km</b> · taxa <b>{quote.feeCents != null ? brl(quote.feeCents) : "—"}</b></span>
+                <span>{quote.label.slice(0, 42)} · <b>{quote.distanceKm} km</b> · {t("delivery.new.fee")} <b>{quote.feeCents != null ? brl(quote.feeCents) : "—"}</b></span>
               )}
             </div>
           )}
@@ -141,10 +143,10 @@ export function NewDeliveryModal({ token, onClose }: { token: string; onClose: (
           <div className="ndl-menu">
             <div className="ndl-menu-search">
               <Search size={14} />
-              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar no cardápio…" />
+              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("delivery.new.searchPlaceholder")} />
             </div>
             <div className="ndl-menu-list">
-              {productsQuery.isLoading && <p className="ndl-muted">Carregando cardápio…</p>}
+              {productsQuery.isLoading && <p className="ndl-muted">{t("delivery.new.loadingMenu")}</p>}
               {filtered.map((p) => (
                 <div key={p.id} className={`ndl-prod${qty[p.id] ? " is-picked" : ""}`}>
                   <div className="ndl-prod-info">
@@ -152,13 +154,13 @@ export function NewDeliveryModal({ token, onClose }: { token: string; onClose: (
                     <span>{brl(p.priceCents)}</span>
                   </div>
                   <div className="ndl-stepper">
-                    <button type="button" onClick={() => bump(p.id, -1)} disabled={!qty[p.id]} aria-label={`Remover ${p.name}`}><Minus size={13} /></button>
+                    <button type="button" onClick={() => bump(p.id, -1)} disabled={!qty[p.id]} aria-label={t("delivery.new.removeItemAria", { name: p.name })}><Minus size={13} /></button>
                     <b aria-live="polite">{qty[p.id] ?? 0}</b>
-                    <button type="button" onClick={() => bump(p.id, +1)} aria-label={`Adicionar ${p.name}`}><Plus size={13} /></button>
+                    <button type="button" onClick={() => bump(p.id, +1)} aria-label={t("delivery.new.addItemAria", { name: p.name })}><Plus size={13} /></button>
                   </div>
                 </div>
               ))}
-              {!productsQuery.isLoading && filtered.length === 0 && <p className="ndl-muted">Nenhum produto.</p>}
+              {!productsQuery.isLoading && filtered.length === 0 && <p className="ndl-muted">{t("delivery.new.noProducts")}</p>}
             </div>
           </div>
         </div>
@@ -166,17 +168,17 @@ export function NewDeliveryModal({ token, onClose }: { token: string; onClose: (
         <footer className="ndl-foot">
           <div className="ndl-total">
             <span>
-              {itemCount} item(s)
-              {quote && !quote.outOfRange && quote.feeCents != null ? ` + ${brl(quote.feeCents)} entrega` : ""}
+              {t("delivery.new.items", { count: itemCount })}
+              {quote && !quote.outOfRange && quote.feeCents != null ? ` ${t("delivery.new.feePart", { fee: brl(quote.feeCents) })}` : ""}
             </span>
             <strong>{brl(total + (quote && !quote.outOfRange ? quote.feeCents ?? 0 : 0))}</strong>
           </div>
           <button type="button" className="ndl-submit" disabled={!canSubmit || create.isPending || quote?.outOfRange} onClick={() => create.mutate()}>
             {create.isPending ? <Loader2 size={15} className="ndl-spin" /> : <Bike size={15} />}
-            {create.isPending ? "Criando…" : "Criar entrega"}
+            {create.isPending ? t("delivery.new.creating") : t("delivery.new.create")}
           </button>
         </footer>
-        {create.isError && <p className="ndl-err" role="alert">Não foi possível criar. Verifique o endereço (rua, número, cidade).</p>}
+        {create.isError && <p className="ndl-err" role="alert">{t("delivery.new.createError")}</p>}
       </div>
     </div>,
     document.body,

@@ -818,7 +818,7 @@
   color: #1f7a4d;
 }
 .rsv-stat.tone-amber strong {
-  color: #9a6c14;
+  color: var(--ros-warning);
 }
 .rsv-stat.tone-danger strong {
   color: var(--ros-danger);
@@ -874,7 +874,7 @@
 
 .rsv-time.is-wait {
   background: var(--ros-warning-soft);
-  color: #9a6c14;
+  color: var(--ros-warning);
 }
 
 .rsv-card-main {
@@ -957,7 +957,7 @@
 }
 .rsv-pill.tone-amber {
   background: var(--ros-warning-soft);
-  color: #76500c;
+  color: var(--ros-warning);
 }
 .rsv-pill.tone-danger {
   background: var(--ros-danger-soft);

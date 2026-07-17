@@ -1,5 +1,6 @@
 import { Save, TriangleAlert, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type {
   Category,
   KitchenStation,
@@ -28,6 +29,7 @@ export function ProductForm({
   onSave: (input: ProductInput) => Promise<boolean>;
   onCancel: () => void;
 }) {
+  const { t } = useTranslation();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [categoryId, setCategoryId] = useState('');
@@ -84,17 +86,17 @@ export function ProductForm({
       : null;
 
     if (name.trim().length < 2) {
-      setError('Informe um nome para o produto.');
+      setError(t('menu.productForm.errors.nameRequired'));
       return;
     }
 
     if (priceCents < 0) {
-      setError('O preço não pode ser negativo.');
+      setError(t('menu.productForm.errors.priceNegative'));
       return;
     }
 
     if (costCents < 0) {
-      setError('O custo não pode ser negativo.');
+      setError(t('menu.productForm.errors.costNegative'));
       return;
     }
 
@@ -103,9 +105,7 @@ export function ProductForm({
       !Number.isInteger(preparationTimeMinutes) ||
       preparationTimeMinutes < 1
     ) {
-      setError(
-        'Informe o tempo de preparo (mín. 1 min) — ele controla o timer da cozinha/bar.',
-      );
+      setError(t('menu.productForm.errors.prepTimeRequired'));
       return;
     }
 
@@ -125,7 +125,7 @@ export function ProductForm({
     });
 
     if (!saved) {
-      setError('Revise os dados e tente novamente.');
+      setError(t('menu.productForm.errors.saveFailed'));
     }
   }
 
@@ -135,90 +135,98 @@ export function ProductForm({
     <aside className="menu-form-panel">
       <header>
         <div>
-          <span>{product ? 'Editar produto' : 'Novo produto'}</span>
-          <h3>{product?.name ?? 'Cadastro do cardápio'}</h3>
+          <span>
+            {product
+              ? t('menu.productForm.editTitle')
+              : t('menu.productForm.newTitle')}
+          </span>
+          <h3>{product?.name ?? t('menu.productForm.fallbackTitle')}</h3>
         </div>
-        <button type="button" onClick={onCancel} aria-label="Fechar formulário">
+        <button
+          type="button"
+          onClick={onCancel}
+          aria-label={t('menu.common.closeForm')}
+        >
           <X size={17} />
         </button>
       </header>
 
       <form onSubmit={submit} className="menu-product-form">
         <label className="is-wide">
-          Nome
+          {t('menu.productForm.name')}
           <input
             value={name}
             onChange={(event) => setName(event.target.value)}
-            placeholder="Ex.: Burger clássico"
+            placeholder={t('menu.productForm.namePlaceholder')}
             autoFocus
           />
         </label>
 
         <label className="is-wide">
-          Descrição
+          {t('menu.productForm.description')}
           <textarea
             value={description}
             onChange={(event) => setDescription(event.target.value)}
-            placeholder="Descrição interna do produto"
+            placeholder={t('menu.productForm.descriptionPlaceholder')}
             rows={3}
           />
         </label>
 
         <label>
-          Categoria
+          {t('menu.productForm.category')}
           <select
             value={categoryId}
             onChange={(event) => setCategoryId(event.target.value)}
           >
-            <option value="">Sem categoria</option>
+            <option value="">{t('menu.productForm.noCategory')}</option>
             {categories.map((category) => (
               <option key={category.id} value={category.id}>
                 {category.name}
-                {category.isActive ? '' : ' (inativa)'}
+                {category.isActive ? '' : t('menu.productForm.inactiveSuffix')}
               </option>
             ))}
           </select>
         </label>
 
         <label>
-          Estação de preparo
+          {t('menu.productForm.station')}
           <select
             value={stationId}
             onChange={(event) => setStationId(event.target.value)}
           >
-            <option value="">Sem estação</option>
+            <option value="">{t('menu.productForm.noStation')}</option>
             {stations.map((station) => (
               <option key={station.id} value={station.id}>
                 {station.name}
-                {station.isActive ? '' : ' (inativa)'}
+                {station.isActive ? '' : t('menu.productForm.inactiveSuffix')}
               </option>
             ))}
           </select>
         </label>
 
         <label>
-          Tipo
+          {t('menu.productForm.type')}
           <select
             value={type}
             onChange={(event) => setType(event.target.value as ProductType)}
           >
-            <option value="SIMPLE">Simples</option>
-            <option value="COMBO">Combo</option>
-            <option value="SERVICE">Serviço</option>
+            <option value="SIMPLE">{t('menu.productType.simple')}</option>
+            <option value="COMBO">{t('menu.productType.combo')}</option>
+            <option value="SERVICE">{t('menu.productType.service')}</option>
           </select>
         </label>
 
         <label>
-          SKU
+          {t('menu.productForm.sku')}
           <input
             value={sku}
             onChange={(event) => setSku(event.target.value)}
-            placeholder="Código interno opcional"
+            placeholder={t('menu.productForm.skuPlaceholder')}
           />
         </label>
 
         <label>
-          Preço de venda
+          {t('menu.productForm.price')}
           <input
             value={price}
             onChange={(event) => setPrice(event.target.value)}
@@ -228,7 +236,7 @@ export function ProductForm({
         </label>
 
         <label>
-          Custo estimado
+          {t('menu.productForm.cost')}
           <input
             value={cost}
             onChange={(event) => setCost(event.target.value)}
@@ -238,7 +246,7 @@ export function ProductForm({
         </label>
 
         <label>
-          Tempo de preparo (min) *
+          {t('menu.productForm.prepTime')}
           <input
             value={prepTime}
             onChange={(event) => setPrepTime(event.target.value)}
@@ -247,12 +255,12 @@ export function ProductForm({
             min="1"
             step="1"
             required
-            placeholder="ex.: 5"
+            placeholder={t('menu.productForm.prepTimePlaceholder')}
           />
         </label>
 
         <label className="is-wide">
-          URL da imagem
+          {t('menu.productForm.imageUrl')}
           <input
             value={imageUrl}
             onChange={(event) => setImageUrl(event.target.value)}
@@ -262,7 +270,7 @@ export function ProductForm({
 
         {marginPreview && (
           <div className="menu-margin-preview is-wide">
-            <span>Margem estimada</span>
+            <span>{t('menu.productForm.marginPreview')}</span>
             <strong>
               {formatMenuMoney(marginPreview.value)}
               {marginPreview.percentage === null
@@ -275,10 +283,7 @@ export function ProductForm({
         {needsStation && (
           <div className="menu-form-warning is-wide">
             <TriangleAlert size={16} />
-            <span>
-              Produto comum sem estação não poderá ser vendido até receber um
-              destino de produção.
-            </span>
+            <span>{t('menu.productForm.stationWarning')}</span>
           </div>
         )}
 
@@ -293,8 +298,8 @@ export function ProductForm({
               }}
             />
             <span>
-              <strong>Produto ativo</strong>
-              <small>Faz parte do cardápio atual</small>
+              <strong>{t('menu.productForm.activeLabel')}</strong>
+              <small>{t('menu.productForm.activeHint')}</small>
             </span>
           </label>
           <label>
@@ -305,8 +310,8 @@ export function ProductForm({
               onChange={(event) => setIsAvailable(event.target.checked)}
             />
             <span>
-              <strong>Disponível agora</strong>
-              <small>Pode aparecer em novos pedidos</small>
+              <strong>{t('menu.productForm.availableLabel')}</strong>
+              <small>{t('menu.productForm.availableHint')}</small>
             </span>
           </label>
         </div>
@@ -315,11 +320,11 @@ export function ProductForm({
 
         <footer className="is-wide">
           <button type="button" onClick={onCancel}>
-            Cancelar
+            {t('menu.common.cancel')}
           </button>
           <button type="submit" className="is-primary" disabled={saving}>
             <Save size={16} />
-            {saving ? 'Salvando...' : 'Salvar produto'}
+            {saving ? t('menu.common.saving') : t('menu.productForm.save')}
           </button>
         </footer>
       </form>

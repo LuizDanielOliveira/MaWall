@@ -1,7 +1,7 @@
 import type { DocumentType, PaymentMethod } from "../../lib/api";
-import * as status from "../../ui/status";
+import i18n from "../../i18n";
 
-// Formatos/labels canônicos do Design System.
+// Formatos/labels canonicos do Design System.
 export {
   formatCurrency as formatMoney,
   formatDate,
@@ -9,46 +9,83 @@ export {
   formatQuantity,
 } from "../../ui/formatters";
 
+/** Assinatura minima de traducao aceita pelos helpers (t do react-i18next). */
+export type Translator = (
+  key: string,
+  options?: Record<string, unknown>,
+) => string;
+
+const paymentMethodKey: Record<PaymentMethod, string> = {
+  CASH: "documents.payment.cash",
+  CREDIT_MACHINE: "documents.payment.creditMachine",
+  DEBIT_MACHINE: "documents.payment.debitMachine",
+  PIX_EXTERNAL: "documents.payment.pixExternal",
+  VOUCHER: "documents.payment.voucher",
+  COURTESY: "documents.payment.courtesy",
+  PENDING: "documents.payment.pending",
+};
+
+// Usa i18n.t internamente: ha chamadores fora de components/documents
+// (billing, table-action) que dependem desta assinatura sem `t`.
 export function paymentMethodLabel(method: PaymentMethod | string): string {
-  return status.paymentMethodLabel[method as PaymentMethod] ?? method;
+  const key = paymentMethodKey[method as PaymentMethod];
+  return key ? i18n.t(key) : method;
 }
 
-export function billStatusLabel(value: string): string {
-  return status.billStatus[value as keyof typeof status.billStatus]?.label ?? value;
-}
-
-export function purchaseStatusLabel(value: string): string {
-  return (
-    status.purchaseStatus[value as keyof typeof status.purchaseStatus]?.label ??
-    value
-  );
-}
-
-const unitLabels: Record<string, string> = {
-  UNIT: "un",
-  KG: "kg",
-  G: "g",
-  L: "L",
-  ML: "ml",
-  BOX: "cx",
-  PACKAGE: "pct",
+const billStatusKey: Record<string, string> = {
+  OPEN: "documents.billStatus.open",
+  PAYMENT_REQUESTED: "documents.billStatus.paymentRequested",
+  PARTIALLY_PAID: "documents.billStatus.partiallyPaid",
+  PAID: "documents.billStatus.paid",
+  CLOSED: "documents.billStatus.closed",
+  CANCELLED: "documents.billStatus.cancelled",
 };
 
-export function unitLabel(unit: string): string {
-  return unitLabels[unit] ?? unit.toLowerCase();
+export function billStatusLabel(t: Translator, value: string): string {
+  const key = billStatusKey[value];
+  return key ? t(key) : value;
 }
 
-const documentTypeLabels: Record<DocumentType, string> = {
-  KITCHEN_TICKET: "Comanda Cozinha",
-  BAR_TICKET: "Comanda Bar",
-  CUSTOMER_PRE_BILL: "Pré-conta",
-  CUSTOMER_FINAL_BILL: "Conta final",
-  PAYMENT_RECEIPT: "Recibo de pagamento",
-  CASH_REGISTER_SUMMARY: "Resumo de caixa",
-  DAILY_REPORT: "Relatório diário",
-  PURCHASE_ORDER: "Pedido de compra",
+const purchaseStatusKey: Record<string, string> = {
+  DRAFT: "documents.purchaseStatus.draft",
+  ORDERED: "documents.purchaseStatus.ordered",
+  PARTIALLY_RECEIVED: "documents.purchaseStatus.partiallyReceived",
+  RECEIVED: "documents.purchaseStatus.received",
+  CANCELLED: "documents.purchaseStatus.cancelled",
 };
 
-export function documentTypeLabel(type: DocumentType): string {
-  return documentTypeLabels[type] ?? type;
+export function purchaseStatusLabel(t: Translator, value: string): string {
+  const key = purchaseStatusKey[value];
+  return key ? t(key) : value;
+}
+
+const unitKey: Record<string, string> = {
+  UNIT: "documents.unit.unit",
+  KG: "documents.unit.kg",
+  G: "documents.unit.g",
+  L: "documents.unit.l",
+  ML: "documents.unit.ml",
+  BOX: "documents.unit.box",
+  PACKAGE: "documents.unit.package",
+};
+
+export function unitLabel(t: Translator, unit: string): string {
+  const key = unitKey[unit];
+  return key ? t(key) : unit.toLowerCase();
+}
+
+const documentTypeKey: Record<DocumentType, string> = {
+  KITCHEN_TICKET: "documents.type.kitchenTicket",
+  BAR_TICKET: "documents.type.barTicket",
+  CUSTOMER_PRE_BILL: "documents.type.preBill",
+  CUSTOMER_FINAL_BILL: "documents.type.finalBill",
+  PAYMENT_RECEIPT: "documents.type.paymentReceipt",
+  CASH_REGISTER_SUMMARY: "documents.type.cashSummary",
+  DAILY_REPORT: "documents.type.dailyReport",
+  PURCHASE_ORDER: "documents.type.purchaseOrder",
+};
+
+export function documentTypeLabel(t: Translator, type: DocumentType): string {
+  const key = documentTypeKey[type];
+  return key ? t(key) : type;
 }

@@ -61,8 +61,8 @@ import { acquireBodyScrollLock } from "../../ui/dialog-lifecycle";
 export type AppSection = DashboardSection;
 
 /**
- * O topbar é a única fonte do título da rota. As telas internas podem ter
- * chamadas editoriais e títulos de seção, mas não repetem o nome da página.
+ * O topbar e a unica fonte do titulo da rota. As telas internas podem ter
+ * chamadas editoriais e titulos de secao, mas nao repetem o nome da pagina.
  */
 type AppShellProps = {
   activeSection: AppSection;
@@ -80,7 +80,7 @@ type AppShellProps = {
   onRefresh?: () => void;
   onLogout?: () => void;
   onOpenAlerts?: (alertId?: string) => void;
-  /** Launcher global da Sinapse — presente em toda tela (o sangue do sistema). */
+  /** Launcher global da Sinapse — presente em toda tela (o sangue do sistema). Rotulos via i18n. */
   onAskSinapse?: () => void;
   children: ReactNode;
 };
@@ -88,11 +88,12 @@ type AppShellProps = {
 type MobileMenuCloseFocus = "trigger" | "main";
 type CommandPaletteCloseFocus = "opener" | "main";
 
+// Rotulos e descricoes dos grupos vivem em shell.navGroups.* (i18n).
 const NAV_GROUPS = [
-  { id: "now", label: "Agora", description: "Operação ao vivo" },
-  { id: "service", label: "Atender", description: "Jornada do cliente" },
-  { id: "management", label: "Gerir", description: "Negócio e desempenho" },
-  { id: "system", label: "Evoluir", description: "Inteligência e sistema" },
+  { id: "now" },
+  { id: "service" },
+  { id: "management" },
+  { id: "system" },
 ] as const;
 
 const COLLAPSED_RAIL_PRIORITY: AppSection[] = [
@@ -151,153 +152,38 @@ function activeCommandOpener(fallback: HTMLElement | null) {
     : fallback;
 }
 
+// Rotulos e descricoes das secoes vivem em nav.<id>.label / nav.<id>.desc (i18n).
 const sections: Array<{
   id: AppSection;
-  label: string;
-  description: string;
   group: "now" | "service" | "management" | "system";
   icon: ReactNode;
 }> = [
-  {
-    id: "overview",
-    label: "Visão geral",
-    description: "Resumo da operação",
-    group: "now",
-    icon: <LayoutDashboard size={18} />,
-  },
-  {
-    id: "floor",
-    label: "Mapa do salão",
-    description: "Mesas em tempo real",
-    group: "now",
-    icon: <Map size={18} />,
-  },
-  {
-    id: "tables",
-    label: "Mesas",
-    description: "Atendimentos e sessões",
-    group: "service",
-    icon: <Table2 size={18} />,
-  },
-  {
-    id: "kitchen",
-    label: "Cozinha",
-    description: "Fila de preparo",
-    group: "now",
-    icon: <ChefHat size={18} />,
-  },
-  {
-    id: "bar",
-    label: "Bar",
-    description: "Fila do bar",
-    group: "now",
-    icon: <Wine size={18} />,
-  },
-  {
-    id: "orders",
-    label: "Pedidos",
-    description: "Pedidos da filial",
-    group: "service",
-    icon: <ClipboardList size={18} />,
-  },
-  {
-    id: "billing",
-    label: "Conta",
-    description: "Fechamento externo",
-    group: "service",
-    icon: <CreditCard size={18} />,
-  },
-  {
-    id: "cash",
-    label: "Caixa",
-    description: "Turnos e conferência",
-    group: "management",
-    icon: <Landmark size={18} />,
-  },
-  {
-    id: "menu",
-    label: "Cardápio",
-    description: "Produtos e disponibilidade",
-    group: "management",
-    icon: <BookOpenText size={18} />,
-  },
-  {
-    id: "inventory",
-    label: "Estoque",
-    description: "Insumos, compras e custos",
-    group: "management",
-    icon: <PackageOpen size={18} />,
-  },
-  {
-    id: "customers",
-    label: "Clientes",
-    description: "Histórico e preferências",
-    group: "service",
-    icon: <Users size={18} />,
-  },
-  {
-    id: "reservations",
-    label: "Reservas",
-    description: "Agenda e espera",
-    group: "service",
-    icon: <CalendarDays size={18} />,
-  },
-  {
-    id: "alerts",
-    label: "Central operacional",
-    description: "Alertas e prioridades",
-    group: "now",
-    icon: <Siren size={18} />,
-  },
-  {
-    id: "reports",
-    label: "Relatórios",
-    description: "Vendas, caixa e desempenho",
-    group: "management",
-    icon: <BarChart3 size={18} />,
-  },
-  {
-    id: "integrations",
-    label: "Integrações",
-    description: "PDV, fiscal e qualidade de dados",
-    group: "system",
-    icon: <PlugZap size={18} />,
-  },
-  {
-    id: "onboarding",
-    label: "Implantação",
-    description: "Checklist de entrada em operação",
-    group: "system",
-    icon: <ListChecks size={18} />,
-  },
-  {
-    id: "delivery",
-    label: "Rotas & Entregas",
-    description: "Mapa vivo + rota da IA",
-    group: "now",
-    icon: <Bike size={18} />,
-  },
-  {
-    id: "ai",
-    label: "IA operacional",
-    description: "Insights e sugestões",
-    group: "system",
-    icon: <Bot size={18} />,
-  },
-  {
-    id: "settings",
-    label: "Configurações",
-    description: "Filial e sistema",
-    group: "system",
-    icon: <Settings size={18} />,
-  },
+  { id: "overview", group: "now", icon: <LayoutDashboard size={18} /> },
+  { id: "floor", group: "now", icon: <Map size={18} /> },
+  { id: "tables", group: "service", icon: <Table2 size={18} /> },
+  { id: "kitchen", group: "now", icon: <ChefHat size={18} /> },
+  { id: "bar", group: "now", icon: <Wine size={18} /> },
+  { id: "orders", group: "service", icon: <ClipboardList size={18} /> },
+  { id: "billing", group: "service", icon: <CreditCard size={18} /> },
+  { id: "cash", group: "management", icon: <Landmark size={18} /> },
+  { id: "menu", group: "management", icon: <BookOpenText size={18} /> },
+  { id: "inventory", group: "management", icon: <PackageOpen size={18} /> },
+  { id: "customers", group: "service", icon: <Users size={18} /> },
+  { id: "reservations", group: "service", icon: <CalendarDays size={18} /> },
+  { id: "alerts", group: "now", icon: <Siren size={18} /> },
+  { id: "reports", group: "management", icon: <BarChart3 size={18} /> },
+  { id: "integrations", group: "system", icon: <PlugZap size={18} /> },
+  { id: "onboarding", group: "system", icon: <ListChecks size={18} /> },
+  { id: "delivery", group: "now", icon: <Bike size={18} /> },
+  { id: "ai", group: "system", icon: <Bot size={18} /> },
+  { id: "settings", group: "system", icon: <Settings size={18} /> },
 ];
 
 export function AppShell({
   activeSection,
   onSectionChange,
   availableSections,
-  profileLabel = "Operação",
+  profileLabel,
   focused = false,
   userName = "Administrador",
   userEmail = "admin@demo.com",
@@ -348,6 +234,7 @@ export function AppShell({
   const { t } = useTranslation();
   const { resolved: resolvedTheme, toggle: toggleTheme } = useTheme();
   useIdleLogout();
+  const profileText = profileLabel ?? t("shell.profileFallback");
   navSearchOpenRef.current = navSearchOpen;
   const mobileMenuActive = isCompactNavigation && mobileOpen;
   const mobileBackgroundUnavailable = mobileMenuActive || navSearchOpen;
@@ -805,9 +692,13 @@ export function AppShell({
       : t("nav.realtimeOffline");
   const realtimeDetails = realtimeActive
     ? [
-        realtimeTransport ? `Transporte: ${realtimeTransport}` : null,
+        realtimeTransport
+          ? t("shell.realtime.transport", { transport: realtimeTransport })
+          : null,
         realtimeLastEventAt
-          ? `Último evento: ${formatTime(realtimeLastEventAt)}`
+          ? t("shell.realtime.lastEvent", {
+              time: formatTime(realtimeLastEventAt),
+            })
           : null,
       ]
         .filter(Boolean)
@@ -826,7 +717,7 @@ export function AppShell({
         inert={mobileBackgroundUnavailable ? true : undefined}
         aria-hidden={mobileBackgroundUnavailable ? true : undefined}
       >
-        Pular para o conteúdo principal
+        {t("shell.skipToContent")}
       </a>
 
       <aside
@@ -841,7 +732,7 @@ export function AppShell({
         aria-modal={mobileMenuActive ? true : undefined}
         tabIndex={mobileMenuActive ? -1 : undefined}
         inert={sidebarUnavailable ? true : undefined}
-        aria-label="Navegação principal"
+        aria-label={t("shell.navAria")}
       >
         <div className="app-brand ros-brand">
           <div className="app-brand-mark ros-brand-mark" aria-hidden="true">
@@ -850,7 +741,7 @@ export function AppShell({
 
           <div className="app-brand-copy">
             <strong>Restaurant OS</strong>
-            <span>Inteligência operacional</span>
+            <span>{t("shell.brandTagline")}</span>
           </div>
 
           <button
@@ -858,10 +749,10 @@ export function AppShell({
             className="ros-sidebar-collapse"
             onClick={toggleSidebar}
             aria-label={
-              sidebarCollapsed ? "Expandir navegação" : "Recolher navegação"
+              sidebarCollapsed ? t("shell.expandNav") : t("shell.collapseNav")
             }
             title={
-              sidebarCollapsed ? "Expandir navegação" : "Recolher navegação"
+              sidebarCollapsed ? t("shell.expandNav") : t("shell.collapseNav")
             }
           >
             <SidebarSimple
@@ -874,7 +765,7 @@ export function AppShell({
             type="button"
             className="sidebar-close"
             onClick={closeMobileMenu}
-            aria-label="Fechar menu"
+            aria-label={t("shell.closeMenu")}
           >
             <X size={18} />
           </button>
@@ -885,37 +776,37 @@ export function AppShell({
           type="button"
           className="ros-command-trigger"
           onClick={openCommandPalette}
-          title={sidebarCollapsed ? "Buscar no sistema" : undefined}
-          aria-label="Buscar uma área ou ação"
+          title={sidebarCollapsed ? t("shell.search.trigger") : undefined}
+          aria-label={t("shell.search.triggerAria")}
           aria-haspopup="dialog"
           aria-expanded={navSearchOpen}
           aria-controls="ros-command-palette"
         >
           <MagnifyingGlass size={18} />
-          <span>Buscar no sistema</span>
+          <span>{t("shell.search.trigger")}</span>
           <kbd>⌘ K</kbd>
         </button>
 
         <div
           className="ros-operation-context"
-          aria-label="Contexto atual"
+          aria-label={t("shell.contextAria")}
           title={
             sidebarCollapsed
-              ? `${profileLabel} · turno em andamento`
+              ? `${profileText} · ${t("shell.shiftInProgress")}`
               : undefined
           }
         >
           <span className="ros-live-dot" aria-hidden="true" />
           <div>
-            <strong>{profileLabel}</strong>
-            <small>Turno em andamento</small>
+            <strong>{profileText}</strong>
+            <small>{t("shell.shiftInProgress")}</small>
           </div>
           <ClockClockwise size={18} aria-hidden="true" />
         </div>
 
         <nav
           className="app-nav"
-          aria-label="Navegação principal"
+          aria-label={t("shell.navAria")}
           inert={collapsedDesktopNavigation ? true : undefined}
           aria-hidden={collapsedDesktopNavigation ? true : undefined}
         >
@@ -924,8 +815,8 @@ export function AppShell({
           ).map((group) => (
             <div key={group.id} className="app-nav-group">
               <span className="app-nav-group-label">
-                <b>{group.label}</b>
-                <small>{group.description}</small>
+                <b>{t(`shell.navGroups.${group.id}.label`)}</b>
+                <small>{t(`shell.navGroups.${group.id}.desc`)}</small>
               </span>
 
               {groupedSections[group.id].map((section) => (
@@ -963,7 +854,7 @@ export function AppShell({
         </nav>
 
         {collapsedDesktopNavigation && (
-          <nav className="ros-collapsed-nav" aria-label="Atalhos da navegação">
+          <nav className="ros-collapsed-nav" aria-label={t("shell.railAria")}>
             {collapsedRailSections.map((section, index) => (
               <a
                 key={section.id}
@@ -988,11 +879,11 @@ export function AppShell({
                 restoreCollapsedMoreFocusRef.current = true;
                 setCollapsedMoreOpen((current) => !current);
               }}
-              aria-label="Ver todas as áreas"
+              aria-label={t("shell.morePanel.openAria")}
               aria-expanded={collapsedMoreOpen}
               aria-haspopup="dialog"
               aria-controls="ros-sidebar-more-panel"
-              title="Mais áreas"
+              title={t("shell.morePanel.moreTitle")}
             >
               <span className="app-nav-icon">
                 <DotsThreeOutline size={19} aria-hidden="true" />
@@ -1052,8 +943,8 @@ export function AppShell({
         >
           <header>
             <div>
-              <span>Todas as áreas</span>
-              <h2 id="ros-sidebar-more-title">Navegação do Restaurant OS</h2>
+              <span>{t("shell.morePanel.kicker")}</span>
+              <h2 id="ros-sidebar-more-title">{t("shell.morePanel.title")}</h2>
             </div>
             <button
               ref={collapsedMoreCloseButtonRef}
@@ -1062,7 +953,7 @@ export function AppShell({
                 restoreCollapsedMoreFocusRef.current = true;
                 setCollapsedMoreOpen(false);
               }}
-              aria-label="Fechar todas as áreas"
+              aria-label={t("shell.morePanel.closeAria")}
             >
               <X size={18} aria-hidden="true" />
             </button>
@@ -1073,7 +964,7 @@ export function AppShell({
               (group) => groupedSections[group.id].length > 0,
             ).map((group) => (
               <div key={group.id} className="ros-rail-more-group">
-                <strong>{group.label}</strong>
+                <strong>{t(`shell.navGroups.${group.id}.label`)}</strong>
                 {groupedSections[group.id].map((section) => (
                   <a
                     key={section.id}
@@ -1123,21 +1014,20 @@ export function AppShell({
           >
             <div className="ros-command-heading">
               <div>
-                <span>Comando rápido</span>
-                <h2 id="ros-command-title">Aonde você quer ir?</h2>
+                <span>{t("shell.command.kicker")}</span>
+                <h2 id="ros-command-title">{t("shell.command.title")}</h2>
               </div>
               <button
                 type="button"
                 onClick={() => closeCommandPalette()}
-                aria-label="Fechar busca"
+                aria-label={t("shell.command.closeAria")}
               >
                 <X size={18} />
               </button>
             </div>
 
             <p id="ros-command-help" className="ros-sr-only">
-              Digite para filtrar as áreas. Use as setas para navegar pelos
-              resultados, Enter para abrir e Escape para fechar.
+              {t("shell.command.help")}
             </p>
 
             <label className="ros-command-input">
@@ -1147,30 +1037,28 @@ export function AppShell({
                 value={navSearch}
                 onChange={(event) => setNavSearch(event.target.value)}
                 onKeyDown={handleCommandInputKeyDown}
-                placeholder="Busque por salão, caixa, estoque, Sinapse…"
-                aria-label="Buscar área do sistema"
+                placeholder={t("shell.command.placeholder")}
+                aria-label={t("shell.command.inputAria")}
                 aria-controls="ros-command-results"
               />
               <kbd>ESC</kbd>
             </label>
 
             <span className="ros-sr-only" role="status" aria-live="polite">
-              {commandResults.length === 1
-                ? "1 resultado disponível."
-                : `${commandResults.length} resultados disponíveis.`}
+              {t("shell.command.results", { count: commandResults.length })}
             </span>
 
             <div
               id="ros-command-results"
               className="ros-command-results"
               role="region"
-              aria-label="Resultados da busca"
+              aria-label={t("shell.command.resultsAria")}
               onKeyDown={handleCommandResultsKeyDown}
             >
               {commandResults.length === 0 ? (
                 <div className="ros-command-empty">
-                  <strong>Nenhuma área encontrada</strong>
-                  <span>Tente outro termo ou navegue pelas categorias.</span>
+                  <strong>{t("shell.command.emptyTitle")}</strong>
+                  <span>{t("shell.command.emptyHint")}</span>
                 </div>
               ) : (
                 commandResults.map((section, index) => (
@@ -1198,12 +1086,12 @@ export function AppShell({
             <footer>
               <span>
                 <kbd>↑</kbd>
-                <kbd>↓</kbd> navegar
+                <kbd>↓</kbd> {t("shell.command.navigate")}
               </span>
               <span>
-                <kbd>↵</kbd> abrir
+                <kbd>↵</kbd> {t("shell.command.open")}
               </span>
-              <span>Busca global Restaurant OS</span>
+              <span>{t("shell.command.footer")}</span>
             </footer>
           </section>
         </div>
@@ -1214,7 +1102,7 @@ export function AppShell({
           type="button"
           className="app-sidebar-backdrop"
           onClick={closeMobileMenu}
-          aria-label="Fechar menu"
+          aria-label={t("shell.closeMenu")}
           inert={navSearchOpen ? true : undefined}
           aria-hidden={navSearchOpen ? true : undefined}
           tabIndex={-1}
@@ -1238,7 +1126,7 @@ export function AppShell({
               type="button"
               className="mobile-menu-button"
               onClick={openMobileMenu}
-              aria-label="Abrir menu"
+              aria-label={t("shell.openMenu")}
               aria-expanded={mobileMenuActive}
               aria-controls="primary-navigation"
             >
@@ -1252,10 +1140,13 @@ export function AppShell({
           </div>
 
           <div className="app-topbar-actions">
-            <div className="ros-topbar-context" aria-label="Contexto do turno">
+            <div
+              className="ros-topbar-context"
+              aria-label={t("shell.shiftContextAria")}
+            >
               <span className="ros-live-dot" aria-hidden="true" />
               <div>
-                <strong>Turno atual</strong>
+                <strong>{t("shell.currentShift")}</strong>
                 <small>
                   {new Intl.DateTimeFormat("pt-BR", {
                     weekday: "short",
@@ -1337,17 +1228,23 @@ export function AppShell({
           onClick={onAskSinapse}
           title={
             topNudge
-              ? `A Sinapse te chama: ${topNudge.title} — ${topNudge.message}`
-              : "Pergunte à Sinapse — a inteligência do sistema"
+              ? t("shell.sinapse.nudgeTitle", {
+                  title: topNudge.title,
+                  message: topNudge.message,
+                })
+              : t("shell.sinapse.askFull")
           }
           aria-label={
             topNudge
-              ? `Sinapse tem ${nudges.length} aviso(s): ${topNudge.title}`
-              : "Pergunte à Sinapse"
+              ? t("shell.sinapse.nudgeAria", {
+                  count: nudges.length,
+                  title: topNudge.title,
+                })
+              : t("shell.sinapse.ask")
           }
         >
           <Sparkles size={18} />
-          <span>{topNudge ? topNudge.title : "Pergunte à Sinapse"}</span>
+          <span>{topNudge ? topNudge.title : t("shell.sinapse.ask")}</span>
           {nudges.length > 0 && (
             <em className="sinapse-fab-badge">{nudges.length}</em>
           )}
@@ -1357,7 +1254,7 @@ export function AppShell({
       {focused && visibleSections.length > 1 && (
         <nav
           className="role-mobile-dock"
-          aria-label="Atalhos do perfil"
+          aria-label={t("shell.dockAria")}
           inert={mobileBackgroundUnavailable ? true : undefined}
           aria-hidden={mobileBackgroundUnavailable ? true : undefined}
         >

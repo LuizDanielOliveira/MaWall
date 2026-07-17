@@ -16,6 +16,7 @@ import {
   Webhook,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useTranslation } from "react-i18next";
 import {
   ApiError,
   api,
@@ -43,11 +44,14 @@ type SecretContext = {
   displayedOnce: true;
   operation: "webhook-created" | "webhook-rotated" | "credential-created";
   subjectLabel: string;
-  identifierLabel: "Chave de assinatura" | "Prefixo da chave";
+  identifierKind: "signingKey" | "keyPrefix";
   identifier: string;
   previousIdentifier?: string;
   previousValidUntil?: string;
 };
+
+/** Assinatura minima de traducao aceita pelos helpers (t do react-i18next). */
+type Translator = (key: string, options?: Record<string, unknown>) => string;
 
 const emptyDraft = {
   applicationId: "",
@@ -56,17 +60,23 @@ const emptyDraft = {
   eventTypes: ["order.sent"] as string[],
 };
 
-const eventLabels: Record<string, string> = {
-  "order.created": "Pedido criado",
-  "order.sent": "Pedido enviado",
-  "order.cancelled": "Pedido cancelado",
-  "bill.payment_registered": "Pagamento registrado",
-  "bill.closed": "Conta fechada",
-  "table_session.opened": "Mesa aberta",
-  "table_session.closed": "Mesa fechada",
+const eventLabelKeys: Record<string, string> = {
+  "order.created": "integrations.webhooks.events.orderCreated",
+  "order.sent": "integrations.webhooks.events.orderSent",
+  "order.cancelled": "integrations.webhooks.events.orderCancelled",
+  "bill.payment_registered": "integrations.webhooks.events.billPaymentRegistered",
+  "bill.closed": "integrations.webhooks.events.billClosed",
+  "table_session.opened": "integrations.webhooks.events.tableSessionOpened",
+  "table_session.closed": "integrations.webhooks.events.tableSessionClosed",
 };
 
+function eventLabel(t: Translator, eventType: string) {
+  const key = eventLabelKeys[eventType];
+  return key ? t(key) : eventType;
+}
+
 export function WebhookDeliveryPortal({ token }: Props) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [deliveryStatus, setDeliveryStatus] = useState<WebhookDeliveryStatus | undefined>();
@@ -147,7 +157,7 @@ export function WebhookDeliveryPortal({ token }: Props) {
       displayedOnce: true,
       operation: "credential-created",
       subjectLabel,
-      identifierLabel: "Prefixo da chave",
+      identifierKind: "keyPrefix",
       identifier: credential.prefix,
     });
     setSecretCopied(false);
@@ -162,30 +172,30 @@ export function WebhookDeliveryPortal({ token }: Props) {
   async function createEndpoint(event: FormEvent) {
     event.preventDefault();
     if (!activeApplications.some((application) => application.id === draft.applicationId)) {
-      setError("Selecione uma aplicação parceira ativa.");
+      setError(t("integrations.webhooks.errors.selectActiveApplication"));
       return;
     }
-    const payload = buildWebhookEndpointPayload(draft);
-    if (payload.eventTypes.length === 0 || !isWebhookDestinationShapeAllowed(payload.url)) {
-      setError("Informe uma URL HTTPS pública sem credenciais, query, fragmento ou porta alternativa e ao menos um evento público.");
+    const endpointPayload = buildWebhookEndpointPayload(draft);
+    if (endpointPayload.eventTypes.length === 0 || !isWebhookDestinationShapeAllowed(endpointPayload.url)) {
+      setError(t("integrations.webhooks.errors.invalidUrl"));
       return;
     }
     rememberSecretTrigger();
     setBusy("create");
     setError(null);
     try {
-      const created = await api.createWebhookEndpoint(token, payload);
-      setOneTimeSecret(webhookSecretContext(created, "webhook-created", safeWebhookUrlLabel(payload.url)));
+      const created = await api.createWebhookEndpoint(token, endpointPayload);
+      setOneTimeSecret(webhookSecretContext(created, "webhook-created", safeWebhookUrlLabel(endpointPayload.url)));
       setSecretCopied(false);
       setSecretAcknowledged(false);
       setSecretNotice(null);
       setCreateOpen(false);
       setDraft({ ...emptyDraft, applicationId: draft.applicationId });
-      setNotice("Endpoint criado. Guarde agora o segredo de assinatura.");
+      setNotice(t("integrations.webhooks.notices.endpointCreated"));
       await refreshEndpoints();
       setSelectedId(created.id);
     } catch (value) {
-      showError(value, "O endpoint não pôde ser criado.");
+      showError(value, t("integrations.webhooks.errors.createFailed"));
     } finally {
       setBusy(null);
     }
@@ -194,17 +204,23 @@ export function WebhookDeliveryPortal({ token }: Props) {
   async function changeStatus(endpoint: WebhookEndpoint, status: WebhookEndpointStatus) {
     const destructive = status === "DISABLED";
     const prompt = destructive
-      ? `Desabilitar ${safeWebhookUrlLabel(endpoint.url)}? Nenhuma nova entrega será enviada até uma reativação explícita.`
-      : `${status === "ACTIVE" ? "Ativar" : "Pausar"} ${safeWebhookUrlLabel(endpoint.url)}?`;
+      ? t("integrations.webhooks.confirms.disable", { url: safeWebhookUrlLabel(endpoint.url) })
+      : status === "ACTIVE"
+        ? t("integrations.webhooks.confirms.activate", { url: safeWebhookUrlLabel(endpoint.url) })
+        : t("integrations.webhooks.confirms.pause", { url: safeWebhookUrlLabel(endpoint.url) });
     if (!window.confirm(prompt)) return;
     setBusy(`status:${endpoint.id}`);
     setError(null);
     try {
       await api.updateWebhookEndpoint(token, endpoint.id, { status });
-      setNotice(`Endpoint ${endpointStatusLabel(status).toLowerCase()}.`);
+      setNotice(
+        t("integrations.webhooks.notices.statusChanged", {
+          status: endpointStatusLabel(t, status).toLowerCase(),
+        }),
+      );
       await refreshEndpoints();
     } catch (value) {
-      showError(value, "O status do endpoint não pôde ser alterado.");
+      showError(value, t("integrations.webhooks.errors.statusFailed"));
     } finally {
       setBusy(null);
     }
@@ -212,7 +228,7 @@ export function WebhookDeliveryPortal({ token }: Props) {
 
   async function rotateSecret(endpoint: WebhookEndpoint) {
     if (!window.confirm(
-      `Rotacionar o segredo de ${safeWebhookUrlLabel(endpoint.url)}? A chave atual continuará válida somente durante a carência informada pelo servidor.`,
+      t("integrations.webhooks.confirms.rotate", { url: safeWebhookUrlLabel(endpoint.url) }),
     )) return;
     rememberSecretTrigger();
     setBusy(`rotate:${endpoint.id}`);
@@ -223,10 +239,10 @@ export function WebhookDeliveryPortal({ token }: Props) {
       setSecretCopied(false);
       setSecretAcknowledged(false);
       setSecretNotice(null);
-      setNotice("Segredo rotacionado. Atualize o consumidor dentro da carência.");
+      setNotice(t("integrations.webhooks.notices.rotated"));
       await refreshEndpoints();
     } catch (value) {
-      showError(value, "O segredo de assinatura não pôde ser rotacionado.");
+      showError(value, t("integrations.webhooks.errors.rotateFailed"));
     } finally {
       setBusy(null);
     }
@@ -235,18 +251,21 @@ export function WebhookDeliveryPortal({ token }: Props) {
   async function replayDelivery(delivery: ReturnType<typeof toWebhookDeliveryView>) {
     if (!canReplayWebhookDelivery(delivery.status as WebhookDeliveryStatus)) return;
     if (!window.confirm(
-      `Reenfileirar ${delivery.eventType} (${shortId(delivery.eventId)})? O destino poderá receber o evento novamente.`,
+      t("integrations.webhooks.confirms.replay", {
+        eventType: delivery.eventType,
+        id: shortId(delivery.eventId),
+      }),
     )) return;
     setBusy(`replay:${delivery.id}`);
     setError(null);
     try {
       await api.replayWebhookDelivery(token, delivery.id);
-      setNotice("Entrega reenfileirada com tentativas reiniciadas.");
+      setNotice(t("integrations.webhooks.notices.replayQueued"));
       await queryClient.invalidateQueries({
         queryKey: ["webhooks", selectedId, "deliveries"],
       });
     } catch (value) {
-      showError(value, "A entrega não pôde ser reenfileirada.");
+      showError(value, t("integrations.webhooks.errors.replayFailed"));
     } finally {
       setBusy(null);
     }
@@ -257,9 +276,9 @@ export function WebhookDeliveryPortal({ token }: Props) {
     try {
       await navigator.clipboard.writeText(oneTimeSecret.secret);
       setSecretCopied(true);
-      setSecretNotice("Valor copiado para a área de transferência.");
+      setSecretNotice(t("integrations.webhooks.secret.copied"));
     } catch {
-      setSecretNotice("O navegador bloqueou a cópia. Selecione o valor manualmente antes de fechar.");
+      setSecretNotice(t("integrations.webhooks.secret.copyBlocked"));
     }
   }
 
@@ -276,7 +295,7 @@ export function WebhookDeliveryPortal({ token }: Props) {
     return (
       <>
         <PartnerApplicationManager token={token} onCredentialSecret={showPartnerCredentialSecret} />
-        <div className="webhook-state" role="status">Carregando endpoints e entregas…</div>
+        <div className="webhook-state" role="status">{t("integrations.webhooks.loading")}</div>
         {oneTimeSecret && (
           <OneTimeSecretDialog
             oneTimeSecret={oneTimeSecret}
@@ -297,8 +316,8 @@ export function WebhookDeliveryPortal({ token }: Props) {
         <PartnerApplicationManager token={token} onCredentialSecret={showPartnerCredentialSecret} />
         <div className="webhook-state is-error" role="alert">
           <AlertTriangle size={20} />
-          <strong>O portal de webhooks não pôde ser carregado.</strong>
-          <button className="cust-ghost" onClick={() => void endpoints.refetch()}>Tentar novamente</button>
+          <strong>{t("integrations.webhooks.loadError")}</strong>
+          <button className="cust-ghost" onClick={() => void endpoints.refetch()}>{t("integrations.webhooks.retry")}</button>
         </div>
         {oneTimeSecret && (
           <OneTimeSecretDialog
@@ -323,12 +342,15 @@ export function WebhookDeliveryPortal({ token }: Props) {
       <header className="webhook-head">
         <div>
           <span className="cc-kicker"><Webhook size={14} /> Partner Webhooks</span>
-          <h2 id="webhook-title">Entregas e assinatura</h2>
-          <p>Metadados operacionais, replay controlado e segredos efêmeros. O payload nunca é exibido.</p>
+          <h2 id="webhook-title">{t("integrations.webhooks.title")}</h2>
+          <p>{t("integrations.webhooks.subtitle")}</p>
         </div>
         <div>
           <button className="cust-ghost" onClick={() => void refreshEndpoints()} disabled={endpoints.isFetching}>
-            <RefreshCcw size={14} /> {endpoints.isFetching ? "Atualizando…" : "Atualizar"}
+            <RefreshCcw size={14} />{" "}
+            {endpoints.isFetching
+              ? t("integrations.webhooks.refreshing")
+              : t("integrations.webhooks.refresh")}
           </button>
           <button
             className="cust-primary"
@@ -337,47 +359,55 @@ export function WebhookDeliveryPortal({ token }: Props) {
             aria-expanded={createOpen}
             aria-controls={createOpen ? "webhook-create-form" : undefined}
           >
-            <Plus size={14} /> Novo endpoint
+            <Plus size={14} /> {t("integrations.webhooks.newEndpoint")}
           </button>
         </div>
       </header>
 
-      {endpoints.isFetching && <div className="commerce-stale" role="status">Atualizando endpoints; a última leitura permanece visível.</div>}
+      {endpoints.isFetching && <div className="commerce-stale" role="status">{t("integrations.webhooks.stale")}</div>}
       {notice && <div className="commerce-notice" role="status"><Check size={15} /> {notice}</div>}
       {error && <div className="cust-form-error" role="alert">{error}</div>}
       {applications.isError && (
         <div className="webhook-inline-warning" role="alert">
-          <AlertTriangle size={15} /> Aplicações parceiras indisponíveis; criar endpoint está bloqueado, mas a operação existente continua acessível.
+          <AlertTriangle size={15} /> {t("integrations.webhooks.partnersUnavailable")}
         </div>
       )}
       {!applications.isLoading && !applications.isError && activeApplications.length === 0 && (
         <div className="webhook-inline-warning" role="status">
-          <ShieldCheck size={15} /> Crie uma aplicação parceira na seção acima antes de cadastrar um webhook.
+          <ShieldCheck size={15} /> {t("integrations.webhooks.createPartnerFirst")}
         </div>
       )}
 
       {createOpen && (
         <form id="webhook-create-form" className="webhook-create" onSubmit={(event) => void createEndpoint(event)}>
-          <header><strong>Novo endpoint HTTPS</strong><span>O segredo aparecerá uma única vez após o step-up MFA.</span></header>
+          <header>
+            <strong>{t("integrations.webhooks.createForm.title")}</strong>
+            <span>{t("integrations.webhooks.createForm.hint")}</span>
+          </header>
           <label>
-            Aplicação parceira
+            {t("integrations.webhooks.createForm.partnerApplication")}
             <select value={draft.applicationId} onChange={(event) => setDraft((current) => ({ ...current, applicationId: event.target.value }))} required autoFocus>
-              <option value="">Selecione</option>
+              <option value="">{t("integrations.webhooks.createForm.select")}</option>
               {activeApplications.map((application) => (
-                <option key={application.id} value={application.id}>{application.name}{application.branchId ? " · filial" : " · tenant"}</option>
+                <option key={application.id} value={application.id}>
+                  {application.name}
+                  {application.branchId
+                    ? ` · ${t("integrations.webhooks.createForm.branchSuffix")}`
+                    : ` · ${t("integrations.webhooks.createForm.tenantSuffix")}`}
+                </option>
               ))}
             </select>
           </label>
           <label className="is-wide">
-            URL de destino HTTPS
-            <input type="url" inputMode="url" pattern="https://.*" maxLength={2_048} placeholder="https://parceiro.exemplo.com/webhooks/restaurant-os" value={draft.url} onChange={(event) => setDraft((current) => ({ ...current, url: event.target.value }))} required />
+            {t("integrations.webhooks.createForm.urlLabel")}
+            <input type="url" inputMode="url" pattern="https://.*" maxLength={2_048} placeholder={t("integrations.webhooks.createForm.urlPlaceholder")} value={draft.url} onChange={(event) => setDraft((current) => ({ ...current, url: event.target.value }))} required />
           </label>
           <label className="is-wide">
-            Descrição opcional
+            {t("integrations.webhooks.createForm.descriptionLabel")}
             <input maxLength={300} value={draft.description} onChange={(event) => setDraft((current) => ({ ...current, description: event.target.value }))} />
           </label>
           <fieldset className="webhook-events">
-            <legend>Eventos públicos</legend>
+            <legend>{t("integrations.webhooks.createForm.eventsLegend")}</legend>
             {PUBLIC_WEBHOOK_EVENTS.map((eventType) => (
               <label key={eventType}>
                 <input
@@ -390,14 +420,17 @@ export function WebhookDeliveryPortal({ token }: Props) {
                       : current.eventTypes.filter((item) => item !== eventType),
                   }))}
                 />
-                <span><strong>{eventLabels[eventType]}</strong><code>{eventType}.v1</code></span>
+                <span><strong>{eventLabel(t, eventType)}</strong><code>{eventType}.v1</code></span>
               </label>
             ))}
           </fieldset>
           <footer>
-            <button type="button" className="cust-ghost" onClick={() => { setCreateOpen(false); setDraft({ ...emptyDraft, applicationId: draft.applicationId }); }}>Cancelar</button>
+            <button type="button" className="cust-ghost" onClick={() => { setCreateOpen(false); setDraft({ ...emptyDraft, applicationId: draft.applicationId }); }}>{t("integrations.webhooks.cancel")}</button>
             <button type="submit" className="cust-primary" disabled={busy === "create" || !draft.applicationId || !draft.url || draft.eventTypes.length === 0}>
-              <KeyRound size={14} /> {busy === "create" ? "Criando…" : "Criar e emitir segredo"}
+              <KeyRound size={14} />{" "}
+              {busy === "create"
+                ? t("integrations.webhooks.createForm.creating")
+                : t("integrations.webhooks.createForm.createAndIssue")}
             </button>
           </footer>
         </form>
@@ -406,17 +439,25 @@ export function WebhookDeliveryPortal({ token }: Props) {
       {(endpoints.data?.length ?? 0) === 0 ? (
         <div className="webhook-empty">
           <Inbox size={27} />
-          <strong>Nenhum endpoint cadastrado</strong>
-          <span>Vincule uma aplicação parceira ativa e comece por eventos estritamente públicos.</span>
+          <strong>{t("integrations.webhooks.emptyTitle")}</strong>
+          <span>{t("integrations.webhooks.emptyBody")}</span>
         </div>
       ) : (
         <div className="webhook-workspace">
-          <nav className="webhook-endpoints" aria-label="Endpoints de webhook">
+          <nav className="webhook-endpoints" aria-label={t("integrations.webhooks.endpointsNavAria")}>
             {endpoints.data?.map((endpoint) => (
               <button key={endpoint.id} type="button" className={endpoint.id === selectedId ? "is-active" : ""} onClick={() => setSelectedId(endpoint.id)} aria-current={endpoint.id === selectedId ? "true" : undefined}>
                 <span className={`webhook-dot is-${endpoint.status.toLowerCase()}`} />
-                <span><strong>{safeWebhookUrlLabel(endpoint.url)}</strong><small>{endpoint.subscriptions.length} eventos · {endpoint._count.deliveries} entregas</small></span>
-                <em>{endpointStatusLabel(endpoint.status)}</em>
+                <span>
+                  <strong>{safeWebhookUrlLabel(endpoint.url)}</strong>
+                  <small>
+                    {t("integrations.webhooks.endpointMeta", {
+                      events: endpoint.subscriptions.length,
+                      deliveries: endpoint._count.deliveries,
+                    })}
+                  </small>
+                </span>
+                <em>{endpointStatusLabel(t, endpoint.status)}</em>
               </button>
             ))}
           </nav>
@@ -424,47 +465,56 @@ export function WebhookDeliveryPortal({ token }: Props) {
           {selected && (
             <article className="webhook-detail" aria-labelledby="webhook-endpoint-title">
               <header>
-                <div><span>Chave {selected.signingKeyId}</span><h3 id="webhook-endpoint-title">{safeWebhookUrlLabel(selected.url)}</h3><p>{selected.description || "Sem descrição."}</p></div>
-                <span className={`webhook-status is-${selected.status.toLowerCase()}`}>{endpointStatusLabel(selected.status)}</span>
+                <div>
+                  <span>{t("integrations.webhooks.detail.keyLabel", { id: selected.signingKeyId })}</span>
+                  <h3 id="webhook-endpoint-title">{safeWebhookUrlLabel(selected.url)}</h3>
+                  <p>{selected.description || t("integrations.webhooks.detail.noDescription")}</p>
+                </div>
+                <span className={`webhook-status is-${selected.status.toLowerCase()}`}>{endpointStatusLabel(t, selected.status)}</span>
               </header>
-              <div className="webhook-actions" aria-label="Ações do endpoint">
+              <div className="webhook-actions" aria-label={t("integrations.webhooks.detail.actionsAria")}>
                 {selected.status === "ACTIVE" ? (
-                  <button className="cust-ghost" onClick={() => void changeStatus(selected, "PAUSED")} disabled={busy !== null}><Pause size={14} /> Pausar</button>
+                  <button className="cust-ghost" onClick={() => void changeStatus(selected, "PAUSED")} disabled={busy !== null}><Pause size={14} /> {t("integrations.webhooks.detail.pause")}</button>
                 ) : (
-                  <button className="cust-ghost" onClick={() => void changeStatus(selected, "ACTIVE")} disabled={busy !== null}><Play size={14} /> Ativar</button>
+                  <button className="cust-ghost" onClick={() => void changeStatus(selected, "ACTIVE")} disabled={busy !== null}><Play size={14} /> {t("integrations.webhooks.detail.activate")}</button>
                 )}
-                {selected.status !== "DISABLED" && <button className="cust-danger" onClick={() => void changeStatus(selected, "DISABLED")} disabled={busy !== null}><Ban size={14} /> Desabilitar</button>}
-                <button className="cust-ghost" onClick={() => void rotateSecret(selected)} disabled={busy !== null}><KeyRound size={14} /> Rotacionar segredo</button>
+                {selected.status !== "DISABLED" && <button className="cust-danger" onClick={() => void changeStatus(selected, "DISABLED")} disabled={busy !== null}><Ban size={14} /> {t("integrations.webhooks.detail.disable")}</button>}
+                <button className="cust-ghost" onClick={() => void rotateSecret(selected)} disabled={busy !== null}><KeyRound size={14} /> {t("integrations.webhooks.detail.rotateSecret")}</button>
               </div>
               <dl className="webhook-facts">
-                <div><dt>Falhas consecutivas</dt><dd>{selected.consecutiveFailures}</dd></div>
-                <div><dt>Escopo</dt><dd>{selected.branchId ? "Filial" : "Tenant"}</dd></div>
-                <div><dt>Atualizado</dt><dd>{formatDateTime(selected.updatedAt)}</dd></div>
-                <div><dt>Assinaturas</dt><dd>{selected.subscriptions.map((subscription) => subscription.eventType).join(", ")}</dd></div>
+                <div><dt>{t("integrations.webhooks.facts.consecutiveFailures")}</dt><dd>{selected.consecutiveFailures}</dd></div>
+                <div><dt>{t("integrations.webhooks.facts.scope")}</dt><dd>{selected.branchId ? t("integrations.webhooks.facts.branch") : t("integrations.webhooks.facts.tenant")}</dd></div>
+                <div><dt>{t("integrations.webhooks.facts.updated")}</dt><dd>{formatDateTime(selected.updatedAt)}</dd></div>
+                <div><dt>{t("integrations.webhooks.facts.subscriptions")}</dt><dd>{selected.subscriptions.map((subscription) => subscription.eventType).join(", ")}</dd></div>
               </dl>
 
               <section className="webhook-deliveries" aria-labelledby="webhook-deliveries-title">
                 <header>
-                  <div><span className="cc-kicker"><Send size={13} /> Journal</span><h4 id="webhook-deliveries-title">Últimas entregas</h4></div>
-                  <label>Estado<select value={deliveryStatus ?? ""} onChange={(event) => setDeliveryStatus((event.target.value || undefined) as WebhookDeliveryStatus | undefined)}>
-                    <option value="">Todos</option><option value="PENDING">Pendente</option><option value="PROCESSING">Processando</option><option value="DELIVERED">Entregue</option><option value="FAILED">Falhou</option><option value="DEAD_LETTER">Dead letter</option>
+                  <div><span className="cc-kicker"><Send size={13} /> Journal</span><h4 id="webhook-deliveries-title">{t("integrations.webhooks.journal.title")}</h4></div>
+                  <label>{t("integrations.webhooks.journal.stateFilter")}<select value={deliveryStatus ?? ""} onChange={(event) => setDeliveryStatus((event.target.value || undefined) as WebhookDeliveryStatus | undefined)}>
+                    <option value="">{t("integrations.webhooks.journal.all")}</option>
+                    <option value="PENDING">{t("integrations.webhooks.deliveryStatus.pending")}</option>
+                    <option value="PROCESSING">{t("integrations.webhooks.deliveryStatus.processing")}</option>
+                    <option value="DELIVERED">{t("integrations.webhooks.deliveryStatus.delivered")}</option>
+                    <option value="FAILED">{t("integrations.webhooks.deliveryStatus.failed")}</option>
+                    <option value="DEAD_LETTER">{t("integrations.webhooks.deliveryStatus.deadLetter")}</option>
                   </select></label>
                 </header>
-                {deliveries.isLoading ? <div className="webhook-journal-state" role="status">Carregando metadados das entregas…</div> : deliveries.isError ? (
-                  <div className="webhook-journal-state is-error" role="alert"><AlertTriangle size={16} /> Não foi possível carregar o journal.<button className="cust-ghost" onClick={() => void deliveries.refetch()}>Tentar novamente</button></div>
-                ) : deliveryViews.length === 0 ? <div className="webhook-journal-state"><Inbox size={17} /> Nenhuma entrega neste filtro.</div> : (
+                {deliveries.isLoading ? <div className="webhook-journal-state" role="status">{t("integrations.webhooks.journal.loading")}</div> : deliveries.isError ? (
+                  <div className="webhook-journal-state is-error" role="alert"><AlertTriangle size={16} /> {t("integrations.webhooks.journal.loadError")}<button className="cust-ghost" onClick={() => void deliveries.refetch()}>{t("integrations.webhooks.retry")}</button></div>
+                ) : deliveryViews.length === 0 ? <div className="webhook-journal-state"><Inbox size={17} /> {t("integrations.webhooks.journal.empty")}</div> : (
                   <ol className="webhook-delivery-list">
                     {deliveryViews.map((delivery) => (
                       <li key={delivery.id}>
-                        <span className={`webhook-delivery-status is-${delivery.status.toLowerCase()}`}>{deliveryStatusLabel(delivery.status)}</span>
-                        <div><strong>{eventLabels[delivery.eventType] ?? delivery.eventType}</strong><small>{shortId(delivery.eventId)} · v{delivery.eventVersion} · {formatDateTime(delivery.createdAt)}</small></div>
-                        <dl><div><dt>Tentativas</dt><dd>{delivery.attempts}</dd></div><div><dt>HTTP</dt><dd>{delivery.responseStatus ?? "—"}</dd></div><div><dt>Erro</dt><dd>{delivery.lastErrorCode ?? "—"}</dd></div></dl>
-                        {canReplayWebhookDelivery(delivery.status as WebhookDeliveryStatus) && <button className="cust-ghost" onClick={() => void replayDelivery(delivery)} disabled={busy !== null}><RotateCcw size={13} /> {busy === `replay:${delivery.id}` ? "Reenfileirando…" : "Replay"}</button>}
+                        <span className={`webhook-delivery-status is-${delivery.status.toLowerCase()}`}>{deliveryStatusLabel(t, delivery.status)}</span>
+                        <div><strong>{eventLabel(t, delivery.eventType)}</strong><small>{shortId(delivery.eventId)} · v{delivery.eventVersion} · {formatDateTime(delivery.createdAt)}</small></div>
+                        <dl><div><dt>{t("integrations.webhooks.journal.attempts")}</dt><dd>{delivery.attempts}</dd></div><div><dt>HTTP</dt><dd>{delivery.responseStatus ?? "—"}</dd></div><div><dt>{t("integrations.webhooks.journal.errorLabel")}</dt><dd>{delivery.lastErrorCode ?? "—"}</dd></div></dl>
+                        {canReplayWebhookDelivery(delivery.status as WebhookDeliveryStatus) && <button className="cust-ghost" onClick={() => void replayDelivery(delivery)} disabled={busy !== null}><RotateCcw size={13} /> {busy === `replay:${delivery.id}` ? t("integrations.webhooks.journal.replaying") : t("integrations.webhooks.journal.replay")}</button>}
                       </li>
                     ))}
                   </ol>
                 )}
-                <footer><ShieldCheck size={13} /> Somente metadados allowlisted. O corpo do evento não é solicitado nem renderizado.</footer>
+                <footer><ShieldCheck size={13} /> {t("integrations.webhooks.journal.footer")}</footer>
               </section>
             </article>
           )}
@@ -504,6 +554,7 @@ function OneTimeSecretDialog({
   onAcknowledge: (value: boolean) => void;
   onDone: () => void;
 }) {
+  const { t } = useTranslation();
   const dialogRef = useRef<HTMLDivElement>(null);
   function trapFocus(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === "Escape") {
@@ -522,32 +573,54 @@ function OneTimeSecretDialog({
     <div className="webhook-secret-backdrop">
       <div ref={dialogRef} className="webhook-secret-dialog" role="dialog" aria-modal="true" aria-labelledby="webhook-secret-title" aria-describedby="webhook-secret-description" onKeyDown={trapFocus}>
         <span className="webhook-secret-icon"><KeyRound size={20} /></span>
-        <span className="cc-kicker">Exibição única</span>
+        <span className="cc-kicker">{t("integrations.webhooks.secret.onceKicker")}</span>
         <h3 id="webhook-secret-title">
           {oneTimeSecret.operation === "credential-created"
-            ? "Chave da Partner API criada"
-            : `Segredo de assinatura ${oneTimeSecret.operation === "webhook-rotated" ? "rotacionado" : "criado"}`}
+            ? t("integrations.webhooks.secret.credentialCreatedTitle")
+            : oneTimeSecret.operation === "webhook-rotated"
+              ? t("integrations.webhooks.secret.rotatedTitle")
+              : t("integrations.webhooks.secret.createdTitle")}
         </h3>
-        <p id="webhook-secret-description">Guarde este valor agora para <strong>{oneTimeSecret.subjectLabel}</strong>. Depois de fechar, ele não poderá ser recuperado.</p>
-        <div className="webhook-secret-value"><code>{oneTimeSecret.secret}</code><button type="button" className="cust-primary" onClick={onCopy} autoFocus><Copy size={14} /> {copied ? "Copiado" : "Copiar com segurança"}</button></div>
+        <p id="webhook-secret-description">{t("integrations.webhooks.secret.keepPrefix")} <strong>{oneTimeSecret.subjectLabel}</strong>{t("integrations.webhooks.secret.keepSuffix")}</p>
+        <div className="webhook-secret-value"><code>{oneTimeSecret.secret}</code><button type="button" className="cust-primary" onClick={onCopy} autoFocus><Copy size={14} /> {copied ? t("integrations.webhooks.secret.copiedButton") : t("integrations.webhooks.secret.copyButton")}</button></div>
         <dl>
-          <div><dt>{oneTimeSecret.identifierLabel}</dt><dd>{oneTimeSecret.identifier}</dd></div>
-          {oneTimeSecret.previousIdentifier && <div><dt>Chave anterior</dt><dd>{oneTimeSecret.previousIdentifier}</dd></div>}
-          {oneTimeSecret.previousValidUntil && <div><dt>Carência da anterior</dt><dd>até {formatDateTime(oneTimeSecret.previousValidUntil)}</dd></div>}
+          <div>
+            <dt>
+              {oneTimeSecret.identifierKind === "signingKey"
+                ? t("integrations.webhooks.secret.signingKey")
+                : t("integrations.webhooks.secret.keyPrefix")}
+            </dt>
+            <dd>{oneTimeSecret.identifier}</dd>
+          </div>
+          {oneTimeSecret.previousIdentifier && <div><dt>{t("integrations.webhooks.secret.previousKey")}</dt><dd>{oneTimeSecret.previousIdentifier}</dd></div>}
+          {oneTimeSecret.previousValidUntil && <div><dt>{t("integrations.webhooks.secret.previousGrace")}</dt><dd>{t("integrations.webhooks.secret.graceUntil", { date: formatDateTime(oneTimeSecret.previousValidUntil) })}</dd></div>}
         </dl>
         {notice && <p className="webhook-secret-notice" role="status">{notice}</p>}
-        <label className="webhook-secret-confirm"><input type="checkbox" checked={acknowledged} onChange={(event) => onAcknowledge(event.target.checked)} /> Confirmo que armazenei este valor em um cofre seguro e entendo que ele será descartado.</label>
-        <button type="button" className="cust-ghost" onClick={onDone} disabled={!acknowledged}>Concluir e apagar da tela</button>
+        <label className="webhook-secret-confirm"><input type="checkbox" checked={acknowledged} onChange={(event) => onAcknowledge(event.target.checked)} /> {t("integrations.webhooks.secret.acknowledge")}</label>
+        <button type="button" className="cust-ghost" onClick={onDone} disabled={!acknowledged}>{t("integrations.webhooks.secret.finish")}</button>
       </div>
     </div>
   );
 }
 
-function endpointStatusLabel(status: WebhookEndpointStatus) {
-  return ({ ACTIVE: "Ativo", PAUSED: "Pausado", DISABLED: "Desabilitado" } as const)[status];
+function endpointStatusLabel(t: Translator, status: WebhookEndpointStatus) {
+  return t(
+    ({
+      ACTIVE: "integrations.webhooks.endpointStatus.active",
+      PAUSED: "integrations.webhooks.endpointStatus.paused",
+      DISABLED: "integrations.webhooks.endpointStatus.disabled",
+    } as const)[status],
+  );
 }
-function deliveryStatusLabel(status: string) {
-  return ({ PENDING: "Pendente", PROCESSING: "Processando", DELIVERED: "Entregue", FAILED: "Falhou", DEAD_LETTER: "Dead letter" } as Record<string, string>)[status] ?? status;
+function deliveryStatusLabel(t: Translator, status: string) {
+  const key = ({
+    PENDING: "integrations.webhooks.deliveryStatus.pending",
+    PROCESSING: "integrations.webhooks.deliveryStatus.processing",
+    DELIVERED: "integrations.webhooks.deliveryStatus.delivered",
+    FAILED: "integrations.webhooks.deliveryStatus.failed",
+    DEAD_LETTER: "integrations.webhooks.deliveryStatus.deadLetter",
+  } as Record<string, string>)[status];
+  return key ? t(key) : status;
 }
 function webhookSecretContext(
   value: WebhookOneTimeSecret,
@@ -559,7 +632,7 @@ function webhookSecretContext(
     secret: value.secret,
     displayedOnce: true,
     identifier: value.signingKeyId,
-    identifierLabel: "Chave de assinatura",
+    identifierKind: "signingKey",
     ...(value.previousSigningKeyId
       ? { previousIdentifier: value.previousSigningKeyId }
       : {}),

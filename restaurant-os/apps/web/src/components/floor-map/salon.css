@@ -644,7 +644,7 @@
   );
   border-radius: var(--radius-lg);
   padding: 18px 20px;
-  color: #fff;
+  color: var(--ros-on-brand, #fff);
   box-shadow: var(--ros-shadow-brand);
 }
 .salon-hero-top {
@@ -667,7 +667,7 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--ros-surface-raised);
   animation: salon-livepulse 1.6s ease-in-out infinite;
 }
 .salon-hero-badges {
@@ -782,7 +782,7 @@
   padding: 7px 14px;
   border-radius: 999px;
   border: none;
-  background: #fff;
+  background: var(--ros-surface-raised);
   color: var(--ros-brand-strong);
   font-size: 12px;
   font-weight: 800;
@@ -1475,7 +1475,7 @@
 .salon-cat.is-active {
   border-color: var(--ros-brand-action);
   background: var(--ros-brand-action);
-  color: #fff;
+  color: var(--ros-on-brand, #fff);
 }
 .salon-menu-scroll {
   flex: 1;
@@ -1564,7 +1564,7 @@
   height: 26px;
   border-radius: 8px;
   background: var(--ros-brand-action);
-  color: #fff;
+  color: var(--ros-on-brand, #fff);
   display: grid;
   place-items: center;
 }

@@ -1,14 +1,16 @@
+import { useTranslation } from 'react-i18next';
 import type { Bill } from '../../lib/api';
 import { formatBillTime, getBillTimeline } from './billing.utils';
 
 export function BillTimeline({ bill }: { bill: Bill }) {
-  const entries = getBillTimeline(bill);
+  const { t } = useTranslation();
+  const entries = getBillTimeline(t, bill);
 
   return (
     <details className="bill-timeline">
       <summary>
-        <strong>Timeline</strong>
-        <span>{entries.length} eventos</span>
+        <strong>{t('billing.timeline.title')}</strong>
+        <span>{t('billing.timeline.events', { count: entries.length })}</span>
       </summary>
       <div>
         {entries.map((entry) => (

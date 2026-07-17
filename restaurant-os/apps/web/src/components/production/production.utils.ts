@@ -1,4 +1,5 @@
 import type { ApiError, KitchenTicket } from "../../lib/api";
+import i18n from "../../i18n";
 import type {
   ActiveProductionStatus,
   ProductionMetricsData,
@@ -11,17 +12,29 @@ import type {
   TicketAgeTone,
 } from "./production.types";
 
+/** Assinatura minima de traducao aceita pelos helpers (t do react-i18next). */
+export type Translator = (
+  key: string,
+  options?: Record<string, unknown>,
+) => string;
+
 export const ACTIVE_PRODUCTION_STATUSES: ActiveProductionStatus[] = [
   "OPEN",
   "IN_PREPARATION",
   "READY",
 ];
 
-export const productionStatusLabel: Record<ActiveProductionStatus, string> = {
-  OPEN: "Abertos",
-  IN_PREPARATION: "Em preparo",
-  READY: "Prontos",
+const productionStatusKey: Record<string, string> = {
+  OPEN: "kds.metrics.open",
+  IN_PREPARATION: "kds.metrics.preparing",
+  READY: "kds.metrics.ready",
+  DELIVERED: "kds.panel.delivered",
 };
+
+export function productionStatusLabel(t: Translator, status: string): string {
+  const key = productionStatusKey[status];
+  return key ? t(key) : status;
+}
 
 export function getActiveTickets(
   tickets: KitchenTicket[],
@@ -45,7 +58,7 @@ export function getTicketElapsedMinutes(
   );
 }
 
-/** Limiares (min) de atraso/crítico — vêm das Configurações → Produção. */
+/** Limiares (min) de atraso/critico — vem das Configuracoes → Producao. */
 export const DEFAULT_LATE_MINUTES = 10;
 export const DEFAULT_CRITICAL_MINUTES = 20;
 
@@ -70,7 +83,7 @@ export function isTicketLate(
   return getTicketElapsedMinutes(ticket, now) >= lateMinutes;
 }
 
-/** Tempo de preparo esperado do ticket = maior prep time (cardápio) dos itens. */
+/** Tempo de preparo esperado do ticket = maior prep time (cardapio) dos itens. */
 export function getTicketPrepMinutes(
   ticket: KitchenTicket,
   fallback = DEFAULT_LATE_MINUTES,
@@ -82,12 +95,12 @@ export function getTicketPrepMinutes(
   return Math.max(...times);
 }
 
-/** Início da contagem: quando o preparo começou (ou criação, como fallback). */
+/** Inicio da contagem: quando o preparo comecou (ou criacao, como fallback). */
 export function getTicketStartedAt(ticket: KitchenTicket): string {
   return ticket.startedAt ?? ticket.createdAt;
 }
 
-/** Segundos decorridos desde o início do preparo. */
+/** Segundos decorridos desde o inicio do preparo. */
 export function getTicketElapsedSeconds(
   ticket: KitchenTicket,
   now = Date.now(),
@@ -104,18 +117,19 @@ export function formatClock(totalSeconds: number): string {
 }
 
 export function getPrimaryTicketAction(
+  t: Translator,
   ticket: KitchenTicket,
 ): { id: ProductionTicketAction; label: string } | null {
   if (ticket.status === "OPEN") {
-    return { id: "start", label: "Iniciar preparo" };
+    return { id: "start", label: t("kds.actions.start") };
   }
 
   if (ticket.status === "IN_PREPARATION") {
-    return { id: "ready", label: "Marcar pronto" };
+    return { id: "ready", label: t("kds.actions.ready") };
   }
 
   if (ticket.status === "READY") {
-    return { id: "deliver", label: "Entregar" };
+    return { id: "deliver", label: t("kds.actions.deliver") };
   }
 
   return null;
@@ -173,6 +187,7 @@ export function sortProductionTickets(
 }
 
 export function getProductionGroups(
+  t: Translator,
   tickets: KitchenTicket[],
   viewMode: ProductionViewMode,
   selectedStatus: ProductionStatusFilter,
@@ -184,7 +199,7 @@ export function getProductionGroups(
       const id = ticket.kitchenStationId || "without-station";
       const current = grouped.get(id) ?? {
         id,
-        title: ticket.kitchenStation?.name ?? "Sem estação",
+        title: ticket.kitchenStation?.name ?? t("kds.ticket.noStation"),
         tickets: [],
       };
 
@@ -197,7 +212,7 @@ export function getProductionGroups(
     );
   }
 
-  // "LATE" não é um status real: mostra as colunas normais (já filtradas).
+  // "LATE" nao e um status real: mostra as colunas normais (ja filtradas).
   const statuses =
     selectedStatus === "ALL" || selectedStatus === "LATE"
       ? ACTIVE_PRODUCTION_STATUSES
@@ -205,7 +220,7 @@ export function getProductionGroups(
 
   return statuses.map((status) => ({
     id: status,
-    title: productionStatusLabel[status],
+    title: productionStatusLabel(t, status),
     status,
     tickets: tickets.filter((ticket) => ticket.status === status),
   }));
@@ -227,7 +242,7 @@ export function getProductionMetrics(
   const averageMinutes =
     active.length > 0 ? Math.round(totalMinutes / active.length) : 0;
 
-  // Pressão operacional: combina fila ativa, atrasados e tempo médio (0..1).
+  // Pressao operacional: combina fila ativa, atrasados e tempo medio (0..1).
   const queueLoad = Math.min(active.length / 12, 1);
   const lateLoad = Math.min(late / 4, 1);
   const timeLoad = Math.min(averageMinutes / 25, 1);
@@ -257,7 +272,7 @@ export function getProductionMetrics(
   };
 }
 
-/** Ticket passou do tempo de preparo do cardápio (e ainda não está pronto). */
+/** Ticket passou do tempo de preparo do cardapio (e ainda nao esta pronto). */
 export function isTicketOverdue(
   ticket: KitchenTicket,
   now = Date.now(),
@@ -272,31 +287,44 @@ export function isTicketOverdue(
   );
 }
 
+// Usa i18n.t internamente: ha chamadores fora de components/production
+// (ex.: components/brain) que dependem desta assinatura sem `t`.
 export function getTableLabel(ticket: KitchenTicket) {
   const table = ticket.order?.session?.table;
   const order = ticket.order;
 
   if (order?.channel === "DELIVERY") {
-    return order.customerName ? `Entrega · ${order.customerName}` : "Entrega";
+    const label = i18n.t("kds.table.delivery");
+    return order.customerName ? `${label} · ${order.customerName}` : label;
   }
   if (order?.channel === "TAKEAWAY") {
-    return order.customerName ? `Retirada · ${order.customerName}` : "Retirada";
+    const label = i18n.t("kds.table.takeaway");
+    return order.customerName ? `${label} · ${order.customerName}` : label;
   }
   if (order?.channel === "COUNTER") {
-    return order.customerName ? `Balcão · ${order.customerName}` : "Balcão";
+    const label = i18n.t("kds.table.counter");
+    return order.customerName ? `${label} · ${order.customerName}` : label;
   }
 
-  return table?.name || (table?.code ? `Mesa ${table.code}` : "Sem mesa");
+  return (
+    table?.name ||
+    (table?.code
+      ? i18n.t("kds.table.code", { code: table.code })
+      : i18n.t("kds.table.none"))
+  );
 }
 
-export function getProductionStations(tickets: KitchenTicket[]) {
+export function getProductionStations(
+  t: Translator,
+  tickets: KitchenTicket[],
+) {
   const stations = new Map<string, string>();
 
   for (const ticket of tickets) {
     if (ticket.kitchenStationId) {
       stations.set(
         ticket.kitchenStationId,
-        ticket.kitchenStation?.name ?? "Sem estação",
+        ticket.kitchenStation?.name ?? t("kds.ticket.noStation"),
       );
     }
   }
@@ -310,37 +338,39 @@ export function shortProductionId(value: string) {
   return value.slice(-6).toUpperCase();
 }
 
-export function getProductionErrorMessage(error: unknown) {
+export function getProductionErrorMessage(t: Translator, error: unknown) {
   const message =
-    error instanceof Error
-      ? error.message
-      : "Não foi possível atualizar o ticket.";
-  const normalized = message.toLowerCase();
+    error instanceof Error ? error.message : t("kds.errors.update");
+  // Normaliza sem diacriticos para casar com as mensagens do backend.
+  const normalized = message
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "");
 
   if (normalized.includes("ticket") && normalized.includes("encontrado")) {
-    return "Ticket não encontrado. Atualize a fila.";
+    return t("kds.errors.notFound");
   }
 
   if (
     normalized.includes("apenas tickets") ||
-    normalized.includes("já foi entregue")
+    normalized.includes("ja foi entregue")
   ) {
-    return "O ticket já mudou de estado. Atualize a fila e tente novamente.";
+    return t("kds.errors.stateChanged");
   }
 
   if (normalized.includes("token") || normalized.includes("401")) {
-    return "Sua sessão expirou. Entre novamente.";
+    return t("kds.board.sessionExpired");
   }
 
   if (normalized.includes("permiss")) {
-    return "Você não tem permissão para executar esta ação.";
+    return t("kds.errors.permission");
   }
 
   if (
     (error as ApiError | undefined)?.status &&
     (error as ApiError).status >= 500
   ) {
-    return "A produção não respondeu. Tente novamente em instantes.";
+    return t("kds.errors.unavailable");
   }
 
   return message;

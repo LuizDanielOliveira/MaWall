@@ -7,6 +7,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   api,
   ApiError,
@@ -17,17 +18,21 @@ import {
 import { Button, Input, Modal, Select } from "../../ui/components";
 import "./background-jobs-dead-letter.css";
 
+/** Assinatura minima de traducao aceita pelos helpers (t do react-i18next). */
+type Translator = (key: string, options?: Record<string, unknown>) => string;
+
 type DeadLetterGroup = {
   key: string;
   primary: PlatformBackgroundDeadLetter;
   items: PlatformBackgroundDeadLetter[];
 };
 
-const categoryLabels: Record<BackgroundDeadLetterDiscardCategory, string> = {
-  DEPLOYMENT_VERSION_SKEW: "Incompatibilidade temporária de versões no deploy",
-  OBSOLETE_JOB: "Job obsoleto após mudança operacional",
-  INVALID_LEGACY_ENVELOPE: "Envelope legado inválido",
-  OPERATOR_CONFIRMED_NO_REPLAY: "Operador confirmou que não deve reexecutar",
+const categoryKeys: Record<BackgroundDeadLetterDiscardCategory, string> = {
+  DEPLOYMENT_VERSION_SKEW: "platformPage.dlq.categories.deploymentVersionSkew",
+  OBSOLETE_JOB: "platformPage.dlq.categories.obsoleteJob",
+  INVALID_LEGACY_ENVELOPE: "platformPage.dlq.categories.invalidLegacyEnvelope",
+  OPERATOR_CONFIRMED_NO_REPLAY:
+    "platformPage.dlq.categories.operatorConfirmedNoReplay",
 };
 
 function groupDeadLetters(
@@ -66,7 +71,10 @@ function groupDeadLetters(
     );
 }
 
-function schemaSummary(entries: PlatformBackgroundDeadLetter[]): string {
+function schemaSummary(
+  t: Translator,
+  entries: PlatformBackgroundDeadLetter[],
+): string {
   const counts = new Map<number, number>();
   for (const entry of entries) {
     if (!entry.data) continue;
@@ -79,24 +87,24 @@ function schemaSummary(entries: PlatformBackgroundDeadLetter[]): string {
     [...counts.entries()]
       .sort(([left], [right]) => left - right)
       .map(([version, count]) => `v${version}: ${count}`)
-      .join(" · ") || "schema indisponível"
+      .join(" · ") || t("platformPage.dlq.schemaUnavailable")
   );
 }
 
-function dateTime(value: string): string {
+function dateTime(t: Translator, value: string): string {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
-    ? "Horário indisponível"
+    ? t("platformPage.dlq.timeUnavailable")
     : date.toLocaleString("pt-BR", {
         dateStyle: "short",
         timeStyle: "medium",
       });
 }
 
-function errorMessage(error: unknown): string {
+function errorMessage(t: Translator, error: unknown): string {
   return error instanceof ApiError
     ? error.message
-    : "Não foi possível concluir a resolução da DLQ.";
+    : t("platformPage.dlq.resolutionError");
 }
 
 function ResolutionPreview({
@@ -104,6 +112,7 @@ function ResolutionPreview({
 }: {
   preview: BackgroundDeadLetterResolutionPreview;
 }) {
+  const { t } = useTranslation();
   const versions = preview.envelopes.reduce<Record<number, number>>(
     (counts, envelope) => ({
       ...counts,
@@ -116,34 +125,35 @@ function ResolutionPreview({
     <div className="pc-dlq-preview">
       {!preview.discardEnabled && (
         <div className="pc-dlq-error" role="alert">
-          <AlertTriangle size={15} /> O kill switch de descarte está desligado.
-          Nenhuma confirmação será enviada enquanto ele permanecer assim.
+          <AlertTriangle size={15} /> {t("platformPage.dlq.preview.killSwitchOff")}
         </div>
       )}
       <dl className="pc-dlq-preview-grid">
         <div>
-          <dt>Job</dt>
+          <dt>{t("platformPage.dlq.preview.job")}</dt>
           <dd>{preview.sourceJobName}</dd>
         </div>
         <div>
-          <dt>Referência sanitizada</dt>
+          <dt>{t("platformPage.dlq.preview.sanitizedRef")}</dt>
           <dd>
             <code>{preview.sourceJobRef}</code>
           </dd>
         </div>
         <div>
-          <dt>Escopo confirmado</dt>
+          <dt>{t("platformPage.dlq.preview.confirmedScope")}</dt>
           <dd>
-            {preview.deadLetterCount} envelope(s) + {preview.sourceFailureCount}{" "}
-            falha(s) fonte
+            {t("platformPage.dlq.preview.scopeSummary", {
+              envelopes: preview.deadLetterCount,
+              failures: preview.sourceFailureCount,
+            })}
           </dd>
         </div>
         <div>
-          <dt>Tentativas</dt>
+          <dt>{t("platformPage.dlq.preview.attempts")}</dt>
           <dd>{preview.attempts}</dd>
         </div>
         <div>
-          <dt>Versões</dt>
+          <dt>{t("platformPage.dlq.preview.versions")}</dt>
           <dd>
             {Object.entries(versions)
               .map(([version, count]) => `v${version}: ${count}`)
@@ -151,7 +161,7 @@ function ResolutionPreview({
           </dd>
         </div>
         <div>
-          <dt>Revisão do escopo</dt>
+          <dt>{t("platformPage.dlq.preview.scopeRevision")}</dt>
           <dd>
             <code>{preview.scopeRevision.slice(0, 16)}</code>
           </dd>
@@ -166,7 +176,7 @@ function ResolutionPreview({
         ))}
       </div>
       <div className="pc-dlq-confirmation-code">
-        <span>Código de confirmação</span>
+        <span>{t("platformPage.dlq.preview.confirmationCode")}</span>
         <code>{preview.confirmation}</code>
       </div>
     </div>
@@ -174,6 +184,7 @@ function ResolutionPreview({
 }
 
 export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<DeadLetterGroup | null>(null);
   const [category, setCategory] = useState<
@@ -197,7 +208,9 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
   const previewQuery = useQuery({
     queryKey: ["platform-background-dead-letter-preview", selectedId],
     queryFn: () => {
-      if (!selectedId) throw new Error("Envelope sem identidade válida.");
+      if (!selectedId) {
+        throw new Error(t("platformPage.dlq.errors.envelopeWithoutIdentity"));
+      }
       return api.platformBackgroundDeadLetterPreview(token, selectedId);
     },
     enabled: Boolean(token && selectedId),
@@ -210,7 +223,7 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
       const deadLetterId = selected?.primary.id;
       const preview = previewQuery.data;
       if (!deadLetterId || !preview || !category) {
-        throw new Error("Preview autoritativo incompleto.");
+        throw new Error(t("platformPage.dlq.errors.previewIncomplete"));
       }
       return api.platformDiscardBackgroundDeadLetter(token, deadLetterId, {
         confirmation: typedConfirmation.trim(),
@@ -223,8 +236,11 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
     onSuccess: (result) => {
       setNotice(
         result.alreadyResolved
-          ? "A decisão já estava concluída; o fence e a ausência dos artefatos foram revalidados."
-          : `${result.removedDeadLetterCount} envelope(s) e ${result.removedSourceCount} falha(s) fonte foram resolvidos com auditoria.`,
+          ? t("platformPage.dlq.notice.alreadyResolved")
+          : t("platformPage.dlq.notice.resolved", {
+              envelopes: result.removedDeadLetterCount,
+              failures: result.removedSourceCount,
+            }),
       );
       setSelected(null);
       setCategory("");
@@ -255,17 +271,14 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
             <span className="pc-dlq-icon">
               <ShieldAlert size={17} />
             </span>
-            <strong id="pc-dlq-title">Resolução operacional da DLQ</strong>
+            <strong id="pc-dlq-title">{t("platformPage.dlq.title")}</strong>
             <span
               className={`pc-dlq-count ${groups.length > 0 ? "is-alert" : "is-clear"}`}
             >
-              {groups.length} grupo{groups.length === 1 ? "" : "s"}
+              {t("platformPage.dlq.groups", { count: groups.length })}
             </span>
           </div>
-          <p>
-            Falhas terminais agrupadas por identidade sanitizada. Descartar não
-            reexecuta efeitos e preserva journal e auditoria permanentes.
-          </p>
+          <p>{t("platformPage.dlq.description")}</p>
         </div>
         <Button
           size="sm"
@@ -274,7 +287,7 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
           onClick={() => void deadLettersQuery.refetch()}
           disabled={deadLettersQuery.isFetching}
         >
-          Atualizar
+          {t("platformPage.common.refresh")}
         </Button>
       </div>
 
@@ -285,17 +298,17 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
       )}
 
       {deadLettersQuery.isLoading ? (
-        <div className="pc-dlq-state">Consultando a fila protegida…</div>
+        <div className="pc-dlq-state">{t("platformPage.dlq.loading")}</div>
       ) : deadLettersQuery.isError ? (
         <div className="pc-dlq-error" role="alert">
-          <AlertTriangle size={15} /> {errorMessage(deadLettersQuery.error)}
+          <AlertTriangle size={15} /> {errorMessage(t, deadLettersQuery.error)}
         </div>
       ) : groups.length === 0 ? (
         <div className="pc-dlq-empty">
           <CheckCircle2 size={20} />
           <div>
-            <strong>DLQ vazia</strong>
-            <span>Nenhuma falha terminal aguarda decisão do operador.</span>
+            <strong>{t("platformPage.dlq.empty.title")}</strong>
+            <span>{t("platformPage.dlq.empty.description")}</span>
           </div>
         </div>
       ) : (
@@ -309,20 +322,32 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
               <article className="pc-dlq-row" key={group.key}>
                 <div className="pc-dlq-row-main">
                   <div className="pc-dlq-job">
-                    {data?.sourceJobName ?? "Envelope inválido"}
+                    {data?.sourceJobName ?? t("platformPage.dlq.row.invalidEnvelope")}
                   </div>
                   <div className="pc-dlq-meta">
-                    <span>{group.items.length} envelope(s)</span>
-                    <span>{data?.attempts ?? "—"} tentativa(s)</span>
                     <span>
-                      {dateTime(data?.failedAt ?? group.primary.queuedAt)}
+                      {t("platformPage.dlq.row.envelopes", {
+                        count: group.items.length,
+                      })}
                     </span>
-                    <span>{schemaSummary(group.items)}</span>
+                    <span>
+                      {data
+                        ? t("platformPage.dlq.row.attempts", {
+                            count: data.attempts,
+                          })
+                        : t("platformPage.dlq.row.attemptsUnknown")}
+                    </span>
+                    <span>
+                      {dateTime(t, data?.failedAt ?? group.primary.queuedAt)}
+                    </span>
+                    <span>{schemaSummary(t, group.items)}</span>
                   </div>
                   {data && (
                     <code title={data.errorFingerprint}>
-                      erro {data.errorType} ·{" "}
-                      {data.errorFingerprint.slice(0, 12)}
+                      {t("platformPage.dlq.row.errorSummary", {
+                        type: data.errorType,
+                        fingerprint: data.errorFingerprint.slice(0, 12),
+                      })}
                     </code>
                   )}
                 </div>
@@ -340,7 +365,7 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
                     discard.reset();
                   }}
                 >
-                  Resolver sem replay
+                  {t("platformPage.dlq.row.resolve")}
                 </Button>
               </article>
             );
@@ -350,8 +375,8 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
 
       {selected && (
         <Modal
-          title="Descartar grupo da DLQ"
-          subtitle="Ação terminal protegida por superadmin, MFA e escopo congelado"
+          title={t("platformPage.dlq.modal.title")}
+          subtitle={t("platformPage.dlq.modal.subtitle")}
           icon={<ShieldAlert size={18} />}
           size="md"
           onClose={() => {
@@ -364,7 +389,7 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
                 disabled={discard.isPending}
                 onClick={() => setSelected(null)}
               >
-                Cancelar
+                {t("platformPage.common.cancel")}
               </Button>
               <Button
                 variant="danger"
@@ -373,8 +398,8 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
                 onClick={() => discard.mutate()}
               >
                 {discard.isPending
-                  ? "Registrando resolução…"
-                  : "Descartar com auditoria"}
+                  ? t("platformPage.dlq.modal.confirming")
+                  : t("platformPage.dlq.modal.confirm")}
               </Button>
             </>
           }
@@ -382,24 +407,21 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
           <div className="pc-dlq-dialog">
             {previewQuery.isLoading ? (
               <div className="pc-dlq-state" role="status">
-                Calculando o escopo autoritativo…
+                {t("platformPage.dlq.modal.calculatingScope")}
               </div>
             ) : previewQuery.isError ? (
               <div className="pc-dlq-error" role="alert">
-                <AlertTriangle size={15} /> {errorMessage(previewQuery.error)}
+                <AlertTriangle size={15} /> {errorMessage(t, previewQuery.error)}
               </div>
             ) : previewQuery.data ? (
               <ResolutionPreview preview={previewQuery.data} />
             ) : null}
             <div className="pc-dlq-warning">
               <AlertTriangle size={17} />
-              <p>
-                O número acima vem diretamente do backend. Se o grupo mudar
-                antes do envio, a operação será recusada sem remover nada.
-              </p>
+              <p>{t("platformPage.dlq.modal.scopeWarning")}</p>
             </div>
             <Select
-              label="Categoria operacional"
+              label={t("platformPage.dlq.modal.categoryLabel")}
               required
               value={category}
               onChange={(event) =>
@@ -408,25 +430,27 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
                 )
               }
             >
-              <option value="">Selecione a causa comprovada</option>
-              {Object.entries(categoryLabels).map(([value, label]) => (
+              <option value="">{t("platformPage.dlq.modal.categoryPlaceholder")}</option>
+              {Object.entries(categoryKeys).map(([value, labelKey]) => (
                 <option value={value} key={value}>
-                  {label}
+                  {t(labelKey)}
                 </option>
               ))}
             </Select>
             <Input
-              label="Motivo auditável"
+              label={t("platformPage.dlq.modal.reasonLabel")}
               required
               minLength={8}
               maxLength={200}
               value={reason}
               onChange={(event) => setReason(event.target.value)}
-              placeholder="Ex.: incompatibilidade de versão durante o deploy, sem falhas após a atualização do worker."
-              hint={`${reason.trim().length}/200 caracteres`}
+              placeholder={t("platformPage.dlq.modal.reasonPlaceholder")}
+              hint={t("platformPage.dlq.modal.reasonHint", {
+                count: reason.trim().length,
+              })}
             />
             <Input
-              label="Confirmação exata"
+              label={t("platformPage.dlq.modal.confirmationLabel")}
               required
               value={typedConfirmation}
               onChange={(event) => setTypedConfirmation(event.target.value)}
@@ -434,13 +458,15 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
               spellCheck={false}
               hint={
                 previewQuery.data
-                  ? `Digite exatamente: ${previewQuery.data.confirmation}`
-                  : "Aguarde o preview autoritativo."
+                  ? t("platformPage.dlq.modal.confirmationHint", {
+                      code: previewQuery.data.confirmation,
+                    })
+                  : t("platformPage.dlq.modal.confirmationWaiting")
               }
             />
             {discard.isError && (
               <div className="pc-dlq-error" role="alert">
-                <AlertTriangle size={15} /> {errorMessage(discard.error)}
+                <AlertTriangle size={15} /> {errorMessage(t, discard.error)}
               </div>
             )}
           </div>

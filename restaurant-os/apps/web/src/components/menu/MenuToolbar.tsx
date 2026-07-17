@@ -4,6 +4,7 @@ import {
   RefreshCcw,
   Search,
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { Category, KitchenStation } from '../../lib/api';
 import type { MenuFilters } from './menu.types';
 
@@ -28,6 +29,8 @@ export function MenuToolbar({
   onNewProduct: () => void;
   onNewCategory: () => void;
 }) {
+  const { t } = useTranslation();
+
   return (
     <div className="menu-toolbar">
       <label className="menu-search">
@@ -35,7 +38,7 @@ export function MenuToolbar({
         <input
           value={filters.search}
           onChange={(event) => onChange({ search: event.target.value })}
-          placeholder="Buscar nome, SKU, categoria ou estação"
+          placeholder={t('menu.toolbar.searchPlaceholder')}
         />
       </label>
 
@@ -43,10 +46,10 @@ export function MenuToolbar({
         className="menu-category-filter"
         value={filters.categoryId}
         onChange={(event) => onChange({ categoryId: event.target.value })}
-        aria-label="Filtrar por categoria"
+        aria-label={t('menu.toolbar.categoryAria')}
       >
-        <option value="ALL">Todas as categorias</option>
-        <option value="none">Sem categoria</option>
+        <option value="ALL">{t('menu.toolbar.allCategories')}</option>
+        <option value="none">{t('menu.toolbar.noCategory')}</option>
         {categories.map((category) => (
           <option key={category.id} value={category.id}>
             {category.name}
@@ -57,10 +60,10 @@ export function MenuToolbar({
       <select
         value={filters.stationId}
         onChange={(event) => onChange({ stationId: event.target.value })}
-        aria-label="Filtrar por estação"
+        aria-label={t('menu.toolbar.stationAria')}
       >
-        <option value="ALL">Todas as estações</option>
-        <option value="none">Sem estação</option>
+        <option value="ALL">{t('menu.toolbar.allStations')}</option>
+        <option value="none">{t('menu.toolbar.noStation')}</option>
         {stations.map((station) => (
           <option key={station.id} value={station.id}>
             {station.name}
@@ -73,11 +76,11 @@ export function MenuToolbar({
         onChange={(event) =>
           onChange({ status: event.target.value as MenuFilters['status'] })
         }
-        aria-label="Filtrar por status"
+        aria-label={t('menu.toolbar.statusAria')}
       >
-        <option value="ALL">Ativos e inativos</option>
-        <option value="ACTIVE">Somente ativos</option>
-        <option value="INACTIVE">Somente inativos</option>
+        <option value="ALL">{t('menu.toolbar.statusAll')}</option>
+        <option value="ACTIVE">{t('menu.toolbar.statusActive')}</option>
+        <option value="INACTIVE">{t('menu.toolbar.statusInactive')}</option>
       </select>
 
       <select
@@ -87,11 +90,11 @@ export function MenuToolbar({
             availability: event.target.value as MenuFilters['availability'],
           })
         }
-        aria-label="Filtrar por disponibilidade"
+        aria-label={t('menu.toolbar.availabilityAria')}
       >
-        <option value="ALL">Qualquer disponibilidade</option>
-        <option value="AVAILABLE">Disponíveis</option>
-        <option value="UNAVAILABLE">Indisponíveis</option>
+        <option value="ALL">{t('menu.toolbar.availabilityAll')}</option>
+        <option value="AVAILABLE">{t('menu.toolbar.available')}</option>
+        <option value="UNAVAILABLE">{t('menu.toolbar.unavailable')}</option>
       </select>
 
       <select
@@ -99,12 +102,12 @@ export function MenuToolbar({
         onChange={(event) =>
           onChange({ type: event.target.value as MenuFilters['type'] })
         }
-        aria-label="Filtrar por tipo"
+        aria-label={t('menu.toolbar.typeAria')}
       >
-        <option value="ALL">Todos os tipos</option>
-        <option value="SIMPLE">Simples</option>
-        <option value="COMBO">Combo</option>
-        <option value="SERVICE">Serviço</option>
+        <option value="ALL">{t('menu.toolbar.typeAll')}</option>
+        <option value="SIMPLE">{t('menu.productType.simple')}</option>
+        <option value="COMBO">{t('menu.productType.combo')}</option>
+        <option value="SERVICE">{t('menu.productType.service')}</option>
       </select>
 
       <div className="menu-toolbar-actions">
@@ -113,8 +116,8 @@ export function MenuToolbar({
           className="menu-icon-button"
           onClick={onRefresh}
           disabled={refreshing}
-          title="Atualizar cardápio"
-          aria-label="Atualizar cardápio"
+          title={t('menu.toolbar.refresh')}
+          aria-label={t('menu.toolbar.refresh')}
         >
           <RefreshCcw size={16} className={refreshing ? 'is-spinning' : ''} />
         </button>
@@ -122,11 +125,11 @@ export function MenuToolbar({
           <>
             <button type="button" onClick={onNewCategory}>
               <FolderPlus size={16} />
-              Nova categoria
+              {t('menu.toolbar.newCategory')}
             </button>
             <button type="button" className="is-primary" onClick={onNewProduct}>
               <PackagePlus size={16} />
-              Novo produto
+              {t('menu.toolbar.newProduct')}
             </button>
           </>
         )}

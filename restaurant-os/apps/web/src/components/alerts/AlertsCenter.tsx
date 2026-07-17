@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import {
   ApiError,
   api,
@@ -59,6 +60,7 @@ export function AlertsCenter({
   focusedAlertId,
   onNavigate,
 }: Props) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<AlertStatus | "ACTIVE">("ACTIVE");
   const [severity, setSeverity] = useState<AlertSeverity | "ALL">("ALL");
@@ -111,7 +113,7 @@ export function AlertsCenter({
       setBanner(
         e instanceof ApiError
           ? ((e.payload as { message?: string })?.message ?? e.message)
-          : "Erro ao atualizar alerta.",
+          : t("alerts.center.updateError"),
       ),
   });
 
@@ -135,7 +137,7 @@ export function AlertsCenter({
       setBanner(
         e instanceof ApiError
           ? ((e.payload as { message?: string })?.message ?? e.message)
-          : "Não foi possível abrir a ocorrência.",
+          : t("alerts.center.openError"),
       ),
   });
 
@@ -152,8 +154,8 @@ export function AlertsCenter({
     return (
       <div className="cc-empty-card">
         <Lock size={26} />
-        <strong>Acesso restrito</strong>
-        <span>Você não tem permissão para ver os alertas operacionais.</span>
+        <strong>{t("common.accessRestricted")}</strong>
+        <span>{t("alerts.center.restrictedBody")}</span>
       </div>
     );
   }
@@ -177,30 +179,30 @@ export function AlertsCenter({
 
   return (
     <div className="alr-page">
-      <section className="alr-command-deck" aria-label="Estado operacional">
+      <section className="alr-command-deck" aria-label={t("alerts.center.stateAria")}>
         <div className={`alr-command-signal${totalCritical > 0 ? " is-critical" : ""}`}>
           <span className="alr-command-icon" aria-hidden="true">
             {totalCritical > 0 ? <Siren size={23} /> : <Activity size={23} />}
           </span>
           <div>
-            <span>Estado da operação</span>
+            <span>{t("alerts.center.stateLabel")}</span>
             <strong>
               {totalCritical > 0
-                ? "Intervenção imediata"
+                ? t("alerts.center.stateCritical")
                 : totalWarning > 0
-                  ? "Atenção coordenada"
-                  : "Operação estável"}
+                  ? t("alerts.center.stateWarning")
+                  : t("alerts.center.stateStable")}
             </strong>
             <small>
               {totalOpen === 0
-                ? "Nenhuma ocorrência ativa no turno."
-                : `${totalOpen} ocorrência${totalOpen === 1 ? "" : "s"} na fila de comando.`}
+                ? t("alerts.center.noIncidents")
+                : t("alerts.center.incidentsQueue", { count: totalOpen })}
             </small>
           </div>
           <span className="alr-command-live">
             <i />
             <Radio size={13} />
-            monitorando
+            {t("alerts.center.monitoring")}
           </span>
         </div>
 
@@ -209,14 +211,12 @@ export function AlertsCenter({
           <Siren size={20} />
           <div>
             <strong>
-              {totalCritical} alerta{totalCritical > 1 ? "s" : ""} crítico
-              {totalCritical > 1 ? "s" : ""} exige{totalCritical > 1 ? "m" : ""}{" "}
-              ação agora
+              {t("alerts.center.criticalNag", { count: totalCritical })}
             </strong>
-            <span>Resolva para parar os avisos.</span>
+            <span>{t("alerts.center.criticalNagBody")}</span>
           </div>
           <button onClick={() => setSeverityFilter("CRITICAL")}>
-            Ver críticos
+            {t("alerts.center.viewCritical")}
             <ChevronRight size={15} />
           </button>
         </div>
@@ -226,22 +226,22 @@ export function AlertsCenter({
         <div className="alr-banner" role="status">
           <ShieldCheck size={16} />
           {banner}
-          <button onClick={() => setBanner(null)} aria-label="Fechar">
+          <button onClick={() => setBanner(null)} aria-label={t("alerts.center.close")}>
             <X size={14} />
           </button>
         </div>
       )}
 
-        <div className="alr-summary" aria-label="Contagem por severidade">
+        <div className="alr-summary" aria-label={t("alerts.center.severityAria")}>
         <SummaryChip
-          label="Abertos"
+          label={t("alerts.center.chipOpen")}
           value={totalOpen}
           icon={<BellRing size={16} />}
           active={severity === "ALL"}
           onClick={() => setSeverityFilter("ALL")}
         />
         <SummaryChip
-          label="Críticos"
+          label={t("alerts.center.chipCritical")}
           value={totalCritical}
           tone="critical"
           icon={<Siren size={16} />}
@@ -249,7 +249,7 @@ export function AlertsCenter({
           onClick={() => setSeverityFilter("CRITICAL")}
         />
         <SummaryChip
-          label="Atenção"
+          label={t("alerts.center.chipWarning")}
           value={totalWarning}
           tone="warning"
           icon={<TriangleAlert size={16} />}
@@ -257,7 +257,7 @@ export function AlertsCenter({
           onClick={() => setSeverityFilter("WARNING")}
         />
         <SummaryChip
-          label="Informativos"
+          label={t("alerts.center.chipInfo")}
           value={totalInfo}
           tone="info"
           icon={<Info size={16} />}
@@ -268,38 +268,38 @@ export function AlertsCenter({
       </section>
 
       <div className="alr-command-body">
-        <aside className="alr-command-rail" aria-label="Filtros da central">
+        <aside className="alr-command-rail" aria-label={t("alerts.center.filtersAria")}>
           <div className="alr-rail-heading">
-            <span>Visão da fila</span>
-            <strong>{alerts.length} em exibição</strong>
+            <span>{t("alerts.center.queueView")}</span>
+            <strong>{t("alerts.center.showingCount", { count: alerts.length })}</strong>
           </div>
           <Segmented
             value={status}
             onChange={(v) => setStatus(v as AlertStatus | "ACTIVE")}
             options={[
-              ["ACTIVE", "Ativos"],
-              ["RESOLVED", "Resolvidos"],
-              ["DISMISSED", "Ignorados"],
+              ["ACTIVE", t("alerts.center.filterActive")],
+              ["RESOLVED", t("alerts.center.filterResolved")],
+              ["DISMISSED", t("alerts.center.filterDismissed")],
             ]}
           />
           <label className="alr-module-select">
-            <span>Módulo</span>
+            <span>{t("alerts.center.moduleLabel")}</span>
             <select
               value={moduleFilter}
               onChange={(e) => setModuleFilter(e.target.value as AlertModule | "ALL")}
             >
-              <option value="ALL">Todos os módulos</option>
+              <option value="ALL">{t("alerts.center.allModules")}</option>
               {activeModules.map(([m, n]) => (
                 <option key={m} value={m}>
-                  {moduleLabel[m]} ({n})
+                  {moduleLabel(t, m)} ({n})
                 </option>
               ))}
             </select>
           </label>
-          <div className="alr-module-load" aria-label="Ocorrências por módulo">
-            <span>Carga por frente</span>
+          <div className="alr-module-load" aria-label={t("alerts.center.moduleLoadAria")}>
+            <span>{t("alerts.center.moduleLoad")}</span>
             {activeModules.length === 0 ? (
-              <small>Sem frentes pressionadas.</small>
+              <small>{t("alerts.center.noModulePressure")}</small>
             ) : (
               activeModules.slice(0, 6).map(([module, count]) => (
                 <button
@@ -308,7 +308,7 @@ export function AlertsCenter({
                   className={moduleFilter === module ? "is-active" : ""}
                   onClick={() => setModuleFilter(module)}
                 >
-                  <span>{moduleLabel[module]}</span>
+                  <span>{moduleLabel(t, module)}</span>
                   <strong>{count}</strong>
                 </button>
               ))
@@ -316,29 +316,29 @@ export function AlertsCenter({
           </div>
         </aside>
 
-        <section className="alr-incident-stream" aria-label="Fila de incidentes">
+        <section className="alr-incident-stream" aria-label={t("alerts.center.incidentsAria")}>
           <header>
             <div>
-              <span>Fila de incidentes</span>
-              <strong>Prioridade operacional</strong>
+              <span>{t("alerts.center.incidentsTitle")}</span>
+              <strong>{t("alerts.center.incidentsSubtitle")}</strong>
             </div>
-            <small>Críticos primeiro · mais recentes em seguida</small>
+            <small>{t("alerts.center.incidentsOrder")}</small>
           </header>
           <div className="alr-list">
         {listQuery.isLoading ? (
-          <div className="cust-muted">Carregando alertas…</div>
+          <div className="cust-muted">{t("alerts.center.loading")}</div>
         ) : alerts.length === 0 ? (
           <div className="cust-empty alr-empty">
             <CheckCircle2 size={30} />
             <strong>
               {status === "ACTIVE"
-                ? "Tudo sob controle"
-                : "Nenhum alerta aqui"}
+                ? t("alerts.center.emptyActiveTitle")
+                : t("alerts.center.emptyFilterTitle")}
             </strong>
             <span>
               {status === "ACTIVE"
-                ? "A operação está dentro dos parâmetros configurados."
-                : "Nada para mostrar neste filtro."}
+                ? t("alerts.center.emptyActiveBody")
+                : t("alerts.center.emptyFilterBody")}
             </span>
           </div>
         ) : (
@@ -393,6 +393,7 @@ function AlertCard({
   onResolve: () => void;
   onDismiss: () => void;
 }) {
+  const { t } = useTranslation();
   const tone = severityTone[alert.severity];
   const active = alert.status === "OPEN" || alert.status === "ACKNOWLEDGED";
   return (
@@ -411,11 +412,11 @@ function AlertCard({
               tone === "critical" ? "danger" : tone === "warning" ? "amber" : "info"
             }`}
           >
-            {severityLabel[alert.severity]}
+            {severityLabel(t, alert.severity)}
           </span>
-          <span className="alr-module">{moduleLabel[alert.module]}</span>
+          <span className="alr-module">{moduleLabel(t, alert.module)}</span>
           {alert.status === "ACKNOWLEDGED" && (
-            <span className="alr-ack">{statusLabel[alert.status]}</span>
+            <span className="alr-ack">{statusLabel(t, alert.status)}</span>
           )}
         </div>
         <p>{alert.message}</p>
@@ -424,8 +425,8 @@ function AlertCard({
         </small>
       </div>
       <div className="alr-actions">
-        <button onClick={onView} disabled={busy} title="Abrir no sistema">
-          <Eye size={14} /> Visualizar
+        <button onClick={onView} disabled={busy} title={t("alerts.card.openInSystem")}>
+          <Eye size={14} /> {t("alerts.card.view")}
         </button>
         {canManage && active && (
           <>
@@ -433,20 +434,20 @@ function AlertCard({
               <button
                 onClick={onAck}
                 disabled={busy}
-                aria-label="Assumir ocorrencia"
-                title="Assumir (silencia até resolver)"
+                aria-label={t("alerts.card.ackAria")}
+                title={t("alerts.card.ackTitle")}
               >
                 <BellRing size={14} />
               </button>
             )}
             <button className="is-primary" onClick={onResolve} disabled={busy}>
-              <Check size={14} /> Resolver
+              <Check size={14} /> {t("alerts.card.resolve")}
             </button>
             <button
               onClick={onDismiss}
               disabled={busy}
-              title="Ignorar"
-              aria-label="Ignorar ocorrencia"
+              title={t("alerts.card.dismissTitle")}
+              aria-label={t("alerts.card.dismissAria")}
             >
               <X size={14} />
             </button>

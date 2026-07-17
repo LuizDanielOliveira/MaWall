@@ -54,8 +54,8 @@ test("dark theme redefines the semantic aliases the app consumes", () => {
   }
 });
 
-test("theme preference defaults to light until dark passes the visual gate", () => {
-  assert.match(theme, /return "light";\s*\}/);
+test("theme preference defaults to system now that both themes pass the gate", () => {
+  assert.match(theme, /return "system";\s*\}/);
   assert.match(theme, /localStorage/);
   assert.match(theme, /prefers-color-scheme: dark/);
   // Boot estampa o tema antes do primeiro render (sem flash).

@@ -1,12 +1,13 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import { api, type AiVerdict } from "../../lib/api";
 import { BrainDashboard } from "./BrainDashboard";
 import { BrainChat } from "./BrainChat";
 import { useImmersiveUniverse } from "./immersive-data";
 
 // Hardening (bundle): o organismo 3D carrega o three.js (pesado). Lazy-load →
-// o three só entra no bundle quando o gestor clica "Entrar no Cérebro", deixando
+// o three so entra no bundle quando o gestor clica "Entrar no Cerebro", deixando
 // o carregamento inicial do app muito mais leve.
 const CerebroImersivo = lazy(() =>
   import("./CerebroImersivo").then((m) => ({ default: m.CerebroImersivo })),
@@ -20,11 +21,12 @@ export function BrainCenter({
 }: {
   token: string | null;
   realtimeActive: boolean;
-  /** Leva o gestor do chat/painel direto à mesa no salão (mesmo pulmão). */
+  /** Leva o gestor do chat/painel direto a mesa no salao (mesmo pulmao). */
   onOpenTable?: (tableId: string) => void;
   /** Nonce do launcher global: muda → abre o chat da Sinapse. */
   openChatSignal?: number;
 }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [feedbackGiven, setFeedbackGiven] = useState<Record<string, AiVerdict>>({});
   const [immersiveOpen, setImmersiveOpen] = useState(false);
@@ -39,7 +41,7 @@ export function BrainCenter({
   }, [openChatSignal]);
 
   // Estado neural: invalidado por evento via socket (realtime-query-router);
-  // o intervalo é só heartbeat (o pulso de 10min desliza mesmo sem eventos).
+  // o intervalo e so heartbeat (o pulso de 10min desliza mesmo sem eventos).
   const brainQuery = useQuery({
     queryKey: ["brain", "state"],
     queryFn: () => api.brainState(token as string),
@@ -47,9 +49,9 @@ export function BrainCenter({
     refetchInterval: realtimeActive ? 30_000 : 5_000,
   });
 
-  // Passo 1: o briefing é DIRIGIDO POR EVENTO (o realtime-query-router invalida
-  // ["assistant"] quando a operação muda). Com realtime ativo não há metrônomo;
-  // o intervalo vira só um heartbeat lento de segurança (ou fallback sem socket).
+  // Passo 1: o briefing e DIRIGIDO POR EVENTO (o realtime-query-router invalida
+  // ["assistant"] quando a operacao muda). Com realtime ativo nao ha metronomo;
+  // o intervalo vira so um heartbeat lento de seguranca (ou fallback sem socket).
   const briefingQuery = useQuery({
     queryKey: ["assistant", "briefing"],
     queryFn: () => api.assistantBriefing(token as string),
@@ -64,7 +66,7 @@ export function BrainCenter({
     refetchInterval: 30_000,
   });
 
-  // Memória de aprendizado: o que o feedback humano já ensinou à IA.
+  // Memoria de aprendizado: o que o feedback humano ja ensinou a IA.
   const learningQuery = useQuery({
     queryKey: ["ai-learning"],
     queryFn: () => api.assistantLearning(token as string),
@@ -72,7 +74,7 @@ export function BrainCenter({
     refetchInterval: realtimeActive ? 60_000 : 30_000,
   });
 
-  // Fase 8: perfil aprendido, previsão de ocupação e ações executáveis.
+  // Fase 8: perfil aprendido, previsao de ocupacao e acoes executaveis.
   const profileQuery = useQuery({
     queryKey: ["brain", "profile"],
     queryFn: () => api.brainProfile(token as string),
@@ -100,7 +102,7 @@ export function BrainCenter({
     enabled: Boolean(token),
     refetchInterval: realtimeActive ? 30_000 : 15_000,
   });
-  // O Conselho: deliberação multi-agente (registra decisão → não poluir).
+  // O Conselho: deliberacao multi-agente (registra decisao → nao poluir).
   const councilQuery = useQuery({
     queryKey: ["brain", "council"],
     queryFn: () => api.brainCouncil(token as string),
@@ -108,7 +110,7 @@ export function BrainCenter({
     staleTime: 60_000,
     refetchInterval: 3 * 60_000,
   });
-  // Degrau 4: engenharia de cardápio (matriz margem × popularidade).
+  // Degrau 4: engenharia de cardapio (matriz margem × popularidade).
   const menuQuery = useQuery({
     queryKey: ["brain", "menu"],
     queryFn: () => api.brainMenu(token as string),
@@ -122,21 +124,21 @@ export function BrainCenter({
     enabled: Boolean(token),
     staleTime: 10 * 60_000,
   });
-  // Degrau 5: resumo do dia (só busca quando o gestor abre — pode chamar Claude).
+  // Degrau 5: resumo do dia (so busca quando o gestor abre — pode chamar Claude).
   const dailyQuery = useQuery({
     queryKey: ["brain", "daily"],
     queryFn: () => api.brainDaily(token as string),
     enabled: Boolean(token),
     staleTime: 15 * 60_000,
   });
-  // Degrau 5: benchmark multi-filial (agregação, só leitura).
+  // Degrau 5: benchmark multi-filial (agregacao, so leitura).
   const benchmarkQuery = useQuery({
     queryKey: ["brain", "benchmark"],
     queryFn: () => api.brainBenchmark(token as string),
     enabled: Boolean(token),
     staleTime: 15 * 60_000,
   });
-  // Fase 9: memória episódica (timeline + o que a IA recorda agora).
+  // Fase 9: memoria episodica (timeline + o que a IA recorda agora).
   const episodesQuery = useQuery({
     queryKey: ["brain", "episodes"],
     queryFn: () => api.brainEpisodes(token as string),
@@ -151,21 +153,21 @@ export function BrainCenter({
     staleTime: 60_000,
     refetchInterval: 2 * 60_000,
   });
-  // Fase 9 (Salto 4): metacognição — o que a IA sabe e não sabe.
+  // Fase 9 (Salto 4): metacognicao — o que a IA sabe e nao sabe.
   const metacognitionQuery = useQuery({
     queryKey: ["brain", "metacognition"],
     queryFn: () => api.brainMetacognition(token as string),
     enabled: Boolean(token),
     staleTime: 5 * 60_000,
   });
-  // Consolidação: padrões observacionais recorrentes.
+  // Consolidacao: padroes observacionais recorrentes.
   const hypothesesQuery = useQuery({
     queryKey: ["brain", "hypotheses"],
     queryFn: () => api.brainHypotheses(token as string),
     enabled: Boolean(token),
     staleTime: 5 * 60_000,
   });
-  // Fase 9 (Salto 3): iniciativa — nudges ativos + governança "não incomodar".
+  // Fase 9 (Salto 3): iniciativa — nudges ativos + governanca "nao incomodar".
   const initiativeQuery = useQuery({
     queryKey: ["brain", "initiative"],
     queryFn: () => api.brainInitiative(token as string),
@@ -180,7 +182,7 @@ export function BrainCenter({
       queryClient.invalidateQueries({ queryKey: ["brain", "initiative"] });
     },
   });
-  // Passo 2: o que a IA aprendeu que funciona (crédito por tipo × contexto).
+  // Passo 2: o que a IA aprendeu que funciona (credito por tipo × contexto).
   const learningArmsQuery = useQuery({
     queryKey: ["brain", "learning"],
     queryFn: () => api.brainLearning(token as string),
@@ -194,14 +196,14 @@ export function BrainCenter({
     enabled: Boolean(token),
     staleTime: 5 * 60_000,
   });
-  // Associação observacional: aceites vs não aceites, sem claim causal.
+  // Associacao observacional: aceites vs nao aceites, sem claim causal.
   const observedAssociationQuery = useQuery({
     queryKey: ["brain", "observed-association"],
     queryFn: () => api.brainObservedAssociation(token as string),
     enabled: Boolean(token),
     staleTime: 5 * 60_000,
   });
-  // Escada de autonomia por mérito: a IA sobe/desce de autonomia sozinha.
+  // Escada de autonomia por merito: a IA sobe/desce de autonomia sozinha.
   const autonomyQuery = useQuery({
     queryKey: ["brain", "autonomy"],
     queryFn: () => api.brainAutonomy(token as string),
@@ -209,7 +211,7 @@ export function BrainCenter({
     staleTime: 5 * 60_000,
   });
 
-  // Degrau 2: governança do piloto automático (opt-in, gate por dados).
+  // Degrau 2: governanca do piloto automatico (opt-in, gate por dados).
   const autopilotQuery = useQuery({
     queryKey: ["assistant", "autopilot"],
     queryFn: () => api.autopilotGovernance(token as string),
@@ -280,7 +282,7 @@ export function BrainCenter({
         fallback={
           <div className="bi-loading">
             <span className="bi-loading-orb" />
-            <p>Entrando no cérebro…</p>
+            <p>{t("brain.center.enteringBrain")}</p>
           </div>
         }
       >
@@ -353,7 +355,7 @@ export function BrainCenter({
         autopilotMutation.isError
           ? autopilotMutation.error instanceof Error
             ? autopilotMutation.error.message
-            : "Não foi possível alterar o piloto automático."
+            : t("brain.center.autopilotError")
           : null
       }
       actionBusy={applyActionMutation.isPending || dismissActionMutation.isPending}
@@ -361,7 +363,7 @@ export function BrainCenter({
         applyActionMutation.isError
           ? applyActionMutation.error instanceof Error
             ? applyActionMutation.error.message
-            : "Não foi possível aplicar — o salão mudou."
+            : t("brain.center.applyError")
           : null
       }
       onApplyAction={(id) => applyActionMutation.mutate(id)}

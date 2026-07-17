@@ -1,18 +1,21 @@
+import { useTranslation } from "react-i18next";
+
 export type RealtimeState =
   | "connected"
   | "reconnecting"
   | "disconnected";
 
+// Mapa por estado: chave i18n do label + tom. Traduzido no render.
 const META: Record<
   RealtimeState,
-  { label: string; tone: "success" | "warning" | "danger" }
+  { labelKey: string; tone: "success" | "warning" | "danger" }
 > = {
-  connected: { label: "Tempo real ativo", tone: "success" },
-  reconnecting: { label: "Reconectando…", tone: "warning" },
-  disconnected: { label: "Tempo real offline", tone: "danger" },
+  connected: { labelKey: "ui.realtime.connected", tone: "success" },
+  reconnecting: { labelKey: "ui.realtime.reconnecting", tone: "warning" },
+  disconnected: { labelKey: "ui.realtime.offline", tone: "danger" },
 };
 
-/** Indicador de conexão em tempo real (verde/âmbar/vermelho). */
+/** Indicador de conexao em tempo real (verde/ambar/vermelho). */
 export function RealtimeStatus({
   state,
   title,
@@ -24,8 +27,9 @@ export function RealtimeStatus({
   label?: string;
   onReconnect?: () => void;
 }) {
+  const { t } = useTranslation();
   const meta = META[state];
-  const accessibleLabel = label ?? meta.label;
+  const accessibleLabel = label ?? t(meta.labelKey);
   return (
     <span
       className={`ds-realtime ds-realtime-${meta.tone}`}
@@ -38,7 +42,7 @@ export function RealtimeStatus({
       <span className="ds-realtime-label">{accessibleLabel}</span>
       {state === "disconnected" && onReconnect && (
         <button type="button" className="ds-realtime-retry" onClick={onReconnect}>
-          Reconectar
+          {t("ui.realtime.reconnect")}
         </button>
       )}
     </span>

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** Cabeçalho de página padrão: kicker + título + subtítulo + ações. */
+/** Cabecalho de pagina padrao: kicker + titulo + subtitulo + acoes. */
 export function PageHeader({
   kicker,
   kickerIcon,

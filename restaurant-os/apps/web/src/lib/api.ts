@@ -1,4 +1,5 @@
 import { config } from "./config";
+import i18n from "../i18n";
 import {
   clearPaymentIntentIdempotencyKey,
   paymentIntentIdempotencyKey,
@@ -45,7 +46,7 @@ function buildUrl(path: string, query?: QueryParams) {
   return url.toString();
 }
 
-// Caminhos de auth que NÃO devem disparar o fluxo de refresh em caso de 401.
+// Caminhos de auth que NAO devem disparar o fluxo de refresh em caso de 401.
 function isAuthFlowPath(path: string) {
   return (
     path.startsWith("/auth/login") ||
@@ -55,7 +56,7 @@ function isAuthFlowPath(path: string) {
   );
 }
 
-// Refresh compartilhado: vários 401 simultâneos dividem uma única renovação.
+// Refresh compartilhado: varios 401 simultaneos dividem uma unica renovacao.
 let refreshPromise: Promise<boolean> | null = null;
 let refreshBlocked = false;
 let authExpiredNotified = false;
@@ -214,18 +215,14 @@ async function apiFetch<T>(
     response = await fetch(buildUrl(path, options.query), {
       method,
       headers,
-      // Envia/recebe os cookies httpOnly de autenticação.
+      // Envia/recebe os cookies httpOnly de autenticacao.
       credentials: "include",
       cache: options.cache,
       body:
         options.body === undefined ? undefined : JSON.stringify(options.body),
     });
   } catch {
-    throw new ApiError(
-      "Não foi possível conectar ao servidor. Verifique se a API está em execução.",
-      0,
-      null,
-    );
+    throw new ApiError(i18n.t("api.errors.network"), 0, null);
   }
 
   // Access token expirado: tenta renovar uma vez via refresh cookie e repete.
@@ -253,7 +250,9 @@ async function apiFetch<T>(
 
   if (!response.ok) {
     const rawMessage =
-      data?.message ?? data?.error ?? `Erro HTTP ${response.status} em ${path}`;
+      data?.message ??
+      data?.error ??
+      i18n.t("api.errors.http", { status: response.status, path });
 
     const message = Array.isArray(rawMessage)
       ? rawMessage.join(", ")
@@ -326,7 +325,7 @@ export type KitchenStationType =
 
 export type ProductType = "SIMPLE" | "COMBO" | "SERVICE";
 
-// Auth agora é por cookie httpOnly — o login só devolve o usuário.
+// Auth agora e por cookie httpOnly — o login so devolve o usuario.
 export type LoginSuccessResponse = {
   mfaRequired: false;
   user: AuthUser;
@@ -1922,8 +1921,8 @@ export type ProductionTicketQuery = {
   includeFinished?: boolean;
 };
 
-// Ranking de cozinha servido do spine (projeção item-level). Cada item traz os
-// fatores que explicam sua posição na fila — determinístico e auditável.
+// Ranking de cozinha servido do spine (projecao item-level). Cada item traz os
+// fatores que explicam sua posicao na fila — deterministico e auditavel.
 export type RankedKitchenFactor = {
   factor: "wait" | "overdue" | "quantity" | "breach";
   points: number;
@@ -1941,7 +1940,7 @@ export type RankedKitchenItem = {
   factors: RankedKitchenFactor[];
 };
 
-// Carga/risco operacional (Fase 3), métrica de pior caso (p95/p99).
+// Carga/risco operacional (Fase 3), metrica de pior caso (p95/p99).
 export type OperationalRiskLevel =
   "NORMAL" | "ATTENTION" | "OVERLOAD" | "CRITICAL";
 
@@ -1957,7 +1956,7 @@ export type OperationalLoadSnapshot = {
   sampleSize: number;
 };
 
-// Brain View (Fase 8): estado do cérebro operacional derivado do spine.
+// Brain View (Fase 8): estado do cerebro operacional derivado do spine.
 export type BrainStage = { id: string; label: string; count: number };
 export type BrainEdge = { from: string; to: string; intensity: number };
 export type BrainState = {
@@ -1968,7 +1967,7 @@ export type BrainState = {
   flow: BrainEdge[];
 };
 
-// Fase 8-A: perfil operacional aprendido do histórico da filial.
+// Fase 8-A: perfil operacional aprendido do historico da filial.
 export type BrainBucketStat = { medianMin: number; sample: number };
 export type BrainOperatingProfile = {
   version: number;
@@ -1984,7 +1983,7 @@ export type BrainOperatingProfile = {
   occupancyCurve: Record<string, { avgActive: number; sample: number }>;
 };
 
-// Fase 8-A: previsão de ocupação (janelas de 30min, 120min de horizonte).
+// Fase 8-A: previsao de ocupacao (janelas de 30min, 120min de horizonte).
 export type BrainForecastWindow = {
   atMin: number;
   expectedActive: number;
@@ -1993,7 +1992,7 @@ export type BrainForecastWindow = {
   reservations: number;
   walkins: number;
 };
-// Degrau 1: mira medida do forecast (backtest contra a ocupação realizada).
+// Degrau 1: mira medida do forecast (backtest contra a ocupacao realizada).
 export type BrainForecastAccuracy = {
   version: number;
   computedAt: string;
@@ -2035,7 +2034,7 @@ export type AssistantBriefing = {
   refused: Array<{ statement: AiStatement; reason: string }>;
   refusedAll: boolean;
 };
-// Fase 8-B: desfecho OBSERVADO das recomendações no mundo real.
+// Fase 8-B: desfecho OBSERVADO das recomendacoes no mundo real.
 export type AssistantResolution = {
   observed: number;
   resolved: number;
@@ -2056,7 +2055,7 @@ export type AssistantEval = {
   resolution: AssistantResolution;
 };
 
-// SINAPSE: status vivo dos agentes reais da inteligência.
+// SINAPSE: status vivo dos agentes reais da inteligencia.
 export type AgentState = "alert" | "working" | "idle";
 export type AgentStatus = {
   key: string;
@@ -2068,7 +2067,7 @@ export type AgentStatus = {
   detail: string;
 };
 
-// SINAPSE: o Conselho — a deliberação multi-agente ao vivo.
+// SINAPSE: o Conselho — a deliberacao multi-agente ao vivo.
 export type CouncilAct =
   | "observa"
   | "contextualiza"
@@ -2094,7 +2093,7 @@ export type Deliberation = {
   decisionId: string | null;
 };
 
-// Degrau 4: engenharia de cardápio (matriz margem × popularidade).
+// Degrau 4: engenharia de cardapio (matriz margem × popularidade).
 export type MenuClass = "star" | "plowhorse" | "puzzle" | "dog" | "unknown";
 export type MenuItemScore = {
   productId: string;
@@ -2126,7 +2125,7 @@ export type MenuMatrix = {
   byClass: Record<MenuClass, number>;
 };
 
-// Degrau 4: demanda + estoque (risco de ruptura + sugestão de compra).
+// Degrau 4: demanda + estoque (risco de ruptura + sugestao de compra).
 export type StockRiskLevel = "ok" | "watch" | "rupture";
 export type IngredientRisk = {
   ingredientId: string;
@@ -2153,7 +2152,7 @@ export type StockForecast = {
   items: IngredientRisk[];
 };
 
-// Degrau 5: resumo do dia (narrativa gerencial + custo da própria IA).
+// Degrau 5: resumo do dia (narrativa gerencial + custo da propria IA).
 export type DailySummary = {
   version: number;
   date: string;
@@ -2214,7 +2213,7 @@ export type Benchmark = {
   highlights: string[];
 };
 
-// Fase 9: memória episódica (a IA recorda casos parecidos).
+// Fase 9: memoria episodica (a IA recorda casos parecidos).
 export type Episode = {
   kind: "episode";
   version: number;
@@ -2256,7 +2255,7 @@ export type RankedEpisode = {
   score: number;
 };
 
-// Fase 9 (Salto 4): metacognição — a IA sabe o que sabe e o que não sabe.
+// Fase 9 (Salto 4): metacognicao — a IA sabe o que sabe e o que nao sabe.
 export type TrustLevel = "trusted" | "tentative" | "blind";
 export type CalibrationDomain = {
   domain: string;
@@ -2281,7 +2280,7 @@ export type SelfAssessment = {
   headline: string;
 };
 
-// Padrões observacionais detectados no histórico; recorrência não prova causa.
+// Padroes observacionais detectados no historico; recorrencia nao prova causa.
 export type ObservedPatternStatus = "detected" | "recurring";
 export type ObservedPattern = {
   kind: "hypothesis";
@@ -2331,7 +2330,7 @@ export type InitiativeState = {
   nudges: InitiativeNudge[];
 };
 
-// Passo 3 (camada econômica): impacto medido da IA — tempo/R$ que se
+// Passo 3 (camada economica): impacto medido da IA — tempo/R$ que se
 // concretizaram (valor esperado × realizado).
 export type EconomicsByKind = {
   kind: string;
@@ -2354,7 +2353,7 @@ export type EconomicsImpact = {
   byKind: EconomicsByKind[];
 };
 
-// Associação observada entre aceitar uma recomendação e o desfecho posterior.
+// Associacao observada entre aceitar uma recomendacao e o desfecho posterior.
 export type ObservedAssociationArm = {
   key: string;
   kind: string;
@@ -2370,7 +2369,7 @@ export type ObservedAssociationArm = {
   confident: boolean;
 };
 
-// Escada de autonomia por MÉRITO: cada ação conquista/perde autonomia sozinha.
+// Escada de autonomia por MERITO: cada acao conquista/perde autonomia sozinha.
 export type AutonomyLevel =
   "observe" | "suggest" | "assist" | "confirm" | "auto";
 export type AutonomyRung = {
@@ -2413,7 +2412,7 @@ export type AutonomyLadder = {
   transitions: AutonomyTransition[];
 };
 
-// Rotas & Entregas: mapa vivo de delivery + inteligência de rota da Sinapse.
+// Rotas & Entregas: mapa vivo de delivery + inteligencia de rota da Sinapse.
 export type DeliveryStatus =
   "PENDING" | "ASSIGNED" | "DISPATCHED" | "DELIVERED" | "CANCELLED";
 export type DeliveryItem = { name: string; qty: number };
@@ -2644,8 +2643,8 @@ export type DeliveryOverview = {
   };
 };
 
-// Passo 2 (atribuição de crédito): o que a IA aprendeu que funciona por
-// tipo de recomendação × contexto (bandit contextual).
+// Passo 2 (atribuicao de credito): o que a IA aprendeu que funciona por
+// tipo de recomendacao × contexto (bandit contextual).
 export type LearningArm = {
   key: string;
   kind: string;
@@ -2653,10 +2652,10 @@ export type LearningArm = {
   successes: number;
   failures: number;
   sample: number;
-  rate: number; // 0..1 (média Laplace)
+  rate: number; // 0..1 (media Laplace)
 };
 
-// Degrau 3: "Pergunte ao cérebro" (chat com tool-use, read-only).
+// Degrau 3: "Pergunte ao cerebro" (chat com tool-use, read-only).
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 export type ChatSource = { ref: string; label: string };
 export type ChatReply = {
@@ -2673,7 +2672,7 @@ export type ChatHistoryItem = {
   createdAt: string;
 };
 
-// Degrau 2: governança do piloto automático (autonomia graduada, opt-in).
+// Degrau 2: governanca do piloto automatico (autonomia graduada, opt-in).
 export type AutopilotActionGovernance = {
   actionKey: "table.request_bill" | "table.mark_clean";
   label: string;
@@ -2688,7 +2687,7 @@ export type AutopilotGovernance = {
   actions: AutopilotActionGovernance[];
 };
 
-// Fase 8-C: recomendação executável (catálogo fechado, 1 clique).
+// Fase 8-C: recomendacao executavel (catalogo fechado, 1 clique).
 export type AiRecommendationAction = {
   id: string;
   title: string;
@@ -2700,7 +2699,7 @@ export type AiRecommendationAction = {
   createdAt: string;
 };
 
-// Memória de aprendizado da IA (Fase 7.5): o que o feedback humano ensinou.
+// Memoria de aprendizado da IA (Fase 7.5): o que o feedback humano ensinou.
 export type AssistantLearningKind = {
   kind: "load" | "deadline_breach" | "ranking" | "table" | "salon" | "other";
   accepted: number;
@@ -3252,7 +3251,7 @@ export type RealtimeEventPayload<T = unknown> = {
   emittedAt: string;
 };
 
-// ---- Documentos operacionais (impressão) ---------------------------------
+// ---- Documentos operacionais (impressao) ---------------------------------
 
 export type DocumentType =
   | "KITCHEN_TICKET"

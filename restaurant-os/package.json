@@ -33,7 +33,7 @@
     "check:web:browser:update": "node ./scripts/check-web-browser-quality.mjs --update-baseline",
     "check:web:browser:dark": "node ./scripts/check-web-browser-quality.mjs --theme=dark",
     "check:web:browser:dark:update": "node ./scripts/check-web-browser-quality.mjs --theme=dark --update-baseline",
-    "check:web:quality": "pnpm check:web:bundle && pnpm check:web:security && pnpm check:web:a11y && pnpm check:web:design && pnpm check:web:tokens && pnpm check:web:browser",
+    "check:web:quality": "pnpm check:web:bundle && pnpm check:web:security && pnpm check:web:a11y && pnpm check:web:design && pnpm check:web:tokens && pnpm check:web:i18n && pnpm check:web:browser && pnpm check:web:browser:dark",
     "observability:config": "docker compose --file ./deploy/observability/compose.yml config --quiet",
     "observability:promtool:config": "docker compose --file ./deploy/observability/compose.yml run --rm --no-deps --entrypoint /bin/promtool prometheus check config /etc/prometheus/prometheus.yml",
     "observability:promtool:rules": "docker compose --file ./deploy/observability/compose.yml run --rm --no-deps --entrypoint /bin/promtool prometheus check rules /etc/prometheus/alerts.yml",
@@ -60,7 +60,9 @@
     "test:outbox-kafka:process": "pnpm --filter api test:outbox-kafka:process",
     "test:e2e": "pnpm --filter api test:e2e",
     "ci:static": "pnpm check:tenant-isolation && pnpm check:tenant-query-scoping && pnpm check:mfa-runtime && pnpm check:scientific-language && pnpm check:deploy-contract && pnpm check:operations-contract && pnpm lint:check && pnpm typecheck && pnpm build && pnpm test:unit",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "check:web:i18n": "node ./scripts/check-i18n-adoption.mjs",
+    "check:web:i18n:update": "node ./scripts/check-i18n-adoption.mjs --update-baseline"
   },
   "devDependencies": {
     "prettier": "latest",

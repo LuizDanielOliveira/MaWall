@@ -299,7 +299,7 @@
   [data-ui-version="2"] .table-visual-card.table-status-occupied { --table-state: var(--ros-warning); }
   [data-ui-version="2"] .table-visual-card.table-status-waiting-service { --table-state: var(--ros-danger); }
   [data-ui-version="2"] .table-visual-card.table-status-order-in-progress { --table-state: var(--ros-info); }
-  [data-ui-version="2"] .table-visual-card.table-status-waiting-payment { --table-state: #6f5ba8; }
+  [data-ui-version="2"] .table-visual-card.table-status-waiting-payment { --table-state: var(--ros-table-payment, #6f5ba8); }
   [data-ui-version="2"] .table-visual-card.table-status-dirty { --table-state: #796e5a; }
   [data-ui-version="2"] .table-visual-card.table-status-blocked { --table-state: var(--ros-color-graphite-500); }
 
@@ -1105,7 +1105,7 @@
 }
 
 [data-ui-version="2"] .production-command-brief.tone-attention .production-command-copy > span {
-  color: #a83229;
+  color: var(--ros-danger);
 }
 
 [data-ui-version="2"] .production-command-copy > strong {
@@ -1407,7 +1407,7 @@
   margin: .65rem .8rem .8rem 1rem;
   border-radius: .7rem;
   background: var(--kds-green);
-  color: #fff;
+  color: var(--ros-on-brand, #fff);
   box-shadow: none;
 }
 

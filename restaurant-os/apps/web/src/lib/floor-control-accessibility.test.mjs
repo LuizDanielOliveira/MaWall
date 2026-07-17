@@ -12,7 +12,7 @@ const [view, stylesheet] = await Promise.all([
 
 test("floor radar selectors expose a roving radio-group contract", () => {
   assert.match(view, /role="radiogroup"/);
-  assert.match(view, /aria-label="Camada do radar"/);
+  assert.match(view, /aria-label=\{t\("floor\.controls\.layerAria"\)\}/);
   assert.match(view, /role="radio"/);
   assert.match(view, /aria-checked=\{viewMode === "operation"\}/);
   assert.match(view, /tabIndex=\{viewMode === "operation" \? 0 : -1\}/);

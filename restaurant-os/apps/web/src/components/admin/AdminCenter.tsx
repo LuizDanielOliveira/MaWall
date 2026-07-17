@@ -10,6 +10,8 @@ import {
   Users,
 } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import i18n from "../../i18n";
 import {
   ApiError,
   api,
@@ -42,6 +44,7 @@ export function AdminCenter({
   canViewRoles,
   canManageRoles,
 }: Props) {
+  const { t } = useTranslation();
   const [tab, setTab] = useState<Tab>(canViewUsers ? "users" : "roles");
   const [banner, setBanner] = useState<string | null>(null);
 
@@ -54,8 +57,8 @@ export function AdminCenter({
     return (
       <div className="cc-empty-card">
         <Lock size={26} />
-        <strong>Acesso restrito</strong>
-        <span>Você não tem permissão para acessar a administração.</span>
+        <strong>{t("common.accessRestricted")}</strong>
+        <span>{t("admin.restrictedBody")}</span>
       </div>
     );
   }
@@ -66,10 +69,10 @@ export function AdminCenter({
         <div>
           <span className="cc-kicker">
             <Shield size={13} />
-            Segurança
+            {t("admin.kicker")}
           </span>
-          <h2>Usuários e cargos</h2>
-          <p>Controle quem acessa o sistema e o que cada um pode fazer.</p>
+          <h2>{t("admin.title")}</h2>
+          <p>{t("admin.subtitle")}</p>
         </div>
       </header>
 
@@ -80,7 +83,7 @@ export function AdminCenter({
             onClick={() => setTab("users")}
           >
             <Users size={15} />
-            Usuários
+            {t("admin.tabs.users")}
           </button>
         )}
         {canViewRoles && (
@@ -89,7 +92,7 @@ export function AdminCenter({
             onClick={() => setTab("roles")}
           >
             <Shield size={15} />
-            Cargos e permissões
+            {t("admin.tabs.roles")}
           </button>
         )}
       </div>
@@ -124,6 +127,7 @@ function UsersPanel({
   canManage: boolean;
   onNotify: (m: string) => void;
 }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -159,19 +163,19 @@ function UsersPanel({
     <div className="adm-body">
       <section className="adm-list-panel">
         <div className="adm-list-head">
-          <strong>{users.length} usuário(s)</strong>
+          <strong>{t("admin.users.count", { count: users.length })}</strong>
           {canManage && (
             <button className="cust-primary adm-sm" onClick={() => setCreating(true)}>
               <UserPlus size={15} />
-              Novo
+              {t("admin.common.new")}
             </button>
           )}
         </div>
         <div className="adm-list">
           {usersQuery.isLoading ? (
-            <div className="cust-muted">Carregando…</div>
+            <div className="cust-muted">{t("common.loading")}</div>
           ) : users.length === 0 ? (
-            <div className="cust-muted">Nenhum usuário cadastrado.</div>
+            <div className="cust-muted">{t("admin.users.empty")}</div>
           ) : (
             users.map((user) => (
               <UserRow
@@ -198,8 +202,8 @@ function UsersPanel({
         ) : (
           <div className="cust-empty">
             <Users size={26} />
-            <strong>Selecione um usuário</strong>
-            <span>Escolha um usuário para ver detalhes e cargos.</span>
+            <strong>{t("admin.users.selectTitle")}</strong>
+            <span>{t("admin.users.selectBody")}</span>
           </div>
         )}
       </section>
@@ -213,7 +217,7 @@ function UsersPanel({
             setCreating(false);
             refresh(u.id);
             setSelectedId(u.id);
-            onNotify("Usuário criado.");
+            onNotify(t("admin.users.created"));
           }}
         />
       )}
@@ -246,10 +250,15 @@ function UserRow({
 }
 
 function StatusPill({ status }: { status: string }) {
+  const { t } = useTranslation();
   const tone =
     status === "ACTIVE" ? "success" : status === "BLOCKED" ? "danger" : "muted";
   const label =
-    status === "ACTIVE" ? "Ativo" : status === "BLOCKED" ? "Bloqueado" : "Inativo";
+    status === "ACTIVE"
+      ? t("admin.status.active")
+      : status === "BLOCKED"
+        ? t("admin.status.blocked")
+        : t("admin.status.inactive");
   return <span className={`rsv-pill tone-${tone}`}>{label}</span>;
 }
 
@@ -268,6 +277,7 @@ function UserDetail({
   onChanged: () => void;
   onNotify: (m: string) => void;
 }) {
+  const { t } = useTranslation();
   const [roleIds, setRoleIds] = useState<string[]>(user.roles.map((r) => r.id));
   const [pwOpen, setPwOpen] = useState(false);
   const [pw, setPw] = useState("");
@@ -301,14 +311,14 @@ function UserDetail({
             <span>{user.email}</span>
             <StatusPill status={user.status} />
             {user.lastLoginAt && (
-              <span>Último acesso: {formatDateTime(user.lastLoginAt)}</span>
+              <span>{t("admin.users.lastLogin", { date: formatDateTime(user.lastLoginAt) })}</span>
             )}
           </div>
         </div>
         {canManage && (
           <div className="adm-detail-actions">
             <button className="cust-ghost" onClick={() => setPwOpen((v) => !v)}>
-              <KeyRound size={14} /> Senha
+              <KeyRound size={14} /> {t("admin.users.password")}
             </button>
             <button
               className={user.status === "ACTIVE" ? "adm-danger" : "cust-ghost"}
@@ -318,7 +328,7 @@ function UserDetail({
                 )
               }
             >
-              {user.status === "ACTIVE" ? "Desativar" : "Ativar"}
+              {user.status === "ACTIVE" ? t("admin.users.deactivate") : t("admin.users.activate")}
             </button>
           </div>
         )}
@@ -330,7 +340,7 @@ function UserDetail({
             type="password"
             value={pw}
             onChange={(e) => setPw(e.target.value)}
-            placeholder="Nova senha (mín. 8 caracteres)"
+            placeholder={t("admin.users.newPasswordPlaceholder")}
           />
           <button
             className="cust-primary adm-sm"
@@ -340,11 +350,11 @@ function UserDetail({
                 await api.resetUserPassword(token, user.id, pw);
                 setPw("");
                 setPwOpen(false);
-                onNotify("Senha redefinida.");
+                onNotify(t("admin.users.passwordSaved"));
               })
             }
           >
-            Salvar senha
+            {t("admin.users.savePassword")}
           </button>
         </div>
       )}
@@ -352,7 +362,7 @@ function UserDetail({
       <div className="cust-section">
         <span className="cc-kicker">
           <Shield size={13} />
-          Cargos
+          {t("admin.users.rolesKicker")}
         </span>
         <div className="adm-role-checks">
           {roles.map((role) => (
@@ -379,17 +389,17 @@ function UserDetail({
             onClick={() =>
               action.mutate(async () => {
                 await api.setUserRoles(token, user.id, roleIds);
-                onNotify("Cargos atualizados.");
+                onNotify(t("admin.users.rolesSaved"));
               })
             }
           >
-            Salvar cargos
+            {t("admin.users.saveRoles")}
           </button>
         )}
       </div>
 
       <div className="cust-section">
-        <span className="cc-kicker">Permissões efetivas ({user.permissions.length})</span>
+        <span className="cc-kicker">{t("admin.users.effectivePermissions", { count: user.permissions.length })}</span>
         <div className="adm-perm-chips">
           {user.permissions.map((p) => (
             <code key={p}>{p}</code>
@@ -411,6 +421,7 @@ function UserForm({
   onClose: () => void;
   onSaved: (u: AdminUserDetail) => void;
 }) {
+  const { t } = useTranslation();
   const formId = useId();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -427,8 +438,8 @@ function UserForm({
 
   return (
     <Modal
-      title="Novo usuário"
-      subtitle="Crie o acesso e defina os cargos iniciais"
+      title={t("admin.userForm.title")}
+      subtitle={t("admin.userForm.subtitle")}
       size="md"
       onClose={onClose}
       className="cust-modal cust-modal-v2"
@@ -437,7 +448,7 @@ function UserForm({
       footer={
         <>
           <button type="button" className="cust-ghost" onClick={onClose}>
-            Cancelar
+            {t("admin.common.cancel")}
           </button>
           <button
             type="submit"
@@ -445,7 +456,7 @@ function UserForm({
             className="cust-primary"
             disabled={save.isPending}
           >
-            {save.isPending ? "Criando…" : "Criar usuário"}
+            {save.isPending ? t("admin.userForm.creating") : t("admin.userForm.create")}
           </button>
         </>
       }
@@ -456,18 +467,18 @@ function UserForm({
         onSubmit={(event) => {
           event.preventDefault();
           if (roleIds.length === 0) {
-            setError("Selecione ao menos um cargo.");
+            setError(t("admin.userForm.selectRole"));
             return;
           }
           save.mutate();
         }}
       >
           <label>
-            Nome*
+            {t("admin.userForm.name")}
             <input autoFocus value={name} onChange={(e) => setName(e.target.value)} required />
           </label>
           <label>
-            Email*
+            {t("admin.userForm.email")}
             <input
               type="email"
               value={email}
@@ -476,7 +487,7 @@ function UserForm({
             />
           </label>
           <label>
-            Senha inicial* (mín. 8)
+            {t("admin.userForm.initialPassword")}
             <input
               type="password"
               value={password}
@@ -486,7 +497,7 @@ function UserForm({
             />
           </label>
           <div className="adm-modal-section">
-            <span>Cargos</span>
+            <span>{t("admin.userForm.roles")}</span>
             <div className="adm-role-checks">
               {roles.map((role) => (
                 <label key={role.id} className="adm-check">
@@ -523,6 +534,7 @@ function RolesPanel({
   canManage: boolean;
   onNotify: (m: string) => void;
 }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -557,11 +569,11 @@ function RolesPanel({
     <div className="adm-body">
       <section className="adm-list-panel">
         <div className="adm-list-head">
-          <strong>{roles.length} cargo(s)</strong>
+          <strong>{t("admin.roles.count", { count: roles.length })}</strong>
           {canManage && (
             <button className="cust-primary adm-sm" onClick={() => setCreating(true)}>
               <Plus size={15} />
-              Novo
+              {t("admin.common.new")}
             </button>
           )}
         </div>
@@ -577,11 +589,11 @@ function RolesPanel({
                   {role.name}
                   {role.protected && <Lock size={12} />}
                 </strong>
-                <small>{role.description || "Sem descrição"}</small>
+                <small>{role.description || t("admin.roles.noDescription")}</small>
               </div>
               <div className="adm-role-row-meta">
-                <span>{role.usersCount} usuário(s)</span>
-                <span>{role.permissionsCount} permissões</span>
+                <span>{t("admin.roles.usersCount", { count: role.usersCount })}</span>
+                <span>{t("admin.roles.permissionsCount", { count: role.permissionsCount })}</span>
               </div>
             </button>
           ))}
@@ -601,8 +613,8 @@ function RolesPanel({
         ) : (
           <div className="cust-empty">
             <Shield size={26} />
-            <strong>Selecione um cargo</strong>
-            <span>Veja e edite as permissões do cargo.</span>
+            <strong>{t("admin.roles.selectTitle")}</strong>
+            <span>{t("admin.roles.selectBody")}</span>
           </div>
         )}
       </section>
@@ -615,7 +627,7 @@ function RolesPanel({
             setCreating(false);
             refresh(r.id);
             setSelectedId(r.id);
-            onNotify("Cargo criado.");
+            onNotify(t("admin.roles.created"));
           }}
         />
       )}
@@ -638,10 +650,11 @@ function RoleMatrix({
   onChanged: () => void;
   onNotify: (m: string) => void;
 }) {
+  const { t } = useTranslation();
   const [selected, setSelected] = useState<Set<string>>(new Set(role.permissionIds));
   useEffect(() => setSelected(new Set(role.permissionIds)), [role.id, role.permissionIds]);
 
-  const groups = useMemo(() => groupPermissionsByModule(permissions), [permissions]);
+  const groups = useMemo(() => groupPermissionsByModule(t, permissions), [t, permissions]);
   const dirty = useMemo(() => {
     const current = new Set(role.permissionIds);
     return current.size !== selected.size || [...selected].some((id) => !current.has(id));
@@ -653,7 +666,7 @@ function RoleMatrix({
     mutationFn: () => api.setRolePermissions(token, role.id, [...selected]),
     onSuccess: () => {
       onChanged();
-      onNotify("Permissões atualizadas.");
+      onNotify(t("admin.roles.savePermissionsDone"));
     },
     onError: (e) => onNotify(errorMessage(e)),
   });
@@ -675,22 +688,22 @@ function RoleMatrix({
             {role.name}
             {role.protected && (
               <span className="rsv-pill tone-muted">
-                <Lock size={11} /> Protegido
+                <Lock size={11} /> {t("admin.roles.protected")}
               </span>
             )}
           </h2>
-          <p>{role.description || "Marque as permissões deste cargo."}</p>
+          <p>{role.description || t("admin.roles.markPermissions")}</p>
         </div>
         {editable && dirty && (
           <button className="cust-primary" disabled={save.isPending} onClick={() => save.mutate()}>
-            {save.isPending ? "Salvando…" : "Salvar permissões"}
+            {save.isPending ? t("admin.roles.saving") : t("admin.roles.savePermissions")}
           </button>
         )}
       </div>
 
       {role.protected && (
         <div className="cust-form-error" style={{ background: "var(--ros-color-ivory-200)", color: "var(--ros-text-muted)", borderColor: "var(--ros-border)" }}>
-          O cargo de administrador é protegido e sempre tem acesso total.
+          {t("admin.roles.protectedNote")}
         </div>
       )}
 
@@ -715,7 +728,7 @@ function RoleMatrix({
                     />
                     <span className="adm-perm-name">{perm.name}</span>
                     {sensitive && (
-                      <span className="adm-sensitive" title="Ação financeira ou administrativa sensível">
+                      <span className="adm-sensitive" title={t("admin.roles.sensitiveTitle")}>
                         <ShieldAlert size={12} />
                       </span>
                     )}
@@ -739,6 +752,7 @@ function RoleForm({
   onClose: () => void;
   onSaved: (r: AdminRoleDetail) => void;
 }) {
+  const { t } = useTranslation();
   const formId = useId();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -753,8 +767,8 @@ function RoleForm({
 
   return (
     <Modal
-      title="Novo cargo"
-      subtitle="Crie o cargo e configure as permissões na matriz"
+      title={t("admin.roleForm.title")}
+      subtitle={t("admin.roleForm.subtitle")}
       size="md"
       onClose={onClose}
       className="cust-modal cust-modal-v2"
@@ -763,7 +777,7 @@ function RoleForm({
       footer={
         <>
           <button type="button" className="cust-ghost" onClick={onClose}>
-            Cancelar
+            {t("admin.common.cancel")}
           </button>
           <button
             type="submit"
@@ -771,7 +785,7 @@ function RoleForm({
             className="cust-primary"
             disabled={save.isPending}
           >
-            {save.isPending ? "Criando…" : "Criar cargo"}
+            {save.isPending ? t("admin.roleForm.creating") : t("admin.roleForm.create")}
           </button>
         </>
       }
@@ -785,15 +799,15 @@ function RoleForm({
         }}
       >
           <label>
-            Nome do cargo*
+            {t("admin.roleForm.name")}
             <input autoFocus value={name} onChange={(e) => setName(e.target.value)} required />
           </label>
           <label>
-            Descrição
+            {t("admin.roleForm.description")}
             <input value={description} onChange={(e) => setDescription(e.target.value)} />
           </label>
           <p className="cust-muted" style={{ textAlign: "left", padding: 0 }}>
-            Depois de criar, marque as permissões na matriz.
+            {t("admin.roleForm.afterCreate")}
           </p>
         {error && <div className="cust-form-error" role="alert">{error}</div>}
       </form>
@@ -810,6 +824,6 @@ function errorMessage(error: unknown) {
     const payload = error.payload as { message?: string } | undefined;
     return payload?.message ?? error.message;
   }
-  return error instanceof Error ? error.message : "Erro inesperado.";
+  return error instanceof Error ? error.message : i18n.t("admin.errors.unexpected");
 }
 import "../../customers.css";

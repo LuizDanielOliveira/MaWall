@@ -1,11 +1,12 @@
 /* -------------------------------------------------------------------------- */
-/* Feed "Atividade ao vivo" do salão.                                          */
-/* Deriva eventos REAIS observando as transições entre snapshots das mesas     */
+/* Feed "Atividade ao vivo" do salao.                                          */
+/* Deriva eventos REAIS observando as transicoes entre snapshots das mesas     */
 /* (query em tempo real): ocupou, pediu, chamou, conta, fechou, limpou.        */
-/* Nada é simulado — sem mudança de dados, o feed fica vazio.                  */
+/* Nada e simulado — sem mudanca de dados, o feed fica vazio.                  */
 /* -------------------------------------------------------------------------- */
 
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import type { RestaurantTable } from "../../lib/api";
 import { formatCurrency } from "../../ui/formatters";
 
@@ -54,6 +55,7 @@ function snapshotOf(table: RestaurantTable): TableSnapshot {
 export function useSalonActivity(
   tables: RestaurantTable[],
 ): SalonActivityEntry[] {
+  const { t } = useTranslation();
   const [entries, setEntries] = useState<SalonActivityEntry[]>([]);
   const previousRef = useRef<Map<string, TableSnapshot> | null>(null);
 
@@ -86,15 +88,17 @@ export function useSalonActivity(
       const now = current.get(table.id);
       if (!before || !now) continue;
 
-      const label = table.name ?? `Mesa ${table.code}`;
+      const label =
+        table.name ?? t("floor.common.table", { code: table.code });
 
       if (!before.hasSession && now.hasSession) {
         push(
           table,
           "seat",
-          `${label} ocupada · ${now.partySize || table.capacity} pessoa${
-            (now.partySize || table.capacity) === 1 ? "" : "s"
-          }`,
+          t("floor.activity.seated", {
+            table: label,
+            count: now.partySize || table.capacity,
+          }),
         );
       }
 
@@ -102,29 +106,39 @@ export function useSalonActivity(
         push(
           table,
           "order",
-          `${label} lançou consumo`,
+          t("floor.activity.ordered", { table: label }),
           `+${formatCurrency(now.billCents - before.billCents)}`,
         );
       }
 
       if (before.status !== "WAITING_SERVICE" && now.status === "WAITING_SERVICE") {
-        push(table, "call", `${label} chamando atendimento`);
+        push(table, "call", t("floor.activity.calling", { table: label }));
       }
 
       if (before.status !== "WAITING_PAYMENT" && now.status === "WAITING_PAYMENT") {
-        push(table, "pay", `${label} pediu a conta`, formatCurrency(now.billCents));
+        push(
+          table,
+          "pay",
+          t("floor.activity.billRequested", { table: label }),
+          formatCurrency(now.billCents),
+        );
       }
 
       if (before.hasSession && !now.hasSession && now.status === "DIRTY") {
-        push(table, "closed", `${label} fechou a conta`, formatCurrency(before.billCents));
+        push(
+          table,
+          "closed",
+          t("floor.activity.closed", { table: label }),
+          formatCurrency(before.billCents),
+        );
       }
 
       if (before.status === "DIRTY" && now.status === "AVAILABLE") {
-        push(table, "clean", `${label} limpa e liberada`);
+        push(table, "clean", t("floor.activity.cleaned", { table: label }));
       }
 
       if (now.readyTickets > before.readyTickets) {
-        push(table, "ready", `${label} com item pronto para entrega`);
+        push(table, "ready", t("floor.activity.itemReady", { table: label }));
       }
     }
 
@@ -133,7 +147,7 @@ export function useSalonActivity(
         [...fresh, ...currentEntries].slice(0, MAX_ENTRIES),
       );
     }
-  }, [tables]);
+  }, [tables, t]);
 
   return entries;
 }

@@ -8,6 +8,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { api, type Product } from "../../lib/api";
 import {
   formatInventoryMoney,
@@ -31,6 +32,7 @@ export function ProductRecipePanel({
   canView: boolean;
   canManage: boolean;
 }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -101,11 +103,11 @@ export function ProductRecipePanel({
           item.quantity <= 0,
       )
     ) {
-      setMessage("Revise os ingredientes e as quantidades.");
+      setMessage(t("menu.recipe.errors.reviewItems"));
       return;
     }
     if (new Set(items.map((item) => item.ingredientId)).size !== items.length) {
-      setMessage("Cada ingrediente deve aparecer apenas uma vez.");
+      setMessage(t("menu.recipe.errors.duplicateIngredient"));
       return;
     }
 
@@ -130,7 +132,7 @@ export function ProductRecipePanel({
         }),
       ]);
       setEditing(false);
-      setMessage("Ficha técnica atualizada.");
+      setMessage(t("menu.recipe.updated"));
     } catch (error) {
       setMessage(getInventoryErrorMessage(error));
     } finally {
@@ -151,13 +153,15 @@ export function ProductRecipePanel({
           <FlaskConical size={16} />
         </span>
         <span>
-          <strong>Ficha técnica</strong>
+          <strong>{t("menu.recipe.title")}</strong>
           <small>
             {recipeQuery.isLoading
-              ? "Calculando custo..."
+              ? t("menu.recipe.calculating")
               : recipe?.recipe
-                ? `${recipe.recipe.items.length} ingrediente(s)`
-                : "Sem composição cadastrada"}
+                ? t("menu.recipe.ingredientCount", {
+                    count: recipe.recipe.items.length,
+                  })
+                : t("menu.recipe.noComposition")}
           </small>
         </span>
         <span className="product-recipe-cost">
@@ -168,8 +172,10 @@ export function ProductRecipePanel({
           </strong>
           <small>
             {recipe?.marginPercent == null
-              ? "Margem indisponível"
-              : `${recipe.marginPercent}% de margem`}
+              ? t("menu.recipe.marginUnavailable")
+              : t("menu.recipe.marginPercent", {
+                  percent: recipe.marginPercent,
+                })}
           </small>
         </span>
         {open ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
@@ -180,7 +186,7 @@ export function ProductRecipePanel({
           {editing ? (
             <>
               <div className="recipe-editor-head">
-                <span>Composição por unidade vendida</span>
+                <span>{t("menu.recipe.compositionHead")}</span>
                 <strong>{formatInventoryMoney(previewCost)}</strong>
               </div>
               <div className="recipe-editor-rows">
@@ -198,7 +204,9 @@ export function ProductRecipePanel({
                           })
                         }
                       >
-                        <option value="">Ingrediente</option>
+                        <option value="">
+                          {t("menu.recipe.ingredientOption")}
+                        </option>
                         {ingredients
                           .filter((item) => item.isActive)
                           .map((item) => (
@@ -215,15 +223,15 @@ export function ProductRecipePanel({
                         onChange={(event) =>
                           updateRow(index, { quantity: event.target.value })
                         }
-                        aria-label="Quantidade utilizada"
+                        aria-label={t("menu.recipe.quantityAria")}
                       />
                       <span>
                         {ingredient ? unitLabel[ingredient.unit] : "un"}
                       </span>
                       <button
                         type="button"
-                        title="Remover ingrediente"
-                        aria-label="Remover ingrediente"
+                        title={t("menu.recipe.removeIngredient")}
+                        aria-label={t("menu.recipe.removeIngredient")}
                         onClick={() =>
                           setRows((current) =>
                             current.filter((_, rowIndex) => rowIndex !== index),
@@ -247,15 +255,15 @@ export function ProductRecipePanel({
                 }
               >
                 <Plus size={14} />
-                Adicionar ingrediente
+                {t("menu.recipe.addIngredient")}
               </button>
               <label className="recipe-instructions">
-                Instruções internas
+                {t("menu.recipe.instructions")}
                 <textarea
                   rows={3}
                   value={instructions}
                   onChange={(event) => setInstructions(event.target.value)}
-                  placeholder="Etapas ou observações de preparo"
+                  placeholder={t("menu.recipe.instructionsPlaceholder")}
                 />
               </label>
               <div className="recipe-editor-actions">
@@ -272,7 +280,7 @@ export function ProductRecipePanel({
                     setEditing(false);
                   }}
                 >
-                  Cancelar
+                  {t("menu.common.cancel")}
                 </button>
                 <button
                   type="button"
@@ -281,7 +289,7 @@ export function ProductRecipePanel({
                   onClick={() => void save()}
                 >
                   <Save size={14} />
-                  {saving ? "Salvando..." : "Salvar ficha"}
+                  {saving ? t("menu.common.saving") : t("menu.recipe.save")}
                 </button>
               </div>
             </>
@@ -304,10 +312,7 @@ export function ProductRecipePanel({
                   ))}
                 </ul>
               ) : (
-                <p className="recipe-empty">
-                  Cadastre os insumos para calcular custo e descontar estoque
-                  automaticamente na entrega.
-                </p>
+                <p className="recipe-empty">{t("menu.recipe.emptyHint")}</p>
               )}
               {recipe?.recipe?.instructions && (
                 <p className="recipe-notes">{recipe.recipe.instructions}</p>
@@ -318,7 +323,7 @@ export function ProductRecipePanel({
                   className="recipe-edit-button"
                   onClick={() => setEditing(true)}
                 >
-                  Editar composição
+                  {t("menu.recipe.edit")}
                 </button>
               )}
             </>

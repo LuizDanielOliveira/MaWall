@@ -1,6 +1,7 @@
 import { Printer } from "lucide-react";
 import "../../documents.print.css";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { api, type DocumentEnvelope } from "../../lib/api";
 import { useAuth } from "../../auth/auth-context";
 import { usePermissions } from "../../auth/permissions";
@@ -9,30 +10,30 @@ import { DocumentPreviewModal } from "./DocumentPreviewModal";
 type PrintButtonProps = {
   /** Carrega o documento (recebe o token de auth). */
   load: (token: string) => Promise<DocumentEnvelope>;
-  /** Referência para auditoria. */
+  /** Referencia para auditoria. */
   reference: { type: string; id: string };
-  /** Permissão necessária para ver/usar o botão. */
+  /** Permissao necessaria para ver/usar o botao. */
   permission?: string;
   label?: string;
   icon?: ReactNode;
   variant?: "primary" | "ghost" | "chip";
   className?: string;
   title?: string;
-  /** Quando `false`, o botão não é renderizado (gate por configuração da filial). */
+  /** Quando `false`, o botao nao e renderizado (gate por configuracao da filial). */
   enabled?: boolean;
   /** Quando passa a `true`, abre o documento automaticamente (uma vez). */
   autoOpen?: boolean;
 };
 
 /**
- * Botão reutilizável: carrega um documento, abre a pré-visualização e
- * dispara a impressão pelo navegador, registrando auditoria.
+ * Botao reutilizavel: carrega um documento, abre a pre-visualizacao e
+ * dispara a impressao pelo navegador, registrando auditoria.
  */
 export function PrintButton({
   load,
   reference,
   permission,
-  label = "Imprimir",
+  label,
   icon,
   variant = "ghost",
   className,
@@ -40,6 +41,7 @@ export function PrintButton({
   enabled = true,
   autoOpen = false,
 }: PrintButtonProps) {
+  const { t } = useTranslation();
   const { token } = useAuth();
   const { can } = usePermissions();
   const [open, setOpen] = useState(false);
@@ -51,7 +53,7 @@ export function PrintButton({
 
   const allowed = enabled && (!permission || can(permission));
 
-  // Abre automaticamente uma única vez quando solicitado (auto-print do KDS).
+  // Abre automaticamente uma unica vez quando solicitado (auto-print do KDS).
   useEffect(() => {
     if (autoOpen && allowed && !autoOpenedRef.current) {
       autoOpenedRef.current = true;
@@ -63,6 +65,8 @@ export function PrintButton({
   if (!allowed) {
     return null;
   }
+
+  const resolvedLabel = label ?? t("documents.print.defaultLabel");
 
   function logPrint(
     action: "document.previewed" | "document.printed" | "document.reprinted",
@@ -78,7 +82,7 @@ export function PrintButton({
         layout: env.layout,
       })
       .catch(() => {
-        /* auditoria é best-effort no MVP */
+        /* auditoria e best-effort no MVP */
       });
   }
 
@@ -95,7 +99,7 @@ export function PrintButton({
     } catch (err) {
       setEnvelope(null);
       setError(
-        err instanceof Error ? err.message : "Não foi possível abrir o documento.",
+        err instanceof Error ? err.message : t("documents.print.openError"),
       );
       setOpen(true);
     } finally {
@@ -107,10 +111,10 @@ export function PrintButton({
     if (!envelope) return;
     logPrint(printedOnce ? "document.reprinted" : "document.printed", envelope);
     setPrintedOnce(true);
-    // Marca o body para isolar o documento na impressão (ver documents.print.css).
+    // Marca o body para isolar o documento na impressao (ver documents.print.css).
     const cleanup = () => document.body.classList.remove("printing-document");
     window.addEventListener("afterprint", cleanup, { once: true });
-    // deixa o React aplicar o banner de reimpressão antes do diálogo do SO
+    // deixa o React aplicar o banner de reimpressao antes do dialogo do SO
     window.setTimeout(() => {
       document.body.classList.add("printing-document");
       window.print();
@@ -133,10 +137,10 @@ export function PrintButton({
         onClick={handleOpen}
         aria-disabled={loading}
         aria-busy={loading}
-        title={title ?? label}
+        title={title ?? resolvedLabel}
       >
         {icon ?? <Printer size={15} />}
-        <span>{loading ? "Abrindo…" : label}</span>
+        <span>{loading ? t("documents.print.opening") : resolvedLabel}</span>
       </button>
 
       {open && (

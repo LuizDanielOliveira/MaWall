@@ -1,5 +1,6 @@
 import { ArrowRight, Sparkles } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 
 type ComingSoonPanelProps = {
   title: string;
@@ -14,6 +15,7 @@ export function ComingSoonPanel({
   items = [],
   icon,
 }: ComingSoonPanelProps) {
+  const { t } = useTranslation();
   return (
     <section className="coming-soon-panel">
       <div className="coming-soon-icon">
@@ -21,7 +23,7 @@ export function ComingSoonPanel({
       </div>
 
       <div>
-        <span className="panel-kicker">Próxima camada</span>
+        <span className="panel-kicker">{t("ui.comingSoon.kicker")}</span>
         <h2>{title}</h2>
         <p>{description}</p>
       </div>

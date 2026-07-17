@@ -1,18 +1,19 @@
 import { AlarmClock, BellRing, Gauge, MoonStar, ShieldHalf } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import type { InitiativeState, NudgeCategory } from "../../lib/api";
 import { Toggle } from "../../ui/components";
 
 /**
- * Iniciativa / Proatividade (Fase 9 · Salto 3): a IA te procura — e você manda
- * na conversa. Mostra os nudges ativos + a governança "não incomodar" (liga/
- * desliga, silêncio noturno, teto/hora, opt-out por categoria).
+ * Iniciativa / Proatividade (Fase 9 · Salto 3): a IA te procura — e voce manda
+ * na conversa. Mostra os nudges ativos + a governanca "nao incomodar" (liga/
+ * desliga, silencio noturno, teto/hora, opt-out por categoria).
  */
 
-const CATEGORY_LABEL: Record<NudgeCategory, string> = {
-  surge: "Vai lotar",
-  memory: "Já deu ruim antes",
-  drift: "Fora do padrão",
-  risk: "Sobrecarga agora",
+const CATEGORY_KEY: Record<NudgeCategory, string> = {
+  surge: "brain.initiative.category.surge",
+  memory: "brain.initiative.category.memory",
+  drift: "brain.initiative.category.drift",
+  risk: "brain.initiative.category.risk",
 };
 const CATEGORIES: NudgeCategory[] = ["surge", "memory", "drift", "risk"];
 const NIGHT_QUIET = [0, 1, 2, 3, 4, 5];
@@ -32,6 +33,7 @@ export function Initiative({
   busy: boolean;
   onConfig: (patch: Partial<InitiativeState["config"]>) => void;
 }) {
+  const { t } = useTranslation();
   const { config, nudges } = data;
   const nightQuiet = NIGHT_QUIET.every((h) => config.quietHours.includes(h));
 
@@ -52,14 +54,11 @@ export function Initiative({
           <strong>
             {config.enabled
               ? nudges.length > 0
-                ? `A Sinapse te chamou ${nudges.length}×`
-                : "Proatividade ligada — nada urgente agora"
-              : "Proatividade desligada"}
+                ? t("brain.initiative.calledYou", { count: nudges.length })
+                : t("brain.initiative.onNothingUrgent")
+              : t("brain.initiative.off")}
           </strong>
-          <p>
-            A IA só interrompe quando vale: previsão de lotação, um caso passado ruim
-            parecido, movimento fora do padrão ou sobrecarga. Sempre rastreável.
-          </p>
+          <p>{t("brain.initiative.explainer")}</p>
         </div>
         <Toggle
           checked={config.enabled}
@@ -74,7 +73,11 @@ export function Initiative({
             <li key={n.id} className={`init-nudge ${SEV_CLASS[n.severity] ?? ""}`}>
               <div className="init-nudge-top">
                 <strong>{n.title}</strong>
-                <span className="init-cat">{CATEGORY_LABEL[n.category as NudgeCategory] ?? n.category}</span>
+                <span className="init-cat">
+                  {CATEGORY_KEY[n.category as NudgeCategory]
+                    ? t(CATEGORY_KEY[n.category as NudgeCategory])
+                    : n.category}
+                </span>
               </div>
               <p>{n.message}</p>
             </li>
@@ -82,16 +85,16 @@ export function Initiative({
         </ul>
       ) : (
         <div className="init-empty">
-          <ShieldHalf size={16} /> Sem avisos ativos. A Sinapse está vigiando em silêncio.
+          <ShieldHalf size={16} /> {t("brain.initiative.noActiveNudges")}
         </div>
       )}
 
       <div className="init-gov">
-        <span className="init-gov-title">Não incomodar</span>
+        <span className="init-gov-title">{t("brain.initiative.doNotDisturb")}</span>
 
         <label className="init-row">
           <span className="init-row-label">
-            <MoonStar size={14} /> Silêncio noturno (00h–06h)
+            <MoonStar size={14} /> {t("brain.initiative.nightQuiet")}
           </span>
           <Toggle
             checked={nightQuiet}
@@ -102,7 +105,7 @@ export function Initiative({
 
         <label className="init-row">
           <span className="init-row-label">
-            <Gauge size={14} /> Só me chame se for
+            <Gauge size={14} /> {t("brain.initiative.onlyCallIf")}
           </span>
           <select
             className="init-select"
@@ -110,16 +113,16 @@ export function Initiative({
             disabled={busy}
             onChange={(e) => onConfig({ minPriority: Number(e.target.value) })}
           >
-            <option value={40}>Relevante (40)</option>
-            <option value={55}>Importante (55)</option>
-            <option value={70}>Urgente (70)</option>
-            <option value={85}>Só o crítico (85)</option>
+            <option value={40}>{t("brain.initiative.priority.relevant")}</option>
+            <option value={55}>{t("brain.initiative.priority.important")}</option>
+            <option value={70}>{t("brain.initiative.priority.urgent")}</option>
+            <option value={85}>{t("brain.initiative.priority.criticalOnly")}</option>
           </select>
         </label>
 
         <label className="init-row">
           <span className="init-row-label">
-            <AlarmClock size={14} /> No máximo por hora
+            <AlarmClock size={14} /> {t("brain.initiative.maxPerHour")}
           </span>
           <select
             className="init-select"
@@ -135,7 +138,7 @@ export function Initiative({
         </label>
 
         <div className="init-cats">
-          <span className="init-cats-label">Categorias que podem me chamar</span>
+          <span className="init-cats-label">{t("brain.initiative.categoriesLabel")}</span>
           <div className="init-cats-grid">
             {CATEGORIES.map((cat) => {
               const active = !config.mutedCategories.includes(cat);
@@ -147,7 +150,7 @@ export function Initiative({
                   onClick={() => toggleCategory(cat)}
                   disabled={busy}
                 >
-                  {CATEGORY_LABEL[cat]}
+                  {t(CATEGORY_KEY[cat])}
                 </button>
               );
             })}
@@ -155,10 +158,7 @@ export function Initiative({
         </div>
       </div>
 
-      <p className="init-foot">
-        A Sinapse aprende com o descarte: se você dispensa a mesma categoria várias
-        vezes seguidas, ela recua o limiar sozinha.
-      </p>
+      <p className="init-foot">{t("brain.initiative.foot")}</p>
     </div>
   );
 }

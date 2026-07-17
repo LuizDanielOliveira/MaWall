@@ -44,7 +44,7 @@
   border-radius: 15px;
   background: var(--ros-brand-action, #147548);
   box-shadow: 0 9px 22px rgb(20 117 72 / 24%);
-  color: #fff;
+  color: var(--ros-on-brand, #fff);
 }
 
 .ros-operations-shell .app-brand-copy {
@@ -899,7 +899,7 @@
   border-radius: 26px;
   background: #fbfdfb;
   box-shadow: 0 34px 100px rgb(5 21 14 / 36%);
-  color: #101b16;
+  color: var(--ros-text);
   animation: ros-command-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
@@ -930,7 +930,7 @@
 }
 .ros-operations-shell .ros-command-heading button:hover {
   background: #edf5f0;
-  color: #101b16;
+  color: var(--ros-text);
 }
 
 .ros-operations-shell .ros-command-input {
@@ -958,7 +958,7 @@
   border: 0;
   outline: 0;
   background: transparent;
-  color: #101b16;
+  color: var(--ros-text);
   font: 630 14px/1 var(--ros-font-ui, sans-serif);
 }
 .ros-operations-shell .ros-command-input input::placeholder {
@@ -1044,7 +1044,7 @@
   text-align: center;
 }
 .ros-operations-shell .ros-command-empty strong {
-  color: #101b16;
+  color: var(--ros-text);
 }
 .ros-operations-shell .ros-command-palette footer {
   display: flex;

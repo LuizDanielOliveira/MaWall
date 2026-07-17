@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import "../../features/commerce/commerce-v2.css";
 import { Landmark, ShieldAlert } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import type { PaymentMethod, RestaurantTable } from "../../lib/api";
 import { api, type BillsQuery } from "../../lib/api";
 import { useOperationalFlags } from "../../lib/use-operational-flags";
@@ -35,6 +36,7 @@ export function BillingCenter({
   onOpenTable: (tableId: string) => void;
   onRefreshOperation: () => Promise<void>;
 }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const flags = useOperationalFlags(token);
   const [filters, setFilters] = useState(initialFilters);
@@ -161,7 +163,7 @@ export function BillingCenter({
       setMessage(successMessage);
       return true;
     } catch (error) {
-      setMessage(getBillErrorMessage(error));
+      setMessage(getBillErrorMessage(t, error));
       return false;
     } finally {
       setBusyAction(null);
@@ -171,8 +173,8 @@ export function BillingCenter({
   if (!canView) {
     return (
       <section className="commerce-v2 commerce-v2--billing billing-access-state">
-        <strong>Acesso restrito</strong>
-        <span>Seu perfil não pode visualizar contas da filial.</span>
+        <strong>{t("billing.center.restricted")}</strong>
+        <span>{t("billing.center.restrictedBody")}</span>
       </section>
     );
   }
@@ -181,14 +183,16 @@ export function BillingCenter({
     <section className="commerce-v2 commerce-v2--billing billing-center">
       <header className="billing-center-header">
         <div>
-          <span>Operação financeira externa</span>
-          <h2>Conta e fechamento</h2>
+          <span>{t("billing.center.kicker")}</span>
+          <h2>{t("billing.center.title")}</h2>
         </div>
         <span
           className={realtimeActive ? "billing-live is-active" : "billing-live"}
         >
           <i />
-          {realtimeActive ? "Atualização ao vivo" : "Atualização periódica"}
+          {realtimeActive
+            ? t("billing.center.liveOn")
+            : t("billing.center.liveOff")}
         </span>
       </header>
 
@@ -200,11 +204,8 @@ export function BillingCenter({
               <ShieldAlert size={17} />
             </span>
             <div>
-              <strong>Caixa fechado</strong>
-              <small>
-                Os pagamentos podem ser registrados, mas não entrarão em uma
-                conferência de gaveta aberta.
-              </small>
+              <strong>{t("billing.center.cashClosedTitle")}</strong>
+              <small>{t("billing.center.cashClosedBody")}</small>
             </div>
             <Landmark size={18} />
           </div>
@@ -223,9 +224,9 @@ export function BillingCenter({
       <div className="billing-workspace">
         <div className="billing-list-panel">
           <div className="billing-list-heading">
-            <strong>{total} conta(s)</strong>
+            <strong>{t("billing.center.billsCount", { count: total })}</strong>
             <span>
-              Página {page} de {totalPages}
+              {t("billing.center.pageOf", { page, total: totalPages })}
             </span>
           </div>
 
@@ -246,13 +247,13 @@ export function BillingCenter({
                 disabled={page <= 1}
                 onClick={() => setPage((current) => current - 1)}
               >
-                Anterior
+                {t("billing.center.previous")}
               </button>
               <button
                 disabled={page >= totalPages}
                 onClick={() => setPage((current) => current + 1)}
               >
-                Próxima
+                {t("billing.center.next")}
               </button>
             </div>
           )}
@@ -274,9 +275,9 @@ export function BillingCenter({
               "request-payment",
               () =>
                 api.requestBill(token as string, selectedBillId as string, {
-                  note: "Conta solicitada pela Central de Conta",
+                  note: t("billing.center.requestNote"),
                 }),
-              "Conta solicitada. A mesa entrou em pagamento.",
+              t("billing.center.requestSuccess"),
             )
           }
           onRegisterPayment={async (payment: {
@@ -296,7 +297,7 @@ export function BillingCenter({
                 paymentIdempotencyKey = registration.idempotencyKey;
                 return registration.bill;
               },
-              "Pagamento externo registrado.",
+              t("billing.center.paymentSuccess"),
             );
             if (confirmed && paymentIdempotencyKey) {
               await api.confirmBillPaymentIntent(
@@ -312,8 +313,8 @@ export function BillingCenter({
               "close-bill",
               () => api.closeBill(token as string, selectedBillId as string),
               detailQuery.data?.tableSessionId
-                ? "Conta fechada. A sessão já pode ser encerrada."
-                : "Venda concluída e conciliada no financeiro.",
+                ? t("billing.center.closeBillSuccessSession")
+                : t("billing.center.closeBillSuccessSale"),
             )
           }
           onCloseSession={() =>
@@ -323,9 +324,9 @@ export function BillingCenter({
                 api.closeTableSession(
                   token as string,
                   detailQuery.data?.tableSessionId as string,
-                  { note: "Sessão encerrada pela Central de Conta" },
+                  { note: t("billing.center.sessionCloseNote") },
                 ),
-              "Sessão encerrada. A mesa foi marcada como suja.",
+              t("billing.center.closeSessionSuccess"),
             )
           }
           onOpenTable={onOpenTable}
@@ -339,7 +340,10 @@ export function BillingCenter({
       {message && (
         <div className="billing-message" role="status">
           {message}
-          <button title="Fechar mensagem" onClick={() => setMessage(null)}>
+          <button
+            title={t("billing.center.closeMessage")}
+            onClick={() => setMessage(null)}
+          >
             ×
           </button>
         </div>

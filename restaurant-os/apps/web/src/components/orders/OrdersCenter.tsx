@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import "../../features/commerce/commerce-v2.css";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   api,
   type Order,
@@ -53,6 +54,7 @@ export function OrdersCenter({
   onGoToBilling: () => void;
   onRefreshOperation: () => Promise<void>;
 }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [filters, setFilters] = useState(initialFilters);
   const [page, setPage] = useState(1);
@@ -166,10 +168,10 @@ export function OrdersCenter({
     try {
       await api.cancelOrder(token, selectedOrderId, { reason });
       await refresh();
-      setMessage("Pedido cancelado e registrado na auditoria.");
+      setMessage(t("orders.center.cancelSuccess"));
       return true;
     } catch (error) {
-      setMessage(getOrderErrorMessage(error));
+      setMessage(getOrderErrorMessage(t, error));
       return false;
     } finally {
       setCancelling(false);
@@ -179,8 +181,8 @@ export function OrdersCenter({
   if (!canView) {
     return (
       <section className="commerce-v2 commerce-v2--orders orders-access-state">
-        <strong>Acesso restrito</strong>
-        <span>Seu perfil não pode visualizar a Central de Pedidos.</span>
+        <strong>{t("orders.center.restricted")}</strong>
+        <span>{t("orders.center.restrictedBody")}</span>
       </section>
     );
   }
@@ -189,8 +191,8 @@ export function OrdersCenter({
     <section className="commerce-v2 commerce-v2--orders orders-center">
       <header className="orders-center-header">
         <div>
-          <span>Supervisão operacional</span>
-          <h2>Central de Pedidos</h2>
+          <span>{t("orders.center.kicker")}</span>
+          <h2>{t("orders.center.title")}</h2>
         </div>
         <div className="orders-head-actions">
           {canCreate && (
@@ -198,14 +200,16 @@ export function OrdersCenter({
               className="orders-new-delivery"
               onClick={() => setNewOrderStep("intake")}
             >
-              <Plus size={16} /> Novo pedido
+              <Plus size={16} /> {t("orders.center.newOrder")}
             </button>
           )}
           <span
             className={realtimeActive ? "orders-live is-active" : "orders-live"}
           >
             <i />
-            {realtimeActive ? "Atualização ao vivo" : "Atualização periódica"}
+            {realtimeActive
+              ? t("orders.center.liveOn")
+              : t("orders.center.liveOff")}
           </span>
         </div>
       </header>
@@ -215,7 +219,7 @@ export function OrdersCenter({
           token={token}
           onClose={(created) => {
             setNewOrderStep(null);
-            if (created) setMessage("Pedido criado e enviado à produção.");
+            if (created) setMessage(t("orders.center.createSuccess"));
           }}
           onOpenFloor={() => {
             setNewOrderStep(null);
@@ -231,9 +235,7 @@ export function OrdersCenter({
           onClose={(created) => {
             setNewOrderStep(null);
             if (created) {
-              setMessage(
-                "Entrega criada, enviada à produção e disponível nas rotas.",
-              );
+              setMessage(t("orders.center.deliveryCreated"));
             }
           }}
         />
@@ -252,10 +254,8 @@ export function OrdersCenter({
       <div className="orders-workspace">
         <div className="orders-list-panel">
           <div className="orders-list-heading">
-            <strong>{total} pedido(s)</strong>
-            <span>
-              Página {page} de {totalPages}
-            </span>
+            <strong>{t("orders.center.ordersCount", { count: total })}</strong>
+            <span>{t("orders.center.pageOf", { page, total: totalPages })}</span>
           </div>
 
           <OrdersList
@@ -275,13 +275,13 @@ export function OrdersCenter({
                 disabled={page <= 1}
                 onClick={() => setPage((current) => current - 1)}
               >
-                Anterior
+                {t("orders.center.previous")}
               </button>
               <button
                 disabled={page >= totalPages}
                 onClick={() => setPage((current) => current + 1)}
               >
-                Próxima
+                {t("orders.center.next")}
               </button>
             </div>
           )}

@@ -26,6 +26,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import {
   api,
   type CashMovement,
@@ -47,6 +48,7 @@ import {
   formatCashMoney,
   getCashErrorMessage,
   paymentMethodLabel,
+  type Translator,
 } from "./cash.utils";
 
 type CashTab = "current" | "history" | "shifts";
@@ -83,6 +85,7 @@ export function CashCenter({
   realtimeActive: boolean;
   focusedCashRegisterId?: string | null;
 }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<CashTab>("current");
   const [selectedCashId, setSelectedCashId] = useState<string | null>(null);
@@ -135,7 +138,7 @@ export function CashCenter({
   const currentShift = currentShiftQuery.data ?? null;
   const shifts = shiftsQuery.data ?? [];
 
-  // Caixas disponíveis para vincular pagamentos órfãos (aberto primeiro).
+  // Caixas disponiveis para vincular pagamentos orfaos (aberto primeiro).
   const registerOptions = useMemo(() => {
     const map = new Map<string, { id: string; name: string; status: string }>();
     for (const summary of [...(current ? [current] : []), ...history]) {
@@ -199,9 +202,9 @@ export function CashCenter({
       );
       await refresh();
       setReviewOpen(false);
-      setMessage(`${result.linked} pagamento(s) vinculado(s) ao caixa.`);
+      setMessage(t("cash.center.linkedSuccess", { count: result.linked }));
     } catch (error) {
-      setMessage(getCashErrorMessage(error));
+      setMessage(getCashErrorMessage(t, error));
     } finally {
       setLinkingBusy(false);
     }
@@ -214,11 +217,9 @@ export function CashCenter({
       const result = await api.markPaymentsReviewedOutside(token, paymentIds);
       await refresh();
       setReviewOpen(false);
-      setMessage(
-        `${result.reviewed} pagamento(s) marcado(s) como conferido fora do caixa.`,
-      );
+      setMessage(t("cash.center.reviewedSuccess", { count: result.reviewed }));
     } catch (error) {
-      setMessage(getCashErrorMessage(error));
+      setMessage(getCashErrorMessage(t, error));
     } finally {
       setLinkingBusy(false);
     }
@@ -231,9 +232,9 @@ export function CashCenter({
       const result = await api.ignorePayments(token, paymentIds, note);
       await refresh();
       setReviewOpen(false);
-      setMessage(`${result.ignored} pagamento(s) ignorado(s) com justificativa.`);
+      setMessage(t("cash.center.ignoredSuccess", { count: result.ignored }));
     } catch (error) {
-      setMessage(getCashErrorMessage(error));
+      setMessage(getCashErrorMessage(t, error));
     } finally {
       setLinkingBusy(false);
     }
@@ -250,10 +251,10 @@ export function CashCenter({
       await refresh();
       setDialog(null);
       setTab("current");
-      setMessage("Caixa aberto e movimento inicial registrado.");
+      setMessage(t("cash.center.openSuccess"));
       return true;
     } catch (error) {
-      setMessage(getCashErrorMessage(error));
+      setMessage(getCashErrorMessage(t, error));
       return false;
     } finally {
       setSaving(false);
@@ -273,10 +274,10 @@ export function CashCenter({
       await api.createCashMovement(token, current.cashRegister.id, input);
       await refresh();
       setDialog(null);
-      setMessage("Movimentação registrada no caixa.");
+      setMessage(t("cash.center.movementSuccess"));
       return true;
     } catch (error) {
-      setMessage(getCashErrorMessage(error));
+      setMessage(getCashErrorMessage(t, error));
       return false;
     } finally {
       setSaving(false);
@@ -303,10 +304,10 @@ export function CashCenter({
       setSelectedCashId(result.cashRegister.id);
       setDialog(null);
       setTab("history");
-      setMessage("Caixa fechado e conferência registrada.");
+      setMessage(t("cash.center.closeSuccess"));
       return true;
     } catch (error) {
-      setMessage(getCashErrorMessage(error));
+      setMessage(getCashErrorMessage(t, error));
       return false;
     } finally {
       setSaving(false);
@@ -319,10 +320,10 @@ export function CashCenter({
     try {
       await api.openShift(token, input);
       await refresh();
-      setMessage("Turno aberto.");
+      setMessage(t("cash.center.shiftOpenSuccess"));
       return true;
     } catch (error) {
-      setMessage(getCashErrorMessage(error));
+      setMessage(getCashErrorMessage(t, error));
       return false;
     } finally {
       setSaving(false);
@@ -335,9 +336,9 @@ export function CashCenter({
     try {
       await api.closeShift(token, currentShift.shift.id);
       await refresh();
-      setMessage("Turno fechado.");
+      setMessage(t("cash.center.shiftCloseSuccess"));
     } catch (error) {
-      setMessage(getCashErrorMessage(error));
+      setMessage(getCashErrorMessage(t, error));
     } finally {
       setSaving(false);
     }
@@ -347,8 +348,8 @@ export function CashCenter({
     return (
       <section className="commerce-v2 commerce-v2--cash cash-access-state">
         <Landmark size={28} />
-        <strong>Acesso restrito</strong>
-        <span>Seu perfil não pode visualizar o caixa da filial.</span>
+        <strong>{t("cash.center.restricted")}</strong>
+        <span>{t("cash.center.restrictedBody")}</span>
       </section>
     );
   }
@@ -357,19 +358,21 @@ export function CashCenter({
     <section className="commerce-v2 commerce-v2--cash cash-center">
       <header className="cash-center-header">
         <div>
-          <span>Conferência financeira operacional</span>
-          <h2>Caixa e turnos</h2>
+          <span>{t("cash.center.kicker")}</span>
+          <h2>{t("cash.center.title")}</h2>
         </div>
         <div className="cash-header-actions">
           <span
             className={realtimeActive ? "cash-live is-active" : "cash-live"}
           >
             <i />
-            {realtimeActive ? "Atualização ao vivo" : "Atualização periódica"}
+            {realtimeActive
+              ? t("cash.center.liveOn")
+              : t("cash.center.liveOff")}
           </span>
           <button
             type="button"
-            title="Atualizar"
+            title={t("cash.center.refresh")}
             onClick={() => void refresh()}
           >
             <RefreshCcw size={15} />
@@ -381,7 +384,7 @@ export function CashCenter({
               }
               reference={{ type: "cash_register", id: selectedCashId as string }}
               permission="document.print_cash"
-              label="Resumo de caixa"
+              label={t("cash.center.printSummary")}
             />
           )}
         </div>
@@ -391,20 +394,20 @@ export function CashCenter({
         <CashTabButton
           active={tab === "current"}
           icon={<CircleDollarSign size={16} />}
-          label="Caixa atual"
+          label={t("cash.center.tabCurrent")}
           onClick={() => setTab("current")}
         />
         <CashTabButton
           active={tab === "history"}
           icon={<FileClock size={16} />}
-          label="Histórico"
+          label={t("cash.center.tabHistory")}
           onClick={() => setTab("history")}
         />
         {canViewShifts && (
           <CashTabButton
             active={tab === "shifts"}
             icon={<CalendarClock size={16} />}
-            label="Turnos"
+            label={t("cash.center.tabShifts")}
             onClick={() => setTab("shifts")}
           />
         )}
@@ -415,12 +418,16 @@ export function CashCenter({
           <Link2Off size={17} />
           <div>
             <strong>
-              {unlinkedPaymentsQuery.data?.count} pagamento(s) sem caixa
-              vinculado
+              {t("cash.center.unlinkedWarningTitle", {
+                count: unlinkedPaymentsQuery.data?.count ?? 0,
+              })}
             </strong>
             <span>
-              {formatCashMoney(unlinkedPaymentsQuery.data?.amountCents ?? 0)}{" "}
-              estão fora das conferências de caixa e precisam de revisão.
+              {t("cash.center.unlinkedWarningBody", {
+                amount: formatCashMoney(
+                  unlinkedPaymentsQuery.data?.amountCents ?? 0,
+                ),
+              })}
             </span>
           </div>
           {canManage && (
@@ -429,7 +436,7 @@ export function CashCenter({
               className="cash-unlinked-review-btn"
               onClick={() => setReviewOpen(true)}
             >
-              Revisar
+              {t("cash.center.review")}
             </button>
           )}
         </div>
@@ -453,8 +460,8 @@ export function CashCenter({
         (currentQuery.isLoading ? (
           <CashEmpty
             icon={<RefreshCcw size={22} />}
-            title="Carregando caixa..."
-            description="Consultando o período financeiro atual."
+            title={t("cash.center.loadingTitle")}
+            description={t("cash.center.loadingBody")}
           />
         ) : current ? (
           <CurrentCashView
@@ -527,7 +534,7 @@ export function CashCenter({
           <button
             type="button"
             onClick={() => setMessage(null)}
-            aria-label="Fechar mensagem"
+            aria-label={t("cash.center.closeMessage")}
           >
             <X size={14} />
           </button>
@@ -550,22 +557,30 @@ function CurrentCashView({
   onMovement: (type: CashActionType) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
+
   return (
     <>
       <div className="cash-status-bar">
         <div>
           <span className="cash-open-dot" />
           <div>
-            <strong>Caixa aberto</strong>
+            <strong>{t("cash.current.open")}</strong>
             <small>
-              Desde {formatCashDate(summary.period.openedAt)} ·{" "}
-              {summary.cashRegister.openedByUser?.name ?? "Operador"}
+              {t("cash.current.since", {
+                date: formatCashDate(t, summary.period.openedAt),
+              })}{" "}
+              ·{" "}
+              {summary.cashRegister.openedByUser?.name ??
+                t("cash.common.operatorFallback")}
             </small>
           </div>
         </div>
         <div>
-          <span>Turno</span>
-          <strong>{currentShift?.shift.name ?? "Sem turno vinculado"}</strong>
+          <span>{t("cash.current.shift")}</span>
+          <strong>
+            {currentShift?.shift.name ?? t("cash.current.noShift")}
+          </strong>
         </div>
       </div>
 
@@ -573,13 +588,13 @@ function CurrentCashView({
         <CashMetric
           icon={<Banknote size={18} />}
           value={formatCashMoney(summary.cash.expectedCashCents)}
-          label="Dinheiro físico esperado na gaveta"
+          label={t("cash.current.expectedCash")}
           tone="primary"
         />
         <CashMetric
           icon={<CircleDollarSign size={18} />}
           value={formatCashMoney(summary.cash.cashPaymentsCents)}
-          label="Vendas em dinheiro"
+          label={t("cash.current.cashSales")}
         />
         <CashMetric
           icon={<CreditCard size={18} />}
@@ -587,13 +602,13 @@ function CurrentCashView({
             summary.payments.CREDIT_MACHINE.amountCents +
               summary.payments.DEBIT_MACHINE.amountCents,
           )}
-          label="Cartões"
+          label={t("cash.current.cards")}
           tone="info"
         />
         <CashMetric
           icon={<Smartphone size={18} />}
           value={formatCashMoney(summary.payments.PIX_EXTERNAL.amountCents)}
-          label="Pix externo"
+          label={t("cash.current.pixExternal")}
           tone="success"
         />
       </div>
@@ -603,9 +618,11 @@ function CurrentCashView({
           <ShieldAlert size={17} />
           <div>
             <strong>
-              {summary.totals.pendingBillsCount} conta(s) em pagamento
+              {t("cash.current.pendingBills", {
+                count: summary.totals.pendingBillsCount,
+              })}
             </strong>
-            <span>Resolva essas contas antes de fechar o caixa.</span>
+            <span>{t("cash.current.pendingBillsBody")}</span>
           </div>
         </div>
       )}
@@ -614,26 +631,28 @@ function CurrentCashView({
         <section className="cash-summary-panel" aria-labelledby="cash-composition-title">
           <header>
             <div>
-              <span>Conferência do período</span>
-              <h3 id="cash-composition-title">Composição do dinheiro físico</h3>
+              <span>{t("cash.current.periodKicker")}</span>
+              <h3 id="cash-composition-title">
+                {t("cash.current.compositionTitle")}
+              </h3>
             </div>
             {canManage && (
               <div className="cash-actions">
                 <button type="button" onClick={() => onMovement("IN")}>
                   <ArrowDownToLine size={15} />
-                  Entrada
+                  {t("cash.movement.in")}
                 </button>
                 <button type="button" onClick={() => onMovement("OUT")}>
                   <ArrowUpFromLine size={15} />
-                  Saída
+                  {t("cash.movement.out")}
                 </button>
                 <button type="button" onClick={() => onMovement("WITHDRAWAL")}>
                   <Banknote size={15} />
-                  Sangria
+                  {t("cash.movement.withdrawal")}
                 </button>
                 <button type="button" onClick={() => onMovement("ADJUSTMENT")}>
                   <Scale size={15} />
-                  Ajuste
+                  {t("cash.movement.adjustment")}
                 </button>
               </div>
             )}
@@ -641,36 +660,36 @@ function CurrentCashView({
 
           <dl className="cash-equation">
             <CashEquationRow
-              label="Abertura"
+              label={t("cash.equation.opening")}
               value={summary.cash.openingAmountCents}
             />
             <CashEquationRow
-              label="Dinheiro recebido"
+              label={t("cash.equation.cashReceived")}
               value={summary.cash.cashPaymentsCents}
               positive
             />
             <CashEquationRow
-              label="Entradas"
+              label={t("cash.equation.inflows")}
               value={summary.cash.manualInCents}
               positive
             />
             <CashEquationRow
-              label="Saídas"
+              label={t("cash.equation.outflows")}
               value={summary.cash.manualOutCents}
               negative
             />
             <CashEquationRow
-              label="Sangrias"
+              label={t("cash.equation.withdrawals")}
               value={summary.cash.withdrawalsCents}
               negative
             />
             <CashEquationRow
-              label="Ajustes líquidos"
+              label={t("cash.equation.netAdjustments")}
               value={summary.cash.adjustmentsCents}
               signed
             />
             <div className="cash-equation-total">
-              <dt>Dinheiro físico esperado na gaveta</dt>
+              <dt>{t("cash.current.expectedCash")}</dt>
               <dd>{formatCashMoney(summary.cash.expectedCashCents)}</dd>
             </div>
           </dl>
@@ -679,8 +698,8 @@ function CurrentCashView({
         <aside className="cash-movements-panel">
           <header>
             <div>
-              <span>Auditoria operacional</span>
-              <h3>Movimentos do caixa</h3>
+              <span>{t("cash.current.auditKicker")}</span>
+              <h3>{t("cash.current.movementsTitle")}</h3>
             </div>
             <strong>{summary.movements.length}</strong>
           </header>
@@ -694,7 +713,7 @@ function CurrentCashView({
                 onClick={onClose}
               >
                 <LockKeyhole size={15} />
-                Fechar caixa
+                {t("cash.current.closeCash")}
               </button>
             </footer>
           )}
@@ -717,6 +736,8 @@ function NoOpenCash({
   canManage: boolean;
   onOpen: () => void;
 }) {
+  const { t } = useTranslation();
+
   return (
     <div className="cash-no-open">
       <section>
@@ -724,40 +745,40 @@ function NoOpenCash({
           <Landmark size={25} />
         </span>
         <div>
-          <span>Caixa da filial</span>
-          <h3>Nenhum caixa aberto</h3>
-          <p>Abra o caixa para iniciar a conferência financeira da operação.</p>
+          <span>{t("cash.noOpen.kicker")}</span>
+          <h3>{t("cash.noOpen.title")}</h3>
+          <p>{t("cash.noOpen.body")}</p>
         </div>
         {canManage && (
           <button type="button" onClick={onOpen}>
             <Play size={16} />
-            Abrir caixa
+            {t("cash.noOpen.openCash")}
           </button>
         )}
       </section>
       <aside>
         <div>
-          <span>Turno atual</span>
-          <strong>{currentShift?.shift.name ?? "Nenhum turno aberto"}</strong>
+          <span>{t("cash.noOpen.currentShift")}</span>
+          <strong>
+            {currentShift?.shift.name ?? t("cash.noOpen.noShift")}
+          </strong>
         </div>
         <div>
-          <span>Último fechamento</span>
+          <span>{t("cash.noOpen.lastClose")}</span>
           <strong>
             {lastCash?.period.closedAt
-              ? formatCashDate(lastCash.period.closedAt)
-              : "Nenhum fechamento registrado"}
+              ? formatCashDate(t, lastCash.period.closedAt)
+              : t("cash.noOpen.noClose")}
           </strong>
           {lastCash?.cash.differenceCents != null && (
             <small>
-              Diferença da gaveta:{" "}
-              {formatCashMoney(lastCash.cash.differenceCents)}
+              {t("cash.noOpen.drawerDifference", {
+                amount: formatCashMoney(lastCash.cash.differenceCents),
+              })}
             </small>
           )}
         </div>
-        <p>
-          Pagamentos externos continuam registrados nas contas, mas a
-          conferência da gaveta depende de um caixa aberto.
-        </p>
+        <p>{t("cash.noOpen.externalNote")}</p>
       </aside>
     </div>
   );
@@ -776,12 +797,14 @@ function CashHistory({
   loading: boolean;
   onSelect: (id: string) => void;
 }) {
+  const { t } = useTranslation();
+
   if (loading) {
     return (
       <CashEmpty
         icon={<RefreshCcw size={22} />}
-        title="Carregando histórico..."
-        description="Consultando os últimos caixas da filial."
+        title={t("cash.history.loadingTitle")}
+        description={t("cash.history.loadingBody")}
       />
     );
   }
@@ -789,8 +812,8 @@ function CashHistory({
     return (
       <CashEmpty
         icon={<FileClock size={22} />}
-        title="Nenhum caixa fechado ainda"
-        description="Depois do primeiro fechamento, o relatório aparecerá aqui."
+        title={t("cash.history.emptyTitle")}
+        description={t("cash.history.emptyBody")}
       />
     );
   }
@@ -798,8 +821,8 @@ function CashHistory({
     <div className="cash-history-workspace">
       <section className="cash-history-list">
         <header>
-          <strong>Últimos caixas</strong>
-          <span>{history.length} período(s)</span>
+          <strong>{t("cash.history.lastRegisters")}</strong>
+          <span>{t("cash.history.periods", { count: history.length })}</span>
         </header>
         {history.map((item) => {
           const cash = item.cashRegister;
@@ -812,10 +835,14 @@ function CashHistory({
               onClick={() => onSelect(cash.id)}
             >
               <span>
-                <strong>{formatCashDate(item.period.openedAt)}</strong>
+                <strong>{formatCashDate(t, item.period.openedAt)}</strong>
                 <small>
-                  {cash.status === "OPEN" ? "Aberto" : "Fechado"} ·{" "}
-                  {cash.openedByUser?.name ?? "Operador"}
+                  {cash.status === "OPEN"
+                    ? t("cash.common.open")
+                    : t("cash.common.closed")}{" "}
+                  ·{" "}
+                  {cash.openedByUser?.name ??
+                    t("cash.common.operatorFallback")}
                 </small>
               </span>
               <span>
@@ -825,7 +852,10 @@ function CashHistory({
                 <small
                   className={difference && difference < 0 ? "is-negative" : ""}
                 >
-                  Dif. {difference == null ? "—" : formatCashMoney(difference)}
+                  {t("cash.history.diff", {
+                    value:
+                      difference == null ? "—" : formatCashMoney(difference),
+                  })}
                 </small>
               </span>
             </button>
@@ -838,6 +868,7 @@ function CashHistory({
 }
 
 function ClosedCashReport({ summary }: { summary: CashRegisterSummary }) {
+  const { t } = useTranslation();
   const difference = summary.cash.differenceCents ?? 0;
   const differenceState =
     difference === 0 ? "ok" : difference > 0 ? "over" : "short";
@@ -848,41 +879,47 @@ function ClosedCashReport({ summary }: { summary: CashRegisterSummary }) {
     >
       <header>
         <div>
-          <span>Relatório do caixa</span>
-          <h3>{formatCashDate(summary.period.openedAt)}</h3>
+          <span>{t("cash.report.kicker")}</span>
+          <h3>{formatCashDate(t, summary.period.openedAt)}</h3>
         </div>
         <div className="cash-report-actions">
           <button
             type="button"
-            title="Copiar resumo"
-            onClick={() => void copyCashSummary(summary)}
+            title={t("cash.report.copyTitle")}
+            onClick={() => void copyCashSummary(t, summary)}
           >
             <Copy size={15} />
           </button>
-          <button type="button" title="Imprimir" onClick={printCashReport}>
+          <button
+            type="button"
+            title={t("cash.report.printTitle")}
+            onClick={printCashReport}
+          >
             <Printer size={15} />
           </button>
           <span
             className={`cash-report-status is-${summary.cashRegister.status.toLowerCase()}`}
           >
-            {summary.cashRegister.status === "OPEN" ? "Aberto" : "Fechado"}
+            {summary.cashRegister.status === "OPEN"
+              ? t("cash.common.open")
+              : t("cash.common.closed")}
           </span>
         </div>
       </header>
 
       <CashReportBlock
         icon={<Banknote size={17} />}
-        eyebrow="Conferência"
-        title="Conferência da gaveta"
+        eyebrow={t("cash.report.conferenceEyebrow")}
+        title={t("cash.report.drawerConference")}
       >
         <div className="cash-report-metrics">
           <CashMetric
             value={formatCashMoney(summary.cash.openingAmountCents)}
-            label="Abertura em dinheiro"
+            label={t("cash.report.openingCash")}
           />
           <CashMetric
             value={formatCashMoney(summary.cash.expectedCashCents)}
-            label="Esperado na gaveta"
+            label={t("cash.report.expectedDrawer")}
             tone="primary"
           />
           <CashMetric
@@ -891,7 +928,7 @@ function ClosedCashReport({ summary }: { summary: CashRegisterSummary }) {
                 ? "—"
                 : formatCashMoney(summary.cash.countedCashCents)
             }
-            label="Contado na gaveta"
+            label={t("cash.report.countedDrawer")}
           />
           <CashMetric
             value={
@@ -899,7 +936,7 @@ function ClosedCashReport({ summary }: { summary: CashRegisterSummary }) {
                 ? "—"
                 : formatCashMoney(summary.cash.differenceCents)
             }
-            label="Diferença da gaveta"
+            label={t("cash.report.drawerDifference")}
             tone={
               differenceState === "short"
                 ? "danger"
@@ -919,15 +956,22 @@ function ClosedCashReport({ summary }: { summary: CashRegisterSummary }) {
           <div>
             <strong>
               {differenceState === "ok"
-                ? "Gaveta conferida"
+                ? t("cash.report.drawerChecked")
                 : differenceState === "over"
-                  ? `Sobra de ${formatCashMoney(difference)}`
-                  : `Falta de ${formatCashMoney(Math.abs(difference))}`}
+                  ? t("cash.report.surplusOf", {
+                      amount: formatCashMoney(difference),
+                    })
+                  : t("cash.report.shortageOf", {
+                      amount: formatCashMoney(Math.abs(difference)),
+                    })}
             </strong>
             <span>
-              Fechado por{" "}
-              {summary.cashRegister.closedByUser?.name ?? "Operador"} em{" "}
-              {formatCashDate(summary.period.closedAt)}
+              {t("cash.report.closedBy", {
+                name:
+                  summary.cashRegister.closedByUser?.name ??
+                  t("cash.common.operatorFallback"),
+                date: formatCashDate(t, summary.period.closedAt),
+              })}
             </span>
           </div>
         </div>
@@ -935,8 +979,8 @@ function ClosedCashReport({ summary }: { summary: CashRegisterSummary }) {
 
       <CashReportBlock
         icon={<CreditCard size={17} />}
-        eyebrow="Recebimentos"
-        title="Pagamentos registrados"
+        eyebrow={t("cash.report.receiptsEyebrow")}
+        title={t("cash.report.paymentsTitle")}
       >
         <PaymentSummary summary={summary} embedded />
       </CashReportBlock>
@@ -944,8 +988,8 @@ function ClosedCashReport({ summary }: { summary: CashRegisterSummary }) {
       {summary.reconciliations.length > 0 && (
         <CashReportBlock
           icon={<Scale size={17} />}
-          eyebrow="Conferência externa"
-          title="Conferência por método"
+          eyebrow={t("cash.report.externalEyebrow")}
+          title={t("cash.report.methodConference")}
         >
           <MethodReconciliationTable summary={summary} />
         </CashReportBlock>
@@ -953,8 +997,8 @@ function ClosedCashReport({ summary }: { summary: CashRegisterSummary }) {
 
       <CashReportBlock
         icon={<ReceiptText size={17} />}
-        eyebrow="Auditoria"
-        title="Movimentos da gaveta"
+        eyebrow={t("cash.report.auditEyebrow")}
+        title={t("cash.report.drawerMovements")}
       >
         <CashMovementsList movements={summary.movements} />
       </CashReportBlock>
@@ -969,6 +1013,8 @@ function PaymentSummary({
   summary: CashRegisterSummary;
   embedded?: boolean;
 }) {
+  const { t } = useTranslation();
+
   return (
     <section
       className={
@@ -978,10 +1024,8 @@ function PaymentSummary({
       {!embedded && (
         <header>
           <div>
-            <strong>Recebimentos registrados</strong>
-            <small>
-              Cartões, Pix e voucher não alteram o dinheiro da gaveta.
-            </small>
+            <strong>{t("cash.payments.title")}</strong>
+            <small>{t("cash.payments.hint")}</small>
           </div>
           <span>{formatCashMoney(summary.totals.grossPaymentsCents)}</span>
         </header>
@@ -993,9 +1037,9 @@ function PaymentSummary({
             <article key={method}>
               <PaymentIcon method={method} />
               <span>
-                <strong>{paymentMethodLabel[method]}</strong>
+                <strong>{paymentMethodLabel(t, method)}</strong>
                 <small>
-                  {item.count} registro{item.count === 1 ? "" : "s"}
+                  {t("cash.payments.records", { count: item.count })}
                 </small>
               </span>
               <strong>{formatCashMoney(item.amountCents)}</strong>
@@ -1037,17 +1081,19 @@ function MethodReconciliationTable({
 }: {
   summary: CashRegisterSummary;
 }) {
+  const { t } = useTranslation();
+
   return (
     <div className="cash-reconciliation-table">
       <div className="cash-reconciliation-head">
-        <span>Método</span>
-        <span>Sistema</span>
-        <span>Conferido</span>
-        <span>Diferença</span>
+        <span>{t("cash.common.method")}</span>
+        <span>{t("cash.common.system")}</span>
+        <span>{t("cash.common.confirmed")}</span>
+        <span>{t("cash.common.difference")}</span>
       </div>
       {summary.reconciliations.map((item) => (
         <div key={item.id}>
-          <strong>{paymentMethodLabel[item.method]}</strong>
+          <strong>{paymentMethodLabel(t, item.method)}</strong>
           <span>{formatCashMoney(item.systemAmountCents)}</span>
           <span>{formatCashMoney(item.confirmedAmountCents)}</span>
           <span
@@ -1067,27 +1113,37 @@ function MethodReconciliationTable({
   );
 }
 
-async function copyCashSummary(summary: CashRegisterSummary) {
+async function copyCashSummary(t: Translator, summary: CashRegisterSummary) {
   const lines = [
-    `Caixa: ${formatCashDate(summary.period.openedAt)}`,
-    `Esperado na gaveta: ${formatCashMoney(summary.cash.expectedCashCents)}`,
-    `Contado na gaveta: ${formatCashMoney(summary.cash.countedCashCents ?? 0)}`,
-    `Diferença da gaveta: ${formatCashMoney(summary.cash.differenceCents ?? 0)}`,
+    t("cash.copy.register", {
+      date: formatCashDate(t, summary.period.openedAt),
+    }),
+    t("cash.copy.expected", {
+      amount: formatCashMoney(summary.cash.expectedCashCents),
+    }),
+    t("cash.copy.counted", {
+      amount: formatCashMoney(summary.cash.countedCashCents ?? 0),
+    }),
+    t("cash.copy.difference", {
+      amount: formatCashMoney(summary.cash.differenceCents ?? 0),
+    }),
     ...paymentOrder.map(
       (method) =>
-        `${paymentMethodLabel[method]}: ${formatCashMoney(summary.payments[method].amountCents)}`,
+        `${paymentMethodLabel(t, method)}: ${formatCashMoney(summary.payments[method].amountCents)}`,
     ),
   ];
   await navigator.clipboard.writeText(lines.join("\n"));
 }
 
 function CashMovementsList({ movements }: { movements: CashMovement[] }) {
+  const { t } = useTranslation();
+
   if (movements.length === 0) {
     return (
       <div className="cash-movements-empty">
         <Clock3 size={18} />
-        <strong>Nenhum movimento manual</strong>
-        <span>Sangrias, entradas e saídas aparecerão aqui.</span>
+        <strong>{t("cash.movements.emptyTitle")}</strong>
+        <span>{t("cash.movements.emptyBody")}</span>
       </div>
     );
   }
@@ -1101,11 +1157,12 @@ function CashMovementsList({ movements }: { movements: CashMovement[] }) {
             <MovementIcon type={movement.type} />
           </span>
           <div>
-            <strong>{cashMovementLabel[movement.type]}</strong>
-            <span>{movement.reason || "Sem motivo informado"}</span>
+            <strong>{cashMovementLabel(t, movement.type)}</strong>
+            <span>{movement.reason || t("cash.movements.noReason")}</span>
             <small>
-              {formatCashDate(movement.createdAt)} ·{" "}
-              {movement.createdByUser?.name ?? "Operador"}
+              {formatCashDate(t, movement.createdAt)} ·{" "}
+              {movement.createdByUser?.name ??
+                t("cash.common.operatorFallback")}
             </small>
           </div>
           <strong
@@ -1142,6 +1199,7 @@ function ShiftView({
   onOpen: (input: { name?: string; note?: string }) => Promise<boolean>;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   const [name, setName] = useState("");
   const [note, setNote] = useState("");
 
@@ -1154,11 +1212,12 @@ function ShiftView({
               <CalendarClock size={20} />
             </span>
             <div>
-              <span>Turno aberto</span>
+              <span>{t("cash.shift.openTitle")}</span>
               <h3>{current.shift.name}</h3>
               <small>
-                {formatCashDate(current.shift.openedAt)} ·{" "}
-                {current.shift.openedByUser?.name ?? "Operador"}
+                {formatCashDate(t, current.shift.openedAt)} ·{" "}
+                {current.shift.openedByUser?.name ??
+                  t("cash.common.operatorFallback")}
               </small>
             </div>
             {canManage && (
@@ -1168,29 +1227,32 @@ function ShiftView({
                 onClick={onClose}
               >
                 <LockKeyhole size={15} />
-                Fechar turno
+                {t("cash.shift.closeShift")}
               </button>
             )}
           </header>
           {cashOpen && (
             <div className="shift-cash-warning">
               <ShieldAlert size={16} />
-              Feche o caixa vinculado antes de encerrar o turno.
+              {t("cash.shift.closeCashFirst")}
             </div>
           )}
           <div className="shift-metrics">
             <CashMetric
               value={formatCashMoney(current.totals.grossPaymentsCents)}
-              label="Pagamentos"
+              label={t("cash.shift.payments")}
             />
             <CashMetric
               value={current.totals.closedBillsCount}
-              label="Contas fechadas"
+              label={t("cash.shift.closedBills")}
             />
-            <CashMetric value={current.totals.ordersCount} label="Pedidos" />
+            <CashMetric
+              value={current.totals.ordersCount}
+              label={t("cash.shift.orders")}
+            />
             <CashMetric
               value={formatCashMoney(current.totals.discountsCents)}
-              label="Descontos"
+              label={t("cash.shift.discounts")}
             />
           </div>
         </section>
@@ -1208,9 +1270,9 @@ function ShiftView({
           <CalendarClock size={20} />
         </span>
         <div>
-          <span>Jornada operacional</span>
-          <h3>Nenhum turno aberto</h3>
-          <p>Abra um turno para agrupar caixa, contas e pedidos do período.</p>
+          <span>{t("cash.shift.journeyKicker")}</span>
+          <h3>{t("cash.shift.noneOpen")}</h3>
+          <p>{t("cash.shift.openHint")}</p>
         </div>
         {canManage && (
           <form
@@ -1228,24 +1290,24 @@ function ShiftView({
             }}
           >
             <label>
-              Nome do turno
+              {t("cash.shift.name")}
               <input
                 value={name}
                 onChange={(event) => setName(event.target.value)}
-                placeholder="Ex.: Almoço"
+                placeholder={t("cash.shift.namePlaceholder")}
               />
             </label>
             <label>
-              Observação
+              {t("cash.shift.note")}
               <input
                 value={note}
                 onChange={(event) => setNote(event.target.value)}
-                placeholder="Opcional"
+                placeholder={t("cash.shift.optional")}
               />
             </label>
             <button type="submit" disabled={saving}>
               <Play size={15} />
-              {saving ? "Abrindo..." : "Abrir turno"}
+              {saving ? t("cash.shift.opening") : t("cash.shift.openShift")}
             </button>
           </form>
         )}
@@ -1256,17 +1318,19 @@ function ShiftView({
 }
 
 function ShiftHistory({ shifts }: { shifts: ShiftSummary[] }) {
+  const { t } = useTranslation();
+
   return (
     <section className="shift-history">
       <header>
-        <strong>Histórico de turnos</strong>
+        <strong>{t("cash.shift.historyTitle")}</strong>
         <span>{shifts.length}</span>
       </header>
       {shifts.length === 0 ? (
         <CashEmpty
           icon={<CalendarClock size={20} />}
-          title="Nenhum turno fechado"
-          description="Os períodos concluídos aparecerão aqui."
+          title={t("cash.shift.historyEmptyTitle")}
+          description={t("cash.shift.historyEmptyBody")}
         />
       ) : (
         <div>
@@ -1275,19 +1339,25 @@ function ShiftHistory({ shifts }: { shifts: ShiftSummary[] }) {
               <span>
                 <strong>{item.shift.name}</strong>
                 <small>
-                  {formatCashDate(item.shift.openedAt)} até{" "}
-                  {formatCashDate(item.shift.closedAt)}
+                  {t("cash.shift.range", {
+                    from: formatCashDate(t, item.shift.openedAt),
+                    to: formatCashDate(t, item.shift.closedAt),
+                  })}
                 </small>
               </span>
               <span>
                 <strong>
                   {formatCashMoney(item.totals.grossPaymentsCents)}
                 </strong>
-                <small>{item.totals.closedBillsCount} conta(s)</small>
+                <small>
+                  {t("cash.shift.bills", {
+                    count: item.totals.closedBillsCount,
+                  })}
+                </small>
               </span>
               <span>
                 <strong>{item.totals.ordersCount}</strong>
-                <small>pedidos</small>
+                <small>{t("cash.shift.ordersLabel")}</small>
               </span>
               <span
                 className={
@@ -1297,7 +1367,7 @@ function ShiftHistory({ shifts }: { shifts: ShiftSummary[] }) {
                 <strong>
                   {formatCashMoney(item.totals.cashDifferenceCents)}
                 </strong>
-                <small>diferença</small>
+                <small>{t("cash.shift.differenceLabel")}</small>
               </span>
             </article>
           ))}

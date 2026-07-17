@@ -1,0 +1,9 @@
+{
+  "generatedBy": "scripts/check-i18n-adoption.mjs",
+  "total": 131,
+  "files": {
+    "components/platform/PlatformTenantPanels.tsx": 52,
+    "pages/PlatformAccountsPage.tsx": 63,
+    "pages/PlatformUniverse.tsx": 16
+  }
+}

@@ -9,6 +9,7 @@ import {
   Route,
   Tags,
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { Category, KitchenStation, Product } from '../../lib/api';
 import type { MenuFilters } from './menu.types';
 import {
@@ -29,12 +30,6 @@ type MenuSignal = {
   secondaryLabel?: string;
   onSecondary?: () => void;
 };
-
-function priorityLabel(priority: SignalPriority) {
-  if (priority === 'high') return 'Alta';
-  if (priority === 'medium') return 'Media';
-  return 'Baixa';
-}
 
 export function MenuOperationsPanel({
   products,
@@ -57,6 +52,14 @@ export function MenuOperationsPanel({
   onNewCategory: () => void;
   onOpenStations: () => void;
 }) {
+  const { t } = useTranslation();
+
+  function priorityLabel(priority: SignalPriority) {
+    if (priority === 'high') return t('menu.ops.priority.high');
+    if (priority === 'medium') return t('menu.ops.priority.medium');
+    return t('menu.ops.priority.low');
+  }
+
   const activeProducts = products.filter((product) => product.isActive);
   const visibleProducts = products.filter(productCanBeSold);
   const blockedProducts = activeProducts.filter(
@@ -98,10 +101,10 @@ export function MenuOperationsPanel({
     signals.push({
       id: 'empty-menu',
       priority: 'high',
-      title: 'Cardapio sem produtos',
-      description: 'Crie o primeiro produto para liberar pedidos no salao.',
+      title: t('menu.ops.signals.emptyMenu.title'),
+      description: t('menu.ops.signals.emptyMenu.desc'),
       count: 0,
-      actionLabel: 'Criar produto',
+      actionLabel: t('menu.ops.actions.createProduct'),
       onAction: onNewProduct,
     });
   }
@@ -110,14 +113,13 @@ export function MenuOperationsPanel({
     signals.push({
       id: 'missing-station',
       priority: 'high',
-      title: 'Produtos sem estacao',
-      description:
-        'Eles nao aparecem em novos pedidos ate receberem destino de cozinha ou bar.',
+      title: t('menu.ops.signals.missingStation.title'),
+      description: t('menu.ops.signals.missingStation.desc'),
       count: missingStationProducts.length,
-      actionLabel: 'Ver produtos',
+      actionLabel: t('menu.ops.actions.viewProducts'),
       onAction: () =>
         onFilter({ stationId: 'none', status: 'ACTIVE', availability: 'ALL' }),
-      secondaryLabel: 'Abrir estacoes',
+      secondaryLabel: t('menu.ops.actions.openStations'),
       onSecondary: onOpenStations,
     });
   }
@@ -126,13 +128,12 @@ export function MenuOperationsPanel({
     signals.push({
       id: 'inactive-station',
       priority: 'high',
-      title: 'Estacao inativa bloqueando venda',
-      description:
-        'Produtos ativos apontam para uma rota de producao desligada.',
+      title: t('menu.ops.signals.inactiveStation.title'),
+      description: t('menu.ops.signals.inactiveStation.desc'),
       count: inactiveStationProducts.length,
-      actionLabel: 'Abrir estacoes',
+      actionLabel: t('menu.ops.actions.openStations'),
       onAction: onOpenStations,
-      secondaryLabel: 'Ver exemplo',
+      secondaryLabel: t('menu.ops.actions.viewExample'),
       onSecondary: () => onSelectProduct(inactiveStationProducts[0]),
     });
   }
@@ -141,11 +142,10 @@ export function MenuOperationsPanel({
     signals.push({
       id: 'unavailable',
       priority: 'medium',
-      title: 'Produtos ativos indisponiveis',
-      description:
-        'A equipe nao consegue vender esses itens enquanto estiverem desligados.',
+      title: t('menu.ops.signals.unavailable.title'),
+      description: t('menu.ops.signals.unavailable.desc'),
       count: unavailableProducts.length,
-      actionLabel: 'Filtrar',
+      actionLabel: t('menu.ops.actions.filter'),
       onAction: () =>
         onFilter({ status: 'ACTIVE', availability: 'UNAVAILABLE' }),
     });
@@ -155,11 +155,10 @@ export function MenuOperationsPanel({
     signals.push({
       id: 'inactive-category',
       priority: 'medium',
-      title: 'Categoria inativa em uso',
-      description:
-        'Produtos ativos continuam cadastrados em uma categoria desativada.',
+      title: t('menu.ops.signals.inactiveCategory.title'),
+      description: t('menu.ops.signals.inactiveCategory.desc'),
       count: inactiveCategoryProducts.length,
-      actionLabel: 'Ver exemplo',
+      actionLabel: t('menu.ops.actions.viewExample'),
       onAction: () => onSelectProduct(inactiveCategoryProducts[0]),
     });
   }
@@ -168,11 +167,10 @@ export function MenuOperationsPanel({
     signals.push({
       id: 'negative-margin',
       priority: 'medium',
-      title: 'Margem negativa',
-      description:
-        'O custo estimado esta maior que o preco de venda em alguns produtos.',
+      title: t('menu.ops.signals.negativeMargin.title'),
+      description: t('menu.ops.signals.negativeMargin.desc'),
       count: negativeMarginProducts.length,
-      actionLabel: 'Revisar produto',
+      actionLabel: t('menu.ops.actions.reviewProduct'),
       onAction: () => onSelectProduct(negativeMarginProducts[0]),
     });
   }
@@ -181,11 +179,10 @@ export function MenuOperationsPanel({
     signals.push({
       id: 'zero-price',
       priority: 'medium',
-      title: 'Preco zerado',
-      description:
-        'Produtos com preco zero prejudicam venda, relatórios e fechamento.',
+      title: t('menu.ops.signals.zeroPrice.title'),
+      description: t('menu.ops.signals.zeroPrice.desc'),
       count: zeroPriceProducts.length,
-      actionLabel: 'Ver exemplo',
+      actionLabel: t('menu.ops.actions.viewExample'),
       onAction: () => onSelectProduct(zeroPriceProducts[0]),
     });
   }
@@ -194,13 +191,14 @@ export function MenuOperationsPanel({
     signals.push({
       id: 'no-category',
       priority: 'low',
-      title: 'Produtos sem categoria',
-      description:
-        'Eles podem vender, mas ficam mais dificeis de encontrar no pedido.',
+      title: t('menu.ops.signals.noCategory.title'),
+      description: t('menu.ops.signals.noCategory.desc'),
       count: noCategoryProducts.length,
-      actionLabel: 'Filtrar',
+      actionLabel: t('menu.ops.actions.filter'),
       onAction: () => onFilter({ categoryId: 'none', status: 'ACTIVE' }),
-      secondaryLabel: canManage ? 'Nova categoria' : undefined,
+      secondaryLabel: canManage
+        ? t('menu.ops.actions.newCategory')
+        : undefined,
       onSecondary: canManage ? onNewCategory : undefined,
     });
   }
@@ -215,12 +213,12 @@ export function MenuOperationsPanel({
   });
 
   return (
-    <section className="menu-ops-panel" aria-label="Operacao do cardapio">
+    <section className="menu-ops-panel" aria-label={t('menu.ops.panelAria')}>
       <div className="menu-ops-readiness">
         <div className="menu-ops-headline">
           <span>
             <Eye size={15} />
-            Visibilidade no pedido
+            {t('menu.ops.visibility')}
           </span>
           <strong>{readiness}%</strong>
         </div>
@@ -228,21 +226,23 @@ export function MenuOperationsPanel({
           <span style={{ width: `${readiness}%` }} />
         </div>
         <p>
-          {visibleProducts.length} de {activeProducts.length} produto(s) ativo(s)
-          aparecem para venda agora.
+          {t('menu.ops.visibleSummary', {
+            visible: visibleProducts.length,
+            total: activeProducts.length,
+          })}
         </p>
       </div>
 
       <div className="menu-ops-actions">
         <header>
-          <span>Acoes prioritarias</span>
+          <span>{t('menu.ops.priorityActions')}</span>
           <strong>{orderedSignals.length}</strong>
         </header>
 
         {orderedSignals.length === 0 ? (
           <div className="menu-ops-empty">
             <CheckCircle2 size={16} />
-            <span>Cardapio pronto para venda.</span>
+            <span>{t('menu.ops.ready')}</span>
           </div>
         ) : (
           orderedSignals.slice(0, 4).map((signal) => (
@@ -278,7 +278,7 @@ export function MenuOperationsPanel({
           onClick={() => onFilter({ status: 'ACTIVE', availability: 'AVAILABLE' })}
         >
           <CheckCircle2 size={14} />
-          Vender agora
+          {t('menu.ops.links.sellNow')}
           <strong>{visibleProducts.length}</strong>
         </button>
         <button
@@ -286,17 +286,17 @@ export function MenuOperationsPanel({
           onClick={() => onFilter({ status: 'ACTIVE', availability: 'ALL' })}
         >
           <AlertTriangle size={14} />
-          Bloqueados
+          {t('menu.ops.links.blocked')}
           <strong>{blockedProducts.length}</strong>
         </button>
         <button type="button" onClick={onOpenStations}>
           <ChefHat size={14} />
-          Estacoes
+          {t('menu.ops.links.stations')}
           <strong>{stations.filter((station) => station.isActive).length}</strong>
         </button>
         <button type="button" onClick={onNewCategory} disabled={!canManage}>
           <Tags size={14} />
-          Categorias
+          {t('menu.ops.links.categories')}
           <strong>{categories.filter((category) => category.isActive).length}</strong>
         </button>
         <button
@@ -305,7 +305,7 @@ export function MenuOperationsPanel({
           disabled={!products.length}
         >
           <CircleDollarSign size={14} />
-          Margem
+          {t('menu.ops.links.margin')}
           <strong>{negativeMarginProducts.length}</strong>
         </button>
         <button
@@ -315,13 +315,13 @@ export function MenuOperationsPanel({
           }
         >
           <Route size={14} />
-          Sem rota
+          {t('menu.ops.links.noRoute')}
           <strong>{missingStationProducts.length}</strong>
         </button>
         {canManage && (
           <button type="button" onClick={onNewProduct}>
             <PackagePlus size={14} />
-            Novo produto
+            {t('menu.ops.links.newProduct')}
           </button>
         )}
       </div>

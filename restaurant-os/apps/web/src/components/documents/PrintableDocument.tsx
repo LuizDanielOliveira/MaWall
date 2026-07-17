@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type {
   CashSummaryDocumentData,
   DailyReportDocumentData,
@@ -67,7 +68,7 @@ function DocumentBody({ envelope }: { envelope: DocumentEnvelope }) {
   }
 }
 
-/** Wrapper de impressão: aplica layout (térmico/A4), cabeçalho e rodapé. */
+/** Wrapper de impressao: aplica layout (termico/A4), cabecalho e rodape. */
 export function PrintableDocument({
   envelope,
   reprint = false,
@@ -75,6 +76,7 @@ export function PrintableDocument({
   envelope: DocumentEnvelope;
   reprint?: boolean;
 }) {
+  const { t } = useTranslation();
   const layoutClass = envelope.layout === "a4" ? "print-a4" : "print-thermal";
 
   return (
@@ -84,7 +86,8 @@ export function PrintableDocument({
         <h1 className="doc-title">{envelope.title.toUpperCase()}</h1>
         {reprint && (
           <p className="doc-reprint">
-            REIMPRESSÃO · {formatDateTime(envelope.issuedAt, envelope.branch.timezone)}
+            {t("documents.printable.reprint")} ·{" "}
+            {formatDateTime(envelope.issuedAt, envelope.branch.timezone)}
           </p>
         )}
       </header>

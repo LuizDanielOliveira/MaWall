@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import type { Product } from '../../lib/api';
 
 export function ProductStatusPill({
@@ -7,10 +8,12 @@ export function ProductStatusPill({
   product: Product;
   kind: 'status' | 'availability';
 }) {
+  const { t } = useTranslation();
+
   if (kind === 'status') {
     return (
       <span className={product.isActive ? 'menu-pill is-active' : 'menu-pill'}>
-        {product.isActive ? 'Ativo' : 'Inativo'}
+        {product.isActive ? t('menu.status.active') : t('menu.status.inactive')}
       </span>
     );
   }
@@ -24,8 +27,8 @@ export function ProductStatusPill({
       }
     >
       {product.isAvailable && product.isActive
-        ? 'Disponível'
-        : 'Indisponível'}
+        ? t('menu.status.available')
+        : t('menu.status.unavailable')}
     </span>
   );
 }

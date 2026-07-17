@@ -24,7 +24,7 @@ export const ToastContext = createContext<ToastApi | null>(null);
 export function useToast(): ToastApi {
   const api = useContext(ToastContext);
   if (!api) {
-    throw new Error("useToast precisa de <ToastProvider> no topo da árvore.");
+    throw new Error("useToast precisa de <ToastProvider> no topo da arvore.");
   }
   return api;
 }

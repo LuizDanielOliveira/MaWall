@@ -22,8 +22,10 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { formatTime as fmtTime } from "../../ui/formatters";
 import { Modal } from "../../ui/components";
+import { Skeleton } from "../../ui/components/Skeleton";
 import {
   ApiError,
   api,
@@ -421,7 +423,7 @@ export function ReservationsCenter({
             {tab === "reservations" ? (
               <div className="rsv-list rsv-list-pro">
                 {isLoading ? (
-                  <div className="cust-muted">Carregando agenda...</div>
+                  <ListSkeleton label="Carregando agenda..." />
                 ) : filteredReservations.length === 0 ? (
                   <Empty
                     icon={<CalendarDays size={26} />}
@@ -459,7 +461,7 @@ export function ReservationsCenter({
             ) : (
               <div className="rsv-list rsv-list-pro">
                 {isLoading ? (
-                  <div className="cust-muted">Carregando fila...</div>
+                  <ListSkeleton label="Carregando fila..." />
                 ) : filteredWaitlist.length === 0 ? (
                   <Empty
                     icon={<Clock size={26} />}
@@ -695,6 +697,19 @@ function Empty({
       {icon}
       <strong>{title}</strong>
       <span>{text}</span>
+    </div>
+  );
+}
+
+function ListSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status">
+      <span className="ros-sr-only">{label}</span>
+      <div aria-hidden="true" style={{ display: "grid", gap: 9 }}>
+        {[0, 1, 2, 3].map((index) => (
+          <Skeleton key={index} height={68} radius={12} />
+        ))}
+      </div>
     </div>
   );
 }
@@ -1135,6 +1150,7 @@ function SeatDialog({
   onClose: () => void;
   onSeat: (tableId?: string) => Promise<void>;
 }) {
+  const { t } = useTranslation();
   const [selected, setSelected] = useState<string | null>(
     preselectTableId ?? null,
   );
@@ -1168,7 +1184,7 @@ function SeatDialog({
   return (
     <Modal
       title={title}
-      subtitle={`Mesas compatíveis para ${partySize} pessoa(s)`}
+      subtitle={t("reservations.seatDialog.subtitle", { count: partySize })}
       size="lg"
       onClose={onClose}
       className="cust-modal cust-modal-v2 rsv-modal"
@@ -1258,6 +1274,7 @@ function ReservationFormDialog({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const { t } = useTranslation();
   const formId = useId();
   const [name, setName] = useState(reservation?.name ?? "");
   const [phone, setPhone] = useState(reservation?.phone ?? "");
@@ -1314,7 +1331,7 @@ function ReservationFormDialog({
   return (
     <Modal
       title={reservation ? "Editar reserva" : "Nova reserva"}
-      subtitle="Horário, tamanho do grupo e mesa sugerida"
+      subtitle={t("reservations.form.subtitle")}
       size="lg"
       onClose={onClose}
       className="cust-modal cust-modal-v2 rsv-modal"
@@ -1450,6 +1467,7 @@ function WaitlistFormDialog({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const { t } = useTranslation();
   const formId = useId();
   const [name, setName] = useState(entry?.name ?? "");
   const [phone, setPhone] = useState(entry?.phone ?? "");
@@ -1478,7 +1496,7 @@ function WaitlistFormDialog({
   return (
     <Modal
       title={entry ? "Editar fila" : "Nova entrada na fila"}
-      subtitle="Contato, tamanho do grupo e previsão de espera"
+      subtitle={t("reservations.waitlistForm.subtitle")}
       size="lg"
       onClose={onClose}
       className="cust-modal cust-modal-v2 rsv-modal"

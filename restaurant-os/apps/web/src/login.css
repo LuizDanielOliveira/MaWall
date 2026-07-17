@@ -851,7 +851,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: #8a5b00;
+  color: var(--ros-warning);
   font-size: 10px;
   font-weight: 700;
 }
@@ -1712,4 +1712,15 @@
 
 @media (pointer: coarse) {
   .login-link { min-height: 44px; }
+}
+
+/* Tema escuro: o painel de acesso troca o creme por superfície dark. */
+[data-theme="dark"] .login-access {
+  border-left-color: rgba(231, 239, 233, 0.12);
+  background: #121a16;
+}
+
+[data-theme="dark"] .login-access .login-link,
+[data-theme="dark"] .login-access .login-secure-label {
+  color: #4fd594;
 }

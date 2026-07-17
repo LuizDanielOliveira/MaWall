@@ -26,7 +26,7 @@ export function Skeleton({
   );
 }
 
-/** Várias linhas de texto em skeleton. */
+/** Varias linhas de texto em skeleton. */
 export function SkeletonText({
   lines = 3,
   className,

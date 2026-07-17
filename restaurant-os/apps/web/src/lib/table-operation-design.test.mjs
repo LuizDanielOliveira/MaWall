@@ -43,7 +43,10 @@ test("product personalization does not nest a synthetic button inside a button",
     /className="salon-prod-config"\s+role="button"/,
   );
   assert.match(component, /className="salon-prod-main"/);
-  assert.match(component, /aria-label=\{`Personalizar \$\{product\.name\}`\}/);
+  assert.match(
+    component,
+    /aria-label=\{t\(\s*"tableOp\.comanda\.customizeAria",\s*\{ name: product\.name \},?\s*\)\}/,
+  );
   assert.match(component, /inert=\{customizingProductId \? true : undefined\}/);
   assert.match(component, /aria-labelledby="table-operation-customizer-title"/);
 });

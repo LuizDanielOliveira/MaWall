@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Minus, Plus, Search, Trash2, XCircle } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../../auth/auth-context";
 import {
@@ -10,17 +11,19 @@ import {
   type Product,
   type ProductModifierGroup,
 } from "../../lib/api";
+import { haptic } from "../../lib/haptics";
 import { ModifierSheet, type ChosenModifier } from "../components/ModifierSheet";
 import { money, openSessionOf, useSessionDetail, useWaiterTables } from "../waiter-data";
 
 export function WaiterOrder() {
+  const { t } = useTranslation();
   const { tableId } = useParams();
   const navigate = useNavigate();
   const { token } = useAuth();
   const queryClient = useQueryClient();
 
   const { data: tables } = useWaiterTables();
-  const table = (tables ?? []).find((t) => t.id === tableId);
+  const table = (tables ?? []).find((candidate) => candidate.id === tableId);
   const session = table ? openSessionOf(table) : null;
   const { data: detail } = useSessionDetail(session?.id);
   const draftOrder = detail?.orders?.find((o) => o.status === "DRAFT") ?? null;
@@ -51,8 +54,10 @@ export function WaiterOrder() {
     void queryClient.invalidateQueries({ queryKey: ["bill", "session", session?.id] });
   };
 
-  const mutationError = (fallback: string) => (err: unknown) =>
+  const mutationError = (fallback: string) => (err: unknown) => {
+    haptic("error");
     setError(err instanceof ApiError ? err.message : fallback);
+  };
 
   const addItem = useMutation({
     mutationFn: async (input: {
@@ -71,11 +76,12 @@ export function WaiterOrder() {
       });
     },
     onSuccess: () => {
+      haptic("confirm");
       setError(null);
       setPending(null);
       refreshOrder();
     },
-    onError: mutationError("Não foi possível adicionar."),
+    onError: mutationError(t("waiter.order.errors.add")),
   });
 
   async function onTapProduct(product: Product) {
@@ -98,44 +104,45 @@ export function WaiterOrder() {
   }
 
   const sendOrder = useMutation({
-    mutationFn: () => api.sendOrder(token ?? "", draftOrder!.id, "Pedido enviado pelo garçom"),
+    mutationFn: () => api.sendOrder(token ?? "", draftOrder!.id, t("waiter.reasons.orderSent")),
     onSuccess: () => {
+      haptic("success");
       refreshOrder();
       navigate(`/tables/${tableId}`);
     },
-    onError: mutationError("Falha ao enviar."),
+    onError: mutationError(t("waiter.order.errors.send")),
   });
 
   const cancelOrder = useMutation({
     mutationFn: () =>
       api.cancelOrder(token ?? "", draftOrder!.id, {
-        reason: "Pedido cancelado pelo garçom antes do envio",
+        reason: t("waiter.reasons.draftCancelled"),
       }),
     onSuccess: () => {
       refreshOrder();
       navigate(`/tables/${tableId}`);
     },
-    onError: mutationError("Não foi possível cancelar o pedido."),
+    onError: mutationError(t("waiter.order.errors.cancel")),
   });
 
   const cancelItem = useMutation({
     mutationFn: (itemId: string) =>
       api.cancelOrderItem(token ?? "", draftOrder!.id, itemId, {
-        reason: "Item removido pelo garçom antes do envio",
+        reason: t("waiter.reasons.itemRemoved"),
       }),
     onSuccess: refreshOrder,
-    onError: mutationError("Não foi possível remover o item."),
+    onError: mutationError(t("waiter.order.errors.removeItem")),
   });
 
   const changeQuantity = useMutation({
     mutationFn: ({ item, delta }: { item: OrderItem; delta: number }) => {
       const next = item.quantity + delta;
       return next <= 0
-        ? api.cancelOrderItem(token ?? "", draftOrder!.id, item.id, { reason: "Item removido pelo garçom antes do envio" })
+        ? api.cancelOrderItem(token ?? "", draftOrder!.id, item.id, { reason: t("waiter.reasons.itemRemoved") })
         : api.updateOrderItem(token ?? "", draftOrder!.id, item.id, { quantity: next });
     },
     onSuccess: refreshOrder,
-    onError: mutationError("Não foi possível alterar a quantidade."),
+    onError: mutationError(t("waiter.order.errors.quantity")),
   });
 
   const cartItems = (draftOrder?.items ?? []).filter((item) => item.status === "DRAFT");
@@ -157,9 +164,9 @@ export function WaiterOrder() {
           <button className="wt-iconbtn" onClick={() => navigate(`/tables/${tableId}`)}>
             <ArrowLeft size={20} />
           </button>
-          <strong>Novo pedido</strong>
+          <strong>{t("waiter.order.title")}</strong>
         </div>
-        <div className="wt-empty">Abra a mesa antes de lançar pedidos.</div>
+        <div className="wt-empty">{t("waiter.order.openFirst")}</div>
       </div>
     );
   }
@@ -170,15 +177,15 @@ export function WaiterOrder() {
         <button className="wt-iconbtn" onClick={() => navigate(`/tables/${tableId}`)}>
           <ArrowLeft size={20} />
         </button>
-        <strong>Mesa {table?.code} · Pedido</strong>
+        <strong>{t("waiter.order.header", { code: table?.code })}</strong>
       </div>
 
       <div className="wt-search">
         <Search size={18} />
         <input
           inputMode="search"
-          aria-label="Buscar produto"
-          placeholder="Buscar produto..."
+          aria-label={t("waiter.order.searchAria")}
+          placeholder={t("waiter.order.searchPlaceholder")}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -189,7 +196,7 @@ export function WaiterOrder() {
           className={`wt-chip ${categoryId === null ? "is-active" : ""}`}
           onClick={() => setCategoryId(null)}
         >
-          Todas
+          {t("waiter.order.allCategories")}
         </button>
         {(categories ?? [])
           .filter((c) => c.isActive)
@@ -205,29 +212,29 @@ export function WaiterOrder() {
       </div>
 
       {error && <div className="wt-toast-error">{error}</div>}
-      {isLoading && <div className="wt-empty">Carregando cardápio...</div>}
+      {isLoading && <div className="wt-empty">{t("waiter.order.loadingMenu")}</div>}
 
       {draftOrder && (
         <section className="wt-panel wt-cart-panel">
           <div className="wt-section-title">
-            <strong>Rascunho atual</strong>
-            <span>{cartCount} item(ns)</span>
+            <strong>{t("waiter.order.draftTitle")}</strong>
+            <span>{t("waiter.common.items", { count: cartCount })}</span>
           </div>
           {cartItems.length === 0 ? (
-            <p className="wt-hint">Nenhum item neste rascunho.</p>
+            <p className="wt-hint">{t("waiter.order.draftEmpty")}</p>
           ) : (
             <div className="wt-cart-list">
               {cartItems.map((item) => (
                 <div key={item.id} className="wt-cart-item">
                   <div>
-                    <strong>{item.quantity}x {item.product?.name ?? "Item"}</strong>
+                    <strong>{item.quantity}x {item.product?.name ?? t("waiter.common.itemFallback")}</strong>
                     <span>{money(itemTotal(item))}</span>
                   </div>
                   <div className="wt-cart-quantity">
-                    <button type="button" disabled={changeQuantity.isPending || cancelItem.isPending} onClick={() => changeQuantity.mutate({ item, delta: -1 })} aria-label={`Diminuir ${item.product?.name ?? "item"}`}><Minus size={14} /></button>
+                    <button type="button" disabled={changeQuantity.isPending || cancelItem.isPending} onClick={() => changeQuantity.mutate({ item, delta: -1 })} aria-label={t("waiter.order.decreaseAria", { name: item.product?.name ?? t("waiter.common.itemFallback") })}><Minus size={14} /></button>
                     <strong>{item.quantity}</strong>
-                    <button type="button" disabled={changeQuantity.isPending} onClick={() => changeQuantity.mutate({ item, delta: 1 })} aria-label={`Aumentar ${item.product?.name ?? "item"}`}><Plus size={14} /></button>
-                    <button type="button" className="is-remove" disabled={cancelItem.isPending} onClick={() => cancelItem.mutate(item.id)} aria-label="Remover item"><Trash2 size={15} /></button>
+                    <button type="button" disabled={changeQuantity.isPending} onClick={() => changeQuantity.mutate({ item, delta: 1 })} aria-label={t("waiter.order.increaseAria", { name: item.product?.name ?? t("waiter.common.itemFallback") })}><Plus size={14} /></button>
+                    <button type="button" className="is-remove" disabled={cancelItem.isPending} onClick={() => cancelItem.mutate(item.id)} aria-label={t("waiter.order.removeAria")}><Trash2 size={15} /></button>
                   </div>
                 </div>
               ))}
@@ -240,7 +247,7 @@ export function WaiterOrder() {
             onClick={() => cancelOrder.mutate()}
           >
             <XCircle size={17} />
-            {cancelOrder.isPending ? "Cancelando pedido..." : "Cancelar pedido"}
+            {cancelOrder.isPending ? t("waiter.order.cancellingOrder") : t("waiter.order.cancelOrder")}
           </button>
         </section>
       )}
@@ -268,9 +275,7 @@ export function WaiterOrder() {
       {cartCount > 0 && (
         <div className="wt-cartbar">
           <div className="wt-cartbar-info">
-            <strong>
-              {cartCount} {cartCount === 1 ? "item" : "itens"}
-            </strong>
+            <strong>{t("waiter.common.items", { count: cartCount })}</strong>
             <span>{money(cartTotal)}</span>
           </div>
           <button
@@ -279,7 +284,7 @@ export function WaiterOrder() {
             disabled={sendOrder.isPending}
             onClick={() => sendOrder.mutate()}
           >
-            {sendOrder.isPending ? "Enviando..." : "Enviar para preparo"}
+            {sendOrder.isPending ? t("waiter.order.sending") : t("waiter.order.send")}
           </button>
         </div>
       )}

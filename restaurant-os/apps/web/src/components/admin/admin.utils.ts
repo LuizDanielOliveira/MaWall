@@ -1,42 +1,48 @@
 import type { PermissionDef } from "../../lib/api";
 
-export const moduleLabels: Record<string, string> = {
-  system: "Sistema",
-  dashboard: "Painel",
-  table: "Salão e mesas",
-  floor_map: "Mapa do salão",
-  table_session: "Sessões de mesa",
-  order: "Pedidos",
-  kitchen: "Cozinha",
-  bar: "Bar",
-  bill: "Conta",
-  cash_register: "Caixa",
-  shift: "Turnos",
-  category: "Cardápio",
-  product: "Cardápio",
-  modifier: "Cardápio",
-  inventory: "Estoque",
-  ingredient: "Estoque",
-  stock: "Estoque",
-  stock_movement: "Estoque",
-  recipe: "Fichas técnicas",
-  supplier: "Fornecedores",
-  purchase_order: "Compras",
-  customer: "Clientes",
-  reservation: "Reservas",
-  waitlist: "Fila de espera",
-  report: "Relatórios",
-  settings: "Configurações",
-  branch: "Filial",
-  tenant: "Empresa",
-  user: "Usuários",
-  role: "Cargos",
-  permission: "Permissões",
-  ai: "Inteligência",
-  audit: "Auditoria",
+/** Assinatura minima de traducao aceita pelos helpers (t do react-i18next). */
+export type Translator = (
+  key: string,
+  options?: Record<string, unknown>,
+) => string;
+
+const moduleLabelKeys: Record<string, string> = {
+  system: "admin.modules.system",
+  dashboard: "admin.modules.dashboard",
+  table: "admin.modules.table",
+  floor_map: "admin.modules.floorMap",
+  table_session: "admin.modules.tableSession",
+  order: "admin.modules.order",
+  kitchen: "admin.modules.kitchen",
+  bar: "admin.modules.bar",
+  bill: "admin.modules.bill",
+  cash_register: "admin.modules.cashRegister",
+  shift: "admin.modules.shift",
+  category: "admin.modules.category",
+  product: "admin.modules.product",
+  modifier: "admin.modules.modifier",
+  inventory: "admin.modules.inventory",
+  ingredient: "admin.modules.ingredient",
+  stock: "admin.modules.stock",
+  stock_movement: "admin.modules.stockMovement",
+  recipe: "admin.modules.recipe",
+  supplier: "admin.modules.supplier",
+  purchase_order: "admin.modules.purchaseOrder",
+  customer: "admin.modules.customer",
+  reservation: "admin.modules.reservation",
+  waitlist: "admin.modules.waitlist",
+  report: "admin.modules.report",
+  settings: "admin.modules.settings",
+  branch: "admin.modules.branch",
+  tenant: "admin.modules.tenant",
+  user: "admin.modules.user",
+  role: "admin.modules.role",
+  permission: "admin.modules.permission",
+  ai: "admin.modules.ai",
+  audit: "admin.modules.audit",
 };
 
-/** Permissões que executam ações financeiras ou administrativas sensíveis. */
+/** Permissoes que executam acoes financeiras ou administrativas sensiveis. */
 export const sensitivePermissions = new Set<string>([
   "cash_register.close",
   "cash_register.close_with_difference",
@@ -57,8 +63,9 @@ export const sensitivePermissions = new Set<string>([
   "tenant.manage",
 ]);
 
-export function moduleLabel(module: string): string {
-  return moduleLabels[module] ?? titleCase(module);
+export function moduleLabel(t: Translator, module: string): string {
+  const key = moduleLabelKeys[module];
+  return key ? t(key) : titleCase(module);
 }
 
 function titleCase(value: string): string {
@@ -110,16 +117,17 @@ const MODULE_ORDER = [
 ];
 
 export function groupPermissionsByModule(
+  t: Translator,
   permissions: PermissionDef[],
 ): PermissionGroup[] {
   const byLabel = new Map<string, PermissionDef[]>();
   for (const permission of permissions) {
-    const label = moduleLabel(permission.module);
+    const label = moduleLabel(t, permission.module);
     byLabel.set(label, [...(byLabel.get(label) ?? []), permission]);
   }
 
   const orderIndex = (label: string) => {
-    const idx = MODULE_ORDER.findIndex((m) => moduleLabel(m) === label);
+    const idx = MODULE_ORDER.findIndex((m) => moduleLabel(t, m) === label);
     return idx === -1 ? 999 : idx;
   };
 

@@ -1,15 +1,16 @@
 import { CheckCircle2, CircleDashed, FlaskConical, Moon, TrendingDown, TrendingUp } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import type { HypothesisSet, ObservedPattern } from "../../lib/api";
 
 /**
- * Consolidação: padrões observacionais que reaparecem no histórico. Recorrência
- * aumenta a força do sinal, mas não confirma causalidade.
+ * Consolidacao: padroes observacionais que reaparecem no historico. Recorrencia
+ * aumenta a forca do sinal, mas nao confirma causalidade.
  */
 
-const OUTCOME_LABEL: Record<string, string> = {
-  ticket: "ticket médio",
-  stay: "permanência",
-  occupancy: "ocupação",
+const OUTCOME_KEY: Record<string, string> = {
+  ticket: "brain.discoveries.outcome.ticket",
+  stay: "brain.discoveries.outcome.stay",
+  occupancy: "brain.discoveries.outcome.occupancy",
 };
 
 function fmtDate(iso: string): string {
@@ -19,6 +20,7 @@ function fmtDate(iso: string): string {
 }
 
 function Row({ h }: { h: ObservedPattern }) {
+  const { t } = useTranslation();
   const recurring = h.status === "recurring";
   const Dir = h.direction === "up" ? TrendingUp : TrendingDown;
   return (
@@ -31,15 +33,15 @@ function Row({ h }: { h: ObservedPattern }) {
         <div className="disc-meta">
           <span className={`disc-badge ${recurring ? "ok" : "wip"}`}>
             {recurring ? <CheckCircle2 size={12} /> : <CircleDashed size={12} />}
-            {recurring ? "recorrente" : "detectado agora"}
+            {recurring ? t("brain.discoveries.recurring") : t("brain.discoveries.justDetected")}
           </span>
-          <span className="disc-tag">{OUTCOME_LABEL[h.outcome] ?? h.outcome}</span>
-          <span className="disc-tag">{h.sample} amostras</span>
+          <span className="disc-tag">{OUTCOME_KEY[h.outcome] ? t(OUTCOME_KEY[h.outcome]) : h.outcome}</span>
+          <span className="disc-tag">{t("brain.discoveries.samples", { count: h.sample })}</span>
           <span className="disc-tag">
-            revista {h.seenCount}× · desde {fmtDate(h.firstSeen)}
+            {t("brain.discoveries.seenSince", { count: h.seenCount, date: fmtDate(h.firstSeen) })}
           </span>
           <span className="disc-conf">
-            força do sinal {Math.round(h.signalStrength * 100)}/100
+            {t("brain.discoveries.signalStrength", { score: Math.round(h.signalStrength * 100) })}
           </span>
         </div>
       </div>
@@ -48,6 +50,7 @@ function Row({ h }: { h: ObservedPattern }) {
 }
 
 export function Discoveries({ data }: { data: HypothesisSet }) {
+  const { t } = useTranslation();
   const items = [...data.items].sort((a, b) => {
     if (a.status !== b.status) return a.status === "recurring" ? -1 : 1;
     return b.signalStrength - a.signalStrength;
@@ -62,11 +65,8 @@ export function Discoveries({ data }: { data: HypothesisSet }) {
             <Moon size={18} />
           </span>
           <div>
-            <strong>A Sinapse ainda está dormindo sobre os dados</strong>
-            <p>
-              Conforme o histórico cresce, ela detecta padrões observacionais e
-              destaca os que reaparecem em novas consolidações.
-            </p>
+            <strong>{t("brain.discoveries.emptyTitle")}</strong>
+            <p>{t("brain.discoveries.emptyBody")}</p>
           </div>
         </div>
       </div>
@@ -81,12 +81,9 @@ export function Discoveries({ data }: { data: HypothesisSet }) {
         </span>
         <div>
           <strong>
-            {items.length} padrão(ões) observado(s) · {recurring} recorrente(s)
+            {t("brain.discoveries.headCount", { total: items.length, recurring })}
           </strong>
-          <p>
-            A Sinapse revê o histórico e encontra associações recorrentes. Elas
-            informam sugestões, mas não são tratadas como prova de causa.
-          </p>
+          <p>{t("brain.discoveries.headBody")}</p>
         </div>
       </div>
 
@@ -97,8 +94,7 @@ export function Discoveries({ data }: { data: HypothesisSet }) {
       </ul>
 
       <p className="disc-foot">
-        <FlaskConical size={12} /> Padrões observacionais derivados do perfil operacional
-        — podem refletir confundidores e somem quando o sinal deixa de reaparecer.
+        <FlaskConical size={12} /> {t("brain.discoveries.foot")}
       </p>
     </div>
   );

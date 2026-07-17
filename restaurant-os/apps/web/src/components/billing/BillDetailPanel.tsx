@@ -7,7 +7,9 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { api, type Bill, type PaymentMethod } from '../../lib/api';
+import { Skeleton, SkeletonText } from '../../ui/components';
 import { useBranchSettingsContext } from '../../app/settings-context';
 import { PrintButton } from '../documents/PrintButton';
 import { paymentMethodLabel } from '../documents/documents.utils';
@@ -63,12 +65,13 @@ export function BillDetailPanel({
   onOpenTable: (tableId: string) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   const { settings } = useBranchSettingsContext();
   const canPrintBill = settings?.printCustomerBill ?? true;
   const [confirmation, setConfirmation] = useState<Confirmation>(null);
   const workflow = useMemo(
-    () => (bill ? getBillWorkflowState(bill, bill.session) : null),
-    [bill],
+    () => (bill ? getBillWorkflowState(t, bill, bill.session) : null),
+    [bill, t],
   );
 
   useEffect(() => {
@@ -76,15 +79,25 @@ export function BillDetailPanel({
   }, [bill?.id]);
 
   if (loading) {
-    return <aside className="bill-detail-panel is-empty">Carregando detalhe...</aside>;
+    return (
+      <aside className="bill-detail-panel" role="status" aria-busy="true">
+        <span className="ros-sr-only">{t('billing.detail.loading')}</span>
+        <Skeleton width="42%" height={11} />
+        <Skeleton width="64%" height={20} />
+        <Skeleton height={56} radius={10} />
+        <Skeleton height={120} radius={10} />
+        <SkeletonText lines={3} />
+        <Skeleton height={38} radius={9} />
+      </aside>
+    );
   }
 
   if (!bill || !workflow) {
     return (
       <aside className="bill-detail-panel is-empty">
         <CircleDollarSign size={26} />
-        <strong>Selecione uma conta</strong>
-        <span>Itens, pagamentos e ações aparecem aqui.</span>
+        <strong>{t('billing.detail.emptyTitle')}</strong>
+        <span>{t('billing.detail.emptyBody')}</span>
       </aside>
     );
   }
@@ -103,7 +116,7 @@ export function BillDetailPanel({
             ? permissions.canCloseSession
             : true;
   const blockedReason = !actionPermission
-    ? 'Seu perfil não tem permissão para esta ação.'
+    ? t('billing.detail.noPermission')
     : workflow.blockedReasons[0];
 
   async function confirmAction() {
@@ -118,10 +131,12 @@ export function BillDetailPanel({
     <aside className="bill-detail-panel">
       <header className="bill-detail-header">
         <div>
-          <span>Conta {shortBillId(bill.id)}</span>
-          <h3>{getBillTableLabel(bill)}</h3>
+          <span>
+            {t('billing.common.billNumber', { id: shortBillId(bill.id) })}
+          </span>
+          <h3>{getBillTableLabel(t, bill)}</h3>
         </div>
-        <button title="Fechar detalhe" onClick={onClose}>
+        <button title={t('billing.detail.closeDetail')} onClick={onClose}>
           <X size={17} />
         </button>
       </header>
@@ -129,46 +144,64 @@ export function BillDetailPanel({
       <div className="bill-detail-status">
         <BillStatusPill status={bill.status} />
         {bill.tableSessionId ? (
-          <span>Sessão {shortSessionId(bill.tableSessionId)}</span>
+          <span>
+            {t('billing.detail.session', {
+              id: shortSessionId(bill.tableSessionId),
+            })}
+          </span>
         ) : (
-          <span>{bill.channel === 'DELIVERY' ? 'Pedido para entrega' : bill.channel === 'TAKEAWAY' ? 'Pedido para retirada' : 'Venda de balcão'}</span>
+          <span>
+            {bill.channel === 'DELIVERY'
+              ? t('billing.detail.deliveryOrder')
+              : bill.channel === 'TAKEAWAY'
+                ? t('billing.detail.takeawayOrder')
+                : t('billing.detail.counterSale')}
+          </span>
         )}
-        <span>Aberta em {formatBillDateTime(bill.createdAt)}</span>
+        <span>
+          {t('billing.detail.openedAt', {
+            time: formatBillDateTime(bill.createdAt),
+          })}
+        </span>
         {requestedAt && (
-          <span>Solicitada em {formatBillDateTime(requestedAt)}</span>
+          <span>
+            {t('billing.detail.requestedAt', {
+              time: formatBillDateTime(requestedAt),
+            })}
+          </span>
         )}
       </div>
 
       <div className="bill-financial-summary">
         <div>
-          <span>Subtotal</span>
+          <span>{t('billing.detail.subtotal')}</span>
           <strong>{formatMoney(bill.subtotalCents)}</strong>
         </div>
         <div>
-          <span>Serviço</span>
+          <span>{t('billing.detail.service')}</span>
           <strong>{formatMoney(bill.serviceFeeCents)}</strong>
         </div>
         <div>
-          <span>Desconto</span>
+          <span>{t('billing.detail.discount')}</span>
           <strong>{formatMoney(bill.discountCents)}</strong>
         </div>
         <div>
-          <span>Total</span>
+          <span>{t('billing.detail.total')}</span>
           <strong>{formatMoney(bill.totalCents)}</strong>
         </div>
         <div>
-          <span>Pago</span>
+          <span>{t('billing.detail.paid')}</span>
           <strong>{formatMoney(bill.paidCents)}</strong>
         </div>
         <div className={remaining > 0 ? 'is-pending' : 'is-settled'}>
-          <span>Restante</span>
+          <span>{t('billing.detail.remaining')}</span>
           <strong>{formatMoney(remaining)}</strong>
         </div>
       </div>
 
       <section className="bill-workflow-action">
         <div>
-          <span>Próxima ação</span>
+          <span>{t('billing.detail.nextAction')}</span>
           <strong>{workflow.title}</strong>
           <p>{blockedReason || workflow.description}</p>
         </div>
@@ -180,7 +213,9 @@ export function BillDetailPanel({
             onClick={() => void onRequestPayment()}
           >
             <ReceiptText size={16} />
-            {busyAction === 'request-payment' ? 'Solicitando...' : 'Pedir conta'}
+            {busyAction === 'request-payment'
+              ? t('billing.detail.requesting')
+              : t('billing.detail.requestBill')}
           </button>
         )}
 
@@ -190,7 +225,7 @@ export function BillDetailPanel({
             disabled={Boolean(blockedReason || busyAction)}
             onClick={() => setConfirmation('close-bill')}
           >
-            Fechar conta <ArrowRight size={16} />
+            {t('billing.detail.closeBill')} <ArrowRight size={16} />
           </button>
         )}
 
@@ -200,7 +235,7 @@ export function BillDetailPanel({
             disabled={Boolean(blockedReason || busyAction)}
             onClick={() => setConfirmation('close-session')}
           >
-            Fechar sessão <ArrowRight size={16} />
+            {t('billing.detail.closeSession')} <ArrowRight size={16} />
           </button>
         )}
       </section>
@@ -220,22 +255,26 @@ export function BillDetailPanel({
         <div className="billing-confirmation">
           <strong>
             {confirmation === 'close-bill'
-              ? 'Fechar esta conta?'
-              : `Fechar sessão da ${getBillTableLabel(bill)}?`}
+              ? t('billing.detail.confirmCloseBill')
+              : t('billing.detail.confirmCloseSession', {
+                  table: getBillTableLabel(t, bill),
+                })}
           </strong>
           <span>
             {confirmation === 'close-bill'
-              ? 'Depois disso ela não poderá receber novos pagamentos.'
-              : 'A mesa será marcada como suja e seguirá para limpeza.'}
+              ? t('billing.detail.confirmCloseBillBody')
+              : t('billing.detail.confirmCloseSessionBody')}
           </span>
           <div>
-            <button onClick={() => setConfirmation(null)}>Cancelar</button>
+            <button onClick={() => setConfirmation(null)}>
+              {t('billing.detail.cancel')}
+            </button>
             <button
               className="is-primary"
               disabled={Boolean(busyAction)}
               onClick={() => void confirmAction()}
             >
-              Confirmar
+              {t('billing.detail.confirm')}
             </button>
           </div>
         </div>
@@ -243,24 +282,28 @@ export function BillDetailPanel({
 
       <section className="bill-detail-section">
         <header>
-          <strong>Itens da conta</strong>
-          <span>{bill.items?.length ?? 0} lançamentos</span>
+          <strong>{t('billing.detail.billItems')}</strong>
+          <span>
+            {t('billing.detail.entries', { count: bill.items?.length ?? 0 })}
+          </span>
         </header>
         <BillItemsList items={bill.items ?? []} />
       </section>
 
       <section className="bill-detail-section">
         <header>
-          <strong>Pagamentos registrados</strong>
-          <span>{bill.payments?.length ?? 0} registros</span>
+          <strong>{t('billing.detail.payments')}</strong>
+          <span>
+            {t('billing.detail.records', { count: bill.payments?.length ?? 0 })}
+          </span>
         </header>
         <BillPaymentsList payments={bill.payments ?? []} />
       </section>
 
       <section className="bill-detail-section bill-documents">
         <header>
-          <strong>Documentos</strong>
-          <span>Imprimir / pré-visualizar</span>
+          <strong>{t('billing.detail.documents')}</strong>
+          <span>{t('billing.detail.documentsHint')}</span>
         </header>
         <div className="bill-doc-actions">
           {bill.status !== 'CANCELLED' && (
@@ -269,7 +312,7 @@ export function BillDetailPanel({
               reference={{ type: 'bill', id: bill.id }}
               permission="document.print_bill"
               enabled={canPrintBill}
-              label="Pré-conta"
+              label={t('billing.detail.preBill')}
               icon={<ReceiptText size={15} />}
             />
           )}
@@ -279,7 +322,7 @@ export function BillDetailPanel({
               reference={{ type: 'bill', id: bill.id }}
               permission="document.print_bill"
               enabled={canPrintBill}
-              label="Conta final"
+              label={t('billing.detail.finalBill')}
               variant="primary"
               icon={<FileText size={15} />}
             />
@@ -300,7 +343,7 @@ export function BillDetailPanel({
                   reference={{ type: 'payment', id: payment.id }}
                   permission="document.print_bill"
                   enabled={canPrintBill}
-                  label="Recibo"
+                  label={t('billing.detail.receipt')}
                   variant="chip"
                 />
               </li>
@@ -313,7 +356,7 @@ export function BillDetailPanel({
 
       {tableId && (
         <button className="bill-open-table" onClick={() => onOpenTable(tableId)}>
-          <MapPin size={15} /> Abrir mesa relacionada
+          <MapPin size={15} /> {t('billing.detail.openRelatedTable')}
         </button>
       )}
     </aside>

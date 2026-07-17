@@ -8,24 +8,29 @@ import {
   RefreshCcw,
   ShieldCheck,
 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { api, type CommercialEntitlement } from "../../lib/api";
 import { clampUsageForAria } from "../../lib/commercial-ui";
 import "./commercial.css";
 
 type Props = { token: string };
 
-const capabilityLabels: Record<string, string> = {
-  "ai.recommendations.monthly": "Recomendações da Sinapse",
-  "ai.executions.monthly": "Execuções da Sinapse",
-  "integrations.connections.max": "Conexões de integração",
-  "partner_api.requests.monthly": "Requisições da API parceira",
-  "webhooks.deliveries.monthly": "Entregas de webhook",
-  "impact.analytics": "Analytics de impacto",
-  "fiscal.mirror": "Espelho fiscal",
-  "onboarding.guided": "Implantação guiada",
+/** Assinatura minima de traducao aceita pelos helpers (t do react-i18next). */
+type Translator = (key: string, options?: Record<string, unknown>) => string;
+
+const capabilityLabelKeys: Record<string, string> = {
+  "ai.recommendations.monthly": "commercial.subscription.capabilities.aiRecommendations",
+  "ai.executions.monthly": "commercial.subscription.capabilities.aiExecutions",
+  "integrations.connections.max": "commercial.subscription.capabilities.integrationConnections",
+  "partner_api.requests.monthly": "commercial.subscription.capabilities.partnerApiRequests",
+  "webhooks.deliveries.monthly": "commercial.subscription.capabilities.webhookDeliveries",
+  "impact.analytics": "commercial.subscription.capabilities.impactAnalytics",
+  "fiscal.mirror": "commercial.subscription.capabilities.fiscalMirror",
+  "onboarding.guided": "commercial.subscription.capabilities.guidedOnboarding",
 };
 
 export function SubscriptionPanel({ token }: Props) {
+  const { t } = useTranslation();
   const subscription = useQuery({
     queryKey: ["commercial", "subscription"],
     queryFn: () => api.commercialSubscription(token),
@@ -46,15 +51,15 @@ export function SubscriptionPanel({ token }: Props) {
   };
 
   if (loading) {
-    return <div className="commerce-state" role="status">Carregando plano e consumo…</div>;
+    return <div className="commerce-state" role="status">{t("commercial.subscription.loading")}</div>;
   }
   if (failed || !subscription.data || !usage.data) {
     return (
       <div className="commerce-state is-error" role="alert">
         <AlertTriangle size={20} aria-hidden="true" />
-        <strong>Não foi possível consultar o contrato comercial.</strong>
-        <span>Nenhum limite foi estimado no cliente.</span>
-        <button className="cust-ghost" onClick={refresh}>Tentar novamente</button>
+        <strong>{t("commercial.subscription.loadError")}</strong>
+        <span>{t("commercial.subscription.noClientEstimate")}</span>
+        <button className="cust-ghost" onClick={refresh}>{t("commercial.subscription.retry")}</button>
       </div>
     );
   }
@@ -66,41 +71,46 @@ export function SubscriptionPanel({ token }: Props) {
     <section className="commerce-panel" aria-labelledby="subscription-title">
       <header className="commerce-head">
         <div>
-          <span className="cc-kicker"><CreditCard size={13} /> Comercial</span>
-          <h2 id="subscription-title">Plano e uso</h2>
-          <p>Limites efetivos do tenant, incluindo reservas ainda ativas.</p>
+          <span className="cc-kicker"><CreditCard size={13} /> {t("commercial.subscription.kicker")}</span>
+          <h2 id="subscription-title">{t("commercial.subscription.title")}</h2>
+          <p>{t("commercial.subscription.subtitle")}</p>
         </div>
         <button className="cust-ghost" onClick={refresh} disabled={refreshing}>
           <RefreshCcw size={14} className={refreshing ? "is-spinning" : ""} />
-          {refreshing ? "Atualizando" : "Atualizar"}
+          {refreshing
+            ? t("commercial.subscription.refreshing")
+            : t("commercial.subscription.refresh")}
         </button>
       </header>
 
       {current ? (
         <div className={`commerce-plan is-${current.status.toLowerCase()}`}>
           <div>
-            <span>Plano atual</span>
+            <span>{t("commercial.subscription.currentPlan")}</span>
             <strong>{current.planCode}</strong>
           </div>
-          <span className="commerce-plan-status">{subscriptionStatus(current.status)}</span>
+          <span className="commerce-plan-status">{subscriptionStatus(t, current.status)}</span>
           <div className="commerce-period">
             <CalendarRange size={16} aria-hidden="true" />
-            {formatDate(current.periodStart)} a {formatDate(current.periodEnd)}
+            {t("commercial.subscription.periodRange", {
+              from: formatDate(current.periodStart),
+              to: formatDate(current.periodEnd),
+            })}
           </div>
         </div>
       ) : (
         <div className="commerce-empty">
           <AlertTriangle size={20} aria-hidden="true" />
           <div>
-            <strong>Nenhum plano efetivo</strong>
-            <p>O backend não encontrou assinatura ativa, trial válido ou período de carência.</p>
+            <strong>{t("commercial.subscription.noPlanTitle")}</strong>
+            <p>{t("commercial.subscription.noPlanBody")}</p>
           </div>
         </div>
       )}
 
       <div className="usage-grid">
         {subscription.data.entitlements.length === 0 ? (
-          <div className="commerce-empty"><span>Não há capacidades vinculadas ao plano atual.</span></div>
+          <div className="commerce-empty"><span>{t("commercial.subscription.noCapabilities")}</span></div>
         ) : (
           subscription.data.entitlements.map((entitlement) => (
             <UsageMeter
@@ -115,14 +125,23 @@ export function SubscriptionPanel({ token }: Props) {
 
       {subscription.data.overrides.length > 0 && (
         <details className="commerce-overrides">
-          <summary>{subscription.data.overrides.length} ajuste(s) comercial(is) ativo(s)</summary>
+          <summary>
+            {t("commercial.subscription.overrides", {
+              count: subscription.data.overrides.length,
+            })}
+          </summary>
           <ul>
             {subscription.data.overrides.map((override, index) => (
               <li key={`${override.capability}-${index}`}>
                 <ShieldCheck size={15} aria-hidden="true" />
                 <span>
-                  <strong>{capabilityLabel(override.capability)}</strong>
-                  {override.reason} · expira {override.expiresAt ? formatDate(override.expiresAt) : "sem data"}
+                  <strong>{capabilityLabel(t, override.capability)}</strong>
+                  {override.reason} ·{" "}
+                  {override.expiresAt
+                    ? t("commercial.subscription.expiresOn", {
+                        date: formatDate(override.expiresAt),
+                      })
+                    : t("commercial.subscription.expiresNever")}
                 </span>
               </li>
             ))}
@@ -131,7 +150,12 @@ export function SubscriptionPanel({ token }: Props) {
       )}
 
       <footer className="commerce-updated" aria-live="polite">
-        <Gauge size={14} aria-hidden="true" /> Período de consumo: {formatDate(usage.data.periodStart)} a {formatDate(usage.data.periodEnd)} · leitura atualizada {formatDateTime(updatedAt)}
+        <Gauge size={14} aria-hidden="true" />{" "}
+        {t("commercial.subscription.consumptionFooter", {
+          from: formatDate(usage.data.periodStart),
+          to: formatDate(usage.data.periodEnd),
+          updated: formatDateTime(updatedAt),
+        })}
       </footer>
     </section>
   );
@@ -146,6 +170,7 @@ export function UsageMeter({
   consumed: number;
   reserved: number;
 }) {
+  const { t } = useTranslation();
   const used = consumed + reserved;
   const percentage = entitlement.limit && entitlement.limit > 0
     ? Math.min(100, Math.round((used / entitlement.limit) * 100))
@@ -161,18 +186,24 @@ export function UsageMeter({
   return (
     <article className={`usage-meter is-${tone}`}>
       <header>
-        <span>{capabilityLabel(entitlement.capability)}</span>
-        {entitlement.enabled ? <CheckCircle2 size={15} aria-label="Habilitado" /> : <span>desabilitado</span>}
+        <span>{capabilityLabel(t, entitlement.capability)}</span>
+        {entitlement.enabled
+          ? <CheckCircle2 size={15} aria-label={t("commercial.subscription.enabledAria")} />
+          : <span>{t("commercial.subscription.disabled")}</span>}
       </header>
       <strong>
         {entitlement.limit === null
-          ? entitlement.enabled ? "Sem limite definido" : "Indisponível"
+          ? entitlement.enabled
+            ? t("commercial.subscription.noLimit")
+            : t("commercial.subscription.unavailable")
           : `${used.toLocaleString("pt-BR")} / ${entitlement.limit.toLocaleString("pt-BR")}`}
       </strong>
       <div
         className="usage-track"
         role="progressbar"
-        aria-label={`Uso de ${capabilityLabel(entitlement.capability)}`}
+        aria-label={t("commercial.subscription.usageAria", {
+          capability: capabilityLabel(t, entitlement.capability),
+        })}
         aria-valuemin={0}
         aria-valuemax={entitlement.limit ?? undefined}
         aria-valuenow={clampUsageForAria(used, entitlement.limit)}
@@ -180,8 +211,8 @@ export function UsageMeter({
         <span style={{ width: `${percentage}%` }} />
       </div>
       <footer>
-        <span>{consumed.toLocaleString("pt-BR")} consumido</span>
-        {reserved > 0 && <span>{reserved.toLocaleString("pt-BR")} reservado</span>}
+        <span>{t("commercial.subscription.consumed", { value: consumed.toLocaleString("pt-BR") })}</span>
+        {reserved > 0 && <span>{t("commercial.subscription.reserved", { value: reserved.toLocaleString("pt-BR") })}</span>}
       </footer>
     </article>
   );
@@ -198,12 +229,20 @@ function usageFor(
   return (exact ?? fallback)?.[field] ?? 0;
 }
 
-function capabilityLabel(value: string) {
-  return capabilityLabels[value] ?? value.replaceAll(".", " · ");
+function capabilityLabel(t: Translator, value: string) {
+  const key = capabilityLabelKeys[value];
+  return key ? t(key) : value.replaceAll(".", " · ");
 }
 
-function subscriptionStatus(value: string) {
-  return ({ TRIAL: "Trial", ACTIVE: "Ativo", PAST_DUE: "Em carência", SUSPENDED: "Suspenso", CANCELLED: "Cancelado" } as Record<string, string>)[value] ?? value;
+function subscriptionStatus(t: Translator, value: string) {
+  const key = ({
+    TRIAL: "commercial.subscription.status.trial",
+    ACTIVE: "commercial.subscription.status.active",
+    PAST_DUE: "commercial.subscription.status.pastDue",
+    SUSPENDED: "commercial.subscription.status.suspended",
+    CANCELLED: "commercial.subscription.status.cancelled",
+  } as Record<string, string>)[value];
+  return key ? t(key) : value;
 }
 
 function formatDate(value: string) {

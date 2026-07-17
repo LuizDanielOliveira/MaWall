@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BarChart3, Bike, Pencil, Plus, Power, Sparkles, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import {
   api,
   type CourierInput,
@@ -30,8 +31,14 @@ const emptyForm: FormState = {
 
 const money = (value: number) =>
   (value / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-const paymentLabel: Record<string, string> = {
-  CASH: 'Dinheiro', CREDIT_MACHINE: 'Crédito', DEBIT_MACHINE: 'Débito', PIX_EXTERNAL: 'Pix', VOUCHER: 'Voucher', PREPAID: 'Pré-pago',
+// Chaves de traducao por metodo de pagamento (nao avaliadas no import).
+const paymentLabelKey: Record<string, string> = {
+  CASH: 'delivery.payment.cash',
+  CREDIT_MACHINE: 'delivery.payment.credit',
+  DEBIT_MACHINE: 'delivery.payment.debit',
+  PIX_EXTERNAL: 'delivery.payment.pix',
+  VOUCHER: 'delivery.payment.voucher',
+  PREPAID: 'delivery.payment.prepaid',
 };
 
 function CourierVehicleGlyph({ vehicle }: { vehicle: FormState['vehicle'] }) {
@@ -72,6 +79,7 @@ export function CourierOperationsModal({
   initialTab?: Tab;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>(initialTab);
   const [editing, setEditing] = useState<DeliveryCourier | null>(null);
@@ -113,24 +121,24 @@ export function CourierOperationsModal({
         ? api.deliveryUpdateCourier(token, editing.id, payload)
         : api.deliveryCreateCourier(token, payload),
     onSuccess: async () => {
-      setMessage(editing ? 'Cadastro atualizado.' : 'Entregador cadastrado.');
+      setMessage(editing ? t('delivery.couriers.messages.updated') : t('delivery.couriers.messages.created'));
       setEditing(null);
       setForm(emptyForm);
       await invalidate();
     },
-    onError: (error) => setMessage(error instanceof Error ? error.message : 'Não foi possível salvar.'),
+    onError: (error) => setMessage(error instanceof Error ? error.message : t('delivery.couriers.messages.saveError')),
   });
   const updateMut = useMutation({
     mutationFn: ({ id, body }: { id: string; body: CourierInput }) =>
       api.deliveryUpdateCourier(token, id, body),
     onSuccess: invalidate,
-    onError: (error) => setMessage(error instanceof Error ? error.message : 'Não foi possível atualizar.'),
+    onError: (error) => setMessage(error instanceof Error ? error.message : t('delivery.couriers.messages.updateError')),
   });
   const statusMut = useMutation({
     mutationFn: ({ id, status }: { id: string; status: DeliveryCourier['status'] }) =>
       api.deliveryUpdateCourierStatus(token, id, status),
     onSuccess: invalidate,
-    onError: (error) => setMessage(error instanceof Error ? error.message : 'Não foi possível alterar o status.'),
+    onError: (error) => setMessage(error instanceof Error ? error.message : t('delivery.couriers.messages.statusError')),
   });
 
   useEffect(() => {
@@ -175,18 +183,18 @@ export function CourierOperationsModal({
       >
         <header className="rd-modal-head">
           <div>
-            <span id="courier-modal-description">Operação de última milha</span>
-            <h2 id="courier-modal-title"><Bike size={19} /> Entregadores</h2>
+            <span id="courier-modal-description">{t('delivery.couriers.description')}</span>
+            <h2 id="courier-modal-title"><Bike size={19} /> {t('delivery.couriers.title')}</h2>
           </div>
-          <button aria-label="Fechar" onClick={onClose}><X size={18} /></button>
+          <button aria-label={t('delivery.couriers.closeAria')} onClick={onClose}><X size={18} /></button>
         </header>
 
-        <nav className="rd-modal-tabs" aria-label="Seções de entregadores">
+        <nav className="rd-modal-tabs" aria-label={t('delivery.couriers.tabsAria')}>
           <button data-autofocus className={tab === 'team' ? 'is-on' : ''} onClick={() => setTab('team')}>
-            <Bike size={15} /> Equipe e cadastro
+            <Bike size={15} /> {t('delivery.couriers.tabTeam')}
           </button>
           <button className={tab === 'summary' ? 'is-on' : ''} onClick={() => setTab('summary')}>
-            <BarChart3 size={15} /> Resumo por período
+            <BarChart3 size={15} /> {t('delivery.couriers.tabSummary')}
           </button>
         </nav>
 
@@ -197,28 +205,28 @@ export function CourierOperationsModal({
           <div className="rd-team-grid">
             <form className="rd-courier-form" onSubmit={submit}>
               <header>
-                <strong>{editing ? 'Editar cadastro' : 'Novo entregador'}</strong>
-                <span>Dados operacionais e de identificação.</span>
+                <strong>{editing ? t('delivery.couriers.form.editTitle') : t('delivery.couriers.form.newTitle')}</strong>
+                <span>{t('delivery.couriers.form.subtitle')}</span>
               </header>
-              <label>Nome completo<input required minLength={2} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
+              <label>{t('delivery.couriers.form.name')}<input required minLength={2} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
               <div className="rd-form-row">
-                <label>Telefone<input inputMode="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
-                <label>Veículo<select value={form.vehicle} onChange={(e) => setForm({ ...form, vehicle: e.target.value as FormState['vehicle'] })}><option value="MOTO">Moto</option><option value="BIKE">Bicicleta</option><option value="CAR">Carro</option></select></label>
+                <label>{t('delivery.couriers.form.phone')}<input inputMode="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
+                <label>{t('delivery.couriers.form.vehicle')}<select value={form.vehicle} onChange={(e) => setForm({ ...form, vehicle: e.target.value as FormState['vehicle'] })}><option value="MOTO">{t('delivery.couriers.form.vehicleMoto')}</option><option value="BIKE">{t('delivery.couriers.form.vehicleBike')}</option><option value="CAR">{t('delivery.couriers.form.vehicleCar')}</option></select></label>
               </div>
               <div className="rd-form-row">
-                <label>Placa<input maxLength={12} value={form.plate} onChange={(e) => setForm({ ...form, plate: e.target.value.toUpperCase() })} /></label>
-                <label>Documento<input maxLength={30} value={form.document} onChange={(e) => setForm({ ...form, document: e.target.value })} /></label>
+                <label>{t('delivery.couriers.form.plate')}<input maxLength={12} value={form.plate} onChange={(e) => setForm({ ...form, plate: e.target.value.toUpperCase() })} /></label>
+                <label>{t('delivery.couriers.form.document')}<input maxLength={30} value={form.document} onChange={(e) => setForm({ ...form, document: e.target.value })} /></label>
               </div>
-              <label>Observações<textarea maxLength={300} rows={3} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></label>
+              <label>{t('delivery.couriers.form.notes')}<textarea maxLength={300} rows={3} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></label>
               <div className="rd-form-actions">
-                {editing && <button type="button" onClick={() => { setEditing(null); setForm(emptyForm); }}>Cancelar</button>}
-                <button className="is-primary" disabled={saveMut.isPending} type="submit"><Plus size={15} /> {saveMut.isPending ? 'Salvando...' : editing ? 'Salvar alterações' : 'Cadastrar'}</button>
+                {editing && <button type="button" onClick={() => { setEditing(null); setForm(emptyForm); }}>{t('delivery.couriers.form.cancel')}</button>}
+                <button className="is-primary" disabled={saveMut.isPending} type="submit"><Plus size={15} /> {saveMut.isPending ? t('common.saving') : editing ? t('delivery.couriers.form.saveChanges') : t('delivery.couriers.form.register')}</button>
               </div>
             </form>
 
             <div className="rd-team-list">
-              <header><strong>Equipe cadastrada</strong><span>{couriersQuery.data?.length ?? 0} pessoas</span></header>
-              {couriersQuery.isLoading && <p>Carregando equipe...</p>}
+              <header><strong>{t('delivery.couriers.team.title')}</strong><span>{t('delivery.couriers.team.people', { count: couriersQuery.data?.length ?? 0 })}</span></header>
+              {couriersQuery.isLoading && <p>{t('delivery.couriers.team.loading')}</p>}
               {couriersQuery.data?.map((courier) => (
                 <article key={courier.id} className={!courier.isActive ? 'is-inactive' : ''}>
                   <span className={`rd-team-avatar st-${courier.status}`} aria-hidden="true">
@@ -226,15 +234,15 @@ export function CourierOperationsModal({
                   </span>
                   <div>
                     <strong>{courier.name}</strong>
-                    <small>{courier.plate || courier.phone || 'Sem placa/telefone'} · {courier.activeCount} ativa(s)</small>
-                    <span>{!courier.isActive ? 'Cadastro inativo' : courier.status === 'AVAILABLE' ? 'Disponível' : courier.status === 'ON_ROUTE' ? 'Em rota' : 'Offline'}</span>
+                    <small>{courier.plate || courier.phone || t('delivery.couriers.team.noContact')} · {t('delivery.couriers.team.activeCount', { count: courier.activeCount })}</small>
+                    <span>{!courier.isActive ? t('delivery.couriers.team.inactive') : courier.status === 'AVAILABLE' ? t('delivery.couriers.team.available') : courier.status === 'ON_ROUTE' ? t('delivery.couriers.team.onRoute') : t('delivery.couriers.team.offline')}</span>
                   </div>
                   <div className="rd-team-actions">
-                    <button title="Editar" onClick={() => setEditing(courier)}><Pencil size={14} /></button>
+                    <button title={t('delivery.couriers.team.edit')} onClick={() => setEditing(courier)}><Pencil size={14} /></button>
                     {courier.isActive && courier.status !== 'ON_ROUTE' && (
-                      <button title={courier.status === 'AVAILABLE' ? 'Ficar offline' : 'Ficar disponível'} onClick={() => statusMut.mutate({ id: courier.id, status: courier.status === 'AVAILABLE' ? 'OFFLINE' : 'AVAILABLE' })}><Power size={14} /></button>
+                      <button title={courier.status === 'AVAILABLE' ? t('delivery.couriers.team.goOffline') : t('delivery.couriers.team.goAvailable')} onClick={() => statusMut.mutate({ id: courier.id, status: courier.status === 'AVAILABLE' ? 'OFFLINE' : 'AVAILABLE' })}><Power size={14} /></button>
                     )}
-                    <button onClick={() => updateMut.mutate({ id: courier.id, body: { isActive: !courier.isActive } })}>{courier.isActive ? 'Inativar' : 'Ativar'}</button>
+                    <button onClick={() => updateMut.mutate({ id: courier.id, body: { isActive: !courier.isActive } })}>{courier.isActive ? t('delivery.couriers.team.deactivate') : t('delivery.couriers.team.activate')}</button>
                   </div>
                 </article>
               ))}
@@ -243,44 +251,44 @@ export function CourierOperationsModal({
         ) : (
           <div className="rd-summary">
             <div className="rd-summary-filter">
-              <label>Período<select value={cashRegisterId} onChange={(e) => setCashRegisterId(e.target.value)}><option value="">Hoje (00h até agora)</option>{sessions.map((entry) => <option key={entry.cashRegister.id} value={entry.cashRegister.id}>{entry.cashRegister.name} · {new Date(entry.period.openedAt).toLocaleString('pt-BR')} {entry.period.closedAt ? '· fechado' : '· aberto'}</option>)}</select></label>
-              <span>{summary ? `${new Date(summary.from).toLocaleString('pt-BR')} — ${new Date(summary.to).toLocaleString('pt-BR')}` : 'Carregando período...'}</span>
+              <label>{t('delivery.couriers.summary.period')}<select value={cashRegisterId} onChange={(e) => setCashRegisterId(e.target.value)}><option value="">{t('delivery.couriers.summary.today')}</option>{sessions.map((entry) => <option key={entry.cashRegister.id} value={entry.cashRegister.id}>{entry.cashRegister.name} · {new Date(entry.period.openedAt).toLocaleString('pt-BR')} {entry.period.closedAt ? `· ${t('delivery.couriers.summary.closed')}` : `· ${t('delivery.couriers.summary.open')}`}</option>)}</select></label>
+              <span>{summary ? `${new Date(summary.from).toLocaleString('pt-BR')} — ${new Date(summary.to).toLocaleString('pt-BR')}` : t('delivery.couriers.summary.loadingPeriod')}</span>
             </div>
             {summary && (
               <>
                 <div className={`rd-summary-insight is-${summary.insight.status.toLowerCase()}`}>
                   <Sparkles size={17} />
                   <div>
-                    <span>Sinapse · decisão explicável</span>
+                    <span>{t('delivery.couriers.summary.insightKicker')}</span>
                     <strong>{summary.insight.title}</strong>
                     <p>{summary.insight.message}</p>
                     <small>{summary.insight.evidence.join(' · ')}</small>
                   </div>
                 </div>
                 <div className="rd-summary-kpis">
-                  <div><span>Motoboys operando</span><strong>{summary.totals.couriers}</strong></div>
-                  <div><span>Entregas concluídas</span><strong>{summary.totals.delivered}</strong></div>
-                  <div><span>Vendas entregues</span><strong>{money(summary.totals.grossCents)}</strong></div>
-                  <div><span>Recebido no caixa</span><strong>{money(summary.totals.receivedCents)}</strong></div>
-                  <div><span>Taxas de entrega</span><strong>{money(summary.totals.deliveryFeesCents)}</strong></div>
-                  <div><span>KM de ida</span><strong>{(summary.totals.outboundDistanceMeters / 1000).toFixed(1)} km</strong></div>
-                  <div><span>KM de retorno</span><strong>{(summary.totals.returnDistanceMeters / 1000).toFixed(1)} km</strong></div>
-                  <div><span>KM total</span><strong>{(summary.totals.totalDistanceMeters / 1000).toFixed(1)} km</strong></div>
-                  <div className={summary.totals.awaitingReturn ? 'is-warning' : ''}><span>Retornos pendentes</span><strong>{summary.totals.awaitingReturn}</strong></div>
-                  <div className={summary.totals.reconciliationDifferenceCents ? 'is-warning' : ''}><span>Diferença a conciliar</span><strong>{money(summary.totals.reconciliationDifferenceCents)}</strong></div>
+                  <div><span>{t('delivery.couriers.summary.kpiCouriers')}</span><strong>{summary.totals.couriers}</strong></div>
+                  <div><span>{t('delivery.couriers.summary.kpiDelivered')}</span><strong>{summary.totals.delivered}</strong></div>
+                  <div><span>{t('delivery.couriers.summary.kpiGross')}</span><strong>{money(summary.totals.grossCents)}</strong></div>
+                  <div><span>{t('delivery.couriers.summary.kpiReceived')}</span><strong>{money(summary.totals.receivedCents)}</strong></div>
+                  <div><span>{t('delivery.couriers.summary.kpiFees')}</span><strong>{money(summary.totals.deliveryFeesCents)}</strong></div>
+                  <div><span>{t('delivery.couriers.summary.kpiKmOut')}</span><strong>{(summary.totals.outboundDistanceMeters / 1000).toFixed(1)} km</strong></div>
+                  <div><span>{t('delivery.couriers.summary.kpiKmReturn')}</span><strong>{(summary.totals.returnDistanceMeters / 1000).toFixed(1)} km</strong></div>
+                  <div><span>{t('delivery.couriers.summary.kpiKmTotal')}</span><strong>{(summary.totals.totalDistanceMeters / 1000).toFixed(1)} km</strong></div>
+                  <div className={summary.totals.awaitingReturn ? 'is-warning' : ''}><span>{t('delivery.couriers.summary.kpiAwaitingReturn')}</span><strong>{summary.totals.awaitingReturn}</strong></div>
+                  <div className={summary.totals.reconciliationDifferenceCents ? 'is-warning' : ''}><span>{t('delivery.couriers.summary.kpiReconciliation')}</span><strong>{money(summary.totals.reconciliationDifferenceCents)}</strong></div>
                 </div>
                 <div className="rd-summary-table-wrap">
                   <table className="rd-summary-table">
-                    <thead><tr><th>Entregador</th><th>Entregas</th><th>Vendas</th><th>Recebido</th><th>Ida + volta</th><th>Tempo médio</th><th>No prazo</th><th>Pendências</th></tr></thead>
-                    <tbody>{summary.rows.map((row) => <tr key={row.courier.id}><td><strong>{row.courier.name}</strong><small>{row.courier.plate || row.courier.vehicle}</small></td><td>{row.delivered}<small>{row.dispatched} saídas</small></td><td>{money(row.grossCents)}<small>{money(row.deliveryFeesCents)} taxas</small></td><td>{money(row.receivedCents)}<small>{money(row.reconciliationDifferenceCents)} diferença</small></td><td>{(row.totalDistanceMeters / 1000).toFixed(1)} km<small>{(row.outboundDistanceMeters / 1000).toFixed(1)} ida · {(row.returnDistanceMeters / 1000).toFixed(1)} volta</small></td><td>{row.averageDeliveryMinutes == null ? '—' : `${row.averageDeliveryMinutes} min`}</td><td>{row.onTimeRate == null ? '—' : `${row.onTimeRate}%`}<small>{row.lateCount} atraso(s)</small></td><td>{row.awaitingSettlement + row.awaitingReturn}<small>{row.awaitingSettlement} baixa · {row.awaitingReturn} retorno</small></td></tr>)}</tbody>
+                    <thead><tr><th>{t('delivery.couriers.summary.colCourier')}</th><th>{t('delivery.couriers.summary.colDeliveries')}</th><th>{t('delivery.couriers.summary.colSales')}</th><th>{t('delivery.couriers.summary.colReceived')}</th><th>{t('delivery.couriers.summary.colRoundTrip')}</th><th>{t('delivery.couriers.summary.colAvgTime')}</th><th>{t('delivery.couriers.summary.colOnTime')}</th><th>{t('delivery.couriers.summary.colPending')}</th></tr></thead>
+                    <tbody>{summary.rows.map((row) => <tr key={row.courier.id}><td><strong>{row.courier.name}</strong><small>{row.courier.plate || row.courier.vehicle}</small></td><td>{row.delivered}<small>{t('delivery.couriers.summary.dispatches', { count: row.dispatched })}</small></td><td>{money(row.grossCents)}<small>{t('delivery.couriers.summary.feesSuffix', { value: money(row.deliveryFeesCents) })}</small></td><td>{money(row.receivedCents)}<small>{t('delivery.couriers.summary.differenceSuffix', { value: money(row.reconciliationDifferenceCents) })}</small></td><td>{(row.totalDistanceMeters / 1000).toFixed(1)} km<small>{t('delivery.couriers.summary.kmBreakdown', { out: (row.outboundDistanceMeters / 1000).toFixed(1), ret: (row.returnDistanceMeters / 1000).toFixed(1) })}</small></td><td>{row.averageDeliveryMinutes == null ? '—' : `${row.averageDeliveryMinutes} min`}</td><td>{row.onTimeRate == null ? '—' : `${row.onTimeRate}%`}<small>{t('delivery.couriers.summary.lates', { count: row.lateCount })}</small></td><td>{row.awaitingSettlement + row.awaitingReturn}<small>{t('delivery.couriers.summary.pendingBreakdown', { settlement: row.awaitingSettlement, returns: row.awaitingReturn })}</small></td></tr>)}</tbody>
                   </table>
                 </div>
                 <section className="rd-delivery-ledger">
-                  <header><div><strong>Livro de entregas</strong><span>Rastreabilidade financeira e operacional por pedido</span></div><small>{summary.rows.reduce((sum, row) => sum + row.deliveries.length, 0)} registros</small></header>
+                  <header><div><strong>{t('delivery.couriers.ledger.title')}</strong><span>{t('delivery.couriers.ledger.subtitle')}</span></div><small>{t('delivery.couriers.ledger.records', { count: summary.rows.reduce((sum, row) => sum + row.deliveries.length, 0) })}</small></header>
                   {summary.rows.filter((row) => row.deliveries.length > 0).map((row) => (
                     <details key={row.courier.id}>
-                      <summary><span><strong>{row.courier.name}</strong><small>{row.deliveries.length} entrega(s)</small></span><b>{(row.totalDistanceMeters / 1000).toFixed(1)} km · {money(row.receivedCents)}</b></summary>
-                      <div className="rd-ledger-table-wrap"><table><thead><tr><th>Pedido</th><th>Tempo até cliente</th><th>Pagamento</th><th>Recebido / troco</th><th>Ida / volta</th><th>SLA</th><th>Retorno</th></tr></thead><tbody>{row.deliveries.map((delivery) => <tr key={delivery.id}><td><strong>{delivery.code}</strong><small>{money(delivery.totalCents)}</small></td><td>{delivery.travelMinutes == null ? '—' : `${delivery.travelMinutes} min`}<small>{new Date(delivery.deliveredAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small></td><td>{paymentLabel[delivery.paymentMethod ?? delivery.paymentStatus] ?? delivery.paymentStatus}<small>{delivery.cashRegisterId ? 'vinculado ao caixa' : 'sem caixa vinculado'}</small></td><td>{money(delivery.receivedCents)}<small>{money(delivery.changeCents)} troco</small></td><td>{(delivery.outboundMeters / 1000).toFixed(1)} / {(delivery.returnMeters / 1000).toFixed(1)} km<small>{(delivery.totalMeters / 1000).toFixed(1)} km total</small></td><td>{delivery.onTime == null ? '—' : delivery.onTime ? 'No prazo' : 'Atrasada'}</td><td>{delivery.returnedAt ? 'Confirmado' : 'Pendente'}<small>{delivery.returnMinutes == null ? '—' : `${delivery.returnMinutes} min`}</small></td></tr>)}</tbody></table></div>
+                      <summary><span><strong>{row.courier.name}</strong><small>{t('delivery.couriers.ledger.deliveriesCount', { count: row.deliveries.length })}</small></span><b>{(row.totalDistanceMeters / 1000).toFixed(1)} km · {money(row.receivedCents)}</b></summary>
+                      <div className="rd-ledger-table-wrap"><table><thead><tr><th>{t('delivery.couriers.ledger.colOrder')}</th><th>{t('delivery.couriers.ledger.colTimeToCustomer')}</th><th>{t('delivery.couriers.ledger.colPayment')}</th><th>{t('delivery.couriers.ledger.colReceivedChange')}</th><th>{t('delivery.couriers.ledger.colOutReturn')}</th><th>{t('delivery.couriers.ledger.colSla')}</th><th>{t('delivery.couriers.ledger.colReturn')}</th></tr></thead><tbody>{row.deliveries.map((delivery) => <tr key={delivery.id}><td><strong>{delivery.code}</strong><small>{money(delivery.totalCents)}</small></td><td>{delivery.travelMinutes == null ? '—' : `${delivery.travelMinutes} min`}<small>{new Date(delivery.deliveredAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small></td><td>{paymentLabelKey[delivery.paymentMethod ?? delivery.paymentStatus] ? t(paymentLabelKey[delivery.paymentMethod ?? delivery.paymentStatus]) : delivery.paymentStatus}<small>{delivery.cashRegisterId ? t('delivery.couriers.ledger.linkedCash') : t('delivery.couriers.ledger.noCash')}</small></td><td>{money(delivery.receivedCents)}<small>{t('delivery.couriers.ledger.changeSuffix', { value: money(delivery.changeCents) })}</small></td><td>{(delivery.outboundMeters / 1000).toFixed(1)} / {(delivery.returnMeters / 1000).toFixed(1)} km<small>{t('delivery.couriers.ledger.totalKm', { km: (delivery.totalMeters / 1000).toFixed(1) })}</small></td><td>{delivery.onTime == null ? '—' : delivery.onTime ? t('delivery.couriers.ledger.onTime') : t('delivery.couriers.ledger.lateFem')}</td><td>{delivery.returnedAt ? t('delivery.couriers.ledger.returnConfirmed') : t('delivery.couriers.ledger.returnPending')}<small>{delivery.returnMinutes == null ? '—' : `${delivery.returnMinutes} min`}</small></td></tr>)}</tbody></table></div>
                     </details>
                   ))}
                 </section>

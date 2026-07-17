@@ -1,14 +1,14 @@
 {
   "generatedBy": "scripts/check-token-adoption.mjs",
-  "substrateBytes": 578397,
+  "substrateBytes": 569638,
   "areas": {
+    "components/brain": {
+      "legacyVarRefs": 5,
+      "tsxHexLiterals": 32
+    },
     "components/table-action": {
       "legacyVarRefs": 7,
       "tsxHexLiterals": 0
-    },
-    "components/brain": {
-      "legacyVarRefs": 5,
-      "tsxHexLiterals": 39
     },
     "legacy-css/settings.css": {
       "legacyVarRefs": 3,
@@ -28,18 +28,18 @@
     },
     "pages": {
       "legacyVarRefs": 6,
-      "tsxHexLiterals": 32
+      "tsxHexLiterals": 24
     },
     "ui": {
       "legacyVarRefs": 4,
       "tsxHexLiterals": 0
     },
-    "features/floor": {
-      "legacyVarRefs": 6,
-      "tsxHexLiterals": 0
-    },
     "components/floor-map": {
       "legacyVarRefs": 5,
+      "tsxHexLiterals": 0
+    },
+    "features/floor": {
+      "legacyVarRefs": 6,
       "tsxHexLiterals": 0
     },
     "legacy-css/alerts.css": {
@@ -88,7 +88,7 @@
     },
     "components/delivery": {
       "legacyVarRefs": 0,
-      "tsxHexLiterals": 19
+      "tsxHexLiterals": 16
     },
     "components/documents": {
       "legacyVarRefs": 0,

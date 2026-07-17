@@ -19,6 +19,7 @@ import {
   Users,
 } from "lucide-react";
 import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import {
   ApiError,
   api,
@@ -26,6 +27,7 @@ import {
   type CustomerHistory,
 } from "../../lib/api";
 import { Modal } from "../../ui/components";
+import { Skeleton } from "../../ui/components/Skeleton";
 
 type CustomersCenterProps = {
   token: string | null;
@@ -57,6 +59,7 @@ export function CustomersCenter({
   canView,
   canManage,
 }: CustomersCenterProps) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -133,12 +136,12 @@ export function CustomersCenter({
     onError: (error) => {
       if (error instanceof ApiError && error.status === 409) {
         const payload = error.payload as { message?: string } | undefined;
-        setFormError(payload?.message ?? "Possível cliente duplicado.");
+        setFormError(payload?.message ?? t("customers.errors.duplicate"));
         setDuplicateAck(true);
         return;
       }
       setFormError(
-        error instanceof Error ? error.message : "Erro ao salvar cliente.",
+        error instanceof Error ? error.message : t("customers.errors.save"),
       );
     },
   });
@@ -167,8 +170,8 @@ export function CustomersCenter({
     return (
       <div className="cc-empty-card">
         <Users size={26} />
-        <strong>Sem acesso aos clientes</strong>
-        <span>Você não tem permissão para visualizar a base de clientes.</span>
+        <strong>{t("customers.noAccessTitle")}</strong>
+        <span>{t("customers.noAccessText")}</span>
       </div>
     );
   }
@@ -198,24 +201,24 @@ export function CustomersCenter({
         <div>
           <span className="cc-kicker">
             <Users size={13} />
-            Pessoas
+            {t("customers.kicker")}
           </span>
-          <h2>Clientes</h2>
-          <p>Quem é o cliente, quando veio e o que prefere — tudo em um lugar.</p>
+          <h2>{t("customers.title")}</h2>
+          <p>{t("customers.subtitle")}</p>
         </div>
         {canManage && (
           <button className="cust-primary" onClick={openCreate}>
             <UserPlus size={16} />
-            Novo cliente
+            {t("customers.newCustomer")}
           </button>
         )}
       </header>
 
       <div className="cust-metrics">
-        <Metric label="Cadastrados" value={String(metrics.total)} />
-        <Metric label="Visita recente (30d)" value={String(metrics.recent)} />
+        <Metric label={t("customers.metricRegistered")} value={String(metrics.total)} />
+        <Metric label={t("customers.metricRecentVisit")} value={String(metrics.recent)} />
         <Metric
-          label="Ticket médio"
+          label={t("customers.metricAvgTicket")}
           value={metrics.avg > 0 ? formatMoney(metrics.avg) : "—"}
         />
       </div>
@@ -227,21 +230,41 @@ export function CustomersCenter({
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar por nome, telefone ou email"
+              placeholder={t("customers.searchPlaceholder")}
             />
           </label>
 
           <div className="cust-list">
             {listQuery.isLoading ? (
-              <div className="cust-muted">Carregando clientes…</div>
+              <div role="status">
+                <span className="ros-sr-only">{t("customers.loading")}</span>
+                <div
+                  aria-hidden="true"
+                  style={{ display: "grid", gap: 14, padding: 10 }}
+                >
+                  {[64, 46, 72, 54, 66].map((width, index) => (
+                    <div
+                      key={index}
+                      style={{ display: "flex", alignItems: "center", gap: 11 }}
+                    >
+                      <Skeleton width={34} height={34} radius="50%" />
+                      <span style={{ flex: 1, display: "grid", gap: 6 }}>
+                        <Skeleton width={`${width}%`} height={12} />
+                        <Skeleton width={`${Math.max(28, width - 26)}%`} height={9} />
+                      </span>
+                      <Skeleton width={52} height={10} />
+                    </div>
+                  ))}
+                </div>
+              </div>
             ) : customers.length === 0 ? (
               <div className="cust-empty">
                 <Users size={24} />
-                <strong>Nenhum cliente encontrado</strong>
+                <strong>{t("customers.emptyTitle")}</strong>
                 <span>
                   {debounced
-                    ? "Tente outro termo de busca."
-                    : "Crie clientes para acompanhar histórico, reservas e preferências."}
+                    ? t("customers.emptySearchHint")
+                    : t("customers.emptyCreateHint")}
                 </span>
               </div>
             ) : (
@@ -261,14 +284,14 @@ export function CustomersCenter({
                   <span className="cust-row-main">
                     <strong>{customer.name}</strong>
                     <small>
-                      {customer.phone || customer.email || "Sem contato"}
+                      {customer.phone || customer.email || t("customers.noContact")}
                     </small>
                   </span>
                   <span className="cust-row-meta">
                     {customer.lastVisitAt ? (
                       <em>{formatDate(customer.lastVisitAt)}</em>
                     ) : (
-                      <em className="is-faded">Sem visita</em>
+                      <em className="is-faded">{t("customers.noVisit")}</em>
                     )}
                     {(customer.totalSpentCents ?? 0) > 0 && (
                       <b>{formatMoney(customer.totalSpentCents ?? 0)}</b>
@@ -298,8 +321,8 @@ export function CustomersCenter({
           ) : (
             <div className="cust-empty">
               <Users size={26} />
-              <strong>Selecione um cliente</strong>
-              <span>Escolha um cliente na lista para ver o histórico.</span>
+              <strong>{t("customers.selectTitle")}</strong>
+              <span>{t("customers.selectHint")}</span>
             </div>
           )}
         </section>
@@ -346,6 +369,7 @@ function CustomerDetail({
   onEdit: () => void;
   onAddNote: (note: string, important: boolean) => Promise<void>;
 }) {
+  const { t } = useTranslation();
   const [noteDraft, setNoteDraft] = useState("");
   const [important, setImportant] = useState(false);
   const [savingNote, setSavingNote] = useState(false);
@@ -400,19 +424,19 @@ function CustomerDetail({
         {canManage && (
           <button className="cust-ghost" onClick={onEdit}>
             <Pencil size={14} />
-            Editar
+            {t("customers.detail.edit")}
           </button>
         )}
       </div>
 
       <div className="cust-stats">
-        <Stat label="Visitas" value={String(history?.visitsCount ?? 0)} />
+        <Stat label={t("customers.detail.visits")} value={String(history?.visitsCount ?? 0)} />
         <Stat
-          label="Total gasto"
+          label={t("customers.detail.totalSpent")}
           value={formatMoney(history?.totalSpentCents ?? 0)}
         />
         <Stat
-          label="Ticket médio"
+          label={t("customers.metricAvgTicket")}
           value={
             history?.averageTicketCents
               ? formatMoney(history.averageTicketCents)
@@ -420,14 +444,14 @@ function CustomerDetail({
           }
         />
         <Stat
-          label="Última visita"
+          label={t("customers.detail.lastVisit")}
           value={
-            history?.lastVisitAt ? formatDate(history.lastVisitAt) : "Nunca"
+            history?.lastVisitAt ? formatDate(history.lastVisitAt) : t("customers.detail.never")
           }
         />
-        <Stat label="Reservas" value={String(history?.reservationsCount ?? 0)} />
+        <Stat label={t("customers.detail.reservations")} value={String(history?.reservationsCount ?? 0)} />
         <Stat
-          label="Mesa preferida"
+          label={t("customers.detail.favoriteTable")}
           value={history?.favoriteTable ?? "—"}
         />
       </div>
@@ -436,7 +460,7 @@ function CustomerDetail({
         <div className="cust-section">
           <span className="cc-kicker">
             <StickyNote size={13} />
-            Notas e preferências
+            {t("customers.notes.kicker")}
           </span>
 
           {canManage && (
@@ -444,13 +468,13 @@ function CustomerDetail({
               <input
                 value={noteDraft}
                 onChange={(e) => setNoteDraft(e.target.value)}
-                placeholder="Ex: prefere mesa na janela, alergia a camarão…"
+                placeholder={t("customers.notes.placeholder")}
               />
               <button
                 type="button"
                 className={important ? "cust-imp is-on" : "cust-imp"}
                 onClick={() => setImportant((v) => !v)}
-                title="Marcar como importante"
+                title={t("customers.notes.markImportant")}
               >
                 <Star size={15} />
               </button>
@@ -462,7 +486,7 @@ function CustomerDetail({
 
           <div className="cust-notes">
             {(customer.notes ?? []).length === 0 ? (
-              <div className="cust-muted">Sem notas ainda.</div>
+              <div className="cust-muted">{t("customers.notes.empty")}</div>
             ) : (
               (customer.notes ?? []).map((note) => (
                 <div
@@ -481,24 +505,24 @@ function CustomerDetail({
         <div className="cust-section">
           <span className="cc-kicker">
             <Clock size={13} />
-            Visitas recentes
+            {t("customers.visits.kicker")}
           </span>
           <div className="cust-history">
             {!history || history.recentSessions.length === 0 ? (
-              <div className="cust-muted">Nenhuma visita registrada.</div>
+              <div className="cust-muted">{t("customers.visits.empty")}</div>
             ) : (
               history.recentSessions.map((session) => (
                 <div key={session.id} className="cust-visit">
                   <div className="cust-visit-main">
                     <strong>
                       {session.table
-                        ? (session.table.name ?? `Mesa ${session.table.code}`)
-                        : "Sessão"}
+                        ? (session.table.name ?? t("customers.visits.table", { code: session.table.code }))
+                        : t("customers.visits.session")}
                     </strong>
                     <small>
                       {formatDateTime(session.openedAt)} ·{" "}
-                      {session.partySize ?? "—"} pessoa(s) ·{" "}
-                      {session.ordersCount} pedido(s)
+                      {session.partySize ?? "—"} {t("customers.visits.peopleUnit")} ·{" "}
+                      {t("customers.visits.orders", { count: session.ordersCount })}
                     </small>
                   </div>
                   <span className="cust-visit-value">
@@ -541,6 +565,7 @@ function CustomerFormDialog({
   onClose: () => void;
   onSubmit: () => void;
 }) {
+  const { t } = useTranslation();
   const formId = useId();
 
   function field<K extends keyof FormState>(key: K, value: FormState[K]) {
@@ -549,8 +574,8 @@ function CustomerFormDialog({
 
   return (
     <Modal
-      title={form.id ? "Editar cliente" : "Novo cliente"}
-      subtitle="Identificação, contato e preferências do cliente"
+      title={form.id ? t("customers.dialog.editTitle") : t("customers.newCustomer")}
+      subtitle={t("customers.dialog.subtitle")}
       size="md"
       onClose={onClose}
       className="cust-modal cust-modal-v2"
@@ -559,7 +584,7 @@ function CustomerFormDialog({
       footer={
         <>
           <button type="button" className="cust-ghost" onClick={onClose}>
-            Cancelar
+            {t("customers.dialog.cancel")}
           </button>
           <button
             type="submit"
@@ -568,12 +593,12 @@ function CustomerFormDialog({
             disabled={saving}
           >
             {saving
-              ? "Salvando…"
+              ? t("common.saving")
               : duplicateAck
-                ? "Criar mesmo assim"
+                ? t("customers.dialog.createAnyway")
                 : form.id
-                  ? "Salvar"
-                  : "Criar cliente"}
+                  ? t("customers.dialog.save")
+                  : t("customers.dialog.create")}
           </button>
         </>
       }
@@ -587,19 +612,19 @@ function CustomerFormDialog({
         }}
       >
           <label>
-            Nome*
+            {t("customers.dialog.name")}
             <input
               autoFocus
               value={form.name}
               onChange={(e) => field("name", e.target.value)}
-              placeholder="Nome do cliente"
+              placeholder={t("customers.dialog.namePlaceholder")}
               required
             />
           </label>
 
           <div className="cust-form-row">
             <label>
-              Telefone
+              {t("customers.dialog.phone")}
               <input
                 value={form.phone}
                 onChange={(e) => field("phone", e.target.value)}
@@ -607,7 +632,7 @@ function CustomerFormDialog({
               />
             </label>
             <label>
-              Email
+              {t("customers.dialog.email")}
               <input
                 type="email"
                 value={form.email}
@@ -618,7 +643,7 @@ function CustomerFormDialog({
           </div>
 
           <label>
-            Nascimento
+            {t("customers.dialog.birthDate")}
             <input
               type="date"
               value={form.birthDate}
@@ -628,11 +653,11 @@ function CustomerFormDialog({
 
           {!form.id && (
             <label>
-              Nota inicial
+              {t("customers.dialog.initialNote")}
               <input
                 value={form.note}
                 onChange={(e) => field("note", e.target.value)}
-                placeholder="Preferência, observação… (opcional)"
+                placeholder={t("customers.dialog.initialNotePlaceholder")}
               />
             </label>
           )}
@@ -641,7 +666,7 @@ function CustomerFormDialog({
             <div className="cust-form-error" role="alert">
               {error}
               {duplicateAck && (
-                <span>Clique em salvar novamente para criar mesmo assim.</span>
+                <span>{t("customers.dialog.duplicateHint")}</span>
               )}
             </div>
           )}

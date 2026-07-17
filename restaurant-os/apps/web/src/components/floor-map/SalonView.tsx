@@ -1,8 +1,8 @@
 /* -------------------------------------------------------------------------- */
-/* Salão vivo — planta espacial operacional do restaurante.                    */
-/* Usa coordenadas persistidas do FloorMap e projeta somente posições ausentes, */
-/* mantendo zonas, objetos, estações e inteligência sobre a operação real.      */
-/* Mesas/sessões/pedidos/conta continuam vindo dos contratos operacionais.      */
+/* Salao vivo — planta espacial operacional do restaurante.                    */
+/* Usa coordenadas persistidas do FloorMap e projeta somente posicoes ausentes, */
+/* mantendo zonas, objetos, estacoes e inteligencia sobre a operacao real.      */
+/* Mesas/sessoes/pedidos/conta continuam vindo dos contratos operacionais.      */
 /* -------------------------------------------------------------------------- */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -27,6 +27,8 @@ import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import {
   api,
   type AiVerdict,
@@ -100,12 +102,12 @@ type SalonViewProps = {
   token: string | null;
   tables: RestaurantTable[];
   canEdit: boolean;
-  /** `ai.decisionId` presente = abertura veio de uma recomendação do cérebro. */
+  /** `ai.decisionId` presente = abertura veio de uma recomendacao do cerebro. */
   onOpenTable: (tableId: string, ai?: { decisionId: string }) => void;
   onEditMap: () => void;
 };
 
-/** Item do hero: recomendação do cérebro (briefing) ou insight local (fallback). */
+/** Item do hero: recomendacao do cerebro (briefing) ou insight local (fallback). */
 type HeroItem = {
   id: string;
   text: string;
@@ -120,15 +122,19 @@ function extractTableRef(evidenceRefs: string[]): string | null {
   return ref ? ref.slice("table:".length) : null;
 }
 
-const statusLabel: Record<TableStatus, string> = {
-  AVAILABLE: "Livre",
-  OCCUPIED: "Ocupada",
-  WAITING_SERVICE: "Chamando",
-  ORDER_IN_PROGRESS: "Em preparo",
-  WAITING_PAYMENT: "Pagamento",
-  DIRTY: "Suja",
-  BLOCKED: "Bloqueada",
+const statusLabelKeys: Record<TableStatus, string> = {
+  AVAILABLE: "available",
+  OCCUPIED: "occupied",
+  WAITING_SERVICE: "waitingService",
+  ORDER_IN_PROGRESS: "orderInProgress",
+  WAITING_PAYMENT: "waitingPayment",
+  DIRTY: "dirty",
+  BLOCKED: "blocked",
 };
+
+function statusLabelOf(t: TFunction, status: TableStatus) {
+  return t(`floor.status.${statusLabelKeys[status]}`);
+}
 
 const statusToneVar: Record<TableStatus, string> = {
   AVAILABLE: "var(--ros-table-available)",
@@ -192,22 +198,27 @@ type SalonSpatialPlan = {
   projectedTableCount: number;
 };
 
-const spatialObjectLabels: Record<string, string> = {
-  wall: "Parede",
-  divider: "Divisória",
-  door: "Porta",
-  window: "Janela",
-  bar: "Bar",
-  kitchen: "Cozinha",
-  cashier: "Caixa",
-  bathroom: "Banheiro",
-  plant: "Planta",
-  sofa: "Sofá",
-  area: "Área",
-  text: "Identificação",
-  entrance: "Entrada",
-  exit: "Saída",
+const spatialObjectLabelKeys: Record<string, string> = {
+  wall: "wall",
+  divider: "divider",
+  door: "door",
+  window: "window",
+  bar: "bar",
+  kitchen: "kitchen",
+  cashier: "cashier",
+  bathroom: "bathroom",
+  plant: "plant",
+  sofa: "sofa",
+  area: "area",
+  text: "identification",
+  entrance: "entrance",
+  exit: "exit",
 };
+
+function spatialObjectLabel(t: TFunction, type: string): string | undefined {
+  const key = spatialObjectLabelKeys[type];
+  return key ? t(`floor.objectType.${key}`) : undefined;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -297,6 +308,7 @@ function normalizeSpatialObject(
   source: Record<string, unknown>,
   index: number,
   legacyTopLeft: boolean,
+  t: TFunction,
 ): SalonSpatialObject | null {
   const type = safeSpatialType(source.type);
   if (type === "table") return null;
@@ -318,7 +330,7 @@ function normalizeSpatialObject(
   const rawY = boundedNumber(source.y, 100 + index * 24, 0, 6_000);
   const label = recordString(
     source.label,
-    spatialObjectLabels[type] ?? "Objeto do salão",
+    spatialObjectLabel(t, type) ?? t("floor.objectType.salonObject"),
   );
 
   return {
@@ -339,6 +351,7 @@ function normalizeSpatialObject(
 function buildSalonSpatialPlan(
   tables: RestaurantTable[],
   activeMap: FloorMap | null,
+  t: TFunction,
 ): SalonSpatialPlan {
   const mapData = isRecord(activeMap?.data) ? activeMap.data : {};
   const legacyObjects = recordArray(mapData.objects);
@@ -416,13 +429,13 @@ function buildSalonSpatialPlan(
     const type = safeSpatialType(source.type);
     const label = recordString(
       source.label,
-      spatialObjectLabels[type] ?? "",
+      spatialObjectLabel(t, type) ?? "",
     ).toLowerCase();
     return !persistedObjects.some((object) => {
       const persistedType = safeSpatialType(object.type);
       const persistedLabel = recordString(
         object.label,
-        spatialObjectLabels[persistedType] ?? "",
+        spatialObjectLabel(t, persistedType) ?? "",
       ).toLowerCase();
       return (
         persistedType === type &&
@@ -452,7 +465,7 @@ function buildSalonSpatialPlan(
   const seenObjects = new Set<string>();
   const spatialObjects = objectCandidates
     .map(({ source, legacyTopLeft }, index) =>
-      normalizeSpatialObject(source, index, legacyTopLeft),
+      normalizeSpatialObject(source, index, legacyTopLeft, t),
     )
     .filter((object): object is SalonSpatialObject => {
       if (!object) return false;
@@ -507,12 +520,20 @@ function buildSalonSpatialPlan(
   };
 
   if (!hasType("bar"))
-    addSynthetic("projected-bar", "bar", "Bar", 160, 60, 220, 76);
+    addSynthetic(
+      "projected-bar",
+      "bar",
+      t("floor.objectType.bar"),
+      160,
+      60,
+      220,
+      76,
+    );
   if (!hasType("kitchen"))
     addSynthetic(
       "projected-kitchen",
       "kitchen",
-      "Cozinha",
+      t("floor.objectType.kitchen"),
       width - 170,
       62,
       260,
@@ -522,7 +543,7 @@ function buildSalonSpatialPlan(
     addSynthetic(
       "projected-cashier",
       "cashier",
-      "Caixa",
+      t("floor.objectType.cashier"),
       width - 116,
       height - 50,
       156,
@@ -532,7 +553,7 @@ function buildSalonSpatialPlan(
     addSynthetic(
       "projected-entrance",
       "entrance",
-      "Entrada",
+      t("floor.objectType.entrance"),
       width / 2,
       height - 35,
       170,
@@ -550,7 +571,7 @@ function buildSalonSpatialPlan(
   for (const table of spatialTables) {
     const areaId = table.table.floorAreaId ?? "main";
     const group = areaGroups.get(areaId) ?? {
-      label: table.table.floorArea?.name ?? "Salão principal",
+      label: table.table.floorArea?.name ?? t("floor.common.mainArea"),
       tables: [],
     };
     group.tables.push(table);
@@ -616,6 +637,7 @@ export function SalonView({
   onOpenTable,
   onEditMap,
 }: SalonViewProps) {
+  const { t } = useTranslation();
   const { settings: branchSettings } = useBranchSettingsContext();
   const { can } = usePermissions();
   const { connected: realtimeActive } = useRealtime();
@@ -687,7 +709,7 @@ export function SalonView({
     );
   }
 
-  // Cérebro operacional: mesmo queryKey da aba IA → decisão compartilhada,
+  // Cerebro operacional: mesmo queryKey da aba IA → decisao compartilhada,
   // sem duplicar chamadas ao Claude nem inflar o AiDecisionLog.
   const canUseAi = can("report.view");
   const briefingQuery = useQuery({
@@ -696,7 +718,7 @@ export function SalonView({
     enabled: Boolean(token) && canUseAi,
     staleTime: 45_000,
     // Passo 1: dirigido por evento (realtime-query-router invalida ["assistant"]);
-    // o intervalo é só heartbeat lento, e o backend dedupa a decisão por hash.
+    // o intervalo e so heartbeat lento, e o backend dedupa a decisao por hash.
     refetchInterval: realtimeActive ? 2 * 60_000 : 45_000,
   });
   const learningQuery = useQuery({
@@ -712,7 +734,7 @@ export function SalonView({
     staleTime: 60_000,
   });
 
-  // Memória temporal (Fase 8-A): perfil aprendido + previsão de ocupação.
+  // Memoria temporal (Fase 8-A): perfil aprendido + previsao de ocupacao.
   const profileQuery = useQuery({
     queryKey: ["brain", "profile"],
     queryFn: () => api.brainProfile(token as string),
@@ -729,7 +751,7 @@ export function SalonView({
   const operatingProfile = profileQuery.data ?? null;
   const occupancyForecast = forecastQuery.data ?? null;
 
-  // Ações com um clique (Fase 8-C): recomendações executáveis do catálogo.
+  // Acoes com um clique (Fase 8-C): recomendacoes executaveis do catalogo.
   const recommendationsQuery = useQuery({
     queryKey: ["assistant", "recommendations"],
     queryFn: () => api.assistantRecommendations(token as string),
@@ -764,7 +786,7 @@ export function SalonView({
   });
   const actionBusy = applyMutation.isPending || dismissMutation.isPending;
 
-  // Permanência esperada da mesa: mediana APRENDIDA do bucket (dia×hora×grupo);
+  // Permanencia esperada da mesa: mediana APRENDIDA do bucket (dia×hora×grupo);
   // sem perfil/amostra, cai no baseline fixo.
   const expectedStayFor = useCallback(
     (table: RestaurantTable, meta: TableMeta) => {
@@ -799,7 +821,7 @@ export function SalonView({
     },
   });
 
-  // Relógio de 30s: mantém tempos ("2h13") vivos mesmo sem evento novo.
+  // Relogio de 30s: mantem tempos ("2h13") vivos mesmo sem evento novo.
   const [, setClockTick] = useState(0);
   useEffect(() => {
     const id = window.setInterval(
@@ -823,7 +845,8 @@ export function SalonView({
     enabled: Boolean(token),
     retry: false,
   });
-  const layoutName = activeMapQuery.data?.name ?? "Layout principal";
+  const layoutName =
+    activeMapQuery.data?.name ?? t("floor.common.defaultLayout");
 
   const sortedTables = useMemo(
     () =>
@@ -836,8 +859,8 @@ export function SalonView({
   );
 
   const spatialPlan = useMemo(
-    () => buildSalonSpatialPlan(sortedTables, activeMapQuery.data ?? null),
-    [activeMapQuery.data, sortedTables],
+    () => buildSalonSpatialPlan(sortedTables, activeMapQuery.data ?? null, t),
+    [activeMapQuery.data, sortedTables, t],
   );
 
   useEffect(() => {
@@ -879,8 +902,8 @@ export function SalonView({
   );
   const cockpit = useMemo(() => buildFloorCockpit(tables), [tables]);
 
-  // Hero: recomendações REAIS do cérebro (guard + aprendizado aplicados);
-  // regras locais entram só como fallback quando o briefing não tem nada.
+  // Hero: recomendacoes REAIS do cerebro (guard + aprendizado aplicados);
+  // regras locais entram so como fallback quando o briefing nao tem nada.
   const heroItems = useMemo<HeroItem[]>(() => {
     const tableIds = new Set(tables.map((table) => table.id));
     const fromAi: HeroItem[] = (briefing?.recommendations ?? []).map(
@@ -889,7 +912,7 @@ export function SalonView({
         return {
           id: `ai-${briefing?.decisionId}-${index}`,
           text: statement.text,
-          cta: tableId ? "Ir até a mesa" : null,
+          cta: tableId ? t("floor.hero.goToTable") : null,
           tableId: tableId && tableIds.has(tableId) ? tableId : null,
           severity: statement.severity ?? "info",
           fromAi: true,
@@ -905,10 +928,10 @@ export function SalonView({
       severity: "info" as const,
       fromAi: false,
     }));
-  }, [briefing, tables, kpis]);
+  }, [briefing, tables, kpis, t]);
   const insight = heroItems[insightIdx % heroItems.length];
 
-  // Mesas citadas pelo cérebro no briefing atual → selo "IA" no card.
+  // Mesas citadas pelo cerebro no briefing atual → selo "IA" no card.
   const aiTableIds = useMemo(() => {
     const ids = new Set<string>();
     for (const statement of briefing?.recommendations ?? []) {
@@ -941,7 +964,7 @@ export function SalonView({
     staleTime: 60_000,
   });
 
-  // Mesas com reserva confirmada começando entre -15min e +2h.
+  // Mesas com reserva confirmada comecando entre -15min e +2h.
   const reservedTableIds = useMemo(() => {
     const ids = new Set<string>();
     if (!showReservationBadges) return ids;
@@ -956,7 +979,7 @@ export function SalonView({
     return ids;
   }, [reservationsQuery.data, showReservationBadges]);
 
-  const freeLabel = `${kpis.freeSeats} lugares livres`;
+  const freeLabel = t("floor.controls.freeSeats", { count: kpis.freeSeats });
 
   const selectedLayout = selectedTableId
     ? (spatialPlan.tables.find((item) => item.table.id === selectedTableId) ??
@@ -967,7 +990,7 @@ export function SalonView({
     : null;
   const selectedTable = selectedLayout?.table ?? null;
   const selectedStatus = selectedTable
-    ? statusLabel[selectedTable.status]
+    ? statusLabelOf(t, selectedTable.status)
     : null;
   const selectedCustomer = selectedTable?.sessions?.[0]?.customer?.name ?? null;
   const radarActions = [...priorities, ...risks].slice(0, 4);
@@ -1013,10 +1036,10 @@ export function SalonView({
       telemetry.set(table.id, {
         id: table.id,
         code: table.code,
-        name: table.name ?? `Mesa ${table.code}`,
-        areaName: table.floorArea?.name ?? "Salão principal",
+        name: table.name ?? t("floor.common.table", { code: table.code }),
+        areaName: table.floorArea?.name ?? t("floor.common.mainArea"),
         statusKey: table.status.toLowerCase().replaceAll("_", "-"),
-        statusLabel: statusLabel[table.status],
+        statusLabel: statusLabelOf(t, table.status),
         tone: statusToneVar[table.status],
         capacity: table.capacity,
         partySize: meta.partySize || 0,
@@ -1047,6 +1070,7 @@ export function SalonView({
     showCustomerName,
     showReservationBadges,
     showTimers,
+    t,
   ]);
 
   return (
@@ -1054,16 +1078,16 @@ export function SalonView({
       className={`salon-page ros-floor-v2 ros-floor-v3 view-${viewMode}`}
       data-ui-version="3"
     >
-      {/* Um único comando espacial; o título da rota permanece no AppShell. */}
+      {/* Um unico comando espacial; o titulo da rota permanece no AppShell. */}
       <div
         className="salon-controlbar"
-        aria-label="Ferramentas do radar do salão"
+        aria-label={t("floor.controls.toolbarAria")}
       >
         <div className="salon-controlbar-actions">
           <div
             className="ds-tabs"
             role="radiogroup"
-            aria-label="Camada do radar"
+            aria-label={t("floor.controls.layerAria")}
             aria-orientation="horizontal"
           >
             <button
@@ -1079,7 +1103,7 @@ export function SalonView({
               onKeyDown={(event) => handleViewModeKeyDown(event, "operation")}
             >
               <Radar size={14} />
-              Agora
+              {t("floor.controls.modeNow")}
             </button>
             <button
               type="button"
@@ -1092,7 +1116,7 @@ export function SalonView({
               onKeyDown={(event) => handleViewModeKeyDown(event, "xray")}
             >
               <ScanLine size={14} />
-              Riscos
+              {t("floor.controls.modeRisks")}
             </button>
             <button
               type="button"
@@ -1105,7 +1129,7 @@ export function SalonView({
               onKeyDown={(event) => handleViewModeKeyDown(event, "heatmap")}
             >
               <Flame size={14} />
-              Fluxo
+              {t("floor.controls.modeFlow")}
             </button>
           </div>
 
@@ -1113,7 +1137,7 @@ export function SalonView({
             <div
               className="ds-tabs salon-heat-filter"
               role="radiogroup"
-              aria-label="Dimensão do calor"
+              aria-label={t("floor.controls.heatAria")}
               aria-orientation="horizontal"
             >
               {SALON_HEAT_MODES.map((mode) => (
@@ -1135,13 +1159,17 @@ export function SalonView({
           )}
         </div>
 
-        <div className="salon-command-summary" aria-label="Resumo do salão">
+        <div
+          className="salon-command-summary"
+          aria-label={t("floor.controls.summaryAria")}
+        >
           <span>
-            <b>{kpis.activeTables}</b>/{kpis.totalTables} ocupadas
+            <b>{kpis.activeTables}</b>/{kpis.totalTables}{" "}
+            {t("floor.controls.occupiedSuffix")}
           </span>
           <i aria-hidden="true" />
           <span>
-            <b>{kpis.freeSeats}</b> lugares livres
+            <b>{kpis.freeSeats}</b> {t("floor.controls.freeSeatsSuffix")}
           </span>
         </div>
 
@@ -1149,7 +1177,7 @@ export function SalonView({
           <div
             className="salon-surface-switch"
             role="group"
-            aria-label="Forma de visualizar o salão"
+            aria-label={t("floor.controls.surfaceAria")}
           >
             <button
               type="button"
@@ -1158,7 +1186,7 @@ export function SalonView({
               onClick={() => setSurfaceMode("spatial")}
             >
               <MapIcon size={15} />
-              Planta
+              {t("floor.controls.plan")}
             </button>
             <button
               type="button"
@@ -1167,7 +1195,7 @@ export function SalonView({
               onClick={() => setSurfaceMode("list")}
             >
               <List size={15} />
-              Lista
+              {t("floor.controls.list")}
             </button>
           </div>
           {canEdit && (
@@ -1177,14 +1205,14 @@ export function SalonView({
               onClick={onEditMap}
             >
               <Edit3 size={15} />
-              Editar planta
+              {t("floor.controls.editPlan")}
             </button>
           )}
         </div>
       </div>
 
       <div className="salon-body">
-        {/* Piso do salão */}
+        {/* Piso do salao */}
         <section className="salon-floor">
           <div className="salon-floor-head">
             <div className="salon-floor-kicker">
@@ -1192,10 +1220,12 @@ export function SalonView({
               <span>
                 <strong>{layoutName}</strong>
                 <small>
-                  {spatialPlan.persistedTableCount} mesas ancoradas
+                  {t("floor.head.anchored", {
+                    count: spatialPlan.persistedTableCount,
+                  })}
                   {spatialPlan.projectedTableCount > 0
-                    ? ` · ${spatialPlan.projectedTableCount} aguardam posição definitiva`
-                    : " · planta sincronizada"}
+                    ? ` · ${t("floor.head.awaiting", { count: spatialPlan.projectedTableCount })}`
+                    : ` · ${t("floor.head.synced")}`}
                 </small>
               </span>
             </div>
@@ -1205,18 +1235,27 @@ export function SalonView({
                   <BrainCircuit size={15} aria-hidden="true" />
                   <span>
                     <strong>
-                      Capacidade em ~{occupancyForecast.fillsInMin} min
+                      {t("floor.head.forecastCapacity", {
+                        minutes: occupancyForecast.fillsInMin,
+                      })}
                     </strong>
                     <small>
-                      {Math.round(occupancyForecast.confidence * 100)}% de
-                      confiança
+                      {t("floor.head.forecastConfidence", {
+                        percent: Math.round(
+                          occupancyForecast.confidence * 100,
+                        ),
+                      })}
                     </small>
                   </span>
                 </div>
               )}
               <div className="salon-occ">
                 <div className="salon-occ-copy">
-                  <strong>{kpis.occupancyPct}% ocupado</strong>
+                  <strong>
+                    {t("floor.head.occupied", {
+                      percent: kpis.occupancyPct,
+                    })}
+                  </strong>
                   <span>{freeLabel}</span>
                 </div>
                 <div
@@ -1225,7 +1264,7 @@ export function SalonView({
                   aria-valuenow={kpis.occupancyPct}
                   aria-valuemin={0}
                   aria-valuemax={100}
-                  aria-label="Ocupação do salão"
+                  aria-label={t("floor.head.occupancyAria")}
                 >
                   <i style={{ width: `${kpis.occupancyPct}%` }} />
                 </div>
@@ -1250,17 +1289,18 @@ export function SalonView({
           {surfaceMode === "list" && (
             <div
               className="salon-table-list"
-              aria-label={`Mesas de ${layoutName}`}
+              aria-label={t("floor.list.aria", { layout: layoutName })}
             >
               <div className="salon-table-list-head" aria-hidden="true">
-                <span>Mesa</span>
-                <span>Estado</span>
-                <span>Atendimento</span>
-                <span>Conta</span>
+                <span>{t("floor.list.colTable")}</span>
+                <span>{t("floor.list.colStatus")}</span>
+                <span>{t("floor.list.colService")}</span>
+                <span>{t("floor.list.colBill")}</span>
                 <span />
               </div>
               {rows.map(({ table, meta, risk, prediction }) => {
-                const tableName = table.name ?? `Mesa ${table.code}`;
+                const tableName =
+                  table.name ?? t("floor.common.table", { code: table.code });
                 const customerName =
                   table.sessions?.[0]?.customer?.name ?? null;
                 return (
@@ -1274,7 +1314,10 @@ export function SalonView({
                     }
                     onClick={() => setSelectedTableId(table.id)}
                     onDoubleClick={() => onOpenTable(table.id)}
-                    aria-label={`${tableName}, ${statusLabel[table.status]}. Selecionar; clique duas vezes para abrir.`}
+                    aria-label={t("floor.list.rowAria", {
+                      table: tableName,
+                      status: statusLabelOf(t, table.status),
+                    })}
                   >
                     <span className="salon-table-list-identity">
                       <i
@@ -1289,7 +1332,7 @@ export function SalonView({
                       <span>
                         <strong>{tableName}</strong>
                         <small>
-                          {table.floorArea?.name ?? "Salão principal"}
+                          {table.floorArea?.name ?? t("floor.common.mainArea")}
                         </small>
                       </span>
                     </span>
@@ -1302,27 +1345,30 @@ export function SalonView({
                       }
                     >
                       <i aria-hidden="true" />
-                      {statusLabel[table.status]}
+                      {statusLabelOf(t, table.status)}
                     </span>
                     <span className="salon-table-list-service">
                       <strong>
                         {customerName ??
                           (meta.occupied
-                            ? `${meta.partySize || 0} pessoas`
-                            : "Pronta para receber")}
+                            ? t("floor.common.people", {
+                                count: meta.partySize || 0,
+                              })
+                            : t("floor.list.readyToReceive"))}
                       </strong>
                       <small>
                         {meta.occupied
                           ? meta.elapsedLabel
-                          : (prediction?.label ?? "Sem sessão ativa")}
+                          : (prediction?.label ??
+                            t("floor.list.noActiveSession"))}
                       </small>
                     </span>
                     <span className="salon-table-list-bill">
                       <strong>{formatCurrency(meta.billCents)}</strong>
                       <small>
                         {risk.level === "calm"
-                          ? "Fluxo normal"
-                          : `Atenção ${risk.score}%`}
+                          ? t("floor.risk.calm")
+                          : t("floor.risk.attention", { score: risk.score })}
                       </small>
                     </span>
                     <ArrowRight size={16} aria-hidden="true" />
@@ -1332,20 +1378,20 @@ export function SalonView({
               {rows.length === 0 && (
                 <div className="salon-list-empty">
                   <MapIcon size={22} />
-                  Nenhuma mesa configurada.
+                  {t("floor.list.empty")}
                 </div>
               )}
             </div>
           )}
         </section>
 
-        {/* Trilho de inteligência */}
+        {/* Trilho de inteligencia */}
         {isMovementQueueOpen && (
           <button
             type="button"
             className="salon-live-drawer-scrim"
             onClick={closeMovementQueue}
-            aria-label="Fechar fila operacional"
+            aria-label={t("floor.drawer.closeQueue")}
             tabIndex={-1}
           />
         )}
@@ -1357,22 +1403,22 @@ export function SalonView({
             data-floor-movement-drawer
             role="dialog"
             aria-modal="true"
-            aria-label="Fila operacional do salão"
+            aria-label={t("floor.drawer.queueAria")}
             tabIndex={-1}
           >
             <header className="salon-live-drawer-head">
               <span>
                 <ScanLine size={15} aria-hidden="true" />
                 <span>
-                  <small>Radar operacional</small>
-                  <strong>Fila completa</strong>
+                  <small>{t("floor.drawer.radarKicker")}</small>
+                  <strong>{t("floor.drawer.fullQueue")}</strong>
                 </span>
               </span>
               <button
                 type="button"
                 data-autofocus
                 onClick={closeMovementQueue}
-                aria-label="Fechar fila operacional"
+                aria-label={t("floor.drawer.closeQueue")}
               >
                 <X size={17} />
               </button>
@@ -1401,7 +1447,10 @@ export function SalonView({
                     <span className="salon-context-title">
                       <small>{selectedStatus}</small>
                       <strong>
-                        {selectedTable.name ?? `Mesa ${selectedTable.code}`}
+                        {selectedTable.name ??
+                          t("floor.common.table", {
+                            code: selectedTable.code,
+                          })}
                       </strong>
                       {selectedCustomer && <span>{selectedCustomer}</span>}
                     </span>
@@ -1409,29 +1458,29 @@ export function SalonView({
                       type="button"
                       className="salon-context-close"
                       onClick={() => setSelectedTableId(null)}
-                      aria-label="Fechar detalhes da mesa"
+                      aria-label={t("floor.drawer.closeContext")}
                     >
                       <X size={17} />
                     </button>
                   </header>
                   <div className="salon-context-metrics">
                     <span>
-                      <small>Pessoas</small>
+                      <small>{t("floor.common.peopleLabel")}</small>
                       <strong>
                         {selectedRow.meta.partySize || 0}/
                         {selectedTable.capacity}
                       </strong>
                     </span>
                     <span>
-                      <small>Tempo</small>
+                      <small>{t("floor.common.timeLabel")}</small>
                       <strong>
                         {selectedRow.meta.occupied
                           ? selectedRow.meta.elapsedLabel
-                          : "Livre"}
+                          : t("floor.common.freeLabel")}
                       </strong>
                     </span>
                     <span>
-                      <small>Conta</small>
+                      <small>{t("floor.common.billLabel")}</small>
                       <strong>
                         {formatCurrency(selectedRow.meta.billCents)}
                       </strong>
@@ -1440,8 +1489,10 @@ export function SalonView({
                   <div className="salon-context-signal">
                     <span className={`level-${selectedRow.risk.level}`}>
                       {selectedRow.risk.level === "calm"
-                        ? "Fluxo normal"
-                        : `Atenção ${selectedRow.risk.score}%`}
+                        ? t("floor.risk.calm")
+                        : t("floor.risk.attention", {
+                            score: selectedRow.risk.score,
+                          })}
                     </span>
                     {selectedRow.prediction && (
                       <small>{selectedRow.prediction.label}</small>
@@ -1452,7 +1503,7 @@ export function SalonView({
                     className="salon-context-open"
                     onClick={() => onOpenTable(selectedTable.id)}
                   >
-                    Abrir atendimento
+                    {t("floor.common.openService")}
                     <ArrowRight size={16} />
                   </button>
                 </>
@@ -1462,10 +1513,8 @@ export function SalonView({
                     <Radar size={18} />
                   </span>
                   <div>
-                    <strong>Radar espacial</strong>
-                    <small>
-                      Selecione uma mesa para ler o contexto sem sair da planta.
-                    </small>
+                    <strong>{t("floor.drawer.emptyTitle")}</strong>
+                    <small>{t("floor.drawer.emptyHint")}</small>
                   </div>
                 </div>
               )}
@@ -1475,7 +1524,7 @@ export function SalonView({
               <div className="salon-hero-top">
                 <span className="salon-hero-kicker">
                   <i aria-hidden="true" />
-                  Inteligência ao vivo
+                  {t("floor.hero.kicker")}
                 </span>
                 <span className="salon-hero-badges">
                   {insight?.fromAi && (
@@ -1483,18 +1532,18 @@ export function SalonView({
                       className="salon-hero-source"
                       title={
                         briefing?.source === "llm"
-                          ? "Recomendação redigida pelo Claude sobre evidência real, validada pelo guard"
-                          : "Recomendação determinística sobre evidência real, validada pelo guard"
+                          ? t("floor.hero.sourceLlmTitle")
+                          : t("floor.hero.sourceRulesTitle")
                       }
                     >
                       <BrainCircuit size={12} />
                       {briefing?.source === "llm"
-                        ? "IA · Claude"
-                        : "IA · regras"}
+                        ? t("floor.hero.sourceLlm")
+                        : t("floor.hero.sourceRules")}
                     </span>
                   )}
                   <span className="salon-hero-pill">
-                    {actionCount} {actionCount === 1 ? "ação" : "ações"}
+                    {t("floor.hero.actions", { count: actionCount })}
                   </span>
                 </span>
               </div>
@@ -1520,14 +1569,14 @@ export function SalonView({
                   }}
                   disabled={!insight?.tableId}
                 >
-                  {insight?.cta ?? "Ver no salão"}
+                  {insight?.cta ?? t("floor.hero.seeSalon")}
                   <ArrowRight size={14} />
                 </button>
                 {insight?.fromAi && decisionId && !givenVerdict && (
                   <span className="salon-hero-verdicts">
                     <button
                       type="button"
-                      title="A recomendação foi útil e será resolvida"
+                      title={t("floor.hero.resolveTitle")}
                       disabled={feedbackMutation.isPending}
                       onClick={() =>
                         feedbackMutation.mutate({
@@ -1540,11 +1589,11 @@ export function SalonView({
                       }
                     >
                       <Check size={13} />
-                      Resolver
+                      {t("floor.hero.resolve")}
                     </button>
                     <button
                       type="button"
-                      title="A recomendação não se aplica agora"
+                      title={t("floor.hero.ignoreTitle")}
                       disabled={feedbackMutation.isPending}
                       onClick={() =>
                         feedbackMutation.mutate({
@@ -1557,7 +1606,7 @@ export function SalonView({
                       }
                     >
                       <X size={13} />
-                      Ignorar
+                      {t("floor.hero.ignore")}
                     </button>
                   </span>
                 )}
@@ -1565,47 +1614,55 @@ export function SalonView({
                   <span className="salon-hero-verdict-done">
                     <Check size={12} />
                     {givenVerdict === "ACCEPTED"
-                      ? "Marcada para resolver"
-                      : "Ignorada"}{" "}
-                    · a IA aprende
+                      ? t("floor.hero.markedResolve")
+                      : t("floor.hero.ignored")}{" "}
+                    {t("floor.hero.aiLearns")}
                   </span>
                 )}
               </div>
               <div className="salon-hero-divider" aria-hidden="true" />
               <div className="salon-hero-kpis">
                 <div>
-                  <span>Ticket médio</span>
+                  <span>{t("floor.hero.avgTicket")}</span>
                   <strong>{formatCurrency(kpis.avgTicketCents)}</strong>
                 </div>
                 <div>
-                  <span>Tempo médio</span>
+                  <span>{t("floor.hero.avgTime")}</span>
                   <strong>
                     {kpis.avgStayMin ? formatElapsed(kpis.avgStayMin) : "—"}
                   </strong>
                 </div>
                 <div>
                   <span>
-                    {kpis.staleSessions > 0 ? "Revisar" : "Liberando"}
+                    {kpis.staleSessions > 0
+                      ? t("floor.hero.review")
+                      : t("floor.hero.releasing")}
                   </span>
                   <strong>
                     {kpis.staleSessions > 0
-                      ? `${kpis.staleSessions} ${kpis.staleSessions === 1 ? "sessão" : "sessões"}`
-                      : `${kpis.releasingSoon} ${kpis.releasingSoon === 1 ? "mesa" : "mesas"}`}
+                      ? t("floor.hero.staleSessions", {
+                          count: kpis.staleSessions,
+                        })
+                      : t("floor.hero.releasingTables", {
+                          count: kpis.releasingSoon,
+                        })}
                   </strong>
                 </div>
               </div>
               {canUseAi && learningQuery.data && (
                 <div className="salon-hero-memory">
                   <BrainCircuit size={12} />
-                  Memória da filial: {learningQuery.data.decisions} decisões ·{" "}
-                  {learningQuery.data.feedbacks} vereditos
+                  {t("floor.hero.memory", {
+                    decisions: learningQuery.data.decisions,
+                    feedbacks: learningQuery.data.feedbacks,
+                  })}
                   {evalQuery.data?.acceptanceRate != null &&
-                    ` · ${Math.round(evalQuery.data.acceptanceRate * 100)}% aceitação`}
+                    ` · ${t("floor.hero.memoryAcceptance", { percent: Math.round(evalQuery.data.acceptanceRate * 100) })}`}
                   {evalQuery.data?.resolution &&
                     evalQuery.data.resolution.rate !== null &&
-                    ` · ${Math.round(evalQuery.data.resolution.rate * 100)}% resolvidas${
+                    ` · ${t("floor.hero.memoryResolved", { percent: Math.round(evalQuery.data.resolution.rate * 100) })}${
                       evalQuery.data.resolution.avgMinutes
-                        ? ` em ~${evalQuery.data.resolution.avgMinutes}min`
+                        ? ` ${t("floor.hero.memoryResolvedIn", { minutes: evalQuery.data.resolution.avgMinutes })}`
                         : ""
                     }`}
                 </div>
@@ -1616,17 +1673,17 @@ export function SalonView({
               <div className="salon-card-head">
                 <span className="salon-card-kicker">
                   <ScanLine size={14} />
-                  Próximos movimentos
+                  {t("floor.stream.kicker")}
                 </span>
                 <span className="salon-priority-counts">
-                  {radarActions.length} sinais
+                  {t("floor.stream.signals", { count: radarActions.length })}
                 </span>
               </div>
               <div className="salon-card-rows">
                 {radarActions.length === 0 ? (
                   <div className="salon-card-calm">
                     <Check size={15} />
-                    Salão em ritmo normal.
+                    {t("floor.stream.calm")}
                   </div>
                 ) : (
                   radarActions.map((action) => (
@@ -1641,7 +1698,7 @@ export function SalonView({
               {activity.length > 0 && (
                 <div
                   className="salon-stream-foot"
-                  aria-label="Movimentos recentes"
+                  aria-label={t("floor.stream.recentAria")}
                 >
                   {activity.slice(0, 3).map((entry) => (
                     <span key={entry.id}>
@@ -1661,10 +1718,10 @@ export function SalonView({
                 <div className="salon-card-head">
                   <span className="salon-card-kicker is-accent">
                     <BrainCircuit size={12} />
-                    Ações do cérebro
+                    {t("floor.brain.kicker")}
                   </span>
                   <span className="salon-actions-hint">
-                    1 clique · auditado
+                    {t("floor.brain.hint")}
                   </span>
                 </div>
                 <div className="salon-card-rows">
@@ -1683,7 +1740,7 @@ export function SalonView({
                               decisionId: recommendation.actionData.decisionId,
                             })
                           }
-                          title="Abrir a mesa"
+                          title={t("floor.brain.openTable")}
                         >
                           <strong>{recommendation.title}</strong>
                           <small>{recommendation.description}</small>
@@ -1698,13 +1755,13 @@ export function SalonView({
                                 applyMutation.mutate(recommendation.id)
                               }
                             >
-                              Aplicar
+                              {t("floor.brain.apply")}
                             </button>
                           )}
                           <button
                             type="button"
                             className="salon-action-dismiss"
-                            title="Descartar (a IA aprende)"
+                            title={t("floor.brain.dismissTitle")}
                             disabled={actionBusy}
                             onClick={() =>
                               dismissMutation.mutate(recommendation.id)
@@ -1720,7 +1777,7 @@ export function SalonView({
                     <div className="salon-card-empty">
                       {applyMutation.error instanceof Error
                         ? applyMutation.error.message
-                        : "Não foi possível aplicar — o salão mudou."}
+                        : t("floor.brain.applyError")}
                     </div>
                   )}
                 </div>
@@ -1730,7 +1787,7 @@ export function SalonView({
             <div className="salon-card">
               <div className="salon-card-head">
                 <span className="salon-card-kicker is-danger">
-                  Prioridade agora
+                  {t("floor.cards.priorityNow")}
                 </span>
                 <div className="salon-priority-counts">
                   <span style={{ color: "var(--ros-danger)" }}>
@@ -1751,7 +1808,7 @@ export function SalonView({
                 {priorities.length === 0 ? (
                   <div className="salon-card-calm">
                     <Check size={15} />
-                    Todas as mesas atendidas.
+                    {t("floor.cards.allServed")}
                   </div>
                 ) : (
                   priorities
@@ -1769,12 +1826,14 @@ export function SalonView({
 
             <div className="salon-card">
               <div className="salon-card-head">
-                <span className="salon-card-kicker is-warning">Riscos</span>
+                <span className="salon-card-kicker is-warning">
+                  {t("floor.cards.risks")}
+                </span>
               </div>
               <div className="salon-card-rows">
                 {risks.length === 0 ? (
                   <div className="salon-card-empty">
-                    Nenhum risco aberto no momento.
+                    {t("floor.cards.noRisks")}
                   </div>
                 ) : (
                   risks
@@ -1794,13 +1853,13 @@ export function SalonView({
               <div className="salon-card-head">
                 <span className="salon-card-kicker is-live">
                   <i aria-hidden="true" />
-                  Atividade ao vivo
+                  {t("floor.cards.liveActivity")}
                 </span>
               </div>
               <div className="salon-feed">
                 {activity.length === 0 ? (
                   <div className="salon-card-empty">
-                    Aguardando movimento do salão…
+                    {t("floor.cards.waitingMovement")}
                   </div>
                 ) : (
                   activity.map((entry) => (
@@ -1822,12 +1881,30 @@ export function SalonView({
 
       {/* Legenda */}
       <div className="salon-legend">
-        <LegendDot tone="var(--ros-table-available)" label="Disponível" />
-        <LegendDot tone="var(--ros-table-occupied)" label="Ocupada" />
-        <LegendDot tone="var(--ros-table-progress)" label="Em preparo" />
-        <LegendDot tone="var(--ros-table-payment)" label="Pagamento" />
-        <LegendDot tone="var(--ros-table-dirty)" label="Suja" />
-        <LegendDot tone="var(--ros-table-blocked)" label="Bloqueada" />
+        <LegendDot
+          tone="var(--ros-table-available)"
+          label={t("floor.legend.available")}
+        />
+        <LegendDot
+          tone="var(--ros-table-occupied)"
+          label={t("floor.legend.occupied")}
+        />
+        <LegendDot
+          tone="var(--ros-table-progress)"
+          label={t("floor.legend.preparing")}
+        />
+        <LegendDot
+          tone="var(--ros-table-payment)"
+          label={t("floor.legend.payment")}
+        />
+        <LegendDot
+          tone="var(--ros-table-dirty)"
+          label={t("floor.legend.dirty")}
+        />
+        <LegendDot
+          tone="var(--ros-table-blocked)"
+          label={t("floor.legend.blocked")}
+        />
       </div>
     </div>
   );

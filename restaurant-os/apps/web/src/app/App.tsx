@@ -51,7 +51,7 @@ export function App() {
     return <LoginPage />;
   }
 
-  // Área da plataforma (super-admin): criação/gestão de contas de clientes.
+  // Area da plataforma (super-admin): criacao/gestao de contas de clientes.
   if (path.startsWith("/platform")) {
     return (
       <LazyScreen routePath={path}>
@@ -60,8 +60,8 @@ export function App() {
     );
   }
 
-  // Modo aplicativo do garçom (mobile-first, instalável). Subtree isolado —
-  // o dashboard administrativo não é montado aqui.
+  // Modo aplicativo do garcom (mobile-first, instalavel). Subtree isolado —
+  // o dashboard administrativo nao e montado aqui.
   if (path.startsWith("/waiter")) {
     return (
       <LazyScreen routePath={path}>
@@ -70,7 +70,7 @@ export function App() {
     );
   }
 
-  // Garçom "puro" cai direto no app de salão, sem ver o dashboard.
+  // Garcom "puro" cai direto no app de salao, sem ver o dashboard.
   if (isWaiterOnly(user)) {
     window.location.replace("/waiter/tables");
     return <RestaurantBootScreen routePath="/waiter/tables" phase="redirect" />;

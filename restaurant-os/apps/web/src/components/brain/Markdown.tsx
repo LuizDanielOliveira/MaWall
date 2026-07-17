@@ -1,14 +1,14 @@
 import { Fragment, type ReactNode } from "react";
 
 /**
- * Renderizador de markdown MÍNIMO e seguro (sem dependência): as respostas da
- * Sinapse voltam em markdown (títulos, negrito, listas, tabelas, código).
- * Renderizamos só o subconjunto que o modelo usa — nada de HTML cru.
+ * Renderizador de markdown MINIMO e seguro (sem dependencia): as respostas da
+ * Sinapse voltam em markdown (titulos, negrito, listas, tabelas, codigo).
+ * Renderizamos so o subconjunto que o modelo usa — nada de HTML cru.
  */
 
 function renderInline(text: string, keyPrefix: string): ReactNode[] {
   const nodes: ReactNode[] = [];
-  // negrito **x**, código `x`
+  // negrito **x**, codigo `x`
   const regex = /(\*\*([^*]+)\*\*|`([^`]+)`)/g;
   let last = 0;
   let match: RegExpExecArray | null;
@@ -79,7 +79,7 @@ export function Markdown({ text }: { text: string }) {
   };
   const flushTable = (key: string) => {
     if (tableBuffer.length < 2) {
-      // não era tabela válida → devolve como parágrafos
+      // nao era tabela valida → devolve como paragrafos
       for (const [i, row] of tableBuffer.entries()) {
         blocks.push(<p key={`${key}-p${i}`}>{renderInline(row, `${key}-p${i}`)}</p>);
       }

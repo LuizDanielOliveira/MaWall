@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, ChevronUp, Settings2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { api, type Product } from "../../lib/api";
 import { getMenuErrorMessage } from "../menu/menu.utils";
 
@@ -13,6 +14,7 @@ export function ProductModifierGroupsPanel({
   product: Product;
   canManage: boolean;
 }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -79,7 +81,7 @@ export function ProductModifierGroupsPanel({
         queryClient.invalidateQueries({ queryKey: ["modifier-groups"] }),
       ]);
       setEditing(false);
-      setMessage("Personalização atualizada.");
+      setMessage(t("modifiers.productPanel.updated"));
     } catch (error) {
       setMessage(getMenuErrorMessage(error));
     } finally {
@@ -95,11 +97,13 @@ export function ProductModifierGroupsPanel({
     <section className="product-modifier-panel">
       <header>
         <div>
-          <strong>Personalização</strong>
+          <strong>{t("modifiers.productPanel.title")}</strong>
           <span>
             {associations.length === 0
-              ? "Produto sem escolhas adicionais"
-              : `${associations.length} grupo(s) vinculado(s)`}
+              ? t("modifiers.productPanel.noGroups")
+              : t("modifiers.productPanel.linkedCount", {
+                  count: associations.length,
+                })}
           </span>
         </div>
         {canManage && (
@@ -108,28 +112,31 @@ export function ProductModifierGroupsPanel({
             onClick={() => setEditing((current) => !current)}
           >
             <Settings2 size={14} />
-            {editing ? "Fechar" : "Configurar"}
+            {editing
+              ? t("modifiers.productPanel.close")
+              : t("modifiers.productPanel.configure")}
           </button>
         )}
       </header>
 
       {!editing ? (
         <div className="product-modifier-summary">
-          {associations.length === 0 && <span>Nenhum grupo vinculado.</span>}
+          {associations.length === 0 && (
+            <span>{t("modifiers.productPanel.noneLinked")}</span>
+          )}
           {associations.map((association) => (
             <div key={association.id}>
               <strong>{association.modifierGroup.name}</strong>
               <small>
                 {association.modifierGroup.isRequired
-                  ? "Obrigatório"
-                  : "Opcional"}{" "}
+                  ? t("modifiers.productPanel.required")
+                  : t("modifiers.productPanel.optional")}{" "}
                 ·{" "}
-                {
-                  association.modifierGroup.modifiers.filter(
+                {t("modifiers.productPanel.optionCount", {
+                  count: association.modifierGroup.modifiers.filter(
                     (item) => item.isActive,
-                  ).length
-                }{" "}
-                opção(ões)
+                  ).length,
+                })}
               </small>
             </div>
           ))}
@@ -150,7 +157,9 @@ export function ProductModifierGroupsPanel({
                   <span>
                     <strong>{group.name}</strong>
                     <small>
-                      {group.isRequired ? "Obrigatório" : "Opcional"}
+                      {group.isRequired
+                        ? t("modifiers.productPanel.required")
+                        : t("modifiers.productPanel.optional")}
                     </small>
                   </span>
                 </label>
@@ -160,7 +169,7 @@ export function ProductModifierGroupsPanel({
                       type="button"
                       disabled={position === 0}
                       onClick={() => move(group.id, -1)}
-                      title="Mover para cima"
+                      title={t("modifiers.productPanel.moveUp")}
                     >
                       <ChevronUp size={14} />
                     </button>
@@ -168,7 +177,7 @@ export function ProductModifierGroupsPanel({
                       type="button"
                       disabled={position === selectedGroups.length - 1}
                       onClick={() => move(group.id, 1)}
-                      title="Mover para baixo"
+                      title={t("modifiers.productPanel.moveDown")}
                     >
                       <ChevronDown size={14} />
                     </button>
@@ -185,7 +194,9 @@ export function ProductModifierGroupsPanel({
             onClick={() => void save()}
           >
             <Check size={15} />
-            {saving ? "Salvando..." : "Salvar grupos"}
+            {saving
+              ? t("modifiers.common.saving")
+              : t("modifiers.productPanel.saveGroups")}
           </button>
         </div>
       )}

@@ -2,6 +2,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Grid, Html, Line, Stars } from "@react-three/drei";
 import { Brain as BrainIcon, Orbit as OrbitIcon, Sparkles, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { useTranslation } from "react-i18next";
 import * as THREE from "three";
 import type { PlatformTenant } from "../lib/api";
 import { useImmersiveRenderPolicy } from "../lib/immersive-performance";
@@ -34,7 +35,7 @@ function packetColor(status: number, crystal: boolean): THREE.Color {
 const liftOf = (r: number) => r * 0.17 + 2.2;
 
 // ---------------------------------------------------------------------------
-// Shader das pontes Bifrost — energia fluindo do núcleo até a ilha (GPU).
+// Shader das pontes Bifrost — energia fluindo do nucleo ate a ilha (GPU).
 // ---------------------------------------------------------------------------
 const BIFROST_VERT = /* glsl */ `
   varying vec2 vUv;
@@ -52,14 +53,14 @@ const BIFROST_FRAG = /* glsl */ `
   uniform vec3 uColC;
   varying vec2 vUv;
   void main() {
-    float along = vUv.x;                 // 0 = núcleo, 1 = ilha
-    // pulsos de energia correndo em direção à ilha
+    float along = vUv.x;                 // 0 = nucleo, 1 = ilha
+    // pulsos de energia correndo em direcao a ilha
     float flow = 0.5 + 0.5 * sin((along * 9.0 - uTime * 2.4) * 6.28318);
     flow = pow(flow, 1.6);
-    // gradiente arco-íris (bifrost) deslizando
+    // gradiente arco-iris (bifrost) deslizando
     vec3 col = mix(uColA, uColB, along);
     col = mix(col, uColC, 0.5 + 0.5 * sin(along * 5.0 - uTime * 1.1));
-    float core = smoothstep(0.0, 0.12, along);     // desvanece no núcleo
+    float core = smoothstep(0.0, 0.12, along);     // desvanece no nucleo
     float a = (0.10 + flow * 0.55) * uBright * core;
     gl_FragColor = vec4(col * (0.7 + flow * 0.7), a);
   }
@@ -163,7 +164,7 @@ function FlyControls({
 }
 
 // ===========================================================================
-// NÚCLEO AGI — lattice neural rotativo + corpo brilhante + glow.
+// NUCLEO AGI — lattice neural rotativo + corpo brilhante + glow.
 // ===========================================================================
 function AgiCore({ shared, crystal }: { shared: Shared; crystal: boolean }) {
   const shell = useRef<THREE.Mesh>(null);
@@ -204,7 +205,7 @@ function AgiCore({ shared, crystal }: { shared: Shared; crystal: boolean }) {
 }
 
 // ===========================================================================
-// BRAIN — pacotes de DADOS REAIS (só `pulseBufRef`) viajando núcleo→ilha.
+// BRAIN — pacotes de DADOS REAIS (so `pulseBufRef`) viajando nucleo→ilha.
 // ===========================================================================
 type Packet = { id: string; t: number; speed: number; color: THREE.Color };
 function Brain({ orbits, pulseBufRef, shared, crystal }: { orbits: Map<string, Orbit>; pulseBufRef?: MutableRefObject<PulseEvent[]>; shared: Shared; crystal: boolean }) {
@@ -229,7 +230,7 @@ function Brain({ orbits, pulseBufRef, shared, crystal }: { orbits: Map<string, O
       }
       lastSeq.current = Math.max(lastSeq.current, buf[buf.length - 1].seq);
     }
-    // 2) avança + escreve instâncias
+    // 2) avanca + escreve instancias
     let active = 0;
     const alive: Packet[] = [];
     for (const pk of packets.current) {
@@ -289,7 +290,7 @@ function Brain({ orbits, pulseBufRef, shared, crystal }: { orbits: Map<string, O
 }
 
 // ===========================================================================
-// ILHA — ponte bifrost + nó (planeta/cristal) + ping, em grupo que orbita.
+// ILHA — ponte bifrost + no (planeta/cristal) + ping, em grupo que orbita.
 // ===========================================================================
 function PlanetMesh({ id, color, activityRef, shared }: { id: string; color: string; activityRef: MutableRefObject<Map<string, number>>; shared: Shared }) {
   const haloRef = useRef<THREE.Mesh>(null);
@@ -363,6 +364,7 @@ function PingRing({ id, shared, color }: { id: string; shared: Shared; color: st
 }
 
 function Island({ tenant, orbit, mode, activityRef, shared, reqs }: { tenant: PlatformTenant; orbit: Orbit; mode: Mode; activityRef: MutableRefObject<Map<string, number>>; shared: Shared; reqs: number }) {
+  const { t } = useTranslation();
   const crystal = mode === "crystal";
   const group = useRef<THREE.Group>(null);
   const mat = useRef<THREE.ShaderMaterial>(null);
@@ -404,7 +406,7 @@ function Island({ tenant, orbit, mode, activityRef, shared, reqs }: { tenant: Pl
         <Html position={[0, crystal ? 2.3 : 1.55, 0]} center distanceFactor={28} wrapperClass="pu-label-wrap" zIndexRange={[10, 0]}>
           <div className={`pu-node-label ${crystal ? "is-crystal" : ""}`}>
             <strong>{tenant.name}</strong>
-            <span>{reqs} reqs</span>
+            <span>{t("platformPage.universe.nodeReqs", { count: reqs })}</span>
           </div>
         </Html>
       </group>
@@ -425,6 +427,7 @@ function OrbitRing({ r, color }: { r: number; color: THREE.Color }) {
 }
 
 export default function PlatformUniverse({ tenants, activityRef, countRef, pulseBufRef, pulse, live, onExit }: Props) {
+  const { t } = useTranslation();
   const [mode, setMode] = useState<Mode>("planets");
   const crystal = mode === "crystal";
   const shared = useRef<Shared>({ flash: new Map(), coreFlash: { v: 0 } }).current;
@@ -495,40 +498,40 @@ export default function PlatformUniverse({ tenants, activityRef, countRef, pulse
         <div className="pu-panel pu-hud-tl">
           <span className="pu-brain"><BrainIcon size={19} /></span>
           <div>
-            <div className="pu-kicker">Universo · núcleo AGI</div>
-            <div className="pu-title">Dados reais transitando pelo sistema</div>
+            <div className="pu-kicker">{t("platformPage.universe.kicker")}</div>
+            <div className="pu-title">{t("platformPage.universe.title")}</div>
           </div>
         </div>
 
         <div className="pu-hud-tr">
           <div className="pu-panel pu-modeswitch">
             <button type="button" className={crystal ? "" : "is-active"} onClick={() => setMode("planets")}>
-              <OrbitIcon size={13} /> Planetas
+              <OrbitIcon size={13} /> {t("platformPage.universe.planets")}
             </button>
             <button type="button" className={crystal ? "is-active" : ""} onClick={() => setMode("crystal")}>
-              <Sparkles size={13} /> Cristais
+              <Sparkles size={13} /> {t("platformPage.universe.crystals")}
             </button>
           </div>
           <div className="pu-panel pu-stat">
             <strong>{pulse}</strong>
             <div className="pu-stat-meta">
-              <span>req/s</span>
-              <span className={live ? "pu-live on" : "pu-live"}>{live ? "ao vivo" : "offline"}</span>
+              <span>{t("platformPage.common.reqsPerSec")}</span>
+              <span className={live ? "pu-live on" : "pu-live"}>{live ? t("platformPage.universe.live") : t("platformPage.universe.offline")}</span>
             </div>
           </div>
           <button type="button" className="pu-panel pu-exit" onClick={onExit}>
-            <X size={16} /> Sair <kbd>Esc</kbd>
+            <X size={16} /> {t("platformPage.universe.exit")} <kbd>Esc</kbd>
           </button>
         </div>
 
         <div className="pu-panel pu-controls">
-          <span><kbd>WASD</kbd> caminhar</span>
+          <span><kbd>WASD</kbd> {t("platformPage.universe.walk")}</span>
           <span className="pu-sep" />
-          <span><kbd>Espaço</kbd><kbd>C</kbd> subir · descer</span>
+          <span><kbd>{t("platformPage.universe.space")}</kbd><kbd>C</kbd> {t("platformPage.universe.upDown")}</span>
           <span className="pu-sep" />
-          <span>Arraste para olhar</span>
+          <span>{t("platformPage.universe.dragLook")}</span>
           <span className="pu-sep" />
-          <span>Scroll para aproximar</span>
+          <span>{t("platformPage.universe.scrollZoom")}</span>
         </div>
       </div>
     </div>

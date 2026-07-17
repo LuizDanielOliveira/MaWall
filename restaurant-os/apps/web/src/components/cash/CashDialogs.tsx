@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 import type {
   CashRegisterSummary,
   PaymentMethod,
@@ -40,6 +41,7 @@ export function OpenCashDialog({
   }) => Promise<boolean>;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   const [amount, setAmount] = useState("0,00");
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -48,26 +50,26 @@ export function OpenCashDialog({
     event.preventDefault();
     const openingAmountCents = parseCashMoney(amount);
     if (openingAmountCents < 0) {
-      setError("Informe um valor inicial válido.");
+      setError(t("cash.dialogs.open.errorInvalidAmount"));
       return;
     }
     const saved = await onSave({
       openingAmountCents,
       note: note.trim() || undefined,
     });
-    if (!saved) setError("Não foi possível abrir o caixa.");
+    if (!saved) setError(t("cash.dialogs.open.errorOpenFailed"));
   }
 
   return (
     <CashDialog
-      title="Abrir caixa"
-      subtitle="Informe o dinheiro inicial da gaveta."
+      title={t("cash.dialogs.open.title")}
+      subtitle={t("cash.dialogs.open.subtitle")}
       icon={<CircleDollarSign size={18} />}
       onClose={onClose}
     >
       <form className="cash-form" onSubmit={submit}>
         <label>
-          Valor inicial em dinheiro
+          {t("cash.dialogs.open.openingAmount")}
           <input
             value={amount}
             onChange={(event) => setAmount(event.target.value)}
@@ -76,22 +78,24 @@ export function OpenCashDialog({
           />
         </label>
         <label>
-          Observação
+          {t("cash.dialogs.note")}
           <textarea
             rows={3}
             value={note}
             onChange={(event) => setNote(event.target.value)}
-            placeholder="Opcional"
+            placeholder={t("cash.dialogs.optional")}
           />
         </label>
         {error && <div className="cash-form-error">{error}</div>}
         <footer>
           <button type="button" onClick={onClose}>
-            Cancelar
+            {t("cash.dialogs.cancel")}
           </button>
           <button type="submit" className="is-primary" disabled={saving}>
             <Save size={15} />
-            {saving ? "Abrindo..." : "Abrir caixa"}
+            {saving
+              ? t("cash.dialogs.open.opening")
+              : t("cash.dialogs.open.confirm")}
           </button>
         </footer>
       </form>
@@ -118,6 +122,7 @@ export function CashMovementDialog({
   }) => Promise<boolean>;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   const [type, setType] = useState<CashActionType>(initialType);
   const [direction, setDirection] = useState<"IN" | "OUT">("IN");
   const [amount, setAmount] = useState("0,00");
@@ -126,23 +131,23 @@ export function CashMovementDialog({
   const [error, setError] = useState<string | null>(null);
   const config = {
     IN: {
-      title: "Registrar entrada",
-      subtitle: "Suprimento ou entrada manual em dinheiro.",
+      title: t("cash.dialogs.movement.inTitle"),
+      subtitle: t("cash.dialogs.movement.inSubtitle"),
       icon: <ArrowDownToLine size={18} />,
     },
     OUT: {
-      title: "Registrar saída",
-      subtitle: "Despesa ou retirada operacional identificada.",
+      title: t("cash.dialogs.movement.outTitle"),
+      subtitle: t("cash.dialogs.movement.outSubtitle"),
       icon: <ArrowUpFromLine size={18} />,
     },
     WITHDRAWAL: {
-      title: "Registrar sangria",
-      subtitle: "Retirada de dinheiro para cofre ou segurança.",
+      title: t("cash.dialogs.movement.withdrawalTitle"),
+      subtitle: t("cash.dialogs.movement.withdrawalSubtitle"),
       icon: <Banknote size={18} />,
     },
     ADJUSTMENT: {
-      title: "Ajustar caixa",
-      subtitle: "Correção excepcional com justificativa.",
+      title: t("cash.dialogs.movement.adjustmentTitle"),
+      subtitle: t("cash.dialogs.movement.adjustmentSubtitle"),
       icon: <Scale size={18} />,
     },
   }[type];
@@ -151,11 +156,11 @@ export function CashMovementDialog({
     event.preventDefault();
     const amountCents = parseCashMoney(amount);
     if (amountCents <= 0) {
-      setError("Informe um valor maior que zero.");
+      setError(t("cash.dialogs.movement.errorAmount"));
       return;
     }
     if (type !== "IN" && reason.trim().length < 3) {
-      setError("Informe o motivo desta movimentação.");
+      setError(t("cash.dialogs.movement.errorReason"));
       return;
     }
     const saved = await onSave({
@@ -165,7 +170,7 @@ export function CashMovementDialog({
       reason: reason.trim() || undefined,
       note: note.trim() || undefined,
     });
-    if (!saved) setError("Não foi possível registrar a movimentação.");
+    if (!saved) setError(t("cash.dialogs.movement.errorSaveFailed"));
   }
 
   return (
@@ -177,33 +182,37 @@ export function CashMovementDialog({
     >
       <form className="cash-form" onSubmit={submit}>
         <label>
-          Tipo
+          {t("cash.dialogs.movement.type")}
           <select
             value={type}
             onChange={(event) => setType(event.target.value as CashActionType)}
           >
-            <option value="IN">Entrada</option>
-            <option value="OUT">Saída</option>
-            <option value="WITHDRAWAL">Sangria</option>
-            <option value="ADJUSTMENT">Ajuste</option>
+            <option value="IN">{t("cash.movement.in")}</option>
+            <option value="OUT">{t("cash.movement.out")}</option>
+            <option value="WITHDRAWAL">{t("cash.movement.withdrawal")}</option>
+            <option value="ADJUSTMENT">{t("cash.movement.adjustment")}</option>
           </select>
         </label>
         {type === "ADJUSTMENT" && (
           <label>
-            Direção do ajuste
+            {t("cash.dialogs.movement.adjustmentDirection")}
             <select
               value={direction}
               onChange={(event) =>
                 setDirection(event.target.value as "IN" | "OUT")
               }
             >
-              <option value="IN">Aumentar esperado</option>
-              <option value="OUT">Reduzir esperado</option>
+              <option value="IN">
+                {t("cash.dialogs.movement.increaseExpected")}
+              </option>
+              <option value="OUT">
+                {t("cash.dialogs.movement.reduceExpected")}
+              </option>
             </select>
           </label>
         )}
         <label>
-          Valor
+          {t("cash.dialogs.movement.amount")}
           <input
             value={amount}
             onChange={(event) => setAmount(event.target.value)}
@@ -212,32 +221,36 @@ export function CashMovementDialog({
           />
         </label>
         <label>
-          Motivo
+          {t("cash.dialogs.movement.reason")}
           <input
             value={reason}
             onChange={(event) => setReason(event.target.value)}
             placeholder={
-              type === "IN" ? "Ex.: suprimento de troco" : "Obrigatório"
+              type === "IN"
+                ? t("cash.dialogs.movement.reasonPlaceholderIn")
+                : t("cash.dialogs.movement.reasonRequired")
             }
           />
         </label>
         <label>
-          Observação
+          {t("cash.dialogs.note")}
           <textarea
             rows={3}
             value={note}
             onChange={(event) => setNote(event.target.value)}
-            placeholder="Detalhes opcionais"
+            placeholder={t("cash.dialogs.movement.detailsOptional")}
           />
         </label>
         {error && <div className="cash-form-error">{error}</div>}
         <footer>
           <button type="button" onClick={onClose}>
-            Cancelar
+            {t("cash.dialogs.cancel")}
           </button>
           <button type="submit" className="is-primary" disabled={saving}>
             <Save size={15} />
-            {saving ? "Registrando..." : "Confirmar"}
+            {saving
+              ? t("cash.dialogs.movement.registering")
+              : t("cash.dialogs.movement.confirm")}
           </button>
         </footer>
       </form>
@@ -263,6 +276,7 @@ export function CloseCashDialog({
   }) => Promise<boolean>;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   const [counted, setCounted] = useState("");
   const [methodAmounts, setMethodAmounts] = useState<Record<string, string>>(
     () =>
@@ -285,15 +299,15 @@ export function CloseCashDialog({
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (countedCents < 0) {
-      setError("Informe o dinheiro contado.");
+      setError(t("cash.dialogs.close.errorCounted"));
       return;
     }
     if (summary.totals.pendingBillsCount > 0) {
-      setError("Resolva as contas em pagamento antes de fechar.");
+      setError(t("cash.dialogs.close.errorPendingBills"));
       return;
     }
     if (difference !== null && difference !== 0 && note.trim().length < 3) {
-      setError("Explique a diferença da gaveta antes de fechar o caixa.");
+      setError(t("cash.dialogs.close.errorNoteRequired"));
       return;
     }
     const methodConfirmations = confirmableMethods.map((method) => ({
@@ -305,7 +319,7 @@ export function CloseCashDialog({
         (confirmation) => confirmation.confirmedAmountCents < 0,
       )
     ) {
-      setError("Confira os valores informados por método.");
+      setError(t("cash.dialogs.close.errorMethodValues"));
       return;
     }
     const saved = await onSave({
@@ -313,13 +327,13 @@ export function CloseCashDialog({
       note: note.trim() || undefined,
       methodConfirmations,
     });
-    if (!saved) setError("Não foi possível fechar o caixa.");
+    if (!saved) setError(t("cash.dialogs.close.errorCloseFailed"));
   }
 
   return (
     <CashDialog
-      title="Fechar caixa"
-      subtitle="Confira a gaveta antes de encerrar o período."
+      title={t("cash.dialogs.close.title")}
+      subtitle={t("cash.dialogs.close.subtitle")}
       icon={<CircleDollarSign size={18} />}
       onClose={onClose}
       wide
@@ -328,23 +342,21 @@ export function CloseCashDialog({
         <div className="cash-physical-notice">
           <Banknote size={18} />
           <div>
-            <strong>Conte somente o dinheiro físico da gaveta</strong>
-            <span>
-              Pix, cartão, voucher e cortesia não entram no valor contado.
-            </span>
+            <strong>{t("cash.dialogs.close.physicalNoticeTitle")}</strong>
+            <span>{t("cash.dialogs.close.physicalNoticeBody")}</span>
           </div>
         </div>
         <div className="cash-close-summary">
-          <span>Dinheiro físico esperado na gaveta</span>
+          <span>{t("cash.dialogs.close.expectedCash")}</span>
           <strong>{formatCashMoney(summary.cash.expectedCashCents)}</strong>
         </div>
         <label>
-          Dinheiro físico contado na gaveta
+          {t("cash.dialogs.close.countedCash")}
           <input
             value={counted}
             onChange={(event) => setCounted(event.target.value)}
             inputMode="decimal"
-            placeholder="R$ 0,00"
+            placeholder={t("cash.dialogs.close.countedPlaceholder")}
             autoFocus
           />
         </label>
@@ -353,17 +365,15 @@ export function CloseCashDialog({
         <section className="cash-close-methods">
           <header>
             <div>
-              <strong>Conferência por método</strong>
-              <span>
-                Compare o sistema com a maquininha, banco e vouchers.
-              </span>
+              <strong>{t("cash.dialogs.close.methodsTitle")}</strong>
+              <span>{t("cash.dialogs.close.methodsHint")}</span>
             </div>
           </header>
           <div className="cash-close-methods-head">
-            <span>Método</span>
-            <span>Sistema</span>
-            <span>Conferido</span>
-            <span>Diferença</span>
+            <span>{t("cash.common.method")}</span>
+            <span>{t("cash.common.system")}</span>
+            <span>{t("cash.common.confirmed")}</span>
+            <span>{t("cash.common.difference")}</span>
           </div>
           {confirmableMethods.map((method) => {
             const systemAmount = summary.payments[method].amountCents;
@@ -374,7 +384,7 @@ export function CloseCashDialog({
               confirmedAmount < 0 ? null : confirmedAmount - systemAmount;
             return (
               <div className="cash-close-method-row" key={method}>
-                <strong>{paymentMethodLabel[method]}</strong>
+                <strong>{paymentMethodLabel(t, method)}</strong>
                 <span>{formatCashMoney(systemAmount)}</span>
                 <input
                   value={methodAmounts[method] ?? ""}
@@ -385,7 +395,9 @@ export function CloseCashDialog({
                     }))
                   }
                   inputMode="decimal"
-                  aria-label={`Valor conferido de ${paymentMethodLabel[method]}`}
+                  aria-label={t("cash.dialogs.close.confirmedAria", {
+                    method: paymentMethodLabel(t, method),
+                  })}
                 />
                 <span
                   className={
@@ -407,55 +419,54 @@ export function CloseCashDialog({
 
         <section className="cash-close-pending">
           <header>
-            <strong>Pendências antes do fechamento</strong>
-            <span>
-              Contas em pagamento bloqueiam o fechamento. Sessões abertas
-              geram aviso operacional.
-            </span>
+            <strong>{t("cash.dialogs.close.pendingTitle")}</strong>
+            <span>{t("cash.dialogs.close.pendingHint")}</span>
           </header>
           <div>
             <ClosePendingMetric
-              label="Conta solicitada"
+              label={t("cash.dialogs.close.pendingRequested")}
               value={summary.totals.paymentRequestedBillsCount}
               blocking
             />
             <ClosePendingMetric
-              label="Parcialmente paga"
+              label={t("cash.dialogs.close.pendingPartial")}
               value={summary.totals.partiallyPaidBillsCount}
               blocking
             />
             <ClosePendingMetric
-              label="Paga, não fechada"
+              label={t("cash.dialogs.close.pendingPaidUnclosed")}
               value={summary.totals.paidUnclosedBillsCount}
             />
             <ClosePendingMetric
-              label="Sessões abertas"
+              label={t("cash.dialogs.close.pendingOpenSessions")}
               value={summary.totals.openSessionsCount}
             />
           </div>
         </section>
 
         <label>
-          Observação do fechamento{" "}
-          {difference !== null && difference !== 0 ? "(obrigatória)" : ""}
+          {t("cash.dialogs.close.closingNote")}{" "}
+          {difference !== null && difference !== 0
+            ? t("cash.dialogs.close.requiredSuffix")
+            : ""}
           <textarea
             rows={3}
             value={note}
             onChange={(event) => setNote(event.target.value)}
             placeholder={
               difference !== null && difference !== 0
-                ? "Explique a sobra ou falta encontrada"
-                : "Opcional"
+                ? t("cash.dialogs.close.explainDifference")
+                : t("cash.dialogs.optional")
             }
           />
         </label>
         <p className="cash-close-warning">
-          Depois de fechado, este caixa não aceitará novos movimentos.
+          {t("cash.dialogs.close.closeWarning")}
         </p>
         {error && <div className="cash-form-error">{error}</div>}
         <footer>
           <button type="button" onClick={onClose}>
-            Cancelar
+            {t("cash.dialogs.cancel")}
           </button>
           <button
             type="submit"
@@ -463,7 +474,9 @@ export function CloseCashDialog({
             disabled={saving || summary.totals.pendingBillsCount > 0}
           >
             <Save size={15} />
-            {saving ? "Fechando..." : "Fechar caixa"}
+            {saving
+              ? t("cash.dialogs.close.closing")
+              : t("cash.dialogs.close.confirm")}
           </button>
         </footer>
       </form>
@@ -472,6 +485,7 @@ export function CloseCashDialog({
 }
 
 function DifferencePreview({ difference }: { difference: number | null }) {
+  const { t } = useTranslation();
   const state =
     difference === null
       ? "pending"
@@ -482,15 +496,19 @@ function DifferencePreview({ difference }: { difference: number | null }) {
           : "short";
   const message =
     difference === null
-      ? "Informe o valor contado."
+      ? t("cash.dialogs.close.promptCounted")
       : difference === 0
-        ? "Caixa conferido sem diferença."
+        ? t("cash.dialogs.close.noDifference")
         : difference > 0
-          ? `Sobra de ${formatCashMoney(difference)}.`
-          : `Falta de ${formatCashMoney(Math.abs(difference))}.`;
+          ? t("cash.dialogs.close.surplus", {
+              amount: formatCashMoney(difference),
+            })
+          : t("cash.dialogs.close.shortage", {
+              amount: formatCashMoney(Math.abs(difference)),
+            });
   return (
     <div className={`cash-difference-preview is-${state}`}>
-      <span>Diferença da gaveta</span>
+      <span>{t("cash.dialogs.close.differenceLabel")}</span>
       <strong>{difference === null ? "—" : formatCashMoney(difference)}</strong>
       <small>{message}</small>
     </div>
@@ -529,6 +547,7 @@ export function CashDialog({
   wide?: boolean;
   children: ReactNode;
 }) {
+  const { t } = useTranslation();
   const dialogRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
   const subtitleId = useId();
@@ -558,7 +577,11 @@ export function CashDialog({
             <h3 id={titleId}>{title}</h3>
             <p id={subtitleId}>{subtitle}</p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Fechar">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t("cash.dialogs.closeAria")}
+          >
             <X size={17} />
           </button>
         </header>

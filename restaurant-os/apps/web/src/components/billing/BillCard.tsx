@@ -1,4 +1,5 @@
 import { Clock3, CreditCard, ReceiptText } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { Bill } from '../../lib/api';
 import { BillStatusPill } from './BillStatusPill';
 import {
@@ -24,6 +25,7 @@ export function BillCard({
   now: number;
   onSelect: () => void;
 }) {
+  const { t } = useTranslation();
   const remaining = getRemainingCents(bill);
   const elapsed = getBillElapsedMinutes(bill, now);
   const requestedAt = getPaymentRequestedAt(bill);
@@ -44,44 +46,54 @@ export function BillCard({
     >
       <div className="bill-card-topline">
         <div>
-          <strong>{getBillTableLabel(bill)}</strong>
-          <span>Conta {shortBillId(bill.id)}</span>
+          <strong>{getBillTableLabel(t, bill)}</strong>
+          <span>{t('billing.common.billNumber', { id: shortBillId(bill.id) })}</span>
         </div>
         <BillStatusPill status={bill.status} />
       </div>
 
       <div className="bill-card-values">
         <span>
-          Total <strong>{formatMoney(bill.totalCents)}</strong>
+          {t('billing.card.total')} <strong>{formatMoney(bill.totalCents)}</strong>
         </span>
         <span>
-          Pago <strong>{formatMoney(bill.paidCents)}</strong>
+          {t('billing.card.paid')} <strong>{formatMoney(bill.paidCents)}</strong>
         </span>
         <span className={remaining > 0 ? 'is-pending' : 'is-settled'}>
-          Restante <strong>{formatMoney(remaining)}</strong>
+          {t('billing.card.remaining')} <strong>{formatMoney(remaining)}</strong>
         </span>
       </div>
 
       <div className="bill-card-footer">
         <span>
-          <ReceiptText size={13} /> {getBillItemsCount(bill)} itens
+          <ReceiptText size={13} />{' '}
+          {t('billing.card.items', { count: getBillItemsCount(bill) })}
         </span>
         <span>
-          <CreditCard size={13} /> {getBillPaymentsCount(bill)} pagamentos
+          <CreditCard size={13} />{' '}
+          {t('billing.card.payments', { count: getBillPaymentsCount(bill) })}
         </span>
         <span>
           <Clock3 size={13} /> {elapsed} min
         </span>
         <span>
           {bill.tableSessionId
-            ? `Sessão ${bill.session?.status === 'OPEN' ? 'aberta' : 'encerrada'}`
+            ? bill.session?.status === 'OPEN'
+              ? t('billing.card.sessionOpen')
+              : t('billing.card.sessionClosed')
             : bill.channel === 'DELIVERY'
-              ? 'Entrega'
+              ? t('billing.card.delivery')
               : bill.channel === 'TAKEAWAY'
-                ? 'Retirada'
-                : 'Balcão'}
+                ? t('billing.card.takeaway')
+                : t('billing.card.counter')}
         </span>
-        {requestedAt && <span>Pedida {formatBillTime(requestedAt)}</span>}
+        {requestedAt && (
+          <span>
+            {t('billing.card.requestedAtTime', {
+              time: formatBillTime(requestedAt),
+            })}
+          </span>
+        )}
       </div>
     </button>
   );

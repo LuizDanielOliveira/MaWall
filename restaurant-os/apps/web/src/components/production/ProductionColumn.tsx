@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { KitchenTicket } from "../../lib/api";
 import type {
   ActiveProductionStatus,
@@ -40,6 +41,7 @@ export function ProductionColumn({
   onItemReady,
   onSelect,
 }: ProductionColumnProps) {
+  const { t } = useTranslation();
   return (
     <section
       className={`production-column ${status ? `column-${status.toLowerCase()}` : ""}`}
@@ -53,7 +55,7 @@ export function ProductionColumn({
 
       <div className="production-column-list">
         {tickets.length === 0 ? (
-          <div className="production-column-empty">Fila vazia</div>
+          <div className="production-column-empty">{t("kds.column.empty")}</div>
         ) : (
           tickets.map((ticket) => (
             <ProductionTicketCard

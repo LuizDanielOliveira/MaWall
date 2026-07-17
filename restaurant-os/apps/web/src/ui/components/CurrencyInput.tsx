@@ -2,7 +2,7 @@ import { useId, useState, type ReactNode } from "react";
 import { formatCurrency, parseMoneyToCents } from "../formatters";
 import { Field } from "./Input";
 
-/** Campo monetário: valor em centavos, exibição mascarada (R$). */
+/** Campo monetario: valor em centavos, exibicao mascarada (R$). */
 export function CurrencyInput({
   valueCents,
   onChangeCents,
@@ -23,7 +23,7 @@ export function CurrencyInput({
   disabled?: boolean;
 }) {
   const fieldId = useId();
-  // Texto editável; só reformata ao perder o foco.
+  // Texto editavel; so reformata ao perder o foco.
   const [draft, setDraft] = useState<string | null>(null);
   const display = draft ?? formatCurrency(valueCents);
 

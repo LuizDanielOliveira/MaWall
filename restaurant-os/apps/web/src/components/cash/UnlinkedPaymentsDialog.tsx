@@ -1,5 +1,6 @@
 import { Ban, CheckCheck, Link2, Link2Off } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import type { UnlinkedPaymentRecord } from "../../lib/api";
 import { CashDialog } from "./CashDialogs";
 import { formatCashDate, formatCashMoney, paymentMethodLabel } from "./cash.utils";
@@ -23,6 +24,7 @@ export function UnlinkedPaymentsDialog({
   onIgnore: (paymentIds: string[], note: string) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [note, setNote] = useState("");
   const [target, setTarget] = useState<string>(
@@ -64,8 +66,11 @@ export function UnlinkedPaymentsDialog({
 
   return (
     <CashDialog
-      title="Revisar pagamentos sem caixa"
-      subtitle={`${records.length} pagamento(s) · ${formatCashMoney(total)} fora de conferência`}
+      title={t("cash.unlinked.title")}
+      subtitle={t("cash.unlinked.subtitle", {
+        count: records.length,
+        amount: formatCashMoney(total),
+      })}
       icon={<Link2Off size={18} />}
       wide
       onClose={onClose}
@@ -77,7 +82,7 @@ export function UnlinkedPaymentsDialog({
             checked={selected.size === records.length && records.length > 0}
             onChange={toggleAll}
           />
-          <span>Selecionar todos</span>
+          <span>{t("cash.unlinked.selectAll")}</span>
         </label>
         {records.map((record) => (
           <label key={record.id} className="cash-unlinked-row">
@@ -88,11 +93,13 @@ export function UnlinkedPaymentsDialog({
             />
             <div className="cash-unlinked-info">
               <strong>
-                {record.tableCode ? `Mesa ${record.tableCode}` : "Conta"} ·{" "}
-                {paymentMethodLabel[record.method]}
+                {record.tableCode
+                  ? t("cash.unlinked.table", { code: record.tableCode })
+                  : t("cash.unlinked.billFallback")}{" "}
+                · {paymentMethodLabel(t, record.method)}
               </strong>
               <span>
-                {formatCashDate(record.createdAt)}
+                {formatCashDate(t, record.createdAt)}
                 {record.createdByName ? ` · ${record.createdByName}` : ""}
               </span>
             </div>
@@ -105,33 +112,38 @@ export function UnlinkedPaymentsDialog({
 
       <footer className="cash-unlinked-foot">
         <label className="cash-unlinked-target">
-          Vincular ao caixa
+          {t("cash.unlinked.linkTarget")}
           <select
             value={target}
             onChange={(event) => setTarget(event.target.value)}
           >
-            {registers.length === 0 && <option value="">Nenhum caixa</option>}
+            {registers.length === 0 && (
+              <option value="">{t("cash.unlinked.noRegister")}</option>
+            )}
             {registers.map((register) => (
               <option key={register.id} value={register.id}>
                 {register.name}
-                {register.status === "OPEN" ? " (aberto)" : " (fechado)"}
+                {register.status === "OPEN"
+                  ? ` ${t("cash.unlinked.openSuffix")}`
+                  : ` ${t("cash.unlinked.closedSuffix")}`}
               </option>
             ))}
           </select>
         </label>
         <div className="cash-unlinked-actions">
           <span className="cash-unlinked-selected">
-            {selected.size} selecionado(s) · {formatCashMoney(totalSelected)}
+            {t("cash.unlinked.selected", { count: selected.size })} ·{" "}
+            {formatCashMoney(totalSelected)}
           </span>
           <button
             type="button"
             className="cash-unlinked-outside"
             disabled={!hasSelection}
             onClick={() => onReviewOutside([...selected])}
-            title="Confirma que estes pagamentos foram recebidos fora de uma gaveta de caixa"
+            title={t("cash.unlinked.reviewedOutsideTitle")}
           >
             <CheckCheck size={16} />
-            Conferido fora do caixa
+            {t("cash.unlinked.reviewedOutside")}
           </button>
           <button
             type="button"
@@ -140,7 +152,7 @@ export function UnlinkedPaymentsDialog({
             onClick={() => onLink(target, [...selected])}
           >
             <Link2 size={16} />
-            {busy ? "Vinculando…" : "Vincular ao caixa"}
+            {busy ? t("cash.unlinked.linking") : t("cash.unlinked.linkAction")}
           </button>
         </div>
       </footer>
@@ -148,7 +160,7 @@ export function UnlinkedPaymentsDialog({
       <div className="cash-unlinked-ignore">
         <input
           value={note}
-          placeholder="Justificativa para ignorar (ex.: pagamento de teste)"
+          placeholder={t("cash.unlinked.ignorePlaceholder")}
           onChange={(event) => setNote(event.target.value)}
         />
         <button
@@ -156,10 +168,10 @@ export function UnlinkedPaymentsDialog({
           className="cash-unlinked-ignore-btn"
           disabled={!canIgnore}
           onClick={() => onIgnore([...selected], note.trim())}
-          title="Marca como ignorado, com justificativa (sai da pendência)"
+          title={t("cash.unlinked.ignoreTitle")}
         >
           <Ban size={15} />
-          Ignorar
+          {t("cash.unlinked.ignore")}
         </button>
       </div>
     </CashDialog>

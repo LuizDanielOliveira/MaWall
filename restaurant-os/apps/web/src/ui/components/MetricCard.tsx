@@ -1,8 +1,8 @@
 import type { MouseEventHandler, ReactNode } from "react";
 
 /**
- * Card de métrica: label pequeno + valor grande + subtexto opcional.
- * Se receber `onClick`, vira um botão acessível (cross-link) com realce no hover.
+ * Card de metrica: label pequeno + valor grande + subtexto opcional.
+ * Se receber `onClick`, vira um botao acessivel (cross-link) com realce no hover.
  */
 export function MetricCard({
   label,
@@ -18,7 +18,7 @@ export function MetricCard({
   sub?: ReactNode;
   icon?: ReactNode;
   className?: string;
-  /** Quando presente, o card vira um botão clicável (navega/abre algo). */
+  /** Quando presente, o card vira um botao clicavel (navega/abre algo). */
   onClick?: MouseEventHandler<HTMLButtonElement>;
   /** Texto de tooltip/acessibilidade (ex.: "Ir para o Caixa"). */
   hint?: string;

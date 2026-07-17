@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useTranslation } from "react-i18next";
 import { useBranchSettingsContext } from "../../app/settings-context";
 import { playAlertSound, primeAlertSound } from "../../lib/alert-sound";
 import { api, type KitchenTicket } from "../../lib/api";
@@ -73,6 +74,7 @@ export function ProductionBoard({
   onRefresh,
   focusedTicketId,
 }: ProductionBoardProps) {
+  const { t } = useTranslation();
   const boardRef = useRef<HTMLElement | null>(null);
   const knownTicketIds = useRef<Set<string> | null>(null);
   const knownTicketStatuses = useRef<Map<string, string> | null>(null);
@@ -114,11 +116,11 @@ export function ProductionBoard({
     try {
       localStorage.setItem("kds-density", density);
     } catch {
-      /* localStorage indisponível */
+      /* localStorage indisponivel */
     }
   }, [density]);
 
-  // Libera o áudio no primeiro gesto (autoplay policy).
+  // Libera o audio no primeiro gesto (autoplay policy).
   useEffect(() => {
     const prime = () => primeAlertSound();
     window.addEventListener("pointerdown", prime, { once: true });
@@ -133,8 +135,8 @@ export function ProductionBoard({
     [tickets, showDelivered],
   );
   const stations = useMemo(
-    () => getProductionStations(activeTickets),
-    [activeTickets],
+    () => getProductionStations(t, activeTickets),
+    [activeTickets, t],
   );
   const stationTickets = useMemo(
     () =>
@@ -159,33 +161,36 @@ export function ProductionBoard({
     if (metrics.late > 0) {
       return {
         tone: "attention",
-        headline: `${metrics.late} ticket${metrics.late === 1 ? "" : "s"} fora do tempo`,
-        detail: "A fila foi ordenada por urgência. Ataque os atrasos antes de puxar novos tickets.",
+        headline: t("kds.pulse.lateHeadline", { count: metrics.late }),
+        detail: t("kds.pulse.lateDetail"),
       } as const;
     }
     if (metrics.ready > 0) {
       return {
         tone: "ready",
-        headline: `${metrics.ready} pedido${metrics.ready === 1 ? "" : "s"} aguardando saída`,
-        detail: "Libere a expedição para evitar perda de temperatura e acúmulo na passarela.",
+        headline: t("kds.pulse.readyHeadline", { count: metrics.ready }),
+        detail: t("kds.pulse.readyDetail"),
       } as const;
     }
     if (metrics.active > 0) {
       return {
         tone: "steady",
-        headline: "Fluxo dentro do ritmo esperado",
-        detail: `${metrics.preparing} em preparo · média de ${metrics.averageMinutes} min no turno atual.`,
+        headline: t("kds.pulse.steadyHeadline"),
+        detail: t("kds.pulse.steadyDetail", {
+          preparing: metrics.preparing,
+          average: metrics.averageMinutes,
+        }),
       } as const;
     }
     return {
       tone: "calm",
-      headline: "Linha pronta para o próximo pedido",
-      detail: "Nenhum ticket ativo neste momento.",
+      headline: t("kds.pulse.calmHeadline"),
+      detail: t("kds.pulse.calmDetail"),
     } as const;
-  }, [metrics]);
+  }, [metrics, t]);
 
-  // Som quando um ticket ESTOURA o tempo de preparo do cardápio (uma vez por
-  // ticket), respeitando "Ativar som nos alertas" das Configurações.
+  // Som quando um ticket ESTOURA o tempo de preparo do cardapio (uma vez por
+  // ticket), respeitando "Ativar som nos alertas" das Configuracoes.
   const soundOnLate =
     Boolean(settings?.enableSoundAlerts) &&
     (settings?.enableOperationalAlerts ?? true);
@@ -193,9 +198,9 @@ export function ProductionBoard({
   useEffect(() => {
     if (activeTickets.length === 0 || (!soundOnLate && !token)) return;
 
-    // O relógio operacional continua preciso em segundos, mas não atualiza
+    // O relogio operacional continua preciso em segundos, mas nao atualiza
     // estado React. Alertas e auto-pronto permanecem pontuais sem reconciliar
-    // a árvore inteira de Cozinha/Bar a cada tick.
+    // a arvore inteira de Cozinha/Bar a cada tick.
     const runTimedOperations = () => {
       const currentNow = Date.now();
       let fired = false;
@@ -258,8 +263,8 @@ export function ProductionBoard({
     ],
   );
   const groups = useMemo(
-    () => getProductionGroups(filteredTickets, viewMode, selectedStatus),
-    [filteredTickets, viewMode, selectedStatus],
+    () => getProductionGroups(t, filteredTickets, viewMode, selectedStatus),
+    [filteredTickets, viewMode, selectedStatus, t],
   );
   const selectedTicket = useMemo(
     () =>
@@ -272,9 +277,9 @@ export function ProductionBoard({
   useEffect(() => {
     if (activeTickets.length === 0) return;
 
-    // Métricas agregadas mudam em granularidade de minuto. Este timeout
-    // também acorda no próximo prazo de preparo para manter briefing e filtro
-    // de atrasados pontuais, sem repaint contínuo do quadro.
+    // Metricas agregadas mudam em granularidade de minuto. Este timeout
+    // tambem acorda no proximo prazo de preparo para manter briefing e filtro
+    // de atrasados pontuais, sem repaint continuo do quadro.
     const currentNow = Date.now();
     const nextMinute = 60_000 - (currentNow % 60_000) + 32;
     const nextDeadline = activeTickets.reduce((closest, ticket) => {
@@ -390,7 +395,7 @@ export function ProductionBoard({
     try {
       await onRefresh();
     } catch (error) {
-      setMessage(getProductionErrorMessage(error));
+      setMessage(getProductionErrorMessage(t, error));
     } finally {
       setRefreshing(false);
     }
@@ -417,7 +422,7 @@ export function ProductionBoard({
   const runTicketAction = useCallback(
     async (ticket: KitchenTicket, action: ProductionTicketAction) => {
       if (!token) {
-        setMessage("Sua sessão expirou. Entre novamente.");
+        setMessage(t("kds.board.sessionExpired"));
         return;
       }
 
@@ -442,7 +447,7 @@ export function ProductionBoard({
         }
 
         if (action === "deliver") {
-          setDeliveryNotice(`${getTableLabel(ticket)} entregue`);
+          setDeliveryNotice(t("kds.board.delivered", { table: getTableLabel(ticket) }));
           if (deliveryTimer.current) window.clearTimeout(deliveryTimer.current);
           deliveryTimer.current = window.setTimeout(() => {
             setDeliveryNotice(null);
@@ -451,18 +456,18 @@ export function ProductionBoard({
 
         await onRefresh();
       } catch (error) {
-        setMessage(getProductionErrorMessage(error));
+        setMessage(getProductionErrorMessage(t, error));
       } finally {
         setBusyTicketId(null);
       }
     },
-    [kind, onRefresh, token],
+    [kind, onRefresh, t, token],
   );
 
   const runItemReady = useCallback(
     async (ticket: KitchenTicket, orderItemId: string) => {
       if (!token) {
-        setMessage("Sua sessão expirou. Entre novamente.");
+        setMessage(t("kds.board.sessionExpired"));
         return;
       }
       setBusyTicketId(ticket.id);
@@ -475,12 +480,12 @@ export function ProductionBoard({
         }
         await onRefresh();
       } catch (error) {
-        setMessage(getProductionErrorMessage(error));
+        setMessage(getProductionErrorMessage(t, error));
       } finally {
         setBusyTicketId(null);
       }
     },
-    [kind, onRefresh, token],
+    [kind, onRefresh, t, token],
   );
 
   if (!permissions.canView) {
@@ -534,21 +539,21 @@ export function ProductionBoard({
         role="status"
       >
         <div className="production-command-copy">
-          <span>{kind === "kitchen" ? "Pulso da cozinha" : "Pulso do bar"}</span>
+          <span>{kind === "kitchen" ? t("kds.pulse.kitchen") : t("kds.pulse.bar")}</span>
           <strong>{operationalBrief.headline}</strong>
           <small>{operationalBrief.detail}</small>
         </div>
-        <ol className="production-flow-line" aria-label="Fluxo dos tickets">
+        <ol className="production-flow-line" aria-label={t("kds.flow.aria")}>
           <li className="is-open">
-            <span>Entrada</span>
+            <span>{t("kds.flow.open")}</span>
             <strong>{metrics.open}</strong>
           </li>
           <li className="is-preparing">
-            <span>Produção</span>
+            <span>{t("kds.flow.preparing")}</span>
             <strong>{metrics.preparing}</strong>
           </li>
           <li className="is-ready">
-            <span>Expedição</span>
+            <span>{t("kds.flow.ready")}</span>
             <strong>{metrics.ready}</strong>
           </li>
         </ol>
@@ -609,7 +614,7 @@ export function ProductionBoard({
       {message && (
         <div className="production-message" role="status">
           {message}
-          <button onClick={() => setMessage(null)} aria-label="Fechar mensagem">
+          <button onClick={() => setMessage(null)} aria-label={t("kds.board.closeMessage")}>
             ×
           </button>
         </div>
@@ -619,7 +624,7 @@ export function ProductionBoard({
         <div className="production-delivery-notice" role="status">
           <CheckCircle2 size={22} />
           <span>
-            <strong>Entrega confirmada</strong>
+            <strong>{t("kds.board.deliveryConfirmed")}</strong>
             {deliveryNotice}
           </span>
         </div>
