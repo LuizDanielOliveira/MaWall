@@ -26,9 +26,17 @@ import { brotliCompressSync, constants as zlibConstants } from "node:zlib";
 import { structuralContractDifferences } from "./lib/structural-visual-contract.mjs";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
+// D3: o gate audita os dois temas. "--theme=dark" roda a matriz completa em
+// dark (localStorage ros-theme injetado antes do boot) contra uma baseline
+// própria; sem a flag, comportamento idêntico ao histórico (light).
+const requestedTheme = process.argv.includes("--theme=dark")
+  ? "dark"
+  : "light";
 const visualBaselinePath = resolve(
   root,
-  "scripts/baselines/web-browser-quality.json",
+  requestedTheme === "dark"
+    ? "scripts/baselines/web-browser-quality.dark.json"
+    : "scripts/baselines/web-browser-quality.json",
 );
 const updateVisualBaseline = process.argv.includes("--update-baseline");
 let previewUrl;
@@ -194,7 +202,10 @@ async function main() {
           screenshots: {
             policy:
               "Temporary PNGs are retained only during baseline updates for human review; their SHA-256 values are diagnostic and non-blocking.",
-            directory: updateVisualBaseline ? visualArtifactsDirectory : null,
+            directory:
+              updateVisualBaseline || requestedTheme === "dark"
+                ? visualArtifactsDirectory
+                : null,
           },
           pages: results.map(
             ({
@@ -254,7 +265,13 @@ async function main() {
         () => {},
       );
     }
-    if (visualArtifactsDirectory && !updateVisualBaseline) {
+    // Runs em dark também retêm PNGs: são a evidência que guia a limpeza de
+    // hex hardcoded enquanto a baseline dark amadurece.
+    if (
+      visualArtifactsDirectory &&
+      !updateVisualBaseline &&
+      requestedTheme !== "dark"
+    ) {
       await rm(visualArtifactsDirectory, {
         recursive: true,
         force: true,
@@ -348,6 +365,11 @@ async function auditPage({
         } catch {}
       `,
     });
+    if (requestedTheme === "dark") {
+      await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: `try { localStorage.setItem("ros-theme", "dark"); } catch {}`,
+      });
+    }
     if (path === "/login") {
       await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
         source: loginQualityFixtureScript(),

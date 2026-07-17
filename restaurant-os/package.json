@@ -31,6 +31,8 @@
     "check:web:tokens:update": "node ./scripts/check-token-adoption.mjs --update-baseline",
     "check:web:browser": "node ./scripts/check-web-browser-quality.mjs",
     "check:web:browser:update": "node ./scripts/check-web-browser-quality.mjs --update-baseline",
+    "check:web:browser:dark": "node ./scripts/check-web-browser-quality.mjs --theme=dark",
+    "check:web:browser:dark:update": "node ./scripts/check-web-browser-quality.mjs --theme=dark --update-baseline",
     "check:web:quality": "pnpm check:web:bundle && pnpm check:web:security && pnpm check:web:a11y && pnpm check:web:design && pnpm check:web:tokens && pnpm check:web:browser",
     "observability:config": "docker compose --file ./deploy/observability/compose.yml config --quiet",
     "observability:promtool:config": "docker compose --file ./deploy/observability/compose.yml run --rm --no-deps --entrypoint /bin/promtool prometheus check config /etc/prometheus/prometheus.yml",

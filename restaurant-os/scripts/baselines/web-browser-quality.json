@@ -813,7 +813,7 @@
       }
     },
     "compact:/app/bar": {
-      "signatureSha256": "c9459dcc1d71046e4e33da0aecb32d0e5f6e6f3414e6b9f350cfeafec8691afd",
+      "signatureSha256": "1aae2a48ca2bf80e544afd75901e9e3d6fca5a28da1dd9c1912d1977e093aaca",
       "contract": {
         "path": "/app/bar",
         "viewport": "compact",
@@ -847,8 +847,8 @@
             "rect4": {
               "x": 324,
               "y": 116,
-              "width": 996,
-              "height": 648
+              "width": 1008,
+              "height": 616
             },
             "backgroundColor": "rgb(238, 242, 240)",
             "color": "rgb(16, 27, 22)",
@@ -864,8 +864,8 @@
             "rect4": {
               "x": 288,
               "y": 0,
-              "width": 1068,
-              "height": 800
+              "width": 1080,
+              "height": 768
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(16, 27, 22)",
@@ -916,7 +916,7 @@
             "rect4": {
               "x": 288,
               "y": 0,
-              "width": 1068,
+              "width": 1080,
               "height": 84
             },
             "backgroundColor": "rgb(255, 255, 255)",
@@ -933,7 +933,7 @@
             "rect4": {
               "x": 324,
               "y": 116,
-              "width": 996,
+              "width": 1008,
               "height": 144
             },
             "backgroundColor": "rgb(11, 48, 35)",
@@ -1341,7 +1341,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 964,
+              "x": 976,
               "y": 20,
               "width": 44,
               "height": 44
@@ -1361,7 +1361,7 @@
               "topbar-theme-toggle"
             ],
             "rect4": {
-              "x": 1020,
+              "x": 1032,
               "y": 24,
               "width": 44,
               "height": 32
@@ -1381,7 +1381,7 @@
               "topbar-refresh"
             ],
             "rect4": {
-              "x": 1220,
+              "x": 1232,
               "y": 20,
               "width": 104,
               "height": 44
@@ -1398,7 +1398,7 @@
               "production-icon-button"
             ],
             "rect4": {
-              "x": 1216,
+              "x": 1228,
               "y": 132,
               "width": 40,
               "height": 40
@@ -1415,7 +1415,7 @@
               "production-icon-button"
             ],
             "rect4": {
-              "x": 1264,
+              "x": 1276,
               "y": 132,
               "width": 40,
               "height": 40
@@ -1507,7 +1507,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 996,
+              "x": 1008,
               "y": 208,
               "width": 120,
               "height": 40
@@ -1524,7 +1524,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 1148,
+              "x": 1160,
               "y": 204,
               "width": 36,
               "height": 40
@@ -1539,7 +1539,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1180,
+              "x": 1192,
               "y": 204,
               "width": 36,
               "height": 40
@@ -1556,7 +1556,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 1232,
+              "x": 1244,
               "y": 204,
               "width": 36,
               "height": 40
@@ -1571,7 +1571,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1264,
+              "x": 1276,
               "y": 204,
               "width": 36,
               "height": 40
@@ -1588,7 +1588,7 @@
               "production-metric"
             ],
             "rect4": {
-              "x": 532,
+              "x": 536,
               "y": 384,
               "width": 156,
               "height": 56
@@ -1605,7 +1605,7 @@
               "production-metric"
             ],
             "rect4": {
-              "x": 688,
+              "x": 692,
               "y": 384,
               "width": 156,
               "height": 56
@@ -1622,7 +1622,7 @@
               "production-metric"
             ],
             "rect4": {
-              "x": 840,
+              "x": 848,
               "y": 384,
               "width": 156,
               "height": 56
@@ -1639,7 +1639,7 @@
               "production-metric"
             ],
             "rect4": {
-              "x": 996,
+              "x": 1004,
               "y": 384,
               "width": 156,
               "height": 56
@@ -6998,7 +6998,7 @@
       }
     },
     "compact:/app/kitchen": {
-      "signatureSha256": "e919e97518b1eeff7520fbd557542eb8981b3ce848b434e68c52ed898fd3e728",
+      "signatureSha256": "29457dd5e19447b243a33c0f78831bf717fffdadeba69da6e7fdd3b298892e89",
       "contract": {
         "path": "/app/kitchen",
         "viewport": "compact",
@@ -7032,8 +7032,8 @@
             "rect4": {
               "x": 324,
               "y": 116,
-              "width": 996,
-              "height": 648
+              "width": 1008,
+              "height": 616
             },
             "backgroundColor": "rgb(238, 242, 240)",
             "color": "rgb(16, 27, 22)",
@@ -7049,8 +7049,8 @@
             "rect4": {
               "x": 288,
               "y": 0,
-              "width": 1068,
-              "height": 800
+              "width": 1080,
+              "height": 768
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(16, 27, 22)",
@@ -7101,7 +7101,7 @@
             "rect4": {
               "x": 288,
               "y": 0,
-              "width": 1068,
+              "width": 1080,
               "height": 84
             },
             "backgroundColor": "rgb(255, 255, 255)",
@@ -7118,7 +7118,7 @@
             "rect4": {
               "x": 324,
               "y": 116,
-              "width": 996,
+              "width": 1008,
               "height": 144
             },
             "backgroundColor": "rgb(11, 48, 35)",
@@ -7526,7 +7526,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 964,
+              "x": 976,
               "y": 20,
               "width": 44,
               "height": 44
@@ -7546,7 +7546,7 @@
               "topbar-theme-toggle"
             ],
             "rect4": {
-              "x": 1020,
+              "x": 1032,
               "y": 24,
               "width": 44,
               "height": 32
@@ -7566,7 +7566,7 @@
               "topbar-refresh"
             ],
             "rect4": {
-              "x": 1220,
+              "x": 1232,
               "y": 20,
               "width": 104,
               "height": 44
@@ -7583,7 +7583,7 @@
               "production-icon-button"
             ],
             "rect4": {
-              "x": 1216,
+              "x": 1228,
               "y": 132,
               "width": 40,
               "height": 40
@@ -7600,7 +7600,7 @@
               "production-icon-button"
             ],
             "rect4": {
-              "x": 1264,
+              "x": 1276,
               "y": 132,
               "width": 40,
               "height": 40
@@ -7692,7 +7692,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 996,
+              "x": 1008,
               "y": 208,
               "width": 120,
               "height": 40
@@ -7709,7 +7709,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 1148,
+              "x": 1160,
               "y": 204,
               "width": 36,
               "height": 40
@@ -7724,7 +7724,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1180,
+              "x": 1192,
               "y": 204,
               "width": 36,
               "height": 40
@@ -7741,7 +7741,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 1232,
+              "x": 1244,
               "y": 204,
               "width": 36,
               "height": 40
@@ -7756,7 +7756,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1264,
+              "x": 1276,
               "y": 204,
               "width": 36,
               "height": 40
@@ -7773,7 +7773,7 @@
               "production-metric"
             ],
             "rect4": {
-              "x": 532,
+              "x": 536,
               "y": 384,
               "width": 156,
               "height": 56
@@ -7790,7 +7790,7 @@
               "production-metric"
             ],
             "rect4": {
-              "x": 688,
+              "x": 692,
               "y": 384,
               "width": 156,
               "height": 56
@@ -7807,7 +7807,7 @@
               "production-metric"
             ],
             "rect4": {
-              "x": 840,
+              "x": 848,
               "y": 384,
               "width": 156,
               "height": 56
@@ -7824,7 +7824,7 @@
               "production-metric"
             ],
             "rect4": {
-              "x": 996,
+              "x": 1004,
               "y": 384,
               "width": 156,
               "height": 56
@@ -18049,7 +18049,7 @@
       }
     },
     "desktop:/app/bar": {
-      "signatureSha256": "e1d81930d2f539219e9917ae270e2b73fd1a01328d6dc20c4ac37c2fe8b86856",
+      "signatureSha256": "df76aa0ae6d20371f48c5e21c2d29dc334cdab716b5bf35cad73d8edefcc3fec",
       "contract": {
         "path": "/app/bar",
         "viewport": "desktop",
@@ -18083,8 +18083,8 @@
             "rect4": {
               "x": 324,
               "y": 120,
-              "width": 1068,
-              "height": 780
+              "width": 1080,
+              "height": 748
             },
             "backgroundColor": "rgb(238, 242, 240)",
             "color": "rgb(16, 27, 22)",
@@ -18100,8 +18100,8 @@
             "rect4": {
               "x": 288,
               "y": 0,
-              "width": 1140,
-              "height": 936
+              "width": 1152,
+              "height": 900
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(16, 27, 22)",
@@ -18152,7 +18152,7 @@
             "rect4": {
               "x": 288,
               "y": 0,
-              "width": 1140,
+              "width": 1152,
               "height": 84
             },
             "backgroundColor": "rgb(255, 255, 255)",
@@ -18169,7 +18169,7 @@
             "rect4": {
               "x": 324,
               "y": 120,
-              "width": 1068,
+              "width": 1080,
               "height": 144
             },
             "backgroundColor": "rgb(11, 48, 35)",
@@ -18577,7 +18577,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1036,
+              "x": 1048,
               "y": 20,
               "width": 44,
               "height": 44
@@ -18597,7 +18597,7 @@
               "topbar-theme-toggle"
             ],
             "rect4": {
-              "x": 1092,
+              "x": 1104,
               "y": 24,
               "width": 44,
               "height": 32
@@ -18617,7 +18617,7 @@
               "topbar-refresh"
             ],
             "rect4": {
-              "x": 1292,
+              "x": 1304,
               "y": 20,
               "width": 104,
               "height": 44
@@ -18634,7 +18634,7 @@
               "production-icon-button"
             ],
             "rect4": {
-              "x": 1288,
+              "x": 1300,
               "y": 136,
               "width": 40,
               "height": 40
@@ -18651,7 +18651,7 @@
               "production-icon-button"
             ],
             "rect4": {
-              "x": 1336,
+              "x": 1348,
               "y": 136,
               "width": 40,
               "height": 40
@@ -18743,7 +18743,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1068,
+              "x": 1080,
               "y": 208,
               "width": 120,
               "height": 40
@@ -18760,7 +18760,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 1220,
+              "x": 1232,
               "y": 208,
               "width": 36,
               "height": 40
@@ -18775,7 +18775,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1252,
+              "x": 1264,
               "y": 208,
               "width": 36,
               "height": 40
@@ -18792,7 +18792,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 1304,
+              "x": 1316,
               "y": 208,
               "width": 36,
               "height": 40
@@ -18807,7 +18807,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1336,
+              "x": 1348,
               "y": 208,
               "width": 36,
               "height": 40
@@ -18824,9 +18824,9 @@
               "production-metric"
             ],
             "rect4": {
-              "x": 548,
+              "x": 552,
               "y": 388,
-              "width": 164,
+              "width": 168,
               "height": 56
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -18841,9 +18841,9 @@
               "production-metric"
             ],
             "rect4": {
-              "x": 712,
+              "x": 716,
               "y": 388,
-              "width": 164,
+              "width": 168,
               "height": 56
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -18858,9 +18858,9 @@
               "production-metric"
             ],
             "rect4": {
-              "x": 880,
+              "x": 884,
               "y": 388,
-              "width": 164,
+              "width": 168,
               "height": 56
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -18875,9 +18875,9 @@
               "production-metric"
             ],
             "rect4": {
-              "x": 1044,
+              "x": 1052,
               "y": 388,
-              "width": 164,
+              "width": 168,
               "height": 56
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -24234,7 +24234,7 @@
       }
     },
     "desktop:/app/kitchen": {
-      "signatureSha256": "ae11a69880522f4687a150b08fd0a40b9794e8fdef61ce58c34262e8f3f48bc7",
+      "signatureSha256": "700870a8b0682c49784bdeb3faf6a3b8c5a86e2c4c88e15e15d8f86d6cbcdfbb",
       "contract": {
         "path": "/app/kitchen",
         "viewport": "desktop",
@@ -24268,8 +24268,8 @@
             "rect4": {
               "x": 324,
               "y": 120,
-              "width": 1068,
-              "height": 780
+              "width": 1080,
+              "height": 748
             },
             "backgroundColor": "rgb(238, 242, 240)",
             "color": "rgb(16, 27, 22)",
@@ -24285,8 +24285,8 @@
             "rect4": {
               "x": 288,
               "y": 0,
-              "width": 1140,
-              "height": 936
+              "width": 1152,
+              "height": 900
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(16, 27, 22)",
@@ -24337,7 +24337,7 @@
             "rect4": {
               "x": 288,
               "y": 0,
-              "width": 1140,
+              "width": 1152,
               "height": 84
             },
             "backgroundColor": "rgb(255, 255, 255)",
@@ -24354,7 +24354,7 @@
             "rect4": {
               "x": 324,
               "y": 120,
-              "width": 1068,
+              "width": 1080,
               "height": 144
             },
             "backgroundColor": "rgb(11, 48, 35)",
@@ -24762,7 +24762,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1036,
+              "x": 1048,
               "y": 20,
               "width": 44,
               "height": 44
@@ -24782,7 +24782,7 @@
               "topbar-theme-toggle"
             ],
             "rect4": {
-              "x": 1092,
+              "x": 1104,
               "y": 24,
               "width": 44,
               "height": 32
@@ -24802,7 +24802,7 @@
               "topbar-refresh"
             ],
             "rect4": {
-              "x": 1292,
+              "x": 1304,
               "y": 20,
               "width": 104,
               "height": 44
@@ -24819,7 +24819,7 @@
               "production-icon-button"
             ],
             "rect4": {
-              "x": 1288,
+              "x": 1300,
               "y": 136,
               "width": 40,
               "height": 40
@@ -24836,7 +24836,7 @@
               "production-icon-button"
             ],
             "rect4": {
-              "x": 1336,
+              "x": 1348,
               "y": 136,
               "width": 40,
               "height": 40
@@ -24928,7 +24928,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1068,
+              "x": 1080,
               "y": 208,
               "width": 120,
               "height": 40
@@ -24945,7 +24945,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 1220,
+              "x": 1232,
               "y": 208,
               "width": 36,
               "height": 40
@@ -24960,7 +24960,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1252,
+              "x": 1264,
               "y": 208,
               "width": 36,
               "height": 40
@@ -24977,7 +24977,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 1304,
+              "x": 1316,
               "y": 208,
               "width": 36,
               "height": 40
@@ -24992,7 +24992,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1336,
+              "x": 1348,
               "y": 208,
               "width": 36,
               "height": 40
@@ -25009,9 +25009,9 @@
               "production-metric"
             ],
             "rect4": {
-              "x": 548,
+              "x": 552,
               "y": 388,
-              "width": 164,
+              "width": 168,
               "height": 56
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -25026,9 +25026,9 @@
               "production-metric"
             ],
             "rect4": {
-              "x": 712,
+              "x": 716,
               "y": 388,
-              "width": 164,
+              "width": 168,
               "height": 56
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -25043,9 +25043,9 @@
               "production-metric"
             ],
             "rect4": {
-              "x": 880,
+              "x": 884,
               "y": 388,
-              "width": 164,
+              "width": 168,
               "height": 56
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -25060,9 +25060,9 @@
               "production-metric"
             ],
             "rect4": {
-              "x": 1044,
+              "x": 1052,
               "y": 388,
-              "width": 164,
+              "width": 168,
               "height": 56
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -46708,7 +46708,7 @@
       }
     },
     "short:/app/bar": {
-      "signatureSha256": "c2c1fab26dc2c8936a296a661ded7bf9ce58f66ee9312610d87bf90df4193402",
+      "signatureSha256": "056fcdfa14a2057dbbe5a7bd67da958f076e52cb18b12bcb763be67f2ee40e60",
       "contract": {
         "path": "/app/bar",
         "viewport": "short",
@@ -46742,8 +46742,8 @@
             "rect4": {
               "x": 320,
               "y": 116,
-              "width": 916,
-              "height": 560
+              "width": 928,
+              "height": 496
             },
             "backgroundColor": "rgb(238, 242, 240)",
             "color": "rgb(16, 27, 22)",
@@ -46759,8 +46759,8 @@
             "rect4": {
               "x": 288,
               "y": 0,
-              "width": 980,
-              "height": 708
+              "width": 992,
+              "height": 640
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(16, 27, 22)",
@@ -46811,7 +46811,7 @@
             "rect4": {
               "x": 288,
               "y": 0,
-              "width": 980,
+              "width": 992,
               "height": 84
             },
             "backgroundColor": "rgb(255, 255, 255)",
@@ -46828,7 +46828,7 @@
             "rect4": {
               "x": 320,
               "y": 116,
-              "width": 916,
+              "width": 928,
               "height": 200
             },
             "backgroundColor": "rgb(11, 48, 35)",
@@ -47236,7 +47236,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 880,
+              "x": 892,
               "y": 20,
               "width": 44,
               "height": 44
@@ -47256,7 +47256,7 @@
               "topbar-theme-toggle"
             ],
             "rect4": {
-              "x": 936,
+              "x": 948,
               "y": 24,
               "width": 44,
               "height": 32
@@ -47276,7 +47276,7 @@
               "topbar-refresh"
             ],
             "rect4": {
-              "x": 1136,
+              "x": 1148,
               "y": 20,
               "width": 104,
               "height": 44
@@ -47293,7 +47293,7 @@
               "production-icon-button"
             ],
             "rect4": {
-              "x": 1132,
+              "x": 1144,
               "y": 132,
               "width": 40,
               "height": 40
@@ -47310,7 +47310,7 @@
               "production-icon-button"
             ],
             "rect4": {
-              "x": 1180,
+              "x": 1192,
               "y": 132,
               "width": 40,
               "height": 40
@@ -47402,7 +47402,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 996,
+              "x": 1008,
               "y": 204,
               "width": 120,
               "height": 40
@@ -47419,7 +47419,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 1148,
+              "x": 1160,
               "y": 204,
               "width": 36,
               "height": 40
@@ -47434,7 +47434,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1180,
+              "x": 1192,
               "y": 204,
               "width": 36,
               "height": 40
@@ -47483,9 +47483,9 @@
               "production-metric"
             ],
             "rect4": {
-              "x": 512,
+              "x": 516,
               "y": 436,
-              "width": 140,
+              "width": 144,
               "height": 56
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -47500,9 +47500,9 @@
               "production-metric"
             ],
             "rect4": {
-              "x": 656,
+              "x": 660,
               "y": 436,
-              "width": 140,
+              "width": 144,
               "height": 56
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -47517,9 +47517,9 @@
               "production-metric"
             ],
             "rect4": {
-              "x": 796,
+              "x": 800,
               "y": 436,
-              "width": 140,
+              "width": 144,
               "height": 56
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -47534,9 +47534,9 @@
               "production-metric"
             ],
             "rect4": {
-              "x": 936,
+              "x": 944,
               "y": 436,
-              "width": 140,
+              "width": 144,
               "height": 56
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -52893,7 +52893,7 @@
       }
     },
     "short:/app/kitchen": {
-      "signatureSha256": "b03019cdf04c1c2d97a6a725f5e9859de73473b3697d9c1e5b504671ddfa47c1",
+      "signatureSha256": "08a5686f05eb8b75515b06d5f0628c6b0f80688c63e95518083a5655de0b106d",
       "contract": {
         "path": "/app/kitchen",
         "viewport": "short",
@@ -52927,8 +52927,8 @@
             "rect4": {
               "x": 320,
               "y": 116,
-              "width": 916,
-              "height": 560
+              "width": 928,
+              "height": 496
             },
             "backgroundColor": "rgb(238, 242, 240)",
             "color": "rgb(16, 27, 22)",
@@ -52944,8 +52944,8 @@
             "rect4": {
               "x": 288,
               "y": 0,
-              "width": 980,
-              "height": 708
+              "width": 992,
+              "height": 640
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(16, 27, 22)",
@@ -52996,7 +52996,7 @@
             "rect4": {
               "x": 288,
               "y": 0,
-              "width": 980,
+              "width": 992,
               "height": 84
             },
             "backgroundColor": "rgb(255, 255, 255)",
@@ -53013,7 +53013,7 @@
             "rect4": {
               "x": 320,
               "y": 116,
-              "width": 916,
+              "width": 928,
               "height": 200
             },
             "backgroundColor": "rgb(11, 48, 35)",
@@ -53421,7 +53421,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 880,
+              "x": 892,
               "y": 20,
               "width": 44,
               "height": 44
@@ -53441,7 +53441,7 @@
               "topbar-theme-toggle"
             ],
             "rect4": {
-              "x": 936,
+              "x": 948,
               "y": 24,
               "width": 44,
               "height": 32
@@ -53461,7 +53461,7 @@
               "topbar-refresh"
             ],
             "rect4": {
-              "x": 1136,
+              "x": 1148,
               "y": 20,
               "width": 104,
               "height": 44
@@ -53478,7 +53478,7 @@
               "production-icon-button"
             ],
             "rect4": {
-              "x": 1132,
+              "x": 1144,
               "y": 132,
               "width": 40,
               "height": 40
@@ -53495,7 +53495,7 @@
               "production-icon-button"
             ],
             "rect4": {
-              "x": 1180,
+              "x": 1192,
               "y": 132,
               "width": 40,
               "height": 40
@@ -53587,7 +53587,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 996,
+              "x": 1008,
               "y": 204,
               "width": 120,
               "height": 40
@@ -53604,7 +53604,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 1148,
+              "x": 1160,
               "y": 204,
               "width": 36,
               "height": 40
@@ -53619,7 +53619,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1180,
+              "x": 1192,
               "y": 204,
               "width": 36,
               "height": 40
@@ -53668,9 +53668,9 @@
               "production-metric"
             ],
             "rect4": {
-              "x": 512,
+              "x": 516,
               "y": 436,
-              "width": 140,
+              "width": 144,
               "height": 56
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -53685,9 +53685,9 @@
               "production-metric"
             ],
             "rect4": {
-              "x": 656,
+              "x": 660,
               "y": 436,
-              "width": 140,
+              "width": 144,
               "height": 56
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -53702,9 +53702,9 @@
               "production-metric"
             ],
             "rect4": {
-              "x": 796,
+              "x": 800,
               "y": 436,
-              "width": 140,
+              "width": 144,
               "height": 56
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -53719,9 +53719,9 @@
               "production-metric"
             ],
             "rect4": {
-              "x": 936,
+              "x": 944,
               "y": 436,
-              "width": 140,
+              "width": 144,
               "height": 56
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -63944,7 +63944,7 @@
       }
     },
     "wide:/app/bar": {
-      "signatureSha256": "7fbdd26fb9671868b819cccd3232fe9c272351430deacaa7d6d6da3cc936aa85",
+      "signatureSha256": "c1e2780e03d0d36401f684ce9206fa2368e5c0e51135cb679b9b9b7e7f63ff21",
       "contract": {
         "path": "/app/bar",
         "viewport": "wide",
@@ -63978,8 +63978,8 @@
             "rect4": {
               "x": 328,
               "y": 120,
-              "width": 1544,
-              "height": 800
+              "width": 1556,
+              "height": 764
             },
             "backgroundColor": "rgb(238, 242, 240)",
             "color": "rgb(16, 27, 22)",
@@ -63995,8 +63995,8 @@
             "rect4": {
               "x": 288,
               "y": 0,
-              "width": 1620,
-              "height": 960
+              "width": 1632,
+              "height": 920
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(16, 27, 22)",
@@ -64047,7 +64047,7 @@
             "rect4": {
               "x": 288,
               "y": 0,
-              "width": 1620,
+              "width": 1632,
               "height": 84
             },
             "backgroundColor": "rgb(255, 255, 255)",
@@ -64064,7 +64064,7 @@
             "rect4": {
               "x": 328,
               "y": 120,
-              "width": 1544,
+              "width": 1556,
               "height": 148
             },
             "backgroundColor": "rgb(11, 48, 35)",
@@ -64472,7 +64472,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1516,
+              "x": 1528,
               "y": 20,
               "width": 44,
               "height": 44
@@ -64492,7 +64492,7 @@
               "topbar-theme-toggle"
             ],
             "rect4": {
-              "x": 1572,
+              "x": 1584,
               "y": 24,
               "width": 44,
               "height": 32
@@ -64512,7 +64512,7 @@
               "topbar-refresh"
             ],
             "rect4": {
-              "x": 1772,
+              "x": 1784,
               "y": 20,
               "width": 104,
               "height": 44
@@ -64529,7 +64529,7 @@
               "production-icon-button"
             ],
             "rect4": {
-              "x": 1764,
+              "x": 1776,
               "y": 140,
               "width": 40,
               "height": 40
@@ -64546,7 +64546,7 @@
               "production-icon-button"
             ],
             "rect4": {
-              "x": 1808,
+              "x": 1820,
               "y": 140,
               "width": 40,
               "height": 40
@@ -64638,7 +64638,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1544,
+              "x": 1556,
               "y": 212,
               "width": 120,
               "height": 40
@@ -64655,7 +64655,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 1696,
+              "x": 1708,
               "y": 212,
               "width": 36,
               "height": 40
@@ -64670,7 +64670,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1728,
+              "x": 1740,
               "y": 212,
               "width": 36,
               "height": 40
@@ -64687,7 +64687,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 1780,
+              "x": 1792,
               "y": 212,
               "width": 36,
               "height": 40
@@ -64702,7 +64702,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1812,
+              "x": 1824,
               "y": 212,
               "width": 36,
               "height": 40
@@ -64719,9 +64719,9 @@
               "production-metric"
             ],
             "rect4": {
-              "x": 644,
-              "y": 396,
-              "width": 240,
+              "x": 648,
+              "y": 388,
+              "width": 244,
               "height": 56
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -64736,9 +64736,9 @@
               "production-metric"
             ],
             "rect4": {
-              "x": 888,
-              "y": 396,
-              "width": 240,
+              "x": 892,
+              "y": 388,
+              "width": 244,
               "height": 56
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -64753,9 +64753,9 @@
               "production-metric"
             ],
             "rect4": {
-              "x": 1128,
-              "y": 396,
-              "width": 240,
+              "x": 1136,
+              "y": 388,
+              "width": 244,
               "height": 56
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -64770,9 +64770,9 @@
               "production-metric"
             ],
             "rect4": {
-              "x": 1368,
-              "y": 396,
-              "width": 240,
+              "x": 1376,
+              "y": 388,
+              "width": 244,
               "height": 56
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -70129,7 +70129,7 @@
       }
     },
     "wide:/app/kitchen": {
-      "signatureSha256": "b4e4447b9fa159d2c661a93cf105ecc4b284808043fbaacb33bff1d8901fe889",
+      "signatureSha256": "1d668fe83acb5c53cce0a854bc1de3e73cf01ae34055eff078eb64d5326e02b1",
       "contract": {
         "path": "/app/kitchen",
         "viewport": "wide",
@@ -70163,8 +70163,8 @@
             "rect4": {
               "x": 328,
               "y": 120,
-              "width": 1544,
-              "height": 800
+              "width": 1556,
+              "height": 764
             },
             "backgroundColor": "rgb(238, 242, 240)",
             "color": "rgb(16, 27, 22)",
@@ -70180,8 +70180,8 @@
             "rect4": {
               "x": 288,
               "y": 0,
-              "width": 1620,
-              "height": 960
+              "width": 1632,
+              "height": 920
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(16, 27, 22)",
@@ -70232,7 +70232,7 @@
             "rect4": {
               "x": 288,
               "y": 0,
-              "width": 1620,
+              "width": 1632,
               "height": 84
             },
             "backgroundColor": "rgb(255, 255, 255)",
@@ -70249,7 +70249,7 @@
             "rect4": {
               "x": 328,
               "y": 120,
-              "width": 1544,
+              "width": 1556,
               "height": 148
             },
             "backgroundColor": "rgb(11, 48, 35)",
@@ -70657,7 +70657,7 @@
               "has-unacknowledged"
             ],
             "rect4": {
-              "x": 1516,
+              "x": 1528,
               "y": 20,
               "width": 44,
               "height": 44
@@ -70677,7 +70677,7 @@
               "topbar-theme-toggle"
             ],
             "rect4": {
-              "x": 1572,
+              "x": 1584,
               "y": 24,
               "width": 44,
               "height": 32
@@ -70697,7 +70697,7 @@
               "topbar-refresh"
             ],
             "rect4": {
-              "x": 1772,
+              "x": 1784,
               "y": 20,
               "width": 104,
               "height": 44
@@ -70714,7 +70714,7 @@
               "production-icon-button"
             ],
             "rect4": {
-              "x": 1764,
+              "x": 1776,
               "y": 140,
               "width": 40,
               "height": 40
@@ -70731,7 +70731,7 @@
               "production-icon-button"
             ],
             "rect4": {
-              "x": 1808,
+              "x": 1820,
               "y": 140,
               "width": 40,
               "height": 40
@@ -70823,7 +70823,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1544,
+              "x": 1556,
               "y": 212,
               "width": 120,
               "height": 40
@@ -70840,7 +70840,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 1696,
+              "x": 1708,
               "y": 212,
               "width": 36,
               "height": 40
@@ -70855,7 +70855,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1728,
+              "x": 1740,
               "y": 212,
               "width": 36,
               "height": 40
@@ -70872,7 +70872,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 1780,
+              "x": 1792,
               "y": 212,
               "width": 36,
               "height": 40
@@ -70887,7 +70887,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1812,
+              "x": 1824,
               "y": 212,
               "width": 36,
               "height": 40
@@ -70904,9 +70904,9 @@
               "production-metric"
             ],
             "rect4": {
-              "x": 644,
-              "y": 396,
-              "width": 240,
+              "x": 648,
+              "y": 388,
+              "width": 244,
               "height": 56
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -70921,9 +70921,9 @@
               "production-metric"
             ],
             "rect4": {
-              "x": 888,
-              "y": 396,
-              "width": 240,
+              "x": 892,
+              "y": 388,
+              "width": 244,
               "height": 56
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -70938,9 +70938,9 @@
               "production-metric"
             ],
             "rect4": {
-              "x": 1128,
-              "y": 396,
-              "width": 240,
+              "x": 1136,
+              "y": 388,
+              "width": 244,
               "height": 56
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -70955,9 +70955,9 @@
               "production-metric"
             ],
             "rect4": {
-              "x": 1368,
-              "y": 396,
-              "width": 240,
+              "x": 1376,
+              "y": 388,
+              "width": 244,
               "height": 56
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",

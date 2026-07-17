@@ -598,7 +598,7 @@ textarea:focus-visible {
 
 .hero-grid span {
   border: 1px solid var(--border);
-  background: rgba(255, 254, 250, 0.9);
+  background: var(--ros-surface-raised);
   padding: 17px;
   border-radius: 18px;
   color: var(--text-soft);
@@ -6631,7 +6631,7 @@ textarea:focus-visible {
   padding: 12px;
   border: 1px solid var(--border);
   border-radius: 14px;
-  background: #fffefa;
+  background: var(--ros-surface-raised);
   box-shadow: none;
   backdrop-filter: none;
 }
@@ -6939,7 +6939,7 @@ textarea:focus-visible {
   grid-template-rows: auto minmax(0, 1fr);
   border: 1px solid var(--border);
   border-radius: 14px;
-  background: #fffefa;
+  background: var(--ros-surface-raised);
   overflow: hidden;
 }
 
@@ -7052,7 +7052,7 @@ textarea:focus-visible {
   border-color: rgba(163, 58, 49, 0.55);
   border-left-color: var(--danger);
   border-left-width: 5px;
-  background: #fffaf9;
+  background: var(--ros-surface-raised);
   animation: production-ticket-late-pulse 2.4s ease-in-out infinite;
 }
 
@@ -7194,7 +7194,7 @@ textarea:focus-visible {
   padding: 10px 14px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: rgba(255, 254, 250, 0.9);
+  background: var(--ros-surface-raised);
 }
 .production-pressure-head {
   display: flex;
@@ -7749,7 +7749,7 @@ textarea:focus-visible {
   padding: 28px;
   border: 1px dashed var(--border-strong);
   border-radius: 8px;
-  background: rgba(255, 254, 250, 0.58);
+  background: var(--ros-canvas-soft);
   text-align: center;
 }
 
@@ -7780,7 +7780,7 @@ textarea:focus-visible {
   padding: 12px 14px;
   border: 1px solid rgba(163, 58, 49, 0.24);
   border-radius: 8px;
-  background: #fffaf9;
+  background: var(--ros-surface-raised);
   color: var(--danger);
   box-shadow: var(--shadow-md);
   font-size: 13px;
@@ -8676,7 +8676,7 @@ textarea:focus-visible {
   padding: 10px;
   border: 1px solid rgba(163, 58, 49, 0.22);
   border-radius: 7px;
-  background: #fffaf9;
+  background: var(--ros-surface-raised);
 }
 
 .order-cancel-form label {
@@ -9553,7 +9553,7 @@ textarea:focus-visible {
   padding: 10px;
   border: 1px solid rgba(163, 58, 49, 0.22);
   border-radius: 7px;
-  background: #fffaf9;
+  background: var(--ros-surface-raised);
 }
 
 .billing-confirmation strong {
