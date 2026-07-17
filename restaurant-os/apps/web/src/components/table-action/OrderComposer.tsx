@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api, type Order, type Product } from "../../lib/api";
+import { useToast } from "../../ui/components";
 import { ModifierSelector } from "../modifiers/ModifierSelector";
 import { ModifierSummary } from "../modifiers/ModifierSummary";
 import type { ModifierSelection } from "../modifiers/modifiers.types";
@@ -56,7 +57,7 @@ export function OrderComposer({
   const [touched, setTouched] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [quickAddingId, setQuickAddingId] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const toast = useToast();
 
   const categories = useMemo(() => {
     const byId = new Map<string, string>();
@@ -115,14 +116,8 @@ export function OrderComposer({
     setTouched(false);
   }, [selectedProductId]);
 
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(null), 2200);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
-
   function showAddedNotice() {
-    setNotice("Item adicionado");
+    toast.success("Item adicionado");
   }
 
   async function selectProduct(product: Product) {
@@ -525,12 +520,6 @@ export function OrderComposer({
         </div>
       )}
 
-      {notice && (
-        <div className="order-mobile-toast" role="status">
-          <Check size={17} />
-          {notice}
-        </div>
-      )}
     </div>
   );
 }

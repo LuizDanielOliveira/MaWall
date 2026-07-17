@@ -1,33 +1,35 @@
-import { ChartLineUp as BarChart3 } from "@phosphor-icons/react/ChartLineUp";
-import { BookOpenText } from "@phosphor-icons/react/BookOpenText";
-import { Brain as Bot } from "@phosphor-icons/react/Brain";
-import { CalendarDots as CalendarDays } from "@phosphor-icons/react/CalendarDots";
-import { ChefHat } from "@phosphor-icons/react/ChefHat";
-import { ClipboardText as ClipboardList } from "@phosphor-icons/react/ClipboardText";
-import { CreditCard } from "@phosphor-icons/react/CreditCard";
-import { Bank as Landmark } from "@phosphor-icons/react/Bank";
-import { SquaresFour as LayoutDashboard } from "@phosphor-icons/react/SquaresFour";
-import { SignOut as LogOut } from "@phosphor-icons/react/SignOut";
-import { ShieldCheck } from "@phosphor-icons/react/ShieldCheck";
-import { MapTrifold as Map } from "@phosphor-icons/react/MapTrifold";
-import { List as Menu } from "@phosphor-icons/react/List";
-import { Package as PackageOpen } from "@phosphor-icons/react/Package";
-import { PlugsConnected as PlugZap } from "@phosphor-icons/react/PlugsConnected";
-import { ArrowClockwise as RefreshCw } from "@phosphor-icons/react/ArrowClockwise";
-import { GearSix as Settings } from "@phosphor-icons/react/GearSix";
-import { ListChecks } from "@phosphor-icons/react/ListChecks";
-import { Siren } from "@phosphor-icons/react/Siren";
-import { Sparkle as Sparkles } from "@phosphor-icons/react/Sparkle";
-import { Motorcycle as Bike } from "@phosphor-icons/react/Motorcycle";
-import { Table as Table2 } from "@phosphor-icons/react/Table";
-import { UsersThree as Users } from "@phosphor-icons/react/UsersThree";
-import { Wine } from "@phosphor-icons/react/Wine";
-import { X } from "@phosphor-icons/react/X";
-import { MagnifyingGlass } from "@phosphor-icons/react/MagnifyingGlass";
-import { SidebarSimple } from "@phosphor-icons/react/SidebarSimple";
-import { CaretRight } from "@phosphor-icons/react/CaretRight";
-import { ClockClockwise } from "@phosphor-icons/react/ClockClockwise";
-import { DotsThreeOutline } from "@phosphor-icons/react/DotsThreeOutline";
+import {
+  BarChart3,
+  Bike,
+  BookOpenText,
+  Brain as Bot,
+  CalendarDays,
+  ChefHat,
+  ChevronRight as CaretRight,
+  ClipboardList,
+  CreditCard,
+  Ellipsis as DotsThreeOutline,
+  History as ClockClockwise,
+  Landmark,
+  LayoutDashboard,
+  ListChecks,
+  LogOut,
+  Map,
+  Menu,
+  PackageOpen,
+  PanelLeft as SidebarSimple,
+  PlugZap,
+  RefreshCw,
+  Search as MagnifyingGlass,
+  Settings,
+  ShieldCheck,
+  Siren,
+  Sparkles,
+  Table2,
+  Users,
+  Wine,
+  X,
+} from "lucide-react";
 import {
   useEffect,
   useMemo,
@@ -860,7 +862,7 @@ export function AppShell({
           >
             <SidebarSimple
               size={18}
-              weight={sidebarCollapsed ? "fill" : "regular"}
+              strokeWidth={sidebarCollapsed ? 2.6 : 2}
             />
           </button>
 
@@ -904,7 +906,7 @@ export function AppShell({
             <strong>{profileLabel}</strong>
             <small>Turno em andamento</small>
           </div>
-          <ClockClockwise size={18} weight="duotone" aria-hidden="true" />
+          <ClockClockwise size={18} aria-hidden="true" />
         </div>
 
         <nav
@@ -947,7 +949,7 @@ export function AppShell({
                   <CaretRight
                     className="ros-nav-caret"
                     size={14}
-                    weight="bold"
+                    strokeWidth={2.6}
                     aria-hidden="true"
                   />
                 </a>
@@ -989,7 +991,7 @@ export function AppShell({
               title="Mais áreas"
             >
               <span className="app-nav-icon">
-                <DotsThreeOutline size={19} weight="fill" aria-hidden="true" />
+                <DotsThreeOutline size={19} aria-hidden="true" />
               </span>
             </button>
           </nav>
@@ -1085,7 +1087,7 @@ export function AppShell({
                       <b>{t(`nav.${section.id}.label`)}</b>
                       <small>{t(`nav.${section.id}.desc`)}</small>
                     </span>
-                    <CaretRight size={14} weight="bold" aria-hidden="true" />
+                    <CaretRight size={14} strokeWidth={2.6} aria-hidden="true" />
                   </a>
                 ))}
               </div>

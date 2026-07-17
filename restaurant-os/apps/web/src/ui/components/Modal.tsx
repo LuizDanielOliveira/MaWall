@@ -43,6 +43,7 @@ export function Modal({
           ? `ds-modal-backdrop ${backdropClassName}`
           : "ds-modal-backdrop"
       }
+      data-ui-version="2"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}

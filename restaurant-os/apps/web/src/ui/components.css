@@ -26,28 +26,28 @@
 }
 
 .ds-badge-neutral {
-  background: var(--surface-2);
-  color: var(--muted);
+  background: var(--ros-color-ivory-200);
+  color: var(--ros-text-muted);
 }
 .ds-badge-primary {
-  background: var(--accent-soft);
-  color: var(--accent-strong);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
 }
 .ds-badge-info {
-  background: var(--info-soft);
-  color: var(--info);
+  background: var(--ros-info-soft);
+  color: var(--ros-info);
 }
 .ds-badge-success {
-  background: var(--success-soft);
-  color: var(--success);
+  background: var(--ros-success-soft);
+  color: var(--ros-success);
 }
 .ds-badge-warning {
-  background: var(--warning-soft);
-  color: var(--warning);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning);
 }
 .ds-badge-danger {
-  background: var(--danger-soft);
-  color: var(--danger);
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger);
 }
 
 /* ----- Button ------------------------------------------------------------ */
@@ -81,7 +81,7 @@
 
 .ds-btn:focus-visible {
   outline: none;
-  box-shadow: var(--ring);
+  box-shadow: var(--ros-focus-ring);
 }
 
 /* tamanhos */
@@ -103,36 +103,36 @@
 
 /* variantes */
 .ds-btn-primary {
-  background: var(--accent);
-  color: var(--on-accent);
-  box-shadow: var(--glow-accent);
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+  box-shadow: var(--ros-shadow-brand);
 }
 .ds-btn-primary:hover:not(:disabled) {
-  background: var(--accent-strong);
+  background: var(--ros-brand-strong);
 }
 
 .ds-btn-secondary {
-  background: var(--surface);
-  border-color: var(--border-strong);
-  color: var(--text);
+  background: var(--ros-surface);
+  border-color: var(--ros-border-strong);
+  color: var(--ros-text);
 }
 .ds-btn-secondary:hover:not(:disabled) {
-  border-color: var(--accent);
-  color: var(--accent-strong);
-  background: var(--accent-soft);
+  border-color: var(--ros-brand-action);
+  color: var(--ros-brand-strong);
+  background: var(--ros-brand-soft);
 }
 
 .ds-btn-ghost {
   background: transparent;
-  color: var(--text-soft);
+  color: var(--ros-text-soft);
 }
 .ds-btn-ghost:hover:not(:disabled) {
-  background: var(--surface-2);
-  color: var(--text);
+  background: var(--ros-color-ivory-200);
+  color: var(--ros-text);
 }
 
 .ds-btn-danger {
-  background: var(--danger);
+  background: var(--ros-danger);
   color: #fff;
 }
 .ds-btn-danger:hover:not(:disabled) {
@@ -140,12 +140,12 @@
 }
 
 .ds-btn-danger-outline {
-  background: var(--surface);
-  border-color: var(--danger);
-  color: var(--danger);
+  background: var(--ros-surface);
+  border-color: var(--ros-danger);
+  color: var(--ros-danger);
 }
 .ds-btn-danger-outline:hover:not(:disabled) {
-  background: var(--danger);
+  background: var(--ros-danger);
   color: #fff;
 }
 
@@ -161,9 +161,9 @@
   gap: 4px;
   padding: 16px;
   border-radius: var(--radius-md, 13px);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-xs);
 }
 
 .ds-metric-head {
@@ -178,7 +178,7 @@
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--ros-text-muted);
 }
 
 .ds-metric-icon {
@@ -187,21 +187,21 @@
   width: 28px;
   height: 28px;
   border-radius: 9px;
-  background: var(--accent-soft);
-  color: var(--accent-strong);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
 }
 
 .ds-metric-value {
   font-size: 24px;
   font-weight: 800;
   letter-spacing: -0.03em;
-  color: var(--text);
+  color: var(--ros-text);
   font-variant-numeric: tabular-nums;
 }
 
 .ds-metric-sub {
   font-size: 12px;
-  color: var(--muted);
+  color: var(--ros-text-muted);
 }
 
 /* Variante clicável: o card vira um cross-link acessível. */
@@ -211,20 +211,20 @@ button.ds-metric-clickable {
   font: inherit;
   cursor: pointer;
   transition:
-    transform 0.16s var(--ease-out, ease),
+    transform 0.16s var(--ros-ease-enter, ease),
     border-color 0.16s ease,
     box-shadow 0.16s ease;
 }
 
 .ds-metric-clickable:hover {
   transform: translateY(-2px);
-  border-color: var(--accent);
-  box-shadow: var(--shadow-md);
+  border-color: var(--ros-brand-action);
+  box-shadow: var(--ros-shadow-sm);
 }
 
 .ds-metric-clickable:hover .ds-metric-icon {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
 }
 
 .ds-metric-clickable:active {
@@ -233,8 +233,8 @@ button.ds-metric-clickable {
 
 .ds-metric-clickable:focus-visible {
   outline: none;
-  border-color: var(--accent);
-  box-shadow: var(--ring);
+  border-color: var(--ros-brand-action);
+  box-shadow: var(--ros-focus-ring);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -263,8 +263,8 @@ button.ds-metric-clickable {
   width: 52px;
   height: 52px;
   border-radius: 16px;
-  background: var(--surface-2);
-  color: var(--muted);
+  background: var(--ros-color-ivory-200);
+  color: var(--ros-text-muted);
   margin-bottom: 4px;
 }
 
@@ -272,14 +272,14 @@ button.ds-metric-clickable {
   font-size: 16px;
   font-weight: 800;
   letter-spacing: -0.02em;
-  color: var(--text);
+  color: var(--ros-text);
 }
 
 .ds-empty-desc {
   max-width: 380px;
   font-size: 13px;
   line-height: 1.5;
-  color: var(--muted);
+  color: var(--ros-text-muted);
 }
 
 .ds-empty-actions {
@@ -306,20 +306,20 @@ button.ds-metric-clickable {
   font-weight: 800;
   letter-spacing: 0.13em;
   text-transform: uppercase;
-  color: var(--accent-strong);
+  color: var(--ros-brand-strong);
 }
 
 .ds-page-header h1 {
   margin: 6px 0 4px;
   font-size: clamp(24px, 2.4vw, 32px);
   letter-spacing: -0.04em;
-  color: var(--text);
+  color: var(--ros-text);
 }
 
 .ds-page-sub {
   margin: 0;
   font-size: 13.5px;
-  color: var(--muted);
+  color: var(--ros-text-muted);
 }
 
 .ds-page-actions {
@@ -347,10 +347,10 @@ button.ds-metric-clickable {
   grid-template-rows: auto minmax(0, 1fr) auto;
   width: 100%;
   max-height: min(920px, calc(100dvh - 24px));
-  background: var(--surface);
+  background: var(--ros-surface);
   border-radius: var(--radius-lg, 17px);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-lg, 0 24px 80px rgba(15, 23, 42, 0.24));
+  border: 1px solid var(--ros-border);
+  box-shadow: var(--ros-shadow-md, 0 24px 80px rgba(15, 23, 42, 0.24));
   overflow: hidden;
 }
 
@@ -369,7 +369,7 @@ button.ds-metric-clickable {
   align-items: center;
   gap: 12px;
   padding: 16px 18px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--ros-border);
 }
 
 .ds-modal-icon {
@@ -379,8 +379,8 @@ button.ds-metric-clickable {
   height: 38px;
   flex: 0 0 auto;
   border-radius: 11px;
-  background: var(--accent-soft);
-  color: var(--accent-strong);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
 }
 
 .ds-modal-titles {
@@ -392,12 +392,12 @@ button.ds-metric-clickable {
   display: block;
   font-size: 15.5px;
   letter-spacing: -0.02em;
-  color: var(--text);
+  color: var(--ros-text);
 }
 
 .ds-modal-titles span {
   font-size: 12.5px;
-  color: var(--muted);
+  color: var(--ros-text-muted);
 }
 
 .ds-modal-close {
@@ -409,12 +409,12 @@ button.ds-metric-clickable {
   border: none;
   border-radius: 9px;
   background: transparent;
-  color: var(--muted);
+  color: var(--ros-text-muted);
   cursor: pointer;
 }
 .ds-modal-close:hover {
-  background: var(--surface-2);
-  color: var(--text);
+  background: var(--ros-color-ivory-200);
+  color: var(--ros-text);
 }
 
 .ds-modal-body {
@@ -430,14 +430,14 @@ button.ds-metric-clickable {
   justify-content: flex-end;
   gap: 10px;
   padding: 14px 18px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--ros-border);
 }
 
 .ds-confirm-desc {
   margin: 0;
   font-size: 13.5px;
   line-height: 1.5;
-  color: var(--text-soft);
+  color: var(--ros-text-soft);
 }
 
 /* ----- Campos (Input/Select/Textarea/Currency) -------------------------- */
@@ -451,23 +451,23 @@ button.ds-metric-clickable {
 .ds-field-label {
   font-size: 12px;
   font-weight: 750;
-  color: var(--text-soft);
+  color: var(--ros-text-soft);
 }
 
 .ds-field-req {
-  color: var(--danger);
+  color: var(--ros-danger);
   margin-left: 2px;
 }
 
 .ds-field-hint {
   font-size: 11.5px;
-  color: var(--muted);
+  color: var(--ros-text-muted);
 }
 
 .ds-field-error {
   font-size: 11.5px;
   font-weight: 600;
-  color: var(--danger);
+  color: var(--ros-danger);
 }
 
 .ds-input {
@@ -477,22 +477,22 @@ button.ds-metric-clickable {
   padding: 0 12px;
   min-height: 40px;
   border-radius: var(--radius-control, 11px);
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--muted);
+  border: 1px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  color: var(--ros-text-muted);
   transition:
     border-color 0.16s ease,
     box-shadow 0.16s ease;
 }
 
 .ds-input:focus-within {
-  border-color: var(--accent);
-  box-shadow: var(--ring);
-  color: var(--text-soft);
+  border-color: var(--ros-brand-action);
+  box-shadow: var(--ros-focus-ring);
+  color: var(--ros-text-soft);
 }
 
 .ds-input.is-error {
-  border-color: var(--danger);
+  border-color: var(--ros-danger);
 }
 
 .ds-input input {
@@ -503,13 +503,13 @@ button.ds-metric-clickable {
   outline: none;
   font: inherit;
   font-size: 13.5px;
-  color: var(--text);
+  color: var(--ros-text);
 }
 
 .ds-input-prefix {
   font-size: 13px;
   font-weight: 700;
-  color: var(--muted);
+  color: var(--ros-text-muted);
 }
 
 .ds-input-currency input {
@@ -522,11 +522,11 @@ button.ds-metric-clickable {
   width: 100%;
   padding: 9px 12px;
   border-radius: var(--radius-control, 11px);
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
+  border: 1px solid var(--ros-border-strong);
+  background: var(--ros-surface);
   font: inherit;
   font-size: 13.5px;
-  color: var(--text);
+  color: var(--ros-text);
 }
 
 .ds-textarea {
@@ -537,13 +537,13 @@ button.ds-metric-clickable {
 .ds-select:focus,
 .ds-textarea:focus {
   outline: none;
-  border-color: var(--accent);
-  box-shadow: var(--ring);
+  border-color: var(--ros-brand-action);
+  box-shadow: var(--ros-focus-ring);
 }
 
 .ds-select[aria-invalid="true"],
 .ds-textarea[aria-invalid="true"] {
-  border-color: var(--danger);
+  border-color: var(--ros-danger);
 }
 
 /* ----- Toggle ------------------------------------------------------------ */
@@ -573,7 +573,7 @@ button.ds-metric-clickable {
   height: 22px;
   flex: 0 0 auto;
   border-radius: 999px;
-  background: var(--surface-3);
+  background: var(--ros-color-ivory-300);
   transition: background 0.18s ease;
 }
 
@@ -585,18 +585,18 @@ button.ds-metric-clickable {
   height: 18px;
   border-radius: 50%;
   background: #fff;
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--ros-shadow-xs);
   transition: transform 0.18s ease;
 }
 
 .ds-toggle input:checked + .ds-toggle-track {
-  background: var(--accent);
+  background: var(--ros-brand-action);
 }
 .ds-toggle input:checked + .ds-toggle-track .ds-toggle-thumb {
   transform: translateX(16px);
 }
 .ds-toggle input:focus-visible + .ds-toggle-track {
-  box-shadow: var(--ring);
+  box-shadow: var(--ros-focus-ring);
 }
 
 .ds-toggle-text {
@@ -605,11 +605,11 @@ button.ds-metric-clickable {
 }
 .ds-toggle-text strong {
   font-size: 13px;
-  color: var(--text);
+  color: var(--ros-text);
 }
 .ds-toggle-text small {
   font-size: 11.5px;
-  color: var(--muted);
+  color: var(--ros-text-muted);
 }
 
 /* ----- Tabs -------------------------------------------------------------- */
@@ -619,8 +619,8 @@ button.ds-metric-clickable {
   gap: 2px;
   padding: 3px;
   border-radius: var(--radius-md, 13px);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
+  background: var(--ros-color-ivory-200);
+  border: 1px solid var(--ros-border);
   flex-wrap: wrap;
 }
 
@@ -632,7 +632,7 @@ button.ds-metric-clickable {
   border: none;
   border-radius: 9px;
   background: transparent;
-  color: var(--muted);
+  color: var(--ros-text-muted);
   font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
@@ -642,13 +642,13 @@ button.ds-metric-clickable {
 }
 
 .ds-tab:hover {
-  color: var(--text);
+  color: var(--ros-text);
 }
 
 .ds-tab.is-active {
-  background: var(--surface);
-  color: var(--accent-strong);
-  box-shadow: var(--shadow-sm);
+  background: var(--ros-surface);
+  color: var(--ros-brand-strong);
+  box-shadow: var(--ros-shadow-xs);
 }
 
 .ds-tab-badge {
@@ -658,7 +658,7 @@ button.ds-metric-clickable {
   display: grid;
   place-items: center;
   border-radius: 999px;
-  background: var(--accent);
+  background: var(--ros-brand-action);
   color: #fff;
   font-size: 10px;
   font-weight: 800;
@@ -674,7 +674,7 @@ button.ds-metric-clickable {
   border-radius: 999px;
   font-size: 12px;
   font-weight: 700;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ros-border);
 }
 
 .ds-realtime-dot {
@@ -685,16 +685,16 @@ button.ds-metric-clickable {
 }
 
 .ds-realtime-success {
-  color: var(--ros-success-strong, var(--success));
-  background: var(--success-soft);
+  color: var(--ros-success-strong, var(--ros-success));
+  background: var(--ros-success-soft);
 }
 .ds-realtime-warning {
-  color: var(--ros-warning-strong, var(--warning));
-  background: var(--warning-soft);
+  color: var(--ros-warning-strong, var(--ros-warning));
+  background: var(--ros-warning-soft);
 }
 .ds-realtime-danger {
-  color: var(--ros-danger-strong, var(--danger));
-  background: var(--danger-soft);
+  color: var(--ros-danger-strong, var(--ros-danger));
+  background: var(--ros-danger-soft);
 }
 
 .ds-realtime-retry {
@@ -712,7 +712,7 @@ button.ds-metric-clickable {
 
 .ds-skeleton {
   display: block;
-  background: var(--surface-3);
+  background: var(--ros-color-ivory-300);
   animation: ds-skeleton-pulse 1.3s ease-in-out infinite alternate;
 }
 
@@ -765,15 +765,15 @@ button.ds-metric-clickable {
   font-weight: 800;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: var(--muted);
-  border-bottom: 1px solid var(--border-strong);
+  color: var(--ros-text-muted);
+  border-bottom: 1px solid var(--ros-border-strong);
   white-space: nowrap;
 }
 
 .ds-table tbody td {
   padding: 11px 12px;
-  border-bottom: 1px solid var(--border);
-  color: var(--text);
+  border-bottom: 1px solid var(--ros-border);
+  color: var(--ros-text);
   vertical-align: middle;
 }
 
@@ -781,17 +781,17 @@ button.ds-metric-clickable {
   cursor: pointer;
 }
 .ds-table tbody tr.is-clickable:hover {
-  background: var(--surface-2);
+  background: var(--ros-color-ivory-200);
 }
 .ds-table tbody tr.is-active {
-  background: var(--accent-soft);
+  background: var(--ros-brand-soft);
 }
 
 .ds-table tfoot td {
   padding: 11px 12px;
-  border-top: 1.5px solid var(--border-strong);
+  border-top: 1.5px solid var(--ros-border-strong);
   font-weight: 800;
-  color: var(--text);
+  color: var(--ros-text);
 }
 
 /* ----- Adaptações de interação e modal ---------------------------------- */

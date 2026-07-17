@@ -41,8 +41,8 @@
 }
 
 .production-board-kds .production-ticket:has(.production-ticket-time.age-late) {
-  border-color: var(--danger, #a33a31);
-  border-left-color: var(--danger, #a33a31);
+  border-color: var(--ros-danger, #a33a31);
+  border-left-color: var(--ros-danger, #a33a31);
   border-left-width: 5px;
   background: #fff5f4;
   animation: none;

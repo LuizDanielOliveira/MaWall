@@ -16592,8 +16592,7 @@ textarea:focus-visible {
 .order-mobile-cart-bar,
 .order-customizer-mobile-action,
 .order-cart-close,
-.order-cart-mobile-backdrop,
-.order-mobile-toast {
+.order-cart-mobile-backdrop {
   display: none;
 }
 
@@ -17754,26 +17753,6 @@ textarea:focus-visible {
     opacity: 0.48;
   }
 
-  .order-mobile-toast {
-    position: fixed;
-    right: 18px;
-    bottom: calc(
-      var(--mobile-action-height) + 34px +
-        var(--mobile-sticky-bottom-offset)
-    );
-    z-index: 140;
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 10px 13px;
-    border: 1px solid rgba(38, 114, 74, 0.22);
-    border-radius: 8px;
-    background: #f2faf4;
-    color: var(--success);
-    box-shadow: 0 10px 30px rgba(31, 28, 24, 0.16);
-    font-size: 12px;
-    font-weight: 850;
-  }
 }
 
 @media (max-width: 390px) {

@@ -1885,7 +1885,7 @@
 
 .ros-floor-v3 .salon-live-area text {
   fill: #517064;
-  font-family: var(--font-sans);
+  font-family: var(--ros-font-ui);
   font-size: 12px;
   font-weight: 750;
   letter-spacing: 0.08em;
@@ -1914,7 +1914,7 @@
 
 .ros-floor-v3 .salon-live-object-title,
 .ros-floor-v3 .salon-live-object-signal {
-  font-family: var(--font-sans);
+  font-family: var(--ros-font-ui);
   pointer-events: none;
 }
 
@@ -2002,7 +2002,7 @@
 .ros-floor-v3 .salon-live-table-name,
 .ros-floor-v3 .salon-live-table-detail,
 .ros-floor-v3 .salon-live-table-capacity {
-  font-family: var(--font-sans);
+  font-family: var(--ros-font-ui);
   pointer-events: none;
 }
 
@@ -2039,20 +2039,20 @@
 
 .ros-floor-v3 .salon-live-table-badge text {
   fill: #fff;
-  font-family: var(--font-sans);
+  font-family: var(--ros-font-ui);
   font-size: 5px;
   font-weight: 800;
 }
 
 .ros-floor-v3 .salon-live-risk circle {
-  fill: var(--danger);
+  fill: var(--ros-danger);
   stroke: #fff;
   stroke-width: 2;
 }
 
 .ros-floor-v3 .salon-live-risk text {
   fill: #fff;
-  font-family: var(--font-sans);
+  font-family: var(--ros-font-ui);
   font-size: 6px;
   font-weight: 800;
 }
@@ -2285,7 +2285,7 @@
 }
 
 .ros-floor-v3 .salon-live-inspector-signal > span:not(.level-calm) {
-  color: var(--danger);
+  color: var(--ros-danger);
 }
 
 .ros-floor-v3 .salon-live-inspector-signal small {

@@ -131,19 +131,19 @@ const statusLabel: Record<TableStatus, string> = {
 };
 
 const statusToneVar: Record<TableStatus, string> = {
-  AVAILABLE: "var(--st-available)",
-  OCCUPIED: "var(--st-occupied)",
-  WAITING_SERVICE: "var(--st-service)",
-  ORDER_IN_PROGRESS: "var(--st-progress)",
-  WAITING_PAYMENT: "var(--st-payment)",
-  DIRTY: "var(--st-dirty)",
-  BLOCKED: "var(--st-blocked)",
+  AVAILABLE: "var(--ros-table-available)",
+  OCCUPIED: "var(--ros-table-occupied)",
+  WAITING_SERVICE: "var(--ros-table-service)",
+  ORDER_IN_PROGRESS: "var(--ros-table-progress)",
+  WAITING_PAYMENT: "var(--ros-table-payment)",
+  DIRTY: "var(--ros-table-dirty)",
+  BLOCKED: "var(--ros-table-blocked)",
 };
 
 const priorityDotColor: Record<FloorPriority, string> = {
-  high: "var(--danger)",
-  medium: "var(--warning)",
-  low: "var(--muted)",
+  high: "var(--ros-danger)",
+  medium: "var(--ros-warning)",
+  low: "var(--ros-text-muted)",
 };
 
 const INSIGHT_ROTATION_MS = 4800;
@@ -1733,16 +1733,16 @@ export function SalonView({
                   Prioridade agora
                 </span>
                 <div className="salon-priority-counts">
-                  <span style={{ color: "var(--danger)" }}>
-                    <i style={{ background: "var(--danger)" }} />
+                  <span style={{ color: "var(--ros-danger)" }}>
+                    <i style={{ background: "var(--ros-danger)" }} />
                     {cockpit.priorityCounts.high}
                   </span>
-                  <span style={{ color: "var(--warning)" }}>
-                    <i style={{ background: "var(--warning)" }} />
+                  <span style={{ color: "var(--ros-warning)" }}>
+                    <i style={{ background: "var(--ros-warning)" }} />
                     {cockpit.priorityCounts.medium}
                   </span>
-                  <span style={{ color: "var(--muted)" }}>
-                    <i style={{ background: "var(--muted)" }} />
+                  <span style={{ color: "var(--ros-text-muted)" }}>
+                    <i style={{ background: "var(--ros-text-muted)" }} />
                     {cockpit.priorityCounts.low}
                   </span>
                 </div>
@@ -1822,12 +1822,12 @@ export function SalonView({
 
       {/* Legenda */}
       <div className="salon-legend">
-        <LegendDot tone="var(--st-available)" label="Disponível" />
-        <LegendDot tone="var(--st-occupied)" label="Ocupada" />
-        <LegendDot tone="var(--st-progress)" label="Em preparo" />
-        <LegendDot tone="var(--st-payment)" label="Pagamento" />
-        <LegendDot tone="var(--st-dirty)" label="Suja" />
-        <LegendDot tone="var(--st-blocked)" label="Bloqueada" />
+        <LegendDot tone="var(--ros-table-available)" label="Disponível" />
+        <LegendDot tone="var(--ros-table-occupied)" label="Ocupada" />
+        <LegendDot tone="var(--ros-table-progress)" label="Em preparo" />
+        <LegendDot tone="var(--ros-table-payment)" label="Pagamento" />
+        <LegendDot tone="var(--ros-table-dirty)" label="Suja" />
+        <LegendDot tone="var(--ros-table-blocked)" label="Bloqueada" />
       </div>
     </div>
   );

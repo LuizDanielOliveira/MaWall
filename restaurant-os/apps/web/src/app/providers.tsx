@@ -5,6 +5,7 @@ import { MfaStepUpProvider } from "../auth/MfaStepUpProvider";
 import { onAuthExpired } from "../lib/api";
 import { RealtimeProvider } from "../realtime/RealtimeProvider";
 import { RosMotionProvider } from "../design-system/v2";
+import { ToastProvider } from "../ui/components";
 import { App } from "./App";
 import { SettingsProvider } from "./settings-context";
 
@@ -40,7 +41,9 @@ export function Providers() {
             <RealtimeProvider>
               <SettingsProvider>
                 <RosMotionProvider>
-                  <App />
+                  <ToastProvider>
+                    <App />
+                  </ToastProvider>
                 </RosMotionProvider>
               </SettingsProvider>
             </RealtimeProvider>

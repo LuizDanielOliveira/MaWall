@@ -9,9 +9,9 @@
   align-items: center;
   gap: 6px;
   border-radius: 10px;
-  border: 1px solid var(--border, #d9dceb);
-  background: var(--surface, #fff);
-  color: var(--text, #1b2030);
+  border: 1px solid var(--ros-border, #d9dceb);
+  background: var(--ros-surface, #fff);
+  color: var(--ros-text, #1b2030);
   font-size: 12.5px;
   font-weight: 700;
   padding: 7px 12px;
@@ -24,8 +24,8 @@
 }
 
 .doc-print-btn:hover:not(:disabled) {
-  border-color: var(--accent, #5b6ee0);
-  color: var(--accent, #5b6ee0);
+  border-color: var(--ros-brand-action, #5b6ee0);
+  color: var(--ros-brand-action, #5b6ee0);
 }
 
 .doc-print-btn:disabled {
@@ -35,7 +35,7 @@
 
 .doc-print-btn-primary {
   border-color: transparent;
-  background: var(--accent, #5b6ee0);
+  background: var(--ros-brand-action, #5b6ee0);
   color: #fff;
 }
 
@@ -68,9 +68,9 @@
   flex-direction: column;
   width: min(560px, 100%);
   max-height: min(900px, calc(100dvh - 24px));
-  background: var(--surface, #fff);
+  background: var(--ros-surface, #fff);
   border-radius: 18px;
-  border: 1px solid var(--border, #d9dceb);
+  border: 1px solid var(--ros-border, #d9dceb);
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.4);
   overflow: hidden;
 }
@@ -81,7 +81,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 14px 18px;
-  border-bottom: 1px solid var(--border, #e6e8f2);
+  border-bottom: 1px solid var(--ros-border, #e6e8f2);
   font-size: 15px;
 }
 
@@ -93,12 +93,12 @@
   border: none;
   border-radius: 9px;
   background: transparent;
-  color: var(--muted, #6b7280);
+  color: var(--ros-text-muted, #6b7280);
   cursor: pointer;
 }
 
 .doc-modal-close:hover {
-  background: var(--surface-2, #f1f2f8);
+  background: var(--ros-color-ivory-200, #f1f2f8);
 }
 
 .doc-modal-scroll {
@@ -108,7 +108,7 @@
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
   padding: 22px;
-  background: var(--bg-soft, #eef0f6);
+  background: var(--ros-canvas-soft, #eef0f6);
   display: flex;
   justify-content: center;
 }
@@ -130,7 +130,7 @@
   justify-content: flex-end;
   gap: 10px;
   padding: 14px 18px;
-  border-top: 1px solid var(--border, #e6e8f2);
+  border-top: 1px solid var(--ros-border, #e6e8f2);
 }
 
 .doc-btn {
@@ -147,7 +147,7 @@
 }
 
 .doc-btn-primary {
-  background: var(--accent, #5b6ee0);
+  background: var(--ros-brand-action, #5b6ee0);
   color: #fff;
 }
 
@@ -157,12 +157,12 @@
 
 .doc-btn-ghost {
   background: transparent;
-  border-color: var(--border, #d9dceb);
-  color: var(--text, #1b2030);
+  border-color: var(--ros-border, #d9dceb);
+  color: var(--ros-text, #1b2030);
 }
 
 .doc-btn-ghost:hover {
-  background: var(--surface-2, #f1f2f8);
+  background: var(--ros-color-ivory-200, #f1f2f8);
 }
 
 /* ----- documento (preview em tela) --------------------------------------- */
@@ -450,7 +450,7 @@
   justify-content: space-between;
   gap: 10px;
   font-size: 12.5px;
-  color: var(--muted, #6b7280);
+  color: var(--ros-text-muted, #6b7280);
 }
 
 /* modal da mesa — documentos da conta */
@@ -460,8 +460,8 @@
   gap: 8px;
   padding: 12px;
   border-radius: 12px;
-  border: 1px solid var(--border, #d9dceb);
-  background: var(--surface-2, #f6f7fb);
+  border: 1px solid var(--ros-border, #d9dceb);
+  background: var(--ros-color-ivory-200, #f6f7fb);
 }
 
 .table-payment-docs-label {
@@ -469,7 +469,7 @@
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--muted, #6b7280);
+  color: var(--ros-text-muted, #6b7280);
 }
 
 .table-payment-docs-actions {
@@ -482,7 +482,7 @@
   list-style: none;
   margin: 4px 0 0;
   padding: 6px 0 0;
-  border-top: 1px dashed var(--border, #d9dceb);
+  border-top: 1px dashed var(--ros-border, #d9dceb);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -494,7 +494,7 @@
   justify-content: space-between;
   gap: 10px;
   font-size: 12px;
-  color: var(--muted, #6b7280);
+  color: var(--ros-text-muted, #6b7280);
 }
 
 /* ----- regras de impressão ----------------------------------------------- */

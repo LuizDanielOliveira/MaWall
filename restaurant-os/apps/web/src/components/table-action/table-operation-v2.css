@@ -668,7 +668,7 @@
     var(--to-forest-950)
   );
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 70%);
-  font-family: var(--ros-font-display, var(--font-display));
+  font-family: var(--ros-font-display, var(--ros-font-display));
   font-size: 18px;
   font-weight: 850;
 }
@@ -687,7 +687,7 @@
 
 .table-operation-v2 .salon-modal-title-row > strong {
   color: var(--to-ink);
-  font-family: var(--ros-font-display, var(--font-display));
+  font-family: var(--ros-font-display, var(--ros-font-display));
   font-size: clamp(21px, 2vw, 27px);
   font-weight: 780;
   letter-spacing: -0.04em;
@@ -856,7 +856,7 @@
   inset-inline-end: 30px;
   z-index: -1;
   color: rgb(13 82 52 / 5%);
-  font-family: var(--ros-font-display, var(--font-display));
+  font-family: var(--ros-font-display, var(--ros-font-display));
   font-size: clamp(54px, 9vw, 88px);
   font-weight: 850;
   letter-spacing: -0.07em;
@@ -888,7 +888,7 @@
 .table-operation-v2 .salon-simple h3 {
   margin-block-start: 7px;
   color: var(--to-ink);
-  font-family: var(--ros-font-display, var(--font-display));
+  font-family: var(--ros-font-display, var(--ros-font-display));
   font-size: clamp(27px, 4vw, 36px);
   font-weight: 760;
   letter-spacing: -0.05em;

@@ -24,11 +24,11 @@
   --login-info-soft: var(--ros-info-soft, #dcebf2);
   --login-font: var(
     --ros-font-ui,
-    var(--font-sans, "Plus Jakarta Sans", Inter, ui-sans-serif, system-ui, sans-serif)
+    var(--ros-font-ui, "Plus Jakarta Sans", Inter, ui-sans-serif, system-ui, sans-serif)
   );
   --login-font-display: var(
     --ros-font-display,
-    var(--font-display, "Sora", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif)
+    var(--ros-font-display, "Sora", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif)
   );
   --login-font-mono: var(
     --ros-font-mono,

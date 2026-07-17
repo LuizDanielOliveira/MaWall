@@ -49,13 +49,13 @@ export const COUNCIL_ACT_LABEL: Record<string, string> = {
 
 /** Cor de cada agente (tokens do DS). */
 export const AGENT_COLOR: Record<string, string> = {
-  info: "var(--info)",
+  info: "var(--ros-info)",
   violet: "var(--st-payment)",
   cyan: "#3bb9c4",
-  accent: "var(--accent-strong)",
-  amber: "var(--warning)",
-  success: "var(--success)",
-  danger: "var(--danger)",
+  accent: "var(--ros-brand-strong)",
+  amber: "var(--ros-warning)",
+  success: "var(--ros-success)",
+  danger: "var(--ros-danger)",
 };
 
 export const AGENT_STATE_LABEL: Record<string, string> = {

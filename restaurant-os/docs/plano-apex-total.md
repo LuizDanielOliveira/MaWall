@@ -1,0 +1,121 @@
+# Plano Apex Total — da auditoria à perfeição
+
+> Origem: auditoria completa de 2026-07-16 (arquitetura, IA, segurança, design/UX + comparativo de mercado).
+> Veredito da auditoria: engenharia top 1% do nicho; os gaps são (1) substrato de design legado sob as telas apex,
+> (2) dois residuais de segurança, (3) ausência de CI remoto, (4) ecossistema comercial BR (fiscal/iFood/TEF/offline).
+> Este plano ordena tudo. O TRACK D (Design) é o eixo central e vem primeiro.
+
+---
+
+## Princípios
+
+1. **Strangler, não big-bang.** O mesmo padrão do event-sourcing e do design apex: nova camada engole a velha tela a tela, com gate de CI travando regressão.
+2. **Gate antes da migração.** Nenhuma fase de design começa sem o contrato de CI que a torna irreversível (o repo já tem a infraestrutura: `check-web-design-contract.mjs`, `check-web-browser-quality.mjs`, baselines estruturais).
+3. **Um sistema de tokens, uma identidade.** O V2 (forest-green) é o único futuro. Tudo que não é V2 é débito com data de morte.
+4. **Cada fase termina com `pnpm check:web:quality` verde e baseline atualizada.**
+
+---
+
+## TRACK D — Design (o foco)
+
+Estado atual (da auditoria): 3 sistemas de tokens competindo (V2 forest vs. legado indigo em `styles.css` de 489 KB vs. skins ember/command), 2 conjuntos de primitivos (`ds-*` React vs. `ros-*` CSS), sem toast global, i18n 99% desligado, sem dark mode, sem haptics, split de ícones (Phosphor vs. Lucide), skeletons em só 2 arquivos, paletas hardcoded (delivery, Cérebro 3D, platform).
+
+### D0 — Fundação de medição (pré-requisito, rápido) ✅ 2026-07-16
+- [x] Script `scripts/check-token-adoption.mjs`: varre CSS/TSX e reporta por área vars legadas (vocabulário extraído do próprio substrato) vs. `--ros-*` e hex literais em TSX. Encadeado em `check:web:quality`.
+- [x] Placar de adoção V2 por área com catraca (baseline em `scripts/baselines/token-adoption.json`; `check:web:tokens:update` aperta). **Ponto de partida medido: adoção global 45% (1.513 refs v2 × 1.861 legadas), 91 hex TSX, substrato 565 KiB.** Piores áreas: floor-map 0%, waiter 0%, integrations 0%.
+- [x] Congelamento: área nova nasce com zero legado; contagem por área e bytes do substrato nunca podem subir.
+
+### D1 — Um único sistema de tokens
+Objetivo: `[data-ui-version="2"]` deixa de ser opt-in e vira o único sistema; `styles.css` (489 KB) morre por partes.
+
+**Progresso 2026-07-17 (1ª leva):** floor-map 0%→98%, waiter 0%→100%, integrations 0%→100%, onboarding 0%→100% — 785 refs de ponte trocadas por tokens `--ros-*` diretos (valor-idêntico sob V2; gate de browser 24×5 verde). Removidos os 2 blocos de re-tema verde hardcoded dos sheets do waiter. Status de mesa promovidos a tokens de 1ª classe (`--ros-table-available/occupied/service/progress/payment/dirty/blocked` em tokens.css). **Adoção global: 45% → 69%.** Restam em floor-map só `--radius-lg` (17px legado ≠ 24px V2 — decisão de design pendente, não trocar às cegas) e `--tone` local.
+
+**Progresso 2026-07-17 (2ª leva — ponte praticamente morta): adoção global 97% (3.311 refs V2 × 89 legadas, de 1.861 no início).** +966 substituições cobrindo reports/customers/admin/settings/mfa/login/pages/platform/commercial/modifiers/production/brain/ui/features/table-action. Estruturais: (a) `ds-Modal` portalado agora carrega `data-ui-version="2"` no backdrop — modais genéricos deixaram de cair no tema indigo legado; (b) shim `--accent` do `.cust-modal-v2` removido e contrato `legacy-dialogs-contract.test.mjs` atualizado para pinar o mecanismo novo; (c) descoberta importante: **tokens --ros-* de cor são escopados a `[data-ui-version="2"]`** — todo portal para `<body>` PRECISA do atributo (Toast corrigido). O que resta de legado: `--radius-*`/`--space-*` (≈60 refs, exigem decisão de valor 17px vs 24px etc.), `documents.print.css` (23 — janela de impressão fora do escopo V2, tratar com cuidado próprio), brain locais (5). Gate de browser verde em 3 rodadas consecutivas.
+- [ ] Inverter a chave: V2 aplicado no `:root` incondicionalmente; a ponte de compatibilidade (tokens.css:185-237) segue mapeando vars legadas → V2 (ela é a rede de segurança da migração, não o alvo).
+- [ ] Particionar `styles.css` por namespace de tela (`cust-`, `rsv-`, `adm-`, `set-`, `rep-`, `salon-`, `alr-`, `wt-`…) em arquivos por feature. Sem mudança visual — só tornar o monolito matável em pedaços.
+- [ ] Migrar tela a tela (ordem: telas já tocadas pelo apex primeiro — menor risco): substituir vars legadas por `--ros-*` diretas, deletar o CSS particionado correspondente.
+- [ ] Decidir e executar o destino das skins: `theme-ember.css` e `theme-command.css` (53 KB) — fundir o que o V2 absorveu, deletar o resto. `design-100.css` ("guardrail") e `design-system.css` (camada de retrofit) são temporários por definição: cada tela migrada remove suas regras deles.
+- [ ] Remover aliases `--ros-color-coral-*` quando o placar D0 marcar 0 consumidores.
+- [ ] Meta de saída: 1 fonte de tokens, `styles.css` < 50 KB (só reset + o que ainda não migrou), placar D0 ≥ 90% global.
+
+### D2 — Um único conjunto de primitivos + toast global
+- [x] Unificar primitivos (2026-07-17) — **resolvido por subtração**: inventário provou que os primitivos CSS `.ros-button/.ros-card/.ros-badge/.ros-skeleton/.ros-control/.ros-field/.ros-stack/.ros-grid` etc. tinham ZERO consumidores (a camada `@layer ros-components` inteira era código morto do bundle importado). Deletados de foundations.css (13 KB → 5,4 KB), mantidos só `.ros-sr-only` (6 usos) e `.ros-inverse` (semente do dark D3). **`ds-*` (React) é a biblioteca única de componentes**, já token-nativa desde a leva 2. `documents.print.css` também migrado (print roda na árvore do app sob V2 — verificado via PrintButton/@media print). **Adoção global: 98%; sobram 66 refs** (`--radius-*` ~50 + brain 5 + locais).
+- [x] **ToastProvider global** (2026-07-17): `ui/components/Toast.tsx` + `toast.css` (100% tokens V2) — portal no `<body>` (fora do inert dos dialogs), `role=status/alert` por severidade, dedupe com reinício de timer, máx. 4, safe-area, reduced-motion. Montado em `app/providers.tsx`, exportado em `ui/components`. Consumidores migrados: OrderComposer ("Item adicionado") e **TableOperationModal completo (2026-07-17)** — 20 call sites com severidade correta (success/warning/danger), estado+timer+render locais removidos, CSS `salon-toast` deletado de salon.css, e `table-operation-design.test.mjs` atualizado (região inert substituída por `doesNotMatch` — o toast global vive fora do dialog por construção). Pendentes: adoção nas demais telas; contrato novo no a11y-gate.
+- [x] Padronizar ícones (2026-07-17) — **direção invertida com evidência**: o plano assumia Phosphor como padrão, mas o inventário real mostrou Lucide em 101 arquivos vs. Phosphor em 1 (só AppShell). Unificado em **Lucide**: AppShell migrado (30 imports com aliases equivalentes, `weight=` → `strokeWidth`), `@phosphor-icons/react` removido do package.json e do bundle. Gate de browser 120/120 verde.
+- [ ] Skeletons: `DataTable` já tem; aplicar `Skeleton`/`ros-skeleton` nas ~39 telas com `isLoading` que hoje caem em spinner/texto. Regra de gate: rota auditada não pode pintar spinner-de-página se existe layout previsível.
+
+### D3 — Dark mode de verdade
+Pré-requisito: D1 (não faz sentido tematizar 3 sistemas).
+- [ ] Camada semântica sobre a ramp: telas consomem `--ros-surface-*`/`--ros-text-*`/`--ros-border-*` (semânticos), nunca `--ros-color-graphite-800` (primitivos) — auditar com D0.
+- [ ] `[data-theme="dark"]` + `prefers-color-scheme` + toggle persistido em Settings (padrão: seguir sistema). `color-scheme` dinâmico.
+- [ ] KDS e waiter primeiro (são as telas usadas em ambiente escuro de cozinha/salão à noite — valor operacional real, não estética).
+- [ ] Gate: `check-web-browser-quality.mjs` roda as 24 rotas × 5 viewports **× 2 temas**, com baselines e contraste AA nos dois.
+
+### D4 — i18n ligado
+A infra existe (i18next, locales pt-BR/en-US, formatters `Intl` já regionalizados). Falta extrair as strings.
+- [ ] Extração mecânica por área (ordem: waiter → KDS → floor/modal de mesa → cash/commerce → resto). ~144 arquivos sem `useTranslation`.
+- [ ] Corrigir os hardcodes do próprio `formatters.ts` ("agora", "há X min") e os `toLocaleLowerCase("pt-BR")` do AppShell.
+- [ ] Gate: script que falha se TSX contém string literal pt-BR fora de `t()` (heurística por acentuação/palavras-chave, allowlist decrescente — mesmo padrão ratchet do D0).
+- [ ] `en-US.ts` completo ao final de cada área migrada (não deixar chave sem tradução).
+
+### D5 — Waiter PWA classe-nativa
+- [ ] **Haptics**: `navigator.vibrate` em confirmação de pedido, item pronto, erro (com toggle em Settings, respeitando `enableSoundAlerts` como irmão).
+- [ ] Gestos: swipe para ações rápidas nas linhas de mesa/pedido (com fallback de botão — a11y).
+- [ ] Offline shell: cache PWA das rotas do waiter + fila de mutações com replay idempotente (a idempotência HTTP já existe no backend — `IdempotencyKey`). Este item é a semente do TRACK M (offline-first).
+- [ ] Som + haptics coordenados com o AlertsBell.
+
+### D6 — Mundos fora do token (delivery, Cérebro 3D, platform)
+- [ ] `RoutesDeliveries.tsx`: `COURIER_COLORS`/`ZONE_COLORS`/status → tokens semânticos (ler de CSS vars via `getComputedStyle` para o Leaflet/canvas).
+- [ ] `CerebroImersivo.tsx`: decisão de design consciente — o mundo 3D pode ter identidade própria, mas **derivada de tokens** (definir `--ros-brain-*` no tokens.css e mapear a paleta three.js a partir deles). Lazy-load do three.js (pendência conhecida do plano Sinapse).
+- [ ] `PlatformAccountsPage.tsx`: badges inline → `ds-badge`.
+
+### D7 — Gate expandido (fecha o track)
+- [ ] Contrato de toast (provider único), contrato de ícones (proibir lucide), contrato de skeleton, ratchets D0/D4 zerados, temas ×2, placar V2 = 100% → deletar a ponte de compatibilidade e o que restou de `styles.css`.
+
+**Ordem interna do track:** D0 → D1 e D2 em paralelo → D3 → D4 (pode paralelizar com D3) → D5 → D6 → D7.
+
+---
+
+## TRACK S — Segurança (residuais da auditoria)
+
+- [x] **S1 fase 1 (2026-07-16):** gate AST `scripts/check-tenant-query-scoping.mjs` no `ci:static` — analisa toda chamada Prisma sobre modelos tenant-scoped (classes tenant/branchRequired/branchOptional do contrato) e trava por catraca as que não filtram tenantId. **Dívida conhecida na baseline: 379 de 1.026 queries em 72 arquivos** — queda gradual via `check:tenant-query-scoping:update`. Query nova sem tenantId = CI vermelho.
+- [ ] **S1 fase 2:** enforcement runtime por construção — Prisma `$extends` + AsyncLocalStorage (padrão já existe em `request-context.service.ts`) injetando/validando tenantId, + suíte de integração que prova isolamento por endpoint. Nota: `PrismaService extends PrismaClient` + `$extends` (que devolve cliente novo) exige refactor cuidadoso do `database/prisma.service.ts`.
+- [x] **S2 (2026-07-16):** lockout por conta no login — campos `failedLoginAttempts`/`loginLockedUntil` no `User` (migração `20260716120000_account_login_lockout`), checagem ANTES do argon2 (sem oráculo durante o bloqueio), 10 falhas → 15 min (config `LOGIN_LOCKOUT_MAX_ATTEMPTS`/`LOGIN_LOCKOUT_DURATION_MINUTES` no env.schema), reset em login válido, contador best-effort (nunca vira 500), auditoria `account_locked`/`invalid_password_lockout`. Testes em `auth.service.lockout.spec.ts`.
+- [ ] S3: `assertPasswordStrength` com zxcvbn ou verificação HIBP (k-anonymity) para contas privilegiadas; alinhar MinLength do login DTO.
+- [ ] S4: HSTS explícito + CSP no helmet; confirmar pinning de IP no `webhook-http.client.ts` (anti DNS-rebinding TOCTOU).
+- [ ] S5: `pnpm audit` no CI + Dependabot/Renovate.
+
+## TRACK E — Engenharia/entrega
+
+- [x] **E1 (2026-07-16): GitHub Actions** em `.github/workflows/ci.yml` — 3 jobs: `static` (ci:static com prisma generate), `web-quality` (testes node + check:web:quality com Chrome do runner, artefato de evidência em falha), `db-suites` (Postgres 16 + Redis 7 como services; integração, e2e, background-jobs, kafka-inbox). Pendente (manual, no GitHub): branch protection exigindo os 3 jobs.
+- [ ] E2: higiene — deletar 5 packages vazios, 2 apps stub (`apps/admin`, `apps/bar`), ~15 `.log` da raiz, `universe-test.html`; alinhar versões TS/Vite; decidir react-router (adotar de verdade ou remover).
+- [ ] E3: split do `OperationalDashboard.tsx` (2.690 linhas) em rota-por-seção — casa com a migração D1 tela a tela.
+
+## TRACK A — IA próxima geração (ordem do plano Sinapse Evolução)
+
+- [ ] A1: cognição dirigida por evento — assinar o outbox/event-store (já existem!) e matar o poll de 20s.
+- [ ] A2: catálogo de ações v2 — `kitchen.prioritize_ticket`, `menu.pause_item`, sugestão de compra 1-clique (a espinha autopilot/journal/escada já suporta).
+- [ ] A3: ligar `AiInterventionExposure` (órfão no schema) — atribuição de crédito, avaliação offline IPS/doubly-robust sobre o `offline-eval.ts` existente.
+- [ ] A4: **labor scheduling preditivo** (escala sugerida a partir do forecast de ocupação já existente) — a feature de IA mais monetizável do mercado 2026 e um buraco vs. Toast/SpotOn.
+- [ ] A5: guard v2 semântico (embeddings/entailment), priores federados entre filiais, brain-OS POS-agnóstico (o moat de longo prazo).
+
+## TRACK M — Mercado Brasil (bloqueadores de venda)
+
+- [ ] M1: fiscal completo pós-reforma (cClassTrib 2026) sobre o adapter Nuvem Fiscal.
+- [ ] M2: integração iFood (critério nº 1 de escolha no BR) + marketplaces.
+- [ ] M3: TEF/Pix integrado (hoje só registro externo).
+- [ ] M4: impressão térmica ESC/POS + offline-first no PDV/waiter (o event-sourcing é a fundação perfeita para sync — vantagem estrutural sobre concorrentes).
+
+---
+
+## Sequência mestra
+
+| Onda | Conteúdo | Por quê nessa ordem |
+|---|---|---|
+| **1** | E1 (CI remoto) + D0 (placar/ratchet) + S1 + S2 | Trava regressão de TUDO que vem depois; S1/S2 são os únicos riscos reais abertos |
+| **2** | D1 + D2 (+ E3 junto da migração tela a tela) | O coração do design: um sistema, um conjunto de primitivos, toast global |
+| **3** | D3 (dark) + D4 (i18n) em paralelo | Só possíveis com D1 pronto; independentes entre si |
+| **4** | D5 (waiter nativo) + D6 (mundos fora do token) + D7 (gate final) | Fecha o Apex Total de design |
+| **5** | A1–A4 (IA) intercalado com M1–M4 (mercado) | Produto perfeito por dentro → diferenciais que vendem |
+
+**Definição de "perfeito" (critério de saída do design):** placar V2 = 100%, `styles.css` morto, 1 botão/1 skeleton/1 toast/1 biblioteca de ícones, 2 temas auditados pelo gate em 24 rotas × 5 viewports, UI 100% via `t()` com en-US completo, haptics+som+motion coordenados, zero hex fora de token — tudo garantido por CI remoto, não por disciplina.

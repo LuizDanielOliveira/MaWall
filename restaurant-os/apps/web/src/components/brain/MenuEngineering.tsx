@@ -14,10 +14,10 @@ const QUADRANTS: {
   icon: typeof Crown;
   tone: string;
 }[] = [
-  { key: "star", label: "Estrelas", hint: "vende muito · margem alta — proteja", icon: Crown, tone: "var(--success)" },
-  { key: "puzzle", label: "Quebra-cabeças", hint: "margem alta · vende pouco — promova", icon: HelpCircle, tone: "var(--info)" },
-  { key: "plowhorse", label: "Cavalos de carga", hint: "vende muito · margem baixa — ajuste preço/custo", icon: Tractor, tone: "var(--warning)" },
-  { key: "dog", label: "Abacaxis", hint: "vende pouco · margem baixa — repense", icon: TrendingDown, tone: "var(--danger)" },
+  { key: "star", label: "Estrelas", hint: "vende muito · margem alta — proteja", icon: Crown, tone: "var(--ros-success)" },
+  { key: "puzzle", label: "Quebra-cabeças", hint: "margem alta · vende pouco — promova", icon: HelpCircle, tone: "var(--ros-info)" },
+  { key: "plowhorse", label: "Cavalos de carga", hint: "vende muito · margem baixa — ajuste preço/custo", icon: Tractor, tone: "var(--ros-warning)" },
+  { key: "dog", label: "Abacaxis", hint: "vende pouco · margem baixa — repense", icon: TrendingDown, tone: "var(--ros-danger)" },
 ];
 
 function MenuItemRow({ item }: { item: MenuItemScore }) {

@@ -12,9 +12,9 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ros-border);
   border-radius: 9px;
-  background: var(--surface-2);
+  background: var(--ros-color-ivory-200);
 }
 
 .login-factor-switch button,
@@ -24,7 +24,7 @@
   border: 0;
   border-radius: 7px;
   background: transparent;
-  color: var(--muted);
+  color: var(--ros-text-muted);
   font: inherit;
   font-size: 12px;
   font-weight: 750;
@@ -32,20 +32,20 @@
 
 .login-factor-switch button.is-active,
 .mfa-factor-switch button.is-active {
-  background: var(--surface);
-  color: var(--accent-strong);
-  box-shadow: var(--shadow-sm);
+  background: var(--ros-surface);
+  color: var(--ros-brand-strong);
+  box-shadow: var(--ros-shadow-xs);
 }
 
 .login-factor-switch button:focus-visible,
 .mfa-factor-switch button:focus-visible {
   outline: 0;
-  box-shadow: var(--ring);
+  box-shadow: var(--ros-focus-ring);
 }
 
 .login-challenge-expiry {
   margin: -8px 0 0;
-  color: var(--muted);
+  color: var(--ros-text-muted);
   font-size: 11.5px;
   line-height: 1.45;
 }
@@ -63,14 +63,14 @@
   justify-content: center;
   gap: 10px;
   min-height: 112px;
-  color: var(--muted);
+  color: var(--ros-text-muted);
   font-size: 13px;
   font-weight: 700;
 }
 
 .mfa-step-state .login-spinner {
-  border-color: color-mix(in srgb, var(--accent) 25%, transparent);
-  border-top-color: var(--accent);
+  border-color: color-mix(in srgb, var(--ros-brand-action) 25%, transparent);
+  border-top-color: var(--ros-brand-action);
 }
 
 .mfa-step-unavailable {
@@ -81,17 +81,17 @@
 }
 
 .mfa-step-unavailable > svg {
-  color: var(--warning, #b7791f);
+  color: var(--ros-warning, #b7791f);
 }
 
 .mfa-step-unavailable strong {
-  color: var(--text);
+  color: var(--ros-text);
   font-size: 15px;
 }
 
 .mfa-step-unavailable p {
   margin: 0 0 4px;
-  color: var(--muted);
+  color: var(--ros-text-muted);
   font-size: 12.5px;
   line-height: 1.55;
 }
@@ -107,7 +107,7 @@
 }
 
 .mfa-code-field > span:first-child {
-  color: var(--text);
+  color: var(--ros-text);
   font-size: 12.5px;
   font-weight: 750;
 }
@@ -118,16 +118,16 @@
   gap: 10px;
   min-height: 48px;
   padding: 0 13px;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--ros-border-strong);
   border-radius: 9px;
-  background: var(--surface);
-  color: var(--muted);
+  background: var(--ros-surface);
+  color: var(--ros-text-muted);
 }
 
 .mfa-code-control:focus-within {
-  border-color: var(--accent);
-  color: var(--accent);
-  box-shadow: var(--ring);
+  border-color: var(--ros-brand-action);
+  color: var(--ros-brand-action);
+  box-shadow: var(--ros-focus-ring);
 }
 
 .mfa-code-control input {
@@ -136,7 +136,7 @@
   border: 0;
   outline: 0;
   background: transparent;
-  color: var(--text);
+  color: var(--ros-text);
   font: inherit;
   font-size: 15px;
   letter-spacing: 0.08em;
@@ -155,10 +155,10 @@
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--border));
+  border: 1px solid color-mix(in srgb, var(--ros-danger) 30%, var(--ros-border));
   border-radius: 9px;
-  background: var(--danger-soft);
-  color: var(--danger);
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger);
   font-size: 12px;
   font-weight: 650;
   line-height: 1.45;
@@ -187,13 +187,13 @@
   height: 42px;
   flex: 0 0 auto;
   border-radius: 11px;
-  background: var(--accent-soft);
-  color: var(--accent-strong);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
 }
 
 .mfa-settings-head h2 {
   margin: 0;
-  color: var(--text);
+  color: var(--ros-text);
   font-size: 18px;
   letter-spacing: -0.025em;
 }
@@ -201,7 +201,7 @@
 .mfa-settings-head p {
   max-width: 58ch;
   margin: 5px 0 0;
-  color: var(--muted);
+  color: var(--ros-text-muted);
   font-size: 12.5px;
   line-height: 1.5;
 }
@@ -210,16 +210,16 @@
   flex: 0 0 auto;
   padding: 5px 10px;
   border-radius: 999px;
-  background: var(--surface-3);
-  color: var(--muted);
+  background: var(--ros-color-ivory-300);
+  color: var(--ros-text-muted);
   font-size: 10.5px;
   font-weight: 850;
   text-transform: uppercase;
 }
 
 .mfa-status.is-on {
-  background: color-mix(in srgb, var(--success, #198754) 12%, var(--surface));
-  color: var(--success, #198754);
+  background: color-mix(in srgb, var(--ros-success, #198754) 12%, var(--ros-surface));
+  color: var(--ros-success, #198754);
 }
 
 .mfa-enabled-body,
@@ -232,7 +232,7 @@
 
 .mfa-start-form > p {
   margin: 0;
-  color: var(--text-soft);
+  color: var(--ros-text-soft);
   font-size: 13px;
   line-height: 1.55;
 }
@@ -252,20 +252,20 @@
   display: grid;
   gap: 4px;
   padding: 13px 14px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ros-border);
   border-radius: 10px;
-  background: var(--surface-2);
+  background: var(--ros-color-ivory-200);
 }
 
 .mfa-security-stats span {
-  color: var(--muted);
+  color: var(--ros-text-muted);
   font-size: 10.5px;
   font-weight: 700;
   text-transform: uppercase;
 }
 
 .mfa-security-stats strong {
-  color: var(--text);
+  color: var(--ros-text);
   font-size: 13px;
 }
 
@@ -275,9 +275,9 @@
   gap: 9px;
   padding: 10px 12px;
   border: 1px solid
-    color-mix(in srgb, var(--warning, #b7791f) 28%, var(--border));
+    color-mix(in srgb, var(--ros-warning, #b7791f) 28%, var(--ros-border));
   border-radius: 9px;
-  background: var(--warning-soft);
+  background: var(--ros-warning-soft);
   color: #8a5a12;
   font-size: 12px;
   font-weight: 650;
@@ -301,20 +301,20 @@
   height: 25px;
   flex: 0 0 auto;
   border-radius: 50%;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
   font-size: 11px;
   font-weight: 850;
 }
 
 .mfa-enrollment-step strong {
-  color: var(--text);
+  color: var(--ros-text);
   font-size: 13.5px;
 }
 
 .mfa-enrollment-step p {
   margin: 4px 0 0;
-  color: var(--muted);
+  color: var(--ros-text-muted);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -324,14 +324,14 @@
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 7px 12px;
   padding: 14px;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--ros-border-strong);
   border-radius: 10px;
-  background: var(--surface-2);
+  background: var(--ros-color-ivory-200);
 }
 
 .mfa-secret-box > span {
   grid-column: 1 / -1;
-  color: var(--muted);
+  color: var(--ros-text-muted);
   font-size: 10.5px;
   font-weight: 800;
   text-transform: uppercase;
@@ -341,7 +341,7 @@
 .mfa-uri-details code {
   min-width: 0;
   overflow-wrap: anywhere;
-  color: var(--text);
+  color: var(--ros-text);
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   font-size: 12px;
   line-height: 1.5;
@@ -354,13 +354,13 @@
 
 .mfa-uri-details {
   padding: 11px 13px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ros-border);
   border-radius: 9px;
-  background: var(--surface);
+  background: var(--ros-surface);
 }
 
 .mfa-uri-details summary {
-  color: var(--text-soft);
+  color: var(--ros-text-soft);
   font-size: 12px;
   font-weight: 750;
   cursor: pointer;
@@ -371,12 +371,12 @@
   margin: 12px 0 8px;
   padding: 10px;
   border-radius: 7px;
-  background: var(--surface-2);
+  background: var(--ros-color-ivory-200);
 }
 
 .mfa-confirm-form {
   padding-top: 3px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--ros-border);
 }
 
 .mfa-recovery-shell {
@@ -387,16 +387,16 @@
   place-items: center;
   overflow: auto;
   padding: 28px;
-  background: var(--ros-canvas, var(--surface-2));
+  background: var(--ros-canvas, var(--ros-color-ivory-200));
 }
 
 .mfa-recovery-card {
   width: min(100%, 680px);
   padding: clamp(22px, 4vw, 38px);
-  border: 1px solid var(--ros-border, var(--border));
-  border-top: 4px solid var(--ros-brand-action, var(--accent));
+  border: 1px solid var(--ros-border, var(--ros-border));
+  border-top: 4px solid var(--ros-brand-action, var(--ros-brand-action));
   border-radius: 18px;
-  background: var(--ros-surface-raised, var(--surface));
+  background: var(--ros-surface-raised, var(--ros-surface));
   box-shadow: 0 24px 64px rgb(8 42 28 / 12%);
 }
 
@@ -407,12 +407,12 @@
   height: 52px;
   margin-bottom: 18px;
   border-radius: 14px;
-  background: var(--accent-soft);
-  color: var(--accent-strong);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
 }
 
 .mfa-recovery-card header > span {
-  color: var(--accent-strong);
+  color: var(--ros-brand-strong);
   font-size: 11px;
   font-weight: 850;
   text-transform: uppercase;
@@ -420,14 +420,14 @@
 
 .mfa-recovery-card h1 {
   margin: 6px 0 8px;
-  color: var(--text);
+  color: var(--ros-text);
   font-size: clamp(24px, 4vw, 34px);
   letter-spacing: -0.04em;
 }
 
 .mfa-recovery-card header p {
   margin: 0;
-  color: var(--muted);
+  color: var(--ros-text-muted);
   font-size: 13px;
   line-height: 1.55;
 }
@@ -438,9 +438,9 @@
   margin: 20px 0 14px;
   padding: 12px 14px;
   border: 1px solid
-    color-mix(in srgb, var(--warning, #b7791f) 30%, var(--border));
+    color-mix(in srgb, var(--ros-warning, #b7791f) 30%, var(--ros-border));
   border-radius: 10px;
-  background: var(--warning-soft);
+  background: var(--ros-warning-soft);
   color: #80540f;
   font-size: 12px;
   font-weight: 650;
@@ -465,14 +465,14 @@
   align-items: center;
   gap: 9px;
   padding: 10px 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ros-border);
   border-radius: 8px;
-  background: var(--surface-2);
-  color: var(--accent-strong);
+  background: var(--ros-color-ivory-200);
+  color: var(--ros-brand-strong);
 }
 
 .mfa-recovery-grid code {
-  color: var(--text);
+  color: var(--ros-text);
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   font-size: 12px;
   letter-spacing: 0.04em;
@@ -494,9 +494,9 @@
 }
 
 .mfa-copy-button {
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--text-soft);
+  border: 1px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
 }
 
 .mfa-recovery-ack {
@@ -504,7 +504,7 @@
   align-items: flex-start;
   gap: 10px;
   margin-top: 22px;
-  color: var(--text-soft);
+  color: var(--ros-text-soft);
   font-size: 12.5px;
   line-height: 1.45;
   cursor: pointer;
@@ -515,15 +515,15 @@
   height: 18px;
   flex: 0 0 auto;
   margin: 0;
-  accent-color: var(--accent);
+  accent-color: var(--ros-brand-action);
 }
 
 .mfa-recovery-finish {
   width: 100%;
   min-height: 48px;
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
+  border: 1px solid var(--ros-brand-action);
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
 }
 
 .mfa-recovery-finish:disabled {

@@ -1,0 +1,114 @@
+/* Toast global (D2) — 100% tokens V2, ciente de safe-area (waiter PWA). */
+
+.ros-toast-viewport {
+  position: fixed;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: var(--ros-z-toast, 120);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(420px, calc(100vw - 24px));
+  pointer-events: none;
+}
+
+.ros-toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 12px 11px 14px;
+  border-radius: var(--ros-radius-sm, 0.75rem);
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface-raised, #ffffff);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui, inherit);
+  font-size: var(--ros-text-sm, 0.875rem);
+  font-weight: 600;
+  box-shadow: var(--ros-shadow-md);
+  pointer-events: auto;
+  animation: ros-toast-enter var(--ros-duration-base, 200ms)
+    var(--ros-ease-enter, ease-out);
+}
+
+.ros-toast--leaving {
+  opacity: 0;
+  transition: opacity 160ms var(--ros-ease-exit, ease-in);
+}
+
+.ros-toast--success {
+  border-color: var(--ros-success);
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong, var(--ros-success));
+}
+
+.ros-toast--info {
+  border-color: var(--ros-info);
+  background: var(--ros-info-soft);
+  color: var(--ros-info);
+}
+
+.ros-toast--warning {
+  border-color: var(--ros-warning);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong, var(--ros-warning));
+}
+
+.ros-toast--danger {
+  border-color: var(--ros-danger);
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong, var(--ros-danger));
+}
+
+.ros-toast-message {
+  flex: 1;
+  min-width: 0;
+}
+
+.ros-toast-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--ros-radius-xs, 0.5rem);
+  background: transparent;
+  color: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ros-toast-close:hover {
+  background: var(--ros-highlight);
+}
+
+.ros-toast-close:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+@keyframes ros-toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ros-toast {
+    animation: none;
+  }
+
+  .ros-toast--leaving {
+    transition: none;
+  }
+}

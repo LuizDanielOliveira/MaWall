@@ -128,7 +128,7 @@ function formatMinutesShort(min: number): string {
 
 /** Cor de carga: verde tranquilo → âmbar sob pressão → vermelho crítico. */
 function loadColor(pct: number): string {
-  if (pct >= 85) return "var(--danger)";
+  if (pct >= 85) return "var(--ros-danger)";
   if (pct >= 50) return "var(--st-occupied)";
   return "var(--st-available)";
 }
@@ -418,7 +418,7 @@ export function BrainDashboard({
         <div className="bd-agents">
           {agents.map((agent) => {
             const Icon = AGENT_ICON[agent.key] ?? AGENT_FALLBACK_ICON;
-            const color = AGENT_COLOR[agent.tone] ?? "var(--accent-strong)";
+            const color = AGENT_COLOR[agent.tone] ?? "var(--ros-brand-strong)";
             return (
               <div
                 key={agent.key}
@@ -471,7 +471,7 @@ export function BrainDashboard({
             value={String(data.vitals.filaPagamento)}
             label="Fila pagamento"
             sub={`${data.vitals.filaPagamento} mesa(s)`}
-            color={data.vitals.filaPagamento >= 3 ? "var(--danger)" : "var(--st-available)"}
+            color={data.vitals.filaPagamento >= 3 ? "var(--ros-danger)" : "var(--st-available)"}
           />
           <Gauge
             pct={Math.min(100, data.vitals.ritmoPedidos * 8)}
@@ -517,10 +517,10 @@ export function BrainDashboard({
                               width: `${pct}%`,
                               background:
                                 window.expectedFree <= 1
-                                  ? "var(--danger)"
+                                  ? "var(--ros-danger)"
                                   : window.expectedFree <= 3
-                                    ? "var(--warning)"
-                                    : "var(--success)",
+                                    ? "var(--ros-warning)"
+                                    : "var(--ros-success)",
                             }}
                           />
                         </div>
@@ -635,7 +635,7 @@ export function BrainDashboard({
                       <div key={kind.kind} className="bd-learning-kind">
                         <span className="bd-learning-kind-label">{LEARNING_KIND_LABEL[kind.kind] ?? kind.kind}</span>
                         <div className="bd-learning-bar">
-                          <span style={{ width: `${rate}%`, background: rate >= 60 ? "var(--success)" : rate >= 34 ? "var(--warning)" : "var(--danger)" }} />
+                          <span style={{ width: `${rate}%`, background: rate >= 60 ? "var(--ros-success)" : rate >= 34 ? "var(--ros-warning)" : "var(--ros-danger)" }} />
                         </div>
                         <span className="bd-learning-kind-rate">
                           {rate}% · {kind.accepted + kind.rejected} veredito(s)
@@ -1084,7 +1084,7 @@ function CouncilBody({
       <div className="bd-council-thread">
         {council.steps.map((step, i) => {
           const Icon = AGENT_ICON[step.agentKey] ?? AGENT_FALLBACK_ICON;
-          const color = AGENT_COLOR[step.tone] ?? "var(--accent-strong)";
+          const color = AGENT_COLOR[step.tone] ?? "var(--ros-brand-strong)";
           return (
             <div
               key={i}

@@ -1,0 +1,206 @@
+{
+  "generatedBy": "scripts/check-token-adoption.mjs",
+  "substrateBytes": 578397,
+  "areas": {
+    "components/table-action": {
+      "legacyVarRefs": 7,
+      "tsxHexLiterals": 0
+    },
+    "components/brain": {
+      "legacyVarRefs": 5,
+      "tsxHexLiterals": 39
+    },
+    "legacy-css/settings.css": {
+      "legacyVarRefs": 3,
+      "tsxHexLiterals": 0
+    },
+    "legacy-css/customers.css": {
+      "legacyVarRefs": 17,
+      "tsxHexLiterals": 0
+    },
+    "legacy-css/admin.css": {
+      "legacyVarRefs": 3,
+      "tsxHexLiterals": 0
+    },
+    "legacy-css/reports.css": {
+      "legacyVarRefs": 10,
+      "tsxHexLiterals": 0
+    },
+    "pages": {
+      "legacyVarRefs": 6,
+      "tsxHexLiterals": 32
+    },
+    "ui": {
+      "legacyVarRefs": 4,
+      "tsxHexLiterals": 0
+    },
+    "features/floor": {
+      "legacyVarRefs": 6,
+      "tsxHexLiterals": 0
+    },
+    "components/floor-map": {
+      "legacyVarRefs": 5,
+      "tsxHexLiterals": 0
+    },
+    "legacy-css/alerts.css": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "app": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "auth": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "components/admin": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "components/alerts": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "components/billing": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "components/boot": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "components/cash": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "components/commercial": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "components/common": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "components/customers": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "components/delivery": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 19
+    },
+    "components/documents": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "components/impact": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "components/integrations": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "components/inventory": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "components/layout": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "components/menu": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "components/modifiers": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "components/onboarding": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "components/orders": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "components/platform": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "components/production": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "components/reports": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "components/reservations": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "components/settings": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "design-system": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "legacy-css/documents.print.css": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "features/commerce": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "features/operations": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "features/overview": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "features/platform": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "features/shell": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "i18n": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "lib": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "legacy-css/login.css": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "src-root": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "legacy-css/mfa.css": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "realtime": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "waiter": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    }
+  }
+}

@@ -102,10 +102,10 @@ function methodStyle(method: string): React.CSSProperties {
 
 // Cor do texto do status no log.
 function statusTextColor(status: number): string {
-  if (status >= 500) return "var(--danger)";
-  if (status >= 400) return "var(--warning)";
-  if (status >= 300) return "var(--info)";
-  return "var(--success)";
+  if (status >= 500) return "var(--ros-danger)";
+  if (status >= 400) return "var(--ros-warning)";
+  if (status >= 300) return "var(--ros-info)";
+  return "var(--ros-success)";
 }
 
 function initials(name: string): string {

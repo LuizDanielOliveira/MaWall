@@ -63,10 +63,11 @@ test("customer, reservation and admin forms use the shared modal primitive", () 
   assert.match(reservations, /form=\{formId\}/);
   assert.match(admin, /form=\{formId\}/);
   assert.match(customers, /form=\{formId\}/);
-  assert.match(
-    customerStyles,
-    /\.cust-modal-v2\.ds-modal\s*\{[\s\S]*?--accent:\s*var\(--ros-brand, #137a58\)[\s\S]*?--accent-strong:\s*var\(--ros-brand-strong, #0a513c\)/,
-  );
+  // D1: o ds-Modal portalado carrega o escopo V2 no próprio backdrop e os
+  // estilos consomem tokens --ros-* diretos — sem shim local de --accent.
+  assert.match(modal, /data-ui-version="2"/);
+  assert.doesNotMatch(customerStyles, /--accent:\s*var\(--ros-brand/);
+  assert.match(customerStyles, /\.cust-modal-v2\.ds-modal\s*\{[\s\S]*?width:\s*min\(640px, 100%\)/);
 });
 
 test("modifier and waiter dialogs keep actions outside their scrollable bodies", () => {

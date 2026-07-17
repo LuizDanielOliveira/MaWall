@@ -95,6 +95,19 @@
     --ros-info: var(--ros-color-info-700);
     --ros-info-soft: var(--ros-color-info-100);
 
+    /*
+     * Status de mesa (salão). Paleta dessaturada de domínio operacional,
+     * promovida do legado (--st-*) como tokens de primeira classe: o mapa do
+     * salão é linguagem própria — não reusa success/warning/danger genéricos.
+     */
+    --ros-table-available: #34b27b;
+    --ros-table-occupied: #d49a42;
+    --ros-table-service: #df6a61;
+    --ros-table-progress: #4a93c2;
+    --ros-table-payment: #8678d2;
+    --ros-table-dirty: #b1a690;
+    --ros-table-blocked: #99a0ac;
+
     /* Type scale */
     --ros-text-2xs: 0.6875rem;
     --ros-text-xs: 0.75rem;

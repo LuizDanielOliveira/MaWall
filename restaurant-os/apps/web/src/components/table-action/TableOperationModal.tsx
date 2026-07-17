@@ -69,6 +69,7 @@ import {
 import { PrintButton } from "../documents/PrintButton";
 import { paymentMethodLabel as documentPaymentMethodLabel } from "../documents/documents.utils";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
+import { useToast } from "../../ui/components";
 import { SessionCustomerPicker } from "./SessionCustomerPicker";
 import {
   getProductionTickets,
@@ -117,12 +118,12 @@ const paymentMethods: Array<{ value: PaymentMethod; label: string }> = [
 
 /* Tiles pastéis dos itens do cardápio — determinístico por id. */
 const PRODUCT_TILES = [
-  ["var(--accent-soft)", "var(--accent-strong)"],
-  ["var(--success-soft)", "var(--success)"],
-  ["var(--warning-soft)", "var(--warning)"],
-  ["var(--info-soft)", "var(--info)"],
-  ["var(--danger-soft)", "var(--danger)"],
-  ["var(--surface-2)", "var(--text-soft)"],
+  ["var(--ros-brand-soft)", "var(--ros-brand-strong)"],
+  ["var(--ros-success-soft)", "var(--ros-success)"],
+  ["var(--ros-warning-soft)", "var(--ros-warning)"],
+  ["var(--ros-info-soft)", "var(--ros-info)"],
+  ["var(--ros-danger-soft)", "var(--ros-danger)"],
+  ["var(--ros-color-ivory-200)", "var(--ros-text-soft)"],
 ] as const;
 
 function productTile(id: string) {
@@ -165,7 +166,7 @@ export function TableOperationModal({
   );
   const [workTab, setWorkTab] = useState<"comanda" | "conta" | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const toast = useToast();
   const [reserveOpen, setReserveOpen] = useState(false);
   const [reserveDraft, setReserveDraft] = useState(() => ({
     name: "",
@@ -219,12 +220,6 @@ export function TableOperationModal({
         current ?? table.currentSessionId ?? table.sessions?.[0]?.id ?? null,
     );
   }, [table]);
-
-  useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 2600);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
 
   const tableSessionId =
     activeSessionId ??
@@ -473,7 +468,7 @@ export function TableOperationModal({
 
   async function runAction<T>(action: () => Promise<T>): Promise<T | null> {
     if (!token) {
-      setToast("Sessão expirada. Faça login novamente.");
+      toast.danger("Sessão expirada. Faça login novamente.");
       return null;
     }
     setSubmitting(true);
@@ -482,7 +477,7 @@ export function TableOperationModal({
       await refreshAll();
       return result;
     } catch (error) {
-      setToast(error instanceof Error ? error.message : "Erro operacional");
+      toast.danger(error instanceof Error ? error.message : "Erro operacional");
       return null;
     } finally {
       setSubmitting(false);
@@ -503,12 +498,12 @@ export function TableOperationModal({
     recordAiResolution();
     setActiveSessionId(created.id);
     setWorkTab("comanda");
-    setToast("Mesa aberta · pronto para o pedido");
+    toast.success("Mesa aberta · pronto para o pedido");
   }
 
   async function createReservationForTable() {
     if (!reserveDraft.name.trim()) {
-      setToast("Informe o nome de quem reservou.");
+      toast.warning("Informe o nome de quem reservou.");
       return;
     }
     const created = await runAction(() =>
@@ -526,7 +521,7 @@ export function TableOperationModal({
     if (!created) return;
     setReserveOpen(false);
     setReserveDraft((draft) => ({ ...draft, name: "", phone: "" }));
-    setToast(`Reserva criada para ${reserveDraft.time}.`);
+    toast.success(`Reserva criada para ${reserveDraft.time}.`);
   }
 
   async function updateTableStatus(status: TableStatus, message: string) {
@@ -541,7 +536,7 @@ export function TableOperationModal({
     );
     if (!updated) return;
     if (status === "AVAILABLE") recordAiResolution();
-    setToast(message);
+    toast.success(message);
     if (
       status === "AVAILABLE" &&
       (table.status === "DIRTY" || table.status === "BLOCKED")
@@ -578,7 +573,7 @@ export function TableOperationModal({
         modifiers: [],
       }),
     );
-    if (updated) setToast("Item adicionado à comanda");
+    if (updated) toast.success("Item adicionado à comanda");
   }
 
   async function addCustomizedItem() {
@@ -596,7 +591,7 @@ export function TableOperationModal({
     );
     if (updated) {
       setCustomizingProductId(null);
-      setToast("Item adicionado à comanda");
+      toast.success("Item adicionado à comanda");
     }
   }
 
@@ -629,7 +624,7 @@ export function TableOperationModal({
         reason: "Pedido em rascunho cancelado pelo mapa operacional",
       }),
     );
-    if (cancelled) setToast("Comanda limpa. Atendimento mantido aberto.");
+    if (cancelled) toast.success("Comanda limpa. Atendimento mantido aberto.");
   }
 
   async function sendDraft() {
@@ -643,7 +638,7 @@ export function TableOperationModal({
     );
     if (sent) {
       recordAiResolution();
-      setToast("Pedido enviado para a cozinha");
+      toast.success("Pedido enviado para a cozinha");
     }
   }
 
@@ -661,7 +656,7 @@ export function TableOperationModal({
     });
     if (delivered) {
       recordAiResolution();
-      setToast(
+      toast.success(
         readyItemCount === 1
           ? "Item entregue à mesa."
           : `${readyItemCount} itens entregues à mesa.`,
@@ -684,7 +679,7 @@ export function TableOperationModal({
       }),
     );
     if (!cancelled) return;
-    setToast("Atendimento cancelado.");
+    toast.success("Atendimento cancelado.");
     onClose();
   }
 
@@ -700,7 +695,7 @@ export function TableOperationModal({
     if (updated) {
       recordAiResolution();
       setPaymentAmount("");
-      setToast("Fechamento aberto. Registre o pagamento para concluir.");
+      toast.success("Fechamento aberto. Registre o pagamento para concluir.");
     }
   }
 
@@ -710,11 +705,11 @@ export function TableOperationModal({
       ? parseMoneyToCents(paymentAmount)
       : remainingCents;
     if (amountCents <= 0) {
-      setToast("Informe um valor de pagamento válido.");
+      toast.warning("Informe um valor de pagamento válido.");
       return;
     }
     if (amountCents > remainingCents) {
-      setToast(
+      toast.warning(
         `Pagamento maior que o restante (${formatCurrency(remainingCents)}).`,
       );
       return;
@@ -735,7 +730,7 @@ export function TableOperationModal({
       );
       recordAiResolution();
       setPaymentAmount("");
-      setToast("Pagamento registrado");
+      toast.success("Pagamento registrado");
     }
   }
 
@@ -747,7 +742,7 @@ export function TableOperationModal({
     if (updated) {
       setPaymentAmount("");
       setWorkTab("comanda");
-      setToast("Conta retomada para novo consumo.");
+      toast.success("Conta retomada para novo consumo.");
     }
   }
 
@@ -758,7 +753,7 @@ export function TableOperationModal({
     );
     if (updated) {
       recordAiResolution();
-      setToast("Conta fechada. Encerre o atendimento.");
+      toast.success("Conta fechada. Encerre o atendimento.");
     }
   }
 
@@ -771,7 +766,7 @@ export function TableOperationModal({
     );
     if (!updated) return;
     recordAiResolution();
-    setToast("Mesa liberada · marcada para limpeza");
+    toast.success("Mesa liberada · marcada para limpeza");
     onClose();
   }
 
@@ -781,7 +776,7 @@ export function TableOperationModal({
       api.setTableSessionCustomer(token as string, tableSessionId, customerId),
     );
     if (updated) {
-      setToast(
+      toast.success(
         customerId ? "Cliente vinculado à mesa." : "Cliente removido da mesa.",
       );
     }
@@ -1842,20 +1837,6 @@ export function TableOperationModal({
         )}
       </div>
 
-      {toast && (
-        <div
-          className="salon-toast"
-          role="status"
-          inert={customizingProductId ? true : undefined}
-          aria-hidden={customizingProductId ? true : undefined}
-          onMouseDown={(event) => event.stopPropagation()}
-        >
-          <i aria-hidden="true">
-            <Check size={13} color="#fff" />
-          </i>
-          {toast}
-        </div>
-      )}
     </div>,
     document.body,
   );

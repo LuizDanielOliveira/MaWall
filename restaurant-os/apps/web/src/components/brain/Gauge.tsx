@@ -19,7 +19,7 @@ export function Gauge({
     <div className="bd-gauge">
       <div
         className="bd-gauge-ring"
-        style={{ background: `conic-gradient(${color} ${clamped * 3.6}deg, var(--border) 0deg)` }}
+        style={{ background: `conic-gradient(${color} ${clamped * 3.6}deg, var(--ros-border) 0deg)` }}
       >
         <div className="bd-gauge-hole">
           <strong style={{ color }}>{value}</strong>

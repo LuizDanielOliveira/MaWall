@@ -689,7 +689,7 @@ function RoleMatrix({
       </div>
 
       {role.protected && (
-        <div className="cust-form-error" style={{ background: "var(--surface-2)", color: "var(--muted)", borderColor: "var(--border)" }}>
+        <div className="cust-form-error" style={{ background: "var(--ros-color-ivory-200)", color: "var(--ros-text-muted)", borderColor: "var(--ros-border)" }}>
           O cargo de administrador é protegido e sempre tem acesso total.
         </div>
       )}

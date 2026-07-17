@@ -1,0 +1,127 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static:
+    name: Gates estáticos + build + unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.1
+          cache: pnpm
+
+      - name: Instalar dependências
+        run: pnpm install --frozen-lockfile
+
+      - name: Gerar Prisma Client
+        run: pnpm --filter api db:generate
+
+      - name: ci:static (isolamento tenant, MFA, contratos, lint, typecheck, build, unit)
+        run: pnpm ci:static
+
+  web-quality:
+    name: Qualidade web (bundle, a11y, design, browser)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.1
+          cache: pnpm
+
+      - name: Instalar dependências
+        run: pnpm install --frozen-lockfile
+
+      - name: Contratos node --test do web
+        run: pnpm --filter web test
+
+      - name: Gate de qualidade visual (24 rotas x 5 viewports)
+        run: pnpm check:web:quality
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+
+      - name: Publicar evidências do gate de browser
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-browser-quality-evidence
+          path: |
+            scripts/web-browser-quality.json
+            scripts/baselines/web-browser-quality.json
+          if-no-files-found: ignore
+
+  db-suites:
+    name: Suítes de banco (integração, e2e, background-jobs, kafka-inbox)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: restaurant
+          POSTGRES_PASSWORD: restaurant
+          POSTGRES_DB: restaurant_os_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U restaurant"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      TEST_DATABASE_URL: postgresql://restaurant:restaurant@127.0.0.1:5432/restaurant_os_test
+      TEST_REDIS_URL: redis://127.0.0.1:6379
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.1
+          cache: pnpm
+
+      - name: Instalar dependências
+        run: pnpm install --frozen-lockfile
+
+      - name: Gerar Prisma Client
+        run: pnpm --filter api db:generate
+
+      - name: Integração
+        run: pnpm --filter api test:integration
+
+      - name: E2E
+        run: pnpm --filter api test:e2e
+
+      - name: Background jobs (resolução)
+        run: pnpm --filter api test:background-jobs:resolution
+
+      - name: Kafka inbox
+        run: pnpm --filter api test:kafka-inbox:integration

@@ -7,9 +7,9 @@
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--font-sans);
+  background: var(--ros-canvas);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
 }
 
 /* ----- COMMAND BAR ------------------------------------------------------- */
@@ -115,9 +115,9 @@
   width: 34px;
   height: 34px;
   border-radius: 10px;
-  background: var(--accent);
+  background: var(--ros-brand-action);
   box-shadow: inset 0 0 0 1px
-    color-mix(in srgb, var(--accent-strong) 38%, transparent);
+    color-mix(in srgb, var(--ros-brand-strong) 38%, transparent);
   color: #fff;
   font-weight: 800;
   font-size: 12px;
@@ -151,20 +151,20 @@
 }
 .pc-metric-accent {
   border-color: var(--accent-ring);
-  background: var(--accent-soft);
-  box-shadow: inset 0 3px 0 color-mix(in srgb, var(--accent) 48%, transparent);
+  background: var(--ros-brand-soft);
+  box-shadow: inset 0 3px 0 color-mix(in srgb, var(--ros-brand-action) 48%, transparent);
 }
 .pc-accent-label {
-  color: var(--accent-strong);
+  color: var(--ros-brand-strong);
 }
 .pc-accent-value {
-  color: var(--accent-strong);
+  color: var(--ros-brand-strong);
   font-variant-numeric: tabular-nums;
 }
 .pc-unit {
   font-size: 13px;
   font-weight: 700;
-  color: var(--muted);
+  color: var(--ros-text-muted);
 }
 .pc-spark {
   width: 100%;
@@ -207,13 +207,13 @@
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--text-soft);
+  color: var(--ros-text-soft);
 }
 .pc-live-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--success);
+  background: var(--ros-success);
   animation: pc-dot 1.8s ease-in-out infinite;
 }
 @keyframes pc-dot {
@@ -227,7 +227,7 @@
 }
 .pc-monitor-sub {
   font-size: 12.5px;
-  color: var(--muted);
+  color: var(--ros-text-muted);
   margin-top: 3px;
 }
 .pc-monitor-head-right {
@@ -242,8 +242,8 @@
   padding: 8px 13px;
   border-radius: var(--radius-control, 11px);
   border: 1px solid var(--accent-ring);
-  background: var(--accent-soft);
-  color: var(--accent-strong);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
   font: inherit;
   font-size: 12.5px;
   font-weight: 750;
@@ -255,8 +255,8 @@
     transform 0.12s ease;
 }
 .pc-universe-btn:hover {
-  border-color: var(--accent);
-  box-shadow: var(--glow-accent);
+  border-color: var(--ros-brand-action);
+  box-shadow: var(--ros-shadow-brand);
   transform: translateY(-1px);
 }
 .pc-universe-btn:active {
@@ -266,21 +266,21 @@
   text-align: right;
 }
 .pc-rate-value {
-  font-family: var(--font-mono);
+  font-family: var(--ros-font-mono);
   font-size: 26px;
   font-weight: 800;
   letter-spacing: -0.02em;
-  color: var(--text);
+  color: var(--ros-text);
   line-height: 1;
 }
 .pc-rate-unit {
   font-size: 13px;
-  color: var(--muted);
+  color: var(--ros-text-muted);
   font-weight: 600;
 }
 .pc-rate-meta {
   font-size: 11px;
-  color: var(--muted);
+  color: var(--ros-text-muted);
   margin-top: 2px;
   font-variant-numeric: tabular-nums;
 }
@@ -311,7 +311,7 @@
   display: flex;
   gap: 14px;
   font-size: 10.5px;
-  font-family: var(--font-mono);
+  font-family: var(--ros-font-mono);
   color: rgba(255, 255, 255, 0.55);
 }
 .pc-legend span {
@@ -329,7 +329,7 @@
   right: 14px;
   top: 12px;
   font-size: 10px;
-  font-family: var(--font-mono);
+  font-family: var(--ros-font-mono);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: rgba(255, 255, 255, 0.34);
@@ -342,33 +342,33 @@
   justify-content: space-between;
   gap: 12px;
   padding: 11px 18px;
-  border-top: 1px solid var(--border);
-  background: var(--surface-muted);
+  border-top: 1px solid var(--ros-border);
+  background: var(--ros-color-ivory-100);
 }
 .pc-log-title {
-  font-family: var(--font-mono);
+  font-family: var(--ros-font-mono);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--ros-text-muted);
 }
 .pc-log-count {
   font-size: 11px;
-  color: var(--muted);
+  color: var(--ros-text-muted);
   font-variant-numeric: tabular-nums;
 }
 .pc-log {
   height: 288px;
   overflow: hidden;
   padding: 4px 8px 8px;
-  box-shadow: inset 0 -18px 22px -24px var(--surface);
+  box-shadow: inset 0 -18px 22px -24px var(--ros-surface);
 }
 .pc-log-empty {
   padding: 28px 6px;
   text-align: center;
   font-size: 12.5px;
-  color: var(--muted);
+  color: var(--ros-text-muted);
 }
 .pc-log-row {
   display: grid;
@@ -377,7 +377,7 @@
   gap: 10px;
   padding: 6px 10px;
   border-radius: 8px;
-  font-family: var(--font-mono);
+  font-family: var(--ros-font-mono);
   font-size: 12px;
   animation: pc-row-in 0.3s ease both;
 }
@@ -388,7 +388,7 @@
   }
 }
 .pc-log-time {
-  color: var(--muted-2);
+  color: var(--ros-color-graphite-300);
   font-size: 11px;
 }
 .pc-log-method {
@@ -404,10 +404,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--text);
+  color: var(--ros-text);
 }
 .pc-log-client {
-  color: var(--muted);
+  color: var(--ros-text-muted);
   font-size: 11px;
   max-width: 130px;
   overflow: hidden;
@@ -421,7 +421,7 @@
   justify-self: end;
 }
 .pc-log-ms {
-  color: var(--muted-2);
+  color: var(--ros-color-graphite-300);
   font-variant-numeric: tabular-nums;
   width: 50px;
   text-align: right;
@@ -439,7 +439,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 16px 18px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--ros-border);
 }
 .pc-clients-title {
   display: flex;
@@ -448,19 +448,19 @@
   font-size: 14px;
   font-weight: 800;
   letter-spacing: -0.01em;
-  color: var(--text);
+  color: var(--ros-text);
 }
 .pc-clients-count {
   font-size: 12px;
   font-weight: 600;
-  color: var(--muted);
+  color: var(--ros-text-muted);
 }
 .pc-clients-by {
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--ros-text-muted);
 }
 .pc-clients-list {
   flex: 1;
@@ -483,7 +483,7 @@
   transition: background 0.16s ease;
 }
 .pc-client:hover {
-  background: var(--surface-2);
+  background: var(--ros-color-ivory-200);
 }
 .pc-avatar {
   display: grid;
@@ -492,10 +492,10 @@
   height: 32px;
   flex: 0 0 auto;
   border-radius: 10px;
-  background: var(--accent);
+  background: var(--ros-brand-action);
   box-shadow: inset 0 0 0 1px
-    color-mix(in srgb, var(--accent-strong) 34%, transparent);
-  color: var(--on-accent);
+    color-mix(in srgb, var(--ros-brand-strong) 34%, transparent);
+  color: var(--ros-on-brand);
   font-weight: 800;
   font-size: 12px;
 }
@@ -509,7 +509,7 @@
   gap: 7px;
   font-size: 13.5px;
   font-weight: 700;
-  color: var(--text);
+  color: var(--ros-text);
 }
 .pc-client-name span:first-child {
   overflow: hidden;
@@ -523,20 +523,20 @@
 }
 .pc-client-meta {
   font-size: 11px;
-  color: var(--muted);
-  font-family: var(--font-mono);
+  color: var(--ros-text-muted);
+  font-family: var(--ros-font-mono);
 }
 .pc-client-bar {
   height: 4px;
   border-radius: 999px;
-  background: var(--surface-3);
+  background: var(--ros-color-ivory-300);
   margin-top: 6px;
   overflow: hidden;
 }
 .pc-client-bar-fill {
   height: 100%;
   border-radius: 999px;
-  background: var(--accent);
+  background: var(--ros-brand-action);
   transition: width 0.5s ease;
 }
 .pc-client-count {
@@ -544,15 +544,15 @@
   flex: 0 0 auto;
 }
 .pc-client-count-value {
-  font-family: var(--font-mono);
+  font-family: var(--ros-font-mono);
   font-size: 14px;
   font-weight: 800;
-  color: var(--text);
+  color: var(--ros-text);
   font-variant-numeric: tabular-nums;
 }
 .pc-client-count-label {
   font-size: 10px;
-  color: var(--muted-2);
+  color: var(--ros-color-graphite-300);
   letter-spacing: 0.04em;
 }
 
@@ -582,19 +582,19 @@
   width: 30px;
   height: 30px;
   border-radius: 9px;
-  background: var(--accent-soft);
-  color: var(--accent-strong);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
   flex: 0 0 auto;
 }
 .pc-provision-title {
   font-size: 15px;
   font-weight: 800;
   letter-spacing: -0.01em;
-  color: var(--text);
+  color: var(--ros-text);
 }
 .pc-provision-sub {
   font-size: 12px;
-  color: var(--muted);
+  color: var(--ros-text-muted);
 }
 .pc-fields {
   margin-top: 18px;
@@ -618,17 +618,17 @@
 }
 .pc-provision-note {
   font-size: 11.5px;
-  color: var(--muted);
+  color: var(--ros-text-muted);
 }
 .pc-isolation {
-  background: var(--surface-muted);
-  border-left: 1px solid var(--border);
+  background: var(--ros-color-ivory-100);
+  border-left: 1px solid var(--ros-border);
   padding: 20px 22px;
 }
 @media (max-width: 760px) {
   .pc-isolation {
     border-left: none;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--ros-border);
   }
 }
 .pc-isolation-title {
@@ -636,7 +636,7 @@
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--ros-text-muted);
 }
 .pc-isolation-list {
   list-style: none;
@@ -655,7 +655,7 @@
   line-height: 1.4;
 }
 .pc-check {
-  color: var(--success);
+  color: var(--ros-success);
   margin-top: 1px;
 }
 
@@ -664,8 +664,8 @@
   margin-top: 14px;
   padding: 10px 13px;
   border-radius: 11px;
-  background: var(--danger-soft);
-  color: var(--danger);
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger);
   font-size: 13px;
   font-weight: 600;
 }
@@ -673,14 +673,14 @@
   margin-top: 4px;
   padding: 10px 13px;
   border-radius: 11px;
-  background: var(--success-soft);
-  color: var(--success);
+  background: var(--ros-success-soft);
+  color: var(--ros-success);
   font-size: 13px;
   font-weight: 700;
 }
 .pc-hint {
   font-size: 13px;
-  color: var(--muted);
+  color: var(--ros-text-muted);
 }
 
 /* ----- DENIED ------------------------------------------------------------ */
@@ -693,12 +693,12 @@
   gap: 10px;
   text-align: center;
   padding: 24px;
-  background: var(--bg);
-  color: var(--muted);
+  background: var(--ros-canvas);
+  color: var(--ros-text-muted);
 }
 .pc-denied strong {
   font-size: 20px;
-  color: var(--text);
+  color: var(--ros-text);
 }
 .pc-denied p {
   margin: 0 0 8px;
@@ -739,9 +739,9 @@
   gap: 0;
   padding: 0;
   border-radius: var(--radius-lg);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  box-shadow: var(--shadow-lg);
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-md);
   animation: pc-rise 0.22s ease both;
 }
 @keyframes pc-rise {
@@ -763,12 +763,12 @@
   justify-content: space-between;
   gap: 12px;
   padding: 18px 20px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--ros-border);
 }
 .pc-drawer-head strong {
   display: block;
   font-size: 20px;
-  color: var(--text);
+  color: var(--ros-text);
   letter-spacing: -0.02em;
 }
 .pc-drawer-tabs {
@@ -777,9 +777,9 @@
   max-width: 100%;
   overflow-x: auto;
   padding: 3px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ros-border);
   border-radius: 11px;
-  background: var(--surface-muted);
+  background: var(--ros-color-ivory-100);
   scrollbar-width: thin;
   margin: 14px 20px 10px;
 }
@@ -798,20 +798,20 @@
   flex: 0 0 auto;
   padding: 7px 10px;
   border-radius: 8px;
-  color: var(--text-soft);
+  color: var(--ros-text-soft);
   font-size: 11px;
   font-weight: 750;
   text-decoration: none;
 }
 .pc-drawer-tabs a:hover,
 .pc-drawer-tabs a:focus-visible {
-  background: var(--surface);
-  color: var(--text);
+  background: var(--ros-surface);
+  color: var(--ros-text);
 }
 .pc-drawer-tabs a.is-active {
-  background: var(--surface);
-  color: var(--accent-strong);
-  box-shadow: var(--shadow-sm);
+  background: var(--ros-surface);
+  color: var(--ros-brand-strong);
+  box-shadow: var(--ros-shadow-xs);
 }
 .pc-drawer-tab-body {
   min-height: 300px;
@@ -821,17 +821,17 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: var(--accent-strong);
+  color: var(--ros-brand-strong);
   letter-spacing: 0.1em;
 }
 .pc-icon-btn-light {
-  border-color: var(--border-strong);
-  background: var(--surface);
-  color: var(--muted);
+  border-color: var(--ros-border-strong);
+  background: var(--ros-surface);
+  color: var(--ros-text-muted);
 }
 .pc-icon-btn-light:hover {
-  background: var(--surface-2);
-  color: var(--text);
+  background: var(--ros-color-ivory-200);
+  color: var(--ros-text);
 }
 .pc-drawer-stats {
   display: grid;
@@ -868,22 +868,22 @@
 .pc-drawer-stat {
   padding: 12px 14px;
   border-radius: var(--radius-md);
-  background: var(--surface-muted);
-  border: 1px solid var(--border);
+  background: var(--ros-color-ivory-100);
+  border: 1px solid var(--ros-border);
 }
 .pc-drawer-stat span {
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--ros-text-muted);
 }
 .pc-drawer-stat strong {
   display: block;
   margin-top: 4px;
   font-size: 22px;
   letter-spacing: -0.03em;
-  color: var(--text);
+  color: var(--ros-text);
   font-variant-numeric: tabular-nums;
 }
 .pc-drawer-sub {
@@ -892,7 +892,7 @@
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--accent-strong);
+  color: var(--ros-brand-strong);
 }
 .pc-user-list {
   list-style: none;
@@ -908,8 +908,8 @@
   gap: 9px;
   padding: 12px 13px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background: var(--surface);
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
 }
 .pc-user-top {
   display: flex;
@@ -920,12 +920,12 @@
 }
 .pc-user-id strong {
   display: block;
-  color: var(--text);
+  color: var(--ros-text);
   font-size: 14px;
 }
 .pc-user-id span {
   font-size: 11.5px;
-  color: var(--muted);
+  color: var(--ros-text-muted);
 }
 .pc-user-actions {
   display: flex;
@@ -938,9 +938,9 @@
   gap: 5px;
   padding: 6px 10px;
   border-radius: 8px;
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--text-soft);
+  border: 1px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
   font-size: 11.5px;
   font-weight: 700;
   cursor: pointer;
@@ -950,9 +950,9 @@
     background 0.16s ease;
 }
 .pc-user-actions button:hover:not(:disabled) {
-  border-color: var(--accent);
-  color: var(--accent-strong);
-  background: var(--accent-soft);
+  border-color: var(--ros-brand-action);
+  color: var(--ros-brand-strong);
+  background: var(--ros-brand-soft);
 }
 .pc-user-actions button:disabled {
   opacity: 0.5;
@@ -967,23 +967,23 @@
   min-width: 0;
   padding: 8px 11px;
   border-radius: 9px;
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--text);
+  border: 1px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  color: var(--ros-text);
   font-size: 13px;
 }
 .pc-inline-form input:focus {
   outline: none;
-  border-color: var(--accent);
-  box-shadow: var(--ring);
+  border-color: var(--ros-brand-action);
+  box-shadow: var(--ros-focus-ring);
 }
 .pc-inline-form button {
   flex: 0 0 auto;
   padding: 0 14px;
   border-radius: 9px;
   border: none;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
   font-weight: 800;
   font-size: 12px;
   cursor: pointer;
@@ -1036,7 +1036,7 @@
   display: grid;
   place-items: center;
   color: rgb(var(--pu-accent-soft));
-  font-family: var(--font-sans);
+  font-family: var(--ros-font-ui);
   font-size: 14px;
   letter-spacing: 0.02em;
 }
@@ -1047,7 +1047,7 @@
   inset: 0;
   z-index: 2;
   pointer-events: none;
-  font-family: var(--font-sans);
+  font-family: var(--ros-font-ui);
 }
 
 /* painel de vidro base */
@@ -1225,7 +1225,7 @@
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.16);
-  font-family: var(--font-mono);
+  font-family: var(--ros-font-mono);
   font-size: 10px;
   font-weight: 700;
   color: #cfd6ec;
@@ -1305,7 +1305,7 @@
 .pu-node-label span {
   font-size: 10px;
   font-weight: 700;
-  font-family: var(--font-mono);
+  font-family: var(--ros-font-mono);
   letter-spacing: 0.02em;
   color: rgb(var(--pu-accent-soft));
   opacity: 0.85;

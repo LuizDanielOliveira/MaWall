@@ -68,6 +68,54 @@ export class AuthService {
       });
   }
 
+  /**
+   * Incrementa o contador de senha errada e, no limite, arma o lockout da
+   * conta. O contador é best-effort: falha de banco aqui nunca transforma o
+   * 401 em 500. O rate-limit por IP (5/min) segue como primeira barreira.
+   */
+  private async registerFailedPasswordAttempt(
+    user: { id: string; tenantId: string; branchId: string | null },
+    email: string,
+    ip?: string,
+  ) {
+    const maxAttempts = this.configService.get<number>(
+      'LOGIN_LOCKOUT_MAX_ATTEMPTS',
+      10,
+    );
+    const lockMinutes = this.configService.get<number>(
+      'LOGIN_LOCKOUT_DURATION_MINUTES',
+      15,
+    );
+
+    let lockedNow = false;
+    try {
+      const updated = await this.prisma.user.update({
+        where: { id: user.id },
+        data: { failedLoginAttempts: { increment: 1 } },
+        select: { failedLoginAttempts: true },
+      });
+      if (updated.failedLoginAttempts >= maxAttempts) {
+        await this.prisma.user.update({
+          where: { id: user.id },
+          data: {
+            failedLoginAttempts: 0,
+            loginLockedUntil: new Date(Date.now() + lockMinutes * 60_000),
+          },
+        });
+        lockedNow = true;
+      }
+    } catch {
+      /* best-effort */
+    }
+
+    await this.logFailedLogin(
+      email,
+      lockedNow ? 'invalid_password_lockout' : 'invalid_password',
+      ip,
+      user,
+    );
+  }
+
   private async signAccessToken(
     subject: TokenSubject,
     secondFactor?: { verifiedAt: number },
@@ -135,11 +183,31 @@ export class AuthService {
       throw new UnauthorizedException('Credenciais inválidas');
     }
 
+    // Lockout por conta: checado ANTES de verificar a senha para que, durante
+    // a janela de bloqueio, o atacante não receba feedback de acerto/erro.
+    if (user.loginLockedUntil && user.loginLockedUntil.getTime() > Date.now()) {
+      await this.logFailedLogin(email, 'account_locked', ip, user);
+      throw new UnauthorizedException(
+        'Conta temporariamente bloqueada por excesso de tentativas. Tente novamente mais tarde.',
+      );
+    }
+
     const passwordIsValid = await argon2.verify(user.passwordHash, password);
 
     if (!passwordIsValid) {
-      await this.logFailedLogin(email, 'invalid_password', ip, user);
+      await this.registerFailedPasswordAttempt(user, email, ip);
       throw new UnauthorizedException('Credenciais inválidas');
+    }
+
+    if (user.failedLoginAttempts > 0 || user.loginLockedUntil) {
+      await this.prisma.user
+        .update({
+          where: { id: user.id },
+          data: { failedLoginAttempts: 0, loginLockedUntil: null },
+        })
+        .catch(() => {
+          /* reset do contador é best-effort — nunca bloqueia um login válido */
+        });
     }
 
     if (user.status !== 'ACTIVE') {

@@ -24,29 +24,29 @@
   gap: 10px;
   min-height: 70px;
   padding: 13px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ros-border);
   border-radius: 12px;
-  background: var(--surface);
+  background: var(--ros-surface);
 }
 .health-fact > svg {
   flex: 0 0 auto;
-  color: var(--accent-strong);
+  color: var(--ros-brand-strong);
 }
 .health-fact span {
   display: grid;
   gap: 3px;
-  color: var(--muted);
+  color: var(--ros-text-muted);
   font-size: 10px;
 }
 .health-fact strong {
-  color: var(--text);
+  color: var(--ros-text);
   font-size: 18px;
 }
 .health-fact.is-warning > svg {
-  color: var(--warning);
+  color: var(--ros-warning);
 }
 .health-fact.is-danger > svg {
-  color: var(--danger);
+  color: var(--ros-danger);
 }
 
 .integration-empty {
@@ -55,13 +55,13 @@
   gap: 9px;
   min-height: 270px;
   padding: 28px;
-  border: 1px dashed var(--border);
+  border: 1px dashed var(--ros-border);
   border-radius: 17px;
-  background: var(--surface);
+  background: var(--ros-surface);
   text-align: center;
 }
 .integration-empty > svg {
-  color: var(--accent-strong);
+  color: var(--ros-brand-strong);
 }
 .integration-empty h2 {
   margin: 4px 0 0;
@@ -69,7 +69,7 @@
 .integration-empty p {
   max-width: 560px;
   margin: 0 0 8px;
-  color: var(--text-soft);
+  color: var(--ros-text-soft);
   line-height: 1.5;
 }
 
@@ -90,21 +90,21 @@
   gap: 9px;
   width: 100%;
   padding: 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ros-border);
   border-radius: 11px;
-  background: var(--surface);
-  color: var(--text);
+  background: var(--ros-surface);
+  color: var(--ros-text);
   text-align: left;
   cursor: pointer;
 }
 .integration-list > button:hover,
 .integration-list > button.is-active {
-  border-color: color-mix(in srgb, var(--accent) 52%, var(--border));
-  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--ros-brand-action) 52%, var(--ros-border));
+  background: var(--ros-brand-soft);
 }
 .integration-list > button:focus-visible,
 .provider-grid > button:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ros-brand-action);
   outline-offset: 2px;
 }
 .integration-list button > span:nth-child(2) {
@@ -119,32 +119,32 @@
   white-space: nowrap;
 }
 .integration-list button small {
-  color: var(--muted);
+  color: var(--ros-text-muted);
   font-size: 10px;
 }
 .integration-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--muted);
+  background: var(--ros-text-muted);
 }
 .integration-dot.is-active {
-  background: var(--success);
-  box-shadow: 0 0 0 4px var(--success-soft);
+  background: var(--ros-success);
+  box-shadow: 0 0 0 4px var(--ros-success-soft);
 }
 .integration-dot.is-degraded {
-  background: var(--warning);
+  background: var(--ros-warning);
 }
 .integration-dot.is-disconnected {
-  background: var(--danger);
+  background: var(--ros-danger);
 }
 
 .integration-detail {
   min-width: 0;
   padding: 18px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ros-border);
   border-radius: 15px;
-  background: var(--surface);
+  background: var(--ros-surface);
 }
 .integration-detail > header {
   display: flex;
@@ -158,29 +158,29 @@
 }
 .integration-detail header p {
   margin: 0;
-  color: var(--text-soft);
+  color: var(--ros-text-soft);
   font-size: 11px;
 }
 .integration-status {
   display: inline-flex;
   padding: 4px 8px;
   border-radius: 999px;
-  background: var(--surface-3);
-  color: var(--muted);
+  background: var(--ros-color-ivory-300);
+  color: var(--ros-text-muted);
   font-size: 10px;
   font-weight: 800;
 }
 .integration-status.is-active {
-  background: var(--success-soft);
-  color: var(--success);
+  background: var(--ros-success-soft);
+  color: var(--ros-success);
 }
 .integration-status.is-degraded {
-  background: var(--warning-soft);
-  color: var(--warning);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning);
 }
 .integration-status.is-disconnected {
-  background: var(--danger-soft);
-  color: var(--danger);
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger);
 }
 .integration-actions {
   margin: 15px 0;
@@ -191,46 +191,46 @@
   align-items: flex-start;
   gap: 8px;
   padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--warning) 35%, var(--border));
+  border: 1px solid color-mix(in srgb, var(--ros-warning) 35%, var(--ros-border));
   border-radius: 10px;
-  background: var(--warning-soft);
-  color: var(--text-soft);
+  background: var(--ros-warning-soft);
+  color: var(--ros-text-soft);
   font-size: 12px;
 }
 .integration-operation-lock svg {
   flex: 0 0 auto;
-  color: var(--warning);
+  color: var(--ros-warning);
 }
 .integration-operation-lock strong {
   display: block;
-  color: var(--text);
+  color: var(--ros-text);
 }
 .integration-replay-confirm {
   display: grid;
   gap: 10px;
   margin: 0 0 16px;
   padding: 14px;
-  border: 1px solid color-mix(in srgb, var(--danger) 38%, var(--border));
+  border: 1px solid color-mix(in srgb, var(--ros-danger) 38%, var(--ros-border));
   border-radius: 14px;
-  background: color-mix(in srgb, var(--danger) 7%, var(--surface));
+  background: color-mix(in srgb, var(--ros-danger) 7%, var(--ros-surface));
 }
 .integration-replay-confirm p {
   margin: 4px 0 0;
-  color: var(--muted);
+  color: var(--ros-text-muted);
 }
 .integration-replay-confirm label {
   font-size: 0.78rem;
   font-weight: 700;
-  color: var(--text);
+  color: var(--ros-text);
 }
 .integration-replay-confirm textarea {
   width: 100%;
   resize: vertical;
   min-height: 76px;
   padding: 10px 12px;
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--border);
+  color: var(--ros-text);
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
   border-radius: 10px;
   font: inherit;
 }
@@ -248,9 +248,9 @@
 .data-health-card,
 .integration-subpanel {
   padding: 14px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ros-border);
   border-radius: 12px;
-  background: var(--surface-2);
+  background: var(--ros-color-ivory-200);
 }
 .data-health-card {
   grid-column: 1 / -1;
@@ -269,11 +269,11 @@
   font-size: 13px;
 }
 .data-health-card.is-good {
-  border-color: color-mix(in srgb, var(--success) 30%, var(--border));
+  border-color: color-mix(in srgb, var(--ros-success) 30%, var(--ros-border));
 }
 .data-health-card.is-warning,
 .data-health-card.is-stale {
-  border-color: color-mix(in srgb, var(--warning) 35%, var(--border));
+  border-color: color-mix(in srgb, var(--ros-warning) 35%, var(--ros-border));
 }
 .data-health-card > div {
   display: grid;
@@ -283,12 +283,12 @@
 .data-health-card > div > span {
   display: grid;
   gap: 3px;
-  color: var(--muted);
+  color: var(--ros-text-muted);
   font-size: 9px;
   text-transform: uppercase;
 }
 .data-health-card > div strong {
-  color: var(--text);
+  color: var(--ros-text);
   font-size: 12px;
 }
 .data-health-card > p {
@@ -296,7 +296,7 @@
   align-items: center;
   gap: 6px;
   margin: 9px 0 0;
-  color: var(--warning);
+  color: var(--ros-warning);
   font-size: 10px;
 }
 
@@ -313,7 +313,7 @@
   grid-template-columns: auto 1fr auto;
   gap: 4px 8px;
   padding: 9px 0;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--ros-border);
 }
 .sync-timeline li:first-child {
   border-top: 0;
@@ -324,17 +324,17 @@
   height: 7px;
   margin-top: 4px;
   border-radius: 50%;
-  background: var(--muted);
+  background: var(--ros-text-muted);
 }
 .sync-timeline li.is-succeeded > span {
-  background: var(--success);
+  background: var(--ros-success);
 }
 .sync-timeline li.is-failed > span {
-  background: var(--danger);
+  background: var(--ros-danger);
 }
 .sync-timeline li.is-pending > span,
 .sync-timeline li.is-running > span {
-  background: var(--accent);
+  background: var(--ros-brand-action);
 }
 .sync-timeline li div {
   display: grid;
@@ -342,11 +342,11 @@
 }
 .sync-timeline small,
 .integration-subpanel p {
-  color: var(--muted);
+  color: var(--ros-text-muted);
   font-size: 10px;
 }
 .sync-timeline li > em {
-  color: var(--text-soft);
+  color: var(--ros-text-soft);
   font-size: 9px;
   font-style: normal;
 }
@@ -357,7 +357,7 @@
   overflow-wrap: anywhere;
 }
 .sync-timeline li > code {
-  color: var(--danger);
+  color: var(--ros-danger);
   font-size: 9px;
 }
 .issue-list li {
@@ -365,28 +365,28 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 7px;
   padding: 9px;
-  border-left: 3px solid var(--warning);
+  border-left: 3px solid var(--ros-warning);
   border-radius: 7px;
-  background: var(--surface);
+  background: var(--ros-surface);
 }
 .issue-list li > svg {
-  color: var(--warning);
+  color: var(--ros-warning);
 }
 .issue-list li strong {
   display: block;
   font-size: 11px;
 }
 .issue-list li span {
-  color: var(--text-soft);
+  color: var(--ros-text-soft);
   font-size: 10px;
 }
 .issue-list li small {
   display: block;
   margin-top: 3px;
-  color: var(--muted);
+  color: var(--ros-text-muted);
 }
 .issue-list li em {
-  color: var(--warning);
+  color: var(--ros-warning);
   font-size: 9px;
   font-style: normal;
 }
@@ -399,9 +399,9 @@
   gap: 9px;
   margin-bottom: 12px;
   padding: 11px;
-  border: 1px solid color-mix(in srgb, var(--success) 35%, var(--border));
+  border: 1px solid color-mix(in srgb, var(--ros-success) 35%, var(--ros-border));
   border-radius: 9px;
-  background: color-mix(in srgb, var(--success) 7%, var(--surface));
+  background: color-mix(in srgb, var(--ros-success) 7%, var(--ros-surface));
 }
 .integration-suggestion-batch > div,
 .integration-suggestion-batch label {
@@ -411,7 +411,7 @@
 .integration-suggestion-batch span,
 .integration-suggestion-batch label,
 .integration-suggestion-batch li {
-  color: var(--text-soft);
+  color: var(--ros-text-soft);
   font-size: 10px;
 }
 .integration-suggestion-batch ul {
@@ -425,10 +425,10 @@
   width: 100%;
   min-width: 0;
   padding: 9px 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ros-border);
   border-radius: 8px;
-  background: var(--surface-2);
-  color: var(--text);
+  background: var(--ros-color-ivory-200);
+  color: var(--ros-text);
   font: inherit;
 }
 .integration-suggestion-batch > button {
@@ -439,12 +439,12 @@
   grid-column: 1 / -1;
   gap: 9px;
   padding-top: 9px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--ros-border);
 }
 .integration-mapping-form label {
   display: grid;
   gap: 5px;
-  color: var(--text-soft);
+  color: var(--ros-text-soft);
   font-size: 10px;
 }
 .integration-mapping-form input,
@@ -453,10 +453,10 @@
   width: 100%;
   min-width: 0;
   padding: 9px 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ros-border);
   border-radius: 8px;
-  background: var(--surface-2);
-  color: var(--text);
+  background: var(--ros-color-ivory-200);
+  color: var(--ros-text);
   font: inherit;
 }
 .integration-mapping-form > div {
@@ -469,23 +469,23 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  color: var(--success);
+  color: var(--ros-success);
 }
 .integration-all-clear span {
   display: grid;
   gap: 2px;
 }
 .integration-all-clear span span {
-  color: var(--text-soft);
+  color: var(--ros-text-soft);
   font-size: 10px;
 }
 
 .integration-wizard {
   padding: 19px;
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+  border: 1px solid color-mix(in srgb, var(--ros-brand-action) 30%, var(--ros-border));
   border-radius: 16px;
-  background: var(--surface);
-  box-shadow: var(--shadow-md);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-sm);
 }
 .integration-wizard > header {
   display: flex;
@@ -501,13 +501,13 @@
   margin: 14px 0;
   overflow: hidden;
   border-radius: 99px;
-  background: var(--surface-3);
+  background: var(--ros-color-ivory-300);
 }
 .wizard-progress span {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--accent);
+  background: var(--ros-brand-action);
   transition: width 0.2s ease;
 }
 .provider-grid {
@@ -521,33 +521,33 @@
   gap: 7px;
   min-height: 145px;
   padding: 15px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ros-border);
   border-radius: 12px;
-  background: var(--surface-2);
-  color: var(--text);
+  background: var(--ros-color-ivory-200);
+  color: var(--ros-text);
   text-align: left;
   cursor: pointer;
 }
 .provider-grid > button:hover,
 .provider-grid > button.is-selected {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  border-color: var(--ros-brand-action);
+  box-shadow: inset 0 0 0 1px var(--ros-brand-action);
 }
 .provider-grid button > svg {
-  color: var(--accent-strong);
+  color: var(--ros-brand-strong);
 }
 .provider-grid button strong {
   font-size: 13px;
 }
 .provider-grid button span {
-  color: var(--text-soft);
+  color: var(--ros-text-soft);
   font-size: 10px;
   line-height: 1.4;
 }
 .provider-grid button span em {
   display: block;
   margin-top: 3px;
-  color: var(--accent-strong);
+  color: var(--ros-brand-strong);
   font-size: 9px;
   font-style: normal;
   font-weight: 760;
@@ -555,13 +555,13 @@
 }
 .provider-grid button p {
   margin: 0;
-  color: var(--text-soft);
+  color: var(--ros-text-soft);
   font-size: 10px;
   line-height: 1.4;
 }
 .provider-grid button small {
   align-self: end;
-  color: var(--muted);
+  color: var(--ros-text-muted);
   font-size: 9px;
   font-weight: 760;
   text-transform: uppercase;
@@ -574,7 +574,7 @@
 .wizard-fields label {
   display: grid;
   gap: 6px;
-  color: var(--text-soft);
+  color: var(--ros-text-soft);
   font-size: 10px;
   font-weight: 750;
 }
@@ -586,10 +586,10 @@
 .wizard-fields textarea {
   min-height: 41px;
   padding: 10px 11px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ros-border);
   border-radius: 9px;
-  background: var(--surface);
-  color: var(--text);
+  background: var(--ros-surface);
+  color: var(--ros-text);
   font: inherit;
 }
 .wizard-fields textarea {
@@ -601,13 +601,13 @@
   gap: 9px;
   padding: 11px;
   border-radius: 10px;
-  background: var(--accent-soft);
-  color: var(--text-soft);
+  background: var(--ros-brand-soft);
+  color: var(--ros-text-soft);
   font-size: 11px;
 }
 .wizard-provider-note strong {
   display: block;
-  color: var(--text);
+  color: var(--ros-text);
 }
 .wizard-review {
   display: grid;
@@ -615,7 +615,7 @@
   gap: 12px;
 }
 .wizard-review > svg {
-  color: var(--success);
+  color: var(--ros-success);
 }
 .wizard-review > div {
   display: grid;
@@ -623,7 +623,7 @@
 }
 .wizard-review > div p {
   margin: 0;
-  color: var(--text-soft);
+  color: var(--ros-text-soft);
   font-size: 11px;
 }
 .wizard-review dl {
@@ -637,11 +637,11 @@
   display: grid;
   gap: 3px;
   padding: 11px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ros-border);
   border-radius: 9px;
 }
 .wizard-review dt {
-  color: var(--muted);
+  color: var(--ros-text-muted);
   font-size: 9px;
   text-transform: uppercase;
 }
@@ -656,16 +656,16 @@
   grid-column: 1 / -1;
   gap: 8px;
   padding: 10px;
-  border: 1px solid color-mix(in srgb, var(--warning) 32%, var(--border));
+  border: 1px solid color-mix(in srgb, var(--ros-warning) 32%, var(--ros-border));
   border-radius: 9px;
-  background: var(--warning-soft);
-  color: var(--text-soft);
+  background: var(--ros-warning-soft);
+  color: var(--ros-text-soft);
   font-size: 10px;
   line-height: 1.45;
 }
 .wizard-review aside svg {
   flex: 0 0 auto;
-  color: var(--warning);
+  color: var(--ros-warning);
 }
 .integration-wizard > footer {
   display: flex;

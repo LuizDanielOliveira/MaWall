@@ -72,6 +72,18 @@ export const envSchema = z
       .enum(['development', 'test', 'production'])
       .default('development'),
     PORT: z.coerce.number().default(3333),
+    LOGIN_LOCKOUT_MAX_ATTEMPTS: z.coerce
+      .number()
+      .int()
+      .min(3)
+      .max(50)
+      .default(10),
+    LOGIN_LOCKOUT_DURATION_MINUTES: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(1440)
+      .default(15),
     DATABASE_POOL_SIZE: z.coerce.number().int().positive().default(10),
     HEALTH_DATABASE_TIMEOUT_MS: z.coerce
       .number()

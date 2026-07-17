@@ -122,9 +122,9 @@ type SalonLiveSceneProps = {
 const CAMERA_STEP = 0.15;
 
 function floorTone(priority: SalonMovement["priority"]) {
-  if (priority === "high") return "var(--danger)";
-  if (priority === "medium") return "var(--warning)";
-  return "var(--muted)";
+  if (priority === "high") return "var(--ros-danger)";
+  if (priority === "medium") return "var(--ros-warning)";
+  return "var(--ros-text-muted)";
 }
 
 function geometryTransform(item: { x: number; y: number; rotation: number }) {

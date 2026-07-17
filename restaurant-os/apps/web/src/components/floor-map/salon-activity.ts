@@ -139,11 +139,11 @@ export function useSalonActivity(
 }
 
 export const salonActivityColor: Record<SalonActivityKind, string> = {
-  seat: "var(--st-occupied)",
-  order: "var(--st-progress)",
-  call: "var(--st-service)",
-  pay: "var(--st-payment)",
-  closed: "var(--st-payment)",
-  clean: "var(--success)",
-  ready: "var(--success)",
+  seat: "var(--ros-table-occupied)",
+  order: "var(--ros-table-progress)",
+  call: "var(--ros-table-service)",
+  pay: "var(--ros-table-payment)",
+  closed: "var(--ros-table-payment)",
+  clean: "var(--ros-success)",
+  ready: "var(--ros-success)",
 };

@@ -25,18 +25,18 @@
   justify-content: center;
   gap: 7px;
   padding: 0 16px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ros-border);
   border-radius: 10px;
-  background: var(--surface);
-  color: var(--text-soft);
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
   font: inherit;
   font-size: 13px;
   font-weight: 800;
 }
 
 .modifier-dialog-v2-foot > button.is-primary {
-  border-color: var(--accent);
-  background: var(--accent);
+  border-color: var(--ros-brand-action);
+  background: var(--ros-brand-action);
   color: white;
 }
 

@@ -59,8 +59,10 @@ test("nested product customizer makes every covered parent region unavailable", 
     "salon-menu-scroll",
     "salon-cart-pane",
     "salon-conta",
-    "salon-toast",
   ];
+  // O feedback transitório migrou para o ToastProvider global (portal no
+  // <body>, fora do dialog) — não existe mais região de toast a proteger.
+  assert.doesNotMatch(component, /className="salon-toast"/);
 
   for (const className of protectedRegions) {
     const regionPattern = new RegExp(

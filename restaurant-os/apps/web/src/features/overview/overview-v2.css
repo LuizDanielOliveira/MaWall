@@ -1,11 +1,11 @@
 .ros-overview-root {
-  --ros-overview-surface: var(--ros-surface, var(--surface, #ffffff));
+  --ros-overview-surface: var(--ros-surface, var(--ros-surface, #ffffff));
   --ros-overview-surface-raised: var(--ros-surface-raised, var(--surface-strong, #ffffff));
   --ros-overview-surface-soft: var(--ros-surface-soft, var(--surface-soft, #f5f5f4));
-  --ros-overview-text: var(--ros-text-primary, var(--text, #171717));
-  --ros-overview-text-soft: var(--ros-text-secondary, var(--muted, #6b7280));
-  --ros-overview-border: var(--ros-border-subtle, var(--border, #e5e7eb));
-  --ros-overview-accent: var(--ros-accent, var(--accent, #6d5dfc));
+  --ros-overview-text: var(--ros-text-primary, var(--ros-text, #171717));
+  --ros-overview-text-soft: var(--ros-text-secondary, var(--ros-text-muted, #6b7280));
+  --ros-overview-border: var(--ros-border-subtle, var(--ros-border, #e5e7eb));
+  --ros-overview-accent: var(--ros-accent, var(--ros-brand-action, #6d5dfc));
   --ros-overview-accent-action: var(--ros-brand-action, #147548);
   --ros-overview-accent-strong: var(--ros-brand-strong, #105536);
   --ros-overview-positive: var(--ros-positive, #16805b);
@@ -130,7 +130,7 @@
   max-width: 22ch;
   margin: 0;
   color: var(--ros-overview-text);
-  font-family: var(--ros-font-display, var(--font-display, inherit));
+  font-family: var(--ros-font-display, var(--ros-font-display, inherit));
   font-size: clamp(2rem, 3.25vw, 3.45rem);
   font-weight: 760;
   letter-spacing: -0.055em;
@@ -219,7 +219,7 @@
 }
 
 .ros-overview-occupancy > strong {
-  font-family: var(--ros-font-display, var(--font-display, inherit));
+  font-family: var(--ros-font-display, var(--ros-font-display, inherit));
   font-size: clamp(2.5rem, 5vw, 4rem);
   letter-spacing: -0.06em;
   line-height: 1;
@@ -322,7 +322,7 @@
 .ros-overview-flow > header h2 {
   margin: 0;
   color: var(--ros-overview-text);
-  font-family: var(--ros-font-display, var(--font-display, inherit));
+  font-family: var(--ros-font-display, var(--ros-font-display, inherit));
   font-size: clamp(1.35rem, 2vw, 1.9rem);
   letter-spacing: -0.035em;
   line-height: 1.08;
@@ -391,7 +391,7 @@
 .ros-overview-flow li > div > strong {
   margin: 2px 0 1px;
   color: var(--ros-overview-text);
-  font-family: var(--ros-font-display, var(--font-display, inherit));
+  font-family: var(--ros-font-display, var(--ros-font-display, inherit));
   font-size: 1.35rem;
   letter-spacing: -0.04em;
   line-height: 1;
@@ -470,7 +470,7 @@
 .ros-overview-horizon h3 {
   margin: 5px 0 0;
   color: var(--ros-overview-text);
-  font-family: var(--ros-font-display, var(--font-display, inherit));
+  font-family: var(--ros-font-display, var(--ros-font-display, inherit));
   letter-spacing: -0.025em;
 }
 
@@ -531,7 +531,7 @@
   overflow: hidden;
   margin-top: 16px;
   color: var(--ros-overview-text);
-  font-family: var(--ros-font-display, var(--font-display, inherit));
+  font-family: var(--ros-font-display, var(--ros-font-display, inherit));
   font-size: clamp(1.55rem, 2.35vw, 2.35rem);
   letter-spacing: -0.05em;
   line-height: 1.05;
@@ -758,7 +758,7 @@
 }
 
 .ros-overview-ai-copy > strong {
-  font-family: var(--ros-font-display, var(--font-display, inherit));
+  font-family: var(--ros-font-display, var(--ros-font-display, inherit));
   font-size: clamp(1.25rem, 2vw, 1.75rem);
   letter-spacing: -0.035em;
   line-height: 1.16;
@@ -974,7 +974,7 @@
 
 .ros-overview-shift-value {
   margin-top: 22px;
-  font-family: var(--ros-font-display, var(--font-display, inherit));
+  font-family: var(--ros-font-display, var(--ros-font-display, inherit));
   font-size: clamp(1.4rem, 2.2vw, 2rem);
   letter-spacing: -0.045em;
 }
@@ -1048,7 +1048,7 @@
 }
 
 .ros-overview-trend-primary > span { color: var(--ros-overview-text-soft); font-size: 0.74rem; }
-.ros-overview-trend-primary > strong { font-family: var(--ros-font-display, var(--font-display, inherit)); font-size: clamp(1.5rem, 2.5vw, 2.15rem); letter-spacing: -0.045em; }
+.ros-overview-trend-primary > strong { font-family: var(--ros-font-display, var(--ros-font-display, inherit)); font-size: clamp(1.5rem, 2.5vw, 2.15rem); letter-spacing: -0.045em; }
 .ros-overview-trend-primary > p { margin: 0; color: var(--ros-overview-text-soft); font-size: 0.75rem; line-height: 1.5; }
 
 .ros-overview-trend-context {
