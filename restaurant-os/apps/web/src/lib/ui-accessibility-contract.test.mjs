@@ -10,9 +10,20 @@ const alertsBellSource = readFileSync(
   new URL("../components/alerts/AlertsBell.tsx", import.meta.url),
   "utf8",
 );
-const stylesSource = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+const stylesSource = readFileSync(
+  new URL("../styles.css", import.meta.url),
+  "utf8",
+);
 const salonViewSource = readFileSync(
   new URL("../components/floor-map/SalonView.tsx", import.meta.url),
+  "utf8",
+);
+const salonLiveSceneSource = readFileSync(
+  new URL("../components/floor-map/SalonLiveScene.tsx", import.meta.url),
+  "utf8",
+);
+const floorSceneStateSource = readFileSync(
+  new URL("../components/floor-map/floor-scene-state.ts", import.meta.url),
   "utf8",
 );
 const floorV2StylesSource = readFileSync(
@@ -41,7 +52,7 @@ function cssBlock(source, selector) {
 }
 
 test("mobile navigation traps focus and restores it only after main is interactive", () => {
-  assert.match(appShellSource, /window\.matchMedia\('\(max-width: 980px\)'\)/);
+  assert.match(appShellSource, /window\.matchMedia\("\(max-width: 980px\)"\)/);
   assert.match(
     appShellSource,
     /const mobileMenuActive = isCompactNavigation && mobileOpen/,
@@ -66,14 +77,17 @@ test("mobile navigation traps focus and restores it only after main is interacti
     shellStylesSource,
     /\.ros-operations-shell \.ros-sidebar\.is-open \{[\s\S]+visibility:\s*visible/,
   );
-  assert.match(appShellSource, /if \(event\.key !== 'Tab'/);
+  assert.match(appShellSource, /if \(event\.key !== "Tab"/);
   assert.match(appShellSource, /event\.shiftKey[\s\S]+last\.focus\(\)/);
   assert.match(
     appShellSource,
     /active === last \|\| !sidebarRef\.current\.contains\(active\)[\s\S]+first\.focus\(\)/,
   );
-  assert.match(appShellSource, /focusAfterMobileCloseRef\.current === 'main'/);
-  assert.match(appShellSource, /requestedTarget\?\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(appShellSource, /focusAfterMobileCloseRef\.current === "main"/);
+  assert.match(
+    appShellSource,
+    /requestedTarget\?\.focus\(\{ preventScroll: true \}\)/,
+  );
   assert.equal(
     appShellSource.match(
       /inert=\{mobileBackgroundUnavailable \? true : undefined\}/g,
@@ -95,20 +109,26 @@ test("mobile navigation traps focus and restores it only after main is interacti
     "command palette and mobile navigation must share the composable lock",
   );
   assert.match(appShellSource, /releaseBodyScrollLock\(\)/);
-  assert.match(appShellSource, /role=\{mobileMenuActive \? 'dialog' : undefined\}/);
-  assert.doesNotMatch(appShellSource, /setAttribute\('inert'/);
+  assert.match(
+    appShellSource,
+    /role=\{mobileMenuActive \? "dialog" : undefined\}/,
+  );
+  assert.doesNotMatch(appShellSource, /setAttribute\("inert"/);
 });
 
 test("global command palette traps focus and supports keyboard result navigation", () => {
   assert.match(appShellSource, /aria-modal="true"/);
   assert.match(appShellSource, /aria-controls="ros-command-palette"/);
-  assert.match(appShellSource, /if \(event\.key !== 'Tab'/);
-  assert.match(appShellSource, /event\.key === 'ArrowDown'/);
-  assert.match(appShellSource, /event\.key === 'Home'/);
-  assert.match(appShellSource, /event\.key === 'End'/);
-  assert.match(appShellSource, /focusAfterCommandCloseRef\.current === 'main'/);
+  assert.match(appShellSource, /if \(event\.key !== "Tab"/);
+  assert.match(appShellSource, /event\.key === "ArrowDown"/);
+  assert.match(appShellSource, /event\.key === "Home"/);
+  assert.match(appShellSource, /event\.key === "End"/);
+  assert.match(appShellSource, /focusAfterCommandCloseRef\.current === "main"/);
   assert.match(appShellSource, /inert=\{navSearchOpen \? true : undefined\}/);
-  assert.match(appShellSource, /aria-hidden=\{navSearchOpen \? true : undefined\}/);
+  assert.match(
+    appShellSource,
+    /aria-hidden=\{navSearchOpen \? true : undefined\}/,
+  );
   assert.match(
     appShellSource,
     /if \(!navSearchOpen\) return;[\s\S]+return acquireBodyScrollLock\(\)/,
@@ -116,23 +136,36 @@ test("global command palette traps focus and supports keyboard result navigation
 });
 
 test("salon map exposes bounded zoom, fit and keyboard-safe navigation", () => {
-  assert.match(salonViewSource, /const MIN_MAP_ZOOM = 0\.25/);
-  assert.match(salonViewSource, /const MAX_MAP_ZOOM = 1\.4/);
-  assert.match(salonViewSource, /aria-label="Zoom do mapa"/);
-  assert.match(salonViewSource, /aria-label="Enquadrar todo o sal.o"/);
-  assert.match(salonViewSource, /aria-label="Mapa naveg.vel do sal.o"/);
-  assert.match(salonViewSource, /tabIndex=\{0\}/);
-  assert.match(salonViewSource, /!event\.ctrlKey && !event\.metaKey/);
-  assert.match(salonViewSource, /event\.key === "\+" \|\| event\.key === "="/);
-  assert.match(salonViewSource, /event\.key === "-"/);
-  assert.match(salonViewSource, /event\.key === "0"/);
-  assert.match(salonViewSource, /target\.closest\("button, a, input, select, textarea"\)/);
-  assert.doesNotMatch(salonViewSource, /new ResizeObserver/);
-  assert.match(salonViewSource, /window\.addEventListener\("resize", handleViewportResize/);
-  assert.match(salonViewSource, /selectTableWithoutMovingMap/);
-  assert.match(salonViewSource, /focus\(\{ preventScroll: true \}\)/);
-  assert.match(floorV2StylesSource, /transform-origin:\s*top left/);
-  assert.match(floorV2StylesSource, /\.salon-map-viewport:focus-visible/);
+  assert.match(floorSceneStateSource, /FLOOR_CAMERA_MIN_ZOOM = 0\.72/);
+  assert.match(floorSceneStateSource, /FLOOR_CAMERA_MAX_ZOOM = 2\.4/);
+  assert.match(
+    floorSceneStateSource,
+    /case "select":[\s\S]+camera: state\.camera/,
+  );
+  assert.match(salonLiveSceneSource, /aria-label="C.mera da planta"/);
+  assert.match(salonLiveSceneSource, /aria-label=\{`Zoom em/);
+  assert.match(salonLiveSceneSource, />\s*Ajustar\s*</);
+  assert.match(salonLiveSceneSource, /aria-label="Planta viva do sal.o"/);
+  assert.match(salonLiveSceneSource, /tabIndex=\{0\}/);
+  assert.match(salonLiveSceneSource, /!event\.ctrlKey && !event\.metaKey/);
+  assert.match(
+    salonLiveSceneSource,
+    /event\.key === "\+" \|\| event\.key === "="/,
+  );
+  assert.match(salonLiveSceneSource, /event\.key === "-"/);
+  assert.match(
+    salonLiveSceneSource,
+    /event\.key === "0" \|\| event\.key === "Home"/,
+  );
+  assert.match(
+    salonLiveSceneSource,
+    /target\.closest\("\[data-floor-table-id\], button, a"\)/,
+  );
+  assert.doesNotMatch(salonLiveSceneSource, /new ResizeObserver/);
+  assert.match(salonLiveSceneSource, /focus\(\{ preventScroll: true \}\)/);
+  assert.match(salonLiveSceneSource, /data-floor-inspector-close/);
+  assert.match(floorV2StylesSource, /\.salon-live-viewport:focus-visible/);
+  assert.doesNotMatch(salonViewSource, /selectTableWithoutMovingMap/);
 });
 
 test("alerts trigger and controlled popup expose the same popup role", () => {
@@ -143,7 +176,10 @@ test("alerts trigger and controlled popup expose the same popup role", () => {
 
   assert.equal(triggerRole, "dialog");
   assert.equal(popupRole, triggerRole);
-  assert.match(alertsBellSource, /aria-controls=\{open \? dropdownId : undefined\}/);
+  assert.match(
+    alertsBellSource,
+    /aria-controls=\{open \? dropdownId : undefined\}/,
+  );
   assert.match(alertsBellSource, /aria-labelledby=\{dropdownTitleId\}/);
   assert.match(alertsBellSource, /<strong id=\{dropdownTitleId\}>/);
 });
@@ -164,6 +200,9 @@ test("compact topbar keeps manual refresh available with an explicit label", () 
   assert.doesNotMatch(labelRule, /display\s*:\s*none/);
   assert.match(labelRule, /clip-path\s*:\s*inset\(50%\)/);
   assert.doesNotMatch(stylesSource, /\.topbar-refresh[^}]*display\s*:\s*none/s);
-  assert.match(appShellSource, /className="topbar-refresh"[\s\S]+aria-label=\{t\('nav\.refresh'\)\}/);
-  assert.match(appShellSource, /title=\{t\('nav\.refresh'\)\}/);
+  assert.match(
+    appShellSource,
+    /className="topbar-refresh"[\s\S]+aria-label=\{t\("nav\.refresh"\)\}/,
+  );
+  assert.match(appShellSource, /title=\{t\("nav\.refresh"\)\}/);
 });

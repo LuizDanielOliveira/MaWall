@@ -5,33 +5,75 @@
  * ======================================================================== */
 
 @keyframes salon-toast-in {
-  from { transform: translate(-50%, 14px); opacity: 0; }
-  to   { transform: translate(-50%, 0); opacity: 1; }
+  from {
+    transform: translate(-50%, 14px);
+    opacity: 0;
+  }
+  to {
+    transform: translate(-50%, 0);
+    opacity: 1;
+  }
 }
 @keyframes salon-modal-in {
-  from { transform: translateY(12px) scale(0.98); opacity: 0; }
-  to   { transform: translateY(0) scale(1); opacity: 1; }
+  from {
+    transform: translateY(12px) scale(0.98);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
 }
 @keyframes salon-attn {
-  0%   { box-shadow: 0 0 0 0 rgba(210, 86, 78, 0.45); }
-  70%  { box-shadow: 0 0 0 11px rgba(210, 86, 78, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(210, 86, 78, 0); }
+  0% {
+    box-shadow: 0 0 0 0 rgba(210, 86, 78, 0.45);
+  }
+  70% {
+    box-shadow: 0 0 0 11px rgba(210, 86, 78, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(210, 86, 78, 0);
+  }
 }
 @keyframes salon-rise {
-  from { transform: translateY(9px); opacity: 0; }
-  to   { transform: translateY(0); opacity: 1; }
+  from {
+    transform: translateY(9px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
 }
 @keyframes salon-feed-in {
-  from { transform: translateX(-7px); opacity: 0; }
-  to   { transform: translateX(0); opacity: 1; }
+  from {
+    transform: translateX(-7px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
 }
 @keyframes salon-livepulse {
-  0%, 100% { transform: scale(1); opacity: 1; }
-  50%      { transform: scale(1.25); opacity: 0.55; }
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.25);
+    opacity: 0.55;
+  }
 }
 @keyframes salon-blip {
-  0%, 100% { opacity: 1; }
-  50%      { opacity: 0.35; }
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
 }
 
 /* ----- Página ------------------------------------------------------------ */
@@ -41,6 +83,8 @@
 .cc-floor-page:not(.is-editing) {
   display: flex;
   flex-direction: column;
+  height: calc(100dvh - 82px - clamp(40px, 5vw, 76px));
+  min-height: 0;
   overflow: hidden;
 }
 .salon-page {
@@ -125,7 +169,11 @@
   content: "";
   position: absolute;
   inset: 0;
-  background-image: radial-gradient(circle at 1px 1px, rgba(18, 24, 40, 0.045) 1px, transparent 0);
+  background-image: radial-gradient(
+    circle at 1px 1px,
+    rgba(18, 24, 40, 0.045) 1px,
+    transparent 0
+  );
   background-size: 26px 26px;
   pointer-events: none;
 }
@@ -270,7 +318,10 @@
   overflow: hidden;
   animation: salon-rise 0.5s ease both;
   animation-delay: var(--delay, 0ms);
-  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+  transition:
+    transform 0.16s ease,
+    box-shadow 0.16s ease,
+    border-color 0.16s ease;
 }
 .salon-tcard:hover {
   transform: translateY(-2px);
@@ -439,7 +490,11 @@
     var(--danger-soft) calc(var(--heat, 0) * 100%),
     var(--surface)
   );
-  border-color: color-mix(in srgb, var(--danger) calc(var(--heat, 0) * 55%), var(--border));
+  border-color: color-mix(
+    in srgb,
+    var(--danger) calc(var(--heat, 0) * 55%),
+    var(--border)
+  );
 }
 .salon-page.view-heatmap .salon-tcard:not(.is-occupied) {
   opacity: 0.55 !important;
@@ -592,7 +647,11 @@
 }
 
 .salon-hero {
-  background: linear-gradient(150deg, var(--accent-strong), var(--accent-press));
+  background: linear-gradient(
+    150deg,
+    var(--accent-strong),
+    var(--accent-press)
+  );
   border-radius: var(--radius-lg);
   padding: 18px 20px;
   color: #fff;
@@ -800,9 +859,15 @@
   color: var(--muted);
   white-space: nowrap;
 }
-.salon-card-kicker.is-danger { color: var(--danger); }
-.salon-card-kicker.is-warning { color: var(--warning); }
-.salon-card-kicker.is-accent { color: var(--accent-strong); }
+.salon-card-kicker.is-danger {
+  color: var(--danger);
+}
+.salon-card-kicker.is-warning {
+  color: var(--warning);
+}
+.salon-card-kicker.is-accent {
+  color: var(--accent-strong);
+}
 .salon-card-kicker.is-live i {
   width: 7px;
   height: 7px;
@@ -883,7 +948,9 @@
 /* Ações do cérebro (Fase 8-C): recomendações executáveis com 1 clique */
 .salon-actions-card {
   border-color: color-mix(in srgb, var(--accent) 30%, var(--border));
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent), var(--shadow-sm);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent),
+    var(--shadow-sm);
 }
 .salon-actions-hint {
   font-size: 10px;
@@ -1445,7 +1512,10 @@
   background: var(--surface);
   cursor: pointer;
   box-shadow: var(--shadow-sm);
-  transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+  transition:
+    transform 0.14s ease,
+    box-shadow 0.14s ease,
+    border-color 0.14s ease;
 }
 .salon-prod:hover:not(:disabled) {
   transform: translateY(-2px);
@@ -1992,30 +2062,66 @@
 
 /* ----- Responsivo ----------------------------------------------------------- */
 @media (max-width: 1440px) {
-  .salon-rail { flex-basis: 310px; }
+  .salon-rail {
+    flex-basis: 310px;
+  }
 }
 @media (max-width: 1240px) {
   /* Em telas estreitas o fit-viewport não cabe: a página volta a crescer e
      rolar como documento (sidebar segue sticky, comportamento padrão do app). */
-  .cc-floor-page:not(.is-editing) { height: auto; min-height: 0; overflow: visible; }
-  .salon-body { flex-direction: column; }
-  .salon-rail { flex: 0 0 auto; overflow: visible; }
-  .salon-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; }
+  .cc-floor-page:not(.is-editing) {
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+  .salon-body {
+    flex-direction: column;
+  }
+  .salon-rail {
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+  .salon-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    overflow: visible;
+  }
 }
 @media (max-width: 960px) {
-  .salon-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .salon-floor-body { flex-direction: column; }
-  .salon-zones { flex-direction: row; }
-  .salon-zone { min-height: 120px; }
+  .salon-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .salon-floor-body {
+    flex-direction: column;
+  }
+  .salon-zones {
+    flex-direction: row;
+  }
+  .salon-zone {
+    min-height: 120px;
+  }
   .salon-comanda,
-  .salon-conta { grid-template-columns: 1fr; overflow: auto; }
-  .salon-menu-pane { border-right: none; border-bottom: 1px solid var(--border); }
-  .salon-modal.is-work { height: auto; }
-  .salon-stat-trio { display: none; }
+  .salon-conta {
+    grid-template-columns: 1fr;
+    overflow: auto;
+  }
+  .salon-menu-pane {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .salon-modal.is-work {
+    height: auto;
+  }
+  .salon-stat-trio {
+    display: none;
+  }
 }
 @media (max-width: 640px) {
-  .salon-grid { grid-template-columns: 1fr; }
-  .salon-zones { flex-direction: column; }
+  .salon-grid {
+    grid-template-columns: 1fr;
+  }
+  .salon-zones {
+    flex-direction: column;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

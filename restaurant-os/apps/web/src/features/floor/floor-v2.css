@@ -840,10 +840,9 @@
 .ros-floor-v2 .salon-table-list-head,
 .ros-floor-v2 .salon-table-list-row {
   display: grid;
-  grid-template-columns: minmax(190px, 1.3fr) minmax(100px, 0.65fr) minmax(
-      160px,
-      1fr
-    ) minmax(110px, 0.65fr) 24px;
+  grid-template-columns:
+    minmax(190px, 1.3fr) minmax(100px, 0.65fr) minmax(160px, 1fr)
+    minmax(110px, 0.65fr) 24px;
   align-items: center;
   gap: 14px;
 }
@@ -1773,5 +1772,948 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Sala Viva V3 — cena SVG com câmera independente da seleção/telemetria.      */
+/* -------------------------------------------------------------------------- */
+
+.ros-floor-v3 {
+  --salon-live-frame-height: clamp(
+    330px,
+    calc(100dvh - 174px - clamp(40px, 5vw, 76px)),
+    860px
+  );
+  min-width: 0;
+  overflow: hidden;
+}
+
+.ros-floor-v3 > .salon-legend {
+  display: none;
+}
+
+.ros-floor-v3 .salon-controlbar {
+  min-height: 58px;
+  margin-bottom: 12px;
+  padding-inline: 10px 12px;
+}
+
+.ros-floor-v3 .salon-body {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  height: var(--salon-live-frame-height);
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ros-floor-v3 .salon-floor {
+  width: 100%;
+  height: var(--salon-live-frame-height);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ros-floor-v3 .salon-floor-head {
+  height: 68px;
+  min-height: 68px;
+  padding: 12px 18px;
+}
+
+.ros-floor-v3 .salon-map-viewport.is-legacy-surface {
+  display: none !important;
+}
+
+.ros-floor-v3 .salon-live-viewport {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  width: 100%;
+  height: calc(var(--salon-live-frame-height) - 68px);
+  min-height: 0;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  touch-action: none;
+  cursor: grab;
+  background: #eef3f0;
+}
+
+.ros-floor-v3 .salon-live-viewport[data-panning="true"] {
+  cursor: grabbing;
+}
+
+.ros-floor-v3 .salon-live-viewport:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -3px;
+}
+
+.ros-floor-v3 .salon-live-scene {
+  grid-row: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  user-select: none;
+}
+
+.ros-floor-v3 .salon-live-ground {
+  fill: #f9fbf9;
+  stroke: rgba(20, 57, 45, 0.13);
+  stroke-width: 2;
+}
+
+.ros-floor-v3 .salon-live-grid {
+  opacity: 0.68;
+  pointer-events: none;
+}
+
+.ros-floor-v3 .salon-live-grid-line {
+  fill: none;
+  stroke: rgba(21, 92, 70, 0.055);
+  stroke-width: 1;
+}
+
+.ros-floor-v3 .salon-live-area rect {
+  fill: rgba(43, 164, 119, 0.025);
+  stroke: rgba(31, 126, 94, 0.2);
+  stroke-width: 1.5;
+  stroke-dasharray: 7 7;
+}
+
+.ros-floor-v3 .salon-live-area text {
+  fill: #517064;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ros-floor-v3 .salon-live-object rect {
+  fill: #e9efec;
+  stroke: rgba(30, 73, 59, 0.18);
+  stroke-width: 1.5;
+}
+
+.ros-floor-v3 .salon-live-object.object-wall rect,
+.ros-floor-v3 .salon-live-object.object-divider rect,
+.ros-floor-v3 .salon-live-object.is-slim rect {
+  fill: #9ea9a5;
+  stroke: #8c9994;
+}
+
+.ros-floor-v3 .salon-live-object.object-kitchen rect,
+.ros-floor-v3 .salon-live-object.object-bar rect,
+.ros-floor-v3 .salon-live-object.object-cashier rect {
+  fill: #e6f1ec;
+  stroke: rgba(20, 113, 82, 0.28);
+}
+
+.ros-floor-v3 .salon-live-object-title,
+.ros-floor-v3 .salon-live-object-signal {
+  font-family: var(--font-sans);
+  pointer-events: none;
+}
+
+.ros-floor-v3 .salon-live-object-title {
+  fill: #25483c;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.ros-floor-v3 .salon-live-object-signal {
+  fill: #648076;
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.ros-floor-v3 .salon-live-table {
+  --table-tone: var(--brand);
+  color: #10231d;
+  cursor: pointer;
+  outline: none;
+}
+
+.ros-floor-v3 .salon-live-seat {
+  fill: #d9e1dd;
+  stroke: rgba(24, 62, 49, 0.14);
+  stroke-width: 1;
+  transition:
+    fill 160ms ease,
+    stroke 160ms ease;
+}
+
+.ros-floor-v3 .salon-live-table-body {
+  fill: #fff;
+  stroke: var(--table-tone);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  transition:
+    fill 160ms ease,
+    stroke-width 160ms ease;
+}
+
+.ros-floor-v3 .salon-live-table-halo {
+  fill: transparent;
+  stroke: transparent;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.ros-floor-v3 .salon-live-table:hover .salon-live-table-body,
+.ros-floor-v3 .salon-live-table:focus-visible .salon-live-table-body {
+  fill: #fbfefc;
+  stroke-width: 3;
+}
+
+.ros-floor-v3 .salon-live-table.is-selected .salon-live-table-halo {
+  stroke: color-mix(in srgb, var(--table-tone) 55%, transparent);
+  stroke-dasharray: 5 4;
+}
+
+.ros-floor-v3 .salon-live-table.is-selected .salon-live-table-body {
+  stroke-width: 3;
+}
+
+.ros-floor-v3 .salon-live-table.is-selected .salon-live-seat {
+  fill: color-mix(in srgb, var(--table-tone) 16%, #fff);
+  stroke: color-mix(in srgb, var(--table-tone) 42%, transparent);
+}
+
+.ros-floor-v3 .salon-live-table.is-attention .salon-live-table-halo {
+  stroke: rgba(205, 58, 58, 0.5);
+  stroke-dasharray: 3 4;
+  animation: salon-live-alert-halo 1.8s ease-out infinite;
+}
+
+.ros-floor-v3.view-heatmap .salon-live-table-body {
+  fill: color-mix(in srgb, #dd7438 calc(var(--table-heat) * 72%), #f8fbf9);
+}
+
+.ros-floor-v3 .salon-live-status-dot {
+  fill: var(--table-tone);
+}
+
+.ros-floor-v3 .salon-live-table-status,
+.ros-floor-v3 .salon-live-table-name,
+.ros-floor-v3 .salon-live-table-detail,
+.ros-floor-v3 .salon-live-table-capacity {
+  font-family: var(--font-sans);
+  pointer-events: none;
+}
+
+.ros-floor-v3 .salon-live-table-status {
+  fill: #63736d;
+  font-size: 8px;
+  font-weight: 780;
+  letter-spacing: 0.08em;
+}
+
+.ros-floor-v3 .salon-live-table-name {
+  fill: #10231d;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.ros-floor-v3 .salon-live-table-detail {
+  fill: #376254;
+  font-size: 9px;
+  font-weight: 650;
+}
+
+.ros-floor-v3 .salon-live-table-capacity {
+  fill: #526a61;
+  font-size: 8px;
+  font-weight: 720;
+}
+
+.ros-floor-v3 .salon-live-table-badge circle {
+  fill: #173f32;
+  stroke: #fff;
+  stroke-width: 2;
+}
+
+.ros-floor-v3 .salon-live-table-badge text {
+  fill: #fff;
+  font-family: var(--font-sans);
+  font-size: 5px;
+  font-weight: 800;
+}
+
+.ros-floor-v3 .salon-live-risk circle {
+  fill: var(--danger);
+  stroke: #fff;
+  stroke-width: 2;
+}
+
+.ros-floor-v3 .salon-live-risk text {
+  fill: #fff;
+  font-family: var(--font-sans);
+  font-size: 6px;
+  font-weight: 800;
+}
+
+.ros-floor-v3 .salon-live-camera {
+  position: absolute;
+  z-index: 8;
+  top: 14px;
+  right: 14px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 44px;
+  padding: 4px;
+  border: 1px solid rgba(22, 55, 44, 0.14);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 12px 32px rgba(17, 43, 34, 0.11);
+}
+
+.ros-floor-v3 .salon-live-camera button,
+.ros-floor-v3 .salon-live-inspector button,
+.ros-floor-v3 .salon-live-dock-more,
+.ros-floor-v3 .salon-live-dock-item,
+.ros-floor-v3 .salon-live-drawer-head button {
+  border: 0;
+  font: inherit;
+}
+
+.ros-floor-v3 .salon-live-camera button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 9px;
+  border-radius: 10px;
+  color: #27483d;
+  background: transparent;
+  cursor: pointer;
+}
+
+.ros-floor-v3 .salon-live-camera button:hover:not(:disabled) {
+  color: #0c6e4f;
+  background: #edf6f2;
+}
+
+.ros-floor-v3 .salon-live-camera button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.ros-floor-v3 .salon-live-camera-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  color: #456159;
+  font-size: 11px;
+  font-weight: 700;
+  border-right: 1px solid rgba(22, 55, 44, 0.1);
+}
+
+.ros-floor-v3 .salon-live-camera .salon-live-camera-value {
+  min-width: 48px;
+  color: #10231d;
+  font-size: 11px;
+  font-weight: 800;
+  background: #f3f6f4;
+}
+
+.ros-floor-v3 .salon-live-camera .salon-live-camera-fit {
+  display: inline-flex;
+  grid-auto-flow: column;
+  gap: 7px;
+  min-width: auto;
+  color: #0d6e4f;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.ros-floor-v3 .salon-live-inspector {
+  position: absolute;
+  z-index: 9;
+  top: 70px;
+  right: 14px;
+  width: min(340px, calc(100% - 28px));
+  max-height: calc(100% - 172px);
+  overflow: auto;
+  border: 1px solid rgba(19, 59, 46, 0.14);
+  border-radius: 18px;
+  color: #11261f;
+  background: rgba(255, 255, 255, 0.97);
+  box-shadow: 0 22px 54px rgba(15, 42, 33, 0.18);
+  animation: salon-live-inspector-enter 180ms ease-out both;
+}
+
+.ros-floor-v3 .salon-live-inspector header {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 34px;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  border-bottom: 1px solid rgba(20, 57, 45, 0.1);
+}
+
+.ros-floor-v3 .salon-live-inspector-code {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1.5px solid var(--table-tone);
+  border-radius: 13px;
+  color: color-mix(in srgb, var(--table-tone) 78%, #10231d);
+  font-size: 12px;
+  font-weight: 820;
+  background: color-mix(in srgb, var(--table-tone) 7%, #fff);
+}
+
+.ros-floor-v3 .salon-live-inspector-title,
+.ros-floor-v3 .salon-live-inspector-title small,
+.ros-floor-v3 .salon-live-inspector-title strong,
+.ros-floor-v3 .salon-live-inspector-title em {
+  display: block;
+  min-width: 0;
+}
+
+.ros-floor-v3 .salon-live-inspector-title small {
+  color: #18835f;
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ros-floor-v3 .salon-live-inspector-title strong {
+  margin-top: 2px;
+  overflow: hidden;
+  font-size: 16px;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ros-floor-v3 .salon-live-inspector-title em {
+  margin-top: 3px;
+  overflow: hidden;
+  color: #65766f;
+  font-size: 10px;
+  font-style: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ros-floor-v3 .salon-live-inspector header > button,
+.ros-floor-v3 .salon-live-drawer-head button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: #50645d;
+  background: #f2f5f3;
+  cursor: pointer;
+}
+
+.ros-floor-v3 .salon-live-inspector-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.ros-floor-v3 .salon-live-inspector-metrics > span {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 5px;
+  min-width: 0;
+  padding: 12px 10px;
+  border-right: 1px solid rgba(20, 57, 45, 0.1);
+}
+
+.ros-floor-v3 .salon-live-inspector-metrics > span:last-child {
+  border-right: 0;
+}
+
+.ros-floor-v3 .salon-live-inspector-metrics svg {
+  grid-row: span 2;
+  align-self: center;
+  color: #39866d;
+}
+
+.ros-floor-v3 .salon-live-inspector-metrics small {
+  color: #718079;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.ros-floor-v3 .salon-live-inspector-metrics strong {
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ros-floor-v3 .salon-live-inspector-customer,
+.ros-floor-v3 .salon-live-inspector-signal {
+  margin: 0 14px;
+  padding: 10px 0;
+  border-top: 1px solid rgba(20, 57, 45, 0.1);
+}
+
+.ros-floor-v3 .salon-live-inspector-customer {
+  color: #60736b;
+  font-size: 11px;
+}
+
+.ros-floor-v3 .salon-live-inspector-signal {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 10px;
+}
+
+.ros-floor-v3 .salon-live-inspector-signal > span {
+  color: #17805d;
+  font-weight: 780;
+}
+
+.ros-floor-v3 .salon-live-inspector-signal > span:not(.level-calm) {
+  color: var(--danger);
+}
+
+.ros-floor-v3 .salon-live-inspector-signal small {
+  color: #718079;
+  text-align: right;
+}
+
+.ros-floor-v3 .salon-live-inspector-open {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: calc(100% - 28px);
+  min-height: 42px;
+  margin: 0 14px 14px;
+  padding: 0 14px;
+  border-radius: 12px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 780;
+  background: #137c59;
+  box-shadow: 0 10px 22px rgba(19, 124, 89, 0.2);
+  cursor: pointer;
+}
+
+.ros-floor-v3 .salon-live-movement-dock {
+  position: relative;
+  z-index: 10;
+  grid-row: 2;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: stretch;
+  min-height: 76px;
+  max-height: 84px;
+  margin: 0 14px 14px;
+  overflow: hidden;
+  border: 1px solid rgba(17, 55, 42, 0.14);
+  border-radius: 18px;
+  color: #12261f;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 20px 48px rgba(15, 44, 34, 0.16);
+}
+
+.ros-floor-v3 .salon-live-dock-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 186px;
+  padding: 0 18px;
+  color: #fff;
+  background: #0f4b38;
+}
+
+.ros-floor-v3 .salon-live-dock-label > span,
+.ros-floor-v3 .salon-live-dock-label small,
+.ros-floor-v3 .salon-live-dock-label strong {
+  display: block;
+}
+
+.ros-floor-v3 .salon-live-dock-label small {
+  color: rgba(255, 255, 255, 0.66);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ros-floor-v3 .salon-live-dock-label strong {
+  margin-top: 2px;
+  font-size: 11px;
+}
+
+.ros-floor-v3 .salon-live-dock-items {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  min-width: 0;
+}
+
+.ros-floor-v3 .salon-live-dock-item {
+  display: grid;
+  grid-template-columns: 5px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 13px;
+  text-align: left;
+  background: transparent;
+  border-right: 1px solid rgba(17, 55, 42, 0.1);
+  cursor: pointer;
+}
+
+.ros-floor-v3 .salon-live-dock-item:hover:not(:disabled) {
+  background: #f1f7f4;
+}
+
+.ros-floor-v3 .salon-live-dock-item:disabled {
+  cursor: default;
+}
+
+.ros-floor-v3 .salon-live-dock-item > i {
+  width: 5px;
+  height: 30px;
+  border-radius: 99px;
+}
+
+.ros-floor-v3 .salon-live-dock-item > span,
+.ros-floor-v3 .salon-live-dock-item small,
+.ros-floor-v3 .salon-live-dock-item strong,
+.ros-floor-v3 .salon-live-dock-item em {
+  display: block;
+  min-width: 0;
+}
+
+.ros-floor-v3 .salon-live-dock-item small {
+  color: #176a50;
+  font-size: 8px;
+  font-weight: 820;
+}
+
+.ros-floor-v3 .salon-live-dock-item strong,
+.ros-floor-v3 .salon-live-dock-item em {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ros-floor-v3 .salon-live-dock-item strong {
+  margin-top: 1px;
+  font-size: 10px;
+}
+
+.ros-floor-v3 .salon-live-dock-item em {
+  margin-top: 2px;
+  color: #586a62;
+  font-size: 8px;
+  font-style: normal;
+}
+
+.ros-floor-v3 .salon-live-dock-calm {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #247458;
+  font-size: 11px;
+  font-weight: 720;
+}
+
+.ros-floor-v3 .salon-live-dock-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 92px;
+  padding: 0 14px;
+  color: #146447;
+  font-size: 10px;
+  font-weight: 800;
+  background: #edf5f1;
+  cursor: pointer;
+}
+
+.ros-floor-v3 .salon-live-navigation-hint {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.ros-floor-v3 .salon-live-loading {
+  position: absolute;
+  z-index: 20;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 9px;
+  color: #2c5f4f;
+  font-size: 11px;
+  font-weight: 720;
+  background: #f1f5f3;
+}
+
+.ros-floor-v3 .salon-live-loading svg {
+  animation: salon-live-loading-pulse 1.1s ease-in-out infinite alternate;
+}
+
+.ros-floor-v3 .salon-rail {
+  position: absolute;
+  z-index: 32;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(430px, calc(100% - 28px));
+  height: 100%;
+  max-height: none;
+  padding: 0 14px 18px;
+  overflow: auto;
+  border-left: 1px solid rgba(18, 55, 43, 0.13);
+  border-radius: 20px 0 0 20px;
+  background: #f7f9f8;
+  box-shadow: -24px 0 64px rgba(12, 38, 29, 0.2);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(104%);
+  transition:
+    transform 210ms ease,
+    opacity 180ms ease,
+    visibility 210ms;
+  pointer-events: none;
+}
+
+.ros-floor-v3 .salon-rail.is-drawer-open {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(0);
+  pointer-events: auto;
+}
+
+.ros-floor-v3 .salon-rail > .salon-context {
+  display: none;
+}
+
+.ros-floor-v3 .salon-live-drawer-scrim {
+  position: absolute;
+  z-index: 31;
+  inset: 0;
+  border: 0;
+  background: rgba(7, 25, 19, 0.26);
+  cursor: pointer;
+  animation: salon-live-scrim-enter 160ms ease-out both;
+}
+
+.ros-floor-v3 .salon-live-drawer-head {
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 66px;
+  margin: 0 -14px 12px;
+  padding: 0 16px;
+  border-bottom: 1px solid rgba(18, 55, 43, 0.1);
+  background: rgba(247, 249, 248, 0.96);
+}
+
+.ros-floor-v3 .salon-live-drawer-head > span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #1a5944;
+}
+
+.ros-floor-v3 .salon-live-drawer-head > span > span,
+.ros-floor-v3 .salon-live-drawer-head small,
+.ros-floor-v3 .salon-live-drawer-head strong {
+  display: block;
+}
+
+.ros-floor-v3 .salon-live-drawer-head small {
+  color: #6c7e77;
+  font-size: 8px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ros-floor-v3 .salon-live-drawer-head strong {
+  color: #10231d;
+  font-size: 14px;
+}
+
+@keyframes salon-live-inspector-enter {
+  from {
+    opacity: 0;
+    transform: translateX(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes salon-live-scrim-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes salon-live-loading-pulse {
+  from {
+    opacity: 0.45;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes salon-live-alert-halo {
+  0% {
+    opacity: 0.9;
+    stroke-width: 2;
+  }
+  75%,
+  100% {
+    opacity: 0.15;
+    stroke-width: 7;
+  }
+}
+
+@media (max-width: 1180px) {
+  .ros-floor-v3 .salon-live-dock-label {
+    min-width: 154px;
+    padding-inline: 14px;
+  }
+
+  .ros-floor-v3 .salon-live-dock-items {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ros-floor-v3 .salon-live-dock-item:nth-child(3) {
+    display: none;
+  }
+}
+
+@media (max-width: 820px) {
+  .ros-floor-v3 {
+    --salon-live-frame-height: clamp(300px, calc(100dvh - 336px), 680px);
+  }
+
+  .ros-floor-v3 .salon-floor-head {
+    height: 58px;
+    min-height: 58px;
+    padding-inline: 13px;
+  }
+
+  .ros-floor-v3 .salon-floor-head-tools,
+  .ros-floor-v3 .salon-floor-kicker small,
+  .ros-floor-v3 .salon-live-camera-mode,
+  .ros-floor-v3 .salon-live-camera-fit {
+    display: none;
+  }
+
+  .ros-floor-v3 .salon-live-viewport {
+    height: calc(var(--salon-live-frame-height) - 58px);
+  }
+
+  .ros-floor-v3 .salon-live-camera {
+    top: 10px;
+    right: 10px;
+  }
+
+  .ros-floor-v3 .salon-live-inspector {
+    top: auto;
+    right: 10px;
+    bottom: 94px;
+    left: 10px;
+    width: auto;
+    max-height: min(286px, calc(100% - 154px));
+  }
+
+  .ros-floor-v3 .salon-live-movement-dock {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    min-height: 72px;
+    margin: 0 10px 10px;
+  }
+
+  .ros-floor-v3 .salon-live-dock-label {
+    min-width: 50px;
+    padding: 0 16px;
+  }
+
+  .ros-floor-v3 .salon-live-dock-label > span {
+    display: none;
+  }
+
+  .ros-floor-v3 .salon-live-dock-items {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ros-floor-v3 .salon-live-dock-item:nth-child(n + 2) {
+    display: none;
+  }
+
+  .ros-floor-v3 .salon-live-dock-more {
+    min-width: 54px;
+    font-size: 0;
+  }
+
+  .ros-floor-v3 .salon-live-dock-more svg {
+    width: 17px;
+    height: 17px;
+  }
+}
+
+@media (max-width: 560px) {
+  .ros-floor-v3 .salon-live-inspector-metrics > span {
+    grid-template-columns: 1fr;
+  }
+
+  .ros-floor-v3 .salon-live-inspector-metrics svg {
+    display: none;
+  }
+
+  .ros-floor-v3 .salon-rail {
+    width: 100%;
+    border-radius: 18px 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ros-floor-v3 .salon-live-table.is-attention .salon-live-table-halo,
+  .ros-floor-v3 .salon-live-loading svg,
+  .ros-floor-v3 .salon-live-inspector,
+  .ros-floor-v3 .salon-live-drawer-scrim {
+    animation: none !important;
+  }
+
+  .ros-floor-v3 .salon-rail {
+    transition: none;
   }
 }

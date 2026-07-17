@@ -24,7 +24,8 @@ const visualCssFiles = [
 ];
 
 const failures = [];
-const gradientPattern = /\b(?:repeating-)?(?:linear|radial|conic)-gradient\s*\(/g;
+const gradientPattern =
+  /\b(?:repeating-)?(?:linear|radial|conic)-gradient\s*\(/g;
 
 for (const file of visualCssFiles) {
   const source = read(file);
@@ -35,7 +36,7 @@ for (const file of visualCssFiles) {
 }
 
 const shell = read("apps/web/src/components/layout/AppShell.tsx");
-const floor = read("apps/web/src/components/floor-map/SalonView.tsx");
+const floorScene = read("apps/web/src/components/floor-map/SalonLiveScene.tsx");
 const floorCss = read("apps/web/src/features/floor/floor-v2.css");
 const delivery = [
   read("apps/web/src/components/delivery/RoutesDeliveries.tsx"),
@@ -43,33 +44,87 @@ const delivery = [
 ].join("\n");
 const dashboard = read("apps/web/src/pages/OperationalDashboard.tsx");
 const bell = read("apps/web/src/components/alerts/AlertsBell.tsx");
-const tableOperation = read("apps/web/src/components/table-action/TableOperationModal.tsx");
-const tableOperationCss = read("apps/web/src/components/table-action/table-operation-v2.css");
+const tableOperation = read(
+  "apps/web/src/components/table-action/TableOperationModal.tsx",
+);
+const tableOperationCss = read(
+  "apps/web/src/components/table-action/table-operation-v2.css",
+);
 const loginCss = read("apps/web/src/login.css");
 const shellCss = read("apps/web/src/features/shell/operations-shell-v2.css");
 const designGuard = read("apps/web/src/design-system/v2/design-100.css");
 
 const contracts = [
   [(shell.match(/<h1[\s>]/g) ?? []).length === 1, "shell owns exactly one H1"],
-  [floor.includes("data-floor-table-id"), "floor table interaction selector"],
-  [floor.includes("data-floor-object-id"), "floor object position selector"],
-  [floorCss.includes("prefers-reduced-motion: reduce"), "floor reduced-motion mode"],
+  [
+    floorScene.includes("data-floor-table-id"),
+    "floor table interaction selector",
+  ],
+  [
+    floorScene.includes("data-floor-object-id"),
+    "floor object position selector",
+  ],
+  [
+    floorScene.includes("data-floor-geometry-x"),
+    "floor stable geometry selector",
+  ],
+  [
+    floorCss.includes("prefers-reduced-motion: reduce"),
+    "floor reduced-motion mode",
+  ],
   [
     !/[\u{1F6B2}\u{1F6F5}\u{1F697}\u{1F3CD}]/u.test(delivery),
     "delivery uses no emoji vehicles",
   ],
-  [delivery.includes("requestAnimationFrame"), "delivery frame-synchronized motion"],
-  [delivery.includes("prefers-reduced-motion: reduce"), "delivery reduced-motion mode"],
-  [dashboard.includes("ros-overview-flow"), "dashboard operational flow narrative"],
+  [
+    delivery.includes("requestAnimationFrame"),
+    "delivery frame-synchronized motion",
+  ],
+  [
+    delivery.includes("prefers-reduced-motion: reduce"),
+    "delivery reduced-motion mode",
+  ],
+  [
+    dashboard.includes("ros-overview-flow"),
+    "dashboard operational flow narrative",
+  ],
   [dashboard.includes("slice(0, 4)"), "dashboard decision density limit"],
-  [bell.includes("prefers-reduced-motion: reduce") || read("apps/web/src/components/alerts/alerts-bell.css").includes("prefers-reduced-motion: reduce"), "alert bell reduced-motion mode"],
-  [tableOperation.includes("table-operation-v2"), "table operation owns a dedicated v2 surface"],
-  [tableOperation.includes('aria-labelledby="table-operation-title"'), "table operation has a stable accessible title"],
-  [tableOperationCss.includes("prefers-reduced-motion: reduce"), "table operation reduced-motion mode"],
-  [tableOperationCss.includes("min-height: 44px"), "table operation touch-target floor"],
-  [loginCss.includes("height: 100dvh") && loginCss.includes("overflow: hidden"), "desktop login viewport lock"],
-  [shellCss.includes("--ros-sidebar-collapsed: 104px"), "premium collapsed navigation rail"],
-  [designGuard.includes("the application topbar owns the H1"), "single-title design rule"],
+  [
+    bell.includes("prefers-reduced-motion: reduce") ||
+      read("apps/web/src/components/alerts/alerts-bell.css").includes(
+        "prefers-reduced-motion: reduce",
+      ),
+    "alert bell reduced-motion mode",
+  ],
+  [
+    tableOperation.includes("table-operation-v2"),
+    "table operation owns a dedicated v2 surface",
+  ],
+  [
+    tableOperation.includes('aria-labelledby="table-operation-title"'),
+    "table operation has a stable accessible title",
+  ],
+  [
+    tableOperationCss.includes("prefers-reduced-motion: reduce"),
+    "table operation reduced-motion mode",
+  ],
+  [
+    tableOperationCss.includes("min-height: 44px"),
+    "table operation touch-target floor",
+  ],
+  [
+    loginCss.includes("height: 100dvh") &&
+      loginCss.includes("overflow: hidden"),
+    "desktop login viewport lock",
+  ],
+  [
+    shellCss.includes("--ros-sidebar-collapsed: 104px"),
+    "premium collapsed navigation rail",
+  ],
+  [
+    designGuard.includes("the application topbar owns the H1"),
+    "single-title design rule",
+  ],
   [designGuard.includes("--ros-control-md"), "shared control geometry"],
 ];
 

@@ -1,7 +1,14 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { createServer as createHttpServer } from "node:http";
 import { createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -30,8 +37,14 @@ const testedPages = [
   { path: "/app/overview", readySelector: "#ros-overview-title" },
   { path: "/app/floor", readySelector: ".salon-page.ros-floor-v2" },
   { path: "/app/tables", readySelector: ".table-directory-page" },
-  { path: "/app/kitchen", readySelector: ".production-page-stack .production-board" },
-  { path: "/app/bar", readySelector: ".production-page-stack .production-board" },
+  {
+    path: "/app/kitchen",
+    readySelector: ".production-page-stack .production-board",
+  },
+  {
+    path: "/app/bar",
+    readySelector: ".production-page-stack .production-board",
+  },
   { path: "/app/alerts", readySelector: ".alr-page" },
   { path: "/app/delivery", readySelector: ".rd-page" },
   { path: "/app/orders", readySelector: ".commerce-v2--orders" },
@@ -181,12 +194,18 @@ async function main() {
           screenshots: {
             policy:
               "Temporary PNGs are retained only during baseline updates for human review; their SHA-256 values are diagnostic and non-blocking.",
-            directory: updateVisualBaseline
-              ? visualArtifactsDirectory
-              : null,
+            directory: updateVisualBaseline ? visualArtifactsDirectory : null,
           },
           pages: results.map(
-            ({ path, readySelector, viewport, finalUrl, performance, visual, interaction }) => ({
+            ({
+              path,
+              readySelector,
+              viewport,
+              finalUrl,
+              performance,
+              visual,
+              interaction,
+            }) => ({
               path,
               readySelector,
               viewport,
@@ -236,9 +255,10 @@ async function main() {
       );
     }
     if (visualArtifactsDirectory && !updateVisualBaseline) {
-      await rm(visualArtifactsDirectory, { recursive: true, force: true }).catch(
-        () => {},
-      );
+      await rm(visualArtifactsDirectory, {
+        recursive: true,
+        force: true,
+      }).catch(() => {});
     }
   }
 }
@@ -577,7 +597,9 @@ async function auditPage({
       );
     }
     if (!structure.readyVisible) {
-      failures.push(`ready selector is not visibly rendered (${readySelector})`);
+      failures.push(
+        `ready selector is not visibly rendered (${readySelector})`,
+      );
     }
     if (!structure.mainVisible) {
       failures.push("main landmark has no visible rendered area");
@@ -593,12 +615,12 @@ async function auditPage({
       );
     }
     for (const runtimeError of structure.runtimeErrors) {
-      failures.push(
-        `runtime ${runtimeError.kind}: ${runtimeError.message}`,
-      );
+      failures.push(`runtime ${runtimeError.kind}: ${runtimeError.message}`);
     }
     if (structure.fatalErrorSurface) {
-      failures.push(`fatal render surface detected (${structure.fatalErrorSurface})`);
+      failures.push(
+        `fatal render surface detected (${structure.fatalErrorSurface})`,
+      );
     }
 
     const finalPath = new URL(accessibility.finalUrl).pathname;
@@ -839,31 +861,45 @@ function authenticatedQualityFixtureScript() {
     updatedAt: now,
     floorArea: { id: "quality-area-main", name: "Salão principal" },
     sessions: currentSessionId
-      ? [{
-          id: currentSessionId,
-          partySize: index % 3 === 0 ? 5 : 3,
-          waiterId: "quality-user",
-          openedAt: `2026-07-14T${String(9 + index).padStart(2, "0")}:12:00.000Z`,
-          status: "OPEN",
-          customer: index === 1 ? { id: "quality-customer", name: "Marina Costa" } : null,
-          bill: {
-            id: `quality-bill-${index + 1}`,
-            status: status === "WAITING_PAYMENT" ? "PAYMENT_REQUESTED" : "OPEN",
-            totalCents: 2480 + index * 1370,
-            paidCents: 0,
+      ? [
+          {
+            id: currentSessionId,
+            partySize: index % 3 === 0 ? 5 : 3,
+            waiterId: "quality-user",
+            openedAt: `2026-07-14T${String(9 + index).padStart(2, "0")}:12:00.000Z`,
+            status: "OPEN",
+            customer:
+              index === 1
+                ? { id: "quality-customer", name: "Marina Costa" }
+                : null,
+            bill: {
+              id: `quality-bill-${index + 1}`,
+              status:
+                status === "WAITING_PAYMENT" ? "PAYMENT_REQUESTED" : "OPEN",
+              totalCents: 2480 + index * 1370,
+              paidCents: 0,
+            },
+            orders: [
+              {
+                id: `quality-order-${index + 1}`,
+                status:
+                  status === "ORDER_IN_PROGRESS" ? "IN_PREPARATION" : "OPEN",
+                createdAt: now,
+                items: [
+                  {
+                    id: `quality-item-${index + 1}`,
+                    quantity: 2,
+                    status:
+                      status === "ORDER_IN_PROGRESS"
+                        ? "IN_PREPARATION"
+                        : "PENDING",
+                  },
+                ],
+                kitchenTickets: [],
+              },
+            ],
           },
-          orders: [{
-            id: `quality-order-${index + 1}`,
-            status: status === "ORDER_IN_PROGRESS" ? "IN_PREPARATION" : "OPEN",
-            createdAt: now,
-            items: [{
-              id: `quality-item-${index + 1}`,
-              quantity: 2,
-              status: status === "ORDER_IN_PROGRESS" ? "IN_PREPARATION" : "PENDING",
-            }],
-            kitchenTickets: [],
-          }],
-        }]
+        ]
       : [],
   }));
   const operationalFloorMap = {
@@ -1090,20 +1126,22 @@ function authenticatedQualityFixtureScript() {
       items: [],
       payments: [],
     },
-    orders: [{
-      id: "quality-order-2",
-      tenantId: "quality-tenant",
-      branchId: "quality-branch",
-      tableSessionId: "quality-session-2",
-      channel: "DINE_IN",
-      code: "A-102",
-      status: "OPEN",
-      sentAt: null,
-      createdAt: "2026-07-14T10:20:00.000Z",
-      updatedAt: now,
-      items: [],
-      kitchenTickets: [],
-    }],
+    orders: [
+      {
+        id: "quality-order-2",
+        tenantId: "quality-tenant",
+        branchId: "quality-branch",
+        tableSessionId: "quality-session-2",
+        channel: "DINE_IN",
+        code: "A-102",
+        status: "OPEN",
+        sentAt: null,
+        createdAt: "2026-07-14T10:20:00.000Z",
+        updatedAt: now,
+        items: [],
+        kitchenTickets: [],
+      },
+    ],
     events: [],
   };
   const fixtures = {
@@ -1172,7 +1210,9 @@ function authenticatedQualityFixtureScript() {
         lastLoginAt: now,
         createdAt: "2026-06-01T12:00:00.000Z",
         updatedAt: now,
-        roles: [{ id: "quality-role-owner", key: "owner", name: "Proprietario" }],
+        roles: [
+          { id: "quality-role-owner", key: "owner", name: "Proprietario" },
+        ],
       },
     ],
     "/api/users/quality-user": {
@@ -1199,10 +1239,34 @@ function authenticatedQualityFixtureScript() {
       },
     ],
     "/api/permissions": [
-      { id: "quality-permission-user-view", key: "user.view", name: "Ver usuarios", description: null, module: "users" },
-      { id: "quality-permission-user-manage", key: "user.manage", name: "Gerir usuarios", description: null, module: "users" },
-      { id: "quality-permission-role-view", key: "role.view", name: "Ver cargos", description: null, module: "roles" },
-      { id: "quality-permission-role-manage", key: "role.manage", name: "Gerir cargos", description: null, module: "roles" },
+      {
+        id: "quality-permission-user-view",
+        key: "user.view",
+        name: "Ver usuarios",
+        description: null,
+        module: "users",
+      },
+      {
+        id: "quality-permission-user-manage",
+        key: "user.manage",
+        name: "Gerir usuarios",
+        description: null,
+        module: "users",
+      },
+      {
+        id: "quality-permission-role-view",
+        key: "role.view",
+        name: "Ver cargos",
+        description: null,
+        module: "roles",
+      },
+      {
+        id: "quality-permission-role-manage",
+        key: "role.manage",
+        name: "Gerir cargos",
+        description: null,
+        module: "roles",
+      },
     ],
     "/api/settings/branch": {
       id: "quality-branch-settings",
@@ -1810,18 +1874,25 @@ function browserVisualStructureAudit(readySelector) {
     "[role='link']",
     "[tabindex]:not([tabindex='-1'])",
   ].join(",");
-  const interactive = [...document.querySelectorAll(interactiveSelector)].filter(
+  const interactive = [
+    ...document.querySelectorAll(interactiveSelector),
+  ].filter(
     (element) =>
-      visible(element) &&
-      !element.matches(":disabled, [aria-disabled='true']"),
+      visible(element) && !element.matches(":disabled, [aria-disabled='true']"),
   );
   const mainRect = main?.getBoundingClientRect();
-  const visibleSections = [...document.querySelectorAll("section")].filter(visible);
+  const visibleSections = [...document.querySelectorAll("section")].filter(
+    visible,
+  );
   const visibleDialogs = [
-    ...document.querySelectorAll("dialog, [role='dialog'], [role='alertdialog']"),
+    ...document.querySelectorAll(
+      "dialog, [role='dialog'], [role='alertdialog']",
+    ),
   ].filter(visible);
   const visibleLandmarks = [
-    ...document.querySelectorAll("main, nav, aside, header, footer, [role='main'], [role='navigation'], [role='complementary']"),
+    ...document.querySelectorAll(
+      "main, nav, aside, header, footer, [role='main'], [role='navigation'], [role='complementary']",
+    ),
   ].filter(visible);
   const fatalSelectors = [
     "vite-error-overlay",
@@ -1952,9 +2023,7 @@ function browserAccessibilityAudit() {
       .slice(0, 28);
     return `${element.tagName.toLowerCase()}${classes ? `.${classes}` : ""}${
       fieldIdentity ? `[field="${fieldIdentity.slice(0, 36)}"]` : ""
-    }${
-      text ? `[text="${text}"]` : ""
-    }`;
+    }${text ? `[text="${text}"]` : ""}`;
   };
   const accessibleName = (element) => {
     const labelledBy = element.getAttribute("aria-labelledby");
@@ -2081,7 +2150,10 @@ function browserAccessibilityAudit() {
       ),
     ]
       .filter((element) => {
-        if (!visible(element) || element.matches(":disabled, [aria-disabled='true']")) {
+        if (
+          !visible(element) ||
+          element.matches(":disabled, [aria-disabled='true']")
+        ) {
           return false;
         }
         const targetRect = element.getBoundingClientRect();
@@ -2370,7 +2442,9 @@ async function browserOpenIntermediateVisualState(pathname) {
       const value = resolveValue();
       if (value) return value;
       await settle();
-      await new Promise((resolvePromise) => window.setTimeout(resolvePromise, 35));
+      await new Promise((resolvePromise) =>
+        window.setTimeout(resolvePromise, 35),
+      );
     }
     return null;
   };
@@ -2388,9 +2462,9 @@ async function browserOpenIntermediateVisualState(pathname) {
   };
 
   const primaryActions = await waitFor(() => {
-    const candidates = [...document.querySelectorAll(
-      ".table-visual-card button.is-primary",
-    )].filter(isVisible);
+    const candidates = [
+      ...document.querySelectorAll(".table-visual-card button.is-primary"),
+    ].filter(isVisible);
     return candidates.length >= 2 ? candidates : null;
   });
   const opener = primaryActions?.[0];
@@ -2454,7 +2528,9 @@ async function browserOpenOccupiedComandaVisualState(pathname) {
       const value = resolveValue();
       if (value) return value;
       await settle();
-      await new Promise((resolvePromise) => window.setTimeout(resolvePromise, 35));
+      await new Promise((resolvePromise) =>
+        window.setTimeout(resolvePromise, 35),
+      );
     }
     return null;
   };
@@ -2472,9 +2548,9 @@ async function browserOpenOccupiedComandaVisualState(pathname) {
   };
 
   const primaryActions = await waitFor(() => {
-    const candidates = [...document.querySelectorAll(
-      ".table-visual-card button.is-primary",
-    )].filter(isVisible);
+    const candidates = [
+      ...document.querySelectorAll(".table-visual-card button.is-primary"),
+    ].filter(isVisible);
     return candidates.length >= 2 ? candidates : null;
   });
   const opener = primaryActions?.[1];
@@ -2525,10 +2601,10 @@ async function browserOpenOccupiedComandaVisualState(pathname) {
       dialog.classList.contains("is-work"),
     contained: Boolean(
       dialogRect &&
-        dialogRect.top >= -1 &&
-        dialogRect.left >= -1 &&
-        dialogRect.right <= window.innerWidth + 1 &&
-        dialogRect.bottom <= window.innerHeight + 1
+      dialogRect.top >= -1 &&
+      dialogRect.left >= -1 &&
+      dialogRect.right <= window.innerWidth + 1 &&
+      dialogRect.bottom <= window.innerHeight + 1,
     ),
     dialogRect,
     viewport: { width: window.innerWidth, height: window.innerHeight },
@@ -2559,7 +2635,9 @@ async function browserCloseIntermediateVisualState({ pathname, state }) {
       const value = resolveValue();
       if (value) return value;
       await settle();
-      await new Promise((resolvePromise) => window.setTimeout(resolvePromise, 35));
+      await new Promise((resolvePromise) =>
+        window.setTimeout(resolvePromise, 35),
+      );
     }
     return null;
   };
@@ -2627,7 +2705,9 @@ async function browserInteractionAudit(pathname) {
       const value = resolveValue();
       if (value) return value;
       await settle();
-      await new Promise((resolvePromise) => window.setTimeout(resolvePromise, 35));
+      await new Promise((resolvePromise) =>
+        window.setTimeout(resolvePromise, 35),
+      );
     }
     return null;
   };
@@ -2647,7 +2727,10 @@ async function browserInteractionAudit(pathname) {
     [...root.querySelectorAll("button")].find(
       (button) =>
         isVisible(button) &&
-        button.textContent?.replace(/\s+/g, " ").trim().toLocaleLowerCase("pt-BR")
+        button.textContent
+          ?.replace(/\s+/g, " ")
+          .trim()
+          .toLocaleLowerCase("pt-BR")
           .includes(label.toLocaleLowerCase("pt-BR")),
     );
   const auditDialogLifecycle = async ({
@@ -2677,30 +2760,38 @@ async function browserInteractionAudit(pathname) {
     const dialogBody = dialog.querySelector(
       ".ds-modal-body, .pc-drawer-scroll, .waiter-sheet-body, .cash-dialog-body, .inventory-dialog-body, .ndl-body, .order-channel-body, .doc-modal-scroll",
     );
-    const bodyStyle = dialogBody instanceof HTMLElement ? getComputedStyle(dialogBody) : null;
+    const bodyStyle =
+      dialogBody instanceof HTMLElement ? getComputedStyle(dialogBody) : null;
     const bodyOverflow =
       dialogBody instanceof HTMLElement
         ? dialogBody.scrollHeight - dialogBody.clientHeight
         : 0;
     const boundsContained = Boolean(
       dialogRect &&
-        dialogRect.top >= -1 &&
-        dialogRect.left >= -1 &&
-        dialogRect.right <= window.innerWidth + 1 &&
-        dialogRect.bottom <= window.innerHeight + 1,
+      dialogRect.top >= -1 &&
+      dialogRect.left >= -1 &&
+      dialogRect.right <= window.innerWidth + 1 &&
+      dialogRect.bottom <= window.innerHeight + 1,
     );
     const focusInside = dialog.contains(document.activeElement);
     const bodyLocked = getComputedStyle(document.body).overflow === "hidden";
-    const focusable = [...dialog.querySelectorAll(
-      'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])',
-    )].filter(isVisible);
+    const focusable = [
+      ...dialog.querySelectorAll(
+        'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])',
+      ),
+    ].filter(isVisible);
     let focusWraps = true;
     if (focusable.length > 1) {
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
       last.focus({ preventScroll: true });
       last.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Tab", code: "Tab", bubbles: true, cancelable: true }),
+        new KeyboardEvent("keydown", {
+          key: "Tab",
+          code: "Tab",
+          bubbles: true,
+          cancelable: true,
+        }),
       );
       focusWraps = document.activeElement === first;
     }
@@ -2717,18 +2808,27 @@ async function browserInteractionAudit(pathname) {
     });
     if (!boundsContained) failures.push(`${name} dialog escapes the viewport`);
     if (!focusInside) failures.push(`${name} dialog did not receive focus`);
-    if (!focusWraps) failures.push(`${name} dialog does not trap keyboard focus`);
-    if (!bodyLocked) failures.push(`${name} dialog leaves background scrolling unlocked`);
+    if (!focusWraps)
+      failures.push(`${name} dialog does not trap keyboard focus`);
+    if (!bodyLocked)
+      failures.push(`${name} dialog leaves background scrolling unlocked`);
     if (
       bodyOverflow > 2 &&
       bodyStyle &&
       !["auto", "scroll"].includes(bodyStyle.overflowY)
     ) {
-      failures.push(`${name} dialog clips content instead of scrolling internally`);
+      failures.push(
+        `${name} dialog clips content instead of scrolling internally`,
+      );
     }
 
     document.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }),
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        code: "Escape",
+        bubbles: true,
+        cancelable: true,
+      }),
     );
     const closed = await waitFor(
       () => !document.querySelector(dialogSelector) || null,
@@ -2741,7 +2841,8 @@ async function browserInteractionAudit(pathname) {
       focusRestored,
     });
     if (!closed) failures.push(`${name} dialog does not close with Escape`);
-    if (!focusRestored) failures.push(`${name} dialog does not restore trigger focus`);
+    if (!focusRestored)
+      failures.push(`${name} dialog does not restore trigger focus`);
 
     if (reopen && closed && opener.isConnected) {
       opener.click();
@@ -2779,10 +2880,11 @@ async function browserInteractionAudit(pathname) {
       getComputedStyle(challenge).visibility !== "hidden";
     const access = document.querySelector(".login-access");
     const shell = document.querySelector(".login-shell");
-    const globalOverflow = Math.max(
-      document.documentElement.scrollHeight,
-      document.body.scrollHeight,
-    ) - window.innerHeight;
+    const globalOverflow =
+      Math.max(
+        document.documentElement.scrollHeight,
+        document.body.scrollHeight,
+      ) - window.innerHeight;
     const accessOverflow =
       access instanceof HTMLElement
         ? access.scrollHeight - access.clientHeight
@@ -2799,7 +2901,8 @@ async function browserInteractionAudit(pathname) {
       shellOverflow,
       accessRect: rect(access),
     });
-    if (!challengeVisible) failures.push("login did not render the MFA identity state");
+    if (!challengeVisible)
+      failures.push("login did not render the MFA identity state");
     if (globalOverflow > 2) {
       failures.push(
         `MFA creates global page scroll at ${window.innerWidth}px (${globalOverflow.toFixed(1)}px)`,
@@ -2819,13 +2922,16 @@ async function browserInteractionAudit(pathname) {
     const bellRect = rect(bell);
     const buttonRect = rect(bellButton);
     const badgeRect = rect(badge);
+    const motionBeforeOpen = bell?.getAttribute("data-alert-motion") ?? null;
+    const acknowledgedBeforeOpen =
+      bell?.getAttribute("data-alert-acknowledged") ?? null;
     const badgeContained = Boolean(
       bellRect &&
-        badgeRect &&
-        badgeRect.top >= bellRect.top - 1 &&
-        badgeRect.right <= bellRect.right + 1 &&
-        badgeRect.bottom <= bellRect.bottom + 1 &&
-        badgeRect.left >= bellRect.left - 1,
+      badgeRect &&
+      badgeRect.top >= bellRect.top - 1 &&
+      badgeRect.right <= bellRect.right + 1 &&
+      badgeRect.bottom <= bellRect.bottom + 1 &&
+      badgeRect.left >= bellRect.left - 1,
     );
     result.checks.push({
       name: "alerts-bell-composition",
@@ -2833,6 +2939,8 @@ async function browserInteractionAudit(pathname) {
       buttonRect,
       badgeRect,
       badgeContained,
+      motionBeforeOpen,
+      acknowledgedBeforeOpen,
     });
     if (!buttonRect || buttonRect.width < 44 || buttonRect.height < 44) {
       failures.push("alerts bell touch target is smaller than 44px");
@@ -2842,15 +2950,36 @@ async function browserInteractionAudit(pathname) {
     }
     if (bellButton instanceof HTMLElement) {
       bellButton.click();
-      const dropdown = await waitFor(() => document.querySelector(".alr-dropdown"));
+      const dropdown = await waitFor(() =>
+        document.querySelector(".alr-dropdown"),
+      );
       const dropdownRect = rect(dropdown);
-      result.checks.push({ name: "alerts-dropdown-viewport", dropdownRect });
+      const motionAfterOpen = bell?.getAttribute("data-alert-motion") ?? null;
+      const acknowledgedAfterOpen =
+        bell?.getAttribute("data-alert-acknowledged") ?? null;
+      result.checks.push({
+        name: "alerts-dropdown-viewport",
+        dropdownRect,
+        motionAfterOpen,
+        acknowledgedAfterOpen,
+      });
       if (
         !dropdownRect ||
         dropdownRect.left < -1 ||
         dropdownRect.right > window.innerWidth + 1
       ) {
         failures.push("alerts dropdown escapes the viewport");
+      }
+      if (badge && motionBeforeOpen === "idle") {
+        failures.push(
+          "alerts bell ignores active alerts on the first snapshot",
+        );
+      }
+      if (
+        badge &&
+        (motionAfterOpen !== "idle" || acknowledgedAfterOpen !== "true")
+      ) {
+        failures.push("opening alerts does not acknowledge the bell reminder");
       }
       bellButton.click();
     }
@@ -2870,18 +2999,25 @@ async function browserInteractionAudit(pathname) {
           );
         }
         const sidebar = document.querySelector(".ros-sidebar");
+        const collapsedNav = document.querySelector(".ros-collapsed-nav");
+        const legacyNav = document.querySelector(".ros-sidebar > .app-nav");
+        const moreTrigger = document.querySelector(
+          '[data-sidebar-more="trigger"]',
+        );
         const sidebarRect = rect(sidebar);
         const footerRect = rect(document.querySelector(".sidebar-footer"));
-        const iconRects = [...document.querySelectorAll(".ros-sidebar .app-nav-icon")]
+        const iconRects = [
+          ...document.querySelectorAll(".ros-sidebar .app-nav-icon"),
+        ]
           .map(rect)
           .filter(Boolean);
         const iconsContained = Boolean(
           sidebarRect &&
-            iconRects.every(
-              (iconRect) =>
-                iconRect.left >= sidebarRect.left - 1 &&
-                iconRect.right <= sidebarRect.right + 1,
-            ),
+          iconRects.every(
+            (iconRect) =>
+              iconRect.left >= sidebarRect.left - 1 &&
+              iconRect.right <= sidebarRect.right + 1,
+          ),
         );
         result.checks.push({
           name: "collapsed-sidebar-proportion",
@@ -2889,13 +3025,62 @@ async function browserInteractionAudit(pathname) {
           footerRect,
           iconsContained,
           iconCount: iconRects.length,
+          collapsedNavRect: rect(collapsedNav),
+          legacyNavScroll:
+            legacyNav instanceof HTMLElement
+              ? {
+                  clientHeight: legacyNav.clientHeight,
+                  scrollHeight: legacyNav.scrollHeight,
+                  overflowY: getComputedStyle(legacyNav).overflowY,
+                }
+              : null,
+          moreTriggerVisible:
+            moreTrigger instanceof HTMLElement &&
+            moreTrigger.getBoundingClientRect().width >= 44 &&
+            moreTrigger.getBoundingClientRect().height >= 44,
         });
         if (!sidebarRect || sidebarRect.width < 92 || sidebarRect.width > 112) {
           failures.push(
             `collapsed sidebar width is outside the 92-112px premium rail (${sidebarRect?.width ?? 0}px)`,
           );
         }
-        if (!iconsContained) failures.push("collapsed sidebar clips navigation icons");
+        if (!iconsContained)
+          failures.push("collapsed sidebar clips navigation icons");
+        if (!(collapsedNav instanceof HTMLElement)) {
+          failures.push("collapsed sidebar exposes no fixed shortcut rail");
+        }
+        if (!(moreTrigger instanceof HTMLElement)) {
+          failures.push("collapsed sidebar exposes no More navigation control");
+        } else {
+          moreTrigger.click();
+          const morePanel = await waitFor(() =>
+            document.querySelector('[data-sidebar-more="panel"]'),
+          );
+          const morePanelRect = rect(morePanel);
+          result.checks.push({
+            name: "collapsed-sidebar-more-panel",
+            morePanelRect,
+          });
+          if (
+            !morePanelRect ||
+            morePanelRect.left < -1 ||
+            morePanelRect.right > window.innerWidth + 1 ||
+            morePanelRect.top < -1 ||
+            morePanelRect.bottom > window.innerHeight + 1
+          ) {
+            failures.push("collapsed sidebar More panel escapes the viewport");
+          }
+          moreTrigger.click();
+        }
+        if (
+          legacyNav instanceof HTMLElement &&
+          (legacyNav.clientHeight > 0 ||
+            getComputedStyle(legacyNav).overflowY === "scroll")
+        ) {
+          failures.push(
+            "collapsed sidebar keeps the legacy scrollbar beside icons",
+          );
+        }
         if (footerRect && footerRect.bottom > window.innerHeight + 1) {
           failures.push("collapsed sidebar footer is below the viewport");
         }
@@ -2906,7 +3091,7 @@ async function browserInteractionAudit(pathname) {
   if (pathname === "/app/floor") {
     const table = document.querySelector("[data-floor-table-id]");
     const tables = [...document.querySelectorAll("[data-floor-table-id]")];
-    if (!(table instanceof HTMLElement) || tables.length < 8) {
+    if (!(table instanceof Element) || tables.length < 8) {
       failures.push("floor exposes no stable table interaction target");
       return result;
     }
@@ -2915,12 +3100,20 @@ async function browserInteractionAudit(pathname) {
       const viewport = document.querySelector(".salon-map-viewport");
       const stage = document.querySelector(".salon-map-stage");
       const canvas = document.querySelector(".salon-map-canvas");
+      const scene = document.querySelector(
+        'svg[data-floor-scene="svg-camera"]',
+      );
+      const cameraHost =
+        document.querySelector(
+          "[data-camera-x][data-camera-y][data-camera-zoom]",
+        ) ??
+        scene ??
+        viewport;
       return {
         tables: Object.fromEntries(
-          [...document.querySelectorAll("[data-floor-table-id]")].map((item) => [
-            item.getAttribute("data-floor-table-id"),
-            rect(item),
-          ]),
+          [...document.querySelectorAll("[data-floor-table-id]")].map(
+            (item) => [item.getAttribute("data-floor-table-id"), rect(item)],
+          ),
         ),
         viewportScroll:
           viewport instanceof HTMLElement
@@ -2928,52 +3121,188 @@ async function browserInteractionAudit(pathname) {
             : null,
         stageScale:
           stage instanceof HTMLElement
-            ? getComputedStyle(stage).getPropertyValue("--salon-map-scale").trim()
+            ? getComputedStyle(stage)
+                .getPropertyValue("--salon-map-scale")
+                .trim()
             : null,
         canvasTransform:
-          canvas instanceof HTMLElement ? getComputedStyle(canvas).transform : null,
+          canvas instanceof HTMLElement
+            ? getComputedStyle(canvas).transform
+            : null,
+        sceneTransform:
+          scene instanceof Element ? getComputedStyle(scene).transform : null,
+        sceneViewBox:
+          scene instanceof Element ? scene.getAttribute("viewBox") : null,
+        camera:
+          cameraHost instanceof Element
+            ? {
+                x: cameraHost.getAttribute("data-camera-x"),
+                y: cameraHost.getAttribute("data-camera-y"),
+                zoom: cameraHost.getAttribute("data-camera-zoom"),
+              }
+            : null,
       };
     };
+
+    const activateWithPointer = async (element) => {
+      if (!(element instanceof Element)) return false;
+      const tableId = element.getAttribute("data-floor-table-id");
+      const currentElement = tableId
+        ? document.querySelector(
+            `[data-floor-table-id="${CSS.escape(tableId)}"]`,
+          )
+        : element;
+      if (!(currentElement instanceof Element)) return false;
+      const bounds = currentElement.getBoundingClientRect();
+      const clientX = bounds.left + bounds.width / 2;
+      const clientY = bounds.top + bounds.height / 2;
+      const hitTarget = document.elementFromPoint(clientX, clientY);
+      if (
+        !(hitTarget instanceof Element) ||
+        (!currentElement.contains(hitTarget) && hitTarget !== currentElement)
+      ) {
+        return false;
+      }
+      const pointerInit = {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        pointerId: 41,
+        pointerType: "mouse",
+        isPrimary: true,
+        button: 0,
+        buttons: 1,
+        clientX,
+        clientY,
+      };
+      hitTarget.dispatchEvent(new PointerEvent("pointerdown", pointerInit));
+      if (typeof currentElement.focus === "function") {
+        currentElement.focus({ preventScroll: true });
+      }
+      hitTarget.dispatchEvent(
+        new PointerEvent("pointerup", { ...pointerInit, buttons: 0 }),
+      );
+      hitTarget.dispatchEvent(
+        new MouseEvent("click", {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          button: 0,
+          clientX,
+          clientY,
+        }),
+      );
+      await settle();
+      await new Promise((resolvePromise) =>
+        window.setTimeout(resolvePromise, 240),
+      );
+      await settle();
+      return true;
+    };
+
     const before = floorSnapshot();
-    table.click();
-    await settle();
-    await new Promise((resolvePromise) => window.setTimeout(resolvePromise, 180));
-    await settle();
-    const after = floorSnapshot();
+    const firstActivation = await activateWithPointer(table);
+    if (!firstActivation) {
+      failures.push(
+        "first floor table is occluded or cannot receive a real pointer hit",
+      );
+    }
+    const afterFirstSelection = floorSnapshot();
+
+    const inspector = document.querySelector("[data-floor-inspector]");
+    const inspectorClose = document.querySelector(
+      "[data-floor-inspector-close], .salon-context-close",
+    );
+    if (!(inspector instanceof Element)) {
+      failures.push("floor selection exposes no contextual inspector");
+    } else if (
+      inspector.getAttribute("data-floor-inspector") !==
+      table.getAttribute("data-floor-table-id")
+    ) {
+      failures.push("floor inspector does not match the selected table");
+    }
+    if (inspectorClose instanceof Element) {
+      const closeActivation = await activateWithPointer(inspectorClose);
+      if (!closeActivation) {
+        failures.push("floor inspector close control is occluded");
+      }
+    }
+    const afterInspectorClose = floorSnapshot();
+    if (document.querySelector("[data-floor-inspector]")) {
+      failures.push("floor inspector remains mounted after close");
+    }
+
+    const currentTables = [
+      ...document.querySelectorAll("[data-floor-table-id]"),
+    ];
+    const secondTable = currentTables[Math.min(3, currentTables.length - 1)];
+    const secondActivation = await activateWithPointer(secondTable);
+    if (!secondActivation) {
+      failures.push(
+        "second floor table is occluded or cannot receive a real pointer hit",
+      );
+    }
+    const secondInspector = document.querySelector("[data-floor-inspector]");
+    if (
+      !(secondInspector instanceof Element) ||
+      secondInspector.getAttribute("data-floor-inspector") !==
+        secondTable?.getAttribute("data-floor-table-id")
+    ) {
+      failures.push("floor inspector does not follow the second selection");
+    }
+    const afterSecondSelection = floorSnapshot();
+    const comparedSnapshots = [
+      afterFirstSelection,
+      afterInspectorClose,
+      afterSecondSelection,
+    ];
     const tableDeltas = Object.fromEntries(
       Object.entries(before.tables).map(([id, beforeRect]) => {
-        const afterRect = after.tables[id];
-        if (!beforeRect || !afterRect) return [id, Number.POSITIVE_INFINITY];
-        return [
-          id,
-          Math.max(
+        const deltas = comparedSnapshots.map((snapshot) => {
+          const afterRect = snapshot.tables[id];
+          if (!beforeRect || !afterRect) return Number.POSITIVE_INFINITY;
+          return Math.max(
             Math.abs(afterRect.x - beforeRect.x),
             Math.abs(afterRect.y - beforeRect.y),
             Math.abs(afterRect.width - beforeRect.width),
             Math.abs(afterRect.height - beforeRect.height),
-          ),
-        ];
+          );
+        });
+        return [id, Math.max(...deltas)];
       }),
     );
     const maximumDelta = Math.max(...Object.values(tableDeltas));
-    const scrollDelta =
-      before.viewportScroll && after.viewportScroll
-        ? Math.max(
-            Math.abs(before.viewportScroll.left - after.viewportScroll.left),
-            Math.abs(before.viewportScroll.top - after.viewportScroll.top),
-          )
-        : Number.POSITIVE_INFINITY;
-    const scaleStable =
-      before.stageScale === after.stageScale &&
-      before.canvasTransform === after.canvasTransform;
+    const scrollDelta = Math.max(
+      ...comparedSnapshots.map((snapshot) =>
+        before.viewportScroll && snapshot.viewportScroll
+          ? Math.max(
+              Math.abs(
+                before.viewportScroll.left - snapshot.viewportScroll.left,
+              ),
+              Math.abs(before.viewportScroll.top - snapshot.viewportScroll.top),
+            )
+          : Number.POSITIVE_INFINITY,
+      ),
+    );
+    const cameraStable = comparedSnapshots.every(
+      (snapshot) =>
+        before.stageScale === snapshot.stageScale &&
+        before.canvasTransform === snapshot.canvasTransform &&
+        before.sceneTransform === snapshot.sceneTransform &&
+        before.sceneViewBox === snapshot.sceneViewBox &&
+        JSON.stringify(before.camera) === JSON.stringify(snapshot.camera),
+    );
     result.checks.push({
       name: "floor-selection-geometry",
       tableDeltas,
       maximumDelta,
       scrollDelta,
-      scaleStable,
+      cameraStable,
       beforeScale: before.stageScale,
-      afterScale: after.stageScale,
+      afterScale: afterSecondSelection.stageScale,
+      beforeCamera: before.camera,
+      afterCamera: afterSecondSelection.camera,
+      inspectorVisible: inspector instanceof Element,
     });
     if (maximumDelta > 0.5) {
       failures.push(
@@ -2985,62 +3314,135 @@ async function browserInteractionAudit(pathname) {
         `floor viewport panned after selection (${scrollDelta.toFixed(2)}px)`,
       );
     }
-    if (!scaleStable) failures.push("floor scale changed after table selection");
+    if (!cameraStable)
+      failures.push("floor camera changed after table selection");
 
     if (window.innerWidth >= 821) {
       const body = document.querySelector(".salon-body");
-      const rail = document.querySelector(".salon-rail");
+      const dock = document.querySelector("[data-floor-movement-dock]");
+      const activeInspector = document.querySelector("[data-floor-inspector]");
+      const liveScene = document.querySelector(".salon-live-scene");
       const bodyRect = rect(body);
-      const railRect = rect(rail);
-      const documentOverflow = document.documentElement.scrollWidth - window.innerWidth;
-      let railLastChildReachable = false;
-      let railOverflow = null;
-      if (rail instanceof HTMLElement) {
-        railOverflow = {
-          scrollHeight: rail.scrollHeight,
-          clientHeight: rail.clientHeight,
-          overflowY: getComputedStyle(rail).overflowY,
-        };
-        rail.scrollTop = Math.max(0, rail.scrollHeight - rail.clientHeight);
-        await settle();
-        const lastChildRect = rect(rail.lastElementChild);
-        const settledRailRect = rect(rail);
-        railLastChildReachable = Boolean(
-          lastChildRect &&
-            settledRailRect &&
-            lastChildRect.bottom <= settledRailRect.bottom + 2 &&
-            lastChildRect.top < settledRailRect.bottom,
-        );
-      }
+      const dockRect = rect(dock);
+      const inspectorRect = rect(activeInspector);
+      const liveSceneRect = rect(liveScene);
+      const tableRects = [...document.querySelectorAll("[data-floor-table-id]")]
+        .map(rect)
+        .filter(Boolean);
+      const dockOverlapsTables = Boolean(
+        dockRect &&
+        tableRects.some(
+          (tableRect) =>
+            tableRect.left < dockRect.right &&
+            tableRect.right > dockRect.left &&
+            tableRect.top < dockRect.bottom &&
+            tableRect.bottom > dockRect.top,
+        ),
+      );
+      const dockOverlapsScene = Boolean(
+        dockRect &&
+        liveSceneRect &&
+        dockRect.top < liveSceneRect.bottom - 1 &&
+        dockRect.bottom > liveSceneRect.top + 1,
+      );
+      const documentOverflowX =
+        document.documentElement.scrollWidth - window.innerWidth;
+      const documentOverflowY =
+        Math.max(
+          document.documentElement.scrollHeight,
+          document.body.scrollHeight,
+        ) - window.innerHeight;
       result.checks.push({
-        name: "floor-command-rail-viewport",
+        name: "floor-command-surface-viewport",
         bodyRect,
-        railRect,
-        railOverflow,
-        railLastChildReachable,
-        documentOverflow,
+        dockRect,
+        liveSceneRect,
+        dockOverlapsScene,
+        dockOverlapsTables,
+        inspectorRect,
+        documentOverflowX,
+        documentOverflowY,
       });
-      if (!railRect || railRect.right > window.innerWidth + 1) {
-        failures.push("floor command rail escapes the viewport horizontally");
+      if (
+        !dockRect ||
+        dockRect.left < -1 ||
+        dockRect.right > window.innerWidth + 1 ||
+        dockRect.bottom > window.innerHeight + 1
+      ) {
+        failures.push("floor movement dock is missing or escapes the viewport");
       }
-      if (!railRect || railRect.bottom > window.innerHeight + 1) {
+      if (dockOverlapsScene || dockOverlapsTables) {
         failures.push(
-          `floor command rail extends below the viewport (${railRect?.bottom.toFixed(1) ?? "missing"}px > ${window.innerHeight}px; top ${railRect?.top.toFixed(1) ?? "missing"}px, height ${railRect?.height.toFixed(1) ?? "missing"}px)`,
+          "floor movement dock covers the spatial scene or a table",
         );
       }
-      if (!railLastChildReachable) {
-        failures.push("floor command rail hides its final operational content");
+      if (
+        inspectorRect &&
+        (inspectorRect.top < -1 ||
+          inspectorRect.right > window.innerWidth + 1 ||
+          inspectorRect.bottom > window.innerHeight + 1)
+      ) {
+        failures.push("floor contextual inspector escapes the viewport");
       }
-      if (documentOverflow > 2) {
-        failures.push(`floor creates horizontal page overflow (${documentOverflow}px)`);
+      if (documentOverflowX > 2) {
+        failures.push(
+          `floor creates horizontal page overflow (${documentOverflowX}px)`,
+        );
+      }
+      if (documentOverflowY > 2) {
+        failures.push(
+          `floor creates vertical page overflow (${documentOverflowY}px)`,
+        );
+      }
+    } else {
+      const dockRect = rect(
+        document.querySelector("[data-floor-movement-dock]"),
+      );
+      const liveSceneRect = rect(document.querySelector(".salon-live-scene"));
+      const documentOverflowX =
+        document.documentElement.scrollWidth - window.innerWidth;
+      const documentOverflowY =
+        Math.max(
+          document.documentElement.scrollHeight,
+          document.body.scrollHeight,
+        ) - window.innerHeight;
+      const dockOverlapsScene = Boolean(
+        dockRect &&
+        liveSceneRect &&
+        dockRect.top < liveSceneRect.bottom - 1 &&
+        dockRect.bottom > liveSceneRect.top + 1,
+      );
+      result.checks.push({
+        name: "floor-mobile-command-surface-viewport",
+        dockRect,
+        liveSceneRect,
+        dockOverlapsScene,
+        documentOverflowX,
+        documentOverflowY,
+      });
+      if (
+        !dockRect ||
+        dockRect.left < -1 ||
+        dockRect.right > window.innerWidth + 1 ||
+        dockRect.bottom > window.innerHeight + 1
+      ) {
+        failures.push("mobile floor movement dock escapes the viewport");
+      }
+      if (dockOverlapsScene) {
+        failures.push("mobile floor movement dock covers the spatial scene");
+      }
+      if (documentOverflowX > 2 || documentOverflowY > 2) {
+        failures.push(
+          `mobile floor creates page overflow (${documentOverflowX}px × ${documentOverflowY}px)`,
+        );
       }
     }
   }
 
   if (pathname === "/app/tables") {
-    const actions = [...document.querySelectorAll(
-      ".table-visual-card button.is-primary",
-    )];
+    const actions = [
+      ...document.querySelectorAll(".table-visual-card button.is-primary"),
+    ];
     const open = actions[0];
     if (!(open instanceof HTMLElement) || actions.length < 2) {
       failures.push("table directory exposes no primary table action");
@@ -3055,9 +3457,12 @@ async function browserInteractionAudit(pathname) {
       dialog.getBoundingClientRect().width > 0 &&
       getComputedStyle(dialog).visibility !== "hidden";
     const freeRect = rect(dialog);
-    const modernFreeState = dialog?.classList.contains("table-operation-v2") ?? false;
+    const modernFreeState =
+      dialog?.classList.contains("table-operation-v2") ?? false;
     const freeBackgroundImage =
-      dialog instanceof HTMLElement ? getComputedStyle(dialog).backgroundImage : null;
+      dialog instanceof HTMLElement
+        ? getComputedStyle(dialog).backgroundImage
+        : null;
     result.checks.push({
       name: "table-operation-free-modal",
       visible,
@@ -3066,9 +3471,12 @@ async function browserInteractionAudit(pathname) {
       freeBackgroundImage,
     });
     if (!visible) failures.push("table primary action did not open its modal");
-    if (!modernFreeState) failures.push("free table modal still uses the legacy design");
+    if (!modernFreeState)
+      failures.push("free table modal still uses the legacy design");
     if (freeBackgroundImage && freeBackgroundImage !== "none") {
-      failures.push("free table modal uses a forbidden gradient or image background");
+      failures.push(
+        "free table modal uses a forbidden gradient or image background",
+      );
     }
     if (
       freeRect &&
@@ -3089,7 +3497,9 @@ async function browserInteractionAudit(pathname) {
     if (occupiedAction instanceof HTMLElement) {
       occupiedAction.click();
       dialog = await waitFor(() =>
-        document.querySelector('.salon-modal[role="dialog"][aria-modal="true"]'),
+        document.querySelector(
+          '.salon-modal[role="dialog"][aria-modal="true"]',
+        ),
       );
       const workPanel = await waitFor(() =>
         document.querySelector(".table-operation-v2.is-work .salon-comanda"),
@@ -3102,7 +3512,9 @@ async function browserInteractionAudit(pathname) {
         ".table-operation-v2-primary-action, .salon-order-send",
       );
       const primaryStyle =
-        primaryAction instanceof HTMLElement ? getComputedStyle(primaryAction) : null;
+        primaryAction instanceof HTMLElement
+          ? getComputedStyle(primaryAction)
+          : null;
       result.checks.push({
         name: "table-operation-occupied-modal",
         visible: dialog instanceof HTMLElement,
@@ -3114,13 +3526,22 @@ async function browserInteractionAudit(pathname) {
         primaryBackgroundImage: primaryStyle?.backgroundImage ?? null,
       });
       if (!modernOccupiedState || !(workPanel instanceof HTMLElement)) {
-        failures.push("occupied table modal did not reach the redesigned work state");
+        failures.push(
+          "occupied table modal did not reach the redesigned work state",
+        );
       }
       if (productCount < 3) {
-        failures.push(`occupied table modal renders only ${productCount} menu products`);
+        failures.push(
+          `occupied table modal renders only ${productCount} menu products`,
+        );
       }
-      if (primaryStyle?.backgroundImage && primaryStyle.backgroundImage !== "none") {
-        failures.push("occupied table primary action uses a forbidden gradient");
+      if (
+        primaryStyle?.backgroundImage &&
+        primaryStyle.backgroundImage !== "none"
+      ) {
+        failures.push(
+          "occupied table primary action uses a forbidden gradient",
+        );
       }
       if (
         occupiedRect &&
@@ -3149,13 +3570,13 @@ async function browserInteractionAudit(pathname) {
         const menuScroll = dialog?.querySelector(".salon-menu-scroll");
         const underlayInert = Boolean(
           menuControls?.hasAttribute("inert") &&
-            menuScroll?.hasAttribute("inert") &&
-            menuControls?.getAttribute("aria-hidden") === "true" &&
-            menuScroll?.getAttribute("aria-hidden") === "true",
+          menuScroll?.hasAttribute("inert") &&
+          menuControls?.getAttribute("aria-hidden") === "true" &&
+          menuScroll?.getAttribute("aria-hidden") === "true",
         );
         const customizerFocused = Boolean(
           customizer instanceof HTMLElement &&
-            customizer.contains(document.activeElement),
+          customizer.contains(document.activeElement),
         );
         document.dispatchEvent(
           new KeyboardEvent("keydown", {
@@ -3189,16 +3610,22 @@ async function browserInteractionAudit(pathname) {
           failures.push("product customizer does not open as a nested dialog");
         }
         if (!underlayInert) {
-          failures.push("product customizer leaves covered menu controls interactive");
+          failures.push(
+            "product customizer leaves covered menu controls interactive",
+          );
         }
         if (!customizerFocused) {
           failures.push("product customizer did not receive keyboard focus");
         }
         if (!customizerClosed || !parentStillOpen) {
-          failures.push("Escape does not close only the topmost product customizer");
+          failures.push(
+            "Escape does not close only the topmost product customizer",
+          );
         }
         if (!customizerFocusRestored) {
-          failures.push("product customizer does not restore its trigger focus");
+          failures.push(
+            "product customizer does not restore its trigger focus",
+          );
         }
       }
 
@@ -3250,9 +3677,9 @@ async function browserInteractionAudit(pathname) {
       failures.push("delivery renders no professional vector vehicle marker");
     }
 
-    const registerCourier = [...document.querySelectorAll(
-      ".rd-couriers .rd-section-head button",
-    )].find((button) => button.textContent?.includes("Cadastrar"));
+    const registerCourier = [
+      ...document.querySelectorAll(".rd-couriers .rd-section-head button"),
+    ].find((button) => button.textContent?.includes("Cadastrar"));
     if (!(registerCourier instanceof HTMLElement)) {
       failures.push("delivery exposes no courier registration action");
     } else {
@@ -3280,16 +3707,13 @@ async function browserInteractionAudit(pathname) {
     await auditDialogLifecycle({
       name: "order-intake",
       opener: orderOpener,
-      dialogSelector:
-        '.order-intake-modal[role="dialog"][aria-modal="true"]',
+      dialogSelector: '.order-intake-modal[role="dialog"][aria-modal="true"]',
     });
 
     const intake = document.querySelector(
       '.order-intake-modal[role="dialog"][aria-modal="true"]',
     );
-    const deliveryTrigger = intake
-      ? findButtonByText("entrega", intake)
-      : null;
+    const deliveryTrigger = intake ? findButtonByText("entrega", intake) : null;
     if (!(deliveryTrigger instanceof HTMLElement)) {
       failures.push("order intake exposes no delivery handoff");
     } else {
@@ -3307,14 +3731,14 @@ async function browserInteractionAudit(pathname) {
       const deliveryRect = rect(deliveryDialog);
       const deliveryFocused = Boolean(
         deliveryDialog instanceof HTMLElement &&
-          deliveryDialog.contains(document.activeElement),
+        deliveryDialog.contains(document.activeElement),
       );
       const deliveryContained = Boolean(
         deliveryRect &&
-          deliveryRect.top >= -1 &&
-          deliveryRect.left >= -1 &&
-          deliveryRect.right <= window.innerWidth + 1 &&
-          deliveryRect.bottom <= window.innerHeight + 1,
+        deliveryRect.top >= -1 &&
+        deliveryRect.left >= -1 &&
+        deliveryRect.right <= window.innerWidth + 1 &&
+        deliveryRect.bottom <= window.innerHeight + 1,
       );
       const transitionBodyLocked =
         getComputedStyle(document.body).overflow === "hidden";
@@ -3351,7 +3775,9 @@ async function browserInteractionAudit(pathname) {
         failures.push("delivery handoff briefly unlocks background scroll");
       }
       if (!deliveryClosed || !handoffFocusRestored) {
-        failures.push("delivery handoff does not close and restore its launcher");
+        failures.push(
+          "delivery handoff does not close and restore its launcher",
+        );
       }
       if (deliveryClosed && orderOpener?.isConnected) {
         orderOpener.click();
@@ -3377,8 +3803,7 @@ async function browserInteractionAudit(pathname) {
     await auditDialogLifecycle({
       name: "inventory-ingredient",
       opener: findButtonByText("novo ingrediente"),
-      dialogSelector:
-        '.inventory-dialog[role="dialog"][aria-modal="true"]',
+      dialogSelector: '.inventory-dialog[role="dialog"][aria-modal="true"]',
     });
   }
 
@@ -3415,7 +3840,9 @@ async function browserInteractionAudit(pathname) {
   }
 
   if (pathname === "/platform") {
-    const platformClient = await waitFor(() => document.querySelector(".pc-client"));
+    const platformClient = await waitFor(() =>
+      document.querySelector(".pc-client"),
+    );
     await auditDialogLifecycle({
       name: "platform-tenant",
       opener: platformClient,
@@ -3424,15 +3851,17 @@ async function browserInteractionAudit(pathname) {
   }
 
   if (pathname === "/platform/tenants/quality-tenant/plan") {
-    const drawer = document.querySelector('.pc-drawer[role="dialog"][aria-modal="true"]');
+    const drawer = document.querySelector(
+      '.pc-drawer[role="dialog"][aria-modal="true"]',
+    );
     const drawerRect = rect(drawer);
     const scrollRegion = drawer?.querySelector(".pc-drawer-scroll");
     const drawerContained = Boolean(
       drawerRect &&
-        drawerRect.top >= -1 &&
-        drawerRect.left >= -1 &&
-        drawerRect.right <= window.innerWidth + 1 &&
-        drawerRect.bottom <= window.innerHeight + 1,
+      drawerRect.top >= -1 &&
+      drawerRect.left >= -1 &&
+      drawerRect.right <= window.innerWidth + 1 &&
+      drawerRect.bottom <= window.innerHeight + 1,
     );
     const drawerScrollable =
       scrollRegion instanceof HTMLElement &&
@@ -3442,10 +3871,16 @@ async function browserInteractionAudit(pathname) {
       drawerRect,
       drawerContained,
       drawerScrollable,
-      focusInside: drawer instanceof HTMLElement && drawer.contains(document.activeElement),
+      focusInside:
+        drawer instanceof HTMLElement &&
+        drawer.contains(document.activeElement),
     });
-    if (!drawerContained) failures.push("platform tenant route drawer escapes the viewport");
-    if (!drawerScrollable) failures.push("platform tenant route drawer has no internal scroll region");
+    if (!drawerContained)
+      failures.push("platform tenant route drawer escapes the viewport");
+    if (!drawerScrollable)
+      failures.push(
+        "platform tenant route drawer has no internal scroll region",
+      );
   }
 
   return result;
@@ -3584,7 +4019,8 @@ async function auditStructuralBaseline(results, { baselinePath, update }) {
     for (const key of actualKeys.filter((entry) => expected.entries[entry])) {
       const actualEntry = entries[key];
       const expectedEntry = expected.entries[key];
-      if (actualEntry.signatureSha256 === expectedEntry.signatureSha256) continue;
+      if (actualEntry.signatureSha256 === expectedEntry.signatureSha256)
+        continue;
       const differences = structuralContractDifferences(
         expectedEntry.contract ?? {},
         actualEntry.contract,

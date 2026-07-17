@@ -1,12 +1,33 @@
 import { useQuery } from "@tanstack/react-query";
 import { Bell, ChevronRight } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useBranchSettingsContext } from "../../app/settings-context";
 import { useAuth } from "../../auth/auth-context";
 import { api } from "../../lib/api";
 import { playAlertSound, primeAlertSound } from "../../lib/alert-sound";
 import { elapsedLabel, moduleLabel, severityTone } from "./alerts.utils";
 import "./alerts-bell.css";
+
+const STANDARD_REMINDER_INTERVAL_MS = 45_000;
+const CRITICAL_REMINDER_INTERVAL_MS = 18_000;
+
+type AlertPressure = {
+  total: number;
+  critical: number;
+  warning: number;
+};
+
+function alertPressureIncreased(
+  previous: AlertPressure,
+  current: AlertPressure,
+) {
+  return (
+    current.total > previous.total ||
+    current.critical > previous.critical ||
+    (current.critical === previous.critical &&
+      current.warning > previous.warning)
+  );
+}
 
 export function AlertsBell({
   onOpenCenter,
@@ -18,8 +39,12 @@ export function AlertsBell({
   const canView = Boolean(user?.permissions.includes("alert.view"));
   const [open, setOpen] = useState(false);
   const [signalVersion, setSignalVersion] = useState(0);
+  const [signalIsCritical, setSignalIsCritical] = useState(false);
+  const [hasUnacknowledgedSignal, setHasUnacknowledgedSignal] = useState(false);
+  const [liveMessage, setLiveMessage] = useState("");
   const ref = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const openRef = useRef(false);
   const dropdownId = useId();
   const dropdownTitleId = useId();
 
@@ -30,12 +55,16 @@ export function AlertsBell({
     refetchInterval: 30_000,
   });
 
+  const total = summaryQuery.data?.totalOpen ?? 0;
+  const critical = summaryQuery.data?.totalCritical ?? 0;
+  const warning = summaryQuery.data?.totalWarning ?? 0;
   const alertsEnabled = settings?.enableOperationalAlerts ?? true;
   const soundEnabled = Boolean(settings?.enableSoundAlerts) && alertsEnabled;
   const notifyEnabled =
     Boolean(settings?.enableBrowserNotifications) && alertsEnabled;
 
-  // Libera o áudio no primeiro gesto e pede permissão de notificação quando ligada.
+  // Unlock audio on the first gesture. Browser autoplay policy still decides
+  // whether a configured audible notification may start.
   useEffect(() => {
     if (!soundEnabled) return;
     const prime = () => primeAlertSound();
@@ -57,24 +86,64 @@ export function AlertsBell({
     }
   }, [notifyEnabled]);
 
-  // Sinaliza somente quando chega um alerta novo ou quando a fila se torna
-  // mais critica. Assim o sino comunica mudanca de estado sem animacao ociosa.
-  const previousSummary = useRef<{ total: number; critical: number } | null>(null);
+  const signalBell = useCallback(
+    (isCritical: boolean, announcement?: string) => {
+      setSignalIsCritical(isCritical);
+      setSignalVersion((version) => version + 1);
+      // Periodic visual reminders do not repeatedly interrupt screen readers.
+      setLiveMessage(announcement ?? "");
+    },
+    [],
+  );
+
   useEffect(() => {
-    const total = summaryQuery.data?.totalOpen;
-    const critical = summaryQuery.data?.totalCritical ?? 0;
-    if (total == null) return;
+    openRef.current = open;
+  }, [open]);
+
+  // The first response matters too: when the application starts with active
+  // alerts, show one visual signal. Sound and desktop notifications remain
+  // reserved for alerts that actually arrive after that initial snapshot.
+  const previousSummary = useRef<AlertPressure | null>(null);
+  useEffect(() => {
+    if (summaryQuery.data?.totalOpen == null) return;
+
+    const current = { total, critical, warning };
     const previous = previousSummary.current;
-    previousSummary.current = { total, critical };
-    if (
-      previous == null ||
-      (total <= previous.total && critical <= previous.critical)
-    ) {
+    previousSummary.current = current;
+
+    if (total <= 0) {
+      setHasUnacknowledgedSignal(false);
+      setSignalIsCritical(false);
+      setLiveMessage("");
       return;
     }
 
-    // Reinicia uma única animação sem manter movimento decorativo permanente.
-    setSignalVersion((version) => version + 1);
+    const isInitialState = previous == null;
+    const pressureIncreased =
+      previous != null && alertPressureIncreased(previous, current);
+    if (!isInitialState && !pressureIncreased) return;
+
+    // If the panel is open, the operator is already looking at this queue.
+    if (openRef.current) {
+      setHasUnacknowledgedSignal(false);
+      return;
+    }
+
+    setHasUnacknowledgedSignal(true);
+    signalBell(
+      critical > 0,
+      isInitialState
+        ? `${total} alerta${
+            total === 1 ? " operacional ativo" : "s operacionais ativos"
+          }.`
+        : `Novo alerta operacional. ${total} ativo${total === 1 ? "" : "s"}${
+            critical > 0
+              ? `, ${critical} crítico${critical === 1 ? "" : "s"}`
+              : ""
+          }.`,
+    );
+
+    if (isInitialState) return;
 
     if (soundEnabled) playAlertSound(critical > 0);
     if (
@@ -84,22 +153,48 @@ export function AlertsBell({
     ) {
       try {
         new Notification("Novo alerta operacional", {
-          body: `${total} alerta(s) ativo(s)${critical > 0 ? ` · ${critical} crítico(s)` : ""}`,
+          body: `${total} alerta(s) ativo(s)${
+            critical > 0 ? ` · ${critical} crítico(s)` : ""
+          }`,
         });
       } catch {
-        /* notificação indisponível */
+        // Desktop notifications are best-effort.
       }
     }
-  }, [summaryQuery.data?.totalOpen, summaryQuery.data?.totalCritical, soundEnabled, notifyEnabled]);
+  }, [
+    critical,
+    notifyEnabled,
+    signalBell,
+    soundEnabled,
+    summaryQuery.data?.totalOpen,
+    total,
+    warning,
+  ]);
 
-  // Nag PERSISTENTE: enquanto houver alerta CRÍTICO aberto, bipa a cada 20s
-  // (incomoda até alguém resolver/assumir). Respeita "Ativar som nos alertas".
-  const criticalCount = summaryQuery.data?.totalCritical ?? 0;
+  // A short periodic reminder replaces continuous decorative motion. Opening
+  // the dropdown recognizes the current queue and cancels visual and audible
+  // reminders without silently changing the auditable backend status.
   useEffect(() => {
-    if (!soundEnabled || criticalCount <= 0) return;
-    const timer = window.setInterval(() => playAlertSound(true), 20_000);
+    if (open || !hasUnacknowledgedSignal || total <= 0) return;
+
+    const isCritical = critical > 0;
+    const interval = isCritical
+      ? CRITICAL_REMINDER_INTERVAL_MS
+      : STANDARD_REMINDER_INTERVAL_MS;
+    const timer = window.setInterval(() => {
+      signalBell(isCritical);
+      if (isCritical && soundEnabled) playAlertSound(true);
+    }, interval);
+
     return () => window.clearInterval(timer);
-  }, [soundEnabled, criticalCount]);
+  }, [
+    critical,
+    hasUnacknowledgedSignal,
+    open,
+    signalBell,
+    soundEnabled,
+    total,
+  ]);
 
   const listQuery = useQuery({
     queryKey: ["operational-alerts", "ACTIVE", "ALL", "ALL"],
@@ -108,12 +203,14 @@ export function AlertsBell({
   });
 
   useEffect(() => {
-    function onClick(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    function onClick(event: MouseEvent) {
+      if (ref.current && !ref.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
     }
-    function onKeyDown(e: KeyboardEvent) {
-      if (!open || e.key !== "Escape") return;
-      e.preventDefault();
+    function onKeyDown(event: KeyboardEvent) {
+      if (!open || event.key !== "Escape") return;
+      event.preventDefault();
       setOpen(false);
       triggerRef.current?.focus({ preventScroll: true });
     }
@@ -125,42 +222,94 @@ export function AlertsBell({
     };
   }, [open]);
 
+  function toggleDropdown() {
+    const nextOpen = !open;
+    openRef.current = nextOpen;
+    if (nextOpen) {
+      setHasUnacknowledgedSignal(false);
+      setLiveMessage("");
+    }
+    setOpen(nextOpen);
+  }
+
   if (!canView) return null;
 
-  const total = summaryQuery.data?.totalOpen ?? 0;
-  const critical = summaryQuery.data?.totalCritical ?? 0;
   const top = (listQuery.data ?? []).slice(0, 6);
+  const shouldAnimate =
+    total > 0 && hasUnacknowledgedSignal && signalVersion > 0;
+  const alertMotion = hasUnacknowledgedSignal
+    ? critical > 0
+      ? "critical"
+      : "unread"
+    : "idle";
+  const buttonClassName = [
+    "alr-bell-btn",
+    critical > 0 ? "has-critical" : "",
+    hasUnacknowledgedSignal ? "has-unacknowledged" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   return (
-    <div className="alr-bell" ref={ref}>
+    <div
+      className="alr-bell"
+      ref={ref}
+      data-alert-motion={alertMotion}
+      data-alert-acknowledged={hasUnacknowledgedSignal ? "false" : "true"}
+    >
       <button
         type="button"
         ref={triggerRef}
-        className={critical > 0 ? "alr-bell-btn has-critical" : "alr-bell-btn"}
-        onClick={() => setOpen((v) => !v)}
-        aria-label={`Alertas operacionais${total > 0 ? `, ${total} ativo(s)` : ""}`}
+        className={buttonClassName}
+        onClick={toggleDropdown}
+        aria-label={`Alertas operacionais${
+          total > 0 ? `, ${total} ativo${total === 1 ? "" : "s"}` : ""
+        }${hasUnacknowledgedSignal ? ", não visualizados" : ""}`}
         aria-expanded={open}
         aria-controls={open ? dropdownId : undefined}
         aria-haspopup="dialog"
-        title={total > 0 ? `${total} alerta(s) operacional(is)` : "Nenhum alerta ativo"}
+        title={
+          total > 0
+            ? `${total} alerta(s) operacional(is)`
+            : "Nenhum alerta ativo"
+        }
       >
         <span
           key={`bell-${signalVersion}`}
-          className={signalVersion > 0 ? "alr-bell-glyph is-signaling" : "alr-bell-glyph"}
+          className={[
+            "alr-bell-glyph",
+            shouldAnimate ? "is-signaling" : "",
+            shouldAnimate && signalIsCritical ? "is-critical-signal" : "",
+          ]
+            .filter(Boolean)
+            .join(" ")}
           aria-hidden="true"
         >
           <Bell size={18} />
         </span>
       </button>
+
       {total > 0 && (
         <span
           key={`badge-${signalVersion}`}
-          className={signalVersion > 0 ? "alr-bell-badge is-signaling" : "alr-bell-badge"}
+          className={
+            shouldAnimate ? "alr-bell-badge is-signaling" : "alr-bell-badge"
+          }
           aria-hidden="true"
         >
           {total > 99 ? "99+" : total}
         </span>
       )}
+
+      <span
+        key={`alert-announcement-${signalVersion}`}
+        className="alr-bell-live"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        {liveMessage}
+      </span>
 
       {open && (
         <div
@@ -187,11 +336,14 @@ export function AlertsBell({
                     onOpenCenter(alert.id);
                   }}
                 >
-                  <span className={`alr-dot sev-${severityTone[alert.severity]}`} />
+                  <span
+                    className={`alr-dot sev-${severityTone[alert.severity]}`}
+                  />
                   <span className="alr-dropdown-copy">
                     <strong>{alert.title}</strong>
                     <small>
-                      {moduleLabel[alert.module]} · {elapsedLabel(alert.createdAt)}
+                      {moduleLabel[alert.module]} ·{" "}
+                      {elapsedLabel(alert.createdAt)}
                     </small>
                   </span>
                 </button>

@@ -6,20 +6,34 @@ const reports = read("apps/web/src/components/reports/ReportsCenter.tsx");
 const impact = read("apps/web/src/components/impact/ImpactCockpit.tsx");
 const css = read("apps/web/src/reports.css");
 const html = read("apps/web/index.html");
-const integrations = read("apps/web/src/components/integrations/IntegrationCenter.tsx");
-const partnerApplications = read("apps/web/src/components/integrations/PartnerApplicationManager.tsx");
-const webhookPortal = read("apps/web/src/components/integrations/WebhookDeliveryPortal.tsx");
-const integrationCss = read("apps/web/src/components/integrations/integrations.css");
-const onboarding = read("apps/web/src/components/onboarding/OnboardingChecklist.tsx");
+const integrations = read(
+  "apps/web/src/components/integrations/IntegrationCenter.tsx",
+);
+const partnerApplications = read(
+  "apps/web/src/components/integrations/PartnerApplicationManager.tsx",
+);
+const webhookPortal = read(
+  "apps/web/src/components/integrations/WebhookDeliveryPortal.tsx",
+);
+const integrationCss = read(
+  "apps/web/src/components/integrations/integrations.css",
+);
+const onboarding = read(
+  "apps/web/src/components/onboarding/OnboardingChecklist.tsx",
+);
 const onboardingCss = read("apps/web/src/components/onboarding/onboarding.css");
-const commercial = read("apps/web/src/components/commercial/SubscriptionPanel.tsx");
+const commercial = read(
+  "apps/web/src/components/commercial/SubscriptionPanel.tsx",
+);
 const commercialCss = read("apps/web/src/components/commercial/commercial.css");
 const settings = read("apps/web/src/components/settings/SettingsCenter.tsx");
 const settingsCss = read("apps/web/src/settings.css");
 const loginCss = read("apps/web/src/login.css");
 const platform = read("apps/web/src/pages/PlatformAccountsPage.tsx");
 const platformCss = read("apps/web/src/pages/platform-accounts.css");
-const platformTenantCss = read("apps/web/src/components/platform/platform-tenant-panels.css");
+const platformTenantCss = read(
+  "apps/web/src/components/platform/platform-tenant-panels.css",
+);
 const browserQuality = read("scripts/check-web-browser-quality.mjs");
 const bundleBudget = read("scripts/check-web-bundle-budget.mjs");
 const sharedTabs = read("apps/web/src/ui/components/Tabs.tsx");
@@ -31,65 +45,227 @@ const contracts = [
   [reports.includes("aria-selected={tab === t.id}"), "selected tab state"],
   [reports.includes("tabIndex={tab === t.id ? 0 : -1}"), "roving tab focus"],
   [reports.includes('event.key === "ArrowRight"'), "arrow-key tab navigation"],
-  [reports.includes("aria-labelledby={`report-tab-${tab}`}"), "named tab panel"],
+  [
+    reports.includes("aria-labelledby={`report-tab-${tab}`}"),
+    "named tab panel",
+  ],
   [reports.includes('role="status"'), "loading live status"],
   [reports.includes('role="alert"'), "error live alert"],
   [reports.includes('aria-live="polite"'), "polite report updates"],
   [impact.includes("<details"), "keyboard-native metric drilldown"],
   [impact.includes("<summary>"), "named metric drilldown control"],
   [impact.includes('aria-labelledby="impact-title"'), "named impact region"],
-  [impact.includes('<h2 id="impact-title"'), "impact content heading below shell h1"],
+  [
+    impact.includes('<h2 id="impact-title"'),
+    "impact content heading below shell h1",
+  ],
   [!reports.includes("<h1"), "single shell h1 on report routes"],
-  [css.includes(".impact-drilldown summary:focus-visible"), "visible drilldown focus"],
+  [
+    css.includes(".impact-drilldown summary:focus-visible"),
+    "visible drilldown focus",
+  ],
   [css.includes("@media (max-width: 680px)"), "small-screen impact layout"],
-  [integrations.includes('aria-label="Conexões configuradas"'), "named integration connection navigation"],
-  [integrations.includes('aria-labelledby="integration-wizard-title"'), "named integration wizard"],
+  [
+    integrations.includes('aria-label="Conexões configuradas"'),
+    "named integration connection navigation",
+  ],
+  [
+    integrations.includes('aria-labelledby="integration-wizard-title"'),
+    "named integration wizard",
+  ],
   [integrations.includes('role="alert"'), "integration errors announced"],
-  [integrations.includes('<h2 id="integrations-title"') && !integrations.includes("<h1"), "single shell h1 on integrations route"],
-  [commercialCss.includes(".integration-head h2"), "integration h2 preserves page-title styling"],
-  [commercialCss.includes("color: var(--ros-color-success-700, #1f6246)"), "commercial success badge AA foreground"],
-  [integrationCss.includes(".provider-grid > button:focus-visible") || integrationCss.includes(".provider-grid > button:hover,"), "integration provider keyboard focus styling"],
-  [integrationCss.includes("@media (max-width: 420px)"), "390px integration layout"],
-  [partnerApplications.includes('aria-labelledby="partner-manager-title"'), "named partner applications region"],
-  [partnerApplications.includes('aria-controls={credentialOpen ? "partner-credential-form" : undefined}'), "mounted partner credential controls"],
-  [partnerApplications.includes('aria-controls={createOpen ? "partner-application-form" : undefined}'), "mounted partner application controls"],
-  [partnerApplications.includes('role="alert"'), "partner application errors announced"],
-  [webhookPortal.includes('aria-labelledby="webhook-title"'), "named webhook portal region"],
-  [webhookPortal.includes('aria-label="Endpoints de webhook"'), "named webhook endpoint navigation"],
-  [webhookPortal.includes('role="dialog" aria-modal="true"'), "modal one-time webhook secret"],
-  [webhookPortal.includes('aria-describedby="webhook-secret-description"'), "described webhook secret dialog"],
-  [webhookPortal.includes('document.activeElement === first') && webhookPortal.includes('document.activeElement === last'), "webhook secret focus trap"],
-  [webhookPortal.includes('disabled={!acknowledged}'), "webhook secret acknowledgement before dismissal"],
-  [onboarding.includes('aria-label="Progresso da implantação"'), "named onboarding progress"],
+  [
+    integrations.includes('<h2 id="integrations-title"') &&
+      !integrations.includes("<h1"),
+    "single shell h1 on integrations route",
+  ],
+  [
+    commercialCss.includes(".integration-head h2"),
+    "integration h2 preserves page-title styling",
+  ],
+  [
+    commercialCss.includes("color: var(--ros-color-success-700, #1f6246)"),
+    "commercial success badge AA foreground",
+  ],
+  [
+    integrationCss.includes(".provider-grid > button:focus-visible") ||
+      integrationCss.includes(".provider-grid > button:hover,"),
+    "integration provider keyboard focus styling",
+  ],
+  [
+    integrationCss.includes("@media (max-width: 420px)"),
+    "390px integration layout",
+  ],
+  [
+    partnerApplications.includes('aria-labelledby="partner-manager-title"'),
+    "named partner applications region",
+  ],
+  [
+    partnerApplications.includes(
+      'aria-controls={credentialOpen ? "partner-credential-form" : undefined}',
+    ),
+    "mounted partner credential controls",
+  ],
+  [
+    partnerApplications.includes(
+      'aria-controls={createOpen ? "partner-application-form" : undefined}',
+    ),
+    "mounted partner application controls",
+  ],
+  [
+    partnerApplications.includes('role="alert"'),
+    "partner application errors announced",
+  ],
+  [
+    webhookPortal.includes('aria-labelledby="webhook-title"'),
+    "named webhook portal region",
+  ],
+  [
+    webhookPortal.includes('aria-label="Endpoints de webhook"'),
+    "named webhook endpoint navigation",
+  ],
+  [
+    webhookPortal.includes('role="dialog" aria-modal="true"'),
+    "modal one-time webhook secret",
+  ],
+  [
+    webhookPortal.includes('aria-describedby="webhook-secret-description"'),
+    "described webhook secret dialog",
+  ],
+  [
+    webhookPortal.includes("document.activeElement === first") &&
+      webhookPortal.includes("document.activeElement === last"),
+    "webhook secret focus trap",
+  ],
+  [
+    webhookPortal.includes("disabled={!acknowledged}"),
+    "webhook secret acknowledgement before dismissal",
+  ],
+  [
+    onboarding.includes('aria-label="Progresso da implantação"'),
+    "named onboarding progress",
+  ],
   [onboarding.includes('role="alert"'), "onboarding errors announced"],
-  [onboarding.includes('<h2 id="onboarding-title"') && onboarding.includes('<h2 id="onboarding-empty-title"') && !onboarding.includes("<h1"), "single shell h1 across onboarding states"],
-  [commercialCss.includes(".onboarding-head h2") && commercialCss.includes(".onboarding-intro h2"), "onboarding h2 preserves page-title styling"],
-  [onboardingCss.includes("@media (max-width: 420px)"), "390px onboarding layout"],
-  [commercial.includes('role="progressbar"'), "commercial usage progress semantics"],
-  [commercial.includes('<h2 id="subscription-title"'), "subscription content heading below shell h1"],
-  [settings.includes('<h2>{t("settings.title")}</h2>') && !settings.includes("<h1"), "single shell h1 on settings routes"],
-  [settingsCss.includes(".set-head h2"), "settings h2 preserves page-title styling"],
+  [
+    onboarding.includes('<h2 id="onboarding-title"') &&
+      onboarding.includes('<h2 id="onboarding-empty-title"') &&
+      !onboarding.includes("<h1"),
+    "single shell h1 across onboarding states",
+  ],
+  [
+    commercialCss.includes(".onboarding-head h2") &&
+      commercialCss.includes(".onboarding-intro h2"),
+    "onboarding h2 preserves page-title styling",
+  ],
+  [
+    onboardingCss.includes("@media (max-width: 420px)"),
+    "390px onboarding layout",
+  ],
+  [
+    commercial.includes('role="progressbar"'),
+    "commercial usage progress semantics",
+  ],
+  [
+    commercial.includes('<h2 id="subscription-title"'),
+    "subscription content heading below shell h1",
+  ],
+  [
+    settings.includes('<h2>{t("settings.title")}</h2>') &&
+      !settings.includes("<h1"),
+    "single shell h1 on settings routes",
+  ],
+  [
+    settingsCss.includes(".set-head h2"),
+    "settings h2 preserves page-title styling",
+  ],
   [css.includes(".rep-head h2"), "reports h2 preserves page-title styling"],
-  [css.includes("color: var(--ros-color-success-700, #1f6246)"), "impact quality badge AA foreground"],
-  [loginCss.includes(".login-visual-copy h2") && loginCss.includes("color: #f5f7f1;"), "explicit accessible login hero heading color"],
+  [
+    css.includes("color: var(--ros-color-success-700, #1f6246)"),
+    "impact quality badge AA foreground",
+  ],
+  [
+    loginCss.includes(".login-visual-copy h2") &&
+      loginCss.includes("color: #f5f7f1;"),
+    "explicit accessible login hero heading color",
+  ],
   [platform.includes('role="dialog"'), "tenant detail dialog semantics"],
   [platform.includes('aria-modal="true"'), "modal tenant detail state"],
-  [platform.includes('aria-current={tenantTab === tab ? "page" : undefined}'), "tenant tab current-page state"],
-  [platformCss.includes(".pc-drawer-tabs a:focus-visible"), "visible tenant tab focus"],
-  [platformTenantCss.includes(".pt-chip") && platformTenantCss.includes("color: var(--ros-color-success-700, #1f6246)"), "platform active chip AA foreground"],
-  [browserQuality.includes('path: "/app/onboarding"'), "dynamic onboarding browser audit"],
-  [browserQuality.includes('path: "/app/settings/subscription"'), "dynamic subscription browser audit"],
-  [browserQuality.includes('path: "/platform/tenants/quality-tenant/plan"'), "dynamic platform commercial browser audit"],
-  [browserQuality.includes("login-mfa-viewport") && browserQuality.includes("MFA creates global page scroll"), "dynamic MFA viewport audit"],
-  [browserQuality.includes("floor-command-rail-viewport") && browserQuality.includes("floor viewport panned after selection"), "dynamic floor camera and rail audit"],
-  [browserQuality.includes("collapsed-sidebar-proportion"), "dynamic collapsed navigation audit"],
-  [browserQuality.includes("alerts-bell-composition"), "dynamic alert badge composition audit"],
-  [browserQuality.includes("table-operation-occupied-modal"), "dynamic occupied table modal audit"],
-  [sharedTabs.includes("tabIndex={tab.id === active ? 0 : -1}"), "shared tabs use roving focus"],
-  [sharedTabs.includes('event.key === "ArrowRight"') && sharedTabs.includes('event.key === "Home"'), "shared tabs support arrow and boundary keys"],
-  [sharedTabs.includes("aria-controls={tab.controls}"), "shared tabs can name their controlled panels"],
-  [browserQuality.includes("page must expose exactly one h1 (found"), "diagnostic single-h1 browser contract"],
-  [bundleBudget.includes("withFileTypes: true") && bundleBudget.includes("entry.isDirectory()") && bundleBudget.includes("entry.isFile()"), "recursive file-only bundle asset scan"],
+  [
+    platform.includes('aria-current={tenantTab === tab ? "page" : undefined}'),
+    "tenant tab current-page state",
+  ],
+  [
+    platformCss.includes(".pc-drawer-tabs a:focus-visible"),
+    "visible tenant tab focus",
+  ],
+  [
+    platformTenantCss.includes(".pt-chip") &&
+      platformTenantCss.includes(
+        "color: var(--ros-color-success-700, #1f6246)",
+      ),
+    "platform active chip AA foreground",
+  ],
+  [
+    browserQuality.includes('path: "/app/onboarding"'),
+    "dynamic onboarding browser audit",
+  ],
+  [
+    browserQuality.includes('path: "/app/settings/subscription"'),
+    "dynamic subscription browser audit",
+  ],
+  [
+    browserQuality.includes('path: "/platform/tenants/quality-tenant/plan"'),
+    "dynamic platform commercial browser audit",
+  ],
+  [
+    browserQuality.includes("login-mfa-viewport") &&
+      browserQuality.includes("MFA creates global page scroll"),
+    "dynamic MFA viewport audit",
+  ],
+  [
+    browserQuality.includes("floor-command-surface-viewport") &&
+      browserQuality.includes("floor-mobile-command-surface-viewport") &&
+      browserQuality.includes("floor camera changed after table selection") &&
+      browserQuality.includes(
+        "floor movement dock covers the spatial scene or a table",
+      ),
+    "dynamic floor camera, dock and mobile viewport audit",
+  ],
+  [
+    browserQuality.includes("collapsed-sidebar-proportion"),
+    "dynamic collapsed navigation audit",
+  ],
+  [
+    browserQuality.includes("alerts-bell-composition"),
+    "dynamic alert badge composition audit",
+  ],
+  [
+    browserQuality.includes("table-operation-occupied-modal"),
+    "dynamic occupied table modal audit",
+  ],
+  [
+    sharedTabs.includes("tabIndex={tab.id === active ? 0 : -1}"),
+    "shared tabs use roving focus",
+  ],
+  [
+    sharedTabs.includes('event.key === "ArrowRight"') &&
+      sharedTabs.includes('event.key === "Home"'),
+    "shared tabs support arrow and boundary keys",
+  ],
+  [
+    sharedTabs.includes("aria-controls={tab.controls}"),
+    "shared tabs can name their controlled panels",
+  ],
+  [
+    browserQuality.includes("page must expose exactly one h1 (found"),
+    "diagnostic single-h1 browser contract",
+  ],
+  [
+    bundleBudget.includes("withFileTypes: true") &&
+      bundleBudget.includes("entry.isDirectory()") &&
+      bundleBudget.includes("entry.isFile()"),
+    "recursive file-only bundle asset scan",
+  ],
 ];
 
 const missing = contracts.filter(([ok]) => !ok).map(([, label]) => label);

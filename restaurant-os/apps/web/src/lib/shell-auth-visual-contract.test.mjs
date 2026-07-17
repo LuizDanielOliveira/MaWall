@@ -14,8 +14,14 @@ const dialogLifecycleSource = readFileSync(
   new URL("../ui/dialog-lifecycle.ts", import.meta.url),
   "utf8",
 );
-const loginStyles = readFileSync(new URL("../login.css", import.meta.url), "utf8");
-const loginSource = readFileSync(new URL("../auth/LoginPage.tsx", import.meta.url), "utf8");
+const loginStyles = readFileSync(
+  new URL("../login.css", import.meta.url),
+  "utf8",
+);
+const loginSource = readFileSync(
+  new URL("../auth/LoginPage.tsx", import.meta.url),
+  "utf8",
+);
 const bellStyles = readFileSync(
   new URL("../components/alerts/alerts-bell.css", import.meta.url),
   "utf8",
@@ -41,24 +47,42 @@ function cssBlock(source, selector) {
   assert.fail(`Unclosed CSS block: ${selector}`);
 }
 
-test("collapsed navigation keeps a premium rail and height-aware internal scroll", () => {
-  const shell = cssBlock(shellStyles, '[data-ui-version="2"].ros-operations-shell');
+test("collapsed navigation uses a bounded rail without a scrollbar beside icons", () => {
+  const shell = cssBlock(
+    shellStyles,
+    '[data-ui-version="2"].ros-operations-shell',
+  );
   const collapsedNav = cssBlock(
     shellStyles,
     ".ros-operations-shell.is-sidebar-collapsed .app-nav",
   );
+  const collapsedRail = cssBlock(
+    shellStyles,
+    ".ros-operations-shell.is-sidebar-collapsed .ros-collapsed-nav",
+  );
 
   assert.match(shell, /--ros-sidebar-collapsed:\s*104px/);
-  assert.match(collapsedNav, /overscroll-behavior:\s*contain/);
-  assert.match(collapsedNav, /scrollbar-gutter:\s*stable/);
-  assert.match(shellStyles, /@media \(max-height:\s*820px\) and \(min-width:\s*981px\)/);
+  assert.match(collapsedNav, /display:\s*none/);
+  assert.match(collapsedRail, /display:\s*grid/);
+  assert.match(collapsedRail, /overflow:\s*visible/);
+  assert.doesNotMatch(collapsedRail, /overflow-y:\s*(?:auto|scroll)/);
+  assert.match(
+    shellStyles,
+    /@media \(max-height:\s*820px\) and \(min-width:\s*981px\)/,
+  );
+  assert.match(
+    shellStyles,
+    /@media \(max-height:\s*620px\) and \(min-width:\s*981px\)/,
+  );
   assert.match(appShellSource, /title=\{sidebarCollapsed \?/);
+  assert.match(appShellSource, /data-sidebar-more="trigger"/);
+  assert.match(appShellSource, /data-sidebar-more="panel"/);
 });
 
 test("command palette and mobile navigation share an exact, composable body lock", () => {
   assert.match(
     appShellSource,
-    /import \{ acquireBodyScrollLock \} from '\.\.\/\.\.\/ui\/dialog-lifecycle';/,
+    /import \{ acquireBodyScrollLock \} from "\.\.\/\.\.\/ui\/dialog-lifecycle";/,
   );
   assert.match(
     appShellSource,
@@ -138,8 +162,14 @@ test("desktop login and MFA own one viewport without page-level scrolling", () =
   assert.match(access, /height:\s*100dvh/);
   assert.match(access, /overflow:\s*hidden/);
   assert.match(inner, /overflow-y:\s*auto/);
-  assert.match(loginStyles, /@media \(max-height:\s*820px\) and \(min-width:\s*821px\)/);
-  assert.match(loginSource, /data-auth-stage=\{challenge \? "mfa" : "credentials"\}/);
+  assert.match(
+    loginStyles,
+    /@media \(max-height:\s*820px\) and \(min-width:\s*821px\)/,
+  );
+  assert.match(
+    loginSource,
+    /data-auth-stage=\{challenge \? "mfa" : "credentials"\}/,
+  );
 });
 
 test("mobile login and MFA keep page scroll locked while the access panel scrolls", () => {

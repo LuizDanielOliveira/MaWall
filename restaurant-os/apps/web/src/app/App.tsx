@@ -2,6 +2,7 @@ import { lazy, Suspense, type ReactNode } from "react";
 import { useAuth } from "../auth/auth-context";
 import { LoginPage } from "../auth/LoginPage";
 import { RecoveryCodesPage } from "../auth/RecoveryCodesPage";
+import { RestaurantBootScreen } from "../components/boot/RestaurantBootScreen";
 import { isWaiterOnly } from "../waiter/waiter-data";
 
 const OperationalDashboard = lazy(() =>
@@ -20,43 +21,40 @@ const WaiterApp = lazy(() =>
   })),
 );
 
-function BootScreen() {
+function LazyScreen({
+  children,
+  routePath,
+}: {
+  children: ReactNode;
+  routePath: string;
+}) {
   return (
-    <main className="boot-screen">
-      <div className="boot-card">
-        <div className="boot-spinner" />
-        <strong>Carregando Restaurant OS</strong>
-        <span>Preparando operação...</span>
-      </div>
-    </main>
+    <Suspense fallback={<RestaurantBootScreen routePath={routePath} />}>
+      {children}
+    </Suspense>
   );
-}
-
-function LazyScreen({ children }: { children: ReactNode }) {
-  return <Suspense fallback={<BootScreen />}>{children}</Suspense>;
 }
 
 export function App() {
   const { token, user, initializing, recoveryCodes } = useAuth();
+  const path = typeof window !== "undefined" ? window.location.pathname : "/";
 
   if (recoveryCodes) {
     return <RecoveryCodesPage />;
   }
 
   if (initializing) {
-    return <BootScreen />;
+    return <RestaurantBootScreen routePath={path} phase="session" />;
   }
 
   if (!token || !user) {
     return <LoginPage />;
   }
 
-  const path = typeof window !== "undefined" ? window.location.pathname : "/";
-
   // Área da plataforma (super-admin): criação/gestão de contas de clientes.
   if (path.startsWith("/platform")) {
     return (
-      <LazyScreen>
+      <LazyScreen routePath={path}>
         <PlatformAccountsPage />
       </LazyScreen>
     );
@@ -66,7 +64,7 @@ export function App() {
   // o dashboard administrativo não é montado aqui.
   if (path.startsWith("/waiter")) {
     return (
-      <LazyScreen>
+      <LazyScreen routePath={path}>
         <WaiterApp />
       </LazyScreen>
     );
@@ -75,11 +73,11 @@ export function App() {
   // Garçom "puro" cai direto no app de salão, sem ver o dashboard.
   if (isWaiterOnly(user)) {
     window.location.replace("/waiter/tables");
-    return <BootScreen />;
+    return <RestaurantBootScreen routePath="/waiter/tables" phase="redirect" />;
   }
 
   return (
-    <LazyScreen>
+    <LazyScreen routePath={path}>
       <OperationalDashboard />
     </LazyScreen>
   );

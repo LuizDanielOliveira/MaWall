@@ -1,0 +1,887 @@
+import {
+  ArrowRight,
+  Check,
+  Clock3,
+  Layers3,
+  Maximize2,
+  Move,
+  ScanLine,
+  Users,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type WheelEvent as ReactWheelEvent,
+} from "react";
+import {
+  FLOOR_CAMERA_MAX_ZOOM,
+  FLOOR_CAMERA_MIN_ZOOM,
+  createFloorSceneState,
+  floorCameraViewBox,
+  floorSceneReducer,
+} from "./floor-scene-state";
+
+export type SalonSceneTableGeometry = Readonly<{
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+  zIndex: number;
+  shape: "round" | "square" | "rect";
+  persisted: boolean;
+}>;
+
+export type SalonSceneObjectGeometry = Readonly<{
+  id: string;
+  type: string;
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+  synthetic: boolean;
+  signal: { value: string; detail: string } | null;
+}>;
+
+export type SalonSceneAreaGeometry = Readonly<{
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}>;
+
+export type SalonSceneGeometry = Readonly<{
+  width: number;
+  height: number;
+  tables: readonly SalonSceneTableGeometry[];
+  objects: readonly SalonSceneObjectGeometry[];
+  areas: readonly SalonSceneAreaGeometry[];
+}>;
+
+export type SalonTableTelemetry = Readonly<{
+  id: string;
+  code: string;
+  name: string;
+  areaName: string;
+  statusKey: string;
+  statusLabel: string;
+  tone: string;
+  capacity: number;
+  partySize: number;
+  elapsedLabel: string;
+  billLabel: string;
+  occupied: boolean;
+  free: boolean;
+  attention: boolean;
+  riskLevel: string;
+  riskScore: number;
+  heat: number;
+  predictionLabel: string | null;
+  customerName: string | null;
+  showTimer: boolean;
+  showCustomer: boolean;
+  ai: boolean;
+  reserved: boolean;
+}>;
+
+export type SalonMovement = Readonly<{
+  id: string;
+  title: string;
+  detail: string;
+  action: string;
+  priority: "high" | "medium" | "low";
+  tableId: string | null;
+}>;
+
+type SalonLiveSceneProps = {
+  geometry: SalonSceneGeometry;
+  telemetry: ReadonlyMap<string, SalonTableTelemetry>;
+  pending: boolean;
+  viewMode: "operation" | "xray" | "heatmap";
+  selectedTableId: string | null;
+  movements: readonly SalonMovement[];
+  onSelectTable: (tableId: string | null) => void;
+  onOpenTable: (tableId: string) => void;
+  onOpenMovementQueue: () => void;
+};
+
+const CAMERA_STEP = 0.15;
+
+function floorTone(priority: SalonMovement["priority"]) {
+  if (priority === "high") return "var(--danger)";
+  if (priority === "medium") return "var(--warning)";
+  return "var(--muted)";
+}
+
+function geometryTransform(item: { x: number; y: number; rotation: number }) {
+  return `translate(${item.x} ${item.y}) rotate(${item.rotation})`;
+}
+
+function tableSeatNodes(width: number, height: number, capacity: number) {
+  const seatCount = Math.max(2, Math.min(8, capacity));
+  const radiusX = width / 2 + 11;
+  const radiusY = height / 2 + 11;
+  return Array.from({ length: seatCount }, (_, index) => {
+    const angle = (Math.PI * 2 * index) / seatCount - Math.PI / 2;
+    const x = Math.cos(angle) * radiusX;
+    const y = Math.sin(angle) * radiusY;
+    return (
+      <rect
+        key={index}
+        className="salon-live-seat"
+        x={x - 5}
+        y={y - 3}
+        width={10}
+        height={6}
+        rx={3}
+        transform={`rotate(${(angle * 180) / Math.PI + 90} ${x} ${y})`}
+        aria-hidden="true"
+      />
+    );
+  });
+}
+
+export function SalonLiveScene({
+  geometry,
+  telemetry,
+  pending,
+  viewMode,
+  selectedTableId,
+  movements,
+  onSelectTable,
+  onOpenTable,
+  onOpenMovementQueue,
+}: SalonLiveSceneProps) {
+  const [scene, dispatch] = useReducer(
+    floorSceneReducer,
+    { width: geometry.width, height: geometry.height },
+    (bounds) => createFloorSceneState(bounds, selectedTableId),
+  );
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const tableRefs = useRef(new Map<string, SVGGElement>());
+  const suppressSelectionFocusRef = useRef<string | null>(null);
+  const panRef = useRef<{
+    pointerId: number;
+    x: number;
+    y: number;
+    scale: number;
+  } | null>(null);
+  const pendingPanRef = useRef({ deltaX: 0, deltaY: 0 });
+  const panAnimationFrameRef = useRef(0);
+  const telemetryVersionRef = useRef(0);
+
+  useEffect(() => {
+    dispatch({
+      type: "geometry",
+      bounds: { width: geometry.width, height: geometry.height },
+    });
+  }, [geometry.height, geometry.width]);
+
+  useEffect(() => {
+    dispatch({ type: "select", tableId: selectedTableId });
+  }, [selectedTableId]);
+
+  useEffect(() => {
+    telemetryVersionRef.current += 1;
+    dispatch({ type: "telemetry", version: telemetryVersionRef.current });
+  }, [telemetry]);
+
+  useEffect(
+    () => () => window.cancelAnimationFrame(panAnimationFrameRef.current),
+    [],
+  );
+
+  const viewBox = floorCameraViewBox(scene);
+  const viewBoxValue = `${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`;
+  const selectedTelemetry = scene.selectedTableId
+    ? (telemetry.get(scene.selectedTableId) ?? null)
+    : null;
+  const selectedGeometry = scene.selectedTableId
+    ? (geometry.tables.find((table) => table.id === scene.selectedTableId) ??
+      null)
+    : null;
+
+  const selectTable = useCallback(
+    (tableId: string | null) => {
+      dispatch({ type: "select", tableId });
+      onSelectTable(tableId);
+    },
+    [onSelectTable],
+  );
+
+  const closeInspector = useCallback(() => {
+    const tableId = scene.selectedTableId;
+    const trigger = tableId ? tableRefs.current.get(tableId) : null;
+    if (tableId) suppressSelectionFocusRef.current = tableId;
+    selectTable(null);
+    window.requestAnimationFrame(() => {
+      trigger?.focus({ preventScroll: true });
+    });
+  }, [scene.selectedTableId, selectTable]);
+
+  const focusSpatialNeighbor = useCallback(
+    (
+      tableId: string,
+      direction: "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown",
+    ) => {
+      const current = geometry.tables.find((table) => table.id === tableId);
+      if (!current) return;
+      const horizontal =
+        direction === "ArrowLeft" || direction === "ArrowRight";
+      const positive = direction === "ArrowRight" || direction === "ArrowDown";
+      const next = geometry.tables
+        .filter((candidate) => {
+          if (candidate.id === tableId) return false;
+          const primaryDelta = horizontal
+            ? candidate.x - current.x
+            : candidate.y - current.y;
+          return positive ? primaryDelta > 8 : primaryDelta < -8;
+        })
+        .map((candidate) => ({
+          candidate,
+          score:
+            Math.abs(
+              horizontal ? candidate.x - current.x : candidate.y - current.y,
+            ) +
+            Math.abs(
+              horizontal ? candidate.y - current.y : candidate.x - current.x,
+            ) *
+              0.72,
+        }))
+        .sort((left, right) => left.score - right.score)[0]?.candidate;
+      if (!next) return;
+      selectTable(next.id);
+      tableRefs.current.get(next.id)?.focus({ preventScroll: true });
+    },
+    [geometry.tables, selectTable],
+  );
+
+  function handleTableKeyDown(
+    event: ReactKeyboardEvent<SVGGElement>,
+    tableId: string,
+  ) {
+    if (
+      event.key === "ArrowLeft" ||
+      event.key === "ArrowRight" ||
+      event.key === "ArrowUp" ||
+      event.key === "ArrowDown"
+    ) {
+      event.preventDefault();
+      focusSpatialNeighbor(tableId, event.key);
+      return;
+    }
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      onOpenTable(tableId);
+      return;
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      selectTable(null);
+    }
+  }
+
+  const zoomTo = useCallback((zoom: number) => {
+    dispatch({ type: "zoom", zoom });
+  }, []);
+
+  const handleWheel = useCallback(
+    (event: ReactWheelEvent<HTMLDivElement>) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      zoomTo(
+        scene.camera.zoom + (event.deltaY < 0 ? CAMERA_STEP : -CAMERA_STEP),
+      );
+    },
+    [scene.camera.zoom, zoomTo],
+  );
+
+  function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) return;
+    const target = event.target as Element;
+    if (target.closest("[data-floor-table-id], button, a")) return;
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    const scale = Math.min(
+      viewport.clientWidth / viewBox.width,
+      viewport.clientHeight / viewBox.height,
+    );
+    panRef.current = {
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      scale: Math.max(0.001, scale),
+    };
+    viewport.setPointerCapture(event.pointerId);
+    viewport.dataset.panning = "true";
+  }
+
+  function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const origin = panRef.current;
+    if (!origin || origin.pointerId !== event.pointerId) return;
+    const deltaX = -(event.clientX - origin.x) / origin.scale;
+    const deltaY = -(event.clientY - origin.y) / origin.scale;
+    origin.x = event.clientX;
+    origin.y = event.clientY;
+    pendingPanRef.current.deltaX += deltaX;
+    pendingPanRef.current.deltaY += deltaY;
+    if (panAnimationFrameRef.current) return;
+    panAnimationFrameRef.current = window.requestAnimationFrame(() => {
+      panAnimationFrameRef.current = 0;
+      const pending = pendingPanRef.current;
+      pendingPanRef.current = { deltaX: 0, deltaY: 0 };
+      if (pending.deltaX || pending.deltaY) {
+        dispatch({
+          type: "pan",
+          deltaX: pending.deltaX,
+          deltaY: pending.deltaY,
+        });
+      }
+    });
+  }
+
+  function finishPan(pointerId?: number, releaseCapture = true) {
+    const viewport = viewportRef.current;
+    if (panAnimationFrameRef.current) {
+      window.cancelAnimationFrame(panAnimationFrameRef.current);
+      panAnimationFrameRef.current = 0;
+    }
+    const pending = pendingPanRef.current;
+    pendingPanRef.current = { deltaX: 0, deltaY: 0 };
+    if (pending.deltaX || pending.deltaY) {
+      dispatch({
+        type: "pan",
+        deltaX: pending.deltaX,
+        deltaY: pending.deltaY,
+      });
+    }
+    if (
+      releaseCapture &&
+      viewport &&
+      pointerId != null &&
+      viewport.hasPointerCapture(pointerId)
+    ) {
+      viewport.releasePointerCapture(pointerId);
+    }
+    if (viewport) delete viewport.dataset.panning;
+    panRef.current = null;
+  }
+
+  function handleViewportKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.target !== event.currentTarget) return;
+    const amount = 90 / scene.camera.zoom;
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      dispatch({ type: "pan", deltaX: -amount, deltaY: 0 });
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      dispatch({ type: "pan", deltaX: amount, deltaY: 0 });
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      dispatch({ type: "pan", deltaX: 0, deltaY: -amount });
+    } else if (event.key === "ArrowDown") {
+      event.preventDefault();
+      dispatch({ type: "pan", deltaX: 0, deltaY: amount });
+    } else if (event.key === "+" || event.key === "=") {
+      event.preventDefault();
+      zoomTo(scene.camera.zoom + CAMERA_STEP);
+    } else if (event.key === "-") {
+      event.preventDefault();
+      zoomTo(scene.camera.zoom - CAMERA_STEP);
+    } else if (event.key === "0" || event.key === "Home") {
+      event.preventDefault();
+      dispatch({ type: "fit" });
+    }
+  }
+
+  const orderedTables = useMemo(
+    () =>
+      geometry.tables.slice().sort((left, right) => left.zIndex - right.zIndex),
+    [geometry.tables],
+  );
+
+  return (
+    <div
+      ref={viewportRef}
+      className="salon-map-viewport salon-live-viewport"
+      data-floor-scene="svg"
+      data-camera-x={scene.camera.centerX.toFixed(2)}
+      data-camera-y={scene.camera.centerY.toFixed(2)}
+      data-camera-zoom={scene.camera.zoom.toFixed(2)}
+      data-telemetry-version={scene.telemetryVersion}
+      role="region"
+      aria-label="Planta viva do salão"
+      aria-describedby="salon-live-navigation-hint"
+      tabIndex={0}
+      onWheel={handleWheel}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={(event) => finishPan(event.pointerId)}
+      onPointerCancel={(event) => finishPan(event.pointerId)}
+      onLostPointerCapture={() => finishPan(undefined, false)}
+      onBlur={() => finishPan()}
+      onKeyDown={handleViewportKeyDown}
+    >
+      {pending && (
+        <div className="salon-live-loading" role="status" aria-live="polite">
+          <Layers3 size={18} aria-hidden="true" />
+          <span>Sincronizando geometria do salão…</span>
+        </div>
+      )}
+
+      <svg
+        className="salon-live-scene"
+        data-floor-scene="svg-camera"
+        data-camera-x={scene.camera.centerX.toFixed(2)}
+        data-camera-y={scene.camera.centerY.toFixed(2)}
+        data-camera-zoom={scene.camera.zoom.toFixed(2)}
+        viewBox={viewBoxValue}
+        preserveAspectRatio="xMidYMid meet"
+        aria-label="Mesas, áreas e estruturas do salão"
+      >
+        <defs>
+          <pattern
+            id="salon-live-grid"
+            width="32"
+            height="32"
+            patternUnits="userSpaceOnUse"
+          >
+            <path d="M 32 0 L 0 0 0 32" className="salon-live-grid-line" />
+          </pattern>
+          <filter
+            id="salon-table-shadow"
+            x="-35%"
+            y="-35%"
+            width="170%"
+            height="170%"
+          >
+            <feDropShadow dx="0" dy="5" stdDeviation="6" floodOpacity="0.12" />
+          </filter>
+        </defs>
+        <rect
+          className="salon-live-ground"
+          x={0}
+          y={0}
+          width={geometry.width}
+          height={geometry.height}
+          rx={30}
+        />
+        <rect
+          className="salon-live-grid"
+          x={0}
+          y={0}
+          width={geometry.width}
+          height={geometry.height}
+          rx={30}
+          fill="url(#salon-live-grid)"
+        />
+
+        {geometry.areas.map((area) => (
+          <g key={area.id} className="salon-live-area" aria-hidden="true">
+            <rect
+              x={area.x}
+              y={area.y}
+              width={area.width}
+              height={area.height}
+              rx={24}
+            />
+            <text x={area.x + 18} y={area.y + 28}>
+              {area.label}
+            </text>
+          </g>
+        ))}
+
+        {geometry.objects.map((object) => {
+          const slim = object.width <= 30 || object.height <= 30;
+          return (
+            <g
+              key={object.id}
+              data-floor-object-id={object.id}
+              data-floor-geometry-x={object.x}
+              data-floor-geometry-y={object.y}
+              data-floor-geometry-width={object.width}
+              data-floor-geometry-height={object.height}
+              className={`salon-live-object object-${object.type}${slim ? " is-slim" : ""}`}
+              transform={geometryTransform(object)}
+              aria-label={`${object.label}${object.signal ? `, ${object.signal.detail}` : ""}`}
+              role="img"
+            >
+              <rect
+                x={-object.width / 2}
+                y={-object.height / 2}
+                width={object.width}
+                height={object.height}
+                rx={slim ? Math.min(object.width, object.height) / 2 : 14}
+              />
+              {!slim && (
+                <>
+                  <text
+                    className="salon-live-object-title"
+                    textAnchor="middle"
+                    y={object.signal ? -3 : 4}
+                  >
+                    {object.label}
+                  </text>
+                  {object.signal && (
+                    <text
+                      className="salon-live-object-signal"
+                      textAnchor="middle"
+                      y={17}
+                    >
+                      {object.signal.value} · {object.signal.detail}
+                    </text>
+                  )}
+                </>
+              )}
+            </g>
+          );
+        })}
+
+        <g role="listbox" aria-label="Mesas da planta viva">
+          {orderedTables.map((table, index) => {
+            const info = telemetry.get(table.id);
+            if (!info) return null;
+            const selected = scene.selectedTableId === table.id;
+            const radius =
+              table.shape === "round"
+                ? Math.min(table.width, table.height) / 2
+                : 16;
+            return (
+              <g
+                key={table.id}
+                ref={(node) => {
+                  if (node) tableRefs.current.set(table.id, node);
+                  else tableRefs.current.delete(table.id);
+                }}
+                data-floor-table-id={table.id}
+                data-floor-geometry-x={table.x}
+                data-floor-geometry-y={table.y}
+                data-floor-geometry-width={table.width}
+                data-floor-geometry-height={table.height}
+                className={[
+                  "salon-live-table",
+                  `status-${info.statusKey}`,
+                  `risk-${info.riskLevel}`,
+                  selected ? "is-selected" : "",
+                  info.attention ? "is-attention" : "",
+                  viewMode === "heatmap" ? "is-heatmap" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                transform={geometryTransform(table)}
+                style={
+                  {
+                    "--table-tone": info.tone,
+                    "--table-heat": info.heat.toFixed(3),
+                  } as CSSProperties
+                }
+                role="option"
+                aria-selected={selected}
+                aria-label={`${info.name}, ${info.statusLabel}, ${info.capacity} lugares${info.occupied ? `, ${info.elapsedLabel}, conta ${info.billLabel}` : ""}`}
+                tabIndex={
+                  selected || (!scene.selectedTableId && index === 0) ? 0 : -1
+                }
+                onPointerDown={(event) => {
+                  event.stopPropagation();
+                  event.currentTarget.focus({ preventScroll: true });
+                }}
+                onPointerUp={(event) => event.stopPropagation()}
+                onFocus={() => {
+                  if (suppressSelectionFocusRef.current === table.id) {
+                    suppressSelectionFocusRef.current = null;
+                    return;
+                  }
+                  selectTable(table.id);
+                }}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  selectTable(table.id);
+                }}
+                onDoubleClick={(event) => {
+                  event.stopPropagation();
+                  onOpenTable(table.id);
+                }}
+                onKeyDown={(event) => handleTableKeyDown(event, table.id)}
+              >
+                {tableSeatNodes(table.width, table.height, info.capacity)}
+                <rect
+                  className="salon-live-table-halo"
+                  x={-table.width / 2 - 7}
+                  y={-table.height / 2 - 7}
+                  width={table.width + 14}
+                  height={table.height + 14}
+                  rx={radius + 7}
+                  aria-hidden="true"
+                />
+                <rect
+                  className="salon-live-table-body"
+                  x={-table.width / 2}
+                  y={-table.height / 2}
+                  width={table.width}
+                  height={table.height}
+                  rx={radius}
+                  filter="url(#salon-table-shadow)"
+                />
+                <circle
+                  className="salon-live-status-dot"
+                  cx={-table.width / 2 + 14}
+                  cy={-table.height / 2 + 14}
+                  r={4}
+                />
+                <text
+                  className="salon-live-table-status"
+                  textAnchor="middle"
+                  y={-14}
+                >
+                  {info.statusLabel.toUpperCase()}
+                </text>
+                <text
+                  className="salon-live-table-name"
+                  textAnchor="middle"
+                  y={4}
+                >
+                  {info.name}
+                </text>
+                <text
+                  className="salon-live-table-detail"
+                  textAnchor="middle"
+                  y={22}
+                >
+                  {info.occupied
+                    ? `${info.showTimer ? `${info.elapsedLabel} · ` : ""}${info.billLabel}`
+                    : info.free
+                      ? "+ Abrir"
+                      : info.statusLabel}
+                </text>
+                <text
+                  className="salon-live-table-capacity"
+                  textAnchor="end"
+                  x={table.width / 2 - 9}
+                  y={-table.height / 2 + 15}
+                >
+                  {info.partySize || 0}/{info.capacity}
+                </text>
+                {(info.ai || info.reserved) && (
+                  <g
+                    className="salon-live-table-badge"
+                    transform={`translate(${table.width / 2 - 7} ${table.height / 2 - 7})`}
+                  >
+                    <circle r={9} />
+                    <text textAnchor="middle" y={3}>
+                      {info.ai ? "IA" : "R"}
+                    </text>
+                  </g>
+                )}
+                {viewMode === "xray" && info.riskLevel !== "calm" && (
+                  <g
+                    className="salon-live-risk"
+                    transform={`translate(${-table.width / 2 + 9} ${table.height / 2 - 8})`}
+                  >
+                    <circle r={11} />
+                    <text textAnchor="middle" y={3}>
+                      {info.riskScore}
+                    </text>
+                  </g>
+                )}
+              </g>
+            );
+          })}
+        </g>
+      </svg>
+
+      <div
+        className="salon-live-camera"
+        role="group"
+        aria-label="Câmera da planta"
+      >
+        <span className="salon-live-camera-mode">
+          <Move size={14} aria-hidden="true" />
+          Navegar
+        </span>
+        <button
+          type="button"
+          onClick={() => zoomTo(scene.camera.zoom - CAMERA_STEP)}
+          disabled={scene.camera.zoom <= FLOOR_CAMERA_MIN_ZOOM}
+          aria-label="Diminuir zoom"
+        >
+          <ZoomOut size={16} />
+        </button>
+        <button
+          type="button"
+          className="salon-live-camera-value"
+          onClick={() => dispatch({ type: "fit" })}
+          aria-label={`Zoom em ${Math.round(scene.camera.zoom * 100)}%. Enquadrar planta`}
+        >
+          {Math.round(scene.camera.zoom * 100)}%
+        </button>
+        <button
+          type="button"
+          onClick={() => zoomTo(scene.camera.zoom + CAMERA_STEP)}
+          disabled={scene.camera.zoom >= FLOOR_CAMERA_MAX_ZOOM}
+          aria-label="Aumentar zoom"
+        >
+          <ZoomIn size={16} />
+        </button>
+        <button
+          type="button"
+          className="salon-live-camera-fit"
+          onClick={() => dispatch({ type: "fit" })}
+        >
+          <Maximize2 size={15} />
+          Ajustar
+        </button>
+      </div>
+
+      {selectedTelemetry && selectedGeometry && (
+        <aside
+          className="salon-live-inspector"
+          data-floor-inspector={selectedTelemetry.id}
+          aria-label={`Contexto da ${selectedTelemetry.name}`}
+        >
+          <header>
+            <span
+              className="salon-live-inspector-code"
+              style={
+                { "--table-tone": selectedTelemetry.tone } as CSSProperties
+              }
+            >
+              {selectedTelemetry.code}
+            </span>
+            <span className="salon-live-inspector-title">
+              <small>{selectedTelemetry.statusLabel}</small>
+              <strong>{selectedTelemetry.name}</strong>
+              <em>{selectedTelemetry.areaName}</em>
+            </span>
+            <button
+              type="button"
+              data-floor-inspector-close
+              onClick={closeInspector}
+              aria-label="Fechar contexto da mesa"
+            >
+              <X size={17} />
+            </button>
+          </header>
+          <div className="salon-live-inspector-metrics">
+            <span>
+              <Users size={14} aria-hidden="true" />
+              <small>Pessoas</small>
+              <strong>
+                {selectedTelemetry.partySize || 0}/{selectedTelemetry.capacity}
+              </strong>
+            </span>
+            <span>
+              <Clock3 size={14} aria-hidden="true" />
+              <small>Tempo</small>
+              <strong>
+                {selectedTelemetry.occupied
+                  ? selectedTelemetry.elapsedLabel
+                  : "Livre"}
+              </strong>
+            </span>
+            <span>
+              <small>Conta</small>
+              <strong>{selectedTelemetry.billLabel}</strong>
+            </span>
+          </div>
+          {selectedTelemetry.customerName && selectedTelemetry.showCustomer && (
+            <div className="salon-live-inspector-customer">
+              Atendimento de <strong>{selectedTelemetry.customerName}</strong>
+            </div>
+          )}
+          <div className="salon-live-inspector-signal" aria-live="polite">
+            <span className={`level-${selectedTelemetry.riskLevel}`}>
+              {selectedTelemetry.riskLevel === "calm"
+                ? "Fluxo normal"
+                : `Atenção ${selectedTelemetry.riskScore}%`}
+            </span>
+            {selectedTelemetry.predictionLabel && (
+              <small>{selectedTelemetry.predictionLabel}</small>
+            )}
+          </div>
+          <button
+            type="button"
+            className="salon-live-inspector-open"
+            onClick={() => onOpenTable(selectedTelemetry.id)}
+          >
+            {selectedTelemetry.free ? "Abrir atendimento" : "Operar mesa"}
+            <ArrowRight size={16} />
+          </button>
+        </aside>
+      )}
+
+      <section
+        className="salon-live-movement-dock"
+        data-floor-movement-dock
+        aria-label="Próximos movimentos"
+      >
+        <div className="salon-live-dock-label">
+          <ScanLine size={15} aria-hidden="true" />
+          <span>
+            <small>Radar operacional</small>
+            <strong>Próximos movimentos</strong>
+          </span>
+        </div>
+        <div className="salon-live-dock-items">
+          {movements.length === 0 ? (
+            <span className="salon-live-dock-calm">
+              <Check size={15} aria-hidden="true" />
+              Salão em ritmo normal
+            </span>
+          ) : (
+            movements.slice(0, 3).map((movement, index) => (
+              <button
+                key={movement.id}
+                type="button"
+                className="salon-live-dock-item"
+                onClick={() =>
+                  movement.tableId && onOpenTable(movement.tableId)
+                }
+                disabled={!movement.tableId}
+              >
+                <i
+                  style={{ background: floorTone(movement.priority) }}
+                  aria-hidden="true"
+                />
+                <span>
+                  <small>0{index + 1}</small>
+                  <strong>{movement.title}</strong>
+                  <em>{movement.detail}</em>
+                </span>
+              </button>
+            ))
+          )}
+        </div>
+        <button
+          type="button"
+          className="salon-live-dock-more"
+          onClick={onOpenMovementQueue}
+        >
+          Ver fila
+          <ArrowRight size={14} />
+        </button>
+      </section>
+
+      <span
+        id="salon-live-navigation-hint"
+        className="salon-live-navigation-hint"
+      >
+        Ctrl e rolagem para zoom; arraste o piso ou use as setas para navegar;
+        Enter abre a mesa.
+      </span>
+    </div>
+  );
+}
