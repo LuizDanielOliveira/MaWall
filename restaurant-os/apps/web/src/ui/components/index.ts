@@ -12,9 +12,9 @@ export { Tabs, type TabItem } from "./Tabs";
 export { RealtimeStatus, type RealtimeState } from "./RealtimeStatus";
 export { Skeleton, SkeletonText } from "./Skeleton";
 export { DataTable, type Column } from "./DataTable";
+export { ToastProvider } from "./Toast";
 export {
-  ToastProvider,
   useToast,
   type ToastApi,
   type ToastSeverity,
-} from "./Toast";
+} from "./toast-context";

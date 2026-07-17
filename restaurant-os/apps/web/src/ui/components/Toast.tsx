@@ -1,13 +1,6 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { ToastContext, type ToastApi, type ToastSeverity } from "./toast-context";
 import "./toast.css";
 
 /**
@@ -17,25 +10,11 @@ import "./toast.css";
  * live region correta por severidade (status/alert).
  */
 
-export type ToastSeverity = "success" | "info" | "warning" | "danger";
-
 type ToastItem = {
   id: number;
   message: string;
   severity: ToastSeverity;
   leaving: boolean;
-};
-
-export type ToastApi = {
-  show: (
-    message: string,
-    severity?: ToastSeverity,
-    options?: { duration?: number },
-  ) => void;
-  success: (message: string) => void;
-  info: (message: string) => void;
-  warning: (message: string) => void;
-  danger: (message: string) => void;
 };
 
 const MAX_VISIBLE = 4;
@@ -46,16 +25,6 @@ const DEFAULT_DURATION: Record<ToastSeverity, number> = {
   warning: 5000,
   danger: 6000,
 };
-
-const ToastContext = createContext<ToastApi | null>(null);
-
-export function useToast(): ToastApi {
-  const api = useContext(ToastContext);
-  if (!api) {
-    throw new Error("useToast precisa de <ToastProvider> no topo da árvore.");
-  }
-  return api;
-}
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
