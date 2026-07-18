@@ -56,7 +56,11 @@ test("live route animation remains requestAnimationFrame-driven and cleans map r
 test("map recreation reapplies tiles, cancels deferred work and rows are keyboard selectable", () => {
   assert.match(source, /const invalidateTimer = window\.setTimeout/);
   assert.match(source, /window\.clearTimeout\(invalidateTimer\)/);
-  assert.match(source, /\[data\?\.mapboxToken, mapStyle, originLat, originLng\]/);
+  // O motor Mapbox GL (mapboxToken) tornou o effect de tiles do Leaflet inerte
+  // sob o token: o guard virou `if (mapboxToken) return;` e a lista de
+  // dependencias passou a fechar sobre [originLat, originLng, mapboxToken].
+  assert.match(source, /if \(mapboxToken\) return;/);
+  assert.match(source, /\[originLat, originLng, mapboxToken\]/);
   assert.equal(source.match(/role="button"/g)?.length, 2);
   assert.equal(source.match(/tabIndex=\{0\}/g)?.length, 2);
   assert.equal(source.match(/event\.key === "Enter" \|\| event\.key === " "/g)?.length, 2);

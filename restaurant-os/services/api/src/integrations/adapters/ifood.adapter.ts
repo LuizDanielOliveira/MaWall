@@ -57,10 +57,15 @@ export class IfoodAdapter implements IntegrationAdapter {
   readonly mode = 'READ_ONLY' as const;
   readonly streams = ['orders'] as const;
   readonly baselineStreams = ['orders'] as const;
+  // O registro de adapters e SNAPSHOT-first por construcao: todo baseline
+  // reconcilia por instantaneo (registry valida no boot). O polling do iFood
+  // e a fonte incremental; cada pull entrega o conjunto de pedidos com evento
+  // pendente AGORA e sempre faz UPSERT — nunca aciona o caminho de baseline
+  // com fonte esgotada que geraria tombstone (ver `pull`: cursor estavel).
   readonly streamContracts = [
     {
       stream: 'orders',
-      mode: 'DELTA',
+      mode: 'SNAPSHOT',
       entityTypes: ['ORDER'],
     },
   ] as const;
@@ -130,7 +135,10 @@ export class IfoodAdapter implements IntegrationAdapter {
 
     return {
       records,
-      // Sem ack (read-only), o polling e a propria fonte incremental.
+      // Sem ack (read-only), o polling e a propria fonte incremental; cada
+      // pull faz UPSERT dos pedidos com evento pendente. Na integracao real
+      // com credenciais, o snapshot completo (listar pedidos ativos por
+      // status) substitui o polling puro para reconciliar sem perdas.
       nextCursor: null,
       watermark: new Date().toISOString(),
     };

@@ -335,7 +335,8 @@ export class DeliveryService {
       serverNow: now.toISOString(),
       // Há trânsito ao vivo (Mapbox) configurado? A UI mostra o selo certo.
       liveTraffic: this.routing.hasLiveTraffic,
-      // Token PÚBLICO p/ o mapa usar os estilos bonitos da Mapbox (null → CartoDB).
+      // Token PÚBLICO do Mapbox. Presente → mapa GL v3 (estilo Standard, 3D)
+      // na Central; ausente → mapa Leaflet/CartoDB (fallback integral).
       mapboxToken: this.routing.publicMapboxToken,
       // Zonas de entrega (raio + taxa por km) — o mapa desenha os anéis.
       deliveryConfig: normalizeConfig(branch?.deliveryConfig),

@@ -1,0 +1,186 @@
+import type { DeliveryDto } from "../../lib/api";
+
+/**
+ * Nucleo compartilhado dos DOIS motores de mapa (Leaflet e Mapbox GL):
+ * paleta viva do design system, markup dos marcadores HTML e a geometria da
+ * simulacao honesta do trajeto (posicao = tempo decorrido / ETA). Nenhum motor
+ * reimplementa nada disso — RoutesDeliveries.tsx e MapboxDeliveryMap.tsx
+ * importam daqui para garantir paridade visual e matematica.
+ */
+
+// ---- paleta viva do design system ------------------------------------------
+// O canvas dos mapas nao resolve var(--...): materializamos os tokens --ros-*
+// via getComputedStyle, com fallback nos hex historicos do mapa. O cache e
+// invalidado por data-theme — como as assinaturas das camadas incluem a cor,
+// os markers renascem na cor certa no proximo reconcile apos trocar o tema.
+function tone(token: string, fallback: string): string {
+  if (typeof document === "undefined") return fallback;
+  const host =
+    document.querySelector('[data-ui-version="2"]') ?? document.documentElement;
+  return getComputedStyle(host).getPropertyValue(token).trim() || fallback;
+}
+
+export type DeliveryPalette = {
+  status: Record<DeliveryDto["status"], string>;
+  couriers: string[];
+  zones: string[];
+  routeSelected: string;
+  routeAlternative: string;
+};
+
+let paletteCache: { theme: string; value: DeliveryPalette } | null = null;
+
+export function deliveryPalette(): DeliveryPalette {
+  const theme =
+    typeof document === "undefined"
+      ? "light"
+      : document.documentElement.getAttribute("data-theme") ?? "light";
+  if (paletteCache?.theme === theme) return paletteCache.value;
+  const value: DeliveryPalette = {
+    status: {
+      PENDING: tone("--ros-warning", "#8a5a00"),
+      ASSIGNED: tone("--ros-info", "#2458b8"),
+      DISPATCHED: tone("--ros-table-payment", "#6941a5"),
+      DELIVERED: tone("--ros-success", "#137a47"),
+      CANCELLED: tone("--ros-text-muted", "#59636f"),
+    },
+    couriers: [
+      tone("--ros-info", "#2458b8"),
+      tone("--ros-danger", "#b91c5c"),
+      tone("--ros-table-progress", "#0e7490"),
+      tone("--ros-warning", "#8a5a00"),
+      tone("--ros-table-payment", "#6941a5"),
+    ],
+    zones: [
+      tone("--ros-table-available", "#22c55e"),
+      tone("--ros-table-occupied", "#eab308"),
+      tone("--ros-attention", "#f97316"),
+      tone("--ros-danger", "#ef4444"),
+    ],
+    routeSelected: tone("--ros-info", "#2563eb"),
+    routeAlternative: tone("--ros-text-muted", "#64748b"),
+  };
+  paletteCache = { theme, value };
+  return value;
+}
+
+// Rotulos de status via chaves i18n — nada acentuado avaliado no import.
+export const STATUS_META: Record<DeliveryDto["status"], { labelKey: string; color: string }> = {
+  PENDING: { labelKey: "delivery.status.pending", get color() { return deliveryPalette().status.PENDING; } },
+  ASSIGNED: { labelKey: "delivery.status.assigned", get color() { return deliveryPalette().status.ASSIGNED; } },
+  DISPATCHED: { labelKey: "delivery.status.dispatched", get color() { return deliveryPalette().status.DISPATCHED; } },
+  DELIVERED: { labelKey: "delivery.status.delivered", get color() { return deliveryPalette().status.DELIVERED; } },
+  CANCELLED: { labelKey: "delivery.status.cancelled", get color() { return deliveryPalette().status.CANCELLED; } },
+};
+
+// ---- formatadores e markup dos marcadores ----------------------------------
+export const brl = (c: number) => (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+export const km = (m: number) => (m / 1000).toFixed(1);
+export const escapeHtml = (value: string) =>
+  value.replace(
+    /[&<>'"]/g,
+    (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" })[char] ?? char,
+  );
+
+export function vehicleMarkerHtml(vehicle: string, color: string, courierName: string, returning: boolean, stateLabel: string): string {
+  const initials = escapeHtml(courierName.split(/\s+/).slice(0, 2).map((part) => part[0] ?? '').join('').toUpperCase() || 'MT');
+  const art = vehicle === 'CAR'
+    ? '<rect x="19" y="10" width="26" height="44" rx="10"/><rect class="rd-veh-glass" x="23" y="17" width="18" height="11" rx="4"/><circle cx="18" cy="22" r="4"/><circle cx="46" cy="22" r="4"/><circle cx="18" cy="45" r="4"/><circle cx="46" cy="45" r="4"/>'
+    : vehicle === 'BIKE'
+      ? '<circle class="rd-veh-wheel" cx="32" cy="13" r="8"/><circle class="rd-veh-wheel" cx="32" cy="51" r="8"/><path d="M32 19 23 33l9 9 9-9-9-14Zm-9 14h18M32 27v15"/>'
+      : '<rect class="rd-veh-wheel" x="27" y="5" width="10" height="16" rx="5"/><rect class="rd-veh-wheel" x="27" y="43" width="10" height="16" rx="5"/><path d="M32 18 21 34l11 13 11-13-11-16Z"/><rect class="rd-veh-seat" x="27" y="27" width="10" height="16" rx="5"/>';
+  return `<div class="rd-veh${returning ? ' is-returning' : ''}" style="--rd:${color}"><span class="rd-veh-tag"><b>${initials}</b><em>${escapeHtml(stateLabel)}</em></span><i class="rd-veh-signal"></i><svg class="rd-vehicle-art" viewBox="0 0 64 64" aria-hidden="true">${art}<path class="rd-veh-arrow" d="M32 1 25 10h14Z"/></svg></div>`;
+}
+
+export function originMarkerHtml(): string {
+  return '<div class="rd-pin rd-pin-origin" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5v8.25A1.25 1.25 0 0 1 18.75 20H5.25A1.25 1.25 0 0 1 4 18.75Z"/><path d="M9.5 20v-5.5h5V20"/></svg></div>';
+}
+
+export function deliveryPinHtml(color: string, label: string): string {
+  return `<div class="rd-pin rd-pin-drop" style="--rd:${color}">${label}</div>`;
+}
+
+// ---- geometria (frontend) ----
+const toRad = (d: number) => (d * Math.PI) / 180;
+export function haversine(a: [number, number], b: [number, number]): number {
+  const dLat = toRad(b[0] - a[0]);
+  const dLng = toRad(b[1] - a[1]);
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(a[0])) * Math.cos(toRad(b[0])) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+export function cumulative(pts: [number, number][]): { cum: number[]; total: number } {
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + haversine(pts[i - 1], pts[i]));
+  return { cum, total: cum[cum.length - 1] || 0 };
+}
+export function bearing(a: [number, number], b: [number, number]): number {
+  const y = Math.sin(toRad(b[1] - a[1])) * Math.cos(toRad(b[0]));
+  const x =
+    Math.cos(toRad(a[0])) * Math.sin(toRad(b[0])) -
+    Math.sin(toRad(a[0])) * Math.cos(toRad(b[0])) * Math.cos(toRad(b[1] - a[1]));
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}
+export function pointAt(pts: [number, number][], cum: number[], target: number): { pos: [number, number]; brg: number; idx: number } {
+  if (target <= 0) return { pos: pts[0], brg: pts.length > 1 ? bearing(pts[0], pts[1]) : 0, idx: 0 };
+  const total = cum[cum.length - 1];
+  if (target >= total) {
+    const n = pts.length;
+    return { pos: pts[n - 1], brg: n > 1 ? bearing(pts[n - 2], pts[n - 1]) : 0, idx: n - 1 };
+  }
+  let low = 1;
+  let high = cum.length - 1;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (cum[mid] < target) low = mid + 1;
+    else high = mid;
+  }
+  const i = low;
+  const t = (target - cum[i - 1]) / (cum[i] - cum[i - 1] || 1);
+  const pos: [number, number] = [
+    pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t,
+    pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t,
+  ];
+  return { pos, brg: bearing(pts[i - 1], pts[i]), idx: i - 1 };
+}
+
+export function capRoutePoints(points: [number, number][], max = 350): [number, number][] {
+  if (points.length <= max) return points;
+  const result: [number, number][] = [points[0]];
+  const step = (points.length - 1) / (max - 1);
+  for (let i = 1; i < max - 1; i += 1) result.push(points[Math.round(i * step)]);
+  result.push(points[points.length - 1]);
+  return result;
+}
+
+export function routeGeometrySignature(delivery: DeliveryDto): string {
+  return (delivery.routeGeometry ?? [])
+    .map(([lng, lat]) => `${lng},${lat}`)
+    .join(";");
+}
+
+// Uma entrega esta "em movimento simulado" quando ha rota real e um inicio
+// persistido (dispatchedAt na ida, deliveredAt no retorno).
+export function movementStart(delivery: DeliveryDto): { returning: boolean; startedAt: string; durationSec: number } | null {
+  const returning = delivery.status === "DELIVERED" && !delivery.returnedAt;
+  if (delivery.status !== "DISPATCHED" && !returning) return null;
+  const startedAt = returning ? delivery.deliveredAt : delivery.dispatchedAt;
+  if (!startedAt) return null;
+  if (!Array.isArray(delivery.routeGeometry) || delivery.routeGeometry.length < 2) return null;
+  const durationSec = returning
+    ? (delivery.returnRouteDurationSec ?? delivery.routeDurationSec ?? 600)
+    : (delivery.routeDurationSec ?? (delivery.etaMinutes ?? 15) * 60);
+  return { returning, startedAt, durationSec };
+}
+
+// Chegada derivada do MESMO relogio simulado do marcador (server-synced +
+// simSpeed). O motor Mapbox usa isto no lugar do arrivedRef alimentado pelo
+// loop rAF do Leaflet — mesma matematica, mesma historia.
+export function simulationArrived(delivery: DeliveryDto, nowMs: number, simSpeed: number): boolean {
+  const movement = movementStart(delivery);
+  if (!movement) return false;
+  if (movement.durationSec <= 0) return true;
+  const elapsedSec = ((nowMs - Date.parse(movement.startedAt)) / 1000) * simSpeed;
+  return elapsedSec / movement.durationSec >= 1;
+}

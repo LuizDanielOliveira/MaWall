@@ -1,0 +1,180 @@
+/**
+ * Loader singleton do Mapbox GL JS v3 por injecao de <script> + <link> do CDN
+ * oficial — sem dependencia npm (o mapbox-gl fica FORA do bundle). A tipagem e
+ * ESTRUTURAL e minima (apenas o que o motor MapboxDeliveryMap usa), com um unico
+ * cast na resolucao do namespace via `window.mapboxgl`; o criterio e tsc limpo
+ * sem @types novo e sem `namespace` (proibido pelo eslint do repo). Importante:
+ * este modulo so pode ser importado de dentro do chunk lazy da rota de delivery
+ * (nunca do entry) para nao vazar nada da Mapbox para o caminho critico.
+ */
+
+// ---- tipagem estrutural minima de mapbox-gl --------------------------------
+/** [lng, lat] — a ordem canonica do GL (oposta ao Leaflet). */
+export type LngLatLike = [number, number];
+
+export interface MapboxLngLatBounds {
+  extend(point: LngLatLike | MapboxLngLatBounds): MapboxLngLatBounds;
+  isEmpty(): boolean;
+}
+
+/** Feature GeoJSON de linha (rotas percorrida/restante/preview). */
+export interface LineFeature {
+  type: "Feature";
+  geometry: { type: "LineString"; coordinates: LngLatLike[] };
+  properties: Record<string, string | number>;
+}
+
+/** Feature GeoJSON de poligono (zonas como circulos aproximados). */
+export interface PolygonFeature {
+  type: "Feature";
+  geometry: { type: "Polygon"; coordinates: LngLatLike[][] };
+  properties: Record<string, string | number>;
+}
+
+export type GeoFeature = LineFeature | PolygonFeature;
+
+export interface FeatureCollection {
+  type: "FeatureCollection";
+  features: GeoFeature[];
+}
+
+export interface MapboxGeoJSONSource {
+  setData(data: FeatureCollection): void;
+}
+
+export interface LayerSpec {
+  id: string;
+  type: "line" | "fill";
+  source: string;
+  slot?: string;
+  filter?: unknown[];
+  layout?: Record<string, unknown>;
+  paint?: Record<string, unknown>;
+}
+
+export interface CameraOptions {
+  padding?: number;
+  duration?: number;
+  animate?: boolean;
+  maxZoom?: number;
+  center?: LngLatLike;
+  zoom?: number;
+}
+
+export interface MapboxMapOptions {
+  container: HTMLElement;
+  style: string;
+  center: LngLatLike;
+  zoom: number;
+  minZoom?: number;
+  maxZoom?: number;
+  pitch?: number;
+  bearing?: number;
+  projection?: string;
+  attributionControl?: boolean | { compact?: boolean };
+  cooperativeGestures?: boolean;
+  antialias?: boolean;
+  logoPosition?: string;
+  fadeDuration?: number;
+}
+
+export interface MapboxMap {
+  on(type: string, listener: (event?: unknown) => void): MapboxMap;
+  off(type: string, listener: (event?: unknown) => void): MapboxMap;
+  once(type: string, listener: (event?: unknown) => void): MapboxMap;
+  remove(): void;
+  addSource(id: string, source: { type: "geojson"; data: FeatureCollection }): void;
+  getSource(id: string): MapboxGeoJSONSource | undefined;
+  removeSource(id: string): void;
+  addLayer(layer: LayerSpec, beforeId?: string): void;
+  getLayer(id: string): unknown;
+  removeLayer(id: string): void;
+  /** Config do estilo flagship (basemap): lightPreset, show3dObjects, etc. */
+  setConfigProperty(importId: string, configName: string, value: string | boolean): void;
+  fitBounds(bounds: MapboxLngLatBounds | [LngLatLike, LngLatLike], options?: CameraOptions): void;
+  jumpTo(options: { center?: LngLatLike; zoom?: number; pitch?: number; bearing?: number }): void;
+  panTo(center: LngLatLike, options?: CameraOptions): void;
+  isStyleLoaded(): boolean;
+}
+
+export interface MapboxMarkerOptions {
+  element?: HTMLElement;
+  anchor?: string;
+}
+
+export interface MapboxMarker {
+  setLngLat(lngLat: LngLatLike): MapboxMarker;
+  addTo(map: MapboxMap): MapboxMarker;
+  remove(): MapboxMarker;
+  getElement(): HTMLElement;
+}
+
+export interface MapboxGL {
+  accessToken: string;
+  Map: new (options: MapboxMapOptions) => MapboxMap;
+  Marker: new (options?: MapboxMarkerOptions) => MapboxMarker;
+  LngLatBounds: new (sw?: LngLatLike, ne?: LngLatLike) => MapboxLngLatBounds;
+}
+
+type MapboxWindow = Window & { mapboxgl?: MapboxGL };
+
+// Versao fixada do flagship v3 (Standard style, predios 3D, globo, lightPreset).
+const MAPBOX_GL_VERSION = "3.9.0";
+const SCRIPT_SRC = `https://api.mapbox.com/mapbox-gl-js/v${MAPBOX_GL_VERSION}/mapbox-gl.js`;
+const STYLESHEET_HREF = `https://api.mapbox.com/mapbox-gl-js/v${MAPBOX_GL_VERSION}/mapbox-gl.css`;
+const STYLESHEET_MARK = "data-mapbox-gl";
+
+let cachedLoad: Promise<MapboxGL> | null = null;
+
+function ensureStylesheet(): void {
+  if (document.querySelector(`link[${STYLESHEET_MARK}]`)) return;
+  const link = document.createElement("link");
+  link.rel = "stylesheet";
+  link.href = STYLESHEET_HREF;
+  link.setAttribute(STYLESHEET_MARK, MAPBOX_GL_VERSION);
+  document.head.appendChild(link);
+}
+
+/**
+ * Injeta o script/CSS oficiais uma unica vez, seta o accessToken publico e
+ * resolve com o namespace `mapboxgl`. Falha de rede/script rejeita com erro
+ * claro e LIMPA o cache — um proximo mount pode tentar de novo. Se a lib ja
+ * estiver presente, apenas reaplica o token e resolve.
+ */
+export function loadMapboxGl(token: string): Promise<MapboxGL> {
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    return Promise.reject(new Error("Mapbox GL requires a browser environment."));
+  }
+  const win = window as MapboxWindow;
+  const existing = win.mapboxgl;
+  if (existing?.Map) {
+    existing.accessToken = token;
+    return Promise.resolve(existing);
+  }
+  if (cachedLoad) return cachedLoad;
+
+  cachedLoad = new Promise<MapboxGL>((resolve, reject) => {
+    const script = document.createElement("script");
+    const fail = (reason: string) => {
+      cachedLoad = null;
+      script.remove();
+      reject(new Error(reason));
+    };
+    ensureStylesheet();
+    script.src = SCRIPT_SRC;
+    script.async = true;
+    script.onload = () => {
+      const gl = (window as MapboxWindow).mapboxgl;
+      if (gl?.Map) {
+        gl.accessToken = token;
+        resolve(gl);
+      } else {
+        fail("Mapbox GL script loaded without the mapboxgl namespace.");
+      }
+    };
+    script.onerror = () =>
+      fail("Failed to load the Mapbox GL script. Check the network and the configured public token.");
+    document.head.appendChild(script);
+  });
+  return cachedLoad;
+}

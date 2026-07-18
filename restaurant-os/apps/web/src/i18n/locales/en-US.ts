@@ -4483,6 +4483,8 @@ const enUS: TranslationResource = {
       tagReturn: "return",
       vehicleEnRouteAria: "{{courier}}, on route to {{customer}}",
       vehicleReturningAria: "{{courier}}, returning to the restaurant",
+      mapboxLoading: "Loading the map…",
+      mapboxError: "The map could not be loaded. Check the configured public token.",
     },
     routes: {
       noOrigin: "This branch has no origin coordinates yet. Run the delivery seed.",

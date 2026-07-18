@@ -30,10 +30,14 @@ function connectSources(env: Record<string, string>): string[] {
 function buildCsp(env: Record<string, string>): string {
   return [
     "default-src 'self'",
-    // Sem inline/eval: principal barreira contra execução de XSS.
-    "script-src 'self'",
-    // React/bibliotecas aplicam estilos inline; CSS de fontes do Google.
-    "style-src 'self' 'unsafe-inline'",
+    // Sem inline/eval: principal barreira contra execução de XSS. A única
+    // exceção é o mapbox-gl carregado do CDN oficial (motor da Central de
+    // Rotas); tiles/estilo/telemetria já passam por connect-src https: e o
+    // worker do GL nasce de blob: (worker-src).
+    "script-src 'self' https://api.mapbox.com",
+    // React/bibliotecas aplicam estilos inline; o CSS do mapbox-gl vem por
+    // <link> do mesmo CDN.
+    "style-src 'self' 'unsafe-inline' https://api.mapbox.com",
     "font-src 'self' data:",
     // imageUrl de produtos pode apontar para qualquer host https.
     "img-src 'self' data: blob: https:",

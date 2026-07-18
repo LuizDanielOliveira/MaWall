@@ -4481,6 +4481,8 @@ const ptBR = {
       tagReturn: "retorno",
       vehicleEnRouteAria: "{{courier}}, em rota para {{customer}}",
       vehicleReturningAria: "{{courier}}, retornando ao restaurante",
+      mapboxLoading: "Carregando o mapa…",
+      mapboxError: "Não foi possível carregar o mapa. Verifique o token público configurado.",
     },
     routes: {
       noOrigin: "Esta filial ainda não tem coordenadas de origem. Rode o seed de entregas.",

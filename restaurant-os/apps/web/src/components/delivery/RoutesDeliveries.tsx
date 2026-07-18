@@ -14,6 +14,22 @@ import {
 } from "../../lib/api";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { CourierOperationsModal } from './CourierOperationsModal';
+import { MapboxDeliveryMap, type MapboxDeliveryMapHandle } from './MapboxDeliveryMap';
+import {
+  STATUS_META,
+  brl,
+  capRoutePoints,
+  cumulative,
+  deliveryPalette,
+  deliveryPinHtml,
+  escapeHtml,
+  km,
+  originMarkerHtml,
+  pointAt,
+  routeGeometrySignature,
+  simulationArrived,
+  vehicleMarkerHtml,
+} from './geo-sim';
 import './delivery-v2.css';
 
 /**
@@ -22,91 +38,19 @@ import './delivery-v2.css';
  * tempo decorrido desde que saiu / ETA), tracado percorrido vs restante, prazo em
  * contagem regressiva e confirmacao de chegada. Nao e GPS do entregador — e uma
  * simulacao honesta do tempo prometido, computada do dispatchedAt persistido.
+ *
+ * DOIS MOTORES, uma so tela: com mapboxToken no overview o mapa preferido e o
+ * Mapbox GL v3 (MapboxDeliveryMap — estilo Standard, vetorial, predios 3D,
+ * globo, luz por tema); sem token, o Leaflet + CartoDB abaixo segue como
+ * fallback permanente. Paleta, markup dos marcadores e geometria da simulacao
+ * vivem em geo-sim.ts e valem para os dois. Todos os effects Leaflet ficam
+ * inertes sob o Mapbox (guard mapboxToken no topo de cada um).
  */
-
-// ---- paleta viva do design system ------------------------------------------
-// O canvas do Leaflet nao resolve var(--...): materializamos os tokens --ros-*
-// via getComputedStyle, com fallback nos hex historicos do mapa. O cache e
-// invalidado por data-theme — como as assinaturas das camadas incluem a cor,
-// os markers renascem na cor certa no proximo reconcile apos trocar o tema.
-function tone(token: string, fallback: string): string {
-  if (typeof document === "undefined") return fallback;
-  const host =
-    document.querySelector('[data-ui-version="2"]') ?? document.documentElement;
-  return getComputedStyle(host).getPropertyValue(token).trim() || fallback;
-}
-
-type DeliveryPalette = {
-  status: Record<DeliveryDto["status"], string>;
-  couriers: string[];
-  zones: string[];
-  routeSelected: string;
-  routeAlternative: string;
-};
-
-let paletteCache: { theme: string; value: DeliveryPalette } | null = null;
-
-function deliveryPalette(): DeliveryPalette {
-  const theme =
-    typeof document === "undefined"
-      ? "light"
-      : document.documentElement.getAttribute("data-theme") ?? "light";
-  if (paletteCache?.theme === theme) return paletteCache.value;
-  const value: DeliveryPalette = {
-    status: {
-      PENDING: tone("--ros-warning", "#8a5a00"),
-      ASSIGNED: tone("--ros-info", "#2458b8"),
-      DISPATCHED: tone("--ros-table-payment", "#6941a5"),
-      DELIVERED: tone("--ros-success", "#137a47"),
-      CANCELLED: tone("--ros-text-muted", "#59636f"),
-    },
-    couriers: [
-      tone("--ros-info", "#2458b8"),
-      tone("--ros-danger", "#b91c5c"),
-      tone("--ros-table-progress", "#0e7490"),
-      tone("--ros-warning", "#8a5a00"),
-      tone("--ros-table-payment", "#6941a5"),
-    ],
-    zones: [
-      tone("--ros-table-available", "#22c55e"),
-      tone("--ros-table-occupied", "#eab308"),
-      tone("--ros-attention", "#f97316"),
-      tone("--ros-danger", "#ef4444"),
-    ],
-    routeSelected: tone("--ros-info", "#2563eb"),
-    routeAlternative: tone("--ros-text-muted", "#64748b"),
-  };
-  paletteCache = { theme, value };
-  return value;
-}
-
-// Rotulos de status via chaves i18n — nada acentuado avaliado no import.
-const STATUS_META: Record<DeliveryDto["status"], { labelKey: string; color: string }> = {
-  PENDING: { labelKey: "delivery.status.pending", get color() { return deliveryPalette().status.PENDING; } },
-  ASSIGNED: { labelKey: "delivery.status.assigned", get color() { return deliveryPalette().status.ASSIGNED; } },
-  DISPATCHED: { labelKey: "delivery.status.dispatched", get color() { return deliveryPalette().status.DISPATCHED; } },
-  DELIVERED: { labelKey: "delivery.status.delivered", get color() { return deliveryPalette().status.DELIVERED; } },
-  CANCELLED: { labelKey: "delivery.status.cancelled", get color() { return deliveryPalette().status.CANCELLED; } },
-};
 
 function nameInteractiveMarker(marker: L.Marker, label: string) {
   const element = marker.getElement();
   element?.setAttribute("aria-label", label);
   element?.setAttribute("title", label);
-}
-
-function vehicleMarkerHtml(vehicle: string, color: string, courierName: string, returning: boolean, stateLabel: string): string {
-  const initials = escapeHtml(courierName.split(/\s+/).slice(0, 2).map((part) => part[0] ?? '').join('').toUpperCase() || 'MT');
-  const art = vehicle === 'CAR'
-    ? '<rect x="19" y="10" width="26" height="44" rx="10"/><rect class="rd-veh-glass" x="23" y="17" width="18" height="11" rx="4"/><circle cx="18" cy="22" r="4"/><circle cx="46" cy="22" r="4"/><circle cx="18" cy="45" r="4"/><circle cx="46" cy="45" r="4"/>'
-    : vehicle === 'BIKE'
-      ? '<circle class="rd-veh-wheel" cx="32" cy="13" r="8"/><circle class="rd-veh-wheel" cx="32" cy="51" r="8"/><path d="M32 19 23 33l9 9 9-9-9-14Zm-9 14h18M32 27v15"/>'
-      : '<rect class="rd-veh-wheel" x="27" y="5" width="10" height="16" rx="5"/><rect class="rd-veh-wheel" x="27" y="43" width="10" height="16" rx="5"/><path d="M32 18 21 34l11 13 11-13-11-16Z"/><rect class="rd-veh-seat" x="27" y="27" width="10" height="16" rx="5"/>';
-  return `<div class="rd-veh${returning ? ' is-returning' : ''}" style="--rd:${color}"><span class="rd-veh-tag"><b>${initials}</b><em>${escapeHtml(stateLabel)}</em></span><i class="rd-veh-signal"></i><svg class="rd-vehicle-art" viewBox="0 0 64 64" aria-hidden="true">${art}<path class="rd-veh-arrow" d="M32 1 25 10h14Z"/></svg></div>`;
-}
-
-function originMarkerHtml(): string {
-  return '<div class="rd-pin rd-pin-origin" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5v8.25A1.25 1.25 0 0 1 18.75 20H5.25A1.25 1.25 0 0 1 4 18.75Z"/><path d="M9.5 20v-5.5h5V20"/></svg></div>';
 }
 
 function CourierVehicleIcon({ vehicle }: { vehicle: string }) {
@@ -139,77 +83,6 @@ function CourierVehicleIcon({ vehicle }: { vehicle: string }) {
   );
 }
 
-const brl = (c: number) => (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-const km = (m: number) => (m / 1000).toFixed(1);
-const escapeHtml = (value: string) =>
-  value.replace(
-    /[&<>'"]/g,
-    (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" })[char] ?? char,
-  );
-
-// Estilos de mapa da Mapbox (bonitos) — usados quando ha token publico.
-const MAP_STYLES: { id: string; labelKey: string }[] = [
-  { id: "streets-v12", labelKey: "delivery.map.styleStreets" },
-  { id: "navigation-night-v1", labelKey: "delivery.map.styleNight" },
-  { id: "satellite-streets-v12", labelKey: "delivery.map.styleSatellite" },
-  { id: "light-v11", labelKey: "delivery.map.styleLight" },
-  { id: "dark-v11", labelKey: "delivery.map.styleDark" },
-];
-
-// ---- geometria (frontend) ----
-const toRad = (d: number) => (d * Math.PI) / 180;
-function haversine(a: [number, number], b: [number, number]): number {
-  const dLat = toRad(b[0] - a[0]);
-  const dLng = toRad(b[1] - a[1]);
-  const h =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(a[0])) * Math.cos(toRad(b[0])) * Math.sin(dLng / 2) ** 2;
-  return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(h)));
-}
-function cumulative(pts: [number, number][]): { cum: number[]; total: number } {
-  const cum = [0];
-  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + haversine(pts[i - 1], pts[i]));
-  return { cum, total: cum[cum.length - 1] || 0 };
-}
-function bearing(a: [number, number], b: [number, number]): number {
-  const y = Math.sin(toRad(b[1] - a[1])) * Math.cos(toRad(b[0]));
-  const x =
-    Math.cos(toRad(a[0])) * Math.sin(toRad(b[0])) -
-    Math.sin(toRad(a[0])) * Math.cos(toRad(b[0])) * Math.cos(toRad(b[1] - a[1]));
-  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
-}
-function pointAt(pts: [number, number][], cum: number[], target: number): { pos: [number, number]; brg: number; idx: number } {
-  if (target <= 0) return { pos: pts[0], brg: pts.length > 1 ? bearing(pts[0], pts[1]) : 0, idx: 0 };
-  const total = cum[cum.length - 1];
-  if (target >= total) {
-    const n = pts.length;
-    return { pos: pts[n - 1], brg: n > 1 ? bearing(pts[n - 2], pts[n - 1]) : 0, idx: n - 1 };
-  }
-  let low = 1;
-  let high = cum.length - 1;
-  while (low < high) {
-    const mid = Math.floor((low + high) / 2);
-    if (cum[mid] < target) low = mid + 1;
-    else high = mid;
-  }
-  const i = low;
-  const t = (target - cum[i - 1]) / (cum[i] - cum[i - 1] || 1);
-  const pos: [number, number] = [
-    pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t,
-    pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t,
-  ];
-  return { pos, brg: bearing(pts[i - 1], pts[i]), idx: i - 1 };
-}
-
-function capRoutePoints(points: [number, number][], max = 350): [number, number][] {
-  if (points.length <= max) return points;
-  const result: [number, number][] = [points[0]];
-  const step = (points.length - 1) / (max - 1);
-  for (let i = 1; i < max - 1; i += 1) result.push(points[Math.round(i * step)]);
-  result.push(points[points.length - 1]);
-  return result;
-}
-
 interface Vehicle {
   signature: string;
   pts: [number, number][];
@@ -235,12 +108,6 @@ interface OriginShape {
   marker: L.Marker;
 }
 
-function routeGeometrySignature(delivery: DeliveryDto): string {
-  return (delivery.routeGeometry ?? [])
-    .map(([lng, lat]) => `${lng},${lat}`)
-    .join(";");
-}
-
 function removeVehicleLayers(layer: L.LayerGroup, vehicle: Vehicle) {
   layer.removeLayer(vehicle.halo);
   layer.removeLayer(vehicle.remaining);
@@ -252,6 +119,7 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const mapRef = useRef<HTMLDivElement | null>(null);
+  const mapboxMapRef = useRef<MapboxDeliveryMapHandle | null>(null);
   const mapObj = useRef<L.Map | null>(null);
   const tileRef = useRef<L.TileLayer | null>(null);
   const zoneLayer = useRef<L.LayerGroup | null>(null);
@@ -259,7 +127,6 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
   const vehicleLayer = useRef<L.LayerGroup | null>(null);
   const previewLayer = useRef<L.LayerGroup | null>(null);
   const previewRenderer = useRef<L.SVG | null>(null);
-  const [mapStyle, setMapStyle] = useState("streets-v12");
   const vehicles = useRef<Map<string, Vehicle>>(new Map());
   const deliveryMarkers = useRef<Map<string, L.Marker>>(new Map());
   const deliveryMarkerSignatures = useRef<Map<string, string>>(new Map());
@@ -282,6 +149,18 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
   const [simSpeed, setSimSpeed] = useState(1);
   const simRef = useRef(1);
   useEffect(() => { simRef.current = simSpeed; }, [simSpeed]);
+  // O motor Mapbox recebe reduce-motion por prop (o Leaflet escuta a media
+  // query dentro do proprio loop de animacao).
+  const [reduceMotion, setReduceMotion] = useState(
+    () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
+  useEffect(() => {
+    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = () => setReduceMotion(preference.matches);
+    sync();
+    preference.addEventListener("change", sync);
+    return () => preference.removeEventListener("change", sync);
+  }, []);
 
   const overviewQuery = useQuery({
     queryKey: ["delivery", "overview"],
@@ -296,6 +175,25 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
     enabled: Boolean(token && routePlanningId),
     staleTime: 2 * 60_000,
   });
+
+  // Motor preferido: Mapbox GL v3 quando o backend expoe o token publico; sem
+  // token o Leaflet abaixo permanece intacto como fallback permanente.
+  const mapboxToken = data?.mapboxToken ?? null;
+  // Offset server-sincronizado tambem por valor (prop do motor Mapbox); o
+  // Leaflet segue lendo o ref clockOffset dentro do loop.
+  const clockOffsetMs = useMemo(
+    () => (data?.serverNow ? Date.parse(data.serverNow) - Date.now() : 0),
+    [data?.serverNow],
+  );
+  // Geometria da opcao de rota destacada no planner — camada de preview do
+  // motor Mapbox (o Leaflet desenha as alternativas no proprio effect).
+  const previewGeometry = useMemo(() => {
+    if (!routePlanningId) return null;
+    const options = routeOptionsQuery.data?.options;
+    if (!options?.length) return null;
+    const selected = options.find((option) => option.index === selectedRouteIndex) ?? options[0];
+    return selected?.geometry ?? null;
+  }, [routePlanningId, routeOptionsQuery.data, selectedRouteIndex]);
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["delivery"] });
   const assignMut = useMutation({ mutationFn: (v: { id: string; courierId: string }) => api.deliveryAssign(token as string, v.id, v.courierId), onSuccess: invalidate });
@@ -396,6 +294,7 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
   const originLat = data?.origin?.lat;
   const originLng = data?.origin?.lng;
   useEffect(() => {
+    if (mapboxToken) return;
     if (!mapRef.current || mapObj.current || originLat == null || originLng == null) return;
     const mountedZoneShapes = zoneShapes.current;
     const mountedVehicles = vehicles.current;
@@ -433,33 +332,28 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
       mountedDeliveryMarkerSignatures.clear();
       lastFitSignature.current = '';
     };
-  }, [originLat, originLng]);
+  }, [originLat, originLng, mapboxToken]);
 
-  // Tile-layer: estilos Mapbox (bonitos) com token; senao CartoDB Voyager.
+  // Tile-layer do fallback: CartoDB Voyager. Com token, o motor Mapbox GL
+  // substitui o Leaflet e este effect fica inerte (guard mapboxToken).
   useEffect(() => {
+    if (mapboxToken) return;
     const map = mapObj.current;
     if (!map) return;
     if (tileRef.current) { map.removeLayer(tileRef.current); tileRef.current = null; }
-    let layer: L.TileLayer;
-    if (data?.mapboxToken) {
-      layer = L.tileLayer(
-        `https://api.mapbox.com/styles/v1/mapbox/${mapStyle}/tiles/512/{z}/{x}/{y}?access_token=${data.mapboxToken}`,
-        { maxZoom: 20, tileSize: 512, zoomOffset: -1, detectRetina: true, updateWhenIdle: true, keepBuffer: 2, attribution: "© Mapbox © OpenStreetMap" },
-      );
-    } else {
-      layer = L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-        maxZoom: 20, subdomains: "abcd", detectRetina: true, updateWhenIdle: true, keepBuffer: 2, attribution: "© OpenStreetMap © CARTO",
-      });
-    }
+    const layer = L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
+      maxZoom: 20, subdomains: "abcd", detectRetina: true, updateWhenIdle: true, keepBuffer: 2, attribution: "© OpenStreetMap © CARTO",
+    });
     layer.addTo(map);
     layer.bringToBack();
     tileRef.current = layer;
-  }, [data?.mapboxToken, mapStyle, originLat, originLng]);
+  }, [originLat, originLng, mapboxToken]);
 
   // Reconcilia pins + rotas + veiculos por identidade. Refetches que trazem os
   // mesmos dados preservam as instancias Leaflet, o foco, os tooltips e a
   // animacao em curso; somente itens novos, alterados ou removidos tocam o DOM.
   useEffect(() => {
+    if (mapboxToken) return;
     const map = mapObj.current;
     if (!map || !staticLayer.current || !vehicleLayer.current || !zoneLayer.current || !data?.origin) return;
 
@@ -555,7 +449,7 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
       let marker = deliveryMarkers.current.get(d.id);
       if (!marker) {
         marker = L.marker([d.lat, d.lng], {
-          icon: L.divIcon({ className: "", html: `<div class="rd-pin rd-pin-drop" style="--rd:${meta.color}">${label}</div>`, iconSize: [26, 26], iconAnchor: [13, 26] }),
+          icon: L.divIcon({ className: "", html: deliveryPinHtml(meta.color, label), iconSize: [26, 26], iconAnchor: [13, 26] }),
           title: markerLabel,
           alt: markerLabel,
         }).addTo(stat);
@@ -568,7 +462,7 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
         marker.setLatLng([d.lat, d.lng]);
         marker.setIcon(L.divIcon({
           className: "",
-          html: `<div class="rd-pin rd-pin-drop" style="--rd:${meta.color}">${label}</div>`,
+          html: deliveryPinHtml(meta.color, label),
           iconSize: [26, 26],
           iconAnchor: [13, 26],
         }));
@@ -657,9 +551,10 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
       if (bounds.length > 1) map.fitBounds(L.latLngBounds(bounds).pad(0.18), { animate: false });
       else map.setView([data.origin.lat, data.origin.lng], 14, { animate: false });
     }
-  }, [data, courierColor, showDelivered, showZones, t]);
+  }, [data, courierColor, showDelivered, showZones, t, mapboxToken]);
 
   useEffect(() => {
+    if (mapboxToken) return;
     const map = mapObj.current;
     const layer = previewLayer.current;
     const renderer = previewRenderer.current;
@@ -713,9 +608,10 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
       const bounds = L.latLngBounds(selected.geometry.map(([lng, lat]) => [lat, lng] as [number, number]));
       map.fitBounds(bounds.pad(0.2), { animate: true, duration: 0.45 });
     }
-  }, [routeOptionsQuery.data, routePlanningId, selectedRouteIndex]);
+  }, [routeOptionsQuery.data, routePlanningId, selectedRouteIndex, mapboxToken]);
 
   useEffect(() => {
+    if (mapboxToken) return;
     for (const [id, marker] of deliveryMarkers.current) {
       marker.getElement()?.querySelector('.rd-pin-drop')?.classList.toggle('rd-pin-sel', id === selectedId);
       if (id !== selectedId) marker.closeTooltip();
@@ -725,11 +621,12 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
       selected.openTooltip();
       mapObj.current?.panTo(selected.getLatLng(), { animate: true, duration: 0.3 });
     }
-  }, [selectedId, data, routePlanningId]);
+  }, [selectedId, data, routePlanningId, mapboxToken]);
 
   // Renderiza apenas enquanto existe uma rota ativa. O rAF acompanha a janela,
   // pausa em abas ocultas e e limitado a 10 fps para preservar a thread principal.
   useEffect(() => {
+    if (mapboxToken) return;
     if (!movingSignature) return;
 
     const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -782,7 +679,7 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
       motionPreference.removeEventListener("change", syncMotion);
       if (frame) window.cancelAnimationFrame(frame);
     };
-  }, [movingSignature]);
+  }, [movingSignature, mapboxToken]);
 
   if (!token) return null;
 
@@ -799,6 +696,10 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
   const settlementDelivery = data?.deliveries.find((delivery) => delivery.id === settlementId) ?? null;
 
   const recenterMap = () => {
+    if (mapboxToken) {
+      mapboxMapRef.current?.recenter();
+      return;
+    }
     const map = mapObj.current;
     if (!map || !data?.origin) return;
     const visible = data.deliveries.filter((delivery) => showDelivered || delivery.status !== 'DELIVERED' || !delivery.returnedAt);
@@ -809,13 +710,42 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
     map.fitBounds(bounds.pad(0.18), { animate: true, duration: 0.4 });
   };
 
+  // Chegada por engine: o Leaflet marca via loop rAF (arrivedRef); o Mapbox
+  // deriva do MESMO relogio simulado compartilhado com os cronometros da lista.
+  const deliveryArrived = (delivery: DeliveryDto) =>
+    mapboxToken
+      ? simulationArrived(delivery, activeClockMs, simSpeed)
+      : arrivedRef.current.has(delivery.id);
+
   return (
     <div className="rd-page">
       <div className="rd-map-wrap">
         {!data?.origin && !overviewQuery.isLoading && (
           <div className="rd-map-empty">{t("delivery.routes.noOrigin")}</div>
         )}
-        <div ref={mapRef} className="rd-map" />
+        {mapboxToken && data?.origin ? (
+          <MapboxDeliveryMap
+            ref={mapboxMapRef}
+            token={mapboxToken}
+            origin={data.origin}
+            zones={data.deliveryConfig?.zones ?? []}
+            maxKm={data.deliveryConfig?.maxKm ?? null}
+            deliveries={data.deliveries}
+            couriers={data.couriers}
+            courierColor={courierColor}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            showDelivered={showDelivered}
+            showZones={showZones}
+            previewGeometry={previewGeometry}
+            planningActive={Boolean(routePlanningId)}
+            clockOffsetMs={clockOffsetMs}
+            simSpeed={simSpeed}
+            reduceMotion={reduceMotion}
+          />
+        ) : (
+          <div ref={mapRef} className="rd-map" />
+        )}
         <div className="rd-map-tools" aria-label={t("delivery.routes.mapLayersAria")}>
           <button className={showDelivered ? 'is-on' : ''} onClick={() => setShowDelivered((value) => !value)} title={t("delivery.routes.toggleDeliveredTitle")}>
             {showDelivered ? <Eye size={14} /> : <EyeOff size={14} />} {t("delivery.routes.deliveredToggle")}
@@ -825,13 +755,6 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
           </button>
           <button onClick={recenterMap} title={t("delivery.routes.recenterTitle")}><LocateFixed size={14} /> {t("delivery.routes.recenter")}</button>
         </div>
-        {data?.mapboxToken && (
-          <div className="rd-style-switch">
-            {MAP_STYLES.map((s) => (
-              <button key={s.id} className={mapStyle === s.id ? "is-on" : ""} onClick={() => setMapStyle(s.id)}>{t(s.labelKey)}</button>
-            ))}
-          </div>
-        )}
         <div className="rd-legend">
           {(["PENDING", "ASSIGNED", "DISPATCHED", "DELIVERED"] as const).map((s) => (
             <span key={s}><i style={{ background: STATUS_META[s].color }} /> {t(STATUS_META[s].labelKey)}</span>
@@ -960,7 +883,7 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
               d={d}
               selected={d.id === selectedId}
               busy={busy}
-              arrived={arrivedRef.current.has(d.id)}
+              arrived={deliveryArrived(d)}
               nowMs={activeClockMs}
               simSpeed={simSpeed}
               onSelect={() => setSelectedId(d.id)}

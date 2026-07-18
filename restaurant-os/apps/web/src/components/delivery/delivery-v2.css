@@ -639,6 +639,86 @@
   color: #7fa393;
 }
 
+/* ========================================================================== */
+/* Motor Mapbox GL v3 — mesma casca .rd-map, marcadores via mapboxgl.Marker.   */
+/* Estrutural (vale nos dois temas e nas duas skins); cores SO por token.      */
+/* O CSS do proprio mapbox-gl vem por <link> do CDN (injetado pelo loader).    */
+/* ========================================================================== */
+.rd-mbx-root {
+  overflow: hidden;
+}
+
+/* O estilo Standard ja da o clima do mapa: sem vinheta extra aqui. */
+.rd-map.rd-mbx-root::after {
+  display: none;
+}
+
+.rd-mbx-host,
+.rd-mbx-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+/* A Mapbox posiciona o elemento do marcador; so anotamos a intencao de anim. */
+.rd-mbx-marker {
+  will-change: transform;
+}
+
+.rd-mbx-marker.is-static {
+  pointer-events: none;
+}
+
+.rd-mbx-marker.is-interactive {
+  cursor: pointer;
+}
+
+/* Tooltip dos pins (equivalente ao tooltip do Leaflet), tokens V2 apenas. */
+.rd-mbx-tip {
+  position: absolute;
+  inset-block-end: calc(100% + .55rem);
+  inset-inline-start: 50%;
+  z-index: 5;
+  display: none;
+  padding: .32rem .55rem;
+  border: 1px solid var(--ros-border);
+  border-radius: .55rem;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font-size: .68rem;
+  line-height: 1.4;
+  white-space: nowrap;
+  text-align: center;
+  pointer-events: none;
+  transform: translateX(-50%);
+  box-shadow: 0 8px 22px rgba(17, 32, 25, .18);
+}
+
+.rd-mbx-marker.is-interactive:hover .rd-mbx-tip,
+.rd-mbx-marker.is-interactive:focus-visible .rd-mbx-tip,
+.rd-mbx-tip.is-open {
+  display: block;
+}
+
+/* Estado de carga/erro do script do Mapbox sobre a casca do mapa. */
+.rd-mbx-status {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-muted);
+  font-size: .8rem;
+  font-weight: 650;
+  text-align: center;
+}
+
+.rd-mbx-status.is-error {
+  color: var(--ros-danger);
+}
+
 /* leaflet-container dark: fundo do mapa enquanto tiles carregam. */
 [data-theme="dark"] [data-ui-version="2"] .rd-page .leaflet-container {
   background: #101815;
