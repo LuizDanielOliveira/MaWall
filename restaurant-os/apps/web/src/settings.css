@@ -35,7 +35,7 @@
   flex-direction: column;
   gap: 2px;
   padding: 10px;
-  border-radius: var(--radius);
+  border-radius: var(--ros-radius-lg);
   background: var(--ros-surface);
   border: 1px solid var(--ros-border);
   box-shadow: var(--ros-shadow-xs);
@@ -83,7 +83,7 @@
   flex-direction: column;
   gap: 14px;
   padding: 20px;
-  border-radius: var(--radius);
+  border-radius: var(--ros-radius-lg);
   background: var(--ros-surface);
   border: 1px solid var(--ros-border);
   box-shadow: var(--ros-shadow-xs);
@@ -247,7 +247,7 @@
   gap: 14px;
   margin-top: 6px;
   padding: 12px 16px;
-  border-radius: var(--radius-md);
+  border-radius: var(--ros-radius-sm);
   background: var(--ros-color-graphite-950);
   color: #fff;
   box-shadow: var(--ros-shadow-md);

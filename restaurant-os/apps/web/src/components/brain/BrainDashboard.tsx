@@ -130,8 +130,8 @@ function formatMinutesShort(min: number): string {
 /** Cor de carga: verde tranquilo → ambar sob pressao → vermelho critico. */
 function loadColor(pct: number): string {
   if (pct >= 85) return "var(--ros-danger)";
-  if (pct >= 50) return "var(--st-occupied)";
-  return "var(--st-available)";
+  if (pct >= 50) return "var(--ros-table-occupied)";
+  return "var(--ros-table-available)";
 }
 
 const ACTION_PERMISSION: Record<string, string> = {
@@ -478,14 +478,14 @@ export function BrainDashboard({
             value={String(data.vitals.filaPagamento)}
             label={t("brain.dashboard.vitals.paymentQueue")}
             sub={t("brain.dashboard.vitals.paymentTables", { count: data.vitals.filaPagamento })}
-            color={data.vitals.filaPagamento >= 3 ? "var(--ros-danger)" : "var(--st-available)"}
+            color={data.vitals.filaPagamento >= 3 ? "var(--ros-danger)" : "var(--ros-table-available)"}
           />
           <Gauge
             pct={Math.min(100, data.vitals.ritmoPedidos * 8)}
             value={`${data.vitals.ritmoPedidos}/h`}
             label={t("brain.dashboard.vitals.orderPace")}
             sub={t("brain.dashboard.vitals.lastHour")}
-            color="var(--st-progress)"
+            color="var(--ros-table-progress)"
           />
         </div>
       </section>

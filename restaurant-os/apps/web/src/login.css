@@ -230,115 +230,6 @@
   letter-spacing: 0.16em;
 }
 
-.login-visual-rail {
-  position: absolute;
-  z-index: 3;
-  top: 50%;
-  left: clamp(14px, 1.6vw, 28px);
-  color: rgba(241, 245, 238, 0.34);
-  font-family: var(--login-font-mono);
-  font-size: 8px;
-  letter-spacing: 0.21em;
-  text-transform: uppercase;
-  transform: translate(-50%, -50%) rotate(-90deg);
-  transform-origin: center;
-}
-
-.login-service-callout,
-.login-scene-status {
-  position: absolute;
-  z-index: 4;
-  display: flex;
-  align-items: center;
-  border: 1px solid rgba(206, 239, 217, 0.2);
-  background: rgba(7, 27, 20, 0.7);
-  color: #f4faf5;
-  box-shadow: 0 16px 42px rgba(2, 12, 8, 0.24);
-  backdrop-filter: blur(14px) saturate(1.1);
-  -webkit-backdrop-filter: blur(14px) saturate(1.1);
-}
-
-.login-service-callout {
-  gap: 10px;
-  min-width: 154px;
-  padding: 10px 13px;
-  border-radius: 12px;
-}
-
-.login-service-callout > i {
-  position: relative;
-  width: 9px;
-  height: 9px;
-  flex: 0 0 auto;
-  border: 2px solid #d7f8e2;
-  border-radius: 50%;
-  background: var(--login-signal);
-  box-shadow: 0 0 0 5px rgba(88, 213, 148, 0.13);
-}
-
-.login-service-callout > i::after {
-  position: absolute;
-  inset: -8px;
-  border: 1px solid rgba(88, 213, 148, 0.3);
-  border-radius: 50%;
-  content: "";
-  animation: login-service-ripple 2.8s ease-out infinite;
-}
-
-.login-service-callout > span {
-  display: grid;
-  gap: 2px;
-}
-
-.login-service-callout b {
-  font-size: 9.5px;
-  font-weight: 740;
-  letter-spacing: 0.015em;
-}
-
-.login-service-callout small {
-  color: rgba(228, 240, 231, 0.57);
-  font-family: var(--login-font-mono);
-  font-size: 7px;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-}
-
-.login-service-callout.is-floor {
-  top: 47%;
-  left: 51%;
-}
-
-.login-service-callout.is-kitchen {
-  top: 60%;
-  right: 5.5%;
-}
-
-.login-scene-status {
-  top: clamp(104px, 13vh, 138px);
-  right: clamp(34px, 4.5vw, 68px);
-  gap: 8px;
-  padding: 9px 12px;
-  border-radius: 999px;
-  color: rgba(241, 248, 243, 0.8);
-  font-family: var(--login-font-mono);
-  font-size: 7.5px;
-  font-weight: 650;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.login-scene-status > svg {
-  color: var(--login-signal);
-}
-
-.login-scene-status > i {
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: rgba(230, 242, 232, 0.38);
-}
-
 .login-visual-copy {
   position: absolute;
   z-index: 5;
@@ -349,28 +240,6 @@
   color: #f5f7f1;
 }
 
-.login-live {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  margin-bottom: 16px;
-  color: rgba(231, 243, 234, 0.72);
-  font-family: var(--login-font-mono);
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-}
-
-.login-live i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--login-signal);
-  box-shadow: 0 0 0 5px rgba(88, 213, 148, 0.12);
-  animation: login-green-pulse 2.5s ease-out infinite;
-}
-
 .login-visual-copy h2 {
   display: grid;
   gap: 1px;
@@ -378,7 +247,7 @@
   margin: 0;
   color: #f5f7f1;
   font-family: var(--login-font-display);
-  font-size: clamp(43px, 4.25vw, 70px);
+  font-size: clamp(32px, 3.2vw, 52px);
   font-weight: 620;
   letter-spacing: -0.062em;
   line-height: 0.96;
@@ -1123,30 +992,6 @@
 
 /* Motion ------------------------------------------------------------------- */
 
-@keyframes login-service-ripple {
-  0% {
-    opacity: 0.75;
-    transform: scale(0.58);
-  }
-
-  76%,
-  100% {
-    opacity: 0;
-    transform: scale(1.35);
-  }
-}
-
-@keyframes login-green-pulse {
-  0% {
-    box-shadow: 0 0 0 0 rgba(88, 213, 148, 0.34);
-  }
-
-  72%,
-  100% {
-    box-shadow: 0 0 0 9px rgba(88, 213, 148, 0);
-  }
-}
-
 @keyframes login-check-pop {
   50% {
     transform: scale(1.12);
@@ -1208,14 +1053,6 @@
     width: min(66%, 560px);
   }
 
-  .login-service-callout.is-floor {
-    left: 56%;
-  }
-
-  .login-service-callout.is-kitchen {
-    display: none;
-  }
-
   .login-access {
     padding-right: clamp(38px, 5vw, 64px);
     padding-left: clamp(38px, 5vw, 64px);
@@ -1238,7 +1075,7 @@
   }
 
   .login-visual-copy h2 {
-    font-size: 40px;
+    font-size: 32px;
   }
 
   .login-service-flow {
@@ -1253,9 +1090,7 @@
     padding-top: 6px;
   }
 
-  .login-service-flow li::after,
-  .login-service-callout,
-  .login-scene-status {
+  .login-service-flow li::after {
     display: none;
   }
 }
@@ -1303,17 +1138,15 @@
     width: min(70%, 480px);
   }
 
-  .login-live,
   .login-visual-copy > p,
   .login-service-flow,
-  .login-visual-footer,
-  .login-visual-rail {
+  .login-visual-footer {
     display: none;
   }
 
   .login-visual-copy h2 {
     max-width: 390px;
-    font-size: 32px;
+    font-size: 27px;
   }
 
   .login-visual-copy h2 em {
@@ -1378,14 +1211,8 @@
     width: min(82%, 420px);
   }
 
-  .login-live {
-    display: inline-flex;
-    margin-bottom: 10px;
-    font-size: 7px;
-  }
-
   .login-visual-copy h2 {
-    font-size: clamp(27px, 8vw, 35px);
+    font-size: clamp(23px, 6.5vw, 29px);
   }
 
   .login-access {
@@ -1655,14 +1482,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .login-human-scene-image,
-  .login-service-callout,
-  .login-scene-status {
+  .login-human-scene-image {
     transform: none !important;
   }
 
-  .login-service-callout > i::after,
-  .login-live i,
   .login-check input,
   .login-spinner {
     animation: none;
@@ -1693,14 +1516,7 @@
   font-size: var(--ros-text-2xs, 11px);
 }
 
-.login-visual :is(
-  .login-brand-code,
-  .login-visual-rail,
-  .login-service-callout b,
-  .login-service-callout small,
-  .login-scene-status,
-  .login-live
-) {
+.login-visual .login-brand-code {
   font-size: 10px;
 }
 

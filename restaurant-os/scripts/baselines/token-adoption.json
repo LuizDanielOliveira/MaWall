@@ -1,45 +1,9 @@
 {
   "generatedBy": "scripts/check-token-adoption.mjs",
-  "substrateBytes": 569638,
+  "substrateBytes": 493075,
   "areas": {
-    "components/brain": {
-      "legacyVarRefs": 5,
-      "tsxHexLiterals": 32
-    },
-    "components/table-action": {
-      "legacyVarRefs": 7,
-      "tsxHexLiterals": 0
-    },
-    "legacy-css/settings.css": {
-      "legacyVarRefs": 3,
-      "tsxHexLiterals": 0
-    },
-    "legacy-css/customers.css": {
-      "legacyVarRefs": 17,
-      "tsxHexLiterals": 0
-    },
     "legacy-css/admin.css": {
-      "legacyVarRefs": 3,
-      "tsxHexLiterals": 0
-    },
-    "legacy-css/reports.css": {
-      "legacyVarRefs": 10,
-      "tsxHexLiterals": 0
-    },
-    "pages": {
-      "legacyVarRefs": 6,
-      "tsxHexLiterals": 24
-    },
-    "ui": {
-      "legacyVarRefs": 4,
-      "tsxHexLiterals": 0
-    },
-    "components/floor-map": {
-      "legacyVarRefs": 5,
-      "tsxHexLiterals": 0
-    },
-    "features/floor": {
-      "legacyVarRefs": 6,
+      "legacyVarRefs": 0,
       "tsxHexLiterals": 0
     },
     "legacy-css/alerts.css": {
@@ -70,6 +34,10 @@
       "legacyVarRefs": 0,
       "tsxHexLiterals": 0
     },
+    "components/brain": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 32
+    },
     "components/cash": {
       "legacyVarRefs": 0,
       "tsxHexLiterals": 0
@@ -91,6 +59,10 @@
       "tsxHexLiterals": 16
     },
     "components/documents": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "components/floor-map": {
       "legacyVarRefs": 0,
       "tsxHexLiterals": 0
     },
@@ -146,6 +118,14 @@
       "legacyVarRefs": 0,
       "tsxHexLiterals": 0
     },
+    "components/table-action": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "legacy-css/customers.css": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
     "design-system": {
       "legacyVarRefs": 0,
       "tsxHexLiterals": 0
@@ -155,6 +135,10 @@
       "tsxHexLiterals": 0
     },
     "features/commerce": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "features/floor": {
       "legacyVarRefs": 0,
       "tsxHexLiterals": 0
     },
@@ -194,7 +178,23 @@
       "legacyVarRefs": 0,
       "tsxHexLiterals": 0
     },
+    "pages": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 24
+    },
     "realtime": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "legacy-css/reports.css": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "legacy-css/settings.css": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "ui": {
       "legacyVarRefs": 0,
       "tsxHexLiterals": 0
     },

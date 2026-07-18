@@ -739,12 +739,42 @@
 
 /* Tables ------------------------------------------------------------------ */
 
+/* Escada de status própria: o anel da mesa deriva dos tokens --ros-table-*
+ * (flipam com o tema), sem depender do vocabulário legado das skins. */
 .floor-editor-v2 .gmap-table {
-  border: 1.5px solid color-mix(in srgb, var(--glow) 58%, var(--ros-border));
+  --gmap-glow: var(--ros-table-available);
+}
+
+.floor-editor-v2 .gmap-table.table-status-occupied {
+  --gmap-glow: var(--ros-table-occupied);
+}
+
+.floor-editor-v2 .gmap-table.table-status-waiting-service {
+  --gmap-glow: var(--ros-table-service);
+}
+
+.floor-editor-v2 .gmap-table.table-status-order-in-progress {
+  --gmap-glow: var(--ros-table-progress);
+}
+
+.floor-editor-v2 .gmap-table.table-status-waiting-payment {
+  --gmap-glow: var(--ros-table-payment);
+}
+
+.floor-editor-v2 .gmap-table.table-status-dirty {
+  --gmap-glow: var(--ros-table-dirty);
+}
+
+.floor-editor-v2 .gmap-table.table-status-blocked {
+  --gmap-glow: var(--ros-table-blocked);
+}
+
+.floor-editor-v2 .gmap-table {
+  border: 1.5px solid color-mix(in srgb, var(--gmap-glow) 58%, var(--ros-border));
   border-radius: var(--ros-radius-md);
   background: rgba(255, 255, 255, 0.94);
   box-shadow:
-    0 0 0 0.25rem color-mix(in srgb, var(--glow) 11%, transparent),
+    0 0 0 0.25rem color-mix(in srgb, var(--gmap-glow) 11%, transparent),
     var(--ros-shadow-sm),
     var(--ros-inset-hairline);
   transition:
@@ -787,8 +817,8 @@
 }
 
 .floor-editor-v2 .gmap-seats i.is-filled {
-  background: var(--glow);
-  box-shadow: 0 0 0 0.15rem color-mix(in srgb, var(--glow) 18%, transparent);
+  background: var(--gmap-glow);
+  box-shadow: 0 0 0 0.15rem color-mix(in srgb, var(--gmap-glow) 18%, transparent);
 }
 
 .floor-editor-v2 .gmap-top strong {
@@ -807,8 +837,8 @@
 }
 
 .floor-editor-v2 .gmap-top em {
-  background: color-mix(in srgb, var(--glow) 13%, var(--ros-surface));
-  color: color-mix(in srgb, var(--glow) 62%, var(--ros-text));
+  background: color-mix(in srgb, var(--gmap-glow) 13%, var(--ros-surface));
+  color: color-mix(in srgb, var(--gmap-glow) 62%, var(--ros-text));
   font-size: 0.625rem;
 }
 

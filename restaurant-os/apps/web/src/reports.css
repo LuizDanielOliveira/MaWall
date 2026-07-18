@@ -288,7 +288,7 @@
   gap: 14px;
   flex-wrap: wrap;
   padding: 10px 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--ros-radius-sm);
   background: var(--ros-surface);
   border: 1px solid var(--ros-border);
   box-shadow: var(--ros-shadow-xs);
@@ -381,7 +381,7 @@
   grid-template-columns: minmax(280px, 0.95fr) minmax(340px, 1.2fr);
   gap: 14px;
   padding: 16px;
-  border-radius: var(--radius);
+  border-radius: var(--ros-radius-lg);
   background: var(--ros-surface);
   border: 1px solid var(--ros-border);
   box-shadow: var(--ros-shadow-xs);
@@ -438,7 +438,7 @@
 .rep-executive-facts span {
   min-width: 0;
   padding: 10px 12px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--ros-radius-xs);
   background: var(--ros-color-ivory-200);
   color: var(--ros-text-muted);
   font-size: 11px;
@@ -465,7 +465,7 @@
 .rep-reason {
   min-width: 0;
   padding: 11px 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--ros-radius-sm);
   border: 1px solid var(--ros-border);
   background: var(--ros-color-ivory-100);
 }
@@ -544,7 +544,7 @@
   flex-direction: column;
   min-width: 0;
   padding: 13px 15px;
-  border-radius: var(--radius-md);
+  border-radius: var(--ros-radius-sm);
   background: var(--ros-surface);
   border: 1px solid var(--ros-border);
   box-shadow: var(--ros-shadow-xs);
@@ -638,7 +638,7 @@
 
 .rep-section {
   padding: 16px 18px;
-  border-radius: var(--radius);
+  border-radius: var(--ros-radius-lg);
   background: var(--ros-surface);
   border: 1px solid var(--ros-border);
   box-shadow: var(--ros-shadow-xs);
@@ -671,7 +671,7 @@
 .rep-source-grid article {
   min-width: 0;
   padding: 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--ros-radius-sm);
   border: 1px solid var(--ros-border);
   background: var(--ros-color-ivory-100);
 }
@@ -701,7 +701,7 @@
 /* tabela */
 .rep-table-wrap {
   overflow-x: auto;
-  border-radius: var(--radius);
+  border-radius: var(--ros-radius-lg);
   border: 1px solid var(--ros-border);
   background: var(--ros-surface);
   box-shadow: var(--ros-shadow-xs);
@@ -907,7 +907,7 @@
   align-items: center;
   gap: 12px;
   padding: 14px 16px;
-  border-radius: var(--radius-lg, 17px);
+  border-radius: var(--ros-radius-md, 16px);
   border: 1px solid var(--ros-border);
   margin-bottom: 14px;
 }
@@ -949,7 +949,7 @@
   align-items: flex-start;
   gap: 11px;
   padding: 12px 14px;
-  border-radius: var(--radius-md, 13px);
+  border-radius: var(--ros-radius-sm, 12px);
   border: 1px solid var(--ros-border);
   background: var(--ros-surface);
 }

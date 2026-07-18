@@ -42,7 +42,7 @@ const delivery = [
   read("apps/web/src/components/delivery/RoutesDeliveries.tsx"),
   read("apps/web/src/components/delivery/CourierOperationsModal.tsx"),
 ].join("\n");
-const dashboard = read("apps/web/src/pages/OperationalDashboard.tsx");
+const overview = read("apps/web/src/features/overview/OverviewSection.tsx");
 const bell = read("apps/web/src/components/alerts/AlertsBell.tsx");
 const tableOperation = read(
   "apps/web/src/components/table-action/TableOperationModal.tsx",
@@ -85,10 +85,10 @@ const contracts = [
     "delivery reduced-motion mode",
   ],
   [
-    dashboard.includes("ros-overview-flow"),
+    overview.includes("ros-overview-flow"),
     "dashboard operational flow narrative",
   ],
-  [dashboard.includes("slice(0, 4)"), "dashboard decision density limit"],
+  [overview.includes("slice(0, 4)"), "dashboard decision density limit"],
   [
     bell.includes("prefers-reduced-motion: reduce") ||
       read("apps/web/src/components/alerts/alerts-bell.css").includes(

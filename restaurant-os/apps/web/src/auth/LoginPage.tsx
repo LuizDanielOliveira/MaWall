@@ -13,10 +13,8 @@ import {
   KeyRound,
   LockKeyhole,
   Mail,
-  Radio,
   RotateCcw,
   ShieldCheck,
-  Sparkles,
 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -182,53 +180,7 @@ export function LoginPage() {
             />
             <span className="login-human-scene-grade" />
             <span className="login-human-scene-grain" />
-
-            <motion.span
-              className="login-service-callout is-floor"
-              animate={reduceMotion ? undefined : { y: [0, -4, 0] }}
-              transition={{ duration: 4.8, repeat: Infinity, ease: "easeInOut" }}
-            >
-              <i />
-              <span>
-                <b>{t("auth.login.calloutFloorTitle")}</b>
-                <small>{t("auth.login.calloutFloorDesc")}</small>
-              </span>
-            </motion.span>
-
-            <motion.span
-              className="login-service-callout is-kitchen"
-              animate={reduceMotion ? undefined : { y: [0, 4, 0] }}
-              transition={{
-                duration: 5.6,
-                delay: 0.7,
-                repeat: Infinity,
-                ease: "easeInOut",
-              }}
-            >
-              <i />
-              <span>
-                <b>{t("auth.login.calloutKitchenTitle")}</b>
-                <small>{t("auth.login.calloutKitchenDesc")}</small>
-              </span>
-            </motion.span>
-
-            <motion.span
-              className="login-scene-status"
-              initial={reduceMotion ? false : { opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, delay: 0.8 }}
-            >
-              <Radio size={14} />
-              {t("auth.login.liveShift")}
-              <i />
-              <Sparkles size={13} />
-              {t("auth.login.sinapseWatching")}
-            </motion.span>
           </div>
-
-          <span className="login-visual-rail" aria-hidden="true">
-            Restaurant / control / system
-          </span>
 
           <motion.div
             className="login-visual-copy"
@@ -240,10 +192,6 @@ export function LoginPage() {
               ease: [0.22, 1, 0.36, 1],
             }}
           >
-            <span className="login-live">
-              <i aria-hidden="true" />
-              {t("app.brand.tagline")}
-            </span>
             <h2>
               {t("auth.login.heroTitle")}
               <em>{t("auth.login.heroTitleEm")}</em>

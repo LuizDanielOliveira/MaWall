@@ -64,7 +64,7 @@ export function councilActLabel(t: Translator, act: string): string {
 /** Cor de cada agente (tokens do DS). */
 export const AGENT_COLOR: Record<string, string> = {
   info: "var(--ros-info)",
-  violet: "var(--st-payment)",
+  violet: "var(--ros-table-payment)",
   cyan: "#3bb9c4",
   accent: "var(--ros-brand-strong)",
   amber: "var(--ros-warning)",

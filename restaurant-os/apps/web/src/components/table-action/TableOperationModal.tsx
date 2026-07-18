@@ -104,13 +104,13 @@ function statusLabel(t: TFunction, status: TableStatus) {
 }
 
 const statusToneVar: Record<TableStatus, string> = {
-  AVAILABLE: "var(--st-available)",
-  OCCUPIED: "var(--st-occupied)",
-  WAITING_SERVICE: "var(--st-service)",
-  ORDER_IN_PROGRESS: "var(--st-progress)",
-  WAITING_PAYMENT: "var(--st-payment)",
-  DIRTY: "var(--st-dirty)",
-  BLOCKED: "var(--st-blocked)",
+  AVAILABLE: "var(--ros-table-available)",
+  OCCUPIED: "var(--ros-table-occupied)",
+  WAITING_SERVICE: "var(--ros-table-service)",
+  ORDER_IN_PROGRESS: "var(--ros-table-progress)",
+  WAITING_PAYMENT: "var(--ros-table-payment)",
+  DIRTY: "var(--ros-table-dirty)",
+  BLOCKED: "var(--ros-table-blocked)",
 };
 
 function getPaymentMethods(

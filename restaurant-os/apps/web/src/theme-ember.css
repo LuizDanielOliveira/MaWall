@@ -244,26 +244,6 @@ a {
   text-transform: uppercase;
 }
 
-.realtime-indicator {
-  border-radius: 999px;
-}
-
-.realtime-indicator.is-active span {
-  --pulse-color: hsl(150 55% 45% / 0.5);
-  animation: ember-pulse-dot 2.4s ease-out infinite;
-}
-
-.secondary-action {
-  border-radius: 10px;
-  border: 1px solid var(--border-strong);
-}
-.secondary-action:hover {
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-sm);
-  border-color: var(--accent);
-  color: var(--accent-strong);
-}
-
 /* ----- Painéis e cartões genéricos --------------------------------------- */
 
 .panel {
@@ -271,42 +251,6 @@ a {
   border: 1px solid var(--border);
   box-shadow: var(--shadow-sm);
   animation: ember-rise 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.metrics-grid .metric-card {
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-  transition:
-    transform 0.2s ease,
-    box-shadow 0.2s ease,
-    border-color 0.2s ease;
-}
-
-.metrics-grid .metric-card:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-md);
-  border-color: var(--border-strong);
-}
-
-.metric-card strong {
-  font-family: var(--font-display);
-  letter-spacing: -0.03em;
-}
-
-.metric-card .metric-icon {
-  background: var(--accent-soft);
-  color: var(--accent-strong);
-  border-radius: 12px;
-}
-
-.summary-row {
-  border-radius: 11px;
-  transition: background 0.16s ease;
-}
-.summary-row:hover {
-  background: var(--surface-2);
 }
 
 /* =========================================================================== */

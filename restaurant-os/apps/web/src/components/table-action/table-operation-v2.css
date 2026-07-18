@@ -558,17 +558,6 @@
   margin-block-end: 12px;
 }
 
-.table-operation-v2 .salon-toast {
-  position: fixed;
-  inset-inline-start: 50%;
-  z-index: 2600;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  max-inline-size: min(520px, calc(100vw - 32px));
-  translate: -50% 0;
-}
-
 .table-operation-v2::before {
   content: "";
   position: absolute;
@@ -1542,15 +1531,6 @@
   color: var(--to-warning);
 }
 
-.table-operation-v2-backdrop .salon-toast {
-  inset-block-end: max(22px, env(safe-area-inset-bottom));
-  border: 1px solid rgb(255 255 255 / 14%);
-  border-radius: 14px;
-  background: var(--to-forest-950);
-  color: #fff;
-  box-shadow: 0 18px 48px rgb(4 24 17 / 30%);
-}
-
 /* Medium screens retain both panes, but give more room to the order. */
 @media (max-width: 1100px) {
   .table-operation-v2.salon-modal.is-work {
@@ -1769,11 +1749,6 @@
     padding: 18px 14px;
   }
 
-  .table-operation-v2-backdrop .salon-toast {
-    inline-size: calc(100vw - 24px);
-    justify-content: center;
-    text-align: center;
-  }
 }
 
 @media (max-width: 480px) {

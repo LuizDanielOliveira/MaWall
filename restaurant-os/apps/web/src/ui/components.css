@@ -160,7 +160,7 @@
   flex-direction: column;
   gap: 4px;
   padding: 16px;
-  border-radius: var(--radius-md, 13px);
+  border-radius: var(--ros-radius-sm, 12px);
   border: 1px solid var(--ros-border);
   background: var(--ros-surface);
   box-shadow: var(--ros-shadow-xs);
@@ -348,7 +348,7 @@ button.ds-metric-clickable {
   width: 100%;
   max-height: min(920px, calc(100dvh - 24px));
   background: var(--ros-surface);
-  border-radius: var(--radius-lg, 17px);
+  border-radius: var(--ros-radius-md, 16px);
   border: 1px solid var(--ros-border);
   box-shadow: var(--ros-shadow-md, 0 24px 80px rgba(15, 23, 42, 0.24));
   overflow: hidden;
@@ -618,7 +618,7 @@ button.ds-metric-clickable {
   display: inline-flex;
   gap: 2px;
   padding: 3px;
-  border-radius: var(--radius-md, 13px);
+  border-radius: var(--ros-radius-sm, 12px);
   background: var(--ros-color-ivory-200);
   border: 1px solid var(--ros-border);
   flex-wrap: wrap;
@@ -829,7 +829,7 @@ button.ds-metric-clickable {
 
   .ds-modal {
     max-height: calc(100dvh - 16px);
-    border-radius: var(--radius-lg, 17px);
+    border-radius: var(--ros-radius-md, 16px);
   }
 
   .ds-modal-head,

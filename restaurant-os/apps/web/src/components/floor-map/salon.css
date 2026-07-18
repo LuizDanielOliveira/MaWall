@@ -94,7 +94,7 @@
   flex-wrap: wrap;
   background: var(--ros-surface);
   border: 1px solid var(--ros-border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--ros-radius-md);
   box-shadow: var(--ros-shadow-xs);
   padding: 14px 18px;
 }
@@ -149,7 +149,7 @@
   flex-direction: column;
   background: linear-gradient(180deg, var(--ros-surface), var(--ros-canvas-soft));
   border: 1px solid var(--ros-border);
-  border-radius: var(--radius);
+  border-radius: var(--ros-radius-lg);
   box-shadow: var(--ros-shadow-xs);
   padding: 18px;
   position: relative;
@@ -642,7 +642,7 @@
     var(--ros-brand-strong),
     var(--ros-color-forest-800)
   );
-  border-radius: var(--radius-lg);
+  border-radius: var(--ros-radius-md);
   padding: 18px 20px;
   color: var(--ros-on-brand, #fff);
   box-shadow: var(--ros-shadow-brand);
@@ -827,7 +827,7 @@
 .salon-card {
   background: var(--ros-surface);
   border: 1px solid var(--ros-border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--ros-radius-md);
   box-shadow: var(--ros-shadow-xs);
   padding: 16px 18px;
 }
@@ -1100,7 +1100,7 @@
   max-width: 560px;
   max-height: 90vh;
   background: var(--ros-surface);
-  border-radius: var(--radius-lg);
+  border-radius: var(--ros-radius-md);
   border: 1px solid var(--ros-border);
   box-shadow: var(--ros-shadow-md);
   overflow: hidden;

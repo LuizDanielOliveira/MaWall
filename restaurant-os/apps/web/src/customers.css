@@ -59,7 +59,7 @@
 
 .cust-metric {
   padding: 14px 16px;
-  border-radius: var(--radius-md);
+  border-radius: var(--ros-radius-sm);
   background: var(--ros-surface);
   border: 1px solid var(--ros-border);
   box-shadow: var(--ros-shadow-xs);
@@ -96,7 +96,7 @@
   flex-direction: column;
   gap: 12px;
   padding: 14px;
-  border-radius: var(--radius);
+  border-radius: var(--ros-radius-lg);
   background: var(--ros-surface);
   border: 1px solid var(--ros-border);
   box-shadow: var(--ros-shadow-xs);
@@ -227,7 +227,7 @@
   flex-direction: column;
   gap: 16px;
   padding: 20px;
-  border-radius: var(--radius);
+  border-radius: var(--ros-radius-lg);
   background: var(--ros-surface);
   border: 1px solid var(--ros-border);
   box-shadow: var(--ros-shadow-xs);
@@ -296,7 +296,7 @@
 
 .cust-stat {
   padding: 11px 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--ros-radius-sm);
   background: var(--ros-color-ivory-100);
   border: 1px solid var(--ros-border);
 }
@@ -503,7 +503,7 @@
 
 .cust-modal {
   width: min(480px, 100%);
-  border-radius: var(--radius);
+  border-radius: var(--ros-radius-lg);
   background: var(--ros-surface);
   border: 1px solid var(--ros-border);
   box-shadow: var(--ros-shadow-md);
@@ -737,7 +737,7 @@
 
 .rsv-banner {
   padding: 11px 15px;
-  border-radius: var(--radius-md);
+  border-radius: var(--ros-radius-sm);
   background: var(--ros-brand-soft);
   border: 1px solid var(--ros-color-green-200);
   color: var(--ros-brand-strong);
@@ -759,7 +759,7 @@
   gap: 8px;
   padding: 0 14px;
   height: 56px;
-  border-radius: var(--radius-md);
+  border-radius: var(--ros-radius-sm);
   border: 1px solid var(--ros-border);
   background: var(--ros-surface);
   color: var(--ros-text-muted);
@@ -790,7 +790,7 @@
   justify-content: center;
   gap: 1px;
   padding: 9px 15px;
-  border-radius: var(--radius-md);
+  border-radius: var(--ros-radius-sm);
   background: var(--ros-surface);
   border: 1px solid var(--ros-border);
   box-shadow: var(--ros-shadow-xs);
@@ -835,7 +835,7 @@
   align-items: center;
   gap: 14px;
   padding: 13px 15px;
-  border-radius: var(--radius-md);
+  border-radius: var(--ros-radius-sm);
   background: var(--ros-surface);
   border: 1px solid var(--ros-border);
   box-shadow: var(--ros-shadow-xs);
@@ -1130,7 +1130,7 @@
   min-width: 0;
   min-height: 48px;
   padding: 0 14px;
-  border-radius: var(--radius-md);
+  border-radius: var(--ros-radius-sm);
   border: 1px solid var(--ros-border);
   background: var(--ros-surface);
   box-shadow: var(--ros-shadow-xs);
@@ -1165,7 +1165,7 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  border-radius: var(--radius-md);
+  border-radius: var(--ros-radius-sm);
   border: 1px solid var(--ros-border);
   background: var(--ros-surface);
   color: var(--ros-text-soft);
@@ -1209,7 +1209,7 @@
 .rsv-detail-panel,
 .rsv-capacity-panel {
   border: 1px solid var(--ros-border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--ros-radius-md);
   background: var(--ros-surface);
   box-shadow: var(--ros-shadow-xs);
 }
@@ -1252,7 +1252,7 @@
 .cust-modal select,
 .cust-modal textarea {
   border: 1px solid var(--ros-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--ros-radius-sm);
   background: var(--ros-surface);
   color: var(--ros-text);
   font: inherit;
@@ -1376,7 +1376,7 @@
   display: grid;
   gap: 4px;
   padding: 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--ros-radius-sm);
   border: 1px solid var(--ros-border);
   background: var(--ros-color-ivory-100);
   text-align: left;
@@ -1434,7 +1434,7 @@
 .rsv-detail-grid div,
 .rsv-capacity-grid div {
   padding: 10px;
-  border-radius: var(--radius-md);
+  border-radius: var(--ros-radius-sm);
   border: 1px solid var(--ros-border);
   background: var(--ros-color-ivory-100);
 }
@@ -1469,7 +1469,7 @@
 .rsv-detail-note {
   margin: 10px 0 0;
   padding: 10px 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--ros-radius-sm);
   background: var(--ros-color-ivory-100);
   color: var(--ros-text-soft);
   font-size: 12.5px;
@@ -1489,7 +1489,7 @@
   align-items: center;
   justify-content: center;
   gap: 7px;
-  border-radius: var(--radius-md);
+  border-radius: var(--ros-radius-sm);
   border: 1px solid var(--ros-border-strong);
   background: var(--ros-surface);
   color: var(--ros-text-soft);
