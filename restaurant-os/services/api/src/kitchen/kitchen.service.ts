@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -14,6 +15,11 @@ import {
 } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
+import {
+  lockCurrentAiActionLease,
+  markAiActionEffectCommitted,
+  type AiActionLease,
+} from '../database/ai-action-lease';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { StockService } from '../inventory/stock.service';
@@ -606,6 +612,158 @@ export class KitchenService {
         },
       );
     }
+
+    return fullTicket;
+  }
+
+  /**
+   * Fura a fila: o ticket passa a valer max(prioridade ativa)+1 na estação do
+   * escopo. Precondição otimista (status+updatedAt) contra corrida com bump;
+   * quando chamado pela IA, o lease é validado e o efeito marcado NA MESMA
+   * transação (contrato de ai-action-lease).
+   */
+  async prioritizeTicket(
+    user: JwtPayload,
+    scope: TicketScope,
+    ticketId: string,
+    dto: TicketActionDto = {},
+    actionLease?: AiActionLease,
+  ) {
+    const branchId = this.getBranchId(user);
+
+    const ticket = await this.getTicketForAction(
+      user.tenantId,
+      branchId,
+      scope,
+      ticketId,
+    );
+
+    if (
+      ticket.status !== KitchenTicketStatus.OPEN &&
+      ticket.status !== KitchenTicketStatus.IN_PREPARATION
+    ) {
+      throw new BadRequestException(
+        'Apenas tickets na fila ou em preparo podem ser priorizados',
+      );
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      if (
+        actionLease &&
+        !(await lockCurrentAiActionLease(
+          tx,
+          { tenantId: user.tenantId, branchId },
+          actionLease,
+        ))
+      ) {
+        throw new ConflictException(
+          'A tentativa da ação de IA expirou ou foi substituída.',
+        );
+      }
+
+      const top = await tx.kitchenTicket.aggregate({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          status: {
+            in: [KitchenTicketStatus.OPEN, KitchenTicketStatus.IN_PREPARATION],
+          },
+          kitchenStation: this.getStationWhere(scope),
+        },
+        _max: { priority: true },
+      });
+      const nextPriority = Math.max(
+        (top._max.priority ?? 0) + 1,
+        ticket.priority + 1,
+      );
+
+      const claimed = await tx.kitchenTicket.updateMany({
+        where: {
+          id: ticketId,
+          tenantId: user.tenantId,
+          branchId,
+          status: ticket.status,
+          updatedAt: ticket.updatedAt,
+        },
+        data: { priority: nextPriority },
+      });
+      if (claimed.count !== 1) {
+        throw new ConflictException(
+          'O ticket mudou enquanto a priorização era aplicada.',
+        );
+      }
+
+      await this.createTimelineEvent(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        tableSessionId: ticket.order.tableSessionId,
+        createdBy: user.sub,
+        type: `${scope}.ticket.prioritized`,
+        message: dto.note ?? `${this.scopeLabel(scope)} priorizou o preparo`,
+        metadata: {
+          ticketId,
+          stationId: ticket.kitchenStationId,
+          stationName: ticket.kitchenStation.name,
+          priority: nextPriority,
+        },
+      });
+
+      await this.domainEventsService.appendWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        aggregateType: 'KitchenTicket',
+        aggregateId: ticketId,
+        correlationId: ticket.order.tableSessionId,
+        causationId: actionLease?.executionId,
+        eventType: `${scope === 'bar' ? 'bar' : 'kitchen'}.ticket.prioritized`,
+        payload: {
+          ticketId,
+          orderId: ticket.orderId,
+          priority: nextPriority,
+          previousPriority: ticket.priority,
+        },
+        metadata: { source: 'KitchenService.prioritizeTicket' },
+        createdBy: user.sub,
+      });
+
+      if (
+        actionLease &&
+        !(await markAiActionEffectCommitted(
+          tx,
+          { tenantId: user.tenantId, branchId },
+          actionLease,
+        ))
+      ) {
+        throw new ConflictException(
+          'Não foi possível registrar o efeito da ação de IA.',
+        );
+      }
+
+      return tx.kitchenTicket.findFirst({
+        where: { id: ticketId, tenantId: user.tenantId, branchId },
+      });
+    });
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: `${scope}.ticket_prioritized`,
+      entity: 'KitchenTicket',
+      entityId: ticketId,
+      before: this.toJson({ priority: ticket.priority }),
+      after: this.toJson({ priority: updated?.priority ?? null }),
+    });
+
+    const fullTicket = await this.findOne(user, scope, ticketId);
+
+    this.emitTicketRealtime(
+      user,
+      branchId,
+      scope,
+      'ticket.updated',
+      fullTicket,
+    );
 
     return fullTicket;
   }

@@ -1,7 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { BackgroundJobLeaseExecutionContext } from '../../background-jobs/background-job-lease.service';
 import { PrismaService } from '../../database/prisma.service';
+import { InterventionExposureService } from '../exposure/intervention-exposure.service';
 import {
   opaqueOperationalRef,
   safeErrorDescriptor,
@@ -43,7 +44,8 @@ export class OutcomeEvaluationError extends Error {
 export interface OutcomeRefResult {
   ref: string;
   kind: string;
-  tableId: string;
+  /** Presente nas refs de mesa; refs de prazo (deadline:) não têm mesa. */
+  tableId?: string;
   resolved: boolean;
   /** Minutos entre a decisão e o desfecho (null quando não resolvida). */
   minutes: number | null;
@@ -78,6 +80,8 @@ export interface OrderSignal {
  * - table_service → mesa fez pedido OU saiu de WAITING_SERVICE (foi atendida)
  * - table_payment → mesa liberada (status → DIRTY/AVAILABLE = conta encerrada)
  * - table_dirty   → limpeza concluída (DIRTY → AVAILABLE)
+ * - deadline_breach → o prazo citado foi RESOLVIDO no mundo (item saiu) dentro
+ *   da janela — sinal vem de OperationalDeadline.resolvedAt.
  */
 export function evaluateDecisionOutcome(input: {
   decidedAt: Date;
@@ -85,6 +89,7 @@ export function evaluateDecisionOutcome(input: {
   refs: Array<{ ref: string; kind: string; tableId: string }>;
   statusChanges: StatusChangeSignal[];
   orders: OrderSignal[];
+  deadlineSignals?: Array<{ ref: string; resolvedAt: Date | null }>;
 }): DecisionOutcome {
   const windowEnd = new Date(
     input.decidedAt.getTime() + OUTCOME_MAX_AGE_MIN * 60_000,
@@ -144,6 +149,19 @@ export function evaluateDecisionOutcome(input: {
     };
   });
 
+  for (const signal of input.deadlineSignals ?? []) {
+    const resolvedAt =
+      signal.resolvedAt && inWindow(signal.resolvedAt)
+        ? signal.resolvedAt
+        : null;
+    perRef.push({
+      ref: signal.ref,
+      kind: 'deadline_breach',
+      resolved: resolvedAt !== null,
+      minutes: resolvedAt ? minutesAfter(resolvedAt) : null,
+    });
+  }
+
   const observed = perRef.length;
   const resolved = perRef.filter((entry) => entry.resolved).length;
 
@@ -176,7 +194,11 @@ type OutcomeCandidate = {
 export class OutcomeService {
   private readonly logger = new Logger(OutcomeService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional()
+    private readonly exposure?: InterventionExposureService,
+  ) {}
 
   /**
    * Compatibilidade com o monitor legado: mantém o retorno numérico, mas usa a
@@ -231,7 +253,8 @@ export class OutcomeService {
       try {
         const data = this.storedDecisionData(decision.decisionData);
         const refs = extractTableRefs(data);
-        if (refs.length === 0) {
+        const deadlineRefs = extractDeadlineRefs(data);
+        if (refs.length === 0 && deadlineRefs.length === 0) {
           const finalized = await this.writeOutcome(
             decision,
             {
@@ -283,6 +306,20 @@ export class OutcomeService {
           }),
         ]);
 
+        const deadlineRows =
+          deadlineRefs.length > 0
+            ? await this.prisma.operationalDeadline.findMany({
+                where: {
+                  id: { in: deadlineRefs.map((entry) => entry.deadlineId) },
+                  tenantId: decision.tenantId,
+                },
+                select: { id: true, resolvedAt: true },
+              })
+            : [];
+        const deadlineById = new Map(
+          deadlineRows.map((row) => [row.id, row.resolvedAt]),
+        );
+
         const outcome = evaluateDecisionOutcome({
           decidedAt: decision.createdAt,
           now,
@@ -291,6 +328,10 @@ export class OutcomeService {
           orders: orders.map((order) => ({
             tableId: order.session?.tableId ?? '',
             createdAt: order.createdAt,
+          })),
+          deadlineSignals: deadlineRefs.map((entry) => ({
+            ref: entry.ref,
+            resolvedAt: deadlineById.get(entry.deadlineId) ?? null,
           })),
         });
 
@@ -307,8 +348,19 @@ export class OutcomeService {
           outcome,
           options.execution,
         );
-        if (finalized) result.finalized += 1;
-        else result.deduplicated += 1;
+        if (finalized) {
+          result.finalized += 1;
+          // A3: propaga o desfecho para o funil de exposição (best-effort).
+          await this.exposure?.recordDecisionOutcome(
+            decision.tenantId,
+            decision.branchId,
+            decision.id,
+            outcome,
+            now,
+          );
+        } else {
+          result.deduplicated += 1;
+        }
       } catch (error) {
         options.execution?.signal.throwIfAborted();
         result.failed += 1;
@@ -462,6 +514,27 @@ export function aggregateResolution(dataList: unknown[]): ResolutionSummary {
         : null,
     byKind: byKindOut,
   };
+}
+
+/** Refs `deadline:<id>` citadas nas afirmações fundamentadas (kind deadline_breach). */
+export function extractDeadlineRefs(
+  data: StoredDecisionData,
+): Array<{ ref: string; deadlineId: string }> {
+  const seen = new Set<string>();
+  const refs: Array<{ ref: string; deadlineId: string }> = [];
+  const grounded = Array.isArray(data.grounded) ? data.grounded : [];
+  for (const statement of grounded) {
+    const evidenceRefs = Array.isArray(statement?.evidenceRefs)
+      ? statement.evidenceRefs
+      : [];
+    for (const ref of evidenceRefs) {
+      if (typeof ref !== 'string') continue;
+      if (!ref.startsWith('deadline:') || seen.has(ref)) continue;
+      seen.add(ref);
+      refs.push({ ref, deadlineId: ref.slice('deadline:'.length) });
+    }
+  }
+  return refs;
 }
 
 /** Refs `table:<id>` citadas nas afirmações fundamentadas, com o kind da evidência. */

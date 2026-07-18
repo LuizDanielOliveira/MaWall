@@ -59,6 +59,16 @@ export class KitchenController {
     return this.kitchenService.startTicket(user, 'kitchen', id, dto);
   }
 
+  @RequirePermissions('kitchen.item.start')
+  @Patch('tickets/:id/prioritize')
+  prioritize(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: TicketActionDto,
+  ) {
+    return this.kitchenService.prioritizeTicket(user, 'kitchen', id, dto);
+  }
+
   @RequirePermissions('kitchen.item.ready')
   @Patch('tickets/:id/ready')
   ready(

@@ -8,6 +8,11 @@ import { ProductType } from '@prisma/client';
 import type { Prisma } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
+import {
+  lockCurrentAiActionLease,
+  markAiActionEffectCommitted,
+  type AiActionLease,
+} from '../database/ai-action-lease';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { CreateProductDto } from './dto/create-product.dto';
@@ -352,6 +357,7 @@ export class ProductsService {
     user: JwtPayload,
     id: string,
     dto: UpdateProductAvailabilityDto,
+    actionLease?: AiActionLease,
   ) {
     const branchId = this.getBranchId(user);
 
@@ -373,11 +379,55 @@ export class ProductsService {
       );
     }
 
-    await this.prisma.product.update({
-      where: { id },
-      data: {
-        isAvailable: dto.isAvailable,
-      },
+    if (actionLease && current.isAvailable === dto.isAvailable) {
+      throw new ConflictException(
+        'A precondição da ação de IA não está mais vigente.',
+      );
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      if (
+        actionLease &&
+        !(await lockCurrentAiActionLease(
+          tx,
+          { tenantId: user.tenantId, branchId },
+          actionLease,
+        ))
+      ) {
+        throw new ConflictException(
+          'A tentativa da ação de IA expirou ou foi substituída.',
+        );
+      }
+
+      const claimed = await tx.product.updateMany({
+        where: {
+          id,
+          tenantId: user.tenantId,
+          branchId,
+          isAvailable: current.isAvailable,
+        },
+        data: {
+          isAvailable: dto.isAvailable,
+        },
+      });
+      if (claimed.count !== 1) {
+        throw new ConflictException(
+          'O produto mudou enquanto a disponibilidade era aplicada.',
+        );
+      }
+
+      if (
+        actionLease &&
+        !(await markAiActionEffectCommitted(
+          tx,
+          { tenantId: user.tenantId, branchId },
+          actionLease,
+        ))
+      ) {
+        throw new ConflictException(
+          'Não foi possível registrar o efeito da ação de IA.',
+        );
+      }
     });
 
     const product = await this.findOne(user, id);

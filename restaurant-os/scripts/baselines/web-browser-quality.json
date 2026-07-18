@@ -15206,7 +15206,7 @@
       }
     },
     "compact:/login": {
-      "signatureSha256": "8a83b9a05c26974493c96bb6dac78c23e4545720caf08b13187bc2a19e5ab7ff",
+      "signatureSha256": "94d5be263c7d4312f8ed051c95c04c4d6ba95d0e94e791e45bb07553ae9c4e1e",
       "contract": {
         "path": "/login",
         "viewport": "compact",
@@ -15219,7 +15219,7 @@
         },
         "mainVisible": true,
         "h1Text": "Entre no seu turno",
-        "stableVisibleTextLengthBand": 800,
+        "stableVisibleTextLengthBand": 640,
         "visibleInteractiveCount": 6,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
@@ -32476,7 +32476,7 @@
       }
     },
     "desktop:/login": {
-      "signatureSha256": "ba0645e995b56ec3ac4cbe94f27f42ce1413c5c9387430699e011a18c8c1a103",
+      "signatureSha256": "ce779643c1feae4624400e865b17a8ef8c889f552f6e486b45a51cdab0ea322a",
       "contract": {
         "path": "/login",
         "viewport": "desktop",
@@ -32489,7 +32489,7 @@
         },
         "mainVisible": true,
         "h1Text": "Entre no seu turno",
-        "stableVisibleTextLengthBand": 800,
+        "stableVisibleTextLengthBand": 640,
         "visibleInteractiveCount": 6,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
@@ -43946,7 +43946,7 @@
       }
     },
     "mobile:/login": {
-      "signatureSha256": "77480c7c3cd8b60628cbc893a2478b41bf23bb16169243ef77aa47670e7f8f23",
+      "signatureSha256": "88ad8c250f5c6ea4443ef5170a445e785ce89ccf0ee7e817963799bb8f584ed9",
       "contract": {
         "path": "/login",
         "viewport": "mobile",
@@ -43959,7 +43959,7 @@
         },
         "mainVisible": true,
         "h1Text": "Entre no seu turno",
-        "stableVisibleTextLengthBand": 416,
+        "stableVisibleTextLengthBand": 352,
         "visibleInteractiveCount": 6,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
@@ -61205,7 +61205,7 @@
       }
     },
     "short:/login": {
-      "signatureSha256": "152cd5cb546c174bf6f3b4ee58746fa1c84a85c76c121c3c88326d71b41b1cf3",
+      "signatureSha256": "7ba47c3812d3930b6a495c59e54b731698aac3301c832f847bec132c4861760e",
       "contract": {
         "path": "/login",
         "viewport": "short",
@@ -61218,7 +61218,7 @@
         },
         "mainVisible": true,
         "h1Text": "Entre no seu turno",
-        "stableVisibleTextLengthBand": 800,
+        "stableVisibleTextLengthBand": 640,
         "visibleInteractiveCount": 6,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
@@ -78475,7 +78475,7 @@
       }
     },
     "wide:/login": {
-      "signatureSha256": "0999b77fee17b11502d630f43c3c0606e401c0c02214942445a90146deb6ccba",
+      "signatureSha256": "f491282b70a2f4f991af1a5bea38c9b89401a67983fbec269dbc5ece7f1f2d2f",
       "contract": {
         "path": "/login",
         "viewport": "wide",
@@ -78488,7 +78488,7 @@
         },
         "mainVisible": true,
         "h1Text": "Entre no seu turno",
-        "stableVisibleTextLengthBand": 800,
+        "stableVisibleTextLengthBand": 640,
         "visibleInteractiveCount": 6,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,

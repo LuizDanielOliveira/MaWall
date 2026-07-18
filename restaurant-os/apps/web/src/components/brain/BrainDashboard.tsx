@@ -137,6 +137,9 @@ function loadColor(pct: number): string {
 const ACTION_PERMISSION: Record<string, string> = {
   "table.request_bill": "bill.request_payment",
   "table.mark_clean": "table.manage",
+  "kitchen.prioritize_ticket": "kitchen.item.start",
+  "menu.pause_item": "product.manage",
+  "inventory.create_purchase_draft": "inventory.manage",
 };
 
 const DAYPART_KEY: Record<string, string> = {
@@ -263,6 +266,16 @@ export function BrainDashboard({
     enabled: Boolean(token),
     staleTime: 5 * 60_000,
   });
+
+  // A4: escala sugerida — deriva do mesmo forecast, atualiza sozinha.
+  const laborQuery = useQuery({
+    queryKey: ["assistant", "labor-plan"],
+    queryFn: () => api.aiLaborPlan(token as string),
+    enabled: Boolean(token),
+    staleTime: 60_000,
+    refetchInterval: 5 * 60_000,
+  });
+  const laborPlan = laborQuery.data ?? null;
 
   const recommendations = briefing?.recommendations ?? [];
   const learnedKinds = (learning?.kinds ?? []).filter((k) => k.accepted + k.rejected > 0);
@@ -563,6 +576,62 @@ export function BrainDashboard({
               </div>
             ) : (
               <p className="bd-learning-empty">{t("brain.dashboard.forecast.empty")}</p>
+            )}
+          </section>
+
+          <section className="bd-panel">
+            <header className="bd-panel-head">
+              <Users size={16} />
+              <strong>{t("brain.dashboard.labor.title")}</strong>
+              <span className="bd-panel-hint">
+                {laborPlan
+                  ? t("brain.dashboard.labor.now", {
+                      tables: laborPlan.now.activeTables,
+                      waiters: laborPlan.now.waiters,
+                      kitchen: laborPlan.now.kitchen,
+                    })
+                  : t("brain.dashboard.forecast.collecting")}
+              </span>
+            </header>
+            {laborPlan ? (
+              <div className="bd-labor">
+                {laborPlan.windows.map((window) => (
+                  <div key={window.atMin} className="bd-labor-row">
+                    <span className="bd-forecast-at">
+                      {t("brain.dashboard.forecast.atMin", { min: window.atMin })}
+                    </span>
+                    <span className="bd-labor-tables">
+                      {t("brain.dashboard.labor.tables", {
+                        count: window.expectedActiveTables,
+                      })}
+                    </span>
+                    <strong className="bd-labor-staff">
+                      {t("brain.dashboard.labor.staff", {
+                        waiters: window.waiters,
+                        kitchen: window.kitchen,
+                      })}
+                    </strong>
+                    {window.waitersDelta > 0 && (
+                      <em className="bd-labor-delta">
+                        {t("brain.dashboard.labor.reinforce", {
+                          count: window.waitersDelta,
+                        })}
+                      </em>
+                    )}
+                  </div>
+                ))}
+                <p className="bd-forecast-foot">
+                  {t("brain.dashboard.labor.peak", {
+                    waiters: laborPlan.peak.waiters,
+                    kitchen: laborPlan.peak.kitchen,
+                    min: laborPlan.peak.atMin,
+                  })}
+                </p>
+              </div>
+            ) : (
+              <p className="bd-learning-empty">
+                {t("brain.dashboard.labor.empty")}
+              </p>
             )}
           </section>
 

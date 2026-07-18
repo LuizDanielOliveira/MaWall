@@ -1342,6 +1342,7 @@ function PurchasesView({
                     load={(token) =>
                       api.documents.purchaseOrder(token, purchase.id)
                     }
+                    escposPath={`purchase-orders/${purchase.id}`}
                     reference={{ type: "purchase_order", id: purchase.id }}
                     permission="document.print_purchase_order"
                     label={t("inventory.center.purchases.print")}

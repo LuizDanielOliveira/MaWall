@@ -25,6 +25,9 @@ const MAX_HISTORY = 20;
 const ACTION_KIND: Record<ActionKey, string> = {
   'table.request_bill': 'table_payment',
   'table.mark_clean': 'table_dirty',
+  'kitchen.prioritize_ticket': 'deadline_breach',
+  'menu.pause_item': 'menu',
+  'inventory.create_purchase_draft': 'stock',
 };
 
 export interface AutonomyRung {

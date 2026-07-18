@@ -27,7 +27,8 @@ import { FloorSection } from "../features/floor/FloorSection";
 import { ProductionSection } from "../features/operations/ProductionSection";
 import { TablesSection } from "../features/operations/TablesSection";
 import { OverviewSection } from "../features/overview/OverviewSection";
-import { getOperationalProfile, LoadingPanel } from "./operational-shared";
+import { getOperationalProfile } from "./operational-shared";
+import { LoadingPanel } from "./LoadingPanel";
 import "../features/overview/overview-v2.css";
 import "../features/operations/operations-v2.css";
 

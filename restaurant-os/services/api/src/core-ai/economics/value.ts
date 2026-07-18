@@ -22,6 +22,7 @@ export const UNIT_MINUTES: Record<string, number> = {
   forecast: 5, // preparo antecipado do salão
   pattern: 5,
   stock: 15, // ruptura evitada com reposição a tempo
+  menu: 4, // item problemático pausado/reposicionado sem fricção
 };
 
 /** Tipos que GIRAM mesa → abrem chance de um giro extra (protege receita). */

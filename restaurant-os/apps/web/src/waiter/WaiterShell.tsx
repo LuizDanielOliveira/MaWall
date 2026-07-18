@@ -2,6 +2,7 @@ import {
   Activity,
   BellRing,
   ClipboardList,
+  CloudOff,
   LayoutGrid,
   LogOut,
   Radio,
@@ -9,11 +10,22 @@ import {
   Vibrate,
   VibrateOff,
 } from "lucide-react";
-import { useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../auth/auth-context";
 import { haptic, hapticsEnabled, setHapticsEnabled } from "../lib/haptics";
+import {
+  flushOfflineQueue,
+  registerOfflineFlushToken,
+  useOfflineQueue,
+} from "./offline-queue";
 import {
   isWaiterOnly,
   prioritiesFromTables,
@@ -22,8 +34,20 @@ import {
 
 export function WaiterShell() {
   const { t } = useTranslation();
-  const { user, logout } = useAuth();
+  const { user, logout, token } = useAuth();
   const { data: tables } = useWaiterTables();
+  const offline = useOfflineQueue();
+
+  // M4: token corrente registrado para o auto-flush do evento `online`;
+  // ao montar com fila pendente, tenta sincronizar de imediato.
+  useEffect(() => {
+    registerOfflineFlushToken(token ?? null);
+    if (token && offline.pending.length > 0 && !offline.flushing) {
+      void flushOfflineQueue(token);
+    }
+    return () => registerOfflineFlushToken(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
   const location = useLocation();
   const firstName =
     (user?.name ?? "").split(" ")[0] || t("waiter.shell.waiterFallback");
@@ -127,6 +151,24 @@ export function WaiterShell() {
           </span>
         </div>
         <div className="wt-header-right">
+          {offline.pending.length > 0 && (
+            <button
+              type="button"
+              className="wt-offline-badge"
+              onClick={() => token && void flushOfflineQueue(token)}
+              aria-live="polite"
+              aria-label={t("waiter.offline.pendingAria", {
+                count: offline.pending.length,
+              })}
+            >
+              <CloudOff size={14} />
+              {offline.flushing
+                ? t("waiter.offline.syncing")
+                : t("waiter.offline.pending", {
+                    count: offline.pending.length,
+                  })}
+            </button>
+          )}
           <span className="wt-user">
             {t("waiter.shell.hello", { name: firstName })}
           </span>

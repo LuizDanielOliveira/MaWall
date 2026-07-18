@@ -448,6 +448,16 @@ const enUS: TranslationResource = {
       hello: "Hi, {{name}}",
       mainNavAria: "Main navigation",
     },
+    offline: {
+      sendOrder: "Send order",
+      pending_one: "{{count}} pending",
+      pending_other: "{{count}} pending",
+      pendingAria_one:
+        "{{count}} action waiting for connection — tap to sync",
+      pendingAria_other:
+        "{{count}} actions waiting for connection — tap to sync",
+      syncing: "Syncing…",
+    },
     haptics: {
       enable: "Enable vibration",
       disable: "Disable vibration",
@@ -2392,6 +2402,25 @@ const enUS: TranslationResource = {
       user: "user {{id}}",
       received: "Received {{amount}} · change {{change}}",
     },
+    pix: {
+      button: "Integrated Pix (QR)",
+      creating: "Creating charge…",
+      disabled:
+        "Integrated Pix is off — configure PagSeguro in the server credentials.",
+      createError: "Could not create the Pix charge.",
+      title: "Pix charge",
+      dialogAria: "Integrated Pix charge",
+      close: "Close",
+      qrAlt: "Pix QR Code",
+      copy: "Copy the copy-and-paste code",
+      copied: "Pix code copied.",
+      copyError: "Could not copy the code.",
+      waiting: "Waiting for payment…",
+      paidSettling: "Paid! Registering on the bill…",
+      settled: "Pix received and registered on the bill.",
+      expired: "Charge expired — create a new one.",
+      failed: "Charge failed at the provider.",
+    },
     paymentForm: {
       errorAmount: "Enter an amount greater than zero.",
       errorOverRemaining: "The amount entered is greater than the bill remainder.",
@@ -3331,6 +3360,17 @@ const enUS: TranslationResource = {
         paymentTables_other: "{{count}} tables",
         orderPace: "Order pace",
         lastHour: "last hour",
+      },
+      labor: {
+        title: "Suggested staffing",
+        now: "now: {{tables}} tables · {{waiters}} floor + {{kitchen}} kitchen",
+        tables_one: "{{count}} table",
+        tables_other: "{{count}} tables",
+        staff: "{{waiters}} floor + {{kitchen}} kitchen",
+        reinforce_one: "reinforce +{{count}}",
+        reinforce_other: "reinforce +{{count}}",
+        peak: "Window peak: {{waiters}} on the floor and {{kitchen}} in the kitchen at +{{min}}min.",
+        empty: "No occupancy forecast yet — staffing shows up along with the house pattern.",
       },
       forecast: {
         title: "Floor forecast",
@@ -5473,6 +5513,10 @@ const enUS: TranslationResource = {
       close: "Close",
       print: "Print",
       reprint: "Reprint",
+      thermal: "Thermal",
+      thermalPrinting: "Printing…",
+      thermalDone: "Sent to thermal printer",
+      thermalError: "Thermal print failed — try again",
     },
     print: {
       defaultLabel: "Print",

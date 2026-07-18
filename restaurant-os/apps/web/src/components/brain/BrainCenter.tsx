@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api, type AiVerdict } from "../../lib/api";
+import "./brain-legacy.css";
 import { BrainDashboard } from "./BrainDashboard";
 import { BrainChat } from "./BrainChat";
 import { useImmersiveUniverse } from "./immersive-data";

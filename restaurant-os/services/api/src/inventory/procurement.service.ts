@@ -7,6 +7,11 @@ import {
 import { Prisma, PurchaseOrderStatus } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
+import {
+  lockCurrentAiActionLease,
+  markAiActionEffectCommitted,
+  type AiActionLease,
+} from '../database/ai-action-lease';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { CreatePurchaseOrderDto } from './dto/purchase-order.dto';
@@ -123,7 +128,15 @@ export class ProcurementService {
     return records.map((record) => this.serializePurchaseOrder(record));
   }
 
-  async createPurchaseOrder(user: JwtPayload, dto: CreatePurchaseOrderDto) {
+  async createPurchaseOrder(
+    user: JwtPayload,
+    dto: CreatePurchaseOrderDto,
+    options?: {
+      /** DRAFT = sugestão para revisão do comprador (ação de IA). */
+      status?: Extract<PurchaseOrderStatus, 'DRAFT' | 'ORDERED'>;
+      actionLease?: AiActionLease;
+    },
+  ) {
     const branchId = this.getBranchId(user);
     if (dto.supplierId) {
       const supplier = await this.prisma.supplier.findFirst({
@@ -157,28 +170,59 @@ export class ProcurementService {
       (total, item) => total + Math.round(item.quantity * item.unitCostCents),
       0,
     );
-    const purchaseOrder = await this.prisma.purchaseOrder.create({
-      data: {
-        tenantId: user.tenantId,
-        branchId,
-        supplierId: dto.supplierId ?? null,
-        status: PurchaseOrderStatus.ORDERED,
-        totalCents,
-        notes: this.normalizeText(dto.notes),
-        createdBy: user.sub,
-        items: {
-          create: dto.items.map((item) => ({
-            ingredientId: item.ingredientId,
-            quantity: item.quantity,
-            unitCostCents: item.unitCostCents,
-            totalCents: Math.round(item.quantity * item.unitCostCents),
-          })),
+    const actionLease = options?.actionLease;
+    const purchaseOrder = await this.prisma.$transaction(async (tx) => {
+      if (
+        actionLease &&
+        !(await lockCurrentAiActionLease(
+          tx,
+          { tenantId: user.tenantId, branchId },
+          actionLease,
+        ))
+      ) {
+        throw new ConflictException(
+          'A tentativa da ação de IA expirou ou foi substituída.',
+        );
+      }
+
+      const created = await tx.purchaseOrder.create({
+        data: {
+          tenantId: user.tenantId,
+          branchId,
+          supplierId: dto.supplierId ?? null,
+          status: options?.status ?? PurchaseOrderStatus.ORDERED,
+          totalCents,
+          notes: this.normalizeText(dto.notes),
+          createdBy: user.sub,
+          items: {
+            create: dto.items.map((item) => ({
+              ingredientId: item.ingredientId,
+              quantity: item.quantity,
+              unitCostCents: item.unitCostCents,
+              totalCents: Math.round(item.quantity * item.unitCostCents),
+            })),
+          },
         },
-      },
-      include: {
-        supplier: true,
-        items: { include: { ingredient: true } },
-      },
+        include: {
+          supplier: true,
+          items: { include: { ingredient: true } },
+        },
+      });
+
+      if (
+        actionLease &&
+        !(await markAiActionEffectCommitted(
+          tx,
+          { tenantId: user.tenantId, branchId },
+          actionLease,
+        ))
+      ) {
+        throw new ConflictException(
+          'Não foi possível registrar o efeito da ação de IA.',
+        );
+      }
+
+      return created;
     });
     await this.auditLogService.create({
       tenantId: user.tenantId,

@@ -21,6 +21,7 @@ import { OrdersModule } from './orders/orders.module';
 import { BarModule } from './bar/bar.module';
 import { KitchenModule } from './kitchen/kitchen.module';
 import { BillsModule } from './bills/bills.module';
+import { PaymentsModule } from './payments/payments.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { ModifierGroupsModule } from './modifier-groups/modifier-groups.module';
 import { InventoryModule } from './inventory/inventory.module';
@@ -117,6 +118,7 @@ import { OnboardingModule } from './onboarding/onboarding.module';
     KitchenModule,
     BarModule,
     BillsModule,
+    PaymentsModule,
     DocumentsModule,
     RealtimeModule,
   ],

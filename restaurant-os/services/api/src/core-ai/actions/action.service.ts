@@ -5,6 +5,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
@@ -16,6 +17,12 @@ import { AuditLogService } from '../../audit/audit.service';
 import { UsersService } from '../../users/users.service';
 import { TablesService } from '../../tables/tables.service';
 import { BillsService } from '../../bills/bills.service';
+import { KitchenService } from '../../kitchen/kitchen.service';
+import { ProductsService } from '../../products/products.service';
+import { ProcurementService } from '../../inventory/procurement.service';
+import { MenuIntelService } from '../menu/menu-intel.service';
+import { DemandService } from '../stock/demand.service';
+import { InterventionExposureService } from '../exposure/intervention-exposure.service';
 import {
   DomainEventsService,
   NOOP_DOMAIN_EVENTS,
@@ -43,7 +50,12 @@ import type { Evidence, Statement } from '../guard/truth-guard';
  * - Ações financeiras (registrar pagamento, fechar caixa) ficam FORA do v1.
  */
 
-export type ActionKey = 'table.request_bill' | 'table.mark_clean';
+export type ActionKey =
+  | 'table.request_bill'
+  | 'table.mark_clean'
+  | 'kitchen.prioritize_ticket'
+  | 'menu.pause_item'
+  | 'inventory.create_purchase_draft';
 
 export interface ActionRecoveryResult {
   recoveredExecutions: number;
@@ -72,14 +84,38 @@ export const ACTION_CATALOG: Record<ActionKey, ActionCatalogEntry> = {
     label: 'Marcar limpa',
     permission: 'table.manage',
   },
+  'kitchen.prioritize_ticket': {
+    label: 'Priorizar preparo',
+    permission: 'kitchen.item.start',
+  },
+  'menu.pause_item': {
+    label: 'Pausar item do cardápio',
+    permission: 'product.manage',
+  },
+  'inventory.create_purchase_draft': {
+    label: 'Criar rascunho de compra',
+    permission: 'inventory.manage',
+  },
 };
 
 /** Mapeamento determinístico: tipo da evidência → ação do catálogo. */
 export function actionKeyForKind(kind: string | undefined): ActionKey | null {
   if (kind === 'table_payment') return 'table.request_bill';
   if (kind === 'table_dirty') return 'table.mark_clean';
+  if (kind === 'deadline_breach') return 'kitchen.prioritize_ticket';
+  if (kind === 'menu') return 'menu.pause_item';
+  if (kind === 'stock') return 'inventory.create_purchase_draft';
   return null;
 }
+
+/** Prefixo de ref exigido para cada ação — o alvo vem da própria evidência. */
+export const ACTION_REF_PREFIX: Record<ActionKey, string> = {
+  'table.request_bill': 'table:',
+  'table.mark_clean': 'table:',
+  'kitchen.prioritize_ticket': 'deadline:',
+  'menu.pause_item': 'menu:',
+  'inventory.create_purchase_draft': 'stock:',
+};
 
 export const RECOMMENDATION_TTL_MIN = 15;
 
@@ -97,19 +133,19 @@ function systemUser(tenantId: string, branchId: string): JwtPayload {
   };
 }
 
-type BaseActionData = {
+type TableBaseActionData = {
   tableId: string;
   ref: string;
   decisionId: string;
 };
 
-type MarkCleanActionData = BaseActionData & {
+type MarkCleanActionData = TableBaseActionData & {
   actionKey: 'table.mark_clean';
   expectedTableStatus: 'DIRTY';
   expectedTableUpdatedAt: string;
 };
 
-type RequestBillActionData = BaseActionData & {
+type RequestBillActionData = TableBaseActionData & {
   actionKey: 'table.request_bill';
   tableSessionId: string;
   billId: string;
@@ -117,7 +153,41 @@ type RequestBillActionData = BaseActionData & {
   expectedBillUpdatedAt: string;
 };
 
-type ActionData = MarkCleanActionData | RequestBillActionData;
+type PrioritizeTicketActionData = {
+  actionKey: 'kitchen.prioritize_ticket';
+  ref: string; // deadline:<operationalDeadlineId>
+  decisionId: string;
+  deadlineId: string;
+  ticketId: string;
+  ticketScope: 'kitchen' | 'bar';
+  expectedTicketStatus: 'OPEN' | 'IN_PREPARATION';
+  expectedTicketUpdatedAt: string;
+};
+
+type PauseMenuItemActionData = {
+  actionKey: 'menu.pause_item';
+  ref: string; // menu:<productId>
+  decisionId: string;
+  productId: string;
+  expectedAvailable: true;
+  expectedProductUpdatedAt: string;
+};
+
+type PurchaseDraftActionData = {
+  actionKey: 'inventory.create_purchase_draft';
+  ref: string; // stock:<ingredientId>
+  decisionId: string;
+  ingredientId: string;
+  quantity: number;
+  unitCostCents: number;
+};
+
+type ActionData =
+  | MarkCleanActionData
+  | RequestBillActionData
+  | PrioritizeTicketActionData
+  | PauseMenuItemActionData
+  | PurchaseDraftActionData;
 
 export const AI_ACTION_POLICY_VERSION = '2026-07-13.v2';
 export const AI_ACTION_STALE_MS = 60_000;
@@ -152,7 +222,14 @@ export class ActionService {
     private readonly tables: TablesService,
     private readonly bills: BillsService,
     private readonly usage: UsageReservationsService,
+    private readonly kitchen: KitchenService,
+    private readonly products: ProductsService,
+    private readonly procurement: ProcurementService,
+    private readonly menuIntel: MenuIntelService,
+    private readonly demand: DemandService,
     private readonly domainEvents: DomainEventsService = NOOP_DOMAIN_EVENTS,
+    @Optional()
+    private readonly exposure?: InterventionExposureService,
   ) {}
 
   /**
@@ -173,17 +250,19 @@ export class ActionService {
     try {
       const candidates: Array<{
         description: string;
-        tableId: string;
+        targetId: string;
         actionKey: ActionKey;
       }> = [];
       const seen = new Set<string>();
 
       for (const item of evidence) {
-        if (!item.ref.startsWith('table:')) continue;
         const actionKey = actionKeyForKind(item.kind);
         if (!actionKey) continue;
-        const tableId = item.ref.slice('table:'.length);
-        const dedupeKey = `${actionKey}|${tableId}`;
+        const prefix = ACTION_REF_PREFIX[actionKey];
+        if (!item.ref.startsWith(prefix)) continue;
+        const targetId = item.ref.slice(prefix.length);
+        if (!targetId) continue;
+        const dedupeKey = `${actionKey}|${targetId}`;
         if (seen.has(dedupeKey)) continue;
         seen.add(dedupeKey);
         const statement = statements.find((candidate) =>
@@ -191,7 +270,7 @@ export class ActionService {
         );
         candidates.push({
           description: statement?.text ?? item.summary,
-          tableId,
+          targetId,
           actionKey,
         });
       }
@@ -212,12 +291,12 @@ export class ActionService {
       const aliveKeys = new Set(
         alive.map((row) => {
           const data = this.parseActionData(row.actionData, row.actionKey);
-          return data ? `${data.actionKey}|${data.tableId}` : '';
+          return data ? `${data.actionKey}|${this.targetIdOf(data)}` : '';
         }),
       );
 
       for (const candidate of candidates) {
-        const dedupeKey = `${candidate.actionKey}|${candidate.tableId}`;
+        const dedupeKey = `${candidate.actionKey}|${candidate.targetId}`;
         if (aliveKeys.has(dedupeKey)) continue;
         const actionData = await this.snapshotActionData(
           tenantId,
@@ -281,6 +360,15 @@ export class ActionService {
               ),
             },
           });
+          // A3: o funil de exposição nasce na MESMA transação da recomendação.
+          await this.exposure?.recordEligibleWithin(tx, {
+            tenantId,
+            branchId,
+            recommendationId: created.id,
+            decisionLogId: decisionId,
+            metricKey: candidate.actionKey,
+            now,
+          });
           const finalized = await this.usage.finalizeWithin(
             tx,
             tenantId,
@@ -314,7 +402,7 @@ export class ActionService {
       where: { tenantId, branchId, status: 'PENDING', expiresAt: { lte: now } },
       data: { status: 'EXPIRED' },
     });
-    return this.prisma.aiRecommendation.findMany({
+    const rows = await this.prisma.aiRecommendation.findMany({
       where: {
         tenantId,
         branchId,
@@ -334,6 +422,14 @@ export class ActionService {
         createdAt: true,
       },
     });
+    // A3: servidas ao operador = expostas (best-effort, nunca bloqueia).
+    await this.exposure?.markExposed(
+      tenantId,
+      branchId,
+      rows.map((row) => row.id),
+      now,
+    );
+    return rows;
   }
 
   async apply(user: JwtPayload, recommendationId: string) {
@@ -391,6 +487,12 @@ export class ActionService {
       }
     }
     await this.recordVerdict(user, data.decisionId, 'ACCEPTED', catalog.label);
+    await this.exposure?.markAccepted(
+      user.tenantId,
+      branchId,
+      recommendation.id,
+      true,
+    );
 
     return {
       id: recommendation.id,
@@ -424,7 +526,7 @@ export class ActionService {
       return {
         ...receipt,
         actionKey: data.actionKey,
-        tableId: data.tableId,
+        targetId: this.targetIdOf(data),
         label: catalog.label,
       };
     }
@@ -440,7 +542,7 @@ export class ActionService {
       return {
         ...receipt,
         actionKey: data.actionKey,
-        tableId: data.tableId,
+        targetId: this.targetIdOf(data),
         label: catalog.label,
       };
     }
@@ -489,7 +591,7 @@ export class ActionService {
       status: 'APPLIED' as const,
       idempotent: false,
       actionKey: data.actionKey,
-      tableId: data.tableId,
+      targetId: this.targetIdOf(data),
       label: catalog.label,
     };
   }
@@ -528,9 +630,15 @@ export class ActionService {
       action: 'ai.recommendation.dismiss',
       entity: 'AiRecommendation',
       entityId: recommendation.id,
-      metadata: { actionKey: data.actionKey, tableId: data.tableId },
+      metadata: { actionKey: data.actionKey, targetId: this.targetIdOf(data) },
     });
     await this.recordVerdict(user, data.decisionId, 'REJECTED', catalog.label);
+    await this.exposure?.markAccepted(
+      user.tenantId,
+      branchId,
+      recommendation.id,
+      false,
+    );
 
     return { id: recommendation.id, status: 'DISMISSED' as const };
   }
@@ -593,18 +701,14 @@ export class ActionService {
     tenantId: string,
     branchId: string,
     decisionId: string,
-    candidate: { tableId: string; actionKey: ActionKey },
+    candidate: { targetId: string; actionKey: ActionKey },
   ): Promise<ActionData | null> {
-    const base = {
-      tableId: candidate.tableId,
-      ref: `table:${candidate.tableId}`,
-      decisionId,
-    };
+    const ref = `${ACTION_REF_PREFIX[candidate.actionKey]}${candidate.targetId}`;
 
     if (candidate.actionKey === 'table.mark_clean') {
       const table = await this.prisma.restaurantTable.findFirst({
         where: {
-          id: candidate.tableId,
+          id: candidate.targetId,
           tenantId,
           branchId,
           status: 'DIRTY',
@@ -614,35 +718,157 @@ export class ActionService {
       });
       if (!table) return null;
       return {
-        ...base,
+        tableId: candidate.targetId,
+        ref,
+        decisionId,
         actionKey: candidate.actionKey,
         expectedTableStatus: 'DIRTY',
         expectedTableUpdatedAt: table.updatedAt.toISOString(),
       };
     }
 
-    const session = await this.prisma.tableSession.findFirst({
-      where: {
-        tenantId,
-        branchId,
-        tableId: candidate.tableId,
-        status: 'OPEN',
-      },
-      orderBy: { openedAt: 'desc' },
-      select: {
-        id: true,
-        bill: { select: { id: true, status: true, updatedAt: true } },
-      },
+    if (candidate.actionKey === 'table.request_bill') {
+      const session = await this.prisma.tableSession.findFirst({
+        where: {
+          tenantId,
+          branchId,
+          tableId: candidate.targetId,
+          status: 'OPEN',
+        },
+        orderBy: { openedAt: 'desc' },
+        select: {
+          id: true,
+          bill: { select: { id: true, status: true, updatedAt: true } },
+        },
+      });
+      if (!session?.bill || session.bill.status !== 'OPEN') return null;
+      return {
+        tableId: candidate.targetId,
+        ref,
+        decisionId,
+        actionKey: candidate.actionKey,
+        tableSessionId: session.id,
+        billId: session.bill.id,
+        expectedBillStatus: 'OPEN',
+        expectedBillUpdatedAt: session.bill.updatedAt.toISOString(),
+      };
+    }
+
+    if (candidate.actionKey === 'kitchen.prioritize_ticket') {
+      // deadline:<id> (streamType OrderItem) → ticket ativo que contém o item.
+      const deadline = await this.prisma.operationalDeadline.findFirst({
+        where: {
+          id: candidate.targetId,
+          tenantId,
+          status: 'BREACHED',
+          streamType: 'OrderItem',
+          OR: [{ branchId }, { branchId: null }],
+        },
+        select: { streamId: true },
+      });
+      if (!deadline) return null;
+      const ticketItem = await this.prisma.kitchenTicketItem.findFirst({
+        where: {
+          orderItemId: deadline.streamId,
+          kitchenTicket: {
+            tenantId,
+            branchId,
+            status: { in: ['OPEN', 'IN_PREPARATION'] },
+          },
+        },
+        select: {
+          kitchenTicket: {
+            select: {
+              id: true,
+              status: true,
+              updatedAt: true,
+              kitchenStation: { select: { type: true } },
+            },
+          },
+        },
+      });
+      const ticket = ticketItem?.kitchenTicket;
+      if (!ticket) return null;
+      return {
+        ref,
+        decisionId,
+        actionKey: candidate.actionKey,
+        deadlineId: candidate.targetId,
+        ticketId: ticket.id,
+        ticketScope: ticket.kitchenStation.type === 'BAR' ? 'bar' : 'kitchen',
+        expectedTicketStatus: ticket.status as 'OPEN' | 'IN_PREPARATION',
+        expectedTicketUpdatedAt: ticket.updatedAt.toISOString(),
+      };
+    }
+
+    if (candidate.actionKey === 'menu.pause_item') {
+      // Só "abacaxi" (dog): pouca saída e margem baixa — pausar é reversível
+      // e a decisão final continua sendo o clique de quem tem product.manage.
+      const matrix = await this.menuIntel.currentMatrix(tenantId, branchId);
+      const entry = matrix?.items.find(
+        (item) =>
+          item.productId === candidate.targetId &&
+          item.classification === 'dog',
+      );
+      if (!entry) return null;
+      const product = await this.prisma.product.findFirst({
+        where: {
+          id: candidate.targetId,
+          tenantId,
+          branchId,
+          isActive: true,
+          isAvailable: true,
+        },
+        select: { updatedAt: true },
+      });
+      if (!product) return null;
+      return {
+        ref,
+        decisionId,
+        actionKey: candidate.actionKey,
+        productId: candidate.targetId,
+        expectedAvailable: true,
+        expectedProductUpdatedAt: product.updatedAt.toISOString(),
+      };
+    }
+
+    // inventory.create_purchase_draft — quantidade/custo vêm da previsão viva.
+    const forecast = await this.demand.currentForecast(tenantId, branchId);
+    const item = forecast?.items.find(
+      (entry) =>
+        entry.ingredientId === candidate.targetId &&
+        entry.risk !== 'ok' &&
+        entry.suggestQty > 0,
+    );
+    if (!item) return null;
+    const ingredient = await this.prisma.ingredient.findFirst({
+      where: { id: candidate.targetId, tenantId, branchId, isActive: true },
+      select: { id: true },
     });
-    if (!session?.bill || session.bill.status !== 'OPEN') return null;
+    if (!ingredient) return null;
     return {
-      ...base,
-      actionKey: candidate.actionKey,
-      tableSessionId: session.id,
-      billId: session.bill.id,
-      expectedBillStatus: 'OPEN',
-      expectedBillUpdatedAt: session.bill.updatedAt.toISOString(),
+      ref,
+      decisionId,
+      actionKey: 'inventory.create_purchase_draft',
+      ingredientId: candidate.targetId,
+      quantity: item.suggestQty,
+      unitCostCents: Math.max(0, Math.round(item.averageCostCents)),
     };
+  }
+
+  /** Alvo canônico do dedupe/journal por tipo de ação. */
+  private targetIdOf(data: ActionData): string {
+    switch (data.actionKey) {
+      case 'table.request_bill':
+      case 'table.mark_clean':
+        return data.tableId;
+      case 'kitchen.prioritize_ticket':
+        return data.deadlineId;
+      case 'menu.pause_item':
+        return data.productId;
+      case 'inventory.create_purchase_draft':
+        return data.ingredientId;
+    }
   }
 
   private parseActionData(
@@ -653,37 +879,90 @@ export class ActionService {
       return null;
     const raw = value as Record<string, unknown>;
     if (
-      typeof raw.tableId !== 'string' ||
       typeof raw.ref !== 'string' ||
       typeof raw.decisionId !== 'string' ||
       typeof raw.actionKey !== 'string' ||
       !Object.prototype.hasOwnProperty.call(ACTION_CATALOG, raw.actionKey) ||
-      (recommendationActionKey && recommendationActionKey !== raw.actionKey) ||
-      raw.ref !== `table:${raw.tableId}`
+      (recommendationActionKey && recommendationActionKey !== raw.actionKey)
     ) {
       return null;
     }
+    const actionKey = raw.actionKey as ActionKey;
 
-    if (raw.actionKey === 'table.mark_clean') {
+    if (
+      actionKey === 'table.mark_clean' ||
+      actionKey === 'table.request_bill'
+    ) {
       if (
-        raw.expectedTableStatus !== 'DIRTY' ||
-        !this.isIsoDate(raw.expectedTableUpdatedAt)
+        typeof raw.tableId !== 'string' ||
+        raw.ref !== `table:${raw.tableId}`
       ) {
         return null;
       }
-      return raw as MarkCleanActionData;
+      if (actionKey === 'table.mark_clean') {
+        if (
+          raw.expectedTableStatus !== 'DIRTY' ||
+          !this.isIsoDate(raw.expectedTableUpdatedAt)
+        ) {
+          return null;
+        }
+        return raw as MarkCleanActionData;
+      }
+      if (
+        typeof raw.tableSessionId === 'string' &&
+        raw.tableSessionId.length > 0 &&
+        typeof raw.billId === 'string' &&
+        raw.billId.length > 0 &&
+        raw.expectedBillStatus === 'OPEN' &&
+        this.isIsoDate(raw.expectedBillUpdatedAt)
+      ) {
+        return raw as RequestBillActionData;
+      }
+      return null;
+    }
+
+    if (actionKey === 'kitchen.prioritize_ticket') {
+      if (
+        typeof raw.deadlineId === 'string' &&
+        raw.deadlineId.length > 0 &&
+        raw.ref === `deadline:${raw.deadlineId}` &&
+        typeof raw.ticketId === 'string' &&
+        raw.ticketId.length > 0 &&
+        (raw.ticketScope === 'kitchen' || raw.ticketScope === 'bar') &&
+        (raw.expectedTicketStatus === 'OPEN' ||
+          raw.expectedTicketStatus === 'IN_PREPARATION') &&
+        this.isIsoDate(raw.expectedTicketUpdatedAt)
+      ) {
+        return raw as PrioritizeTicketActionData;
+      }
+      return null;
+    }
+
+    if (actionKey === 'menu.pause_item') {
+      if (
+        typeof raw.productId === 'string' &&
+        raw.productId.length > 0 &&
+        raw.ref === `menu:${raw.productId}` &&
+        raw.expectedAvailable === true &&
+        this.isIsoDate(raw.expectedProductUpdatedAt)
+      ) {
+        return raw as PauseMenuItemActionData;
+      }
+      return null;
     }
 
     if (
-      raw.actionKey === 'table.request_bill' &&
-      typeof raw.tableSessionId === 'string' &&
-      raw.tableSessionId.length > 0 &&
-      typeof raw.billId === 'string' &&
-      raw.billId.length > 0 &&
-      raw.expectedBillStatus === 'OPEN' &&
-      this.isIsoDate(raw.expectedBillUpdatedAt)
+      typeof raw.ingredientId === 'string' &&
+      raw.ingredientId.length > 0 &&
+      raw.ref === `stock:${raw.ingredientId}` &&
+      typeof raw.quantity === 'number' &&
+      Number.isFinite(raw.quantity) &&
+      raw.quantity > 0 &&
+      typeof raw.unitCostCents === 'number' &&
+      Number.isInteger(raw.unitCostCents) &&
+      raw.unitCostCents >= 0
     ) {
-      return raw as RequestBillActionData;
+      return raw as PurchaseDraftActionData;
     }
     return null;
   }
@@ -708,9 +987,18 @@ export class ActionService {
   }
 
   private actionTarget(data: ActionData) {
-    return data.actionKey === 'table.request_bill'
-      ? { targetType: 'Bill', targetId: data.billId }
-      : { targetType: 'RestaurantTable', targetId: data.tableId };
+    switch (data.actionKey) {
+      case 'table.request_bill':
+        return { targetType: 'Bill', targetId: data.billId };
+      case 'table.mark_clean':
+        return { targetType: 'RestaurantTable', targetId: data.tableId };
+      case 'kitchen.prioritize_ticket':
+        return { targetType: 'KitchenTicket', targetId: data.ticketId };
+      case 'menu.pause_item':
+        return { targetType: 'Product', targetId: data.productId };
+      case 'inventory.create_purchase_draft':
+        return { targetType: 'Ingredient', targetId: data.ingredientId };
+    }
   }
 
   private async existingReceipt(recommendationId: string) {
@@ -972,12 +1260,20 @@ export class ActionService {
           metadata: {
             recommendationId: input.recommendationId,
             actionKey: input.data.actionKey,
-            tableId: input.data.tableId,
+            targetId: this.targetIdOf(input.data),
             decisionId: input.data.decisionId,
             recovered: input.recovered,
             policyVersion: AI_ACTION_POLICY_VERSION,
           },
         },
+      });
+
+      // A3: executed marca na MESMA transação que finaliza o journal.
+      await this.exposure?.markExecutedWithin(tx, {
+        tenantId: input.execution.tenantId,
+        branchId: input.execution.branchId,
+        recommendationId: input.recommendationId,
+        now,
       });
 
       await this.domainEvents.appendWithin(tx, {
@@ -1310,6 +1606,78 @@ export class ActionService {
           note: 'Fechamento solicitado via recomendação da IA (mapa do salão)',
         },
         actionLease,
+      );
+      return;
+    }
+
+    if (data.actionKey === 'kitchen.prioritize_ticket') {
+      const ticket = await this.prisma.kitchenTicket.findFirst({
+        where: {
+          id: data.ticketId,
+          tenantId: user.tenantId,
+          branchId,
+        },
+        select: { status: true, updatedAt: true },
+      });
+      if (
+        ticket?.status !== data.expectedTicketStatus ||
+        ticket.updatedAt.toISOString() !== data.expectedTicketUpdatedAt
+      ) {
+        throw new BadRequestException(
+          'O ticket mudou desde a recomendação — a fila já se moveu.',
+        );
+      }
+      await this.kitchen.prioritizeTicket(
+        user,
+        data.ticketScope,
+        data.ticketId,
+        { note: 'Recomendação da IA aplicada: preparo priorizado' },
+        actionLease,
+      );
+      return;
+    }
+
+    if (data.actionKey === 'menu.pause_item') {
+      const product = await this.prisma.product.findFirst({
+        where: {
+          id: data.productId,
+          tenantId: user.tenantId,
+          branchId,
+        },
+        select: { isAvailable: true, updatedAt: true },
+      });
+      if (
+        product?.isAvailable !== data.expectedAvailable ||
+        product.updatedAt.toISOString() !== data.expectedProductUpdatedAt
+      ) {
+        throw new BadRequestException(
+          'O produto mudou desde a recomendação.',
+        );
+      }
+      await this.products.updateAvailability(
+        user,
+        data.productId,
+        { isAvailable: false },
+        actionLease,
+      );
+      return;
+    }
+
+    if (data.actionKey === 'inventory.create_purchase_draft') {
+      await this.procurement.createPurchaseOrder(
+        user,
+        {
+          items: [
+            {
+              ingredientId: data.ingredientId,
+              quantity: data.quantity,
+              unitCostCents: data.unitCostCents,
+            },
+          ],
+          notes:
+            'Rascunho gerado pela IA a partir da previsão de ruptura de estoque',
+        },
+        { status: 'DRAFT', actionLease },
       );
       return;
     }

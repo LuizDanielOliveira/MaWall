@@ -587,6 +587,23 @@ export const envSchema = z
       .min(5 * 60_000)
       .max(7 * 24 * 60 * 60_000)
       .default(6 * 60 * 60_000),
+    // A1 (Sinapse Evolução): eventos de domínio publicados pelo outbox
+    // antecipam os ticks de cognição (outcome/initiative) — o intervalo dos
+    // monitores vira heartbeat de fallback. Debounce agrupa rajadas de
+    // serviço; cooldown limita a frequência por monitor.
+    EVENT_COGNITION_ENABLED: z.enum(['auto', 'true', 'false']).default('auto'),
+    EVENT_COGNITION_DEBOUNCE_MS: z.coerce
+      .number()
+      .int()
+      .min(250)
+      .max(60_000)
+      .default(5_000),
+    EVENT_COGNITION_COOLDOWN_MS: z.coerce
+      .number()
+      .int()
+      .min(5_000)
+      .max(30 * 60_000)
+      .default(60_000),
 
     // ROTAS & ENTREGAS. Provedores externos, todos OPCIONAIS (degradação graciosa):
     //  - MAPBOX_TOKEN: liga o ROTEAMENTO COM TRÂNSITO AO VIVO (Mapbox driving-traffic).
@@ -596,6 +613,11 @@ export const envSchema = z
     MAPBOX_TOKEN: z.string().optional(),
     OSRM_URL: z.string().url().optional(),
     NOMINATIM_URL: z.string().url().optional(),
+
+    // M3 — Pix integrado (PagSeguro/PagBank). Token ausente = recurso
+    // DESLIGADO com erro claro; sandbox é o default e produção exige opt-in.
+    PAGSEGURO_TOKEN: z.string().optional(),
+    PAGSEGURO_ENV: z.enum(['sandbox', 'production']).default('sandbox'),
   })
   .superRefine((env, ctx) => {
     if (

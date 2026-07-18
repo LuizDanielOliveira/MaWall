@@ -1702,6 +1702,7 @@ export function TableOperationModal({
                         load={(printToken) =>
                           api.documents.preBill(printToken, bill.id)
                         }
+                        escposPath={`bills/${bill.id}/pre-bill`}
                         reference={{ type: "bill", id: bill.id }}
                         permission="document.print_bill"
                         label={t("tableOp.conta.preBill")}
@@ -1712,6 +1713,7 @@ export function TableOperationModal({
                           load={(printToken) =>
                             api.documents.finalBill(printToken, bill.id)
                           }
+                          escposPath={`bills/${bill.id}/final-bill`}
                           reference={{ type: "bill", id: bill.id }}
                           permission="document.print_bill"
                           label={t("tableOp.conta.finalBill")}
@@ -1725,6 +1727,7 @@ export function TableOperationModal({
                           load={(printToken) =>
                             api.documents.paymentReceipt(printToken, payment.id)
                           }
+                          escposPath={`payments/${payment.id}/receipt`}
                           reference={{ type: "payment", id: payment.id }}
                           permission="document.print_bill"
                           label={t("tableOp.conta.receipt", {

@@ -1,5 +1,4 @@
 import type { TFunction } from "i18next";
-import { RefreshCcw } from "lucide-react";
 import type { AppSection } from "../components/layout/AppShell";
 import { formatCurrency } from "../ui/formatters";
 
@@ -21,15 +20,6 @@ export function tableStatusLabel(t: TFunction, status: string) {
 export function tableStatusDescription(t: TFunction, status: string) {
   const key = tableStatusKey[status];
   return key ? t(`overview.statusDescription.${key}`) : status;
-}
-
-export function LoadingPanel({ label }: { label: string }) {
-  return (
-    <section className="panel loading-panel">
-      <RefreshCcw size={22} />
-      <strong>{label}</strong>
-    </section>
-  );
 }
 
 export function getOperationalProfile(

@@ -194,6 +194,22 @@
 .wt-haptics-btn {
   color: var(--ros-text-muted, #6b7280);
 }
+
+/* M4: acoes aguardando rede — visivel, tocavel, alto contraste. */
+.wt-offline-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--wt-touch);
+  padding: 0 12px;
+  border: 1px solid var(--ros-warning);
+  border-radius: 999px;
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
 .wt-haptics-btn[aria-pressed="true"] {
   color: var(--ros-brand-action, #14885c);
   background: color-mix(

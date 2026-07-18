@@ -43,6 +43,16 @@ export class BarController {
     return this.kitchenService.startTicket(user, 'bar', id, dto);
   }
 
+  @RequirePermissions('bar.item.start')
+  @Patch('tickets/:id/prioritize')
+  prioritize(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: TicketActionDto,
+  ) {
+    return this.kitchenService.prioritizeTicket(user, 'bar', id, dto);
+  }
+
   @RequirePermissions('bar.item.ready')
   @Patch('tickets/:id/ready')
   ready(

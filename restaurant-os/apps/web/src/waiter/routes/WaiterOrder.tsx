@@ -12,6 +12,7 @@ import {
   type ProductModifierGroup,
 } from "../../lib/api";
 import { haptic } from "../../lib/haptics";
+import { enqueueOfflineMutation, isNetworkError } from "../offline-queue";
 import { ModifierSheet, type ChosenModifier } from "../components/ModifierSheet";
 import { money, openSessionOf, useSessionDetail, useWaiterTables } from "../waiter-data";
 
@@ -104,9 +105,31 @@ export function WaiterOrder() {
   }
 
   const sendOrder = useMutation({
-    mutationFn: () => api.sendOrder(token ?? "", draftOrder!.id, t("waiter.reasons.orderSent")),
-    onSuccess: () => {
+    mutationFn: async () => {
+      try {
+        return await api.sendOrder(
+          token ?? "",
+          draftOrder!.id,
+          t("waiter.reasons.orderSent"),
+        );
+      } catch (err) {
+        // M4: sem rede, o envio fica na fila e sai sozinho quando voltar.
+        if (isNetworkError(err)) {
+          enqueueOfflineMutation("waiter.offline.sendOrder", {
+            path: `/orders/${draftOrder!.id}/send`,
+            method: "PATCH",
+            body: { note: t("waiter.reasons.orderSent") },
+          });
+          return null;
+        }
+        throw err;
+      }
+    },
+    onSuccess: (result) => {
       haptic("success");
+      if (result === null) {
+        setError(null);
+      }
       refreshOrder();
       navigate(`/tables/${tableId}`);
     },

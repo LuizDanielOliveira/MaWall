@@ -1,4 +1,4 @@
-import { Printer, RotateCcw, X } from "lucide-react";
+import { Printer, ReceiptText, RotateCcw, X } from "lucide-react";
 import { useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -11,6 +11,9 @@ type DocumentPreviewModalProps = {
   error?: string | null;
   reprint?: boolean;
   onPrint: () => void;
+  /** M4: impressao termica direta (WebSerial); ausente = sem suporte. */
+  onPrintThermal?: () => void;
+  thermalState?: "idle" | "printing" | "done" | "error";
   onClose: () => void;
 };
 
@@ -20,6 +23,8 @@ export function DocumentPreviewModal({
   error,
   reprint = false,
   onPrint,
+  onPrintThermal,
+  thermalState = "idle",
   onClose,
 }: DocumentPreviewModalProps) {
   const { t } = useTranslation();
@@ -85,6 +90,24 @@ export function DocumentPreviewModal({
               {reprint
                 ? t("documents.preview.reprint")
                 : t("documents.preview.print")}
+            </button>
+          )}
+          {envelope && onPrintThermal && (
+            <button
+              type="button"
+              className="doc-btn doc-btn-ghost"
+              onClick={onPrintThermal}
+              aria-busy={thermalState === "printing"}
+              aria-disabled={thermalState === "printing"}
+            >
+              <ReceiptText size={16} />
+              {thermalState === "printing"
+                ? t("documents.preview.thermalPrinting")
+                : thermalState === "done"
+                  ? t("documents.preview.thermalDone")
+                  : thermalState === "error"
+                    ? t("documents.preview.thermalError")
+                    : t("documents.preview.thermal")}
             </button>
           )}
           <button type="button" className="doc-btn doc-btn-ghost" onClick={onClose}>

@@ -1319,3 +1319,16 @@
     color: #07130e;
   }
 }
+
+/* M3: cobranca Pix integrada — dialogo do QR. */
+[data-ui-version="2"] .billing-pix-integrated { margin-top: 10px; display: flex; }
+
+[data-ui-version="2"] .pix-dialog { max-width: 380px; }
+
+[data-ui-version="2"] .pix-dialog-body { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 18px; }
+
+[data-ui-version="2"] .pix-dialog-amount { margin: 0; font-family: var(--ros-font-display); font-size: var(--ros-text-2xl); font-weight: 740; color: var(--ros-text); }
+
+[data-ui-version="2"] .pix-dialog-qr { width: 220px; height: 220px; border: 1px solid var(--ros-border); border-radius: var(--ros-radius-md); background: var(--ros-surface); }
+
+[data-ui-version="2"] .pix-dialog-status { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: var(--ros-text-soft); font-size: var(--ros-text-sm); }

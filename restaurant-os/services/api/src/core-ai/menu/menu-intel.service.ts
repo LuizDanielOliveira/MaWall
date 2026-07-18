@@ -211,6 +211,19 @@ export class MenuIntelService {
     );
   }
 
+  /** Matriz vigente (gravada pelo PatternMonitor) — leitura para as ações. */
+  async currentMatrix(
+    tenantId: string,
+    branchId: string,
+  ): Promise<MenuMatrix | null> {
+    const current = await this.findCurrent(
+      this.prisma,
+      tenantId,
+      branchId,
+    ).catch(() => null);
+    return current?.state ?? null;
+  }
+
   private async findCurrent(
     client: Pick<PrismaService, 'aiInsight'> | Prisma.TransactionClient,
     tenantId: string,

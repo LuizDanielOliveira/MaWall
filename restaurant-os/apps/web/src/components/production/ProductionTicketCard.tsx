@@ -321,6 +321,11 @@ function ProductionTicketCardView({
                 ? api.documents.barTicket(token, ticket.id)
                 : api.documents.kitchenTicket(token, ticket.id)
             }
+            escposPath={
+              isBar
+                ? `bar-ticket/${ticket.id}`
+                : `kitchen-ticket/${ticket.id}`
+            }
             reference={{
               type: isBar ? "bar-ticket" : "kitchen-ticket",
               id: ticket.id,

@@ -764,6 +764,9 @@ export function SalonView({
   const actionPermission: Record<string, string> = {
     "table.request_bill": "bill.request_payment",
     "table.mark_clean": "table.manage",
+    "kitchen.prioritize_ticket": "kitchen.item.start",
+    "menu.pause_item": "product.manage",
+    "inventory.create_purchase_draft": "inventory.manage",
   };
 
   const applyMutation = useMutation({
@@ -1735,11 +1738,13 @@ export function SalonView({
                         <button
                           type="button"
                           className="salon-action-copy"
-                          onClick={() =>
-                            onOpenTable(recommendation.actionData.tableId, {
+                          onClick={() => {
+                            const tableId = recommendation.actionData.tableId;
+                            if (!tableId) return;
+                            onOpenTable(tableId, {
                               decisionId: recommendation.actionData.decisionId,
-                            })
-                          }
+                            });
+                          }}
                           title={t("floor.brain.openTable")}
                         >
                           <strong>{recommendation.title}</strong>

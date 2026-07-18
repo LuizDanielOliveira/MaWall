@@ -1,0 +1,231 @@
+import type { DocumentEnvelope } from '../documents/documents.types';
+import { EscPosBuilder, THERMAL_COLUMNS, wrapText } from './escpos-encoder';
+
+/**
+ * M4 — renderiza os envelopes da camada de documentos (thermal-80mm) em
+ * bytes ESC/POS. Comandas e contas têm layout dedicado; os demais tipos caem
+ * num renderizador chave→valor legível (nunca falha por tipo novo).
+ */
+
+interface TicketData {
+  ticketCode: string;
+  station: string;
+  table: string;
+  orderCode: string;
+  attendant: string | null;
+  sentAt: string;
+  itemCount: number;
+  items: Array<{
+    quantity: number;
+    name: string;
+    notes: string | null;
+    modifiers: Array<{ group: string; name: string }>;
+  }>;
+}
+
+interface BillItem {
+  quantity: number;
+  name: string;
+  unitPriceCents: number;
+  totalCents: number;
+}
+
+interface BillData {
+  billCode?: string;
+  table: string;
+  openedAt: string;
+  closedAt?: string | null;
+  items: BillItem[];
+  subtotalCents: number;
+  serviceFeeCents: number;
+  discountCents: number;
+  totalCents: number;
+  paidCents?: number;
+  payments?: Array<{ method: string; amountCents: number }>;
+}
+
+function money(cents: number, currency: string): string {
+  const symbol = currency === 'BRL' ? 'R$' : currency;
+  return `${symbol} ${(cents / 100).toFixed(2).replace('.', ',')}`;
+}
+
+function clock(iso: string, timezone: string): string {
+  try {
+    return new Intl.DateTimeFormat('pt-BR', {
+      timeZone: timezone,
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+}
+
+function header(builder: EscPosBuilder, envelope: DocumentEnvelope): void {
+  builder
+    .init()
+    .align('center')
+    .doubleSize(true)
+    .line(envelope.branch.name)
+    .doubleSize(false)
+    .bold(true)
+    .line(envelope.title)
+    .bold(false)
+    .line(clock(envelope.issuedAt, envelope.branch.timezone))
+    .align('left')
+    .hr();
+}
+
+function footer(builder: EscPosBuilder, envelope: DocumentEnvelope): void {
+  if (envelope.footer.length > 0) {
+    builder.hr().align('center');
+    for (const line of envelope.footer) {
+      for (const wrapped of wrapText(line)) builder.line(wrapped);
+    }
+    builder.align('left');
+  }
+  builder.feed(4).cut();
+}
+
+function renderTicket(
+  builder: EscPosBuilder,
+  envelope: DocumentEnvelope,
+): void {
+  const data = envelope.data as TicketData;
+  builder
+    .align('center')
+    .doubleSize(true)
+    .line(`MESA ${data.table}`)
+    .doubleSize(false)
+    .align('left')
+    .row(data.ticketCode, data.orderCode)
+    .row(`Estação: ${data.station}`, '')
+    .row(
+      `Envio: ${clock(data.sentAt, envelope.branch.timezone)}`,
+      data.attendant ? `Atend: ${data.attendant}`.slice(0, 20) : '',
+    )
+    .hr();
+
+  for (const item of data.items) {
+    builder.bold(true);
+    for (const line of wrapText(`${item.quantity}x ${item.name}`)) {
+      builder.line(line);
+    }
+    builder.bold(false);
+    for (const modifier of item.modifiers) {
+      for (const line of wrapText(
+        `  + ${modifier.group}: ${modifier.name}`,
+        THERMAL_COLUMNS,
+      )) {
+        builder.line(line);
+      }
+    }
+    if (item.notes) {
+      for (const line of wrapText(`  Obs: ${item.notes}`)) builder.line(line);
+    }
+  }
+
+  builder.hr().row('Total de itens', String(data.itemCount));
+}
+
+function renderBill(builder: EscPosBuilder, envelope: DocumentEnvelope): void {
+  const data = envelope.data as BillData;
+  const currency = envelope.branch.currency;
+  builder.row(`Mesa/canal: ${data.table}`, '');
+  if (data.billCode) builder.row('Conta', data.billCode);
+  builder
+    .row('Abertura', clock(data.openedAt, envelope.branch.timezone))
+    .hr();
+
+  for (const item of data.items) {
+    const total = money(item.totalCents, currency);
+    for (const [index, line] of wrapText(
+      `${item.quantity}x ${item.name}`,
+      THERMAL_COLUMNS - total.length - 1,
+    ).entries()) {
+      if (index === 0) builder.row(line, total);
+      else builder.line(line);
+    }
+  }
+
+  builder
+    .hr()
+    .row('Subtotal', money(data.subtotalCents, currency));
+  if (data.serviceFeeCents > 0) {
+    builder.row('Serviço', money(data.serviceFeeCents, currency));
+  }
+  if (data.discountCents > 0) {
+    builder.row('Desconto', `-${money(data.discountCents, currency)}`);
+  }
+  builder
+    .bold(true)
+    .doubleSize(true)
+    .row('TOTAL', money(data.totalCents, currency))
+    .doubleSize(false)
+    .bold(false);
+
+  if (data.payments && data.payments.length > 0) {
+    builder.hr();
+    for (const payment of data.payments) {
+      builder.row(payment.method, money(payment.amountCents, currency));
+    }
+  }
+}
+
+function renderGeneric(
+  builder: EscPosBuilder,
+  envelope: DocumentEnvelope,
+): void {
+  const data = envelope.data as Record<string, unknown>;
+  for (const [key, value] of Object.entries(data)) {
+    if (value === null || value === undefined) continue;
+    if (Array.isArray(value)) {
+      builder.bold(true).line(key).bold(false);
+      for (const entry of value.slice(0, 40)) {
+        for (const line of wrapText(`  ${summarize(entry)}`)) {
+          builder.line(line);
+        }
+      }
+      continue;
+    }
+    if (typeof value === 'object') {
+      builder.row(key, '');
+      for (const line of wrapText(`  ${summarize(value)}`)) builder.line(line);
+      continue;
+    }
+    builder.row(key, String(value).slice(0, 24));
+  }
+}
+
+function summarize(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  if (typeof value !== 'object') return String(value);
+  return Object.entries(value as Record<string, unknown>)
+    .filter(([, entry]) => entry !== null && typeof entry !== 'object')
+    .map(([key, entry]) => `${key}=${String(entry)}`)
+    .join(' ');
+}
+
+export function renderEnvelopeToEscPos(envelope: DocumentEnvelope): Uint8Array {
+  const builder = new EscPosBuilder();
+  header(builder, envelope);
+
+  switch (envelope.type) {
+    case 'KITCHEN_TICKET':
+    case 'BAR_TICKET':
+      renderTicket(builder, envelope);
+      break;
+    case 'CUSTOMER_PRE_BILL':
+    case 'CUSTOMER_FINAL_BILL':
+      renderBill(builder, envelope);
+      break;
+    default:
+      renderGeneric(builder, envelope);
+      break;
+  }
+
+  footer(builder, envelope);
+  return builder.build();
+}

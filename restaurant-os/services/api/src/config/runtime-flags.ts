@@ -262,6 +262,21 @@ export function shouldScheduleInitiativeMonitor(configService: ConfigService) {
   );
 }
 
+/**
+ * Cognicao dirigida por evento (A1): o hook de outbox publicado antecipa os
+ * ticks de outcome/initiative. `auto` liga somente onde o monitor alvo ja
+ * roda neste processo — nunca cria um papel novo por acidente.
+ */
+export function shouldRunEventCognition(configService: ConfigService) {
+  const mode = featureMode(configService, 'EVENT_COGNITION_ENABLED', 'auto');
+  if (mode === 'true') return true;
+  if (mode === 'false') return false;
+  return (
+    shouldRunOutcomeMonitor(configService) ||
+    shouldRunInitiativeMonitor(configService)
+  );
+}
+
 export function shouldUseRealtimeRedis(configService: ConfigService) {
   const mode = featureMode(
     configService,

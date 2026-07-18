@@ -21,6 +21,10 @@ import {
 } from './integration-event-publisher';
 import { executeOutboxDatabaseTransaction } from './outbox-database-execution';
 import { IntegrationEventEffectsRegistry } from './integration-event-effects.registry';
+import {
+  OutboxPublishedObserver,
+  type PublishedDomainEvent,
+} from './outbox-published.observer';
 
 @Injectable()
 export class OutboxService implements OnModuleInit, OnModuleDestroy {
@@ -39,6 +43,8 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     private readonly publisher: IntegrationEventPublisher,
     @Optional()
     private readonly effects?: IntegrationEventEffectsRegistry,
+    @Optional()
+    private readonly publishedObserver?: OutboxPublishedObserver,
   ) {}
 
   onModuleInit() {
@@ -108,6 +114,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       let published = 0;
       let failed = 0;
       let ownershipLost = 0;
+      const publishedEvents: PublishedDomainEvent[] = [];
 
       // Reivindica somente o proximo evento quando o anterior ja terminou.
       // Assim nenhum item fica aguardando em PROCESSING enquanto dezenas de
@@ -168,9 +175,23 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         }
 
         const marked = await this.markPublished(event.id);
-        if (marked) published += 1;
-        else ownershipLost += 1;
+        if (marked) {
+          published += 1;
+          publishedEvents.push({
+            tenantId: event.tenantId,
+            branchId: event.branchId,
+            aggregateType: event.aggregateType,
+            eventType: event.eventType,
+          });
+        } else {
+          ownershipLost += 1;
+        }
       }
+
+      // Pos-commit por construcao: a linha de outbox so existe para este
+      // worker depois que a transacao de dominio commitou e o publish acima
+      // confirmou. O observer isola erros de listener.
+      this.publishedObserver?.notify(publishedEvents);
 
       return {
         claimed,

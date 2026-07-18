@@ -2672,9 +2672,17 @@ export type ChatHistoryItem = {
   createdAt: string;
 };
 
+// Catalogo fechado de acoes executaveis da IA (v2 — mesa, cozinha, cardapio, compra).
+export type AiActionKey =
+  | "table.request_bill"
+  | "table.mark_clean"
+  | "kitchen.prioritize_ticket"
+  | "menu.pause_item"
+  | "inventory.create_purchase_draft";
+
 // Degrau 2: governanca do piloto automatico (autonomia graduada, opt-in).
 export type AutopilotActionGovernance = {
-  actionKey: "table.request_bill" | "table.mark_clean";
+  actionKey: AiActionKey;
   label: string;
   enabled: boolean;
   eligible: boolean;
@@ -2692,8 +2700,8 @@ export type AiRecommendationAction = {
   id: string;
   title: string;
   description: string;
-  actionKey: "table.request_bill" | "table.mark_clean";
-  actionData: { tableId: string; ref: string; decisionId: string };
+  actionKey: AiActionKey;
+  actionData: { tableId?: string; ref: string; decisionId: string };
   status: "PENDING" | "APPLIED" | "DISMISSED" | "EXPIRED";
   expiresAt: string | null;
   createdAt: string;
@@ -3269,6 +3277,88 @@ export type DocumentBranchInfo = {
   name: string;
   timezone: string;
   currency: string;
+};
+
+// M4: replay de mutacoes enfileiradas offline (waiter). A MESMA chave de
+// idempotencia da tentativa original garante exactly-once no servidor.
+export type QueuedMutationSpec = {
+  path: string;
+  method: "POST" | "PATCH";
+  body?: unknown;
+};
+
+export function replayQueuedMutation<T>(
+  token: string,
+  spec: QueuedMutationSpec,
+  idempotencyKey: string,
+): Promise<T> {
+  return apiFetch<T>(spec.path, {
+    method: spec.method,
+    token,
+    body: spec.body,
+    idempotencyKey,
+  });
+}
+
+export function newIdempotencyKey(): string {
+  return randomRequestKey();
+}
+
+// M3: cobranca Pix integrada (PagSeguro) — jornal + QR + liquidacao.
+export type PaymentChargeStatus =
+  | "PENDING"
+  | "PAID"
+  | "SETTLED"
+  | "EXPIRED"
+  | "CANCELLED"
+  | "FAILED";
+
+export type PaymentCharge = {
+  id: string;
+  billId: string;
+  provider: string;
+  providerChargeId: string | null;
+  amountCents: number;
+  qrText: string | null;
+  qrImageUrl: string | null;
+  status: PaymentChargeStatus;
+  settleError: string | null;
+  expiresAt: string | null;
+  createdAt: string;
+};
+
+// A4: plano de equipe sugerido pelo forecast de ocupacao.
+export type AiLaborPlan = {
+  generatedAt: string;
+  basedOnForecastAt: string;
+  confidence: number;
+  ratios: {
+    tablesPerWaiter: number;
+    tablesPerKitchen: number;
+    minWaiters: number;
+    minKitchen: number;
+  };
+  now: { activeTables: number; waiters: number; kitchen: number };
+  windows: Array<{
+    atMin: number;
+    expectedActiveTables: number;
+    arrivals: number;
+    departures: number;
+    waiters: number;
+    kitchen: number;
+    waitersDelta: number;
+    kitchenDelta: number;
+  }>;
+  peak: { waiters: number; kitchen: number; atMin: number };
+};
+
+// M4: payload dos endpoints /documents/... /escpos (impressao termica).
+export type EscPosDocumentPayload = {
+  type: string;
+  title: string;
+  encoding: "escpos";
+  base64: string;
+  byteLength: number;
 };
 
 export type DocumentEnvelope<T = unknown> = {
@@ -5898,12 +5988,41 @@ export const api = {
     });
   },
 
+  // A4: escala sugerida a partir do forecast de ocupacao (null = sem forecast).
+  aiLaborPlan(token: string) {
+    return apiFetch<AiLaborPlan | null>("/assistant/labor-plan", { token });
+  },
+
+  // M3: Pix integrado (PagSeguro).
+  payments: {
+    createPixCharge(token: string, billId: string, amountCents: number) {
+      return apiFetch<PaymentCharge>(`/payments/bills/${billId}/pix-charges`, {
+        method: "POST",
+        token,
+        body: { amountCents },
+      });
+    },
+    refreshCharge(token: string, chargeId: string) {
+      return apiFetch<PaymentCharge>(`/payments/charges/${chargeId}/refresh`, {
+        method: "POST",
+        token,
+      });
+    },
+  },
+
   documents: {
     kitchenTicket(token: string, ticketId: string) {
       return apiFetch<DocumentEnvelope<TicketDocumentData>>(
         `/documents/kitchen-ticket/${ticketId}`,
         { token },
       );
+    },
+
+    // M4: bytes ESC/POS do mesmo documento, para impressao termica direta.
+    escpos(token: string, path: string) {
+      return apiFetch<EscPosDocumentPayload>(`/documents/${path}/escpos`, {
+        token,
+      });
     },
 
     barTicket(token: string, ticketId: string) {

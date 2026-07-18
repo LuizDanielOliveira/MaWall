@@ -6,6 +6,8 @@ import { BillsModule } from '../bills/bills.module';
 import { UsersModule } from '../users/users.module';
 import { OperationalAlertsModule } from '../operational-alerts/operational-alerts.module';
 import { CommercialModule } from '../commercial/commercial.module';
+import { ProductsModule } from '../products/products.module';
+import { InventoryModule } from '../inventory/inventory.module';
 import { AiController } from './ai.controller';
 import { EvidenceService } from './retrieval/evidence.service';
 import { AssistantService } from './reasoning/assistant.service';
@@ -39,6 +41,9 @@ import { ConsolidationMonitor } from './consolidation/consolidation.monitor';
 import { ConsolidationCycleService } from './consolidation/consolidation-cycle.service';
 import { InitiativeService } from './initiative/initiative.service';
 import { InitiativeMonitor } from './initiative/initiative.monitor';
+import { EventCognitionService } from './cognition/event-cognition.service';
+import { InterventionExposureService } from './exposure/intervention-exposure.service';
+import { LaborService } from './labor/labor.service';
 import { EconomicsService } from './economics/economics.service';
 import { AutonomyService } from './autonomy/autonomy.service';
 import { LeaderLockService } from './common/leader-lock.service';
@@ -64,6 +69,8 @@ import { AiUsageQuotaService } from './common/ai-usage-quota.service';
     UsersModule,
     OperationalAlertsModule,
     CommercialModule,
+    ProductsModule,
+    InventoryModule,
   ],
   controllers: [AiController],
   providers: [
@@ -102,6 +109,9 @@ import { AiUsageQuotaService } from './common/ai-usage-quota.service';
     ConsolidationCycleService,
     InitiativeService,
     InitiativeMonitor,
+    EventCognitionService,
+    InterventionExposureService,
+    LaborService,
     EconomicsService,
     AutonomyService,
   ],

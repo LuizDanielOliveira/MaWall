@@ -1,0 +1,168 @@
+/**
+ * M4 — encoder ESC/POS PURO para impressoras térmicas de 80mm (42 colunas).
+ *
+ * Gera bytes prontos para stream (WebSerial no navegador ou agente de rede).
+ * Texto em codepage CP860 (português): acentos do pt-BR imprimem certo em
+ * qualquer térmica compatível Epson; caractere fora do mapa vira '?'.
+ */
+
+export const ESC = 0x1b;
+export const GS = 0x1d;
+
+/** Colunas úteis do rolo de 80mm em fonte A. */
+export const THERMAL_COLUMNS = 42;
+
+/** CP860 (Portugal/Brasil) — só o que difere do ASCII. */
+const CP860: Record<string, number> = {
+  ç: 0x87,
+  ê: 0x88,
+  é: 0x82,
+  â: 0x83,
+  à: 0x85,
+  Á: 0xa4,
+  á: 0xa0,
+  Â: 0x8f,
+  À: 0x91,
+  Ã: 0x8e,
+  ã: 0x84,
+  Ç: 0x80,
+  É: 0x90,
+  Ê: 0x89,
+  í: 0xa1,
+  Í: 0x8b,
+  ó: 0xa2,
+  Ó: 0x9f,
+  ô: 0x93,
+  Ô: 0x8c,
+  õ: 0x94,
+  Õ: 0x99,
+  ú: 0xa3,
+  Ú: 0x96,
+  ü: 0x81,
+  Ü: 0x9a,
+  è: 0x8a,
+  Ì: 0x98,
+  ò: 0x95,
+  ù: 0x97,
+  ª: 0xa6,
+  º: 0xa7,
+  '°': 0xa7,
+};
+
+export function encodeCp860(text: string): number[] {
+  const bytes: number[] = [];
+  for (const char of text) {
+    const code = char.codePointAt(0) ?? 0x3f;
+    if (code < 0x80) {
+      bytes.push(code);
+    } else {
+      bytes.push(CP860[char] ?? 0x3f);
+    }
+  }
+  return bytes;
+}
+
+export class EscPosBuilder {
+  private readonly bytes: number[] = [];
+
+  /** Reset + seleciona CP860 (ESC t 3 na tabela Epson). */
+  init(): this {
+    this.push(ESC, 0x40);
+    this.push(ESC, 0x74, 0x03);
+    return this;
+  }
+
+  raw(...values: number[]): this {
+    this.push(...values);
+    return this;
+  }
+
+  text(value: string): this {
+    this.push(...encodeCp860(value));
+    return this;
+  }
+
+  line(value = ''): this {
+    this.text(value);
+    this.push(0x0a);
+    return this;
+  }
+
+  bold(on: boolean): this {
+    this.push(ESC, 0x45, on ? 1 : 0);
+    return this;
+  }
+
+  /** Altura+largura dobradas (GS ! 0x11) ou normal (0x00). */
+  doubleSize(on: boolean): this {
+    this.push(GS, 0x21, on ? 0x11 : 0x00);
+    return this;
+  }
+
+  align(mode: 'left' | 'center' | 'right'): this {
+    const value = mode === 'center' ? 1 : mode === 'right' ? 2 : 0;
+    this.push(ESC, 0x61, value);
+    return this;
+  }
+
+  hr(char = '-'): this {
+    return this.line(char.repeat(THERMAL_COLUMNS));
+  }
+
+  /** Coluna esquerda + direita preenchendo as 42 colunas. */
+  row(left: string, right: string): this {
+    const space = THERMAL_COLUMNS - right.length;
+    const clippedLeft =
+      left.length > Math.max(space - 1, 0)
+        ? left.slice(0, Math.max(space - 1, 0))
+        : left;
+    const padding = Math.max(space - clippedLeft.length, 1);
+    return this.line(`${clippedLeft}${' '.repeat(padding)}${right}`);
+  }
+
+  feed(lines = 1): this {
+    this.push(ESC, 0x64, Math.max(0, Math.min(lines, 12)));
+    return this;
+  }
+
+  /** Corte parcial (GS V 66 0) — padrão em guilhotinas Epson. */
+  cut(): this {
+    this.push(GS, 0x56, 0x42, 0x00);
+    return this;
+  }
+
+  /** Pulso da gaveta (ESC p 0) — conector padrão RJ11. */
+  drawerPulse(): this {
+    this.push(ESC, 0x70, 0x00, 0x19, 0xfa);
+    return this;
+  }
+
+  build(): Uint8Array {
+    return Uint8Array.from(this.bytes);
+  }
+
+  private push(...values: number[]): void {
+    for (const value of values) this.bytes.push(value & 0xff);
+  }
+}
+
+/** Quebra texto em linhas de até `width` colunas respeitando palavras. */
+export function wrapText(text: string, width = THERMAL_COLUMNS): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let current = '';
+  for (const word of words) {
+    if (current.length === 0) {
+      current = word.slice(0, width);
+      continue;
+    }
+    if (current.length + 1 + word.length <= width) {
+      current += ` ${word}`;
+    } else {
+      lines.push(current);
+      current = word.slice(0, width);
+    }
+  }
+  if (current.length > 0) lines.push(current);
+  return lines;
+}

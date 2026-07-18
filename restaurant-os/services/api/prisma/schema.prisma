@@ -514,6 +514,7 @@ model Branch {
   kitchenTickets KitchenTicket[]
   orders         Order[]
   bills          Bill[]
+  paymentCharges PaymentCharge[]
 
   aiInsights         AiInsight[]
   aiRecommendations  AiRecommendation[]
@@ -676,8 +677,8 @@ model User {
   // janela de bloqueio. O rate-limit por IP continua existindo em paralelo.
   failedLoginAttempts Int       @default(0)
   loginLockedUntil    DateTime?
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   branch Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
@@ -1588,9 +1589,10 @@ model Bill {
   session TableSession? @relation(fields: [tenantId, branchId, tableSessionId], references: [tenantId, branchId, id], onDelete: Cascade)
   order   Order?        @relation("DirectOrderBill", fields: [tenantId, branchId, orderId], references: [tenantId, branchId, id], onDelete: Cascade)
 
-  items    BillItem[]
-  splits   BillSplit[]
-  payments ExternalPaymentRecord[]
+  items          BillItem[]
+  splits         BillSplit[]
+  payments       ExternalPaymentRecord[]
+  paymentCharges PaymentCharge[]
 
   @@unique([tenantId, branchId, id])
   @@unique([tenantId, branchId, tableSessionId])
@@ -1657,6 +1659,47 @@ model BillSplitItem {
 
   @@index([billSplitId])
   @@index([billItemId])
+}
+
+// M3 — cobrança Pix integrada (PagSeguro): jornal da intenção no provedor.
+// O dinheiro só vira ExternalPaymentRecord quando o settle confirma no
+// provedor E o registro passa pelas regras financeiras reais do bills.
+enum PaymentChargeStatus {
+  PENDING
+  PAID
+  SETTLED
+  EXPIRED
+  CANCELLED
+  FAILED
+}
+
+model PaymentCharge {
+  id               String              @id @default(uuid())
+  tenantId         String
+  branchId         String
+  billId           String
+  provider         String              @default("pagseguro")
+  providerChargeId String?
+  environment      String              @default("sandbox")
+  amountCents      Int
+  qrText           String?
+  qrImageUrl       String?
+  status           PaymentChargeStatus @default(PENDING)
+  settleError      String?
+  createdBy        String
+  paidAt           DateTime?
+  settledAt        DateTime?
+  expiresAt        DateTime?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+  bill   Bill   @relation(fields: [tenantId, branchId, billId], references: [tenantId, branchId, id], onDelete: Cascade)
+
+  @@unique([tenantId, branchId, id])
+  @@unique([provider, providerChargeId])
+  @@index([tenantId, branchId, billId])
+  @@index([tenantId, branchId, status])
 }
 
 model ExternalPaymentRecord {

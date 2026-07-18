@@ -13,7 +13,9 @@ import { RequirePermissions } from '../auth/decorators/require-permissions.decor
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { ReportQueryDto } from '../reports/dto/report-query.dto';
+import { renderEnvelopeToEscPos } from '../printing/escpos-documents';
 import { DocumentsService } from './documents.service';
+import type { DocumentEnvelope } from './documents.types';
 import { PrintLogDto } from './dto/print-log.dto';
 
 @UseGuards(JwtAuthGuard, PermissionGuard)
@@ -83,4 +85,87 @@ export class DocumentsController {
   logPrint(@CurrentUser() user: JwtPayload, @Body() dto: PrintLogDto) {
     return this.documentsService.logPrint(user, dto);
   }
+
+  // ---- M4: bytes ESC/POS para impressão térmica direta (WebSerial/agente) --
+
+  @RequirePermissions('document.print_kitchen')
+  @Get('kitchen-ticket/:ticketId/escpos')
+  async kitchenTicketEscPos(
+    @CurrentUser() user: JwtPayload,
+    @Param('ticketId') ticketId: string,
+  ) {
+    return escposPayload(
+      await this.documentsService.ticket(user, ticketId, 'KITCHEN'),
+    );
+  }
+
+  @RequirePermissions('document.print_bar')
+  @Get('bar-ticket/:ticketId/escpos')
+  async barTicketEscPos(
+    @CurrentUser() user: JwtPayload,
+    @Param('ticketId') ticketId: string,
+  ) {
+    return escposPayload(
+      await this.documentsService.ticket(user, ticketId, 'BAR'),
+    );
+  }
+
+  @RequirePermissions('document.print_bill')
+  @Get('bills/:billId/pre-bill/escpos')
+  async preBillEscPos(
+    @CurrentUser() user: JwtPayload,
+    @Param('billId') billId: string,
+  ) {
+    return escposPayload(await this.documentsService.preBill(user, billId));
+  }
+
+  @RequirePermissions('document.print_bill')
+  @Get('bills/:billId/final-bill/escpos')
+  async finalBillEscPos(
+    @CurrentUser() user: JwtPayload,
+    @Param('billId') billId: string,
+  ) {
+    return escposPayload(await this.documentsService.finalBill(user, billId));
+  }
+
+  @RequirePermissions('document.print_bill')
+  @Get('payments/:paymentId/receipt/escpos')
+  async paymentReceiptEscPos(
+    @CurrentUser() user: JwtPayload,
+    @Param('paymentId') paymentId: string,
+  ) {
+    return escposPayload(
+      await this.documentsService.paymentReceipt(user, paymentId),
+    );
+  }
+
+  @RequirePermissions('document.print_cash')
+  @Get('cash-registers/:id/summary/escpos')
+  async cashSummaryEscPos(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+  ) {
+    return escposPayload(await this.documentsService.cashSummary(user, id));
+  }
+
+  @RequirePermissions('document.print_purchase_order')
+  @Get('purchase-orders/:id/escpos')
+  async purchaseOrderEscPos(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+  ) {
+    return escposPayload(await this.documentsService.purchaseOrder(user, id));
+  }
+}
+
+/** Envelope → bytes térmicos serializados para o transporte do cliente. */
+function escposPayload(envelope: DocumentEnvelope) {
+  const bytes = renderEnvelopeToEscPos(envelope);
+  return {
+    type: envelope.type,
+    title: envelope.title,
+    encoding: 'escpos' as const,
+    base64: Buffer.from(bytes).toString('base64'),
+    byteLength: bytes.length,
+  };
 }

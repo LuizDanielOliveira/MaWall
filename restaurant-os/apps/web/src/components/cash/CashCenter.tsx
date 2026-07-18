@@ -382,6 +382,7 @@ export function CashCenter({
               load={(token) =>
                 api.documents.cashSummary(token, selectedCashId)
               }
+              escposPath={`cash-registers/${selectedCashId}/summary`}
               reference={{ type: "cash_register", id: selectedCashId as string }}
               permission="document.print_cash"
               label={t("cash.center.printSummary")}

@@ -5,6 +5,10 @@ import { useTranslation } from "react-i18next";
 import { api, type DocumentEnvelope } from "../../lib/api";
 import { useAuth } from "../../auth/auth-context";
 import { usePermissions } from "../../auth/permissions";
+import {
+  printEscPosBase64,
+  thermalPrintingSupported,
+} from "../../lib/thermal-printer";
 import { DocumentPreviewModal } from "./DocumentPreviewModal";
 
 type PrintButtonProps = {
@@ -23,6 +27,12 @@ type PrintButtonProps = {
   enabled?: boolean;
   /** Quando passa a `true`, abre o documento automaticamente (uma vez). */
   autoOpen?: boolean;
+  /**
+   * M4: caminho do documento nos endpoints /documents/<path>/escpos
+   * (ex.: `kitchen-ticket/${id}`). Com WebSerial disponivel, habilita o
+   * botao de impressao termica direta na pre-visualizacao.
+   */
+  escposPath?: string;
 };
 
 /**
@@ -40,6 +50,7 @@ export function PrintButton({
   title,
   enabled = true,
   autoOpen = false,
+  escposPath,
 }: PrintButtonProps) {
   const { t } = useTranslation();
   const { token } = useAuth();
@@ -49,6 +60,9 @@ export function PrintButton({
   const [envelope, setEnvelope] = useState<DocumentEnvelope | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [printedOnce, setPrintedOnce] = useState(false);
+  const [thermalState, setThermalState] = useState<
+    "idle" | "printing" | "done" | "error"
+  >("idle");
   const autoOpenedRef = useRef(false);
 
   const allowed = enabled && (!permission || can(permission));
@@ -107,6 +121,25 @@ export function PrintButton({
     }
   }
 
+  async function handlePrintThermal() {
+    if (!token || !escposPath || !envelope || thermalState === "printing") {
+      return;
+    }
+    setThermalState("printing");
+    try {
+      const payload = await api.documents.escpos(token, escposPath);
+      await printEscPosBase64(payload.base64);
+      logPrint(
+        printedOnce ? "document.reprinted" : "document.printed",
+        envelope,
+      );
+      setPrintedOnce(true);
+      setThermalState("done");
+    } catch {
+      setThermalState("error");
+    }
+  }
+
   function handlePrint() {
     if (!envelope) return;
     logPrint(printedOnce ? "document.reprinted" : "document.printed", envelope);
@@ -149,8 +182,15 @@ export function PrintButton({
           error={error}
           reprint={printedOnce}
           onPrint={handlePrint}
+          onPrintThermal={
+            escposPath && thermalPrintingSupported()
+              ? handlePrintThermal
+              : undefined
+          }
+          thermalState={thermalState}
           onClose={() => {
             document.body.classList.remove("printing-document");
+            setThermalState("idle");
             setOpen(false);
           }}
         />

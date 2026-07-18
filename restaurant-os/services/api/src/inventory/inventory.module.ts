@@ -28,6 +28,6 @@ import { StockService } from './stock.service';
     RecipesService,
     ProcurementService,
   ],
-  exports: [StockService, IngredientsService, RecipesService],
+  exports: [StockService, IngredientsService, RecipesService, ProcurementService],
 })
 export class InventoryModule {}

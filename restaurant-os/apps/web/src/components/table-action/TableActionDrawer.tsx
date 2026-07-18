@@ -1213,6 +1213,7 @@ function PaymentWorkspace({
           <div className="table-payment-docs-actions">
             <PrintButton
               load={(token) => api.documents.preBill(token, billId)}
+              escposPath={`bills/${billId}/pre-bill`}
               reference={{ type: "bill", id: billId }}
               permission="document.print_bill"
               label={t("tableOp.conta.preBill")}
@@ -1221,6 +1222,7 @@ function PaymentWorkspace({
             {finalReady && (
               <PrintButton
                 load={(token) => api.documents.finalBill(token, billId)}
+                escposPath={`bills/${billId}/final-bill`}
                 reference={{ type: "bill", id: billId }}
                 permission="document.print_bill"
                 label={t("tableOp.conta.finalBill")}
@@ -1241,6 +1243,7 @@ function PaymentWorkspace({
                     load={(token) =>
                       api.documents.paymentReceipt(token, payment.id)
                     }
+                    escposPath={`payments/${payment.id}/receipt`}
                     reference={{ type: "payment", id: payment.id }}
                     permission="document.print_bill"
                     label={t("tableOp.conta.receiptLabel")}

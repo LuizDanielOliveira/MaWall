@@ -44,8 +44,9 @@ describe('autopilot gate (Degrau 2 — segurança)', () => {
   it('o catálogo do autopilot é o MESMO catálogo fechado de ações (sem financeiro)', () => {
     const keys = Object.keys(ACTION_CATALOG) as ActionKey[];
     expect(keys.length).toBeGreaterThan(0);
+    const allowed = /^(table|kitchen|menu|inventory)\./;
     for (const key of keys) {
-      expect(key.startsWith('table.')).toBe(true);
+      expect(key).toMatch(allowed);
       expect(key).not.toContain('payment.register');
       expect(key).not.toContain('cash');
     }

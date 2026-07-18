@@ -446,6 +446,16 @@ const ptBR = {
       hello: "Olá, {{name}}",
       mainNavAria: "Navegação principal",
     },
+    offline: {
+      sendOrder: "Enviar pedido",
+      pending_one: "{{count}} pendente",
+      pending_other: "{{count}} pendentes",
+      pendingAria_one:
+        "{{count}} ação aguardando conexão — toque para sincronizar",
+      pendingAria_other:
+        "{{count}} ações aguardando conexão — toque para sincronizar",
+      syncing: "Sincronizando…",
+    },
     haptics: {
       enable: "Ativar vibração",
       disable: "Desativar vibração",
@@ -2390,6 +2400,25 @@ const ptBR = {
       user: "usuário {{id}}",
       received: "Recebido {{amount}} · troco {{change}}",
     },
+    pix: {
+      button: "Pix integrado (QR)",
+      creating: "Gerando cobrança…",
+      disabled:
+        "Pix integrado desligado — configure o PagSeguro nas credenciais do servidor.",
+      createError: "Não foi possível gerar a cobrança Pix.",
+      title: "Cobrança Pix",
+      dialogAria: "Cobrança Pix integrada",
+      close: "Fechar",
+      qrAlt: "QR Code Pix",
+      copy: "Copiar código copia-e-cola",
+      copied: "Código Pix copiado.",
+      copyError: "Não foi possível copiar o código.",
+      waiting: "Aguardando pagamento…",
+      paidSettling: "Pago! Registrando na conta…",
+      settled: "Pix recebido e registrado na conta.",
+      expired: "Cobrança expirou — gere uma nova.",
+      failed: "Cobrança falhou no provedor.",
+    },
     paymentForm: {
       errorAmount: "Informe um valor maior que zero.",
       errorOverRemaining: "O valor informado é maior que o restante da conta.",
@@ -3329,6 +3358,17 @@ const ptBR = {
         paymentTables_other: "{{count}} mesas",
         orderPace: "Ritmo pedidos",
         lastHour: "última hora",
+      },
+      labor: {
+        title: "Escala sugerida",
+        now: "agora: {{tables}} mesas · {{waiters}} salão + {{kitchen}} cozinha",
+        tables_one: "{{count}} mesa",
+        tables_other: "{{count}} mesas",
+        staff: "{{waiters}} salão + {{kitchen}} cozinha",
+        reinforce_one: "reforçar +{{count}}",
+        reinforce_other: "reforçar +{{count}}",
+        peak: "Pico da janela: {{waiters}} no salão e {{kitchen}} na cozinha em +{{min}}min.",
+        empty: "Sem previsão de ocupação ainda — a escala aparece junto com o padrão da casa.",
       },
       forecast: {
         title: "Previsão do salão",
@@ -5471,6 +5511,10 @@ const ptBR = {
       close: "Fechar",
       print: "Imprimir",
       reprint: "Reimprimir",
+      thermal: "Térmica",
+      thermalPrinting: "Imprimindo…",
+      thermalDone: "Enviado à térmica",
+      thermalError: "Falha na térmica — tente de novo",
     },
     print: {
       defaultLabel: "Imprimir",

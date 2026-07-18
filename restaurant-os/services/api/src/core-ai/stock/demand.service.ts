@@ -229,6 +229,19 @@ export class DemandService {
     );
   }
 
+  /** Previsão vigente de ruptura — leitura para as ações (compra 1-clique). */
+  async currentForecast(
+    tenantId: string,
+    branchId: string,
+  ): Promise<StockForecast | null> {
+    const current = await this.findCurrent(
+      this.prisma,
+      tenantId,
+      branchId,
+    ).catch(() => null);
+    return current?.state ?? null;
+  }
+
   private async findCurrent(
     client: Pick<PrismaService, 'aiInsight'> | Prisma.TransactionClient,
     tenantId: string,

@@ -17,6 +17,7 @@ import { BillItemsList } from './BillItemsList';
 import { BillPaymentsList } from './BillPaymentsList';
 import { BillStatusPill } from './BillStatusPill';
 import { BillTimeline } from './BillTimeline';
+import { PixChargeButton } from './PixChargeButton';
 import { RegisterPaymentForm } from './RegisterPaymentForm';
 import {
   formatBillDateTime,
@@ -241,14 +242,23 @@ export function BillDetailPanel({
       </section>
 
       {workflow.primaryAction === 'register-payment' && (
-        <RegisterPaymentForm
-          remainingCents={remaining}
-          disabled={!permissions.canRegisterPayment}
-          busy={busyAction === 'register-payment'}
-          allowCourtesy={allowCourtesy}
-          allowOverpayment={settings?.allowOverpayment ?? false}
-          onSubmit={onRegisterPayment}
-        />
+        <>
+          <RegisterPaymentForm
+            remainingCents={remaining}
+            disabled={!permissions.canRegisterPayment}
+            busy={busyAction === 'register-payment'}
+            allowCourtesy={allowCourtesy}
+            allowOverpayment={settings?.allowOverpayment ?? false}
+            onSubmit={onRegisterPayment}
+          />
+          <div className="billing-pix-integrated">
+            <PixChargeButton
+              billId={bill.id}
+              remainingCents={remaining}
+              disabled={!permissions.canRegisterPayment}
+            />
+          </div>
+        </>
       )}
 
       {confirmation && (
@@ -309,6 +319,7 @@ export function BillDetailPanel({
           {bill.status !== 'CANCELLED' && (
             <PrintButton
               load={(token) => api.documents.preBill(token, bill.id)}
+              escposPath={`bills/${bill.id}/pre-bill`}
               reference={{ type: 'bill', id: bill.id }}
               permission="document.print_bill"
               enabled={canPrintBill}
@@ -319,6 +330,7 @@ export function BillDetailPanel({
           {(bill.status === 'PAID' || bill.status === 'CLOSED') && (
             <PrintButton
               load={(token) => api.documents.finalBill(token, bill.id)}
+              escposPath={`bills/${bill.id}/final-bill`}
               reference={{ type: 'bill', id: bill.id }}
               permission="document.print_bill"
               enabled={canPrintBill}
@@ -340,6 +352,7 @@ export function BillDetailPanel({
                   load={(token) =>
                     api.documents.paymentReceipt(token, payment.id)
                   }
+                  escposPath={`payments/${payment.id}/receipt`}
                   reference={{ type: 'payment', id: payment.id }}
                   permission="document.print_bill"
                   enabled={canPrintBill}

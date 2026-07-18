@@ -288,7 +288,7 @@ export class AutopilotService {
             executed += 1;
             await this.notifyManagers(branch.tenantId, branch.id, result);
             this.logger.log(
-              `Autopilot aplicou ${result.actionKey} (mesa ${result.tableId}) branch=${branch.id}`,
+              `Autopilot aplicou ${result.actionKey} (alvo ${result.targetId}) branch=${branch.id}`,
             );
           } catch (error) {
             // Estado mudou entre a leitura e o apply → ignora silenciosamente.
@@ -309,7 +309,7 @@ export class AutopilotService {
   private async notifyManagers(
     tenantId: string,
     branchId: string,
-    result: { actionKey: string; tableId: string; label: string },
+    result: { actionKey: string; targetId: string; label: string },
   ): Promise<void> {
     await this.prisma.notification.create({
       data: {
@@ -317,11 +317,11 @@ export class AutopilotService {
         branchId,
         userId: null,
         title: 'A IA agiu sozinha',
-        message: `Piloto automático: "${result.label}" aplicada à mesa.`,
+        message: `Piloto automático: "${result.label}" aplicada.`,
         metadata: {
           source: 'ai-autopilot',
           actionKey: result.actionKey,
-          tableId: result.tableId,
+          targetId: result.targetId,
         },
       },
     });

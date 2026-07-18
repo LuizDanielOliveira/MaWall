@@ -125,6 +125,12 @@ function fixture() {
     releaseWithin: jest.fn().mockResolvedValue({ count: 1 }),
   };
 
+  const kitchen = { prioritizeTicket: jest.fn() };
+  const products = { updateAvailability: jest.fn() };
+  const procurement = { createPurchaseOrder: jest.fn() };
+  const menuIntel = { currentMatrix: jest.fn().mockResolvedValue(null) };
+  const demand = { currentForecast: jest.fn().mockResolvedValue(null) };
+
   const service = new ActionService(
     prisma as never,
     audit as never,
@@ -132,6 +138,11 @@ function fixture() {
     tables as never,
     bills as never,
     usage as never,
+    kitchen as never,
+    products as never,
+    procurement as never,
+    menuIntel as never,
+    demand as never,
     domainEvents as never,
   );
 

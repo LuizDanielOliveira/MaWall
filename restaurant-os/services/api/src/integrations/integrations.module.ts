@@ -10,6 +10,7 @@ import {
 } from './adapter-registry.service';
 import { CsvBrPosAdapter } from './adapters/csv-br-pos.adapter';
 import { FixtureBrPosAdapter } from './adapters/fixture-br-pos.adapter';
+import { IfoodAdapter } from './adapters/ifood.adapter';
 import { NuvemFiscalAdapter } from './adapters/nuvem-fiscal.adapter';
 import { FetchHttpTransport } from './adapters/fetch-http.transport';
 import {
@@ -30,6 +31,7 @@ import { IntegrationsPlatformController } from './integrations-platform.controll
     FixtureBrPosAdapter,
     CsvBrPosAdapter,
     NuvemFiscalAdapter,
+    IfoodAdapter,
     {
       provide: INTEGRATION_ADAPTERS,
       inject: [
@@ -37,17 +39,20 @@ import { IntegrationsPlatformController } from './integrations-platform.controll
         FixtureBrPosAdapter,
         CsvBrPosAdapter,
         NuvemFiscalAdapter,
+        IfoodAdapter,
       ],
       useFactory: (
         config: ConfigService,
         fixture: FixtureBrPosAdapter,
         _csv: CsvBrPosAdapter,
         nuvemFiscal: NuvemFiscalAdapter,
+        ifood: IfoodAdapter,
       ) =>
         selectIntegrationAdapters(
           config.get<string>('NODE_ENV', 'development'),
           fixture,
           nuvemFiscal,
+          ifood,
         ),
     },
     AdapterRegistryService,
@@ -76,8 +81,11 @@ export function selectIntegrationAdapters(
   nodeEnv: string,
   fixture: FixtureBrPosAdapter,
   nuvemFiscal: NuvemFiscalAdapter,
+  ifood: IfoodAdapter,
 ) {
   // Fixture data must never be capable of satisfying a production baseline.
   // CSV remains unadvertised until a production-safe source loader is bound.
-  return nodeEnv === 'production' ? [nuvemFiscal] : [fixture, nuvemFiscal];
+  return nodeEnv === 'production'
+    ? [nuvemFiscal, ifood]
+    : [fixture, nuvemFiscal, ifood];
 }

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, type ReactNode } from "react";
-import i18n from "../i18n";
+import i18n, { setAppLanguage } from "../i18n";
 import { useAuth } from "../auth/auth-context";
 import { api, type BranchSettings } from "../lib/api";
 import { configureFormatting } from "../ui/formatters";
@@ -49,7 +49,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     if (settings?.locale) {
       document.documentElement.lang = settings.locale;
       if (i18n.language !== settings.locale) {
-        void i18n.changeLanguage(settings.locale);
+        void setAppLanguage(settings.locale);
       }
     }
   }, [settings?.locale]);

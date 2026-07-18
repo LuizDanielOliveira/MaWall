@@ -5,6 +5,7 @@ import {
   Get,
   Param,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import type { JwtPayload } from '../auth/auth.types';
@@ -18,6 +19,8 @@ import { LearningService } from './learning/learning.service';
 import { ActionService } from './actions/action.service';
 import { AutopilotService } from './actions/autopilot.service';
 import { AssistantChatService } from './chat/assistant-chat.service';
+import { InterventionExposureService } from './exposure/intervention-exposure.service';
+import { LaborService } from './labor/labor.service';
 import { AiFeedbackDto } from './dto/ai-feedback.dto';
 import { AutopilotToggleDto } from './dto/autopilot-toggle.dto';
 import { AssistantChatDto } from './dto/assistant-chat.dto';
@@ -32,7 +35,37 @@ export class AiController {
     private readonly actions: ActionService,
     private readonly autopilot: AutopilotService,
     private readonly chat: AssistantChatService,
+    private readonly exposure: InterventionExposureService,
+    private readonly labor: LaborService,
   ) {}
+
+  /**
+   * A4 — escala sugerida para as próximas 2h a partir do forecast de
+   * ocupação. Determinístico, com razões declaradas; sem forecast → null.
+   */
+  @RequirePermissions('report.view')
+  @Get('labor-plan')
+  laborPlan(@CurrentUser() user: JwtPayload) {
+    const branchId = this.requireBranch(user);
+    return this.labor.plan(user.tenantId, branchId);
+  }
+
+  /**
+   * A3 — relatório offline do valor das intervenções (funil de exposição +
+   * estimativas naive/IPS/doubly-robust). Leitura pura, sem efeito.
+   */
+  @RequirePermissions('report.view')
+  @Get('interventions')
+  interventions(
+    @CurrentUser() user: JwtPayload,
+    @Query('sinceDays') sinceDays?: string,
+  ) {
+    const branchId = this.requireBranch(user);
+    const parsed = Number.parseInt(sinceDays ?? '', 10);
+    return this.exposure.report(user.tenantId, branchId, {
+      sinceDays: Number.isFinite(parsed) ? parsed : undefined,
+    });
+  }
 
   // Briefing operacional: só recomenda a partir de evidência do spine; sem
   // evidência, recusa. Humano decide.
