@@ -7,6 +7,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import type { Request } from 'express';
+import { TenantContextService } from '../../database/tenant-context.service';
 import { UsersService } from '../../users/users.service';
 import type { AuthenticatedRequest, JwtPayload } from '../auth.types';
 
@@ -16,6 +17,7 @@ export class JwtAuthGuard implements CanActivate {
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
     private readonly usersService: UsersService,
+    private readonly tenantContext: TenantContextService,
   ) {}
 
   async canActivate(context: ExecutionContext) {
@@ -53,6 +55,10 @@ export class JwtAuthGuard implements CanActivate {
     const authenticatedRequest = request as AuthenticatedRequest;
     authenticatedRequest.user = payload;
     authenticatedRequest.authUser = authUser;
+
+    // Liga o enforcement runtime de isolamento (tenant-guard do Prisma) ao
+    // tenant autenticado desta requisição.
+    this.tenantContext.bindTenant(authUser.tenantId);
 
     return true;
   }

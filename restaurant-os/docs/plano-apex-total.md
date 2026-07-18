@@ -51,7 +51,7 @@ Pré-requisito: D1 (não faz sentido tematizar 3 sistemas).
 
 **Fundação entregue 2026-07-17:** bloco `[data-theme="dark"]` em tokens.css (redefine aliases semânticos + primitivos ivory/graphite/forest usados como quase-semânticos pela migração — dívida de nomenclatura documentada no próprio arquivo), `design-system/v2/theme.ts` (preferência light/dark/system em localStorage, `initTheme()` no boot sem flash, hook `useTheme`), toggle acessível no topbar do AppShell (Sun/Moon), baseline do gate atualizada para o novo botão, e `theme-contract.test.mjs` (5 contratos permanentes). **Default deliberado: "light"** — dark é opt-in até as telas com hex hardcoded passarem pelo gate em dark; aí o default vira "system".
 - [ ] Camada semântica sobre a ramp: telas consomem `--ros-surface-*`/`--ros-text-*`/`--ros-border-*` (semânticos), nunca `--ros-color-graphite-800` (primitivos) — auditar com D0.
-- [ ] `[data-theme="dark"]` + `prefers-color-scheme` + toggle persistido em Settings (padrão: seguir sistema). `color-scheme` dinâmico.
+- [x] `[data-theme="dark"]` + `prefers-color-scheme` + toggle persistido (padrão: seguir sistema). `color-scheme` dinâmico. **(2026-07-17, entregue no D3 completo)**
 - [x] **Gate × 2 temas (2026-07-17):** `check-web-browser-quality.mjs` ganhou `--theme=dark` (injeta `ros-theme=dark` no localStorage antes do boot, baseline própria `web-browser-quality.dark.json`, PNGs sempre retidos em runs dark como evidência). Scripts: `check:web:browser:dark[:update]`. No Git Bash do Windows, usar `MSYS_NO_PATHCONV=1` com `--route=/...`.
 - [x] **KDS viewport-lock (2026-07-17, reportado pelo usuário):** em kitchen/bar a página rolava quando a régua de pressão/métricas aparecia (mínimos internos do board > viewport), e o scroll de body fazia a sidebar parecer "não preencher a tela". Fix em operations-v2.css: nas seções kitchen/bar (via `main[data-active-section]`, ≥900px) o main trava em `100dvh` com overflow hidden e o board vira flex — **a página nunca rola; as listas de tickets rolam internamente** (`.production-column-list` já tinha overflow-y:auto). Prova: âncoras do gate mostraram o board +12px (a barra de scroll do body sumiu); baseline atualizada; light 120/120 + dark KDS verdes. Mobile mantém scroll normal. NOTA OPERACIONAL: migração nova exige `pnpm --filter api db:migrate:deploy` no ambiente local (login 500 P2022 = coluna faltando).
 - [x] **KDS dark completo (2026-07-17):** `/app/kitchen` e `/app/bar` **passam o gate dark inteiro** (desktop+mobile: contraste AA, foco, perf). Método: paleta local `--kds-*` ganhou variante dark coerente + literais promovidos a tokens da paleta (`--kds-surface/surface-soft/stage/track/alert-soft`); topbar do shell e superfícies do board trocados por tokens **valor-idêntico no light** (zero regressão: light gate 120/120 após). Badge do sino: `color: var(--ros-text-inverse)` (branco no claro, ink no escuro).
@@ -59,21 +59,21 @@ Pré-requisito: D1 (não faz sentido tematizar 3 sistemas).
 
 ### D4 — i18n ligado
 A infra existe (i18next, locales pt-BR/en-US, formatters `Intl` já regionalizados). Falta extrair as strings.
-- [ ] Extração mecânica por área (ordem: waiter → KDS → floor/modal de mesa → cash/commerce → resto). ~144 arquivos sem `useTranslation`.
-- [ ] Corrigir os hardcodes do próprio `formatters.ts` ("agora", "há X min") e os `toLocaleLowerCase("pt-BR")` do AppShell.
-- [ ] Gate: script que falha se TSX contém string literal pt-BR fora de `t()` (heurística por acentuação/palavras-chave, allowlist decrescente — mesmo padrão ratchet do D0).
-- [ ] `en-US.ts` completo ao final de cada área migrada (não deixar chave sem tradução).
+- [x] Extração mecânica por área (waiter → KDS → floor/modal de mesa → cash/commerce → resto) — **completa 2026-07-18: 5.015 chaves em 3 levas/13 agentes**.
+- [x] Corrigidos os hardcodes do `formatters.ts` (`formatDuration` via `Intl.RelativeTimeFormat`) e os `toLocaleLowerCase("pt-BR")` do AppShell.
+- [x] Gate `check:web:i18n` (heurística por acentuação, ratchet) **zerado e no CI**.
+- [x] `en-US.ts` completo (inglês real, paridade validada pelo `merge-locales.mjs` com dry-run de colisões).
 
 ### D5 — Waiter PWA classe-nativa
-- [ ] **Haptics**: `navigator.vibrate` em confirmação de pedido, item pronto, erro (com toggle em Settings, respeitando `enableSoundAlerts` como irmão).
+- [x] **Haptics** (2026-07-17): `haptics.ts` + `navigator.vibrate` nos momentos operacionais (confirmação de pedido, item pronto, erro), toggle acessível no waiter, 4 contratos de teste.
 - [ ] Gestos: swipe para ações rápidas nas linhas de mesa/pedido (com fallback de botão — a11y).
 - [ ] Offline shell: cache PWA das rotas do waiter + fila de mutações com replay idempotente (a idempotência HTTP já existe no backend — `IdempotencyKey`). Este item é a semente do TRACK M (offline-first).
 - [ ] Som + haptics coordenados com o AlertsBell.
 
 ### D6 — Mundos fora do token (delivery, Cérebro 3D, platform)
-- [ ] `RoutesDeliveries.tsx`: `COURIER_COLORS`/`ZONE_COLORS`/status → tokens semânticos (ler de CSS vars via `getComputedStyle` para o Leaflet/canvas).
-- [ ] `CerebroImersivo.tsx`: decisão de design consciente — o mundo 3D pode ter identidade própria, mas **derivada de tokens** (definir `--ros-brain-*` no tokens.css e mapear a paleta three.js a partir deles). Lazy-load do three.js (pendência conhecida do plano Sinapse).
-- [ ] `PlatformAccountsPage.tsx`: badges inline → `ds-badge`.
+- [x] `RoutesDeliveries.tsx` (2026-07-17): paletas derivam de tokens via `getComputedStyle` e flipam com o tema.
+- [x] `CerebroImersivo.tsx` (2026-07-17): 14 tokens `--ros-brain-*` + `brain-palette.ts`, zero hex; three.js confirmado lazy (733 KB sob demanda).
+- [x] `PlatformAccountsPage.tsx`: badges inline → `ds-badge`.
 
 ### D7 — Gate expandido (fecha o track)
 - [ ] Contrato de toast (provider único), contrato de ícones (proibir lucide), contrato de skeleton, ratchets D0/D4 zerados, temas ×2, placar V2 = 100% → deletar a ponte de compatibilidade e o que restou de `styles.css`.
@@ -93,16 +93,16 @@ A infra existe (i18next, locales pt-BR/en-US, formatters `Intl` já regionalizad
 ## TRACK S — Segurança (residuais da auditoria)
 
 - [x] **S1 fase 1 (2026-07-16):** gate AST `scripts/check-tenant-query-scoping.mjs` no `ci:static` — analisa toda chamada Prisma sobre modelos tenant-scoped (classes tenant/branchRequired/branchOptional do contrato) e trava por catraca as que não filtram tenantId. **Dívida conhecida na baseline: 379 de 1.026 queries em 72 arquivos** — queda gradual via `check:tenant-query-scoping:update`. Query nova sem tenantId = CI vermelho.
-- [ ] **S1 fase 2:** enforcement runtime por construção — Prisma `$extends` + AsyncLocalStorage (padrão já existe em `request-context.service.ts`) injetando/validando tenantId, + suíte de integração que prova isolamento por endpoint. Nota: `PrismaService extends PrismaClient` + `$extends` (que devolve cliente novo) exige refactor cuidadoso do `database/prisma.service.ts`.
+- [x] **S1 fase 2 (2026-07-17):** enforcement runtime por construção — `TenantContextService` (ALS singleton de módulo em `database/tenant-context.service.ts`), middleware no `DatabaseModule` abre o contexto, `JwtAuthGuard` vincula o tenant autenticado, `SuperAdminGuard` marca bypass de plataforma. `tenant-guard.extension.ts` (`$extends` sobre os modelos do `tenant-isolation.contract.json`): **CONTRADIÇÃO bloqueia** (tenantId explícito ≠ contexto; linha retornada de outro tenant), **AUSÊNCIA só loga** (dívida baseline continua com a catraca AST) — zero falso-positivo, aplicável hoje. `PrismaService` devolve Proxy → client estendido (nenhum call site muda; `new PrismaService(config)` em specs segue ok). Modo por `TENANT_GUARD_MODE` (default: enforce dev/test, log produção). Specs: unit (hook, 11 casos) + integração `tenant-guard.integration.spec.ts` (findUnique/findMany/updateMany/transaction/bypass contra Postgres real).
 - [x] **S2 (2026-07-16):** lockout por conta no login — campos `failedLoginAttempts`/`loginLockedUntil` no `User` (migração `20260716120000_account_login_lockout`), checagem ANTES do argon2 (sem oráculo durante o bloqueio), 10 falhas → 15 min (config `LOGIN_LOCKOUT_MAX_ATTEMPTS`/`LOGIN_LOCKOUT_DURATION_MINUTES` no env.schema), reset em login válido, contador best-effort (nunca vira 500), auditoria `account_locked`/`invalid_password_lockout`. Testes em `auth.service.lockout.spec.ts`.
-- [ ] S3: `assertPasswordStrength` com zxcvbn ou verificação HIBP (k-anonymity) para contas privilegiadas; alinhar MinLength do login DTO.
-- [ ] S4: HSTS explícito + CSP no helmet; confirmar pinning de IP no `webhook-http.client.ts` (anti DNS-rebinding TOCTOU).
-- [ ] S5: `pnpm audit` no CI + Dependabot/Renovate.
+- [x] S3 (2026-07-17): `auth/password-policy.ts` com **zxcvbn-ts v4** (dicionários common+en+pt-br, mensagens pt-BR) — contas privilegiadas (owner/admin/manager) exigem score ≥ 3 SEMPRE, penalizando email/nome; aplicado em users.create/setPassword, tenants.provision e platformResetPassword. Login DTO MinLength 6→8 (seed `bar123`→`bar12345`). A regra da filial (requireStrongPassword) segue como 2ª camada.
+- [x] S4 (2026-07-17): helmet explícito no `api.bootstrap.ts` — HSTS 1 ano + includeSubDomains, CSP restritiva (default 'self', frame-ancestors 'none', style unsafe-inline só p/ Swagger), referrer no-referrer. Pinning do webhook CONFIRMADO já correto por construção: `webhook-url.policy.ts` resolve DNS uma vez, valida TODAS as respostas contra faixas privadas v4/v6 e `webhook-http.client.ts` conecta no IP resolvido via `lookup` fixo (anti-rebinding TOCTOU).
+- [x] S5 (2026-07-17): **descoberta — o CI real é o do ROOT do repo** (`MaWall/.github/workflows/{ci,security}.yml`); `security.yml` JÁ rodava `pnpm audit --audit-level=moderate` + Semgrep + CodeQL + TruffleHog + SBOM + ZAP. Adicionado `dependabot.yml` no root (npm em /restaurant-os + github-actions, semanal, agrupando minor/patch). Bônus: gates que faltavam no CI real foram encadeados — `check:tenant-query-scoping` (S1 f1 não rodava remoto!) e `test:kafka-inbox:integration`.
 
 ## TRACK E — Engenharia/entrega
 
 - [x] **E1 (2026-07-16): GitHub Actions** em `.github/workflows/ci.yml` — 3 jobs: `static` (ci:static com prisma generate), `web-quality` (testes node + check:web:quality com Chrome do runner, artefato de evidência em falha), `db-suites` (Postgres 16 + Redis 7 como services; integração, e2e, background-jobs, kafka-inbox). Pendente (manual, no GitHub): branch protection exigindo os 3 jobs.
-- [ ] E2: higiene — deletar 5 packages vazios, 2 apps stub (`apps/admin`, `apps/bar`), ~15 `.log` da raiz, `universe-test.html`; alinhar versões TS/Vite; decidir react-router (adotar de verdade ou remover).
+- [~] E2 (2026-07-17, parcial): TS alinhado (api ^5.7.3→^5.9.3; resolvia 5.9.3 em tudo), react-router DECIDIDO: adotado de verdade (waiter app inteiro). PENDENTE (deleções bloqueadas pelo modo de permissão da sessão — rodar à mão): apps/admin, apps/bar (stubs Vite), universe-test.html (harness morto), ~20 .log da raiz, 5 dirs vazios em packages/ (ai, domain, map-engine, ui, utils) e o `restaurant-os/.github/` INTEIRO (aninhado = GitHub ignora; o CI real é o do root do repo).
 - [ ] E3: split do `OperationalDashboard.tsx` (2.690 linhas) em rota-por-seção — casa com a migração D1 tela a tela.
 
 ## TRACK A — IA próxima geração (ordem do plano Sinapse Evolução)

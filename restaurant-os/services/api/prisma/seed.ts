@@ -561,7 +561,7 @@ async function main() {
     {
       name: 'Bar Demo',
       email: 'bar@demo.com',
-      password: 'bar123',
+      password: 'bar12345',
       roleKey: 'bar',
     },
     {
@@ -2066,7 +2066,7 @@ async function main() {
   console.log('gerente@demo.com / gerente123');
   console.log('garcom@demo.com / garcom123');
   console.log('cozinha@demo.com / cozinha123');
-  console.log('bar@demo.com / bar123');
+  console.log('bar@demo.com / bar12345');
   console.log('caixa@demo.com / caixa123');
   console.log('');
   console.log('Dados criados:');

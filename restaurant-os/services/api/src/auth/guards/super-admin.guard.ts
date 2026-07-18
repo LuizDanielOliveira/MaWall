@@ -6,6 +6,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { TenantContextService } from '../../database/tenant-context.service';
 import type { AuthenticatedRequest } from '../auth.types';
 import { isSuperAdminEmail } from '../super-admin';
 
@@ -15,7 +16,10 @@ import { isSuperAdminEmail } from '../super-admin';
  */
 @Injectable()
 export class SuperAdminGuard implements CanActivate {
-  constructor(private readonly configService: ConfigService) {}
+  constructor(
+    private readonly configService: ConfigService,
+    private readonly tenantContext: TenantContextService,
+  ) {}
 
   canActivate(context: ExecutionContext): boolean {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
@@ -37,6 +41,10 @@ export class SuperAdminGuard implements CanActivate {
         'Acesso restrito ao super-admin da plataforma',
       );
     }
+
+    // Rotas de plataforma operam cross-tenant por definição (e são auditadas);
+    // sem isto o tenant-guard do Prisma bloquearia o próprio super-admin.
+    this.tenantContext.elevateToPlatform();
 
     return true;
   }

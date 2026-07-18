@@ -12,9 +12,10 @@ export class LoginDto {
   @MaxLength(254)
   email!: string;
 
-  // MaxLength evita payloads gigantes que sobrecarregariam o argon2 (DoS).
+  // MinLength alinhado à política de criação (8); MaxLength evita payloads
+  // gigantes que sobrecarregariam o argon2 (DoS).
   @IsString()
-  @MinLength(6)
+  @MinLength(8)
   @MaxLength(128)
   password!: string;
 

@@ -61,7 +61,33 @@ export async function bootstrapApi() {
     exposedHeaders: ['x-request-id', 'traceparent'],
   });
 
-  app.use(helmet());
+  // Headers explícitos (S4): HSTS 1 ano + subdomínios e CSP restritiva.
+  // A API serve JSON + Swagger UI; style-src 'unsafe-inline' é o mínimo que o
+  // Swagger UI exige, o resto fica em 'self'/'none'.
+  app.use(
+    helmet({
+      strictTransportSecurity: {
+        maxAge: 31536000,
+        includeSubDomains: true,
+      },
+      contentSecurityPolicy: {
+        useDefaults: false,
+        directives: {
+          'default-src': ["'self'"],
+          'base-uri': ["'self'"],
+          'font-src': ["'self'", 'data:'],
+          'form-action': ["'self'"],
+          'frame-ancestors': ["'none'"],
+          'img-src': ["'self'", 'data:'],
+          'object-src': ["'none'"],
+          'script-src': ["'self'"],
+          'script-src-attr': ["'none'"],
+          'style-src': ["'self'", "'unsafe-inline'"],
+        },
+      },
+      referrerPolicy: { policy: 'no-referrer' },
+    }),
+  );
   app.use(compression());
   app.use(cookieParser());
   app.useGlobalPipes(

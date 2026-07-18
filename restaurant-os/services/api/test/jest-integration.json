@@ -21,6 +21,7 @@
     "<rootDir>/core-ai/outcomes/outcome-feedback.integration.spec.ts",
     "<rootDir>/database/ai-operational-boundary.integration.spec.ts",
     "<rootDir>/database/tenant-isolation.integration.spec.ts",
+    "<rootDir>/database/tenant-guard.integration.spec.ts",
     "<rootDir>/users/users-last-owner.integration.spec.ts",
     "<rootDir>/commercial/onda3-database-invariants.integration.spec.ts",
     "<rootDir>/integrations/integration-webhook-revision.integration.spec.ts",

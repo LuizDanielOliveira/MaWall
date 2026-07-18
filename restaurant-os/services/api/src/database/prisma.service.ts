@@ -4,6 +4,12 @@ import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import { assertIsolatedTestDatabase } from './test-database.guard';
+import { TenantContextService } from './tenant-context.service';
+import {
+  createTenantGuardExtension,
+  loadTenantScopedModels,
+  resolveTenantGuardMode,
+} from './tenant-guard.extension';
 
 const DATABASE_READINESS_POLICY = {
   maxAttempts: 8,
@@ -57,6 +63,19 @@ export async function waitForDatabaseReadiness(
   }
 }
 
+/**
+ * Propriedades que pertencem ao serviço Nest (ciclo de vida, pool) e devem
+ * resolver na instância base — todo o resto (delegates de modelo, $transaction,
+ * $queryRaw…) é roteado para o client ESTENDIDO com o tenant-guard, para que
+ * nenhum call site escape do enforcement sem mudar uma linha de consumidor.
+ */
+const SERVICE_OWN_PROPS = new Set<string | symbol>([
+  'constructor',
+  'onModuleInit',
+  'onModuleDestroy',
+  'pgPool',
+]);
+
 @Injectable()
 export class PrismaService
   extends PrismaClient
@@ -64,7 +83,10 @@ export class PrismaService
 {
   private readonly pgPool: Pool;
 
-  constructor(configService: ConfigService) {
+  constructor(
+    configService: ConfigService,
+    tenantContext: TenantContextService = new TenantContextService(),
+  ) {
     const connectionString = configService.getOrThrow<string>('DATABASE_URL');
     const poolSize = configService.get<number>('DATABASE_POOL_SIZE', 10);
     const nodeEnvironment =
@@ -100,6 +122,39 @@ export class PrismaService
     });
 
     this.pgPool = pool;
+
+    // $extends devolve um client NOVO — não dá para aplicar in-place. O Proxy
+    // preserva o tipo/DI do PrismaService e redireciona o acesso a dados para
+    // o client estendido; specs que fazem `new PrismaService(config)` seguem
+    // funcionando (o guard fica inerte sem contexto de tenant).
+    const mode = resolveTenantGuardMode(
+      configService.get<string>('TENANT_GUARD_MODE'),
+      nodeEnvironment,
+    );
+    if (mode === 'off') return;
+
+    const extended = this.$extends(
+      createTenantGuardExtension({
+        tenantContext,
+        mode,
+        scopedModels: loadTenantScopedModels(),
+      }),
+    ) as unknown as Record<string | symbol, unknown>;
+
+    return new Proxy(this, {
+      get(target, prop, receiver) {
+        if (
+          SERVICE_OWN_PROPS.has(prop) ||
+          typeof extended[prop] === 'undefined'
+        ) {
+          return Reflect.get(target, prop, receiver);
+        }
+        const value = extended[prop];
+        return typeof value === 'function'
+          ? (value as (...args: unknown[]) => unknown).bind(extended)
+          : value;
+      },
+    });
   }
 
   async onModuleInit() {

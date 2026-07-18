@@ -17,6 +17,10 @@ import type {
   SetUserRolesDto,
   UpdateUserDto,
 } from './dto/user.dto';
+import {
+  isPrivilegedRoleKey,
+  privilegedPasswordIssue,
+} from '../auth/password-policy';
 import { UserAuthorizationService } from './user-authorization.service';
 
 const OWNER_ROLE_KEYS = ['owner', 'admin'];
@@ -189,7 +193,11 @@ export class UsersService {
     }
     await this.assertRolesInTenant(actor.tenantId, dto.roleIds);
     await this.authorization.assertCanAssignRoles(actor, dto.roleIds);
-    await this.assertPasswordStrength(actor, dto.password);
+    await this.assertPasswordStrength(actor, dto.password, {
+      roleIds: dto.roleIds,
+      email,
+      name: dto.name,
+    });
 
     const branch = await this.prisma.branch.findFirst({
       where: {
@@ -314,9 +322,13 @@ export class UsersService {
   }
 
   async setPassword(actor: JwtPayload, id: string, dto: ResetPasswordDto) {
-    await this.getUser(actor.tenantId, id);
+    const target = await this.getUser(actor.tenantId, id);
     await this.authorization.assertCanManageUser(actor, id);
-    await this.assertPasswordStrength(actor, dto.newPassword);
+    await this.assertPasswordStrength(actor, dto.newPassword, {
+      userId: id,
+      email: target.email,
+      name: target.name,
+    });
     const passwordHash = await argon2.hash(dto.newPassword);
     await this.prisma.$transaction(async (tx) => {
       await tx.user.update({
@@ -389,10 +401,31 @@ export class UsersService {
   }
 
   /**
-   * Quando a filial tem "Exigir senha forte" ligado (Configurações → Segurança),
-   * exige complexidade: mín. 8 com maiúscula, minúscula e número.
+   * Duas camadas:
+   * 1. Conta privilegiada (owner/admin/manager) SEMPRE exige senha forte de
+   *    verdade (zxcvbn ≥ 3, penalizando email/nome) — não depende de toggle.
+   * 2. Quando a filial tem "Exigir senha forte" ligado (Configurações →
+   *    Segurança), exige complexidade: mín. 8 com maiúscula, minúscula e número.
    */
-  private async assertPasswordStrength(actor: JwtPayload, password: string) {
+  private async assertPasswordStrength(
+    actor: JwtPayload,
+    password: string,
+    target: {
+      roleIds?: string[];
+      userId?: string;
+      email?: string;
+      name?: string;
+    },
+  ) {
+    const roleKeys = await this.resolveTargetRoleKeys(actor.tenantId, target);
+    if (roleKeys.some(isPrivilegedRoleKey)) {
+      const issue = privilegedPasswordIssue(password, [
+        target.email,
+        target.name,
+      ]);
+      if (issue) throw new BadRequestException(issue);
+    }
+
     if (!actor.branchId) return;
     const settings = await this.prisma.branchSettings.findUnique({
       where: { branchId: actor.branchId },
@@ -409,6 +442,27 @@ export class UsersService {
         'Senha forte exigida: mínimo 8 caracteres com letra maiúscula, minúscula e número.',
       );
     }
+  }
+
+  private async resolveTargetRoleKeys(
+    tenantId: string,
+    target: { roleIds?: string[]; userId?: string },
+  ): Promise<string[]> {
+    if (target.roleIds?.length) {
+      const roles = await this.prisma.role.findMany({
+        where: { tenantId, id: { in: target.roleIds } },
+        select: { key: true },
+      });
+      return roles.map((role) => role.key);
+    }
+    if (target.userId) {
+      const links = await this.prisma.userRole.findMany({
+        where: { tenantId, userId: target.userId },
+        select: { role: { select: { key: true } } },
+      });
+      return links.map((link) => link.role.key);
+    }
+    return [];
   }
 
   private async assertRolesInTenant(tenantId: string, roleIds: string[]) {

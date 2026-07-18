@@ -84,6 +84,9 @@ export const envSchema = z
       .min(1)
       .max(1440)
       .default(15),
+    // S1 fase 2 — guard runtime de isolamento de tenant no Prisma.
+    // Ausente: 'enforce' em dev/test, 'log' em produção (rollout seguro).
+    TENANT_GUARD_MODE: z.enum(['off', 'log', 'enforce']).optional(),
     DATABASE_POOL_SIZE: z.coerce.number().int().positive().default(10),
     HEALTH_DATABASE_TIMEOUT_MS: z.coerce
       .number()

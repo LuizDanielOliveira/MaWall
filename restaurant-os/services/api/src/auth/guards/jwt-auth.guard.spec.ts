@@ -1,4 +1,5 @@
 import { UnauthorizedException } from '@nestjs/common';
+import { TenantContextService } from '../../database/tenant-context.service';
 import type { AuthUser, JwtPayload } from '../auth.types';
 import { JwtAuthGuard } from './jwt-auth.guard';
 
@@ -43,6 +44,7 @@ describe('JwtAuthGuard', () => {
         jwtService as never,
         configService as never,
         usersService as never,
+        new TenantContextService(),
       ),
       request,
       jwtService,

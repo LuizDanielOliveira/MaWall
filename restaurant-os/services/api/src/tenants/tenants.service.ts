@@ -6,6 +6,10 @@ import {
 } from '@nestjs/common';
 import * as argon2 from 'argon2';
 import { AuditLogService } from '../audit/audit.service';
+import {
+  isPrivilegedRoleKey,
+  privilegedPasswordIssue,
+} from '../auth/password-policy';
 import { CommercialProvisioningService } from '../commercial/commercial-provisioning.service';
 import { ResourceCapacityService } from '../commercial/resource-capacity.service';
 import { PrismaService } from '../database/prisma.service';
@@ -168,9 +172,23 @@ export class TenantsService {
     }
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, tenantId: true, branchId: true, email: true },
+      select: {
+        id: true,
+        tenantId: true,
+        branchId: true,
+        email: true,
+        name: true,
+        roles: { select: { role: { select: { key: true } } } },
+      },
     });
     if (!user) throw new NotFoundException('Usuário não encontrado.');
+    if (user.roles.some((link) => isPrivilegedRoleKey(link.role.key))) {
+      const issue = privilegedPasswordIssue(newPassword, [
+        user.email,
+        user.name,
+      ]);
+      if (issue) throw new BadRequestException(issue);
+    }
 
     const passwordHash = await argon2.hash(newPassword);
     await this.prisma.$transaction(async (tx) => {
@@ -277,6 +295,14 @@ export class TenantsService {
     if (await this.prisma.tenant.findUnique({ where: { slug } })) {
       slug = `${slug}-${Math.random().toString(36).slice(2, 6)}`;
     }
+
+    // Dono da conta nova = conta privilegiada: senha forte obrigatória.
+    const passwordIssue = privilegedPasswordIssue(input.ownerPassword, [
+      email,
+      input.ownerName,
+      name,
+    ]);
+    if (passwordIssue) throw new BadRequestException(passwordIssue);
 
     const passwordHash = await argon2.hash(input.ownerPassword);
 

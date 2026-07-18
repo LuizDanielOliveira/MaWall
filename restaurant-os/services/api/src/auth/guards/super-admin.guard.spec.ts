@@ -1,4 +1,5 @@
 import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import { TenantContextService } from '../../database/tenant-context.service';
 import { SuperAdminGuard } from './super-admin.guard';
 
 describe('SuperAdminGuard', () => {
@@ -13,7 +14,10 @@ describe('SuperAdminGuard', () => {
   }
 
   it('authorizes the current database identity, not a stale JWT email', () => {
-    const guard = new SuperAdminGuard(configService as never);
+    const guard = new SuperAdminGuard(
+      configService as never,
+      new TenantContextService(),
+    );
     const request = {
       user: { email: 'old@example.com' },
       authUser: { email: 'platform@example.com' },
@@ -23,7 +27,10 @@ describe('SuperAdminGuard', () => {
   });
 
   it('blocks a stale allowlisted email when the current account is not allowlisted', () => {
-    const guard = new SuperAdminGuard(configService as never);
+    const guard = new SuperAdminGuard(
+      configService as never,
+      new TenantContextService(),
+    );
     const request = {
       user: { email: 'platform@example.com' },
       authUser: { email: 'ordinary@example.com' },
@@ -35,7 +42,10 @@ describe('SuperAdminGuard', () => {
   });
 
   it('fails closed when the authoritative user was not attached', () => {
-    const guard = new SuperAdminGuard(configService as never);
+    const guard = new SuperAdminGuard(
+      configService as never,
+      new TenantContextService(),
+    );
 
     expect(() =>
       guard.canActivate(

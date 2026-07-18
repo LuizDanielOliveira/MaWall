@@ -94,6 +94,9 @@ jobs:
       - name: Enforce tenant isolation contract
         run: pnpm check:tenant-isolation
 
+      - name: Enforce tenant query scoping ratchet
+        run: pnpm check:tenant-query-scoping
+
       - name: Verify MFA runtime compatibility
         run: pnpm check:mfa-runtime
 
@@ -215,3 +218,6 @@ jobs:
 
       - name: End-to-end tests in disposable schema
         run: pnpm test:e2e
+
+      - name: Kafka inbox integration tests in disposable schema
+        run: pnpm --filter api test:kafka-inbox:integration
