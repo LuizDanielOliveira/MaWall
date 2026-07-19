@@ -17,15 +17,17 @@ import {
   useMemo,
   useReducer,
   useRef,
+  useState,
   type CSSProperties,
+  type ReactNode,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
-  type WheelEvent as ReactWheelEvent,
 } from "react";
 import { useTranslation } from "react-i18next";
 import {
   FLOOR_CAMERA_MAX_ZOOM,
   FLOOR_CAMERA_MIN_ZOOM,
+  clampFloorZoom,
   createFloorSceneState,
   floorCameraViewBox,
   floorSceneReducer,
@@ -108,6 +110,15 @@ export type SalonMovement = Readonly<{
   tableId: string | null;
 }>;
 
+/** Ação rápida contextual da mesa (1 toque, sem abrir o modal pesado). */
+export type SalonQuickAction = Readonly<{
+  id: string;
+  label: string;
+  tone: "accent" | "success" | "danger" | "neutral";
+  icon: ReactNode;
+  run: () => void;
+}>;
+
 type SalonLiveSceneProps = {
   geometry: SalonSceneGeometry;
   telemetry: ReadonlyMap<string, SalonTableTelemetry>;
@@ -115,6 +126,9 @@ type SalonLiveSceneProps = {
   viewMode: "operation" | "xray" | "heatmap";
   selectedTableId: string | null;
   movements: readonly SalonMovement[];
+  quickActions: readonly SalonQuickAction[];
+  /** Mesas fora do foco atual (spotlight) — renderizadas esmaecidas. */
+  dimmedTableIds: ReadonlySet<string>;
   onSelectTable: (tableId: string | null) => void;
   onOpenTable: (tableId: string) => void;
   onOpenMovementQueue: () => void;
@@ -163,6 +177,8 @@ export function SalonLiveScene({
   viewMode,
   selectedTableId,
   movements,
+  quickActions,
+  dimmedTableIds,
   onSelectTable,
   onOpenTable,
   onOpenMovementQueue,
@@ -185,6 +201,10 @@ export function SalonLiveScene({
   const pendingPanRef = useRef({ deltaX: 0, deltaY: 0 });
   const panAnimationFrameRef = useRef(0);
   const telemetryVersionRef = useRef(0);
+  // Espelho sincrono do estado da cena para o listener nativo de wheel, que e
+  // registrado uma unica vez mas precisa sempre da camera/bounds atuais.
+  const sceneRef = useRef(scene);
+  sceneRef.current = scene;
 
   useEffect(() => {
     dispatch({
@@ -192,6 +212,51 @@ export function SalonLiveScene({
       bounds: { width: geometry.width, height: geometry.height },
     });
   }, [geometry.height, geometry.width]);
+
+  // Scroll do mouse = zoom, ancorado no cursor (a "melhor interacao"). Listener
+  // NATIVO com { passive: false }: o onWheel do React e passivo, entao
+  // preventDefault nao funcionaria e a pagina rolaria em vez de dar zoom.
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    const onWheelNative = (event: WheelEvent) => {
+      event.preventDefault();
+      const { camera, bounds } = sceneRef.current;
+      const rect = viewport.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const vbWidth = bounds.width / camera.zoom;
+      const vbHeight = bounds.height / camera.zoom;
+      const baseScale = Math.min(rect.width / vbWidth, rect.height / vbHeight);
+      if (!Number.isFinite(baseScale) || baseScale <= 0) return;
+      // Compensa o letterbox do preserveAspectRatio="xMidYMid meet".
+      const offsetX = (rect.width - vbWidth * baseScale) / 2;
+      const offsetY = (rect.height - vbHeight * baseScale) / 2;
+      const pointerX =
+        camera.centerX -
+        vbWidth / 2 +
+        (event.clientX - rect.left - offsetX) / baseScale;
+      const pointerY =
+        camera.centerY -
+        vbHeight / 2 +
+        (event.clientY - rect.top - offsetY) / baseScale;
+      // Normaliza deltaMode (linhas/paginas) e limita o passo por evento.
+      let delta = event.deltaY;
+      if (event.deltaMode === 1) delta *= 16;
+      else if (event.deltaMode === 2) delta *= rect.height;
+      delta = Math.max(-240, Math.min(240, delta));
+      const nextZoom = clampFloorZoom(camera.zoom * Math.exp(-delta * 0.0016));
+      if (nextZoom === camera.zoom) return;
+      const ratio = camera.zoom / nextZoom;
+      dispatch({
+        type: "camera",
+        centerX: pointerX - (pointerX - camera.centerX) * ratio,
+        centerY: pointerY - (pointerY - camera.centerY) * ratio,
+        zoom: nextZoom,
+      });
+    };
+    viewport.addEventListener("wheel", onWheelNative, { passive: false });
+    return () => viewport.removeEventListener("wheel", onWheelNative);
+  }, []);
 
   useEffect(() => {
     dispatch({ type: "select", tableId: selectedTableId });
@@ -216,6 +281,59 @@ export function SalonLiveScene({
     ? (geometry.tables.find((table) => table.id === scene.selectedTableId) ??
       null)
     : null;
+
+  // Ancoragem do popover: projeta o TOPO da mesa (user space) para pixels da
+  // viewport via getScreenCTM (respeita viewBox + preserveAspectRatio + câmera).
+  // Recalcula quando a câmera (viewBox) ou a mesa mudam — segue pan/zoom.
+  const [popoverPos, setPopoverPos] = useState<{
+    x: number;
+    y: number;
+    below: boolean;
+  } | null>(null);
+  // Acompanha a mesa quadro-a-quadro enquanto o popover está aberto — segue a
+  // animação de câmera ao selecionar, o pan e o zoom. Usa o rect REAL do nó
+  // renderizado e só re-renderiza quando a posição muda >0.5px, então assenta
+  // sozinho quando a cena para (sem loop de render contínuo).
+  useEffect(() => {
+    if (!scene.selectedTableId) {
+      setPopoverPos(null);
+      return;
+    }
+    const tableId = scene.selectedTableId;
+    const measure = () => {
+      const viewport = viewportRef.current;
+      const node = tableRefs.current.get(tableId);
+      if (!viewport || !node) return null;
+      const rect = viewport.getBoundingClientRect();
+      const nodeRect = node.getBoundingClientRect();
+      const x = nodeRect.left + nodeRect.width / 2 - rect.left;
+      const topY = nodeRect.top - rect.top;
+      const bottomY = nodeRect.bottom - rect.top;
+      // Sem espaço acima (barra de comando ocupa o topo) → abre abaixo.
+      const below = topY < 168;
+      return { x, y: below ? bottomY : topY, below };
+    };
+    // Medição imediata (aparece na hora, mesmo se o rAF estiver ocioso).
+    let last = measure();
+    if (last) setPopoverPos(last);
+    let raf = 0;
+    const tick = () => {
+      const m = measure();
+      if (
+        m &&
+        (!last ||
+          Math.abs(m.x - last.x) > 0.5 ||
+          Math.abs(m.y - last.y) > 0.5 ||
+          m.below !== last.below)
+      ) {
+        last = m;
+        setPopoverPos(m);
+      }
+      raf = window.requestAnimationFrame(tick);
+    };
+    raf = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(raf);
+  }, [scene.selectedTableId]);
 
   const selectTable = useCallback(
     (tableId: string | null) => {
@@ -300,17 +418,6 @@ export function SalonLiveScene({
   const zoomTo = useCallback((zoom: number) => {
     dispatch({ type: "zoom", zoom });
   }, []);
-
-  const handleWheel = useCallback(
-    (event: ReactWheelEvent<HTMLDivElement>) => {
-      if (!event.ctrlKey && !event.metaKey) return;
-      event.preventDefault();
-      zoomTo(
-        scene.camera.zoom + (event.deltaY < 0 ? CAMERA_STEP : -CAMERA_STEP),
-      );
-    },
-    [scene.camera.zoom, zoomTo],
-  );
 
   function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     if (event.button !== 0) return;
@@ -429,7 +536,6 @@ export function SalonLiveScene({
       aria-label={t("floor.scene.viewportAria")}
       aria-describedby="salon-live-navigation-hint"
       tabIndex={0}
-      onWheel={handleWheel}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={(event) => finishPan(event.pointerId)}
@@ -581,6 +687,7 @@ export function SalonLiveScene({
                   selected ? "is-selected" : "",
                   info.attention ? "is-attention" : "",
                   viewMode === "heatmap" ? "is-heatmap" : "",
+                  dimmedTableIds.has(table.id) ? "is-dimmed" : "",
                 ]
                   .filter(Boolean)
                   .join(" ")}
@@ -746,15 +853,23 @@ export function SalonLiveScene({
           type="button"
           className="salon-live-camera-fit"
           onClick={() => dispatch({ type: "fit" })}
+          title={t("floor.scene.fit")}
+          aria-label={t("floor.scene.fit")}
         >
           <Maximize2 size={15} />
           {t("floor.scene.fit")}
         </button>
       </div>
 
-      {selectedTelemetry && selectedGeometry && (
+      {selectedTelemetry && selectedGeometry && popoverPos && (
         <aside
-          className="salon-live-inspector"
+          className={`salon-live-inspector is-anchored${popoverPos.below ? " is-below" : ""}`}
+          style={
+            {
+              left: `${popoverPos.x}px`,
+              top: `${popoverPos.y}px`,
+            } as CSSProperties
+          }
           data-floor-inspector={selectedTelemetry.id}
           aria-label={t("floor.scene.inspectorAria", {
             name: selectedTelemetry.name,
@@ -823,6 +938,25 @@ export function SalonLiveScene({
               <small>{selectedTelemetry.predictionLabel}</small>
             )}
           </div>
+          {quickActions.length > 0 && (
+            <div
+              className="salon-live-inspector-quick"
+              role="group"
+              aria-label={t("floor.quick.eyebrow")}
+            >
+              {quickActions.map((action) => (
+                <button
+                  key={action.id}
+                  type="button"
+                  className={`salon-live-quick-action is-${action.tone}`}
+                  onClick={action.run}
+                >
+                  {action.icon}
+                  <span>{action.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
           <button
             type="button"
             className="salon-live-inspector-open"
@@ -833,6 +967,7 @@ export function SalonLiveScene({
               : t("floor.scene.operateTable")}
             <ArrowRight size={16} />
           </button>
+          <span className="salon-live-inspector-arrow" aria-hidden="true" />
         </aside>
       )}
 

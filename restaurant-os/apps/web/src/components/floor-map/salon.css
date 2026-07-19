@@ -1221,6 +1221,8 @@
   display: block;
   font-size: 17px;
   font-weight: 800;
+  font-family: var(--ros-font-display);
+  font-variant-numeric: tabular-nums;
   margin-top: 2px;
   color: var(--ros-text);
 }
@@ -1340,6 +1342,7 @@
   text-align: center;
   font-size: 30px;
   font-weight: 800;
+  font-family: var(--ros-font-display);
   font-variant-numeric: tabular-nums;
   color: var(--ros-text);
 }
@@ -1417,6 +1420,8 @@
   gap: 7px;
   margin-left: auto;
   font-size: 12px;
+  font-family: var(--ros-font-mono);
+  font-variant-numeric: tabular-nums;
   color: var(--ros-text-muted);
 }
 .salon-ready-strip {
@@ -1800,6 +1805,7 @@
   text-align: center;
   font-size: 14px;
   font-weight: 800;
+  font-family: var(--ros-font-mono);
   font-variant-numeric: tabular-nums;
   color: var(--ros-text);
 }
@@ -1832,6 +1838,7 @@
 .salon-cart-total strong {
   font-size: 22px;
   font-weight: 800;
+  font-family: var(--ros-font-display);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
   color: var(--ros-text);
@@ -1898,6 +1905,8 @@
   text-align: center;
   font-size: 13px;
   font-weight: 800;
+  font-family: var(--ros-font-mono);
+  font-variant-numeric: tabular-nums;
   color: var(--ros-brand-strong);
 }
 .salon-sent-line .salon-sent-name {
@@ -1971,6 +1980,7 @@
 .salon-resumo-total strong {
   font-size: 24px;
   font-weight: 800;
+  font-family: var(--ros-font-display);
   font-variant-numeric: tabular-nums;
   color: var(--ros-brand-strong);
   letter-spacing: -0.02em;

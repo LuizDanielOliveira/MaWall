@@ -4,13 +4,13 @@
 /* ========================================================================== */
 
 [data-ui-version="2"] .rd-page {
-  --rd-green: #087a55;
-  --rd-green-strong: #075d43;
-  --rd-green-soft: #e7f4ee;
-  --rd-ink: #102019;
-  --rd-muted: #68736d;
-  --rd-line: #d9dfdc;
-  --rd-canvas: #f4f6f5;
+  --rd-green: var(--ros-brand-action);
+  --rd-green-strong: var(--ros-brand-strong);
+  --rd-green-soft: var(--ros-brand-soft);
+  --rd-ink: var(--ros-ink);
+  --rd-muted: var(--ros-text-muted);
+  --rd-line: var(--ros-border);
+  --rd-canvas: var(--ros-canvas);
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(22rem, 25vw, 27rem);
   gap: 0;
@@ -29,12 +29,12 @@
   min-inline-size: 0;
   border: 0;
   border-radius: 0;
-  background: #e8ecea;
+  background: var(--ros-canvas-soft);
 }
 
 [data-ui-version="2"] .rd-map .leaflet-control-attribution {
   background: var(--ros-surface-raised);
-  color: #4b5751;
+  color: var(--ros-text-muted);
 }
 
 [data-ui-version="2"] .rd-map .leaflet-control-attribution a {
@@ -56,7 +56,7 @@
   padding: 0;
   border-inline-start: 1px solid var(--rd-line);
   background: var(--ros-surface-raised);
-  scrollbar-color: #bac4bf transparent;
+  scrollbar-color: var(--ros-border-strong) transparent;
   scrollbar-width: thin;
 }
 
@@ -80,7 +80,7 @@
   display: inline-flex;
   align-items: center;
   gap: .4rem;
-  color: var(--rd-green);
+  color: var(--rd-green-strong);
   font-size: .67rem;
   font-weight: 850;
   letter-spacing: .09em;
@@ -114,7 +114,7 @@
 }
 
 [data-ui-version="2"] .rd-traffic.is-live {
-  border-color: #b8d9cc;
+  border-color: color-mix(in srgb, var(--ros-brand-action) 32%, transparent);
   background: var(--rd-green-soft);
   color: var(--rd-green-strong);
 }
@@ -138,15 +138,15 @@
 }
 
 [data-ui-version="2"] .rd-refresh:hover:not(:disabled) {
-  border-color: #9fc9b9;
+  border-color: color-mix(in srgb, var(--ros-brand-action) 45%, transparent);
   color: var(--rd-green-strong);
 }
 
 [data-ui-version="2"] .rd-map-tools,
 [data-ui-version="2"] .rd-style-switch,
 [data-ui-version="2"] .rd-legend {
-  border: 1px solid rgba(26, 46, 37, .16);
-  background: rgba(255, 255, 255, .96);
+  border: 1px solid var(--ros-border-strong);
+  background: var(--ros-surface-raised);
   box-shadow: 0 8px 22px rgba(17, 32, 25, .12);
   backdrop-filter: none;
 }
@@ -163,7 +163,7 @@
   min-block-size: 2rem;
   padding-inline: .65rem;
   background: transparent;
-  color: #54615b;
+  color: var(--ros-text-muted);
 }
 
 [data-ui-version="2"] .rd-map-tools button:is(:hover, .is-on) {
@@ -185,7 +185,7 @@
 }
 
 [data-ui-version="2"] .rd-style-switch button.is-on {
-  background: var(--rd-green);
+  background: var(--rd-green-strong);
   color: var(--ros-on-brand, #fff);
 }
 
@@ -195,7 +195,7 @@
   gap: .7rem;
   padding: .5rem .7rem;
   border-radius: .75rem;
-  color: #35423c;
+  color: var(--ros-text-soft);
   font-size: .62rem;
 }
 
@@ -215,7 +215,7 @@
   border: 3px solid #fff;
   background: var(--rd-green-strong);
   color: var(--ros-on-brand, #fff);
-  box-shadow: 0 5px 14px rgba(7, 93, 67, .28);
+  box-shadow: 0 5px 14px color-mix(in srgb, var(--ros-brand-strong) 28%, transparent);
 }
 
 [data-ui-version="2"] .rd-pin-origin svg {
@@ -245,7 +245,7 @@
 
 [data-ui-version="2"] .rd-veh-tag {
   border-color: rgba(255, 255, 255, .88);
-  background: #15251e;
+  background: #1a160f;
   box-shadow: 0 5px 14px rgba(17, 32, 25, .24);
   backdrop-filter: none;
 }
@@ -295,8 +295,8 @@
 }
 
 [data-ui-version="2"] .rd-sim-speeds button.is-on {
-  border-color: var(--rd-green);
-  background: var(--rd-green);
+  border-color: var(--rd-green-strong);
+  background: var(--rd-green-strong);
   color: var(--ros-on-brand, #fff);
 }
 
@@ -339,7 +339,7 @@
   border-inline: 0;
   border-block-start: 0;
   border-radius: 0;
-  background: #f3f8f5;
+  background: var(--ros-surface-soft);
 }
 
 [data-ui-version="2"] .rd-intel-title,
@@ -352,7 +352,7 @@
 
 [data-ui-version="2"] .rd-intel-card {
   padding: .72rem .75rem;
-  border-color: #cfd9d4;
+  border-color: var(--ros-border);
   border-radius: .8rem;
   background: var(--ros-surface-raised);
 }
@@ -376,7 +376,7 @@
   min-block-size: 3.65rem;
   padding: .55rem .65rem;
   border: 0;
-  border-block-start: 1px solid #e6ebe8;
+  border-block-start: 1px solid var(--ros-border);
   border-radius: 0;
   background: transparent;
   transition: background-color .16s ease, border-color .16s ease;
@@ -389,14 +389,14 @@
 
 [data-ui-version="2"] .rd-row:hover,
 [data-ui-version="2"] .rd-row.is-sel {
-  border-color: #d8e2dd;
-  background: #f2f7f4;
+  border-color: var(--ros-border);
+  background: var(--ros-canvas-soft);
   box-shadow: none;
   transform: none;
 }
 
 [data-ui-version="2"] .rd-row[role="button"]:focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--rd-green) 34%, transparent);
+  outline: 3px solid var(--ros-focus-color);
   outline-offset: -3px;
 }
 
@@ -442,33 +442,34 @@
 }
 
 [data-ui-version="2"] .rd-courier-st.st-AVAILABLE {
-  color: var(--rd-green);
+  color: var(--ros-success);
 }
 
 [data-ui-version="2"] .rd-btn-primary,
 [data-ui-version="2"] .rd-btn-ok,
 [data-ui-version="2"] .rd-route-planner > footer button.is-primary,
 [data-ui-version="2"] .rd-settlement > footer button.is-primary {
-  border-color: var(--rd-green);
-  background: var(--rd-green);
+  border-color: var(--rd-green-strong);
+  background: var(--rd-green-strong);
   color: var(--ros-on-brand, #fff);
 }
 
 [data-ui-version="2"] .rd-row.is-arrived {
-  border-color: #b7d6c9;
-  background: var(--rd-green-soft);
-  box-shadow: inset .2rem 0 var(--rd-green);
+  border-color: color-mix(in srgb, var(--ros-success) 30%, transparent);
+  background: var(--ros-success-soft);
+  box-shadow: inset .2rem 0 var(--ros-success);
   animation: none;
 }
 
 [data-ui-version="2"] .rd-btn-arrived {
-  border-color: var(--rd-green);
-  background: var(--rd-green);
+  border-color: var(--rd-green-strong);
+  background: var(--rd-green-strong);
+  color: var(--ros-on-brand);
   animation: none;
 }
 
 [data-ui-version="2"] .rd-route-planner {
-  border-color: #cbd6d1;
+  border-color: var(--ros-border);
   border-radius: 1rem;
   background: var(--ros-surface-raised);
   box-shadow: 0 22px 56px rgba(17, 32, 25, .22);
@@ -494,7 +495,7 @@
 
 [data-ui-version="2"] .rd-route-planner > header span,
 [data-ui-version="2"] .rd-route-decision svg {
-  color: var(--rd-green);
+  color: var(--rd-green-strong);
 }
 
 [data-ui-version="2"] .rd-settlement-total {
@@ -502,8 +503,8 @@
 }
 
 @keyframes rd-v2-live {
-  from { box-shadow: 0 0 0 0 rgba(8, 122, 85, .4); }
-  to { box-shadow: 0 0 0 .45rem rgba(8, 122, 85, 0); }
+  from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ros-brand-action) 40%, transparent); }
+  to { box-shadow: 0 0 0 .45rem color-mix(in srgb, var(--ros-brand-action) 0%, transparent); }
 }
 
 @keyframes rd-v2-signal {
@@ -614,29 +615,11 @@
   }
 }
 
-/* Tema escuro do mapa de entregas. */
-[data-theme="dark"] [data-ui-version="2"] .rd-page {
-  --rd-green: #2fc07f;
-  --rd-green-strong: #4fd594;
-  --rd-green-soft: #143526;
-  --rd-ink: #e7efe9;
-  --rd-muted: #91a198;
-  --rd-line: rgba(231, 239, 233, 0.16);
-  --rd-canvas: #101815;
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
-}
-
-/* Tema escuro: legenda do mapa e attribution do Leaflet. */
+/* Tema escuro: os tokens --ros-* (via --rd-*) ja viram sozinhos por tema; aqui so
+   sobra o chip "ao vivo" da legenda, agora por superficie neutra (sem verde). */
 [data-theme="dark"] [data-ui-version="2"] .rd-legend-live {
-  background: #1d2a23;
-  color: var(--rd-ink);
-}
-[data-theme="dark"] [data-ui-version="2"] .rd-page .leaflet-control-attribution {
-  background: rgba(16, 24, 21, 0.92) !important;
-  color: #d2ded6 !important;
-}
-[data-theme="dark"] [data-ui-version="2"] .rd-page .leaflet-control-attribution a {
-  color: #7fa393;
+  background: var(--ros-surface-soft);
+  color: var(--ros-ink);
 }
 
 /* ========================================================================== */
@@ -719,14 +702,8 @@
   color: var(--ros-danger);
 }
 
-/* leaflet-container dark: fundo do mapa enquanto tiles carregam. */
+/* leaflet-container dark: fundo do mapa enquanto tiles carregam (superficie neutra).
+   O attribution ja e coberto pela regra base por token (.rd-map ...), sem verde. */
 [data-theme="dark"] [data-ui-version="2"] .rd-page .leaflet-container {
-  background: #101815;
-}
-[data-theme="dark"] [data-ui-version="2"] .rd-page .leaflet-control-attribution {
-  background: rgba(16, 24, 21, 0.92) !important;
-  color: #d2ded6 !important;
-}
-[data-theme="dark"] [data-ui-version="2"] .rd-page .leaflet-control-attribution a {
-  color: #7fa393 !important;
+  background: var(--ros-canvas);
 }

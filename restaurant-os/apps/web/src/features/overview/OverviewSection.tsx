@@ -391,7 +391,7 @@ export function OverviewSection({
         </ol>
       </section>
 
-      <section className="ros-overview-section ros-overview-signal-band" aria-labelledby="ros-overview-facts-title">
+      <section className="ros-overview-section" aria-labelledby="ros-overview-facts-title">
         <header className="ros-overview-section-head">
           <div>
             <span>{t("overview.facts.kicker")}</span>
@@ -837,8 +837,12 @@ function OverviewFactCard({
       <footer>
         <span>{isError ? t("overview.facts.errorSource") : fact.source}</span>
         {!isLoading && !isUnavailable && (
-          <button type="button" onClick={isError ? onRetry : fact.onClick}>
-            {isError ? t("overview.facts.updating") : t("overview.common.open")}
+          <button
+            type="button"
+            onClick={isError ? onRetry : fact.onClick}
+            aria-label={`${isError ? t("overview.common.retry") : t("overview.common.open")} ${fact.label}`}
+          >
+            {isError ? t("overview.common.retry") : t("overview.common.open")}
             <ArrowUpRight size={14} aria-hidden="true" />
           </button>
         )}
@@ -1065,7 +1069,7 @@ function OverviewShiftPanel({
         <section>
           <div className="ros-overview-subhead">
             <span>{t("overview.shiftPanel.cash")}</span>
-            <button type="button" onClick={onGoToCash}>{t("overview.shiftPanel.open")}</button>
+            <button type="button" onClick={onGoToCash} aria-label={`${t("overview.shiftPanel.open")} ${t("overview.shiftPanel.cash")}`}>{t("overview.shiftPanel.open")}</button>
           </div>
           {cashState !== "ready" ? (
             <OverviewInlineState state={cashState} onRetry={onRetry} />
@@ -1102,7 +1106,7 @@ function OverviewShiftPanel({
         <section>
           <div className="ros-overview-subhead">
             <span>{t("overview.shiftPanel.delivery")}</span>
-            <button type="button" onClick={onGoToDelivery}>{t("overview.shiftPanel.open")}</button>
+            <button type="button" onClick={onGoToDelivery} aria-label={`${t("overview.shiftPanel.open")} ${t("overview.shiftPanel.delivery")}`}>{t("overview.shiftPanel.open")}</button>
           </div>
           {deliveryState !== "ready" ? (
             <OverviewInlineState state={deliveryState} onRetry={onRetry} />

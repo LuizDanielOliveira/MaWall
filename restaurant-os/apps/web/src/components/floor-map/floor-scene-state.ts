@@ -20,6 +20,7 @@ export type FloorSceneAction =
   | { type: "select"; tableId: string | null }
   | { type: "fit" }
   | { type: "zoom"; zoom: number }
+  | { type: "camera"; centerX: number; centerY: number; zoom: number }
   | { type: "pan"; deltaX: number; deltaY: number }
   | { type: "geometry"; bounds: FloorSceneBounds }
   | { type: "telemetry"; version: number };
@@ -126,6 +127,18 @@ export function floorSceneReducer(
         ...state,
         camera: clampCamera(
           { ...state.camera, zoom: action.zoom },
+          state.bounds,
+        ),
+      };
+    case "camera":
+      return {
+        ...state,
+        camera: clampCamera(
+          {
+            centerX: action.centerX,
+            centerY: action.centerY,
+            zoom: action.zoom,
+          },
           state.bounds,
         ),
       };

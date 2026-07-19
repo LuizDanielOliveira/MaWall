@@ -46,14 +46,15 @@
 
   /* Identidade personalizável por cliente: basta trocar o hue/sat do accent       */
   /* (ou aplicar [data-accent="..."] no <html> após o login). O resto deriva daqui. */
-  --accent-h: 233;
-  --accent-s: 60%;
-  --accent: hsl(var(--accent-h) var(--accent-s) 58%);
-  --accent-strong: hsl(var(--accent-h) calc(var(--accent-s) + 6%) 49%);
-  --accent-press: hsl(var(--accent-h) calc(var(--accent-s) + 8%) 43%);
-  --accent-soft: hsl(var(--accent-h) 68% 96.5%);
-  --accent-soft-2: hsl(var(--accent-h) 60% 92%);
-  --accent-ring: hsl(var(--accent-h) var(--accent-s) 58% / 0.32);
+  /* Aurora (terracotta) — marca padrão herdada por login/boot/waiter.        */
+  --accent-h: 12;
+  --accent-s: 78%;
+  --accent: #e4502a;
+  --accent-strong: #c33c18;
+  --accent-press: #a5300f;
+  --accent-soft: #fbe6de;
+  --accent-soft-2: #f6d3c6;
+  --accent-ring: hsl(var(--accent-h) var(--accent-s) 53% / 0.32);
   --on-accent: #ffffff;
 
   /* Neutros calmos */
@@ -225,7 +226,7 @@ button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--accent) 18%, transparent);
+  outline: 3px solid var(--ros-focus-color, var(--accent));
   outline-offset: 2px;
 }
 
@@ -1645,7 +1646,7 @@ textarea:focus-visible {
 }
 
 .floor-map-shell.is-editor {
-  border-color: rgba(32, 128, 84, 0.28);
+  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
   box-shadow: 0 18px 50px rgba(37, 43, 35, 0.08);
 }
 
@@ -1683,8 +1684,8 @@ textarea:focus-visible {
 
 .map-action-button:hover:not(:disabled) {
   transform: translateY(-1px);
-  border-color: rgba(32, 128, 84, 0.32);
-  background: #f5fbf7;
+  border-color: color-mix(in srgb, var(--accent) 32%, transparent);
+  background: var(--accent-soft);
 }
 
 .map-action-button:disabled {
@@ -1731,8 +1732,8 @@ textarea:focus-visible {
 }
 
 .floor-edit-hint {
-  background: #eef8f1;
-  color: #26704a;
+  background: var(--accent-soft);
+  color: var(--accent-press);
   font-weight: 800;
 }
 
@@ -1771,8 +1772,8 @@ textarea:focus-visible {
 
 .floor-editor-form input:focus,
 .floor-editor-form select:focus {
-  border-color: rgba(32, 128, 84, 0.45);
-  box-shadow: 0 0 0 4px rgba(32, 128, 84, 0.1);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 .shape-rect {
@@ -1780,7 +1781,7 @@ textarea:focus-visible {
 }
 
 .floor-map-shell.is-editor {
-  border-color: rgba(42, 121, 83, 0.24);
+  border-color: color-mix(in srgb, var(--accent) 24%, transparent);
   box-shadow: 0 18px 50px rgba(42, 36, 26, 0.08);
 }
 
@@ -1818,8 +1819,8 @@ textarea:focus-visible {
 
 .map-action-button:hover:not(:disabled) {
   transform: translateY(-1px);
-  border-color: rgba(42, 121, 83, 0.28);
-  background: #f5faf6;
+  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+  background: var(--accent-soft);
 }
 
 .map-action-button:disabled {
@@ -1870,8 +1871,8 @@ textarea:focus-visible {
 }
 
 .floor-edit-hint {
-  background: #eef8f1;
-  color: #26704a;
+  background: var(--accent-soft);
+  color: var(--accent-press);
   font-weight: 800;
   flex-wrap: wrap;
 }
@@ -1996,8 +1997,8 @@ textarea:focus-visible {
 .floor-editor-form select:focus,
 .floor-create-card input:focus,
 .floor-create-card select:focus {
-  border-color: rgba(42, 121, 83, 0.45);
-  box-shadow: 0 0 0 4px rgba(42, 121, 83, 0.1);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 .editor-wide-button {
@@ -2079,7 +2080,7 @@ textarea:focus-visible {
 .floor-zoom-controls button {
   width: 34px;
   height: 34px;
-  border: 1px solid rgba(42, 121, 83, 0.18);
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.72);
   color: var(--text-soft);
@@ -2125,8 +2126,8 @@ textarea:focus-visible {
 }
 
 .floor-object-palette button:hover:not(:disabled) {
-  border-color: rgba(42, 121, 83, 0.28);
-  background: #f5faf6;
+  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+  background: var(--accent-soft);
   color: var(--accent);
 }
 
@@ -5436,7 +5437,7 @@ textarea:focus-visible {
 }
 
 .production-ticket-select:focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--accent, #167956) 38%, transparent);
+  outline: 3px solid var(--ros-focus-color, var(--accent));
   outline-offset: 3px;
 }
 
@@ -7848,6 +7849,14 @@ textarea:focus-visible {
   letter-spacing: 0;
 }
 
+/* Aurora a11y: the global :focus-visible ring is accent@18% (~1.2:1, invisible).
+   Scoped override gives keyboard focus a solid, high-contrast ring on this screen. */
+.menu-center :focus-visible,
+.inventory-center :focus-visible,
+.inventory-dialog :focus-visible {
+  outline-color: var(--ros-focus-color);
+}
+
 .menu-center-header {
   display: flex;
   align-items: center;
@@ -7856,7 +7865,7 @@ textarea:focus-visible {
 }
 
 .menu-center-header span:first-child {
-  color: var(--accent);
+  color: var(--accent-strong);
   font-size: 10px;
   font-weight: 900;
   text-transform: uppercase;
@@ -7887,7 +7896,7 @@ textarea:focus-visible {
 }
 
 .menu-live.is-active {
-  color: var(--success);
+  color: var(--ros-success-strong);
 }
 
 .menu-live.is-active i {
@@ -7919,7 +7928,7 @@ textarea:focus-visible {
 }
 
 .menu-search:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  border-color: var(--accent);
   background: var(--surface);
 }
 
@@ -7979,8 +7988,8 @@ textarea:focus-visible {
 .menu-detail-actions button.is-primary,
 .menu-product-form footer button.is-primary,
 .menu-category-form footer button.is-primary {
-  border-color: var(--accent);
-  background: var(--accent);
+  border-color: var(--accent-strong);
+  background: var(--accent-strong);
   color: var(--ros-on-brand, #fff);
 }
 
@@ -8043,8 +8052,14 @@ textarea:focus-visible {
 }
 
 .menu-metric strong {
+  font-family: var(--ros-font-display);
   font-size: 18px;
   line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.menu-metric.is-warning strong {
+  color: var(--ros-warning-strong);
 }
 
 .menu-metric small {
@@ -8100,8 +8115,10 @@ textarea:focus-visible {
 }
 
 .menu-ops-headline strong {
+  font-family: var(--ros-font-display);
   font-size: 24px;
   line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 
 .menu-ops-progress {
@@ -8115,7 +8132,7 @@ textarea:focus-visible {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--accent);
+  background: linear-gradient(90deg, var(--accent), var(--ros-gold));
   transition: width 180ms ease;
 }
 
@@ -8169,7 +8186,7 @@ textarea:focus-visible {
   place-content: center;
   justify-items: center;
   gap: 6px;
-  color: var(--success);
+  color: var(--ros-success-strong);
   font-size: 11px;
   font-weight: 850;
 }
@@ -8605,15 +8622,17 @@ textarea:focus-visible {
 
 .menu-product-finance strong {
   color: var(--text);
+  font-family: var(--ros-font-display);
+  font-variant-numeric: tabular-nums;
 }
 
 .menu-product-finance .is-positive {
-  color: var(--success);
+  color: var(--ros-success-strong);
   font-weight: 800;
 }
 
 .menu-product-finance .is-negative {
-  color: var(--danger);
+  color: var(--ros-danger-strong);
   font-weight: 800;
 }
 
@@ -8632,7 +8651,7 @@ textarea:focus-visible {
   border: 1px solid rgba(168, 105, 24, 0.18);
   border-radius: 999px;
   background: var(--warning-soft);
-  color: var(--warning);
+  color: var(--ros-warning-strong);
   font-size: 8px;
   font-weight: 900;
   white-space: nowrap;
@@ -8641,7 +8660,7 @@ textarea:focus-visible {
 .menu-product-sale-chip.is-ready {
   border-color: rgba(38, 114, 74, 0.18);
   background: var(--success-soft);
-  color: var(--ros-success);
+  color: var(--ros-success-strong);
 }
 
 .menu-product-meta > span:first-child {
@@ -8671,13 +8690,13 @@ textarea:focus-visible {
 .menu-pill.is-available {
   border-color: rgba(38, 114, 74, 0.18);
   background: var(--success-soft);
-  color: var(--ros-success);
+  color: var(--ros-success-strong);
 }
 
 .menu-pill.is-unavailable {
   border-color: rgba(168, 105, 24, 0.18);
   background: var(--warning-soft);
-  color: var(--warning);
+  color: var(--ros-warning-strong);
 }
 
 .menu-product-quick-actions {
@@ -8797,7 +8816,7 @@ textarea:focus-visible {
 
 .menu-detail-header span,
 .menu-form-panel > header span {
-  color: var(--accent);
+  color: var(--accent-strong);
   font-size: 9px;
   font-weight: 900;
   text-transform: uppercase;
@@ -8861,7 +8880,7 @@ textarea:focus-visible {
   border: 1px solid rgba(168, 105, 24, 0.2);
   border-radius: 7px;
   background: var(--warning-soft);
-  color: var(--warning);
+  color: var(--ros-warning-strong);
 }
 
 .menu-sale-state {
@@ -8871,7 +8890,7 @@ textarea:focus-visible {
 }
 
 .menu-sale-state.is-ready {
-  color: var(--ros-success);
+  color: var(--ros-success-strong);
   background: var(--success-soft);
   border-color: rgba(38, 114, 74, 0.18);
 }
@@ -9057,7 +9076,7 @@ textarea:focus-visible {
 .menu-detail-actions button.is-danger {
   border-color: rgba(163, 58, 49, 0.2);
   background: var(--danger-soft);
-  color: var(--danger);
+  color: var(--ros-danger-strong);
 }
 
 .menu-product-form {
@@ -9112,7 +9131,7 @@ textarea:focus-visible {
 .menu-product-form select:focus,
 .menu-product-form textarea:focus,
 .menu-category-form input:focus {
-  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  border-color: var(--accent);
   background: var(--surface);
 }
 
@@ -9128,13 +9147,13 @@ textarea:focus-visible {
 }
 
 .menu-margin-preview span {
-  color: var(--success);
+  color: var(--ros-success-strong);
   font-size: 9px;
   font-weight: 800;
 }
 
 .menu-margin-preview strong {
-  color: var(--success);
+  color: var(--ros-success-strong);
   font-size: 11px;
 }
 
@@ -9153,13 +9172,13 @@ textarea:focus-visible {
   gap: 7px;
   border: 1px solid rgba(168, 105, 24, 0.18);
   background: var(--warning-soft);
-  color: var(--warning);
+  color: var(--ros-warning-strong);
 }
 
 .menu-form-error {
   border: 1px solid rgba(163, 58, 49, 0.18);
   background: var(--danger-soft);
-  color: var(--danger);
+  color: var(--ros-danger-strong);
 }
 
 .menu-form-switches {
@@ -9473,7 +9492,7 @@ textarea:focus-visible {
 .inventory-header > div:first-child > span,
 .inventory-section-view > header > div > span,
 .inventory-detail > header > div > span {
-  color: var(--accent);
+  color: var(--accent-strong);
   font-size: 9px;
   font-weight: 900;
   text-transform: uppercase;
@@ -9521,7 +9540,7 @@ textarea:focus-visible {
 }
 
 .inventory-live.is-active {
-  color: var(--success);
+  color: var(--ros-success-strong);
 }
 
 .inventory-live.is-active i {
@@ -9574,7 +9593,7 @@ textarea:focus-visible {
 }
 
 .inventory-tabs button.is-active {
-  background: var(--accent);
+  background: var(--accent-strong);
   color: var(--ros-on-brand, #fff);
 }
 
@@ -9638,10 +9657,20 @@ textarea:focus-visible {
 
 .inventory-metric strong {
   overflow: hidden;
+  font-family: var(--ros-font-display);
   font-size: 17px;
   line-height: 1;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.inventory-metric.is-danger strong {
+  color: var(--ros-danger-strong);
+}
+
+.inventory-metric.is-warning strong {
+  color: var(--ros-warning-strong);
 }
 
 .inventory-metric small {
@@ -9671,16 +9700,19 @@ textarea:focus-visible {
 
 .inventory-ops-panel article.is-warning {
   border-color: rgba(194, 137, 31, 0.24);
+  border-top: 3px solid var(--warning);
   background: color-mix(in srgb, var(--warning-soft) 48%, var(--surface));
 }
 
 .inventory-ops-panel article.is-danger {
   border-color: rgba(163, 58, 49, 0.24);
+  border-top: 3px solid var(--danger);
   background: color-mix(in srgb, var(--danger-soft) 42%, var(--surface));
 }
 
 .inventory-ops-panel article.is-ok {
   border-color: rgba(38, 114, 74, 0.18);
+  border-top: 3px solid var(--success);
 }
 
 .inventory-ops-panel span,
@@ -9694,8 +9726,10 @@ textarea:focus-visible {
 .inventory-ops-panel strong {
   display: block;
   margin-top: 4px;
+  font-family: var(--ros-font-display);
   font-size: 15px;
   line-height: 1.15;
+  font-variant-numeric: tabular-nums;
 }
 
 .inventory-ops-panel p {
@@ -9858,8 +9892,8 @@ textarea:focus-visible {
 
 .inventory-toolbar > button.is-primary,
 .inventory-section-view > header > button.is-primary {
-  border-color: var(--accent);
-  background: var(--accent);
+  border-color: var(--accent-strong);
+  background: var(--accent-strong);
   color: var(--ros-on-brand, #fff);
 }
 
@@ -9932,6 +9966,17 @@ textarea:focus-visible {
   font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Aurora: quantities in mono, cost in display (ingredient table only) */
+.inventory-list-panel .inventory-table td:nth-child(2),
+.inventory-list-panel .inventory-table td:nth-child(3) {
+  font-family: var(--ros-font-mono);
+}
+
+.inventory-list-panel .inventory-table td:nth-child(4) {
+  font-family: var(--ros-font-display);
 }
 
 .inventory-table tbody tr {
@@ -9961,7 +10006,7 @@ textarea:focus-visible {
 
 .inventory-table td.is-positive,
 .inventory-detail-section strong.is-positive {
-  color: var(--success);
+  color: var(--ros-success-strong);
 }
 
 .inventory-table td.is-negative,
@@ -9976,6 +10021,7 @@ textarea:focus-visible {
   width: fit-content;
   display: inline-flex !important;
   align-items: center;
+  gap: 5px;
   min-height: 23px;
   margin: 0 !important;
   padding: 0 8px;
@@ -9984,25 +10030,35 @@ textarea:focus-visible {
   font-weight: 900 !important;
 }
 
+.stock-status::before,
+.purchase-status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: currentColor;
+}
+
 .stock-status.is-ok,
 .purchase-status.is-received,
 .supplier-state.is-active {
   background: var(--success-soft);
-  color: var(--success) !important;
+  color: var(--ros-success-strong) !important;
 }
 
 .stock-status.is-low,
 .purchase-status.is-ordered,
 .purchase-status.is-partially_received {
   background: var(--warning-soft);
-  color: var(--warning) !important;
+  color: var(--ros-warning-strong) !important;
 }
 
 .stock-status.is-out,
 .purchase-status.is-cancelled,
 .inventory-inactive {
   background: var(--danger-soft);
-  color: var(--danger) !important;
+  color: var(--ros-danger-strong) !important;
 }
 
 .purchase-status.is-draft,
@@ -10111,13 +10167,13 @@ textarea:focus-visible {
 .inventory-quick-actions button.is-danger {
   border-color: rgba(163, 58, 49, 0.18);
   background: var(--danger-soft);
-  color: var(--danger);
+  color: var(--ros-danger-strong);
 }
 
 .inventory-quick-actions button.is-wide {
   grid-column: 1 / -1;
   border-color: rgba(83, 97, 216, 0.22);
-  color: var(--accent);
+  color: var(--accent-strong);
 }
 
 .inventory-detail-section {
@@ -10353,9 +10409,9 @@ textarea:focus-visible {
   align-items: center;
   gap: 6px;
   padding: 0 9px;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--ros-brand-strong, var(--accent));
   border-radius: 7px;
-  background: var(--accent);
+  background: var(--ros-brand-strong, var(--accent));
   color: var(--ros-on-brand, #fff);
   font-size: 9px;
   font-weight: 850;
@@ -10569,7 +10625,7 @@ textarea:focus-visible {
   border: 1px solid rgba(163, 58, 49, 0.18);
   border-radius: 7px;
   background: var(--danger-soft);
-  color: var(--danger);
+  color: var(--ros-danger-strong);
   font-size: 9px;
   font-weight: 750;
 }
@@ -10602,8 +10658,8 @@ textarea:focus-visible {
 }
 
 .inventory-form footer button.is-primary {
-  border-color: var(--accent);
-  background: var(--accent);
+  border-color: var(--accent-strong);
+  background: var(--accent-strong);
   color: var(--ros-on-brand, #fff);
 }
 
@@ -10671,7 +10727,7 @@ textarea:focus-visible {
   border: 1px solid rgba(38, 114, 74, 0.2);
   border-radius: 7px;
   background: var(--success-soft);
-  color: var(--success);
+  color: var(--ros-success-strong);
   box-shadow: 0 10px 35px rgba(31, 27, 22, 0.16);
   font-size: 10px;
   font-weight: 800;
@@ -15324,7 +15380,7 @@ textarea:focus-visible {
 }
 
 .risk-badge.risk-normal .risk-badge-head svg {
-  color: #2f9e6f;
+  color: var(--success);
 }
 
 .risk-badge.risk-attention {
@@ -15826,8 +15882,8 @@ textarea:focus-visible {
   z-index: 90;
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  padding: 13px 18px;
+  gap: 0;
+  padding: 14px;
   border: none;
   border-radius: var(--radius-pill);
   background: linear-gradient(140deg, var(--accent), var(--accent-strong));
@@ -15839,6 +15895,30 @@ textarea:focus-visible {
   box-shadow: var(--glow-accent), var(--shadow-lg);
   animation: sinapse-fab-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
   transition: transform 0.14s ease, filter 0.16s ease;
+}
+/* Recolhido por padrao (so o icone), o rotulo desliza pra fora no hover/foco —
+   ou quando a Sinapse esta chamando (.has-nudge) para nao esconder o aviso. */
+.sinapse-fab > span {
+  max-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  transition:
+    max-width 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s ease,
+    margin-left 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.sinapse-fab:hover > span,
+.sinapse-fab:focus-visible > span,
+.sinapse-fab.has-nudge > span {
+  max-width: 240px;
+  opacity: 1;
+  margin-left: 9px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sinapse-fab > span {
+    transition: opacity 0.2s ease;
+  }
 }
 .sinapse-fab::before {
   content: "";

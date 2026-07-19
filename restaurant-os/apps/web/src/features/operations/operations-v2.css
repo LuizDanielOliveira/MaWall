@@ -172,10 +172,17 @@
     min-block-size: 7.4rem;
     padding: 1rem 1.1rem;
     border: 1px solid var(--ros-border);
+    /* Aurora: cartão de fato com faixa superior de 3px no tom do KPI. */
+    border-block-start: 3px solid var(--ros-border-strong);
     border-radius: 1.15rem;
     background: var(--ros-surface-raised);
     box-shadow: var(--ros-shadow-xs);
   }
+
+  [data-ui-version="2"] .table-directory-overview > div:nth-child(1) { border-block-start-color: var(--ros-warning); }
+  [data-ui-version="2"] .table-directory-overview > div:nth-child(2) { border-block-start-color: var(--ros-info); }
+  [data-ui-version="2"] .table-directory-overview > div:nth-child(3) { border-block-start-color: var(--ros-danger); }
+  [data-ui-version="2"] .table-directory-overview > div:nth-child(4) { border-block-start-color: var(--ros-success); }
 
   [data-ui-version="2"] .table-directory-overview > div::after {
     position: absolute;
@@ -213,6 +220,7 @@
     color: var(--ros-text);
     font-family: var(--ros-font-display);
     font-size: clamp(1.9rem, 2.5vw, 2.75rem);
+    font-variant-numeric: tabular-nums;
     letter-spacing: -.055em;
     line-height: 1;
   }
@@ -263,7 +271,7 @@
   }
 
   [data-ui-version="2"] .table-visual-card {
-    --table-state: var(--ros-success);
+    --table-state: var(--ros-table-available, var(--ros-success));
     position: relative;
     overflow: hidden;
     min-block-size: 18rem;
@@ -296,12 +304,12 @@
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--table-state) 18%, transparent), var(--ros-shadow-md);
   }
 
-  [data-ui-version="2"] .table-visual-card.table-status-occupied { --table-state: var(--ros-warning); }
-  [data-ui-version="2"] .table-visual-card.table-status-waiting-service { --table-state: var(--ros-danger); }
-  [data-ui-version="2"] .table-visual-card.table-status-order-in-progress { --table-state: var(--ros-info); }
+  [data-ui-version="2"] .table-visual-card.table-status-occupied { --table-state: var(--ros-table-occupied, var(--ros-warning)); }
+  [data-ui-version="2"] .table-visual-card.table-status-waiting-service { --table-state: var(--ros-table-service, var(--ros-danger)); }
+  [data-ui-version="2"] .table-visual-card.table-status-order-in-progress { --table-state: var(--ros-table-progress, var(--ros-info)); }
   [data-ui-version="2"] .table-visual-card.table-status-waiting-payment { --table-state: var(--ros-table-payment, #6f5ba8); }
-  [data-ui-version="2"] .table-visual-card.table-status-dirty { --table-state: #796e5a; }
-  [data-ui-version="2"] .table-visual-card.table-status-blocked { --table-state: var(--ros-color-graphite-500); }
+  [data-ui-version="2"] .table-visual-card.table-status-dirty { --table-state: var(--ros-table-dirty, #796e5a); }
+  [data-ui-version="2"] .table-visual-card.table-status-blocked { --table-state: var(--ros-table-blocked, var(--ros-color-graphite-500)); }
 
   [data-ui-version="2"] .table-visual-card > header {
     grid-template-columns: auto minmax(0, 1fr) auto;
@@ -317,6 +325,8 @@
     border-radius: 1rem;
     background: color-mix(in srgb, var(--table-state) 11%, var(--ros-surface));
     color: var(--table-state);
+    font-family: var(--ros-font-mono);
+    font-variant-numeric: tabular-nums;
     box-shadow: inset 0 0 0 1px rgba(255,255,255,.6);
   }
 
@@ -361,7 +371,12 @@
 
   [data-ui-version="2"] .table-visual-main svg { color: var(--table-state); }
   [data-ui-version="2"] .table-visual-main span { color: var(--ros-text-muted); font-size: var(--ros-text-2xs); }
-  [data-ui-version="2"] .table-visual-main strong { color: var(--ros-text); font-size: var(--ros-text-sm); }
+  [data-ui-version="2"] .table-visual-main strong {
+    color: var(--ros-text);
+    font-family: var(--ros-font-mono);
+    font-size: var(--ros-text-sm);
+    font-variant-numeric: tabular-nums;
+  }
 
   [data-ui-version="2"] .table-production-flow {
     margin-inline: 1rem;
@@ -404,7 +419,9 @@
 
   [data-ui-version="2"] .table-visual-card > footer button.is-primary {
     border-color: transparent;
-    background: var(--ros-brand-action);
+    /* AA: on-brand (#fff) sobre brand-action puro (#e4502a) = 3.83:1 reprova;
+       brand-strong (#c33c18) leva o branco a ~5.3:1 (e o escuro mantém 8:1). */
+    background: var(--ros-brand-strong);
     color: var(--ros-on-brand);
     box-shadow: 0 8px 18px rgba(18,107,67,.18);
   }
@@ -697,7 +714,12 @@
     font-size: var(--ros-text-2xs);
   }
 
-  [data-ui-version="2"] .production-ticket-item-main > strong { color: var(--ros-text); font-size: var(--ros-text-sm); }
+  [data-ui-version="2"] .production-ticket-item-main > strong {
+    color: var(--ros-brand-strong);
+    font-family: var(--ros-font-mono);
+    font-size: var(--ros-text-sm);
+    font-variant-numeric: tabular-nums;
+  }
   [data-ui-version="2"] .production-ticket-item-main > span,
   [data-ui-version="2"] .production-ticket-item-name { color: var(--ros-text-soft); font-size: var(--ros-text-xs); }
 
@@ -707,7 +729,7 @@
     background: var(--ros-brand);
     color: var(--ros-on-brand);
     font-weight: 800;
-    box-shadow: 0 10px 22px rgba(20,117,72,.18);
+    box-shadow: 0 10px 22px rgba(26, 22, 15, .18);
   }
 
   [data-ui-version="2"] .production-ticket-action.action-ready { background: var(--ros-info); }
@@ -890,18 +912,21 @@
 /* ======================================================================== */
 
 [data-ui-version="2"] .production-board-kds {
-  --kds-green: #087a55;
-  --kds-green-strong: #075d43;
-  --kds-green-soft: #e4f3ec;
-  --kds-ink: #102019;
-  --kds-muted: #65716b;
-  --kds-line: #d7dedb;
-  --kds-canvas: #eef2f0;
-  --kds-surface: #ffffff;
-  --kds-surface-soft: #f8faf9;
-  --kds-stage: #f7f9f8;
-  --kds-track: #dce3df;
-  --kds-alert-soft: #fff2f0;
+  /* Paleta local reconduzida ao re-tema Aurora: os apelidos --kds-* apenas
+     encaminham para tokens --ros-*, que já viram por tema (light/dark)
+     sozinhos — por isso não há mais bloco [data-theme="dark"] aqui. */
+  --kds-green: var(--ros-brand-action);
+  --kds-green-strong: var(--ros-brand-strong);
+  --kds-green-soft: var(--ros-brand-soft);
+  --kds-ink: var(--ros-ink);
+  --kds-muted: var(--ros-text-muted);
+  --kds-line: var(--ros-border);
+  --kds-canvas: var(--ros-canvas);
+  --kds-surface: var(--ros-surface);
+  --kds-surface-soft: var(--ros-surface-soft);
+  --kds-stage: var(--ros-surface-soft);
+  --kds-track: var(--ros-border-strong);
+  --kds-alert-soft: var(--ros-danger-soft);
   display: flex;
   flex-direction: column;
   min-block-size: min(76dvh, 58rem);
@@ -909,24 +934,7 @@
   border: 1px solid var(--kds-line);
   border-radius: 1.25rem;
   background: var(--kds-canvas);
-  box-shadow: 0 18px 48px rgba(16, 32, 25, .08);
-}
-
-/* Tema escuro do KDS: a mesma paleta local, invertida com coerência. */
-[data-theme="dark"] [data-ui-version="2"] .production-board-kds {
-  --kds-green: #2fc07f;
-  --kds-green-strong: #4fd594;
-  --kds-green-soft: #143526;
-  --kds-ink: #e7efe9;
-  --kds-muted: #91a198;
-  --kds-line: rgba(231, 239, 233, 0.16);
-  --kds-canvas: #101815;
-  --kds-surface: #141d18;
-  --kds-surface-soft: #17211c;
-  --kds-stage: #121a16;
-  --kds-track: rgba(231, 239, 233, 0.2);
-  --kds-alert-soft: #351718;
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 18px 48px rgba(26, 22, 15, .08);
 }
 
 [data-ui-version="2"] .production-toolbar {
@@ -936,7 +944,7 @@
   padding: .85rem 1rem .75rem;
   border: 0;
   border-block-end: 1px solid rgba(255, 255, 255, .13);
-  background: #0b3023;
+  background: var(--ros-color-forest-900);
   color: #fff;
 }
 
@@ -951,7 +959,7 @@
   border: 1px solid rgba(255, 255, 255, .18);
   border-radius: .8rem;
   background: rgba(255, 255, 255, .08);
-  color: #8ce0ba;
+  color: var(--ros-color-green-200);
 }
 
 /* The application top bar owns the screen title. Keep the semantic h2 for AT. */
@@ -988,7 +996,8 @@
 }
 
 [data-ui-version="2"] .kds-live.is-active {
-  color: #9be7c4;
+  /* "AO VIVO" é status positivo (feed ativo) — verde semântico legítimo. */
+  color: var(--ros-success);
 }
 
 [data-ui-version="2"] .production-toolbar-actions {
@@ -1060,7 +1069,7 @@
 }
 
 [data-ui-version="2"] .production-select-control select option {
-  background: #0b3023;
+  background: var(--ros-color-forest-900);
   color: #fff;
 }
 
@@ -1080,7 +1089,8 @@
 }
 
 [data-ui-version="2"] .production-command-brief.tone-ready {
-  box-shadow: inset .24rem 0 #23725a;
+  /* "Pronto" = status positivo → verde semântico, não a marca. */
+  box-shadow: inset .24rem 0 var(--ros-success);
 }
 
 [data-ui-version="2"] .production-command-copy {
@@ -1099,12 +1109,36 @@
 }
 
 [data-ui-version="2"] .production-command-brief.tone-attention .production-command-copy > span {
-  color: var(--ros-danger);
+  /* -strong para AA no kicker pequeno; ponto pulsante = "requer atenção". */
+  color: var(--ros-danger-strong);
+}
+
+[data-ui-version="2"] .production-command-brief.tone-attention .production-command-copy > span::before {
+  content: "";
+  display: inline-block;
+  inline-size: .5rem;
+  block-size: .5rem;
+  margin-inline-end: .4rem;
+  border-radius: 50%;
+  background: currentColor;
+  animation: ros-kds-attention-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes ros-kds-attention-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-ui-version="2"] .production-command-brief.tone-attention .production-command-copy > span::before {
+    animation: none;
+  }
 }
 
 [data-ui-version="2"] .production-command-copy > strong {
   overflow: hidden;
   color: var(--kds-ink);
+  font-family: var(--ros-font-display);
   font-size: clamp(1rem, 1.3vw, 1.35rem);
   letter-spacing: -.025em;
   text-overflow: ellipsis;
@@ -1165,6 +1199,7 @@
 
 [data-ui-version="2"] .production-flow-line strong {
   color: var(--kds-ink);
+  font-family: var(--ros-font-display);
   font-size: 1.05rem;
   font-variant-numeric: tabular-nums;
 }
@@ -1202,7 +1237,8 @@
 }
 
 [data-ui-version="2"] .production-pressure-bar > span {
-  background: var(--kds-green);
+  /* Aurora: barra de destaque em gradiente accent -> gold (calor da pressão). */
+  background: linear-gradient(90deg, var(--ros-accent), var(--ros-gold));
 }
 
 [data-ui-version="2"] .production-metrics {
@@ -1245,6 +1281,7 @@
 [data-ui-version="2"] .production-board-kds .production-metric > strong {
   align-self: start;
   color: var(--kds-ink);
+  font-family: var(--ros-font-display);
   font-size: .9rem;
   font-variant-numeric: tabular-nums;
 }
@@ -1310,7 +1347,9 @@
   min-inline-size: 1.55rem;
   block-size: 1.55rem;
   border-radius: 50%;
-  background: #eef2f0;
+  /* Cor fixa não flipava por tema; --kds-canvas encaminha para --ros-canvas,
+     que já vira claro/escuro sozinho e mantém contraste do número da coluna. */
+  background: var(--kds-canvas);
   color: var(--kds-muted);
   font-size: .65rem;
 }
@@ -1324,7 +1363,7 @@
 }
 
 [data-ui-version="2"] .production-column.column-ready > header {
-  box-shadow: inset .22rem 0 var(--kds-green);
+  box-shadow: inset .22rem 0 var(--ros-success);
 }
 
 [data-ui-version="2"] .production-column-list {
@@ -1351,12 +1390,12 @@
 }
 
 [data-ui-version="2"] .production-board-kds .production-ticket.is-ready {
-  box-shadow: inset .2rem 0 var(--kds-green);
+  box-shadow: inset .2rem 0 var(--ros-success);
 }
 
 [data-ui-version="2"] .production-board-kds .production-ticket:is(:hover, .is-selected) {
   border-color: var(--kds-line);
-  background: #f4f8f6;
+  background: var(--ros-surface-soft);
   box-shadow: inset .28rem 0 var(--kds-green);
   transform: none;
 }
@@ -1379,7 +1418,25 @@
 [data-ui-version="2"] .production-ticket-time {
   min-inline-size: 4.2rem;
   border-radius: .65rem;
-  background: #eef2f0;
+  /* Aurora: o tempo decorrido é dado cru — mono tabular, sem "chip", cor pelo tom. */
+  background: transparent;
+  color: var(--kds-muted);
+  font-family: var(--ros-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-ui-version="2"] .production-ticket-time strong {
+  font-family: var(--ros-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Urgência por tom — variantes -strong para passar AA como texto pequeno. */
+[data-ui-version="2"] .production-ticket-time.age-attention {
+  color: var(--ros-warning-strong);
+}
+
+[data-ui-version="2"] .production-ticket-time.age-late {
+  color: var(--ros-danger-strong);
 }
 
 [data-ui-version="2"] .production-ticket-tags,
@@ -1400,24 +1457,28 @@
   min-block-size: 2.65rem;
   margin: .65rem .8rem .8rem 1rem;
   border-radius: .7rem;
-  background: var(--kds-green);
-  color: var(--ros-on-brand, #fff);
+  /* AA: on-brand sobre brand-action puro reprova (3.83:1); brand-strong passa. */
+  background: var(--ros-brand-strong);
+  color: var(--ros-on-brand);
   box-shadow: none;
 }
 
 [data-ui-version="2"] .production-ticket-action.action-ready {
   background: #356d86;
+  /* on-brand flipa p/ tinta escura no dark → texto escuro sobre azul = 3.3:1.
+     O azul é fixo nos dois temas; o branco passa (~5.7:1) em ambos. */
+  color: #fff;
 }
 
 [data-ui-version="2"] .production-ticket-action.action-deliver {
-  background: var(--kds-green);
+  background: var(--ros-brand-strong);
 }
 
 [data-ui-version="2"] .production-detail-panel {
   border-color: var(--kds-line);
   border-radius: .9rem;
   background: var(--kds-surface);
-  box-shadow: 0 18px 40px rgba(16, 32, 25, .16);
+  box-shadow: 0 18px 40px rgba(26, 22, 15, .16);
 }
 
 [data-ui-version="2"] .production-board-kds:fullscreen,
@@ -1591,4 +1652,51 @@
   .app-main[data-active-section="bar"] .production-stage {
     min-block-size: 0;
   }
+}
+
+/* ======================================================================== */
+/* Auditoria Aurora — reparos de contraste AA no tema ESCURO.               */
+/* Superfícies fixas/elevadas não podem herdar cor que inverte e reprova;    */
+/* correções cirúrgicas por seletor, sem tocar o tema claro.                 */
+/* ======================================================================== */
+
+/*
+ * O panel-header usa forest-900 (#4e1809), que NÃO flipa no escuro. Como a
+ * cor do texto era --ros-text-inverse (que flipa para tinta escura #1a160f no
+ * dark), o cabeçalho ficava tinta-escura sobre vinho escuro (~1.25:1). O painel
+ * é fixo-escuro nos dois temas (igual à production-toolbar), então o texto
+ * deve ser claro fixo.
+ */
+[data-theme="dark"] [data-ui-version="2"] .table-directory-panel > .panel-header {
+  color: #ffffff;
+}
+
+/*
+ * text-muted (#8f8d92, ~4.2:1) reprova como texto pequeno sobre superfícies
+ * elevadas do escuro (#2d2d31 = surface-raised e ivory-100). text-soft
+ * (graphite-700 #a4a2a6) sobe para ~5.4:1. Só afeta o escuro.
+ */
+[data-theme="dark"] [data-ui-version="2"] :is(
+  .table-directory-overview span,
+  .table-directory-overview small,
+  .table-area-group > header > strong,
+  .table-visual-card > header small,
+  .table-visual-main span,
+  .table-visual-card > footer > span,
+  .table-directory-empty
+) {
+  color: var(--ros-text-soft);
+}
+
+/*
+ * Estados de urgência do ticket herdavam fundos CLAROS fixos (#fffaf0 /
+ * #fff2f0) que não flipam: no escuro punham o texto claro do KDS sobre fundo
+ * claro (ilegível). Remapeados para as superfícies do KDS, que viram por tema.
+ * O hover/seleção já usa --ros-surface-soft (flipa sozinho), sem override.
+ */
+[data-theme="dark"] [data-ui-version="2"] .production-board-kds .production-ticket.age-attention {
+  background: color-mix(in srgb, var(--ros-warning) 12%, var(--kds-surface));
+}
+[data-theme="dark"] [data-ui-version="2"] .production-board-kds .production-ticket:is(.age-late, .is-overdue) {
+  background: var(--kds-alert-soft);
 }

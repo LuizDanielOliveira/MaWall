@@ -1,10 +1,23 @@
+/*
+ * Aurora OS shell (design-aurora-os) — warm-paper frame.
+ *
+ * The frame that hosts the operational dashboard: light warm-paper sidebar,
+ * grouped nav, blurred canvas topbar, command palette and collapsed rail.
+ * Fully token-driven off the V2 semantic tokens (--ros-*), so light and dark
+ * are the same rules — no hardcoded palette. The historic build shipped a
+ * dark forest sidebar; Aurora replaces that surface language with warm paper
+ * + terracotta accent while keeping every layout/responsive/a11y contract.
+ */
+
 [data-ui-version="2"].ros-operations-shell {
-  --ros-sidebar-expanded: 288px;
+  --ros-sidebar-expanded: 276px;
   --ros-sidebar-collapsed: 104px;
   min-height: 100dvh;
   grid-template-columns: var(--ros-sidebar-expanded) minmax(0, 1fr);
-  background: var(--ros-canvas, #f4f7f5);
-  color: var(--ros-ink, #101b16);
+  background: var(--ros-canvas);
+  color: var(--ros-ink);
+  font-family: var(--ros-font-ui, sans-serif);
+  letter-spacing: -0.01em;
   transition: grid-template-columns var(--ros-motion-base, 220ms)
     var(--ros-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
 }
@@ -13,38 +26,39 @@
   grid-template-columns: var(--ros-sidebar-collapsed) minmax(0, 1fr);
 }
 
+/* ============================ SIDEBAR ============================ */
 .ros-operations-shell .ros-sidebar {
   position: sticky;
   top: 0;
   z-index: 40;
   display: grid;
   grid-template-rows: auto auto auto minmax(0, 1fr) auto;
-  gap: 16px;
+  gap: 14px;
   height: 100dvh;
-  padding: 18px 16px 16px;
+  padding: 18px 14px 14px;
   overflow: hidden;
   border: 0;
-  border-right: 1px solid rgb(255 255 255 / 7%);
-  background: #0b2118;
-  box-shadow: 14px 0 36px rgb(6 26 18 / 9%);
-  color: #f7fff9;
+  border-right: 1px solid var(--ros-border);
+  background: var(--ros-surface-soft);
+  box-shadow: none;
+  color: var(--ros-text-soft);
 }
 
 .ros-operations-shell .ros-brand {
-  min-height: 62px;
-  gap: 12px;
-  padding: 0 2px 16px;
-  border-bottom: 1px solid rgb(255 255 255 / 9%);
+  min-height: 58px;
+  gap: 11px;
+  padding: 0 4px 14px;
+  border-bottom: 1px solid var(--ros-border);
 }
 
 .ros-operations-shell .ros-brand-mark {
-  width: 44px;
-  height: 44px;
-  border: 1px solid rgb(255 255 255 / 16%);
-  border-radius: 15px;
-  background: var(--ros-brand-action, #147548);
-  box-shadow: 0 9px 22px rgb(20 117 72 / 24%);
-  color: var(--ros-on-brand, #fff);
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 13px;
+  background: linear-gradient(140deg, var(--ros-accent), var(--ros-brand-strong));
+  box-shadow: 0 8px 18px -7px color-mix(in srgb, var(--ros-accent) 55%, transparent);
+  color: #fff;
 }
 
 .ros-operations-shell .app-brand-copy {
@@ -57,25 +71,21 @@
 }
 
 .ros-operations-shell .app-brand-copy strong {
-  color: #fff;
-  font-family: var(
-    --ros-font-display,
-    "Bricolage Grotesque Variable",
-    sans-serif
-  );
-  font-size: 17px;
-  font-weight: 740;
-  letter-spacing: -0.035em;
+  color: var(--ros-ink);
+  font-family: var(--ros-font-display, sans-serif);
+  font-size: 16px;
+  font-weight: 640;
+  letter-spacing: -0.03em;
   white-space: nowrap;
 }
 
 .ros-operations-shell .app-brand-copy span {
-  margin-top: 3px;
-  color: rgb(255 255 255 / 50%);
-  font-family: var(--ros-font-ui, "Manrope Variable", sans-serif);
+  margin-top: 2px;
+  color: var(--ros-text-muted);
+  font-family: var(--ros-font-ui, sans-serif);
   font-size: 10px;
-  font-weight: 650;
-  letter-spacing: 0.08em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -88,10 +98,10 @@
   height: 34px;
   flex: 0 0 auto;
   padding: 0;
-  border: 1px solid rgb(255 255 255 / 10%);
-  border-radius: 11px;
-  background: rgb(255 255 255 / 5%);
-  color: rgb(255 255 255 / 68%);
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  background: var(--ros-surface);
+  color: var(--ros-text-muted);
   cursor: pointer;
   transition:
     color 140ms ease,
@@ -102,25 +112,26 @@
 
 .ros-operations-shell .ros-sidebar-collapse:hover,
 .ros-operations-shell .ros-command-heading button:hover {
-  background: rgb(255 255 255 / 11%);
-  border-color: rgb(111 231 172 / 28%);
-  color: #fff;
+  background: var(--ros-surface);
+  border-color: color-mix(in srgb, var(--ros-accent) 40%, transparent);
+  color: var(--ros-accent);
   transform: translateY(-1px);
 }
 
+/* Search / command trigger */
 .ros-operations-shell .ros-command-trigger {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 48px;
+  gap: 10px;
+  min-height: 44px;
   width: 100%;
-  padding: 0 12px;
+  padding: 0 11px;
   overflow: hidden;
-  border: 1px solid rgb(255 255 255 / 10%);
-  border-radius: 15px;
-  background: rgb(255 255 255 / 5%);
-  box-shadow: inset 0 1px rgb(255 255 255 / 5%);
-  color: rgb(255 255 255 / 74%);
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 12px;
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-xs);
+  color: var(--ros-text-muted);
   cursor: pointer;
   text-align: left;
   transition:
@@ -130,8 +141,7 @@
 }
 
 .ros-operations-shell .ros-command-trigger:hover {
-  border-color: rgb(111 231 172 / 25%);
-  background: rgb(36 184 116 / 10%);
+  border-color: color-mix(in srgb, var(--ros-accent) 45%, transparent);
   transform: translateY(-1px);
 }
 
@@ -143,8 +153,8 @@
   min-width: 0;
   flex: 1;
   overflow: hidden;
-  font-size: 12px;
-  font-weight: 650;
+  font-size: 13px;
+  font-weight: 550;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -157,25 +167,26 @@
   min-width: 24px;
   height: 22px;
   padding: 0 6px;
-  border: 1px solid rgb(255 255 255 / 11%);
-  border-radius: 7px;
-  background: rgb(0 0 0 / 14%);
-  color: rgb(255 255 255 / 48%);
-  font: 650 9px/1 var(--ros-font-ui, sans-serif);
+  border: 1px solid var(--ros-border);
+  border-radius: 6px;
+  background: var(--ros-surface-soft);
+  color: var(--ros-text-soft);
+  font: 600 10px/1 var(--ros-font-mono, monospace);
 }
 
+/* Live operation context (branch / shift) */
 .ros-operations-shell .ros-operation-context {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 11px;
-  min-height: 54px;
-  padding: 10px 12px;
+  gap: 10px;
+  min-height: 50px;
+  padding: 9px 12px;
   overflow: hidden;
-  border: 1px solid rgb(255 255 255 / 8%);
-  border-radius: 14px;
-  background: rgb(0 0 0 / 13%);
-  color: rgb(255 255 255 / 62%);
+  border: 1px solid color-mix(in srgb, var(--ros-accent) 28%, transparent);
+  border-radius: 13px;
+  background: var(--ros-brand-soft);
+  color: var(--ros-text-soft);
 }
 
 .ros-operations-shell .ros-operation-context > div {
@@ -187,16 +198,19 @@
   white-space: nowrap;
 }
 .ros-operations-shell .ros-operation-context strong {
-  color: #fff;
-  font-size: 11px;
-  font-weight: 720;
+  color: var(--ros-ink);
+  font-size: 12px;
+  font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .ros-operations-shell .ros-operation-context small {
   margin-top: 2px;
-  color: rgb(255 255 255 / 56%);
-  font-size: 9px;
+  color: var(--ros-text-soft);
+  font-size: 10px;
+}
+.ros-operations-shell .ros-operation-context > svg {
+  color: color-mix(in srgb, var(--ros-accent) 78%, var(--ros-text-muted));
 }
 
 .ros-operations-shell .ros-live-dot {
@@ -204,17 +218,36 @@
   height: 8px;
   flex: 0 0 auto;
   border-radius: 999px;
-  background: var(--ros-positive, #36b37e);
-  box-shadow: 0 0 0 4px rgb(36 184 116 / 14%);
+  background: var(--ros-positive);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ros-positive) 18%, transparent);
+  animation: ros-live-pulse 2s ease-in-out infinite;
 }
 
+.ros-operations-shell .ros-operation-context .ros-live-dot {
+  background: var(--ros-accent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ros-accent) 20%, transparent);
+}
+
+@keyframes ros-live-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.5;
+    transform: scale(0.82);
+  }
+}
+
+/* ============================ NAV ============================ */
 .ros-operations-shell .app-nav {
   display: block;
   min-height: 0;
-  padding: 4px 12px 20px 0;
+  padding: 2px 6px 20px 0;
   overflow-x: hidden;
   overflow-y: auto;
-  scrollbar-color: rgb(255 255 255 / 14%) transparent;
+  scrollbar-color: var(--ros-border-strong) transparent;
   scrollbar-width: thin;
 }
 
@@ -224,8 +257,8 @@
 
 .ros-operations-shell .app-nav-group {
   display: grid;
-  gap: 6px;
-  margin: 0 0 22px;
+  gap: 3px;
+  margin: 0 0 16px;
 }
 
 .ros-operations-shell .app-nav-group-label {
@@ -233,57 +266,58 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
-  padding: 0 11px 7px;
-  color: rgb(255 255 255 / 42%);
+  padding: 4px 10px 6px;
+  color: var(--ros-text-disabled);
   text-transform: none;
   letter-spacing: 0;
   white-space: nowrap;
 }
 
 .ros-operations-shell .app-nav-group-label b {
-  color: rgb(255 255 255 / 70%);
+  color: var(--ros-color-graphite-300);
   font-size: 10px;
-  font-weight: 760;
-  letter-spacing: 0.1em;
+  font-weight: 800;
+  letter-spacing: 0.13em;
   text-transform: uppercase;
 }
 
 .ros-operations-shell .app-nav-group-label small {
   overflow: hidden;
-  color: rgb(255 255 255 / 54%);
-  font-size: 8px;
+  color: var(--ros-text-disabled);
+  font-size: 9px;
   text-overflow: ellipsis;
 }
 
 .ros-operations-shell .app-nav-link {
   position: relative;
   display: grid;
-  grid-template-columns: 38px minmax(0, 1fr) 16px;
+  grid-template-columns: 30px minmax(0, 1fr) 14px;
   align-items: center;
-  gap: 12px;
+  gap: 11px;
   width: 100%;
-  min-height: 52px;
-  padding: 6px 10px 6px 8px;
+  min-height: 48px;
+  padding: 6px 10px;
   overflow: hidden;
   border: 1px solid transparent;
-  border-radius: 16px;
+  border-radius: 11px;
   background: transparent;
-  color: rgb(255 255 255 / 66%);
+  color: var(--ros-text-soft);
   transition:
     color 140ms ease,
     background 140ms ease,
     border-color 140ms ease,
+    box-shadow 140ms ease,
     transform 140ms ease;
 }
 
 .ros-operations-shell .app-nav-link::before {
   position: absolute;
   top: 50%;
-  left: 4px;
+  left: -14px;
   width: 3px;
-  height: 28px;
-  border-radius: 99px;
-  background: var(--ros-accent, #24b874);
+  height: 20px;
+  border-radius: 0 3px 3px 0;
+  background: var(--ros-accent);
   content: "";
   opacity: 0;
   transform: translateY(-50%) scaleY(0.5);
@@ -293,16 +327,16 @@
 }
 
 .ros-operations-shell .app-nav-link:hover {
-  background: rgb(255 255 255 / 7%);
-  color: #fff;
+  background: color-mix(in srgb, var(--ros-ink) 4%, transparent);
+  color: var(--ros-ink);
   transform: none;
 }
 
 .ros-operations-shell .app-nav-link.is-active {
-  border-color: rgb(111 231 172 / 19%);
-  background: #14372a;
-  box-shadow: inset 0 1px rgb(255 255 255 / 5%);
-  color: #fff;
+  border-color: var(--ros-border);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-xs);
+  color: var(--ros-ink);
 }
 
 .ros-operations-shell .app-nav-link.is-active::before {
@@ -313,37 +347,30 @@
 .ros-operations-shell .app-nav-icon {
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
-  border: 1px solid rgb(255 255 255 / 8%);
-  border-radius: 13px;
-  background: rgb(255 255 255 / 4%);
-  color: rgb(255 255 255 / 68%);
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ros-text-muted);
   transition:
     color 140ms ease,
     background 140ms ease,
-    border-color 140ms ease,
     transform 180ms ease;
 }
 
 .ros-operations-shell .app-nav-icon > svg {
-  width: 19px;
-  height: 19px;
+  width: 18px;
+  height: 18px;
   stroke-width: 1.75;
 }
 
-.ros-operations-shell .app-nav-link:hover .app-nav-icon,
-.ros-operations-shell .app-nav-link.is-active .app-nav-icon {
-  border-color: rgb(111 231 172 / 20%);
-  background: rgb(36 184 116 / 11%);
-  color: #dffbeb;
+.ros-operations-shell .app-nav-link:hover .app-nav-icon {
+  color: var(--ros-ink);
 }
 
 .ros-operations-shell .app-nav-link.is-active .app-nav-icon {
-  border-color: rgb(111 231 172 / 28%);
-  background: rgb(36 184 116 / 17%);
-  color: #6fe7ac;
-  transform: scale(1.03);
+  color: var(--ros-accent);
 }
 
 .ros-operations-shell .app-nav-copy {
@@ -351,19 +378,22 @@
 }
 .ros-operations-shell .app-nav-copy strong {
   color: inherit;
-  font: 710 12px/1.25 var(--ros-font-ui, sans-serif);
+  font: 700 13px/1.2 var(--ros-font-ui, sans-serif);
+}
+.ros-operations-shell .app-nav-link:not(.is-active) .app-nav-copy strong {
+  font-weight: 600;
 }
 .ros-operations-shell .app-nav-copy small {
-  margin-top: 4px;
+  margin-top: 2px;
   overflow: hidden;
-  color: rgb(255 255 255 / 56%);
-  font-size: 9px;
+  color: var(--ros-text-muted);
+  font-size: 10.5px;
   line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .ros-operations-shell .ros-nav-caret {
-  color: rgb(255 255 255 / 24%);
+  color: var(--ros-text-disabled);
   opacity: 0;
   transform: translateX(-4px);
   transition:
@@ -375,31 +405,35 @@
   opacity: 1;
   transform: translateX(0);
 }
+.ros-operations-shell .app-nav-link.is-active .ros-nav-caret {
+  color: var(--ros-accent);
+}
 
+/* ============================ FOOTER ============================ */
 .ros-operations-shell .sidebar-footer {
   gap: 10px;
-  padding-top: 14px;
-  border-top: 1px solid rgb(255 255 255 / 9%);
+  padding-top: 12px;
+  border-top: 1px solid var(--ros-border);
 }
 
 .ros-operations-shell .user-chip {
-  min-height: 56px;
-  padding: 9px;
+  min-height: 52px;
+  padding: 8px 9px;
   overflow: hidden;
-  border-color: rgb(255 255 255 / 8%);
-  border-radius: 14px;
-  background: rgb(255 255 255 / 5%);
+  border: 1px solid var(--ros-border);
+  border-radius: 13px;
+  background: var(--ros-surface);
   box-shadow: none;
 }
 
 .ros-operations-shell .user-avatar {
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
-  background: #e4f8ed;
-  color: #105536;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(140deg, var(--ros-table-payment), var(--ros-info));
+  color: #fff;
   font-family: var(--ros-font-display, sans-serif);
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .ros-operations-shell .user-chip > div:last-child {
@@ -407,78 +441,88 @@
   overflow: hidden;
 }
 .ros-operations-shell .user-chip strong {
-  color: #fff;
-  font-size: 11px;
+  color: var(--ros-ink);
+  font-size: 12px;
   white-space: nowrap;
 }
 .ros-operations-shell .user-chip span {
-  color: rgb(255 255 255 / 54%);
-  font-size: 9px;
+  color: var(--ros-text-muted);
+  font-size: 10px;
 }
 
 .ros-operations-shell .sidebar-logout {
-  min-height: 42px;
+  min-height: 40px;
   padding: 0 12px;
   overflow: hidden;
-  border-color: rgb(255 255 255 / 8%);
-  border-radius: 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: 11px;
   background: transparent;
-  color: rgb(255 255 255 / 54%);
-  font-size: 10px;
+  color: var(--ros-text-muted);
+  font-size: 11px;
   white-space: nowrap;
 }
 
 .ros-operations-shell .sidebar-logout:hover {
-  border-color: rgb(111 231 172 / 18%);
-  background: rgb(36 184 116 / 9%);
-  color: #fff;
+  border-color: color-mix(in srgb, var(--ros-accent) 35%, transparent);
+  background: var(--ros-brand-soft);
+  color: var(--ros-accent);
 }
 
+.ros-operations-shell .sidebar-platform {
+  color: var(--ros-brand-strong);
+}
+.ros-operations-shell .sidebar-platform:hover {
+  color: var(--ros-accent);
+}
+
+/* ============================ MAIN / TOPBAR ============================ */
 .ros-operations-shell .app-main {
   min-width: 0;
   background: transparent;
 }
 
 .ros-operations-shell .app-topbar {
-  min-height: 82px;
-  padding: 13px clamp(20px, 2.4vw, 34px);
-  border-bottom: 1px solid
-    color-mix(in srgb, var(--ros-ink, #211f1c) 8%, transparent);
-  background: var(--ros-surface-raised);
-  box-shadow: 0 5px 22px rgb(8 28 19 / 3%);
-  backdrop-filter: none;
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  min-height: 78px;
+  padding: 14px clamp(20px, 2.4vw, 34px);
+  border-bottom: 1px solid var(--ros-border);
+  background: color-mix(in srgb, var(--ros-canvas) 82%, transparent);
+  box-shadow: none;
+  backdrop-filter: blur(14px) saturate(1.05);
 }
 
 .ros-operations-shell .app-page-title span {
   display: flex;
   align-items: center;
   gap: 4px;
-  color: var(--ros-ink-muted, #6b766f);
-  font: 670 11px/1.2 var(--ros-font-ui, sans-serif);
-  letter-spacing: 0;
+  color: var(--ros-text-muted);
+  font: 650 11px/1.2 var(--ros-font-ui, sans-serif);
+  letter-spacing: 0.02em;
   text-transform: none;
 }
 
 .ros-operations-shell .app-page-title h1 {
-  margin-top: 3px;
-  color: var(--ros-ink, #211f1c);
+  margin-top: 2px;
+  color: var(--ros-ink);
   font-family: var(--ros-font-display, sans-serif);
-  font-size: clamp(23px, 2vw, 30px);
-  font-weight: 720;
-  letter-spacing: -0.045em;
-  line-height: 1;
+  font-size: clamp(21px, 1.7vw, 27px);
+  font-weight: 620;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
 }
 
 .ros-operations-shell .ros-topbar-context {
   display: flex;
   align-items: center;
-  gap: 11px;
-  height: 44px;
-  min-height: 44px;
-  padding: 7px 12px;
-  border: 1px solid color-mix(in srgb, var(--ros-ink, #211f1c) 9%, transparent);
-  border-radius: 12px;
-  background: var(--ros-surface-raised);
+  gap: 10px;
+  height: 42px;
+  min-height: 42px;
+  padding: 6px 12px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 999px;
+  background: var(--ros-surface);
 }
 
 .ros-operations-shell .app-topbar-actions {
@@ -491,17 +535,18 @@
 
 .ros-operations-shell
   .app-topbar-actions
-  :is(.alr-bell-btn, .ds-realtime, .topbar-refresh) {
-  height: 44px;
-  min-height: 44px;
-  border-radius: 12px;
+  :is(.alr-bell-btn, .ds-realtime, .topbar-refresh, .topbar-theme-toggle) {
+  height: 42px;
+  min-height: 42px;
+  border-radius: 11px;
 }
 
 .ros-operations-shell .app-topbar-actions .ds-realtime {
-  inline-size: 140px;
-  min-inline-size: 140px;
+  inline-size: 132px;
+  min-inline-size: 132px;
   justify-content: center;
   padding: 0 13px;
+  border-radius: 999px;
 }
 
 .ros-operations-shell .app-topbar-actions .ds-realtime-label {
@@ -511,7 +556,7 @@
 }
 
 .ros-operations-shell .app-topbar-actions .topbar-refresh {
-  min-width: 44px;
+  min-width: 42px;
   padding-inline: 12px;
 }
 
@@ -521,33 +566,36 @@
   white-space: nowrap;
 }
 .ros-operations-shell .ros-topbar-context strong {
-  color: var(--ros-ink, #211f1c);
-  font-size: 10px;
+  color: var(--ros-ink);
+  font-size: 11px;
 }
 .ros-operations-shell .ros-topbar-context small {
   margin-top: 1px;
-  color: var(--ros-ink-muted, #7b746c);
-  font-size: 8px;
+  color: var(--ros-text-muted);
+  font-size: 10px;
   text-transform: capitalize;
 }
 
 .ros-operations-shell .app-content {
   min-width: 0;
   padding: clamp(20px, 2.5vw, 38px);
-  background: var(--ros-canvas, #f4f7f5);
+  background: var(--ros-canvas);
 }
 
+/* Sinapse launcher — recolhido = circulo; expande em pilula no hover/foco. */
 .ros-operations-shell .sinapse-fab {
   right: 24px;
   bottom: 24px;
+  min-width: 50px;
   min-height: 50px;
-  border: 1px solid rgb(255 255 255 / 20%);
-  border-radius: 17px;
-  background: #10251c;
-  box-shadow: 0 18px 44px rgb(6 26 18 / 24%);
+  border: 1px solid color-mix(in srgb, var(--ros-accent) 55%, transparent);
+  border-radius: 999px;
+  background: linear-gradient(140deg, var(--ros-accent), var(--ros-brand-strong));
+  box-shadow: 0 18px 40px -16px color-mix(in srgb, var(--ros-accent) 50%, transparent);
   color: #fff;
 }
 
+/* ============================ COLLAPSED RAIL ============================ */
 .ros-operations-shell.is-sidebar-collapsed .ros-sidebar {
   grid-template-rows: auto auto auto minmax(0, 1fr) auto;
   gap: 8px;
@@ -582,9 +630,9 @@
 }
 
 .ros-operations-shell.is-sidebar-collapsed .ros-brand-mark {
-  width: 44px;
-  height: 44px;
-  border-radius: 14px;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
 }
 
 .ros-operations-shell.is-sidebar-collapsed .ros-command-trigger,
@@ -623,20 +671,24 @@
 
 .ros-operations-shell.is-sidebar-collapsed .app-nav-link {
   min-height: 48px;
-  border-radius: 16px;
+  border-radius: 14px;
 }
 .ros-operations-shell.is-sidebar-collapsed .app-nav-icon {
   width: 40px;
   height: 40px;
   margin-inline: auto;
-  border-radius: 13px;
+  border-radius: 12px;
+}
+.ros-operations-shell.is-sidebar-collapsed .app-nav-link.is-active .app-nav-icon {
+  background: var(--ros-brand-soft);
 }
 .ros-operations-shell.is-sidebar-collapsed .app-nav-link:hover {
   transform: none;
 }
 .ros-operations-shell.is-sidebar-collapsed .app-nav-link::before {
   left: 1px;
-  height: 30px;
+  height: 26px;
+  border-radius: 99px;
 }
 
 .ros-operations-shell.is-sidebar-collapsed .ros-rail-more-trigger {
@@ -646,9 +698,9 @@
 
 .ros-operations-shell.is-sidebar-collapsed
   .ros-rail-more-trigger[aria-expanded="true"] {
-  border-color: rgb(111 231 172 / 24%);
-  background: rgb(36 184 116 / 13%);
-  color: #fff;
+  border-color: color-mix(in srgb, var(--ros-accent) 35%, transparent);
+  background: var(--ros-brand-soft);
+  color: var(--ros-accent);
 }
 .ros-operations-shell.is-sidebar-collapsed .sidebar-footer {
   gap: 6px;
@@ -657,18 +709,18 @@
 }
 .ros-operations-shell.is-sidebar-collapsed .user-chip {
   min-height: 46px;
-  border-radius: 15px;
+  border-radius: 14px;
 }
 .ros-operations-shell.is-sidebar-collapsed .user-avatar {
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
 }
 .ros-operations-shell.is-sidebar-collapsed .sidebar-logout {
   width: 60px;
   min-height: 42px;
   padding: 0;
-  border-radius: 13px;
+  border-radius: 12px;
   font-size: 0;
 }
 
@@ -684,8 +736,8 @@
   }
 
   .ros-operations-shell.is-sidebar-collapsed .ros-brand-mark {
-    width: 44px;
-    height: 44px;
+    width: 40px;
+    height: 40px;
   }
 
   .ros-operations-shell.is-sidebar-collapsed .ros-sidebar-collapse {
@@ -718,8 +770,8 @@
   }
 
   .ros-operations-shell.is-sidebar-collapsed .user-avatar {
-    width: 38px;
-    height: 38px;
+    width: 36px;
+    height: 36px;
   }
 }
 
@@ -738,6 +790,7 @@
   }
 }
 
+/* ============================ RAIL "MORE" PANEL ============================ */
 .ros-operations-shell .ros-rail-more-panel {
   position: fixed;
   top: clamp(14px, 7vh, 72px);
@@ -749,11 +802,11 @@
   width: min(590px, calc(100vw - var(--ros-sidebar-collapsed) - 24px));
   max-height: none;
   overflow: hidden;
-  border: 1px solid rgb(13 36 26 / 10%);
+  border: 1px solid var(--ros-border);
   border-radius: 0 24px 24px 0;
   background: var(--ros-canvas-soft);
-  box-shadow: 24px 28px 70px rgb(3 20 12 / 23%);
-  color: #10251c;
+  box-shadow: var(--ros-shadow-lg);
+  color: var(--ros-ink);
   animation: ros-rail-panel-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
@@ -763,21 +816,22 @@
   justify-content: space-between;
   gap: 20px;
   padding: 22px 24px 18px;
-  border-bottom: 1px solid rgb(13 36 26 / 8%);
+  border-bottom: 1px solid var(--ros-border);
   background: var(--ros-surface-raised);
 }
 
 .ros-operations-shell .ros-rail-more-panel > header span {
-  color: #16875a;
-  font: 780 9px/1 var(--ros-font-ui, sans-serif);
-  letter-spacing: 0.12em;
+  color: var(--ros-accent);
+  font: 800 9px/1 var(--ros-font-ui, sans-serif);
+  letter-spacing: 0.13em;
   text-transform: uppercase;
 }
 
 .ros-operations-shell .ros-rail-more-panel > header h2 {
   margin: 5px 0 0;
-  font: 740 22px/1.1 var(--ros-font-display, sans-serif);
-  letter-spacing: -0.04em;
+  color: var(--ros-ink);
+  font: 640 22px/1.1 var(--ros-font-display, sans-serif);
+  letter-spacing: -0.03em;
 }
 
 .ros-operations-shell .ros-rail-more-panel > header button {
@@ -787,10 +841,10 @@
   height: 40px;
   flex: 0 0 auto;
   padding: 0;
-  border: 1px solid rgb(13 36 26 / 9%);
+  border: 1px solid var(--ros-border);
   border-radius: 12px;
-  background: #f1f5f2;
-  color: #526158;
+  background: var(--ros-surface-soft);
+  color: var(--ros-text-muted);
   cursor: pointer;
 }
 
@@ -812,9 +866,9 @@
 
 .ros-operations-shell .ros-rail-more-group > strong {
   padding: 3px 10px 7px;
-  color: #65736b;
-  font: 780 9px/1 var(--ros-font-ui, sans-serif);
-  letter-spacing: 0.11em;
+  color: var(--ros-color-graphite-300);
+  font: 800 9px/1 var(--ros-font-ui, sans-serif);
+  letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
@@ -826,17 +880,17 @@
   min-height: 55px;
   padding: 7px 9px;
   border: 1px solid transparent;
-  border-radius: 14px;
-  color: #526158;
+  border-radius: 13px;
+  color: var(--ros-text-soft);
   text-decoration: none;
 }
 
 .ros-operations-shell .ros-rail-more-group > a:hover,
 .ros-operations-shell .ros-rail-more-group > a:focus-visible,
 .ros-operations-shell .ros-rail-more-group > a.is-active {
-  border-color: rgb(22 135 90 / 15%);
-  background: #eaf6ef;
-  color: #0f6843;
+  border-color: var(--ros-border);
+  background: var(--ros-surface);
+  color: var(--ros-ink);
 }
 
 .ros-operations-shell .ros-rail-more-group > a > span:first-child {
@@ -844,9 +898,13 @@
   place-items: center;
   width: 38px;
   height: 38px;
-  border: 1px solid rgb(13 36 26 / 8%);
+  border: 1px solid var(--ros-border);
   border-radius: 12px;
   background: var(--ros-surface-raised);
+  color: var(--ros-text-muted);
+}
+.ros-operations-shell .ros-rail-more-group > a.is-active > span:first-child {
+  color: var(--ros-accent);
 }
 
 .ros-operations-shell .ros-rail-more-group > a > span:nth-child(2),
@@ -862,12 +920,12 @@
   white-space: nowrap;
 }
 .ros-operations-shell .ros-rail-more-group b {
-  color: #10251c;
+  color: var(--ros-ink);
   font-size: 11px;
 }
 .ros-operations-shell .ros-rail-more-group small {
   margin-top: 3px;
-  color: #718078;
+  color: var(--ros-text-muted);
   font-size: 9px;
 }
 
@@ -878,6 +936,7 @@
   }
 }
 
+/* ============================ COMMAND PALETTE ============================ */
 .ros-operations-shell > .ros-command-backdrop {
   position: fixed;
   inset: 0;
@@ -886,8 +945,8 @@
   align-items: start;
   justify-items: center;
   padding: min(14vh, 140px) 20px 20px;
-  background: rgb(5 19 13 / 62%);
-  backdrop-filter: blur(12px) saturate(0.75);
+  background: var(--ros-overlay);
+  backdrop-filter: blur(12px) saturate(0.85);
   animation: ros-command-backdrop-in 140ms ease-out both;
 }
 
@@ -895,10 +954,10 @@
   width: min(680px, 100%);
   max-height: min(680px, 78dvh);
   overflow: hidden;
-  border: 1px solid rgb(255 255 255 / 60%);
-  border-radius: 26px;
-  background: #fbfdfb;
-  box-shadow: 0 34px 100px rgb(5 21 14 / 36%);
+  border: 1px solid var(--ros-border);
+  border-radius: 24px;
+  background: var(--ros-surface-raised);
+  box-shadow: var(--ros-shadow-lg);
   color: var(--ros-text);
   animation: ros-command-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
@@ -912,25 +971,26 @@
 }
 
 .ros-operations-shell .ros-command-heading span {
-  color: #147548;
+  color: var(--ros-accent);
   font-size: 9px;
   font-weight: 800;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.13em;
   text-transform: uppercase;
 }
 .ros-operations-shell .ros-command-heading h2 {
   margin: 4px 0 0;
-  font: 720 27px/1.05 var(--ros-font-display, sans-serif);
-  letter-spacing: -0.045em;
+  color: var(--ros-ink);
+  font: 620 26px/1.05 var(--ros-font-display, sans-serif);
+  letter-spacing: -0.035em;
 }
 .ros-operations-shell .ros-command-heading button {
-  border-color: rgb(16 27 22 / 10%);
-  background: var(--ros-surface-raised);
-  color: #53635a;
+  border-color: var(--ros-border);
+  background: var(--ros-surface-soft);
+  color: var(--ros-text-muted);
 }
 .ros-operations-shell .ros-command-heading button:hover {
-  background: #edf5f0;
-  color: var(--ros-text);
+  background: var(--ros-surface-soft);
+  color: var(--ros-accent);
 }
 
 .ros-operations-shell .ros-command-input {
@@ -938,18 +998,18 @@
   align-items: center;
   gap: 12px;
   margin: 0 18px 12px;
-  min-height: 58px;
+  min-height: 56px;
   padding: 0 16px;
-  border: 1px solid rgb(16 27 22 / 12%);
-  border-radius: 16px;
-  background: var(--ros-surface-raised);
-  color: #147548;
-  box-shadow: 0 8px 22px rgb(8 28 19 / 5%);
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 15px;
+  background: var(--ros-surface);
+  color: var(--ros-accent);
+  box-shadow: var(--ros-shadow-xs);
 }
 
 .ros-operations-shell .ros-command-input:focus-within {
-  border-color: #147548;
-  box-shadow: 0 0 0 4px rgb(20 117 72 / 12%);
+  border-color: var(--ros-accent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ros-accent) 15%, transparent);
 }
 .ros-operations-shell .ros-command-input input {
   min-width: 0;
@@ -959,15 +1019,15 @@
   outline: 0;
   background: transparent;
   color: var(--ros-text);
-  font: 630 14px/1 var(--ros-font-ui, sans-serif);
+  font: 550 15px/1 var(--ros-font-ui, sans-serif);
 }
 .ros-operations-shell .ros-command-input input::placeholder {
-  color: #66746c;
+  color: var(--ros-text-muted);
 }
 .ros-operations-shell .ros-command-input kbd {
-  border-color: rgb(16 27 22 / 10%);
-  background: #eff4f0;
-  color: #5f6d65;
+  border-color: var(--ros-border);
+  background: var(--ros-surface-soft);
+  color: var(--ros-text-soft);
 }
 
 .ros-operations-shell .ros-command-results {
@@ -982,34 +1042,35 @@
   grid-template-columns: 42px minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
-  min-height: 60px;
+  min-height: 58px;
   padding: 7px 12px;
   border: 1px solid transparent;
-  border-radius: 15px;
-  color: inherit;
+  border-radius: 14px;
+  color: var(--ros-text-soft);
   text-decoration: none;
 }
 .ros-operations-shell .ros-command-results > a:hover,
 .ros-operations-shell .ros-command-results > a:focus-visible {
-  border-color: rgb(36 184 116 / 22%);
+  border-color: var(--ros-border);
   outline: 0;
-  background: #eaf8f0;
+  background: var(--ros-surface);
+  color: var(--ros-ink);
 }
 .ros-operations-shell .ros-command-result-icon {
   display: grid;
   place-items: center;
   width: 42px;
   height: 42px;
-  border-radius: 13px;
-  background: #edf3ef;
-  color: #53635a;
+  border-radius: 12px;
+  background: var(--ros-surface-soft);
+  color: var(--ros-text-muted);
 }
 .ros-operations-shell .ros-command-results > a:hover .ros-command-result-icon,
 .ros-operations-shell
   .ros-command-results
   > a:focus-visible
   .ros-command-result-icon {
-  background: #147548;
+  background: var(--ros-accent);
   color: #fff;
 }
 .ros-operations-shell .ros-command-results > a span:nth-child(2) {
@@ -1023,24 +1084,25 @@
   white-space: nowrap;
 }
 .ros-operations-shell .ros-command-results strong {
+  color: var(--ros-ink);
   font-size: 12px;
 }
 .ros-operations-shell .ros-command-results small {
   margin-top: 3px;
-  color: #66746c;
+  color: var(--ros-text-muted);
   font-size: 10px;
 }
 .ros-operations-shell .ros-command-results > a > kbd {
-  border-color: rgb(16 27 22 / 10%);
-  background: #eff4f0;
-  color: #5f6d65;
+  border-color: var(--ros-border);
+  background: var(--ros-surface-soft);
+  color: var(--ros-text-soft);
 }
 .ros-operations-shell .ros-command-empty {
   display: grid;
   gap: 4px;
   place-items: center;
   min-height: 150px;
-  color: #66746c;
+  color: var(--ros-text-muted);
   text-align: center;
 }
 .ros-operations-shell .ros-command-empty strong {
@@ -1051,9 +1113,9 @@
   align-items: center;
   gap: 16px;
   padding: 12px 20px;
-  border-top: 1px solid rgb(16 27 22 / 8%);
-  background: #eff4f0;
-  color: #5f6d65;
+  border-top: 1px solid var(--ros-border);
+  background: var(--ros-surface-soft);
+  color: var(--ros-text-muted);
   font-size: 9px;
 }
 .ros-operations-shell .ros-command-palette footer span {
@@ -1065,21 +1127,21 @@
   margin-left: auto;
 }
 .ros-operations-shell .ros-command-palette footer kbd {
-  border-color: rgb(16 27 22 / 10%);
+  border-color: var(--ros-border);
   background: var(--ros-surface-raised);
-  color: #53635a;
+  color: var(--ros-text-soft);
 }
 
-/* One deliberate focus treatment. This replaces the legacy outline + V2
-     shadow combination that rendered as two competing rings. */
+/* One deliberate focus treatment. Replaces the legacy outline + V2 shadow
+   combination that rendered as two competing rings. */
 .ros-operations-shell :where(button, a, [tabindex]):focus-visible {
-  outline: 2px solid var(--ros-focus-color, #0b7048) !important;
+  outline: 2px solid var(--ros-focus-color) !important;
   outline-offset: 3px;
   box-shadow: none;
 }
 
 .ros-operations-shell .ros-sidebar :where(button, a, [tabindex]):focus-visible {
-  outline-color: #6fe7ac !important;
+  outline-color: var(--ros-accent) !important;
   outline-offset: -2px;
 }
 
@@ -1100,6 +1162,7 @@
   }
 }
 
+/* ============================ RESPONSIVE ============================ */
 @media (max-width: 1180px) and (min-width: 981px) {
   [data-ui-version="2"].ros-operations-shell {
     --ros-sidebar-expanded: 260px;
@@ -1122,6 +1185,7 @@
     width: min(320px, calc(100vw - 34px));
     padding: 18px 14px 14px;
     visibility: hidden;
+    box-shadow: var(--ros-shadow-lg);
     transform: translateX(-105%);
     transition:
       transform 260ms cubic-bezier(0.16, 1, 0.3, 1),
@@ -1165,17 +1229,17 @@
     align-items: center;
     justify-items: normal;
     justify-content: flex-start;
-    gap: 12px;
-    min-height: 62px;
-    padding: 0 2px 14px;
+    gap: 11px;
+    min-height: 58px;
+    padding: 0 4px 14px;
   }
   .ros-operations-shell.is-sidebar-collapsed .ros-brand-mark {
-    width: 44px;
-    height: 44px;
+    width: 40px;
+    height: 40px;
   }
   .ros-operations-shell.is-sidebar-collapsed .ros-command-trigger {
     justify-content: flex-start;
-    padding-inline: 10px;
+    padding-inline: 11px;
   }
   .ros-operations-shell.is-sidebar-collapsed .ros-command-trigger,
   .ros-operations-shell.is-sidebar-collapsed .ros-operation-context,
@@ -1188,12 +1252,12 @@
     grid-template-columns: auto minmax(0, 1fr) auto;
     justify-content: normal;
     justify-items: normal;
-    padding-inline: 10px;
+    padding-inline: 12px;
   }
   .ros-operations-shell.is-sidebar-collapsed .app-nav-link {
-    grid-template-columns: 38px minmax(0, 1fr) 16px;
+    grid-template-columns: 30px minmax(0, 1fr) 14px;
     justify-content: normal;
-    padding-inline: 8px 10px;
+    padding-inline: 10px;
   }
   .ros-operations-shell.is-sidebar-collapsed .user-chip {
     justify-content: flex-start;
@@ -1211,10 +1275,10 @@
   .ros-operations-shell.is-sidebar-collapsed .sidebar-logout {
     width: 100%;
     padding-inline: 12px;
-    font-size: 10px;
+    font-size: 11px;
   }
   .ros-operations-shell.is-sidebar-collapsed .app-nav-link::before {
-    left: 4px;
+    left: -14px;
   }
   .ros-operations-shell .ros-sidebar-collapse {
     display: none;
@@ -1228,7 +1292,7 @@
     place-items: center;
   }
   .ros-operations-shell .app-topbar {
-    min-height: 76px;
+    min-height: 72px;
     padding: 12px 18px;
   }
   .ros-operations-shell .app-content {
@@ -1240,7 +1304,7 @@
   .ros-operations-shell .app-page-title h1 {
     max-width: 48vw;
     overflow: hidden;
-    font-size: 21px;
+    font-size: 20px;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -1255,8 +1319,8 @@
     display: none;
   }
   .ros-operations-shell .app-topbar-actions .ds-realtime {
-    inline-size: 44px;
-    min-inline-size: 44px;
+    inline-size: 42px;
+    min-inline-size: 42px;
     padding: 0;
   }
   .ros-operations-shell > .ros-command-backdrop {
@@ -1273,7 +1337,7 @@
     padding: 20px 18px 14px;
   }
   .ros-operations-shell .ros-command-heading h2 {
-    font-size: 24px;
+    font-size: 23px;
   }
   .ros-operations-shell .ros-command-palette footer span:not(:last-child) {
     display: none;
@@ -1308,8 +1372,7 @@
     outline-offset: -2px;
   }
 
-  .ros-operations-shell .app-nav-icon,
-  .ros-operations-shell .app-nav-link.is-active .app-nav-icon {
+  .ros-operations-shell .app-nav-link.is-active {
     border-color: ButtonText;
   }
 }
