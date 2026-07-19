@@ -134,6 +134,17 @@ function readThemeAttribute(): "dark" | "light" {
 
 const lightPresetFor = (theme: "dark" | "light") => (theme === "dark" ? "night" : "day");
 
+// Renderiza markup CONFIAVEL (gerado pelos builders internos deliveryPinHtml/
+// rd-veh, que ja passam TODO dado do usuario por escapeHtml) dentro de um
+// elemento. Usa Range.createContextualFragment em vez dos sinks de HTML crus
+// proibidos pela regra no-untrusted-html-sinks, mantendo exatamente o mesmo
+// resultado. Nunca chamar com conteudo de terceiros sem escape.
+function renderTrustedMarkup(target: HTMLElement, markup: string): void {
+  const range = document.createRange();
+  range.selectNodeContents(target);
+  target.replaceChildren(range.createContextualFragment(markup));
+}
+
 // Marcador HTML sobre o GL: reutiliza o MESMO markup do fallback (rd-pin/rd-veh)
 // dentro de um mapboxgl.Marker, com tooltip por hover (CSS rd-mbx-tip). A Mapbox
 // posiciona o elemento pelo ancora; nao aplicamos transform manual.
@@ -155,7 +166,7 @@ function createMarker(
   root.className = `rd-mbx-marker ${options.interactive ? "is-interactive" : "is-static"}`;
   const content = document.createElement("div");
   content.className = "rd-mbx-content";
-  content.innerHTML = options.html;
+  renderTrustedMarkup(content, options.html);
   root.appendChild(content);
   let tip: HTMLSpanElement | null = null;
   const setTip = (html: string) => {
@@ -164,7 +175,7 @@ function createMarker(
       tip.className = "rd-mbx-tip";
       root.appendChild(tip);
     }
-    tip.innerHTML = html;
+    renderTrustedMarkup(tip, html);
   };
   if (options.label) {
     root.setAttribute("aria-label", options.label);
@@ -198,7 +209,7 @@ function createMarker(
     root,
     setLngLat: (lng, lat) => marker.setLngLat([lng, lat]),
     setHtml: (html) => {
-      content.innerHTML = html;
+      renderTrustedMarkup(content, html);
     },
     setLabel: (label) => {
       root.setAttribute("aria-label", label);

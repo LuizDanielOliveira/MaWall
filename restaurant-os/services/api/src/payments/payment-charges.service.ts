@@ -99,7 +99,13 @@ export class PaymentChargesService {
         expiresAtIso: expiresAt.toISOString(),
       });
       return await this.prisma.paymentCharge.update({
-        where: { id: charge.id },
+        where: {
+          tenantId_branchId_id: {
+            tenantId: charge.tenantId,
+            branchId: charge.branchId,
+            id: charge.id,
+          },
+        },
         data: {
           providerChargeId: created.providerChargeId,
           qrText: created.qrText,
@@ -108,7 +114,13 @@ export class PaymentChargesService {
       });
     } catch (error) {
       await this.prisma.paymentCharge.update({
-        where: { id: charge.id },
+        where: {
+          tenantId_branchId_id: {
+            tenantId: charge.tenantId,
+            branchId: charge.branchId,
+            id: charge.id,
+          },
+        },
         data: {
           status: 'FAILED',
           settleError: safeErrorDescriptor(error).errorType,
@@ -185,7 +197,13 @@ export class PaymentChargesService {
         charge.status === 'PENDING'
       ) {
         return this.prisma.paymentCharge.update({
-          where: { id: charge.id },
+          where: {
+            tenantId_branchId_id: {
+              tenantId: charge.tenantId,
+              branchId: charge.branchId,
+              id: charge.id,
+            },
+          },
           data: { status: 'EXPIRED' },
         });
       }
@@ -193,7 +211,13 @@ export class PaymentChargesService {
     }
 
     const paid = await this.prisma.paymentCharge.update({
-      where: { id: charge.id },
+      where: {
+        tenantId_branchId_id: {
+          tenantId: charge.tenantId,
+          branchId: charge.branchId,
+          id: charge.id,
+        },
+      },
       data: { status: 'PAID', paidAt: charge.paidAt ?? new Date() },
     });
 
@@ -209,7 +233,13 @@ export class PaymentChargesService {
         `payment-charge:${charge.id}`,
       );
       return await this.prisma.paymentCharge.update({
-        where: { id: charge.id },
+        where: {
+          tenantId_branchId_id: {
+            tenantId: charge.tenantId,
+            branchId: charge.branchId,
+            id: charge.id,
+          },
+        },
         data: { status: 'SETTLED', settledAt: new Date(), settleError: null },
       });
     } catch (error) {
@@ -218,7 +248,13 @@ export class PaymentChargesService {
         `Cobranca paga sem liquidar (conciliar manualmente): ${descriptor.errorType}`,
       );
       return await this.prisma.paymentCharge.update({
-        where: { id: paid.id },
+        where: {
+          tenantId_branchId_id: {
+            tenantId: paid.tenantId,
+            branchId: paid.branchId,
+            id: paid.id,
+          },
+        },
         data: {
           settleError: descriptor.errorType.slice(0, 500),
         },

@@ -182,8 +182,8 @@ export class InterventionExposureService {
           ? (refByRecommendation.get(exposure.recommendationId) ?? null)
           : null;
         const resolution = ref ? (resolutionByRef.get(ref) ?? null) : null;
-        await this.prisma.aiInterventionExposure.update({
-          where: { id: exposure.id },
+        await this.prisma.aiInterventionExposure.updateMany({
+          where: { id: exposure.id, tenantId, branchId },
           data: {
             outcomeObserved: true,
             outcomeObservedAt: now,

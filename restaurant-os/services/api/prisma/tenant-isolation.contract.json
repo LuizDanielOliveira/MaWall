@@ -58,6 +58,7 @@
       "BillItem",
       "BillSplit",
       "ExternalPaymentRecord",
+      "PaymentCharge",
       "CashRegister",
       "CashMethodReconciliation",
       "CashMovement",
