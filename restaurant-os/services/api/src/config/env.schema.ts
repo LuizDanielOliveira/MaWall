@@ -618,7 +618,6 @@ export const envSchema = z
     // DESLIGADO com erro claro; sandbox é o default e produção exige opt-in.
     PAGSEGURO_TOKEN: z.string().optional(),
     PAGSEGURO_ENV: z.enum(['sandbox', 'production']).default('sandbox'),
-
   })
   .superRefine((env, ctx) => {
     if (

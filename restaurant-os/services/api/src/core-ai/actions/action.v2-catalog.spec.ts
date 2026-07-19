@@ -14,13 +14,16 @@ function buildHarness(overrides: {
   alive?: Array<{ actionKey: string; actionData: unknown }>;
 }) {
   const created: Array<Record<string, unknown>> = [];
+  type RecommendationCreateArgs = { data: Record<string, unknown> };
   const tx = {
     aiRecommendation: {
       findFirst: jest.fn().mockResolvedValue(null),
-      create: jest.fn().mockImplementation(({ data }) => {
-        created.push(data);
-        return Promise.resolve({ id: `rec-${created.length}` });
-      }),
+      create: jest.fn(
+        ({ data }: RecommendationCreateArgs): Promise<{ id: string }> => {
+          created.push(data);
+          return Promise.resolve({ id: `rec-${created.length}` });
+        },
+      ),
     },
   };
   const prisma = {
@@ -37,7 +40,9 @@ function buildHarness(overrides: {
       findFirst: jest
         .fn()
         .mockResolvedValue(
-          overrides.matrix ? { updatedAt: new Date('2026-07-18T10:00:00Z') } : null,
+          overrides.matrix
+            ? { updatedAt: new Date('2026-07-18T10:00:00Z') }
+            : null,
         ),
     },
     ingredient: {
@@ -45,7 +50,10 @@ function buildHarness(overrides: {
     },
     restaurantTable: { findFirst: jest.fn().mockResolvedValue(null) },
     tableSession: { findFirst: jest.fn().mockResolvedValue(null) },
-    $transaction: jest.fn().mockImplementation((fn) => fn(tx)),
+    $transaction: jest.fn(
+      (fn: (transaction: typeof tx) => unknown): Promise<unknown> =>
+        Promise.resolve(fn(tx)),
+    ),
   };
   const usage = {
     reserveWithin: jest.fn().mockResolvedValue({ status: 'RESERVED' }),
@@ -97,7 +105,13 @@ describe('A2 — materialização do catálogo v2', () => {
       'b1',
       'dec-1',
       [],
-      [{ ref: 'deadline:d1', kind: 'deadline_breach', summary: 'Prazo estourado' }],
+      [
+        {
+          ref: 'deadline:d1',
+          kind: 'deadline_breach',
+          summary: 'Prazo estourado',
+        },
+      ],
       NOW,
     );
 
@@ -208,7 +222,12 @@ describe('A2 — materialização do catálogo v2', () => {
     const { service, created } = buildHarness({
       forecast: {
         items: [
-          { ingredientId: 'i1', risk: 'ok', suggestQty: 3, averageCostCents: 100 },
+          {
+            ingredientId: 'i1',
+            risk: 'ok',
+            suggestQty: 3,
+            averageCostCents: 100,
+          },
         ],
       },
       ingredient: { id: 'i1' },

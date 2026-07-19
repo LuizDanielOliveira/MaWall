@@ -1238,7 +1238,8 @@
 
 [data-ui-version="2"] .production-pressure-bar > span {
   /* Aurora: barra de destaque em gradiente accent -> gold (calor da pressão). */
-  background: linear-gradient(90deg, var(--ros-accent), var(--ros-gold));
+  background: var(--ros-accent);
+  box-shadow: inset -14px 0 0 var(--ros-gold);
 }
 
 [data-ui-version="2"] .production-metrics {

@@ -137,6 +137,9 @@ export class EventCognitionService implements OnModuleInit, OnModuleDestroy {
   }
 
   private cooldownMs(): number {
-    return this.configService.get<number>('EVENT_COGNITION_COOLDOWN_MS', 60_000);
+    return this.configService.get<number>(
+      'EVENT_COGNITION_COOLDOWN_MS',
+      60_000,
+    );
   }
 }

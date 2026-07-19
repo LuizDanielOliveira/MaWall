@@ -5,6 +5,29 @@ import {
   type FiscalSale,
 } from './nfce-2026-payload';
 
+type NfceTaxBlock = {
+  ibs_cbs: {
+    c_class_trib: string;
+  };
+  icms?: { csosn: string };
+};
+
+type NfcePayload = {
+  infNFe: {
+    itens: Array<{ tributacao: NfceTaxBlock }>;
+    total: {
+      valor_produtos: number;
+      valor_desconto: number;
+      valor_nf: number;
+      ibs_cbs: {
+        valor_ibs: number;
+        valor_cbs: number;
+      };
+    };
+    pagamentos: Array<Record<string, unknown>>;
+  };
+};
+
 const branch: FiscalBranchProfile = {
   crt: 1,
   cnpj: '11222333000181',
@@ -51,9 +74,10 @@ function sale(overrides: Partial<FiscalSale> = {}): FiscalSale {
 
 describe('M1 — NFC-e pós-reforma (cClassTrib/IBS/CBS)', () => {
   it('todo item sai com cClassTrib (default da filial ou do produto)', () => {
-    const payload = composeNfce2026Payload(branch, sale()) as {
-      infNFe: { itens: Array<Record<string, any>> };
-    };
+    const payload = composeNfce2026Payload(
+      branch,
+      sale(),
+    ) as unknown as NfcePayload;
     const [first, second] = payload.infNFe.itens;
     expect(first.tributacao.ibs_cbs.c_class_trib).toBe('000001');
     expect(second.tributacao.ibs_cbs.c_class_trib).toBe('000404');
@@ -62,12 +86,10 @@ describe('M1 — NFC-e pós-reforma (cClassTrib/IBS/CBS)', () => {
   });
 
   it('totais fecham: produtos, IBS/CBS somados por item e pagamentos', () => {
-    const payload = composeNfce2026Payload(branch, sale()) as {
-      infNFe: {
-        total: Record<string, any>;
-        pagamentos: Array<Record<string, unknown>>;
-      };
-    };
+    const payload = composeNfce2026Payload(
+      branch,
+      sale(),
+    ) as unknown as NfcePayload;
     expect(payload.infNFe.total.valor_produtos).toBe(59);
     expect(payload.infNFe.total.valor_nf).toBe(59);
     // IBS 0,1%: 5000→5; 900→1 (centavos, arredondado por item) = 0,06.
@@ -84,7 +106,7 @@ describe('M1 — NFC-e pós-reforma (cClassTrib/IBS/CBS)', () => {
     const payload = composeNfce2026Payload(
       { ...branch, crt: 3 },
       sale(),
-    ) as { infNFe: { itens: Array<Record<string, any>> } };
+    ) as unknown as NfcePayload;
     expect(payload.infNFe.itens[0].tributacao.icms).toBeUndefined();
     expect(payload.infNFe.itens[0].tributacao.ibs_cbs).toBeDefined();
   });
@@ -105,15 +127,15 @@ describe('M1 — NFC-e pós-reforma (cClassTrib/IBS/CBS)', () => {
         discountCents: 900,
         payments: [{ method: 'CREDIT', amountCents: 5000 }],
       }),
-    ) as { infNFe: { total: Record<string, any> } };
+    ) as unknown as NfcePayload;
     expect(payload.infNFe.total.valor_desconto).toBe(9);
     expect(payload.infNFe.total.valor_nf).toBe(50);
   });
 
   it('venda vazia ou item inválido nunca compõe', () => {
-    expect(() =>
-      composeNfce2026Payload(branch, sale({ items: [] })),
-    ).toThrow(FiscalCompositionError);
+    expect(() => composeNfce2026Payload(branch, sale({ items: [] }))).toThrow(
+      FiscalCompositionError,
+    );
     expect(() =>
       composeNfce2026Payload(
         branch,

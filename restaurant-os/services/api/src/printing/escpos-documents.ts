@@ -135,9 +135,7 @@ function renderBill(builder: EscPosBuilder, envelope: DocumentEnvelope): void {
   const currency = envelope.branch.currency;
   builder.row(`Mesa/canal: ${data.table}`, '');
   if (data.billCode) builder.row('Conta', data.billCode);
-  builder
-    .row('Abertura', clock(data.openedAt, envelope.branch.timezone))
-    .hr();
+  builder.row('Abertura', clock(data.openedAt, envelope.branch.timezone)).hr();
 
   for (const item of data.items) {
     const total = money(item.totalCents, currency);
@@ -150,9 +148,7 @@ function renderBill(builder: EscPosBuilder, envelope: DocumentEnvelope): void {
     }
   }
 
-  builder
-    .hr()
-    .row('Subtotal', money(data.subtotalCents, currency));
+  builder.hr().row('Subtotal', money(data.subtotalCents, currency));
   if (data.serviceFeeCents > 0) {
     builder.row('Serviço', money(data.serviceFeeCents, currency));
   }
@@ -195,16 +191,28 @@ function renderGeneric(
       for (const line of wrapText(`  ${summarize(value)}`)) builder.line(line);
       continue;
     }
-    builder.row(key, String(value).slice(0, 24));
+    builder.row(key, scalarText(value).slice(0, 24));
   }
+}
+
+function scalarText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (
+    typeof value === 'number' ||
+    typeof value === 'boolean' ||
+    typeof value === 'bigint'
+  ) {
+    return `${value}`;
+  }
+  return '';
 }
 
 function summarize(value: unknown): string {
   if (value === null || value === undefined) return '';
-  if (typeof value !== 'object') return String(value);
+  if (typeof value !== 'object') return scalarText(value);
   return Object.entries(value as Record<string, unknown>)
     .filter(([, entry]) => entry !== null && typeof entry !== 'object')
-    .map(([key, entry]) => `${key}=${String(entry)}`)
+    .map(([key, entry]) => `${key}=${scalarText(entry)}`)
     .join(' ');
 }
 

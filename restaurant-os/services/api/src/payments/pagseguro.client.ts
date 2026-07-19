@@ -18,6 +18,10 @@ import { FetchHttpTransport } from '../integrations/adapters/fetch-http.transpor
 const SANDBOX_URL = 'https://sandbox.api.pagseguro.com';
 const PRODUCTION_URL = 'https://api.pagseguro.com';
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 export interface PagSeguroPixCharge {
   providerChargeId: string;
   qrText: string | null;
@@ -113,7 +117,9 @@ export class PagSeguroClient {
    * Consulta AUTORITATIVA da cobrança — o webhook nunca é confiado; quem
    * decide "pago" é esta resposta do provedor.
    */
-  async consultCharge(providerChargeId: string): Promise<PagSeguroChargeStatus> {
+  async consultCharge(
+    providerChargeId: string,
+  ): Promise<PagSeguroChargeStatus> {
     const response = await this.http().request({
       method: 'GET',
       url: `${this.baseUrl()}/orders/${encodeURIComponent(providerChargeId)}`,
@@ -127,19 +133,17 @@ export class PagSeguroClient {
       );
     }
     const body = (response.body ?? {}) as Record<string, unknown>;
-    const charges = Array.isArray(body.charges) ? body.charges : [];
-    const paidCharge = charges.find(
-      (charge) =>
-        charge &&
-        typeof charge === 'object' &&
-        (charge as Record<string, unknown>).status === 'PAID',
-    );
+    const charges: Record<string, unknown>[] = Array.isArray(body.charges)
+      ? body.charges.filter(isRecord)
+      : [];
+    const paidCharge = charges.find((charge) => charge.status === 'PAID');
+    const firstChargeStatus = charges[0]?.status;
     const providerStatus = paidCharge
       ? 'PAID'
       : typeof body.status === 'string'
         ? body.status
-        : charges.length > 0
-          ? String((charges[0] as Record<string, unknown>).status ?? 'UNKNOWN')
+        : typeof firstChargeStatus === 'string'
+          ? firstChargeStatus
           : 'PENDING';
     return {
       providerChargeId,

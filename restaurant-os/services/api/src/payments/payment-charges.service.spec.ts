@@ -46,9 +46,9 @@ function buildService(overrides: {
         .mockImplementation(({ data }) =>
           Promise.resolve({ ...chargeRow, ...data }),
         ),
-      findUnique: jest.fn().mockResolvedValue(
-        overrides.charge === null ? null : chargeRow,
-      ),
+      findUnique: jest
+        .fn()
+        .mockResolvedValue(overrides.charge === null ? null : chargeRow),
       findFirst: jest.fn().mockResolvedValue(chargeRow),
     },
   };

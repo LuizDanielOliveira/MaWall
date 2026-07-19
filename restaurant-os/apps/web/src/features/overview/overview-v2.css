@@ -89,8 +89,13 @@
   width: 280px;
   height: 280px;
   border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--ros-overview-accent) 24%, transparent), transparent 68%);
-  opacity: 0.7;
+  background: color-mix(
+    in srgb,
+    var(--ros-overview-accent) 24%,
+    transparent
+  );
+  filter: blur(34px);
+  opacity: 0.72;
   pointer-events: none;
 }
 
@@ -293,7 +298,8 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--ros-overview-accent), var(--ros-overview-gold));
+  background: var(--ros-overview-accent);
+  box-shadow: inset -16px 0 0 var(--ros-overview-gold);
   transition: width 300ms ease;
 }
 
@@ -805,7 +811,7 @@
   flex-direction: column;
   border: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: var(--ros-overview-radius-lg);
-  background: linear-gradient(158deg, #2a1a10, #130d08 70%);
+  background: #1d120c;
   box-shadow: var(--ros-overview-shadow);
   color: #fff;
 }
@@ -818,7 +824,13 @@
   width: 210px;
   height: 210px;
   border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--ros-overview-accent) 46%, transparent), transparent 66%);
+  background: color-mix(
+    in srgb,
+    var(--ros-overview-accent) 42%,
+    transparent
+  );
+  filter: blur(38px);
+  opacity: 0.78;
   pointer-events: none;
 }
 

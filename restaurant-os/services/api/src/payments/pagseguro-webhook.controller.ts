@@ -31,11 +31,7 @@ export class PagSeguroWebhookController {
 function extractReference(body: unknown): string | null {
   if (!body || typeof body !== 'object') return null;
   const record = body as Record<string, unknown>;
-  const direct = firstText(
-    record.reference_id,
-    record.referenceId,
-    record.id,
-  );
+  const direct = firstText(record.reference_id, record.referenceId, record.id);
   if (direct) return direct;
   const data = record.data;
   if (data && typeof data === 'object') {
@@ -47,7 +43,8 @@ function extractReference(body: unknown): string | null {
 
 function firstText(...values: unknown[]): string | null {
   for (const value of values) {
-    if (typeof value === 'string' && value.trim()) return value.trim().slice(0, 191);
+    if (typeof value === 'string' && value.trim())
+      return value.trim().slice(0, 191);
   }
   return null;
 }

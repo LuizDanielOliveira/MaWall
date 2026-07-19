@@ -1084,7 +1084,7 @@
    e 4.6:1 marginal sobre a surface (#26262a) — reprova/roça o AA de texto
    normal. Sobem para --ros-text-soft (graphite-700 #a4a2a6 → 4.8–6.0:1).
    Override cirúrgico e escopado a .rep-* no escuro; não altera o claro (onde
-   text-muted #6b6153 já passa ~5:1) nem toca em impact-*/tokens globais.
+   text-muted #6b6153 já passa ~5:1) nem toca nas classes impact- ou nos tokens globais.
    ========================================================================== */
 [data-theme="dark"] :is(
   .rep-range,

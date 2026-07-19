@@ -1512,12 +1512,13 @@
    ========================================================================== */
 .wt-app {
   --wt-navy: var(--ros-color-forest-950, #3a1204);
-  --wt-indigo: var(--ros-brand-strong, #c33c18);
+  --wt-indigo: #168455;
   --wt-cyan: var(--ros-brand-action, #e4502a);
   background: var(--ros-canvas, #f4f5f0);
 }
 .wt-sidebar {
   display: none;
+  background: #0a3828;
 }
 .wt-brand > div {
   display: flex;

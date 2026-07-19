@@ -1,7 +1,9 @@
 import type { OccupancyForecast } from '../patterns/forecast.service';
 import { buildLaborPlan, DEFAULT_STAFFING_RATIOS } from './labor-scheduling';
 
-function forecast(overrides: Partial<OccupancyForecast> = {}): OccupancyForecast {
+function forecast(
+  overrides: Partial<OccupancyForecast> = {},
+): OccupancyForecast {
   return {
     generatedAt: '2026-07-18T18:00:00.000Z',
     totalTables: 30,

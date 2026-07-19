@@ -110,7 +110,7 @@ export type SalonMovement = Readonly<{
   tableId: string | null;
 }>;
 
-/** Ação rápida contextual da mesa (1 toque, sem abrir o modal pesado). */
+/** One-tap contextual table action that avoids opening the full dialog. */
 export type SalonQuickAction = Readonly<{
   id: string;
   label: string;
@@ -220,6 +220,7 @@ export function SalonLiveScene({
     const viewport = viewportRef.current;
     if (!viewport) return;
     const onWheelNative = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
       event.preventDefault();
       const { camera, bounds } = sceneRef.current;
       const rect = viewport.getBoundingClientRect();
@@ -283,17 +284,15 @@ export function SalonLiveScene({
     : null;
 
   // Ancoragem do popover: projeta o TOPO da mesa (user space) para pixels da
-  // viewport via getScreenCTM (respeita viewBox + preserveAspectRatio + câmera).
-  // Recalcula quando a câmera (viewBox) ou a mesa mudam — segue pan/zoom.
+  // viewport via getScreenCTM (respects viewBox, preserveAspectRatio and camera).
+  // Recalculates when the camera or table changes, following pan and zoom.
   const [popoverPos, setPopoverPos] = useState<{
     x: number;
     y: number;
     below: boolean;
   } | null>(null);
-  // Acompanha a mesa quadro-a-quadro enquanto o popover está aberto — segue a
-  // animação de câmera ao selecionar, o pan e o zoom. Usa o rect REAL do nó
-  // renderizado e só re-renderiza quando a posição muda >0.5px, então assenta
-  // sozinho quando a cena para (sem loop de render contínuo).
+  // Tracks the table frame by frame while the popover is open. It follows
+  // camera animation, pan and zoom, and only renders after a meaningful move.
   useEffect(() => {
     if (!scene.selectedTableId) {
       setPopoverPos(null);
@@ -309,11 +308,11 @@ export function SalonLiveScene({
       const x = nodeRect.left + nodeRect.width / 2 - rect.left;
       const topY = nodeRect.top - rect.top;
       const bottomY = nodeRect.bottom - rect.top;
-      // Sem espaço acima (barra de comando ocupa o topo) → abre abaixo.
+      // Open below when the command bar leaves no room above.
       const below = topY < 168;
       return { x, y: below ? bottomY : topY, below };
     };
-    // Medição imediata (aparece na hora, mesmo se o rAF estiver ocioso).
+    // Measure immediately, even before the animation frame loop starts.
     let last = measure();
     if (last) setPopoverPos(last);
     let raf = 0;

@@ -55,7 +55,11 @@ describe('M4 — encoder ESC/POS', () => {
 });
 
 describe('M4 — renderização de documentos térmicos', () => {
-  const branch = { name: 'Célula Zero', timezone: 'America/Sao_Paulo', currency: 'BRL' };
+  const branch = {
+    name: 'Célula Zero',
+    timezone: 'America/Sao_Paulo',
+    currency: 'BRL',
+  };
 
   it('comanda de cozinha: mesa em destaque, itens com modificadores e obs', () => {
     const envelope: DocumentEnvelope = {
@@ -139,7 +143,11 @@ describe('M4 — renderização de documentos térmicos', () => {
       layout: 'thermal-80mm',
       branch,
       footer: [],
-      data: { operador: 'Maria', totalCents: 123456, movimentos: [{ tipo: 'sangria', valor: 100 }] },
+      data: {
+        operador: 'Maria',
+        totalCents: 123456,
+        movimentos: [{ tipo: 'sangria', valor: 100 }],
+      },
     };
     const text = Buffer.from(renderEnvelopeToEscPos(envelope)).toString(
       'latin1',

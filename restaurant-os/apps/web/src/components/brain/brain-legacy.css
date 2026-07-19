@@ -1,5 +1,5 @@
 /*
- * Strangler do styles.css (2026-07-18): TODAS as regras bd-*/bchat-* do
+ * Strangler do styles.css (2026-07-18): TODAS as regras com prefixos bd- e bchat- do
  * dashboard do cerebro, extraidas do monolito global para o chunk lazy do
  * brain. Valores identicos (tokens via ponte); hex convertido para tokens.
  * Proximo passo: reescrever em primitivos ds-* e apagar este arquivo.

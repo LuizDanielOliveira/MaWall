@@ -113,7 +113,11 @@ export function buildLaborPlan(
     (best, window) =>
       window.waiters > best.waiters ||
       (window.waiters === best.waiters && window.kitchen > best.kitchen)
-        ? { waiters: window.waiters, kitchen: window.kitchen, atMin: window.atMin }
+        ? {
+            waiters: window.waiters,
+            kitchen: window.kitchen,
+            atMin: window.atMin,
+          }
         : best,
     { waiters: nowWaiters, kitchen: nowKitchen, atMin: 0 },
   );

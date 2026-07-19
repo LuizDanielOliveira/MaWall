@@ -1,31 +1,36 @@
 import { IfoodAdapter } from './ifood.adapter';
-import type { AdapterContext } from '../contracts/integration-adapter';
+import type {
+  AdapterContext,
+  HttpRequest,
+  HttpResponse,
+  IntegrationHttpTransport,
+  IntegrationSecretResolver,
+} from '../contracts/integration-adapter';
 
 type StubResponse = { status: number; body?: unknown };
 
 function buildAdapter(responses: Record<string, StubResponse[]>) {
-  const calls: Array<{ method: string; url: string; headers?: unknown }> = [];
-  const transport = {
-    request: jest.fn(async (input: { method: string; url: string; headers?: unknown }) => {
-      calls.push(input);
-      const key = Object.keys(responses).find((entry) =>
-        input.url.includes(entry),
-      );
-      const queue = key ? responses[key] : undefined;
-      if (!queue || queue.length === 0) {
-        throw new Error(`sem stub para ${input.url}`);
-      }
-      const next = queue.length > 1 ? queue.shift()! : queue[0];
-      return { status: next.status, body: next.body, headers: {} };
-    }),
-  };
-  const secrets = {
+  const calls: HttpRequest[] = [];
+  const request = jest.fn((input: HttpRequest): Promise<HttpResponse> => {
+    calls.push(input);
+    const key = Object.keys(responses).find((entry) =>
+      input.url.includes(entry),
+    );
+    const queue = key ? responses[key] : undefined;
+    if (!queue || queue.length === 0) {
+      return Promise.reject(new Error(`sem stub para ${input.url}`));
+    }
+    const next = queue.length > 1 ? queue.shift()! : queue[0];
+    return Promise.resolve({ status: next.status, body: next.body });
+  });
+  const transport: IntegrationHttpTransport = { request };
+  const secrets: IntegrationSecretResolver = {
     resolve: jest
       .fn()
       .mockResolvedValue('{"clientId":"cid","clientSecret":"cs"}'),
   };
-  const adapter = new IfoodAdapter(secrets as never, transport as never);
-  return { adapter, calls, transport, secrets };
+  const adapter = new IfoodAdapter(secrets, transport);
+  return { adapter, calls, request, secrets };
 }
 
 const context: AdapterContext = {
@@ -61,10 +66,7 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       'events:polling': [
         {
           status: 200,
-          body: [
-            { code: 'PLC', orderId: 'order-1' },
-            { code: 'KEEPALIVE' },
-          ],
+          body: [{ code: 'PLC', orderId: 'order-1' }, { code: 'KEEPALIVE' }],
         },
       ],
       '/order/v1.0/orders/order-1': [
@@ -93,7 +95,7 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
     expect(record.entityType).toBe('ORDER');
     expect(record.externalId).toBe('order-1');
     expect(record.reference).toBe('#1234');
-    const payload = record.payload as Record<string, unknown>;
+    const payload = record.payload;
     expect(payload.status).toBe('PLACED');
     expect(payload.totalCents).toBe(5990);
     expect(payload.itemCount).toBe(1);
@@ -142,14 +144,14 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
   });
 
   it('token é cacheado entre pulls (uma autenticação para dois pollings)', async () => {
-    const { adapter, transport } = buildAdapter({
+    const { adapter, request } = buildAdapter({
       '/oauth/token': [TOKEN_OK],
       'events:polling': [{ status: 204 }, { status: 204 }],
     });
     await adapter.pull(context, { stream: 'orders', cursor: null, limit: 10 });
     await adapter.pull(context, { stream: 'orders', cursor: null, limit: 10 });
-    const tokenCalls = transport.request.mock.calls.filter(([input]) =>
-      (input as { url: string }).url.includes('/oauth/token'),
+    const tokenCalls = request.mock.calls.filter(([input]) =>
+      input.url.includes('/oauth/token'),
     );
     expect(tokenCalls).toHaveLength(1);
   });

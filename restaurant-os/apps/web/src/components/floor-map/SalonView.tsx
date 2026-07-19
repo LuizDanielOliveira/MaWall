@@ -155,7 +155,7 @@ const statusToneVar: Record<TableStatus, string> = {
 };
 
 /**
- * Ações rápidas de 1 toque para a mesa selecionada — só transições de status
+ * One-tap actions for the selected table, limited to safe status transitions.
  * SEGURAS (sem tocar em comanda/conta/pagamento, que continuam no modal).
  * Gated por `table.manage`.
  */
@@ -711,7 +711,7 @@ const SALON_FOCUSES: readonly SalonFocus[] = [
   "free",
 ];
 
-/** Spotlight: esmaece as mesas que NÃO batem com o foco escolhido. */
+/** Spotlight dims tables that do not match the selected operational focus. */
 function tableMatchesFocus(
   focus: SalonFocus,
   table: RestaurantTable,
@@ -904,7 +904,7 @@ export function SalonView({
   });
   const actionBusy = applyMutation.isPending || dismissMutation.isPending;
 
-  // Permanencia esperada da mesa: mediana APRENDIDA do bucket (dia×hora×grupo);
+  // Expected table stay: learned median for the day, hour and party-size bucket;
   // sem perfil/amostra, cai no baseline fixo.
   const expectedStayFor = useCallback(
     (table: RestaurantTable, meta: TableMeta) => {
@@ -1219,7 +1219,7 @@ export function SalonView({
     return counts;
   }, [rows]);
 
-  // Busca "Mesa 27": localiza por código/nome e seleciona (a câmera enquadra).
+  // A query such as "Mesa 27" finds the table and lets the camera frame it.
   const runSalonSearch = useCallback(() => {
     const query = salonSearch.trim().toLocaleLowerCase("pt-BR");
     if (!query) return;

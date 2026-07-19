@@ -261,7 +261,9 @@ export class IfoodAdapter implements IntegrationAdapter {
   private totalCents(order: Record<string, unknown>): number | null {
     const total = order.total as Record<string, unknown> | undefined;
     const candidate =
-      total && typeof total === 'object' ? total.orderAmount : order.orderAmount;
+      total && typeof total === 'object'
+        ? total.orderAmount
+        : order.orderAmount;
     return this.cents(candidate);
   }
 
@@ -385,7 +387,7 @@ export class IfoodAdapter implements IntegrationAdapter {
       Number.isFinite(expiresIn) && expiresIn > 0
         ? Math.min(6 * 60 * 60, Math.max(60, Math.floor(expiresIn)))
         : 60;
-    this.tokenCache.set(this.tokenCacheKey(context), {
+    this.tokenCache.set(cacheKey, {
       accessToken,
       expiresAt: Date.now() + boundedSeconds * 1000,
     });

@@ -1650,9 +1650,7 @@ export class ActionService {
         product?.isAvailable !== data.expectedAvailable ||
         product.updatedAt.toISOString() !== data.expectedProductUpdatedAt
       ) {
-        throw new BadRequestException(
-          'O produto mudou desde a recomendação.',
-        );
+        throw new BadRequestException('O produto mudou desde a recomendação.');
       }
       await this.products.updateAvailability(
         user,

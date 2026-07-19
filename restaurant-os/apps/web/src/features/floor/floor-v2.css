@@ -340,7 +340,8 @@
   height: 100%;
   border-radius: inherit;
   /* Barra de destaque Aurora: gradiente acento → dourado. */
-  background: linear-gradient(90deg, var(--ros-accent), var(--ros-gold));
+  background: var(--ros-accent);
+  box-shadow: inset -14px 0 0 var(--ros-gold);
   transition: width 220ms ease;
 }
 
@@ -1174,14 +1175,25 @@
   /* Painel de recomendação/IA: card ESCURO FIXO (igual nos 2 temas) com brilho
      radial quente do acento — assinatura Aurora. */
   border-color: rgba(255, 255, 255, 0.08);
-  background:
-    radial-gradient(
-      120% 90% at 12% -10%,
-      color-mix(in srgb, var(--ros-accent) 46%, transparent),
-      transparent 60%
-    ),
-    linear-gradient(158deg, #2a1a10, #130d08);
+  overflow: hidden;
+  isolation: isolate;
+  background: #1d120c;
   color: #fff;
+}
+
+.ros-floor-v2 .salon-hero::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: -90px;
+  left: -70px;
+  width: 240px;
+  height: 210px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ros-accent) 48%, transparent);
+  filter: blur(46px);
+  opacity: 0.82;
+  pointer-events: none;
 }
 
 .ros-floor-v2 .salon-hero-top,
@@ -1798,6 +1810,11 @@
 /* -------------------------------------------------------------------------- */
 
 .ros-floor-v3 {
+  --salon-live-frame-height: clamp(
+    330px,
+    calc(100dvh - 174px - clamp(40px, 5vw, 76px)),
+    860px
+  );
   position: relative;
   min-width: 0;
   overflow: hidden;
@@ -2722,17 +2739,16 @@
    linha do grid), então o mapa preenche toda a altura. Vidro translúcido para
    recuar visualmente. */
 .ros-floor-v3 .salon-live-movement-dock {
-  position: absolute;
+  position: relative;
   z-index: 12;
-  right: 12px;
-  bottom: 12px;
-  left: 12px;
+  grid-row: 2;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: stretch;
+  width: auto;
   min-height: 0;
   height: 46px;
-  margin: 0;
+  margin: 0 12px 12px;
   overflow: hidden;
   border: 1px solid var(--ros-border);
   border-radius: 13px;
