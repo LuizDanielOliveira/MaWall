@@ -13,10 +13,10 @@
   position: relative;
   display: grid;
   place-items: center;
-  inline-size: 2.75rem;
-  block-size: 2.75rem;
-  min-inline-size: 2.75rem;
-  min-block-size: 2.75rem;
+  inline-size: 46px;
+  block-size: 46px;
+  min-inline-size: 46px;
+  min-block-size: 46px;
   padding: 0;
   border: 1px solid var(--ros-border, rgb(16 27 22 / 12%));
   border-radius: 0.85rem;

@@ -2521,7 +2521,7 @@ textarea:focus-visible {
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: 11px;
   font-weight: 850;
 }
@@ -8132,7 +8132,7 @@ textarea:focus-visible {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--accent), var(--ros-gold));
+  background: var(--accent-strong);
   transition: width 180ms ease;
 }
 
@@ -8383,7 +8383,7 @@ textarea:focus-visible {
 .menu-category-list > button.is-selected,
 .menu-category-row.is-selected {
   background: var(--accent-soft);
-  color: var(--accent-strong);
+  color: var(--ros-text);
 }
 
 .menu-category-list span,
@@ -8626,8 +8626,8 @@ textarea:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-.menu-product-finance .is-positive {
-  color: var(--ros-success-strong);
+.menu-center .menu-product-finance .is-positive {
+  color: var(--ros-success-strong) !important;
   font-weight: 800;
 }
 

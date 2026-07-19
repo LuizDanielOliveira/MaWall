@@ -812,10 +812,10 @@
 }
 
 .rsv-stat.tone-info strong {
-  color: #2c6585;
+  color: var(--ros-info);
 }
 .rsv-stat.tone-success strong {
-  color: #1f7a4d;
+  color: var(--ros-success-strong);
 }
 .rsv-stat.tone-amber strong {
   color: var(--ros-warning);
@@ -949,11 +949,11 @@
 
 .rsv-pill.tone-info {
   background: var(--ros-info-soft);
-  color: #2c6585;
+  color: var(--ros-info);
 }
 .rsv-pill.tone-success {
   background: var(--ros-success-soft);
-  color: #1f7a4d;
+  color: var(--ros-success-strong);
 }
 .rsv-pill.tone-amber {
   background: var(--ros-warning-soft);

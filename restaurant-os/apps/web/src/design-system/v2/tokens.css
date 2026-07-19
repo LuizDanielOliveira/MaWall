@@ -37,24 +37,24 @@
     --ros-color-forest-950: #3a1204;
     --ros-color-forest-900: #4e1809;
     --ros-color-forest-800: #7a250f;
-    --ros-color-forest-700: #c33c18;
-    --ros-color-forest-600: #e4502a;
+    --ros-color-forest-700: #a93417;
+    --ros-color-forest-600: #b83716;
     --ros-color-forest-500: #ea5e38;
-    --ros-color-green-500: #e4502a;
+    --ros-color-green-500: #b83716;
     --ros-color-green-400: #f0764f;
     --ros-color-green-200: #f6cdbe;
     --ros-color-green-100: #fbe6de;
 
 
     /* Semantic colors are intentionally separate from the brand palette. */
-    --ros-color-success-700: #256f46;
-    --ros-color-success-600: #2e8b58;
+    --ros-color-success-700: #1d5f3a;
+    --ros-color-success-600: #267447;
     --ros-color-success-100: #ddeee2;
-    --ros-color-warning-700: #96610f;
-    --ros-color-warning-600: #b9791a;
+    --ros-color-warning-700: #704607;
+    --ros-color-warning-600: #8a590f;
     --ros-color-warning-100: #f6ebd2;
-    --ros-color-danger-700: #9e2c22;
-    --ros-color-danger-600: #c33a2e;
+    --ros-color-danger-700: #842820;
+    --ros-color-danger-600: #a83730;
     --ros-color-danger-100: #f6ded9;
     --ros-color-info-700: #315c93;
     --ros-color-info-100: #deeaf6;
@@ -65,8 +65,8 @@
     --ros-surface: var(--ros-color-ivory-50);
     --ros-surface-raised: #ffffff;
     --ros-surface-soft: #fbf9f5;
-    --ros-critical: #c33a2e;
-    --ros-attention: #b9791a;
+    --ros-critical: #a83730;
+    --ros-attention: #8a590f;
     --ros-surface-inverse: var(--ros-color-graphite-900);
     --ros-surface-inverse-raised: var(--ros-color-graphite-800);
     --ros-text: var(--ros-color-graphite-900);
@@ -113,13 +113,13 @@
      * promovida do legado (--st-*) como tokens de primeira classe: o mapa do
      * salão é linguagem própria — não reusa success/warning/danger genéricos.
      */
-    --ros-table-available: #2e9e68;
-    --ros-table-occupied: #ce9421;
-    --ros-table-service: #de5f55;
-    --ros-table-progress: #4589bc;
-    --ros-table-payment: #6b5fc4;
-    --ros-table-dirty: #a5967e;
-    --ros-table-blocked: #93a0ab;
+    --ros-table-available: #206d46;
+    --ros-table-occupied: #87580d;
+    --ros-table-service: #a83730;
+    --ros-table-progress: #28648f;
+    --ros-table-payment: #594aa9;
+    --ros-table-dirty: #695f51;
+    --ros-table-blocked: #566168;
 
     /*
      * Cérebro Imersivo (aba IA, cosmos 3D/WebGL). Identidade azul-violeta
@@ -200,7 +200,7 @@
     --ros-shadow-sm: 0 10px 26px -14px rgba(24, 16, 8, 0.2), 0 2px 8px -4px rgba(24, 16, 8, 0.1);
     --ros-shadow-md: 0 18px 48px -20px rgba(24, 16, 8, 0.24), 0 4px 14px -6px rgba(24, 16, 8, 0.12);
     --ros-shadow-lg: 0 40px 80px -36px rgba(24, 16, 8, 0.34), 0 8px 24px -12px rgba(24, 16, 8, 0.18);
-    --ros-shadow-brand: 0 16px 36px -14px rgba(228, 80, 42, 0.32);
+    --ros-shadow-brand: 0 16px 36px -14px rgba(184, 55, 22, 0.32);
     --ros-inset-hairline: inset 0 0 0 1px rgba(255, 255, 255, 0.5);
 
     /* Focus */
@@ -329,10 +329,10 @@
     --ros-color-graphite-950: #f6f5f7;
     --ros-color-graphite-900: #efeef0;
     --ros-color-graphite-800: #d4d3d6;
-    --ros-color-graphite-700: #a4a2a6;
-    --ros-color-graphite-600: #8f8d92;
-    --ros-color-graphite-500: #7c7a7f;
-    --ros-color-graphite-300: #59575b;
+    --ros-color-graphite-700: #c2bfc4;
+    --ros-color-graphite-600: #b9b6bb;
+    --ros-color-graphite-500: #b0adb2;
+    --ros-color-graphite-300: #b0adb2;
 
     --ros-color-forest-700: #ff8d6b;
     --ros-color-forest-600: #f86e48;
@@ -404,7 +404,7 @@
     --ros-table-occupied: #e0ae52;
     --ros-table-service: #ec7e72;
     --ros-table-progress: #66a6d6;
-    --ros-table-payment: #9184e4;
+    --ros-table-payment: #a499ed;
     --ros-table-dirty: #beb4a0;
     --ros-table-blocked: #a6adb6;
 

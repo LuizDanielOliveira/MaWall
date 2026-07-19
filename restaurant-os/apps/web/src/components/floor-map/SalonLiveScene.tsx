@@ -865,8 +865,8 @@ export function SalonLiveScene({
           className={`salon-live-inspector is-anchored${popoverPos.below ? " is-below" : ""}`}
           style={
             {
-              left: `${popoverPos.x}px`,
-              top: `${popoverPos.y}px`,
+              "--salon-inspector-x": `${popoverPos.x}px`,
+              "--salon-inspector-y": `${popoverPos.y}px`,
             } as CSSProperties
           }
           data-floor-inspector={selectedTelemetry.id}

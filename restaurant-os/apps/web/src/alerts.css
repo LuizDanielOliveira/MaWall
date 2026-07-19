@@ -7,7 +7,7 @@
   --alr-green-strong: var(--ros-brand-strong);
   --alr-green-soft: var(--ros-brand-soft);
   --alr-ink: var(--ros-ink);
-  --alr-muted: var(--ros-text-muted);
+  --alr-muted: var(--ros-text-soft);
   --alr-line: var(--ros-border);
   --alr-canvas: var(--ros-canvas);
   display: flex;
@@ -34,7 +34,7 @@
   gap: .9rem;
   min-block-size: 6.3rem;
   padding: 1rem 1.2rem;
-  background: linear-gradient(135deg, var(--ros-color-forest-900), var(--ros-color-forest-950));
+  background: var(--ros-color-forest-950);
   color: #fff;
 }
 
@@ -257,10 +257,14 @@
 
 .alr-chip.tone-critical :is(.alr-chip-icon, strong) { color: var(--ros-danger); }
 .alr-chip.tone-critical .alr-chip-icon { background: #fff0ee; }
-.alr-chip.tone-warning :is(.alr-chip-icon, strong) { color: var(--ros-warning); }
+.alr-chip.tone-warning :is(.alr-chip-icon, strong) { color: var(--ros-warning-strong); }
 .alr-chip.tone-warning .alr-chip-icon { background: #fff7e7; }
 .alr-chip.tone-info :is(.alr-chip-icon, strong) { color: var(--ros-info); }
 .alr-chip.tone-info .alr-chip-icon { background: #edf5f8; }
+
+.alr-page .rsv-pill.tone-amber {
+  color: var(--ros-gold-ink);
+}
 
 .alr-command-body {
   display: grid;

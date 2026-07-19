@@ -267,14 +267,14 @@
   justify-content: space-between;
   gap: 8px;
   padding: 4px 10px 6px;
-  color: var(--ros-text-disabled);
+  color: var(--ros-text-muted);
   text-transform: none;
   letter-spacing: 0;
   white-space: nowrap;
 }
 
 .ros-operations-shell .app-nav-group-label b {
-  color: var(--ros-color-graphite-300);
+  color: var(--ros-text-muted);
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.13em;
@@ -283,7 +283,7 @@
 
 .ros-operations-shell .app-nav-group-label small {
   overflow: hidden;
-  color: var(--ros-text-disabled);
+  color: var(--ros-text-muted);
   font-size: 9px;
   text-overflow: ellipsis;
 }
@@ -431,7 +431,7 @@
   height: 34px;
   border-radius: 10px;
   background: var(--ros-table-payment);
-  color: #fff;
+  color: var(--ros-text-inverse);
   font-family: var(--ros-font-display, sans-serif);
   font-weight: 700;
 }
@@ -536,9 +536,16 @@
 .ros-operations-shell
   .app-topbar-actions
   :is(.alr-bell-btn, .ds-realtime, .topbar-refresh, .topbar-theme-toggle) {
-  height: 42px;
-  min-height: 42px;
+  height: 44px;
+  min-height: 44px;
   border-radius: 11px;
+}
+
+.ros-operations-shell .app-topbar-actions .alr-bell-btn {
+  width: 46px;
+  min-width: 46px;
+  height: 46px;
+  min-height: 46px;
 }
 
 .ros-operations-shell .app-topbar-actions .ds-realtime {
@@ -556,7 +563,7 @@
 }
 
 .ros-operations-shell .app-topbar-actions .topbar-refresh {
-  min-width: 42px;
+  min-width: 44px;
   padding-inline: 12px;
 }
 
@@ -866,7 +873,7 @@
 
 .ros-operations-shell .ros-rail-more-group > strong {
   padding: 3px 10px 7px;
-  color: var(--ros-color-graphite-300);
+  color: var(--ros-text-muted);
   font: 800 9px/1 var(--ros-font-ui, sans-serif);
   letter-spacing: 0.12em;
   text-transform: uppercase;
