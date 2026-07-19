@@ -4,15 +4,19 @@
  */
 
 .table-operation-v2-backdrop {
-  --to-forest-950: #06291d;
-  --to-forest-900: #0a3828;
-  --to-forest-800: #0d5234;
-  --to-forest-700: #126b43;
-  --to-forest-600: #168455;
-  --to-green-500: #1b9560;
-  --to-green-200: #bde5cf;
-  --to-green-100: #e2f3e9;
-  --to-green-050: #f0f8f3;
+  /* Aurora: a família de acento do modal (ex-verde-floresta literal) herda os
+     tokens de marca terracota. Os tons neutros (paper/ivory/ink/line) e
+     semânticos (danger/warning) permanecem próprios. Tints derivam do acento
+     sobre --to-paper, então acompanham claro/escuro sem override. */
+  --to-forest-950: color-mix(in srgb, var(--ros-brand-strong) 55%, #000);
+  --to-forest-900: color-mix(in srgb, var(--ros-brand-strong) 78%, #000);
+  --to-forest-800: var(--ros-brand-strong);
+  --to-forest-700: var(--ros-brand-strong);
+  --to-forest-600: var(--ros-brand-action);
+  --to-green-500: var(--ros-brand-action);
+  --to-green-200: color-mix(in srgb, var(--ros-brand-action) 30%, var(--to-paper));
+  --to-green-100: color-mix(in srgb, var(--ros-brand-action) 15%, var(--to-paper));
+  --to-green-050: color-mix(in srgb, var(--ros-brand-action) 8%, var(--to-paper));
   --to-ivory-100: #f3f0e8;
   --to-ivory-050: #faf8f3;
   --to-paper: #fffefa;
@@ -26,7 +30,8 @@
   --to-warning: #9b6416;
   --to-warning-soft: #fbf1dc;
   --to-shadow: 0 32px 96px rgb(4 31 21 / 26%);
-  --to-focus: 0 0 0 2px var(--to-paper), 0 0 0 5px rgb(27 149 96 / 42%);
+  /* Foco sólido AA (>=3:1), sem transparência: usa o token de foco Aurora. */
+  --to-focus: 0 0 0 2px var(--to-paper), 0 0 0 5px var(--ros-focus-color);
   position: fixed;
   inset: 0;
   z-index: 2500;
@@ -594,14 +599,14 @@
   border-color: var(--to-forest-700);
   background: var(--to-forest-700);
   color: var(--ros-on-brand, #fff);
-  box-shadow: 0 10px 24px rgb(18 107 67 / 18%);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--ros-brand-strong) 20%, transparent);
 }
 
 .table-operation-v2 .ds-btn-primary:hover:not(:disabled) {
   border-color: var(--to-forest-900);
   background: var(--to-forest-900);
   translate: 0 -1px;
-  box-shadow: 0 14px 28px rgb(18 107 67 / 24%);
+  box-shadow: 0 14px 28px color-mix(in srgb, var(--ros-brand-strong) 26%, transparent);
 }
 
 .table-operation-v2 .ds-btn-primary:active:not(:disabled) {
@@ -844,7 +849,7 @@
   inset-block-start: 22px;
   inset-inline-end: 30px;
   z-index: -1;
-  color: rgb(13 82 52 / 5%);
+  color: color-mix(in srgb, var(--ros-brand-strong) 6%, transparent);
   font-family: var(--ros-font-display, var(--ros-font-display));
   font-size: clamp(54px, 9vw, 88px);
   font-weight: 850;
@@ -1043,10 +1048,11 @@
   flex: 0 0 auto;
   margin: 10px 20px 0;
   padding: 9px 10px 9px 13px;
-  border: 1px solid var(--to-green-200);
+  /* "Itens prontos" é sinal positivo → verde success, não acento de marca. */
+  border: 1px solid color-mix(in srgb, var(--ros-success) 30%, transparent);
   border-radius: 13px;
-  background: var(--to-green-050);
-  color: var(--to-forest-800);
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
 }
 
 /* Command: menu and current draft deliberately use different surfaces. */
@@ -1919,15 +1925,14 @@
 /* Tema escuro do modal de mesa: forests continuam escuros (funcionam sobre
    dark); papel/ivory/ink/softs flipam. */
 [data-theme="dark"] .table-operation-v2-backdrop {
-  --to-green-200: #1c4a34;
-  --to-green-100: #143526;
-  --to-green-050: #12301f;
+  /* --to-green-* derivam do acento sobre --to-paper (escuro aqui) — sem override. */
   --to-ivory-100: #1d2a23;
   --to-ivory-050: #17211c;
   --to-paper: #141d18;
   --to-ink: #e7efe9;
   --to-ink-soft: #c2cec7;
-  --to-muted: #91a198;
+  /* Texto secundário no escuro em graphite-700 (AA sobre cards elevados). */
+  --to-muted: #a4a2a6;
   --to-line: rgb(231 239 233 / 14%);
   --to-line-strong: rgb(231 239 233 / 26%);
   --to-danger: #ef8b8d;

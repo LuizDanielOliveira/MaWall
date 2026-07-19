@@ -163,8 +163,8 @@
 
 .commerce-v2 .orders-new-delivery {
   padding-inline: 1rem;
-  border-color: var(--ros-brand-action);
-  background: var(--ros-brand-action);
+  border-color: var(--ros-brand-strong);
+  background: var(--ros-brand-strong);
   color: var(--ros-on-brand);
 }
 
@@ -686,7 +686,7 @@
 .commerce-v2 :where(.ndl-submit, .cash-form button.is-primary) {
   border-color: transparent;
   border-radius: var(--ros-radius-sm);
-  background: var(--ros-gradient-brand);
+  background: var(--ros-brand-strong);
   color: var(--ros-on-brand);
   box-shadow: var(--ros-shadow-brand);
 }
@@ -901,7 +901,7 @@
   min-block-size: 2.75rem;
   border-color: transparent !important;
   border-radius: var(--ros-radius-sm);
-  background: var(--ros-gradient-brand) !important;
+  background: var(--ros-brand-strong) !important;
   box-shadow: var(--ros-shadow-brand);
 }
 
@@ -1124,7 +1124,7 @@
   border: 1px solid color-mix(in srgb, var(--ros-brand) 30%, transparent);
   border-radius: var(--ros-radius-md);
   background: var(--ros-color-forest-900);
-  color: var(--ros-text-inverse);
+  color: #ffffff;
   box-shadow: var(--ros-shadow-lg);
   font-size: var(--ros-text-sm);
 }
@@ -1133,7 +1133,7 @@
   border: 0;
   border-radius: var(--ros-radius-xs);
   background: rgba(255, 255, 255, 0.12);
-  color: var(--ros-text-inverse);
+  color: #ffffff;
 }
 
 .commerce-v2:where(
@@ -1332,3 +1332,200 @@
 [data-ui-version="2"] .pix-dialog-qr { width: 220px; height: 220px; border: 1px solid var(--ros-border); border-radius: var(--ros-radius-md); background: var(--ros-surface); }
 
 [data-ui-version="2"] .pix-dialog-status { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: var(--ros-text-soft); font-size: var(--ros-text-sm); }
+
+/* ============================================================
+   Aurora signature polish — commerce group (Orders / Billing / Cash)
+   Terracotta identity already inherited via --ros-*; this layer adds the
+   Aurora treatments: clean fact-cards with a tone strip, tabular display
+   numerals, monospaced codes/timers, status dots, and AA-safe tone text.
+   Scoped under .commerce-v2 so nothing leaks to other screens.
+   ============================================================ */
+
+/* Fact / KPI cards — drop the legacy corner blob for the clean Aurora
+   surface, and reserve a 3px top strip that only lights up on a semantic
+   state (Aurora colours the top edge + the value in the same tone). */
+.commerce-v2 :where(.orders-metric, .billing-metric, .cash-metric)::after {
+  display: none;
+}
+
+.commerce-v2 :where(.orders-metric, .billing-metric, .cash-metric) {
+  border-top: 3px solid transparent;
+}
+
+.commerce-v2 :where(.orders-metric.is-alert, .cash-metric.is-danger) {
+  border-top-color: var(--ros-danger);
+}
+
+.commerce-v2 :where(.orders-metric.is-alert, .cash-metric.is-danger) strong {
+  color: var(--ros-danger-strong);
+}
+
+.commerce-v2 .cash-metric.is-primary {
+  border-top-color: var(--ros-brand-action);
+}
+
+.commerce-v2 .cash-metric.is-info {
+  border-top-color: var(--ros-table-progress);
+}
+
+.commerce-v2 .cash-metric.is-success {
+  border-top-color: var(--ros-success);
+}
+
+.commerce-v2 .cash-metric.is-warning {
+  border-top-color: var(--ros-warning);
+}
+
+.commerce-v2 .cash-metric.is-primary strong {
+  color: var(--ros-brand-strong);
+}
+
+.commerce-v2 .cash-metric.is-info strong {
+  color: var(--ros-table-progress);
+}
+
+.commerce-v2 .cash-metric.is-success strong {
+  color: var(--ros-success-strong);
+}
+
+.commerce-v2 .cash-metric.is-warning strong {
+  color: var(--ros-warning-strong);
+}
+
+.commerce-v2 .billing-metric.is-money {
+  border-top-color: var(--ros-brand-action);
+}
+
+.commerce-v2 .billing-metric.is-money strong {
+  color: var(--ros-brand-strong);
+}
+
+/* Metric icon — Aurora rounded square (~10px), not a circle. */
+.commerce-v2 .cash-metric > span {
+  display: grid;
+  place-items: center;
+  inline-size: 2.4rem;
+  block-size: 2.4rem;
+  border-radius: 10px;
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+}
+
+/* Machine data in the mono face: order / bill codes, elapsed timers. */
+.commerce-v2 .order-card-topline > div > span,
+.commerce-v2 .bill-card-topline > div > span,
+.commerce-v2 .order-detail-header > div > span,
+.commerce-v2 .bill-detail-header > div > span {
+  font-family: var(--ros-font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* Keep the channel badge in the UI face inside the mono code line. */
+.commerce-v2 .order-channel-badge {
+  font-family: var(--ros-font-ui);
+  letter-spacing: 0.04em;
+}
+
+/* Dark: ivory-300 (#3f3f45) drops the muted badge label to 4.13:1. A darker
+   chip fill (ivory-100 #2d2d31) lifts text-soft #a4a2a6 to 5.42:1 while
+   staying lighter than the card, so the chip is still visible. Light theme
+   already clears AA (6.65:1) and is left untouched. */
+[data-theme="dark"] .commerce-v2 .order-channel-badge {
+  background: var(--ros-color-ivory-100);
+}
+
+/* Order card meta — elapsed timer mono, money in the display face. */
+.commerce-v2 .order-card-meta span:first-child {
+  font-family: var(--ros-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.commerce-v2 .order-card-meta span:last-child {
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+/* Money always in the display face with tabular numerals. */
+.commerce-v2 .bill-card-values strong,
+.commerce-v2 .cash-history-list > button strong,
+.commerce-v2 .cash-payment-summary article > strong,
+.commerce-v2 .cash-movements-list article > strong {
+  font-family: var(--ros-font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Order status pill — Aurora leading status dot + AA-safe tone text.
+   Small tinted text uses the -strong variant (base tone fails AA on white);
+   the pill fill/border can stay in the base tone. */
+.commerce-v2 .order-status-pill {
+  gap: 5px;
+}
+
+.commerce-v2 .order-status-pill::before {
+  flex: none;
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  content: "";
+}
+
+.commerce-v2 .order-status-pill.status-cancelled::before {
+  display: none;
+}
+
+.commerce-v2 :where(
+    .order-status-pill.status-in_preparation,
+    .order-status-pill.status-partially_ready
+  ) {
+  color: var(--ros-warning-strong);
+}
+
+.commerce-v2 :where(
+    .order-status-pill.status-ready,
+    .order-status-pill.status-delivered
+  ) {
+  color: var(--ros-success-strong);
+}
+
+.commerce-v2 .order-status-pill.status-cancelled {
+  color: var(--ros-danger-strong);
+}
+
+/* Register status rail — Aurora "open" signal: success edge + steady dot. */
+.commerce-v2 .cash-status-bar {
+  border-inline-start: 3px solid var(--ros-success);
+}
+
+.commerce-v2 .cash-open-dot {
+  background: var(--ros-success);
+  box-shadow: 0 0 0 0.3rem var(--ros-success-soft);
+}
+
+/* Panel eyebrows — Aurora uppercase kicker in the accent tone. */
+.commerce-v2 :where(
+    .cash-summary-panel > header,
+    .cash-movements-panel > header,
+    .cash-payment-summary > header
+  )
+  span,
+.commerce-v2 .cash-report-block > header small,
+.commerce-v2 .cash-report > header > div > span {
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* Solid focus ring for the interactive commerce surfaces (WCAG AA). */
+.commerce-v2 :where(
+    .order-card,
+    .bill-card,
+    .cash-history-list > button,
+    .cash-tabs button
+  ):focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}

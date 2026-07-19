@@ -8,14 +8,20 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
+  Ban,
   BrainCircuit,
   Check,
   Edit3,
+  Filter,
   Flame,
   List,
   Map as MapIcon,
   Radar,
   ScanLine,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+  Unlock,
   X,
 } from "lucide-react";
 import {
@@ -61,6 +67,7 @@ import { useRealtime } from "../../realtime/RealtimeProvider";
 import { salonActivityColor, useSalonActivity } from "./salon-activity";
 import {
   SalonLiveScene,
+  type SalonQuickAction,
   type SalonSceneGeometry,
   type SalonTableTelemetry,
 } from "./SalonLiveScene";
@@ -104,6 +111,7 @@ type SalonViewProps = {
   canEdit: boolean;
   /** `ai.decisionId` presente = abertura veio de uma recomendacao do cerebro. */
   onOpenTable: (tableId: string, ai?: { decisionId: string }) => void;
+  onChangeStatus: (table: RestaurantTable, status: TableStatus) => Promise<void>;
   onEditMap: () => void;
 };
 
@@ -145,6 +153,69 @@ const statusToneVar: Record<TableStatus, string> = {
   DIRTY: "var(--ros-table-dirty)",
   BLOCKED: "var(--ros-table-blocked)",
 };
+
+/**
+ * Ações rápidas de 1 toque para a mesa selecionada — só transições de status
+ * SEGURAS (sem tocar em comanda/conta/pagamento, que continuam no modal).
+ * Gated por `table.manage`.
+ */
+function buildSalonQuickActions(
+  table: RestaurantTable | null,
+  canManage: boolean,
+  t: TFunction,
+  changeStatus: (table: RestaurantTable, status: TableStatus) => Promise<void>,
+): SalonQuickAction[] {
+  if (!table || !canManage) return [];
+  const change =
+    (status: TableStatus): (() => void) =>
+    () => {
+      void changeStatus(table, status);
+    };
+  switch (table.status) {
+    case "DIRTY":
+      return [
+        {
+          id: "clean",
+          label: t("floor.quick.markClean"),
+          tone: "success",
+          icon: <Sparkles size={16} aria-hidden="true" />,
+          run: change("AVAILABLE"),
+        },
+      ];
+    case "BLOCKED":
+      return [
+        {
+          id: "unblock",
+          label: t("floor.quick.unblock"),
+          tone: "neutral",
+          icon: <Unlock size={16} aria-hidden="true" />,
+          run: change("AVAILABLE"),
+        },
+      ];
+    case "AVAILABLE":
+      return [
+        {
+          id: "block",
+          label: t("floor.quick.block"),
+          tone: "neutral",
+          icon: <Ban size={16} aria-hidden="true" />,
+          run: change("BLOCKED"),
+        },
+      ];
+    case "WAITING_SERVICE":
+      return [
+        {
+          id: "attend",
+          label: t("floor.quick.attend"),
+          tone: "success",
+          icon: <Check size={16} aria-hidden="true" />,
+          run: change("OCCUPIED"),
+        },
+      ];
+    default:
+      return [];
+  }
+}
 
 const priorityDotColor: Record<FloorPriority, string> = {
   high: "var(--ros-danger)",
@@ -630,11 +701,52 @@ function buildSalonSpatialPlan(
   };
 }
 
+type SalonFocus = "all" | "action" | "service" | "payment" | "free";
+
+const SALON_FOCUSES: readonly SalonFocus[] = [
+  "all",
+  "action",
+  "service",
+  "payment",
+  "free",
+];
+
+/** Spotlight: esmaece as mesas que NÃO batem com o foco escolhido. */
+function tableMatchesFocus(
+  focus: SalonFocus,
+  table: RestaurantTable,
+  meta: TableMeta,
+  riskLevel: string,
+): boolean {
+  switch (focus) {
+    case "service":
+      return table.status === "WAITING_SERVICE";
+    case "payment":
+      return table.status === "WAITING_PAYMENT";
+    case "free":
+      return table.status === "AVAILABLE";
+    case "action":
+      return (
+        table.status === "WAITING_SERVICE" ||
+        table.status === "WAITING_PAYMENT" ||
+        table.status === "DIRTY" ||
+        riskLevel === "high" ||
+        riskLevel === "critical" ||
+        (table.status === "OCCUPIED" &&
+          meta.orders === 0 &&
+          meta.elapsedMin > 7)
+      );
+    default:
+      return true;
+  }
+}
+
 export function SalonView({
   token,
   tables,
   canEdit,
   onOpenTable,
+  onChangeStatus,
   onEditMap,
 }: SalonViewProps) {
   const { t } = useTranslation();
@@ -651,6 +763,9 @@ export function SalonView({
   const [surfaceMode, setSurfaceMode] = useState<SalonSurfaceMode>("spatial");
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
   const [isMovementQueueOpen, setIsMovementQueueOpen] = useState(false);
+  const [focusMode, setFocusMode] = useState<SalonFocus>("all");
+  const [salonSearch, setSalonSearch] = useState("");
+  const [controlsMenuOpen, setControlsMenuOpen] = useState(false);
   const movementDrawerRef = useRef<HTMLElement>(null);
 
   const openMovementQueue = useCallback(() => {
@@ -996,6 +1111,11 @@ export function SalonView({
     ? statusLabelOf(t, selectedTable.status)
     : null;
   const selectedCustomer = selectedTable?.sessions?.[0]?.customer?.name ?? null;
+  const quickActions = useMemo(
+    () =>
+      buildSalonQuickActions(selectedTable, can("table.manage"), t, onChangeStatus),
+    [selectedTable, can, t, onChangeStatus],
+  );
   const radarActions = [...priorities, ...risks].slice(0, 4);
 
   const liveGeometry = useMemo<SalonSceneGeometry>(() => {
@@ -1076,11 +1196,94 @@ export function SalonView({
     t,
   ]);
 
+  // Spotlight: mesas fora do foco atual ficam esmaecidas na planta.
+  const dimmedTableIds = useMemo(() => {
+    if (focusMode === "all") return new Set<string>();
+    const dimmed = new Set<string>();
+    for (const { table, meta, risk } of rows) {
+      if (!tableMatchesFocus(focusMode, table, meta, risk.level)) {
+        dimmed.add(table.id);
+      }
+    }
+    return dimmed;
+  }, [focusMode, rows]);
+
+  const focusCounts = useMemo(() => {
+    const counts = { action: 0, service: 0, payment: 0, free: 0 };
+    for (const { table, meta, risk } of rows) {
+      if (tableMatchesFocus("action", table, meta, risk.level)) counts.action += 1;
+      if (table.status === "WAITING_SERVICE") counts.service += 1;
+      if (table.status === "WAITING_PAYMENT") counts.payment += 1;
+      if (table.status === "AVAILABLE") counts.free += 1;
+    }
+    return counts;
+  }, [rows]);
+
+  // Busca "Mesa 27": localiza por código/nome e seleciona (a câmera enquadra).
+  const runSalonSearch = useCallback(() => {
+    const query = salonSearch.trim().toLocaleLowerCase("pt-BR");
+    if (!query) return;
+    const bare = query.replace(/^mesa\s+/, "");
+    const found = rows.find(({ table }) => {
+      const code = String(table.code ?? "").toLocaleLowerCase("pt-BR");
+      const name = (table.name ?? "").toLocaleLowerCase("pt-BR");
+      return (
+        code === bare ||
+        name === query ||
+        (bare.length > 0 && code.includes(bare)) ||
+        (query.length > 1 && name.includes(query))
+      );
+    });
+    if (found) {
+      setSelectedTableId(found.table.id);
+      setSalonSearch("");
+    }
+  }, [rows, salonSearch]);
+
   return (
     <div
-      className={`salon-page ros-floor-v2 ros-floor-v3 view-${viewMode}`}
+      className={`salon-page ros-floor-v2 ros-floor-v3 view-${viewMode}${
+        controlsMenuOpen ? " is-controls-open" : ""
+      }`}
       data-ui-version="3"
     >
+      {/* Mapa em primeiro lugar: so a busca fica sempre a vista; o resto dos
+          controles mora atras do botao flutuante (canto superior direito). */}
+      <div className="salon-search salon-search-float">
+        <Search size={15} aria-hidden="true" />
+        <input
+          className="salon-search-input"
+          value={salonSearch}
+          onChange={(event) => setSalonSearch(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") runSalonSearch();
+          }}
+          placeholder={t("floor.search.placeholder")}
+          aria-label={t("floor.search.aria")}
+        />
+      </div>
+      <button
+        type="button"
+        className={`salon-controls-toggle${controlsMenuOpen ? " is-open" : ""}`}
+        onClick={() => setControlsMenuOpen((value) => !value)}
+        aria-expanded={controlsMenuOpen}
+        aria-label={t("floor.controls.menuAria")}
+        title={t("floor.controls.menuAria")}
+      >
+        <SlidersHorizontal size={17} />
+        {focusMode !== "all" && (
+          <span className="salon-controls-toggle-dot" aria-hidden="true" />
+        )}
+      </button>
+      {controlsMenuOpen && (
+        <button
+          type="button"
+          className="salon-controls-scrim"
+          aria-hidden="true"
+          tabIndex={-1}
+          onClick={() => setControlsMenuOpen(false)}
+        />
+      )}
       {/* Um unico comando espacial; o titulo da rota permanece no AppShell. */}
       <div
         className="salon-controlbar"
@@ -1096,6 +1299,7 @@ export function SalonView({
             <button
               type="button"
               id="salon-view-mode-operation"
+              title={t("floor.controls.modeNow")}
               role="radio"
               aria-checked={viewMode === "operation"}
               tabIndex={viewMode === "operation" ? 0 : -1}
@@ -1111,6 +1315,7 @@ export function SalonView({
             <button
               type="button"
               id="salon-view-mode-xray"
+              title={t("floor.controls.modeRisks")}
               role="radio"
               aria-checked={viewMode === "xray"}
               tabIndex={viewMode === "xray" ? 0 : -1}
@@ -1124,6 +1329,7 @@ export function SalonView({
             <button
               type="button"
               id="salon-view-mode-heatmap"
+              title={t("floor.controls.modeFlow")}
               role="radio"
               aria-checked={viewMode === "heatmap"}
               tabIndex={viewMode === "heatmap" ? 0 : -1}
@@ -1214,6 +1420,33 @@ export function SalonView({
         </div>
       </div>
 
+      <div className="salon-spotlight">
+        <label className="salon-focus-select-wrap">
+          <Filter size={14} aria-hidden="true" />
+          <select
+            className="salon-focus-select"
+            value={focusMode}
+            onChange={(event) => setFocusMode(event.target.value as SalonFocus)}
+            aria-label={t("floor.focus.aria")}
+          >
+            {SALON_FOCUSES.map((focus) => {
+              const count =
+                focus === "all"
+                  ? 0
+                  : focusCounts[
+                      focus as "action" | "service" | "payment" | "free"
+                    ];
+              return (
+                <option key={focus} value={focus}>
+                  {t(`floor.focus.${focus}`)}
+                  {count > 0 ? ` (${count})` : ""}
+                </option>
+              );
+            })}
+          </select>
+        </label>
+      </div>
+
       <div className="salon-body">
         {/* Piso do salao */}
         <section className="salon-floor">
@@ -1283,6 +1516,8 @@ export function SalonView({
               viewMode={viewMode}
               selectedTableId={selectedTableId}
               movements={radarActions}
+              quickActions={quickActions}
+              dimmedTableIds={dimmedTableIds}
               onSelectTable={setSelectedTableId}
               onOpenTable={onOpenTable}
               onOpenMovementQueue={openMovementQueue}

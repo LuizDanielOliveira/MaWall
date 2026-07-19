@@ -10,7 +10,7 @@
     padding-inline: clamp(1rem, 2.5vw, 2.5rem);
     border-block-end: 1px solid rgba(255, 255, 255, 0.12);
     background: var(--ros-color-forest-950);
-    box-shadow: 0 14px 40px rgba(4, 24, 15, 0.16);
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.16);
     backdrop-filter: blur(20px);
   }
 
@@ -37,7 +37,7 @@
   }
 
   [data-ui-version="2"] .pc-shield {
-    background: rgba(79, 213, 148, 0.14);
+    background: color-mix(in srgb, var(--ros-brand) 14%, transparent);
     color: var(--ros-color-green-200);
   }
 
@@ -63,12 +63,12 @@
 
   [data-ui-version="2"] .pc-region-dot {
     background: var(--ros-color-green-400);
-    box-shadow: 0 0 0 0.25rem rgba(79, 213, 148, 0.12);
+    box-shadow: 0 0 0 0.25rem color-mix(in srgb, var(--ros-brand) 12%, transparent);
   }
 
   [data-ui-version="2"] .pc-sa {
     background: var(--ros-gradient-brand);
-    box-shadow: 0 10px 26px rgba(36, 184, 116, 0.24);
+    box-shadow: 0 10px 26px color-mix(in srgb, var(--ros-brand) 24%, transparent);
   }
 
   [data-ui-version="2"] .pc-main {
@@ -190,10 +190,10 @@
 
   [data-ui-version="2"] .pc-canvas-wrap {
     margin: 0.75rem;
-    border: 1px solid rgba(79, 213, 148, 0.14);
+    border: 1px solid color-mix(in srgb, var(--ros-brand) 14%, transparent);
     border-radius: 1.15rem;
-    background: #061a12;
-    box-shadow: inset 0 0 4rem rgba(36, 184, 116, 0.05);
+    background: var(--ros-color-forest-950);
+    box-shadow: inset 0 0 4rem color-mix(in srgb, var(--ros-brand) 5%, transparent);
   }
 
   [data-ui-version="2"] .pc-canvas { min-block-size: 20rem; }
@@ -201,7 +201,7 @@
   [data-ui-version="2"] .pc-canvas-tag,
   [data-ui-version="2"] .pc-legend {
     border-color: rgba(255, 255, 255, 0.12);
-    background: rgba(5, 22, 15, 0.72);
+    background: rgba(0, 0, 0, 0.72);
     color: rgba(255, 255, 255, 0.7);
     backdrop-filter: blur(12px);
   }
@@ -262,10 +262,10 @@
   }
 
   [data-ui-version="2"] .pc-isolation-list li { color: rgba(255, 255, 255, 0.78); }
-  [data-ui-version="2"] .pc-check { background: rgba(79, 213, 148, 0.14); color: var(--ros-color-green-200); }
+  [data-ui-version="2"] .pc-check { background: color-mix(in srgb, var(--ros-brand) 14%, transparent); color: var(--ros-color-green-200); }
 
   [data-ui-version="2"] .pc-drawer-backdrop {
-    background: rgba(4, 17, 11, 0.64);
+    background: rgba(0, 0, 0, 0.64);
     backdrop-filter: blur(10px);
   }
 
@@ -273,7 +273,7 @@
     inline-size: min(48rem, 100%);
     border-inline-start: 1px solid rgba(255, 255, 255, 0.35);
     background: var(--ros-canvas);
-    box-shadow: -24px 0 80px rgba(4, 24, 15, 0.22);
+    box-shadow: -24px 0 80px rgba(0, 0, 0, 0.22);
   }
 
   [data-ui-version="2"] .pc-drawer-head {
@@ -370,10 +370,11 @@
   [data-ui-version="2"] .pc-drawer-tabs a { min-block-size: 2.75rem; }
 }
 
-/* Painéis do platform são forest-escuros nos DOIS temas: o inverso deles é
-   sempre claro, e o acento verde-claro não pode escurecer no dark. */
+/* Painéis do platform são escuros (terracotta/forest) nos DOIS temas: o inverso
+   deles é sempre claro, e o acento quente não pode escurecer no dark. Valores
+   literais porque os tokens de superfície clara invertem para escuro no dark. */
 [data-theme="dark"] [data-ui-version="2"].pc-shell,
 [data-theme="dark"] .pc-drawer-backdrop {
-  --ros-text-inverse: #f2f7f4;
-  --ros-color-green-200: #aeeacb;
+  --ros-text-inverse: #faf7f2;
+  --ros-color-green-200: #f6cdbe;
 }

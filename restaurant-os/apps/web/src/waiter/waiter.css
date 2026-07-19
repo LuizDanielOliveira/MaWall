@@ -12,13 +12,13 @@
   --wt-pad: 15px;
   --wt-radius: 18px;
   --wt-touch: 46px;
-  --wt-green: #0d744d;
+  --wt-green: var(--ros-success-strong);
   --wt-orange: #854807;
   --wt-blue: #2c7766;
   --wt-purple: #755327;
   --wt-amber: #76500f;
   --wt-dirty: #817666;
-  --wt-gray: #68736d;
+  --wt-gray: var(--ros-text-muted);
   --wt-danger-counter: var(--ros-danger-strong, #8e282b);
 
   position: fixed;
@@ -31,15 +31,15 @@
   overscroll-behavior: none;
 }
 
-/* Tema escuro do waiter: acentos de card clareiam para manter AA. */
+/* Tema escuro do waiter: acentos de card clareiam para manter AA.
+   --wt-green e --wt-gray saíram daqui: agora usam var(--ros-success-strong) e
+   var(--ros-text-muted), que já viram por tema. */
 [data-theme="dark"] .wt-app {
-  --wt-green: #4fd594;
   --wt-orange: #f0a45c;
   --wt-blue: #7cc9b6;
   --wt-purple: #d8b183;
   --wt-amber: #eec36a;
   --wt-dirty: #c9bda9;
-  --wt-gray: #91a198;
 }
 
 /* ---- Header ---- */
@@ -251,7 +251,7 @@
   );
   box-shadow:
     inset 0 3px 0 color-mix(in srgb, var(--ros-brand-action, #14885c) 42%, transparent),
-    0 10px 24px rgba(16, 35, 27, 0.06);
+    0 10px 24px rgba(20, 14, 8, 0.07);
 }
 .wt-shift-card span,
 .wt-kicker {
@@ -551,8 +551,8 @@
   white-space: nowrap;
 }
 .wt-st-available {
-  background: rgba(31, 157, 87, 0.14);
-  color: var(--wt-green);
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
 }
 .wt-st-occupied {
   background: rgba(217, 121, 23, 0.14);
@@ -634,7 +634,7 @@
   );
   box-shadow:
     inset 0 3px 0 color-mix(in srgb, var(--ros-brand-action, #14885c) 36%, transparent),
-    0 10px 24px rgba(16, 35, 27, 0.05);
+    0 10px 24px rgba(20, 14, 8, 0.06);
 }
 .wt-hero-payment {
   background: color-mix(in srgb, var(--wt-purple) 10%, var(--ros-surface, #fff));
@@ -737,12 +737,12 @@
   font-weight: 700;
 }
 .wt-timeline-row.is-done {
-  background: rgba(31, 157, 87, 0.08);
-  border-color: rgba(31, 157, 87, 0.18);
+  background: var(--ros-success-soft);
+  border-color: color-mix(in srgb, var(--ros-success) 22%, transparent);
 }
 .wt-timeline-row.is-done .wt-timeline-dot {
-  background: var(--wt-green);
-  box-shadow: 0 0 0 4px rgba(31, 157, 87, 0.13);
+  background: var(--ros-success);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ros-success) 16%, transparent);
 }
 .wt-timeline-row.is-current {
   background: color-mix(in srgb, var(--ros-brand-action) 8%, transparent);
@@ -1511,9 +1511,9 @@
    Waiter Cockpit 2.0 — salão, prioridades e decisão operacional
    ========================================================================== */
 .wt-app {
-  --wt-navy: #0a3828;
-  --wt-indigo: #168455;
-  --wt-cyan: #2b806c;
+  --wt-navy: var(--ros-color-forest-950, #3a1204);
+  --wt-indigo: var(--ros-brand-strong, #c33c18);
+  --wt-cyan: var(--ros-brand-action, #e4502a);
   background: var(--ros-canvas, #f4f5f0);
 }
 .wt-sidebar {
@@ -1569,11 +1569,11 @@
   align-items: center;
   justify-content: space-between;
   padding: 22px;
-  background: #0a3828;
+  background: var(--ros-color-forest-950, #3a1204);
   color: #fff;
   box-shadow:
-    inset 0 1px 0 rgba(183, 232, 204, 0.18),
-    0 22px 48px rgba(10, 56, 40, 0.2);
+    inset 0 1px 0 rgba(246, 205, 190, 0.18),
+    0 22px 48px rgba(20, 14, 8, 0.24);
 }
 .wt-shift-command > div:first-child {
   position: relative;
@@ -1584,7 +1584,7 @@
   max-width: 650px;
 }
 .wt-shift-command span {
-  color: #b7e8cc;
+  color: #f6cdbe;
 }
 .wt-shift-command h1 {
   margin: 0;
@@ -1610,7 +1610,7 @@
   color: #fff;
   box-shadow:
     inset 0 0 0 18px rgba(255, 255, 255, 0.025),
-    0 0 45px rgba(72, 190, 127, 0.28);
+    0 0 45px rgba(228, 80, 42, 0.3);
 }
 .wt-shift-orbit::before,
 .wt-shift-orbit::after {
@@ -1676,12 +1676,12 @@
   color: var(--ros-danger);
 }
 .wt-metrics-command .is-ready {
-  border-color: rgba(22, 163, 74, 0.28);
-  background: rgba(22, 163, 74, 0.045);
+  border-color: color-mix(in srgb, var(--ros-success) 30%, transparent);
+  background: var(--ros-success-soft);
 }
 .wt-metrics-command .is-ready svg,
 .wt-metrics-command .is-ready strong {
-  color: #15803d;
+  color: var(--ros-success-strong);
 }
 .wt-metrics-command .is-payment {
   border-color: rgba(155, 100, 22, 0.27);
@@ -1826,7 +1826,7 @@
   background: color-mix(in srgb, var(--ros-brand-action) 6%, var(--ros-surface));
   box-shadow:
     inset 4px 0 0 color-mix(in srgb, var(--ros-brand-action) 58%, transparent),
-    0 14px 34px rgba(16, 35, 27, 0.07);
+    0 14px 34px rgba(20, 14, 8, 0.08);
 }
 .wt-priority-hero > div:first-child {
   display: flex;
@@ -1864,7 +1864,7 @@
 }
 .wt-priority-score svg {
   grid-row: 1 / 3;
-  color: #b7e8cc;
+  color: #f6cdbe;
 }
 .wt-priority-score strong {
   font-size: 23px;
@@ -1898,8 +1898,8 @@
   font-size: 18px;
 }
 .wt-priority-metrics .is-ready {
-  color: #15803d;
-  border-color: rgba(22, 163, 74, 0.25);
+  color: var(--ros-success-strong);
+  border-color: color-mix(in srgb, var(--ros-success) 28%, transparent);
 }
 .wt-priority-metrics .is-alert {
   color: var(--ros-danger);
@@ -2023,8 +2023,8 @@
   color: var(--ros-brand-action);
 }
 .task-ready .wt-task-icon {
-  background: rgba(22, 163, 74, 0.1);
-  color: #15803d;
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
 }
 .wt-order-task .wt-listrow-main > span {
   color: var(--ros-brand-action);
@@ -2044,7 +2044,7 @@
   padding: 36px;
   border: 1px dashed var(--ros-border);
   border-radius: 18px;
-  color: #15803d;
+  color: var(--ros-success-strong);
   text-align: center;
 }
 .wt-calm-state span {
@@ -2096,7 +2096,7 @@
   color: #fff;
 }
 .wt-command-signal > svg {
-  color: #b7e8cc;
+  color: #f6cdbe;
 }
 .wt-command-signal strong {
   font-size: 11px;
@@ -2137,9 +2137,9 @@
   font-size: 10px;
 }
 .wt-ready-banner {
-  border-color: rgba(22, 163, 74, 0.25);
-  background: rgba(22, 163, 74, 0.055);
-  color: #15803d;
+  border-color: color-mix(in srgb, var(--ros-success) 28%, transparent);
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
 }
 .wt-business-rule {
   display: flex;
@@ -2314,10 +2314,10 @@
   font-size: 14px;
 }
 .wt-change-preview span:last-child {
-  background: rgba(22, 163, 74, 0.08);
+  background: var(--ros-success-soft);
 }
 .wt-change-preview span:last-child strong {
-  color: #15803d;
+  color: var(--ros-success-strong);
 }
 
 @keyframes wt-orbit-spin {
@@ -2338,11 +2338,11 @@
     flex-direction: column;
     gap: 18px;
     padding: 22px 17px;
-    background: #0a3828;
+    background: var(--ros-color-forest-950, #3a1204);
     color: #fff;
     box-shadow:
-      inset -1px 0 0 rgba(183, 232, 204, 0.12),
-      14px 0 38px rgba(10, 56, 40, 0.14);
+      inset -1px 0 0 rgba(246, 205, 190, 0.12),
+      14px 0 38px rgba(20, 14, 8, 0.18);
   }
   .wt-brand-desktop {
     color: #fff;
@@ -2415,8 +2415,8 @@
     font-size: 8px;
   }
   .wt-side-link.active {
-    border-color: rgba(110, 231, 172, 0.3);
-    background: rgba(27, 149, 96, 0.25);
+    border-color: rgba(255, 141, 107, 0.32);
+    background: rgba(228, 80, 42, 0.24);
     color: #fff;
   }
   .wt-haptics-side {
@@ -2452,8 +2452,8 @@
     font-size: 8px;
   }
   .wt-haptics-side[aria-pressed="true"] {
-    border-color: rgba(110, 231, 172, 0.3);
-    background: rgba(27, 149, 96, 0.25);
+    border-color: rgba(255, 141, 107, 0.32);
+    background: rgba(228, 80, 42, 0.24);
     color: #fff;
   }
   .wt-side-pulse {
@@ -2466,7 +2466,7 @@
     background: rgba(255, 255, 255, 0.035);
   }
   .wt-side-pulse span {
-    color: #b7e8cc;
+    color: #f6cdbe;
     font-size: 8px;
     font-weight: 900;
     text-transform: uppercase;
@@ -2495,7 +2495,7 @@
     height: 34px;
     border-radius: 10px;
     background: rgba(255, 255, 255, 0.08);
-    color: #b7e8cc;
+    color: #f6cdbe;
   }
   .wt-side-user div {
     min-width: 0;

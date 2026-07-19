@@ -1013,6 +1013,7 @@ const ptBR = {
       plan: "Planta",
       list: "Lista",
       editPlan: "Editar planta",
+      menuAria: "Controles do salão",
     },
     head: {
       anchored_one: "{{count}} mesa ancorada",
@@ -1121,6 +1122,25 @@ const ptBR = {
       dockCalm: "Salão em ritmo normal",
       seeQueue: "Ver fila",
       navHint: "Ctrl e rolagem para zoom; arraste o piso ou use as setas para navegar; Enter abre a mesa.",
+    },
+    quick: {
+      eyebrow: "Ação rápida",
+      markClean: "Marcar limpa",
+      unblock: "Desbloquear",
+      block: "Bloquear",
+      attend: "Atender",
+    },
+    focus: {
+      aria: "Foco do salão",
+      all: "Tudo",
+      action: "Precisam de ação",
+      service: "Chamando",
+      payment: "Pagamento",
+      free: "Livres",
+    },
+    search: {
+      placeholder: "Buscar mesa…",
+      aria: "Buscar mesa por número ou nome",
     },
     activity: {
       seated_one: "{{table}} ocupada · {{count}} pessoa",

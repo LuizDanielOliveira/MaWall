@@ -7,14 +7,14 @@
  */
 
 [data-ui-version="2"] {
-  --ros-canvas: #f4f6f4;
-  --ros-canvas-soft: #f8faf8;
+  --ros-canvas: #f4f1ea;
+  --ros-canvas-soft: #ede9e0;
   --ros-surface: #ffffff;
   --ros-surface-raised: #ffffff;
-  --ros-brand: #1b9560;
-  --ros-brand-action: #126b43;
-  --ros-brand-strong: #0d5234;
-  --ros-brand-soft: #e2f3e9;
+  --ros-brand: #e4502a;
+  --ros-brand-action: #e4502a;
+  --ros-brand-strong: #c33c18;
+  --ros-brand-soft: #fbe6de;
 }
 
 /* Pintura de root só em roots — portais (data-ui-scope="portal") ficam de fora. */
@@ -30,14 +30,14 @@
  */
 [data-theme="dark"] [data-ui-version="2"],
 [data-theme="dark"][data-ui-version="2"] {
-  --ros-canvas: #0c1210;
-  --ros-canvas-soft: #101815;
-  --ros-surface: #141d18;
-  --ros-surface-raised: #1a2620;
-  --ros-brand: #24b874;
-  --ros-brand-action: #24b874;
-  --ros-brand-strong: #4fd594;
-  --ros-brand-soft: #143526;
+  --ros-canvas: #1a1a1c;
+  --ros-canvas-soft: #201f22;
+  --ros-surface: #26262a;
+  --ros-surface-raised: #2d2d31;
+  --ros-brand: #f86e48;
+  --ros-brand-action: #f86e48;
+  --ros-brand-strong: #ff8d6b;
+  --ros-brand-soft: rgba(248, 110, 72, 0.13);
 }
 
 [data-ui-version="2"] :where(

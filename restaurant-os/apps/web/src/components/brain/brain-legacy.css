@@ -45,7 +45,7 @@
 }
 
 .bd-branch {
-  font-family: ui-monospace, monospace;
+  font-family: var(--ros-font-mono);
   font-size: 12.5px;
   font-weight: 700;
   color: var(--ros-text-muted);
@@ -84,7 +84,7 @@
 
 .bd-risk-card > div { display: flex; flex-direction: column; }
 
-.bd-risk-card strong { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
+.bd-risk-card strong { font-family: var(--ros-font-display); font-size: 17px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; font-variant-numeric: tabular-nums; }
 
 .bd-risk-eyebrow { font-size: 9.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ros-text-muted); }
 
@@ -92,19 +92,19 @@
 
 .bd-risk-card.is-success .bd-risk-icon { background: color-mix(in srgb, var(--ros-success) 14%, transparent); color: var(--ros-success); }
 
-.bd-risk-card.is-success strong { color: var(--ros-success); }
+.bd-risk-card.is-success strong { color: var(--ros-success-strong); }
 
 .bd-risk-card.is-warning { border-color: color-mix(in srgb, var(--ros-warning) 30%, transparent); background: var(--ros-warning-soft); }
 
 .bd-risk-card.is-warning .bd-risk-icon { background: color-mix(in srgb, var(--ros-warning) 14%, transparent); color: var(--ros-warning); }
 
-.bd-risk-card.is-warning strong { color: var(--ros-warning); }
+.bd-risk-card.is-warning strong { color: var(--ros-warning-strong); }
 
 .bd-risk-card.is-danger { border-color: color-mix(in srgb, var(--ros-danger) 30%, transparent); background: var(--ros-danger-soft); animation: bd-risk-pulse 2s ease-in-out infinite; }
 
 .bd-risk-card.is-danger .bd-risk-icon { background: color-mix(in srgb, var(--ros-danger) 14%, transparent); color: var(--ros-danger); }
 
-.bd-risk-card.is-danger strong { color: var(--ros-danger); }
+.bd-risk-card.is-danger strong { color: var(--ros-danger-strong); }
 
 .bd-stat-chip {
   display: flex;
@@ -115,17 +115,22 @@
   padding: 10px 16px;
   border-radius: 14px;
   border: 1px solid var(--ros-border);
+  border-top: 3px solid var(--ros-border-strong);
   background: var(--ros-surface);
   box-shadow: var(--ros-shadow-xs);
 }
 
-.bd-stat-chip strong { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; color: var(--ros-text); font-variant-numeric: tabular-nums; }
+.bd-stat-chip strong { font-family: var(--ros-font-display); font-size: 20px; font-weight: 800; letter-spacing: -0.02em; color: var(--ros-text); font-variant-numeric: tabular-nums; }
 
 .bd-stat-chip span { font-size: 10px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ros-text-muted); }
 
+.bd-stat-chip.is-accent { border-top-color: var(--ros-brand-action); }
+
 .bd-stat-chip.is-accent strong { color: var(--ros-brand-strong); }
 
-.bd-stat-chip.is-success strong { color: var(--ros-success); }
+.bd-stat-chip.is-success { border-top-color: var(--ros-success); }
+
+.bd-stat-chip.is-success strong { color: var(--ros-success-strong); }
 
 .bd-llm-banner { display: flex; align-items: center; gap: 11px; padding: 11px 14px; border-radius: var(--ros-radius-md); border: 1px solid color-mix(in srgb, var(--ros-warning) 40%, var(--ros-border)); background: var(--ros-warning-soft); color: var(--ros-warning); }
 
@@ -135,7 +140,7 @@
 
 .bd-llm-banner strong { color: var(--ros-text); font-weight: 800; }
 
-.bd-llm-banner code { font-family: var(--ros-font-mono); font-size: 11.5px; padding: 1px 5px; border-radius: 5px; background: var(--ros-color-ivory-200); color: var(--ros-warning); }
+.bd-llm-banner code { font-family: var(--ros-font-mono); font-size: 11.5px; padding: 1px 5px; border-radius: 5px; background: var(--ros-color-ivory-200); color: var(--ros-warning-strong); }
 
 .bd-spin { animation: spin 0.9s linear infinite; }
 
@@ -149,7 +154,12 @@
 
 .bd-council-modal .bd-council-bubble p { font-size: 13px; line-height: 1.5; }
 
-.bd-btn-recall { border-color: var(--ros-brand-action) !important; color: var(--ros-brand-strong) !important; box-shadow: 0 0 0 3px var(--ros-brand-soft); }
+/* Aurora: "requer atencao" — recall/nudges pendentes viram pill dourado com ponto pulsante. */
+.bd-btn-recall { position: relative; border-color: var(--ros-gold-line) !important; color: var(--ros-gold-ink) !important; background: var(--ros-gold-soft) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--ros-gold) 16%, transparent); }
+
+.bd-btn-recall::after { content: ""; position: absolute; top: -3px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--ros-gold); box-shadow: 0 0 0 2px var(--ros-surface); animation: bd-attention-dot 1.8s ease-in-out infinite; }
+
+@keyframes bd-attention-dot { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(0.68); opacity: 0.5; } }
 
 .bd-council-thread { display: flex; flex-direction: column; gap: 7px; padding-top: 2px; }
 
@@ -249,9 +259,9 @@
 
 .bd-agent-state { flex: 0 0 auto; font-size: 8px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; padding: 2px 6px; border-radius: 999px; }
 
-.bd-agent-state.state-alert { background: var(--ros-danger-soft); color: var(--ros-danger); }
+.bd-agent-state.state-alert { background: var(--ros-danger-soft); color: var(--ros-danger-strong); }
 
-.bd-agent-state.state-working { background: var(--ros-success-soft); color: var(--ros-success); }
+.bd-agent-state.state-working { background: var(--ros-success-soft); color: var(--ros-success-strong); }
 
 .bd-agent-state.state-idle { background: var(--ros-color-ivory-200); color: var(--ros-text-muted); }
 
@@ -286,7 +296,7 @@
   color: var(--ros-text);
 }
 
-.bd-panel-head strong { font-size: 14.5px; font-weight: 800; }
+.bd-panel-head strong { font-family: var(--ros-font-display); font-size: 14.5px; font-weight: 800; letter-spacing: -0.01em; }
 
 .bd-panel-head > svg {
   color: var(--ros-brand-strong);
@@ -330,14 +340,18 @@
   box-shadow: inset 0 0 0 1px var(--ros-border);
 }
 
-.bd-gauge-hole strong { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; }
+.bd-gauge-hole strong { font-family: var(--ros-font-display); font-size: 17px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 
 .bd-gauge-label { font-size: 12.5px; font-weight: 700; color: var(--ros-text); }
 
 .bd-gauge-sub { font-size: 11px; color: var(--ros-text-muted); }
 
 .bd-assistant {
-  background: var(--ros-surface);
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(90% 55% at 100% 0%, color-mix(in srgb, var(--ros-accent) 8%, transparent), transparent 62%),
+    var(--ros-surface);
   border: 1px solid var(--ros-border);
   border-radius: var(--ros-radius-md);
   box-shadow: var(--ros-shadow-xs);
@@ -366,7 +380,7 @@
 
 .bd-assistant-head > div { display: flex; flex-direction: column; }
 
-.bd-assistant-head strong { font-size: 14.5px; font-weight: 800; color: var(--ros-text); }
+.bd-assistant-head strong { font-family: var(--ros-font-display); font-size: 14.5px; font-weight: 800; color: var(--ros-text); }
 
 .bd-assistant-head span { font-size: 11.5px; color: var(--ros-text-muted); }
 
@@ -396,7 +410,7 @@
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--ros-danger);
+  color: var(--ros-danger-strong);
   margin-bottom: 6px;
 }
 
@@ -408,7 +422,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-family: ui-monospace, monospace;
+  font-family: var(--ros-font-mono);
   font-size: 10px;
   padding: 2px 8px;
   border-radius: 999px;
@@ -427,7 +441,7 @@
 
 .bd-reco-resolve { flex: 1; }
 
-.bd-reco-done { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--ros-success); }
+.bd-reco-done { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--ros-success-strong); }
 
 .bd-refused { font-size: 11px; color: var(--ros-text-muted); }
 
@@ -447,7 +461,7 @@
 
 .bd-learning-totals svg { align-self: center; color: var(--ros-brand-strong); flex: 0 0 auto; }
 
-.bd-learning-totals strong { font-size: 19px; font-weight: 800; color: var(--ros-text); font-variant-numeric: tabular-nums; }
+.bd-learning-totals strong { font-family: var(--ros-font-display); font-size: 19px; font-weight: 800; color: var(--ros-text); font-variant-numeric: tabular-nums; }
 
 .bd-learning-totals span { font-size: 11px; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; color: var(--ros-text-muted); }
 
@@ -461,13 +475,13 @@
 
 .bd-learning-bar span { display: block; height: 100%; border-radius: 999px; transition: width 0.5s var(--ros-ease-enter); }
 
-.bd-learning-kind-rate { font-family: ui-monospace, monospace; font-size: 10.5px; font-weight: 700; color: var(--ros-text-muted); white-space: nowrap; }
+.bd-learning-kind-rate { font-family: var(--ros-font-mono); font-size: 10.5px; font-weight: 700; color: var(--ros-text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 .bd-learning-empty { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--ros-text-muted); }
 
 .bd-learning-resolution { margin: 0; padding: 9px 13px; border-radius: 11px; background: var(--ros-success-soft); font-size: 12px; line-height: 1.5; color: var(--ros-text-soft); }
 
-.bd-learning-resolution strong { color: var(--ros-success); font-weight: 800; }
+.bd-learning-resolution strong { color: var(--ros-success-strong); font-weight: 800; }
 
 .bd-forecast { display: flex; flex-direction: column; gap: 10px; }
 
@@ -475,7 +489,7 @@
 
 .bd-forecast-window { display: grid; grid-template-columns: 64px 1fr auto; align-items: center; gap: 10px; }
 
-.bd-forecast-at { font-family: ui-monospace, monospace; font-size: 11px; font-weight: 700; color: var(--ros-text-soft); }
+.bd-forecast-at { font-family: var(--ros-font-mono); font-size: 11px; font-weight: 700; color: var(--ros-text-soft); font-variant-numeric: tabular-nums; }
 
 .bd-forecast-bar { height: 8px; border-radius: 999px; background: var(--ros-color-ivory-200); overflow: hidden; }
 
@@ -485,7 +499,7 @@
 
 .bd-forecast-foot { margin: 0; font-size: 11px; color: var(--ros-text-muted); }
 
-.bd-forecast-accuracy { display: flex; align-items: center; gap: 5px; margin: 6px 0 0; padding: 6px 10px; border-radius: 9px; background: var(--ros-success-soft); font-size: 11px; font-weight: 600; color: var(--ros-success); }
+.bd-forecast-accuracy { display: flex; align-items: center; gap: 5px; margin: 6px 0 0; padding: 6px 10px; border-radius: 9px; background: var(--ros-success-soft); font-size: 11px; font-weight: 600; color: var(--ros-success-strong); }
 
 .bd-profile { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px dashed var(--ros-border); }
 
@@ -517,7 +531,7 @@
 
 .bd-action-dismiss:hover:not(:disabled) { background: var(--ros-danger-soft); color: var(--ros-danger); }
 
-.bd-action-error { font-size: 11.5px; color: var(--ros-danger); }
+.bd-action-error { font-size: 11.5px; color: var(--ros-danger-strong); }
 
 .bd-autopilot { display: flex; flex-direction: column; gap: 9px; padding: 12px 14px; border-radius: 13px; border: 1px dashed var(--ros-border-strong); background: var(--ros-surface); }
 
@@ -525,7 +539,7 @@
 
 .bd-autopilot-head .bd-recos-label { display: inline-flex; align-items: center; gap: 5px; }
 
-.bd-autopilot-kill { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ros-danger); }
+.bd-autopilot-kill { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ros-danger-strong); }
 
 .bd-autopilot-hint { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--ros-text-muted); }
 
@@ -549,7 +563,7 @@
 
 .bchat-title-icon { display: grid; place-items: center; width: 38px; height: 38px; flex: 0 0 auto; border-radius: 12px; background: linear-gradient(140deg, var(--ros-brand-action), var(--ros-brand-strong)); color: var(--ros-on-brand); box-shadow: var(--ros-shadow-brand); }
 
-.bchat-title strong { display: block; font-size: 15px; font-weight: 800; letter-spacing: -0.02em; color: var(--ros-text); }
+.bchat-title strong { display: block; font-family: var(--ros-font-display); font-size: 15px; font-weight: 800; letter-spacing: -0.02em; color: var(--ros-text); }
 
 .bchat-title span { font-size: 11.5px; color: var(--ros-text-muted); }
 
@@ -569,7 +583,7 @@
 
 .bchat-empty-icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 18px; background: linear-gradient(140deg, var(--ros-brand-soft), var(--ros-color-green-200)); color: var(--ros-brand-strong); margin-bottom: 4px; animation: bchat-float 4s ease-in-out infinite; }
 
-.bchat-empty strong { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; color: var(--ros-text); }
+.bchat-empty strong { font-family: var(--ros-font-display); font-size: 17px; font-weight: 800; letter-spacing: -0.02em; color: var(--ros-text); }
 
 .bchat-empty p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--ros-text-muted); }
 
@@ -589,7 +603,7 @@
 
 .bchat-bubble { display: flex; flex-direction: column; gap: 9px; padding: 13px 15px; border-radius: 16px; min-width: 0; }
 
-.is-user .bchat-bubble { background: linear-gradient(140deg, var(--ros-brand-action), var(--ros-brand-strong)); color: var(--ros-on-brand); border-bottom-right-radius: 5px; box-shadow: var(--ros-shadow-brand); }
+.is-user .bchat-bubble { background: linear-gradient(140deg, var(--ros-brand-strong), var(--ros-color-forest-800)); color: var(--ros-on-brand); border-bottom-right-radius: 5px; box-shadow: var(--ros-shadow-brand); }
 
 .is-assistant .bchat-bubble { background: var(--ros-surface); border: 1px solid var(--ros-border); border-bottom-left-radius: 5px; box-shadow: var(--ros-shadow-xs); }
 
@@ -699,27 +713,29 @@
 
 .bd-learning-adjustments em { font-style: normal; font-size: 12px; color: var(--ros-text-soft); }
 
-.bd-impact { display: flex; flex-direction: column; gap: 12px; padding: 15px 17px; border-radius: 15px; background: linear-gradient(135deg, var(--ros-brand-soft), color-mix(in srgb, var(--ros-success) 10%, transparent)); border: 1px solid color-mix(in srgb, var(--ros-brand-action) 24%, transparent); }
+/* Aurora: painel de destaque da IA = card ESCURO FIXO (igual nos 2 temas),
+ * com glow radial quente do acento. Cores escuras propositais (nao inverte). */
+.bd-impact { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; border-radius: var(--ros-radius-lg); background: radial-gradient(120% 150% at 88% -20%, color-mix(in srgb, var(--ros-accent) 46%, transparent), transparent 58%), linear-gradient(158deg, #2a1a10, #130d08); border: 1px solid rgba(255, 255, 255, 0.1); box-shadow: var(--ros-shadow-md); }
 
-.bd-impact-head { display: flex; align-items: center; gap: 11px; }
+.bd-impact-head { position: relative; display: flex; align-items: center; gap: 11px; }
 
-.bd-impact-icon { display: grid; place-items: center; width: 32px; height: 32px; flex: 0 0 auto; border-radius: 10px; background: color-mix(in srgb, var(--ros-brand-action) 18%, transparent); color: var(--ros-brand-strong); }
+.bd-impact-icon { display: grid; place-items: center; width: 32px; height: 32px; flex: 0 0 auto; border-radius: 10px; background: color-mix(in srgb, var(--ros-accent) 26%, transparent); color: #fff; }
 
-.bd-impact-head strong { display: block; font-size: 13.5px; font-weight: 800; color: var(--ros-text); }
+.bd-impact-head strong { display: block; font-family: var(--ros-font-display); font-size: 13.5px; font-weight: 800; color: #fff; }
 
-.bd-impact-head p { margin: 3px 0 0; font-size: 11.5px; color: var(--ros-text-muted); }
+.bd-impact-head p { margin: 3px 0 0; font-size: 11.5px; color: rgba(255, 255, 255, 0.62); }
 
-.bd-impact-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.bd-impact-stats { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 
-.bd-impact-stat { display: flex; flex-direction: column; gap: 3px; padding: 11px 13px; border-radius: 12px; background: var(--ros-surface); border: 1px solid var(--ros-border); }
+.bd-impact-stat { display: flex; flex-direction: column; gap: 3px; padding: 11px 13px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); }
 
-.bd-impact-stat strong { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; color: var(--ros-text); font-variant-numeric: tabular-nums; line-height: 1; }
+.bd-impact-stat strong { font-family: var(--ros-font-display); font-size: 22px; font-weight: 800; letter-spacing: -0.02em; color: #fff; font-variant-numeric: tabular-nums; line-height: 1; }
 
-.bd-impact-stat.is-money strong { color: var(--ros-success); }
+.bd-impact-stat.is-money strong { color: #5ec98a; }
 
-.bd-impact-stat span { font-size: 10.5px; font-weight: 600; color: var(--ros-text-muted); line-height: 1.3; }
+.bd-impact-stat span { font-size: 10.5px; font-weight: 600; color: rgba(255, 255, 255, 0.6); line-height: 1.3; }
 
-.bd-impact-foot { margin: 0; font-size: 10.5px; line-height: 1.5; color: var(--ros-color-graphite-300); }
+.bd-impact-foot { position: relative; margin: 0; font-size: 10.5px; line-height: 1.5; color: rgba(255, 255, 255, 0.5); }
 
 @media (max-width: 620px) { .bd-impact-stats { grid-template-columns: 1fr; } }
 
@@ -759,11 +775,11 @@
 
 .bd-observed-association-name { font-size: 12.5px; font-weight: 650; color: var(--ros-text); text-transform: capitalize; }
 
-.bd-observed-association-delta { font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ros-text-muted); }
+.bd-observed-association-delta { font-family: var(--ros-font-mono); font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ros-text-muted); }
 
-.bd-observed-association-delta.up { color: var(--ros-success); }
+.bd-observed-association-delta.up { color: var(--ros-success-strong); }
 
-.bd-observed-association-delta.down { color: var(--ros-danger); }
+.bd-observed-association-delta.down { color: var(--ros-danger-strong); }
 
 .bd-observed-association-empty { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--ros-text-muted); }
 
@@ -785,11 +801,11 @@
 
 .bd-autonomy-action { font-size: 12.5px; font-weight: 700; color: var(--ros-text); }
 
-.bd-autonomy-level { font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--ros-brand-action) 16%, transparent); color: var(--ros-brand-action); white-space: nowrap; }
+.bd-autonomy-level { font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--ros-brand-action) 16%, transparent); color: var(--ros-brand-strong); white-space: nowrap; }
 
 .bd-autonomy-level.lvl-observe { background: color-mix(in srgb, var(--ros-text-muted) 16%, transparent); color: var(--ros-text-muted); }
 
-.bd-autonomy-level.lvl-auto { background: color-mix(in srgb, var(--ros-success) 18%, transparent); color: var(--ros-success); }
+.bd-autonomy-level.lvl-auto { background: color-mix(in srgb, var(--ros-success) 18%, transparent); color: var(--ros-success-strong); }
 
 .bd-autonomy-ladder { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; }
 
@@ -813,13 +829,13 @@
 
 .bd-autonomy-merit-bar { flex: 1; height: 6px; border-radius: 999px; background: color-mix(in srgb, var(--ros-text-muted) 16%, transparent); overflow: hidden; }
 
-.bd-autonomy-merit-bar span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, color-mix(in srgb, var(--ros-brand-action) 55%, transparent), var(--ros-brand-action)); transition: width 0.5s ease; }
+.bd-autonomy-merit-bar span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--ros-accent), var(--ros-gold)); transition: width 0.5s ease; }
 
 .bd-autonomy-merit-val { font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ros-text-muted); white-space: nowrap; }
 
 .bd-autonomy-reason { margin: 0; font-size: 11.5px; line-height: 1.45; color: var(--ros-text-muted); }
 
-.bd-autonomy-ready { font-style: normal; color: var(--ros-success); font-weight: 650; }
+.bd-autonomy-ready { font-style: normal; color: var(--ros-success-strong); font-weight: 650; }
 
 .bd-autonomy-log { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding-top: 2px; }
 
@@ -827,9 +843,9 @@
 
 .bd-autonomy-log em { font-style: normal; font-size: 11px; font-weight: 650; padding: 2px 7px; border-radius: 999px; background: var(--ros-surface); border: 1px solid var(--ros-border); color: var(--ros-text-muted); }
 
-.bd-autonomy-log em.mv-up { color: var(--ros-success); border-color: color-mix(in srgb, var(--ros-success) 40%, var(--ros-border)); }
+.bd-autonomy-log em.mv-up { color: var(--ros-success-strong); border-color: color-mix(in srgb, var(--ros-success) 40%, var(--ros-border)); }
 
-.bd-autonomy-log em.mv-down { color: var(--ros-danger); border-color: color-mix(in srgb, var(--ros-danger) 40%, var(--ros-border)); }
+.bd-autonomy-log em.mv-down { color: var(--ros-danger-strong); border-color: color-mix(in srgb, var(--ros-danger) 40%, var(--ros-border)); }
 
 @media (max-width: 560px) {
   .bd-learning-kind { grid-template-columns: 1fr; gap: 4px; }
@@ -845,4 +861,35 @@
 
 .bd-labor-staff { margin-left: auto; color: var(--ros-text); font-size: 12.5px; letter-spacing: -0.01em; }
 
-.bd-labor-delta { color: var(--ros-warning); font-size: 11px; font-style: normal; font-weight: 700; }
+.bd-labor-delta { color: var(--ros-warning-strong); font-size: 11px; font-style: normal; font-weight: 700; }
+
+/* Aurora: foco SOLIDO acessivel (>=3:1) nos controles proprios da Sinapse. */
+.bd-council-ref:focus-visible,
+.bd-action-dismiss:focus-visible,
+.bchat-back:focus-visible,
+.bchat-tool-btn:focus-visible,
+.bchat-source:focus-visible,
+.bchat-suggestions button:focus-visible,
+.bchat-history-item:focus-visible,
+.bchat-history-head button:focus-visible,
+.bchat-composer button:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+/* Aurora a11y: no ESCURO, --ros-text-muted (#8f8d92) so passa AA sobre a
+ * superficie plana (#26262a); sobre cards ELEVADOS (ivory-100 #2d2d31 ~4.17:1,
+ * ivory-200 #35353a ~3.71:1 e seus tints) cai abaixo de 4.5:1. Rotulos
+ * secundarios nesses cards sobem para --ros-text-soft (graphite-700 #a4a2a6,
+ * ~5.4:1). Escopado ao escuro: no claro o muted ja passa (~5.2:1). */
+[data-theme="dark"] .bd-learning-totals span,
+[data-theme="dark"] .bd-credit-title,
+[data-theme="dark"] .bd-observed-association-title,
+[data-theme="dark"] .bd-observed-association-empty,
+[data-theme="dark"] .bd-autonomy-title,
+[data-theme="dark"] .bd-autopilot-copy small,
+[data-theme="dark"] .bd-labor-tables,
+[data-theme="dark"] .bd-agent-state.state-idle,
+[data-theme="dark"] .bd-autonomy-level.lvl-observe {
+  color: var(--ros-text-soft);
+}

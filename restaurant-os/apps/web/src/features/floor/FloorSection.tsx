@@ -114,6 +114,7 @@ export function FloorSection({
         tables={tables}
         canEdit={canEditMap}
         onOpenTable={onOpenTable}
+        onChangeStatus={onChangeStatus}
         onEditMap={() => setEditingMap(true)}
       />
     </div>

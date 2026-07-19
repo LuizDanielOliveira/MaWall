@@ -7,9 +7,11 @@
   --floor-canvas: #f2f4f2;
   --floor-surface: #ffffff;
   --floor-surface-soft: #f7f8f7;
-  --floor-accent: #137a58;
-  --floor-accent-strong: #0a513c;
-  --floor-accent-soft: #e5f2ed;
+  /* Aurora: o acento local herda o token de marca terracota (o hex verde era
+     legado do skin anterior). -strong é AA-safe como texto pequeno. */
+  --floor-accent: var(--ros-brand-strong);
+  --floor-accent-strong: var(--ros-brand-strong);
+  --floor-accent-soft: var(--ros-brand-soft);
   /* The map and its operational rail share the same viewport-aware frame.
      This keeps every action reachable at common notebook resolutions without
      asking the operator to zoom the browser out. */
@@ -154,6 +156,7 @@
   background: var(--floor-surface);
   box-shadow: 0 1px 4px rgb(28 49 40 / 8%);
   color: #314039;
+  font-family: var(--ros-font-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -191,7 +194,7 @@
 }
 
 .ros-floor-v2 :is(button, [tabindex]):focus-visible {
-  outline: 3px solid rgb(19 122 88 / 27%);
+  outline: 3px solid var(--ros-focus-color);
   outline-offset: 2px;
 }
 
@@ -265,9 +268,10 @@
   width: 9px;
   height: 9px;
   flex: 0 0 auto;
-  border: 3px solid #d9eee6;
+  border: 3px solid color-mix(in srgb, var(--ros-success) 24%, transparent);
   border-radius: 50%;
-  background: var(--floor-accent);
+  /* "Ao vivo" permanece verde (success), não vira acento de marca. */
+  background: var(--ros-success);
   box-sizing: content-box;
 }
 
@@ -335,7 +339,8 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--floor-accent);
+  /* Barra de destaque Aurora: gradiente acento → dourado. */
+  background: linear-gradient(90deg, var(--ros-accent), var(--ros-gold));
   transition: width 220ms ease;
 }
 
@@ -376,7 +381,7 @@
 }
 
 .ros-floor-v2 .salon-map-viewport:focus-visible {
-  outline: 3px solid rgb(19 122 88 / 27%);
+  outline: 3px solid var(--ros-focus-color);
   outline-offset: -3px;
 }
 
@@ -850,7 +855,9 @@
 .ros-floor-v2 .salon-table-list-head {
   min-height: 36px;
   padding: 0 14px;
-  color: var(--floor-subtle);
+  /* --floor-subtle (#89918d claro / #75847b escuro) reprovava AA a 9px
+     (3.06:1 / 4.21:1). --floor-muted passa nos dois temas sobre a lista. */
+  color: var(--floor-muted);
   font-size: 9px;
   font-weight: 800;
   letter-spacing: 0.07em;
@@ -1163,8 +1170,17 @@
 }
 
 .ros-floor-v2 .salon-hero {
-  border-color: #164f3e;
-  background: #103c2f;
+  position: relative;
+  /* Painel de recomendação/IA: card ESCURO FIXO (igual nos 2 temas) com brilho
+     radial quente do acento — assinatura Aurora. */
+  border-color: rgba(255, 255, 255, 0.08);
+  background:
+    radial-gradient(
+      120% 90% at 12% -10%,
+      color-mix(in srgb, var(--ros-accent) 46%, transparent),
+      transparent 60%
+    ),
+    linear-gradient(158deg, #2a1a10, #130d08);
   color: #fff;
 }
 
@@ -1232,7 +1248,7 @@
   height: 34px;
   border-radius: 10px;
   background: rgb(255 255 255 / 9%);
-  color: #72d6ae;
+  color: color-mix(in srgb, var(--ros-accent) 55%, #fff);
 }
 
 .ros-floor-v2 .salon-hero-insight p {
@@ -1256,10 +1272,11 @@
   gap: 7px;
   min-height: 40px;
   padding: 0 12px;
-  border: 1px solid #2b8a68;
+  border: 1px solid transparent;
   border-radius: 10px;
-  background: #1c7657;
-  color: #fff;
+  /* Botão de acento AA-safe: fundo brand-strong + tinta on-brand (inverte no dark). */
+  background: var(--ros-brand-strong);
+  color: var(--ros-on-brand);
   font-size: 10px;
   font-weight: 780;
   cursor: pointer;
@@ -1331,6 +1348,7 @@
 .ros-floor-v2 .salon-hero-kpis strong {
   margin-top: 4px;
   overflow: hidden;
+  font-family: var(--ros-font-display);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
@@ -1780,11 +1798,7 @@
 /* -------------------------------------------------------------------------- */
 
 .ros-floor-v3 {
-  --salon-live-frame-height: clamp(
-    330px,
-    calc(100dvh - 174px - clamp(40px, 5vw, 76px)),
-    860px
-  );
+  position: relative;
   min-width: 0;
   overflow: hidden;
 }
@@ -1793,33 +1807,212 @@
   display: none;
 }
 
-.ros-floor-v3 .salon-controlbar {
-  min-height: 58px;
-  margin-bottom: 12px;
-  padding-inline: 10px 12px;
+/* Mapa 100% limpo: só a BUSCA fica sempre visível. Todo o resto (modos,
+   Planta/Lista, Editar, Foco) mora atrás de UM botão flutuante que abre um
+   menu no canto direito. O resumo some, o piso preenche tudo, o floor-head
+   some. */
+
+/* Busca flutuante — sempre visível, canto superior esquerdo. */
+.ros-floor-v3 .salon-search-float {
+  position: absolute;
+  z-index: 15;
+  top: 10px;
+  left: 10px;
+  min-width: 172px;
+  height: 38px;
+  margin: 0;
+}
+
+/* Botão único que abre/fecha o menu de controles — canto superior direito. */
+.ros-floor-v3 .salon-controls-toggle {
+  position: absolute;
+  z-index: 18;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ros-surface) 88%, transparent);
+  backdrop-filter: blur(12px) saturate(1.05);
+  color: var(--ros-text-muted);
+  cursor: pointer;
+  /* Sem transição de background: color-mix(var(--ros-surface)) interpola em
+     oklab ao trocar de tema e deixa o botão preso no tom escuro. */
+  transition:
+    color 0.16s ease,
+    border-color 0.16s ease;
+}
+
+.ros-floor-v3 .salon-controls-toggle:hover {
+  color: var(--ros-ink);
+  border-color: var(--ros-accent);
+}
+
+.ros-floor-v3 .salon-controls-toggle.is-open {
+  color: var(--ros-on-brand, #fff);
+  background: var(--ros-brand-strong, var(--ros-accent));
+  border-color: var(--ros-brand-strong, var(--ros-accent));
+}
+
+.ros-floor-v3 .salon-controls-toggle:focus-visible {
+  outline: 2px solid var(--ros-focus-color, var(--ros-accent));
+  outline-offset: 2px;
+}
+
+/* Pontinho: sinaliza que um foco está ativo mesmo com o menu fechado. */
+.ros-floor-v3 .salon-controls-toggle-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--ros-brand-strong, var(--ros-accent));
+  box-shadow: 0 0 0 2px var(--ros-surface);
+}
+
+.ros-floor-v3 .salon-controls-toggle.is-open .salon-controls-toggle-dot {
+  background: var(--ros-on-brand, #fff);
+  box-shadow: 0 0 0 2px var(--ros-brand-strong, var(--ros-accent));
+}
+
+/* Scrim invisível: clicar fora fecha o menu. */
+.ros-floor-v3 .salon-controls-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 16;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: default;
+}
+
+/* Resumo (11/16 · 22 livres) sai — o mapa já mostra a ocupação. */
+.ros-floor-v3 .salon-command-summary {
+  display: none;
+}
+
+/* Controlbar + Foco: escondidos por padrão. Aparecem empilhados como um
+   painel compacto no canto direito quando o menu abre. Especificidade extra
+   (.salon-page) para vencer as regras .ros-floor-v2 posteriores no arquivo. */
+.salon-page.ros-floor-v3 .salon-controlbar,
+.salon-page.ros-floor-v3 .salon-spotlight {
+  display: none;
+}
+
+.ros-floor-v3.is-controls-open .salon-controlbar {
+  display: flex;
+  position: absolute;
+  z-index: 17;
+  top: 58px;
+  right: 10px;
+  left: auto;
+  width: auto;
+  min-height: 0;
+  margin: 0;
+  gap: 8px;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  padding: 6px 7px;
+  border: 1px solid var(--ros-border);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--ros-surface) 95%, transparent);
+  backdrop-filter: blur(14px) saturate(1.05);
+  box-shadow: var(--ros-shadow-md, 0 18px 40px -20px rgba(0, 0, 0, 0.5));
+  animation: salon-controls-pop 0.16s ease both;
+}
+
+.ros-floor-v3.is-controls-open .salon-spotlight {
+  display: flex;
+  position: absolute;
+  z-index: 17;
+  top: 126px;
+  right: 10px;
+  left: auto;
+  width: auto;
+  max-width: none;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 7px;
+  border: 1px solid var(--ros-border);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--ros-surface) 95%, transparent);
+  backdrop-filter: blur(14px) saturate(1.05);
+  box-shadow: var(--ros-shadow-md, 0 18px 40px -20px rgba(0, 0, 0, 0.5));
+  animation: salon-controls-pop 0.16s ease both;
+}
+
+@keyframes salon-controls-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Dentro do menu, os botões voltam a mostrar o texto (fica mais claro de ler
+   do que só o ícone). */
+.ros-floor-v3.is-controls-open
+  .salon-controlbar
+  :is(.ds-tab, .salon-surface-switch button, .ds-btn) {
+  gap: 6px;
+  padding-inline: 11px;
+  font-size: 12.5px;
+}
+
+/* Foco: dropdown compacto. */
+.ros-floor-v3 .salon-focus-select-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 6px 0 11px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 999px;
+  background: var(--ros-surface);
+  color: var(--ros-text-muted);
+}
+
+.ros-floor-v3 .salon-focus-select {
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ros-ink);
+  font: 650 12.5px/1 var(--ros-font-ui, sans-serif);
+  cursor: pointer;
 }
 
 .ros-floor-v3 .salon-body {
   position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  height: var(--salon-live-frame-height);
+  display: flex;
+  flex: 1;
   min-height: 0;
+  height: auto;
   overflow: hidden;
 }
 
 .ros-floor-v3 .salon-floor {
   width: 100%;
-  height: var(--salon-live-frame-height);
+  flex: 1;
+  height: 100%;
   min-width: 0;
   min-height: 0;
+  padding: 0;
   overflow: hidden;
 }
 
 .ros-floor-v3 .salon-floor-head {
-  height: 68px;
-  min-height: 68px;
-  padding: 12px 18px;
+  display: none;
 }
 
 .ros-floor-v3 .salon-map-viewport.is-legacy-surface {
@@ -1832,7 +2025,8 @@
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   width: 100%;
-  height: calc(var(--salon-live-frame-height) - 68px);
+  flex: 1;
+  height: auto;
   min-height: 0;
   overflow: hidden;
   overscroll-behavior: contain;
@@ -1846,7 +2040,7 @@
 }
 
 .ros-floor-v3 .salon-live-viewport:focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 2px solid var(--ros-focus-color);
   outline-offset: -3px;
 }
 
@@ -1931,7 +2125,8 @@
 }
 
 .ros-floor-v3 .salon-live-table {
-  --table-tone: var(--brand);
+  /* Fallback tokenizado (o tom real é injetado inline por mesa). */
+  --table-tone: var(--ros-table-available);
   color: #10231d;
   cursor: pointer;
   outline: none;
@@ -2015,6 +2210,7 @@
 
 .ros-floor-v3 .salon-live-table-name {
   fill: #10231d;
+  font-family: var(--ros-font-display);
   font-size: 13px;
   font-weight: 800;
 }
@@ -2032,7 +2228,7 @@
 }
 
 .ros-floor-v3 .salon-live-table-badge circle {
-  fill: #173f32;
+  fill: #2a1a10;
   stroke: #fff;
   stroke-width: 2;
 }
@@ -2057,20 +2253,37 @@
   font-weight: 800;
 }
 
+/* Cluster de camera compacto e icon-only, ancorado a ESQUERDA do botao de
+   controles (right:10). O scroll do mouse ja da zoom; estes botoes ficam so
+   como atalho/acessibilidade, sem os rotulos que engordavam a barra. */
 .ros-floor-v3 .salon-live-camera {
   position: absolute;
-  z-index: 8;
-  top: 14px;
-  right: 14px;
+  z-index: 14;
+  top: 10px;
+  right: 58px;
   display: flex;
   align-items: center;
-  gap: 4px;
-  height: 44px;
+  gap: 2px;
+  height: 40px;
   padding: 4px;
-  border: 1px solid rgba(22, 55, 44, 0.14);
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.94);
-  box-shadow: 0 12px 32px rgba(17, 43, 34, 0.11);
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ros-surface) 88%, transparent);
+  backdrop-filter: blur(12px) saturate(1.05);
+  box-shadow: var(--ros-shadow-md, 0 12px 32px -16px rgba(0, 0, 0, 0.4));
+}
+
+/* Rotulo "Navegar" + divisor saem: so os icones de zoom/ajuste. */
+.ros-floor-v3 .salon-live-camera .salon-live-camera-mode {
+  display: none;
+}
+
+/* "Ajustar" vira so o icone (enquadrar). */
+.ros-floor-v3 .salon-live-camera .salon-live-camera-fit {
+  gap: 0;
+  min-width: 32px;
+  padding-inline: 0;
+  font-size: 0;
 }
 
 .ros-floor-v3 .salon-live-camera button,
@@ -2085,18 +2298,18 @@
 .ros-floor-v3 .salon-live-camera button {
   display: inline-grid;
   place-items: center;
-  min-width: 34px;
-  height: 34px;
-  padding: 0 9px;
-  border-radius: 10px;
-  color: #27483d;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 999px;
+  color: var(--ros-text-muted);
   background: transparent;
   cursor: pointer;
 }
 
 .ros-floor-v3 .salon-live-camera button:hover:not(:disabled) {
-  color: #0c6e4f;
-  background: #edf6f2;
+  color: var(--ros-brand-strong);
+  background: var(--ros-brand-soft);
 }
 
 .ros-floor-v3 .salon-live-camera button:disabled {
@@ -2117,11 +2330,13 @@
 }
 
 .ros-floor-v3 .salon-live-camera .salon-live-camera-value {
-  min-width: 48px;
-  color: #10231d;
+  min-width: 44px;
+  color: var(--ros-ink);
+  font-family: var(--ros-font-mono);
   font-size: 11px;
   font-weight: 800;
-  background: #f3f6f4;
+  font-variant-numeric: tabular-nums;
+  background: var(--ros-canvas-soft, color-mix(in srgb, var(--ros-ink) 6%, transparent));
 }
 
 .ros-floor-v3 .salon-live-camera .salon-live-camera-fit {
@@ -2142,12 +2357,143 @@
   width: min(340px, calc(100% - 28px));
   max-height: calc(100% - 172px);
   overflow: auto;
-  border: 1px solid rgba(19, 59, 46, 0.14);
+  border: 1px solid var(--ros-border);
   border-radius: 18px;
-  color: #11261f;
-  background: rgba(255, 255, 255, 0.97);
-  box-shadow: 0 22px 54px rgba(15, 42, 33, 0.18);
+  color: var(--ros-ink);
+  background: var(--ros-surface-raised);
+  box-shadow: var(--ros-shadow-lg);
   animation: salon-live-inspector-enter 180ms ease-out both;
+}
+
+/* Popover ANCORADO à mesa: left/top inline (px projetados por getScreenCTM);
+   tamanho constante; seta apontando pra mesa; vira pra baixo quando falta topo. */
+.ros-floor-v3 .salon-live-inspector.is-anchored {
+  top: auto;
+  right: auto;
+  z-index: 20;
+  width: 288px;
+  max-width: min(288px, calc(100% - 24px));
+  max-height: min(70vh, 470px);
+  overflow: visible;
+  transform: translate(-50%, calc(-100% - 15px));
+  transform-origin: bottom center;
+  /* Anima SÓ opacidade — a entrada base anima transform e mataria o -50%
+     de centralização (deslocando o popover ~meia-largura pra direita). */
+  animation: salon-live-anchor-fade 140ms ease-out both;
+}
+
+@keyframes salon-live-anchor-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.ros-floor-v3 .salon-live-inspector.is-anchored.is-below {
+  transform: translate(-50%, 15px);
+  transform-origin: top center;
+}
+
+.ros-floor-v3 .salon-live-inspector-arrow {
+  position: absolute;
+  left: 50%;
+  bottom: -7px;
+  width: 14px;
+  height: 14px;
+  border-right: 1px solid var(--ros-border);
+  border-bottom: 1px solid var(--ros-border);
+  border-bottom-right-radius: 3px;
+  background: var(--ros-surface-raised);
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.ros-floor-v3 .salon-live-inspector.is-below .salon-live-inspector-arrow {
+  top: -7px;
+  bottom: auto;
+  border-right: 0;
+  border-bottom: 0;
+  border-top: 1px solid var(--ros-border);
+  border-left: 1px solid var(--ros-border);
+  border-bottom-right-radius: 0;
+  border-top-left-radius: 3px;
+}
+
+/* ---- Spotlight (foco) + busca de mesa ---- */
+.ros-floor-v2 .salon-spotlight {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 14px;
+}
+
+.ros-floor-v2 .salon-focus-chips {
+  flex-wrap: wrap;
+}
+
+.ros-floor-v2 .salon-focus-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ros-accent) 16%, transparent);
+  color: var(--ros-accent);
+  font: 700 10px/1 var(--ros-font-mono, monospace);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.ros-floor-v2 .salon-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 210px;
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 999px;
+  background: var(--ros-surface);
+  color: var(--ros-text-muted);
+  transition: border-color 140ms ease;
+}
+
+.ros-floor-v2 .salon-search:focus-within {
+  border-color: var(--ros-accent);
+}
+
+.ros-floor-v2 .salon-search-input {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ros-ink);
+  font: 550 13px/1 var(--ros-font-ui, sans-serif);
+}
+
+.ros-floor-v2 .salon-search-input::placeholder {
+  color: var(--ros-text-muted);
+}
+
+/* Mesas fora do foco esmaecem (a selecionada continua nítida). */
+.ros-floor-v3 .salon-live-table.is-dimmed {
+  opacity: 0.24;
+  filter: saturate(0.6);
+  transition:
+    opacity 200ms ease,
+    filter 200ms ease;
+}
+
+.ros-floor-v3 .salon-live-table.is-dimmed.is-selected {
+  opacity: 1;
+  filter: none;
 }
 
 .ros-floor-v3 .salon-live-inspector header {
@@ -2167,6 +2513,7 @@
   border: 1.5px solid var(--table-tone);
   border-radius: 13px;
   color: color-mix(in srgb, var(--table-tone) 78%, #10231d);
+  font-family: var(--ros-font-display);
   font-size: 12px;
   font-weight: 820;
   background: color-mix(in srgb, var(--table-tone) 7%, #fff);
@@ -2181,7 +2528,7 @@
 }
 
 .ros-floor-v3 .salon-live-inspector-title small {
-  color: #18835f;
+  color: var(--ros-brand-strong);
   font-size: 9px;
   font-style: normal;
   font-weight: 800;
@@ -2192,6 +2539,7 @@
 .ros-floor-v3 .salon-live-inspector-title strong {
   margin-top: 2px;
   overflow: hidden;
+  font-family: var(--ros-font-display);
   font-size: 16px;
   line-height: 1.1;
   text-overflow: ellipsis;
@@ -2241,7 +2589,7 @@
 .ros-floor-v3 .salon-live-inspector-metrics svg {
   grid-row: span 2;
   align-self: center;
-  color: #39866d;
+  color: var(--ros-brand-strong);
 }
 
 .ros-floor-v3 .salon-live-inspector-metrics small {
@@ -2255,6 +2603,7 @@
 .ros-floor-v3 .salon-live-inspector-metrics strong {
   overflow: hidden;
   font-size: 11px;
+  font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2280,7 +2629,7 @@
 }
 
 .ros-floor-v3 .salon-live-inspector-signal > span {
-  color: #17805d;
+  color: var(--ros-brand-strong);
   font-weight: 780;
 }
 
@@ -2302,40 +2651,106 @@
   margin: 0 14px 14px;
   padding: 0 14px;
   border-radius: 12px;
-  color: #fff;
+  /* Ação primária: botão de acento AA-safe (brand-strong + on-brand). */
+  color: var(--ros-on-brand);
   font-size: 11px;
   font-weight: 780;
-  background: #137c59;
-  box-shadow: 0 10px 22px rgba(19, 124, 89, 0.2);
+  background: var(--ros-brand-strong);
+  box-shadow: 0 10px 22px color-mix(in srgb, var(--ros-brand-strong) 26%, transparent);
   cursor: pointer;
 }
 
+/* Ações rápidas de 1 toque no inspetor (limpar/atender/bloquear/desbloquear).
+   Alvos >=44px; tons AA-safe. */
+.ros-floor-v3 .salon-live-inspector-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 14px 10px;
+}
+
+.ros-floor-v3 .salon-live-quick-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 15px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 12px;
+  background: var(--ros-surface);
+  color: var(--ros-ink);
+  font: 780 12.5px/1 var(--ros-font-ui, sans-serif);
+  cursor: pointer;
+  transition:
+    transform 140ms ease,
+    border-color 140ms ease,
+    background 140ms ease;
+}
+
+.ros-floor-v3 .salon-live-quick-action > svg {
+  flex: none;
+}
+
+.ros-floor-v3 .salon-live-quick-action:hover {
+  border-color: var(--ros-accent);
+  transform: translateY(-1px);
+}
+
+.ros-floor-v3 .salon-live-quick-action:active {
+  transform: translateY(1px) scale(0.99);
+}
+
+.ros-floor-v3 .salon-live-quick-action.is-success {
+  border-color: color-mix(in srgb, var(--ros-success) 42%, transparent);
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
+.ros-floor-v3 .salon-live-quick-action.is-accent {
+  border-color: transparent;
+  background: var(--ros-brand-strong);
+  color: var(--ros-on-brand);
+}
+
+.ros-floor-v3 .salon-live-quick-action.is-danger {
+  border-color: color-mix(in srgb, var(--ros-danger) 42%, transparent);
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+/* Radar discreto: flutua como uma barra FINA no rodapé (não ocupa mais uma
+   linha do grid), então o mapa preenche toda a altura. Vidro translúcido para
+   recuar visualmente. */
 .ros-floor-v3 .salon-live-movement-dock {
-  position: relative;
-  z-index: 10;
-  grid-row: 2;
+  position: absolute;
+  z-index: 12;
+  right: 12px;
+  bottom: 12px;
+  left: 12px;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: stretch;
-  min-height: 76px;
-  max-height: 84px;
-  margin: 0 14px 14px;
+  min-height: 0;
+  height: 46px;
+  margin: 0;
   overflow: hidden;
-  border: 1px solid rgba(17, 55, 42, 0.14);
-  border-radius: 18px;
+  border: 1px solid var(--ros-border);
+  border-radius: 13px;
   color: var(--floor-ink);
-  background: rgba(255, 255, 255, 0.96);
-  box-shadow: 0 20px 48px rgba(15, 44, 34, 0.16);
+  background: color-mix(in srgb, var(--ros-surface) 90%, transparent);
+  backdrop-filter: blur(14px) saturate(1.05);
+  box-shadow: var(--ros-shadow-md, 0 14px 34px -18px rgba(0, 0, 0, 0.45));
 }
 
 .ros-floor-v3 .salon-live-dock-label {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-width: 186px;
-  padding: 0 18px;
+  gap: 9px;
+  min-width: 138px;
+  padding: 0 14px;
   color: #fff;
-  background: #0f4b38;
+  /* Ombro escuro FIXO (igual nos 2 temas), tom quente Aurora. */
+  background: #2a1a10;
 }
 
 .ros-floor-v3 .salon-live-dock-label > span,
@@ -2367,17 +2782,17 @@
   display: grid;
   grid-template-columns: 5px minmax(0, 1fr);
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   min-width: 0;
-  padding: 10px 13px;
+  padding: 5px 12px;
   text-align: left;
   background: transparent;
-  border-right: 1px solid rgba(17, 55, 42, 0.1);
+  border-right: 1px solid var(--ros-border);
   cursor: pointer;
 }
 
 .ros-floor-v3 .salon-live-dock-item:hover:not(:disabled) {
-  background: #f1f7f4;
+  background: color-mix(in srgb, var(--ros-brand-soft) 45%, transparent);
 }
 
 .ros-floor-v3 .salon-live-dock-item:disabled {
@@ -2386,7 +2801,7 @@
 
 .ros-floor-v3 .salon-live-dock-item > i {
   width: 5px;
-  height: 30px;
+  height: 22px;
   border-radius: 99px;
 }
 
@@ -2429,7 +2844,8 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  color: #247458;
+  /* "Tudo calmo" é sinal positivo → verde success. */
+  color: var(--ros-success-strong);
   font-size: 11px;
   font-weight: 720;
 }
@@ -2438,13 +2854,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  min-width: 92px;
-  padding: 0 14px;
-  color: #146447;
+  gap: 6px;
+  min-width: 80px;
+  padding: 0 13px;
+  color: var(--ros-brand-strong);
   font-size: 10px;
   font-weight: 800;
-  background: #edf5f1;
+  background: var(--ros-brand-soft);
   cursor: pointer;
 }
 
@@ -2540,7 +2956,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  color: #1a5944;
+  color: var(--ros-brand-strong);
 }
 
 .ros-floor-v3 .salon-live-drawer-head > span > span,
@@ -2728,9 +3144,18 @@
   --floor-canvas: #101815;
   --floor-surface: #141d18;
   --floor-surface-soft: #17211c;
-  --floor-accent: #2fc07f;
-  --floor-accent-strong: #4fd594;
-  --floor-accent-soft: #143526;
+  /* --floor-accent* herdam os tokens de marca (var --ros-brand-*), que já
+     invertem para o terracota claro no dark; sem override verde local. */
+}
+
+/* A superfície de lista tinha textos em hex fixo que não invertem: no dark
+   ficavam ilegíveis sobre as superfícies escuras (badge #34423b e status
+   #4e5953 ~1.9:1). Reapontados para os tokens locais que já invertem. */
+[data-theme="dark"] .ros-floor-v2 .salon-table-list-identity > i {
+  color: var(--floor-ink);
+}
+[data-theme="dark"] .ros-floor-v2 .salon-table-list-status {
+  color: var(--floor-muted);
 }
 
 /* Tema escuro da cena viva do salão (SVG do SalonLiveScene). */
@@ -2792,4 +3217,19 @@
 }
 [data-theme="dark"] .ros-floor-v3.view-heatmap .salon-live-table-body {
   fill: color-mix(in srgb, #dd7438 calc(var(--table-heat) * 72%), #17211c);
+}
+
+/* O corpo da mesa vira escuro (#17211c) no dark, mas os fills do texto ficaram
+   nos tons claros. Sem estes overrides o NOME (#10231d) some por completo
+   (~1.05:1) e status/detalhe/capacidade reprovam AA. Invertidos para tons
+   claros legíveis sobre a mesa escura (nome ~13:1, secundários ~7:1). */
+[data-theme="dark"] .ros-floor-v3 .salon-live-table-name {
+  fill: #eaf1ec;
+}
+[data-theme="dark"] .ros-floor-v3 .salon-live-table-status,
+[data-theme="dark"] .ros-floor-v3 .salon-live-table-capacity {
+  fill: #9fb0a8;
+}
+[data-theme="dark"] .ros-floor-v3 .salon-live-table-detail {
+  fill: #8fb3a3;
 }

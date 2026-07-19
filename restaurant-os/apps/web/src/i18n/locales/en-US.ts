@@ -1015,6 +1015,7 @@ const enUS: TranslationResource = {
       plan: "Floor plan",
       list: "List",
       editPlan: "Edit floor plan",
+      menuAria: "Floor controls",
     },
     head: {
       anchored_one: "{{count}} table anchored",
@@ -1123,6 +1124,25 @@ const enUS: TranslationResource = {
       dockCalm: "Dining room at a normal pace",
       seeQueue: "View queue",
       navHint: "Ctrl and scroll to zoom; drag the floor or use the arrow keys to navigate; Enter opens the table.",
+    },
+    quick: {
+      eyebrow: "Quick action",
+      markClean: "Mark clean",
+      unblock: "Unblock",
+      block: "Block",
+      attend: "Attend",
+    },
+    focus: {
+      aria: "Dining room focus",
+      all: "All",
+      action: "Need action",
+      service: "Calling",
+      payment: "Payment",
+      free: "Free",
+    },
+    search: {
+      placeholder: "Find table…",
+      aria: "Find table by number or name",
     },
     activity: {
       seated_one: "{{table}} seated · {{count}} guest",

@@ -319,6 +319,11 @@
   color: var(--ros-brand-strong);
 }
 
+.rep-presets button:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
 .rep-range {
   display: inline-flex;
   align-items: center;
@@ -334,6 +339,15 @@
   border: 1px solid var(--ros-border-strong);
   background: var(--ros-surface);
   color: var(--ros-text);
+  /* Aurora: dates read as temporal data — mono, tabular. */
+  font-family: var(--ros-font-mono);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rep-range input:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
 }
 
 .rep-tabs {
@@ -370,6 +384,11 @@
   box-shadow: var(--ros-shadow-xs);
 }
 
+.rep-tabs :is(button, a):focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
 .rep-body {
   display: flex;
   flex-direction: column;
@@ -377,12 +396,17 @@
 }
 
 .rep-executive {
+  position: relative;
+  overflow: hidden;
   display: grid;
   grid-template-columns: minmax(280px, 0.95fr) minmax(340px, 1.2fr);
   gap: 14px;
   padding: 16px;
   border-radius: var(--ros-radius-lg);
-  background: var(--ros-surface);
+  /* Aurora hero: warm radial glow in the corner over the surface. */
+  background:
+    radial-gradient(560px 200px at 100% -12%, color-mix(in srgb, var(--ros-accent) 12%, transparent), transparent 70%),
+    var(--ros-surface);
   border: 1px solid var(--ros-border);
   box-shadow: var(--ros-shadow-xs);
 }
@@ -416,6 +440,7 @@
 
 .rep-executive h2 {
   margin: 0;
+  font-family: var(--ros-font-display);
   font-size: 22px;
   letter-spacing: -0.03em;
 }
@@ -472,19 +497,19 @@
 
 .rep-diagnostic.is-high,
 .rep-reason.is-high {
-  border-color: rgba(185, 28, 28, 0.25);
+  border-color: color-mix(in srgb, var(--ros-danger) 30%, var(--ros-border));
   background: var(--ros-danger-soft);
 }
 
 .rep-diagnostic.is-medium,
 .rep-reason.is-medium {
-  border-color: rgba(194, 137, 31, 0.28);
+  border-color: color-mix(in srgb, var(--ros-warning) 32%, var(--ros-border));
   background: var(--ros-warning-soft);
 }
 
 .rep-diagnostic.is-low,
 .rep-reason.is-low {
-  border-color: rgba(46, 158, 107, 0.2);
+  border-color: color-mix(in srgb, var(--ros-success) 26%, var(--ros-border));
   background: var(--ros-success-soft);
 }
 
@@ -610,19 +635,21 @@
 .rep-metric.is-big {
   grid-column: span 2;
   background: var(--ros-brand-soft);
-  border-color: var(--ros-color-green-200);
+  border-color: color-mix(in srgb, var(--ros-accent) 30%, var(--ros-border));
+  border-top: 3px solid var(--ros-accent);
 }
 
+/* Aurora fact-card: 3px top accent in the tone (base tone ok for bars). */
 .rep-metric.is-ok {
-  border-color: rgba(46, 158, 107, 0.24);
+  border-top: 3px solid var(--ros-success);
 }
 
 .rep-metric.is-attention {
-  border-color: rgba(194, 137, 31, 0.32);
+  border-top: 3px solid var(--ros-warning);
 }
 
 .rep-metric.is-danger {
-  border-color: rgba(185, 28, 28, 0.32);
+  border-top: 3px solid var(--ros-danger);
 }
 
 .rep-metric.is-big strong {
@@ -650,6 +677,7 @@
 
 .rep-section h3 {
   margin: 0;
+  font-family: var(--ros-font-display);
   font-size: 14px;
   letter-spacing: -0.01em;
 }
@@ -777,11 +805,12 @@
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--ros-brand-action), var(--ros-brand-strong));
+  background: linear-gradient(90deg, var(--ros-accent), var(--ros-brand-strong));
   transition: width 0.4s ease;
 }
 
 .rep-bar-value {
+  font-family: var(--ros-font-display);
   font-size: 12.5px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -811,6 +840,7 @@
 }
 
 .rep-kv strong {
+  font-family: var(--ros-font-display);
   font-size: 13.5px;
   font-variant-numeric: tabular-nums;
 }
@@ -914,13 +944,13 @@
 
 .rep-recon-banner.is-ok {
   background: var(--ros-success-soft);
-  border-color: rgba(46, 158, 107, 0.3);
+  border-color: color-mix(in srgb, var(--ros-success) 34%, var(--ros-border));
   color: var(--ros-success);
 }
 
 .rep-recon-banner.is-bad {
   background: var(--ros-warning-soft);
-  border-color: rgba(194, 137, 31, 0.3);
+  border-color: color-mix(in srgb, var(--ros-warning) 34%, var(--ros-border));
   color: var(--ros-warning);
 }
 
@@ -959,7 +989,7 @@
 }
 
 .rep-recon-list li.is-bad {
-  border-color: rgba(194, 137, 31, 0.35);
+  border-color: color-mix(in srgb, var(--ros-warning) 38%, var(--ros-border));
   background: var(--ros-warning-soft);
 }
 
@@ -992,7 +1022,7 @@
 /* --- Saúde do sistema --- */
 .rep-recon-banner.is-crit {
   background: var(--ros-danger-soft);
-  border-color: rgba(185, 28, 28, 0.3);
+  border-color: color-mix(in srgb, var(--ros-danger) 34%, var(--ros-border));
   color: var(--ros-danger);
 }
 
@@ -1005,10 +1035,15 @@
   display: grid;
   place-items: center;
   border-radius: 999px;
-  background: var(--ros-warning);
-  color: #fff;
+  /* AA: solid tone + white reproves in one theme; the gold "attention" pill
+     (gold-ink on gold-soft) is tuned to pass in both themes. */
+  background: var(--ros-gold-soft);
+  color: var(--ros-gold-ink);
+  box-shadow: inset 0 0 0 1px var(--ros-gold-line);
+  font-family: var(--ros-font-mono);
   font-size: 12px;
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 
 .rep-sev {
@@ -1025,16 +1060,52 @@
 .rep-sev-info,
 .rep-sev-low {
   background: var(--ros-color-ivory-300);
-  color: var(--ros-text-muted);
+  color: var(--ros-text-soft);
 }
 
+/* Aurora "requer atenção" pill: gold-soft fill + gold-ink text (AA-safe). */
 .rep-sev-medium {
-  background: var(--ros-warning-soft);
-  color: var(--ros-warning);
+  background: var(--ros-gold-soft);
+  color: var(--ros-gold-ink);
+  box-shadow: inset 0 0 0 1px var(--ros-gold-line);
 }
 
 .rep-sev-high,
 .rep-sev-critical {
   background: var(--ros-danger-soft);
-  color: var(--ros-danger);
+  color: var(--ros-danger-strong);
+}
+
+/* ==========================================================================
+   Auditoria AA (tema escuro) — rótulos secundários rep-*
+   --------------------------------------------------------------------------
+   Estes labels consumiam --ros-text-muted (graphite-600 #8f8d92), que no
+   escuro dá 3.7:1 sobre ivory-200 (#35353a), 4.2:1 sobre ivory-100 (#2d2d31)
+   e 4.6:1 marginal sobre a surface (#26262a) — reprova/roça o AA de texto
+   normal. Sobem para --ros-text-soft (graphite-700 #a4a2a6 → 4.8–6.0:1).
+   Override cirúrgico e escopado a .rep-* no escuro; não altera o claro (onde
+   text-muted #6b6153 já passa ~5:1) nem toca em impact-*/tokens globais.
+   ========================================================================== */
+[data-theme="dark"] :is(
+  .rep-range,
+  .rep-executive-facts span,
+  .rep-diagnostic small,
+  .rep-reason small,
+  .rep-metric span,
+  .rep-metric-top span,
+  .rep-metric-sub,
+  .rep-metric > small,
+  .rep-section-head p,
+  .rep-source-grid span,
+  .rep-kv span,
+  .rep-recon-banner span,
+  .rep-recon-text span
+) {
+  color: var(--ros-text-soft);
+}
+
+/* Abas: só o estado inativo (a ativa usa brand-strong, o hover usa --ros-text).
+   text-muted sobre o trilho ivory-200 (#35353a) = 3.7:1 reprova → text-soft. */
+[data-theme="dark"] .rep-tabs :is(button, a):not(.is-active):not(:hover) {
+  color: var(--ros-text-soft);
 }
