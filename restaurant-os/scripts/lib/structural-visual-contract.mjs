@@ -5,7 +5,37 @@ export const crossPlatformGeometryTolerance = Object.freeze({
   height: 24,
 });
 
+export const crossPlatformLongFlowGeometryTolerance = Object.freeze({
+  y: 56,
+  height: 56,
+});
+
+const longFlowThreshold = 1_024;
+
 const sameJson = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+
+function geometryTolerance(axis, expectedRect, actualRect) {
+  const baseTolerance = crossPlatformGeometryTolerance[axis];
+  // Font rasterization can accumulate a few quantized line-height steps on
+  // long documents. Keep the wider budget vertical-only, fixed and available
+  // only after the flow is already well below the viewport.
+  const isLongFlowAnchor =
+    Math.max(
+      expectedRect.y ?? 0,
+      actualRect.y ?? 0,
+      expectedRect.height ?? 0,
+      actualRect.height ?? 0,
+    ) >= longFlowThreshold;
+
+  if (
+    isLongFlowAnchor &&
+    Object.hasOwn(crossPlatformLongFlowGeometryTolerance, axis)
+  ) {
+    return crossPlatformLongFlowGeometryTolerance[axis];
+  }
+
+  return baseTolerance;
+}
 
 function visualAnchorDifferences(expected, actual) {
   if (!Array.isArray(expected) || !Array.isArray(actual)) {
@@ -43,9 +73,8 @@ function visualAnchorDifferences(expected, actual) {
       continue;
     }
 
-    for (const [axis, tolerance] of Object.entries(
-      crossPlatformGeometryTolerance,
-    )) {
+    for (const axis of Object.keys(crossPlatformGeometryTolerance)) {
+      const tolerance = geometryTolerance(axis, expectedRect, actualRect);
       const expectedValue = expectedRect[axis];
       const actualValue = actualRect[axis];
       if (

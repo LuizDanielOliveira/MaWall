@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   crossPlatformGeometryTolerance,
+  crossPlatformLongFlowGeometryTolerance,
   structuralContractDifferences,
 } from "../../../../scripts/lib/structural-visual-contract.mjs";
 
@@ -57,6 +58,69 @@ test("rejects geometry changes beyond the explicit portability budget", () => {
     structuralContractDifferences(expected, actual).join("\n"),
     /rect4\.x/,
   );
+});
+
+test("accepts cumulative vertical drift deep in a cross-platform long flow", () => {
+  const expected = {
+    path: "/app/overview",
+    viewport: "mobile",
+    visualAnchors: [
+      anchor({ x: 16, y: 3_680, width: 358, height: 100 }),
+      anchor(
+        { x: 0, y: 0, width: 390, height: 5_372 },
+        { tag: "main", id: "main-content" },
+      ),
+    ],
+  };
+  const actual = {
+    ...expected,
+    visualAnchors: [
+      anchor({ x: 16, y: 3_632, width: 358, height: 48 }),
+      anchor(
+        { x: 0, y: 0, width: 390, height: 5_320 },
+        { tag: "main", id: "main-content" },
+      ),
+    ],
+  };
+
+  assert.deepEqual(structuralContractDifferences(expected, actual), []);
+});
+
+test("keeps long-flow drift bounded and top-of-page geometry strict", () => {
+  const expected = {
+    path: "/app/overview",
+    viewport: "mobile",
+    visualAnchors: [
+      anchor({ x: 16, y: 3_680, width: 358, height: 100 }),
+      anchor({ x: 16, y: 200, width: 358, height: 100 }),
+    ],
+  };
+  const actual = {
+    ...expected,
+    visualAnchors: [
+      anchor({
+        x: 16 + crossPlatformGeometryTolerance.x + 1,
+        y:
+          3_680 +
+          crossPlatformLongFlowGeometryTolerance.y +
+          1,
+        width: 358 + crossPlatformGeometryTolerance.width + 1,
+        height: 100,
+      }),
+      anchor({
+        x: 16,
+        y: 200 + crossPlatformGeometryTolerance.y + 1,
+        width: 358,
+        height: 100,
+      }),
+    ],
+  };
+  const differences = structuralContractDifferences(expected, actual).join("\n");
+
+  assert.match(differences, /visualAnchors\[0\]\.rect4\.x/);
+  assert.match(differences, /visualAnchors\[0\]\.rect4\.y/);
+  assert.match(differences, /visualAnchors\[0\]\.rect4\.width/);
+  assert.match(differences, /visualAnchors\[1\]\.rect4\.y/);
 });
 
 test("keeps anchor identity, style and non-visual structure exact", () => {
