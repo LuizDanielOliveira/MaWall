@@ -1779,6 +1779,7 @@ model ExternalPaymentRecord {
   idempotencyKey IdempotencyKey? @relation(fields: [tenantId, branchId, idempotencyKeyId], references: [tenantId, branchId, id], onDelete: Restrict)
   reversals      PaymentReversal[]
 
+  @@unique([tenantId, branchId, id])
   @@unique([tenantId, branchId, idempotencyKeyId], map: "ExternalPaymentRecord_tenant_branch_idempotency_key")
   @@index([tenantId, branchId])
   @@index([billId])

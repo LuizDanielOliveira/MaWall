@@ -30,6 +30,9 @@ CREATE INDEX "ExternalPaymentRecord_billSplitId_idx"
 CREATE INDEX "PaymentCharge_billSplitId_idx"
   ON "PaymentCharge"("billSplitId");
 
+CREATE UNIQUE INDEX "ExternalPaymentRecord_tenantId_branchId_id_key"
+  ON "ExternalPaymentRecord"("tenantId", "branchId", "id");
+
 ALTER TABLE "ExternalPaymentRecord"
   ADD CONSTRAINT "ExternalPaymentRecord_billSplit_scope_fkey"
   FOREIGN KEY ("tenantId", "branchId", "billSplitId")
