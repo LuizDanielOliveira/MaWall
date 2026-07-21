@@ -1,6 +1,7 @@
 import {
   BillStatus,
   PaymentMethod,
+  PaymentReversalKind,
   TableSessionStatus,
   TableStatus,
 } from '@prisma/client';
@@ -324,6 +325,72 @@ describe('BillsService workflow guards', () => {
     );
   });
 
+  it('builds an item split from the locked bill snapshot', async () => {
+    const outerBill = {
+      ...bill,
+      status: BillStatus.PAYMENT_REQUESTED,
+      totalCents: 1_000,
+      paidCents: 0,
+      items: [
+        {
+          id: 'item-1',
+          nameSnapshot: 'Cafe',
+          quantity: 2,
+          totalCents: 1_000,
+        },
+      ],
+      payments: [],
+      splits: [],
+    };
+    const lockedBill = {
+      ...outerBill,
+      subtotalCents: 1_500,
+      totalCents: 1_500,
+      serviceFeeCents: 0,
+      discountCents: 0,
+      items: [
+        {
+          id: 'item-1',
+          nameSnapshot: 'Cafe',
+          quantity: 3,
+          totalCents: 1_500,
+        },
+      ],
+    };
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: bill.id }]),
+      bill: {
+        findUnique: jest.fn().mockResolvedValue(lockedBill),
+        findFirst: jest.fn().mockResolvedValue(lockedBill),
+        update: jest.fn().mockResolvedValue(lockedBill),
+      },
+      paymentCharge: { count: jest.fn().mockResolvedValue(0) },
+      billSplit: {
+        deleteMany: jest.fn(),
+        create: jest.fn(),
+      },
+    };
+    const { service } = createService({
+      bill: { findFirst: jest.fn().mockResolvedValue(outerBill) },
+      $transaction: jest
+        .fn()
+        .mockImplementation(
+          (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+        ),
+    });
+
+    await expect(
+      service.split(user as never, bill.id, {
+        mode: 'BY_ITEM',
+        groups: [
+          { name: 'A', items: [{ billItemId: 'item-1', quantity: 1 }] },
+          { name: 'B', items: [{ billItemId: 'item-1', quantity: 1 }] },
+        ],
+      } as never),
+    ).rejects.toThrow('integralmente alocado');
+    expect(tx.billSplit.deleteMany).not.toHaveBeenCalled();
+  });
+
   it('links a registered payment to the open cash register', async () => {
     const payment = {
       id: 'payment-1',
@@ -364,6 +431,7 @@ describe('BillsService workflow guards', () => {
       externalPaymentRecord: {
         create: jest.fn().mockResolvedValue(payment),
       },
+      paymentCharge: { findFirst: jest.fn().mockResolvedValue(null) },
       idempotencyKey: {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
@@ -460,6 +528,7 @@ describe('BillsService workflow guards', () => {
         findFirst: jest.fn().mockResolvedValue({ id: 'cash-1' }),
       },
       externalPaymentRecord: { create: jest.fn().mockResolvedValue(payment) },
+      paymentCharge: { findFirst: jest.fn().mockResolvedValue(null) },
       idempotencyKey: {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
@@ -563,6 +632,7 @@ describe('BillsService workflow guards', () => {
             },
           ),
       },
+      paymentCharge: { findFirst: jest.fn().mockResolvedValue(null) },
       idempotencyKey: {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
@@ -626,5 +696,138 @@ describe('BillsService workflow guards', () => {
     ).toHaveLength(1);
     expect(sharedPayments).toHaveLength(1);
     expect(sharedPayments[0].amountCents).toBe(2_000);
+  });
+
+  it('rechecks reversal idempotency after the bill lock', async () => {
+    const reversal = {
+      id: 'reversal-1',
+      tenantId: user.tenantId,
+      branchId: user.branchId,
+      billId: bill.id,
+      paymentId: 'payment-1',
+      kind: PaymentReversalKind.VOID,
+      amountCents: 1_000,
+      reason: 'Pagamento duplicado',
+      providerReference: null,
+      idempotencyKey: 'reversal-concurrent-001',
+      createdBy: user.sub,
+      createdAt: new Date(),
+    };
+    let persistedReversal: typeof reversal | null = null;
+    const payment = {
+      id: 'payment-1',
+      billId: bill.id,
+      billSplitId: null,
+      method: PaymentMethod.CASH,
+      amountCents: 1_000,
+      reversals: [],
+    };
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: bill.id }]),
+      bill: {
+        findFirst: jest.fn().mockResolvedValue({
+          status: BillStatus.PAYMENT_REQUESTED,
+          closedAt: null,
+        }),
+        findUnique: jest.fn().mockImplementation(() =>
+          Promise.resolve({
+            ...bill,
+            status: BillStatus.PAYMENT_REQUESTED,
+            serviceFeeCents: 0,
+            discountCents: 0,
+            items: [{ totalCents: 1_000 }],
+            payments: persistedReversal
+              ? [{ ...payment, reversals: [persistedReversal] }]
+              : [payment],
+          }),
+        ),
+        update: jest.fn().mockImplementation(({ data }) =>
+          Promise.resolve({
+            ...bill,
+            ...data,
+          }),
+        ),
+      },
+      externalPaymentRecord: {
+        findFirst: jest.fn().mockImplementation(() =>
+          Promise.resolve({
+            ...payment,
+            reversals: persistedReversal ? [persistedReversal] : [],
+          }),
+        ),
+      },
+      paymentReversal: {
+        findFirst: jest
+          .fn()
+          .mockImplementation(() => Promise.resolve(persistedReversal)),
+        create: jest.fn().mockImplementation(() => {
+          persistedReversal = reversal;
+          return Promise.resolve(reversal);
+        }),
+      },
+      tableSessionEvent: {
+        create: jest.fn().mockResolvedValue({ id: 'event-1' }),
+      },
+    };
+    let transactionQueue = Promise.resolve();
+    const transaction = jest
+      .fn()
+      .mockImplementation(
+        (callback: (client: typeof tx) => Promise<unknown>) => {
+          const result = transactionQueue.then(() => callback(tx));
+          transactionQueue = result.then(
+            () => undefined,
+            () => undefined,
+          );
+          return result;
+        },
+      );
+    const { audit, service } = createService({
+      bill: {
+        findFirst: jest.fn().mockResolvedValue({
+          ...bill,
+          status: BillStatus.PAYMENT_REQUESTED,
+        }),
+      },
+      paymentReversal: {
+        // Deliberately stale preflight: only the in-transaction check sees the
+        // first writer after the row lock.
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
+      $transaction: transaction,
+    });
+    jest.spyOn(service, 'findOne').mockResolvedValue({
+      ...bill,
+      status: BillStatus.PAYMENT_REQUESTED,
+    } as never);
+
+    const results = await Promise.allSettled([
+      service.reversePayment(
+        user as never,
+        bill.id,
+        payment.id,
+        {
+          kind: PaymentReversalKind.VOID,
+          amountCents: 1_000,
+          reason: 'Pagamento duplicado',
+        },
+        reversal.idempotencyKey,
+      ),
+      service.reversePayment(
+        user as never,
+        bill.id,
+        payment.id,
+        {
+          kind: PaymentReversalKind.VOID,
+          amountCents: 1_000,
+          reason: 'Pagamento duplicado',
+        },
+        reversal.idempotencyKey,
+      ),
+    ]);
+
+    expect(results.every((result) => result.status === 'fulfilled')).toBe(true);
+    expect(tx.paymentReversal.create).toHaveBeenCalledTimes(1);
+    expect(audit.create).toHaveBeenCalledTimes(1);
   });
 });

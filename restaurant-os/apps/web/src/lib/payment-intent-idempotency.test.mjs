@@ -44,12 +44,15 @@ test("reuses the financial intent key after timeout or component remount", async
     locks: null,
     settleMs: 0,
   });
-  const retry = await paymentIntentIdempotencyKey({ ...baseIntent }, {
-    storage,
-    cryptoImpl: webcrypto,
-    locks: null,
-    settleMs: 0,
-  });
+  const retry = await paymentIntentIdempotencyKey(
+    { ...baseIntent },
+    {
+      storage,
+      cryptoImpl: webcrypto,
+      locks: null,
+      settleMs: 0,
+    },
+  );
 
   assert.equal(retry, first);
   assert.equal(storage.values.size, 1);
@@ -101,6 +104,20 @@ test("creates another key only when the intent changes or a success clears it", 
   assert.notEqual(nextLegitimateIntent, first);
 });
 
+test("two equal-value bill splits receive distinct financial intents", async () => {
+  const storage = storageFixture();
+  const options = { storage, cryptoImpl: webcrypto, locks: null, settleMs: 0 };
+  const first = await paymentIntentIdempotencyKey(
+    { ...baseIntent, billSplitId: "split-a" },
+    options,
+  );
+  const second = await paymentIntentIdempotencyKey(
+    { ...baseIntent, billSplitId: "split-b" },
+    options,
+  );
+  assert.notEqual(first, second);
+});
+
 test("two tabs converge on one key and the portable hash remains persistent", async () => {
   const storage = storageFixture();
   const options = {
@@ -120,13 +137,15 @@ test("two tabs converge on one key and the portable hash remains persistent", as
   );
   assert.equal(persistedKeys.length, 1);
   const expectedDigest = createHash("sha256")
-    .update(JSON.stringify([
-      "payment-intent-v1",
-      baseIntent.billId,
-      baseIntent.method,
-      baseIntent.amountCents,
-      baseIntent.note,
-    ]))
+    .update(
+      JSON.stringify([
+        "payment-intent-v1",
+        baseIntent.billId,
+        baseIntent.method,
+        baseIntent.amountCents,
+        baseIntent.note,
+      ]),
+    )
     .digest("hex");
   assert.equal(
     persistedKeys[0],

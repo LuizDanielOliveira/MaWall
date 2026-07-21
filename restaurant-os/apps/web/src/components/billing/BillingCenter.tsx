@@ -266,10 +266,46 @@ export function BillingCenter({
           permissions={{
             canRequestPayment: permissions.includes("bill.request_payment"),
             canRegisterPayment: permissions.includes("bill.payment.register"),
+            canSplit: permissions.includes("bill.payment.register"),
+            canApplyDiscount: permissions.includes("bill.discount.apply"),
+            canReversePayment: permissions.includes("bill.payment.reverse"),
             canCloseBill: permissions.includes("bill.close"),
             canCloseSession: permissions.includes("table.session.close"),
           }}
           allowCourtesy={flags.allowCourtesy}
+          onCreateSplit={(input) =>
+            runAction(
+              "split-bill",
+              () =>
+                api.splitBill(token as string, selectedBillId as string, input),
+              t("billing.center.splitSuccess"),
+            )
+          }
+          onApplyDiscount={(input) =>
+            runAction(
+              "apply-discount",
+              () =>
+                api.applyBillDiscount(
+                  token as string,
+                  selectedBillId as string,
+                  input,
+                ),
+              t("billing.center.discountSuccess"),
+            )
+          }
+          onReversePayment={(paymentId, input) =>
+            runAction(
+              "reverse-payment",
+              () =>
+                api.reverseBillPayment(
+                  token as string,
+                  selectedBillId as string,
+                  paymentId,
+                  input,
+                ),
+              t("billing.center.reversalSuccess"),
+            )
+          }
           onRequestPayment={() =>
             runAction(
               "request-payment",
@@ -284,6 +320,7 @@ export function BillingCenter({
             method: PaymentMethod;
             amountCents: number;
             note?: string;
+            billSplitId?: string;
           }) => {
             let paymentIdempotencyKey: string | null = null;
             const confirmed = await runAction(

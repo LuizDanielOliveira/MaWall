@@ -19,10 +19,12 @@ const POLL_MS = 3_000;
 export function PixChargeButton({
   billId,
   remainingCents,
+  billSplitId,
   disabled,
 }: {
   billId: string;
   remainingCents: number;
+  billSplitId?: string;
   disabled?: boolean;
 }) {
   const { t } = useTranslation();
@@ -40,6 +42,7 @@ export function PixChargeButton({
         token,
         billId,
         remainingCents,
+        billSplitId,
       );
       setCharge(created);
     } catch (err) {

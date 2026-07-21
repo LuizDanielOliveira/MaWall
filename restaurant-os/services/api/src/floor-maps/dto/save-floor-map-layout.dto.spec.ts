@@ -11,6 +11,7 @@ describe('SaveFloorMapLayoutDto', () => {
   it('accepts a bounded floor layout object', async () => {
     const errors = await validate(
       dto({
+        expectedVersion: 3,
         data: { width: 900, height: 620 },
         objects: [
           {
@@ -33,6 +34,7 @@ describe('SaveFloorMapLayoutDto', () => {
   it('rejects unsupported object types and out-of-range geometry', async () => {
     const errors = await validate(
       dto({
+        expectedVersion: 3,
         objects: [
           {
             type: 'script',
@@ -56,6 +58,7 @@ describe('SaveFloorMapLayoutDto', () => {
   it('rejects layouts with too many objects', async () => {
     const errors = await validate(
       dto({
+        expectedVersion: 3,
         objects: Array.from({ length: 501 }, (_, index) => ({
           type: 'text',
           x: index,
@@ -67,5 +70,13 @@ describe('SaveFloorMapLayoutDto', () => {
     );
 
     expect(JSON.stringify(errors)).toContain('objects');
+  });
+
+  it('requires a positive expected version for optimistic concurrency', async () => {
+    const missing = await validate(dto({ objects: [] }));
+    const invalid = await validate(dto({ expectedVersion: 0, objects: [] }));
+
+    expect(JSON.stringify(missing)).toContain('expectedVersion');
+    expect(JSON.stringify(invalid)).toContain('expectedVersion');
   });
 });

@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -228,12 +229,6 @@ export class FloorMapsService {
 
       if (dto.name !== undefined) data.name = dto.name;
       if (dto.isActive !== undefined) data.isActive = dto.isActive;
-      if (dto.data !== undefined) {
-        data.data = this.toJson(dto.data);
-        data.version = {
-          increment: 1,
-        };
-      }
 
       return tx.floorMap.update({
         where: { id },
@@ -274,6 +269,45 @@ export class FloorMapsService {
     await this.validateTableIds(user.tenantId, branchId, dto.objects);
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      const nextVersion = dto.expectedVersion + 1;
+      const claimed = await tx.floorMap.updateMany({
+        where: {
+          id,
+          tenantId: user.tenantId,
+          branchId,
+          version: dto.expectedVersion,
+        },
+        data: {
+          version: {
+            increment: 1,
+          },
+          data: this.toJson({
+            ...(dto.data ?? {}),
+            version: nextVersion,
+            objectsCount: dto.objects.length,
+          }),
+        },
+      });
+
+      if (claimed.count !== 1) {
+        const latest = await tx.floorMap.findFirst({
+          where: {
+            id,
+            tenantId: user.tenantId,
+            branchId,
+          },
+          select: { version: true },
+        });
+
+        throw new ConflictException({
+          code: 'FLOOR_MAP_VERSION_CONFLICT',
+          message:
+            'O mapa foi alterado por outra pessoa. Recarregue o layout antes de salvar novamente.',
+          expectedVersion: dto.expectedVersion,
+          currentVersion: latest?.version ?? null,
+        });
+      }
+
       await tx.floorObject.deleteMany({
         where: {
           tenantId: user.tenantId,
@@ -305,20 +339,7 @@ export class FloorMapsService {
         });
       }
 
-      return tx.floorMap.update({
-        where: { id },
-        data: {
-          version: {
-            increment: 1,
-          },
-          data: this.toJson(
-            dto.data ?? {
-              version: Number(floorMap.version) + 1,
-              objectsCount: dto.objects.length,
-            },
-          ),
-        },
-      });
+      return { id, version: nextVersion };
     });
 
     await this.auditLogService.create({
@@ -330,6 +351,8 @@ export class FloorMapsService {
       entityId: updated.id,
       metadata: this.toJson({
         objectsCount: dto.objects.length,
+        previousVersion: dto.expectedVersion,
+        version: updated.version,
       }),
     });
 

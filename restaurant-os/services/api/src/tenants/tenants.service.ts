@@ -5,11 +5,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import * as argon2 from 'argon2';
+import { AccountActionTokenType } from '@prisma/client';
+import { randomBytes } from 'node:crypto';
 import { AuditLogService } from '../audit/audit.service';
-import {
-  isPrivilegedRoleKey,
-  privilegedPasswordIssue,
-} from '../auth/password-policy';
+import { IdentityActionService } from '../auth/identity-action.service';
 import { CommercialProvisioningService } from '../commercial/commercial-provisioning.service';
 import { ResourceCapacityService } from '../commercial/resource-capacity.service';
 import { PrismaService } from '../database/prisma.service';
@@ -19,7 +18,6 @@ type ProvisionTenantInput = {
   name: string;
   ownerName: string;
   ownerEmail: string;
-  ownerPassword: string;
   branchName?: string;
 };
 
@@ -42,6 +40,7 @@ export class TenantsService {
     private readonly auditLogService: AuditLogService,
     private readonly commercialProvisioning: CommercialProvisioningService,
     private readonly capacity: ResourceCapacityService,
+    private readonly identityActions: IdentityActionService,
   ) {}
 
   async findCurrent(tenantId: string) {
@@ -162,57 +161,8 @@ export class TenantsService {
   }
 
   /** Super-admin redefine a senha de QUALQUER usuário (cross-tenant). Auditado. */
-  async platformResetPassword(
-    actorEmail: string,
-    userId: string,
-    newPassword: string,
-  ) {
-    if (!newPassword || newPassword.length < 8) {
-      throw new BadRequestException('A senha deve ter ao menos 8 caracteres.');
-    }
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: {
-        id: true,
-        tenantId: true,
-        branchId: true,
-        email: true,
-        name: true,
-        roles: { select: { role: { select: { key: true } } } },
-      },
-    });
-    if (!user) throw new NotFoundException('Usuário não encontrado.');
-    if (user.roles.some((link) => isPrivilegedRoleKey(link.role.key))) {
-      const issue = privilegedPasswordIssue(newPassword, [
-        user.email,
-        user.name,
-      ]);
-      if (issue) throw new BadRequestException(issue);
-    }
-
-    const passwordHash = await argon2.hash(newPassword);
-    await this.prisma.$transaction(async (tx) => {
-      await tx.user.update({
-        where: { id: userId },
-        data: { passwordHash, authVersion: { increment: 1 } },
-      });
-      // Invalida sessões ativas — força novo login com a senha nova.
-      await tx.refreshToken.deleteMany({ where: { userId } });
-    });
-
-    await this.auditLogService
-      .create({
-        tenantId: user.tenantId,
-        branchId: user.branchId,
-        userId,
-        action: 'platform.user_password_reset',
-        entity: 'User',
-        entityId: userId,
-        metadata: { by: actorEmail, targetEmail: user.email },
-      })
-      .catch(() => undefined);
-
-    return { success: true };
+  platformResetPasswordLink(actorEmail: string, userId: string) {
+    return this.identityActions.issuePlatformResetLink(actorEmail, userId);
   }
 
   /** Super-admin troca o e-mail (login) de qualquer usuário. Auditado. */
@@ -241,6 +191,10 @@ export class TenantsService {
         data: { email: normalized, authVersion: { increment: 1 } },
       });
       await tx.refreshToken.deleteMany({ where: { userId } });
+      await tx.accountActionToken.updateMany({
+        where: { userId, consumedAt: null, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
       return result;
     });
 
@@ -296,15 +250,9 @@ export class TenantsService {
       slug = `${slug}-${Math.random().toString(36).slice(2, 6)}`;
     }
 
-    // Dono da conta nova = conta privilegiada: senha forte obrigatória.
-    const passwordIssue = privilegedPasswordIssue(input.ownerPassword, [
-      email,
-      input.ownerName,
-      name,
-    ]);
-    if (passwordIssue) throw new BadRequestException(passwordIssue);
-
-    const passwordHash = await argon2.hash(input.ownerPassword);
+    // A senha sentinela e aleatoria e desconhecida por todos. O titular define
+    // a propria credencial ao consumir o convite de uso unico.
+    const passwordHash = await argon2.hash(randomBytes(48).toString('hex'));
 
     const result = await this.prisma.$transaction(async (tx) => {
       const tenant = await tx.tenant.create({ data: { name, slug } });
@@ -373,32 +321,44 @@ export class TenantsService {
         });
       }
 
-      return { tenant, branch, owner };
-    });
+      const invite = await this.identityActions.issueWithin(tx, {
+        userId: owner.id,
+        type: AccountActionTokenType.OWNER_INVITE,
+        createdBy: actorEmail,
+      });
 
-    await this.auditLogService
-      .create({
-        tenantId: result.tenant.id,
-        branchId: result.branch.id,
-        userId: result.owner.id,
+      // Provisionamento e auditoria formam uma unica unidade: se o registro
+      // obrigatorio falhar, a conta e o convite tambem sao revertidos.
+      await this.auditLogService.createWithin(tx, {
+        tenantId: tenant.id,
+        branchId: branch.id,
+        userId: owner.id,
         action: 'platform.tenant_provisioned',
         entity: 'Tenant',
-        entityId: result.tenant.id,
+        entityId: tenant.id,
         metadata: {
-          name: result.tenant.name,
+          name: tenant.name,
           ownerEmail: email,
           by: actorEmail,
+          inviteExpiresAt: invite.expiresAt.toISOString(),
         },
-      })
-      .catch(() => {
-        /* auditoria best-effort */
       });
+
+      return { tenant, branch, owner, invite };
+    });
 
     return {
       id: result.tenant.id,
       name: result.tenant.name,
       slug: result.tenant.slug,
       ownerEmail: email,
+      activation: {
+        expiresAt: result.invite.expiresAt,
+        actionUrl: this.identityActions.actionUrl(
+          result.invite,
+          AccountActionTokenType.OWNER_INVITE,
+        ),
+      },
     };
   }
 }

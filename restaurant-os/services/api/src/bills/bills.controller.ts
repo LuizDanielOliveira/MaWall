@@ -6,6 +6,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -19,7 +20,9 @@ import { ApplyDiscountDto } from './dto/apply-discount.dto';
 import { BillQueryDto } from './dto/bill-query.dto';
 import { CloseBillDto } from './dto/close-bill.dto';
 import { RegisterPaymentDto } from './dto/register-payment.dto';
+import { ReversePaymentDto } from './dto/reverse-payment.dto';
 import { RequestPaymentDto } from './dto/request-payment.dto';
+import { SplitBillDto } from './dto/split-bill.dto';
 import { BillsService } from './bills.service';
 
 @UseGuards(JwtAuthGuard, PermissionGuard)
@@ -84,6 +87,16 @@ export class BillsController {
   }
 
   @RequirePermissions('bill.payment.register')
+  @Put(':id/splits')
+  split(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: SplitBillDto,
+  ) {
+    return this.billsService.split(user, id, dto);
+  }
+
+  @RequirePermissions('bill.payment.register')
   @SkipHttpIdempotency()
   @Post(':id/payments')
   registerPayment(
@@ -93,6 +106,25 @@ export class BillsController {
     @Headers('idempotency-key') idempotencyKey?: string,
   ) {
     return this.billsService.registerPayment(user, id, dto, idempotencyKey);
+  }
+
+  @RequirePermissions('bill.payment.reverse')
+  @SkipHttpIdempotency()
+  @Post(':id/payments/:paymentId/reversals')
+  reversePayment(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Param('paymentId') paymentId: string,
+    @Body() dto: ReversePaymentDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    return this.billsService.reversePayment(
+      user,
+      id,
+      paymentId,
+      dto,
+      idempotencyKey,
+    );
   }
 
   @RequirePermissions('bill.close')

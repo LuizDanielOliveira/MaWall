@@ -1,26 +1,49 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Minus, Plus, Search, Trash2, XCircle } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../../auth/auth-context";
 import {
   api,
   ApiError,
+  type Order,
   type OrderItem,
   type Product,
   type ProductModifierGroup,
 } from "../../lib/api";
 import { haptic } from "../../lib/haptics";
-import { enqueueOfflineMutation, isNetworkError } from "../offline-queue";
-import { ModifierSheet, type ChosenModifier } from "../components/ModifierSheet";
-import { money, openSessionOf, useSessionDetail, useWaiterTables } from "../waiter-data";
+import {
+  executeOfflineMutation,
+  isNetworkError,
+  offlineQueueScopeFor,
+  type QueuedMutation,
+  useOfflineQueue,
+} from "../offline-queue";
+import {
+  ModifierSheet,
+  type ChosenModifier,
+} from "../components/ModifierSheet";
+import {
+  money,
+  openSessionOf,
+  useSessionDetail,
+  useWaiterTables,
+} from "../waiter-data";
+
+type QuantityChange = {
+  item: OrderItem;
+  previous: number;
+  next: number;
+};
 
 export function WaiterOrder() {
   const { t } = useTranslation();
   const { tableId } = useParams();
   const navigate = useNavigate();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
+  const offlineScope = useMemo(() => offlineQueueScopeFor(user), [user]);
+  const offline = useOfflineQueue(offlineScope);
   const queryClient = useQueryClient();
 
   const { data: tables } = useWaiterTables();
@@ -28,11 +51,22 @@ export function WaiterOrder() {
   const session = table ? openSessionOf(table) : null;
   const { data: detail } = useSessionDetail(session?.id);
   const draftOrder = detail?.orders?.find((o) => o.status === "DRAFT") ?? null;
+  const draftItems = useMemo(
+    () => (draftOrder?.items ?? []).filter((item) => item.status === "DRAFT"),
+    [draftOrder?.items],
+  );
 
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [tappedId, setTappedId] = useState<string | null>(null);
+  const [quantityShadow, setQuantityShadow] = useState<Record<string, number>>(
+    {},
+  );
+  const quantityShadowRef = useRef<Record<string, number>>({});
+  // PATCH usa quantidade absoluta. Serializar por tela preserva 1->2->3 tanto
+  // online (respostas fora de ordem) quanto offline (ordem de enfileiramento).
+  const quantityMutationChainRef = useRef<Promise<unknown>>(Promise.resolve());
   const [pending, setPending] = useState<{
     product: Product;
     groups: ProductModifierGroup[];
@@ -45,15 +79,69 @@ export function WaiterOrder() {
   });
   const { data: products, isLoading } = useQuery({
     queryKey: ["products"],
-    queryFn: () => api.products(token ?? "", { isActive: true, isAvailable: true }),
+    queryFn: () =>
+      api.products(token ?? "", { isActive: true, isAvailable: true }),
     enabled: Boolean(token),
   });
 
-  const refreshOrder = () => {
+  const refreshOrder = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ["tables"] });
-    void queryClient.invalidateQueries({ queryKey: ["table-session-detail", session?.id] });
-    void queryClient.invalidateQueries({ queryKey: ["bill", "session", session?.id] });
-  };
+    void queryClient.invalidateQueries({
+      queryKey: ["table-session-detail", session?.id],
+    });
+    void queryClient.invalidateQueries({
+      queryKey: ["bill", "session", session?.id],
+    });
+  }, [queryClient, session?.id]);
+
+  const commitQuantityShadow = useCallback((next: Record<string, number>) => {
+    quantityShadowRef.current = next;
+    setQuantityShadow(next);
+  }, []);
+
+  // Mantem a intencao local enquanto o servidor ainda mostra a quantidade
+  // anterior. Quando a consulta alcanca a intencao (ou remove o item), a
+  // sombra deixa de ser necessaria.
+  useEffect(() => {
+    const next = { ...quantityShadowRef.current };
+    let changed = false;
+    for (const [itemId, intendedQuantity] of Object.entries(next)) {
+      const serverItem = draftItems.find((item) => item.id === itemId);
+      if (!serverItem || serverItem.quantity === intendedQuantity) {
+        delete next[itemId];
+        changed = true;
+      }
+    }
+    if (changed) commitQuantityShadow(next);
+  }, [commitQuantityShadow, draftItems]);
+
+  const pendingDraftMutationCount = useMemo(() => {
+    if (!draftOrder) return 0;
+    const prefix = `/orders/${draftOrder.id}/`;
+    return offline.pending.filter((entry) => entry.spec.path.startsWith(prefix))
+      .length;
+  }, [draftOrder, offline.pending]);
+  const queuedQuantities = useMemo(
+    () =>
+      projectQueuedQuantities(
+        offline.pending,
+        draftOrder?.id ?? null,
+        draftItems.map((item) => item.id),
+      ),
+    [draftItems, draftOrder?.id, offline.pending],
+  );
+  const previousPendingDraftCount = useRef(pendingDraftMutationCount);
+
+  useEffect(() => {
+    const previous = previousPendingDraftCount.current;
+    previousPendingDraftCount.current = pendingDraftMutationCount;
+    if (previous > 0 && pendingDraftMutationCount === 0) {
+      // Replay concluido ou enviado a dead-letter: abandona a previsao e le a
+      // verdade do servidor antes de permitir novos calculos relativos.
+      commitQuantityShadow({});
+      refreshOrder();
+    }
+  }, [commitQuantityShadow, pendingDraftMutationCount, refreshOrder]);
 
   const mutationError = (fallback: string) => (err: unknown) => {
     haptic("error");
@@ -67,14 +155,38 @@ export function WaiterOrder() {
     }) => {
       let orderId = draftOrder?.id;
       if (!orderId) {
-        const created = await api.createOrder(token ?? "", session!.id);
-        orderId = created.id;
+        try {
+          // Criar um pedido offline exigiria um ID gerado no cliente e um
+          // protocolo de reconciliacao. Sem isso, falhamos de forma explicita
+          // em vez de fingir que um recurso sem alvo entrou na fila.
+          const created = await api.createOrder(token ?? "", session!.id);
+          orderId = created.id;
+        } catch (err) {
+          if (isNetworkError(err)) {
+            throw new ApiError(
+              t("waiter.order.errors.startDraftOnline"),
+              0,
+              null,
+            );
+          }
+          throw err;
+        }
       }
-      return api.addOrderItem(token ?? "", orderId, {
-        productId: input.productId,
-        quantity: 1,
-        modifiers: input.modifiers,
-      });
+
+      return executeOfflineMutation<Order>(
+        token ?? "",
+        offlineScope,
+        "waiter.offline.addItem",
+        {
+          path: `/orders/${orderId}/items`,
+          method: "POST",
+          body: {
+            productId: input.productId,
+            quantity: 1,
+            modifiers: input.modifiers,
+          },
+        },
+      );
     },
     onSuccess: () => {
       haptic("confirm");
@@ -105,31 +217,20 @@ export function WaiterOrder() {
   }
 
   const sendOrder = useMutation({
-    mutationFn: async () => {
-      try {
-        return await api.sendOrder(
-          token ?? "",
-          draftOrder!.id,
-          t("waiter.reasons.orderSent"),
-        );
-      } catch (err) {
-        // M4: sem rede, o envio fica na fila e sai sozinho quando voltar.
-        if (isNetworkError(err)) {
-          enqueueOfflineMutation("waiter.offline.sendOrder", {
-            path: `/orders/${draftOrder!.id}/send`,
-            method: "PATCH",
-            body: { note: t("waiter.reasons.orderSent") },
-          });
-          return null;
-        }
-        throw err;
-      }
-    },
-    onSuccess: (result) => {
+    mutationFn: () =>
+      executeOfflineMutation<Order>(
+        token ?? "",
+        offlineScope,
+        "waiter.offline.sendOrder",
+        {
+          path: `/orders/${draftOrder!.id}/send`,
+          method: "PATCH",
+          body: { note: t("waiter.reasons.orderSent") },
+        },
+      ),
+    onSuccess: () => {
       haptic("success");
-      if (result === null) {
-        setError(null);
-      }
+      setError(null);
       refreshOrder();
       navigate(`/tables/${tableId}`);
     },
@@ -138,9 +239,16 @@ export function WaiterOrder() {
 
   const cancelOrder = useMutation({
     mutationFn: () =>
-      api.cancelOrder(token ?? "", draftOrder!.id, {
-        reason: t("waiter.reasons.draftCancelled"),
-      }),
+      executeOfflineMutation<Order>(
+        token ?? "",
+        offlineScope,
+        "waiter.offline.cancelOrder",
+        {
+          path: `/orders/${draftOrder!.id}/cancel`,
+          method: "PATCH",
+          body: { reason: t("waiter.reasons.draftCancelled") },
+        },
+      ),
     onSuccess: () => {
       refreshOrder();
       navigate(`/tables/${tableId}`);
@@ -148,29 +256,74 @@ export function WaiterOrder() {
     onError: mutationError(t("waiter.order.errors.cancel")),
   });
 
-  const cancelItem = useMutation({
-    mutationFn: (itemId: string) =>
-      api.cancelOrderItem(token ?? "", draftOrder!.id, itemId, {
-        reason: t("waiter.reasons.itemRemoved"),
-      }),
-    onSuccess: refreshOrder,
-    onError: mutationError(t("waiter.order.errors.removeItem")),
-  });
-
   const changeQuantity = useMutation({
-    mutationFn: ({ item, delta }: { item: OrderItem; delta: number }) => {
-      const next = item.quantity + delta;
-      return next <= 0
-        ? api.cancelOrderItem(token ?? "", draftOrder!.id, item.id, { reason: t("waiter.reasons.itemRemoved") })
-        : api.updateOrderItem(token ?? "", draftOrder!.id, item.id, { quantity: next });
+    mutationFn: ({ item, next }: QuantityChange) => {
+      const operation = quantityMutationChainRef.current.then(() =>
+        executeOfflineMutation<Order>(
+          token ?? "",
+          offlineScope,
+          next <= 0 ? "waiter.offline.cancelItem" : "waiter.offline.updateItem",
+          next <= 0
+            ? {
+                path: `/orders/${draftOrder!.id}/items/${item.id}/cancel`,
+                method: "PATCH",
+                body: { reason: t("waiter.reasons.itemRemoved") },
+              }
+            : {
+                path: `/orders/${draftOrder!.id}/items/${item.id}`,
+                method: "PATCH",
+                body: { quantity: next },
+              },
+        ),
+      );
+      quantityMutationChainRef.current = operation.then(
+        () => undefined,
+        () => undefined,
+      );
+      return operation;
     },
     onSuccess: refreshOrder,
-    onError: mutationError(t("waiter.order.errors.quantity")),
+    onError: (err, change) => {
+      // Nao desfaz uma intencao mais nova caso uma resposta antiga chegue
+      // depois. Isso preserva composicao deterministica mesmo sob latencia.
+      if (quantityShadowRef.current[change.item.id] === change.next) {
+        commitQuantityShadow({
+          ...quantityShadowRef.current,
+          [change.item.id]: change.previous,
+        });
+      }
+      mutationError(
+        t(
+          change.next <= 0
+            ? "waiter.order.errors.removeItem"
+            : "waiter.order.errors.quantity",
+        ),
+      )(err);
+    },
   });
 
-  const cartItems = (draftOrder?.items ?? []).filter((item) => item.status === "DRAFT");
-  const cartCount = cartItems.reduce((s, i) => s + i.quantity, 0);
-  const cartTotal = cartItems.reduce((s, i) => s + itemTotal(i), 0);
+  const quantityFor = (item: OrderItem) =>
+    quantityShadow[item.id] ?? queuedQuantities[item.id] ?? item.quantity;
+  const cartItems = draftItems.filter((item) => quantityFor(item) > 0);
+  const cartCount = cartItems.reduce((sum, item) => sum + quantityFor(item), 0);
+  const cartTotal = cartItems.reduce(
+    (sum, item) => sum + itemTotal(item, quantityFor(item)),
+    0,
+  );
+
+  const queueQuantityChange = (item: OrderItem, delta: number) => {
+    const previous =
+      quantityShadowRef.current[item.id] ??
+      queuedQuantities[item.id] ??
+      item.quantity;
+    const next = Math.max(0, previous + delta);
+    if (next === previous) return;
+    commitQuantityShadow({
+      ...quantityShadowRef.current,
+      [item.id]: next,
+    });
+    changeQuantity.mutate({ item, previous, next });
+  };
 
   const visibleProducts = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -184,7 +337,10 @@ export function WaiterOrder() {
     return (
       <div className="wt-page">
         <div className="wt-backbar">
-          <button className="wt-iconbtn" onClick={() => navigate(`/tables/${tableId}`)}>
+          <button
+            className="wt-iconbtn"
+            onClick={() => navigate(`/tables/${tableId}`)}
+          >
             <ArrowLeft size={20} />
           </button>
           <strong>{t("waiter.order.title")}</strong>
@@ -197,7 +353,10 @@ export function WaiterOrder() {
   return (
     <div className="wt-page wt-page-cart">
       <div className="wt-backbar">
-        <button className="wt-iconbtn" onClick={() => navigate(`/tables/${tableId}`)}>
+        <button
+          className="wt-iconbtn"
+          onClick={() => navigate(`/tables/${tableId}`)}
+        >
           <ArrowLeft size={20} />
         </button>
         <strong>{t("waiter.order.header", { code: table?.code })}</strong>
@@ -235,7 +394,9 @@ export function WaiterOrder() {
       </div>
 
       {error && <div className="wt-toast-error">{error}</div>}
-      {isLoading && <div className="wt-empty">{t("waiter.order.loadingMenu")}</div>}
+      {isLoading && (
+        <div className="wt-empty">{t("waiter.order.loadingMenu")}</div>
+      )}
 
       {draftOrder && (
         <section className="wt-panel wt-cart-panel">
@@ -247,20 +408,58 @@ export function WaiterOrder() {
             <p className="wt-hint">{t("waiter.order.draftEmpty")}</p>
           ) : (
             <div className="wt-cart-list">
-              {cartItems.map((item) => (
-                <div key={item.id} className="wt-cart-item">
-                  <div>
-                    <strong>{item.quantity}x {item.product?.name ?? t("waiter.common.itemFallback")}</strong>
-                    <span>{money(itemTotal(item))}</span>
+              {cartItems.map((item) => {
+                const displayedQuantity = quantityFor(item);
+                return (
+                  <div key={item.id} className="wt-cart-item">
+                    <div>
+                      <strong>
+                        {displayedQuantity}x{" "}
+                        {item.product?.name ?? t("waiter.common.itemFallback")}
+                      </strong>
+                      <span>{money(itemTotal(item, displayedQuantity))}</span>
+                    </div>
+                    <div className="wt-cart-quantity">
+                      <button
+                        type="button"
+                        disabled={changeQuantity.isPending}
+                        onClick={() => queueQuantityChange(item, -1)}
+                        aria-label={t("waiter.order.decreaseAria", {
+                          name:
+                            item.product?.name ??
+                            t("waiter.common.itemFallback"),
+                        })}
+                      >
+                        <Minus size={14} />
+                      </button>
+                      <strong>{displayedQuantity}</strong>
+                      <button
+                        type="button"
+                        disabled={changeQuantity.isPending}
+                        onClick={() => queueQuantityChange(item, 1)}
+                        aria-label={t("waiter.order.increaseAria", {
+                          name:
+                            item.product?.name ??
+                            t("waiter.common.itemFallback"),
+                        })}
+                      >
+                        <Plus size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className="is-remove"
+                        disabled={changeQuantity.isPending}
+                        onClick={() =>
+                          queueQuantityChange(item, -displayedQuantity)
+                        }
+                        aria-label={t("waiter.order.removeAria")}
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
                   </div>
-                  <div className="wt-cart-quantity">
-                    <button type="button" disabled={changeQuantity.isPending || cancelItem.isPending} onClick={() => changeQuantity.mutate({ item, delta: -1 })} aria-label={t("waiter.order.decreaseAria", { name: item.product?.name ?? t("waiter.common.itemFallback") })}><Minus size={14} /></button>
-                    <strong>{item.quantity}</strong>
-                    <button type="button" disabled={changeQuantity.isPending} onClick={() => changeQuantity.mutate({ item, delta: 1 })} aria-label={t("waiter.order.increaseAria", { name: item.product?.name ?? t("waiter.common.itemFallback") })}><Plus size={14} /></button>
-                    <button type="button" className="is-remove" disabled={cancelItem.isPending} onClick={() => cancelItem.mutate(item.id)} aria-label={t("waiter.order.removeAria")}><Trash2 size={15} /></button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
           <button
@@ -270,7 +469,9 @@ export function WaiterOrder() {
             onClick={() => cancelOrder.mutate()}
           >
             <XCircle size={17} />
-            {cancelOrder.isPending ? t("waiter.order.cancellingOrder") : t("waiter.order.cancelOrder")}
+            {cancelOrder.isPending
+              ? t("waiter.order.cancellingOrder")
+              : t("waiter.order.cancelOrder")}
           </button>
         </section>
       )}
@@ -307,7 +508,9 @@ export function WaiterOrder() {
             disabled={sendOrder.isPending}
             onClick={() => sendOrder.mutate()}
           >
-            {sendOrder.isPending ? t("waiter.order.sending") : t("waiter.order.send")}
+            {sendOrder.isPending
+              ? t("waiter.order.sending")
+              : t("waiter.order.send")}
           </button>
         </div>
       )}
@@ -327,6 +530,43 @@ export function WaiterOrder() {
   );
 }
 
-function itemTotal(item: OrderItem) {
-  return item.totalCents ?? item.unitPriceCents * item.quantity;
+function itemTotal(item: OrderItem, quantity = item.quantity) {
+  const currentTotal = item.totalCents ?? item.unitPriceCents * item.quantity;
+  if (item.quantity <= 0) return item.unitPriceCents * quantity;
+  return Math.round((currentTotal / item.quantity) * quantity);
+}
+
+function projectQueuedQuantities(
+  queue: readonly QueuedMutation[],
+  orderId: string | null,
+  itemIds: readonly string[],
+): Record<string, number> {
+  if (!orderId) return {};
+  const projected: Record<string, number> = {};
+
+  // Percorre na ordem de replay: a ultima intencao valida para cada item e a
+  // quantidade que deve alimentar o proximo delta, inclusive apos reload.
+  for (const entry of queue) {
+    for (const itemId of itemIds) {
+      const itemPath = `/orders/${orderId}/items/${itemId}`;
+      if (entry.spec.path === `${itemPath}/cancel`) {
+        projected[itemId] = 0;
+        continue;
+      }
+      if (entry.spec.path !== itemPath) continue;
+      const body = entry.spec.body;
+      if (
+        body &&
+        typeof body === "object" &&
+        "quantity" in body &&
+        typeof body.quantity === "number" &&
+        Number.isInteger(body.quantity) &&
+        body.quantity >= 0
+      ) {
+        projected[itemId] = body.quantity;
+      }
+    }
+  }
+
+  return projected;
 }

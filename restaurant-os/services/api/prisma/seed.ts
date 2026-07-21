@@ -217,6 +217,11 @@ async function main() {
       module: 'bill',
     },
     {
+      key: 'bill.payment.reverse',
+      name: 'Estornar ou reembolsar pagamento',
+      module: 'bill',
+    },
+    {
       key: 'cash_register.view',
       name: 'Visualizar caixa',
       module: 'cash_register',
@@ -582,6 +587,7 @@ async function main() {
         branchId: branch.id,
         name: userInput.name,
         passwordHash: userPasswordHash,
+        passwordConfiguredAt: new Date(),
         status: 'ACTIVE',
       },
       create: {
@@ -590,6 +596,7 @@ async function main() {
         name: userInput.name,
         email: userInput.email,
         passwordHash: userPasswordHash,
+        passwordConfiguredAt: new Date(),
         status: 'ACTIVE',
       },
     });

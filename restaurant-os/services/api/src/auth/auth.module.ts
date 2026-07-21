@@ -11,6 +11,7 @@ import { SuperAdminGuard } from './guards/super-admin.guard';
 import { MfaCryptoService } from './mfa-crypto.service';
 import { MfaService } from './mfa.service';
 import { TotpProviderService } from './totp-provider.service';
+import { IdentityActionService } from './identity-action.service';
 
 @Global()
 @Module({
@@ -21,6 +22,7 @@ import { TotpProviderService } from './totp-provider.service';
     MfaService,
     MfaCryptoService,
     TotpProviderService,
+    IdentityActionService,
     JwtAuthGuard,
     PermissionGuard,
     SuperAdminGuard,
@@ -34,6 +36,7 @@ import { TotpProviderService } from './totp-provider.service';
     StepUpGuard,
     JwtModule,
     UsersModule,
+    IdentityActionService,
   ],
 })
 export class AuthModule {}

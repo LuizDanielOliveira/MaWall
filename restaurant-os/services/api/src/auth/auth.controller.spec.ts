@@ -42,6 +42,12 @@ describe('AuthController', () => {
           : fallback,
       ),
     };
+    const identityActions = {
+      requestPasswordReset: jest
+        .fn()
+        .mockResolvedValue({ accepted: true, message: 'generic' }),
+      complete: jest.fn().mockResolvedValue({ success: true }),
+    };
     const res = {
       cookie: jest.fn(
         (name: string, value: string, options?: CookieOptions) => {
@@ -57,11 +63,28 @@ describe('AuthController', () => {
         authService as never,
         configService as never,
         {} as never,
+        identityActions as never,
       ),
+      identityActions,
       cookieCalls,
       res,
     };
   }
+
+  it('delegates public recovery without returning account data', async () => {
+    const { controller, identityActions } = setup();
+
+    await expect(
+      controller.requestPasswordReset(
+        { email: 'owner@example.com' },
+        '127.0.0.1',
+      ),
+    ).resolves.toEqual({ accepted: true, message: 'generic' });
+    expect(identityActions.requestPasswordReset).toHaveBeenCalledWith(
+      'owner@example.com',
+      '127.0.0.1',
+    );
+  });
 
   it('returns the csrf token that was issued as the readable csrf cookie', async () => {
     const { controller, cookieCalls, res } = setup();

@@ -15,6 +15,7 @@ import { PermissionGuard } from '../auth/guards/permission.guard';
 import { CancelTableSessionDto } from './dto/cancel-table-session.dto';
 import { CloseTableSessionDto } from './dto/close-table-session.dto';
 import { CreateTableSessionEventDto } from './dto/create-table-session-event.dto';
+import { MergeTableSessionDto } from './dto/merge-table-session.dto';
 import { OpenTableSessionDto } from './dto/open-table-session.dto';
 import { SetSessionCustomerDto } from './dto/set-session-customer.dto';
 import { TransferTableSessionDto } from './dto/transfer-table-session.dto';
@@ -87,6 +88,16 @@ export class TableSessionsController {
     @Body() dto: TransferTableSessionDto,
   ) {
     return this.tableSessionsService.transfer(user, id, dto);
+  }
+
+  @RequirePermissions('table.session.merge')
+  @Patch(':id/merge')
+  merge(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: MergeTableSessionDto,
+  ) {
+    return this.tableSessionsService.merge(user, id, dto);
   }
 
   @RequirePermissions('table.view')

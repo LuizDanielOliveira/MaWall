@@ -27,7 +27,12 @@
   flex-direction: column;
   background: var(--ros-canvas, #f4f5f0);
   color: var(--ros-text, #10231b);
-  font-family: var(--ros-font-display, "Plus Jakarta Sans", system-ui, sans-serif);
+  font-family: var(
+    --ros-font-display,
+    "Plus Jakarta Sans",
+    system-ui,
+    sans-serif
+  );
   overscroll-behavior: none;
 }
 
@@ -210,6 +215,49 @@
   font-weight: 700;
   cursor: pointer;
 }
+.wt-offline-badge:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.wt-offline-badge.is-synced {
+  border-color: var(--ros-success-strong);
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+.wt-offline-badge.is-offline {
+  border-color: var(--ros-danger-strong);
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+.wt-offline-badge.is-syncing svg,
+.wt-live-chip.is-syncing svg {
+  animation: wt-connectivity-pulse 0.9s ease-in-out infinite alternate;
+}
+.wt-connectivity-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.wt-dropped-ack {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--ros-danger-strong);
+  border-radius: 999px;
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+@keyframes wt-connectivity-pulse {
+  to {
+    opacity: 0.42;
+  }
+}
 .wt-haptics-btn[aria-pressed="true"] {
   color: var(--ros-brand-action, #14885c);
   background: color-mix(
@@ -250,7 +298,8 @@
     var(--ros-surface, #fff)
   );
   box-shadow:
-    inset 0 3px 0 color-mix(in srgb, var(--ros-brand-action, #14885c) 42%, transparent),
+    inset 0 3px 0
+      color-mix(in srgb, var(--ros-brand-action, #14885c) 42%, transparent),
     0 10px 24px rgba(20, 14, 8, 0.07);
 }
 .wt-shift-card span,
@@ -633,11 +682,16 @@
     var(--ros-surface, #fff)
   );
   box-shadow:
-    inset 0 3px 0 color-mix(in srgb, var(--ros-brand-action, #14885c) 36%, transparent),
+    inset 0 3px 0
+      color-mix(in srgb, var(--ros-brand-action, #14885c) 36%, transparent),
     0 10px 24px rgba(20, 14, 8, 0.06);
 }
 .wt-hero-payment {
-  background: color-mix(in srgb, var(--wt-purple) 10%, var(--ros-surface, #fff));
+  background: color-mix(
+    in srgb,
+    var(--wt-purple) 10%,
+    var(--ros-surface, #fff)
+  );
   border-color: color-mix(
     in srgb,
     var(--wt-purple) 28%,
@@ -750,13 +804,15 @@
 }
 .wt-timeline-row.is-current .wt-timeline-dot {
   background: var(--ros-brand-action, #14885c);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ros-brand-action) 14%, transparent);
+  box-shadow: 0 0 0 4px
+    color-mix(in srgb, var(--ros-brand-action) 14%, transparent);
   animation: wt-pulse-dot 1.4s ease-in-out infinite;
 }
 @keyframes wt-pulse-dot {
   50% {
     transform: scale(1.25);
-    box-shadow: 0 0 0 7px color-mix(in srgb, var(--ros-brand-action) 8%, transparent);
+    box-shadow: 0 0 0 7px
+      color-mix(in srgb, var(--ros-brand-action) 8%, transparent);
   }
 }
 .wt-bill-breakdown,
@@ -991,7 +1047,8 @@
   color: var(--ros-on-brand, #fff);
   background: var(--ros-brand-action, #14885c);
   border-color: var(--ros-brand-action, #14885c);
-  box-shadow: 0 14px 26px color-mix(in srgb, var(--ros-brand-action) 22%, transparent);
+  box-shadow: 0 14px 26px
+    color-mix(in srgb, var(--ros-brand-action) 22%, transparent);
 }
 .wt-action-tile.is-primary svg {
   color: #fff;
@@ -1299,6 +1356,15 @@
   border-radius: 12px;
   background: var(--ros-danger-soft, rgba(185, 28, 28, 0.1));
   color: var(--ros-danger, #b91c1c);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.wt-toast-info {
+  padding: 11px 14px;
+  border: 1px solid var(--ros-warning);
+  border-radius: 12px;
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning);
   font-size: 13.5px;
   font-weight: 700;
 }
@@ -1695,7 +1761,8 @@
 
 .wt-priority-rail {
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--ros-brand-action) 22%, var(--ros-border));
+  border: 1px solid
+    color-mix(in srgb, var(--ros-brand-action) 22%, var(--ros-border));
   border-radius: 18px;
   background: var(--ros-surface);
   box-shadow: 0 12px 28px rgba(25, 34, 70, 0.06);
@@ -1707,7 +1774,11 @@
   gap: 10px;
   padding: 11px 13px;
   border-bottom: 1px solid var(--ros-border);
-  background: color-mix(in srgb, var(--ros-brand-action) 5%, var(--ros-surface));
+  background: color-mix(
+    in srgb,
+    var(--ros-brand-action) 5%,
+    var(--ros-surface)
+  );
 }
 .wt-priority-rail > header div {
   display: flex;
@@ -1796,7 +1867,11 @@
 .wt-owner-badge {
   padding: 3px 7px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--ros-brand-action) 10%, var(--ros-surface));
+  background: color-mix(
+    in srgb,
+    var(--ros-brand-action) 10%,
+    var(--ros-surface)
+  );
   color: var(--ros-brand-action);
   font-size: 8px;
   font-weight: 900;
@@ -1824,7 +1899,11 @@
   padding: 20px;
   border: 1px solid var(--ros-border);
   border-radius: 20px;
-  background: color-mix(in srgb, var(--ros-brand-action) 6%, var(--ros-surface));
+  background: color-mix(
+    in srgb,
+    var(--ros-brand-action) 6%,
+    var(--ros-surface)
+  );
   box-shadow:
     inset 4px 0 0 color-mix(in srgb, var(--ros-brand-action) 58%, transparent),
     0 14px 34px rgba(20, 14, 8, 0.08);
@@ -2011,7 +2090,11 @@
   cursor: pointer;
 }
 .wt-order-task:hover {
-  border-color: color-mix(in srgb, var(--ros-brand-action) 35%, var(--ros-border));
+  border-color: color-mix(
+    in srgb,
+    var(--ros-brand-action) 35%,
+    var(--ros-border)
+  );
   box-shadow: 0 10px 24px rgba(25, 34, 70, 0.06);
 }
 .wt-task-icon {
@@ -2020,7 +2103,11 @@
   width: 42px;
   height: 42px;
   border-radius: 12px;
-  background: color-mix(in srgb, var(--ros-brand-action) 9%, var(--ros-surface));
+  background: color-mix(
+    in srgb,
+    var(--ros-brand-action) 9%,
+    var(--ros-surface)
+  );
   color: var(--ros-brand-action);
 }
 .task-ready .wt-task-icon {
@@ -2059,10 +2146,16 @@
   justify-content: space-between;
   gap: 12px;
   padding: 17px;
-  border: 1px solid color-mix(in srgb, var(--ros-brand-action) 18%, var(--ros-border));
+  border: 1px solid
+    color-mix(in srgb, var(--ros-brand-action) 18%, var(--ros-border));
   border-radius: 19px;
-  background: color-mix(in srgb, var(--ros-brand-action) 4%, var(--ros-surface));
-  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--ros-brand-action) 48%, transparent);
+  background: color-mix(
+    in srgb,
+    var(--ros-brand-action) 4%,
+    var(--ros-surface)
+  );
+  box-shadow: inset 3px 0 0
+    color-mix(in srgb, var(--ros-brand-action) 48%, transparent);
 }
 .wt-command-copy,
 .wt-command-signal > div {
@@ -2177,7 +2270,12 @@
   border-radius: 22px 22px 0 0;
   background: var(--ros-surface);
   color: var(--ros-text);
-  font-family: var(--ros-font-display, "Plus Jakarta Sans", system-ui, sans-serif);
+  font-family: var(
+    --ros-font-display,
+    "Plus Jakarta Sans",
+    system-ui,
+    sans-serif
+  );
   box-shadow: 0 -24px 70px rgba(12, 18, 38, 0.28);
   outline: none;
 }
@@ -2231,7 +2329,11 @@
 }
 .wt-transfer-grid button.is-selected {
   border-color: var(--ros-brand-action);
-  background: color-mix(in srgb, var(--ros-brand-action) 9%, var(--ros-surface));
+  background: color-mix(
+    in srgb,
+    var(--ros-brand-action) 9%,
+    var(--ros-surface)
+  );
 }
 .wt-transfer-grid span {
   color: var(--ros-text-muted);
@@ -2267,7 +2369,8 @@
   opacity: 0.45;
 }
 .wt-transfer-sheet :focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--ros-brand-action) 42%, transparent);
+  outline: 3px solid
+    color-mix(in srgb, var(--ros-brand-action) 42%, transparent);
   outline-offset: 2px;
 }
 .wt-cart-quantity {
@@ -2368,6 +2471,24 @@
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.05em;
+  }
+  .wt-live-chip.is-pending,
+  .wt-live-chip.is-syncing {
+    border-color: rgba(250, 204, 21, 0.24);
+    background: rgba(250, 204, 21, 0.1);
+    color: #fde68a;
+  }
+  .wt-live-chip.is-offline {
+    border-color: rgba(248, 113, 113, 0.28);
+    background: rgba(248, 113, 113, 0.1);
+    color: #fecaca;
+  }
+  .wt-sidebar .wt-dropped-ack {
+    min-height: 28px;
+    border-color: rgba(248, 113, 113, 0.28);
+    background: rgba(248, 113, 113, 0.1);
+    color: #fecaca;
+    font-size: 8px;
   }
   .wt-side-nav {
     display: flex;
@@ -2576,6 +2697,7 @@
   }
   .wt-table-detail-page > .wt-backbar,
   .wt-table-detail-page > .wt-toast-error,
+  .wt-table-detail-page > .wt-toast-info,
   .wt-table-detail-page > .wt-table-command,
   .wt-table-detail-page > .wt-service-call,
   .wt-table-detail-page > .wt-ready-banner,

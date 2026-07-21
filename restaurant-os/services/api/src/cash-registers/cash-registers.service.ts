@@ -79,12 +79,13 @@ export class CashRegistersService {
       reviewedOutsideCashAt: null,
       ignoredAt: null,
     };
-    const [records, count, aggregate] = await Promise.all([
+    const [records, count] = await Promise.all([
       this.prisma.externalPaymentRecord.findMany({
         where,
         orderBy: { createdAt: 'desc' },
         take: 100,
         include: {
+          reversals: { select: { amountCents: true } },
           bill: {
             select: {
               id: true,
@@ -95,21 +96,31 @@ export class CashRegistersService {
         },
       }),
       this.prisma.externalPaymentRecord.count({ where }),
-      this.prisma.externalPaymentRecord.aggregate({
-        where,
-        _sum: { amountCents: true },
-      }),
     ]);
 
     const users = await this.userMap(records.map((record) => record.createdBy));
 
     return {
       count,
-      amountCents: aggregate._sum.amountCents ?? 0,
+      amountCents: records.reduce(
+        (total, record) =>
+          total +
+          record.amountCents -
+          record.reversals.reduce(
+            (reversed, reversal) => reversed + reversal.amountCents,
+            0,
+          ),
+        0,
+      ),
       records: records.map((record) => ({
         id: record.id,
         method: record.method,
-        amountCents: record.amountCents,
+        amountCents:
+          record.amountCents -
+          record.reversals.reduce(
+            (reversed, reversal) => reversed + reversal.amountCents,
+            0,
+          ),
         note: record.note,
         createdAt: record.createdAt,
         createdBy: record.createdBy,
@@ -199,12 +210,24 @@ export class CashRegistersService {
   private async recomputeClosedRegister(id: string) {
     const reg = await this.prisma.cashRegister.findUnique({
       where: { id },
-      include: { movements: true, paymentRecords: true },
+      include: {
+        movements: true,
+        paymentRecords: { include: { reversals: true } },
+      },
     });
     if (!reg || reg.status !== 'CLOSED') return;
     const cash = reg.paymentRecords
       .filter((p) => p.method === 'CASH')
-      .reduce((s, p) => s + p.amountCents, 0);
+      .reduce(
+        (sum, payment) =>
+          sum +
+          payment.amountCents -
+          payment.reversals.reduce(
+            (reversed, reversal) => reversed + reversal.amountCents,
+            0,
+          ),
+        0,
+      );
     const sum = (type: string) =>
       reg.movements
         .filter((m) => m.type === type)
@@ -654,6 +677,7 @@ export class CashRegistersService {
           tenantId: user.tenantId,
           branchId,
           cashRegisterId: id,
+          closureSequence: current.reopenCount + 1,
           method,
           systemAmountCents,
           confirmedAmountCents,
@@ -794,52 +818,97 @@ export class CashRegistersService {
         'Somente caixas fechados podem ser reabertos.',
       );
     }
-    const openExists = await this.prisma.cashRegister.findFirst({
-      where: {
-        tenantId: user.tenantId,
-        branchId,
-        status: CashRegisterStatus.OPEN,
-      },
-      select: { id: true },
-    });
-    if (openExists) {
-      throw new BadRequestException(
-        'Já existe um caixa aberto. Feche-o antes de reabrir outro.',
-      );
+    let reopenOutcome: {
+      previous: typeof cashRegister;
+      reopened: typeof cashRegister;
+    };
+    try {
+      reopenOutcome = await this.prisma.$transaction(async (tx) => {
+        const locked = await lockCashRegisterForUpdate(
+          tx,
+          user.tenantId,
+          branchId,
+          id,
+        );
+        if (!locked) {
+          throw new NotFoundException('Caixa não encontrado.');
+        }
+
+        const current = await tx.cashRegister.findFirst({
+          where: { id, tenantId: user.tenantId, branchId },
+        });
+        if (!current) {
+          throw new NotFoundException('Caixa não encontrado.');
+        }
+        if (current.status !== CashRegisterStatus.CLOSED) {
+          throw new BadRequestException(
+            'Somente caixas fechados podem ser reabertos.',
+          );
+        }
+
+        const openExists = await tx.cashRegister.findFirst({
+          where: {
+            tenantId: user.tenantId,
+            branchId,
+            status: CashRegisterStatus.OPEN,
+          },
+          select: { id: true },
+        });
+        if (openExists) {
+          throw new ConflictException(
+            'Já existe um caixa aberto. Feche-o antes de reabrir outro.',
+          );
+        }
+
+        const updated = await tx.cashRegister.update({
+          where: { id },
+          data: {
+            status: CashRegisterStatus.OPEN,
+            closedBy: null,
+            closedAt: null,
+            closingAmountCents: 0,
+            expectedCashCents: null,
+            differenceCents: null,
+            reopenCount: { increment: 1 },
+          },
+        });
+
+        await this.domainEventsService.appendWithin(tx, {
+          tenantId: user.tenantId,
+          branchId,
+          aggregateType: 'CashRegister',
+          aggregateId: id,
+          eventType: 'cash_register.reopened',
+          payload: this.toJson({
+            cashRegisterId: id,
+            reopenCount: updated.reopenCount,
+            previousClosure: {
+              closedBy: current.closedBy,
+              closedAt: current.closedAt,
+              closingAmountCents: current.closingAmountCents,
+              expectedCashCents: current.expectedCashCents,
+              differenceCents: current.differenceCents,
+            },
+          }),
+          metadata: this.toJson({ source: 'CashRegistersService.reopen' }),
+          createdBy: user.sub,
+        });
+
+        return { previous: current, reopened: updated };
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException(
+          'Já existe um caixa aberto. Feche-o antes de reabrir outro.',
+        );
+      }
+      throw error;
     }
 
-    const reopened = await this.prisma.$transaction(async (tx) => {
-      await tx.cashMethodReconciliation.deleteMany({
-        where: { cashRegisterId: id },
-      });
-      await tx.cashMovement.deleteMany({
-        where: { cashRegisterId: id, type: CashMovementType.CLOSING },
-      });
-      const updated = await tx.cashRegister.update({
-        where: { id },
-        data: {
-          status: CashRegisterStatus.OPEN,
-          closedBy: null,
-          closedAt: null,
-          closingAmountCents: 0,
-          expectedCashCents: null,
-          differenceCents: null,
-        },
-      });
-
-      await this.domainEventsService.appendWithin(tx, {
-        tenantId: user.tenantId,
-        branchId,
-        aggregateType: 'CashRegister',
-        aggregateId: id,
-        eventType: 'cash_register.reopened',
-        payload: this.toJson({ cashRegisterId: id }),
-        metadata: this.toJson({ source: 'CashRegistersService.reopen' }),
-        createdBy: user.sub,
-      });
-
-      return updated;
-    });
+    const { previous, reopened } = reopenOutcome;
 
     await this.auditLogService.create({
       tenantId: user.tenantId,
@@ -848,7 +917,7 @@ export class CashRegistersService {
       action: 'cash_register.reopened',
       entity: 'CashRegister',
       entityId: id,
-      before: this.toJson(cashRegister),
+      before: this.toJson(previous),
       after: this.toJson(reopened),
     });
     this.emit(user, branchId, 'cash_register.reopened', {
@@ -872,7 +941,11 @@ export class CashRegistersService {
     const [paymentRecords, movements] = await Promise.all([
       tx.externalPaymentRecord.findMany({
         where: { cashRegisterId: cashRegister.id },
-        select: { method: true, amountCents: true },
+        select: {
+          method: true,
+          amountCents: true,
+          reversals: { select: { amountCents: true } },
+        },
       }),
       tx.cashMovement.findMany({
         where: { cashRegisterId: cashRegister.id },
@@ -890,7 +963,13 @@ export class CashRegistersService {
           {
             count: records.length,
             amountCents: records.reduce(
-              (total, record) => total + record.amountCents,
+              (total, record) =>
+                total +
+                record.amountCents -
+                record.reversals.reduce(
+                  (reversed, reversal) => reversed + reversal.amountCents,
+                  0,
+                ),
               0,
             ),
           },
@@ -945,6 +1024,7 @@ export class CashRegistersService {
       closingAmountCents: number;
       expectedCashCents: number | null;
       differenceCents: number | null;
+      reopenCount?: number;
       note: string | null;
       createdAt: Date;
       updatedAt: Date;
@@ -969,6 +1049,9 @@ export class CashRegistersService {
           branchId: cashRegister.branchId,
           cashRegisterId: cashRegister.id,
         },
+        include: {
+          reversals: { select: { amountCents: true } },
+        },
         orderBy: { createdAt: 'asc' },
       }),
       this.prisma.cashMovement.findMany({
@@ -976,7 +1059,10 @@ export class CashRegistersService {
         orderBy: { createdAt: 'desc' },
       }),
       this.prisma.cashMethodReconciliation.findMany({
-        where: { cashRegisterId: cashRegister.id },
+        where: {
+          cashRegisterId: cashRegister.id,
+          closureSequence: (cashRegister.reopenCount ?? 0) + 1,
+        },
         orderBy: { method: 'asc' },
       }),
       this.prisma.bill.count({
@@ -1033,7 +1119,16 @@ export class CashRegistersService {
             .length,
           amountCents: paymentRecords
             .filter((record) => record.method === method)
-            .reduce((total, record) => total + record.amountCents, 0),
+            .reduce(
+              (total, record) =>
+                total +
+                record.amountCents -
+                record.reversals.reduce(
+                  (reversed, reversal) => reversed + reversal.amountCents,
+                  0,
+                ),
+              0,
+            ),
         },
       ]),
     ) as Record<PaymentMethod, { count: number; amountCents: number }>;
@@ -1069,7 +1164,16 @@ export class CashRegistersService {
         : null;
     const grossPaymentsCents = paymentRecords
       .filter((record) => record.method !== PaymentMethod.PENDING)
-      .reduce((total, record) => total + record.amountCents, 0);
+      .reduce(
+        (total, record) =>
+          total +
+          record.amountCents -
+          record.reversals.reduce(
+            (reversed, reversal) => reversed + reversal.amountCents,
+            0,
+          ),
+        0,
+      );
     const users = await this.userMap([
       cashRegister.openedBy,
       cashRegister.closedBy,

@@ -67,6 +67,21 @@ export class OnboardingController {
     });
   }
 
+  @Post(':runId/steps/:key/verify')
+  verifyStep(
+    @CurrentUser() user: JwtPayload,
+    @Param('runId', ParseUUIDPipe) runId: string,
+    @Param('key') key: string,
+  ) {
+    return this.onboarding.verifyStep({
+      tenantId: user.tenantId,
+      branchId: user.branchId,
+      runId,
+      key,
+      actorId: user.sub,
+    });
+  }
+
   @Post(':runId/complete')
   complete(
     @CurrentUser() user: JwtPayload,

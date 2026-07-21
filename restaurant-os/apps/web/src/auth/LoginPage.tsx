@@ -19,7 +19,7 @@ import {
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { RestaurantOsMark } from "../design-system/v2/BrandMark";
-import type { LoginMfaChallenge, MfaFactorType } from "../lib/api";
+import { api, type LoginMfaChallenge, type MfaFactorType } from "../lib/api";
 import { useAuth } from "./auth-context";
 
 export function LoginPage() {
@@ -35,6 +35,7 @@ export function LoginPage() {
   const [info, setInfo] = useState<string | null>(null);
   const [shake, setShake] = useState(0);
   const [capsLock, setCapsLock] = useState(false);
+  const [recoveryPending, setRecoveryPending] = useState(false);
   const [challenge, setChallenge] = useState<LoginMfaChallenge | null>(null);
   const [factorType, setFactorType] = useState<MfaFactorType>("totp");
   const [mfaCode, setMfaCode] = useState("");
@@ -112,9 +113,28 @@ export function LoginPage() {
     }
   }
 
-  function handleForgot() {
+  async function handleForgot() {
     setLocalError(null);
-    setInfo(t("auth.login.forgotInfo"));
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail || !normalizedEmail.includes("@")) {
+      setLocalError(t("auth.login.recoveryEmailRequired"));
+      return;
+    }
+    setRecoveryPending(true);
+    try {
+      const result = await api.requestPasswordReset(normalizedEmail);
+      setInfo(
+        result.previewUrl
+          ? t("auth.login.forgotDevInfo", { url: result.previewUrl })
+          : t("auth.login.forgotInfo"),
+      );
+    } catch {
+      // A resposta visual continua generica para nao transformar esta tela em
+      // um oraculo de existencia de contas.
+      setInfo(t("auth.login.forgotInfo"));
+    } finally {
+      setRecoveryPending(false);
+    }
   }
 
   const errorMessage = localError ?? error;
@@ -268,9 +288,7 @@ export function LoginPage() {
                 {challenge ? t("auth.mfa.title") : t("auth.login.title")}
               </h1>
               <p>
-                {challenge
-                  ? t("auth.mfa.subtitle")
-                  : t("auth.login.subtitle")}
+                {challenge ? t("auth.mfa.subtitle") : t("auth.login.subtitle")}
               </p>
             </header>
 
@@ -346,9 +364,12 @@ export function LoginPage() {
                       <button
                         type="button"
                         className="login-link"
-                        onClick={handleForgot}
+                        onClick={() => void handleForgot()}
+                        disabled={recoveryPending}
                       >
-                        {t("auth.login.forgot")}
+                        {recoveryPending
+                          ? t("auth.login.recoverySending")
+                          : t("auth.login.forgot")}
                       </button>
                     </div>
                     <div className="login-field-control">

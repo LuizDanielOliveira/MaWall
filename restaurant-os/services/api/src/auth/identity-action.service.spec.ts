@@ -1,0 +1,196 @@
+import { BadRequestException } from '@nestjs/common';
+import { AccountActionTokenType } from '@prisma/client';
+import { createHash } from 'node:crypto';
+import { IdentityActionService } from './identity-action.service';
+
+describe('IdentityActionService', () => {
+  function setup(config: Record<string, unknown> = {}) {
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ locked: true }]),
+      accountActionToken: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        create: jest.fn().mockResolvedValue({ id: 'action-1' }),
+        findUnique: jest.fn(),
+      },
+      user: {
+        findUnique: jest.fn(),
+        update: jest.fn().mockResolvedValue({ id: 'user-1' }),
+      },
+      refreshToken: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    };
+    const prisma = {
+      user: { findUnique: jest.fn() },
+      $transaction: jest.fn((work: (client: typeof tx) => unknown) => work(tx)),
+    };
+    const configService = {
+      get: jest.fn((key: string, fallback?: unknown) =>
+        Object.prototype.hasOwnProperty.call(config, key)
+          ? config[key]
+          : fallback,
+      ),
+    };
+    const audit = {
+      createWithin: jest.fn().mockResolvedValue({ id: 'audit-1' }),
+    };
+    const service = new IdentityActionService(
+      prisma as never,
+      configService as never,
+      audit as never,
+    );
+    return { service, prisma, tx, audit };
+  }
+
+  it('persists only a hash and revokes an older live token', async () => {
+    const { service, tx } = setup();
+
+    const issued = await service.issueWithin(tx as never, {
+      userId: 'user-1',
+      type: AccountActionTokenType.OWNER_INVITE,
+      createdBy: 'platform@example.com',
+    });
+
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(tx.$queryRaw.mock.invocationCallOrder[0]!).toBeLessThan(
+      tx.accountActionToken.updateMany.mock.invocationCallOrder[0]!,
+    );
+    expect(
+      tx.accountActionToken.updateMany.mock.invocationCallOrder[0]!,
+    ).toBeLessThan(tx.accountActionToken.create.mock.invocationCallOrder[0]!);
+    expect(issued.token).toMatch(/^[A-Za-z0-9_-]{64}$/);
+    expect(tx.accountActionToken.updateMany).toHaveBeenCalledWith({
+      where: {
+        userId: 'user-1',
+        type: AccountActionTokenType.OWNER_INVITE,
+        consumedAt: null,
+        revokedAt: null,
+      },
+      data: { revokedAt: expect.any(Date) },
+    });
+    const data = tx.accountActionToken.create.mock.calls[0]?.[0]?.data;
+    expect(data.tokenHash).toBe(
+      createHash('sha256').update(issued.token).digest('hex'),
+    );
+    expect(JSON.stringify(data)).not.toContain(issued.token);
+  });
+
+  it('places the one-time secret in the URL fragment instead of the request query', () => {
+    const { service } = setup({ FRONTEND_URL: 'https://app.example.com' });
+    const actionUrl = service.actionUrl(
+      { token: 'A'.repeat(64), expiresAt: new Date() },
+      AccountActionTokenType.OWNER_INVITE,
+    );
+    const parsed = new URL(actionUrl);
+
+    expect(parsed.search).toBe('');
+    expect(parsed.hash).toContain(`token=${'A'.repeat(64)}`);
+    expect(parsed.hash).toContain('mode=invite');
+  });
+
+  it('does not disclose whether a recovery email exists', async () => {
+    const { service, prisma, tx } = setup({
+      NODE_ENV: 'development',
+      AUTH_ACTION_LINK_DEV_EXPOSE: 'true',
+    });
+    prisma.user.findUnique.mockResolvedValue(null);
+
+    await expect(
+      service.requestPasswordReset('missing@example.com', '127.0.0.1'),
+    ).resolves.toEqual(
+      expect.objectContaining({ accepted: true, message: expect.any(String) }),
+    );
+    expect(tx.accountActionToken.create).not.toHaveBeenCalled();
+  });
+
+  it('does not mint unreachable tokens in production without an email transport', async () => {
+    const { service, prisma, tx } = setup({
+      NODE_ENV: 'production',
+      AUTH_ACTION_LINK_DEV_EXPOSE: 'true',
+      FRONTEND_URL: 'https://app.example.com',
+    });
+    prisma.user.findUnique.mockResolvedValue({
+      id: 'user-1',
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      status: 'ACTIVE',
+    });
+
+    const result = await service.requestPasswordReset(
+      'user@example.com',
+      '127.0.0.1',
+    );
+
+    expect(result).not.toHaveProperty('previewUrl');
+    expect(result).not.toHaveProperty('expiresAt');
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+    expect(tx.accountActionToken.create).not.toHaveBeenCalled();
+  });
+
+  it('consumes the token exactly once and revokes every active session', async () => {
+    const { service, tx, audit } = setup();
+    tx.accountActionToken.findUnique.mockResolvedValue({
+      id: 'action-1',
+      userId: 'user-1',
+      type: AccountActionTokenType.PASSWORD_RESET,
+      expiresAt: new Date(Date.now() + 60_000),
+      consumedAt: null,
+      revokedAt: null,
+      user: {
+        id: 'user-1',
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        email: 'waiter@example.com',
+        name: 'Waiter',
+        status: 'ACTIVE',
+        roles: [{ role: { key: 'waiter' } }],
+      },
+    });
+
+    await expect(
+      service.complete('A'.repeat(64), 'Safe-passphrase-2026'),
+    ).resolves.toEqual({ success: true });
+
+    expect(tx.accountActionToken.updateMany.mock.calls[0]?.[0]).toEqual(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          id: 'action-1',
+          consumedAt: null,
+          revokedAt: null,
+        }),
+        data: { consumedAt: expect.any(Date) },
+      }),
+    );
+    expect(tx.user.update).toHaveBeenCalledWith({
+      where: { id: 'user-1' },
+      data: expect.objectContaining({
+        passwordHash: expect.any(String),
+        passwordConfiguredAt: expect.any(Date),
+        authVersion: { increment: 1 },
+      }),
+    });
+    expect(tx.refreshToken.deleteMany).toHaveBeenCalledWith({
+      where: { userId: 'user-1' },
+    });
+    expect(audit.createWithin).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({ action: 'auth.password_reset_completed' }),
+    );
+  });
+
+  it('rejects an expired token without changing the password', async () => {
+    const { service, tx } = setup();
+    tx.accountActionToken.findUnique.mockResolvedValue({
+      id: 'action-1',
+      userId: 'user-1',
+      type: AccountActionTokenType.PASSWORD_RESET,
+      expiresAt: new Date(Date.now() - 1),
+      consumedAt: null,
+      revokedAt: null,
+      user: { status: 'ACTIVE' },
+    });
+
+    await expect(
+      service.complete('B'.repeat(64), 'Safe-passphrase-2026'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(tx.user.update).not.toHaveBeenCalled();
+  });
+});

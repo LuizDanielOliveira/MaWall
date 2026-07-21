@@ -111,7 +111,10 @@ type SalonViewProps = {
   canEdit: boolean;
   /** `ai.decisionId` presente = abertura veio de uma recomendacao do cerebro. */
   onOpenTable: (tableId: string, ai?: { decisionId: string }) => void;
-  onChangeStatus: (table: RestaurantTable, status: TableStatus) => Promise<void>;
+  onChangeStatus: (
+    table: RestaurantTable,
+    status: TableStatus,
+  ) => Promise<void>;
   onEditMap: () => void;
 };
 
@@ -766,6 +769,9 @@ export function SalonView({
   const [focusMode, setFocusMode] = useState<SalonFocus>("all");
   const [salonSearch, setSalonSearch] = useState("");
   const [controlsMenuOpen, setControlsMenuOpen] = useState(false);
+  const [transferTargetId, setTransferTargetId] = useState("");
+  const [mergeTargetId, setMergeTargetId] = useState("");
+  const [operationMessage, setOperationMessage] = useState<string | null>(null);
   const movementDrawerRef = useRef<HTMLElement>(null);
 
   const openMovementQueue = useCallback(() => {
@@ -1078,8 +1084,101 @@ export function SalonView({
   const reservationsQuery = useQuery({
     queryKey: ["floor-reservations"],
     queryFn: () => api.reservations(token as string, { status: "CONFIRMED" }),
-    enabled: Boolean(token) && showReservationBadges,
+    enabled: Boolean(token) && can("reservation.manage"),
     staleTime: 60_000,
+  });
+
+  const waitlistQuery = useQuery({
+    queryKey: ["floor-waitlist"],
+    queryFn: () => api.waitlist(token as string),
+    enabled: Boolean(token) && can("waitlist.manage"),
+    staleTime: 20_000,
+  });
+
+  const invalidateGuestOperation = useCallback(async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["tables"] }),
+      queryClient.invalidateQueries({ queryKey: ["table-sessions"] }),
+      queryClient.invalidateQueries({ queryKey: ["floor-waitlist"] }),
+      queryClient.invalidateQueries({ queryKey: ["waitlist"] }),
+      queryClient.invalidateQueries({ queryKey: ["floor-reservations"] }),
+      queryClient.invalidateQueries({ queryKey: ["reservations"] }),
+    ]);
+  }, [queryClient]);
+
+  const callWaitlistMutation = useMutation({
+    mutationFn: (entryId: string) => api.callWaitlist(token as string, entryId),
+    onSuccess: async (entry) => {
+      setOperationMessage(t("floor.operations.called", { name: entry.name }));
+      await invalidateGuestOperation();
+    },
+  });
+
+  const seatWaitlistMutation = useMutation({
+    mutationFn: ({ entryId, tableId }: { entryId: string; tableId: string }) =>
+      api.seatWaitlist(token as string, entryId, tableId),
+    onSuccess: async (result) => {
+      setOperationMessage(
+        t("floor.operations.seated", { name: result.waitlist.name }),
+      );
+      await invalidateGuestOperation();
+    },
+  });
+
+  const seatReservationMutation = useMutation({
+    mutationFn: ({
+      reservationId,
+      tableId,
+    }: {
+      reservationId: string;
+      tableId: string;
+    }) => api.seatReservation(token as string, reservationId, tableId),
+    onSuccess: async (result) => {
+      setOperationMessage(
+        t("floor.operations.seated", { name: result.reservation.name }),
+      );
+      await invalidateGuestOperation();
+    },
+  });
+
+  const transferMutation = useMutation({
+    mutationFn: ({
+      sessionId,
+      tableId,
+    }: {
+      sessionId: string;
+      tableId: string;
+    }) =>
+      api.transferTableSession(token as string, sessionId, {
+        toTableId: tableId,
+        reason: t("floor.operations.transferReason"),
+      }),
+    onSuccess: async (session) => {
+      setOperationMessage(t("floor.operations.transferred"));
+      setSelectedTableId(session.tableId);
+      setTransferTargetId("");
+      await invalidateGuestOperation();
+    },
+  });
+
+  const mergeMutation = useMutation({
+    mutationFn: ({
+      sourceSessionId,
+      targetSessionId,
+    }: {
+      sourceSessionId: string;
+      targetSessionId: string;
+    }) =>
+      api.mergeTableSession(token as string, sourceSessionId, {
+        targetSessionId,
+        reason: t("floor.operations.mergeReason"),
+      }),
+    onSuccess: async (result) => {
+      setOperationMessage(t("floor.operations.merged"));
+      setSelectedTableId(result.session.tableId);
+      setMergeTargetId("");
+      await invalidateGuestOperation();
+    },
   });
 
   // Mesas com reserva confirmada comecando entre -15min e +2h.
@@ -1111,9 +1210,94 @@ export function SalonView({
     ? statusLabelOf(t, selectedTable.status)
     : null;
   const selectedCustomer = selectedTable?.sessions?.[0]?.customer?.name ?? null;
+  const selectedSessionId =
+    selectedTable?.sessions?.find((session) => session.status === "OPEN")?.id ??
+    selectedTable?.currentSessionId ??
+    null;
+  const nextWaitlist = useMemo(
+    () =>
+      (waitlistQuery.data ?? []).find(
+        (entry) => entry.status === "WAITING" || entry.status === "CALLED",
+      ) ?? null,
+    [waitlistQuery.data],
+  );
+  const reservationToSeat = useMemo(() => {
+    if (!selectedTable || selectedTable.status !== "AVAILABLE") return null;
+    const now = Date.now();
+    return (
+      (reservationsQuery.data ?? [])
+        .filter((reservation) => {
+          if (reservation.status !== "CONFIRMED") return false;
+          if (reservation.partySize > selectedTable.capacity) return false;
+          if (reservation.tableId && reservation.tableId !== selectedTable.id) {
+            return false;
+          }
+          const startsAt = new Date(reservation.startsAt).getTime();
+          return (
+            startsAt >= now - 30 * 60_000 && startsAt <= now + 120 * 60_000
+          );
+        })
+        .sort((left, right) => {
+          const leftAssigned = left.tableId === selectedTable.id ? 0 : 1;
+          const rightAssigned = right.tableId === selectedTable.id ? 0 : 1;
+          return (
+            leftAssigned - rightAssigned ||
+            new Date(left.startsAt).getTime() -
+              new Date(right.startsAt).getTime()
+          );
+        })[0] ?? null
+    );
+  }, [reservationsQuery.data, selectedTable]);
+  const transferTargets = useMemo(
+    () =>
+      tables.filter(
+        (table) =>
+          table.id !== selectedTableId &&
+          table.status === "AVAILABLE" &&
+          !table.currentSessionId,
+      ),
+    [selectedTableId, tables],
+  );
+  const mergeTargets = useMemo(
+    () =>
+      tables.filter(
+        (table) =>
+          table.id !== selectedTableId &&
+          Boolean(
+            table.sessions?.some((session) => session.status === "OPEN") ??
+            table.currentSessionId,
+          ),
+      ),
+    [selectedTableId, tables],
+  );
+  const operationBusy =
+    callWaitlistMutation.isPending ||
+    seatWaitlistMutation.isPending ||
+    seatReservationMutation.isPending ||
+    transferMutation.isPending ||
+    mergeMutation.isPending;
+  const operationError = [
+    callWaitlistMutation.error,
+    seatWaitlistMutation.error,
+    seatReservationMutation.error,
+    transferMutation.error,
+    mergeMutation.error,
+  ].find(Boolean);
+
+  useEffect(() => {
+    setTransferTargetId("");
+    setMergeTargetId("");
+    setOperationMessage(null);
+  }, [selectedTableId]);
+
   const quickActions = useMemo(
     () =>
-      buildSalonQuickActions(selectedTable, can("table.manage"), t, onChangeStatus),
+      buildSalonQuickActions(
+        selectedTable,
+        can("table.manage"),
+        t,
+        onChangeStatus,
+      ),
     [selectedTable, can, t, onChangeStatus],
   );
   const radarActions = [...priorities, ...risks].slice(0, 4);
@@ -1211,7 +1395,8 @@ export function SalonView({
   const focusCounts = useMemo(() => {
     const counts = { action: 0, service: 0, payment: 0, free: 0 };
     for (const { table, meta, risk } of rows) {
-      if (tableMatchesFocus("action", table, meta, risk.level)) counts.action += 1;
+      if (tableMatchesFocus("action", table, meta, risk.level))
+        counts.action += 1;
       if (table.status === "WAITING_SERVICE") counts.service += 1;
       if (table.status === "WAITING_PAYMENT") counts.payment += 1;
       if (table.status === "AVAILABLE") counts.free += 1;
@@ -1477,9 +1662,7 @@ export function SalonView({
                     </strong>
                     <small>
                       {t("floor.head.forecastConfidence", {
-                        percent: Math.round(
-                          occupancyForecast.confidence * 100,
-                        ),
+                        percent: Math.round(occupancyForecast.confidence * 100),
                       })}
                     </small>
                   </span>
@@ -1507,6 +1690,202 @@ export function SalonView({
               </div>
             </div>
           </div>
+
+          {selectedTable && (
+            <section
+              className="salon-guest-operations"
+              aria-label={t("floor.operations.aria", {
+                table: selectedTable.name ?? selectedTable.code,
+              })}
+            >
+              <header>
+                <span>
+                  <small>{t("floor.operations.kicker")}</small>
+                  <strong>
+                    {selectedTable.name ??
+                      t("floor.common.table", { code: selectedTable.code })}
+                  </strong>
+                </span>
+                <em>{selectedStatus}</em>
+              </header>
+
+              <div className="salon-guest-operation-actions">
+                {selectedTable.status === "AVAILABLE" &&
+                  reservationToSeat &&
+                  can("reservation.manage") && (
+                    <button
+                      type="button"
+                      className="is-primary"
+                      disabled={operationBusy}
+                      onClick={() =>
+                        seatReservationMutation.mutate({
+                          reservationId: reservationToSeat.id,
+                          tableId: selectedTable.id,
+                        })
+                      }
+                    >
+                      {t("floor.operations.seatReservation", {
+                        name: reservationToSeat.name,
+                        count: reservationToSeat.partySize,
+                      })}
+                    </button>
+                  )}
+
+                {selectedTable.status === "AVAILABLE" &&
+                  nextWaitlist &&
+                  can("waitlist.manage") && (
+                    <span className="salon-guest-operation-group">
+                      {nextWaitlist.status === "WAITING" && (
+                        <button
+                          type="button"
+                          disabled={operationBusy}
+                          onClick={() =>
+                            callWaitlistMutation.mutate(nextWaitlist.id)
+                          }
+                        >
+                          {t("floor.operations.callNext", {
+                            name: nextWaitlist.name,
+                          })}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="is-primary"
+                        disabled={
+                          operationBusy ||
+                          nextWaitlist.partySize > selectedTable.capacity
+                        }
+                        title={
+                          nextWaitlist.partySize > selectedTable.capacity
+                            ? t("floor.operations.capacityMismatch")
+                            : undefined
+                        }
+                        onClick={() =>
+                          seatWaitlistMutation.mutate({
+                            entryId: nextWaitlist.id,
+                            tableId: selectedTable.id,
+                          })
+                        }
+                      >
+                        {t("floor.operations.seatNext", {
+                          name: nextWaitlist.name,
+                          count: nextWaitlist.partySize,
+                        })}
+                      </button>
+                    </span>
+                  )}
+
+                {selectedSessionId && can("table.session.transfer") && (
+                  <span className="salon-guest-operation-group">
+                    <label>
+                      <span>{t("floor.operations.transferTo")}</span>
+                      <select
+                        value={transferTargetId}
+                        disabled={operationBusy || transferTargets.length === 0}
+                        onChange={(event) =>
+                          setTransferTargetId(event.target.value)
+                        }
+                      >
+                        <option value="">
+                          {transferTargets.length > 0
+                            ? t("floor.operations.selectFreeTable")
+                            : t("floor.operations.noFreeTable")}
+                        </option>
+                        {transferTargets.map((table) => (
+                          <option key={table.id} value={table.id}>
+                            {table.name ??
+                              t("floor.common.table", { code: table.code })}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      disabled={operationBusy || !transferTargetId}
+                      onClick={() =>
+                        transferMutation.mutate({
+                          sessionId: selectedSessionId,
+                          tableId: transferTargetId,
+                        })
+                      }
+                    >
+                      {t("floor.operations.transfer")}
+                    </button>
+                  </span>
+                )}
+
+                {selectedSessionId && can("table.session.merge") && (
+                  <span className="salon-guest-operation-group">
+                    <label>
+                      <span>{t("floor.operations.mergeInto")}</span>
+                      <select
+                        value={mergeTargetId}
+                        disabled={operationBusy || mergeTargets.length === 0}
+                        onChange={(event) =>
+                          setMergeTargetId(event.target.value)
+                        }
+                      >
+                        <option value="">
+                          {mergeTargets.length > 0
+                            ? t("floor.operations.selectOccupiedTable")
+                            : t("floor.operations.noOccupiedTable")}
+                        </option>
+                        {mergeTargets.map((table) => (
+                          <option key={table.id} value={table.id}>
+                            {table.name ??
+                              t("floor.common.table", { code: table.code })}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      disabled={operationBusy || !mergeTargetId}
+                      onClick={() => {
+                        const target = mergeTargets.find(
+                          (table) => table.id === mergeTargetId,
+                        );
+                        const targetSessionId =
+                          target?.sessions?.find(
+                            (session) => session.status === "OPEN",
+                          )?.id ?? target?.currentSessionId;
+                        if (!target || !targetSessionId) return;
+                        if (
+                          !window.confirm(
+                            t("floor.operations.mergeConfirm", {
+                              from: selectedTable.code,
+                              to: target.code,
+                            }),
+                          )
+                        ) {
+                          return;
+                        }
+                        mergeMutation.mutate({
+                          sourceSessionId: selectedSessionId,
+                          targetSessionId,
+                        });
+                      }}
+                    >
+                      {t("floor.operations.merge")}
+                    </button>
+                  </span>
+                )}
+              </div>
+
+              {(operationMessage || operationError) && (
+                <p
+                  className={operationError ? "is-error" : "is-success"}
+                  role={operationError ? "alert" : "status"}
+                >
+                  {operationError instanceof Error
+                    ? operationError.message
+                    : operationError
+                      ? t("floor.operations.failed")
+                      : operationMessage}
+                </p>
+              )}
+            </section>
+          )}
 
           {surfaceMode === "spatial" && (
             <SalonLiveScene

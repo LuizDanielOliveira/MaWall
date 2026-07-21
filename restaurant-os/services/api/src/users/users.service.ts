@@ -219,6 +219,7 @@ export class UsersService {
           name: dto.name.trim(),
           email,
           passwordHash,
+          passwordConfiguredAt: new Date(),
           status: UserStatus.ACTIVE,
         },
       });
@@ -252,17 +253,28 @@ export class UsersService {
       if (clash)
         throw new ConflictException('Já existe um usuário com este email.');
     }
-    const updated = await this.prisma.user.update({
-      where: { id },
-      data: {
-        ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
-        ...(dto.email !== undefined
-          ? {
-              email: dto.email.trim().toLowerCase(),
-              authVersion: { increment: 1 },
-            }
-          : {}),
-      },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const result = await tx.user.update({
+        where: { id },
+        data: {
+          ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+          ...(dto.email !== undefined
+            ? {
+                email: dto.email.trim().toLowerCase(),
+                authVersion: { increment: 1 },
+              }
+            : {}),
+        },
+      });
+      if (dto.email !== undefined) {
+        const revokedAt = new Date();
+        await tx.refreshToken.deleteMany({ where: { userId: id } });
+        await tx.accountActionToken.updateMany({
+          where: { userId: id, consumedAt: null, revokedAt: null },
+          data: { revokedAt },
+        });
+      }
+      return result;
     });
     await this.audit(actor, 'user.updated', id, {
       before: this.safe(user),
@@ -307,6 +319,10 @@ export class UsersService {
       });
       if (status !== UserStatus.ACTIVE) {
         await tx.refreshToken.deleteMany({ where: { userId: id } });
+        await tx.accountActionToken.updateMany({
+          where: { userId: id, consumedAt: null, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
       }
       return result;
     });
@@ -333,9 +349,17 @@ export class UsersService {
     await this.prisma.$transaction(async (tx) => {
       await tx.user.update({
         where: { id },
-        data: { passwordHash, authVersion: { increment: 1 } },
+        data: {
+          passwordHash,
+          passwordConfiguredAt: new Date(),
+          authVersion: { increment: 1 },
+        },
       });
       await tx.refreshToken.deleteMany({ where: { userId: id } });
+      await tx.accountActionToken.updateMany({
+        where: { userId: id, consumedAt: null, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
     });
     await this.audit(actor, 'user.password_reset', id, {
       metadata: { targetUserId: id },

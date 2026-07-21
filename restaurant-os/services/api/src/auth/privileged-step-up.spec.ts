@@ -32,7 +32,7 @@ describe('privileged mutation step-up coverage', () => {
     },
   );
 
-  it.each(['provision', 'resetPassword', 'updateEmail'])(
+  it.each(['provision', 'resetPasswordLink', 'updateEmail'])(
     'protects privileged PlatformController.%s',
     (method) => {
       expect(guards(PlatformController.prototype, method)).toContain(

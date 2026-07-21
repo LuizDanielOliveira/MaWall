@@ -14,6 +14,142 @@
     opacity: 1;
   }
 }
+
+/* Operacoes de convidados vivem sobre a planta: reserva/fila, transferencia e
+   consolidacao deixam de exigir uma ida a outra secao do sistema. */
+.salon-guest-operations {
+  margin: 0 18px 12px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--ros-accent) 28%, var(--ros-border));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--ros-surface) 94%, var(--ros-accent) 6%);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 8%);
+}
+
+.salon-guest-operations > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.salon-guest-operations > header span {
+  display: grid;
+  gap: 2px;
+}
+
+.salon-guest-operations > header small {
+  color: var(--ros-text-muted);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.salon-guest-operations > header strong {
+  color: var(--ros-text);
+  font-size: 0.92rem;
+}
+
+.salon-guest-operations > header em {
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.salon-guest-operation-actions,
+.salon-guest-operation-group {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.salon-guest-operation-group {
+  padding-left: 8px;
+  border-left: 1px solid var(--ros-border);
+}
+
+.salon-guest-operation-group label {
+  display: grid;
+  min-width: 190px;
+  gap: 4px;
+  color: var(--ros-text-muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.salon-guest-operation-group select,
+.salon-guest-operation-actions button {
+  min-height: 38px;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  color: var(--ros-text);
+  background: var(--ros-surface-raised, var(--ros-surface));
+  font: inherit;
+}
+
+.salon-guest-operation-group select {
+  min-width: 190px;
+  padding: 0 30px 0 10px;
+}
+
+.salon-guest-operation-actions button {
+  padding: 0 12px;
+  cursor: pointer;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.salon-guest-operation-actions button.is-primary {
+  border-color: color-mix(in srgb, var(--ros-accent) 65%, transparent);
+  color: var(--ros-accent-contrast, #fff);
+  background: var(--ros-accent);
+}
+
+.salon-guest-operation-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.salon-guest-operations > p {
+  margin: 9px 0 0;
+  font-size: 0.75rem;
+}
+
+.salon-guest-operations > p.is-success {
+  color: var(--ros-success);
+}
+
+.salon-guest-operations > p.is-error {
+  color: var(--ros-danger);
+}
+
+@media (max-width: 760px) {
+  .salon-guest-operations {
+    margin-inline: 10px;
+  }
+
+  .salon-guest-operation-actions,
+  .salon-guest-operation-group {
+    align-items: stretch;
+    width: 100%;
+  }
+
+  .salon-guest-operation-group {
+    padding: 8px 0 0;
+    border-top: 1px solid var(--ros-border);
+    border-left: 0;
+  }
+
+  .salon-guest-operation-group label,
+  .salon-guest-operation-group select {
+    min-width: 0;
+    flex: 1 1 210px;
+  }
+}
 @keyframes salon-attn {
   0% {
     box-shadow: 0 0 0 0 rgba(210, 86, 78, 0.45);
@@ -147,7 +283,11 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(180deg, var(--ros-surface), var(--ros-canvas-soft));
+  background: linear-gradient(
+    180deg,
+    var(--ros-surface),
+    var(--ros-canvas-soft)
+  );
   border: 1px solid var(--ros-border);
   border-radius: var(--ros-radius-lg);
   box-shadow: var(--ros-shadow-xs);
@@ -226,7 +366,11 @@
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--ros-brand-action), var(--ros-brand-strong));
+  background: linear-gradient(
+    90deg,
+    var(--ros-brand-action),
+    var(--ros-brand-strong)
+  );
   transition: width 0.8s cubic-bezier(0.2, 0.7, 0.3, 1);
 }
 
@@ -937,7 +1081,11 @@
 }
 /* Ações do cérebro (Fase 8-C): recomendações executáveis com 1 clique */
 .salon-actions-card {
-  border-color: color-mix(in srgb, var(--ros-brand-action) 30%, var(--ros-border));
+  border-color: color-mix(
+    in srgb,
+    var(--ros-brand-action) 30%,
+    var(--ros-border)
+  );
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--ros-brand-action) 12%, transparent),
     var(--ros-shadow-xs);
@@ -1174,7 +1322,11 @@
   gap: 5px;
   padding: 3px 10px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--tone, var(--ros-text-muted)) 12%, var(--ros-surface));
+  background: color-mix(
+    in srgb,
+    var(--tone, var(--ros-text-muted)) 12%,
+    var(--ros-surface)
+  );
   color: var(--tone, var(--ros-text-muted));
   font-size: 11px;
   font-weight: 800;
@@ -1378,7 +1530,11 @@
   width: 60px;
   height: 60px;
   border-radius: 18px;
-  background: color-mix(in srgb, var(--tone, var(--ros-text-muted)) 12%, var(--ros-surface));
+  background: color-mix(
+    in srgb,
+    var(--tone, var(--ros-text-muted)) 12%,
+    var(--ros-surface)
+  );
   color: var(--tone, var(--ros-text-muted));
   display: grid;
   place-items: center;

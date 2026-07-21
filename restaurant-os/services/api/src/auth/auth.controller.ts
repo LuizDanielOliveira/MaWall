@@ -20,6 +20,10 @@ import type { JwtPayload } from './auth.types';
 import { CurrentUser } from './decorators/current-user.decorator';
 import { LoginDto } from './dto/login.dto';
 import {
+  CompleteAccountActionDto,
+  RequestPasswordResetDto,
+} from './dto/account-action.dto';
+import {
   CompleteMfaLoginDto,
   ConfirmMfaEnrollmentDto,
   StartMfaEnrollmentDto,
@@ -29,6 +33,7 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { StepUpGuard } from './guards/step-up.guard';
 import { SuperAdminGuard } from './guards/super-admin.guard';
 import { MfaService } from './mfa.service';
+import { IdentityActionService } from './identity-action.service';
 
 const ACCESS_COOKIE = 'access_token';
 const REFRESH_COOKIE = 'refresh_token';
@@ -43,7 +48,22 @@ export class AuthController {
     private readonly authService: AuthService,
     private readonly configService: ConfigService,
     private readonly mfaService: MfaService,
+    private readonly identityActions: IdentityActionService,
   ) {}
+
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  @Header('Cache-Control', 'no-store')
+  @Post('password-reset/request')
+  requestPasswordReset(@Body() dto: RequestPasswordResetDto, @Ip() ip: string) {
+    return this.identityActions.requestPasswordReset(dto.email, ip);
+  }
+
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Header('Cache-Control', 'no-store')
+  @Post('account-action/complete')
+  completeAccountAction(@Body() dto: CompleteAccountActionDto) {
+    return this.identityActions.complete(dto.token, dto.password);
+  }
 
   private cookieBase(): CookieOptions {
     const isProd = this.configService.get<string>('NODE_ENV') === 'production';

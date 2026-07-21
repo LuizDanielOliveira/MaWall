@@ -36,7 +36,13 @@ import {
   platformTenantTabPath,
   type PlatformTenantTab,
 } from "../lib/platform-tenant-route";
-import { Button, EmptyState, Field, Input, RealtimeStatus } from "../ui/components";
+import {
+  Button,
+  EmptyState,
+  Field,
+  Input,
+  RealtimeStatus,
+} from "../ui/components";
 import { useDialogLifecycle } from "../ui/dialog-lifecycle";
 import "./platform-accounts.css";
 import "../features/platform/platform-v2.css";
@@ -56,7 +62,6 @@ const empty = {
   name: "",
   ownerName: "",
   ownerEmail: "",
-  ownerPassword: "",
   branchName: "Matriz",
 };
 
@@ -115,7 +120,7 @@ function initials(name: string): string {
     .trim()
     .split(/\s+/);
   const a = (parts[0] || "?")[0] ?? "?";
-  const b = parts[1] ? parts[1][0] : (parts[0] || "?")[1] ?? "";
+  const b = parts[1] ? parts[1][0] : ((parts[0] || "?")[1] ?? "");
   return (a + b).toUpperCase();
 }
 
@@ -135,7 +140,12 @@ export function PlatformAccountsPage() {
   const queryClient = useQueryClient();
   const [form, setForm] = useState(empty);
   const [error, setError] = useState<string | null>(null);
-  const [created, setCreated] = useState<string | null>(null);
+  const [created, setCreated] = useState<{
+    label: string;
+    actionUrl: string;
+    expiresAt: string;
+  } | null>(null);
+  const [provisionPending, setProvisionPending] = useState(false);
   const [live, setLive] = useState(false);
   const [feed, setFeed] = useState<ActivityEvent[]>([]);
   const [pulse, setPulse] = useState(0);
@@ -173,7 +183,9 @@ export function PlatformAccountsPage() {
   const coreFlashRef = useRef(0);
   // buffer de eventos por tenant p/ o Universo 3D (nucleo → ilha correta)
   const pulseSeqRef = useRef(0);
-  const pulseBufRef = useRef<Array<{ seq: number; tenantId: string; status: number }>>([]);
+  const pulseBufRef = useRef<
+    Array<{ seq: number; tenantId: string; status: number }>
+  >([]);
 
   // ranking de clientes por atividade recente (re-render so a cada tick)
   const [ranking, setRanking] = useState<
@@ -189,37 +201,48 @@ export function PlatformAccountsPage() {
     }>
   >([]);
 
-  const provision = useMutation({
-    mutationFn: () =>
-      api.provisionTenant(token ?? "", {
+  async function provisionTenant() {
+    setProvisionPending(true);
+    setCreated(null);
+    try {
+      const result = await api.provisionTenant(token ?? "", {
         name: form.name.trim(),
         ownerName: form.ownerName.trim(),
         ownerEmail: form.ownerEmail.trim(),
-        ownerPassword: form.ownerPassword,
         branchName: form.branchName.trim() || undefined,
-      }),
-    onSuccess: (result) => {
+      });
       setError(null);
-      setCreated(`${result.name} (${result.ownerEmail})`);
+      setCreated({
+        label: `${result.name} (${result.ownerEmail})`,
+        actionUrl: result.activation.actionUrl,
+        expiresAt: result.activation.expiresAt,
+      });
       setForm(empty);
       void queryClient.invalidateQueries({ queryKey: ["platform-tenants"] });
       void queryClient.invalidateQueries({ queryKey: ["platform-overview"] });
-    },
-    onError: (err) =>
+    } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : t("platformPage.accounts.errors.provision"),
-      ),
-  });
+        err instanceof ApiError
+          ? err.message
+          : t("platformPage.accounts.errors.provision"),
+      );
+    } finally {
+      setProvisionPending(false);
+    }
+  }
 
   // --- drill-down + poderes de admin por cliente ---
   const initialTenantRoute = parsePlatformTenantRoute(window.location.pathname);
-  const [openTenantId, setOpenTenantId] = useState<string | null>(initialTenantRoute?.tenantId ?? null);
-  const [tenantTab, setTenantTab] = useState<PlatformTenantTab>(initialTenantRoute?.tab ?? "summary");
-  const [pwFor, setPwFor] = useState<string | null>(null);
-  const [pwValue, setPwValue] = useState("");
+  const [openTenantId, setOpenTenantId] = useState<string | null>(
+    initialTenantRoute?.tenantId ?? null,
+  );
+  const [tenantTab, setTenantTab] = useState<PlatformTenantTab>(
+    initialTenantRoute?.tab ?? "summary",
+  );
   const [emailFor, setEmailFor] = useState<string | null>(null);
   const [emailValue, setEmailValue] = useState("");
   const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const [actionLink, setActionLink] = useState<string | null>(null);
   const tenantDrawerRef = useRef<HTMLDivElement | null>(null);
 
   const detailQuery = useQuery({
@@ -234,6 +257,7 @@ export function PlatformAccountsPage() {
       setOpenTenantId(route?.tenantId ?? null);
       setTenantTab(route?.tab ?? "summary");
       setActionMsg(null);
+      setActionLink(null);
     };
     window.addEventListener("popstate", syncRoute);
     return () => window.removeEventListener("popstate", syncRoute);
@@ -243,6 +267,7 @@ export function PlatformAccountsPage() {
     setOpenTenantId(tenantId);
     setTenantTab(tab);
     setActionMsg(null);
+    setActionLink(null);
     window.history.pushState({}, "", platformTenantTabPath(tenantId, tab));
   }
 
@@ -250,22 +275,31 @@ export function PlatformAccountsPage() {
     setOpenTenantId(null);
     setTenantTab("summary");
     setActionMsg(null);
+    setActionLink(null);
     window.history.pushState({}, "", "/platform");
   }
 
   useDialogLifecycle(tenantDrawerRef, closeTenant, Boolean(openTenantId));
 
-  const resetPw = useMutation({
-    mutationFn: (vars: { userId: string; newPassword: string }) =>
-      api.platformResetPassword(token ?? "", vars.userId, vars.newPassword),
-    onSuccess: () => {
+  const [resetPending, setResetPending] = useState(false);
+
+  async function issuePasswordResetLink(userId: string) {
+    setResetPending(true);
+    setActionLink(null);
+    try {
+      const result = await api.platformPasswordResetLink(token ?? "", userId);
       setActionMsg(t("platformPage.accounts.passwordReset"));
-      setPwFor(null);
-      setPwValue("");
-    },
-    onError: (err) =>
-      setActionMsg(err instanceof ApiError ? err.message : t("platformPage.accounts.errors.resetPassword")),
-  });
+      setActionLink(result.actionUrl);
+    } catch (err) {
+      setActionMsg(
+        err instanceof ApiError
+          ? err.message
+          : t("platformPage.accounts.errors.resetPassword"),
+      );
+    } finally {
+      setResetPending(false);
+    }
+  }
 
   const updateEmail = useMutation({
     mutationFn: (vars: { userId: string; email: string }) =>
@@ -277,7 +311,11 @@ export function PlatformAccountsPage() {
       void detailQuery.refetch();
     },
     onError: (err) =>
-      setActionMsg(err instanceof ApiError ? err.message : t("platformPage.accounts.errors.updateEmail")),
+      setActionMsg(
+        err instanceof ApiError
+          ? err.message
+          : t("platformPage.accounts.errors.updateEmail"),
+      ),
   });
 
   const impersonate = useMutation({
@@ -288,7 +326,11 @@ export function PlatformAccountsPage() {
       window.location.href = "/";
     },
     onError: (err) =>
-      setActionMsg(err instanceof ApiError ? err.message : t("platformPage.accounts.errors.impersonate")),
+      setActionMsg(
+        err instanceof ApiError
+          ? err.message
+          : t("platformPage.accounts.errors.impersonate"),
+      ),
   });
 
   // --- socket dedicado: recebe `platform.activity` (sala platform, super-admin) ---
@@ -308,8 +350,14 @@ export function PlatformAccountsPage() {
       const a = envelope?.data;
       if (!a?.tenantId) return;
       glowRef.current.set(a.tenantId, 1);
-      countRef.current.set(a.tenantId, (countRef.current.get(a.tenantId) ?? 0) + 1);
-      tickRef.current.set(a.tenantId, (tickRef.current.get(a.tenantId) ?? 0) + 1);
+      countRef.current.set(
+        a.tenantId,
+        (countRef.current.get(a.tenantId) ?? 0) + 1,
+      );
+      tickRef.current.set(
+        a.tenantId,
+        (tickRef.current.get(a.tenantId) ?? 0) + 1,
+      );
       secondRef.current += 1;
       coreFlashRef.current = 1;
       particlesRef.current.push({
@@ -350,16 +398,23 @@ export function PlatformAccountsPage() {
       if (hist.length > 60) hist.shift();
       setPulse(sec);
       setPeak(Math.max(0, ...hist));
-      setAvg(Math.round(hist.reduce((a, b) => a + b, 0) / Math.max(1, hist.length)));
+      setAvg(
+        Math.round(hist.reduce((a, b) => a + b, 0) / Math.max(1, hist.length)),
+      );
 
       // atividade recente por cliente (decaimento exponencial)
       tenants.forEach((t) => {
-        const decayed = (recentRef.current.get(t.id) ?? 0) * 0.5 + (tickRef.current.get(t.id) ?? 0);
+        const decayed =
+          (recentRef.current.get(t.id) ?? 0) * 0.5 +
+          (tickRef.current.get(t.id) ?? 0);
         recentRef.current.set(t.id, decayed);
       });
       tickRef.current.clear();
 
-      const max = Math.max(0.5, ...tenants.map((t) => recentRef.current.get(t.id) ?? 0));
+      const max = Math.max(
+        0.5,
+        ...tenants.map((t) => recentRef.current.get(t.id) ?? 0),
+      );
       setRanking(
         tenants
           .map((t) => {
@@ -520,7 +575,8 @@ export function PlatformAccountsPage() {
         ctx.lineWidth = 1;
         ctx.stroke();
         for (let b = 0; b < 3; b++) {
-          const ba = n.ang + (b - 1) * 0.5 + Math.sin(tsec * 0.6 + n.seed + b) * 0.08;
+          const ba =
+            n.ang + (b - 1) * 0.5 + Math.sin(tsec * 0.6 + n.seed + b) * 0.08;
           const len = 13 + (b % 2) * 8;
           ctx.beginPath();
           ctx.moveTo(n.x, n.y);
@@ -557,7 +613,9 @@ export function PlatformAccountsPage() {
           if (s === 0) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
         }
-        ctx.strokeStyle = pk.color.replace("hsl(", "hsla(").replace(")", " / 0.32)");
+        ctx.strokeStyle = pk.color
+          .replace("hsl(", "hsla(")
+          .replace(")", " / 0.32)");
         ctx.lineWidth = 1.6;
         ctx.stroke();
         for (let s = 0; s < 5; s++) {
@@ -565,13 +623,17 @@ export function PlatformAccountsPage() {
           const a = (1 - s / 5) * 0.5;
           ctx.beginPath();
           ctx.arc(x, y, 2.2 - s * 0.25, 0, Math.PI * 2);
-          ctx.fillStyle = pk.color.replace("hsl(", "hsla(").replace(")", ` / ${a.toFixed(2)})`);
+          ctx.fillStyle = pk.color
+            .replace("hsl(", "hsla(")
+            .replace(")", ` / ${a.toFixed(2)})`);
           ctx.fill();
         }
         const [hx, hy] = bez(n, pk.t);
         ctx.beginPath();
         ctx.arc(hx, hy, 5.2, 0, Math.PI * 2);
-        ctx.fillStyle = pk.color.replace("hsl(", "hsla(").replace(")", " / 0.18)");
+        ctx.fillStyle = pk.color
+          .replace("hsl(", "hsla(")
+          .replace(")", " / 0.18)");
         ctx.fill();
         ctx.beginPath();
         ctx.arc(hx, hy, 2.6, 0, Math.PI * 2);
@@ -616,7 +678,14 @@ export function PlatformAccountsPage() {
       // 4) nucleo (o cerebro da plataforma)
       const cb = 0.5 + 0.5 * Math.sin(tsec * 1.1);
       const cr = 22 + cb * 2 + coreFlashRef.current * 6;
-      const g = ctx.createRadialGradient(core.x, core.y, 4, core.x, core.y, cr + 34);
+      const g = ctx.createRadialGradient(
+        core.x,
+        core.y,
+        4,
+        core.x,
+        core.y,
+        cr + 34,
+      );
       g.addColorStop(0, "hsla(151,70%,58%,0.30)");
       g.addColorStop(1, "hsla(151,70%,58%,0)");
       ctx.beginPath();
@@ -628,7 +697,14 @@ export function PlatformAccountsPage() {
       ctx.strokeStyle = "hsla(151,72%,72%,0.55)";
       ctx.lineWidth = 1.5;
       ctx.stroke();
-      const cg = ctx.createRadialGradient(core.x - 6, core.y - 6, 2, core.x, core.y, cr);
+      const cg = ctx.createRadialGradient(
+        core.x - 6,
+        core.y - 6,
+        2,
+        core.x,
+        core.y,
+        cr,
+      );
       cg.addColorStop(0, "hsl(151 74% 72%)");
       cg.addColorStop(1, "hsl(151 62% 46%)");
       ctx.beginPath();
@@ -671,18 +747,21 @@ export function PlatformAccountsPage() {
   const valid =
     form.name.trim().length >= 2 &&
     form.ownerName.trim().length >= 2 &&
-    /.+@.+\..+/.test(form.ownerEmail) &&
-    form.ownerPassword.length >= 8;
+    /.+@.+\..+/.test(form.ownerEmail);
 
   const ov = overviewQuery.data;
-  const dash = (v: number | undefined) => (v ?? v === 0 ? v : "—");
+  const dash = (v: number | undefined) => ((v ?? v === 0) ? v : "—");
 
   return (
     <div className="pc-shell" data-ui-version="2" data-density="comfortable">
       {/* COMMAND BAR (contexto privilegiado) */}
       <header className="pc-cmdbar">
         <div className="pc-cmdbar-left">
-          <a className="pc-icon-btn" href="/" title={t("platformPage.accounts.backToSystem")}>
+          <a
+            className="pc-icon-btn"
+            href="/"
+            title={t("platformPage.accounts.backToSystem")}
+          >
             <ArrowLeft size={17} />
           </a>
           <span className="pc-shield">
@@ -700,9 +779,17 @@ export function PlatformAccountsPage() {
           </span>
           <RealtimeStatus
             state={live ? "connected" : "disconnected"}
-            label={live ? t("platformPage.accounts.streamConnected") : t("platformPage.accounts.offline")}
+            label={
+              live
+                ? t("platformPage.accounts.streamConnected")
+                : t("platformPage.accounts.offline")
+            }
           />
-          <span className="pc-sa">{initials(user?.name ?? t("platformPage.accounts.superAdminFallback"))}</span>
+          <span className="pc-sa">
+            {initials(
+              user?.name ?? t("platformPage.accounts.superAdminFallback"),
+            )}
+          </span>
         </div>
       </header>
 
@@ -711,68 +798,93 @@ export function PlatformAccountsPage() {
         <section className="pc-kpis">
           <div className="ds-metric">
             <div className="ds-metric-head">
-              <span className="ds-metric-label">{t("platformPage.accounts.kpis.clients")}</span>
+              <span className="ds-metric-label">
+                {t("platformPage.accounts.kpis.clients")}
+              </span>
               <span className="ds-metric-icon">
                 <Building2 size={15} />
               </span>
             </div>
             <span className="ds-metric-value">{dash(ov?.tenants)}</span>
-            <span className="ds-metric-sub">{t("platformPage.accounts.kpis.clientsSub")}</span>
+            <span className="ds-metric-sub">
+              {t("platformPage.accounts.kpis.clientsSub")}
+            </span>
           </div>
 
           <div className="ds-metric">
             <div className="ds-metric-head">
-              <span className="ds-metric-label">{t("platformPage.accounts.kpis.users")}</span>
+              <span className="ds-metric-label">
+                {t("platformPage.accounts.kpis.users")}
+              </span>
               <span className="ds-metric-icon">
                 <Users size={15} />
               </span>
             </div>
             <span className="ds-metric-value">{dash(ov?.users)}</span>
-            <span className="ds-metric-sub">{t("platformPage.accounts.kpis.usersSub")}</span>
+            <span className="ds-metric-sub">
+              {t("platformPage.accounts.kpis.usersSub")}
+            </span>
           </div>
 
           <div className="ds-metric">
             <div className="ds-metric-head">
-              <span className="ds-metric-label">{t("platformPage.accounts.kpis.branches")}</span>
+              <span className="ds-metric-label">
+                {t("platformPage.accounts.kpis.branches")}
+              </span>
               <span className="ds-metric-icon">
                 <GitBranch size={15} />
               </span>
             </div>
             <span className="ds-metric-value">{dash(ov?.branches)}</span>
-            <span className="ds-metric-sub">{t("platformPage.accounts.kpis.branchesSub")}</span>
+            <span className="ds-metric-sub">
+              {t("platformPage.accounts.kpis.branchesSub")}
+            </span>
           </div>
 
           <div className="ds-metric">
             <div className="ds-metric-head">
-              <span className="ds-metric-label">{t("platformPage.accounts.kpis.openSessions")}</span>
+              <span className="ds-metric-label">
+                {t("platformPage.accounts.kpis.openSessions")}
+              </span>
               <span className="ds-metric-icon">
                 <Activity size={15} />
               </span>
             </div>
             <span className="ds-metric-value">{dash(ov?.openSessions)}</span>
-            <span className="ds-metric-sub is-up">{t("platformPage.accounts.kpis.openSessionsSub")}</span>
+            <span className="ds-metric-sub is-up">
+              {t("platformPage.accounts.kpis.openSessionsSub")}
+            </span>
           </div>
 
           <div className="ds-metric">
             <div className="ds-metric-head">
-              <span className="ds-metric-label">{t("platformPage.accounts.kpis.openRegisters")}</span>
+              <span className="ds-metric-label">
+                {t("platformPage.accounts.kpis.openRegisters")}
+              </span>
               <span className="ds-metric-icon">
                 <CreditCard size={15} />
               </span>
             </div>
             <span className="ds-metric-value">{dash(ov?.openRegisters)}</span>
-            <span className="ds-metric-sub">{t("platformPage.accounts.kpis.openRegistersSub")}</span>
+            <span className="ds-metric-sub">
+              {t("platformPage.accounts.kpis.openRegistersSub")}
+            </span>
           </div>
 
           <div className="ds-metric pc-metric-accent">
             <div className="ds-metric-head">
-              <span className="ds-metric-label pc-accent-label">{t("platformPage.accounts.kpis.throughput")}</span>
+              <span className="ds-metric-label pc-accent-label">
+                {t("platformPage.accounts.kpis.throughput")}
+              </span>
               <span className="ds-metric-icon">
                 <Zap size={15} />
               </span>
             </div>
             <span className="ds-metric-value pc-accent-value">
-              {pulse} <span className="pc-unit">{t("platformPage.common.reqsPerSec")}</span>
+              {pulse}{" "}
+              <span className="pc-unit">
+                {t("platformPage.common.reqsPerSec")}
+              </span>
             </span>
             <canvas ref={sparkRef} className="pc-spark" />
           </div>
@@ -801,12 +913,16 @@ export function PlatformAccountsPage() {
                   onClick={() => setUniverse(true)}
                   title={t("platformPage.accounts.monitor.exploreTitle")}
                 >
-                  <OrbitIcon size={15} /> {t("platformPage.accounts.monitor.explore")}
+                  <OrbitIcon size={15} />{" "}
+                  {t("platformPage.accounts.monitor.explore")}
                 </button>
                 <div className="pc-monitor-rate">
                   <div className="pc-rate-value">
                     {pulse}
-                    <span className="pc-rate-unit"> {t("platformPage.common.reqsPerSec")}</span>
+                    <span className="pc-rate-unit">
+                      {" "}
+                      {t("platformPage.common.reqsPerSec")}
+                    </span>
                   </div>
                   <div className="pc-rate-meta">
                     {t("platformPage.accounts.monitor.peakAvg", { peak, avg })}
@@ -819,35 +935,56 @@ export function PlatformAccountsPage() {
               <canvas ref={canvasRef} className="pc-canvas" />
               <div className="pc-legend">
                 <span>
-                  <span className="pc-legend-dot" style={{ background: "hsl(151 58% 48%)" }} />
+                  <span
+                    className="pc-legend-dot"
+                    style={{ background: "hsl(151 58% 48%)" }}
+                  />
                   2xx
                 </span>
                 <span>
-                  <span className="pc-legend-dot" style={{ background: "hsl(38 92% 60%)" }} />
+                  <span
+                    className="pc-legend-dot"
+                    style={{ background: "hsl(38 92% 60%)" }}
+                  />
                   4xx
                 </span>
                 <span>
-                  <span className="pc-legend-dot" style={{ background: "hsl(2 78% 62%)" }} />
+                  <span
+                    className="pc-legend-dot"
+                    style={{ background: "hsl(2 78% 62%)" }}
+                  />
                   5xx
                 </span>
               </div>
-              <div className="pc-canvas-tag">{t("platformPage.accounts.monitor.coreTag")}</div>
+              <div className="pc-canvas-tag">
+                {t("platformPage.accounts.monitor.coreTag")}
+              </div>
             </div>
 
             <div className="pc-log-head">
-              <span className="pc-log-title">{t("platformPage.accounts.monitor.logTitle")}</span>
-              <span className="pc-log-count">{t("platformPage.accounts.monitor.logCount", { count: feed.length })}</span>
+              <span className="pc-log-title">
+                {t("platformPage.accounts.monitor.logTitle")}
+              </span>
+              <span className="pc-log-count">
+                {t("platformPage.accounts.monitor.logCount", {
+                  count: feed.length,
+                })}
+              </span>
             </div>
             <div className="pc-log">
               {feed.length === 0 ? (
-                <div className="pc-log-empty">{t("platformPage.accounts.monitor.logEmpty")}</div>
+                <div className="pc-log-empty">
+                  {t("platformPage.accounts.monitor.logEmpty")}
+                </div>
               ) : (
                 feed.map((e, i) => {
                   const tenant = tenants.find((t) => t.id === e.tenantId);
                   return (
                     <div className="pc-log-row" key={`${e.ts}-${i}`}>
                       <span className="pc-log-time">{fmtTime(e.ts)}</span>
-                      <span className={`pc-log-method ${methodToneClass(e.method)}`}>
+                      <span
+                        className={`pc-log-method ${methodToneClass(e.method)}`}
+                      >
                         {e.method}
                       </span>
                       <span className="pc-log-route">{e.path}</span>
@@ -855,7 +992,12 @@ export function PlatformAccountsPage() {
                         {tenant?.name ?? e.tenantId.slice(0, 6)}
                       </span>
                       <span className="pc-log-end">
-                        <span style={{ color: statusTextColor(e.status), fontWeight: 700 }}>
+                        <span
+                          style={{
+                            color: statusTextColor(e.status),
+                            fontWeight: 700,
+                          }}
+                        >
                           {e.status}
                         </span>
                         <span className="pc-log-ms">{e.durationMs}ms</span>
@@ -872,9 +1014,15 @@ export function PlatformAccountsPage() {
             <div className="pc-clients-head">
               <div className="pc-clients-title">
                 <span>{t("platformPage.accounts.clients.title")}</span>
-                <span className="pc-clients-count">{t("platformPage.accounts.clients.accounts", { count: tenants.length })}</span>
+                <span className="pc-clients-count">
+                  {t("platformPage.accounts.clients.accounts", {
+                    count: tenants.length,
+                  })}
+                </span>
               </div>
-              <span className="pc-clients-by">{t("platformPage.accounts.clients.byActivity")}</span>
+              <span className="pc-clients-by">
+                {t("platformPage.accounts.clients.byActivity")}
+              </span>
             </div>
             <div className="pc-clients-list">
               {tenantsQuery.isLoading ? (
@@ -899,15 +1047,24 @@ export function PlatformAccountsPage() {
                         {c.live && <span className="pc-client-live">●</span>}
                       </div>
                       <div className="pc-client-meta">
-                        {t("platformPage.accounts.clients.meta", { slug: c.slug, users: c.users, branches: c.branches })}
+                        {t("platformPage.accounts.clients.meta", {
+                          slug: c.slug,
+                          users: c.users,
+                          branches: c.branches,
+                        })}
                       </div>
                       <div className="pc-client-bar">
-                        <div className="pc-client-bar-fill" style={{ width: `${c.barPct}%` }} />
+                        <div
+                          className="pc-client-bar-fill"
+                          style={{ width: `${c.barPct}%` }}
+                        />
                       </div>
                     </div>
                     <div className="pc-client-count">
                       <div className="pc-client-count-value">{c.count}</div>
-                      <div className="pc-client-count-label">{t("platformPage.accounts.clients.reqs")}</div>
+                      <div className="pc-client-count-label">
+                        {t("platformPage.accounts.clients.reqs")}
+                      </div>
                     </div>
                   </button>
                 ))
@@ -924,7 +1081,9 @@ export function PlatformAccountsPage() {
                 <Plus size={16} />
               </span>
               <div>
-                <div className="pc-provision-title">{t("platformPage.accounts.provision.title")}</div>
+                <div className="pc-provision-title">
+                  {t("platformPage.accounts.provision.title")}
+                </div>
                 <div className="pc-provision-sub">
                   {t("platformPage.accounts.provision.sub")}
                 </div>
@@ -935,56 +1094,98 @@ export function PlatformAccountsPage() {
               className="pc-fields"
               onSubmit={(event) => {
                 event.preventDefault();
-                if (valid && !provision.isPending) provision.mutate();
+                if (valid && !provisionPending) void provisionTenant();
               }}
             >
               <div className="pc-fields-grid">
-                <Field label={t("platformPage.accounts.provision.nameLabel")} htmlFor="platform-tenant-name" required>
+                <Field
+                  label={t("platformPage.accounts.provision.nameLabel")}
+                  htmlFor="platform-tenant-name"
+                  required
+                >
                   <Input
                     id="platform-tenant-name"
                     value={form.name}
-                    placeholder={t("platformPage.accounts.provision.namePlaceholder")}
+                    placeholder={t(
+                      "platformPage.accounts.provision.namePlaceholder",
+                    )}
                     onChange={(e) => setForm({ ...form, name: e.target.value })}
                   />
                 </Field>
-                <Field label={t("platformPage.accounts.provision.branchLabel")} htmlFor="platform-branch-name">
+                <Field
+                  label={t("platformPage.accounts.provision.branchLabel")}
+                  htmlFor="platform-branch-name"
+                >
                   <Input
                     id="platform-branch-name"
                     value={form.branchName}
-                    placeholder={t("platformPage.accounts.provision.branchPlaceholder")}
-                    onChange={(e) => setForm({ ...form, branchName: e.target.value })}
+                    placeholder={t(
+                      "platformPage.accounts.provision.branchPlaceholder",
+                    )}
+                    onChange={(e) =>
+                      setForm({ ...form, branchName: e.target.value })
+                    }
                   />
                 </Field>
-                <Field label={t("platformPage.accounts.provision.ownerNameLabel")} htmlFor="platform-owner-name" required>
+                <Field
+                  label={t("platformPage.accounts.provision.ownerNameLabel")}
+                  htmlFor="platform-owner-name"
+                  required
+                >
                   <Input
                     id="platform-owner-name"
                     value={form.ownerName}
-                    placeholder={t("platformPage.accounts.provision.ownerNamePlaceholder")}
-                    onChange={(e) => setForm({ ...form, ownerName: e.target.value })}
+                    placeholder={t(
+                      "platformPage.accounts.provision.ownerNamePlaceholder",
+                    )}
+                    onChange={(e) =>
+                      setForm({ ...form, ownerName: e.target.value })
+                    }
                   />
                 </Field>
-                <Field label={t("platformPage.accounts.provision.emailLabel")} htmlFor="platform-owner-email" required>
+                <Field
+                  label={t("platformPage.accounts.provision.emailLabel")}
+                  htmlFor="platform-owner-email"
+                  required
+                >
                   <Input
                     id="platform-owner-email"
                     type="email"
                     value={form.ownerEmail}
-                    placeholder={t("platformPage.accounts.provision.emailPlaceholder")}
-                    onChange={(e) => setForm({ ...form, ownerEmail: e.target.value })}
-                  />
-                </Field>
-                <Field label={t("platformPage.accounts.provision.passwordLabel")} htmlFor="platform-owner-password" required>
-                  <Input
-                    id="platform-owner-password"
-                    type="password"
-                    value={form.ownerPassword}
-                    placeholder={t("platformPage.accounts.provision.passwordPlaceholder")}
-                    onChange={(e) => setForm({ ...form, ownerPassword: e.target.value })}
+                    placeholder={t(
+                      "platformPage.accounts.provision.emailPlaceholder",
+                    )}
+                    onChange={(e) =>
+                      setForm({ ...form, ownerEmail: e.target.value })
+                    }
                   />
                 </Field>
               </div>
 
               {error && <div className="pc-error">{error}</div>}
-              {created && <div className="pc-success">{t("platformPage.accounts.provision.created", { name: created })}</div>}
+              {created && (
+                <div className="pc-success pc-action-link" role="status">
+                  <strong>
+                    {t("platformPage.accounts.provision.created", {
+                      name: created.label,
+                    })}
+                  </strong>
+                  <span>
+                    {t("platformPage.accounts.provision.inviteReady", {
+                      date: new Date(created.expiresAt).toLocaleString(),
+                    })}
+                  </span>
+                  <code>{created.actionUrl}</code>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void navigator.clipboard.writeText(created.actionUrl)
+                    }
+                  >
+                    {t("platformPage.accounts.provision.copyInvite")}
+                  </button>
+                </div>
+              )}
 
               <div className="pc-provision-actions">
                 <Button
@@ -992,9 +1193,11 @@ export function PlatformAccountsPage() {
                   variant="primary"
                   size="md"
                   icon={<Plus size={15} />}
-                  disabled={!valid || provision.isPending}
+                  disabled={!valid || provisionPending}
                 >
-                  {provision.isPending ? t("platformPage.accounts.provision.provisioning") : t("platformPage.accounts.provision.cta")}
+                  {provisionPending
+                    ? t("platformPage.accounts.provision.provisioning")
+                    : t("platformPage.accounts.provision.cta")}
                 </Button>
                 <span className="pc-provision-note">
                   {t("platformPage.accounts.provision.note")}
@@ -1004,16 +1207,21 @@ export function PlatformAccountsPage() {
           </div>
 
           <aside className="pc-isolation">
-            <div className="pc-isolation-title">{t("platformPage.accounts.isolation.title")}</div>
+            <div className="pc-isolation-title">
+              {t("platformPage.accounts.isolation.title")}
+            </div>
             <ul className="pc-isolation-list">
               <li>
-                <span className="pc-check">✓</span>{t("platformPage.accounts.isolation.ownData")}
+                <span className="pc-check">✓</span>
+                {t("platformPage.accounts.isolation.ownData")}
               </li>
               <li>
-                <span className="pc-check">✓</span>{t("platformPage.accounts.isolation.noCrossing")}
+                <span className="pc-check">✓</span>
+                {t("platformPage.accounts.isolation.noCrossing")}
               </li>
               <li>
-                <span className="pc-check">✓</span>{t("platformPage.accounts.isolation.audited")}
+                <span className="pc-check">✓</span>
+                {t("platformPage.accounts.isolation.audited")}
               </li>
             </ul>
           </aside>
@@ -1022,7 +1230,13 @@ export function PlatformAccountsPage() {
 
       {/* MODO UNIVERSO — visao 3D navegavel dos clientes em orbita */}
       {universe && (
-        <Suspense fallback={<div className="pu-overlay pu-loading">{t("platformPage.accounts.universeLoading")}</div>}>
+        <Suspense
+          fallback={
+            <div className="pu-overlay pu-loading">
+              {t("platformPage.accounts.universeLoading")}
+            </div>
+          }
+        >
           <PlatformUniverse
             tenants={tenants}
             activityRef={recentRef}
@@ -1036,205 +1250,271 @@ export function PlatformAccountsPage() {
       )}
 
       {/* DRILL-DOWN + poderes de admin por cliente */}
-      {openTenantId && createPortal(
-        <div
-          className="pc-drawer-backdrop"
-          data-ui-version="2"
-          data-ui-scope="portal"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) closeTenant();
-          }}
-        >
+      {openTenantId &&
+        createPortal(
           <div
-            ref={tenantDrawerRef}
-            className="pc-drawer"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="platform-tenant-title"
-            tabIndex={-1}
+            className="pc-drawer-backdrop"
+            data-ui-version="2"
+            data-ui-scope="portal"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) closeTenant();
+            }}
           >
-            <header className="pc-drawer-head">
-              <div>
-                <span className="pc-kicker pc-kicker-accent">
-                  <Building2 size={13} /> {t("platformPage.accounts.drawer.kicker")}
-                </span>
-                <strong id="platform-tenant-title">{detailQuery.data?.name ?? t("common.loading")}</strong>
-              </div>
-              <button
-                className="pc-icon-btn pc-icon-btn-light"
-                onClick={closeTenant}
-                aria-label={t("platformPage.common.close")}
-                data-autofocus
-              >
-                <X size={18} />
-              </button>
-            </header>
-
-            <nav className="pc-drawer-tabs" aria-label={t("platformPage.accounts.drawer.tabsAria")}>
-              {PLATFORM_TENANT_TABS.map((tab) => (
-                <a
-                  key={tab}
-                  href={platformTenantTabPath(openTenantId, tab)}
-                  className={tenantTab === tab ? "is-active" : ""}
-                  aria-current={tenantTab === tab ? "page" : undefined}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    openTenant(openTenantId, tab);
-                  }}
-                >
-                  {t(tenantTabKeys[tab])}
-                </a>
-              ))}
-            </nav>
-
-            <div className="pc-drawer-scroll">
-            {tenantTab === "summary" ? (detailQuery.isLoading ? (
-              <p className="pc-hint">{t("platformPage.accounts.drawer.loadingDetails")}</p>
-            ) : detailQuery.data ? (
-              <>
-                <div className="pc-drawer-stats">
-                  <div className="pc-drawer-stat">
-                    <span>{t("platformPage.accounts.drawer.statUsers")}</span>
-                    <strong>{detailQuery.data.stats.users}</strong>
-                  </div>
-                  <div className="pc-drawer-stat">
-                    <span>{t("platformPage.accounts.drawer.statBranches")}</span>
-                    <strong>{detailQuery.data.stats.branches}</strong>
-                  </div>
-                  <div className="pc-drawer-stat">
-                    <span>{t("platformPage.accounts.drawer.statOpenSessions")}</span>
-                    <strong>{detailQuery.data.stats.openSessions}</strong>
-                  </div>
-                  <div className="pc-drawer-stat">
-                    <span>{t("platformPage.accounts.drawer.statOpenRegisters")}</span>
-                    <strong>{detailQuery.data.stats.openRegisters}</strong>
-                  </div>
+            <div
+              ref={tenantDrawerRef}
+              className="pc-drawer"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="platform-tenant-title"
+              tabIndex={-1}
+            >
+              <header className="pc-drawer-head">
+                <div>
+                  <span className="pc-kicker pc-kicker-accent">
+                    <Building2 size={13} />{" "}
+                    {t("platformPage.accounts.drawer.kicker")}
+                  </span>
+                  <strong id="platform-tenant-title">
+                    {detailQuery.data?.name ?? t("common.loading")}
+                  </strong>
                 </div>
+                <button
+                  className="pc-icon-btn pc-icon-btn-light"
+                  onClick={closeTenant}
+                  aria-label={t("platformPage.common.close")}
+                  data-autofocus
+                >
+                  <X size={18} />
+                </button>
+              </header>
 
-                {actionMsg && <div className="pc-success">{actionMsg}</div>}
+              <nav
+                className="pc-drawer-tabs"
+                aria-label={t("platformPage.accounts.drawer.tabsAria")}
+              >
+                {PLATFORM_TENANT_TABS.map((tab) => (
+                  <a
+                    key={tab}
+                    href={platformTenantTabPath(openTenantId, tab)}
+                    className={tenantTab === tab ? "is-active" : ""}
+                    aria-current={tenantTab === tab ? "page" : undefined}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      openTenant(openTenantId, tab);
+                    }}
+                  >
+                    {t(tenantTabKeys[tab])}
+                  </a>
+                ))}
+              </nav>
 
-                <h3 className="pc-drawer-sub">{t("platformPage.accounts.drawer.usersTitle")}</h3>
-                <ul className="pc-user-list">
-                  {detailQuery.data.users.map((u) => (
-                    <li key={u.id} className="pc-user">
-                      <div className="pc-user-top">
-                        <div className="pc-user-id">
-                          <strong>{u.name}</strong>
+              <div className="pc-drawer-scroll">
+                {tenantTab === "summary" ? (
+                  detailQuery.isLoading ? (
+                    <p className="pc-hint">
+                      {t("platformPage.accounts.drawer.loadingDetails")}
+                    </p>
+                  ) : detailQuery.data ? (
+                    <>
+                      <div className="pc-drawer-stats">
+                        <div className="pc-drawer-stat">
                           <span>
-                            {u.email} · {u.roles.join(", ") || t("platformPage.accounts.drawer.noRole")} · {u.status}
+                            {t("platformPage.accounts.drawer.statUsers")}
                           </span>
+                          <strong>{detailQuery.data.stats.users}</strong>
                         </div>
-                        <div className="pc-user-actions">
-                          <button
-                            onClick={() => {
-                              if (
-                                window.confirm(
-                                  t("platformPage.accounts.drawer.impersonateConfirm", { name: u.name, email: u.email }),
-                                )
-                              ) {
-                                impersonate.mutate(u.id);
-                              }
-                            }}
-                            disabled={impersonate.isPending}
-                          >
-                            <LogIn size={13} /> {t("platformPage.accounts.drawer.impersonate")}
-                          </button>
-                          <button
-                            onClick={() => {
-                              setPwFor(pwFor === u.id ? null : u.id);
-                              setPwValue("");
-                              setEmailFor(null);
-                              setActionMsg(null);
-                            }}
-                          >
-                            <KeyRound size={13} /> {t("platformPage.accounts.drawer.password")}
-                          </button>
-                          <button
-                            onClick={() => {
-                              setEmailFor(emailFor === u.id ? null : u.id);
-                              setEmailValue(u.email);
-                              setPwFor(null);
-                              setActionMsg(null);
-                            }}
-                          >
-                            <Mail size={13} /> {t("platformPage.accounts.drawer.email")}
-                          </button>
+                        <div className="pc-drawer-stat">
+                          <span>
+                            {t("platformPage.accounts.drawer.statBranches")}
+                          </span>
+                          <strong>{detailQuery.data.stats.branches}</strong>
+                        </div>
+                        <div className="pc-drawer-stat">
+                          <span>
+                            {t("platformPage.accounts.drawer.statOpenSessions")}
+                          </span>
+                          <strong>{detailQuery.data.stats.openSessions}</strong>
+                        </div>
+                        <div className="pc-drawer-stat">
+                          <span>
+                            {t(
+                              "platformPage.accounts.drawer.statOpenRegisters",
+                            )}
+                          </span>
+                          <strong>
+                            {detailQuery.data.stats.openRegisters}
+                          </strong>
                         </div>
                       </div>
 
-                      {pwFor === u.id && (
-                        <form
-                          className="pc-inline-form"
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            if (pwValue.length >= 8)
-                              resetPw.mutate({ userId: u.id, newPassword: pwValue });
-                          }}
+                      {actionMsg && (
+                        <div className="pc-success">{actionMsg}</div>
+                      )}
+                      {actionLink && (
+                        <div
+                          className="pc-success pc-action-link"
+                          role="status"
                         >
-                          <input
-                            type="text"
-                            placeholder={t("platformPage.accounts.drawer.newPasswordPlaceholder")}
-                            value={pwValue}
-                            onChange={(e) => setPwValue(e.target.value)}
-                            autoFocus
-                          />
-                          <button type="submit" disabled={pwValue.length < 8 || resetPw.isPending}>
-                            {t("platformPage.accounts.drawer.reset")}
+                          <code>{actionLink}</code>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void navigator.clipboard.writeText(actionLink)
+                            }
+                          >
+                            {t("platformPage.accounts.drawer.copyResetLink")}
                           </button>
-                        </form>
+                        </div>
                       )}
 
-                      {emailFor === u.id && (
-                        <form
-                          className="pc-inline-form"
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            updateEmail.mutate({ userId: u.id, email: emailValue });
-                          }}
-                        >
-                          <input
-                            type="email"
-                            value={emailValue}
-                            onChange={(e) => setEmailValue(e.target.value)}
-                            autoFocus
-                          />
-                          <button type="submit" disabled={updateEmail.isPending}>
-                            {t("platformPage.accounts.drawer.save")}
-                          </button>
-                        </form>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ) : (
-              <p className="pc-error">{t("platformPage.accounts.errors.tenantLoad")}</p>
-            )) : (
-              <div className="pc-drawer-tab-body">
-                {tenantTab === "plan" && (
-                  <PlatformTenantPlanPanel
-                    token={token ?? ""}
-                    tenantId={openTenantId}
-                    tenantLabel={detailQuery.data?.name ?? openTenantId}
-                  />
+                      <h3 className="pc-drawer-sub">
+                        {t("platformPage.accounts.drawer.usersTitle")}
+                      </h3>
+                      <ul className="pc-user-list">
+                        {detailQuery.data.users.map((u) => (
+                          <li key={u.id} className="pc-user">
+                            <div className="pc-user-top">
+                              <div className="pc-user-id">
+                                <strong>{u.name}</strong>
+                                <span>
+                                  {u.email} ·{" "}
+                                  {u.roles.join(", ") ||
+                                    t(
+                                      "platformPage.accounts.drawer.noRole",
+                                    )}{" "}
+                                  · {u.status}
+                                </span>
+                              </div>
+                              <div className="pc-user-actions">
+                                <button
+                                  onClick={() => {
+                                    if (
+                                      window.confirm(
+                                        t(
+                                          "platformPage.accounts.drawer.impersonateConfirm",
+                                          { name: u.name, email: u.email },
+                                        ),
+                                      )
+                                    ) {
+                                      impersonate.mutate(u.id);
+                                    }
+                                  }}
+                                  disabled={impersonate.isPending}
+                                >
+                                  <LogIn size={13} />{" "}
+                                  {t(
+                                    "platformPage.accounts.drawer.impersonate",
+                                  )}
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    if (
+                                      window.confirm(
+                                        t(
+                                          "platformPage.accounts.drawer.resetLinkConfirm",
+                                          { email: u.email },
+                                        ),
+                                      )
+                                    ) {
+                                      setActionMsg(null);
+                                      setActionLink(null);
+                                      void issuePasswordResetLink(u.id);
+                                    }
+                                    setEmailFor(null);
+                                  }}
+                                  disabled={resetPending}
+                                >
+                                  <KeyRound size={13} />{" "}
+                                  {t("platformPage.accounts.drawer.password")}
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    setEmailFor(
+                                      emailFor === u.id ? null : u.id,
+                                    );
+                                    setEmailValue(u.email);
+                                    setActionMsg(null);
+                                    setActionLink(null);
+                                  }}
+                                >
+                                  <Mail size={13} />{" "}
+                                  {t("platformPage.accounts.drawer.email")}
+                                </button>
+                              </div>
+                            </div>
+
+                            {emailFor === u.id && (
+                              <form
+                                className="pc-inline-form"
+                                onSubmit={(e) => {
+                                  e.preventDefault();
+                                  updateEmail.mutate({
+                                    userId: u.id,
+                                    email: emailValue,
+                                  });
+                                }}
+                              >
+                                <input
+                                  type="email"
+                                  value={emailValue}
+                                  onChange={(e) =>
+                                    setEmailValue(e.target.value)
+                                  }
+                                  autoFocus
+                                />
+                                <button
+                                  type="submit"
+                                  disabled={updateEmail.isPending}
+                                >
+                                  {t("platformPage.accounts.drawer.save")}
+                                </button>
+                              </form>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  ) : (
+                    <p className="pc-error">
+                      {t("platformPage.accounts.errors.tenantLoad")}
+                    </p>
+                  )
+                ) : (
+                  <div className="pc-drawer-tab-body">
+                    {tenantTab === "plan" && (
+                      <PlatformTenantPlanPanel
+                        token={token ?? ""}
+                        tenantId={openTenantId}
+                        tenantLabel={detailQuery.data?.name ?? openTenantId}
+                      />
+                    )}
+                    {tenantTab === "onboarding" && (
+                      <PlatformTenantOnboardingPanel
+                        token={token ?? ""}
+                        tenantId={openTenantId}
+                      />
+                    )}
+                    {tenantTab === "integrations" && (
+                      <PlatformTenantIntegrationPanel
+                        token={token ?? ""}
+                        tenantId={openTenantId}
+                      />
+                    )}
+                    {tenantTab === "data-health" && (
+                      <PlatformTenantIntegrationPanel
+                        token={token ?? ""}
+                        tenantId={openTenantId}
+                        detailed
+                      />
+                    )}
+                    {tenantTab === "impact" && <PlatformTenantImpactPanel />}
+                  </div>
                 )}
-                {tenantTab === "onboarding" && (
-                  <PlatformTenantOnboardingPanel token={token ?? ""} tenantId={openTenantId} />
-                )}
-                {tenantTab === "integrations" && (
-                  <PlatformTenantIntegrationPanel token={token ?? ""} tenantId={openTenantId} />
-                )}
-                {tenantTab === "data-health" && (
-                  <PlatformTenantIntegrationPanel token={token ?? ""} tenantId={openTenantId} detailed />
-                )}
-                {tenantTab === "impact" && <PlatformTenantImpactPanel />}
               </div>
-            )}
             </div>
-          </div>
-        </div>,
-        document.body,
-      )}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

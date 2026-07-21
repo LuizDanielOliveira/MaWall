@@ -100,7 +100,8 @@ const ptBR = {
   settings: {
     kicker: "Configurações da filial",
     title: "Configurações",
-    subtitle: "Adapte as regras de operação do restaurante sem mexer no código.",
+    subtitle:
+      "Adapte as regras de operação do restaurante sem mexer no código.",
     usersTab: "Usuários e cargos",
     noPermission: "Você não tem permissão para acessar as configurações.",
     loading: "Carregando configurações…",
@@ -125,7 +126,8 @@ const ptBR = {
     applied: "Configuração aplicada à operação.",
     mfa: {
       title: "Autenticação em dois fatores",
-      subtitle: "Proteja o acesso e confirme novamente operações administrativas sensíveis.",
+      subtitle:
+        "Proteja o acesso e confirme novamente operações administrativas sensíveis.",
       checking: "Verificando proteção da conta…",
       statusLoadError: "Não foi possível carregar o estado do MFA.",
       retry: "Tentar novamente",
@@ -133,12 +135,14 @@ const ptBR = {
       statusOff: "Inativo",
       enabledAt: "Ativado em",
       codesRemaining: "Códigos restantes",
-      lowCodesWarning: "Restam poucos códigos de recuperação. Gere um novo conjunto e substitua o anterior.",
+      lowCodesWarning:
+        "Restam poucos códigos de recuperação. Gere um novo conjunto e substitua o anterior.",
       regenerate: "Gerar novos códigos",
       regenerating: "Gerando…",
       disable: "Desativar MFA",
       step1Title: "Adicione a conta ao autenticador",
-      step1Body: "Use a chave manual ou copie o URI de configuração. Esses dados ficam somente nesta tela e expiram em {{expiresAt}}.",
+      step1Body:
+        "Use a chave manual ou copie o URI de configuração. Esses dados ficam somente nesta tela e expiram em {{expiresAt}}.",
       manualKey: "Chave manual",
       copyKey: "Copiar chave",
       keyCopied: "Copiada",
@@ -151,20 +155,25 @@ const ptBR = {
       cancel: "Cancelar",
       activate: "Ativar MFA",
       activating: "Ativando…",
-      startIntro: "Você precisará de um aplicativo autenticador compatível com TOTP. Confirme sua senha para gerar uma chave temporária de ativação.",
-      previousEnrollmentExpires: "Uma ativação anterior expira em {{expiresAt}}. Confirme sua senha para gerar uma nova chave.",
+      startIntro:
+        "Você precisará de um aplicativo autenticador compatível com TOTP. Confirme sua senha para gerar uma chave temporária de ativação.",
+      previousEnrollmentExpires:
+        "Uma ativação anterior expira em {{expiresAt}}. Confirme sua senha para gerar uma nova chave.",
       currentPassword: "Senha atual",
       start: "Iniciar ativação",
       preparing: "Preparando…",
-      copyBlocked: "O navegador bloqueou a cópia. Selecione o valor e copie manualmente.",
+      copyBlocked:
+        "O navegador bloqueou a cópia. Selecione o valor e copie manualmente.",
       startError: "Não foi possível iniciar a ativação.",
       invalidCode: "Digite os 6 dígitos gerados pelo autenticador.",
       confirmError: "Não foi possível confirmar o código.",
       regenerateError: "Não foi possível gerar novos códigos.",
       disableError: "Não foi possível desativar o MFA.",
-      reauthMessage: "MFA desativado. Entre novamente para continuar com segurança.",
+      reauthMessage:
+        "MFA desativado. Entre novamente para continuar com segurança.",
       disableConfirmTitle: "Desativar autenticação em dois fatores?",
-      disableConfirmDescription: "Sua conta perderá a proteção adicional e todos os códigos de recuperação serão invalidados. Uma confirmação MFA será solicitada antes da alteração.",
+      disableConfirmDescription:
+        "Sua conta perderá a proteção adicional e todos os códigos de recuperação serão invalidados. Uma confirmação MFA será solicitada antes da alteração.",
     },
     config: {
       warnings: {
@@ -202,11 +211,13 @@ const ptBR = {
         },
         serviceFeePercent: {
           label: "Taxa de serviço padrão",
-          description: "Aplicada automaticamente em novas contas. Não altera contas já abertas.",
+          description:
+            "Aplicada automaticamente em novas contas. Não altera contas já abertas.",
         },
         allowDiscounts: {
           label: "Permitir descontos",
-          description: "Define se usuários autorizados podem aplicar desconto em contas.",
+          description:
+            "Define se usuários autorizados podem aplicar desconto em contas.",
         },
         defaultDiscountLimitPercent: {
           label: "Limite de desconto",
@@ -218,11 +229,13 @@ const ptBR = {
         },
         allowCourtesy: {
           label: "Permitir cortesia",
-          description: "Cortesias reduzem ou zeram a cobrança e exigem auditoria.",
+          description:
+            "Cortesias reduzem ou zeram a cobrança e exigem auditoria.",
         },
         requireCourtesyReason: {
           label: "Exigir motivo na cortesia",
-          description: "Bloqueia o registro até que o operador informe uma justificativa auditável.",
+          description:
+            "Bloqueia o registro até que o operador informe uma justificativa auditável.",
         },
         allowPartialPayments: {
           label: "Permitir pagamento parcial",
@@ -230,11 +243,13 @@ const ptBR = {
         },
         allowOverpayment: {
           label: "Permitir pagamento maior que o restante",
-          description: "Aceita valor recebido em dinheiro, credita somente a conta e calcula o troco separadamente.",
+          description:
+            "Aceita valor recebido em dinheiro, credita somente a conta e calcula o troco separadamente.",
         },
         requireOpenCashRegisterForPayments: {
           label: "Exigir caixa aberto para pagamento",
-          description: "Sem caixa aberto, o operador não poderá registrar pagamento.",
+          description:
+            "Sem caixa aberto, o operador não poderá registrar pagamento.",
         },
         blockCashCloseWithPendingBills: {
           label: "Bloquear fechamento com contas pendentes",
@@ -246,23 +261,28 @@ const ptBR = {
         },
         allowCashRegisterReopen: {
           label: "Permitir reabrir caixa",
-          description: "Permite reabrir um caixa já fechado (uso administrativo).",
+          description:
+            "Permite reabrir um caixa já fechado (uso administrativo).",
         },
         allowNegativeStock: {
           label: "Permitir estoque negativo",
-          description: "Quando ativado, vendas podem baixar o estoque abaixo de zero e gerar alerta.",
+          description:
+            "Quando ativado, vendas podem baixar o estoque abaixo de zero e gerar alerta.",
         },
         blockSaleWithoutStock: {
           label: "Bloquear venda sem estoque",
-          description: "Depende de fichas técnicas bem cadastradas. Cuidado ao ativar no início.",
+          description:
+            "Depende de fichas técnicas bem cadastradas. Cuidado ao ativar no início.",
         },
         autoMarkProductUnavailableWithoutStock: {
           label: "Marcar produto indisponível automaticamente",
-          description: "Ao zerar ingrediente crítico, produtos afetados ficam indisponíveis.",
+          description:
+            "Ao zerar ingrediente crítico, produtos afetados ficam indisponíveis.",
         },
         lowStockAlertEnabled: {
           label: "Alertar estoque baixo",
-          description: "Mostra alertas quando ingredientes atingem o estoque mínimo.",
+          description:
+            "Mostra alertas quando ingredientes atingem o estoque mínimo.",
         },
         stockConsumptionTiming: {
           label: "Momento da baixa do estoque",
@@ -276,15 +296,18 @@ const ptBR = {
         },
         blockBillRequestWithPendingProduction: {
           label: "Bloquear pedir conta com produção pendente",
-          description: "Evita pedir a conta antes de todos os itens serem entregues.",
+          description:
+            "Evita pedir a conta antes de todos os itens serem entregues.",
         },
         allowNewOrdersAfterBillRequested: {
           label: "Permitir novo pedido após conta solicitada",
-          description: "Depois da conta solicitada, novos pedidos podem gerar divergência.",
+          description:
+            "Depois da conta solicitada, novos pedidos podem gerar divergência.",
         },
         allowCancelSentOrderBeforePreparation: {
           label: "Permitir cancelar pedido enviado antes do preparo",
-          description: "Pedido enviado pode ser cancelado se a produção ainda não começou.",
+          description:
+            "Pedido enviado pode ser cancelado se a produção ainda não começou.",
         },
         requireCancelReason: {
           label: "Exigir motivo no cancelamento",
@@ -292,7 +315,8 @@ const ptBR = {
         },
         lateOrderThresholdMinutes: {
           label: "Pedido atrasado após",
-          description: "Tempo para considerar um pedido atrasado na cozinha/bar.",
+          description:
+            "Tempo para considerar um pedido atrasado na cozinha/bar.",
         },
         criticalOrderThresholdMinutes: {
           label: "Pedido crítico após",
@@ -300,15 +324,18 @@ const ptBR = {
         },
         allowDirectReadyFromOpen: {
           label: "Marcar pronto sem iniciar preparo",
-          description: "Permite pular a etapa 'em preparo' (útil em casas pequenas).",
+          description:
+            "Permite pular a etapa 'em preparo' (útil em casas pequenas).",
         },
         showDeliveredTicketsInKds: {
           label: "Mostrar entregues no KDS",
-          description: "Mantém tickets já entregues visíveis na tela da cozinha.",
+          description:
+            "Mantém tickets já entregues visíveis na tela da cozinha.",
         },
         allowReservationWithoutCustomer: {
           label: "Permitir reserva sem cliente",
-          description: "Quando desativado, toda reserva exige um cliente identificado.",
+          description:
+            "Quando desativado, toda reserva exige um cliente identificado.",
         },
         defaultReservationDurationMinutes: {
           label: "Duração padrão da reserva",
@@ -324,7 +351,8 @@ const ptBR = {
         },
         blockReservationConflict: {
           label: "Bloquear conflito de reserva",
-          description: "Impede duas reservas na mesma mesa em horários sobrepostos.",
+          description:
+            "Impede duas reservas na mesma mesa em horários sobrepostos.",
         },
         allowReservationWithoutTable: {
           label: "Permitir reserva sem mesa",
@@ -336,7 +364,8 @@ const ptBR = {
         },
         autoSetTableDirtyAfterSessionClose: {
           label: "Marcar suja ao fechar sessão",
-          description: "Ao fechar o atendimento, a mesa fica como suja automaticamente.",
+          description:
+            "Ao fechar o atendimento, a mesa fica como suja automaticamente.",
         },
         occupiedTableAlertMinutes: {
           label: "Alerta de mesa ocupada há muito tempo",
@@ -380,35 +409,43 @@ const ptBR = {
         },
         printCustomerBill: {
           label: "Imprimir conta do cliente",
-          description: "Habilita pré-conta, conta final e recibos na Central de Conta.",
+          description:
+            "Habilita pré-conta, conta final e recibos na Central de Conta.",
         },
         autoPrintKitchenOnOrderSent: {
           label: "Auto-imprimir cozinha ao enviar",
-          description: "Envia o ticket à cozinha automaticamente ao enviar o pedido.",
+          description:
+            "Envia o ticket à cozinha automaticamente ao enviar o pedido.",
         },
         autoPrintBarOnOrderSent: {
           label: "Auto-imprimir bar ao enviar",
-          description: "Abre automaticamente o documento do bar quando um novo ticket é enviado.",
+          description:
+            "Abre automaticamente o documento do bar quando um novo ticket é enviado.",
         },
         enableOperationalAlerts: {
           label: "Ativar alertas operacionais",
-          description: "Mostra alertas de atraso, mesa parada, conta aguardando, etc.",
+          description:
+            "Mostra alertas de atraso, mesa parada, conta aguardando, etc.",
         },
         enableSoundAlerts: {
           label: "Ativar som nos alertas",
-          description: "Toca um aviso sonoro quando entra um novo alerta. Ative com cuidado no salão.",
+          description:
+            "Toca um aviso sonoro quando entra um novo alerta. Ative com cuidado no salão.",
         },
         enableBrowserNotifications: {
           label: "Ativar notificações do navegador",
-          description: "Mostra uma notificação do sistema ao entrar um novo alerta (o navegador pedirá permissão).",
+          description:
+            "Mostra uma notificação do sistema ao entrar um novo alerta (o navegador pedirá permissão).",
         },
         requireStrongPassword: {
           label: "Exigir senha forte",
-          description: "Ao criar usuário ou redefinir senha, exige mín. 8 com maiúscula, minúscula e número.",
+          description:
+            "Ao criar usuário ou redefinir senha, exige mín. 8 com maiúscula, minúscula e número.",
         },
         sessionTimeoutMinutes: {
           label: "Tempo de sessão",
-          description: "Desconecta automaticamente após este tempo de inatividade. 0 = sem expiração.",
+          description:
+            "Desconecta automaticamente após este tempo de inatividade. 0 = sem expiração.",
         },
       },
     },
@@ -448,6 +485,17 @@ const ptBR = {
     },
     offline: {
       sendOrder: "Enviar pedido",
+      addItem: "Adicionar item",
+      updateItem: "Alterar item",
+      cancelItem: "Cancelar item",
+      cancelOrder: "Cancelar pedido",
+      tableStatus: "Alterar status da mesa",
+      transferTable: "Transferir mesa",
+      offline: "Sem conexão",
+      offlinePending_one: "Sem conexão · {{count}} pendente",
+      offlinePending_other: "Sem conexão · {{count}} pendentes",
+      offlineAria_one: "Sem conexão. {{count}} ação aguarda sincronização.",
+      offlineAria_other: "Sem conexão. {{count}} ações aguardam sincronização.",
       pending_one: "{{count}} pendente",
       pending_other: "{{count}} pendentes",
       pendingAria_one:
@@ -455,6 +503,12 @@ const ptBR = {
       pendingAria_other:
         "{{count}} ações aguardando conexão — toque para sincronizar",
       syncing: "Sincronizando…",
+      dropped_one: "{{count}} não aplicada",
+      dropped_other: "{{count}} não aplicadas",
+      droppedAria_one:
+        "{{count}} ação foi recusada pelo servidor. Toque para dispensar o aviso.",
+      droppedAria_other:
+        "{{count}} ações foram recusadas pelo servidor. Toque para dispensar o aviso.",
     },
     haptics: {
       enable: "Ativar vibração",
@@ -553,7 +607,8 @@ const ptBR = {
       readyBanner_other: "{{count}} itens prontos",
       readyBannerBody: "Retire na produção e confirme a entrega na operação.",
       ruleTitle: "Conta protegida pela regra de produção",
-      ruleBody: "O fechamento pode ser bloqueado enquanto houver item em preparo.",
+      ruleBody:
+        "O fechamento pode ser bloqueado enquanto houver item em preparo.",
       openKicker: "Abrir atendimento",
       openQuestion: "Quantas pessoas estão na mesa?",
       capacity: "Capacidade: {{seats}} lugares",
@@ -561,7 +616,8 @@ const ptBR = {
       openTable: "Abrir mesa",
       block: "Bloquear",
       dirtyTitle: "Mesa aguardando limpeza",
-      dirtyBody: "Libere a mesa quando ela estiver pronta para receber outra conta.",
+      dirtyBody:
+        "Libere a mesa quando ela estiver pronta para receber outra conta.",
       cleanAction: "Mesa limpa",
       blockedTitle: "Mesa bloqueada",
       blockedBody: "Libere a mesa quando ela puder voltar para a operação.",
@@ -596,7 +652,8 @@ const ptBR = {
       lineRemaining: "Restante",
       draftKicker: "Rascunho aberto",
       draftTitle: "Pedido ainda não enviado",
-      draftBody: "Você pode continuar ou cancelar sem precisar solicitar a conta.",
+      draftBody:
+        "Você pode continuar ou cancelar sem precisar solicitar a conta.",
       continue: "Continuar",
       cancelling: "Cancelando...",
       cancel: "Cancelar",
@@ -607,7 +664,8 @@ const ptBR = {
       receive: "Receber",
       resuming: "Retomando...",
       resumeBill: "Retomar conta",
-      resumeConfirm: "Esta mesa já tem pagamento registrado. Retomar para novo consumo?",
+      resumeConfirm:
+        "Esta mesa já tem pagamento registrado. Retomar para novo consumo?",
       transferTable: "Transferir mesa",
       finishing: "Finalizando...",
       finishTable: "Finalizar mesa",
@@ -650,6 +708,10 @@ const ptBR = {
       transferEmpty: "Nenhuma mesa livre para transferência.",
       transferring: "Transferindo...",
       transferConfirm: "Confirmar transferência",
+      statusQueued:
+        "Alteração aguardando conexão. O status atual continua visível até a confirmação do servidor.",
+      transferQueued:
+        "Transferência aguardando conexão. Permaneça na mesa de origem até a confirmação do servidor.",
       hintDraft: "Cancele ou envie o rascunho antes de solicitar a conta.",
       errors: {
         open: "Não foi possível abrir a mesa.",
@@ -698,6 +760,8 @@ const ptBR = {
       send: "Enviar para preparo",
       errors: {
         add: "Não foi possível adicionar.",
+        startDraftOnline:
+          "Conecte-se para iniciar o pedido. Só ações sobre um rascunho já criado podem aguardar sincronização.",
         send: "Falha ao enviar.",
         cancel: "Não foi possível cancelar o pedido.",
         removeItem: "Não foi possível remover o item.",
@@ -726,7 +790,8 @@ const ptBR = {
       errors: {
         noBill: "Conta não encontrada.",
         noAmount: "Informe um valor para receber.",
-        overCash: "Valor acima do restante só é permitido em dinheiro para cálculo de troco.",
+        overCash:
+          "Valor acima do restante só é permitido em dinheiro para cálculo de troco.",
         notRequested: "Feche a conta antes de registrar pagamento.",
         generic: "Não foi possível registrar.",
       },
@@ -734,7 +799,8 @@ const ptBR = {
     orders: {
       kicker: "Fila pessoal do turno",
       title: "Prioridades",
-      subtitle: "O que precisa sair da bancada, chegar à mesa ou ser recebido primeiro.",
+      subtitle:
+        "O que precisa sair da bancada, chegar à mesa ou ser recebido primeiro.",
       criticalActions: "ações críticas",
       ready: "Prontos",
       production: "Produção",
@@ -794,12 +860,15 @@ const ptBR = {
       bar: "Pulso do bar",
       lateHeadline_one: "{{count}} ticket fora do tempo",
       lateHeadline_other: "{{count}} tickets fora do tempo",
-      lateDetail: "A fila foi ordenada por urgência. Ataque os atrasos antes de puxar novos tickets.",
+      lateDetail:
+        "A fila foi ordenada por urgência. Ataque os atrasos antes de puxar novos tickets.",
       readyHeadline_one: "{{count}} pedido aguardando saída",
       readyHeadline_other: "{{count}} pedidos aguardando saída",
-      readyDetail: "Libere a expedição para evitar perda de temperatura e acúmulo na passarela.",
+      readyDetail:
+        "Libere a expedição para evitar perda de temperatura e acúmulo na passarela.",
       steadyHeadline: "Fluxo dentro do ritmo esperado",
-      steadyDetail: "{{preparing}} em preparo · média de {{average}} min no turno atual.",
+      steadyDetail:
+        "{{preparing}} em preparo · média de {{average}} min no turno atual.",
       calmHeadline: "Linha pronta para o próximo pedido",
       calmDetail: "Nenhum ticket ativo neste momento.",
     },
@@ -848,7 +917,8 @@ const ptBR = {
         high: "Alta",
         critical: "Crítica",
       },
-      pressureTitle: "Fila ativa: {{active}} · Atrasados: {{late}} · Média: {{average}} min",
+      pressureTitle:
+        "Fila ativa: {{active}} · Atrasados: {{late}} · Média: {{average}} min",
       summaryAria: "Resumo da produção",
       open: "Abertos",
       preparing: "Em preparo",
@@ -865,7 +935,8 @@ const ptBR = {
       filteredBody: "Ajuste o status ou a estação para ver outros preparos.",
       kitchenClear: "Cozinha em dia",
       barClear: "Bar em dia",
-      clearBody: "Fila limpa. Novos pedidos entram aqui automaticamente e já começam o preparo.",
+      clearBody:
+        "Fila limpa. Novos pedidos entram aqui automaticamente e já começam o preparo.",
       soundOn: "Som ligado",
       soundOff: "Som desligado",
     },
@@ -937,7 +1008,8 @@ const ptBR = {
     errors: {
       update: "Não foi possível atualizar o ticket.",
       notFound: "Ticket não encontrado. Atualize a fila.",
-      stateChanged: "O ticket já mudou de estado. Atualize a fila e tente novamente.",
+      stateChanged:
+        "O ticket já mudou de estado. Atualize a fila e tente novamente.",
       permission: "Você não tem permissão para executar esta ação.",
       unavailable: "A produção não respondeu. Tente novamente em instantes.",
     },
@@ -1026,13 +1098,39 @@ const ptBR = {
       occupied: "{{percent}}% ocupado",
       occupancyAria: "Ocupação do salão",
     },
+    operations: {
+      aria: "Operacoes da {{table}}",
+      kicker: "Operacao na planta",
+      seatReservation: "Sentar reserva: {{name}} - {{count}} pessoa(s)",
+      callNext: "Chamar {{name}}",
+      seatNext: "Sentar {{name}} - {{count}} pessoa(s)",
+      capacityMismatch: "Esta mesa nao comporta o grupo.",
+      transferTo: "Transferir atendimento",
+      selectFreeTable: "Escolha uma mesa livre",
+      noFreeTable: "Nenhuma mesa livre",
+      transfer: "Transferir",
+      mergeInto: "Consolidar na mesa",
+      selectOccupiedTable: "Escolha uma mesa ocupada",
+      noOccupiedTable: "Nenhum outro atendimento aberto",
+      merge: "Juntar atendimentos",
+      mergeConfirm:
+        "Consolidar a mesa {{from}} na {{to}}? A conta de origem sera encerrada e preservada no historico.",
+      transferReason: "Transferencia feita pela planta do salao",
+      mergeReason: "Consolidacao feita pela planta do salao",
+      called: "{{name}} foi chamado(a).",
+      seated: "{{name}} foi sentado(a) e o atendimento foi aberto.",
+      transferred: "Atendimento transferido com sucesso.",
+      merged: "Atendimentos consolidados com historico preservado.",
+      failed: "Nao foi possivel concluir a operacao.",
+    },
     list: {
       aria: "Mesas de {{layout}}",
       colTable: "Mesa",
       colStatus: "Estado",
       colService: "Atendimento",
       colBill: "Conta",
-      rowAria: "{{table}}, {{status}}. Selecionar; clique duas vezes para abrir.",
+      rowAria:
+        "{{table}}, {{status}}. Selecionar; clique duas vezes para abrir.",
       readyToReceive: "Pronta para receber",
       noActiveSession: "Sem sessão ativa",
       empty: "Nenhuma mesa configurada.",
@@ -1048,8 +1146,10 @@ const ptBR = {
     },
     hero: {
       kicker: "Inteligência ao vivo",
-      sourceLlmTitle: "Recomendação redigida pelo Claude sobre evidência real, validada pelo guard",
-      sourceRulesTitle: "Recomendação determinística sobre evidência real, validada pelo guard",
+      sourceLlmTitle:
+        "Recomendação redigida pelo Claude sobre evidência real, validada pelo guard",
+      sourceRulesTitle:
+        "Recomendação determinística sobre evidência real, validada pelo guard",
       sourceLlm: "IA · Claude",
       sourceRules: "IA · regras",
       actions_one: "{{count}} ação",
@@ -1071,7 +1171,8 @@ const ptBR = {
       staleSessions_other: "{{count}} sessões",
       releasingTables_one: "{{count}} mesa",
       releasingTables_other: "{{count}} mesas",
-      memory: "Memória da filial: {{decisions}} decisões · {{feedbacks}} vereditos",
+      memory:
+        "Memória da filial: {{decisions}} decisões · {{feedbacks}} vereditos",
       memoryAcceptance: "{{percent}}% aceitação",
       memoryResolved: "{{percent}}% resolvidas",
       memoryResolvedIn: "em ~{{minutes}}min",
@@ -1121,7 +1222,8 @@ const ptBR = {
       operateTable: "Operar mesa",
       dockCalm: "Salão em ritmo normal",
       seeQueue: "Ver fila",
-      navHint: "Ctrl e rolagem para zoom; arraste o piso ou use as setas para navegar; Enter abre a mesa.",
+      navHint:
+        "Ctrl e rolagem para zoom; arraste o piso ou use as setas para navegar; Enter abre a mesa.",
     },
     quick: {
       eyebrow: "Ação rápida",
@@ -1300,7 +1402,8 @@ const ptBR = {
         dataSection: "Dados",
         saveTableData: "Salvar dados da mesa",
         deleteTable: "Excluir mesa",
-        deleteTableHint: "Só funciona para mesa sem atendimento, reserva ou histórico.",
+        deleteTableHint:
+          "Só funciona para mesa sem atendimento, reserva ou histórico.",
         sessionOpen: "Sessão aberta",
         emptyTitle: "Selecione uma mesa",
         emptyBody: "Escolha uma mesa no mapa para operar ou editar.",
@@ -1327,7 +1430,8 @@ const ptBR = {
         summaryAria: "Resumo operacional por área",
       },
       actions: {
-        openSessionHint: "Esta mesa tem atendimento aberto. Para bloquear, liberar ou excluir, finalize a conta e feche a sessão.",
+        openSessionHint:
+          "Esta mesa tem atendimento aberto. Para bloquear, liberar ou excluir, finalize a conta e feche a sessão.",
         block: "Bloquear",
         release: "Liberar",
         clean: "Limpar mesa",
@@ -1341,12 +1445,16 @@ const ptBR = {
         createError: "Erro ao criar mesa.",
         tableUpdated: "Dados da mesa atualizados.",
         updateError: "Erro ao alterar mesa.",
-        hasSessionNoDelete: "Mesa com sessão ou histórico não deve ser excluída.",
-        confirmDelete: "Excluir {{table}}? Essa ação só deve ser usada para mesa criada por engano e sem histórico.",
+        hasSessionNoDelete:
+          "Mesa com sessão ou histórico não deve ser excluída.",
+        confirmDelete:
+          "Excluir {{table}}? Essa ação só deve ser usada para mesa criada por engano e sem histórico.",
         tableDeleted: "Mesa excluída.",
         deleteError: "Erro ao excluir mesa.",
         rearranged: "Layout reorganizado. Salve para persistir.",
         layoutSaved: "Layout salvo.",
+        layoutConflict:
+          "O mapa foi alterado por outra pessoa. A versao mais recente foi carregada; refaca sua edicao antes de salvar.",
         saveError: "Erro ao salvar layout.",
         objectRemoved: "Objeto removido do layout. Salve para persistir.",
       },
@@ -1375,7 +1483,8 @@ const ptBR = {
       amountReceived: "Valor recebido",
       invalidAmount: "Informe um valor de pagamento válido.",
       overRemaining: "Pagamento maior que o restante ({{amount}}).",
-      overRemainingDetail: "Pagamento maior que o valor restante. Restante: {{amount}}.",
+      overRemainingDetail:
+        "Pagamento maior que o valor restante. Restante: {{amount}}.",
     },
     header: {
       kicker: "Operação da mesa",
@@ -1452,7 +1561,8 @@ const ptBR = {
       deliverNow: "Entregar agora",
       searchPlaceholder: "Buscar no cardápio…",
       allCategories: "Tudo",
-      lockedPaymentStage: "Conta em fechamento. Retome o consumo na aba Conta para lançar novos itens.",
+      lockedPaymentStage:
+        "Conta em fechamento. Retome o consumo na aba Conta para lançar novos itens.",
       lockedGeneric: "Não é possível lançar itens agora.",
       addProductAria: "Adicionar {{name}} por {{price}}",
       customizeAria: "Personalizar {{name}}",
@@ -1506,7 +1616,8 @@ const ptBR = {
       blockTable: "Bloquear esta mesa e retirá-la da operação?",
       clearDraft: "Limpar todos os itens deste pedido?",
       cancelDraft: "Cancelar este pedido em rascunho?",
-      cancelEmptySession: "Cancelar este atendimento sem consumo? Esta ação não pode ser desfeita.",
+      cancelEmptySession:
+        "Cancelar este atendimento sem consumo? Esta ação não pode ser desfeita.",
     },
     toasts: {
       sessionExpired: "Sessão expirada. Faça login novamente.",
@@ -1626,11 +1737,13 @@ const ptBR = {
       openBody: "Informe quantas pessoas estão na mesa para começar.",
       productionEyebrow: "Produção",
       productionTitle: "Pedido em preparo",
-      productionBody: "Cozinha e bar atualizam esta mesa automaticamente. Novas rodadas continuam liberadas.",
+      productionBody:
+        "Cozinha e bar atualizam esta mesa automaticamente. Novas rodadas continuam liberadas.",
       kitchen: "Cozinha",
       bar: "Bar",
       ready: "Prontos",
-      productionNote: "Você pode lançar outro pedido agora. A conta fica disponível quando todos os itens forem entregues.",
+      productionNote:
+        "Você pode lançar outro pedido agora. A conta fica disponível quando todos os itens forem entregues.",
       inProgressEyebrow: "Atendimento em andamento",
       nextTitle: "O que a mesa precisa agora?",
       nextBody: "Continue o consumo ou avance para o fechamento.",
@@ -1640,8 +1753,10 @@ const ptBR = {
       paymentEyebrow: "Fechamento",
       paymentReceivedTitle: "Pagamento recebido",
       paymentReceiveTitle: "Receber pagamento",
-      paymentReceivedBody: "Conferência concluída. Feche a conta e encerre o atendimento.",
-      paymentReceiveBody: "Registre o recebimento real feito na maquininha, dinheiro ou Pix.",
+      paymentReceivedBody:
+        "Conferência concluída. Feche a conta e encerre o atendimento.",
+      paymentReceiveBody:
+        "Registre o recebimento real feito na maquininha, dinheiro ou Pix.",
       remainingLabel: "Valor restante",
       settledLabel: "Conta quitada",
       billTotal: "Total da conta: {{amount}}",
@@ -1748,7 +1863,8 @@ const ptBR = {
     flow: {
       kicker: "Ritmo do turno",
       title: "A operação, de ponta a ponta",
-      subtitle: "Volumes ao vivo por etapa. Uma leitura de ritmo, não um funil de conversão.",
+      subtitle:
+        "Volumes ao vivo por etapa. Uma leitura de ritmo, não um funil de conversão.",
       people: "Pessoas",
       peopleDetail: "no salão agora",
       service: "Atendimento",
@@ -1761,7 +1877,8 @@ const ptBR = {
     facts: {
       kicker: "Leitura essencial",
       title: "Sinais que mudam a próxima decisão",
-      subtitle: "Sem projeções artificiais: cada número aponta período e origem.",
+      subtitle:
+        "Sem projeções artificiais: cada número aponta período e origem.",
       decisionsNow: "Decisões agora",
       highPriority: "{{count}} de alta prioridade",
       queuePrioritized: "Fila operacional priorizada",
@@ -1824,12 +1941,14 @@ const ptBR = {
       impactIntegrity: "Confiabilidade do giro e dos indicadores",
       deliveryLateTitle_one: "{{count}} entrega está fora do prazo",
       deliveryLateTitle_other: "{{count}} entregas estão fora do prazo",
-      deliveryLateDetail: "A malha de delivery confirmou atraso e precisa de replanejamento.",
+      deliveryLateDetail:
+        "A malha de delivery confirmou atraso e precisa de replanejamento.",
       deliveryLateImpact: "Prazo prometido, retenção e custo da rota",
       deliveryLateSource: "Delivery · rotas marcadas como atrasadas",
       reviewRoutes: "Revisar rotas",
       cashClosedTitle: "Abra o caixa para consolidar o turno",
-      cashClosedDetail: "Sem um caixa aberto, faturamento e recebimentos não têm leitura corrente.",
+      cashClosedDetail:
+        "Sem um caixa aberto, faturamento e recebimentos não têm leitura corrente.",
       cashClosedImpact: "Conciliação financeira e fechamento do turno",
       cashClosedSource: "Caixa · nenhuma sessão atual",
       openCash: "Abrir caixa",
@@ -1848,16 +1967,20 @@ const ptBR = {
       confidence: "Confiança",
       origin: "Origem",
       evidenceToggle: "Ver evidências usadas",
-      humanNote: "A Sinapse recomenda; a decisão e a execução continuam sob controle humano.",
+      humanNote:
+        "A Sinapse recomenda; a decisão e a execução continuam sob controle humano.",
       prioritizeTable: "Priorize {{table}} antes do próximo giro.",
-      combinedSignals: "Sinais operacionais combinados colocaram esta mesa no topo da fila.",
+      combinedSignals:
+        "Sinais operacionais combinados colocaram esta mesa no topo da fila.",
       auditableSource: "Mesas, sessões e tickets · regras auditáveis",
       currentStatus: "Status atual: {{status}}.",
       deterministicScore: "Score determinístico: {{score}}/100.",
       openTable: "Abrir mesa",
       reorderRoutes: "Reordene as rotas com atraso confirmado.",
-      lateConfirmed_one: "{{count}} entrega foi marcada como atrasada pela leitura operacional.",
-      lateConfirmed_other: "{{count}} entregas foram marcadas como atrasadas pela leitura operacional.",
+      lateConfirmed_one:
+        "{{count}} entrega foi marcada como atrasada pela leitura operacional.",
+      lateConfirmed_other:
+        "{{count}} entregas foram marcadas como atrasadas pela leitura operacional.",
       confidenceConfirmed: "Alta · sinal confirmado",
       deliverySource: "Delivery · inteligência de rotas",
       lateRoutes_one: "{{count}} rota fora do prazo.",
@@ -1865,13 +1988,16 @@ const ptBR = {
       noTrafficGuess: "A recomendação não estima tráfego sem uma fonte válida.",
       openDelivery: "Abrir delivery",
       openCashTitle: "Abra o caixa antes de confiar no acumulado do turno.",
-      cashSuspended: "A leitura financeira está intencionalmente suspensa enquanto não existe caixa atual.",
+      cashSuspended:
+        "A leitura financeira está intencionalmente suspensa enquanto não existe caixa atual.",
       confidenceDirect: "Alta · estado direto",
       cashSource: "Caixa · sessão atual",
       noCashReturned: "Nenhum caixa aberto foi retornado.",
-      noInferredRevenue: "Faturamento e ticket médio não são inferidos sem pagamentos válidos.",
+      noInferredRevenue:
+        "Faturamento e ticket médio não são inferidos sem pagamentos válidos.",
       goToCash: "Ir para o caixa",
-      deliverReadyTitle: "Entregue os itens prontos antes de abrir nova frente.",
+      deliverReadyTitle:
+        "Entregue os itens prontos antes de abrir nova frente.",
       keepPaceTitle: "Mantenha a produção no ritmo atual.",
       inPrep_one: "{{count}} item em preparo",
       inPrep_other: "{{count}} itens em preparo",
@@ -1885,7 +2011,8 @@ const ptBR = {
       readyEvidence_other: "{{count}} prontos para entrega.",
       seeProduction: "Ver produção",
       keepWatchTitle: "Mantenha o ritmo e acompanhe o salão.",
-      noIntervention: "Nenhum sinal operacional exige intervenção neste momento.",
+      noIntervention:
+        "Nenhum sinal operacional exige intervenção neste momento.",
       countsSource: "Mesas, sessões e tickets",
       noActionableAlert: "Nenhum alerta acionável foi identificado.",
       freeTables_one: "{{count}} mesa livre agora.",
@@ -1916,7 +2043,8 @@ const ptBR = {
     horizons: {
       kicker: "Horizontes separados",
       title: "Agora, turno e tendência não são a mesma leitura",
-      subtitle: "A interface mantém dados vivos, acumulados e comparáveis em contextos distintos.",
+      subtitle:
+        "A interface mantém dados vivos, acumulados e comparáveis em contextos distintos.",
     },
     shiftPanel: {
       kicker: "Turno · acumulado",
@@ -1953,13 +2081,15 @@ const ptBR = {
       lastClose: "Último fechamento",
       baseForming: "Base em formação",
       noComparableClose: "Ainda não há um fechamento comparável válido.",
-      closeDifference: "Diferença entre o caixa esperado e o realizado no último fechamento.",
+      closeDifference:
+        "Diferença entre o caixa esperado e o realizado no último fechamento.",
       currentReference: "Referência atual, fora da tendência",
       noOpenConsumption: "Nenhum consumo aberto",
       shiftVolume: "Volume do turno, fora da tendência",
       deliveriesDone_one: "{{count}} entrega concluída",
       deliveriesDone_other: "{{count}} entregas concluídas",
-      honestyNote: "A central só mostrará uma curva quando existir série histórica suficiente; até lá, não fabrica direção.",
+      honestyNote:
+        "A central só mostrará uma curva quando existir série histórica suficiente; até lá, não fabrica direção.",
     },
     floor: {
       emptyTitle: "Seu salão começa aqui",
@@ -2086,17 +2216,21 @@ const ptBR = {
       backToChannels: "Voltar para canais",
       kicker: "Entrada omnicanal",
       channelQuestion: "Como o pedido chegou?",
-      dialogDescription: "Escolha o canal e informe os itens para criar o pedido.",
+      dialogDescription:
+        "Escolha o canal e informe os itens para criar o pedido.",
       closeAria: "Fechar novo pedido",
-      channelIntro: "Escolha o canal. Cozinha, bar, estoque, auditoria e IA recebem o mesmo pedido — só o atendimento muda.",
+      channelIntro:
+        "Escolha o canal. Cozinha, bar, estoque, auditoria e IA recebem o mesmo pedido — só o atendimento muda.",
       channelDineIn: "Mesa",
       channelDineInDesc: "Abrir o salão, selecionar a mesa e criar a comanda.",
       channelCounter: "Balcão",
       channelCounterDesc: "Consumo imediato ou atendimento rápido sem mesa.",
       channelTakeaway: "Retirada",
-      channelTakeawayDesc: "Produzir agora e identificar o cliente na retirada.",
+      channelTakeawayDesc:
+        "Produzir agora e identificar o cliente na retirada.",
       channelDelivery: "Entrega",
-      channelDeliveryDesc: "Endereço, taxa, produção e roteirização integrados.",
+      channelDeliveryDesc:
+        "Endereço, taxa, produção e roteirização integrados.",
       spine: "Pedido → produção → estoque → conclusão → indicadores → IA",
       customer: "Cliente",
       recommended: "recomendado",
@@ -2126,7 +2260,8 @@ const ptBR = {
       liveOff: "Atualização periódica",
       cancelSuccess: "Pedido cancelado e registrado na auditoria.",
       createSuccess: "Pedido criado e enviado à produção.",
-      deliveryCreated: "Entrega criada, enviada à produção e disponível nas rotas.",
+      deliveryCreated:
+        "Entrega criada, enviada à produção e disponível nas rotas.",
       ordersCount_one: "{{count}} pedido",
       ordersCount_other: "{{count}} pedidos",
       pageOf: "Página {{page}} de {{total}}",
@@ -2250,8 +2385,10 @@ const ptBR = {
     },
     workflow: {
       blockedSessionNotOpen: "A sessão da mesa não está aberta.",
-      blockedDraftOrder: "Existe um pedido em rascunho. Envie ou resolva o pedido primeiro.",
-      blockedProductionBeforeRequest: "Finalize a produção antes de pedir a conta.",
+      blockedDraftOrder:
+        "Existe um pedido em rascunho. Envie ou resolva o pedido primeiro.",
+      blockedProductionBeforeRequest:
+        "Finalize a produção antes de pedir a conta.",
       requestTitle: "Solicitar a conta",
       requestDescription: "Encerra novos pedidos e inicia o recebimento.",
       registerRemainingTitle: "Registrar pagamento restante",
@@ -2259,17 +2396,21 @@ const ptBR = {
       remainingOpen: "{{amount}} ainda em aberto.",
       alreadyPaid: "A conta já está integralmente paga.",
       closeBillTitle: "Fechar conta",
-      closeBillDescription: "Pagamento completo. A conta está pronta para fechamento.",
+      closeBillDescription:
+        "Pagamento completo. A conta está pronta para fechamento.",
       openAmount: "Ainda existe valor em aberto.",
       saleDoneTitle: "Venda concluída",
       saleDoneDescription: "Pedido, recebimento e conta estão encerrados.",
-      blockedProductionBeforeClose: "Finalize a produção antes de fechar a sessão.",
+      blockedProductionBeforeClose:
+        "Finalize a produção antes de fechar a sessão.",
       closeSessionTitle: "Fechar sessão",
       sessionClosedTitle: "Sessão encerrada",
-      closeSessionDescription: "A mesa será marcada como suja e seguirá para limpeza.",
+      closeSessionDescription:
+        "A mesa será marcada como suja e seguirá para limpeza.",
       sessionClosedDescription: "Conta e sessão concluídas.",
       cancelledTitle: "Conta cancelada",
-      cancelledDescription: "Consulte a timeline e a auditoria para entender o motivo.",
+      cancelledDescription:
+        "Consulte a timeline e a auditoria para entender o motivo.",
     },
     timeline: {
       title: "Timeline",
@@ -2298,7 +2439,8 @@ const ptBR = {
       liveOn: "Atualização ao vivo",
       liveOff: "Atualização periódica",
       cashClosedTitle: "Caixa fechado",
-      cashClosedBody: "Os pagamentos podem ser registrados, mas não entrarão em uma conferência de gaveta aberta.",
+      cashClosedBody:
+        "Os pagamentos podem ser registrados, mas não entrarão em uma conferência de gaveta aberta.",
       billsCount_one: "{{count}} conta",
       billsCount_other: "{{count}} contas",
       pageOf: "Página {{page}} de {{total}}",
@@ -2307,6 +2449,9 @@ const ptBR = {
       requestNote: "Conta solicitada pela Central de Conta",
       requestSuccess: "Conta solicitada. A mesa entrou em pagamento.",
       paymentSuccess: "Pagamento externo registrado.",
+      splitSuccess: "Divisão da conta atualizada.",
+      discountSuccess: "Desconto compensatório atualizado com auditoria.",
+      reversalSuccess: "Estorno registrado sem apagar o pagamento original.",
       closeBillSuccessSession: "Conta fechada. A sessão já pode ser encerrada.",
       closeBillSuccessSale: "Venda concluída e conciliada no financeiro.",
       sessionCloseNote: "Sessão encerrada pela Central de Conta",
@@ -2392,8 +2537,10 @@ const ptBR = {
       closeSession: "Fechar sessão",
       confirmCloseBill: "Fechar esta conta?",
       confirmCloseSession: "Fechar sessão da {{table}}?",
-      confirmCloseBillBody: "Depois disso ela não poderá receber novos pagamentos.",
-      confirmCloseSessionBody: "A mesa será marcada como suja e seguirá para limpeza.",
+      confirmCloseBillBody:
+        "Depois disso ela não poderá receber novos pagamentos.",
+      confirmCloseSessionBody:
+        "A mesa será marcada como suja e seguirá para limpeza.",
       cancel: "Cancelar",
       confirm: "Confirmar",
       billItems: "Itens da conta",
@@ -2419,6 +2566,46 @@ const ptBR = {
       empty: "Nenhum pagamento externo registrado.",
       user: "usuário {{id}}",
       received: "Recebido {{amount}} · troco {{change}}",
+      reversed: "{{amount}} estornado com lançamento compensatório",
+    },
+    split: {
+      title: "Dividir conta",
+      hint: "Cada pagamento pode quitar uma parte independente.",
+      wholeBill: "Conta inteira",
+      part: "Parte",
+      paid: "Paga",
+      mode: "Modo de divisão",
+      equal: "Igual por pessoa",
+      bySeat: "Por assento",
+      byItem: "Por item",
+      count: "Quantidade de partes",
+      names: "Nomes separados por vírgula (opcional)",
+      apply: "Aplicar divisão",
+      splitting: "Dividindo...",
+      itemHint:
+        "Distribua todas as unidades. Cada grupo precisa receber ao menos uma unidade.",
+      item: "Item",
+      group: "Parte {{index}}",
+      balance: "Saldo",
+      itemQuantity: "{{quantity}} un.",
+      itemAllocationAria: "{{item}}, quantidade da parte {{group}}",
+      allocated: "Completo",
+      balanceQuantity: "{{balance}} un.",
+      allocationIncomplete:
+        "A alocação deve usar exatamente todas as unidades e preencher todas as partes.",
+    },
+    adjustments: {
+      title: "Ajustes financeiros",
+      auditHint: "Descontos e estornos ficam na trilha de auditoria.",
+      discount: "Desconto / cortesia",
+      refund: "Estornar pagamento fechado",
+      void: "Cancelar pagamento",
+      amount: "Valor em R$",
+      reason: "Motivo obrigatório",
+      providerReference: "NSU / id do estorno no provedor",
+      selectPayment: "Selecione o pagamento",
+      apply: "Aplicar",
+      confirm: "Confirmar estorno",
     },
     pix: {
       button: "Pix integrado (QR)",
@@ -2448,8 +2635,10 @@ const ptBR = {
       amount: "Valor",
       note: "Observação",
       optional: "Opcional",
-      courtesyWarning: "Cortesia reduz o restante. Confirme a autorização antes de registrar.",
-      pendingWarning: "Pendente cria somente um registro e não reduz o saldo da conta.",
+      courtesyWarning:
+        "Cortesia reduz o restante. Confirme a autorização antes de registrar.",
+      pendingWarning:
+        "Pendente cria somente um registro e não reduz o saldo da conta.",
       clickAgain: "Clique novamente para confirmar.",
       received: "Valor recebido {{amount}}",
       change: "Troco {{amount}}",
@@ -2502,14 +2691,17 @@ const ptBR = {
       tabShifts: "Turnos",
       unlinkedWarningTitle_one: "{{count}} pagamento sem caixa vinculado",
       unlinkedWarningTitle_other: "{{count}} pagamentos sem caixa vinculado",
-      unlinkedWarningBody: "{{amount}} estão fora das conferências de caixa e precisam de revisão.",
+      unlinkedWarningBody:
+        "{{amount}} estão fora das conferências de caixa e precisam de revisão.",
       review: "Revisar",
       loadingTitle: "Carregando caixa...",
       loadingBody: "Consultando o período financeiro atual.",
       linkedSuccess_one: "{{count}} pagamento vinculado ao caixa.",
       linkedSuccess_other: "{{count}} pagamentos vinculados ao caixa.",
-      reviewedSuccess_one: "{{count}} pagamento marcado como conferido fora do caixa.",
-      reviewedSuccess_other: "{{count}} pagamentos marcados como conferidos fora do caixa.",
+      reviewedSuccess_one:
+        "{{count}} pagamento marcado como conferido fora do caixa.",
+      reviewedSuccess_other:
+        "{{count}} pagamentos marcados como conferidos fora do caixa.",
       ignoredSuccess_one: "{{count}} pagamento ignorado com justificativa.",
       ignoredSuccess_other: "{{count}} pagamentos ignorados com justificativa.",
       openSuccess: "Caixa aberto e movimento inicial registrado.",
@@ -2555,7 +2747,8 @@ const ptBR = {
       lastClose: "Último fechamento",
       noClose: "Nenhum fechamento registrado",
       drawerDifference: "Diferença da gaveta: {{amount}}",
-      externalNote: "Pagamentos externos continuam registrados nas contas, mas a conferência da gaveta depende de um caixa aberto.",
+      externalNote:
+        "Pagamentos externos continuam registrados nas contas, mas a conferência da gaveta depende de um caixa aberto.",
     },
     history: {
       loadingTitle: "Carregando histórico...",
@@ -2615,7 +2808,8 @@ const ptBR = {
       discounts: "Descontos",
       journeyKicker: "Jornada operacional",
       noneOpen: "Nenhum turno aberto",
-      openHint: "Abra um turno para agrupar caixa, contas e pedidos do período.",
+      openHint:
+        "Abra um turno para agrupar caixa, contas e pedidos do período.",
       name: "Nome do turno",
       namePlaceholder: "Ex.: Almoço",
       note: "Observação",
@@ -2673,7 +2867,8 @@ const ptBR = {
         title: "Fechar caixa",
         subtitle: "Confira a gaveta antes de encerrar o período.",
         physicalNoticeTitle: "Conte somente o dinheiro físico da gaveta",
-        physicalNoticeBody: "Pix, cartão, voucher e cortesia não entram no valor contado.",
+        physicalNoticeBody:
+          "Pix, cartão, voucher e cortesia não entram no valor contado.",
         expectedCash: "Dinheiro físico esperado na gaveta",
         countedCash: "Dinheiro físico contado na gaveta",
         countedPlaceholder: "R$ 0,00",
@@ -2686,7 +2881,8 @@ const ptBR = {
         methodsHint: "Compare o sistema com a maquininha, banco e vouchers.",
         confirmedAria: "Valor conferido de {{method}}",
         pendingTitle: "Pendências antes do fechamento",
-        pendingHint: "Contas em pagamento bloqueiam o fechamento. Sessões abertas geram aviso operacional.",
+        pendingHint:
+          "Contas em pagamento bloqueiam o fechamento. Sessões abertas geram aviso operacional.",
         pendingRequested: "Conta solicitada",
         pendingPartial: "Parcialmente paga",
         pendingPaidUnclosed: "Paga, não fechada",
@@ -2694,10 +2890,12 @@ const ptBR = {
         closingNote: "Observação do fechamento",
         requiredSuffix: "(obrigatória)",
         explainDifference: "Explique a sobra ou falta encontrada",
-        closeWarning: "Depois de fechado, este caixa não aceitará novos movimentos.",
+        closeWarning:
+          "Depois de fechado, este caixa não aceitará novos movimentos.",
         errorCounted: "Informe o dinheiro contado.",
         errorPendingBills: "Resolva as contas em pagamento antes de fechar.",
-        errorNoteRequired: "Explique a diferença da gaveta antes de fechar o caixa.",
+        errorNoteRequired:
+          "Explique a diferença da gaveta antes de fechar o caixa.",
         errorMethodValues: "Confira os valores informados por método.",
         errorCloseFailed: "Não foi possível fechar o caixa.",
         closing: "Fechando...",
@@ -2717,7 +2915,8 @@ const ptBR = {
       closedSuffix: "(fechado)",
       selected_one: "{{count}} selecionado",
       selected_other: "{{count}} selecionados",
-      reviewedOutsideTitle: "Confirma que estes pagamentos foram recebidos fora de uma gaveta de caixa",
+      reviewedOutsideTitle:
+        "Confirma que estes pagamentos foram recebidos fora de uma gaveta de caixa",
       reviewedOutside: "Conferido fora do caixa",
       linking: "Vinculando…",
       linkAction: "Vincular ao caixa",
@@ -2789,7 +2988,8 @@ const ptBR = {
       integrity: {
         title: "Sessão pendente",
         action: "Revisar atendimento",
-        detail: "Aberta há {{elapsed}}. Confirme ou encerre a sessão antes de usar o giro.",
+        detail:
+          "Aberta há {{elapsed}}. Confirme ou encerre a sessão antes de usar o giro.",
       },
     },
     cockpit: {
@@ -2840,8 +3040,10 @@ const ptBR = {
       onTrack: "no tempo ideal",
     },
     insights: {
-      staleSessions_one: "{{count}} sessão está aberta há mais de 12h. Revise antes de confiar no giro.",
-      staleSessions_other: "{{count}} sessões estão abertas há mais de 12h. Revise antes de confiar no giro.",
+      staleSessions_one:
+        "{{count}} sessão está aberta há mais de 12h. Revise antes de confiar no giro.",
+      staleSessions_other:
+        "{{count}} sessões estão abertas há mais de 12h. Revise antes de confiar no giro.",
       staleSessionsCta: "Revisar sessão",
       noOrder: "{{label}} está há {{elapsed}} sem pedido. Envie um garçom.",
       noOrderCta: "Atender",
@@ -2850,14 +3052,16 @@ const ptBR = {
       releasingSoon_one: "{{count}} mesa deve liberar nos próximos 15 min.",
       releasingSoon_other: "{{count}} mesas devem liberar nos próximos 15 min.",
       freeTables_one: "{{count}} mesa livre agora — bom momento para encaixe.",
-      freeTables_other: "{{count}} mesas livres agora — bom momento para encaixe.",
+      freeTables_other:
+        "{{count}} mesas livres agora — bom momento para encaixe.",
       avgTicket: "Ticket médio em {{amount}} no salão agora.",
       dirtyTable: "{{label}} aguardando limpeza para girar.",
       dirtyTableCta: "Liberar",
       calm: "Operação fluindo. Nenhuma ação urgente agora.",
     },
     summary: {
-      noTables: "Nenhuma mesa cadastrada ainda. Monte o salão no editor do mapa para começar.",
+      noTables:
+        "Nenhuma mesa cadastrada ainda. Monte o salão no editor do mapa para começar.",
       moodFull: "salão cheio",
       moodHealthy: "movimento saudável",
       moodQuiet: "movimento tranquilo",
@@ -2865,11 +3069,13 @@ const ptBR = {
       now: "Agora: {{mood}} — {{occupied}} de {{total}} mesas ocupadas ({{pct}}%), {{guests}} pessoas no salão.",
       risk: "Atenção: {{label}} com risco de insatisfação {{score}}% (confiança {{confidence}}%) — {{reason}}.",
       riskFallbackReason: "sinais combinados",
-      production: "Produção sob controle: {{preparing}} item(ns) em preparo e {{ready}} pronto(s) para entrega.",
+      production:
+        "Produção sob controle: {{preparing}} item(ns) em preparo e {{ready}} pronto(s) para entrega.",
       allClear: "Tudo fluindo: nenhuma mesa em risco e produção em dia.",
       avgTicketSuffix: " · ticket médio {{amount}}",
       cash: "Caixa do turno: {{amount}} em {{closed}} conta(s) fechada(s){{ticket}}.",
-      topConsumption: "Maior consumo agora: {{label}} com {{amount}} em aberto.",
+      topConsumption:
+        "Maior consumo agora: {{label}} com {{amount}} em aberto.",
     },
   },
   auth: {
@@ -2886,7 +3092,8 @@ const ptBR = {
       brandAria: "Restaurant OS, controle operacional para restaurantes",
       heroTitle: "Pessoas no centro.",
       heroTitleEm: "Operação no mesmo ritmo.",
-      heroLead: "Salão, cozinha e gestão trabalhando como uma equipe só — com contexto para decidir e liberdade para servir melhor.",
+      heroLead:
+        "Salão, cozinha e gestão trabalhando como uma equipe só — com contexto para decidir e liberdade para servir melhor.",
       flowAria: "Fluxo operacional",
       flowReceive: "Recebe",
       flowConnect: "Conecta",
@@ -2908,7 +3115,12 @@ const ptBR = {
       passwordPlaceholder: "Digite sua senha",
       passwordMin: "A senha deve ter pelo menos 6 caracteres.",
       forgot: "Esqueci a senha",
-      forgotInfo: "A recuperação é administrada pela sua operação. Solicite uma nova senha ao administrador responsável.",
+      forgotInfo:
+        "Se a conta estiver ativa, as instruções de recuperação serão enviadas.",
+      forgotDevInfo: "Link de desenvolvimento: {{url}}",
+      recoveryEmailRequired:
+        "Informe o e-mail da conta para recuperar o acesso.",
+      recoverySending: "Enviando…",
       hidePassword: "Ocultar senha",
       showPassword: "Mostrar senha",
       capsLock: "Caps Lock está ativado",
@@ -2918,9 +3130,29 @@ const ptBR = {
       failed: "Não foi possível entrar.",
       securityNote: "Sessão protegida, acesso por perfil e ações registradas.",
     },
+    accountAction: {
+      inviteTitle: "Ative seu acesso",
+      inviteBody:
+        "Defina sua própria senha para concluir o convite. O operador da plataforma nunca vê essa credencial.",
+      resetTitle: "Crie uma nova senha",
+      resetBody: "Este link é de uso único e possui validade limitada.",
+      invalidLink: "O link está ausente ou inválido.",
+      passwordLabel: "Nova senha",
+      confirmLabel: "Confirme a nova senha",
+      passwordMin: "Use pelo menos 8 caracteres.",
+      passwordMismatch: "As senhas não coincidem.",
+      failed: "Não foi possível concluir a alteração.",
+      saving: "Salvando…",
+      save: "Salvar senha",
+      completeTitle: "Senha definida com segurança",
+      completeBody:
+        "O link foi consumido e todas as sessões anteriores foram revogadas.",
+      goToLogin: "Ir para o login",
+    },
     mfa: {
       title: "Confirme sua identidade",
-      subtitle: "Use o autenticador ou um dos seus códigos de recuperação para continuar.",
+      subtitle:
+        "Use o autenticador ou um dos seus códigos de recuperação para continuar.",
       stepTitle: "Segunda etapa de segurança",
       stepSubtitle: "Escolha como deseja confirmar este acesso.",
       methodAria: "Método de confirmação",
@@ -2939,10 +3171,12 @@ const ptBR = {
     },
     stepUp: {
       title: "Confirmação de segurança",
-      subtitle: "Esta ação altera dados sensíveis e exige uma verificação recente.",
+      subtitle:
+        "Esta ação altera dados sensíveis e exige uma verificação recente.",
       checking: "Verificando sua proteção MFA…",
       disabledTitle: "Ative o MFA antes de continuar",
-      disabledBody: "Acesse Configurações › Segurança, conclua a ativação e tente esta operação novamente.",
+      disabledBody:
+        "Acesse Configurações › Segurança, conclua a ativação e tente esta operação novamente.",
       understood: "Entendi",
       errorTitle: "Não foi possível iniciar a confirmação",
       statusFailed: "Não foi possível verificar o estado do MFA.",
@@ -2955,12 +3189,15 @@ const ptBR = {
     recovery: {
       kicker: "Proteção da conta",
       title: "Guarde seus códigos de recuperação",
-      subtitle: "Eles são a sua única alternativa se você perder o acesso ao autenticador. Cada código funciona uma vez.",
-      warning: "Esta lista não poderá ser exibida novamente. Salve-a agora em um gerenciador de senhas ou local seguro.",
+      subtitle:
+        "Eles são a sua única alternativa se você perder o acesso ao autenticador. Cada código funciona uma vez.",
+      warning:
+        "Esta lista não poderá ser exibida novamente. Salve-a agora em um gerenciador de senhas ou local seguro.",
       listAria: "Códigos de recuperação",
       copied: "Códigos copiados",
       copyAll: "Copiar todos",
-      copyBlocked: "O navegador bloqueou a cópia. Selecione e copie os códigos manualmente.",
+      copyBlocked:
+        "O navegador bloqueou a cópia. Selecione e copie os códigos manualmente.",
       ack: "Confirmei que os códigos estão guardados em local seguro.",
       finishReauth: "Concluir e entrar novamente",
       finish: "Concluir",
@@ -3176,9 +3413,12 @@ const ptBR = {
     },
     thoughts: {
       actionReady: "Ação pronta (1 clique): {{title}} — {{description}}",
-      forecastFill_one: "Previsão: o salão lota em ~{{minutes}}min — {{count}} mesa deve liberar antes.",
-      forecastFill_other: "Previsão: o salão lota em ~{{minutes}}min — {{count}} mesas devem liberar antes.",
-      occupancy: "Salão com {{pct}}% de ocupação — {{guests}} pessoas na casa agora.",
+      forecastFill_one:
+        "Previsão: o salão lota em ~{{minutes}}min — {{count}} mesa deve liberar antes.",
+      forecastFill_other:
+        "Previsão: o salão lota em ~{{minutes}}min — {{count}} mesas devem liberar antes.",
+      occupancy:
+        "Salão com {{pct}}% de ocupação — {{guests}} pessoas na casa agora.",
       noTables: "Nenhuma mesa aberta no momento — operação em repouso.",
       production: "Produção: {{preparing}}, {{ready}}.",
       productionPreparing_one: "{{count}} item em preparo",
@@ -3186,9 +3426,12 @@ const ptBR = {
       productionReady_one: "{{count}} pronto para entrega",
       productionReady_other: "{{count}} prontos para entrega",
       idleProduction: "Cozinha e bar sem fila no momento.",
-      stockRisk_one: "Estoque: {{count}} ingrediente em risco de ruptura pela curva de consumo.",
-      stockRisk_other: "Estoque: {{count}} ingredientes em risco de ruptura pela curva de consumo.",
-      menuSummary: "Cardápio: {{stars}}, {{plowhorses}}, {{dogs}} — margem × popularidade.",
+      stockRisk_one:
+        "Estoque: {{count}} ingrediente em risco de ruptura pela curva de consumo.",
+      stockRisk_other:
+        "Estoque: {{count}} ingredientes em risco de ruptura pela curva de consumo.",
+      menuSummary:
+        "Cardápio: {{stars}}, {{plowhorses}}, {{dogs}} — margem × popularidade.",
       menuStars_one: "{{count}} estrela",
       menuStars_other: "{{count}} estrelas",
       menuPlowhorses_one: "{{count}} cavalo de carga",
@@ -3196,17 +3439,20 @@ const ptBR = {
       menuDogs_one: "{{count}} abacaxi",
       menuDogs_other: "{{count}} abacaxis",
       dailySummary: "Resumo do dia — {{narrative}}",
-      recall: "Memória: isso lembra {{date}} ({{similarity}}% parecido) — {{note}}.",
+      recall:
+        "Memória: isso lembra {{date}} ({{similarity}}% parecido) — {{note}}.",
       selfAssessment: "Autoavaliação: {{headline}}",
-      sleepDiscovery: "Descoberta no \"sono\": {{statement}}",
+      sleepDiscovery: 'Descoberta no "sono": {{statement}}',
       initiative: "Iniciativa — a Sinapse chama: {{title}}. {{message}}",
     },
     memoryLabel: {
       title: "MEMÓRIA VIVA",
       acceptance: "{{pct}}% aceitação",
-      summary: "{{records}} registros ({{decisions}} decisões · {{feedbacks}} vereditos)",
+      summary:
+        "{{records}} registros ({{decisions}} decisões · {{feedbacks}} vereditos)",
       resolvedReal: "{{pct}}% resolvidas no mundo real · sem clique humano",
-      resolvedRealWithTime: "{{pct}}% resolvidas no mundo real em ~{{minutes}}min · sem clique humano",
+      resolvedRealWithTime:
+        "{{pct}}% resolvidas no mundo real em ~{{minutes}}min · sem clique humano",
       stayPattern: "normal da casa: permanência mediana de {{minutes}}min",
     },
     header: {
@@ -3344,7 +3590,8 @@ const ptBR = {
       },
       header: {
         kicker: "{{name}} · IA OPERACIONAL",
-        subtitle: "A inteligência viva do Restaurant OS — dez agentes lendo a operação em tempo real, rastreáveis à verdade do salão.",
+        subtitle:
+          "A inteligência viva do Restaurant OS — dez agentes lendo a operação em tempo real, rastreáveis à verdade do salão.",
         state: "Estado",
         pulseUnit: "eventos / 10min",
         acceptance: "aceitação IA",
@@ -3352,17 +3599,20 @@ const ptBR = {
       },
       impact: {
         title: "Impacto da {{name}} · últimos {{days}} dias",
-        subtitle: "Valor que se concretizou no mundo real (não estimativa de atividade).",
+        subtitle:
+          "Valor que se concretizou no mundo real (não estimativa de atividade).",
         timeProtected: "tempo operacional protegido",
         turnProtected: "giro de mesa protegido",
         realized: "{{resolved}}/{{observed}} concretizadas",
-        footBase: "Base: desfecho observado das recomendações + ticket médio real da casa",
+        footBase:
+          "Base: desfecho observado das recomendações + ticket médio real da casa",
         footTail: "R$ = 25% do ticket por giro liberado (conservador).",
       },
       llmBanner: {
         title: "{{name}} em modo local.",
         before: "Sem a chave do Claude (",
-        after: "), a IA responde por regras — sem o raciocínio completo. Configure a chave no deploy (Railway) para ligar a inteligência de verdade.",
+        after:
+          "), a IA responde por regras — sem o raciocínio completo. Configure a chave no deploy (Railway) para ligar a inteligência de verdade.",
       },
       vitals: {
         title: "Sinais vitais",
@@ -3388,7 +3638,8 @@ const ptBR = {
         reinforce_one: "reforçar +{{count}}",
         reinforce_other: "reforçar +{{count}}",
         peak: "Pico da janela: {{waiters}} no salão e {{kitchen}} na cozinha em +{{min}}min.",
-        empty: "Sem previsão de ocupação ainda — a escala aparece junto com o padrão da casa.",
+        empty:
+          "Sem previsão de ocupação ainda — a escala aparece junto com o padrão da casa.",
       },
       forecast: {
         title: "Previsão do salão",
@@ -3405,7 +3656,8 @@ const ptBR = {
         accuracy_other: "Mira medida: erra ±{{count}} mesas em média",
         accuracyDirection: " · acerta a direção {{pct}}%",
         accuracySamples: "({{count}} previsões medidas)",
-        empty: "A previsão nasce do histórico da casa — o monitor de padrões ainda está coletando.",
+        empty:
+          "A previsão nasce do histórico da casa — o monitor de padrões ainda está coletando.",
       },
       learning: {
         title: "Memória de aprendizado",
@@ -3427,7 +3679,8 @@ const ptBR = {
         ticketPrefix: "Ticket",
         kindRate_one: "{{pct}}% · {{count}} veredito",
         kindRate_other: "{{pct}}% · {{count}} vereditos",
-        empty: "A IA ainda não recebeu vereditos suficientes nesta janela — cada \"Resolver\" ou \"Ignorar\" vira memória e recalibra os próximos briefings.",
+        empty:
+          'A IA ainda não recebeu vereditos suficientes nesta janela — cada "Resolver" ou "Ignorar" vira memória e recalibra os próximos briefings.',
         adjustments: "Ajustes aplicados no último briefing:",
       },
       credit: {
@@ -3438,7 +3691,8 @@ const ptBR = {
       observed: {
         title: "Associação observada",
         note: "· aceites vs. não aceites; não prova causalidade",
-        empty: "A IA já mede o desfecho, mas ainda faltam aceites/rejeições para comparar os grupos. Cada \"Aplicar\" ou feedback melhora a leitura, ainda sujeita a viés de seleção e outros confundidores.",
+        empty:
+          'A IA já mede o desfecho, mas ainda faltam aceites/rejeições para comparar os grupos. Cada "Aplicar" ou feedback melhora a leitura, ainda sujeita a viés de seleção e outros confundidores.',
       },
       autonomy: {
         title: "Escada de autonomia",
@@ -3476,8 +3730,10 @@ const ptBR = {
         emptyTitle: "Operação sob controle",
         emptyRefused: "A IA recusou-se a afirmar: sem evidência suficiente.",
         emptyOk: "Nada crítico agora.",
-        refused_one: "{{count}} afirmação recusada pelo guard — evidência ausente ou inexistente.",
-        refused_other: "{{count}} afirmações recusadas pelo guard — evidência ausente ou inexistente.",
+        refused_one:
+          "{{count}} afirmação recusada pelo guard — evidência ausente ou inexistente.",
+        refused_other:
+          "{{count}} afirmações recusadas pelo guard — evidência ausente ou inexistente.",
       },
       council: {
         modalTitle: "Conselho da {{name}}",
@@ -3493,13 +3749,15 @@ const ptBR = {
         benchmarkTitle: "Benchmark da rede",
         benchmarkSubtitle: "{{count}} filiais do grupo",
         memoryTitle: "Memória episódica",
-        memorySubtitle: "Os casos que a {{name}} viveu — e o que ela recorda agora",
+        memorySubtitle:
+          "Os casos que a {{name}} viveu — e o que ela recorda agora",
         metacognitionTitle: "O que a IA sabe (e não sabe)",
         metacognitionSubtitle: "A autoavaliação honesta da {{name}}",
         discoveriesTitle: "O que a IA descobriu",
         discoveriesSubtitle: "Padrões observacionais detectados no histórico",
         initiativeTitle: "Iniciativa da {{name}}",
-        initiativeSubtitle: "Quando a IA te procura — e como você controla isso",
+        initiativeSubtitle:
+          "Quando a IA te procura — e como você controla isso",
       },
     },
     chat: {
@@ -3527,7 +3785,8 @@ const ptBR = {
       history: "Histórico",
       agentsTitle: "Os agentes que sustentam cada resposta",
       emptyTitle: "A {{name}} conhece a operação inteira.",
-      emptyBody: "Pergunte sobre o salão, a previsão, o padrão da casa ou o que fazer agora. Seis agentes leem a verdade viva e cada resposta cita a evidência que a sustenta.",
+      emptyBody:
+        "Pergunte sobre o salão, a previsão, o padrão da casa ou o que fazer agora. Seis agentes leem a verdade viva e cada resposta cita a evidência que a sustenta.",
       consulted: "consultados",
       thinking: "A {{name}} está pensando…",
       sourceLlm: "Claude · sobre evidência real",
@@ -3536,12 +3795,14 @@ const ptBR = {
       historyAria: "Histórico de conversas",
       previousChats: "Conversas anteriores",
       close: "Fechar",
-      historyEmpty: "Nenhuma conversa ainda. Faça uma pergunta e ela aparece aqui.",
+      historyEmpty:
+        "Nenhuma conversa ainda. Faça uma pergunta e ela aparece aqui.",
       localModeSuffix: " · modo local",
       todayAt: "hoje {{time}}",
     },
     benchmark: {
-      empty: "Ainda não há perfil operacional suficiente nas filiais — a rede aparece aqui assim que cada filial acumular histórico (o monitor de padrões está coletando).",
+      empty:
+        "Ainda não há perfil operacional suficiente nas filiais — a rede aparece aqui assim que cada filial acumular histórico (o monitor de padrões está coletando).",
       networkAvg: "Média da rede ({{withData}} de {{branches}} filiais)",
       stayMin: "Permanência {{min}}min",
       ticketValue: "Ticket {{value}}",
@@ -3594,9 +3855,12 @@ const ptBR = {
       seenSince: "revista {{count}}× · desde {{date}}",
       signalStrength: "força do sinal {{score}}/100",
       emptyTitle: "A Sinapse ainda está dormindo sobre os dados",
-      emptyBody: "Conforme o histórico cresce, ela detecta padrões observacionais e destaca os que reaparecem em novas consolidações.",
-      headCount: "{{total}} padrão(ões) observado(s) · {{recurring}} recorrente(s)",
-      headBody: "A Sinapse revê o histórico e encontra associações recorrentes. Elas informam sugestões, mas não são tratadas como prova de causa.",
+      emptyBody:
+        "Conforme o histórico cresce, ela detecta padrões observacionais e destaca os que reaparecem em novas consolidações.",
+      headCount:
+        "{{total}} padrão(ões) observado(s) · {{recurring}} recorrente(s)",
+      headBody:
+        "A Sinapse revê o histórico e encontra associações recorrentes. Elas informam sugestões, mas não são tratadas como prova de causa.",
       foot: "Padrões observacionais derivados do perfil operacional — podem refletir confundidores e somem quando o sinal deixa de reaparecer.",
     },
     initiative: {
@@ -3609,7 +3873,8 @@ const ptBR = {
       calledYou: "A Sinapse te chamou {{count}}×",
       onNothingUrgent: "Proatividade ligada — nada urgente agora",
       off: "Proatividade desligada",
-      explainer: "A IA só interrompe quando vale: previsão de lotação, um caso passado ruim parecido, movimento fora do padrão ou sobrecarga. Sempre rastreável.",
+      explainer:
+        "A IA só interrompe quando vale: previsão de lotação, um caso passado ruim parecido, movimento fora do padrão ou sobrecarga. Sempre rastreável.",
       noActiveNudges: "Sem avisos ativos. A Sinapse está vigiando em silêncio.",
       doNotDisturb: "Não incomodar",
       nightQuiet: "Silêncio noturno (00h–06h)",
@@ -3644,10 +3909,12 @@ const ptBR = {
       resolved: "resolveu",
       didNotWork: "não deu certo",
       recalling: "A Sinapse está lembrando",
-      emptyRecall: "Nada parecido com agora na memória — a situação atual é nova para a Sinapse.",
+      emptyRecall:
+        "Nada parecido com agora na memória — a situação atual é nova para a Sinapse.",
       timelineHead: "Linha do tempo · {{count}} episódio(s) vivido(s)",
       recalledTimes: "lembrado {{count}}×",
-      emptyTimeline: "A memória episódica está começando — a Sinapse guarda cada situação notável (lotação, atraso, uma ação que deu certo) para recordar depois.",
+      emptyTimeline:
+        "A memória episódica está começando — a Sinapse guarda cada situação notável (lotação, atraso, uma ação que deu certo) para recordar depois.",
     },
     menu: {
       quadrant: {
@@ -3666,12 +3933,15 @@ const ptBR = {
       activeDishes: "pratos ativos",
       salesWindow: "vendas · {{days}}d",
       withCost: "com custo (classificados)",
-      missingCost_one: "{{count}} prato sem custo cadastrado — cadastre o custo para entrar na matriz.",
-      missingCost_other: "{{count}} pratos sem custo cadastrado — cadastre o custo para entrar na matriz.",
+      missingCost_one:
+        "{{count}} prato sem custo cadastrado — cadastre o custo para entrar na matriz.",
+      missingCost_other:
+        "{{count}} pratos sem custo cadastrado — cadastre o custo para entrar na matriz.",
       moreDishes: "+{{count}} pratos",
       emptyQuadrant: "Nenhum prato aqui.",
       footBefore: "Corte de margem: contribuição média de",
-      footAfter: "por prato · popularidade acima de {{pct}}% da venda é \"alta\".",
+      footAfter:
+        'por prato · popularidade acima de {{pct}}% da venda é "alta".',
     },
     metacognition: {
       trust: {
@@ -3690,9 +3960,12 @@ const ptBR = {
       ingredients: "ingredientes",
       inRupture: "em ruptura",
       onWatch: "em vigília",
-      summaryNote: "Consumo estimado pela venda × receita · janela {{days}}d · alvo {{target}}d de cobertura",
-      noRecipes: "Sem ingredientes com receita cadastrada — cadastre receitas (produto → ingredientes) para a IA prever ruptura.",
-      healthy: "Estoque saudável — nenhum ingrediente em risco de ruptura no ritmo atual.",
+      summaryNote:
+        "Consumo estimado pela venda × receita · janela {{days}}d · alvo {{target}}d de cobertura",
+      noRecipes:
+        "Sem ingredientes com receita cadastrada — cadastre receitas (produto → ingredientes) para a IA prever ruptura.",
+      healthy:
+        "Estoque saudável — nenhum ingrediente em risco de ruptura no ritmo atual.",
     },
   },
   menu: {
@@ -3773,7 +4046,8 @@ const ptBR = {
       sortOrder: "Ordem de exibição",
       activeLabel: "Categoria ativa",
       activeHint: "Produtos desta categoria podem aparecer no pedido",
-      inactiveWarning: "Os produtos serão preservados, mas deixarão de aparecer em novos pedidos enquanto a categoria estiver inativa.",
+      inactiveWarning:
+        "Os produtos serão preservados, mas deixarão de aparecer em novos pedidos enquanto a categoria estiver inativa.",
       save: "Salvar categoria",
       errors: {
         nameRequired: "Informe um nome para a categoria.",
@@ -3790,7 +4064,8 @@ const ptBR = {
         availabilityOn: "{{name}} disponível para venda.",
         availabilityOff: "{{name}} marcado como indisponível.",
         deactivated: "Produto inativado e preservado no histórico.",
-        reactivated: "Produto reativado. Revise a disponibilidade antes da venda.",
+        reactivated:
+          "Produto reativado. Revise a disponibilidade antes da venda.",
       },
       accessHint: "Seu perfil não pode visualizar produtos e categorias.",
       kicker: "Gestão do que é vendido",
@@ -3814,7 +4089,8 @@ const ptBR = {
     ops: {
       panelAria: "Operacao do cardapio",
       visibility: "Visibilidade no pedido",
-      visibleSummary: "{{visible}} de {{total}} produto(s) ativo(s) aparecem para venda agora.",
+      visibleSummary:
+        "{{visible}} de {{total}} produto(s) ativo(s) aparecem para venda agora.",
       priorityActions: "Acoes prioritarias",
       ready: "Cardapio pronto para venda.",
       priority: {
@@ -3925,7 +4201,8 @@ const ptBR = {
       prepTimePlaceholder: "ex.: 5",
       imageUrl: "URL da imagem",
       marginPreview: "Margem estimada",
-      stationWarning: "Produto comum sem estação não poderá ser vendido até receber um destino de produção.",
+      stationWarning:
+        "Produto comum sem estação não poderá ser vendido até receber um destino de produção.",
       activeLabel: "Produto ativo",
       activeHint: "Faz parte do cardápio atual",
       availableLabel: "Disponível agora",
@@ -3935,7 +4212,8 @@ const ptBR = {
         nameRequired: "Informe um nome para o produto.",
         priceNegative: "O preço não pode ser negativo.",
         costNegative: "O custo não pode ser negativo.",
-        prepTimeRequired: "Informe o tempo de preparo (mín. 1 min) — ele controla o timer da cozinha/bar.",
+        prepTimeRequired:
+          "Informe o tempo de preparo (mín. 1 min) — ele controla o timer da cozinha/bar.",
         saveFailed: "Revise os dados e tente novamente.",
       },
     },
@@ -3955,7 +4233,8 @@ const ptBR = {
       instructions: "Instruções internas",
       instructionsPlaceholder: "Etapas ou observações de preparo",
       save: "Salvar ficha",
-      emptyHint: "Cadastre os insumos para calcular custo e descontar estoque automaticamente na entrega.",
+      emptyHint:
+        "Cadastre os insumos para calcular custo e descontar estoque automaticamente na entrega.",
       edit: "Editar composição",
       updated: "Ficha técnica atualizada.",
       errors: {
@@ -4142,7 +4421,8 @@ const ptBR = {
         activeHint: "Disponível em receitas e movimentações",
         errors: {
           nameRequired: "Informe o nome do ingrediente.",
-          valuesPositive: "Estoque, mínimo e custo precisam ser valores positivos.",
+          valuesPositive:
+            "Estoque, mínimo e custo precisam ser valores positivos.",
           saveFailed: "Revise os dados e tente novamente.",
         },
       },
@@ -4469,7 +4749,8 @@ const ptBR = {
   },
   api: {
     errors: {
-      network: "Não foi possível conectar ao servidor. Verifique se a API está em execução.",
+      network:
+        "Não foi possível conectar ao servidor. Verifique se a API está em execução.",
       http: "Erro HTTP {{status}} em {{path}}",
     },
   },
@@ -4502,10 +4783,12 @@ const ptBR = {
       vehicleEnRouteAria: "{{courier}}, em rota para {{customer}}",
       vehicleReturningAria: "{{courier}}, retornando ao restaurante",
       mapboxLoading: "Carregando o mapa…",
-      mapboxError: "Não foi possível carregar o mapa. Verifique o token público configurado.",
+      mapboxError:
+        "Não foi possível carregar o mapa. Verifique o token público configurado.",
     },
     routes: {
-      noOrigin: "Esta filial ainda não tem coordenadas de origem. Rode o seed de entregas.",
+      noOrigin:
+        "Esta filial ainda não tem coordenadas de origem. Rode o seed de entregas.",
       mapLayersAria: "Camadas do mapa",
       toggleDeliveredTitle: "Mostrar ou ocultar entregas concluídas",
       deliveredToggle: "Entregues",
@@ -4601,9 +4884,11 @@ const ptBR = {
       tendered: "Dinheiro entregue pelo cliente",
       change: "Troco",
       proofNote: "Comprovante ou observação",
-      proofPlaceholder: "Ex.: Pix conferido, recebido por Maria, sem intercorrências",
+      proofPlaceholder:
+        "Ex.: Pix conferido, recebido por Maria, sem intercorrências",
       ruleTitle: "A Sinapse vai interligar esta baixa.",
-      ruleText: "O recebimento entra no caixa aberto, o pedido é encerrado e o motoboy inicia o retorno. A distância final só fecha quando ele voltar à loja.",
+      ruleText:
+        "O recebimento entra no caixa aberto, o pedido é encerrado e o motoboy inicia o retorno. A distância final só fecha quando ele voltar à loja.",
       cancel: "Cancelar",
       settling: "Baixando...",
       confirm: "Receber e baixar pedido",
@@ -4717,14 +5002,17 @@ const ptBR = {
     },
     location: {
       title: "Localização da entrega",
-      subtitle: "Endereço real da loja — o mapa de Rotas & Entregas centraliza aqui automaticamente.",
-      noOrigin: "Nenhuma origem definida — o mapa não sabe de onde saem as entregas.",
+      subtitle:
+        "Endereço real da loja — o mapa de Rotas & Entregas centraliza aqui automaticamente.",
+      noOrigin:
+        "Nenhuma origem definida — o mapa não sabe de onde saem as entregas.",
       addressPlaceholder: "Ex.: Av. Paulista, 1578, São Paulo",
       addressAria: "Endereço de origem das entregas",
       locating: "Localizando…",
       saved: "Salvo!",
       locateAndSave: "Localizar e salvar",
-      notFound: "Endereço não encontrado. Seja mais específico (rua, número, cidade).",
+      notFound:
+        "Endereço não encontrado. Seja mais específico (rua, número, cidade).",
       zonesTitle: "Zonas de entrega (taxa por distância)",
       maxRadius: "Raio máx.",
       zoneUpTo: "até",
@@ -4737,7 +5025,8 @@ const ptBR = {
     },
     new: {
       title: "Nova entrega",
-      description: "Informe o cliente, o endereço e os itens para criar a entrega.",
+      description:
+        "Informe o cliente, o endereço e os itens para criar a entrega.",
       closeAria: "Fechar nova entrega",
       customer: "Cliente",
       customerPlaceholder: "Nome do cliente",
@@ -4758,13 +5047,15 @@ const ptBR = {
       feePart: "+ {{fee}} entrega",
       creating: "Criando…",
       create: "Criar entrega",
-      createError: "Não foi possível criar. Verifique o endereço (rua, número, cidade).",
+      createError:
+        "Não foi possível criar. Verifique o endereço (rua, número, cidade).",
     },
   },
   customers: {
     kicker: "Pessoas",
     title: "Clientes",
-    subtitle: "Quem é o cliente, quando veio e o que prefere — tudo em um lugar.",
+    subtitle:
+      "Quem é o cliente, quando veio e o que prefere — tudo em um lugar.",
     newCustomer: "Novo cliente",
     noAccessTitle: "Sem acesso aos clientes",
     noAccessText: "Você não tem permissão para visualizar a base de clientes.",
@@ -4775,7 +5066,8 @@ const ptBR = {
     loading: "Carregando clientes…",
     emptyTitle: "Nenhum cliente encontrado",
     emptySearchHint: "Tente outro termo de busca.",
-    emptyCreateHint: "Crie clientes para acompanhar histórico, reservas e preferências.",
+    emptyCreateHint:
+      "Crie clientes para acompanhar histórico, reservas e preferências.",
     noContact: "Sem contato",
     noVisit: "Sem visita",
     selectTitle: "Selecione um cliente",
@@ -4845,7 +5137,8 @@ const ptBR = {
       shadowMode: "Modo sombra · somente leitura",
       refresh: "Atualizar",
       newConnection: "Nova conexão",
-      backgroundRefresh: "Atualizando em segundo plano; a última leitura permanece visível.",
+      backgroundRefresh:
+        "Atualizando em segundo plano; a última leitura permanece visível.",
       requiresPermission: "Integrações exigem settings.manage.",
       loading: "Carregando integrações e qualidade de dados…",
       loadError: "Não foi possível carregar o gateway de integrações.",
@@ -4862,15 +5155,22 @@ const ptBR = {
       notices: {
         created: "{{name}} criada em modo sombra.",
         testDone: "Teste concluído pelo backend: {{code}}.",
-        syncQueued: "Sincronização enfileirada com segurança. Acompanhe a execução na timeline.",
-        syncResult: "Sincronização {{status}}: {{persisted}} registro(s) confirmado(s), {{discarded}} descartado(s), {{deduplicated}} deduplicado(s).",
-        reconcilePassed: "Reconciliação aprovada: {{coverage}}% ({{reconciled}}/{{total}}), acima da meta de 95%.",
-        reconcileBlocked: "Reconciliação bloqueada: {{coverage}}% de cobertura; {{missing}} ausência(s) e {{drifted}} divergência(s).",
-        replayQueued: "Replay completo {{id}} enfileirado no adapter v{{version}}; cursor reiniciado com auditoria.",
+        syncQueued:
+          "Sincronização enfileirada com segurança. Acompanhe a execução na timeline.",
+        syncResult:
+          "Sincronização {{status}}: {{persisted}} registro(s) confirmado(s), {{discarded}} descartado(s), {{deduplicated}} deduplicado(s).",
+        reconcilePassed:
+          "Reconciliação aprovada: {{coverage}}% ({{reconciled}}/{{total}}), acima da meta de 95%.",
+        reconcileBlocked:
+          "Reconciliação bloqueada: {{coverage}}% de cobertura; {{missing}} ausência(s) e {{drifted}} divergência(s).",
+        replayQueued:
+          "Replay completo {{id}} enfileirado no adapter v{{version}}; cursor reiniciado com auditoria.",
         disconnected: "Conexão desconectada.",
-        resumePrepared: "Retomada preparada. Teste a conexão antes de sincronizar.",
+        resumePrepared:
+          "Retomada preparada. Teste a conexão antes de sincronizar.",
         paused: "Conexão pausada.",
-        mappingSaved: "Mapeamento salvo e reconciliado: {{coverage}}% de cobertura.",
+        mappingSaved:
+          "Mapeamento salvo e reconciliado: {{coverage}}% de cobertura.",
       },
       errors: {
         operationFailed: "A operação não pôde ser concluída.",
@@ -4889,18 +5189,21 @@ const ptBR = {
         testing: "Testando…",
         testBeforeActivate: "Testar antes de ativar",
         validationRequired: "Validação obrigatória",
-        validationRequiredBody: "Sincronização e replay serão liberados após um teste bem-sucedido.",
+        validationRequiredBody:
+          "Sincronização e replay serão liberados após um teste bem-sucedido.",
         testConnection: "Testar conexão",
         syncing: "Sincronizando…",
         sync: "Sincronizar {{stream}}",
         fullReplay: "Replay completo",
         pausedLock: "Conexão pausada",
         disconnectedLock: "Conexão desconectada",
-        lockBody: "Teste e sincronização estão bloqueados. A retomada exige uma nova configuração.",
+        lockBody:
+          "Teste e sincronização estão bloqueados. A retomada exige uma nova configuração.",
         prepareResume: "Preparar retomada",
         reconcile: "Reconciliar",
         pause: "Pausar",
-        disconnectConfirm: "Desconectar esta integração? A retomada exige nova configuração.",
+        disconnectConfirm:
+          "Desconectar esta integração? A retomada exige nova configuração.",
         disconnect: "Desconectar",
       },
       replay: {
@@ -4919,9 +5222,11 @@ const ptBR = {
         externalRef: "Referência externa opcional",
         externalRefPlaceholder: "Conta/estabelecimento no provedor",
         sourceRefLabel: "sourceRef gerenciado pelo servidor",
-        sourceRefHint: "Não há upload no navegador. Sem CSV_SOURCE_LOADER no backend, o teste falhará fechado.",
+        sourceRefHint:
+          "Não há upload no navegador. Sem CSV_SOURCE_LOADER no backend, o teste falhará fechado.",
         sandboxSecret: "Credencial do sandbox",
-        secretHint: "Enviada uma vez por TLS para gerar um handle scoped:v*. O texto é limpo da memória do wizard após a tentativa e nunca entra no config.",
+        secretHint:
+          "Enviada uma vez por TLS para gerar um handle scoped:v*. O texto é limpo da memória do wizard após a tentativa e nunca entra no config.",
         clientId: "Client ID do sandbox",
         documentIds: "IDs da NFC-e opcionais",
         documentIdsPlaceholder: "Um ID gerado pela Nuvem Fiscal por linha",
@@ -4932,7 +5237,8 @@ const ptBR = {
           credential: "Credencial",
           sealed: "será lacrada no servidor",
           notRequired: "não requerida",
-          aside: "O servidor registra a credencial com step-up MFA, devolve um handle scoped ao tenant, filial e provider, e só esse handle segue para a conexão.",
+          aside:
+            "O servidor registra a credencial com step-up MFA, devolve um handle scoped ao tenant, filial e provider, e só esse handle segue para a conexão.",
         },
         back: "Voltar",
         continue: "Continuar",
@@ -4943,20 +5249,26 @@ const ptBR = {
         fixture: {
           title: "Fixture BR-POS",
           badge: "Validação",
-          description: "Dataset determinístico para provar o pipeline sem conectar um PDV real.",
-          readiness: "Disponível para ambiente de teste; nunca representa produção.",
+          description:
+            "Dataset determinístico para provar o pipeline sem conectar um PDV real.",
+          readiness:
+            "Disponível para ambiente de teste; nunca representa produção.",
         },
         csv: {
           title: "CSV BR-POS",
           badge: "Contrato pronto",
-          description: "Importação sombra a partir de uma referência de arquivo gerenciada pelo servidor.",
-          readiness: "O carregador seguro de CSV precisa estar configurado no backend.",
+          description:
+            "Importação sombra a partir de uma referência de arquivo gerenciada pelo servidor.",
+          readiness:
+            "O carregador seguro de CSV precisa estar configurado no backend.",
         },
         nuvemFiscal: {
           title: "Nuvem Fiscal",
           badge: "Sandbox-ready",
-          description: "Espelho somente leitura de documentos NFC-e no sandbox da Nuvem Fiscal.",
-          readiness: "Exige credencial lacrada e escopada no servidor; não substitui emissão ou obrigação fiscal.",
+          description:
+            "Espelho somente leitura de documentos NFC-e no sandbox da Nuvem Fiscal.",
+          readiness:
+            "Exige credencial lacrada e escopada no servidor; não substitui emissão ou obrigação fiscal.",
         },
       },
       health: {
@@ -4989,16 +5301,19 @@ const ptBR = {
         loading: "Carregando execuções…",
         reload: "Recarregar timeline",
         empty: "Nenhuma execução registrada.",
-        counters: "{{persisted}} confirmados · {{discarded}} descartados · {{deduplicated}} deduplicados · {{tombstoned}} tombstones · {{rejected}} rejeitados",
+        counters:
+          "{{persisted}} confirmados · {{discarded}} descartados · {{deduplicated}} deduplicados · {{tombstoned}} tombstones · {{rejected}} rejeitados",
       },
       issues: {
         title: "Reconciliação",
         subtitle: "Pendências reais de mapeamento",
         exactMatches_one: "{{count}} correspondência exata",
         exactMatches_other: "{{count}} correspondências exatas",
-        batchHint: "SKU e código de pedido únicos; o lote é recalculado no servidor antes do commit.",
+        batchHint:
+          "SKU e código de pedido únicos; o lote é recalculado no servidor antes do commit.",
         confirmPublicId: "Confirme o ID público",
-        batchError: "O lote mudou ou um destino foi ocupado. Atualize e revise.",
+        batchError:
+          "O lote mudou ou um destino foi ocupado. Atualize e revise.",
         applying: "Aplicando…",
         applyMatches_one: "Aplicar {{count}} correspondência",
         applyMatches_other: "Aplicar {{count}} correspondências",
@@ -5035,7 +5350,8 @@ const ptBR = {
     },
     partners: {
       title: "Aplicações e credenciais",
-      subtitle: "Controle explícito por tenant ou filial. Chaves são exibidas uma vez e nunca entram no cache da interface.",
+      subtitle:
+        "Controle explícito por tenant ou filial. Chaves são exibidas uma vez e nunca entram no cache da interface.",
       refreshing: "Atualizando…",
       refresh: "Atualizar",
       newCredential: "Nova credencial",
@@ -5047,7 +5363,8 @@ const ptBR = {
       loadError: "Não foi possível carregar as aplicações.",
       retry: "Tentar novamente",
       emptyTitle: "Nenhuma aplicação parceira",
-      emptyBody: "Crie a primeira aplicação para emitir uma chave e liberar o cadastro de webhooks.",
+      emptyBody:
+        "Crie a primeira aplicação para emitir uma chave e liberar o cadastro de webhooks.",
       credentialCount_one: "{{count}} credencial",
       credentialCount_other: "{{count}} credenciais",
       noDescription: "Sem descrição.",
@@ -5063,19 +5380,24 @@ const ptBR = {
       specificBranch: "Filial específica",
       errors: {
         nameAndScope: "Informe um nome e ao menos um escopo de leitura.",
-        selectAppNameScope: "Selecione uma aplicação, informe o nome e ao menos um escopo.",
+        selectAppNameScope:
+          "Selecione uma aplicação, informe o nome e ao menos um escopo.",
         createApplication: "A aplicação parceira não pôde ser criada.",
         createCredential: "A credencial não pôde ser emitida.",
         revokeCredential: "A credencial não pôde ser revogada.",
       },
       notices: {
-        applicationCreated: "Aplicação criada e chave inicial emitida. Guarde a chave antes de fechar.",
-        credentialCreated: "Credencial adicional emitida. Guarde a chave antes de fechar.",
+        applicationCreated:
+          "Aplicação criada e chave inicial emitida. Guarde a chave antes de fechar.",
+        credentialCreated:
+          "Credencial adicional emitida. Guarde a chave antes de fechar.",
         credentialRevoked: "Credencial {{name}} revogada.",
       },
       revoke: {
-        lastKeyWarning: "Esta é a última chave ativa e a integração perderá o acesso imediatamente.",
-        confirm: "Revogar {{name}} ({{prefix}}) de {{application}}?{{warning}} Esta ação não pode ser desfeita.",
+        lastKeyWarning:
+          "Esta é a última chave ativa e a integração perderá o acesso imediatamente.",
+        confirm:
+          "Revogar {{name}} ({{prefix}}) de {{application}}?{{warning}} Esta ação não pode ser desfeita.",
         action: "Revogar",
       },
       createForm: {
@@ -5085,7 +5407,8 @@ const ptBR = {
         initialKeyName: "Nome da chave inicial",
         descriptionLabel: "Descrição opcional",
         orgScope: "Escopo organizacional",
-        branchesUnavailable: "Filiais indisponíveis; somente tenant inteiro pode ser escolhido.",
+        branchesUnavailable:
+          "Filiais indisponíveis; somente tenant inteiro pode ser escolhido.",
         creating: "Criando…",
         createAndIssue: "Criar e emitir chave",
       },
@@ -5126,7 +5449,8 @@ const ptBR = {
     webhooks: {
       endpointsNavAria: "Endpoints de webhook",
       title: "Entregas e assinatura",
-      subtitle: "Metadados operacionais, replay controlado e segredos efêmeros. O payload nunca é exibido.",
+      subtitle:
+        "Metadados operacionais, replay controlado e segredos efêmeros. O payload nunca é exibido.",
       loading: "Carregando endpoints e entregas…",
       loadError: "O portal de webhooks não pôde ser carregado.",
       retry: "Tentar novamente",
@@ -5135,31 +5459,40 @@ const ptBR = {
       refresh: "Atualizar",
       newEndpoint: "Novo endpoint",
       stale: "Atualizando endpoints; a última leitura permanece visível.",
-      partnersUnavailable: "Aplicações parceiras indisponíveis; criar endpoint está bloqueado, mas a operação existente continua acessível.",
-      createPartnerFirst: "Crie uma aplicação parceira na seção acima antes de cadastrar um webhook.",
+      partnersUnavailable:
+        "Aplicações parceiras indisponíveis; criar endpoint está bloqueado, mas a operação existente continua acessível.",
+      createPartnerFirst:
+        "Crie uma aplicação parceira na seção acima antes de cadastrar um webhook.",
       emptyTitle: "Nenhum endpoint cadastrado",
-      emptyBody: "Vincule uma aplicação parceira ativa e comece por eventos estritamente públicos.",
+      emptyBody:
+        "Vincule uma aplicação parceira ativa e comece por eventos estritamente públicos.",
       endpointMeta: "{{events}} eventos · {{deliveries}} entregas",
       errors: {
         selectActiveApplication: "Selecione uma aplicação parceira ativa.",
-        invalidUrl: "Informe uma URL HTTPS pública sem credenciais, query, fragmento ou porta alternativa e ao menos um evento público.",
+        invalidUrl:
+          "Informe uma URL HTTPS pública sem credenciais, query, fragmento ou porta alternativa e ao menos um evento público.",
         createFailed: "O endpoint não pôde ser criado.",
         statusFailed: "O status do endpoint não pôde ser alterado.",
         rotateFailed: "O segredo de assinatura não pôde ser rotacionado.",
         replayFailed: "A entrega não pôde ser reenfileirada.",
       },
       notices: {
-        endpointCreated: "Endpoint criado. Guarde agora o segredo de assinatura.",
+        endpointCreated:
+          "Endpoint criado. Guarde agora o segredo de assinatura.",
         statusChanged: "Endpoint {{status}}.",
-        rotated: "Segredo rotacionado. Atualize o consumidor dentro da carência.",
+        rotated:
+          "Segredo rotacionado. Atualize o consumidor dentro da carência.",
         replayQueued: "Entrega reenfileirada com tentativas reiniciadas.",
       },
       confirms: {
-        disable: "Desabilitar {{url}}? Nenhuma nova entrega será enviada até uma reativação explícita.",
+        disable:
+          "Desabilitar {{url}}? Nenhuma nova entrega será enviada até uma reativação explícita.",
         activate: "Ativar {{url}}?",
         pause: "Pausar {{url}}?",
-        rotate: "Rotacionar o segredo de {{url}}? A chave atual continuará válida somente durante a carência informada pelo servidor.",
-        replay: "Reenfileirar {{eventType}} ({{id}})? O destino poderá receber o evento novamente.",
+        rotate:
+          "Rotacionar o segredo de {{url}}? A chave atual continuará válida somente durante a carência informada pelo servidor.",
+        replay:
+          "Reenfileirar {{eventType}} ({{id}})? O destino poderá receber o evento novamente.",
       },
       createForm: {
         title: "Novo endpoint HTTPS",
@@ -5203,7 +5536,8 @@ const ptBR = {
         errorLabel: "Erro",
         replaying: "Reenfileirando…",
         replay: "Replay",
-        footer: "Somente metadados allowlisted. O corpo do evento não é solicitado nem renderizado.",
+        footer:
+          "Somente metadados allowlisted. O corpo do evento não é solicitado nem renderizado.",
       },
       deliveryStatus: {
         pending: "Pendente",
@@ -5228,7 +5562,8 @@ const ptBR = {
       },
       secret: {
         copied: "Valor copiado para a área de transferência.",
-        copyBlocked: "O navegador bloqueou a cópia. Selecione o valor manualmente antes de fechar.",
+        copyBlocked:
+          "O navegador bloqueou a cópia. Selecione o valor manualmente antes de fechar.",
         onceKicker: "Exibição única",
         credentialCreatedTitle: "Chave da Partner API criada",
         rotatedTitle: "Segredo de assinatura rotacionado",
@@ -5242,7 +5577,8 @@ const ptBR = {
         previousKey: "Chave anterior",
         previousGrace: "Carência da anterior",
         graceUntil: "até {{date}}",
-        acknowledge: "Confirmo que armazenei este valor em um cofre seguro e entendo que ele será descartado.",
+        acknowledge:
+          "Confirmo que armazenei este valor em um cofre seguro e entendo que ele será descartado.",
         finish: "Concluir e apagar da tela",
       },
     },
@@ -5261,13 +5597,15 @@ const ptBR = {
       currentPlan: "Plano atual",
       periodRange: "{{from}} a {{to}}",
       noPlanTitle: "Nenhum plano efetivo",
-      noPlanBody: "O backend não encontrou assinatura ativa, trial válido ou período de carência.",
+      noPlanBody:
+        "O backend não encontrou assinatura ativa, trial válido ou período de carência.",
       noCapabilities: "Não há capacidades vinculadas ao plano atual.",
       overrides_one: "{{count}} ajuste comercial ativo",
       overrides_other: "{{count}} ajustes comerciais ativos",
       expiresOn: "expira {{date}}",
       expiresNever: "expira sem data",
-      consumptionFooter: "Período de consumo: {{from}} a {{to}} · leitura atualizada {{updated}}",
+      consumptionFooter:
+        "Período de consumo: {{from}} a {{to}} · leitura atualizada {{updated}}",
       enabledAria: "Habilitado",
       disabled: "desabilitado",
       noLimit: "Sem limite definido",
@@ -5297,7 +5635,8 @@ const ptBR = {
   impact: {
     kicker: "Cockpit de impacto",
     title: "O que mudou na operação",
-    introPrefix: "Oito indicadores comparados com os {{days}} dias anteriores, respeitando",
+    introPrefix:
+      "Oito indicadores comparados com os {{days}} dias anteriores, respeitando",
     qualityScoreAria: "Qualidade média {{score}} de 100",
     qualityAverage: "qualidade média",
     summaryAria: "Resumo da comparação",
@@ -5311,8 +5650,10 @@ const ptBR = {
     honestyTitle: "Leitura honesta do impacto",
     partialAria: "Janela parcial comparável",
     partialTitle: "Período atual ainda em andamento",
-    partialBody: "Para evitar viés, a baseline foi cortada no mesmo tempo decorrido: atual até {{current}} e baseline até {{baseline}}.",
-    footer: "Janela atual: {{from}} a {{to}} · baseline: {{baselineFrom}} a {{baselineTo}} · atualizado {{updated}}",
+    partialBody:
+      "Para evitar viés, a baseline foi cortada no mesmo tempo decorrido: atual até {{current}} e baseline até {{baseline}}.",
+    footer:
+      "Janela atual: {{from}} a {{to}} · baseline: {{baselineFrom}} a {{baselineTo}} · atualizado {{updated}}",
     qualityOk: "Cobertura e amostra adequadas.",
     quality: {
       excellent: "Excelente",
@@ -5429,7 +5770,8 @@ const ptBR = {
     center: {
       updateError: "Erro ao atualizar alerta.",
       openError: "Não foi possível abrir a ocorrência.",
-      restrictedBody: "Você não tem permissão para ver os alertas operacionais.",
+      restrictedBody:
+        "Você não tem permissão para ver os alertas operacionais.",
       stateAria: "Estado operacional",
       stateLabel: "Estado da operação",
       stateCritical: "Intervenção imediata",
@@ -5648,13 +5990,15 @@ const ptBR = {
       title: "Resolução operacional da DLQ",
       groups_one: "{{count}} grupo",
       groups_other: "{{count}} grupos",
-      description: "Falhas terminais agrupadas por identidade sanitizada. Descartar não reexecuta efeitos e preserva journal e auditoria permanentes.",
+      description:
+        "Falhas terminais agrupadas por identidade sanitizada. Descartar não reexecuta efeitos e preserva journal e auditoria permanentes.",
       loading: "Consultando a fila protegida…",
       schemaUnavailable: "schema indisponível",
       timeUnavailable: "Horário indisponível",
       resolutionError: "Não foi possível concluir a resolução da DLQ.",
       categories: {
-        deploymentVersionSkew: "Incompatibilidade temporária de versões no deploy",
+        deploymentVersionSkew:
+          "Incompatibilidade temporária de versões no deploy",
         obsoleteJob: "Job obsoleto após mudança operacional",
         invalidLegacyEnvelope: "Envelope legado inválido",
         operatorConfirmedNoReplay: "Operador confirmou que não deve reexecutar",
@@ -5664,8 +6008,10 @@ const ptBR = {
         previewIncomplete: "Preview autoritativo incompleto.",
       },
       notice: {
-        alreadyResolved: "A decisão já estava concluída; o fence e a ausência dos artefatos foram revalidados.",
-        resolved: "{{envelopes}} envelope(s) e {{failures}} falha(s) fonte foram resolvidos com auditoria.",
+        alreadyResolved:
+          "A decisão já estava concluída; o fence e a ausência dos artefatos foram revalidados.",
+        resolved:
+          "{{envelopes}} envelope(s) e {{failures}} falha(s) fonte foram resolvidos com auditoria.",
       },
       empty: {
         title: "DLQ vazia",
@@ -5682,7 +6028,8 @@ const ptBR = {
         resolve: "Resolver sem replay",
       },
       preview: {
-        killSwitchOff: "O kill switch de descarte está desligado. Nenhuma confirmação será enviada enquanto ele permanecer assim.",
+        killSwitchOff:
+          "O kill switch de descarte está desligado. Nenhuma confirmação será enviada enquanto ele permanecer assim.",
         job: "Job",
         sanitizedRef: "Referência sanitizada",
         confirmedScope: "Escopo confirmado",
@@ -5694,15 +6041,18 @@ const ptBR = {
       },
       modal: {
         title: "Descartar grupo da DLQ",
-        subtitle: "Ação terminal protegida por superadmin, MFA e escopo congelado",
+        subtitle:
+          "Ação terminal protegida por superadmin, MFA e escopo congelado",
         confirming: "Registrando resolução…",
         confirm: "Descartar com auditoria",
         calculatingScope: "Calculando o escopo autoritativo…",
-        scopeWarning: "O número acima vem diretamente do backend. Se o grupo mudar antes do envio, a operação será recusada sem remover nada.",
+        scopeWarning:
+          "O número acima vem diretamente do backend. Se o grupo mudar antes do envio, a operação será recusada sem remover nada.",
         categoryLabel: "Categoria operacional",
         categoryPlaceholder: "Selecione a causa comprovada",
         reasonLabel: "Motivo auditável",
-        reasonPlaceholder: "Ex.: incompatibilidade de versão durante o deploy, sem falhas após a atualização do worker.",
+        reasonPlaceholder:
+          "Ex.: incompatibilidade de versão durante o deploy, sem falhas após a atualização do worker.",
         reasonHint: "{{count}}/200 caracteres",
         confirmationLabel: "Confirmação exata",
         confirmationHint: "Digite exatamente: {{code}}",
@@ -5736,9 +6086,11 @@ const ptBR = {
         changeStatus: "Alterar status",
         newOverride: "Novo override",
         mfaNote: "Alterações exigem step-up MFA e são auditadas no backend.",
-        catalogUnavailable: "Catálogo de planos indisponível; atribuição bloqueada.",
+        catalogUnavailable:
+          "Catálogo de planos indisponível; atribuição bloqueada.",
         actionError: "A alteração comercial não pôde ser concluída.",
-        confirmAssign: "Atribuir {{plan}} ({{code}} v{{version}}) como {{status}} ao tenant {{tenant}}? A assinatura efetiva anterior será cancelada.",
+        confirmAssign:
+          "Atribuir {{plan}} ({{code}} v{{version}}) como {{status}} ao tenant {{tenant}}? A assinatura efetiva anterior será cancelada.",
         planLabel: "Plano",
         versionLabel: "Versão",
         statusLabel: "Status",
@@ -5750,12 +6102,14 @@ const ptBR = {
         trialEndLabel: "Fim do trial",
         assigning: "Atribuindo…",
         confirmAssignCta: "Confirmar atribuição",
-        confirmStatusChange: "Alterar o status do plano {{plan}} do tenant {{tenant}} de {{from}} para {{to}}?",
+        confirmStatusChange:
+          "Alterar o status do plano {{plan}} do tenant {{tenant}} de {{from}} para {{to}}?",
         newStatusLabel: "Novo status",
         graceEndLabel: "Fim da carência",
         updating: "Atualizando…",
         confirmChangeCta: "Confirmar alteração",
-        confirmGrantOverride: "Conceder override {{capability}} ({{change}}) ao tenant {{tenant}}? Motivo: {{reason}}",
+        confirmGrantOverride:
+          "Conceder override {{capability}} ({{change}}) ao tenant {{tenant}}? Motivo: {{reason}}",
         capabilityLabel: "Capability",
         availabilityLabel: "Disponibilidade",
         unchanged: "Não alterar",
@@ -5777,7 +6131,8 @@ const ptBR = {
         limit: "limite {{value}}",
         revoke: "Revogar",
         confirmRevoke: "Revogar override {{capability}} do tenant {{tenant}}?",
-        footer: "Uso agregado no tenant, não por filial. Reservas ativas são exibidas separadamente.",
+        footer:
+          "Uso agregado no tenant, não por filial. Reservas ativas são exibidas separadamente.",
       },
       onboarding: {
         loading: "Carregando implantações…",
@@ -5807,7 +6162,8 @@ const ptBR = {
         branch: "Filial {{id}}",
         connections_one: "{{count}} conexão",
         connections_other: "{{count}} conexões",
-        footer: "Somente leitura. Credenciais, configuração e ações permanecem no contexto autenticado do tenant.",
+        footer:
+          "Somente leitura. Credenciais, configuração e ações permanecem no contexto autenticado do tenant.",
         records: "Registros",
         openIssues: "Pendências",
         lastSync: "Último sync",
@@ -5834,12 +6190,13 @@ const ptBR = {
       },
       errors: {
         provision: "Não foi possível criar a conta.",
-        resetPassword: "Falha ao redefinir senha.",
+        resetPassword: "Falha ao emitir o link de recuperação.",
         updateEmail: "Falha ao trocar e-mail.",
         impersonate: "Falha ao impersonar.",
         tenantLoad: "Não foi possível carregar o cliente.",
       },
-      passwordReset: "Senha redefinida — o usuário precisa entrar de novo.",
+      passwordReset:
+        "Link de recuperação emitido. Compartilhe-o somente com o titular.",
       emailUpdated: "E-mail atualizado.",
       denied: {
         title: "Área restrita",
@@ -5898,12 +6255,12 @@ const ptBR = {
         ownerNamePlaceholder: "Nome completo",
         emailLabel: "E-mail de acesso",
         emailPlaceholder: "dono@conta.com",
-        passwordLabel: "Senha inicial do dono",
-        passwordPlaceholder: "mín. 8 caracteres",
         created: "Conta criada: {{name}}",
+        inviteReady: "Convite de uso único válido até {{date}}.",
+        copyInvite: "Copiar convite",
         provisioning: "Provisionando…",
         cta: "Provisionar cliente",
-        note: "O dono recebe acesso total à conta dele. Ação auditada.",
+        note: "O dono define a própria senha por um convite de uso único. Ação auditada.",
       },
       isolation: {
         title: "Isolamento",
@@ -5922,12 +6279,14 @@ const ptBR = {
         statOpenRegisters: "Caixas abertos",
         usersTitle: "Usuários · poderes de admin",
         noRole: "sem cargo",
-        impersonateConfirm: "Entrar como {{name}} ({{email}})? Sua sessão de super-admin será substituída.",
+        impersonateConfirm:
+          "Entrar como {{name}} ({{email}})? Sua sessão de super-admin será substituída.",
         impersonate: "Entrar como",
-        password: "Senha",
+        password: "Gerar link de recuperação",
         email: "E-mail",
-        newPasswordPlaceholder: "nova senha (mín. 8)",
-        reset: "Redefinir",
+        resetLinkConfirm:
+          "Emitir um novo link de recuperação para {{email}}? Links anteriores serão revogados.",
+        copyResetLink: "Copiar link",
         save: "Salvar",
       },
     },
@@ -6046,7 +6405,8 @@ const ptBR = {
       saving: "Salvando…",
       savePermissions: "Salvar permissões",
       savePermissionsDone: "Permissões atualizadas.",
-      protectedNote: "O cargo de administrador é protegido e sempre tem acesso total.",
+      protectedNote:
+        "O cargo de administrador é protegido e sempre tem acesso total.",
       sensitiveTitle: "Ação financeira ou administrativa sensível",
     },
     roleForm: {
@@ -6072,7 +6432,7 @@ const ptBR = {
     guidedTitle: "Implantação guiada",
     start: {
       title: "Nenhuma implantação iniciada",
-      body: "Ao iniciar, o backend cria sete etapas auditáveis. Nada será marcado como concluído automaticamente.",
+      body: "Ao iniciar, o backend cria etapas auditáveis e verificáveis. Nada é concluído por um simples clique.",
       targetDate: "Data-alvo opcional",
       starting: "Iniciando…",
       cta: "Iniciar implantação",
@@ -6096,6 +6456,7 @@ const ptBR = {
     cancel: "Cancelar",
     stepStart: "Iniciar",
     stepComplete: "Concluir",
+    stepVerify: "Verificar no sistema",
     stepBlock: "Bloquear",
     stepSkip: "Ignorar",
     ready: {
@@ -6113,12 +6474,19 @@ const ptBR = {
       cancelled: "Cancelada",
     },
     steps: {
-      businessProfile: "Identidade, responsáveis e contexto operacional do restaurante.",
-      branchOperations: "Horários, mesas, fluxo de caixa e parâmetros da filial.",
+      businessProfile:
+        "Identidade, responsáveis e contexto operacional do restaurante.",
+      branchOperations:
+        "Horários, mesas, fluxo de caixa e parâmetros da filial.",
       catalog: "Cardápio, fichas e saldos mínimos prontos para operar.",
       teamAccess: "Equipe cadastrada com menor privilégio necessário.",
-      posIntegration: "PDV em leitura sombra, sem substituir o sistema fiscal atual.",
-      impactBaseline: "Janela inicial dos KPIs registrada antes das recomendações.",
+      paymentsSetup:
+        "Políticas de pagamento revisadas e persistidas para a filial.",
+      fiscalSetup: "Conexão fiscal configurada e saudável quando aplicável.",
+      posIntegration:
+        "PDV em leitura sombra, sem substituir o sistema fiscal atual.",
+      impactBaseline:
+        "Janela inicial dos KPIs registrada antes das recomendações.",
       goLiveReview: "Revisão final de riscos, suporte e critério de rollback.",
       fallback: "Etapa operacional registrada pelo backend.",
     },
@@ -6273,15 +6641,19 @@ const ptBR = {
       },
       sections: {
         paymentsByMethod: "Recebimentos por método",
-        paymentsByMethodDesc: "Mostra como o dinheiro entrou no sistema no período selecionado.",
+        paymentsByMethodDesc:
+          "Mostra como o dinheiro entrou no sistema no período selecionado.",
         operation: "Operação",
-        operationDesc: "Resume giro de mesa, produção entregue e pressão de reservas.",
+        operationDesc:
+          "Resume giro de mesa, produção entregue e pressão de reservas.",
         financialReading: "Leitura financeira",
-        financialReadingDesc: "Quebra a venda até chegar no valor líquido usado no relatório.",
+        financialReadingDesc:
+          "Quebra a venda até chegar no valor líquido usado no relatório.",
         whyTrust: "Por que confiar",
         whyTrustDesc: "Mostra a origem operacional de cada grupo de dados.",
         alertReasons: "Motivo dos alertas",
-        alertReasonsDesc: "Cada item abaixo foi calculado pela API a partir dos dados do período.",
+        alertReasonsDesc:
+          "Cada item abaixo foi calculado pela API a partir dos dados do período.",
       },
       keyvals: {
         sessions: "Sessões atendidas",
@@ -6305,7 +6677,8 @@ const ptBR = {
         received: "Recebido",
         receivedWhy: "Pagamentos registrados no período.",
         difference: "Diferença",
-        differenceWhy: "Recebido no período menos venda líquida fechada no período.",
+        differenceWhy:
+          "Recebido no período menos venda líquida fechada no período.",
         empty: "Sem leitura financeira para o período.",
       },
       trust: {
@@ -6317,24 +6690,31 @@ const ptBR = {
         receiptsReason: "Separa dinheiro, cartão, Pix, voucher e pendências.",
         cmv: "CMV",
         cmvSource: "Baixas de estoque",
-        cmvReason: "Usa consumo real por ficha técnica quando o pedido é entregue.",
+        cmvReason:
+          "Usa consumo real por ficha técnica quando o pedido é entregue.",
         operation: "Operação",
         operationSource: "Sessões e tickets",
-        operationReason: "Mede tempo de mesa e produção a partir de eventos reais.",
+        operationReason:
+          "Mede tempo de mesa e produção a partir de eventos reais.",
       },
       fallback: {
         criticalTitle: "Pontos críticos no período",
         reviewTitle: "Período pede revisão",
         healthyTitle: "Período operacionalmente saudável",
-        okMessage: "Os indicadores principais não apontam divergência relevante.",
-        localMessage: "A leitura foi calculada localmente até a API nova estar disponível.",
+        okMessage:
+          "Os indicadores principais não apontam divergência relevante.",
+        localMessage:
+          "A leitura foi calculada localmente até a API nova estar disponível.",
         paymentDeltaTitle: "Recebido e contas fechadas precisam ser conferidos",
         cmvTitle: "CMV merece acompanhamento",
         genericTitle: "Leitura geral disponível",
-        paymentDeltaMessage: "Diferença de {{delta}} entre recebido e vendas líquidas.",
+        paymentDeltaMessage:
+          "Diferença de {{delta}} entre recebido e vendas líquidas.",
         marginMessage: "Margem estimada em {{percent}}%.",
-        reason: "Fallback do frontend usando os totais reais já retornados pela API antiga.",
-        action: "Atualize a API para receber o diagnóstico detalhado por origem.",
+        reason:
+          "Fallback do frontend usando os totais reais já retornados pela API antiga.",
+        action:
+          "Atualize a API para receber o diagnóstico detalhado por origem.",
       },
     },
     consistency: {
@@ -6347,7 +6727,8 @@ const ptBR = {
       okTitle: "Tudo reconciliado",
       issuesTitle: "Divergências encontradas",
       okMessage: "Os números batem entre contas, pagamentos e caixa.",
-      issuesMessage: "Revise os itens marcados abaixo antes de confiar nos relatórios.",
+      issuesMessage:
+        "Revise os itens marcados abaixo antes de confiar nos relatórios.",
       sales: "Vendas (contas fechadas)",
       received: "Recebido",
       inCash: "Conferido em caixa",

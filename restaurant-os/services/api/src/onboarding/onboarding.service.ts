@@ -5,9 +5,11 @@ import {
   Injectable,
 } from '@nestjs/common';
 import {
+  IntegrationConnectionStatus,
   OnboardingRunStatus,
   OnboardingStepStatus,
   Prisma,
+  UserStatus,
 } from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
@@ -19,6 +21,12 @@ export const STANDARD_ONBOARDING_STEPS = [
   { key: 'catalog', label: 'Cardapio e estoque', required: true },
   { key: 'team_access', label: 'Equipe e permissoes', required: true },
   {
+    key: 'payments_setup',
+    label: 'Configuracao de pagamentos',
+    required: true,
+  },
+  { key: 'fiscal_setup', label: 'Configuracao fiscal', required: true },
+  {
     key: 'pos_integration',
     label: 'Integracao PDV em modo sombra',
     required: false,
@@ -27,20 +35,43 @@ export const STANDARD_ONBOARDING_STEPS = [
   { key: 'go_live_review', label: 'Revisao de go-live', required: true },
 ] as const;
 
-export function deriveRunStatus(
-  steps: Array<{ required: boolean; status: OnboardingStepStatus }>,
-) {
+const REQUIRED_ONBOARDING_STEP_KEYS = new Set<string>(
+  STANDARD_ONBOARDING_STEPS.filter((step) => step.required).map(
+    (step) => step.key,
+  ),
+);
+
+type OnboardingStepState = {
+  key: string;
+  required: boolean;
+  status: OnboardingStepStatus;
+};
+
+type SystemVerification = {
+  passed: boolean;
+  verifier: string;
+  summary: string;
+  facts: Prisma.InputJsonObject;
+};
+
+export function deriveRunStatus(steps: OnboardingStepState[]) {
   if (
     steps.some(
-      (step) => step.required && step.status === OnboardingStepStatus.BLOCKED,
+      (step) =>
+        isRequiredStep(step) && step.status === OnboardingStepStatus.BLOCKED,
     )
   ) {
     return OnboardingRunStatus.BLOCKED;
   }
+  const byKey = new Map(steps.map((step) => [step.key, step]));
+  const everyCanonicalRequiredStepIsComplete = [
+    ...REQUIRED_ONBOARDING_STEP_KEYS,
+  ].every((key) => byKey.get(key)?.status === OnboardingStepStatus.COMPLETED);
   if (
+    everyCanonicalRequiredStepIsComplete &&
     steps.every(
       (step) =>
-        !step.required || step.status === OnboardingStepStatus.COMPLETED,
+        !isRequiredStep(step) || step.status === OnboardingStepStatus.COMPLETED,
     )
   ) {
     return OnboardingRunStatus.READY;
@@ -187,7 +218,15 @@ export class OnboardingService {
       }
       const step = run.steps.find((entry) => entry.key === input.key);
       if (!step) throw new BadRequestException('Etapa nao encontrada.');
-      if (step.required && input.status === OnboardingStepStatus.SKIPPED) {
+      if (input.status === OnboardingStepStatus.COMPLETED) {
+        throw new ConflictException(
+          'Conclua a etapa pelo verificador de sistema.',
+        );
+      }
+      if (
+        isRequiredStep(step) &&
+        input.status === OnboardingStepStatus.SKIPPED
+      ) {
         throw new ConflictException(
           'Uma etapa obrigatoria nao pode ser ignorada.',
         );
@@ -205,17 +244,9 @@ export class OnboardingService {
       ) {
         throw new BadRequestException('Informe o motivo do bloqueio.');
       }
-      const evidence =
-        input.evidence !== undefined
-          ? normalizeOnboardingEvidence(input.evidence)
-          : input.status === OnboardingStepStatus.COMPLETED &&
-              step.status === OnboardingStepStatus.COMPLETED &&
-              step.evidence !== null
-            ? normalizeOnboardingEvidence(step.evidence)
-            : undefined;
-      if (input.status === OnboardingStepStatus.COMPLETED && !evidence) {
-        throw invalidEvidence();
-      }
+      // Qualquer downgrade invalida o carimbo anterior. Evidencia de uma
+      // verificacao concluida jamais sobrevive a BLOCKED/IN_PROGRESS/SKIPPED.
+      const evidence = Prisma.JsonNull;
       const blockedReason = input.blockedReason?.trim();
       if (blockedReason && blockedReason.length > 500) {
         throw new BadRequestException(
@@ -290,6 +321,16 @@ export class OnboardingService {
           'Ainda existem etapas obrigatorias pendentes.',
         );
       }
+      // Nao confie em required/status persistidos por binarios antigos. A
+      // prontidao fiscal e reavaliada no instante da conclusao, fail-closed.
+      const fiscal = await this.systemVerification(tx, {
+        tenantId: input.tenantId,
+        branchId: input.branchId ?? null,
+        key: 'fiscal_setup',
+        steps: run.steps,
+        baselineStartedAt: run.startedAt ?? run.createdAt,
+      });
+      if (!fiscal.passed) throw new ConflictException(fiscal.summary);
       const completed = await tx.onboardingRun.update({
         where: { id: run.id },
         data: {
@@ -312,6 +353,377 @@ export class OnboardingService {
     });
   }
 
+  /**
+   * Conclui (ou bloqueia) uma etapa usando fatos lidos do proprio sistema.
+   * A UI nao pode fabricar um carimbo generico para declarar go-live pronto.
+   */
+  async verifyStep(input: {
+    tenantId: string;
+    branchId?: string | null;
+    runId: string;
+    key: string;
+    actorId: string;
+  }) {
+    return this.prisma.$transaction(async (tx) => {
+      await lockRun(tx, input.tenantId, input.branchId, input.runId);
+      await this.assertEnabled(tx, input.tenantId);
+      const run = await tx.onboardingRun.findFirst({
+        where: {
+          tenantId: input.tenantId,
+          branchId: input.branchId ?? null,
+          id: input.runId,
+        },
+        include: { steps: true },
+      });
+      if (!run) throw new BadRequestException('Onboarding nao encontrado.');
+      if (
+        run.status === OnboardingRunStatus.COMPLETED ||
+        run.status === OnboardingRunStatus.CANCELLED
+      ) {
+        throw new ConflictException('O onboarding ja foi encerrado.');
+      }
+      const step = run.steps.find((candidate) => candidate.key === input.key);
+      if (!step) throw new BadRequestException('Etapa nao encontrada.');
+
+      const verification = await this.systemVerification(tx, {
+        tenantId: input.tenantId,
+        branchId: input.branchId ?? null,
+        key: input.key,
+        steps: run.steps,
+        baselineStartedAt: run.startedAt ?? run.createdAt,
+      });
+      const now = new Date();
+      const status = verification.passed
+        ? OnboardingStepStatus.COMPLETED
+        : OnboardingStepStatus.BLOCKED;
+      const evidence = normalizeOnboardingEvidence({
+        kind: 'SYSTEM_VERIFICATION',
+        verifier: verification.verifier,
+        capturedAt: now.toISOString(),
+        summary: verification.summary,
+        facts: verification.facts,
+      });
+      const updatedStep = await tx.onboardingStep.update({
+        where: { id: step.id },
+        data: {
+          status,
+          evidence,
+          blockedReason: verification.passed ? null : verification.summary,
+          completedAt: verification.passed ? now : null,
+          completedBy: verification.passed ? input.actorId : null,
+        },
+      });
+      const steps = await tx.onboardingStep.findMany({
+        where: { runId: run.id },
+        orderBy: { sortOrder: 'asc' },
+      });
+      const runStatus = deriveRunStatus(steps);
+      const updated = await tx.onboardingRun.update({
+        where: { id: run.id },
+        data: { status: runStatus },
+      });
+      await this.audit.createWithin(tx, {
+        tenantId: input.tenantId,
+        branchId: input.branchId ?? null,
+        userId: input.actorId,
+        action: 'onboarding.step.system_verified',
+        entity: 'OnboardingStep',
+        entityId: step.id,
+        before: auditJson(step),
+        after: auditJson(updatedStep),
+        metadata: {
+          runId: run.id,
+          runStatus,
+          passed: verification.passed,
+          verifier: verification.verifier,
+        },
+      });
+      return { ...updated, steps };
+    });
+  }
+
+  private async systemVerification(
+    tx: Prisma.TransactionClient,
+    input: {
+      tenantId: string;
+      branchId: string | null;
+      key: string;
+      steps: Array<{
+        key: string;
+        required: boolean;
+        status: OnboardingStepStatus;
+      }>;
+      baselineStartedAt: Date;
+    },
+  ): Promise<SystemVerification> {
+    const branch = await tx.branch.findFirst({
+      where: {
+        tenantId: input.tenantId,
+        ...(input.branchId ? { id: input.branchId } : {}),
+      },
+      select: { id: true, name: true, timezone: true, currency: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    const branchId = branch?.id;
+
+    if (input.key === 'business_profile') {
+      const tenant = await tx.tenant.findUnique({
+        where: { id: input.tenantId },
+        select: { id: true, name: true, slug: true },
+      });
+      const passed = Boolean(tenant?.name.trim() && tenant.slug && branchId);
+      return verification(
+        passed,
+        'tenant.profile.v1',
+        passed
+          ? 'Perfil da empresa e filial principal confirmados.'
+          : 'Complete o nome da empresa e crie ao menos uma filial.',
+        {
+          tenantId: tenant?.id ?? null,
+          tenantSlug: tenant?.slug ?? null,
+          branchId: branchId ?? null,
+        },
+      );
+    }
+
+    if (input.key === 'branch_operations') {
+      const [settings, floorMap] = branchId
+        ? await Promise.all([
+            tx.branchSettings.findUnique({ where: { branchId } }),
+            tx.floorMap.findFirst({
+              where: { tenantId: input.tenantId, branchId },
+              select: { id: true, version: true },
+            }),
+          ])
+        : [null, null];
+      const passed = Boolean(branchId && settings && floorMap);
+      return verification(
+        passed,
+        'branch.operations.v1',
+        passed
+          ? 'Configuracoes operacionais e mapa do salao encontrados.'
+          : 'Configure a filial e salve o mapa do salao antes de continuar.',
+        {
+          branchId: branchId ?? null,
+          settingsConfigured: Boolean(settings),
+          floorMapId: floorMap?.id ?? null,
+          floorMapVersion: floorMap?.version ?? null,
+        },
+      );
+    }
+
+    if (input.key === 'catalog') {
+      const [products, categories] = branchId
+        ? await Promise.all([
+            tx.product.count({
+              where: { tenantId: input.tenantId, branchId },
+            }),
+            tx.category.count({
+              where: { tenantId: input.tenantId, branchId },
+            }),
+          ])
+        : [0, 0];
+      const passed = products > 0 && categories > 0;
+      return verification(
+        passed,
+        'catalog.minimum.v1',
+        passed
+          ? `${products} produtos em ${categories} categorias confirmados.`
+          : 'Cadastre ao menos uma categoria e um produto vendavel.',
+        { branchId: branchId ?? null, products, categories },
+      );
+    }
+
+    if (input.key === 'team_access') {
+      const [activatedUsers, assignedUsers, roles] = await Promise.all([
+        tx.user.count({
+          where: {
+            tenantId: input.tenantId,
+            status: UserStatus.ACTIVE,
+            passwordConfiguredAt: { not: null },
+          },
+        }),
+        tx.user.count({
+          where: {
+            tenantId: input.tenantId,
+            status: UserStatus.ACTIVE,
+            passwordConfiguredAt: { not: null },
+            roles: { some: {} },
+          },
+        }),
+        tx.role.count({ where: { tenantId: input.tenantId } }),
+      ]);
+      const passed = assignedUsers > 0 && roles > 0;
+      return verification(
+        passed,
+        'team.access.v1',
+        passed
+          ? `${assignedUsers} usuarios ativados com cargo e ${roles} cargos confirmados.`
+          : 'Ative ao menos um usuario e associe um cargo antes do go-live.',
+        { activatedUsers, assignedUsers, roles },
+      );
+    }
+
+    if (input.key === 'payments_setup') {
+      const settings = branchId
+        ? await tx.branchSettings.findUnique({
+            where: { branchId },
+            select: {
+              allowPartialPayments: true,
+              allowOverpayment: true,
+              requireOpenCashRegisterForPayments: true,
+            },
+          })
+        : null;
+      const passed = Boolean(settings);
+      return verification(
+        passed,
+        'payments.settings.v1',
+        passed
+          ? 'Politicas de pagamento da filial confirmadas.'
+          : 'Revise e salve as politicas de pagamento da filial.',
+        {
+          branchId: branchId ?? null,
+          configured: Boolean(settings),
+          allowPartialPayments: settings?.allowPartialPayments ?? null,
+          allowOverpayment: settings?.allowOverpayment ?? null,
+          requireOpenCashRegister:
+            settings?.requireOpenCashRegisterForPayments ?? null,
+        },
+      );
+    }
+
+    if (input.key === 'fiscal_setup') {
+      return this.fiscalVerification(tx, input.tenantId, branchId ?? null);
+    }
+
+    if (input.key === 'pos_integration') {
+      const connections = branchId
+        ? await tx.integrationConnection.count({
+            where: {
+              tenantId: input.tenantId,
+              branchId,
+              status: {
+                in: [
+                  IntegrationConnectionStatus.ACTIVE,
+                  IntegrationConnectionStatus.DEGRADED,
+                ],
+              },
+            },
+          })
+        : 0;
+      const passed = connections > 0;
+      return verification(
+        passed,
+        'integration.connection.v1',
+        passed
+          ? `${connections} integracao operacional ativa encontrada.`
+          : 'Ative uma integracao ou marque esta etapa opcional como ignorada.',
+        { branchId: branchId ?? null, activeConnections: connections },
+      );
+    }
+
+    if (input.key === 'impact_baseline') {
+      // Um restaurante novo ainda nao possui eventos suficientes para um
+      // rollup. A evidencia correta antes do go-live e ancorar a janela a
+      // partir da qual os indicadores posteriores serao comparados.
+      const passed = Boolean(branchId && input.baselineStartedAt);
+      return verification(
+        passed,
+        'impact.baseline-window.v1',
+        passed
+          ? 'Janela inicial de baseline ancorada para comparacao pos-go-live.'
+          : 'Defina uma filial para ancorar a janela inicial de baseline.',
+        {
+          branchId: branchId ?? null,
+          baselineStartedAt: input.baselineStartedAt.toISOString(),
+        },
+      );
+    }
+
+    if (input.key === 'go_live_review') {
+      const incomplete = new Set(
+        [...REQUIRED_ONBOARDING_STEP_KEYS].filter(
+          (key) =>
+            key !== 'go_live_review' &&
+            input.steps.find((step) => step.key === key)?.status !==
+              OnboardingStepStatus.COMPLETED,
+        ),
+      );
+      input.steps
+        .filter(
+          (step) =>
+            step.key !== 'go_live_review' &&
+            isRequiredStep(step) &&
+            step.status !== OnboardingStepStatus.COMPLETED,
+        )
+        .forEach((step) => incomplete.add(step.key));
+      const fiscal = await this.fiscalVerification(
+        tx,
+        input.tenantId,
+        branchId ?? null,
+      );
+      if (!fiscal.passed) incomplete.add('fiscal_setup');
+      const incompleteKeys = [...incomplete];
+      const passed = incompleteKeys.length === 0;
+      return verification(
+        passed,
+        'go-live.required-steps.v1',
+        passed
+          ? 'Todas as etapas obrigatorias possuem evidencia valida.'
+          : `Etapas obrigatorias pendentes: ${incompleteKeys.join(', ')}.`,
+        {
+          incompleteRequiredSteps: incompleteKeys,
+          fiscalVerifier: fiscal.verifier,
+          fiscalReady: fiscal.passed,
+        },
+      );
+    }
+
+    throw new BadRequestException(
+      'Esta etapa nao possui um verificador de sistema registrado.',
+    );
+  }
+
+  private async fiscalVerification(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string | null,
+  ): Promise<SystemVerification> {
+    const mirrorConnections = branchId
+      ? await tx.integrationConnection.count({
+          where: {
+            tenantId,
+            branchId,
+            provider: 'nuvem-fiscal',
+            status: IntegrationConnectionStatus.ACTIVE,
+          },
+        })
+      : 0;
+    // O adapter Nuvem Fiscal existente e deliberadamente read-only. Nao ha
+    // emissor/cancelador NFC-e homologado conectado ao fechamento de conta;
+    // logo uma conexao de espelho nao pode liberar go-live fiscal.
+    const issuanceAdapterImplemented: boolean = false;
+    const productionCertified: boolean = false;
+    const passed =
+      mirrorConnections > 0 &&
+      issuanceAdapterImplemented &&
+      productionCertified;
+    return verification(
+      passed,
+      'fiscal.issuance-readiness.v2',
+      passed
+        ? 'Emissao e cancelamento NFC-e homologados para a filial.'
+        : 'Go-live bloqueado: falta emissor NFC-e homologado ligado ao fechamento e cancelamento.',
+      {
+        branchId,
+        activeFiscalMirrorConnections: mirrorConnections,
+        issuanceAdapterImplemented,
+        productionCertified,
+      },
+    );
+  }
+
   private async assertEnabled(tx: Prisma.TransactionClient, tenantId: string) {
     const entitlement = await this.entitlements.resolveWithin(
       tx,
@@ -331,16 +743,41 @@ export class OnboardingService {
 export function normalizeOnboardingEvidence(
   value: Prisma.InputJsonValue,
 ): Prisma.InputJsonValue {
-  if (typeof value === 'string') {
-    const normalized = value.trim();
-    if (!normalized || normalized.length > 2_000) throw invalidEvidence();
-    return normalized;
-  }
   if (!value || Array.isArray(value) || typeof value !== 'object') {
     throw invalidEvidence();
   }
   const evidence = JSON.parse(JSON.stringify(value)) as Prisma.InputJsonObject;
   if (Object.keys(evidence).length === 0) throw invalidEvidence();
+  const kind = evidence.kind;
+  const capturedAt = evidence.capturedAt;
+  const summary = evidence.summary;
+  if (
+    (kind !== 'SYSTEM_VERIFICATION' && kind !== 'EXTERNAL_REFERENCE') ||
+    typeof capturedAt !== 'string' ||
+    !Number.isFinite(new Date(capturedAt).getTime()) ||
+    typeof summary !== 'string' ||
+    !summary.trim() ||
+    summary.length > 2_000
+  ) {
+    throw invalidEvidence();
+  }
+  if (
+    kind === 'EXTERNAL_REFERENCE' &&
+    (typeof evidence.reference !== 'string' || !evidence.reference.trim())
+  ) {
+    throw invalidEvidence();
+  }
+  if (
+    kind === 'SYSTEM_VERIFICATION' &&
+    (typeof evidence.verifier !== 'string' ||
+      !evidence.verifier.trim() ||
+      evidence.verifier.length > 200 ||
+      !evidence.facts ||
+      Array.isArray(evidence.facts) ||
+      typeof evidence.facts !== 'object')
+  ) {
+    throw invalidEvidence();
+  }
   const serialized = JSON.stringify(evidence);
   if (Buffer.byteLength(serialized, 'utf8') > 16_384) {
     throw new BadRequestException('A evidencia excede o limite de 16 KiB.');
@@ -348,9 +785,22 @@ export function normalizeOnboardingEvidence(
   return evidence;
 }
 
+function isRequiredStep(step: { key: string; required: boolean }) {
+  return step.required || REQUIRED_ONBOARDING_STEP_KEYS.has(step.key);
+}
+
+function verification(
+  passed: boolean,
+  verifier: string,
+  summary: string,
+  facts: Prisma.InputJsonObject,
+) {
+  return { passed, verifier, summary, facts };
+}
+
 function invalidEvidence() {
   return new BadRequestException(
-    'Informe uma evidencia verificavel (texto ou objeto nao vazio) para concluir a etapa.',
+    'Informe uma evidencia verificavel, estruturada e atribuivel para concluir a etapa.',
   );
 }
 

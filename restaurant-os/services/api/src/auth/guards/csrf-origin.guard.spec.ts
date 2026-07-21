@@ -52,6 +52,22 @@ describe('CsrfOriginGuard', () => {
     ).not.toThrow();
   });
 
+  it.each([
+    '/api/auth/password-reset/request',
+    '/api/auth/account-action/complete',
+  ])('allows public identity action route %s with stale cookies', (path) => {
+    expect(() =>
+      guard().canActivate(
+        context({
+          path,
+          url: path,
+          originalUrl: path,
+          cookies: { access_token: 'old-access' },
+        }),
+      ),
+    ).not.toThrow();
+  });
+
   it('still requires csrf token for unsafe cookie-authenticated app routes', () => {
     expect(() =>
       guard().canActivate(

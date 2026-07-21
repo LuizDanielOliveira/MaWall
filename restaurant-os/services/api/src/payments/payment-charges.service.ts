@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
@@ -8,6 +9,7 @@ import {
 import type { JwtPayload } from '../auth/auth.types';
 import { BillsService } from '../bills/bills.service';
 import { PrismaService } from '../database/prisma.service';
+import { lockBillForUpdate } from '../database/transaction-locks';
 import { safeErrorDescriptor } from '../observability/safe-log';
 import { PagSeguroClient } from './pagseguro.client';
 
@@ -48,7 +50,7 @@ export class PaymentChargesService {
   async createPixCharge(
     user: JwtPayload,
     billId: string,
-    input: { amountCents: number },
+    input: { amountCents: number; billSplitId?: string },
   ) {
     if (!this.pagseguro.enabled()) {
       throw new ServiceUnavailableException(
@@ -60,43 +62,122 @@ export class PaymentChargesService {
       throw new BadRequestException('Valor da cobranca invalido.');
     }
 
-    const bill = await this.prisma.bill.findFirst({
-      where: { id: billId, tenantId: user.tenantId, branchId },
-      select: { id: true, status: true, totalCents: true, paidCents: true },
-    });
-    if (!bill) throw new NotFoundException('Conta nao encontrada.');
-    if (bill.status !== 'OPEN' && bill.status !== 'PARTIALLY_PAID') {
-      throw new BadRequestException(
-        'A conta precisa estar aberta para gerar cobranca Pix.',
-      );
-    }
-    const dueCents = Math.max(0, bill.totalCents - bill.paidCents);
-    if (input.amountCents > dueCents) {
-      throw new BadRequestException(
-        `Cobranca (${input.amountCents}) maior que o saldo devido (${dueCents}).`,
-      );
-    }
-
-    const expiresAt = new Date(Date.now() + CHARGE_EXPIRES_MIN * 60_000);
-    const charge = await this.prisma.paymentCharge.create({
-      data: {
-        tenantId: user.tenantId,
+    // PaymentCharge is the durable provider intent. Creation and active-target
+    // lookup happen under the bill lock; a retry reuses the same row and the
+    // same provider idempotency key instead of minting a second QR.
+    const charge = await this.prisma.$transaction(async (tx) => {
+      const locked = await lockBillForUpdate(
+        tx,
+        user.tenantId,
         branchId,
         billId,
-        provider: 'pagseguro',
-        environment: this.pagseguro.environment(),
-        amountCents: input.amountCents,
-        status: 'PENDING',
-        createdBy: user.sub,
-        expiresAt,
-      },
+      );
+      if (!locked) throw new NotFoundException('Conta nao encontrada.');
+
+      const bill = await tx.bill.findFirst({
+        where: { id: billId, tenantId: user.tenantId, branchId },
+        select: { id: true, status: true, totalCents: true, paidCents: true },
+      });
+      if (!bill) throw new NotFoundException('Conta nao encontrada.');
+      if (
+        bill.status !== 'PAYMENT_REQUESTED' &&
+        bill.status !== 'PARTIALLY_PAID'
+      ) {
+        throw new BadRequestException(
+          'Solicite a conta antes de gerar cobranca Pix.',
+        );
+      }
+
+      let dueCents = Math.max(0, bill.totalCents - bill.paidCents);
+      if (input.billSplitId) {
+        const split = await tx.billSplit.findFirst({
+          where: {
+            id: input.billSplitId,
+            billId,
+            tenantId: user.tenantId,
+            branchId,
+          },
+          include: { payments: { include: { reversals: true } } },
+        });
+        if (!split) {
+          throw new BadRequestException(
+            'A parte selecionada nao pertence a esta conta.',
+          );
+        }
+        const paidCents = split.payments.reduce(
+          (total, payment) =>
+            total +
+            payment.amountCents -
+            payment.reversals.reduce(
+              (reversed, reversal) => reversed + reversal.amountCents,
+              0,
+            ),
+          0,
+        );
+        dueCents = Math.max(0, split.totalCents - paidCents);
+      } else if ((await tx.billSplit.count({ where: { billId } })) > 0) {
+        throw new BadRequestException(
+          'Selecione uma parte da divisao para gerar o Pix.',
+        );
+      }
+      if (input.amountCents > dueCents) {
+        throw new BadRequestException(
+          `Cobranca (${input.amountCents}) maior que o saldo devido (${dueCents}).`,
+        );
+      }
+
+      const active = await tx.paymentCharge.findFirst({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          billId,
+          billSplitId: input.billSplitId ?? null,
+          provider: 'pagseguro',
+          status: { in: ['PENDING', 'PAID'] },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (active) {
+        if (active.amountCents !== input.amountCents) {
+          throw new ConflictException(
+            'Ja existe uma cobranca Pix ativa para este saldo. Use-a ou concilie-a antes de gerar outro valor.',
+          );
+        }
+        return active;
+      }
+
+      const expiresAt = new Date(Date.now() + CHARGE_EXPIRES_MIN * 60_000);
+      return tx.paymentCharge.create({
+        data: {
+          tenantId: user.tenantId,
+          branchId,
+          billId,
+          billSplitId: input.billSplitId ?? null,
+          provider: 'pagseguro',
+          environment: this.pagseguro.environment(),
+          amountCents: input.amountCents,
+          status: 'PENDING',
+          createdBy: user.sub,
+          expiresAt,
+        },
+      });
     });
+
+    if (
+      charge.status === 'PAID' ||
+      (charge.providerChargeId && charge.qrText)
+    ) {
+      return charge;
+    }
 
     try {
       const created = await this.pagseguro.createPixCharge({
         referenceId: charge.id,
         amountCents: input.amountCents,
-        expiresAtIso: expiresAt.toISOString(),
+        expiresAtIso: (
+          charge.expiresAt ?? new Date(Date.now() + CHARGE_EXPIRES_MIN * 60_000)
+        ).toISOString(),
+        idempotencyKey: charge.id,
       });
       return await this.prisma.paymentCharge.update({
         where: {
@@ -110,9 +191,13 @@ export class PaymentChargesService {
           providerChargeId: created.providerChargeId,
           qrText: created.qrText,
           qrImageUrl: created.qrImageUrl,
+          settleError: null,
         },
       });
     } catch (error) {
+      // A resposta pode ter se perdido depois de o PagBank criar o pedido.
+      // Mantemos a intencao PENDING: novo clique reutiliza a mesma chave no
+      // provedor. Marcar FAILED e criar outra linha abriria overcollection.
       await this.prisma.paymentCharge.update({
         where: {
           tenantId_branchId_id: {
@@ -122,7 +207,6 @@ export class PaymentChargesService {
           },
         },
         data: {
-          status: 'FAILED',
           settleError: safeErrorDescriptor(error).errorType,
         },
       });
@@ -228,6 +312,7 @@ export class PaymentChargesService {
         {
           method: 'PIX_EXTERNAL',
           amountCents: charge.amountCents,
+          billSplitId: charge.billSplitId ?? undefined,
           note: `Pix integrado PagSeguro (${charge.providerChargeId})`,
         },
         `payment-charge:${charge.id}`,

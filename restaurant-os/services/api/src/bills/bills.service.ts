@@ -8,10 +8,12 @@ import {
 } from '@nestjs/common';
 import {
   BillStatus,
+  BillSplitMode,
   IdempotencyKeyStatus,
   KitchenTicketStatus,
   OrderStatus,
   PaymentMethod,
+  PaymentReversalKind,
   Prisma,
   TableSessionStatus,
   TableStatus,
@@ -41,11 +43,23 @@ import { ApplyDiscountDto } from './dto/apply-discount.dto';
 import { BillQueryDto, BillSortMode } from './dto/bill-query.dto';
 import { CloseBillDto } from './dto/close-bill.dto';
 import { RegisterPaymentDto } from './dto/register-payment.dto';
+import { ReversePaymentDto } from './dto/reverse-payment.dto';
 import { RequestPaymentDto } from './dto/request-payment.dto';
+import { BillSplitInputMode, type SplitBillDto } from './dto/split-bill.dto';
 
 const PERMANENT_PAYMENT_IDEMPOTENCY_EXPIRY = new Date(
   '9999-12-31T23:59:59.999Z',
 );
+
+type BillSplitPlan = {
+  name: string;
+  totalCents: number;
+  items: Array<{
+    billItemId: string;
+    quantity: number;
+    totalCents: number;
+  }>;
+};
 
 const paymentMethodSearchTerms: Record<PaymentMethod, string[]> = {
   CASH: ['cash', 'dinheiro'],
@@ -691,19 +705,54 @@ export class BillsService {
     if (settings.requireDiscountReason && !dto.note?.trim()) {
       throw new BadRequestException('Informe o motivo do desconto.');
     }
-    const subtotalCents = bill.items.reduce(
-      (total, item) => total + item.totalCents,
-      0,
-    );
-    const discountPercent =
-      subtotalCents > 0 ? (dto.discountCents / subtotalCents) * 100 : 0;
-    if (discountPercent > settings.defaultDiscountLimitPercent) {
-      throw new BadRequestException(
-        `Desconto de ${Math.round(discountPercent)}% excede o limite de ${settings.defaultDiscountLimitPercent}% permitido nas configurações.`,
+    const discountOutcome = await this.prisma.$transaction(async (tx) => {
+      const locked = await lockBillForUpdate(
+        tx,
+        user.tenantId,
+        branchId,
+        bill.id,
       );
-    }
-
-    const updated = await this.prisma.$transaction(async (tx) => {
+      if (!locked) throw new NotFoundException('Conta não encontrada.');
+      const current = await tx.bill.findFirst({
+        where: { id: bill.id, tenantId: user.tenantId, branchId },
+        include: { items: true },
+      });
+      if (!current) throw new NotFoundException('Conta não encontrada.');
+      if (
+        current.status === BillStatus.CANCELLED ||
+        current.status === BillStatus.CLOSED ||
+        current.closedAt
+      ) {
+        throw new ConflictException(
+          'O estado da conta mudou. Atualize a tela antes de aplicar o desconto.',
+        );
+      }
+      const activePixCharge = await tx.paymentCharge.findFirst({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          billId: bill.id,
+          provider: 'pagseguro',
+          status: { in: ['PENDING', 'PAID'] },
+        },
+        select: { id: true },
+      });
+      if (activePixCharge) {
+        throw new ConflictException(
+          'Existe uma cobranca Pix ativa. Concilie-a antes de alterar o total da conta.',
+        );
+      }
+      const subtotalCents = current.items.reduce(
+        (total, item) => total + item.totalCents,
+        0,
+      );
+      const discountPercent =
+        subtotalCents > 0 ? (dto.discountCents / subtotalCents) * 100 : 0;
+      if (discountPercent > settings.defaultDiscountLimitPercent) {
+        throw new BadRequestException(
+          `Desconto de ${Math.round(discountPercent)}% excede o limite de ${settings.defaultDiscountLimitPercent}% permitido nas configurações.`,
+        );
+      }
       await tx.bill.update({
         where: { id: bill.id },
         data: {
@@ -718,12 +767,12 @@ export class BillsService {
         branchId,
       );
 
-      if (bill.tableSessionId) {
+      if (current.tableSessionId) {
         await tx.tableSessionEvent.create({
           data: {
             tenantId: user.tenantId,
             branchId,
-            tableSessionId: bill.tableSessionId,
+            tableSessionId: current.tableSessionId,
             type: 'bill.discount_applied',
             message: dto.note ?? 'Desconto aplicado',
             createdBy: user.sub,
@@ -736,8 +785,15 @@ export class BillsService {
         });
       }
 
-      return recalculated;
+      return {
+        updated: recalculated,
+        before: {
+          discountCents: current.discountCents,
+          totalCents: current.totalCents,
+        },
+      };
     });
+    const { updated } = discountOutcome;
 
     await this.auditLogService.create({
       tenantId: user.tenantId,
@@ -746,10 +802,7 @@ export class BillsService {
       action: 'bill.discount_applied',
       entity: 'Bill',
       entityId: bill.id,
-      before: this.toJson({
-        discountCents: bill.discountCents,
-        totalCents: bill.totalCents,
-      }),
+      before: this.toJson(discountOutcome.before),
       after: this.toJson(updated),
       metadata: this.toJson({
         note: dto.note ?? null,
@@ -780,6 +833,136 @@ export class BillsService {
     return fullBill;
   }
 
+  async split(user: JwtPayload, billId: string, dto: SplitBillDto) {
+    const branchId = this.getBranchId(user);
+    const bill = await this.getBillForAction(user.tenantId, branchId, billId);
+
+    if (
+      bill.status !== BillStatus.PAYMENT_REQUESTED &&
+      bill.status !== BillStatus.PARTIALLY_PAID
+    ) {
+      throw new BadRequestException(
+        'Solicite a conta antes de definir a divisao.',
+      );
+    }
+    if (bill.payments.length > 0 || bill.paidCents > 0) {
+      throw new BadRequestException(
+        'A divisao nao pode ser alterada depois do primeiro pagamento.',
+      );
+    }
+    if (bill.totalCents <= 0) {
+      throw new BadRequestException('Conta sem saldo para dividir.');
+    }
+
+    const splitOutcome = await this.prisma.$transaction(async (tx) => {
+      await this.recalculateBill(tx, bill.id, user.tenantId, branchId);
+      const current = await tx.bill.findFirst({
+        where: { id: bill.id, tenantId: user.tenantId, branchId },
+        include: {
+          items: true,
+          payments: { select: { id: true } },
+          splits: true,
+        },
+      });
+      if (!current) {
+        throw new NotFoundException('Conta nao encontrada.');
+      }
+      if (
+        current.status !== BillStatus.PAYMENT_REQUESTED &&
+        current.status !== BillStatus.PARTIALLY_PAID
+      ) {
+        throw new ConflictException(
+          'O estado da conta mudou enquanto ela era dividida. Atualize a tela.',
+        );
+      }
+      if (current.payments.length > 0 || current.paidCents > 0) {
+        throw new ConflictException(
+          'Um pagamento entrou enquanto a conta era dividida. Atualize a tela.',
+        );
+      }
+      if (current.totalCents <= 0) {
+        throw new BadRequestException('Conta sem saldo para dividir.');
+      }
+
+      // O plano nasce somente depois do lock e do reload autoritativo. Assim
+      // quantidade, preco, desconto e taxa usados na alocacao pertencem ao
+      // mesmo snapshot que sera persistido.
+      const lockedPlans = this.buildSplitPlans(current, dto);
+
+      const chargeReferences = await tx.paymentCharge.count({
+        where: { billId: bill.id, billSplitId: { not: null } },
+      });
+      if (chargeReferences > 0) {
+        throw new ConflictException(
+          'A divisao possui cobranca Pix vinculada e nao pode ser substituida.',
+        );
+      }
+
+      await tx.billSplit.deleteMany({ where: { billId: bill.id } });
+      for (const plan of lockedPlans) {
+        await tx.billSplit.create({
+          data: {
+            tenantId: user.tenantId,
+            branchId,
+            billId: bill.id,
+            mode: dto.mode as BillSplitMode,
+            name: plan.name,
+            totalCents: plan.totalCents,
+            items: {
+              create: plan.items,
+            },
+          },
+        });
+      }
+
+      await this.domainEventsService.appendWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        aggregateType: 'Bill',
+        aggregateId: bill.id,
+        correlationId: bill.tableSessionId,
+        eventType: 'bill.split_defined',
+        payload: this.toJson({
+          billId: bill.id,
+          mode: dto.mode,
+          parts: lockedPlans.map((plan) => ({
+            name: plan.name,
+            totalCents: plan.totalCents,
+          })),
+        }),
+        metadata: this.toJson({ source: 'BillsService.split' }),
+        createdBy: user.sub,
+      });
+
+      return { plans: lockedPlans, previousSplits: current.splits };
+    });
+    const { plans, previousSplits } = splitOutcome;
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'bill.split_defined',
+      entity: 'Bill',
+      entityId: bill.id,
+      before: this.toJson({ splits: previousSplits }),
+      after: this.toJson({ mode: dto.mode, plans }),
+    });
+
+    const fullBill = await this.findOne(user, bill.id);
+    this.realtimeService.emitToBranch(user.tenantId, branchId, 'bill.updated', {
+      bill: fullBill,
+    });
+    this.realtimeService.emitToSession(
+      user.tenantId,
+      branchId,
+      bill.tableSessionId,
+      'bill.updated',
+      { bill: fullBill },
+    );
+    return fullBill;
+  }
+
   async registerPayment(
     user: JwtPayload,
     billId: string,
@@ -807,7 +990,7 @@ export class BillsService {
         recoverResult: ({ id }) =>
           this.recoverRegisteredPayment(user, billId, branchId, id),
         handler: ({ id }) =>
-          this.registerPaymentInternal(user, billId, dto, branchId, id),
+          this.registerPaymentInternal(user, billId, dto, branchId, id, key),
       });
     }
 
@@ -847,6 +1030,7 @@ export class BillsService {
     dto: RegisterPaymentDto,
     branchId: string,
     idempotencyKeyId: string,
+    requestIdempotencyKey: string,
   ) {
     const bill = await this.getBillForAction(user.tenantId, branchId, billId);
 
@@ -929,6 +1113,26 @@ export class BillsService {
         );
       }
 
+      const activePixCharge = await tx.paymentCharge.findFirst({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          billId: bill.id,
+          billSplitId: dto.billSplitId ?? null,
+          provider: 'pagseguro',
+          status: { in: ['PENDING', 'PAID'] },
+        },
+        select: { id: true },
+      });
+      if (
+        activePixCharge &&
+        requestIdempotencyKey !== `payment-charge:${activePixCharge.id}`
+      ) {
+        throw new ConflictException(
+          'Existe uma cobranca Pix ativa para este saldo. Concilie-a antes de registrar outro pagamento.',
+        );
+      }
+
       const openCashRegister = await lockOpenCashRegisterForPayment(
         tx,
         user.tenantId,
@@ -946,18 +1150,62 @@ export class BillsService {
       const remainingCents =
         recalculatedBefore.totalCents - recalculatedBefore.paidCents;
 
-      if (remainingCents <= 0) {
-        throw new BadRequestException('Conta já está paga');
+      let splitRemainingCents: number | null = null;
+      if (dto.billSplitId) {
+        const split = await tx.billSplit.findFirst({
+          where: {
+            id: dto.billSplitId,
+            billId: bill.id,
+            tenantId: user.tenantId,
+            branchId,
+          },
+          include: {
+            payments: { include: { reversals: true } },
+          },
+        });
+        if (!split) {
+          throw new BadRequestException(
+            'A parte selecionada nao pertence a esta conta.',
+          );
+        }
+        const splitPaidCents = split.payments.reduce(
+          (total, payment) =>
+            total +
+            payment.amountCents -
+            payment.reversals.reduce(
+              (reversed, reversal) => reversed + reversal.amountCents,
+              0,
+            ),
+          0,
+        );
+        splitRemainingCents = Math.max(0, split.totalCents - splitPaidCents);
+      } else if (
+        (await tx.billSplit.count({ where: { billId: bill.id } })) > 0
+      ) {
+        throw new BadRequestException(
+          'Selecione uma parte da divisao para registrar o pagamento.',
+        );
+      }
+
+      const targetRemainingCents = splitRemainingCents ?? remainingCents;
+
+      if (targetRemainingCents <= 0) {
+        throw new BadRequestException(
+          dto.billSplitId ? 'Esta parte ja esta paga' : 'Conta ja esta paga',
+        );
       }
 
       // Config da filial: pagamento maior que o restante só com troco habilitado.
-      if (dto.amountCents > remainingCents && !settings.allowOverpayment) {
+      if (
+        dto.amountCents > targetRemainingCents &&
+        !settings.allowOverpayment
+      ) {
         throw new BadRequestException(
-          `Pagamento maior que o valor restante. Restante: ${this.formatMoney(remainingCents)}.`,
+          `Pagamento maior que o valor restante. Restante: ${this.formatMoney(targetRemainingCents)}.`,
         );
       }
       if (
-        dto.amountCents > remainingCents &&
+        dto.amountCents > targetRemainingCents &&
         dto.method !== PaymentMethod.CASH
       ) {
         throw new BadRequestException(
@@ -966,13 +1214,16 @@ export class BillsService {
       }
 
       // Config da filial: pagamento parcial só se habilitado.
-      if (dto.amountCents < remainingCents && !settings.allowPartialPayments) {
+      if (
+        dto.amountCents < targetRemainingCents &&
+        !settings.allowPartialPayments
+      ) {
         throw new BadRequestException(
-          `Pagamento parcial está desabilitado. Registre o valor total. Restante: ${this.formatMoney(remainingCents)}.`,
+          `Pagamento parcial está desabilitado. Registre o valor total. Restante: ${this.formatMoney(targetRemainingCents)}.`,
         );
       }
 
-      const creditedCents = Math.min(dto.amountCents, remainingCents);
+      const creditedCents = Math.min(dto.amountCents, targetRemainingCents);
       const changeCents = Math.max(0, dto.amountCents - creditedCents);
       creditedAmountCents = creditedCents;
       changeAmountCents = changeCents;
@@ -982,6 +1233,7 @@ export class BillsService {
           tenantId: user.tenantId,
           branchId,
           billId: bill.id,
+          billSplitId: dto.billSplitId ?? null,
           idempotencyKeyId,
           cashRegisterId: openCashRegister?.id ?? null,
           method: dto.method,
@@ -999,6 +1251,15 @@ export class BillsService {
         user.tenantId,
         branchId,
       );
+
+      if (dto.billSplitId) {
+        await this.recalculateSplitPaymentState(
+          tx,
+          user.tenantId,
+          branchId,
+          dto.billSplitId,
+        );
+      }
 
       if (bill.tableSessionId) {
         await tx.tableSessionEvent.create({
@@ -1019,6 +1280,7 @@ export class BillsService {
               totalCents: recalculatedAfter.totalCents,
               status: recalculatedAfter.status,
               cashRegisterId: openCashRegister?.id ?? null,
+              billSplitId: dto.billSplitId ?? null,
             }),
           },
         });
@@ -1042,6 +1304,7 @@ export class BillsService {
           totalCents: recalculatedAfter.totalCents,
           status: recalculatedAfter.status,
           cashRegisterId: openCashRegister?.id ?? null,
+          billSplitId: dto.billSplitId ?? null,
         }),
         metadata: this.toJson({
           source: 'BillsService.registerPayment',
@@ -1090,6 +1353,7 @@ export class BillsService {
         tenderedCents: dto.amountCents,
         changeCents: changeAmountCents,
         cashRegisterId: linkedCashRegisterId,
+        billSplitId: dto.billSplitId ?? null,
       }),
     });
 
@@ -1125,6 +1389,297 @@ export class BillsService {
       },
     );
 
+    return fullBill;
+  }
+
+  async reversePayment(
+    user: JwtPayload,
+    billId: string,
+    paymentId: string,
+    dto: ReversePaymentDto,
+    idempotencyKey: unknown,
+  ) {
+    const branchId = this.getBranchId(user);
+    const key = requireIdempotencyKey(idempotencyKey);
+    const reason = dto.reason.trim();
+    const providerReference = dto.providerReference?.trim() || null;
+    const bill = await this.getBillForAction(
+      user.tenantId,
+      branchId,
+      billId,
+      true,
+    );
+
+    if (bill.status === BillStatus.CANCELLED) {
+      throw new BadRequestException('Conta cancelada.');
+    }
+    if (
+      dto.kind === PaymentReversalKind.VOID &&
+      (bill.status === BillStatus.CLOSED || bill.closedAt)
+    ) {
+      throw new BadRequestException(
+        'Pagamento de conta fechada exige estorno (REFUND), nao void.',
+      );
+    }
+
+    const existing = await this.prisma.paymentReversal.findFirst({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        idempotencyKey: key,
+      },
+    });
+    if (existing) {
+      if (
+        existing.billId !== billId ||
+        existing.paymentId !== paymentId ||
+        existing.kind !== dto.kind ||
+        existing.amountCents !== dto.amountCents ||
+        existing.reason !== reason ||
+        existing.providerReference !== providerReference
+      ) {
+        throw new ConflictException(
+          'A chave de idempotencia ja foi usada para outro estorno.',
+        );
+      }
+      return this.findOne(user, billId);
+    }
+
+    let reversalOutcome: { reversalId: string; replayed: boolean };
+    try {
+      reversalOutcome = await this.prisma.$transaction(async (tx) => {
+        const locked = await lockBillForUpdate(
+          tx,
+          user.tenantId,
+          branchId,
+          billId,
+        );
+        if (!locked) throw new NotFoundException('Conta nao encontrada.');
+
+        const currentBill = await tx.bill.findFirst({
+          where: { id: billId, tenantId: user.tenantId, branchId },
+          select: { status: true, closedAt: true },
+        });
+        if (!currentBill) {
+          throw new NotFoundException('Conta nao encontrada.');
+        }
+        if (currentBill.status === BillStatus.CANCELLED) {
+          throw new BadRequestException('Conta cancelada.');
+        }
+        if (
+          dto.kind === PaymentReversalKind.VOID &&
+          (currentBill.status === BillStatus.CLOSED || currentBill.closedAt)
+        ) {
+          throw new BadRequestException(
+            'Pagamento de conta fechada exige estorno (REFUND), nao void.',
+          );
+        }
+
+        // The preflight lookup above is only an optimization. The authoritative
+        // idempotency check must happen after the bill lock so two concurrent
+        // requests cannot both pass the lookup and race into the unique key.
+        const replay = await tx.paymentReversal.findFirst({
+          where: {
+            tenantId: user.tenantId,
+            branchId,
+            idempotencyKey: key,
+          },
+        });
+        if (replay) {
+          if (
+            replay.billId !== billId ||
+            replay.paymentId !== paymentId ||
+            replay.kind !== dto.kind ||
+            replay.amountCents !== dto.amountCents ||
+            replay.reason !== reason ||
+            replay.providerReference !== providerReference
+          ) {
+            throw new ConflictException(
+              'A chave de idempotencia ja foi usada para outro estorno.',
+            );
+          }
+          return { reversalId: replay.id, replayed: true } as const;
+        }
+
+        const payment = await tx.externalPaymentRecord.findFirst({
+          where: {
+            id: paymentId,
+            billId,
+            tenantId: user.tenantId,
+            branchId,
+          },
+          include: { reversals: true },
+        });
+        if (!payment) {
+          throw new NotFoundException('Pagamento nao encontrado nesta conta.');
+        }
+        if (payment.method === PaymentMethod.PENDING) {
+          throw new BadRequestException(
+            'Registro pendente nao representa dinheiro e nao aceita estorno.',
+          );
+        }
+        const externallyCaptured = new Set<PaymentMethod>([
+          PaymentMethod.CREDIT_MACHINE,
+          PaymentMethod.DEBIT_MACHINE,
+          PaymentMethod.PIX_EXTERNAL,
+          PaymentMethod.VOUCHER,
+        ]);
+        if (externallyCaptured.has(payment.method) && !providerReference) {
+          throw new BadRequestException(
+            'Informe o NSU/id do comprovante do estorno no provedor externo.',
+          );
+        }
+        const reversedCents = payment.reversals.reduce(
+          (total, reversal) => total + reversal.amountCents,
+          0,
+        );
+        const reversibleCents = payment.amountCents - reversedCents;
+        if (dto.amountCents > reversibleCents) {
+          throw new BadRequestException(
+            `Estorno excede o saldo reversivel de ${this.formatMoney(reversibleCents)}.`,
+          );
+        }
+
+        const reversal = await tx.paymentReversal.create({
+          data: {
+            tenantId: user.tenantId,
+            branchId,
+            billId,
+            paymentId,
+            kind: dto.kind,
+            amountCents: dto.amountCents,
+            reason,
+            providerReference,
+            idempotencyKey: key,
+            createdBy: user.sub,
+          },
+        });
+
+        const recalculated = await this.recalculateBill(
+          tx,
+          bill.id,
+          user.tenantId,
+          branchId,
+          true,
+        );
+        if (payment.billSplitId) {
+          await this.recalculateSplitPaymentState(
+            tx,
+            user.tenantId,
+            branchId,
+            payment.billSplitId,
+          );
+        }
+
+        if (bill.tableSessionId) {
+          await tx.tableSessionEvent.create({
+            data: {
+              tenantId: user.tenantId,
+              branchId,
+              tableSessionId: bill.tableSessionId,
+              type: 'bill.payment_reversed',
+              message: reason,
+              createdBy: user.sub,
+              metadata: this.toJson({
+                billId,
+                paymentId,
+                reversalId: reversal.id,
+                kind: dto.kind,
+                amountCents: dto.amountCents,
+                paidCents: recalculated.paidCents,
+                providerReference,
+              }),
+            },
+          });
+        }
+
+        await this.domainEventsService.appendWithin(tx, {
+          tenantId: user.tenantId,
+          branchId,
+          aggregateType: 'Bill',
+          aggregateId: billId,
+          correlationId: bill.tableSessionId,
+          eventType: 'bill.payment_reversed',
+          payload: this.toJson({
+            billId,
+            paymentId,
+            reversalId: reversal.id,
+            kind: dto.kind,
+            amountCents: dto.amountCents,
+            providerReference,
+          }),
+          metadata: this.toJson({ source: 'BillsService.reversePayment' }),
+          createdBy: user.sub,
+        });
+
+        return { reversalId: reversal.id, replayed: false } as const;
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        const winner = await this.prisma.paymentReversal.findFirst({
+          where: {
+            tenantId: user.tenantId,
+            branchId,
+            idempotencyKey: key,
+          },
+        });
+        if (
+          winner &&
+          winner.billId === billId &&
+          winner.paymentId === paymentId &&
+          winner.kind === dto.kind &&
+          winner.amountCents === dto.amountCents &&
+          winner.reason === reason &&
+          winner.providerReference === providerReference
+        ) {
+          return this.findOne(user, billId);
+        }
+        throw new ConflictException(
+          'A chave de idempotencia ja foi usada para outro estorno.',
+        );
+      }
+      throw error;
+    }
+
+    if (reversalOutcome.replayed) {
+      return this.findOne(user, billId);
+    }
+
+    const reversalId = reversalOutcome.reversalId;
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'bill.payment_reversed',
+      entity: 'PaymentReversal',
+      entityId: reversalId,
+      before: this.toJson({ billId, paymentId }),
+      after: this.toJson({
+        kind: dto.kind,
+        amountCents: dto.amountCents,
+        reason,
+        providerReference,
+      }),
+    });
+
+    const fullBill = await this.findOne(user, billId);
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'bill.payment_reversed',
+      { bill: fullBill, paymentId, reversalId },
+    );
+    this.realtimeService.emitToSession(
+      user.tenantId,
+      branchId,
+      bill.tableSessionId,
+      'bill.updated',
+      { bill: fullBill },
+    );
     return fullBill;
   }
 
@@ -1276,6 +1831,7 @@ export class BillsService {
     tenantId: string,
     branchId: string,
     billId: string,
+    allowTerminal = false,
   ) {
     const bill = await this.prisma.bill.findFirst({
       where: {
@@ -1290,7 +1846,11 @@ export class BillsService {
       throw new NotFoundException('Conta não encontrada');
     }
 
-    if (bill.session && bill.session.status !== TableSessionStatus.OPEN) {
+    if (
+      !allowTerminal &&
+      bill.session &&
+      bill.session.status !== TableSessionStatus.OPEN
+    ) {
       throw new BadRequestException('Sessão da mesa não está aberta');
     }
 
@@ -1302,6 +1862,7 @@ export class BillsService {
     billId: string,
     tenantId: string,
     branchId: string,
+    recomputeTerminalFinancials = false,
   ) {
     const locked = await lockBillForUpdate(tx, tenantId, branchId, billId);
     if (!locked) {
@@ -1312,7 +1873,7 @@ export class BillsService {
       where: { id: billId },
       include: {
         items: true,
-        payments: true,
+        payments: { include: { reversals: true } },
       },
     });
 
@@ -1321,8 +1882,9 @@ export class BillsService {
     }
 
     if (
-      bill.status === BillStatus.CANCELLED ||
-      bill.status === BillStatus.CLOSED
+      (bill.status === BillStatus.CANCELLED ||
+        bill.status === BillStatus.CLOSED) &&
+      !recomputeTerminalFinancials
     ) {
       return bill;
     }
@@ -1350,27 +1912,28 @@ export class BillsService {
       0,
     );
 
-    const paidCents = bill.payments.reduce(
-      (total, payment) =>
-        payment.method === PaymentMethod.PENDING
-          ? total
-          : total + payment.amountCents,
-      0,
-    );
+    const paidCents = bill.payments.reduce((total, payment) => {
+      if (payment.method === PaymentMethod.PENDING) return total;
+      const reversed = payment.reversals.reduce(
+        (sum, reversal) => sum + reversal.amountCents,
+        0,
+      );
+      return total + Math.max(0, payment.amountCents - reversed);
+    }, 0);
 
     const status =
-      bill.status === BillStatus.OPEN
-        ? BillStatus.OPEN
-        : bill.status === BillStatus.PAYMENT_REQUESTED &&
-            totalCents <= paidCents
-          ? BillStatus.PAID
-          : paidCents <= 0
-            ? bill.status === BillStatus.PAYMENT_REQUESTED
+      bill.status === BillStatus.CLOSED || bill.status === BillStatus.CANCELLED
+        ? bill.status
+        : bill.status === BillStatus.OPEN
+          ? BillStatus.OPEN
+          : bill.status === BillStatus.PAYMENT_REQUESTED &&
+              totalCents <= paidCents
+            ? BillStatus.PAID
+            : paidCents <= 0
               ? BillStatus.PAYMENT_REQUESTED
-              : BillStatus.OPEN
-            : paidCents < totalCents
-              ? BillStatus.PARTIALLY_PAID
-              : BillStatus.PAID;
+              : paidCents < totalCents
+                ? BillStatus.PARTIALLY_PAID
+                : BillStatus.PAID;
 
     return tx.bill.update({
       where: { id: billId },
@@ -1382,6 +1945,174 @@ export class BillsService {
         status,
       },
     });
+  }
+
+  private async recalculateSplitPaymentState(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string,
+    billSplitId: string,
+  ) {
+    const split = await tx.billSplit.findFirst({
+      where: { id: billSplitId, tenantId, branchId },
+      include: { payments: { include: { reversals: true } } },
+    });
+    if (!split) return;
+    const paidCents = split.payments.reduce(
+      (total, payment) =>
+        total +
+        payment.amountCents -
+        payment.reversals.reduce(
+          (reversed, reversal) => reversed + reversal.amountCents,
+          0,
+        ),
+      0,
+    );
+    await tx.billSplit.update({
+      where: { id: billSplitId },
+      data: { isPaid: paidCents >= split.totalCents },
+    });
+  }
+
+  private buildSplitPlans(
+    bill: {
+      totalCents: number;
+      items: Array<{
+        id: string;
+        nameSnapshot: string;
+        quantity: number;
+        totalCents: number;
+      }>;
+    },
+    dto: SplitBillDto,
+  ): BillSplitPlan[] {
+    const plans: BillSplitPlan[] = [];
+    if (
+      dto.mode === BillSplitInputMode.EQUAL ||
+      dto.mode === BillSplitInputMode.BY_SEAT
+    ) {
+      const count = dto.count ?? dto.names?.length;
+      if (!count || count < 2 || count > 20) {
+        throw new BadRequestException('Informe entre 2 e 20 partes.');
+      }
+      if (bill.totalCents < count) {
+        throw new BadRequestException(
+          'O total nao comporta partes positivas nessa quantidade.',
+        );
+      }
+      if (dto.names && dto.names.length !== count) {
+        throw new BadRequestException(
+          'A quantidade de nomes deve ser igual a quantidade de partes.',
+        );
+      }
+      const amounts = this.allocateCents(bill.totalCents, Array(count).fill(1));
+      for (let index = 0; index < count; index += 1) {
+        plans.push({
+          name:
+            dto.names?.[index]?.trim() ||
+            (dto.mode === BillSplitInputMode.BY_SEAT
+              ? `Assento ${index + 1}`
+              : `Parte ${index + 1}`),
+          totalCents: amounts[index],
+          items: [],
+        });
+      }
+      return plans;
+    }
+
+    if (!dto.groups || dto.groups.length < 2) {
+      throw new BadRequestException(
+        'A divisao por item exige ao menos dois grupos.',
+      );
+    }
+    const itemById = new Map(bill.items.map((item) => [item.id, item]));
+    const allocated = new Map<string, number>();
+    const rawPlans = dto.groups.map((group, groupIndex) => {
+      let rawTotalCents = 0;
+      const items = group.items.map((allocation) => {
+        const item = itemById.get(allocation.billItemId);
+        if (!item) {
+          throw new BadRequestException(
+            `Item ${allocation.billItemId} nao pertence a esta conta.`,
+          );
+        }
+        const alreadyAllocated = allocated.get(item.id) ?? 0;
+        if (alreadyAllocated + allocation.quantity > item.quantity) {
+          throw new BadRequestException(
+            `Quantidade alocada excede o item ${item.nameSnapshot}.`,
+          );
+        }
+        const baseUnit = Math.floor(item.totalCents / item.quantity);
+        const remainderUnits = item.totalCents % item.quantity;
+        const start = alreadyAllocated;
+        const end = start + allocation.quantity;
+        const extraCents = Math.max(
+          0,
+          Math.min(end, remainderUnits) - Math.min(start, remainderUnits),
+        );
+        const totalCents = baseUnit * allocation.quantity + extraCents;
+        allocated.set(item.id, end);
+        rawTotalCents += totalCents;
+        return {
+          billItemId: item.id,
+          quantity: allocation.quantity,
+          totalCents,
+        };
+      });
+      return {
+        name: group.name?.trim() || `Parte ${groupIndex + 1}`,
+        rawTotalCents,
+        items,
+      };
+    });
+    for (const item of bill.items) {
+      if ((allocated.get(item.id) ?? 0) !== item.quantity) {
+        throw new BadRequestException(
+          `O item ${item.nameSnapshot} precisa ser integralmente alocado.`,
+        );
+      }
+    }
+    const totals = this.allocateCents(
+      bill.totalCents,
+      rawPlans.map((plan) => plan.rawTotalCents),
+    );
+    rawPlans.forEach((plan, index) => {
+      plans.push({
+        name: plan.name,
+        totalCents: totals[index],
+        items: plan.items,
+      });
+    });
+    return plans;
+  }
+
+  private allocateCents(totalCents: number, weights: number[]) {
+    if (
+      !Number.isSafeInteger(totalCents) ||
+      totalCents < 0 ||
+      weights.length === 0 ||
+      weights.some((weight) => !Number.isFinite(weight) || weight < 0)
+    ) {
+      throw new BadRequestException('Divisao financeira invalida.');
+    }
+    const weightTotal = weights.reduce((total, weight) => total + weight, 0);
+    if (weightTotal <= 0) {
+      throw new BadRequestException('Cada parte precisa conter algum valor.');
+    }
+    const exact = weights.map((weight) => (totalCents * weight) / weightTotal);
+    const allocated = exact.map((value) => Math.floor(value));
+    let remainder =
+      totalCents - allocated.reduce((sum, value) => sum + value, 0);
+    const order = exact
+      .map((value, index) => ({ index, fraction: value - Math.floor(value) }))
+      .sort(
+        (left, right) =>
+          right.fraction - left.fraction || left.index - right.index,
+      );
+    for (let cursor = 0; remainder > 0; cursor += 1, remainder -= 1) {
+      allocated[order[cursor % order.length].index] += 1;
+    }
+    return allocated;
   }
 
   private billInclude() {
@@ -1436,10 +2167,22 @@ export class BillsService {
         orderBy: {
           createdAt: 'asc',
         },
+        include: {
+          reversals: {
+            orderBy: { createdAt: 'asc' },
+          },
+        },
       },
       splits: {
         include: {
           items: true,
+          payments: {
+            select: {
+              id: true,
+              amountCents: true,
+              reversals: { select: { amountCents: true } },
+            },
+          },
         },
       },
     } satisfies Prisma.BillInclude;

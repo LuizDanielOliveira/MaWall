@@ -340,6 +340,20 @@ export type LoginMfaChallenge = {
 
 export type LoginResponse = LoginSuccessResponse | LoginMfaChallenge;
 
+export type PasswordResetRequestResult = {
+  accepted: true;
+  message: string;
+  previewUrl?: string;
+  expiresAt?: string;
+};
+
+export type OneTimeActionLink = {
+  success: true;
+  email: string;
+  expiresAt: string;
+  actionUrl: string;
+};
+
 export type MfaFactorType = "totp" | "recovery";
 
 export type MfaStatus = {
@@ -1508,8 +1522,14 @@ export type FloorMapLayoutObjectInput = {
 };
 
 export type SaveFloorMapLayoutInput = {
+  expectedVersion: number;
   objects: FloorMapLayoutObjectInput[];
   data?: Record<string, unknown>;
+};
+
+export type UpdateFloorMapInput = {
+  name?: string;
+  isActive?: boolean;
 };
 
 export type RestaurantTable = {
@@ -1828,6 +1848,7 @@ export type ExternalPaymentRecord = {
   tenantId: string;
   branchId: string;
   billId: string;
+  billSplitId?: string | null;
   cashRegisterId?: string | null;
   method: PaymentMethod;
   amountCents: number;
@@ -1836,6 +1857,43 @@ export type ExternalPaymentRecord = {
   note: string | null;
   createdBy: string;
   createdAt: string;
+  reversals?: PaymentReversal[];
+};
+
+export type PaymentReversal = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  billId: string;
+  paymentId: string;
+  kind: "VOID" | "REFUND";
+  amountCents: number;
+  reason: string;
+  providerReference?: string | null;
+  createdBy: string;
+  createdAt: string;
+};
+
+export type BillSplit = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  billId: string;
+  mode: "EQUAL" | "BY_SEAT" | "BY_ITEM";
+  name?: string | null;
+  totalCents: number;
+  isPaid: boolean;
+  items?: Array<{
+    id: string;
+    billItemId: string;
+    quantity: number;
+    totalCents: number;
+  }>;
+  payments?: Array<{
+    id: string;
+    amountCents: number;
+    reversals?: Array<{ amountCents: number }>;
+  }>;
 };
 
 export type Bill = {
@@ -1857,6 +1915,7 @@ export type Bill = {
   updatedAt: string;
   items?: BillItem[];
   payments?: ExternalPaymentRecord[];
+  splits?: BillSplit[];
   session?: TableSession | null;
   order?: Order | null;
 };
@@ -3053,6 +3112,7 @@ export type CashRegister = {
   closingAmountCents: number;
   expectedCashCents?: number | null;
   differenceCents?: number | null;
+  reopenCount?: number;
   note?: string | null;
   openedAt?: string | null;
   closedAt?: string | null;
@@ -3087,6 +3147,7 @@ export type CashMethodReconciliation = {
   tenantId: string;
   branchId: string;
   cashRegisterId: string;
+  closureSequence?: number;
   method: PaymentMethod;
   systemAmountCents: number;
   confirmedAmountCents: number;
@@ -3306,16 +3367,12 @@ export function newIdempotencyKey(): string {
 
 // M3: cobranca Pix integrada (PagSeguro) — jornal + QR + liquidacao.
 export type PaymentChargeStatus =
-  | "PENDING"
-  | "PAID"
-  | "SETTLED"
-  | "EXPIRED"
-  | "CANCELLED"
-  | "FAILED";
+  "PENDING" | "PAID" | "SETTLED" | "EXPIRED" | "CANCELLED" | "FAILED";
 
 export type PaymentCharge = {
   id: string;
   billId: string;
+  billSplitId?: string | null;
   provider: string;
   providerChargeId: string | null;
   amountCents: number;
@@ -3491,6 +3548,23 @@ export const api = {
     }).then((response) => {
       resetAuthSessionState();
       return response;
+    });
+  },
+
+  requestPasswordReset(email: string) {
+    return apiFetch<PasswordResetRequestResult>(
+      "/auth/password-reset/request",
+      {
+        method: "POST",
+        body: { email },
+      },
+    );
+  },
+
+  completeAccountAction(token: string, password: string) {
+    return apiFetch<{ success: true }>("/auth/account-action/complete", {
+      method: "POST",
+      body: { token, password },
     });
   },
 
@@ -3728,10 +3802,10 @@ export const api = {
     );
   },
 
-  platformResetPassword(token: string, userId: string, newPassword: string) {
-    return apiFetch<{ success: boolean }>(
-      `/platform/users/${userId}/reset-password`,
-      { method: "POST", token, body: { newPassword } },
+  platformPasswordResetLink(token: string, userId: string) {
+    return apiFetch<OneTimeActionLink>(
+      `/platform/users/${encodeURIComponent(userId)}/password-reset-link`,
+      { method: "POST", token },
     );
   },
 
@@ -3755,7 +3829,6 @@ export const api = {
       name: string;
       ownerName: string;
       ownerEmail: string;
-      ownerPassword: string;
       branchName?: string;
     },
   ) {
@@ -3764,6 +3837,10 @@ export const api = {
       name: string;
       slug: string;
       ownerEmail: string;
+      activation: {
+        expiresAt: string;
+        actionUrl: string;
+      };
     }>("/platform/tenants", { method: "POST", token, body });
   },
 
@@ -4073,15 +4150,7 @@ export const api = {
     });
   },
 
-  updateFloorMap(
-    token: string,
-    id: string,
-    body: Partial<{
-      name: string;
-      data: Record<string, unknown>;
-      isActive: boolean;
-    }>,
-  ) {
+  updateFloorMap(token: string, id: string, body: UpdateFloorMapInput) {
     return apiFetch<FloorMap>(`/floor-maps/${id}`, {
       method: "PATCH",
       token,
@@ -4214,6 +4283,25 @@ export const api = {
     },
   ) {
     return apiFetch<TableSession>(`/table-sessions/${sessionId}/transfer`, {
+      method: "PATCH",
+      token,
+      body,
+    });
+  },
+
+  mergeTableSession(
+    token: string,
+    sourceSessionId: string,
+    body: {
+      targetSessionId: string;
+      reason?: string;
+    },
+  ) {
+    return apiFetch<{
+      session: TableSession;
+      mergedSessionId: string;
+      releasedTableId: string;
+    }>(`/table-sessions/${sourceSessionId}/merge`, {
       method: "PATCH",
       token,
       body,
@@ -4765,11 +4853,35 @@ export const api = {
     billId: string,
     body: {
       discountCents: number;
-      reason?: string;
+      note?: string;
     },
   ) {
     return apiFetch<Bill>(`/bills/${billId}/discount`, {
       method: "PATCH",
+      token,
+      body,
+    });
+  },
+
+  splitBill(
+    token: string,
+    billId: string,
+    body:
+      | {
+          mode: "EQUAL" | "BY_SEAT";
+          count: number;
+          names?: string[];
+        }
+      | {
+          mode: "BY_ITEM";
+          groups: Array<{
+            name?: string;
+            items: Array<{ billItemId: string; quantity: number }>;
+          }>;
+        },
+  ) {
+    return apiFetch<Bill>(`/bills/${billId}/splits`, {
+      method: "PUT",
       token,
       body,
     });
@@ -4782,6 +4894,7 @@ export const api = {
       method: PaymentMethod;
       amountCents: number;
       note?: string;
+      billSplitId?: string;
     },
   ) {
     const intent = { billId, ...body };
@@ -4802,10 +4915,7 @@ export const api = {
         !Array.isArray(apiError.payload)
           ? (apiError.payload as Record<string, unknown>)
           : null;
-      if (
-        apiError &&
-        payload?.code === "IDEMPOTENCY_RECONCILED_NO_RETRY"
-      ) {
+      if (apiError && payload?.code === "IDEMPOTENCY_RECONCILED_NO_RETRY") {
         // O backend encerrou explicitamente a intencao sem reexecutar. Libera
         // somente a chave exata desta tentativa; o clique atual continua em
         // erro e uma nova chave nasce apenas em uma acao posterior do usuario.
@@ -4820,12 +4930,49 @@ export const api = {
     }
   },
 
+  async reverseBillPayment(
+    token: string,
+    billId: string,
+    paymentId: string,
+    body: {
+      kind: "VOID" | "REFUND";
+      amountCents: number;
+      reason: string;
+      providerReference?: string;
+    },
+  ) {
+    const intent = {
+      billId,
+      method: [
+        "PAYMENT_REVERSAL",
+        paymentId,
+        body.kind,
+        body.providerReference?.trim() || "internal",
+      ].join(":"),
+      amountCents: body.amountCents,
+      note: body.reason.trim(),
+    };
+    const idempotencyKey = await paymentIntentIdempotencyKey(intent);
+    const bill = await apiFetch<Bill>(
+      `/bills/${billId}/payments/${paymentId}/reversals`,
+      {
+        method: "POST",
+        token,
+        body,
+        idempotencyKey,
+      },
+    );
+    await clearPaymentIntentIdempotencyKey(intent, idempotencyKey);
+    return bill;
+  },
+
   async confirmBillPaymentIntent(
     billId: string,
     body: {
       method: PaymentMethod;
       amountCents: number;
       note?: string;
+      billSplitId?: string;
     },
     idempotencyKey: string,
   ) {
@@ -5393,11 +5540,7 @@ export const api = {
       { method: "POST", token, body },
     );
   },
-  integrationMappingTargets(
-    token: string,
-    entityType: string,
-    search = "",
-  ) {
+  integrationMappingTargets(token: string, entityType: string, search = "") {
     return apiFetch<IntegrationMappingTarget[]>(
       `/integrations/mapping-targets/${encodeURIComponent(entityType)}`,
       { token, query: search ? { q: search } : undefined },
@@ -5581,6 +5724,12 @@ export const api = {
     return apiFetch<OnboardingRun>(
       `/onboarding/${encodeURIComponent(runId)}/steps/${encodeURIComponent(key)}`,
       { method: "POST", token, body },
+    );
+  },
+  verifyOnboardingStep(token: string, runId: string, key: string) {
+    return apiFetch<OnboardingRun>(
+      `/onboarding/${encodeURIComponent(runId)}/steps/${encodeURIComponent(key)}/verify`,
+      { method: "POST", token },
     );
   },
   completeOnboarding(token: string, runId: string) {
@@ -5995,12 +6144,30 @@ export const api = {
 
   // M3: Pix integrado (PagSeguro).
   payments: {
-    createPixCharge(token: string, billId: string, amountCents: number) {
-      return apiFetch<PaymentCharge>(`/payments/bills/${billId}/pix-charges`, {
-        method: "POST",
-        token,
-        body: { amountCents },
-      });
+    async createPixCharge(
+      token: string,
+      billId: string,
+      amountCents: number,
+      billSplitId?: string,
+    ) {
+      const intent = {
+        billId,
+        method: "PIX_CHARGE",
+        amountCents,
+        billSplitId,
+      };
+      const idempotencyKey = await paymentIntentIdempotencyKey(intent);
+      const charge = await apiFetch<PaymentCharge>(
+        `/payments/bills/${billId}/pix-charges`,
+        {
+          method: "POST",
+          token,
+          body: { amountCents, billSplitId },
+          idempotencyKey,
+        },
+      );
+      await clearPaymentIntentIdempotencyKey(intent, idempotencyKey);
+      return charge;
     },
     refreshCharge(token: string, chargeId: string) {
       return apiFetch<PaymentCharge>(`/payments/charges/${chargeId}/refresh`, {

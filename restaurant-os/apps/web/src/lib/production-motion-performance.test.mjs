@@ -44,6 +44,37 @@ test("production board does not reconcile its full tree every second", () => {
   );
 });
 
+test("preparation deadlines only alert and never mark a ticket ready", () => {
+  const timedOperationsStart = boardSource.indexOf(
+    "const runTimedOperations = () =>",
+  );
+  const timedOperationsEnd = boardSource.indexOf(
+    "const filteredTickets = useMemo",
+    timedOperationsStart,
+  );
+  assert.notEqual(timedOperationsStart, -1);
+  assert.notEqual(timedOperationsEnd, -1);
+
+  const timedOperations = boardSource.slice(
+    timedOperationsStart,
+    timedOperationsEnd,
+  );
+  assert.match(timedOperations, /playAlertSound\(true\)/);
+  assert.doesNotMatch(timedOperations, /markKitchenTicketReady/);
+  assert.doesNotMatch(timedOperations, /markBarTicketReady/);
+  assert.doesNotMatch(boardSource, /autoReadyRef/);
+
+  // READY segue existindo apenas no handler disparado por acao explicita da UI.
+  assert.match(
+    boardSource,
+    /if \(action === "ready"\) \{[\s\S]*?markKitchenTicketReady/,
+  );
+  assert.match(
+    boardSource,
+    /if \(action === "ready"\)\s*(?:\{\s*)?await api\.markBarTicketReady/,
+  );
+});
+
 test("ticket clock is shared and rerenders only the temporal leaf", () => {
   assert.match(cardSource, /useSyncExternalStore\(/);
   assert.match(cardSource, /const productionClockListeners = new Set/);
@@ -57,14 +88,17 @@ test("ticket clock is shared and rerenders only the temporal leaf", () => {
 });
 
 test("continuous KDS motion stays on compositor properties", () => {
-  assert.match(cardSource, /style=\{\{ transform: `scaleX\(\$\{progress\}\)` \}\}/);
+  assert.match(
+    cardSource,
+    /style=\{\{ transform: `scaleX\(\$\{progress\}\)` \}\}/,
+  );
   assert.match(performanceStyles, /transform-origin:\s*left center/);
   assert.match(performanceStyles, /transition:\s*transform 1s linear/);
   assert.doesNotMatch(performanceStyles, /transition:\s*width/i);
 
-  const keyframes = [...performanceStyles.matchAll(/@keyframes[\s\S]*?\n\}/g)].map(
-    ([block]) => block,
-  );
+  const keyframes = [
+    ...performanceStyles.matchAll(/@keyframes[\s\S]*?\n\}/g),
+  ].map(([block]) => block);
   assert.ok(keyframes.length >= 2);
   for (const block of keyframes) {
     assert.doesNotMatch(block, /box-shadow\s*:/i);

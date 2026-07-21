@@ -61,11 +61,15 @@ export class PagSeguroClient {
     referenceId: string;
     amountCents: number;
     expiresAtIso: string;
+    idempotencyKey: string;
   }): Promise<PagSeguroPixCharge> {
     const response = await this.http().request({
       method: 'POST',
       url: `${this.baseUrl()}/orders`,
-      headers: this.headers(),
+      headers: {
+        ...this.headers(),
+        'x-idempotency-key': input.idempotencyKey,
+      },
       body: JSON.stringify({
         reference_id: input.referenceId,
         qr_codes: [

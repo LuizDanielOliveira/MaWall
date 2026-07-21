@@ -2,6 +2,7 @@ import { lazy, Suspense, type ReactNode } from "react";
 import { useAuth } from "../auth/auth-context";
 import { LoginPage } from "../auth/LoginPage";
 import { RecoveryCodesPage } from "../auth/RecoveryCodesPage";
+import { SetPasswordPage } from "../auth/SetPasswordPage";
 import { RestaurantBootScreen } from "../components/boot/RestaurantBootScreen";
 import { isWaiterOnly } from "../waiter/waiter-data";
 
@@ -41,6 +42,10 @@ export function App() {
 
   if (recoveryCodes) {
     return <RecoveryCodesPage />;
+  }
+
+  if (path === "/auth/set-password") {
+    return <SetPasswordPage />;
   }
 
   if (initializing) {

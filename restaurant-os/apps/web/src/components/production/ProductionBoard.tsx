@@ -106,7 +106,6 @@ export function ProductionBoard({
     return "comfortable";
   });
   const alertedLateRef = useRef<Set<string>>(new Set());
-  const autoReadyRef = useRef<Set<string>>(new Set());
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
 
   const { settings } = useBranchSettingsContext();
@@ -196,11 +195,11 @@ export function ProductionBoard({
     (settings?.enableOperationalAlerts ?? true);
   const fallbackLate = settings?.lateOrderThresholdMinutes ?? 20;
   useEffect(() => {
-    if (activeTickets.length === 0 || (!soundOnLate && !token)) return;
+    if (activeTickets.length === 0 || !soundOnLate) return;
 
     // O relogio operacional continua preciso em segundos, mas nao atualiza
-    // estado React. Alertas e auto-pronto permanecem pontuais sem reconciliar
-    // a arvore inteira de Cozinha/Bar a cada tick.
+    // estado React. O prazo apenas ALERTA: READY continua sendo uma confirmacao
+    // manual do cozinheiro/barman e nunca e inferido pela passagem do tempo.
     const runTimedOperations = () => {
       const currentNow = Date.now();
       let fired = false;
@@ -214,21 +213,6 @@ export function ProductionBoard({
           alertedLateRef.current.add(ticket.id);
           fired = true;
         }
-
-        if (
-          token &&
-          ticket.status === "IN_PREPARATION" &&
-          !autoReadyRef.current.has(ticket.id)
-        ) {
-          autoReadyRef.current.add(ticket.id);
-          const call =
-            kind === "kitchen"
-              ? api.markKitchenTicketReady
-              : api.markBarTicketReady;
-          void call(token, ticket.id)
-            .then(() => onRefresh())
-            .catch(() => autoReadyRef.current.delete(ticket.id));
-        }
       }
 
       if (fired) playAlertSound(true);
@@ -237,7 +221,7 @@ export function ProductionBoard({
     runTimedOperations();
     const timer = window.setInterval(runTimedOperations, 1_000);
     return () => window.clearInterval(timer);
-  }, [activeTickets, fallbackLate, kind, onRefresh, soundOnLate, token]);
+  }, [activeTickets, fallbackLate, soundOnLate]);
 
   const filteredTickets = useMemo(
     () =>
@@ -286,7 +270,9 @@ export function ProductionBoard({
       if (ticket.status !== "OPEN" && ticket.status !== "IN_PREPARATION") {
         return closest;
       }
-      const startedAt = new Date(ticket.startedAt ?? ticket.createdAt).getTime();
+      const startedAt = new Date(
+        ticket.startedAt ?? ticket.createdAt,
+      ).getTime();
       const deadline =
         startedAt + getTicketPrepMinutes(ticket, fallbackLate) * 60_000;
       const remaining = deadline - currentNow;
@@ -442,12 +428,16 @@ export function ProductionBoard({
           }
         } else {
           if (action === "start") await api.startBarTicket(token, ticket.id);
-          if (action === "ready") await api.markBarTicketReady(token, ticket.id);
-          if (action === "deliver") await api.deliverBarTicket(token, ticket.id);
+          if (action === "ready")
+            await api.markBarTicketReady(token, ticket.id);
+          if (action === "deliver")
+            await api.deliverBarTicket(token, ticket.id);
         }
 
         if (action === "deliver") {
-          setDeliveryNotice(t("kds.board.delivered", { table: getTableLabel(ticket) }));
+          setDeliveryNotice(
+            t("kds.board.delivered", { table: getTableLabel(ticket) }),
+          );
           if (deliveryTimer.current) window.clearTimeout(deliveryTimer.current);
           deliveryTimer.current = window.setTimeout(() => {
             setDeliveryNotice(null);
@@ -539,7 +529,9 @@ export function ProductionBoard({
         role="status"
       >
         <div className="production-command-copy">
-          <span>{kind === "kitchen" ? t("kds.pulse.kitchen") : t("kds.pulse.bar")}</span>
+          <span>
+            {kind === "kitchen" ? t("kds.pulse.kitchen") : t("kds.pulse.bar")}
+          </span>
           <strong>{operationalBrief.headline}</strong>
           <small>{operationalBrief.detail}</small>
         </div>
@@ -614,7 +606,10 @@ export function ProductionBoard({
       {message && (
         <div className="production-message" role="status">
           {message}
-          <button onClick={() => setMessage(null)} aria-label={t("kds.board.closeMessage")}>
+          <button
+            onClick={() => setMessage(null)}
+            aria-label={t("kds.board.closeMessage")}
+          >
             ×
           </button>
         </div>

@@ -499,6 +499,21 @@ export const envSchema = z
 
     JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
     JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
+    AUTH_OWNER_INVITE_TTL_MINUTES: z.coerce
+      .number()
+      .int()
+      .min(10)
+      .max(7 * 24 * 60)
+      .default(24 * 60),
+    AUTH_PASSWORD_RESET_TTL_MINUTES: z.coerce
+      .number()
+      .int()
+      .min(10)
+      .max(24 * 60)
+      .default(60),
+    // A URL crua nunca aparece em producao. Este opt-in existe apenas para
+    // desenvolvimento/teste enquanto nao ha um provedor de e-mail instalado.
+    AUTH_ACTION_LINK_DEV_EXPOSE: z.enum(['true', 'false']).default('false'),
 
     // Chave exclusiva para envelopes AES-256-GCM de segredos TOTP. Nunca use
     // JWT_ACCESS_SECRET aqui. Em desenvolvimento ausente, MFA falha fechado;
@@ -618,6 +633,23 @@ export const envSchema = z
     // DESLIGADO com erro claro; sandbox é o default e produção exige opt-in.
     PAGSEGURO_TOKEN: z.string().optional(),
     PAGSEGURO_ENV: z.enum(['sandbox', 'production']).default('sandbox'),
+
+    // Trilhos regulados: o binario nunca confunde "codigo pronto" com
+    // homologacao concluida. Escrita nasce desligada e falha fechado ate o
+    // estado de certificacao corresponder ao ambiente solicitado.
+    TEF_ENABLED: z.enum(['true', 'false']).default('false'),
+    TEF_PROVIDER: z.enum(['sitef']).default('sitef'),
+    TEF_ENV: z.enum(['homologation', 'production']).default('homologation'),
+    TEF_CERTIFICATION_STATE: z
+      .enum(['UNVERIFIED', 'HOMOLOGATION_CERTIFIED', 'PRODUCTION_CERTIFIED'])
+      .default('UNVERIFIED'),
+    NFCE_ISSUANCE_ENABLED: z.enum(['true', 'false']).default('false'),
+    NFCE_ISSUANCE_ENV: z
+      .enum(['homologation', 'production'])
+      .default('homologation'),
+    NFCE_CERTIFICATION_STATE: z
+      .enum(['UNVERIFIED', 'HOMOLOGATION_CERTIFIED', 'PRODUCTION_CERTIFIED'])
+      .default('UNVERIFIED'),
   })
   .superRefine((env, ctx) => {
     if (
@@ -665,6 +697,33 @@ export const envSchema = z
         message:
           'SECRETS_MASTER_KEY e obrigatoria quando Nuvem Fiscal esta habilitada',
       });
+    }
+    for (const rail of [
+      {
+        enabled: env.TEF_ENABLED,
+        environment: env.TEF_ENV,
+        certification: env.TEF_CERTIFICATION_STATE,
+        path: 'TEF_CERTIFICATION_STATE',
+      },
+      {
+        enabled: env.NFCE_ISSUANCE_ENABLED,
+        environment: env.NFCE_ISSUANCE_ENV,
+        certification: env.NFCE_CERTIFICATION_STATE,
+        path: 'NFCE_CERTIFICATION_STATE',
+      },
+    ] as const) {
+      if (rail.enabled !== 'true') continue;
+      const certified =
+        rail.certification === 'PRODUCTION_CERTIFIED' ||
+        (rail.environment === 'homologation' &&
+          rail.certification === 'HOMOLOGATION_CERTIFIED');
+      if (!certified) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [rail.path],
+          message: `${rail.path} nao certifica o ambiente ${rail.environment}`,
+        });
+      }
     }
     const hasPreviousSecretsKey = Boolean(env.SECRETS_MASTER_KEY_PREVIOUS);
     const hasPreviousSecretsVersion = Boolean(

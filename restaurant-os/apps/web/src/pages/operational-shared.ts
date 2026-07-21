@@ -106,16 +106,37 @@ export function getOperationalProfile(
     };
   }
 
-  const sections: AppSection[] = [];
-  if (permissions.includes("floor_map.view")) sections.push("floor");
-  if (permissions.includes("table.view")) sections.push("tables");
-  if (permissions.includes("order.view")) sections.push("orders");
-  if (permissions.includes("bill.view")) sections.push("billing");
-  if (permissions.includes("cash_register.view")) sections.push("cash");
-  if (permissions.includes("inventory.view")) sections.push("inventory");
-  if (permissions.includes("settings.manage")) {
-    sections.push("integrations", "onboarding", "settings");
-  }
+  // Perfis customizados nao podem depender do nome do cargo. Derivamos toda a
+  // navegacao das mesmas permissoes cobradas pelas APIs para que um perfil
+  // legitimo nao perca telas (e uma permissao generica nao abra outra area).
+  const rules: Array<[AppSection, string[]]> = [
+    ["floor", ["floor_map.view"]],
+    ["tables", ["table.view"]],
+    ["kitchen", ["kitchen.queue.view"]],
+    ["bar", ["bar.queue.view"]],
+    ["orders", ["order.view"]],
+    ["billing", ["bill.view"]],
+    ["cash", ["cash_register.view"]],
+    ["menu", ["product.view", "category.view"]],
+    ["inventory", ["inventory.view", "ingredient.view"]],
+    ["customers", ["customer.view"]],
+    ["reservations", ["reservation.manage", "waitlist.manage"]],
+    ["alerts", ["alert.view"]],
+    ["reports", ["report.view"]],
+    ["integrations", ["settings.manage"]],
+    ["onboarding", ["settings.manage"]],
+    ["delivery", ["delivery.view"]],
+    ["ai", ["report.view"]],
+    [
+      "settings",
+      ["settings.view", "user.view", "role.view", "delivery.config.manage"],
+    ],
+  ];
+  const sections: AppSection[] = rules
+    .filter(([, required]) =>
+      required.some((permission) => permissions.includes(permission)),
+    )
+    .map(([section]) => section);
 
   return {
     label: t("overview.profile.operation"),

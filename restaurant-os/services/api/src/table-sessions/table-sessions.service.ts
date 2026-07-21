@@ -15,7 +15,10 @@ import {
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
-import { lockRestaurantTableForUpdate } from '../database/transaction-locks';
+import {
+  lockBillForUpdate,
+  lockRestaurantTableForUpdate,
+} from '../database/transaction-locks';
 import {
   DomainEventsService,
   NOOP_DOMAIN_EVENTS,
@@ -24,6 +27,7 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { CancelTableSessionDto } from './dto/cancel-table-session.dto';
 import { CloseTableSessionDto } from './dto/close-table-session.dto';
 import { CreateTableSessionEventDto } from './dto/create-table-session-event.dto';
+import { MergeTableSessionDto } from './dto/merge-table-session.dto';
 import { OpenTableSessionDto } from './dto/open-table-session.dto';
 import { TransferTableSessionDto } from './dto/transfer-table-session.dto';
 
@@ -944,8 +948,51 @@ export class TableSessionsService {
     }
 
     const transferred = await this.prisma.$transaction(async (tx) => {
+      // Serializa origem e destino em ordem estavel; sem isso dois operadores
+      // poderiam ocupar a mesma mesa depois das validacoes do fast path.
+      for (const tableId of [session.tableId, targetTable.id].sort()) {
+        const locked = await lockRestaurantTableForUpdate(
+          tx,
+          user.tenantId,
+          branchId,
+          tableId,
+        );
+        if (!locked) throw new NotFoundException('Mesa nao encontrada.');
+      }
+      const currentSession = await tx.tableSession.findFirst({
+        where: { id, tenantId: user.tenantId, branchId },
+        include: { table: true },
+      });
+      const currentTarget = await tx.restaurantTable.findFirst({
+        where: {
+          id: targetTable.id,
+          tenantId: user.tenantId,
+          branchId,
+        },
+      });
+      if (!currentSession || !currentTarget) {
+        throw new NotFoundException('Sessao ou mesa destino nao encontrada.');
+      }
+      if (
+        currentSession.status !== TableSessionStatus.OPEN ||
+        currentSession.table.currentSessionId !== currentSession.id ||
+        currentSession.tableId !== session.tableId
+      ) {
+        throw new ConflictException(
+          'A sessao mudou. Atualize o salao antes de transferir.',
+        );
+      }
+      if (
+        currentTarget.currentSessionId ||
+        currentTarget.status !== TableStatus.AVAILABLE
+      ) {
+        throw new ConflictException(
+          'A mesa destino deixou de estar disponivel. Atualize o salao.',
+        );
+      }
+
       await tx.restaurantTable.update({
-        where: { id: session.tableId },
+        where: { id: currentSession.tableId },
         data: {
           status: TableStatus.AVAILABLE,
           currentSessionId: null,
@@ -971,8 +1018,8 @@ export class TableSessionsService {
         data: {
           tenantId: user.tenantId,
           branchId,
-          tableId: session.tableId,
-          fromStatus: session.table.status,
+          tableId: currentSession.tableId,
+          fromStatus: currentSession.table.status,
           toStatus: TableStatus.AVAILABLE,
           reason: dto.reason ?? `Transferida para mesa ${targetTable.code}`,
           createdBy: user.sub,
@@ -1002,8 +1049,8 @@ export class TableSessionsService {
             `Sessão transferida da mesa ${session.table.code} para ${targetTable.code}`,
           createdBy: user.sub,
           metadata: this.toJson({
-            fromTableId: session.tableId,
-            fromTableCode: session.table.code,
+            fromTableId: currentSession.tableId,
+            fromTableCode: currentSession.table.code,
             toTableId: targetTable.id,
             toTableCode: targetTable.code,
           }),
@@ -1066,6 +1113,314 @@ export class TableSessionsService {
     );
 
     return fullSession;
+  }
+
+  /**
+   * Consolida dois atendimentos abertos em uma unica mesa/conta.
+   *
+   * O merge e deliberadamente bloqueado depois que qualquer uma das contas
+   * recebeu pagamento, split ou cobranca externa: mover dinheiro parcialmente
+   * liquidado criaria uma segunda fonte de verdade. Os itens da conta de origem
+   * permanecem no bill cancelado como trilha historica e sao copiados para a
+   * conta destino; os pedidos passam a pertencer somente a sessao destino.
+   */
+  async merge(user: JwtPayload, id: string, dto: MergeTableSessionDto) {
+    const branchId = this.getBranchId(user);
+    if (id === dto.targetSessionId) {
+      throw new BadRequestException(
+        'A sessao de origem e a sessao de destino sao a mesma.',
+      );
+    }
+
+    const initial = await this.prisma.tableSession.findMany({
+      where: {
+        id: { in: [id, dto.targetSessionId] },
+        tenantId: user.tenantId,
+        branchId,
+      },
+      include: {
+        table: true,
+        bill: {
+          include: {
+            items: true,
+            payments: true,
+            splits: true,
+            paymentCharges: true,
+          },
+        },
+      },
+    });
+    const initialSource = initial.find((session) => session.id === id);
+    const initialTarget = initial.find(
+      (session) => session.id === dto.targetSessionId,
+    );
+    if (!initialSource || !initialTarget) {
+      throw new NotFoundException('Sessao de mesa nao encontrada.');
+    }
+    this.assertSessionsCanMerge(initialSource, initialTarget);
+
+    const merged = await this.prisma.$transaction(
+      async (tx) => {
+        // Ordem estavel evita deadlock quando dois operadores tentam consolidar
+        // as mesmas mesas em sentidos opostos.
+        for (const tableId of [
+          initialSource.tableId,
+          initialTarget.tableId,
+        ].sort()) {
+          const locked = await lockRestaurantTableForUpdate(
+            tx,
+            user.tenantId,
+            branchId,
+            tableId,
+          );
+          if (!locked) throw new NotFoundException('Mesa nao encontrada.');
+        }
+        for (const billId of [
+          initialSource.bill!.id,
+          initialTarget.bill!.id,
+        ].sort()) {
+          const locked = await lockBillForUpdate(
+            tx,
+            user.tenantId,
+            branchId,
+            billId,
+          );
+          if (!locked) throw new NotFoundException('Conta nao encontrada.');
+        }
+
+        const current = await tx.tableSession.findMany({
+          where: {
+            id: { in: [id, dto.targetSessionId] },
+            tenantId: user.tenantId,
+            branchId,
+          },
+          include: {
+            table: true,
+            bill: {
+              include: {
+                items: true,
+                payments: true,
+                splits: true,
+                paymentCharges: true,
+              },
+            },
+          },
+        });
+        const source = current.find((session) => session.id === id);
+        const target = current.find(
+          (session) => session.id === dto.targetSessionId,
+        );
+        if (!source || !target) {
+          throw new NotFoundException('Sessao de mesa nao encontrada.');
+        }
+        if (
+          source.tableId !== initialSource.tableId ||
+          target.tableId !== initialTarget.tableId ||
+          source.bill?.id !== initialSource.bill?.id ||
+          target.bill?.id !== initialTarget.bill?.id
+        ) {
+          // Os locks acima pertencem ao snapshot do preflight. Se uma sessao
+          // mudou de mesa/conta enquanto esperavamos, o novo recurso nao esta
+          // sob lock nesta transacao; prosseguir poderia deixar a mesa real
+          // ocupada por uma sessao ja consolidada. Falha fechada e o cliente
+          // refaz a operacao a partir do snapshot vencedor.
+          throw new ConflictException(
+            'As sessoes mudaram de mesa ou conta. Atualize o salao antes de juntar.',
+          );
+        }
+        this.assertSessionsCanMerge(source, target);
+
+        const sourceBill = source.bill!;
+        const targetBill = target.bill!;
+        const now = new Date();
+        const reason =
+          dto.reason ??
+          `Atendimento da mesa ${source.table.code} consolidado na mesa ${target.table.code}`;
+
+        if (sourceBill.items.length > 0) {
+          await tx.billItem.createMany({
+            data: sourceBill.items.map((item) => ({
+              tenantId: user.tenantId,
+              branchId,
+              billId: targetBill.id,
+              orderItemId: item.orderItemId,
+              nameSnapshot: item.nameSnapshot,
+              quantity: item.quantity,
+              unitPriceCents: item.unitPriceCents,
+              totalCents: item.totalCents,
+            })),
+          });
+        }
+
+        await tx.order.updateMany({
+          where: {
+            tenantId: user.tenantId,
+            branchId,
+            tableSessionId: source.id,
+          },
+          data: { tableSessionId: target.id },
+        });
+
+        await tx.bill.update({
+          where: { id: targetBill.id },
+          data: {
+            subtotalCents: targetBill.subtotalCents + sourceBill.subtotalCents,
+            serviceFeeCents:
+              targetBill.serviceFeeCents + sourceBill.serviceFeeCents,
+            discountCents: targetBill.discountCents + sourceBill.discountCents,
+            totalCents: targetBill.totalCents + sourceBill.totalCents,
+          },
+        });
+        await tx.bill.update({
+          where: { id: sourceBill.id },
+          data: {
+            status: BillStatus.CANCELLED,
+            closedAt: now,
+            closedBy: user.sub,
+          },
+        });
+
+        await tx.tableSession.update({
+          where: { id: target.id },
+          data: {
+            partySize:
+              (target.partySize ?? 0) + (source.partySize ?? 0) || null,
+            customerId: target.customerId ?? source.customerId,
+          },
+        });
+        await tx.tableSession.update({
+          where: { id: source.id },
+          data: {
+            status: TableSessionStatus.CLOSED,
+            closedAt: now,
+            closedBy: user.sub,
+          },
+        });
+        await tx.restaurantTable.update({
+          where: { id: source.tableId },
+          data: {
+            status: TableStatus.DIRTY,
+            currentSessionId: null,
+          },
+        });
+
+        await tx.tableStatusHistory.create({
+          data: {
+            tenantId: user.tenantId,
+            branchId,
+            tableId: source.tableId,
+            fromStatus: source.table.status,
+            toStatus: TableStatus.DIRTY,
+            reason,
+            createdBy: user.sub,
+          },
+        });
+        await tx.tableSessionEvent.createMany({
+          data: [
+            {
+              tenantId: user.tenantId,
+              branchId,
+              tableSessionId: source.id,
+              type: 'session.merged',
+              message: reason,
+              metadata: this.toJson({
+                targetSessionId: target.id,
+                targetTableId: target.tableId,
+                targetTableCode: target.table.code,
+              }),
+              createdBy: user.sub,
+            },
+            {
+              tenantId: user.tenantId,
+              branchId,
+              tableSessionId: target.id,
+              type: 'session.merge_received',
+              message: reason,
+              metadata: this.toJson({
+                sourceSessionId: source.id,
+                sourceTableId: source.tableId,
+                sourceTableCode: source.table.code,
+              }),
+              createdBy: user.sub,
+            },
+          ],
+        });
+        await this.domainEventsService.appendWithin(tx, {
+          tenantId: user.tenantId,
+          branchId,
+          aggregateType: 'TableSession',
+          aggregateId: target.id,
+          correlationId: source.id,
+          eventType: 'table_session.merged',
+          payload: {
+            sourceSessionId: source.id,
+            targetSessionId: target.id,
+            sourceBillId: sourceBill.id,
+            targetBillId: targetBill.id,
+          },
+          metadata: { source: 'TableSessionsService.merge', reason },
+          createdBy: user.sub,
+        });
+
+        return {
+          targetSessionId: target.id,
+          sourceTableId: source.tableId,
+          targetTableId: target.tableId,
+          sourceTableCode: source.table.code,
+          targetTableCode: target.table.code,
+          reason,
+        };
+      },
+      {
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+      },
+    );
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'table_session.merged',
+      entity: 'TableSession',
+      entityId: merged.targetSessionId,
+      before: this.toJson({
+        sourceSessionId: id,
+        sourceTableId: merged.sourceTableId,
+        targetSessionId: dto.targetSessionId,
+        targetTableId: merged.targetTableId,
+      }),
+      after: this.toJson({
+        targetSessionId: merged.targetSessionId,
+        releasedTableId: merged.sourceTableId,
+      }),
+      metadata: this.toJson({ reason: merged.reason }),
+    });
+
+    const session = await this.findOne(user, merged.targetSessionId);
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'table_session.merged',
+      {
+        session,
+        sourceSessionId: id,
+        sourceTableId: merged.sourceTableId,
+        targetTableId: merged.targetTableId,
+      },
+    );
+    this.realtimeService.emitToSession(
+      user.tenantId,
+      branchId,
+      merged.targetSessionId,
+      'table_session.updated',
+      { session },
+    );
+
+    return {
+      session,
+      mergedSessionId: id,
+      releasedTableId: merged.sourceTableId,
+    };
   }
 
   async addEvent(
@@ -1137,6 +1492,70 @@ export class TableSessionsService {
       throw new BadRequestException(
         `Mesa não está disponível. Status atual: ${table.status}`,
       );
+    }
+  }
+
+  private assertSessionsCanMerge(
+    source: {
+      id: string;
+      status: TableSessionStatus;
+      tableId: string;
+      table: { currentSessionId: string | null };
+      bill: {
+        id: string;
+        status: BillStatus;
+        paidCents: number;
+        payments: unknown[];
+        splits: unknown[];
+        paymentCharges: unknown[];
+      } | null;
+    },
+    target: {
+      id: string;
+      status: TableSessionStatus;
+      tableId: string;
+      table: { currentSessionId: string | null };
+      bill: {
+        id: string;
+        status: BillStatus;
+        paidCents: number;
+        payments: unknown[];
+        splits: unknown[];
+        paymentCharges: unknown[];
+      } | null;
+    },
+  ) {
+    if (
+      source.status !== TableSessionStatus.OPEN ||
+      target.status !== TableSessionStatus.OPEN
+    ) {
+      throw new ConflictException(
+        'As duas sessoes precisam estar abertas para serem consolidadas.',
+      );
+    }
+    if (
+      source.table.currentSessionId !== source.id ||
+      target.table.currentSessionId !== target.id
+    ) {
+      throw new ConflictException(
+        'O estado das mesas mudou. Atualize o salao antes de juntar.',
+      );
+    }
+    if (!source.bill || !target.bill) {
+      throw new ConflictException('Cada sessao precisa possuir uma conta.');
+    }
+    for (const bill of [source.bill, target.bill]) {
+      if (
+        bill.status !== BillStatus.OPEN ||
+        bill.paidCents > 0 ||
+        bill.payments.length > 0 ||
+        bill.splits.length > 0 ||
+        bill.paymentCharges.length > 0
+      ) {
+        throw new ConflictException(
+          'Nao e possivel juntar mesas depois de dividir, cobrar ou receber a conta.',
+        );
+      }
     }
   }
 

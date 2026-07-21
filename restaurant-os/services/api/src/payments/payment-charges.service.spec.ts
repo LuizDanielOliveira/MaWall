@@ -14,12 +14,14 @@ function buildService(overrides: {
   consult?: { paid: boolean; providerStatus: string };
   registerRejects?: boolean;
   enabled?: boolean;
+  activeCharge?: Record<string, unknown> | null;
 }) {
   const chargeRow = {
     id: 'ch-1',
     tenantId: 't1',
     branchId: 'b1',
     billId: 'bill-1',
+    billSplitId: null,
     provider: 'pagseguro',
     providerChargeId: 'ORDE_1',
     amountCents: 5000,
@@ -33,11 +35,19 @@ function buildService(overrides: {
       findFirst: jest.fn().mockResolvedValue(
         overrides.bill ?? {
           id: 'bill-1',
-          status: 'OPEN',
+          status: 'PAYMENT_REQUESTED',
           totalCents: 10000,
           paidCents: 0,
         },
       ),
+    },
+    billSplit: {
+      findFirst: jest.fn().mockResolvedValue({
+        id: 'split-1',
+        totalCents: 5000,
+        payments: [],
+      }),
+      count: jest.fn().mockResolvedValue(0),
     },
     paymentCharge: {
       create: jest.fn().mockResolvedValue(chargeRow),
@@ -49,9 +59,24 @@ function buildService(overrides: {
       findUnique: jest
         .fn()
         .mockResolvedValue(overrides.charge === null ? null : chargeRow),
-      findFirst: jest.fn().mockResolvedValue(chargeRow),
+      findFirst: jest
+        .fn()
+        .mockImplementation(({ where }: { where?: { status?: unknown } }) =>
+          Promise.resolve(
+            where?.status
+              ? overrides.activeCharge === undefined
+                ? null
+                : overrides.activeCharge
+              : chargeRow,
+          ),
+        ),
     },
+    $queryRaw: jest.fn().mockResolvedValue([{ id: 'bill-1' }]),
+    $transaction: jest.fn(),
   };
+  prisma.$transaction.mockImplementation(
+    (callback: (client: typeof prisma) => Promise<unknown>) => callback(prisma),
+  );
   const pagseguro = {
     enabled: jest.fn().mockReturnValue(overrides.enabled ?? true),
     environment: jest.fn().mockReturnValue('sandbox'),
@@ -88,14 +113,23 @@ describe('M3 — cobranças Pix integradas (PagSeguro)', () => {
       amountCents: 5000,
     });
     expect(pagseguro.createPixCharge).toHaveBeenCalledWith(
-      expect.objectContaining({ amountCents: 5000, referenceId: 'ch-1' }),
+      expect.objectContaining({
+        amountCents: 5000,
+        referenceId: 'ch-1',
+        idempotencyKey: 'ch-1',
+      }),
     );
     expect((charge as Record<string, unknown>).qrText).toBe('pix-copia-e-cola');
   });
 
   it('recusa cobrança acima do saldo devido', async () => {
     const { service } = buildService({
-      bill: { id: 'bill-1', status: 'OPEN', totalCents: 4000, paidCents: 0 },
+      bill: {
+        id: 'bill-1',
+        status: 'PAYMENT_REQUESTED',
+        totalCents: 4000,
+        paidCents: 0,
+      },
     });
     await expect(
       service.createPixCharge(USER, 'bill-1', { amountCents: 5000 }),
@@ -107,6 +141,87 @@ describe('M3 — cobranças Pix integradas (PagSeguro)', () => {
     await expect(
       service.createPixCharge(USER, 'bill-1', { amountCents: 100 }),
     ).rejects.toThrow('PAGSEGURO_TOKEN');
+  });
+
+  it('recusa Pix em conta OPEN para nunca receber no provedor antes do domínio', async () => {
+    const { service, pagseguro } = buildService({
+      bill: { id: 'bill-1', status: 'OPEN', totalCents: 4000, paidCents: 0 },
+    });
+    await expect(
+      service.createPixCharge(USER, 'bill-1', { amountCents: 1000 }),
+    ).rejects.toThrow('Solicite a conta');
+    expect(pagseguro.createPixCharge).not.toHaveBeenCalled();
+  });
+
+  it('reusa a intencao Pix ativa da conta sem criar outro pedido no provedor', async () => {
+    const active = {
+      id: 'active-whole-bill',
+      tenantId: 't1',
+      branchId: 'b1',
+      billId: 'bill-1',
+      billSplitId: null,
+      provider: 'pagseguro',
+      providerChargeId: 'ORDE_ACTIVE',
+      amountCents: 5000,
+      status: 'PENDING',
+      qrText: 'pix-existente',
+      expiresAt: new Date(Date.now() + 60_000),
+    };
+    const { service, prisma, pagseguro } = buildService({
+      activeCharge: active,
+    });
+
+    await expect(
+      service.createPixCharge(USER, 'bill-1', { amountCents: 5000 }),
+    ).resolves.toMatchObject({ id: active.id });
+    expect(prisma.paymentCharge.create).not.toHaveBeenCalled();
+    expect(pagseguro.createPixCharge).not.toHaveBeenCalled();
+  });
+
+  it('isola a intencao Pix ativa por split e recusa outro valor no mesmo alvo', async () => {
+    const active = {
+      id: 'active-split',
+      tenantId: 't1',
+      branchId: 'b1',
+      billId: 'bill-1',
+      billSplitId: 'split-1',
+      provider: 'pagseguro',
+      providerChargeId: 'ORDE_SPLIT',
+      amountCents: 2000,
+      status: 'PENDING',
+      qrText: 'pix-split',
+      expiresAt: new Date(Date.now() + 60_000),
+    };
+    const { service, prisma } = buildService({ activeCharge: active });
+
+    await expect(
+      service.createPixCharge(USER, 'bill-1', {
+        amountCents: 1000,
+        billSplitId: 'split-1',
+      }),
+    ).rejects.toThrow('cobranca Pix ativa');
+    expect(prisma.paymentCharge.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ billSplitId: 'split-1' }) as unknown,
+      }),
+    );
+    expect(prisma.paymentCharge.create).not.toHaveBeenCalled();
+  });
+
+  it('mantem a intencao PENDING quando a resposta do provedor e ambigua', async () => {
+    const { service, prisma, pagseguro } = buildService({});
+    pagseguro.createPixCharge.mockRejectedValueOnce(
+      new Error('timeout depois do envio'),
+    );
+
+    await expect(
+      service.createPixCharge(USER, 'bill-1', { amountCents: 5000 }),
+    ).rejects.toThrow('timeout depois do envio');
+    expect(prisma.paymentCharge.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.not.objectContaining({ status: 'FAILED' }) as unknown,
+      }),
+    );
   });
 
   it('settle registra o pagamento REAL com idempotência derivada da cobrança', async () => {
@@ -121,6 +236,20 @@ describe('M3 — cobranças Pix integradas (PagSeguro)', () => {
       'payment-charge:ch-1',
     );
     expect((result as Record<string, unknown>).status).toBe('SETTLED');
+  });
+
+  it('preserva o alvo do split do QR ate a liquidacao', async () => {
+    const { service, bills } = buildService({
+      charge: { billSplitId: 'split-1' },
+      consult: { paid: true, providerStatus: 'PAID' },
+    });
+    await service.refreshAndSettle(USER, 'ch-1');
+    expect(bills.registerPayment).toHaveBeenCalledWith(
+      expect.anything(),
+      'bill-1',
+      expect.objectContaining({ billSplitId: 'split-1' }),
+      'payment-charge:ch-1',
+    );
   });
 
   it('pago mas recusado pelo domínio fica PAID com settleError (conciliação)', async () => {

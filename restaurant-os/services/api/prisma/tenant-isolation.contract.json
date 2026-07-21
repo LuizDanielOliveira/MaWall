@@ -1,5 +1,5 @@
 {
-  "version": 7,
+  "version": 8,
   "scopeClasses": {
     "global": [
       "Tenant",
@@ -58,6 +58,7 @@
       "BillItem",
       "BillSplit",
       "ExternalPaymentRecord",
+      "PaymentReversal",
       "PaymentCharge",
       "CashRegister",
       "CashMethodReconciliation",
@@ -123,6 +124,7 @@
       "MfaEnrollment",
       "MfaRecoveryCode",
       "MfaLoginChallenge",
+      "AccountActionToken",
       "ProductComponent",
       "ProductModifierGroup",
       "MenuVersionProduct",

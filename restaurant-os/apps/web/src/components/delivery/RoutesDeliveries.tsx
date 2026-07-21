@@ -4,7 +4,28 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { Banknote, BarChart3, Bike, CheckCircle2, Clock3, CreditCard, Eye, EyeOff, Layers3, LocateFixed, Navigation, PackageCheck, RotateCcw, Route as RouteIcon, Sparkles, TriangleAlert, Truck, UserPlus, WalletCards, X } from "lucide-react";
+import {
+  Banknote,
+  BarChart3,
+  Bike,
+  CheckCircle2,
+  Clock3,
+  CreditCard,
+  Eye,
+  EyeOff,
+  Layers3,
+  LocateFixed,
+  Navigation,
+  PackageCheck,
+  RotateCcw,
+  Route as RouteIcon,
+  Sparkles,
+  TriangleAlert,
+  Truck,
+  UserPlus,
+  WalletCards,
+  X,
+} from "lucide-react";
 import {
   api,
   type DeliveryCourier,
@@ -13,8 +34,11 @@ import {
   type PaymentMethod,
 } from "../../lib/api";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
-import { CourierOperationsModal } from './CourierOperationsModal';
-import { MapboxDeliveryMap, type MapboxDeliveryMapHandle } from './MapboxDeliveryMap';
+import { CourierOperationsModal } from "./CourierOperationsModal";
+import {
+  MapboxDeliveryMap,
+  type MapboxDeliveryMapHandle,
+} from "./MapboxDeliveryMap";
 import {
   STATUS_META,
   brl,
@@ -29,8 +53,8 @@ import {
   routeGeometrySignature,
   simulationArrived,
   vehicleMarkerHtml,
-} from './geo-sim';
-import './delivery-v2.css';
+} from "./geo-sim";
+import "./delivery-v2.css";
 
 /**
  * ROTAS & ENTREGAS — mapa VIVO. Roteamento de rua real (OSRM, vindo do backend),
@@ -115,7 +139,15 @@ function removeVehicleLayers(layer: L.LayerGroup, vehicle: Vehicle) {
   layer.removeLayer(vehicle.marker);
 }
 
-export function RoutesDeliveries({ token, realtimeActive }: { token: string | null; realtimeActive?: boolean }) {
+export function RoutesDeliveries({
+  token,
+  realtimeActive,
+  permissions,
+}: {
+  token: string | null;
+  realtimeActive?: boolean;
+  permissions: readonly string[];
+}) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const mapRef = useRef<HTMLDivElement | null>(null);
@@ -132,27 +164,38 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
   const deliveryMarkerSignatures = useRef<Map<string, string>>(new Map());
   const zoneShapes = useRef<Map<string, ZoneShape>>(new Map());
   const originShape = useRef<OriginShape | null>(null);
-  const lastFitSignature = useRef('');
+  const lastFitSignature = useRef("");
   const clockOffset = useRef(0); // serverNow - clientNow
   const [activeClockMs, setActiveClockMs] = useState(() => Date.now());
   const arrivedRef = useRef<Set<string>>(new Set());
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [arrivedVersion, setArrivedVersion] = useState(0);
-  const [courierModal, setCourierModal] = useState<'team' | 'summary' | null>(null);
+  const [courierModal, setCourierModal] = useState<"team" | "summary" | null>(
+    null,
+  );
   const [routePlanningId, setRoutePlanningId] = useState<string | null>(null);
   const [settlementId, setSettlementId] = useState<string | null>(null);
   const [selectedRouteIndex, setSelectedRouteIndex] = useState(0);
   const [showDelivered, setShowDelivered] = useState(false);
   const [showZones, setShowZones] = useState(true);
+  const canAssign = permissions.includes("delivery.assign");
+  const canDispatch = permissions.includes("delivery.dispatch");
+  const canDeliver = permissions.includes("delivery.deliver");
+  const canConfirmReturn = permissions.includes("delivery.return");
+  const canManageCouriers = permissions.includes("delivery.courier.manage");
   // Velocidade da SIMULACAO do timer (o ETA e real; aqui so aceleramos a
   // visualizacao do trajeto para dar pra assistir a moto percorrer a rua).
   const [simSpeed, setSimSpeed] = useState(1);
   const simRef = useRef(1);
-  useEffect(() => { simRef.current = simSpeed; }, [simSpeed]);
+  useEffect(() => {
+    simRef.current = simSpeed;
+  }, [simSpeed]);
   // O motor Mapbox recebe reduce-motion por prop (o Leaflet escuta a media
   // query dentro do proprio loop de animacao).
   const [reduceMotion, setReduceMotion] = useState(
-    () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    () =>
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
   useEffect(() => {
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -170,9 +213,10 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
   });
   const data = overviewQuery.data ?? null;
   const routeOptionsQuery = useQuery({
-    queryKey: ['delivery', 'route-options', routePlanningId],
-    queryFn: () => api.deliveryRouteOptions(token as string, routePlanningId as string),
-    enabled: Boolean(token && routePlanningId),
+    queryKey: ["delivery", "route-options", routePlanningId],
+    queryFn: () =>
+      api.deliveryRouteOptions(token as string, routePlanningId as string),
+    enabled: Boolean(token && routePlanningId && canDispatch),
     staleTime: 2 * 60_000,
   });
 
@@ -191,35 +235,63 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
     if (!routePlanningId) return null;
     const options = routeOptionsQuery.data?.options;
     if (!options?.length) return null;
-    const selected = options.find((option) => option.index === selectedRouteIndex) ?? options[0];
+    const selected =
+      options.find((option) => option.index === selectedRouteIndex) ??
+      options[0];
     return selected?.geometry ?? null;
   }, [routePlanningId, routeOptionsQuery.data, selectedRouteIndex]);
 
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["delivery"] });
-  const assignMut = useMutation({ mutationFn: (v: { id: string; courierId: string }) => api.deliveryAssign(token as string, v.id, v.courierId), onSuccess: invalidate });
+  const invalidate = () =>
+    queryClient.invalidateQueries({ queryKey: ["delivery"] });
+  const assignMut = useMutation({
+    mutationFn: (v: { id: string; courierId: string }) =>
+      api.deliveryAssign(token as string, v.id, v.courierId),
+    onSuccess: invalidate,
+  });
   const dispatchMut = useMutation({
-    mutationFn: (value: { id: string; routeIndex: number }) => api.deliveryDispatch(token as string, value.id, value.routeIndex),
+    mutationFn: (value: { id: string; routeIndex: number }) =>
+      api.deliveryDispatch(token as string, value.id, value.routeIndex),
     onSuccess: () => {
       setRoutePlanningId(null);
       void invalidate();
     },
   });
   const deliverMut = useMutation({
-    mutationFn: (value: { id: string; body: { paymentMethod?: PaymentMethod; tenderedCents?: number; proofNote?: string } }) =>
-      api.deliveryDeliver(token as string, value.id, value.body),
-    onSuccess: () => { setSettlementId(null); void invalidate(); },
+    mutationFn: (value: {
+      id: string;
+      body: {
+        paymentMethod?: PaymentMethod;
+        tenderedCents?: number;
+        proofNote?: string;
+      };
+    }) => api.deliveryDeliver(token as string, value.id, value.body),
+    onSuccess: () => {
+      setSettlementId(null);
+      void invalidate();
+    },
   });
   const returnMut = useMutation({
     mutationFn: (id: string) => api.deliveryConfirmReturn(token as string, id),
     onSuccess: invalidate,
   });
-  const optimizeMut = useMutation({ mutationFn: (courierId: string) => api.deliveryOptimize(token as string, courierId), onSuccess: invalidate });
-  const busy = assignMut.isPending || dispatchMut.isPending || deliverMut.isPending || returnMut.isPending || optimizeMut.isPending;
+  const optimizeMut = useMutation({
+    mutationFn: (courierId: string) =>
+      api.deliveryOptimize(token as string, courierId),
+    onSuccess: invalidate,
+  });
+  const busy =
+    assignMut.isPending ||
+    dispatchMut.isPending ||
+    deliverMut.isPending ||
+    returnMut.isPending ||
+    optimizeMut.isPending;
 
   const courierColor = useMemo(() => {
     const m = new Map<string, string>();
     const courierPalette = deliveryPalette().couriers;
-    (data?.couriers ?? []).forEach((c, i) => m.set(c.id, courierPalette[i % courierPalette.length]));
+    (data?.couriers ?? []).forEach((c, i) =>
+      m.set(c.id, courierPalette[i % courierPalette.length]),
+    );
     return m;
   }, [data?.couriers]);
 
@@ -240,18 +312,17 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
             delivery.routeGeometry.length >= 2
           );
         })
-        .map(
-          (delivery) =>
-            [
-              delivery.id,
-              delivery.status,
-              delivery.returnedAt ?? "",
-              delivery.dispatchedAt ?? "",
-              delivery.deliveredAt ?? "",
-              delivery.routeDurationSec ?? "",
-              delivery.returnRouteDurationSec ?? "",
-              routeGeometrySignature(delivery),
-            ].join(":"),
+        .map((delivery) =>
+          [
+            delivery.id,
+            delivery.status,
+            delivery.returnedAt ?? "",
+            delivery.dispatchedAt ?? "",
+            delivery.deliveredAt ?? "",
+            delivery.routeDurationSec ?? "",
+            delivery.returnRouteDurationSec ?? "",
+            routeGeometrySignature(delivery),
+          ].join(":"),
         )
         .sort()
         .join("|"),
@@ -263,7 +334,8 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
       (data?.deliveries ?? [])
         .filter(
           (delivery) =>
-            (delivery.status === "DISPATCHED" && Boolean(delivery.dispatchedAt)) ||
+            (delivery.status === "DISPATCHED" &&
+              Boolean(delivery.dispatchedAt)) ||
             (delivery.status === "DELIVERED" &&
               !delivery.returnedAt &&
               Boolean(delivery.deliveredAt)),
@@ -295,7 +367,13 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
   const originLng = data?.origin?.lng;
   useEffect(() => {
     if (mapboxToken) return;
-    if (!mapRef.current || mapObj.current || originLat == null || originLng == null) return;
+    if (
+      !mapRef.current ||
+      mapObj.current ||
+      originLat == null ||
+      originLng == null
+    )
+      return;
     const mountedZoneShapes = zoneShapes.current;
     const mountedVehicles = vehicles.current;
     const mountedDeliveryMarkers = deliveryMarkers.current;
@@ -330,7 +408,7 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
       mountedVehicles.clear();
       mountedDeliveryMarkers.clear();
       mountedDeliveryMarkerSignatures.clear();
-      lastFitSignature.current = '';
+      lastFitSignature.current = "";
     };
   }, [originLat, originLng, mapboxToken]);
 
@@ -340,10 +418,21 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
     if (mapboxToken) return;
     const map = mapObj.current;
     if (!map) return;
-    if (tileRef.current) { map.removeLayer(tileRef.current); tileRef.current = null; }
-    const layer = L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-      maxZoom: 20, subdomains: "abcd", detectRetina: true, updateWhenIdle: true, keepBuffer: 2, attribution: "© OpenStreetMap © CARTO",
-    });
+    if (tileRef.current) {
+      map.removeLayer(tileRef.current);
+      tileRef.current = null;
+    }
+    const layer = L.tileLayer(
+      "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+      {
+        maxZoom: 20,
+        subdomains: "abcd",
+        detectRetina: true,
+        updateWhenIdle: true,
+        keepBuffer: 2,
+        attribution: "© OpenStreetMap © CARTO",
+      },
+    );
     layer.addTo(map);
     layer.bringToBack();
     tileRef.current = layer;
@@ -355,14 +444,23 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
   useEffect(() => {
     if (mapboxToken) return;
     const map = mapObj.current;
-    if (!map || !staticLayer.current || !vehicleLayer.current || !zoneLayer.current || !data?.origin) return;
+    if (
+      !map ||
+      !staticLayer.current ||
+      !vehicleLayer.current ||
+      !zoneLayer.current ||
+      !data?.origin
+    )
+      return;
 
     const stat = staticLayer.current;
     const vlayer = vehicleLayer.current;
     const zonesLayer = zoneLayer.current;
 
     // Aneis das ZONAS de entrega (raio + taxa) — maior por baixo.
-    const zones = [...(data.deliveryConfig?.zones ?? [])].sort((a, b) => b.maxKm - a.maxKm);
+    const zones = [...(data.deliveryConfig?.zones ?? [])].sort(
+      (a, b) => b.maxKm - a.maxKm,
+    );
     const desiredZoneIds = new Set<string>();
     if (showZones) {
       const zoneColors = deliveryPalette().zones;
@@ -370,7 +468,8 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
         // maxKm e a identidade semantica da faixa; inserir uma nova zona nao
         // desloca/recria as demais como aconteceria com uma chave por indice.
         const id = `zone:${zone.maxKm}`;
-        const color = zoneColors[(zones.length - 1 - index) % zoneColors.length];
+        const color =
+          zoneColors[(zones.length - 1 - index) % zoneColors.length];
         const signature = [
           data.origin!.lat,
           data.origin!.lng,
@@ -392,10 +491,16 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
           dashArray: "5 6",
           interactive: false,
         })
-          .bindTooltip(t("delivery.map.zoneTooltip", { km: zone.maxKm, fee: brl(zone.feeCents) }), {
-            permanent: false,
-            direction: "center",
-          })
+          .bindTooltip(
+            t("delivery.map.zoneTooltip", {
+              km: zone.maxKm,
+              fee: brl(zone.feeCents),
+            }),
+            {
+              permanent: false,
+              direction: "center",
+            },
+          )
           .addTo(zonesLayer);
         zoneShapes.current.set(id, { signature, layer });
       });
@@ -414,7 +519,12 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
     if (originShape.current?.signature !== originSignature) {
       if (originShape.current) stat.removeLayer(originShape.current.marker);
       const marker = L.marker([data.origin.lat, data.origin.lng], {
-        icon: L.divIcon({ className: "", html: originMarkerHtml(), iconSize: [36, 36], iconAnchor: [18, 18] }),
+        icon: L.divIcon({
+          className: "",
+          html: originMarkerHtml(),
+          iconSize: [36, 36],
+          iconAnchor: [18, 18],
+        }),
         zIndexOffset: 1000,
         interactive: false,
         keyboard: false,
@@ -426,14 +536,18 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
     const desiredVehicleIds = new Set<string>();
 
     for (const d of data.deliveries) {
-      if (d.status === 'DELIVERED' && d.returnedAt && !showDelivered) continue;
+      if (d.status === "DELIVERED" && d.returnedAt && !showDelivered) continue;
       desiredDeliveryIds.add(d.id);
       // Um registro legado fora da area nao pode achatar todas as rotas validas.
       if (d.distanceMeters == null || d.distanceMeters <= focusRadiusMeters) {
         bounds.push([d.lat, d.lng]);
       }
       const meta = STATUS_META[d.status];
-      const label = d.routeSeq ? `<b>${d.routeSeq}</b>` : d.status === 'DELIVERED' ? '<b>✓</b>' : '';
+      const label = d.routeSeq
+        ? `<b>${d.routeSeq}</b>`
+        : d.status === "DELIVERED"
+          ? "<b>✓</b>"
+          : "";
       const markerLabel = `${d.code}, ${d.customerName}, ${t(meta.labelKey)}`;
       const markerTooltip = `${escapeHtml(d.code)} · ${escapeHtml(d.customerName)}<br>${escapeHtml(d.neighborhood ?? d.addressLine)} · ${brl(d.totalCents)}`;
       const markerSignature = [
@@ -449,39 +563,61 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
       let marker = deliveryMarkers.current.get(d.id);
       if (!marker) {
         marker = L.marker([d.lat, d.lng], {
-          icon: L.divIcon({ className: "", html: deliveryPinHtml(meta.color, label), iconSize: [26, 26], iconAnchor: [13, 26] }),
+          icon: L.divIcon({
+            className: "",
+            html: deliveryPinHtml(meta.color, label),
+            iconSize: [26, 26],
+            iconAnchor: [13, 26],
+          }),
           title: markerLabel,
           alt: markerLabel,
         }).addTo(stat);
-        marker.bindTooltip(markerTooltip, { direction: "top", offset: [0, -24] });
+        marker.bindTooltip(markerTooltip, {
+          direction: "top",
+          offset: [0, -24],
+        });
         marker.on("click", () => setSelectedId(d.id));
         deliveryMarkers.current.set(d.id, marker);
-      } else if (deliveryMarkerSignatures.current.get(d.id) !== markerSignature) {
+      } else if (
+        deliveryMarkerSignatures.current.get(d.id) !== markerSignature
+      ) {
         marker.options.title = markerLabel;
         marker.options.alt = markerLabel;
         marker.setLatLng([d.lat, d.lng]);
-        marker.setIcon(L.divIcon({
-          className: "",
-          html: deliveryPinHtml(meta.color, label),
-          iconSize: [26, 26],
-          iconAnchor: [13, 26],
-        }));
+        marker.setIcon(
+          L.divIcon({
+            className: "",
+            html: deliveryPinHtml(meta.color, label),
+            iconSize: [26, 26],
+            iconAnchor: [13, 26],
+          }),
+        );
         marker.setTooltipContent(markerTooltip);
       }
       deliveryMarkerSignatures.current.set(d.id, markerSignature);
       nameInteractiveMarker(marker, markerLabel);
 
       // Veiculo ao vivo para entregas em rota com geometria real.
-      const returning = d.status === 'DELIVERED' && !d.returnedAt;
+      const returning = d.status === "DELIVERED" && !d.returnedAt;
       const movementStartedAt = returning ? d.deliveredAt : d.dispatchedAt;
-      if ((d.status === "DISPATCHED" || returning) && Array.isArray(d.routeGeometry) && d.routeGeometry.length >= 2 && movementStartedAt) {
+      if (
+        (d.status === "DISPATCHED" || returning) &&
+        Array.isArray(d.routeGeometry) &&
+        d.routeGeometry.length >= 2 &&
+        movementStartedAt
+      ) {
         desiredVehicleIds.add(d.id);
-        const routePoints = d.routeGeometry.map(([lng, lat]) => [lat, lng] as [number, number]);
-        const pts = capRoutePoints(returning ? routePoints.reverse() : routePoints);
+        const routePoints = d.routeGeometry.map(
+          ([lng, lat]) => [lat, lng] as [number, number],
+        );
+        const pts = capRoutePoints(
+          returning ? routePoints.reverse() : routePoints,
+        );
         const color = d.courierId
-          ? courierColor.get(d.courierId) ?? STATUS_META.ASSIGNED.color
+          ? (courierColor.get(d.courierId) ?? STATUS_META.ASSIGNED.color)
           : STATUS_META.DISPATCHED.color;
-        const vehName = data.couriers.find((c) => c.id === d.courierId)?.vehicle ?? "MOTO";
+        const vehName =
+          data.couriers.find((c) => c.id === d.courierId)?.vehicle ?? "MOTO";
         const durationSec = returning
           ? (d.returnRouteDurationSec ?? d.routeDurationSec ?? 600)
           : (d.routeDurationSec ?? (d.etaMinutes ?? 15) * 60);
@@ -501,17 +637,52 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
         if (currentVehicle) removeVehicleLayers(vlayer, currentVehicle);
 
         const { cum, total } = cumulative(pts);
-        const halo = L.polyline(pts, { color, weight: 13, opacity: 0.11, lineCap: 'round', interactive: false, className: 'rd-live-route-halo' }).addTo(vlayer);
-        const remaining = L.polyline(pts, { color, weight: 4, opacity: 0.46, dashArray: "7 11", lineCap: 'round', className: 'rd-live-route-remaining' }).addTo(vlayer);
-        const traveled = L.polyline([pts[0]], { color, weight: 6, opacity: 0.98, lineCap: 'round', lineJoin: 'round', className: 'rd-live-route-traveled' }).addTo(vlayer);
-        const courierDisplayName = d.courierName ?? t("delivery.map.courierFallback");
+        const halo = L.polyline(pts, {
+          color,
+          weight: 13,
+          opacity: 0.11,
+          lineCap: "round",
+          interactive: false,
+          className: "rd-live-route-halo",
+        }).addTo(vlayer);
+        const remaining = L.polyline(pts, {
+          color,
+          weight: 4,
+          opacity: 0.46,
+          dashArray: "7 11",
+          lineCap: "round",
+          className: "rd-live-route-remaining",
+        }).addTo(vlayer);
+        const traveled = L.polyline([pts[0]], {
+          color,
+          weight: 6,
+          opacity: 0.98,
+          lineCap: "round",
+          lineJoin: "round",
+          className: "rd-live-route-traveled",
+        }).addTo(vlayer);
+        const courierDisplayName =
+          d.courierName ?? t("delivery.map.courierFallback");
         const vehicleLabel = returning
-          ? t("delivery.map.vehicleReturningAria", { courier: courierDisplayName })
-          : t("delivery.map.vehicleEnRouteAria", { courier: courierDisplayName, customer: d.customerName });
+          ? t("delivery.map.vehicleReturningAria", {
+              courier: courierDisplayName,
+            })
+          : t("delivery.map.vehicleEnRouteAria", {
+              courier: courierDisplayName,
+              customer: d.customerName,
+            });
         const marker = L.marker(pts[0], {
           icon: L.divIcon({
             className: "rd-vehicle-marker",
-            html: vehicleMarkerHtml(vehName, color, courierDisplayName, returning, returning ? t("delivery.map.tagReturn") : t("delivery.map.tagDelivery")),
+            html: vehicleMarkerHtml(
+              vehName,
+              color,
+              courierDisplayName,
+              returning,
+              returning
+                ? t("delivery.map.tagReturn")
+                : t("delivery.map.tagDelivery"),
+            ),
             iconSize: [72, 72],
             iconAnchor: [36, 36],
           }),
@@ -523,11 +694,17 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
         marker.on("click", () => setSelectedId(d.id));
         vehicles.current.set(d.id, {
           signature: vehicleSignature,
-          pts, cum, total,
+          pts,
+          cum,
+          total,
           durationSec,
           dispatchedMs: Date.parse(movementStartedAt),
           color,
-          halo, marker, traveled, remaining, lastIdx: -1,
+          halo,
+          marker,
+          traveled,
+          remaining,
+          lastIdx: -1,
         });
       }
     }
@@ -545,11 +722,16 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
       arrivedRef.current.delete(id);
     }
 
-    const fitSignature = bounds.map((point) => Array.isArray(point) ? point.join(',') : String(point)).sort().join('|');
+    const fitSignature = bounds
+      .map((point) => (Array.isArray(point) ? point.join(",") : String(point)))
+      .sort()
+      .join("|");
     if (fitSignature !== lastFitSignature.current) {
       lastFitSignature.current = fitSignature;
-      if (bounds.length > 1) map.fitBounds(L.latLngBounds(bounds).pad(0.18), { animate: false });
-      else map.setView([data.origin.lat, data.origin.lng], 14, { animate: false });
+      if (bounds.length > 1)
+        map.fitBounds(L.latLngBounds(bounds).pad(0.18), { animate: false });
+      else
+        map.setView([data.origin.lat, data.origin.lng], 14, { animate: false });
     }
   }, [data, courierColor, showDelivered, showZones, t, mapboxToken]);
 
@@ -560,14 +742,21 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
     const renderer = previewRenderer.current;
     layer?.clearLayers();
     const options = routeOptionsQuery.data?.options;
-    if (!map || !layer || !renderer || !routePlanningId || !options?.length) return;
+    if (!map || !layer || !renderer || !routePlanningId || !options?.length)
+      return;
 
     const ordered = [...options].sort((left, right) =>
-      left.index === selectedRouteIndex ? 1 : right.index === selectedRouteIndex ? -1 : 0,
+      left.index === selectedRouteIndex
+        ? 1
+        : right.index === selectedRouteIndex
+          ? -1
+          : 0,
     );
     const routePalette = deliveryPalette();
     for (const option of ordered) {
-      const points = capRoutePoints(option.geometry.map(([lng, lat]) => [lat, lng] as [number, number]));
+      const points = capRoutePoints(
+        option.geometry.map(([lng, lat]) => [lat, lng] as [number, number]),
+      );
       const selected = option.index === selectedRouteIndex;
       if (selected) {
         L.polyline(points, {
@@ -575,51 +764,70 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
           color: routePalette.routeSelected,
           weight: 13,
           opacity: 0.16,
-          lineCap: 'round',
+          lineCap: "round",
           interactive: false,
-          className: 'rd-route-halo',
+          className: "rd-route-halo",
         }).addTo(layer);
       }
       L.polyline(points, {
         renderer,
-        color: selected ? routePalette.routeSelected : routePalette.routeAlternative,
+        color: selected
+          ? routePalette.routeSelected
+          : routePalette.routeAlternative,
         weight: selected ? 6 : 4,
         opacity: selected ? 0.98 : 0.42,
-        dashArray: selected ? undefined : '8 10',
-        lineCap: 'round',
-        lineJoin: 'round',
-        className: selected ? 'rd-route-primary' : 'rd-route-alternative',
+        dashArray: selected ? undefined : "8 10",
+        lineCap: "round",
+        lineJoin: "round",
+        className: selected ? "rd-route-primary" : "rd-route-alternative",
       }).addTo(layer);
       if (selected) {
         L.polyline(points, {
           renderer,
-          color: 'white',
+          color: "white",
           weight: 2,
           opacity: 0.82,
-          dashArray: '2 15',
-          lineCap: 'round',
+          dashArray: "2 15",
+          lineCap: "round",
           interactive: false,
-          className: 'rd-route-flow',
+          className: "rd-route-flow",
         }).addTo(layer);
       }
     }
-    const selected = options.find((option) => option.index === selectedRouteIndex) ?? options[0];
+    const selected =
+      options.find((option) => option.index === selectedRouteIndex) ??
+      options[0];
     if (selected) {
-      const bounds = L.latLngBounds(selected.geometry.map(([lng, lat]) => [lat, lng] as [number, number]));
+      const bounds = L.latLngBounds(
+        selected.geometry.map(([lng, lat]) => [lat, lng] as [number, number]),
+      );
       map.fitBounds(bounds.pad(0.2), { animate: true, duration: 0.45 });
     }
-  }, [routeOptionsQuery.data, routePlanningId, selectedRouteIndex, mapboxToken]);
+  }, [
+    routeOptionsQuery.data,
+    routePlanningId,
+    selectedRouteIndex,
+    mapboxToken,
+  ]);
 
   useEffect(() => {
     if (mapboxToken) return;
     for (const [id, marker] of deliveryMarkers.current) {
-      marker.getElement()?.querySelector('.rd-pin-drop')?.classList.toggle('rd-pin-sel', id === selectedId);
+      marker
+        .getElement()
+        ?.querySelector(".rd-pin-drop")
+        ?.classList.toggle("rd-pin-sel", id === selectedId);
       if (id !== selectedId) marker.closeTooltip();
     }
-    const selected = selectedId ? deliveryMarkers.current.get(selectedId) : null;
+    const selected = selectedId
+      ? deliveryMarkers.current.get(selectedId)
+      : null;
     if (selected && !routePlanningId) {
       selected.openTooltip();
-      mapObj.current?.panTo(selected.getLatLng(), { animate: true, duration: 0.3 });
+      mapObj.current?.panTo(selected.getLatLng(), {
+        animate: true,
+        duration: 0.3,
+      });
     }
   }, [selectedId, data, routePlanningId, mapboxToken]);
 
@@ -629,7 +837,9 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
     if (mapboxToken) return;
     if (!movingSignature) return;
 
-    const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const motionPreference = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    );
     let frame = 0;
     let lastFrameAt = 0;
 
@@ -637,10 +847,16 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
       const t = Date.now() + clockOffset.current;
       for (const [id, v] of vehicles.current) {
         const elapsed = ((t - v.dispatchedMs) / 1000) * simRef.current;
-        const frac = Math.max(0, Math.min(1, v.durationSec > 0 ? elapsed / v.durationSec : 1));
+        const frac = Math.max(
+          0,
+          Math.min(1, v.durationSec > 0 ? elapsed / v.durationSec : 1),
+        );
         const { pos, idx, brg } = pointAt(v.pts, v.cum, frac * v.total);
         v.marker.setLatLng(pos);
-        v.marker.getElement()?.querySelector<HTMLElement>('.rd-veh')?.style.setProperty('--bearing', `${brg}deg`);
+        v.marker
+          .getElement()
+          ?.querySelector<HTMLElement>(".rd-veh")
+          ?.style.setProperty("--bearing", `${brg}deg`);
         if (idx !== v.lastIdx) {
           v.traveled.setLatLngs([...v.pts.slice(0, idx + 1), pos]);
           v.remaining.setLatLngs([pos, ...v.pts.slice(idx + 1)]);
@@ -684,16 +900,26 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
   if (!token) return null;
 
   const stats = data?.stats;
-  const pending = (data?.deliveries ?? []).filter((d) => d.status === "PENDING");
-  const active = (data?.deliveries ?? []).filter((d) => d.status === "ASSIGNED" || d.status === "DISPATCHED" || (d.status === 'DELIVERED' && !d.returnedAt));
+  const pending = (data?.deliveries ?? []).filter(
+    (d) => d.status === "PENDING",
+  );
+  const active = (data?.deliveries ?? []).filter(
+    (d) =>
+      d.status === "ASSIGNED" ||
+      d.status === "DISPATCHED" ||
+      (d.status === "DELIVERED" && !d.returnedAt),
+  );
   const couriers = data?.couriers ?? [];
   const availableCouriers = couriers.filter((c) => c.status === "AVAILABLE");
   const assignBatch = (ids: string[], courierId: string | null) => {
     if (!courierId) return;
     for (const id of ids) assignMut.mutate({ id, courierId });
   };
-  const planningDelivery = data?.deliveries.find((delivery) => delivery.id === routePlanningId) ?? null;
-  const settlementDelivery = data?.deliveries.find((delivery) => delivery.id === settlementId) ?? null;
+  const planningDelivery =
+    data?.deliveries.find((delivery) => delivery.id === routePlanningId) ??
+    null;
+  const settlementDelivery =
+    data?.deliveries.find((delivery) => delivery.id === settlementId) ?? null;
 
   const recenterMap = () => {
     if (mapboxToken) {
@@ -702,10 +928,17 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
     }
     const map = mapObj.current;
     if (!map || !data?.origin) return;
-    const visible = data.deliveries.filter((delivery) => showDelivered || delivery.status !== 'DELIVERED' || !delivery.returnedAt);
+    const visible = data.deliveries.filter(
+      (delivery) =>
+        showDelivered ||
+        delivery.status !== "DELIVERED" ||
+        !delivery.returnedAt,
+    );
     const bounds = L.latLngBounds([
       [data.origin.lat, data.origin.lng],
-      ...visible.map((delivery) => [delivery.lat, delivery.lng] as [number, number]),
+      ...visible.map(
+        (delivery) => [delivery.lat, delivery.lng] as [number, number],
+      ),
     ]);
     map.fitBounds(bounds.pad(0.18), { animate: true, duration: 0.4 });
   };
@@ -746,22 +979,46 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
         ) : (
           <div ref={mapRef} className="rd-map" />
         )}
-        <div className="rd-map-tools" aria-label={t("delivery.routes.mapLayersAria")}>
-          <button className={showDelivered ? 'is-on' : ''} onClick={() => setShowDelivered((value) => !value)} title={t("delivery.routes.toggleDeliveredTitle")}>
-            {showDelivered ? <Eye size={14} /> : <EyeOff size={14} />} {t("delivery.routes.deliveredToggle")}
+        <div
+          className="rd-map-tools"
+          aria-label={t("delivery.routes.mapLayersAria")}
+        >
+          <button
+            className={showDelivered ? "is-on" : ""}
+            onClick={() => setShowDelivered((value) => !value)}
+            title={t("delivery.routes.toggleDeliveredTitle")}
+          >
+            {showDelivered ? <Eye size={14} /> : <EyeOff size={14} />}{" "}
+            {t("delivery.routes.deliveredToggle")}
           </button>
-          <button className={showZones ? 'is-on' : ''} onClick={() => setShowZones((value) => !value)} title={t("delivery.routes.toggleZonesTitle")}>
+          <button
+            className={showZones ? "is-on" : ""}
+            onClick={() => setShowZones((value) => !value)}
+            title={t("delivery.routes.toggleZonesTitle")}
+          >
             <Layers3 size={14} /> {t("delivery.routes.zonesToggle")}
           </button>
-          <button onClick={recenterMap} title={t("delivery.routes.recenterTitle")}><LocateFixed size={14} /> {t("delivery.routes.recenter")}</button>
+          <button
+            onClick={recenterMap}
+            title={t("delivery.routes.recenterTitle")}
+          >
+            <LocateFixed size={14} /> {t("delivery.routes.recenter")}
+          </button>
         </div>
         <div className="rd-legend">
-          {(["PENDING", "ASSIGNED", "DISPATCHED", "DELIVERED"] as const).map((s) => (
-            <span key={s}><i style={{ background: STATUS_META[s].color }} /> {t(STATUS_META[s].labelKey)}</span>
-          ))}
-          <span className="rd-legend-live"><i className="rd-live-dot" /> {t("delivery.routes.liveRoute")}</span>
+          {(["PENDING", "ASSIGNED", "DISPATCHED", "DELIVERED"] as const).map(
+            (s) => (
+              <span key={s}>
+                <i style={{ background: STATUS_META[s].color }} />{" "}
+                {t(STATUS_META[s].labelKey)}
+              </span>
+            ),
+          )}
+          <span className="rd-legend-live">
+            <i className="rd-live-dot" /> {t("delivery.routes.liveRoute")}
+          </span>
         </div>
-        {routePlanningId && (
+        {routePlanningId && canDispatch && (
           <RoutePlannerPanel
             delivery={planningDelivery}
             options={routeOptionsQuery.data?.options ?? []}
@@ -770,7 +1027,12 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
             selectedIndex={selectedRouteIndex}
             busy={dispatchMut.isPending}
             onSelect={setSelectedRouteIndex}
-            onConfirm={() => dispatchMut.mutate({ id: routePlanningId, routeIndex: selectedRouteIndex })}
+            onConfirm={() =>
+              dispatchMut.mutate({
+                id: routePlanningId,
+                routeIndex: selectedRouteIndex,
+              })
+            }
             onClose={() => setRoutePlanningId(null)}
           />
         )}
@@ -779,18 +1041,30 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
       <aside className="rd-panel">
         <header className="rd-head">
           <div>
-            <span className="rd-head-kicker"><Bike size={15} /> {t("delivery.routes.kicker")}</span>
-            <strong className="rd-head-title">{t("delivery.routes.title")}</strong>
+            <span className="rd-head-kicker">
+              <Bike size={15} /> {t("delivery.routes.kicker")}
+            </span>
+            <strong className="rd-head-title">
+              {t("delivery.routes.title")}
+            </strong>
             <p>
               {t("delivery.routes.liveMap")} · {data?.origin?.name ?? "—"}
               {data && (
-                <span className={`rd-traffic ${data.liveTraffic ? "is-live" : ""}`}>
-                  {data.liveTraffic ? t("delivery.routes.liveTraffic") : t("delivery.routes.etaEstimated")}
+                <span
+                  className={`rd-traffic ${data.liveTraffic ? "is-live" : ""}`}
+                >
+                  {data.liveTraffic
+                    ? t("delivery.routes.liveTraffic")
+                    : t("delivery.routes.etaEstimated")}
                 </span>
               )}
             </p>
           </div>
-          <button className="rd-refresh" onClick={() => overviewQuery.refetch()} disabled={overviewQuery.isFetching}>
+          <button
+            className="rd-refresh"
+            onClick={() => overviewQuery.refetch()}
+            disabled={overviewQuery.isFetching}
+          >
             <Navigation size={14} /> {t("delivery.routes.refresh")}
           </button>
         </header>
@@ -800,7 +1074,13 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
             <span>{t("delivery.routes.simulation")}</span>
             <div className="rd-sim-speeds">
               {[1, 10, 60].map((s) => (
-                <button key={s} className={simSpeed === s ? "is-on" : ""} onClick={() => setSimSpeed(s)}>{s}×</button>
+                <button
+                  key={s}
+                  className={simSpeed === s ? "is-on" : ""}
+                  onClick={() => setSimSpeed(s)}
+                >
+                  {s}×
+                </button>
               ))}
             </div>
           </div>
@@ -808,59 +1088,125 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
 
         {stats && (
           <div className="rd-stats">
-            <div className="rd-stat"><strong>{stats.pending}</strong><span>{t("delivery.routes.statPending")}</span></div>
-            <div className="rd-stat"><strong>{stats.dispatched}</strong><span>{t("delivery.routes.statDispatched")}</span></div>
-            <div className="rd-stat"><strong>{stats.deliveredToday}</strong><span>{t("delivery.routes.statDeliveredToday")}</span></div>
-            <div className="rd-stat"><strong>{brl(stats.pendingValueCents)}</strong><span>{t("delivery.routes.statOnTheWay")}</span></div>
+            <div className="rd-stat">
+              <strong>{stats.pending}</strong>
+              <span>{t("delivery.routes.statPending")}</span>
+            </div>
+            <div className="rd-stat">
+              <strong>{stats.dispatched}</strong>
+              <span>{t("delivery.routes.statDispatched")}</span>
+            </div>
+            <div className="rd-stat">
+              <strong>{stats.deliveredToday}</strong>
+              <span>{t("delivery.routes.statDeliveredToday")}</span>
+            </div>
+            <div className="rd-stat">
+              <strong>{brl(stats.pendingValueCents)}</strong>
+              <span>{t("delivery.routes.statOnTheWay")}</span>
+            </div>
           </div>
         )}
 
-        {data && (data.intel.batches.length > 0 || data.intel.late.length > 0) && (
-          <section className="rd-intel">
-            <span className="rd-intel-title"><Sparkles size={13} /> {t("delivery.routes.intelTitle")}</span>
-            {data.intel.late.map((l) => (
-              <div key={l.id} className="rd-intel-card is-late">
-                <TriangleAlert size={15} />
-                <span>{t("delivery.routes.lateEntry")} <b>{l.code}</b> {t("delivery.routes.lateOverdue")} <b>{l.overdueMin} min</b> {t("delivery.routes.latePrioritize")}</span>
-              </div>
-            ))}
-            {data.intel.batches.map((b, i) => (
-              <div key={i} className="rd-intel-card">
-                <div className="rd-intel-body">
-                  <strong>{t("delivery.routes.batchTitle", { count: b.count })}</strong>
-                  <span>{b.label} · {km(b.totalMeters)} km / ~{b.totalMinutes} min</span>
-                  {b.suggestedCourierName && <em>{t("delivery.routes.suggested", { name: b.suggestedCourierName })}</em>}
+        {data &&
+          (data.intel.batches.length > 0 || data.intel.late.length > 0) && (
+            <section className="rd-intel">
+              <span className="rd-intel-title">
+                <Sparkles size={13} /> {t("delivery.routes.intelTitle")}
+              </span>
+              {data.intel.late.map((l) => (
+                <div key={l.id} className="rd-intel-card is-late">
+                  <TriangleAlert size={15} />
+                  <span>
+                    {t("delivery.routes.lateEntry")} <b>{l.code}</b>{" "}
+                    {t("delivery.routes.lateOverdue")} <b>{l.overdueMin} min</b>{" "}
+                    {t("delivery.routes.latePrioritize")}
+                  </span>
                 </div>
-                <button className="rd-btn rd-btn-primary" disabled={busy || !b.suggestedCourierId} onClick={() => assignBatch(b.stopIds, b.suggestedCourierId)}>{t("delivery.routes.assignBatch")}</button>
-              </div>
-            ))}
-          </section>
-        )}
+              ))}
+              {data.intel.batches.map((b, i) => (
+                <div key={i} className="rd-intel-card">
+                  <div className="rd-intel-body">
+                    <strong>
+                      {t("delivery.routes.batchTitle", { count: b.count })}
+                    </strong>
+                    <span>
+                      {b.label} · {km(b.totalMeters)} km / ~{b.totalMinutes} min
+                    </span>
+                    {b.suggestedCourierName && (
+                      <em>
+                        {t("delivery.routes.suggested", {
+                          name: b.suggestedCourierName,
+                        })}
+                      </em>
+                    )}
+                  </div>
+                  {canAssign && (
+                    <button
+                      className="rd-btn rd-btn-primary"
+                      disabled={busy || !b.suggestedCourierId}
+                      onClick={() =>
+                        assignBatch(b.stopIds, b.suggestedCourierId)
+                      }
+                    >
+                      {t("delivery.routes.assignBatch")}
+                    </button>
+                  )}
+                </div>
+              ))}
+            </section>
+          )}
 
         <section className="rd-couriers">
           <div className="rd-section-head">
-            <span className="rd-section-title"><Truck size={13} /> {t("delivery.routes.couriersTitle")}</span>
+            <span className="rd-section-title">
+              <Truck size={13} /> {t("delivery.routes.couriersTitle")}
+            </span>
             <div>
-              <button onClick={() => setCourierModal('summary')}><BarChart3 size={13} /> {t("delivery.routes.summary")}</button>
-              <button onClick={() => setCourierModal('team')}><UserPlus size={13} /> {t("delivery.routes.register")}</button>
+              <button onClick={() => setCourierModal("summary")}>
+                <BarChart3 size={13} /> {t("delivery.routes.summary")}
+              </button>
+              {canManageCouriers && (
+                <button onClick={() => setCourierModal("team")}>
+                  <UserPlus size={13} /> {t("delivery.routes.register")}
+                </button>
+              )}
             </div>
           </div>
           {couriers.map((c) => {
-            const route = data?.intel.routes.find((r) => r.courierId === c.id) ?? null;
+            const route =
+              data?.intel.routes.find((r) => r.courierId === c.id) ?? null;
             return (
               <div key={c.id} className="rd-courier">
-                <span className="rd-courier-dot" style={{ color: courierColor.get(c.id) }}>
+                <span
+                  className="rd-courier-dot"
+                  style={{ color: courierColor.get(c.id) }}
+                >
                   <CourierVehicleIcon vehicle={c.vehicle} />
                 </span>
                 <div className="rd-courier-body">
                   <strong>{c.name}</strong>
                   <span className={`rd-courier-st st-${c.status}`}>
-                    {c.status === "ON_ROUTE" ? t("delivery.routes.courierOnRoute") : c.status === "AVAILABLE" ? t("delivery.routes.courierAvailable") : t("delivery.routes.courierOff")}
-                    {route ? ` · ${t("delivery.routes.routeSummary", { km: km(route.totalMeters), minutes: route.totalMinutes, stops: route.order.length })}` : c.activeCount ? ` · ${t("delivery.routes.activeCount", { count: c.activeCount })}` : ""}
+                    {c.status === "ON_ROUTE"
+                      ? t("delivery.routes.courierOnRoute")
+                      : c.status === "AVAILABLE"
+                        ? t("delivery.routes.courierAvailable")
+                        : t("delivery.routes.courierOff")}
+                    {route
+                      ? ` · ${t("delivery.routes.routeSummary", { km: km(route.totalMeters), minutes: route.totalMinutes, stops: route.order.length })}`
+                      : c.activeCount
+                        ? ` · ${t("delivery.routes.activeCount", { count: c.activeCount })}`
+                        : ""}
                   </span>
                 </div>
-                {c.activeCount > 0 && (
-                  <button className="rd-btn" disabled={busy} onClick={() => optimizeMut.mutate(c.id)} title={t("delivery.routes.optimizeTitle")}>{t("delivery.routes.optimize")}</button>
+                {canDispatch && c.activeCount > 0 && (
+                  <button
+                    className="rd-btn"
+                    disabled={busy}
+                    onClick={() => optimizeMut.mutate(c.id)}
+                    title={t("delivery.routes.optimizeTitle")}
+                  >
+                    {t("delivery.routes.optimize")}
+                  </button>
                 )}
               </div>
             );
@@ -868,15 +1214,30 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
         </section>
 
         <section className="rd-list">
-          <span className="rd-section-title">{t("delivery.routes.pendingSection")} ({pending.length})</span>
+          <span className="rd-section-title">
+            {t("delivery.routes.pendingSection")} ({pending.length})
+          </span>
           {pending.map((d) => (
-            <DeliveryRow key={d.id} d={d} selected={d.id === selectedId} couriers={availableCouriers} busy={busy} onSelect={() => setSelectedId(d.id)} onAssign={(cid) => assignMut.mutate({ id: d.id, courierId: cid })} />
+            <DeliveryRow
+              key={d.id}
+              d={d}
+              selected={d.id === selectedId}
+              couriers={availableCouriers}
+              busy={busy}
+              canAssign={canAssign}
+              onSelect={() => setSelectedId(d.id)}
+              onAssign={(cid) => assignMut.mutate({ id: d.id, courierId: cid })}
+            />
           ))}
-          {pending.length === 0 && <p className="rd-empty">{t("delivery.routes.emptyPending")}</p>}
+          {pending.length === 0 && (
+            <p className="rd-empty">{t("delivery.routes.emptyPending")}</p>
+          )}
         </section>
 
         <section className="rd-list">
-          <span className="rd-section-title">{t("delivery.routes.activeSection")} ({active.length})</span>
+          <span className="rd-section-title">
+            {t("delivery.routes.activeSection")} ({active.length})
+          </span>
           {active.map((d) => (
             <ActiveRow
               key={d.id}
@@ -886,6 +1247,9 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
               arrived={deliveryArrived(d)}
               nowMs={activeClockMs}
               simSpeed={simSpeed}
+              canDispatch={canDispatch}
+              canDeliver={canDeliver}
+              canConfirmReturn={canConfirmReturn}
               onSelect={() => setSelectedId(d.id)}
               onDispatch={() => {
                 setSelectedId(d.id);
@@ -896,15 +1260,19 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
               onReturn={() => returnMut.mutate(d.id)}
             />
           ))}
-          {active.length === 0 && <p className="rd-empty">{t("delivery.routes.emptyActive")}</p>}
+          {active.length === 0 && (
+            <p className="rd-empty">{t("delivery.routes.emptyActive")}</p>
+          )}
         </section>
         {/* arrivedVersion forca re-render quando alguem chega */}
         <span hidden>{arrivedVersion}</span>
       </aside>
       {courierModal && (
         <CourierOperationsModal
-          token={token}
+          token={token as string}
           initialTab={courierModal}
+          canManage={canManageCouriers}
+          canViewCashRegisters={permissions.includes("cash_register.view")}
           onClose={() => setCourierModal(null)}
         />
       )}
@@ -912,9 +1280,13 @@ export function RoutesDeliveries({ token, realtimeActive }: { token: string | nu
         <DeliverySettlementModal
           delivery={settlementDelivery}
           busy={deliverMut.isPending}
-          error={deliverMut.error instanceof Error ? deliverMut.error.message : null}
+          error={
+            deliverMut.error instanceof Error ? deliverMut.error.message : null
+          }
           onClose={() => setSettlementId(null)}
-          onConfirm={(body) => deliverMut.mutate({ id: settlementDelivery.id, body })}
+          onConfirm={(body) =>
+            deliverMut.mutate({ id: settlementDelivery.id, body })
+          }
         />
       )}
     </div>
@@ -943,36 +1315,57 @@ function RoutePlannerPanel({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const selected = options.find((option) => option.index === selectedIndex) ?? options[0];
-  const congestionKey: Record<DeliveryRouteOption['congestion'], string> = {
-    LOW: 'delivery.planner.congestionLow',
-    MODERATE: 'delivery.planner.congestionModerate',
-    HEAVY: 'delivery.planner.congestionHeavy',
-    UNKNOWN: 'delivery.planner.congestionUnknown',
+  const selected =
+    options.find((option) => option.index === selectedIndex) ?? options[0];
+  const congestionKey: Record<DeliveryRouteOption["congestion"], string> = {
+    LOW: "delivery.planner.congestionLow",
+    MODERATE: "delivery.planner.congestionModerate",
+    HEAVY: "delivery.planner.congestionHeavy",
+    UNKNOWN: "delivery.planner.congestionUnknown",
   };
 
   return (
-    <aside className="rd-route-planner" aria-label={t('delivery.planner.aria')}>
+    <aside className="rd-route-planner" aria-label={t("delivery.planner.aria")}>
       <header>
         <div>
-          <span><RouteIcon size={13} /> {t('delivery.planner.kicker')}</span>
-          <strong>{delivery?.code ?? t('delivery.planner.deliveryFallback')} · {delivery?.customerName ?? t('delivery.planner.customerFallback')}</strong>
+          <span>
+            <RouteIcon size={13} /> {t("delivery.planner.kicker")}
+          </span>
+          <strong>
+            {delivery?.code ?? t("delivery.planner.deliveryFallback")} ·{" "}
+            {delivery?.customerName ?? t("delivery.planner.customerFallback")}
+          </strong>
           <small>{delivery?.neighborhood ?? delivery?.addressLine}</small>
         </div>
-        <button aria-label={t('delivery.planner.closeAria')} onClick={onClose}><X size={16} /></button>
+        <button aria-label={t("delivery.planner.closeAria")} onClick={onClose}>
+          <X size={16} />
+        </button>
       </header>
 
-      {loading && <div className="rd-route-loading"><i /><span>{t('delivery.planner.calculating')}</span></div>}
-      {error && <div className="rd-route-error"><TriangleAlert size={16} /> {t('delivery.planner.error')}</div>}
+      {loading && (
+        <div className="rd-route-loading">
+          <i />
+          <span>{t("delivery.planner.calculating")}</span>
+        </div>
+      )}
+      {error && (
+        <div className="rd-route-error">
+          <TriangleAlert size={16} /> {t("delivery.planner.error")}
+        </div>
+      )}
 
       {options.length > 0 && (
-        <div className="rd-route-options" role="radiogroup" aria-label={t('delivery.planner.optionsAria')}>
+        <div
+          className="rd-route-options"
+          role="radiogroup"
+          aria-label={t("delivery.planner.optionsAria")}
+        >
           {options.map((option) => (
             <button
               key={option.index}
               role="radio"
               aria-checked={option.index === selectedIndex}
-              className={option.index === selectedIndex ? 'is-selected' : ''}
+              className={option.index === selectedIndex ? "is-selected" : ""}
               onClick={() => onSelect(option.index)}
             >
               <span className="rd-route-swatch" />
@@ -981,7 +1374,10 @@ function RoutePlannerPanel({
                 <small>{t(congestionKey[option.congestion])}</small>
               </div>
               <b>{Math.max(1, Math.round(option.durationSec / 60))} min</b>
-              <em>{km(option.distanceMeters)} km{option.deltaMinutes ? ` · +${option.deltaMinutes} min` : ''}</em>
+              <em>
+                {km(option.distanceMeters)} km
+                {option.deltaMinutes ? ` · +${option.deltaMinutes} min` : ""}
+              </em>
             </button>
           ))}
         </div>
@@ -989,23 +1385,62 @@ function RoutePlannerPanel({
 
       {selected && (
         <div className="rd-route-decision">
-          <div><Clock3 size={14} /><span>{t('delivery.planner.eta')}</span><strong>{Math.max(1, Math.round(selected.durationSec / 60))} min</strong></div>
-          <div><Navigation size={14} /><span>{t('delivery.planner.distance')}</span><strong>{km(selected.distanceMeters)} km</strong></div>
-          <small>{selected.liveTraffic ? t('delivery.planner.liveTrafficNote') : selected.source === 'osrm' ? t('delivery.planner.osrmNote') : t('delivery.planner.fallbackNote')}</small>
+          <div>
+            <Clock3 size={14} />
+            <span>{t("delivery.planner.eta")}</span>
+            <strong>
+              {Math.max(1, Math.round(selected.durationSec / 60))} min
+            </strong>
+          </div>
+          <div>
+            <Navigation size={14} />
+            <span>{t("delivery.planner.distance")}</span>
+            <strong>{km(selected.distanceMeters)} km</strong>
+          </div>
+          <small>
+            {selected.liveTraffic
+              ? t("delivery.planner.liveTrafficNote")
+              : selected.source === "osrm"
+                ? t("delivery.planner.osrmNote")
+                : t("delivery.planner.fallbackNote")}
+          </small>
         </div>
       )}
 
       <footer>
-        <button onClick={onClose}>{t('delivery.planner.cancel')}</button>
-        <button className="is-primary" disabled={!selected || busy} onClick={onConfirm}>
-          <Truck size={15} /> {busy ? t('delivery.planner.dispatching') : t('delivery.planner.confirm')}
+        <button onClick={onClose}>{t("delivery.planner.cancel")}</button>
+        <button
+          className="is-primary"
+          disabled={!selected || busy}
+          onClick={onConfirm}
+        >
+          <Truck size={15} />{" "}
+          {busy
+            ? t("delivery.planner.dispatching")
+            : t("delivery.planner.confirm")}
         </button>
       </footer>
     </aside>
   );
 }
 
-function DeliveryRow({ d, selected, couriers, busy, onSelect, onAssign }: { d: DeliveryDto; selected: boolean; couriers: DeliveryCourier[]; busy: boolean; onSelect: () => void; onAssign: (courierId: string) => void }) {
+function DeliveryRow({
+  d,
+  selected,
+  couriers,
+  busy,
+  canAssign,
+  onSelect,
+  onAssign,
+}: {
+  d: DeliveryDto;
+  selected: boolean;
+  couriers: DeliveryCourier[];
+  busy: boolean;
+  canAssign: boolean;
+  onSelect: () => void;
+  onAssign: (courierId: string) => void;
+}) {
   const { t } = useTranslation();
   const [courierId, setCourierId] = useState("");
   return (
@@ -1014,7 +1449,10 @@ function DeliveryRow({ d, selected, couriers, busy, onSelect, onAssign }: { d: D
       role="button"
       tabIndex={0}
       aria-pressed={selected}
-      aria-label={t("delivery.routes.selectDeliveryAria", { code: d.code, customer: d.customerName })}
+      aria-label={t("delivery.routes.selectDeliveryAria", {
+        code: d.code,
+        customer: d.customerName,
+      })}
       onClick={onSelect}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget) return;
@@ -1024,29 +1462,76 @@ function DeliveryRow({ d, selected, couriers, busy, onSelect, onAssign }: { d: D
         }
       }}
     >
-      <span className="rd-row-dot" style={{ background: STATUS_META[d.status].color }} />
+      <span
+        className="rd-row-dot"
+        style={{ background: STATUS_META[d.status].color }}
+      />
       <div className="rd-row-body">
-        <strong>{d.code} · {d.customerName}</strong>
-        <span>{d.neighborhood ?? d.addressLine} · {brl(d.totalCents)}{d.distanceMeters != null ? ` · ${km(d.distanceMeters)} km` : ""}</span>
+        <strong>
+          {d.code} · {d.customerName}
+        </strong>
+        <span>
+          {d.neighborhood ?? d.addressLine} · {brl(d.totalCents)}
+          {d.distanceMeters != null ? ` · ${km(d.distanceMeters)} km` : ""}
+        </span>
       </div>
-      <div className="rd-row-actions" onClick={(e) => e.stopPropagation()}>
-        <select value={courierId} onChange={(e) => setCourierId(e.target.value)}>
-          <option value="">{t("delivery.routes.courierPlaceholder")}</option>
-          {couriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-        <button className="rd-btn rd-btn-primary" disabled={busy || !courierId} onClick={() => onAssign(courierId)}>{t("delivery.routes.assign")}</button>
-      </div>
+      {canAssign && (
+        <div className="rd-row-actions" onClick={(e) => e.stopPropagation()}>
+          <select
+            value={courierId}
+            onChange={(e) => setCourierId(e.target.value)}
+          >
+            <option value="">{t("delivery.routes.courierPlaceholder")}</option>
+            {couriers.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <button
+            className="rd-btn rd-btn-primary"
+            disabled={busy || !courierId}
+            onClick={() => onAssign(courierId)}
+          >
+            {t("delivery.routes.assign")}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
 
-const SETTLEMENT_METHODS: Array<{ value: PaymentMethod | 'PREPAID'; labelKey: string; icon: typeof Banknote }> = [
-  { value: 'CASH', labelKey: 'delivery.settlement.methodCash', icon: Banknote },
-  { value: 'PIX_EXTERNAL', labelKey: 'delivery.settlement.methodPix', icon: CheckCircle2 },
-  { value: 'CREDIT_MACHINE', labelKey: 'delivery.settlement.methodCredit', icon: CreditCard },
-  { value: 'DEBIT_MACHINE', labelKey: 'delivery.settlement.methodDebit', icon: WalletCards },
-  { value: 'VOUCHER', labelKey: 'delivery.settlement.methodVoucher', icon: PackageCheck },
-  { value: 'PREPAID', labelKey: 'delivery.settlement.methodPrepaid', icon: CheckCircle2 },
+const SETTLEMENT_METHODS: Array<{
+  value: PaymentMethod | "PREPAID";
+  labelKey: string;
+  icon: typeof Banknote;
+}> = [
+  { value: "CASH", labelKey: "delivery.settlement.methodCash", icon: Banknote },
+  {
+    value: "PIX_EXTERNAL",
+    labelKey: "delivery.settlement.methodPix",
+    icon: CheckCircle2,
+  },
+  {
+    value: "CREDIT_MACHINE",
+    labelKey: "delivery.settlement.methodCredit",
+    icon: CreditCard,
+  },
+  {
+    value: "DEBIT_MACHINE",
+    labelKey: "delivery.settlement.methodDebit",
+    icon: WalletCards,
+  },
+  {
+    value: "VOUCHER",
+    labelKey: "delivery.settlement.methodVoucher",
+    icon: PackageCheck,
+  },
+  {
+    value: "PREPAID",
+    labelKey: "delivery.settlement.methodPrepaid",
+    icon: CheckCircle2,
+  },
 ];
 
 function DeliverySettlementModal({
@@ -1060,70 +1545,239 @@ function DeliverySettlementModal({
   busy: boolean;
   error: string | null;
   onClose: () => void;
-  onConfirm: (body: { paymentMethod?: PaymentMethod; tenderedCents?: number; proofNote?: string }) => void;
+  onConfirm: (body: {
+    paymentMethod?: PaymentMethod;
+    tenderedCents?: number;
+    proofNote?: string;
+  }) => void;
 }) {
   const { t } = useTranslation();
-  const [method, setMethod] = useState<PaymentMethod | 'PREPAID'>('CASH');
-  const [tendered, setTendered] = useState((delivery.totalCents / 100).toFixed(2).replace('.', ','));
-  const [proofNote, setProofNote] = useState('');
+  const [method, setMethod] = useState<PaymentMethod | "PREPAID">("CASH");
+  const [tendered, setTendered] = useState(
+    (delivery.totalCents / 100).toFixed(2).replace(".", ","),
+  );
+  const [proofNote, setProofNote] = useState("");
   const dialogRef = useRef<HTMLFormElement>(null);
   useDialogLifecycle(dialogRef, onClose);
-  const tenderedCents = Math.round(Number(tendered.replace(/\./g, '').replace(',', '.')) * 100) || 0;
-  const changeCents = method === 'CASH' ? Math.max(0, tenderedCents - delivery.totalCents) : 0;
+  const tenderedCents =
+    Math.round(Number(tendered.replace(/\./g, "").replace(",", ".")) * 100) ||
+    0;
+  const changeCents =
+    method === "CASH" ? Math.max(0, tenderedCents - delivery.totalCents) : 0;
 
   return createPortal(
-    <div className="rd-modal-backdrop rd-settlement-backdrop" data-ui-version="2" data-ui-scope="portal" role="presentation" onMouseDown={onClose}>
-      <form ref={dialogRef} className="rd-settlement" role="dialog" aria-modal="true" aria-labelledby="rd-settlement-title" aria-describedby="rd-settlement-description" tabIndex={-1} onMouseDown={(event) => event.stopPropagation()} onSubmit={(event) => {
-        event.preventDefault();
-        onConfirm(method === 'PREPAID' ? { proofNote } : { paymentMethod: method, tenderedCents: method === 'CASH' ? tenderedCents : delivery.totalCents, proofNote });
-      }}>
+    <div
+      className="rd-modal-backdrop rd-settlement-backdrop"
+      data-ui-version="2"
+      data-ui-scope="portal"
+      role="presentation"
+      onMouseDown={onClose}
+    >
+      <form
+        ref={dialogRef}
+        className="rd-settlement"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="rd-settlement-title"
+        aria-describedby="rd-settlement-description"
+        tabIndex={-1}
+        onMouseDown={(event) => event.stopPropagation()}
+        onSubmit={(event) => {
+          event.preventDefault();
+          onConfirm(
+            method === "PREPAID"
+              ? { proofNote }
+              : {
+                  paymentMethod: method,
+                  tenderedCents:
+                    method === "CASH" ? tenderedCents : delivery.totalCents,
+                  proofNote,
+                },
+          );
+        }}
+      >
         <header>
-          <div><span>{t('delivery.settlement.kicker')}</span><h2 id="rd-settlement-title">{delivery.code} · {delivery.customerName}</h2><p id="rd-settlement-description">{delivery.addressLine}</p></div>
-          <button type="button" aria-label={t('delivery.settlement.closeAria')} onClick={onClose}><X size={18} /></button>
+          <div>
+            <span>{t("delivery.settlement.kicker")}</span>
+            <h2 id="rd-settlement-title">
+              {delivery.code} · {delivery.customerName}
+            </h2>
+            <p id="rd-settlement-description">{delivery.addressLine}</p>
+          </div>
+          <button
+            type="button"
+            aria-label={t("delivery.settlement.closeAria")}
+            onClick={onClose}
+          >
+            <X size={18} />
+          </button>
         </header>
 
         <div className="rd-settlement-body">
-          <div className="rd-settlement-total"><span>{t('delivery.settlement.total')}</span><strong>{brl(delivery.totalCents)}</strong><small>{t('delivery.settlement.includesFee', { fee: brl(delivery.deliveryFeeCents ?? 0) })}</small></div>
-
-        <fieldset>
-          <legend>{t('delivery.settlement.howPaid')}</legend>
-          <div className="rd-payment-grid">
-            {SETTLEMENT_METHODS.map((option) => {
-              const Icon = option.icon;
-              return <button type="button" key={option.value} className={method === option.value ? 'is-selected' : ''} onClick={() => setMethod(option.value)}><Icon size={17} /><span>{t(option.labelKey)}</span>{method === option.value && <CheckCircle2 size={14} />}</button>;
-            })}
+          <div className="rd-settlement-total">
+            <span>{t("delivery.settlement.total")}</span>
+            <strong>{brl(delivery.totalCents)}</strong>
+            <small>
+              {t("delivery.settlement.includesFee", {
+                fee: brl(delivery.deliveryFeeCents ?? 0),
+              })}
+            </small>
           </div>
-        </fieldset>
 
-        {method === 'CASH' && <div className="rd-cash-received"><label>{t('delivery.settlement.tendered')}<input autoFocus data-autofocus inputMode="decimal" value={tendered} onChange={(event) => setTendered(event.target.value)} /></label><div><span>{t('delivery.settlement.change')}</span><strong>{brl(changeCents)}</strong></div></div>}
-        <label className="rd-proof-note">{t('delivery.settlement.proofNote')}<textarea rows={2} maxLength={300} placeholder={t('delivery.settlement.proofPlaceholder')} value={proofNote} onChange={(event) => setProofNote(event.target.value)} /></label>
-        {error && <div className="rd-settlement-error"><TriangleAlert size={15} /> {error}</div>}
+          <fieldset>
+            <legend>{t("delivery.settlement.howPaid")}</legend>
+            <div className="rd-payment-grid">
+              {SETTLEMENT_METHODS.map((option) => {
+                const Icon = option.icon;
+                return (
+                  <button
+                    type="button"
+                    key={option.value}
+                    className={method === option.value ? "is-selected" : ""}
+                    onClick={() => setMethod(option.value)}
+                  >
+                    <Icon size={17} />
+                    <span>{t(option.labelKey)}</span>
+                    {method === option.value && <CheckCircle2 size={14} />}
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
 
-          <div className="rd-settlement-rule"><Sparkles size={15} /><p><strong>{t('delivery.settlement.ruleTitle')}</strong><span>{t('delivery.settlement.ruleText')}</span></p></div>
+          {method === "CASH" && (
+            <div className="rd-cash-received">
+              <label>
+                {t("delivery.settlement.tendered")}
+                <input
+                  autoFocus
+                  data-autofocus
+                  inputMode="decimal"
+                  value={tendered}
+                  onChange={(event) => setTendered(event.target.value)}
+                />
+              </label>
+              <div>
+                <span>{t("delivery.settlement.change")}</span>
+                <strong>{brl(changeCents)}</strong>
+              </div>
+            </div>
+          )}
+          <label className="rd-proof-note">
+            {t("delivery.settlement.proofNote")}
+            <textarea
+              rows={2}
+              maxLength={300}
+              placeholder={t("delivery.settlement.proofPlaceholder")}
+              value={proofNote}
+              onChange={(event) => setProofNote(event.target.value)}
+            />
+          </label>
+          {error && (
+            <div className="rd-settlement-error">
+              <TriangleAlert size={15} /> {error}
+            </div>
+          )}
+
+          <div className="rd-settlement-rule">
+            <Sparkles size={15} />
+            <p>
+              <strong>{t("delivery.settlement.ruleTitle")}</strong>
+              <span>{t("delivery.settlement.ruleText")}</span>
+            </p>
+          </div>
         </div>
-        <footer><button type="button" onClick={onClose}>{t('delivery.settlement.cancel')}</button><button className="is-primary" disabled={busy || (method === 'CASH' && tenderedCents < delivery.totalCents)} type="submit"><PackageCheck size={16} /> {busy ? t('delivery.settlement.settling') : t('delivery.settlement.confirm')}</button></footer>
+        <footer>
+          <button type="button" onClick={onClose}>
+            {t("delivery.settlement.cancel")}
+          </button>
+          <button
+            className="is-primary"
+            disabled={
+              busy || (method === "CASH" && tenderedCents < delivery.totalCents)
+            }
+            type="submit"
+          >
+            <PackageCheck size={16} />{" "}
+            {busy
+              ? t("delivery.settlement.settling")
+              : t("delivery.settlement.confirm")}
+          </button>
+        </footer>
       </form>
     </div>,
     document.body,
   );
 }
 
-function ActiveRow({ d, selected, busy, arrived, nowMs, simSpeed, onSelect, onDispatch, onDeliver, onReturn }: { d: DeliveryDto; selected: boolean; busy: boolean; arrived: boolean; nowMs: number; simSpeed: number; onSelect: () => void; onDispatch: () => void; onDeliver: () => void; onReturn: () => void }) {
+function ActiveRow({
+  d,
+  selected,
+  busy,
+  arrived,
+  nowMs,
+  simSpeed,
+  canDispatch,
+  canDeliver,
+  canConfirmReturn,
+  onSelect,
+  onDispatch,
+  onDeliver,
+  onReturn,
+}: {
+  d: DeliveryDto;
+  selected: boolean;
+  busy: boolean;
+  arrived: boolean;
+  nowMs: number;
+  simSpeed: number;
+  canDispatch: boolean;
+  canDeliver: boolean;
+  canConfirmReturn: boolean;
+  onSelect: () => void;
+  onDispatch: () => void;
+  onDeliver: () => void;
+  onReturn: () => void;
+}) {
   const { t } = useTranslation();
   // Contagem regressiva do prazo — no MESMO relogio simulado do marcador, para
   // marcador e cronometro contarem a mesma historia (ETA real acelerado a vista).
-  let timer: { text: string; tone: "ok" | "warn" | "late" | "arrived" } | null = null;
+  let timer: { text: string; tone: "ok" | "warn" | "late" | "arrived" } | null =
+    null;
   if (d.status === "DISPATCHED" && d.dispatchedAt && d.routeDurationSec) {
     const elapsedSec = ((nowMs - Date.parse(d.dispatchedAt)) / 1000) * simSpeed;
     const remMin = (d.routeDurationSec - elapsedSec) / 60;
-    if (arrived || remMin <= 0.2) timer = { text: t("delivery.routes.timerArrived"), tone: "arrived" };
-    else if (remMin < 3) timer = { text: t("delivery.routes.timerEta", { count: Math.max(1, Math.round(remMin)) }), tone: "warn" };
-    else timer = { text: t("delivery.routes.timerEta", { count: Math.round(remMin) }), tone: "ok" };
-  } else if (d.status === 'DELIVERED' && !d.returnedAt && d.deliveredAt && d.returnRouteDurationSec) {
+    if (arrived || remMin <= 0.2)
+      timer = { text: t("delivery.routes.timerArrived"), tone: "arrived" };
+    else if (remMin < 3)
+      timer = {
+        text: t("delivery.routes.timerEta", {
+          count: Math.max(1, Math.round(remMin)),
+        }),
+        tone: "warn",
+      };
+    else
+      timer = {
+        text: t("delivery.routes.timerEta", { count: Math.round(remMin) }),
+        tone: "ok",
+      };
+  } else if (
+    d.status === "DELIVERED" &&
+    !d.returnedAt &&
+    d.deliveredAt &&
+    d.returnRouteDurationSec
+  ) {
     const elapsedSec = ((nowMs - Date.parse(d.deliveredAt)) / 1000) * simSpeed;
     const remMin = (d.returnRouteDurationSec - elapsedSec) / 60;
-    if (arrived || remMin <= 0.2) timer = { text: t("delivery.routes.timerReturned"), tone: 'arrived' };
-    else timer = { text: t("delivery.routes.timerReturnEta", { count: Math.max(1, Math.round(remMin)) }), tone: remMin < 3 ? 'warn' : 'ok' };
+    if (arrived || remMin <= 0.2)
+      timer = { text: t("delivery.routes.timerReturned"), tone: "arrived" };
+    else
+      timer = {
+        text: t("delivery.routes.timerReturnEta", {
+          count: Math.max(1, Math.round(remMin)),
+        }),
+        tone: remMin < 3 ? "warn" : "ok",
+      };
   }
   return (
     <div
@@ -1131,7 +1785,10 @@ function ActiveRow({ d, selected, busy, arrived, nowMs, simSpeed, onSelect, onDi
       role="button"
       tabIndex={0}
       aria-pressed={selected}
-      aria-label={t("delivery.routes.selectDeliveryAria", { code: d.code, customer: d.customerName })}
+      aria-label={t("delivery.routes.selectDeliveryAria", {
+        code: d.code,
+        customer: d.customerName,
+      })}
       onClick={onSelect}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget) return;
@@ -1141,27 +1798,59 @@ function ActiveRow({ d, selected, busy, arrived, nowMs, simSpeed, onSelect, onDi
         }
       }}
     >
-      <span className="rd-row-dot" style={{ background: STATUS_META[d.status].color }}>{d.routeSeq ?? ""}</span>
+      <span
+        className="rd-row-dot"
+        style={{ background: STATUS_META[d.status].color }}
+      >
+        {d.routeSeq ?? ""}
+      </span>
       <div className="rd-row-body">
-        <strong>{d.code} · {d.customerName}</strong>
+        <strong>
+          {d.code} · {d.customerName}
+        </strong>
         <span>
-          {d.courierName ?? t("delivery.routes.noCourier")} · {t(STATUS_META[d.status].labelKey)}
-          {d.status === 'DISPATCHED' && d.routeLabel ? ` · ${d.routeLabel}` : ''}
-          {timer && <em className={`rd-timer tone-${timer.tone}`}> · {timer.text}</em>}
+          {d.courierName ?? t("delivery.routes.noCourier")} ·{" "}
+          {t(STATUS_META[d.status].labelKey)}
+          {d.status === "DISPATCHED" && d.routeLabel
+            ? ` · ${d.routeLabel}`
+            : ""}
+          {timer && (
+            <em className={`rd-timer tone-${timer.tone}`}> · {timer.text}</em>
+          )}
         </span>
       </div>
       <div className="rd-row-actions" onClick={(e) => e.stopPropagation()}>
-        {d.status === "ASSIGNED" && (
-          <button className="rd-btn rd-btn-primary" disabled={busy} onClick={onDispatch}><RouteIcon size={13} /> {t("delivery.routes.chooseRoute")}</button>
-        )}
-        {d.status === "DISPATCHED" && (
-          <button className={`rd-btn ${arrived ? "rd-btn-arrived" : "rd-btn-ok"}`} disabled={busy} onClick={onDeliver}>
-            <PackageCheck size={13} /> {arrived ? t("delivery.routes.confirmArrival") : t("delivery.routes.deliver")}
+        {canDispatch && d.status === "ASSIGNED" && (
+          <button
+            className="rd-btn rd-btn-primary"
+            disabled={busy}
+            onClick={onDispatch}
+          >
+            <RouteIcon size={13} /> {t("delivery.routes.chooseRoute")}
           </button>
         )}
-        {d.status === "DELIVERED" && !d.returnedAt && (
-          <button className="rd-btn rd-btn-return" disabled={busy} onClick={onReturn}>
-            <RotateCcw size={13} /> {arrived ? t("delivery.routes.confirmReturn") : t("delivery.routes.returningToStore")}
+        {canDeliver && d.status === "DISPATCHED" && (
+          <button
+            className={`rd-btn ${arrived ? "rd-btn-arrived" : "rd-btn-ok"}`}
+            disabled={busy}
+            onClick={onDeliver}
+          >
+            <PackageCheck size={13} />{" "}
+            {arrived
+              ? t("delivery.routes.confirmArrival")
+              : t("delivery.routes.deliver")}
+          </button>
+        )}
+        {canConfirmReturn && d.status === "DELIVERED" && !d.returnedAt && (
+          <button
+            className="rd-btn rd-btn-return"
+            disabled={busy}
+            onClick={onReturn}
+          >
+            <RotateCcw size={13} />{" "}
+            {arrived
+              ? t("delivery.routes.confirmReturn")
+              : t("delivery.routes.returningToStore")}
           </button>
         )}
       </div>

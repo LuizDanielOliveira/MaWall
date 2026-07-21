@@ -44,20 +44,29 @@ export function OnboardingChecklist({ token, canManage }: Props) {
   });
 
   const start = useMutation({
-    mutationFn: () => api.startOnboarding(token as string, targetAt ? new Date(`${targetAt}T12:00:00`).toISOString() : undefined),
+    mutationFn: () =>
+      api.startOnboarding(
+        token as string,
+        targetAt ? new Date(`${targetAt}T12:00:00`).toISOString() : undefined,
+      ),
     onSuccess: applyRun,
     onError: showError,
   });
   const step = useMutation({
-    mutationFn: (input: { key: string; status: OnboardingStepStatus; blockedReason?: string }) =>
-      api.updateOnboardingStep(token as string, query.data?.id ?? "", input.key, {
-        status: input.status,
-        blockedReason: input.blockedReason,
-        evidence: {
-          source: "operator_ui",
-          recordedAt: new Date().toISOString(),
+    mutationFn: (input: {
+      key: string;
+      status: OnboardingStepStatus;
+      blockedReason?: string;
+    }) =>
+      api.updateOnboardingStep(
+        token as string,
+        query.data?.id ?? "",
+        input.key,
+        {
+          status: input.status,
+          blockedReason: input.blockedReason,
         },
-      }),
+      ),
     onSuccess: (run) => {
       applyRun(run);
       setBlockingStep(null);
@@ -65,8 +74,15 @@ export function OnboardingChecklist({ token, canManage }: Props) {
     },
     onError: showError,
   });
+  const verify = useMutation({
+    mutationFn: (key: string) =>
+      api.verifyOnboardingStep(token as string, query.data?.id ?? "", key),
+    onSuccess: applyRun,
+    onError: showError,
+  });
   const complete = useMutation({
-    mutationFn: () => api.completeOnboarding(token as string, query.data?.id ?? ""),
+    mutationFn: () =>
+      api.completeOnboarding(token as string, query.data?.id ?? ""),
     onSuccess: applyRun,
     onError: showError,
   });
@@ -77,21 +93,34 @@ export function OnboardingChecklist({ token, canManage }: Props) {
   }
 
   function showError(error: unknown) {
-    setActionError(error instanceof ApiError ? error.message : t("onboarding.actionError"));
+    setActionError(
+      error instanceof ApiError ? error.message : t("onboarding.actionError"),
+    );
   }
 
   if (!canManage) {
-    return <div className="commerce-state"><strong>{t("common.accessRestricted")}</strong><span>{t("onboarding.restrictedBody")}</span></div>;
+    return (
+      <div className="commerce-state">
+        <strong>{t("common.accessRestricted")}</strong>
+        <span>{t("onboarding.restrictedBody")}</span>
+      </div>
+    );
   }
   if (query.isLoading) {
-    return <div className="commerce-state" role="status">{t("onboarding.loading")}</div>;
+    return (
+      <div className="commerce-state" role="status">
+        {t("onboarding.loading")}
+      </div>
+    );
   }
   if (query.isError) {
     return (
       <div className="commerce-state is-error" role="alert">
         <AlertTriangle size={20} />
         <strong>{t("onboarding.loadError")}</strong>
-        <button className="cust-ghost" onClick={() => query.refetch()}>{t("onboarding.retry")}</button>
+        <button className="cust-ghost" onClick={() => query.refetch()}>
+          {t("onboarding.retry")}
+        </button>
       </div>
     );
   }
@@ -99,11 +128,17 @@ export function OnboardingChecklist({ token, canManage }: Props) {
   const run = query.data;
   if (!run) {
     return (
-      <section className="onboarding-page" aria-labelledby="onboarding-empty-title">
+      <section
+        className="onboarding-page"
+        aria-labelledby="onboarding-empty-title"
+      >
         <h2 id="onboarding-empty-title" className="ros-sr-only">
           {t("onboarding.guidedTitle")}
         </h2>
-        <section className="onboarding-start" aria-labelledby="onboarding-start-title">
+        <section
+          className="onboarding-start"
+          aria-labelledby="onboarding-start-title"
+        >
           <ListChecks size={34} aria-hidden="true" />
           <div>
             <h2 id="onboarding-start-title">{t("onboarding.start.title")}</h2>
@@ -111,21 +146,41 @@ export function OnboardingChecklist({ token, canManage }: Props) {
           </div>
           <label>
             {t("onboarding.start.targetDate")}
-            <input type="date" value={targetAt} onChange={(event) => setTargetAt(event.target.value)} />
+            <input
+              type="date"
+              value={targetAt}
+              onChange={(event) => setTargetAt(event.target.value)}
+            />
           </label>
-          <button className="cust-primary" onClick={() => start.mutate()} disabled={start.isPending}>
-            <Rocket size={15} /> {start.isPending ? t("onboarding.start.starting") : t("onboarding.start.cta")}
+          <button
+            className="cust-primary"
+            onClick={() => start.mutate()}
+            disabled={start.isPending}
+          >
+            <Rocket size={15} />{" "}
+            {start.isPending
+              ? t("onboarding.start.starting")
+              : t("onboarding.start.cta")}
           </button>
-          {actionError && <div className="cust-form-error" role="alert">{actionError}</div>}
+          {actionError && (
+            <div className="cust-form-error" role="alert">
+              {actionError}
+            </div>
+          )}
         </section>
       </section>
     );
   }
 
-  const completed = run.steps.filter((item) => item.status === "COMPLETED").length;
+  const completed = run.steps.filter(
+    (item) => item.status === "COMPLETED",
+  ).length;
   const required = run.steps.filter((item) => item.required);
-  const requiredCompleted = required.filter((item) => item.status === "COMPLETED").length;
-  const percent = run.steps.length > 0 ? Math.round((completed / run.steps.length) * 100) : 0;
+  const requiredCompleted = required.filter(
+    (item) => item.status === "COMPLETED",
+  ).length;
+  const percent =
+    run.steps.length > 0 ? Math.round((completed / run.steps.length) * 100) : 0;
   const closed = run.status === "COMPLETED" || run.status === "CANCELLED";
 
   return (
@@ -133,13 +188,27 @@ export function OnboardingChecklist({ token, canManage }: Props) {
       <h2 id="onboarding-title" className="ros-sr-only">
         {t("onboarding.srTitle")}
       </h2>
-      <div className="onboarding-head onboarding-actions-only" role="group" aria-label={t("onboarding.actionsAria")}>
-        <button className="cust-ghost" onClick={() => query.refetch()} disabled={query.isFetching}>
-          <RefreshCcw size={14} /> {query.isFetching ? t("onboarding.refreshing") : t("onboarding.refresh")}
+      <div
+        className="onboarding-head onboarding-actions-only"
+        role="group"
+        aria-label={t("onboarding.actionsAria")}
+      >
+        <button
+          className="cust-ghost"
+          onClick={() => query.refetch()}
+          disabled={query.isFetching}
+        >
+          <RefreshCcw size={14} />{" "}
+          {query.isFetching
+            ? t("onboarding.refreshing")
+            : t("onboarding.refresh")}
         </button>
       </div>
 
-      <section className="onboarding-progress" aria-label={t("onboarding.progressAria")}>
+      <section
+        className="onboarding-progress"
+        aria-label={t("onboarding.progressAria")}
+      >
         <div
           className="onboarding-progress-ring"
           role="progressbar"
@@ -149,7 +218,12 @@ export function OnboardingChecklist({ token, canManage }: Props) {
           aria-valuenow={percent}
         >
           <svg viewBox="0 0 44 44" aria-hidden="true">
-            <circle className="onboarding-progress-track" cx="22" cy="22" r="18" />
+            <circle
+              className="onboarding-progress-track"
+              cx="22"
+              cy="22"
+              r="18"
+            />
             <circle
               className="onboarding-progress-value"
               cx="22"
@@ -162,70 +236,172 @@ export function OnboardingChecklist({ token, canManage }: Props) {
           <strong>{percent}%</strong>
         </div>
         <div>
-          <span className={`onboarding-status is-${run.status.toLowerCase()}`}>{runStatus(t, run.status)}</span>
-          <h2 id="onboarding-progress-title">{t("onboarding.stepsDone", { completed, total: run.steps.length })}</h2>
-          <p>{t("onboarding.requiredReady", { completed: requiredCompleted, total: required.length })}</p>
+          <span className={`onboarding-status is-${run.status.toLowerCase()}`}>
+            {runStatus(t, run.status)}
+          </span>
+          <h2 id="onboarding-progress-title">
+            {t("onboarding.stepsDone", { completed, total: run.steps.length })}
+          </h2>
+          <p>
+            {t("onboarding.requiredReady", {
+              completed: requiredCompleted,
+              total: required.length,
+            })}
+          </p>
         </div>
         <div className="onboarding-dates">
-          <span><Clock3 size={14} /> {t("onboarding.startedAt", { date: formatDate(run.startedAt ?? run.createdAt) })}</span>
-          <span><CalendarDays size={14} /> {t("onboarding.targetAt", { date: run.targetAt ? formatDate(run.targetAt) : t("onboarding.notDefined") })}</span>
+          <span>
+            <Clock3 size={14} />{" "}
+            {t("onboarding.startedAt", {
+              date: formatDate(run.startedAt ?? run.createdAt),
+            })}
+          </span>
+          <span>
+            <CalendarDays size={14} />{" "}
+            {t("onboarding.targetAt", {
+              date: run.targetAt
+                ? formatDate(run.targetAt)
+                : t("onboarding.notDefined"),
+            })}
+          </span>
         </div>
       </section>
 
-      {query.isFetching && <div className="commerce-stale" role="status">{t("onboarding.staleNotice")}</div>}
-      {actionError && <div className="cust-form-error" role="alert">{actionError}</div>}
+      {query.isFetching && (
+        <div className="commerce-stale" role="status">
+          {t("onboarding.staleNotice")}
+        </div>
+      )}
+      {actionError && (
+        <div className="cust-form-error" role="alert">
+          {actionError}
+        </div>
+      )}
 
       <ol className="onboarding-steps">
         {run.steps.map((item, index) => {
           const Icon = stepIcon(item.status);
-          const busy = step.isPending && step.variables?.key === item.key;
+          const busy =
+            (step.isPending && step.variables?.key === item.key) ||
+            (verify.isPending && verify.variables === item.key);
+          const evidence = evidenceSummary(item.evidence);
           return (
-            <li key={item.id} className={`onboarding-step is-${item.status.toLowerCase()}`}>
+            <li
+              key={item.id}
+              className={`onboarding-step is-${item.status.toLowerCase()}`}
+            >
               <span className="onboarding-step-index">{index + 1}</span>
               <Icon size={20} aria-hidden="true" />
               <div className="onboarding-step-main">
                 <header>
                   <strong>{item.label}</strong>
-                  <span>{item.required ? t("onboarding.required") : t("onboarding.optional")}</span>
+                  <span>
+                    {item.required
+                      ? t("onboarding.required")
+                      : t("onboarding.optional")}
+                  </span>
                 </header>
                 <p>{stepDescription(t, item.key)}</p>
-                {item.blockedReason && <div className="onboarding-blocked"><Ban size={14} /> {item.blockedReason}</div>}
-                {item.completedAt && <small>{t("onboarding.completedAt", { date: formatDateTime(item.completedAt) })}</small>}
+                {item.blockedReason && (
+                  <div className="onboarding-blocked">
+                    <Ban size={14} /> {item.blockedReason}
+                  </div>
+                )}
+                {evidence && (
+                  <small className="onboarding-evidence">
+                    <CheckCircle2 size={12} /> {evidence}
+                  </small>
+                )}
+                {item.completedAt && (
+                  <small>
+                    {t("onboarding.completedAt", {
+                      date: formatDateTime(item.completedAt),
+                    })}
+                  </small>
+                )}
 
                 {blockingStep === item.key && !closed && (
                   <form
                     className="onboarding-block-form"
                     onSubmit={(event) => {
                       event.preventDefault();
-                      if (blockedReason.trim()) step.mutate({ key: item.key, status: "BLOCKED", blockedReason: blockedReason.trim() });
+                      if (blockedReason.trim())
+                        step.mutate({
+                          key: item.key,
+                          status: "BLOCKED",
+                          blockedReason: blockedReason.trim(),
+                        });
                     }}
                   >
-                    <label htmlFor={`blocked-${item.id}`}>{t("onboarding.blockReasonLabel")}</label>
-                    <input id={`blocked-${item.id}`} value={blockedReason} onChange={(event) => setBlockedReason(event.target.value)} maxLength={240} autoFocus />
-                    <button type="submit" className="cust-danger" disabled={!blockedReason.trim() || busy}>{t("onboarding.registerBlock")}</button>
-                    <button type="button" className="cust-ghost" onClick={() => setBlockingStep(null)}>{t("onboarding.cancel")}</button>
+                    <label htmlFor={`blocked-${item.id}`}>
+                      {t("onboarding.blockReasonLabel")}
+                    </label>
+                    <input
+                      id={`blocked-${item.id}`}
+                      value={blockedReason}
+                      onChange={(event) => setBlockedReason(event.target.value)}
+                      maxLength={240}
+                      autoFocus
+                    />
+                    <button
+                      type="submit"
+                      className="cust-danger"
+                      disabled={!blockedReason.trim() || busy}
+                    >
+                      {t("onboarding.registerBlock")}
+                    </button>
+                    <button
+                      type="button"
+                      className="cust-ghost"
+                      onClick={() => setBlockingStep(null)}
+                    >
+                      {t("onboarding.cancel")}
+                    </button>
                   </form>
                 )}
               </div>
               {!closed && blockingStep !== item.key && (
                 <div className="onboarding-step-actions">
                   {item.status === "PENDING" && (
-                    <button className="cust-ghost" onClick={() => step.mutate({ key: item.key, status: "IN_PROGRESS" })} disabled={busy}>
+                    <button
+                      className="cust-ghost"
+                      onClick={() =>
+                        step.mutate({ key: item.key, status: "IN_PROGRESS" })
+                      }
+                      disabled={busy}
+                    >
                       <CircleDot size={14} /> {t("onboarding.stepStart")}
                     </button>
                   )}
                   {item.status !== "COMPLETED" && (
-                    <button className="cust-primary" onClick={() => step.mutate({ key: item.key, status: "COMPLETED" })} disabled={busy}>
-                      <Check size={14} /> {t("onboarding.stepComplete")}
+                    <button
+                      className="cust-primary"
+                      onClick={() => verify.mutate(item.key)}
+                      disabled={busy}
+                    >
+                      <Check size={14} /> {t("onboarding.stepVerify")}
                     </button>
                   )}
                   {item.status !== "COMPLETED" && (
-                    <button className="cust-ghost" onClick={() => { setBlockingStep(item.key); setBlockedReason(item.blockedReason ?? ""); }} disabled={busy}>
+                    <button
+                      className="cust-ghost"
+                      onClick={() => {
+                        setBlockingStep(item.key);
+                        setBlockedReason(item.blockedReason ?? "");
+                      }}
+                      disabled={busy}
+                    >
                       <Ban size={14} /> {t("onboarding.stepBlock")}
                     </button>
                   )}
                   {!item.required && item.status !== "COMPLETED" && (
-                    <button className="cust-ghost" onClick={() => step.mutate({ key: item.key, status: "SKIPPED" })} disabled={busy}>
+                    <button
+                      className="cust-ghost"
+                      onClick={() =>
+                        step.mutate({ key: item.key, status: "SKIPPED" })
+                      }
+                      disabled={busy}
+                    >
                       <SkipForward size={14} /> {t("onboarding.stepSkip")}
                     </button>
                   )}
@@ -239,9 +415,19 @@ export function OnboardingChecklist({ token, canManage }: Props) {
       {run.status === "READY" && (
         <section className="onboarding-ready">
           <Flag size={24} aria-hidden="true" />
-          <div><strong>{t("onboarding.ready.title")}</strong><p>{t("onboarding.ready.body")}</p></div>
-          <button className="cust-primary" onClick={() => complete.mutate()} disabled={complete.isPending}>
-            <CheckCircle2 size={15} /> {complete.isPending ? t("onboarding.ready.finishing") : t("onboarding.ready.cta")}
+          <div>
+            <strong>{t("onboarding.ready.title")}</strong>
+            <p>{t("onboarding.ready.body")}</p>
+          </div>
+          <button
+            className="cust-primary"
+            onClick={() => complete.mutate()}
+            disabled={complete.isPending}
+          >
+            <CheckCircle2 size={15} />{" "}
+            {complete.isPending
+              ? t("onboarding.ready.finishing")
+              : t("onboarding.ready.cta")}
           </button>
         </section>
       )}
@@ -261,33 +447,52 @@ function stepIcon(status: OnboardingStepStatus) {
 type Translator = (key: string, options?: Record<string, unknown>) => string;
 
 function runStatus(t: Translator, value: OnboardingRun["status"]) {
-  return t(({
-    NOT_STARTED: "onboarding.runStatus.notStarted",
-    IN_PROGRESS: "onboarding.runStatus.inProgress",
-    BLOCKED: "onboarding.runStatus.blocked",
-    READY: "onboarding.runStatus.ready",
-    COMPLETED: "onboarding.runStatus.completed",
-    CANCELLED: "onboarding.runStatus.cancelled",
-  } as const)[value]);
+  return t(
+    (
+      {
+        NOT_STARTED: "onboarding.runStatus.notStarted",
+        IN_PROGRESS: "onboarding.runStatus.inProgress",
+        BLOCKED: "onboarding.runStatus.blocked",
+        READY: "onboarding.runStatus.ready",
+        COMPLETED: "onboarding.runStatus.completed",
+        CANCELLED: "onboarding.runStatus.cancelled",
+      } as const
+    )[value],
+  );
 }
 
 function stepDescription(t: Translator, key: string) {
-  const descriptionKey = ({
-    business_profile: "onboarding.steps.businessProfile",
-    branch_operations: "onboarding.steps.branchOperations",
-    catalog: "onboarding.steps.catalog",
-    team_access: "onboarding.steps.teamAccess",
-    pos_integration: "onboarding.steps.posIntegration",
-    impact_baseline: "onboarding.steps.impactBaseline",
-    go_live_review: "onboarding.steps.goLiveReview",
-  } as Record<string, string>)[key];
+  const descriptionKey = (
+    {
+      business_profile: "onboarding.steps.businessProfile",
+      branch_operations: "onboarding.steps.branchOperations",
+      catalog: "onboarding.steps.catalog",
+      team_access: "onboarding.steps.teamAccess",
+      payments_setup: "onboarding.steps.paymentsSetup",
+      fiscal_setup: "onboarding.steps.fiscalSetup",
+      pos_integration: "onboarding.steps.posIntegration",
+      impact_baseline: "onboarding.steps.impactBaseline",
+      go_live_review: "onboarding.steps.goLiveReview",
+    } as Record<string, string>
+  )[key];
   return descriptionKey ? t(descriptionKey) : t("onboarding.steps.fallback");
 }
 
 function formatDate(value: string) {
-  return new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium" }).format(new Date(value));
+  return new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium" }).format(
+    new Date(value),
+  );
 }
 
 function formatDateTime(value: string) {
-  return new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(value));
+  return new Intl.DateTimeFormat("pt-BR", {
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(new Date(value));
+}
+
+function evidenceSummary(value: unknown) {
+  if (!value || Array.isArray(value) || typeof value !== "object") return null;
+  const summary = (value as { summary?: unknown }).summary;
+  return typeof summary === "string" && summary.trim() ? summary : null;
 }

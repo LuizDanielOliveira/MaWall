@@ -153,7 +153,7 @@ export class DeliveryController {
     });
   }
 
-  @RequirePermissions('delivery.create')
+  @RequirePermissions('delivery.dispatch')
   @Post(':id/route-options')
   routeOptions(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
     return this.delivery.routeOptions(user.tenantId, this.branch(user), id);

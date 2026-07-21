@@ -192,6 +192,14 @@ export class AuthService {
       );
     }
 
+    // Uma identidade convidada existe para permitir RBAC/auditoria, mas ainda
+    // nao possui credencial escolhida pelo titular. Nao conte a tentativa como
+    // senha errada: o unico caminho valido e o link de ativacao.
+    if (user.passwordConfiguredAt === null) {
+      await this.logFailedLogin(email, 'activation_pending', ip, user);
+      throw new UnauthorizedException('Credenciais invalidas');
+    }
+
     const passwordIsValid = await argon2.verify(user.passwordHash, password);
 
     if (!passwordIsValid) {

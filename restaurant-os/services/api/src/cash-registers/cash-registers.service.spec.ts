@@ -1,4 +1,5 @@
 import {
+  type CashRegister,
   CashMovementType,
   CashRegisterStatus,
   PaymentMethod,
@@ -31,7 +32,10 @@ describe('CashRegistersService', () => {
     updatedAt: new Date('2026-06-10T10:00:00Z'),
   };
 
-  function createService(overrides: Record<string, unknown> = {}) {
+  function createService(
+    overrides: Record<string, unknown> = {},
+    settingOverrides: Record<string, unknown> = {},
+  ) {
     const prisma = {
       cashRegister: {
         findFirst: jest.fn().mockResolvedValue(cashRegister),
@@ -87,6 +91,8 @@ describe('CashRegistersService', () => {
         getEffectiveSettings: jest.fn().mockResolvedValue({
           blockCashCloseWithPendingBills: true,
           requireCloseNoteOnCashDifference: true,
+          allowCashRegisterReopen: false,
+          ...settingOverrides,
         }),
       } as never,
       { createOrUpdate: jest.fn() } as never,
@@ -275,5 +281,144 @@ describe('CashRegistersService', () => {
     expect(prisma.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
       prisma.cashMovement.findMany.mock.invocationCallOrder[0],
     );
+  });
+
+  it('reopens append-only without deleting the prior closing evidence', async () => {
+    const closed = {
+      ...cashRegister,
+      status: CashRegisterStatus.CLOSED,
+      closedBy: user.sub,
+      closedAt: new Date('2026-06-10T18:00:00Z'),
+      closingAmountCents: 20_000,
+      expectedCashCents: 20_000,
+      differenceCents: 0,
+      reopenCount: 0,
+    };
+    const { prisma, service } = createService(
+      {
+        cashRegister: {
+          findFirst: jest
+            .fn()
+            .mockResolvedValueOnce(closed)
+            .mockResolvedValueOnce(closed)
+            .mockResolvedValueOnce(null),
+          count: jest.fn().mockResolvedValue(1),
+          update: jest.fn().mockResolvedValue({
+            ...closed,
+            status: CashRegisterStatus.OPEN,
+            reopenCount: 1,
+          }),
+        },
+      },
+      { allowCashRegisterReopen: true },
+    );
+
+    await service.reopen(user as never, cashRegister.id);
+
+    expect(prisma.cashRegister.update).toHaveBeenCalledWith({
+      where: { id: cashRegister.id },
+      data: expect.objectContaining({
+        status: CashRegisterStatus.OPEN,
+        reopenCount: { increment: 1 },
+      }) as unknown,
+    });
+    expect(
+      (prisma.cashMethodReconciliation as Record<string, unknown>).deleteMany,
+    ).toBeUndefined();
+    expect(
+      (prisma.cashMovement as Record<string, unknown>).deleteMany,
+    ).toBeUndefined();
+    expect(prisma.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      prisma.cashRegister.update.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('serializes concurrent reopen attempts and increments only once', async () => {
+    const closed = {
+      ...cashRegister,
+      status: CashRegisterStatus.CLOSED,
+      closedBy: user.sub,
+      closedAt: new Date('2026-06-10T18:00:00Z'),
+      closingAmountCents: 20_000,
+      expectedCashCents: 20_000,
+      differenceCents: 0,
+      reopenCount: 0,
+    };
+    let current: CashRegister = closed;
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: closed.id }]),
+      cashRegister: {
+        findFirst: jest
+          .fn()
+          .mockImplementation(
+            ({
+              where,
+            }: {
+              where: { id?: string; status?: CashRegisterStatus };
+            }) => {
+              if (where.id) return Promise.resolve(current);
+              return Promise.resolve(
+                current.status === CashRegisterStatus.OPEN
+                  ? { id: current.id }
+                  : null,
+              );
+            },
+          ),
+        update: jest.fn().mockImplementation(() => {
+          current = {
+            ...current,
+            status: CashRegisterStatus.OPEN,
+            closedBy: null,
+            closedAt: null,
+            closingAmountCents: 0,
+            expectedCashCents: null,
+            differenceCents: null,
+            reopenCount: current.reopenCount + 1,
+          };
+          return Promise.resolve(current);
+        }),
+      },
+    };
+    let transactionQueue = Promise.resolve();
+    const transaction = jest
+      .fn()
+      .mockImplementation(
+        (callback: (client: typeof tx) => Promise<unknown>) => {
+          const result = transactionQueue.then(() => callback(tx));
+          transactionQueue = result.then(
+            () => undefined,
+            () => undefined,
+          );
+          return result;
+        },
+      );
+    const { service } = createService(
+      {
+        cashRegister: {
+          findFirst: jest.fn().mockResolvedValue(closed),
+          count: jest.fn().mockResolvedValue(1),
+          update: jest.fn(),
+        },
+        $transaction: transaction,
+      },
+      { allowCashRegisterReopen: true },
+    );
+    jest
+      .spyOn(service, 'calculateSummary')
+      .mockResolvedValue({ cashRegister: current } as never);
+
+    const results = await Promise.allSettled([
+      service.reopen(user as never, closed.id),
+      service.reopen(user as never, closed.id),
+    ]);
+
+    expect(
+      results.filter((result) => result.status === 'fulfilled'),
+    ).toHaveLength(1);
+    expect(
+      results.filter((result) => result.status === 'rejected'),
+    ).toHaveLength(1);
+    expect(tx.cashRegister.update).toHaveBeenCalledTimes(1);
+    expect(current.reopenCount).toBe(1);
   });
 });

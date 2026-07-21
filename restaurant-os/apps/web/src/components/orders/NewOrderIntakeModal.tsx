@@ -30,11 +30,13 @@ export function NewOrderIntakeModal({
   token,
   onClose,
   onOpenFloor,
+  canOpenDelivery,
   onOpenDelivery,
 }: {
   token: string;
   onClose: (created?: boolean) => void;
   onOpenFloor: () => void;
+  canOpenDelivery: boolean;
   onOpenDelivery: () => void;
 }) {
   const { t } = useTranslation();
@@ -172,25 +174,35 @@ export function NewOrderIntakeModal({
             <p>{t("orders.intake.channelIntro")}</p>
             <div className="order-channel-grid">
               <button type="button" data-autofocus onClick={onOpenFloor}>
-                <i><UtensilsCrossed size={20} /></i>
+                <i>
+                  <UtensilsCrossed size={20} />
+                </i>
                 <strong>{t("orders.intake.channelDineIn")}</strong>
                 <span>{t("orders.intake.channelDineInDesc")}</span>
               </button>
               <button type="button" onClick={() => setChannel("COUNTER")}>
-                <i><Store size={20} /></i>
+                <i>
+                  <Store size={20} />
+                </i>
                 <strong>{t("orders.intake.channelCounter")}</strong>
                 <span>{t("orders.intake.channelCounterDesc")}</span>
               </button>
               <button type="button" onClick={() => setChannel("TAKEAWAY")}>
-                <i><ShoppingBag size={20} /></i>
+                <i>
+                  <ShoppingBag size={20} />
+                </i>
                 <strong>{t("orders.intake.channelTakeaway")}</strong>
                 <span>{t("orders.intake.channelTakeawayDesc")}</span>
               </button>
-              <button type="button" onClick={onOpenDelivery}>
-                <i><Bike size={20} /></i>
-                <strong>{t("orders.intake.channelDelivery")}</strong>
-                <span>{t("orders.intake.channelDeliveryDesc")}</span>
-              </button>
+              {canOpenDelivery && (
+                <button type="button" onClick={onOpenDelivery}>
+                  <i>
+                    <Bike size={20} />
+                  </i>
+                  <strong>{t("orders.intake.channelDelivery")}</strong>
+                  <span>{t("orders.intake.channelDeliveryDesc")}</span>
+                </button>
+              )}
             </div>
             <div className="order-channel-spine">
               <PackageCheck size={17} />

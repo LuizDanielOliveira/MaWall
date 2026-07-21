@@ -454,6 +454,35 @@ describe('partner API, webhooks and secret vault validation', () => {
     ).toBe('true');
   });
 
+  it('falha fechado para TEF/NFC-e sem homologacao do ambiente', () => {
+    expect(() => validateEnv({ ...base, TEF_ENABLED: 'true' })).toThrow(
+      'TEF_CERTIFICATION_STATE',
+    );
+    expect(
+      validateEnv({
+        ...base,
+        TEF_ENABLED: 'true',
+        TEF_CERTIFICATION_STATE: 'HOMOLOGATION_CERTIFIED',
+      }).TEF_ENABLED,
+    ).toBe('true');
+    expect(() =>
+      validateEnv({
+        ...base,
+        NFCE_ISSUANCE_ENABLED: 'true',
+        NFCE_ISSUANCE_ENV: 'production',
+        NFCE_CERTIFICATION_STATE: 'HOMOLOGATION_CERTIFIED',
+      }),
+    ).toThrow('NFCE_CERTIFICATION_STATE');
+    expect(
+      validateEnv({
+        ...base,
+        NFCE_ISSUANCE_ENABLED: 'true',
+        NFCE_ISSUANCE_ENV: 'production',
+        NFCE_CERTIFICATION_STATE: 'PRODUCTION_CERTIFIED',
+      }).NFCE_ISSUANCE_ENABLED,
+    ).toBe('true');
+  });
+
   it('limita concorrencia e resposta de webhooks por tenant', () => {
     const parsed = validateEnv(base);
     expect(parsed.WEBHOOK_GLOBAL_CONCURRENCY).toBe(20);

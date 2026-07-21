@@ -22,7 +22,7 @@ describe('DeliveryController permissions', () => {
     ['updateCourierStatus', 'delivery.courier.manage'],
     ['quote', 'delivery.create'],
     ['create', 'delivery.create'],
-    ['routeOptions', 'delivery.create'],
+    ['routeOptions', 'delivery.dispatch'],
     ['assign', 'delivery.assign'],
     ['dispatch', 'delivery.dispatch'],
     ['deliver', 'delivery.deliver'],

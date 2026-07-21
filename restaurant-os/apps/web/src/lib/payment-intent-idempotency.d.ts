@@ -3,6 +3,7 @@ export type PaymentIntent = {
   method: string;
   amountCents: number;
   note?: string;
+  billSplitId?: string;
 };
 
 type StorageLike = Pick<

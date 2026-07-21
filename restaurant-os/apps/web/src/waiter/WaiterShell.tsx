@@ -1,5 +1,6 @@
 import {
   Activity,
+  AlertTriangle,
   BellRing,
   ClipboardList,
   CloudOff,
@@ -22,7 +23,9 @@ import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../auth/auth-context";
 import { haptic, hapticsEnabled, setHapticsEnabled } from "../lib/haptics";
 import {
+  clearDroppedCount,
   flushOfflineQueue,
+  offlineQueueScopeFor,
   registerOfflineFlushToken,
   useOfflineQueue,
 } from "./offline-queue";
@@ -36,18 +39,47 @@ export function WaiterShell() {
   const { t } = useTranslation();
   const { user, logout, token } = useAuth();
   const { data: tables } = useWaiterTables();
-  const offline = useOfflineQueue();
+  const offlineScope = useMemo(() => offlineQueueScopeFor(user), [user]);
+  const offline = useOfflineQueue(offlineScope);
+  const online = useBrowserOnlineStatus();
+  const connectivityState = !online
+    ? "offline"
+    : offline.flushing
+      ? "syncing"
+      : offline.pending.length > 0
+        ? "pending"
+        : "synced";
+  const connectivityLabel =
+    connectivityState === "offline"
+      ? offline.pending.length > 0
+        ? t("waiter.offline.offlinePending", {
+            count: offline.pending.length,
+          })
+        : t("waiter.offline.offline")
+      : connectivityState === "syncing"
+        ? t("waiter.offline.syncing")
+        : connectivityState === "pending"
+          ? t("waiter.offline.pending", {
+              count: offline.pending.length,
+            })
+          : t("waiter.shell.synced");
+  const connectivityAria =
+    connectivityState === "offline"
+      ? t("waiter.offline.offlineAria", { count: offline.pending.length })
+      : connectivityState === "pending"
+        ? t("waiter.offline.pendingAria", { count: offline.pending.length })
+        : connectivityLabel;
 
   // M4: token corrente registrado para o auto-flush do evento `online`;
   // ao montar com fila pendente, tenta sincronizar de imediato.
   useEffect(() => {
-    registerOfflineFlushToken(token ?? null);
-    if (token && offline.pending.length > 0 && !offline.flushing) {
-      void flushOfflineQueue(token);
+    registerOfflineFlushToken(token ?? null, offlineScope);
+    if (token && offlineScope && online && offline.pending.length > 0) {
+      void flushOfflineQueue(token, offlineScope);
     }
-    return () => registerOfflineFlushToken(null);
+    return () => registerOfflineFlushToken(null, null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token]);
+  }, [token, offlineScope, online, offline.pending.length]);
   const location = useLocation();
   const firstName =
     (user?.name ?? "").split(" ")[0] || t("waiter.shell.waiterFallback");
@@ -78,9 +110,34 @@ export function WaiterShell() {
             <span>{t("waiter.shell.mode")}</span>
           </div>
         </div>
-        <div className="wt-live-chip">
-          <Radio size={13} />
-          <span>{t("waiter.shell.synced")}</span>
+        <div className="wt-connectivity-stack">
+          <div
+            className={`wt-live-chip is-${connectivityState}`}
+            role="status"
+            aria-live="polite"
+          >
+            {connectivityState === "offline" ? (
+              <CloudOff size={13} />
+            ) : (
+              <Radio size={13} />
+            )}
+            <span>{connectivityLabel}</span>
+          </div>
+          {offline.droppedCount > 0 && (
+            <button
+              type="button"
+              className="wt-dropped-ack"
+              onClick={() => offlineScope && clearDroppedCount(offlineScope)}
+              aria-label={t("waiter.offline.droppedAria", {
+                count: offline.droppedCount,
+              })}
+            >
+              <AlertTriangle size={13} />
+              {t("waiter.offline.dropped", {
+                count: offline.droppedCount,
+              })}
+            </button>
+          )}
         </div>
         <nav className="wt-side-nav">
           <WaiterNavLink
@@ -151,22 +208,44 @@ export function WaiterShell() {
           </span>
         </div>
         <div className="wt-header-right">
-          {offline.pending.length > 0 && (
+          <button
+            type="button"
+            className={`wt-offline-badge is-${connectivityState}`}
+            onClick={() =>
+              token &&
+              offlineScope &&
+              online &&
+              void flushOfflineQueue(token, offlineScope)
+            }
+            disabled={
+              !token ||
+              !online ||
+              offline.flushing ||
+              offline.pending.length === 0
+            }
+            aria-live="polite"
+            aria-label={connectivityAria}
+          >
+            {connectivityState === "offline" ? (
+              <CloudOff size={14} />
+            ) : (
+              <Radio size={14} />
+            )}
+            {connectivityLabel}
+          </button>
+          {offline.droppedCount > 0 && (
             <button
               type="button"
-              className="wt-offline-badge"
-              onClick={() => token && void flushOfflineQueue(token)}
-              aria-live="polite"
-              aria-label={t("waiter.offline.pendingAria", {
-                count: offline.pending.length,
+              className="wt-dropped-ack"
+              onClick={() => offlineScope && clearDroppedCount(offlineScope)}
+              aria-label={t("waiter.offline.droppedAria", {
+                count: offline.droppedCount,
               })}
             >
-              <CloudOff size={14} />
-              {offline.flushing
-                ? t("waiter.offline.syncing")
-                : t("waiter.offline.pending", {
-                    count: offline.pending.length,
-                  })}
+              <AlertTriangle size={14} />
+              {t("waiter.offline.dropped", {
+                count: offline.droppedCount,
+              })}
             </button>
           )}
           <span className="wt-user">
@@ -201,6 +280,25 @@ export function WaiterShell() {
       </nav>
     </div>
   );
+}
+
+function useBrowserOnlineStatus(): boolean {
+  const [online, setOnline] = useState(() =>
+    typeof navigator === "undefined" ? true : navigator.onLine,
+  );
+
+  useEffect(() => {
+    const markOnline = () => setOnline(true);
+    const markOffline = () => setOnline(false);
+    window.addEventListener("online", markOnline);
+    window.addEventListener("offline", markOffline);
+    return () => {
+      window.removeEventListener("online", markOnline);
+      window.removeEventListener("offline", markOffline);
+    };
+  }, []);
+
+  return online;
 }
 
 /**

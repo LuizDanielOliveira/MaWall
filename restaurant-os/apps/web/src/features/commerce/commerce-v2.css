@@ -680,6 +680,227 @@
   line-height: 1.5;
 }
 
+.commerce-v2 .bill-split-panel {
+  display: grid;
+  gap: 0.7rem;
+  padding: 0.85rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+}
+
+.commerce-v2 .bill-split-panel > header {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.commerce-v2 .bill-split-panel > header > span {
+  display: grid;
+  inline-size: 2rem;
+  block-size: 2rem;
+  place-items: center;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+}
+
+.commerce-v2 .bill-split-panel > header div {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.commerce-v2 .bill-split-panel > header small {
+  color: var(--ros-text-muted);
+}
+
+.commerce-v2 .bill-split-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 0.45rem;
+}
+
+.commerce-v2 .bill-split-options label {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.15rem 0.45rem;
+  padding: 0.6rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  cursor: pointer;
+}
+
+.commerce-v2 .bill-split-options label.is-selected {
+  border-color: var(--ros-brand-strong);
+  background: var(--ros-brand-soft);
+}
+
+.commerce-v2 .bill-split-options :where(strong, em) {
+  grid-column: 2;
+  font-size: var(--ros-text-xs);
+}
+
+.commerce-v2 .bill-split-options em {
+  color: var(--ros-success-strong);
+  font-style: normal;
+}
+
+.commerce-v2 .bill-split-builder {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.commerce-v2 .bill-split-builder-controls {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) 4.5rem minmax(10rem, 1.5fr) auto;
+  gap: 0.45rem;
+}
+
+.commerce-v2 .bill-split-builder :where(input, select, button) {
+  min-block-size: 2.35rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+}
+
+.commerce-v2 .bill-split-builder button {
+  padding-inline: 0.75rem;
+  background: var(--ros-brand-strong);
+  color: var(--ros-on-brand);
+  font-weight: 800;
+}
+
+.commerce-v2 .bill-split-item-allocation {
+  display: grid;
+  gap: 0.45rem;
+  padding-block-start: 0.2rem;
+  border-block-start: 1px solid var(--ros-border);
+}
+
+.commerce-v2 .bill-split-item-allocation > p {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  line-height: 1.45;
+}
+
+.commerce-v2 .bill-split-item-grid {
+  min-inline-size: 36rem;
+}
+
+.commerce-v2 .bill-split-item-allocation:has(.bill-split-item-grid) {
+  overflow-x: auto;
+}
+
+.commerce-v2 :where(.bill-split-item-grid-head, .bill-split-item-grid-row) {
+  display: grid;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem;
+  border-block-end: 1px solid var(--ros-border);
+}
+
+.commerce-v2 .bill-split-item-grid-head {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-2xs);
+  text-transform: uppercase;
+}
+
+.commerce-v2 .bill-split-item-grid-row > span {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.commerce-v2 .bill-split-item-grid-row small {
+  color: var(--ros-text-muted);
+}
+
+.commerce-v2 .bill-split-item-grid-row input {
+  inline-size: 100%;
+  padding-inline: 0.4rem;
+}
+
+.commerce-v2 .bill-split-item-grid-row .is-balanced {
+  color: var(--ros-success-strong);
+  font-size: var(--ros-text-xs);
+}
+
+.commerce-v2 .bill-split-item-grid-row .is-invalid,
+.commerce-v2 .bill-split-allocation-error {
+  color: var(--ros-danger-strong);
+  font-size: var(--ros-text-xs);
+}
+
+@media (max-width: 760px) {
+  .commerce-v2 .bill-split-builder-controls {
+    grid-template-columns: 1fr 4.5rem;
+  }
+
+  .commerce-v2 .bill-split-builder-controls input:last-of-type,
+  .commerce-v2 .bill-split-builder-controls button {
+    grid-column: 1 / -1;
+  }
+}
+
+.commerce-v2 .bill-adjustments-panel {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.85rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-canvas-soft);
+}
+
+.commerce-v2 .bill-adjustments-panel > header {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.commerce-v2 .bill-adjustments-panel > header span {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+}
+
+.commerce-v2 .bill-adjustment-form {
+  display: grid;
+  grid-template-columns:
+    auto minmax(7rem, auto) repeat(2, minmax(8rem, 1fr))
+    auto;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.commerce-v2 .bill-adjustment-form.is-reversal {
+  grid-template-columns:
+    auto minmax(7rem, auto) repeat(3, minmax(7rem, 1fr))
+    auto;
+}
+
+.commerce-v2 .bill-adjustment-form :where(input, select, button) {
+  min-block-size: 2.25rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+}
+
+.commerce-v2 .bill-adjustment-form button {
+  padding-inline: 0.7rem;
+  font-weight: 800;
+}
+
+@media (max-width: 920px) {
+  .commerce-v2 .bill-adjustment-form,
+  .commerce-v2 .bill-adjustment-form.is-reversal {
+    grid-template-columns: auto 1fr;
+  }
+
+  .commerce-v2 .bill-adjustment-form :where(input, select, button) {
+    grid-column: 1 / -1;
+  }
+}
+
 .commerce-v2
   :where(.bill-workflow-action, .register-payment-form, .billing-confirmation)
   button.is-primary,
@@ -1272,23 +1493,25 @@
   }
 }
 
-.commerce-v2 :is(
-  .orders-pagination button,
-  .billing-pagination button,
-  .order-detail-header button,
-  .bill-detail-header button
-) {
-  min-inline-size: 2.5rem;
-  min-block-size: 2.5rem;
-}
-
-@media (pointer: coarse) {
-  .commerce-v2 :is(
+.commerce-v2
+  :is(
     .orders-pagination button,
     .billing-pagination button,
     .order-detail-header button,
     .bill-detail-header button
   ) {
+  min-inline-size: 2.5rem;
+  min-block-size: 2.5rem;
+}
+
+@media (pointer: coarse) {
+  .commerce-v2
+    :is(
+      .orders-pagination button,
+      .billing-pagination button,
+      .order-detail-header button,
+      .bill-detail-header button
+    ) {
     min-inline-size: 2.75rem;
     min-block-size: 2.75rem;
   }
@@ -1321,17 +1544,47 @@
 }
 
 /* M3: cobranca Pix integrada — dialogo do QR. */
-[data-ui-version="2"] .billing-pix-integrated { margin-top: 10px; display: flex; }
+[data-ui-version="2"] .billing-pix-integrated {
+  margin-top: 10px;
+  display: flex;
+}
 
-[data-ui-version="2"] .pix-dialog { max-width: 380px; }
+[data-ui-version="2"] .pix-dialog {
+  max-width: 380px;
+}
 
-[data-ui-version="2"] .pix-dialog-body { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 18px; }
+[data-ui-version="2"] .pix-dialog-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 18px;
+}
 
-[data-ui-version="2"] .pix-dialog-amount { margin: 0; font-family: var(--ros-font-display); font-size: var(--ros-text-2xl); font-weight: 740; color: var(--ros-text); }
+[data-ui-version="2"] .pix-dialog-amount {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-2xl);
+  font-weight: 740;
+  color: var(--ros-text);
+}
 
-[data-ui-version="2"] .pix-dialog-qr { width: 220px; height: 220px; border: 1px solid var(--ros-border); border-radius: var(--ros-radius-md); background: var(--ros-surface); }
+[data-ui-version="2"] .pix-dialog-qr {
+  width: 220px;
+  height: 220px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+}
 
-[data-ui-version="2"] .pix-dialog-status { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: var(--ros-text-soft); font-size: var(--ros-text-sm); }
+[data-ui-version="2"] .pix-dialog-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-sm);
+}
 
 /* ============================================================
    Aurora signature polish — commerce group (Orders / Billing / Cash)
@@ -1477,17 +1730,16 @@
   display: none;
 }
 
-.commerce-v2 :where(
+.commerce-v2
+  :where(
     .order-status-pill.status-in_preparation,
     .order-status-pill.status-partially_ready
   ) {
   color: var(--ros-warning-strong);
 }
 
-.commerce-v2 :where(
-    .order-status-pill.status-ready,
-    .order-status-pill.status-delivered
-  ) {
+.commerce-v2
+  :where(.order-status-pill.status-ready, .order-status-pill.status-delivered) {
   color: var(--ros-success-strong);
 }
 
@@ -1506,7 +1758,8 @@
 }
 
 /* Panel eyebrows — Aurora uppercase kicker in the accent tone. */
-.commerce-v2 :where(
+.commerce-v2
+  :where(
     .cash-summary-panel > header,
     .cash-movements-panel > header,
     .cash-payment-summary > header
@@ -1520,7 +1773,8 @@
 }
 
 /* Solid focus ring for the interactive commerce surfaces (WCAG AA). */
-.commerce-v2 :where(
+.commerce-v2
+  :where(
     .order-card,
     .bill-card,
     .cash-history-list > button,

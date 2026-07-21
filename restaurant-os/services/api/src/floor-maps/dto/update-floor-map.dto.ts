@@ -1,10 +1,4 @@
-import {
-  IsBoolean,
-  IsObject,
-  IsOptional,
-  IsString,
-  MinLength,
-} from 'class-validator';
+import { IsBoolean, IsOptional, IsString, MinLength } from 'class-validator';
 
 export class UpdateFloorMapDto {
   @IsOptional()
@@ -15,8 +9,4 @@ export class UpdateFloorMapDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
-
-  @IsOptional()
-  @IsObject()
-  data?: Record<string, unknown>;
 }

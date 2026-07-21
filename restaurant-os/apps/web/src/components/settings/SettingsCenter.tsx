@@ -42,6 +42,8 @@ type Props = {
   canManageUsers: boolean;
   canViewRoles: boolean;
   canManageRoles: boolean;
+  canViewDelivery: boolean;
+  canManageDelivery: boolean;
 };
 
 const groupIcons: Record<string, ReactNode> = {
@@ -66,6 +68,8 @@ export function SettingsCenter({
   canManageUsers,
   canViewRoles,
   canManageRoles,
+  canViewDelivery,
+  canManageDelivery,
 }: Props) {
   const { t } = useTranslation();
   const showAdmin = canViewUsers || canViewRoles;
@@ -91,7 +95,7 @@ export function SettingsCenter({
     setActive(panel);
   }
 
-  if (!canView && !showAdmin) {
+  if (!canView && !showAdmin && !canManageDelivery) {
     return (
       <div className="cc-empty-card">
         <Lock size={26} />
@@ -167,18 +171,20 @@ export function SettingsCenter({
             />
           ) : (
             <>
-              {active === "general" && (
+              {active === "general" && canViewDelivery && (
                 <DeliveryLocationCard
                   token={token as string}
+                  canManage={canManageDelivery}
+                />
+              )}
+              {canView && (
+                <SettingsPanel
+                  key={active}
+                  token={token as string}
+                  groupId={active}
                   canManage={canManage}
                 />
               )}
-              <SettingsPanel
-                key={active}
-                token={token as string}
-                groupId={active}
-                canManage={canManage}
-              />
             </>
           )}
         </div>
@@ -342,7 +348,9 @@ function SettingRow({
           )}
         </strong>
         <span>{t(field.descriptionKey)}</span>
-        {field.warningKey && <em className="set-warn">{t(field.warningKey)}</em>}
+        {field.warningKey && (
+          <em className="set-warn">{t(field.warningKey)}</em>
+        )}
       </div>
       <div className="set-row-control">
         {field.type === "toggle" ? (

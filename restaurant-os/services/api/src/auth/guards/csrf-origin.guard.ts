@@ -114,7 +114,9 @@ export class CsrfOriginGuard implements CanActivate {
     return (
       path.endsWith('/auth/login') ||
       path.endsWith('/auth/refresh') ||
-      path.endsWith('/auth/logout')
+      path.endsWith('/auth/logout') ||
+      path.endsWith('/auth/password-reset/request') ||
+      path.endsWith('/auth/account-action/complete')
     );
   }
 

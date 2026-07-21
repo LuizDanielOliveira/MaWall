@@ -53,6 +53,7 @@ export const sensitivePermissions = new Set<string>([
   "bill.courtesy",
   "bill.discount",
   "bill.discount.apply",
+  "bill.payment.reverse",
   "order.cancel",
   "order.item.cancel",
   "role.manage",
@@ -137,5 +138,9 @@ export function groupPermissionsByModule(
       label,
       permissions: perms.sort((a, b) => a.key.localeCompare(b.key)),
     }))
-    .sort((a, b) => orderIndex(a.label) - orderIndex(b.label) || a.label.localeCompare(b.label));
+    .sort(
+      (a, b) =>
+        orderIndex(a.label) - orderIndex(b.label) ||
+        a.label.localeCompare(b.label),
+    );
 }

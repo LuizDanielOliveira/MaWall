@@ -33,49 +33,79 @@ import "../features/overview/overview-v2.css";
 import "../features/operations/operations-v2.css";
 
 const BillingCenter = lazy(() =>
-  import("../components/billing/BillingCenter").then(({ BillingCenter }) => ({ default: BillingCenter })),
+  import("../components/billing/BillingCenter").then(({ BillingCenter }) => ({
+    default: BillingCenter,
+  })),
 );
 const CashCenter = lazy(() =>
-  import("../components/cash/CashCenter").then(({ CashCenter }) => ({ default: CashCenter })),
+  import("../components/cash/CashCenter").then(({ CashCenter }) => ({
+    default: CashCenter,
+  })),
 );
 const CustomersCenter = lazy(() =>
-  import("../components/customers/CustomersCenter").then(({ CustomersCenter }) => ({ default: CustomersCenter })),
+  import("../components/customers/CustomersCenter").then(
+    ({ CustomersCenter }) => ({ default: CustomersCenter }),
+  ),
 );
 const ReservationsCenter = lazy(() =>
-  import("../components/reservations/ReservationsCenter").then(({ ReservationsCenter }) => ({ default: ReservationsCenter })),
+  import("../components/reservations/ReservationsCenter").then(
+    ({ ReservationsCenter }) => ({ default: ReservationsCenter }),
+  ),
 );
 const SettingsCenter = lazy(() =>
-  import("../components/settings/SettingsCenter").then(({ SettingsCenter }) => ({ default: SettingsCenter })),
+  import("../components/settings/SettingsCenter").then(
+    ({ SettingsCenter }) => ({ default: SettingsCenter }),
+  ),
 );
 const ReportsCenter = lazy(() =>
-  import("../components/reports/ReportsCenter").then(({ ReportsCenter }) => ({ default: ReportsCenter })),
+  import("../components/reports/ReportsCenter").then(({ ReportsCenter }) => ({
+    default: ReportsCenter,
+  })),
 );
 const IntegrationCenter = lazy(() =>
-  import("../components/integrations/IntegrationCenter").then(({ IntegrationCenter }) => ({ default: IntegrationCenter })),
+  import("../components/integrations/IntegrationCenter").then(
+    ({ IntegrationCenter }) => ({ default: IntegrationCenter }),
+  ),
 );
 const OnboardingChecklist = lazy(() =>
-  import("../components/onboarding/OnboardingChecklist").then(({ OnboardingChecklist }) => ({ default: OnboardingChecklist })),
+  import("../components/onboarding/OnboardingChecklist").then(
+    ({ OnboardingChecklist }) => ({ default: OnboardingChecklist }),
+  ),
 );
 const AlertsCenter = lazy(() =>
-  import("../components/alerts/AlertsCenter").then(({ AlertsCenter }) => ({ default: AlertsCenter })),
+  import("../components/alerts/AlertsCenter").then(({ AlertsCenter }) => ({
+    default: AlertsCenter,
+  })),
 );
 const InventoryCenter = lazy(() =>
-  import("../components/inventory/InventoryCenter").then(({ InventoryCenter }) => ({ default: InventoryCenter })),
+  import("../components/inventory/InventoryCenter").then(
+    ({ InventoryCenter }) => ({ default: InventoryCenter }),
+  ),
 );
 const MenuCenter = lazy(() =>
-  import("../components/menu/MenuCenter").then(({ MenuCenter }) => ({ default: MenuCenter })),
+  import("../components/menu/MenuCenter").then(({ MenuCenter }) => ({
+    default: MenuCenter,
+  })),
 );
 const OrdersCenter = lazy(() =>
-  import("../components/orders/OrdersCenter").then(({ OrdersCenter }) => ({ default: OrdersCenter })),
+  import("../components/orders/OrdersCenter").then(({ OrdersCenter }) => ({
+    default: OrdersCenter,
+  })),
 );
 const BrainCenter = lazy(() =>
-  import("../components/brain/BrainCenter").then(({ BrainCenter }) => ({ default: BrainCenter })),
+  import("../components/brain/BrainCenter").then(({ BrainCenter }) => ({
+    default: BrainCenter,
+  })),
 );
 const RoutesDeliveries = lazy(() =>
-  import("../components/delivery/RoutesDeliveries").then(({ RoutesDeliveries }) => ({ default: RoutesDeliveries })),
+  import("../components/delivery/RoutesDeliveries").then(
+    ({ RoutesDeliveries }) => ({ default: RoutesDeliveries }),
+  ),
 );
 const TableOperationModal = lazy(() =>
-  import("../components/table-action/TableOperationModal").then(({ TableOperationModal }) => ({ default: TableOperationModal })),
+  import("../components/table-action/TableOperationModal").then(
+    ({ TableOperationModal }) => ({ default: TableOperationModal }),
+  ),
 );
 
 // Permissions that unlock each sidebar section (any one is enough).
@@ -95,8 +125,13 @@ const sectionPermissions: Partial<Record<AppSection, string[]>> = {
   reports: ["report.view"],
   integrations: ["settings.manage"],
   onboarding: ["settings.manage"],
-  delivery: ["report.view"],
-  settings: ["settings.view", "user.view", "role.view"],
+  delivery: ["delivery.view"],
+  settings: [
+    "settings.view",
+    "user.view",
+    "role.view",
+    "delivery.config.manage",
+  ],
 };
 
 export function OperationalDashboard() {
@@ -154,7 +189,9 @@ export function OperationalDashboard() {
   // Launcher global da Sinapse: um nonce que sinaliza "abra o chat" ao BrainCenter.
   const [sinapseChatNonce, setSinapseChatNonce] = useState(0);
   // AI recommendation that triggered opening the modal (implicit feedback).
-  const [tableServiceAiDecisionId, setTableServiceAiDecisionId] = useState<string | null>(null);
+  const [tableServiceAiDecisionId, setTableServiceAiDecisionId] = useState<
+    string | null
+  >(null);
   const [focusedAlertId, setFocusedAlertId] = useState<string | null>(null);
   const [operationTarget, setOperationTarget] =
     useState<OperationalAlertTarget | null>(null);
@@ -241,22 +278,20 @@ export function OperationalDashboard() {
   const deliveryQuery = useQuery({
     queryKey: ["delivery", "overview"],
     queryFn: () => api.deliveryOverview(token as string),
-    enabled: Boolean(token && permissions.includes("report.view")),
+    enabled: Boolean(token && permissions.includes("delivery.view")),
     refetchInterval: connected ? 30_000 : 20_000,
   });
 
   useEffect(() => {
-    if (visibleSections.length > 0 && !visibleSections.includes(activeSection)) {
+    if (
+      visibleSections.length > 0 &&
+      !visibleSections.includes(activeSection)
+    ) {
       setTableServiceOpen(false);
       setTableServiceAiDecisionId(null);
       navigateDashboard(fallbackSection, { replace: true });
     }
-  }, [
-    activeSection,
-    fallbackSection,
-    navigateDashboard,
-    visibleSections,
-  ]);
+  }, [activeSection, fallbackSection, navigateDashboard, visibleSections]);
 
   useEffect(() => {
     // `/` remains a valid entry point, but receives a canonical URL after auth.
@@ -272,9 +307,8 @@ export function OperationalDashboard() {
       const routeAllowed = Boolean(
         route && visibleSections.includes(route.section),
       );
-      const nextSection = routeAllowed && route
-        ? route.section
-        : fallbackSection;
+      const nextSection =
+        routeAllowed && route ? route.section : fallbackSection;
       setActiveSectionState(nextSection);
       setTableServiceAiDecisionId(null);
 
@@ -479,7 +513,7 @@ export function OperationalDashboard() {
                   : cashCurrentQuery.isError
                     ? "error"
                     : "ready",
-              delivery: !permissions.includes("report.view")
+              delivery: !permissions.includes("delivery.view")
                 ? "unavailable"
                 : deliveryQuery.isLoading
                   ? "loading"
@@ -508,7 +542,7 @@ export function OperationalDashboard() {
             tables={tables}
             selectedTableId={selectedTableId}
             token={token}
-            canEditMap={permissions.includes("table.manage")}
+            canEditMap={permissions.includes("floor_map.edit")}
             onSelectTable={setSelectedTableId}
             onOpenTable={openTableService}
             onChangeStatus={changeTableStatus}
@@ -580,6 +614,7 @@ export function OperationalDashboard() {
             tables={tables}
             canView={permissions.includes("order.view")}
             canCreate={permissions.includes("order.create")}
+            canCreateDelivery={permissions.includes("delivery.create")}
             canCancel={permissions.includes("order.item.cancel")}
             realtimeActive={connected}
             onOpenTable={(tableId) => {
@@ -692,7 +727,13 @@ export function OperationalDashboard() {
         );
 
       case "delivery":
-        return <RoutesDeliveries token={token} realtimeActive={connected} />;
+        return (
+          <RoutesDeliveries
+            token={token}
+            realtimeActive={connected}
+            permissions={permissions}
+          />
+        );
 
       case "alerts":
         return (
@@ -715,10 +756,20 @@ export function OperationalDashboard() {
         );
 
       case "integrations":
-        return <IntegrationCenter token={token} canManage={permissions.includes("settings.manage")} />;
+        return (
+          <IntegrationCenter
+            token={token}
+            canManage={permissions.includes("settings.manage")}
+          />
+        );
 
       case "onboarding":
-        return <OnboardingChecklist token={token} canManage={permissions.includes("settings.manage")} />;
+        return (
+          <OnboardingChecklist
+            token={token}
+            canManage={permissions.includes("settings.manage")}
+          />
+        );
 
       case "settings":
         return (
@@ -730,6 +781,8 @@ export function OperationalDashboard() {
             canManageUsers={permissions.includes("user.manage")}
             canViewRoles={permissions.includes("role.view")}
             canManageRoles={permissions.includes("role.manage")}
+            canViewDelivery={permissions.includes("delivery.view")}
+            canManageDelivery={permissions.includes("delivery.config.manage")}
           />
         );
 
@@ -766,7 +819,9 @@ export function OperationalDashboard() {
           setSinapseChatNonce((n) => n + 1);
         }}
       >
-        <Suspense fallback={<LoadingPanel label={t("overview.loading.area")} />}>
+        <Suspense
+          fallback={<LoadingPanel label={t("overview.loading.area")} />}
+        >
           {renderActiveSection()}
         </Suspense>
       </AppShell>

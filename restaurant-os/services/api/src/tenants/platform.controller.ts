@@ -49,17 +49,9 @@ export class PlatformController {
   /** Redefine a senha de um usuário de qualquer cliente. Auditado. */
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @UseGuards(StepUpGuard)
-  @Post('users/:id/reset-password')
-  resetPassword(
-    @Param('id') id: string,
-    @Body() dto: { newPassword?: string },
-    @CurrentUser() user: JwtPayload,
-  ) {
-    return this.tenantsService.platformResetPassword(
-      user.email,
-      id,
-      String(dto?.newPassword ?? ''),
-    );
+  @Post('users/:id/password-reset-link')
+  resetPasswordLink(@Param('id') id: string, @CurrentUser() user: JwtPayload) {
+    return this.tenantsService.platformResetPasswordLink(user.email, id);
   }
 
   /** Troca o e-mail (login) de um usuário de qualquer cliente. Auditado. */

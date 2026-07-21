@@ -32,6 +32,7 @@ export function OrdersCenter({
   tables,
   canView,
   canCreate,
+  canCreateDelivery,
   canCancel,
   realtimeActive,
   onOpenTable,
@@ -45,6 +46,7 @@ export function OrdersCenter({
   tables: RestaurantTable[];
   canView: boolean;
   canCreate: boolean;
+  canCreateDelivery: boolean;
   canCancel: boolean;
   realtimeActive: boolean;
   onOpenTable: (tableId: string) => void;
@@ -63,7 +65,9 @@ export function OrdersCenter({
   const [now, setNow] = useState(() => Date.now());
   const [message, setMessage] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
-  const [newOrderStep, setNewOrderStep] = useState<"intake" | "delivery" | null>(null);
+  const [newOrderStep, setNewOrderStep] = useState<
+    "intake" | "delivery" | null
+  >(null);
   const deferredSearch = useDeferredValue(filters.search.trim());
   const periodRange = useMemo(
     () => getOrderPeriodRange(filters.period),
@@ -225,6 +229,7 @@ export function OrdersCenter({
             setNewOrderStep(null);
             onGoToFloor();
           }}
+          canOpenDelivery={canCreateDelivery}
           onOpenDelivery={() => setNewOrderStep("delivery")}
         />
       )}
@@ -255,7 +260,9 @@ export function OrdersCenter({
         <div className="orders-list-panel">
           <div className="orders-list-heading">
             <strong>{t("orders.center.ordersCount", { count: total })}</strong>
-            <span>{t("orders.center.pageOf", { page, total: totalPages })}</span>
+            <span>
+              {t("orders.center.pageOf", { page, total: totalPages })}
+            </span>
           </div>
 
           <OrdersList

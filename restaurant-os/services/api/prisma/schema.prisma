@@ -98,6 +98,17 @@ enum BillStatus {
   CANCELLED
 }
 
+enum BillSplitMode {
+  EQUAL
+  BY_SEAT
+  BY_ITEM
+}
+
+enum PaymentReversalKind {
+  VOID
+  REFUND
+}
+
 enum CashRegisterStatus {
   OPEN
   CLOSED
@@ -367,6 +378,11 @@ enum OnboardingStepStatus {
   BLOCKED
   COMPLETED
   SKIPPED
+}
+
+enum AccountActionTokenType {
+  OWNER_INVITE
+  PASSWORD_RESET
 }
 
 enum PartnerApplicationStatus {
@@ -671,6 +687,9 @@ model User {
   passwordHash String
   status       UserStatus @default(ACTIVE)
   authVersion  Int        @default(1)
+  // Convites criam a identidade sem compartilhar uma senha inicial. Enquanto
+  // nulo, nenhuma autenticacao por senha e aceita para essa identidade.
+  passwordConfiguredAt DateTime?
   lastLoginAt  DateTime?
 
   // Lockout por conta (S2 do plano-apex-total): contador de senhas erradas e
@@ -690,11 +709,35 @@ model User {
   mfaEnrollment      MfaEnrollment?
   mfaRecoveryCodes   MfaRecoveryCode[]
   mfaLoginChallenges MfaLoginChallenge[]
+  accountActionTokens AccountActionToken[]
 
   @@unique([tenantId, id])
   @@index([tenantId])
   @@index([tenantId, branchId], map: "User_tenantId_branchId_idx")
   @@index([branchId])
+}
+
+/**
+ * Token opaco, de uso unico e curta duracao para convite e recuperacao.
+ * Somente o SHA-256 e persistido; o segredo cru existe apenas na resposta que
+ * sera entregue ao titular.
+ */
+model AccountActionToken {
+  id          String                 @id @default(uuid())
+  userId      String
+  type        AccountActionTokenType
+  tokenHash   String                 @unique @db.Char(64)
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  revokedAt   DateTime?
+  requestedIp String?                @db.VarChar(128)
+  createdBy   String?                @db.VarChar(254)
+  createdAt   DateTime               @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type, expiresAt])
+  @@index([type, expiresAt, consumedAt])
 }
 
 model Role {
@@ -1592,6 +1635,7 @@ model Bill {
   items          BillItem[]
   splits         BillSplit[]
   payments       ExternalPaymentRecord[]
+  reversals      PaymentReversal[]
   paymentCharges PaymentCharge[]
 
   @@unique([tenantId, branchId, id])
@@ -1631,6 +1675,7 @@ model BillSplit {
   tenantId   String
   branchId   String
   billId     String
+  mode       BillSplitMode @default(EQUAL)
   name       String?
   totalCents Int      @default(0)
   isPaid     Boolean  @default(false)
@@ -1639,7 +1684,9 @@ model BillSplit {
 
   bill Bill @relation(fields: [tenantId, branchId, billId], references: [tenantId, branchId, id], onDelete: Cascade)
 
-  items BillSplitItem[]
+  items    BillSplitItem[]
+  payments       ExternalPaymentRecord[]
+  paymentCharges PaymentCharge[]
 
   @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId])
@@ -1678,6 +1725,7 @@ model PaymentCharge {
   tenantId         String
   branchId         String
   billId           String
+  billSplitId      String?
   provider         String              @default("pagseguro")
   providerChargeId String?
   environment      String              @default("sandbox")
@@ -1694,11 +1742,13 @@ model PaymentCharge {
   updatedAt        DateTime            @updatedAt
 
   branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
-  bill   Bill   @relation(fields: [tenantId, branchId, billId], references: [tenantId, branchId, id], onDelete: Cascade)
+  bill      Bill       @relation(fields: [tenantId, branchId, billId], references: [tenantId, branchId, id], onDelete: Cascade)
+  billSplit BillSplit? @relation(fields: [tenantId, branchId, billSplitId], references: [tenantId, branchId, id], onDelete: Restrict, map: "PaymentCharge_billSplit_scope_fkey")
 
   @@unique([tenantId, branchId, id])
   @@unique([provider, providerChargeId])
   @@index([tenantId, branchId, billId])
+  @@index([billSplitId])
   @@index([tenantId, branchId, status])
 }
 
@@ -1707,6 +1757,7 @@ model ExternalPaymentRecord {
   tenantId              String
   branchId              String
   billId                String
+  billSplitId           String?
   idempotencyKeyId      String?
   cashRegisterId        String?
   method                PaymentMethod
@@ -1723,14 +1774,43 @@ model ExternalPaymentRecord {
   createdAt             DateTime      @default(now())
 
   bill           Bill            @relation(fields: [tenantId, branchId, billId], references: [tenantId, branchId, id], onDelete: Cascade)
+  billSplit      BillSplit?      @relation(fields: [tenantId, branchId, billSplitId], references: [tenantId, branchId, id], onDelete: Restrict, map: "ExternalPaymentRecord_billSplit_scope_fkey")
   cashRegister   CashRegister?   @relation(fields: [tenantId, branchId, cashRegisterId], references: [tenantId, branchId, id], onDelete: NoAction)
   idempotencyKey IdempotencyKey? @relation(fields: [tenantId, branchId, idempotencyKeyId], references: [tenantId, branchId, id], onDelete: Restrict)
+  reversals      PaymentReversal[]
 
   @@unique([tenantId, branchId, idempotencyKeyId], map: "ExternalPaymentRecord_tenant_branch_idempotency_key")
   @@index([tenantId, branchId])
   @@index([billId])
+  @@index([billSplitId])
   @@index([cashRegisterId])
   @@index([method])
+}
+
+// Estorno/void e sempre um lancamento compensatorio. O pagamento original
+// permanece imutavel para que caixa, fiscal e auditoria consigam reconstruir
+// exatamente o que aconteceu, inclusive reprocessamentos idempotentes.
+model PaymentReversal {
+  id                String              @id @default(uuid())
+  tenantId          String
+  branchId          String
+  billId            String
+  paymentId         String
+  kind              PaymentReversalKind
+  amountCents       Int
+  reason            String
+  providerReference String?
+  idempotencyKey    String
+  createdBy         String
+  createdAt         DateTime            @default(now())
+
+  bill    Bill                  @relation(fields: [tenantId, branchId, billId], references: [tenantId, branchId, id], onDelete: Restrict, map: "PaymentReversal_bill_scope_fkey")
+  payment ExternalPaymentRecord @relation(fields: [tenantId, branchId, paymentId], references: [tenantId, branchId, id], onDelete: Restrict, map: "PaymentReversal_payment_scope_fkey")
+
+  @@unique([tenantId, branchId, id])
+  @@unique([tenantId, branchId, idempotencyKey])
+  @@index([tenantId, branchId, billId])
+  @@index([paymentId])
 }
 
 model CashRegister {
@@ -1748,6 +1828,7 @@ model CashRegister {
   closingAmountCents Int                @default(0)
   expectedCashCents  Int?
   differenceCents    Int?
+  reopenCount        Int                @default(0)
   note               String?
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
@@ -1771,6 +1852,7 @@ model CashMethodReconciliation {
   tenantId             String
   branchId             String
   cashRegisterId       String
+  closureSequence      Int           @default(1)
   method               PaymentMethod
   systemAmountCents    Int
   confirmedAmountCents Int
@@ -1782,7 +1864,7 @@ model CashMethodReconciliation {
 
   cashRegister CashRegister @relation(fields: [tenantId, branchId, cashRegisterId], references: [tenantId, branchId, id], onDelete: Cascade)
 
-  @@unique([cashRegisterId, method])
+  @@unique([cashRegisterId, closureSequence, method])
   @@index([tenantId, branchId])
   @@index([cashRegisterId])
   @@index([method])
