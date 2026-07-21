@@ -78,7 +78,6 @@ export function WaiterShell() {
       void flushOfflineQueue(token, offlineScope);
     }
     return () => registerOfflineFlushToken(null, null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, offlineScope, online, offline.pending.length]);
   const location = useLocation();
   const firstName =
