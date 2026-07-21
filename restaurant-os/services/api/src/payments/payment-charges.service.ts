@@ -115,7 +115,11 @@ export class PaymentChargesService {
           0,
         );
         dueCents = Math.max(0, split.totalCents - paidCents);
-      } else if ((await tx.billSplit.count({ where: { billId } })) > 0) {
+      } else if (
+        (await tx.billSplit.count({
+          where: { tenantId: user.tenantId, branchId, billId },
+        })) > 0
+      ) {
         throw new BadRequestException(
           'Selecione uma parte da divisao para gerar o Pix.',
         );

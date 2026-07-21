@@ -890,7 +890,12 @@ export class BillsService {
       const lockedPlans = this.buildSplitPlans(current, dto);
 
       const chargeReferences = await tx.paymentCharge.count({
-        where: { billId: bill.id, billSplitId: { not: null } },
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          billId: bill.id,
+          billSplitId: { not: null },
+        },
       });
       if (chargeReferences > 0) {
         throw new ConflictException(
@@ -898,7 +903,9 @@ export class BillsService {
         );
       }
 
-      await tx.billSplit.deleteMany({ where: { billId: bill.id } });
+      await tx.billSplit.deleteMany({
+        where: { tenantId: user.tenantId, branchId, billId: bill.id },
+      });
       for (const plan of lockedPlans) {
         await tx.billSplit.create({
           data: {
@@ -1180,7 +1187,9 @@ export class BillsService {
         );
         splitRemainingCents = Math.max(0, split.totalCents - splitPaidCents);
       } else if (
-        (await tx.billSplit.count({ where: { billId: bill.id } })) > 0
+        (await tx.billSplit.count({
+          where: { tenantId: user.tenantId, branchId, billId: bill.id },
+        })) > 0
       ) {
         throw new BadRequestException(
           'Selecione uma parte da divisao para registrar o pagamento.',
@@ -1969,7 +1978,9 @@ export class BillsService {
       0,
     );
     await tx.billSplit.update({
-      where: { id: billSplitId },
+      where: {
+        tenantId_branchId_id: { tenantId, branchId, id: billSplitId },
+      },
       data: { isPaid: paidCents >= split.totalCents },
     });
   }

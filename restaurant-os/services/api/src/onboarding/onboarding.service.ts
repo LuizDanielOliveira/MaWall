@@ -147,7 +147,9 @@ export class OnboardingService {
         })),
       });
       const started = await tx.onboardingRun.findUniqueOrThrow({
-        where: { id: run.id },
+        where: {
+          tenantId_id: { tenantId: input.tenantId, id: run.id },
+        },
         include: { steps: { orderBy: { sortOrder: 'asc' } } },
       });
       await this.audit.createWithin(tx, {
@@ -254,7 +256,7 @@ export class OnboardingService {
         );
       }
       const updatedStep = await tx.onboardingStep.update({
-        where: { id: step.id },
+        where: { id: step.id, tenantId: input.tenantId },
         data: {
           status: input.status,
           evidence,
@@ -262,21 +264,19 @@ export class OnboardingService {
             input.status === OnboardingStepStatus.BLOCKED
               ? blockedReason
               : null,
-          completedAt:
-            input.status === OnboardingStepStatus.COMPLETED ? new Date() : null,
-          completedBy:
-            input.status === OnboardingStepStatus.COMPLETED
-              ? input.actorId
-              : null,
+          completedAt: null,
+          completedBy: null,
         },
       });
       const steps = await tx.onboardingStep.findMany({
-        where: { runId: run.id },
+        where: { tenantId: input.tenantId, runId: run.id },
         orderBy: { sortOrder: 'asc' },
       });
       const status = deriveRunStatus(steps);
       const updated = await tx.onboardingRun.update({
-        where: { id: run.id },
+        where: {
+          tenantId_id: { tenantId: input.tenantId, id: run.id },
+        },
         data: { status },
       });
       await this.audit.createWithin(tx, {
@@ -332,7 +332,9 @@ export class OnboardingService {
       });
       if (!fiscal.passed) throw new ConflictException(fiscal.summary);
       const completed = await tx.onboardingRun.update({
-        where: { id: run.id },
+        where: {
+          tenantId_id: { tenantId: input.tenantId, id: run.id },
+        },
         data: {
           status: OnboardingRunStatus.COMPLETED,
           completedAt: new Date(),
@@ -404,7 +406,7 @@ export class OnboardingService {
         facts: verification.facts,
       });
       const updatedStep = await tx.onboardingStep.update({
-        where: { id: step.id },
+        where: { id: step.id, tenantId: input.tenantId },
         data: {
           status,
           evidence,
@@ -414,12 +416,14 @@ export class OnboardingService {
         },
       });
       const steps = await tx.onboardingStep.findMany({
-        where: { runId: run.id },
+        where: { tenantId: input.tenantId, runId: run.id },
         orderBy: { sortOrder: 'asc' },
       });
       const runStatus = deriveRunStatus(steps);
       const updated = await tx.onboardingRun.update({
-        where: { id: run.id },
+        where: {
+          tenantId_id: { tenantId: input.tenantId, id: run.id },
+        },
         data: { status: runStatus },
       });
       await this.audit.createWithin(tx, {
@@ -489,7 +493,11 @@ export class OnboardingService {
     if (input.key === 'branch_operations') {
       const [settings, floorMap] = branchId
         ? await Promise.all([
-            tx.branchSettings.findUnique({ where: { branchId } }),
+            tx.branchSettings.findUnique({
+              where: {
+                tenantId_branchId: { tenantId: input.tenantId, branchId },
+              },
+            }),
             tx.floorMap.findFirst({
               where: { tenantId: input.tenantId, branchId },
               select: { id: true, version: true },
@@ -567,7 +575,9 @@ export class OnboardingService {
     if (input.key === 'payments_setup') {
       const settings = branchId
         ? await tx.branchSettings.findUnique({
-            where: { branchId },
+            where: {
+              tenantId_branchId: { tenantId: input.tenantId, branchId },
+            },
             select: {
               allowPartialPayments: true,
               allowOverpayment: true,

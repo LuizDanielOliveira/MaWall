@@ -1262,7 +1262,7 @@ export class TableSessionsService {
         });
 
         await tx.bill.update({
-          where: { id: targetBill.id },
+          where: { id: targetBill.id, tenantId: user.tenantId },
           data: {
             subtotalCents: targetBill.subtotalCents + sourceBill.subtotalCents,
             serviceFeeCents:
@@ -1272,7 +1272,7 @@ export class TableSessionsService {
           },
         });
         await tx.bill.update({
-          where: { id: sourceBill.id },
+          where: { id: sourceBill.id, tenantId: user.tenantId },
           data: {
             status: BillStatus.CANCELLED,
             closedAt: now,
@@ -1281,7 +1281,7 @@ export class TableSessionsService {
         });
 
         await tx.tableSession.update({
-          where: { id: target.id },
+          where: { id: target.id, tenantId: user.tenantId },
           data: {
             partySize:
               (target.partySize ?? 0) + (source.partySize ?? 0) || null,
@@ -1289,7 +1289,7 @@ export class TableSessionsService {
           },
         });
         await tx.tableSession.update({
-          where: { id: source.id },
+          where: { id: source.id, tenantId: user.tenantId },
           data: {
             status: TableSessionStatus.CLOSED,
             closedAt: now,
@@ -1297,7 +1297,7 @@ export class TableSessionsService {
           },
         });
         await tx.restaurantTable.update({
-          where: { id: source.tableId },
+          where: { id: source.tableId, tenantId: user.tenantId },
           data: {
             status: TableStatus.DIRTY,
             currentSessionId: null,

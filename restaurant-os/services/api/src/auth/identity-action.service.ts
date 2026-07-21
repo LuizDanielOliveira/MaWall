@@ -96,8 +96,18 @@ export class IdentityActionService {
 
   async issuePlatformResetLink(actorEmail: string, userId: string) {
     const result = await this.prisma.$transaction(async (tx) => {
+      // A operacao de plataforma e deliberadamente cross-tenant. Resolva
+      // primeiro a raiz global (Tenant) e, depois, leia o usuario pela chave
+      // composta para que a consulta tenant-scoped nunca dependa apenas do id.
+      const tenant = await tx.tenant.findFirst({
+        where: { users: { some: { id: userId } } },
+        select: { id: true },
+      });
+      if (!tenant) throw new NotFoundException('Usuario nao encontrado.');
       const user = await tx.user.findUnique({
-        where: { id: userId },
+        where: {
+          tenantId_id: { tenantId: tenant.id, id: userId },
+        },
         select: {
           id: true,
           tenantId: true,
@@ -155,15 +165,23 @@ export class IdentityActionService {
     if (!exposePreview) return GENERIC_ACCEPTED;
 
     const normalized = email.trim().toLowerCase();
-    const user = await this.prisma.user.findUnique({
-      where: { email: normalized },
-      select: {
-        id: true,
-        tenantId: true,
-        branchId: true,
-        status: true,
-      },
+    // O e-mail e globalmente unico, mas User continua sendo tenant-scoped.
+    // Descubra a raiz global e confirme a identidade dentro desse tenant.
+    const tenant = await this.prisma.tenant.findFirst({
+      where: { users: { some: { email: normalized } } },
+      select: { id: true },
     });
+    const user = tenant
+      ? await this.prisma.user.findFirst({
+          where: { tenantId: tenant.id, email: normalized },
+          select: {
+            id: true,
+            tenantId: true,
+            branchId: true,
+            status: true,
+          },
+        })
+      : null;
 
     if (!user || user.status !== UserStatus.ACTIVE) return GENERIC_ACCEPTED;
 
@@ -259,7 +277,12 @@ export class IdentityActionService {
 
       const passwordHash = await argon2.hash(password);
       await tx.user.update({
-        where: { id: action.userId },
+        where: {
+          tenantId_id: {
+            tenantId: action.user.tenantId,
+            id: action.userId,
+          },
+        },
         data: {
           passwordHash,
           passwordConfiguredAt: now,
