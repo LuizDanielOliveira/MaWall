@@ -271,6 +271,7 @@ function validateWebManifest(manifest) {
     "/restaurant-os/pnpm-lock.yaml",
     "/restaurant-os/pnpm-workspace.yaml",
     "/restaurant-os/turbo.json",
+    "/restaurant-os/deploy/railway/RELEASE_TRIGGER.md",
     "/restaurant-os/deploy/railway/web/railway.json",
   ]) {
     invariant(
@@ -306,6 +307,7 @@ function validateRailpackBuildContext(name, manifest, sourcePattern) {
     "/restaurant-os/pnpm-lock.yaml",
     "/restaurant-os/pnpm-workspace.yaml",
     "/restaurant-os/turbo.json",
+    "/restaurant-os/deploy/railway/RELEASE_TRIGGER.md",
   ]) {
     invariant(
       manifest.build?.watchPatterns?.includes(requiredPath),

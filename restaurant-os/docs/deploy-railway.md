@@ -28,6 +28,15 @@ Os manifests versionados sao:
 - consumer Kafka: `/restaurant-os/deploy/railway/kafka-consumer/railway.json`.
 - broker Kafka: `/restaurant-os/deploy/railway/redpanda/railway.json`.
 
+Todos os processos da aplicacao, exceto o broker, tambem observam
+`/restaurant-os/deploy/railway/RELEASE_TRIGGER.md`. Atualizar o identificador
+desse arquivo cria um rollout coordenado do mesmo commit para Web, API, workers
+e consumer quando mudancas anteriores ficaram retidas por um gate de CI. Isso
+nao substitui migrations, healthchecks nem a ordem de verificacao: a API
+continua sendo a unica dona das migrations e deve ficar saudavel antes da
+validacao dos demais processos. O Redpanda nao observa esse gatilho e so deve
+ser promovido quando seu proprio artefato mudar.
+
 A ordem de ativacao, ownership e rollback das lanes e do consumer esta em
 [`deploy/railway/ONDA3_CONTROL_PLANE.md`](../deploy/railway/ONDA3_CONTROL_PLANE.md).
 O provisionamento, PKI, retencao, limites e rollback do broker estao em
