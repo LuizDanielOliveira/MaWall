@@ -78,22 +78,43 @@ export interface MapboxMapOptions {
   fadeDuration?: number;
 }
 
+/**
+ * Opcoes de source GeoJSON. `lineMetrics` habilita `line-progress`, requisito
+ * de `line-gradient` — e, por tabela, de `line-trim-offset`, que e como o
+ * veiculo ao vivo anima sem reescrever geometria.
+ */
+export interface GeoJsonSourceSpec {
+  type: "geojson";
+  data: FeatureCollection;
+  lineMetrics?: boolean;
+}
+
 export interface MapboxMap {
   on(type: string, listener: (event?: unknown) => void): MapboxMap;
   off(type: string, listener: (event?: unknown) => void): MapboxMap;
   once(type: string, listener: (event?: unknown) => void): MapboxMap;
   remove(): void;
-  addSource(id: string, source: { type: "geojson"; data: FeatureCollection }): void;
+  addSource(id: string, source: GeoJsonSourceSpec): void;
   getSource(id: string): MapboxGeoJSONSource | undefined;
   removeSource(id: string): void;
   addLayer(layer: LayerSpec, beforeId?: string): void;
   getLayer(id: string): unknown;
   removeLayer(id: string): void;
+  /** Troca so uma paint property — nao re-tessela a geometria (barato por frame). */
+  setPaintProperty(layerId: string, name: string, value: unknown): void;
+  setLayoutProperty(layerId: string, name: string, value: unknown): void;
+  /** Troca o estilo inteiro (tipo de mapa). Sources/layers proprios sao perdidos. */
+  setStyle(style: string, options?: { diff?: boolean }): void;
+  getStyle(): unknown;
   /** Config do estilo flagship (basemap): lightPreset, show3dObjects, etc. */
   setConfigProperty(importId: string, configName: string, value: string | boolean): void;
   fitBounds(bounds: MapboxLngLatBounds | [LngLatLike, LngLatLike], options?: CameraOptions): void;
   jumpTo(options: { center?: LngLatLike; zoom?: number; pitch?: number; bearing?: number }): void;
   panTo(center: LngLatLike, options?: CameraOptions): void;
+  getCenter(): { lng: number; lat: number };
+  getZoom(): number;
+  getPitch(): number;
+  getBearing(): number;
   isStyleLoaded(): boolean;
 }
 

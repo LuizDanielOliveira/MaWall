@@ -62,6 +62,8 @@ interface MapboxDeliveryMapProps {
   previewGeometry: [number, number][] | null;
   /** Planner aberto: suprime pan/tooltip da selecao, como no Leaflet. */
   planningActive: boolean;
+  /** Tipo de mapa funcional (operacional / foco / satelite). */
+  mapKind: MapKind;
   clockOffsetMs: number;
   simSpeed: number;
   reduceMotion: boolean;
@@ -76,6 +78,8 @@ interface MarkerHandle {
   setTip(html: string): void;
   setTipOpen(open: boolean): void;
   setSelected(selected: boolean): void;
+  /** Rumo do veiculo. O elemento .rd-veh e cacheado — nada de querySelector por frame. */
+  setBearing(deg: number): void;
   destroy(): void;
 }
 
@@ -90,12 +94,35 @@ interface VehicleEntry {
   color: string;
   marker: MarkerHandle;
   baseSourceId: string;
-  liveSourceId: string;
   layerIds: string[];
-  lastIdx: number;
+  /** Camadas percorrida/restante animadas por line-trim-offset (paint-only). */
+  traveledLayerId: string;
+  remainingLayerId: string;
+  lastFrac: number;
+  lastBearing: number;
 }
 
 const STANDARD_STYLE = "mapbox://styles/mapbox/standard";
+const SATELLITE_STYLE = "mapbox://styles/mapbox/standard-satellite";
+
+/**
+ * Tipos de mapa FUNCIONAIS (nao cosmeticos), todos sobre o flagship Standard:
+ *  - operacional: basemap completo, o padrao de despacho.
+ *  - foco: theme "faded" + POIs/transito ocultos — o basemap recua e a camada
+ *    operacional (rotas/pins/veiculos) domina; para horario de pico com muitos
+ *    pedidos na tela.
+ *  - satelite: Standard Satellite (imagem real + rede viaria) — conferir
+ *    telhado/portaria/acesso do endereco antes de despachar.
+ * Trocas de operacional<->foco sao so setConfigProperty (sem recriar nada);
+ * satelite troca o style e o effect de reconcile reconstroi sources/layers.
+ */
+export type MapKind = "operational" | "focus" | "satellite";
+const MAP_KIND_STYLE: Record<MapKind, string> = {
+  operational: STANDARD_STYLE,
+  focus: STANDARD_STYLE,
+  satellite: SATELLITE_STYLE,
+};
+
 const ZONES_SOURCE = "rd-zones";
 const ZONES_FILL = "rd-zones-fill";
 const ZONES_LINE = "rd-zones-line";
@@ -134,6 +161,25 @@ function readThemeAttribute(): "dark" | "light" {
 
 const lightPresetFor = (theme: "dark" | "light") => (theme === "dark" ? "night" : "day");
 
+/**
+ * Config do basemap por tipo de mapa. Foco: theme "faded" (basemap dessaturado
+ * de fabrica — a camada operacional salta) + sem 3D/POI/transito. Satelite nao
+ * suporta theme/3D (doc do Standard Satellite); os demais toggles valem.
+ */
+function applyMapKindConfig(target: MapboxMap, kind: MapKind): void {
+  try {
+    target.setConfigProperty("basemap", "lightPreset", lightPresetFor(readThemeAttribute()));
+    if (kind !== "satellite") {
+      target.setConfigProperty("basemap", "theme", kind === "focus" ? "faded" : "default");
+      target.setConfigProperty("basemap", "show3dObjects", kind !== "focus");
+    }
+    target.setConfigProperty("basemap", "showPointOfInterestLabels", kind === "operational");
+    target.setConfigProperty("basemap", "showTransitLabels", kind === "operational");
+  } catch {
+    // estilo em transicao; o proximo style.load/effect reaplica.
+  }
+}
+
 // Renderiza markup CONFIAVEL (gerado pelos builders internos deliveryPinHtml/
 // rd-veh, que ja passam TODO dado do usuario por escapeHtml) dentro de um
 // elemento. Usa Range.createContextualFragment em vez dos sinks de HTML crus
@@ -168,6 +214,9 @@ function createMarker(
   content.className = "rd-mbx-content";
   renderTrustedMarkup(content, options.html);
   root.appendChild(content);
+  // Elemento girado pelo bearing, cacheado na criacao/setHtml — o loop de
+  // animacao NUNCA consulta o DOM.
+  let vehicleEl = content.querySelector<HTMLElement>(".rd-veh");
   let tip: HTMLSpanElement | null = null;
   const setTip = (html: string) => {
     if (!tip) {
@@ -210,6 +259,10 @@ function createMarker(
     setLngLat: (lng, lat) => marker.setLngLat([lng, lat]),
     setHtml: (html) => {
       renderTrustedMarkup(content, html);
+      vehicleEl = content.querySelector<HTMLElement>(".rd-veh");
+    },
+    setBearing: (deg) => {
+      vehicleEl?.style.setProperty("--bearing", `${deg}deg`);
     },
     setLabel: (label) => {
       root.setAttribute("aria-label", label);
@@ -256,8 +309,12 @@ function removeVehicleEntry(map: MapboxMap, entry: VehicleEntry) {
   for (const layerId of entry.layerIds) {
     if (map.getLayer(layerId)) map.removeLayer(layerId);
   }
-  if (map.getSource(entry.liveSourceId)) map.removeSource(entry.liveSourceId);
   if (map.getSource(entry.baseSourceId)) map.removeSource(entry.baseSourceId);
+}
+
+/** Gradiente uniforme: habilita line-trim-offset sem alterar a cor da linha. */
+function uniformGradient(color: string): unknown[] {
+  return ["interpolate", ["linear"], ["line-progress"], 0, color, 1, color];
 }
 
 export const MapboxDeliveryMap = forwardRef<MapboxDeliveryMapHandle, MapboxDeliveryMapProps>(
@@ -276,6 +333,7 @@ export const MapboxDeliveryMap = forwardRef<MapboxDeliveryMapHandle, MapboxDeliv
       showZones,
       previewGeometry,
       planningActive,
+      mapKind,
       clockOffsetMs,
       simSpeed,
       reduceMotion,
@@ -300,9 +358,12 @@ export const MapboxDeliveryMap = forwardRef<MapboxDeliveryMapHandle, MapboxDeliv
     const clockOffsetRef = useRef(clockOffsetMs);
     const simSpeedRef = useRef(simSpeed);
     const onSelectRef = useRef(onSelect);
+    const mapKindRef = useRef(mapKind);
+    const activeStyleRef = useRef(MAP_KIND_STYLE[mapKind]);
     useEffect(() => { clockOffsetRef.current = clockOffsetMs; }, [clockOffsetMs]);
     useEffect(() => { simSpeedRef.current = simSpeed; }, [simSpeed]);
     useEffect(() => { onSelectRef.current = onSelect; }, [onSelect]);
+    useEffect(() => { mapKindRef.current = mapKind; }, [mapKind]);
 
     const originLat = origin.lat;
     const originLng = origin.lng;
@@ -347,23 +408,24 @@ export const MapboxDeliveryMap = forwardRef<MapboxDeliveryMapHandle, MapboxDeliv
       host.appendChild(canvas);
       const created = new gl.Map({
         container: canvas,
-        style: STANDARD_STYLE,
+        style: activeStyleRef.current,
         center: [originLng, originLat],
         zoom: 13,
         projection: "globe",
         attributionControl: { compact: true },
         antialias: true,
         logoPosition: "bottom-right",
+        // Cross-fade curto dos tiles: percebido como carregamento mais rapido.
+        fadeDuration: 150,
       });
-      const applyLight = () => {
-        try {
-          created.setConfigProperty("basemap", "lightPreset", lightPresetFor(readThemeAttribute()));
-        } catch {
-          // basemap ainda sem config aplicavel — o effect de tema reaplica.
-        }
-      };
+      // style.load dispara a CADA setStyle (troca de tipo de mapa): sources e
+      // layers proprios morrem com o estilo antigo — purga os registros para o
+      // reconcile reconstruir tudo, e reaplica a config do tipo atual.
       created.on("style.load", () => {
-        applyLight();
+        applyMapKindConfig(created, mapKindRef.current);
+        for (const [, entry] of mountedVehicles) removeVehicleEntry(created, entry);
+        mountedVehicles.clear();
+        lastZonesSignature.current = "";
         setStyleReady(true);
       });
       setMap(created);
@@ -385,15 +447,21 @@ export const MapboxDeliveryMap = forwardRef<MapboxDeliveryMapHandle, MapboxDeliv
       };
     }, [gl, originLat, originLng]);
 
-    // Iluminacao por tema: sem recriar o Map, so o lightPreset do basemap.
+    // Tema + tipo de mapa: operacional<->foco e so setConfigProperty (nada e
+    // recriado); satelite troca o style (setStyle) e o style.load acima purga
+    // e o reconcile reconstroi. styleReady na dep fecha o ciclo: apos o load
+    // do novo estilo este effect reaplica a config do tipo vigente.
     useEffect(() => {
       if (!map || !styleReady) return;
-      try {
-        map.setConfigProperty("basemap", "lightPreset", lightPresetFor(theme));
-      } catch {
-        // estilo em transicao; a proxima mudanca reaplica.
+      const desiredStyle = MAP_KIND_STYLE[mapKind];
+      if (desiredStyle !== activeStyleRef.current) {
+        activeStyleRef.current = desiredStyle;
+        setStyleReady(false);
+        map.setStyle(desiredStyle);
+        return;
       }
-    }, [map, styleReady, theme]);
+      applyMapKindConfig(map, mapKind);
+    }, [map, styleReady, theme, mapKind]);
 
     // Reconcilia zonas + origem + pins + veiculos por identidade/assinatura.
     // As assinaturas incluem a cor da paleta, entao ao trocar o tema (dep theme)
@@ -520,36 +588,34 @@ export const MapboxDeliveryMap = forwardRef<MapboxDeliveryMapHandle, MapboxDeliv
           const { cum, total } = cumulative(pts);
           const fullLine = pts.map(toLngLat);
           const baseSourceId = `rd-veh-${deliveryId}-base`;
-          const liveSourceId = `rd-veh-${deliveryId}-live`;
           const haloLayerId = `rd-veh-${deliveryId}-halo`;
           const remainingLayerId = `rd-veh-${deliveryId}-remaining`;
           const traveledLayerId = `rd-veh-${deliveryId}-traveled`;
+          // UM source, geometria escrita UMA vez. lineMetrics habilita
+          // line-progress; a linha percorrida anima por line-trim-offset
+          // (paint-only, resolvido na GPU) — zero re-tesselacao por frame.
           map.addSource(baseSourceId, {
             type: "geojson",
+            lineMetrics: true,
             data: { type: "FeatureCollection", features: [lineFeature(fullLine)] },
           });
-          map.addSource(liveSourceId, {
-            type: "geojson",
-            data: {
-              type: "FeatureCollection",
-              features: [
-                lineFeature([fullLine[0]], { role: "traveled" }),
-                lineFeature(fullLine, { role: "remaining" }),
-              ],
+          map.addLayer(lineLayer(haloLayerId, baseSourceId, color, 13, 0.11));
+          // Restante: tracejada, estatica — a percorrida (mais larga e opaca)
+          // cobre o trecho ja vencido por cima.
+          map.addLayer(lineLayer(remainingLayerId, baseSourceId, color, 4, 0.46, { dash: [1.75, 2.75] }));
+          map.addLayer({
+            id: traveledLayerId,
+            type: "line",
+            source: baseSourceId,
+            layout: { "line-cap": "round", "line-join": "round" },
+            paint: {
+              "line-width": 6,
+              "line-opacity": 0.98,
+              "line-gradient": uniformGradient(color),
+              // [frac, 1] transparente => visivel so o percorrido [0, frac].
+              "line-trim-offset": [0, 1],
             },
           });
-          map.addLayer(lineLayer(haloLayerId, baseSourceId, color, 13, 0.11));
-          map.addLayer(
-            lineLayer(remainingLayerId, liveSourceId, color, 4, 0.46, {
-              dash: [1.75, 2.75],
-              filter: ["==", ["get", "role"], "remaining"],
-            }),
-          );
-          map.addLayer(
-            lineLayer(traveledLayerId, liveSourceId, color, 6, 0.98, {
-              filter: ["==", ["get", "role"], "traveled"],
-            }),
-          );
 
           const courierDisplayName = d.courierName ?? t("delivery.map.courierFallback");
           const vehicleLabel = movement.returning
@@ -580,9 +646,11 @@ export const MapboxDeliveryMap = forwardRef<MapboxDeliveryMapHandle, MapboxDeliv
             color,
             marker,
             baseSourceId,
-            liveSourceId,
             layerIds: [haloLayerId, remainingLayerId, traveledLayerId],
-            lastIdx: -1,
+            traveledLayerId,
+            remainingLayerId,
+            lastFrac: -1,
+            lastBearing: Number.NaN,
           });
         }
       }
@@ -677,47 +745,35 @@ export const MapboxDeliveryMap = forwardRef<MapboxDeliveryMapHandle, MapboxDeliv
       return parts.sort().join("|");
     }, [deliveries]);
 
-    // Loop da simulacao honesta: rAF limitado a ~10 fps, mesmo relogio
-    // server-synced e mesma matematica (pointAt) do fallback Leaflet. Move o
-    // Marker e reescreve so o source "live" (percorrida/restante) do veiculo.
+    // Loop da simulacao honesta: mesmo relogio server-synced e mesma matematica
+    // (pointAt) do fallback Leaflet, agora a 60 fps REAIS. O frame so faz tres
+    // coisas baratas: move o Marker (transform), gira o veiculo (elemento
+    // cacheado) e ajusta line-trim-offset (paint-only, GPU). A geometria nunca
+    // e reescrita — era o setData por frame que serrilhava o mapa.
     useEffect(() => {
       if (!map || !styleReady || !movingSignature) return;
       let frame = 0;
-      let lastFrameAt = 0;
 
       const renderVehicles = () => {
         const now = Date.now() + clockOffsetRef.current;
         for (const [, entry] of vehicles.current) {
           const elapsed = ((now - entry.dispatchedMs) / 1000) * simSpeedRef.current;
           const frac = Math.max(0, Math.min(1, entry.durationSec > 0 ? elapsed / entry.durationSec : 1));
-          const { pos, idx, brg } = pointAt(entry.pts, entry.cum, frac * entry.total);
+          const { pos, brg } = pointAt(entry.pts, entry.cum, frac * entry.total);
           entry.marker.setLngLat(pos[1], pos[0]);
-          entry.marker.root
-            .querySelector<HTMLElement>(".rd-veh")
-            ?.style.setProperty("--bearing", `${brg}deg`);
-          if (idx !== entry.lastIdx) {
-            entry.lastIdx = idx;
-            const source = map.getSource(entry.liveSourceId);
-            if (source) {
-              const traveled = [...entry.pts.slice(0, idx + 1).map(toLngLat), toLngLat(pos)];
-              const remaining = [toLngLat(pos), ...entry.pts.slice(idx + 1).map(toLngLat)];
-              source.setData({
-                type: "FeatureCollection",
-                features: [
-                  lineFeature(traveled, { role: "traveled" }),
-                  lineFeature(remaining, { role: "remaining" }),
-                ],
-              });
-            }
+          if (!(Math.abs(brg - entry.lastBearing) < 0.5)) {
+            entry.lastBearing = brg;
+            entry.marker.setBearing(brg);
+          }
+          if (Math.abs(frac - entry.lastFrac) >= 0.0005 && map.getLayer(entry.traveledLayerId)) {
+            entry.lastFrac = frac;
+            map.setPaintProperty(entry.traveledLayerId, "line-trim-offset", [frac, 1]);
           }
         }
       };
 
-      const tick = (timestamp: number) => {
-        if (timestamp - lastFrameAt >= 100) {
-          renderVehicles();
-          lastFrameAt = timestamp;
-        }
+      const tick = () => {
+        renderVehicles();
         frame = window.requestAnimationFrame(tick);
       };
 

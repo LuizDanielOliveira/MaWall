@@ -16501,6 +16501,8 @@ textarea:focus-visible {
 .rd-style-switch button:hover { color: var(--text); background: var(--surface-muted); }
 .rd-style-switch button.is-on { background: var(--accent); color: var(--accent-contrast, #fff); }
 .rd-map-tools { position: absolute; z-index: 520; top: 12px; left: 54px; display: flex; gap: 5px; padding: 4px; border: 1px solid var(--border); border-radius: 11px; background: color-mix(in srgb, var(--surface) 90%, transparent); box-shadow: 0 5px 18px rgba(15,23,42,.12); backdrop-filter: blur(8px); }
+/* Segmento do tipo de mapa (Operacao/Foco/Satelite), separado dos toggles. */
+.rd-map-kind { display: inline-flex; gap: 2px; margin-left: 3px; padding-left: 8px; border-left: 1px solid var(--border); }
 .rd-map-tools button { display: inline-flex; align-items: center; gap: 5px; border: 0; border-radius: 8px; padding: 6px 9px; background: transparent; color: var(--muted); font-size: 10.5px; font-weight: 750; cursor: pointer; }
 .rd-map-tools button:hover { background: var(--surface-muted); color: var(--text); }
 .rd-map-tools button.is-on { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); color: var(--accent); }

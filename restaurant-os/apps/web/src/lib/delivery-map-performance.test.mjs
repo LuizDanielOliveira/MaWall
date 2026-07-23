@@ -65,3 +65,48 @@ test("map recreation reapplies tiles, cancels deferred work and rows are keyboar
   assert.equal(source.match(/tabIndex=\{0\}/g)?.length, 2);
   assert.equal(source.match(/event\.key === "Enter" \|\| event\.key === " "/g)?.length, 2);
 });
+
+// ---- Motor Mapbox GL: invariantes de fluidez -------------------------------
+// O serrilhado do mapa vinha do frame reescrever geometria (setData) e caçar
+// elemento no DOM (querySelector). O motor agora anima por line-trim-offset
+// (paint-only, GPU) a 60fps reais. Estes asserts impedem regressao.
+const mapboxSource = await readFile(
+  new URL("../components/delivery/MapboxDeliveryMap.tsx", import.meta.url),
+  "utf8",
+);
+
+test("mapbox vehicle animation is paint-only: no geometry rewrite, no DOM query per frame", () => {
+  // A linha percorrida anima trocando so a paint property line-trim-offset.
+  assert.match(mapboxSource, /setPaintProperty\(entry\.traveledLayerId, "line-trim-offset"/);
+  // O source do veiculo declara lineMetrics (requisito do line-gradient/trim).
+  assert.match(mapboxSource, /lineMetrics: true/);
+  // O loop nao reescreve geometria nem consulta o DOM.
+  const loopStart = mapboxSource.indexOf("const renderVehicles = () =>");
+  const loopEnd = mapboxSource.indexOf("useImperativeHandle(", loopStart);
+  assert.notEqual(loopStart, -1);
+  const loop = mapboxSource.slice(loopStart, loopEnd);
+  assert.doesNotMatch(loop, /setData\(/, "the frame loop must never rewrite GeoJSON sources");
+  assert.doesNotMatch(loop, /querySelector/, "the frame loop must never query the DOM");
+  // Sem o throttle de 100ms que segurava a animacao em ~10fps.
+  assert.doesNotMatch(loop, /timestamp - lastFrameAt >= 100/);
+  // Rumo e trim so mudam quando ha delta relevante (evita trabalho por frame).
+  assert.match(loop, /entry\.lastBearing/);
+  assert.match(loop, /entry\.lastFrac/);
+});
+
+test("mapbox engine offers functional map kinds and purges dead layers on style swap", () => {
+  // Tres tipos funcionais sobre o flagship Standard (+ Standard Satellite).
+  assert.match(mapboxSource, /"mapbox:\/\/styles\/mapbox\/standard-satellite"/);
+  assert.match(mapboxSource, /theme", kind === "focus" \? "faded" : "default"/);
+  assert.match(mapboxSource, /showPointOfInterestLabels/);
+  // setStyle mata sources/layers proprios: o style.load purga os registros
+  // (veiculos + assinatura de zonas) para o reconcile reconstruir.
+  const handlerStart = mapboxSource.indexOf('created.on("style.load"');
+  assert.notEqual(handlerStart, -1);
+  const handler = mapboxSource.slice(handlerStart, handlerStart + 500);
+  assert.match(handler, /removeVehicleEntry\(created, entry\)/);
+  assert.match(handler, /lastZonesSignature\.current = ""/);
+  assert.match(handler, /applyMapKindConfig/);
+  // O marcador cacheia o elemento do veiculo (setBearing), nunca o busca por frame.
+  assert.match(mapboxSource, /let vehicleEl = content\.querySelector<HTMLElement>\("\.rd-veh"\)/);
+});

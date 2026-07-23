@@ -38,6 +38,7 @@ import { CourierOperationsModal } from "./CourierOperationsModal";
 import {
   MapboxDeliveryMap,
   type MapboxDeliveryMapHandle,
+  type MapKind,
 } from "./MapboxDeliveryMap";
 import {
   STATUS_META,
@@ -178,6 +179,19 @@ export function RoutesDeliveries({
   const [selectedRouteIndex, setSelectedRouteIndex] = useState(0);
   const [showDelivered, setShowDelivered] = useState(false);
   const [showZones, setShowZones] = useState(true);
+  // Tipo de mapa funcional (operacional/foco/satelite), lembrado por operador.
+  const [mapKind, setMapKind] = useState<MapKind>(() => {
+    const stored = typeof window === "undefined" ? null : window.localStorage.getItem("rd-map-kind");
+    return stored === "focus" || stored === "satellite" ? stored : "operational";
+  });
+  const changeMapKind = (kind: MapKind) => {
+    setMapKind(kind);
+    try {
+      window.localStorage.setItem("rd-map-kind", kind);
+    } catch {
+      // storage cheio/bloqueado: preferencia so nao persiste.
+    }
+  };
   const canAssign = permissions.includes("delivery.assign");
   const canDispatch = permissions.includes("delivery.dispatch");
   const canDeliver = permissions.includes("delivery.deliver");
@@ -972,6 +986,7 @@ export function RoutesDeliveries({
             showZones={showZones}
             previewGeometry={previewGeometry}
             planningActive={Boolean(routePlanningId)}
+            mapKind={mapKind}
             clockOffsetMs={clockOffsetMs}
             simSpeed={simSpeed}
             reduceMotion={reduceMotion}
@@ -1004,6 +1019,24 @@ export function RoutesDeliveries({
           >
             <LocateFixed size={14} /> {t("delivery.routes.recenter")}
           </button>
+          {mapboxToken && (
+            <div
+              className="rd-map-kind"
+              role="group"
+              aria-label={t("delivery.map.kindAria")}
+            >
+              {(["operational", "focus", "satellite"] as const).map((kind) => (
+                <button
+                  key={kind}
+                  className={mapKind === kind ? "is-on" : ""}
+                  onClick={() => changeMapKind(kind)}
+                  title={t(`delivery.map.kind.${kind}Title`)}
+                >
+                  {t(`delivery.map.kind.${kind}`)}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         <div className="rd-legend">
           {(["PENDING", "ASSIGNED", "DISPATCHED", "DELIVERED"] as const).map(

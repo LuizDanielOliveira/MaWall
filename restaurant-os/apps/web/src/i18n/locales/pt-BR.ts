@@ -4785,6 +4785,15 @@ const ptBR = {
       mapboxLoading: "Carregando o mapa…",
       mapboxError:
         "Não foi possível carregar o mapa. Verifique o token público configurado.",
+      kindAria: "Tipo de mapa",
+      kind: {
+        operational: "Operação",
+        operationalTitle: "Mapa completo do despacho",
+        focus: "Foco",
+        focusTitle: "Basemap recuado — só a operação salta aos olhos",
+        satellite: "Satélite",
+        satelliteTitle: "Imagem real para conferir telhado e acesso do endereço",
+      },
     },
     routes: {
       noOrigin:

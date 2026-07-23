@@ -4792,6 +4792,15 @@ const enUS: TranslationResource = {
       mapboxLoading: "Loading the map…",
       mapboxError:
         "The map could not be loaded. Check the configured public token.",
+      kindAria: "Map type",
+      kind: {
+        operational: "Operations",
+        operationalTitle: "Full dispatch basemap",
+        focus: "Focus",
+        focusTitle: "Faded basemap — only the operation stands out",
+        satellite: "Satellite",
+        satelliteTitle: "Real imagery to check the rooftop and street access",
+      },
     },
     routes: {
       noOrigin:
