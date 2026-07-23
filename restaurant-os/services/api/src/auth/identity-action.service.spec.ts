@@ -5,11 +5,25 @@ import { IdentityActionService } from './identity-action.service';
 
 describe('IdentityActionService', () => {
   function setup(config: Record<string, unknown> = {}) {
+    type UpdateManyArgs = {
+      where: {
+        userId: string;
+        type: AccountActionTokenType;
+        consumedAt: null;
+        revokedAt: null;
+      };
+      data: { revokedAt: Date };
+    };
+    type CreateTokenArgs = { data: { tokenHash: string } };
     const tx = {
       $queryRaw: jest.fn().mockResolvedValue([{ locked: true }]),
       accountActionToken: {
-        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
-        create: jest.fn().mockResolvedValue({ id: 'action-1' }),
+        updateMany: jest
+          .fn<Promise<{ count: number }>, [UpdateManyArgs]>()
+          .mockResolvedValue({ count: 1 }),
+        create: jest
+          .fn<Promise<{ id: string }>, [CreateTokenArgs]>()
+          .mockResolvedValue({ id: 'action-1' }),
         findUnique: jest.fn(),
       },
       user: {
@@ -50,24 +64,23 @@ describe('IdentityActionService', () => {
     });
 
     expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
-    expect(tx.$queryRaw.mock.invocationCallOrder[0]!).toBeLessThan(
-      tx.accountActionToken.updateMany.mock.invocationCallOrder[0]!,
+    expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.accountActionToken.updateMany.mock.invocationCallOrder[0],
     );
     expect(
-      tx.accountActionToken.updateMany.mock.invocationCallOrder[0]!,
-    ).toBeLessThan(tx.accountActionToken.create.mock.invocationCallOrder[0]!);
+      tx.accountActionToken.updateMany.mock.invocationCallOrder[0],
+    ).toBeLessThan(tx.accountActionToken.create.mock.invocationCallOrder[0]);
     expect(issued.token).toMatch(/^[A-Za-z0-9_-]{64}$/);
-    expect(tx.accountActionToken.updateMany).toHaveBeenCalledWith({
-      where: {
-        userId: 'user-1',
-        type: AccountActionTokenType.OWNER_INVITE,
-        consumedAt: null,
-        revokedAt: null,
-      },
-      data: { revokedAt: expect.any(Date) },
+    const updateManyArgs = tx.accountActionToken.updateMany.mock.calls[0]?.[0];
+    expect(updateManyArgs?.where).toEqual({
+      userId: 'user-1',
+      type: AccountActionTokenType.OWNER_INVITE,
+      consumedAt: null,
+      revokedAt: null,
     });
+    expect(updateManyArgs?.data.revokedAt).toBeInstanceOf(Date);
     const data = tx.accountActionToken.create.mock.calls[0]?.[0]?.data;
-    expect(data.tokenHash).toBe(
+    expect(data?.tokenHash).toBe(
       createHash('sha256').update(issued.token).digest('hex'),
     );
     expect(JSON.stringify(data)).not.toContain(issued.token);
@@ -93,11 +106,12 @@ describe('IdentityActionService', () => {
     });
     prisma.user.findUnique.mockResolvedValue(null);
 
-    await expect(
-      service.requestPasswordReset('missing@example.com', '127.0.0.1'),
-    ).resolves.toEqual(
-      expect.objectContaining({ accepted: true, message: expect.any(String) }),
+    const response = await service.requestPasswordReset(
+      'missing@example.com',
+      '127.0.0.1',
     );
+    expect(response.accepted).toBe(true);
+    expect(typeof response.message).toBe('string');
     expect(tx.accountActionToken.create).not.toHaveBeenCalled();
   });
 

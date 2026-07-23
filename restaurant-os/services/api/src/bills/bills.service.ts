@@ -2016,7 +2016,10 @@ export class BillsService {
           'A quantidade de nomes deve ser igual a quantidade de partes.',
         );
       }
-      const amounts = this.allocateCents(bill.totalCents, Array(count).fill(1));
+      const amounts = this.allocateCents(
+        bill.totalCents,
+        Array.from({ length: count }, () => 1),
+      );
       for (let index = 0; index < count; index += 1) {
         plans.push({
           name:
