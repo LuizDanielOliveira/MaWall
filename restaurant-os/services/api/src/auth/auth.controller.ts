@@ -34,13 +34,14 @@ import { StepUpGuard } from './guards/step-up.guard';
 import { SuperAdminGuard } from './guards/super-admin.guard';
 import { MfaService } from './mfa.service';
 import { IdentityActionService } from './identity-action.service';
+import { parseDurationMs } from './duration.util';
 
 const ACCESS_COOKIE = 'access_token';
 const REFRESH_COOKIE = 'refresh_token';
 const PERSISTENCE_COOKIE = 'session_persistent';
 const CSRF_COOKIE = 'csrf_token';
 const REFRESH_PATH = '/api/auth';
-const COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const DEFAULT_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 @Controller('auth')
 export class AuthController {
@@ -82,6 +83,17 @@ export class AuthController {
     };
   }
 
+  /**
+   * "Manter conectado" so cumpre a promessa se o cookie viver tanto quanto o
+   * refresh token persistido; por isso ambos derivam de JWT_REFRESH_EXPIRES_IN.
+   */
+  private cookieMaxAgeMs() {
+    return parseDurationMs(
+      this.configService.get<string>('JWT_REFRESH_EXPIRES_IN'),
+      DEFAULT_COOKIE_MAX_AGE_MS,
+    );
+  }
+
   private setAuthCookies(
     res: Response,
     accessToken: string,
@@ -90,27 +102,28 @@ export class AuthController {
   ) {
     const base = this.cookieBase();
     const csrfToken = randomBytes(32).toString('base64url');
+    const maxAge = this.cookieMaxAgeMs();
 
     res.cookie(ACCESS_COOKIE, accessToken, {
       ...base,
       path: '/',
-      ...(persistent ? { maxAge: COOKIE_MAX_AGE_MS } : {}),
+      ...(persistent ? { maxAge } : {}),
     });
     res.cookie(REFRESH_COOKIE, refreshToken, {
       ...base,
       path: REFRESH_PATH,
-      ...(persistent ? { maxAge: COOKIE_MAX_AGE_MS } : {}),
+      ...(persistent ? { maxAge } : {}),
     });
     res.cookie(PERSISTENCE_COOKIE, persistent ? '1' : '0', {
       ...base,
       path: REFRESH_PATH,
-      ...(persistent ? { maxAge: COOKIE_MAX_AGE_MS } : {}),
+      ...(persistent ? { maxAge } : {}),
     });
     res.cookie(CSRF_COOKIE, csrfToken, {
       ...base,
       httpOnly: false,
       path: '/',
-      ...(persistent ? { maxAge: COOKIE_MAX_AGE_MS } : {}),
+      ...(persistent ? { maxAge } : {}),
     });
 
     return csrfToken;
@@ -124,7 +137,7 @@ export class AuthController {
     res.cookie(ACCESS_COOKIE, accessToken, {
       ...this.cookieBase(),
       path: '/',
-      ...(persistent ? { maxAge: COOKIE_MAX_AGE_MS } : {}),
+      ...(persistent ? { maxAge: this.cookieMaxAgeMs() } : {}),
     });
   }
 

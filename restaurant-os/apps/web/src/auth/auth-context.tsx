@@ -58,11 +58,13 @@ type AuthContextValue = {
     email: string,
     password: string,
     remember?: boolean,
+    beforeCommit?: () => Promise<void> | void,
   ) => Promise<LoginResponse>;
   completeMfaLogin: (
     challengeToken: string,
     type: MfaFactorType,
     code: string,
+    beforeCommit?: () => Promise<void> | void,
   ) => Promise<void>;
   presentRecoveryCodes: (
     codes: string[],
@@ -145,7 +147,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [isolateSessionQueries]);
 
   const login = useCallback(
-    async (email: string, password: string, remember = false) => {
+    async (
+      email: string,
+      password: string,
+      remember = false,
+      beforeCommit?: () => Promise<void> | void,
+    ) => {
       isolateSessionQueries();
       setLoading(true);
       setError(null);
@@ -154,6 +161,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const response = await api.login(email, password, remember);
         if (!response.mfaRequired) {
+          // Deixa a tela de login celebrar o sucesso antes do cross-fade.
+          await beforeCommit?.();
           authenticatedRef.current = true;
           withViewTransition(() => {
             setUser(response.user);
@@ -174,13 +183,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const completeMfaLogin = useCallback(
-    async (challengeToken: string, type: MfaFactorType, code: string) => {
+    async (
+      challengeToken: string,
+      type: MfaFactorType,
+      code: string,
+      beforeCommit?: () => Promise<void> | void,
+    ) => {
       isolateSessionQueries();
       setLoading(true);
       setError(null);
       setNotice(null);
       try {
         const response = await api.completeMfaLogin(challengeToken, type, code);
+        await beforeCommit?.();
         authenticatedRef.current = true;
         withViewTransition(() => {
           setUser(response.user);

@@ -5,9 +5,8 @@ import {
 } from "../design-system/v2/motion-elements";
 import "../login.css";
 import {
-  Activity,
   ArrowRight,
-  BrainCircuit,
+  Check,
   Eye,
   EyeOff,
   KeyRound,
@@ -34,14 +33,27 @@ export function LoginPage() {
   const [localError, setLocalError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [shake, setShake] = useState(0);
+  const [succeeded, setSucceeded] = useState(false);
   const [capsLock, setCapsLock] = useState(false);
   const [recoveryPending, setRecoveryPending] = useState(false);
   const [challenge, setChallenge] = useState<LoginMfaChallenge | null>(null);
   const [factorType, setFactorType] = useState<MfaFactorType>("totp");
   const [mfaCode, setMfaCode] = useState("");
 
+  /**
+   * Segura o commit da sessao por um instante para a confirmacao visual
+   * (check + "entrando") respirar antes do cross-fade para o dashboard.
+   */
+  function celebrateSuccess() {
+    setSucceeded(true);
+    return new Promise<void>((resolve) => {
+      window.setTimeout(resolve, reduceMotion ? 150 : 900);
+    });
+  }
+
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (succeeded) return;
     setLocalError(null);
     setInfo(null);
 
@@ -66,6 +78,7 @@ export function LoginPage() {
           challenge.challengeToken,
           factorType,
           normalizedCode,
+          celebrateSuccess,
         );
         setMfaCode("");
         setChallenge(null);
@@ -84,6 +97,9 @@ export function LoginPage() {
       .trim()
       .toLowerCase();
     const submittedPassword = String(formData.get("password") ?? "");
+    // O DOM e a fonte da verdade: autofill/gerenciadores de senha podem marcar
+    // o checkbox sem disparar o onChange controlado do React.
+    const submittedRemember = formData.get("remember") !== null;
 
     if (!submittedEmail || !submittedEmail.includes("@")) {
       setLocalError(t("auth.login.emailInvalid"));
@@ -98,7 +114,12 @@ export function LoginPage() {
     }
 
     try {
-      const response = await login(submittedEmail, submittedPassword, remember);
+      const response = await login(
+        submittedEmail,
+        submittedPassword,
+        submittedRemember,
+        celebrateSuccess,
+      );
       if (response.mfaRequired) {
         setPassword("");
         setChallenge(response);
@@ -254,7 +275,7 @@ export function LoginPage() {
           data-auth-stage={challenge ? "mfa" : "credentials"}
         >
           <motion.div
-            className="login-access-inner"
+            className={`login-access-inner${succeeded ? " is-success" : ""}`}
             initial={reduceMotion ? false : { opacity: 0, x: 18 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{
@@ -273,12 +294,6 @@ export function LoginPage() {
               </span>
             </div>
 
-            <div className="login-access-meta" aria-hidden="true">
-              <span>{t("auth.login.metaStep")}</span>
-              <i />
-              <span>{t("auth.login.metaSecure")}</span>
-            </div>
-
             <header className="login-heading">
               <span className="login-secure-label">
                 <ShieldCheck size={15} aria-hidden="true" />
@@ -287,30 +302,8 @@ export function LoginPage() {
               <h1 id="login-title">
                 {challenge ? t("auth.mfa.title") : t("auth.login.title")}
               </h1>
-              <p>
-                {challenge ? t("auth.mfa.subtitle") : t("auth.login.subtitle")}
-              </p>
+              {challenge && <p>{t("auth.mfa.subtitle")}</p>}
             </header>
-
-            <div
-              className="login-operation-context"
-              aria-label={t("auth.login.platformStateAria")}
-            >
-              <div>
-                <Activity size={16} aria-hidden="true" />
-                <span>
-                  <strong>{t("auth.login.contextPermissionsTitle")}</strong>
-                  {t("auth.login.contextPermissionsDesc")}
-                </span>
-              </div>
-              <div>
-                <BrainCircuit size={16} aria-hidden="true" />
-                <span>
-                  <strong>{t("auth.login.contextAuditTitle")}</strong>
-                  {t("auth.login.contextAuditDesc")}
-                </span>
-              </div>
-            </div>
 
             <motion.form
               onSubmit={handleSubmit}
@@ -334,7 +327,9 @@ export function LoginPage() {
                     <label htmlFor="login-email">
                       {t("auth.login.emailLabel")}
                     </label>
-                    <div className="login-field-control">
+                    <div
+                      className={`login-field-control${errorMessage ? " is-invalid" : ""}`}
+                    >
                       <Mail size={18} aria-hidden="true" />
                       <input
                         id="login-email"
@@ -372,7 +367,9 @@ export function LoginPage() {
                           : t("auth.login.forgot")}
                       </button>
                     </div>
-                    <div className="login-field-control">
+                    <div
+                      className={`login-field-control${errorMessage ? " is-invalid" : ""}`}
+                    >
                       <LockKeyhole size={18} aria-hidden="true" />
                       <input
                         id="login-password"
@@ -436,6 +433,7 @@ export function LoginPage() {
                   <label className="login-check">
                     <input
                       type="checkbox"
+                      name="remember"
                       checked={remember}
                       onChange={(event) => setRemember(event.target.checked)}
                     />
@@ -494,7 +492,7 @@ export function LoginPage() {
                     <div
                       className={`login-field-control ${
                         factorType === "totp" ? "is-otp" : "is-recovery"
-                      }`}
+                      }${errorMessage ? " is-invalid" : ""}`}
                     >
                       <KeyRound size={18} aria-hidden="true" />
                       <input
@@ -582,13 +580,18 @@ export function LoginPage() {
 
               <motion.button
                 type="submit"
-                className="login-submit"
-                disabled={loading}
-                aria-busy={loading}
+                className={`login-submit${succeeded ? " is-success" : ""}`}
+                disabled={loading || succeeded}
+                aria-busy={loading && !succeeded}
                 whileHover={reduceMotion ? undefined : { y: -2 }}
                 whileTap={reduceMotion ? undefined : { scale: 0.985 }}
               >
-                {loading ? (
+                {succeeded ? (
+                  <span className="login-submit-success" role="status">
+                    <Check size={19} strokeWidth={2.6} aria-hidden="true" />
+                    {t("auth.login.success")}
+                  </span>
+                ) : loading ? (
                   <>
                     <span className="login-spinner" aria-hidden="true" />
                     {challenge

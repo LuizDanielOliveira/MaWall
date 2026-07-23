@@ -14,6 +14,7 @@ import { PrismaService } from '../database/prisma.service';
 import { UsersService } from '../users/users.service';
 import type { JwtPayload } from './auth.types';
 import type { VerifyMfaFactorDto } from './dto/mfa.dto';
+import { parseDurationMs } from './duration.util';
 import { MfaService } from './mfa.service';
 import { isSuperAdminEmail } from './super-admin';
 
@@ -146,20 +147,11 @@ export class AuthService {
     return createHash('sha256').update(raw).digest('hex');
   }
 
-  /** Converte "7d"/"24h"/"15m"/"3600s"/número(seg) em milissegundos. */
   private refreshTtlMs() {
-    const raw = this.configService.get<string>('JWT_REFRESH_EXPIRES_IN', '7d');
-    const match = /^(\d+)\s*([smhd])?$/.exec(raw.trim());
-    if (!match) return 7 * 24 * 60 * 60 * 1000;
-    const value = Number(match[1]);
-    const unit = match[2] ?? 's';
-    const factors: Record<string, number> = {
-      s: 1000,
-      m: 60_000,
-      h: 3_600_000,
-      d: 86_400_000,
-    };
-    return value * (factors[unit] ?? 1000);
+    return parseDurationMs(
+      this.configService.get<string>('JWT_REFRESH_EXPIRES_IN', '7d'),
+      7 * 24 * 60 * 60 * 1000,
+    );
   }
 
   /** Gera, persiste (hash) e devolve o refresh token cru. */

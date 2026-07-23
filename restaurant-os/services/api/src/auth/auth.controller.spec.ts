@@ -113,6 +113,49 @@ describe('AuthController', () => {
     );
   });
 
+  it('keeps persistent cookies alive for the configured refresh window', async () => {
+    const { controller, cookieCalls, res } = setup({
+      JWT_REFRESH_EXPIRES_IN: '30d',
+    });
+
+    await controller.login(
+      {
+        email: 'admin@demo.com',
+        password: '123456',
+        remember: true,
+      },
+      '127.0.0.1',
+      res as never,
+    );
+
+    for (const name of ['access_token', 'refresh_token', 'csrf_token']) {
+      const call = cookieCalls.find(([cookieName]) => cookieName === name);
+      expect(call?.[2]).toEqual(
+        expect.objectContaining({ maxAge: 30 * 24 * 60 * 60 * 1000 }),
+      );
+    }
+  });
+
+  it('issues session cookies when remember is off', async () => {
+    const { controller, cookieCalls, res } = setup();
+
+    await controller.login(
+      {
+        email: 'admin@demo.com',
+        password: '123456',
+        remember: false,
+      },
+      '127.0.0.1',
+      res as never,
+    );
+
+    for (const [, , options] of cookieCalls) {
+      expect(options).toEqual(
+        expect.not.objectContaining({ maxAge: expect.anything() }),
+      );
+    }
+  });
+
   it('does not use partitioned cookies in production unless explicitly enabled', async () => {
     const { controller, cookieCalls, res } = setup({
       NODE_ENV: 'production',
