@@ -1499,3 +1499,14 @@
 @media (pointer: coarse) {
   .login-link { min-height: 44px; }
 }
+
+/* Tema escuro: verde claro + texto branco nao passa AA no botao de sucesso. */
+[data-theme="dark"] .login-submit.is-success,
+[data-theme="dark"] .login-submit.is-success:disabled {
+  color: #0d2418;
+}
+
+[data-theme="dark"] .login-submit.is-success svg,
+[data-theme="dark"] .login-submit.is-success:disabled svg {
+  color: #0d2418;
+}

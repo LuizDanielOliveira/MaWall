@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBranchSettingsContext } from "../../app/settings-context";
-import { formatCurrency, formatTime } from "../../ui/formatters";
+import { formatCurrency } from "../../ui/formatters";
 import {
+  AlertTriangle,
   Armchair,
   Banknote,
   Bath,
@@ -9,7 +10,9 @@ import {
   CalendarClock,
   ChefHat,
   ChevronRight,
+  Circle,
   Clock,
+  ConciergeBell,
   Copy,
   DoorOpen,
   Edit3,
@@ -17,19 +20,26 @@ import {
   Grip,
   Hand,
   Layers3,
+  LayoutTemplate,
   Leaf,
   Lock,
   LogIn,
   LogOut,
+  Magnet,
   Maximize2,
   Minimize2,
+  Minus,
   MousePointer2,
+  PanelLeftClose,
+  PanelLeftOpen,
   PanelTop,
   Plus,
   Radar,
   Receipt,
+  RectangleHorizontal,
   RotateCcw,
   RotateCw,
+  Redo2,
   Save,
   ScanLine,
   Search,
@@ -37,6 +47,7 @@ import {
   Sofa,
   Soup,
   Sparkles,
+  Square,
   Trash2,
   Type,
   Undo2,
@@ -52,6 +63,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type DragEvent,
   type FormEvent,
   type PointerEvent,
 } from "react";
@@ -78,6 +90,7 @@ import {
   type FloorPriority,
 } from "../../lib/floor-intel";
 import "../../features/floor/editor-v2.css";
+import "../../features/floor/editor-shell.css";
 
 type FloorMapCanvasProps = {
   token: string | null;
@@ -147,6 +160,19 @@ type PointerDraft = {
   originRotation: number;
   startAngle: number;
   moved: boolean;
+  /** Estado do rascunho antes do arraste, para o desfazer da toolbar. */
+  history?: EditorSnapshot;
+};
+
+type EditorSnapshot = {
+  layouts: Record<string, TableLayout>;
+  objects: Record<string, FloorObjectLayout>;
+};
+
+type LayoutIssue = {
+  id: string;
+  label: string;
+  detail: string;
 };
 
 type NewTableDraft = {
@@ -180,10 +206,6 @@ const statusKeys: Record<TableStatus, string> = {
 
 function statusLabelOf(t: TFunction, status: TableStatus) {
   return t(`floor.canvas.status.${statusKeys[status]}`);
-}
-
-function statusHintOf(t: TFunction, status: TableStatus) {
-  return t(`floor.canvas.statusHint.${statusKeys[status]}`);
 }
 
 function shortStatusLabelOf(t: TFunction, status: TableStatus) {
@@ -291,23 +313,184 @@ const ambientParticles = Array.from({ length: 16 }, (_, index) => ({
   size: index % 3 === 0 ? 5 : 3,
 }));
 
-const objectPresets: Array<{
+/**
+ * Tipos que só existem na biblioteca nova (sem chave em floor.objectType.*).
+ * O texto padrão em pt-BR garante rótulo correto mesmo antes de o catálogo
+ * de traduções receber as chaves floor.editorShell.type.*.
+ */
+const extraObjectTypeDefaults: Record<string, string> = {
+  pillar: "Pilar",
+  pass: "Passe",
+  reception: "Recepção",
+  waiting: "Área de espera",
+  decor: "Decoração",
+};
+
+function editorObjectTypeLabel(t: TFunction, type: string): string | undefined {
+  const known = objectTypeLabelOf(t, type);
+  if (known) return known;
+
+  const fallback = extraObjectTypeDefaults[type];
+  return fallback ? t(`floor.editorShell.type.${type}`, fallback) : undefined;
+}
+
+type TableLibraryItem = {
+  kind: "table";
+  id: string;
+  labelKey: string;
+  labelDefault: string;
+  shape: string;
+  capacity: number;
+  width: number;
+  height: number;
+  icon: typeof ChefHat;
+};
+
+type ObjectLibraryItem = {
+  kind: "object";
+  id: string;
   type: string;
   width: number;
   height: number;
-}> = [
-  { type: "wall", width: 220, height: 18 },
-  { type: "divider", width: 180, height: 14 },
-  { type: "door", width: 72, height: 18 },
-  { type: "window", width: 120, height: 16 },
-  { type: "bar", width: 180, height: 72 },
-  { type: "kitchen", width: 190, height: 90 },
-  { type: "cashier", width: 96, height: 72 },
-  { type: "bathroom", width: 112, height: 76 },
-  { type: "plant", width: 54, height: 54 },
-  { type: "sofa", width: 150, height: 62 },
-  { type: "area", width: 260, height: 150 },
-  { type: "text", width: 140, height: 42 },
+  icon: typeof ChefHat;
+};
+
+type LibraryItem = TableLibraryItem | ObjectLibraryItem;
+
+type LibraryCategory = {
+  key: string;
+  labelKey: string;
+  labelDefault: string;
+  icon: typeof ChefHat;
+  items: LibraryItem[];
+};
+
+const LIBRARY_DND_TYPE = "application/x-ros-floor-item";
+
+const libraryCategories: LibraryCategory[] = [
+  {
+    key: "tables",
+    labelKey: "floor.editorShell.category.tables",
+    labelDefault: "Mesas",
+    icon: Armchair,
+    items: [
+      {
+        kind: "table",
+        id: "table-round-2",
+        labelKey: "floor.editorShell.item.round2",
+        labelDefault: "Redonda · 2 lugares",
+        shape: "round",
+        capacity: 2,
+        width: 72,
+        height: 72,
+        icon: Circle,
+      },
+      {
+        kind: "table",
+        id: "table-round-4",
+        labelKey: "floor.editorShell.item.round4",
+        labelDefault: "Redonda · 4 lugares",
+        shape: "round",
+        capacity: 4,
+        width: 96,
+        height: 96,
+        icon: Circle,
+      },
+      {
+        kind: "table",
+        id: "table-rect-4",
+        labelKey: "floor.editorShell.item.rect4",
+        labelDefault: "Retangular · 4 lugares",
+        shape: "rect",
+        capacity: 4,
+        width: 116,
+        height: 76,
+        icon: RectangleHorizontal,
+      },
+      {
+        kind: "table",
+        id: "table-rect-6",
+        labelKey: "floor.editorShell.item.rect6",
+        labelDefault: "Retangular · 6 lugares",
+        shape: "rect",
+        capacity: 6,
+        width: 150,
+        height: 80,
+        icon: RectangleHorizontal,
+      },
+      {
+        kind: "table",
+        id: "table-community",
+        labelKey: "floor.editorShell.item.community",
+        labelDefault: "Comunitária · 10 lugares",
+        shape: "rect",
+        capacity: 10,
+        width: 220,
+        height: 86,
+        icon: Users,
+      },
+    ],
+  },
+  {
+    key: "structure",
+    labelKey: "floor.editorShell.category.structure",
+    labelDefault: "Estrutura",
+    icon: LayoutTemplate,
+    items: [
+      { kind: "object", id: "wall", type: "wall", width: 220, height: 18, icon: Minus },
+      { kind: "object", id: "divider", type: "divider", width: 180, height: 14, icon: Grip },
+      { kind: "object", id: "door", type: "door", width: 72, height: 18, icon: DoorOpen },
+      { kind: "object", id: "window", type: "window", width: 120, height: 16, icon: PanelTop },
+      { kind: "object", id: "pillar", type: "pillar", width: 42, height: 42, icon: Square },
+    ],
+  },
+  {
+    key: "operation",
+    labelKey: "floor.editorShell.category.operation",
+    labelDefault: "Operação",
+    icon: ConciergeBell,
+    items: [
+      { kind: "object", id: "bar", type: "bar", width: 180, height: 72, icon: Wine },
+      { kind: "object", id: "kitchen", type: "kitchen", width: 190, height: 90, icon: ChefHat },
+      { kind: "object", id: "cashier", type: "cashier", width: 96, height: 72, icon: Banknote },
+      { kind: "object", id: "pass", type: "pass", width: 150, height: 46, icon: Soup },
+      { kind: "object", id: "reception", type: "reception", width: 120, height: 70, icon: ConciergeBell },
+      { kind: "object", id: "waiting", type: "waiting", width: 170, height: 100, icon: Clock },
+    ],
+  },
+  {
+    key: "ambience",
+    labelKey: "floor.editorShell.category.ambience",
+    labelDefault: "Ambiente",
+    icon: Leaf,
+    items: [
+      { kind: "object", id: "sofa", type: "sofa", width: 150, height: 62, icon: Sofa },
+      { kind: "object", id: "plant", type: "plant", width: 54, height: 54, icon: Leaf },
+      { kind: "object", id: "decor", type: "decor", width: 60, height: 60, icon: Sparkles },
+      { kind: "object", id: "bathroom", type: "bathroom", width: 112, height: 76, icon: Bath },
+      { kind: "object", id: "text", type: "text", width: 140, height: 42, icon: Type },
+      { kind: "object", id: "area", type: "area", width: 260, height: 150, icon: Layers3 },
+    ],
+  },
+];
+
+const libraryItemById = new Map<string, LibraryItem>(
+  libraryCategories.flatMap((category) =>
+    category.items.map((item) => [item.id, item] as const),
+  ),
+);
+
+function libraryItemLabel(t: TFunction, item: LibraryItem): string {
+  if (item.kind === "table") return t(item.labelKey, item.labelDefault);
+
+  return (
+    editorObjectTypeLabel(t, item.type) ?? t("floor.common.objectFallback")
+  );
+}
+
+const inspectorObjectTypes = [
+  ...Object.keys(objectTypeKeys),
+  ...Object.keys(extraObjectTypeDefaults),
 ];
 
 function createEmptyNewTableDraft(
@@ -333,7 +516,6 @@ export function FloorMapCanvas({
   selectedTableId,
   onSelectTable,
   onOpenTable,
-  onChangeStatus,
   onRefresh,
   canEdit = false,
   onEditorModeChange,
@@ -386,6 +568,19 @@ export function FloorMapCanvas({
     minCapacity: 1,
     sortOrder: 0,
   });
+  const [libraryCollapsed, setLibraryCollapsed] = useState(false);
+  const [validationIssues, setValidationIssues] = useState<
+    LayoutIssue[] | null
+  >(null);
+  // Desfazer/refazer: histórico de snapshots do rascunho, só em memória.
+  const historyRef = useRef<{ past: EditorSnapshot[]; future: EditorSnapshot[] }>(
+    { past: [], future: [] },
+  );
+  const [historySize, setHistorySize] = useState({ past: 0, future: 0 });
+  const lastHistoryMarkRef = useRef({ key: "", at: 0 });
+  const draftStateRef = useRef<EditorSnapshot>({ layouts: {}, objects: {} });
+  const editorKeysRef = useRef<(event: KeyboardEvent) => void>(() => {});
+  const editorFitDoneRef = useRef(false);
 
   const activeMapQuery = useQuery({
     queryKey: ["floor-map", "active"],
@@ -482,7 +677,17 @@ export function FloorMapCanvas({
     setSelectedObjectId(null);
     setDirty(false);
     setMessage(null);
+    // Planta recarregada: o histórico local deixa de fazer sentido.
+    historyRef.current = { past: [], future: [] };
+    lastHistoryMarkRef.current = { key: "", at: 0 };
+    setHistorySize({ past: 0, future: 0 });
+    setValidationIssues(null);
   }, [activeMap?.id, activeMap?.version, tables.length]);
+
+  // Espelho sempre-fresco do rascunho para funções estáveis (undo/atalhos).
+  useEffect(() => {
+    draftStateRef.current = { layouts: draftLayouts, objects: draftObjects };
+  }, [draftLayouts, draftObjects]);
 
   useEffect(() => {
     const next: Record<string, FloorObjectLayout> = {};
@@ -571,6 +776,17 @@ export function FloorMapCanvas({
   useEffect(() => {
     onEditorModeChange?.(editorMode);
   }, [editorMode, onEditorModeChange]);
+
+  // Atalhos do editor: o listener é estável e delega para a versão mais
+  // recente do handler (guardada em ref a cada render).
+  useEffect(() => {
+    if (!editorMode) return;
+
+    const onKey = (event: KeyboardEvent) => editorKeysRef.current(event);
+
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [editorMode]);
 
   const [, setClockTick] = useState(0);
 
@@ -774,6 +990,21 @@ export function FloorMapCanvas({
   useEffect(() => {
     if (!editorMode) setAutoFit(true);
   }, [editorMode]);
+
+  // Ao abrir o editor, encaixa a planta inteira uma única vez (sem prender o
+  // zoom manual do usuário depois disso).
+  useEffect(() => {
+    if (!editorMode) {
+      editorFitDoneRef.current = false;
+      return;
+    }
+
+    if (editorFitDoneRef.current) return;
+    if (viewportSize.width === 0 || viewportSize.height === 0) return;
+
+    editorFitDoneRef.current = true;
+    setZoom(Math.min(1, fitZoom));
+  }, [editorMode, fitZoom, viewportSize.height, viewportSize.width]);
 
   // Inteligencia operacional viva, derivada das mesas reais.
   const rankedTables = useMemo(() => {
@@ -1051,6 +1282,8 @@ export function FloorMapCanvas({
   }
 
   function handleRearrange() {
+    markHistory(`rearrange:${Date.now()}`);
+
     const next: Record<string, TableLayout> = {};
 
     visualTables.forEach((item, index) => {
@@ -1104,8 +1337,7 @@ export function FloorMapCanvas({
         },
       });
 
-      setEditorMode(false);
-      setSelectedObjectId(null);
+      // O editor continua aberto: salvar e sair são decisões separadas.
       setDirty(false);
       await refreshMap();
       setMessage(t("floor.canvas.messages.layoutSaved"));
@@ -1163,10 +1395,225 @@ export function FloorMapCanvas({
     setDirty(false);
     setShowCreateForm(false);
     setMessage(null);
+    historyRef.current = { past: [], future: [] };
+    lastHistoryMarkRef.current = { key: "", at: 0 };
+    setHistorySize({ past: 0, future: 0 });
+    setValidationIssues(null);
   }
+
+  function handleExitEditor() {
+    if (
+      dirty &&
+      !window.confirm(
+        t(
+          "floor.editorShell.exitConfirm",
+          "Sair sem salvar? As alterações não salvas serão descartadas.",
+        ),
+      )
+    ) {
+      return;
+    }
+
+    cancelEditing();
+  }
+
+  /* Histórico local (desfazer/refazer) ----------------------------------- */
+
+  function syncHistorySize() {
+    setHistorySize({
+      past: historyRef.current.past.length,
+      future: historyRef.current.future.length,
+    });
+  }
+
+  function pushHistorySnapshot(snapshot: EditorSnapshot) {
+    const history = historyRef.current;
+
+    history.past.push(snapshot);
+    if (history.past.length > 60) history.past.shift();
+    history.future = [];
+    syncHistorySize();
+  }
+
+  /**
+   * Guarda o estado atual antes de uma mudança. Edições repetidas no mesmo
+   * campo em sequência viram um único passo de desfazer.
+   */
+  function markHistory(key: string) {
+    const now = Date.now();
+    const last = lastHistoryMarkRef.current;
+
+    if (last.key === key && now - last.at < 900) {
+      last.at = now;
+      return;
+    }
+
+    lastHistoryMarkRef.current = { key, at: now };
+    pushHistorySnapshot({
+      layouts: draftStateRef.current.layouts,
+      objects: draftStateRef.current.objects,
+    });
+  }
+
+  function applyHistorySnapshot(snapshot: EditorSnapshot, nextDirty: boolean) {
+    lastHistoryMarkRef.current = { key: "", at: 0 };
+    setDraftLayouts(snapshot.layouts);
+    setDraftObjects(snapshot.objects);
+    setSelectedObjectId((current) =>
+      current && snapshot.objects[current] ? current : null,
+    );
+    setDirty(nextDirty);
+    syncHistorySize();
+  }
+
+  function undoLayoutChange() {
+    const history = historyRef.current;
+    const snapshot = history.past.pop();
+
+    if (!snapshot) return;
+
+    history.future.push({
+      layouts: draftStateRef.current.layouts,
+      objects: draftStateRef.current.objects,
+    });
+    // Sem passos anteriores, voltamos ao estado carregado — nada a salvar.
+    applyHistorySnapshot(snapshot, history.past.length > 0);
+  }
+
+  function redoLayoutChange() {
+    const history = historyRef.current;
+    const snapshot = history.future.pop();
+
+    if (!snapshot) return;
+
+    history.past.push({
+      layouts: draftStateRef.current.layouts,
+      objects: draftStateRef.current.objects,
+    });
+    applyHistorySnapshot(snapshot, true);
+  }
+
+  /* Validação antes de salvar --------------------------------------------- */
+
+  function collectLayoutIssues(): LayoutIssue[] {
+    const issues: LayoutIssue[] = [];
+    const codeGroups = new Map<string, RestaurantTable[]>();
+    const nameGroups = new Map<string, RestaurantTable[]>();
+
+    tables.forEach((table) => {
+      const code = table.code.trim().toLowerCase();
+
+      if (!code) {
+        issues.push({
+          id: `empty-code-${table.id}`,
+          label: t("floor.editorShell.validation.emptyCode", "Mesa sem código"),
+          detail:
+            table.name ?? t("floor.common.table", { code: table.code || "?" }),
+        });
+      } else {
+        codeGroups.set(code, [...(codeGroups.get(code) ?? []), table]);
+      }
+
+      const name = (table.name ?? "").trim().toLowerCase();
+      if (name) nameGroups.set(name, [...(nameGroups.get(name) ?? []), table]);
+    });
+
+    for (const [code, group] of codeGroups) {
+      if (group.length < 2) continue;
+
+      issues.push({
+        id: `dup-code-${code}`,
+        label: t(
+          "floor.editorShell.validation.duplicateCode",
+          "Código de mesa repetido: {{code}}",
+          { code: group[0].code.trim() },
+        ),
+        detail: group
+          .map(
+            (table) =>
+              table.name ?? t("floor.common.table", { code: table.code }),
+          )
+          .join(", "),
+      });
+    }
+
+    for (const [name, group] of nameGroups) {
+      if (group.length < 2) continue;
+
+      issues.push({
+        id: `dup-name-${name}`,
+        label: t(
+          "floor.editorShell.validation.duplicateName",
+          "Nome de mesa repetido: {{name}}",
+          { name: group[0].name ?? name },
+        ),
+        detail: group.map((table) => table.code).join(", "),
+      });
+    }
+
+    const outOfBounds = [
+      ...visualTables.map((item) => ({
+        label:
+          item.table.name ?? t("floor.common.table", { code: item.table.code }),
+        x: item.x,
+        y: item.y,
+        width: item.width,
+        height: item.height,
+      })),
+      ...visualObjects.map((object) => ({
+        label: object.label,
+        x: object.x,
+        y: object.y,
+        width: object.width,
+        height: object.height,
+      })),
+    ].filter(
+      (item) =>
+        item.x - item.width / 2 < 0 ||
+        item.y - item.height / 2 < 0 ||
+        !Number.isFinite(item.x) ||
+        !Number.isFinite(item.y),
+    );
+
+    outOfBounds.forEach((item, index) => {
+      issues.push({
+        id: `bounds-${index}`,
+        label: t(
+          "floor.editorShell.validation.outOfBounds",
+          "Fora dos limites da planta: {{label}}",
+          { label: item.label },
+        ),
+        detail: t(
+          "floor.editorShell.validation.outOfBoundsHint",
+          "Arraste o item de volta para dentro do salão.",
+        ),
+      });
+    });
+
+    return issues;
+  }
+
+  function requestSaveLayout() {
+    if (saving || !dirty) return;
+
+    const issues = collectLayoutIssues();
+
+    if (issues.length > 0) {
+      setValidationIssues(issues);
+      return;
+    }
+
+    void handleSaveLayout();
+  }
+
+  /* Rascunho selecionado --------------------------------------------------- */
 
   function updateSelectedLayout(patch: Partial<TableLayout>) {
     if (!selectedTableId || selectedObjectId) return;
+
+    markHistory(
+      `table:${selectedTableId}:${Object.keys(patch).sort().join("+")}`,
+    );
 
     setDraftLayouts((current) => ({
       ...current,
@@ -1181,6 +1628,10 @@ export function FloorMapCanvas({
 
   function updateSelectedObject(patch: Partial<FloorObjectLayout>) {
     if (!selectedObjectId) return;
+
+    markHistory(
+      `object:${selectedObjectId}:${Object.keys(patch).sort().join("+")}`,
+    );
 
     setDraftObjects((current) => {
       const previous = current[selectedObjectId];
@@ -1199,28 +1650,45 @@ export function FloorMapCanvas({
     setDirty(true);
   }
 
-  function handleAddObject(type: string) {
-    const preset =
-      objectPresets.find((item) => item.type === type) ?? objectPresets[0];
-    const center = getViewportCenter();
+  /* Biblioteca de objetos --------------------------------------------------- */
+
+  function nextFreeTableCode() {
+    const used = new Set(
+      tables.map((table) => table.code.trim().toLowerCase()),
+    );
+    let candidate = tables.length + 1;
+
+    while (used.has(String(candidate).padStart(2, "0"))) candidate += 1;
+
+    return String(candidate).padStart(2, "0");
+  }
+
+  function addLibraryObject(
+    item: ObjectLibraryItem,
+    position?: { x: number; y: number },
+  ) {
+    const center = position ?? getViewportCenter();
     const id = createDraftObjectId();
+    const label =
+      editorObjectTypeLabel(t, item.type) ?? t("floor.common.objectFallback");
     const maxZIndex = Math.max(
       20,
-      ...visualTables.map((item) => item.zIndex),
-      ...visualObjects.map((item) => item.zIndex),
+      ...visualTables.map((entry) => entry.zIndex),
+      ...visualObjects.map((entry) => entry.zIndex),
     );
+
+    markHistory(`add:${id}`);
 
     setDraftObjects((current) => ({
       ...current,
       [id]: {
         id,
-        type: preset.type,
-        label:
-          objectTypeLabelOf(t, preset.type) ?? t("floor.common.objectFallback"),
-        x: snap(center.x),
-        y: snap(center.y),
-        width: preset.width,
-        height: preset.height,
+        type: item.type,
+        label,
+        x: snap(clamp(center.x, 20, canvasSize.width - 20)),
+        y: snap(clamp(center.y, 20, canvasSize.height - 20)),
+        width: item.width,
+        height: item.height,
         rotation: 0,
         zIndex: maxZIndex + 1,
         locked: false,
@@ -1233,10 +1701,88 @@ export function FloorMapCanvas({
     setMessage(null);
   }
 
+  function beginTableFromLibrary(
+    item: TableLibraryItem,
+    position?: { x: number; y: number },
+  ) {
+    const center = position ?? getViewportCenter();
+    const code = nextFreeTableCode();
+
+    setNewTableDraft({
+      code,
+      name: t("floor.common.table", { code }),
+      capacity: item.capacity,
+      minCapacity: 1,
+      x: snap(clamp(center.x, 40, canvasSize.width - 40)),
+      y: snap(clamp(center.y, 40, canvasSize.height - 40)),
+      width: item.width,
+      height: item.height,
+      shape: item.shape,
+    });
+    setShowCreateForm(true);
+    setMessage(null);
+  }
+
+  function handleLibraryItemClick(item: LibraryItem) {
+    if (item.kind === "table") {
+      beginTableFromLibrary(item);
+      return;
+    }
+
+    addLibraryObject(item);
+  }
+
+  function handleLibraryDragStart(
+    event: DragEvent<HTMLButtonElement>,
+    item: LibraryItem,
+  ) {
+    event.dataTransfer.setData(LIBRARY_DND_TYPE, JSON.stringify({ id: item.id }));
+    event.dataTransfer.effectAllowed = "copy";
+  }
+
+  function handleViewportDragOver(event: DragEvent<HTMLDivElement>) {
+    if (!editorMode) return;
+    if (!event.dataTransfer.types.includes(LIBRARY_DND_TYPE)) return;
+
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+  }
+
+  function handleViewportDrop(event: DragEvent<HTMLDivElement>) {
+    if (!editorMode) return;
+
+    const raw = event.dataTransfer.getData(LIBRARY_DND_TYPE);
+    if (!raw) return;
+
+    event.preventDefault();
+
+    let parsed: { id?: string } | null;
+
+    try {
+      parsed = JSON.parse(raw) as { id?: string };
+    } catch {
+      parsed = null;
+    }
+
+    const item = parsed?.id ? libraryItemById.get(parsed.id) : undefined;
+    if (!item) return;
+
+    const point = clientToStagePoint(event.clientX, event.clientY);
+
+    if (item.kind === "table") {
+      beginTableFromLibrary(item, point);
+      return;
+    }
+
+    addLibraryObject(item, point);
+  }
+
   function handleDuplicateSelectedObject() {
     if (!selectedObject) return;
 
     const id = createDraftObjectId();
+
+    markHistory(`duplicate:${id}`);
 
     setDraftObjects((current) => ({
       ...current,
@@ -1258,6 +1804,8 @@ export function FloorMapCanvas({
   function handleDeleteSelectedObject() {
     if (!selectedObjectId) return;
 
+    markHistory(`remove:${selectedObjectId}`);
+
     setDraftObjects((current) => {
       const next = { ...current };
       delete next[selectedObjectId];
@@ -1269,6 +1817,75 @@ export function FloorMapCanvas({
     setDirty(true);
     setMessage(t("floor.canvas.messages.objectRemoved"));
   }
+
+  // Mantém a versão mais recente do handler de atalhos disponível para o
+  // listener estável registrado quando o editor abre.
+  useEffect(() => {
+    editorKeysRef.current = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName ?? "";
+      const inField =
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        Boolean(target?.isContentEditable);
+      const mod = event.ctrlKey || event.metaKey;
+      const key = event.key;
+
+      if (mod && (key === "s" || key === "S")) {
+        event.preventDefault();
+        requestSaveLayout();
+        return;
+      }
+
+      if (inField) return;
+
+      if (mod && (key === "z" || key === "Z")) {
+        event.preventDefault();
+        if (event.shiftKey) redoLayoutChange();
+        else undoLayoutChange();
+        return;
+      }
+
+      if (mod && (key === "y" || key === "Y")) {
+        event.preventDefault();
+        redoLayoutChange();
+        return;
+      }
+
+      if (mod && (key === "d" || key === "D")) {
+        if (selectedObject) {
+          event.preventDefault();
+          handleDuplicateSelectedObject();
+        }
+        return;
+      }
+
+      if (mod) return;
+
+      if (key === "Delete" || key === "Backspace") {
+        if (selectedObjectId) {
+          event.preventDefault();
+          handleDeleteSelectedObject();
+        }
+        return;
+      }
+
+      if (key === "v" || key === "V") setEditorTool("select");
+      else if (key === "h" || key === "H") setEditorTool("pan");
+      else if (key === "g" || key === "G") setSnapToGrid((current) => !current);
+      else if (key === "b" || key === "B") {
+        setLibraryCollapsed((current) => !current);
+      } else if (key === "+" || key === "=") zoomBy(0.1);
+      else if (key === "-") zoomBy(-0.1);
+      else if (key === "0") fitStageToViewport();
+      else if (key === "Escape") {
+        if (validationIssues) setValidationIssues(null);
+        else if (showCreateForm) setShowCreateForm(false);
+        else if (selectedObjectId) setSelectedObjectId(null);
+      }
+    };
+  });
 
   function zoomBy(delta: number) {
     setAutoFit(false);
@@ -1366,6 +1983,10 @@ export function FloorMapCanvas({
       originRotation: layout.rotation,
       startAngle: Math.atan2(stagePoint.y - layout.y, stagePoint.x - layout.x),
       moved: false,
+      history: {
+        layouts: draftStateRef.current.layouts,
+        objects: draftStateRef.current.objects,
+      },
     };
 
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -1421,6 +2042,14 @@ export function FloorMapCanvas({
 
     if (!pointer.moved && distance < DRAG_THRESHOLD) {
       return;
+    }
+
+    // Primeiro movimento real do arraste: registra o estado anterior para o
+    // desfazer (um passo por gesto, não por pixel).
+    if (!pointer.moved && pointer.history) {
+      pushHistorySnapshot(pointer.history);
+      lastHistoryMarkRef.current = { key: "", at: 0 };
+      pointer.history = undefined;
     }
 
     pointer.moved = true;
@@ -1613,19 +2242,17 @@ export function FloorMapCanvas({
       ].join(" ")}
       aria-busy={saving || activeMapQuery.isLoading}
     >
-      <div className="floor-map-toolbar">
-        <div>
-          <strong>{t("floor.canvas.toolbar.title")}</strong>
-          <span>
-            {t("floor.canvas.toolbar.tables", { count: tables.length })} ·{" "}
-            {t("floor.canvas.toolbar.areas", { count: areaCount || 1 })} ·{" "}
-            {editorMode
-              ? t("floor.canvas.toolbar.modeEdit")
-              : t("floor.canvas.toolbar.modeLive")}
-          </span>
-        </div>
+      {!editorMode && (
+        <div className="floor-map-toolbar">
+          <div>
+            <strong>{t("floor.canvas.toolbar.title")}</strong>
+            <span>
+              {t("floor.canvas.toolbar.tables", { count: tables.length })} ·{" "}
+              {t("floor.canvas.toolbar.areas", { count: areaCount || 1 })} ·{" "}
+              {t("floor.canvas.toolbar.modeLive")}
+            </span>
+          </div>
 
-        {!editorMode && (
           <div
             className="gmap-mode-toggle"
             role="group"
@@ -1659,40 +2286,38 @@ export function FloorMapCanvas({
               {t("floor.canvas.toolbar.heat")}
             </button>
           </div>
-        )}
 
-        {!editorMode && viewMode === "heatmap" && (
-          <div
-            className="gmap-heat-filter"
-            role="group"
-            aria-label={t("floor.canvas.toolbar.heatAria")}
-            title={heatModeHint[heatMode]}
-          >
-            {(
-              ["consumo", "permanencia", "atraso", "movimento"] as HeatMode[]
-            ).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                className={heatMode === mode ? "is-active" : ""}
-                aria-pressed={heatMode === mode}
-                onClick={() => setHeatMode(mode)}
-              >
-                {heatModeLabel[mode]}
-              </button>
-            ))}
-          </div>
-        )}
+          {viewMode === "heatmap" && (
+            <div
+              className="gmap-heat-filter"
+              role="group"
+              aria-label={t("floor.canvas.toolbar.heatAria")}
+              title={heatModeHint[heatMode]}
+            >
+              {(
+                ["consumo", "permanencia", "atraso", "movimento"] as HeatMode[]
+              ).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  className={heatMode === mode ? "is-active" : ""}
+                  aria-pressed={heatMode === mode}
+                  onClick={() => setHeatMode(mode)}
+                >
+                  {heatModeLabel[mode]}
+                </button>
+              ))}
+            </div>
+          )}
 
-        <div className="floor-map-editor-actions">
-          <span className="floor-map-toolbar-badge">
-            <Layers3 size={14} />
-            {t("floor.canvas.toolbar.layoutVersion", {
-              version: activeMap?.version ?? 1,
-            })}
-          </span>
+          <div className="floor-map-editor-actions">
+            <span className="floor-map-toolbar-badge">
+              <Layers3 size={14} />
+              {t("floor.canvas.toolbar.layoutVersion", {
+                version: activeMap?.version ?? 1,
+              })}
+            </span>
 
-          {!editorMode && (
             <button
               className={`map-action-button${focusMode ? " is-primary" : ""}`}
               onClick={() => setFocusMode((current) => !current)}
@@ -1707,62 +2332,243 @@ export function FloorMapCanvas({
                 ? t("floor.canvas.toolbar.exitFocus")
                 : t("floor.canvas.toolbar.focus")}
             </button>
-          )}
 
-          {!editorMode && canEdit && (
-            <button
-              className="map-action-button is-primary"
-              onClick={() => setEditorMode(true)}
-              disabled={saving}
-            >
-              <Edit3 size={15} />
-              {t("floor.canvas.toolbar.editMap")}
-            </button>
-          )}
-
-          {editorMode && (
-            <>
-              <button
-                className="map-action-button"
-                onClick={() => setShowCreateForm((current) => !current)}
-                disabled={saving}
-              >
-                <Plus size={15} />
-                {t("floor.canvas.toolbar.newTable")}
-              </button>
-
-              <button
-                className="map-action-button"
-                onClick={handleRearrange}
-                disabled={saving}
-              >
-                <Undo2 size={15} />
-                {t("floor.canvas.toolbar.rearrange")}
-              </button>
-
-              <button
-                className="map-action-button"
-                onClick={cancelEditing}
-                disabled={saving}
-              >
-                <X size={15} />
-                {t("floor.canvas.toolbar.cancel")}
-              </button>
-
+            {canEdit && (
               <button
                 className="map-action-button is-primary"
-                onClick={() => void handleSaveLayout()}
-                disabled={saving || !dirty}
+                onClick={() => setEditorMode(true)}
+                disabled={saving}
               >
-                <Save size={15} />
-                {saving
-                  ? t("floor.canvas.toolbar.saving")
-                  : t("floor.canvas.toolbar.saveLayout")}
+                <Edit3 size={15} />
+                {t("floor.canvas.toolbar.editMap")}
               </button>
-            </>
-          )}
+            )}
+          </div>
         </div>
-      </div>
+      )}
+
+      {editorMode && (
+        <div
+          className="editor-shell-topbar"
+          role="toolbar"
+          aria-label={t(
+            "floor.editorShell.toolbarAria",
+            "Ferramentas do editor de planta",
+          )}
+        >
+          <div className="editor-shell-cluster is-lead">
+            <button
+              type="button"
+              className="editor-shell-tool"
+              onClick={() => setLibraryCollapsed((current) => !current)}
+              aria-pressed={!libraryCollapsed}
+              title={
+                libraryCollapsed
+                  ? t("floor.editorShell.showLibrary", "Mostrar biblioteca (B)")
+                  : t("floor.editorShell.hideLibrary", "Recolher biblioteca (B)")
+              }
+            >
+              {libraryCollapsed ? (
+                <PanelLeftOpen size={16} />
+              ) : (
+                <PanelLeftClose size={16} />
+              )}
+            </button>
+            <div className="editor-shell-title">
+              <strong>{t("floor.editorShell.title", "Editor de planta")}</strong>
+              <small>
+                {activeMap?.name ?? t("floor.common.mainArea")} ·{" "}
+                {t("floor.canvas.toolbar.layoutVersion", {
+                  version: activeMap?.version ?? 1,
+                })}
+              </small>
+            </div>
+          </div>
+
+          <div className="editor-shell-cluster is-tools">
+            <div
+              className="editor-shell-group"
+              role="group"
+              aria-label={t("floor.editorShell.toolsAria", "Ferramentas")}
+            >
+              <button
+                type="button"
+                className={`editor-shell-tool${editorTool === "select" ? " is-active" : ""}`}
+                aria-pressed={editorTool === "select"}
+                onClick={() => setEditorTool("select")}
+                title={t("floor.editorShell.selectTool", "Selecionar (V)")}
+              >
+                <MousePointer2 size={15} />
+              </button>
+              <button
+                type="button"
+                className={`editor-shell-tool${editorTool === "pan" ? " is-active" : ""}`}
+                aria-pressed={editorTool === "pan"}
+                onClick={() => setEditorTool("pan")}
+                title={t("floor.editorShell.panTool", "Mover a tela (H)")}
+              >
+                <Hand size={15} />
+              </button>
+            </div>
+
+            <div
+              className="editor-shell-group"
+              role="group"
+              aria-label={t("floor.editorShell.editAria", "Edição")}
+            >
+              <button
+                type="button"
+                className="editor-shell-tool"
+                onClick={handleDuplicateSelectedObject}
+                disabled={!selectedObject || saving}
+                title={t(
+                  "floor.editorShell.duplicate",
+                  "Duplicar objeto selecionado (Ctrl+D) — mesas não podem ser duplicadas",
+                )}
+              >
+                <Copy size={15} />
+              </button>
+              <button
+                type="button"
+                className="editor-shell-tool is-danger"
+                onClick={() => {
+                  if (selectedObjectId) handleDeleteSelectedObject();
+                  else if (selectedTable) void handleDeleteSelectedTable();
+                }}
+                disabled={(!selectedObjectId && !selectedTable) || saving}
+                title={t(
+                  "floor.editorShell.delete",
+                  "Excluir selecionado (Delete)",
+                )}
+              >
+                <Trash2 size={15} />
+              </button>
+            </div>
+
+            <div
+              className="editor-shell-group"
+              role="group"
+              aria-label={t("floor.editorShell.historyAria", "Histórico")}
+            >
+              <button
+                type="button"
+                className="editor-shell-tool"
+                onClick={undoLayoutChange}
+                disabled={historySize.past === 0 || saving}
+                title={t("floor.editorShell.undo", "Desfazer (Ctrl+Z)")}
+              >
+                <Undo2 size={15} />
+              </button>
+              <button
+                type="button"
+                className="editor-shell-tool"
+                onClick={redoLayoutChange}
+                disabled={historySize.future === 0 || saving}
+                title={t("floor.editorShell.redo", "Refazer (Ctrl+Shift+Z)")}
+              >
+                <Redo2 size={15} />
+              </button>
+            </div>
+
+            <div
+              className="editor-shell-group"
+              role="group"
+              aria-label={t("floor.editorShell.zoomAria", "Zoom")}
+            >
+              <button
+                type="button"
+                className="editor-shell-tool"
+                onClick={() => zoomBy(-0.1)}
+                title={t("floor.editorShell.zoomOut", "Afastar (-)")}
+              >
+                <ZoomOut size={15} />
+              </button>
+              <strong className="editor-shell-zoom">
+                {Math.round(zoom * 100)}%
+              </strong>
+              <button
+                type="button"
+                className="editor-shell-tool"
+                onClick={() => zoomBy(0.1)}
+                title={t("floor.editorShell.zoomIn", "Aproximar (+)")}
+              >
+                <ZoomIn size={15} />
+              </button>
+              <button
+                type="button"
+                className="editor-shell-tool"
+                onClick={fitStageToViewport}
+                title={t("floor.editorShell.fit", "Encaixar a planta na tela (0)")}
+              >
+                <Maximize2 size={15} />
+              </button>
+            </div>
+
+            <div
+              className="editor-shell-group"
+              role="group"
+              aria-label={t("floor.editorShell.gridAria", "Grade")}
+            >
+              <button
+                type="button"
+                className={`editor-shell-tool${snapToGrid ? " is-active" : ""}`}
+                aria-pressed={snapToGrid}
+                onClick={() => setSnapToGrid((current) => !current)}
+                title={t("floor.editorShell.snap", "Encaixar na grade (G)")}
+              >
+                <Magnet size={15} />
+              </button>
+              <input
+                type="number"
+                className="editor-shell-grid-size"
+                min={4}
+                max={80}
+                aria-label={t("floor.canvas.hint.gridSizeAria")}
+                title={t(
+                  "floor.editorShell.gridSize",
+                  "Tamanho da grade (px)",
+                )}
+                value={gridSize}
+                onChange={(event) => setGridSize(Number(event.target.value))}
+              />
+            </div>
+          </div>
+
+          <div className="editor-shell-cluster is-actions">
+            <span
+              className={`editor-shell-status${dirty ? " is-dirty" : ""}`}
+              role="status"
+            >
+              <i aria-hidden="true" />
+              {dirty
+                ? t("floor.editorShell.unsaved", "Alterações não salvas")
+                : t("floor.editorShell.saved", "Tudo salvo")}
+            </span>
+            <button
+              type="button"
+              className="editor-shell-save"
+              onClick={requestSaveLayout}
+              disabled={saving || !dirty}
+              title={t("floor.editorShell.saveTitle", "Salvar planta (Ctrl+S)")}
+            >
+              <Save size={15} />
+              {saving
+                ? t("floor.canvas.toolbar.saving")
+                : t("floor.editorShell.save", "Salvar planta")}
+            </button>
+            <button
+              type="button"
+              className="editor-shell-exit"
+              onClick={handleExitEditor}
+              disabled={saving}
+              title={t("floor.editorShell.exitTitle", "Sair do editor")}
+            >
+              <LogOut size={15} />
+              {t("floor.editorShell.exit", "Sair")}
+            </button>
+          </div>
+        </div>
+      )}
 
       {!editorMode && (
         <div className="floor-operation-strip">
@@ -1865,201 +2671,213 @@ export function FloorMapCanvas({
         </div>
       )}
 
-      {editorMode && (
-        <div className="floor-edit-hint">
-          <Grip size={16} />
-          <span>{t("floor.canvas.hint.drag")}</span>
-          <div
-            className="floor-tool-toggle"
-            role="toolbar"
-            aria-label={t("floor.canvas.hint.toolAria")}
+      {editorMode && showCreateForm && (
+        <div
+          className="editor-shell-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t("floor.canvas.create.title")}
+        >
+          <form
+            className="floor-create-card editor-shell-dialog"
+            onSubmit={handleCreateTable}
           >
-            <button
-              className={editorTool === "select" ? "is-active" : ""}
-              aria-pressed={editorTool === "select"}
-              onClick={() => setEditorTool("select")}
-              title={t("floor.canvas.hint.selectTitle")}
-              type="button"
-            >
-              <MousePointer2 size={15} />
+            <div className="editor-shell-dialog-head">
+              <div>
+                <span className="panel-kicker">
+                  {t("floor.canvas.create.kicker")}
+                </span>
+                <strong>{t("floor.canvas.create.title")}</strong>
+              </div>
+              <button
+                type="button"
+                className="editor-shell-tool"
+                onClick={() => setShowCreateForm(false)}
+                aria-label={t("floor.editorShell.close", "Fechar")}
+                title={t("floor.editorShell.close", "Fechar")}
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <label>
+              {t("floor.canvas.create.code")}
+              <input
+                value={newTableDraft.code}
+                onChange={(event) =>
+                  setNewTableDraft((current) => ({
+                    ...current,
+                    code: event.target.value,
+                  }))
+                }
+              />
+            </label>
+
+            <label>
+              {t("floor.canvas.create.name")}
+              <input
+                value={newTableDraft.name}
+                onChange={(event) =>
+                  setNewTableDraft((current) => ({
+                    ...current,
+                    name: event.target.value,
+                  }))
+                }
+              />
+            </label>
+
+            <label>
+              {t("floor.canvas.create.seats")}
+              <input
+                type="number"
+                min={1}
+                value={newTableDraft.capacity}
+                onChange={(event) =>
+                  setNewTableDraft((current) => ({
+                    ...current,
+                    capacity: Number(event.target.value),
+                  }))
+                }
+              />
+            </label>
+
+            <label>
+              {t("floor.canvas.create.min")}
+              <input
+                type="number"
+                min={1}
+                value={newTableDraft.minCapacity}
+                onChange={(event) =>
+                  setNewTableDraft((current) => ({
+                    ...current,
+                    minCapacity: Number(event.target.value),
+                  }))
+                }
+              />
+            </label>
+
+            <label>
+              {t("floor.canvas.create.shape")}
+              <select
+                value={newTableDraft.shape}
+                onChange={(event) =>
+                  setNewTableDraft((current) => ({
+                    ...current,
+                    shape: event.target.value,
+                  }))
+                }
+              >
+                {shapeValues.map((value) => (
+                  <option key={value} value={value}>
+                    {shapeLabelOf(t, value)}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <p className="editor-shell-dialog-note">
+              {t(
+                "floor.editorShell.createNote",
+                "A mesa é criada de verdade e já entra na planta no ponto escolhido.",
+              )}
+            </p>
+
+            <button type="submit" disabled={saving}>
+              <Plus size={16} />
+              {t("floor.canvas.create.submit")}
             </button>
-            <button
-              className={editorTool === "pan" ? "is-active" : ""}
-              aria-pressed={editorTool === "pan"}
-              onClick={() => setEditorTool("pan")}
-              title={t("floor.canvas.hint.panTitle")}
-              type="button"
-            >
-              <Hand size={15} />
-            </button>
-          </div>
-          <label>
-            <input
-              type="checkbox"
-              checked={snapToGrid}
-              onChange={(event) => setSnapToGrid(event.target.checked)}
-            />
-            {t("floor.canvas.hint.snap")}
-          </label>
-          <input
-            type="number"
-            min={4}
-            max={80}
-            aria-label={t("floor.canvas.hint.gridSizeAria")}
-            value={gridSize}
-            onChange={(event) => setGridSize(Number(event.target.value))}
-          />
-          <div
-            className="floor-zoom-controls"
-            role="toolbar"
-            aria-label={t("floor.canvas.hint.zoomAria")}
-          >
-            <button
-              type="button"
-              onClick={() => zoomBy(-0.1)}
-              title={t("floor.canvas.strip.zoomOut")}
-            >
-              <ZoomOut size={15} />
-            </button>
-            <strong>{Math.round(zoom * 100)}%</strong>
-            <button
-              type="button"
-              onClick={() => zoomBy(0.1)}
-              title={t("floor.canvas.strip.zoomIn")}
-            >
-              <ZoomIn size={15} />
-            </button>
-            <button
-              type="button"
-              onClick={fitStageToViewport}
-              title={t("floor.canvas.strip.fit")}
-            >
-              <Maximize2 size={15} />
-            </button>
-          </div>
+          </form>
         </div>
       )}
 
-      {editorMode && (
+      {editorMode && validationIssues && (
         <div
-          className="floor-object-palette"
-          role="toolbar"
-          aria-label={t("floor.canvas.palette.aria")}
+          className="editor-shell-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t(
+            "floor.editorShell.validation.title",
+            "Revise antes de salvar",
+          )}
         >
-          <span className="panel-kicker">
-            {t("floor.canvas.palette.kicker")}
-          </span>
-          <div>
-            {objectPresets.map((preset) => (
+          <div className="editor-shell-dialog is-validation">
+            <div className="editor-shell-dialog-head">
+              <div>
+                <span className="panel-kicker is-warning">
+                  <AlertTriangle size={13} />
+                  {t("floor.editorShell.validation.kicker", "Validação")}
+                </span>
+                <strong>
+                  {t(
+                    "floor.editorShell.validation.title",
+                    "Revise antes de salvar",
+                  )}
+                </strong>
+              </div>
               <button
-                key={preset.type}
                 type="button"
-                onClick={() => handleAddObject(preset.type)}
+                className="editor-shell-tool"
+                onClick={() => setValidationIssues(null)}
+                aria-label={t("floor.editorShell.close", "Fechar")}
+                title={t("floor.editorShell.close", "Fechar")}
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <p className="editor-shell-dialog-note">
+              {t(
+                "floor.editorShell.validation.summary",
+                "Encontramos {{total}} ponto(s) que merecem atenção. Você pode corrigir agora ou salvar assim mesmo.",
+                { total: validationIssues.length },
+              )}
+            </p>
+
+            <ul className="editor-shell-issues">
+              {validationIssues.map((issue) => (
+                <li key={issue.id}>
+                  <strong>{issue.label}</strong>
+                  <span>{issue.detail}</span>
+                </li>
+              ))}
+            </ul>
+
+            <div className="editor-shell-dialog-actions">
+              <button
+                type="button"
+                onClick={() => setValidationIssues(null)}
+              >
+                {t(
+                  "floor.editorShell.validation.keepEditing",
+                  "Continuar editando",
+                )}
+              </button>
+              <button
+                type="button"
+                className="is-primary"
+                onClick={() => {
+                  setValidationIssues(null);
+                  void handleSaveLayout();
+                }}
                 disabled={saving}
               >
-                <Plus size={14} />
-                {objectTypeLabelOf(t, preset.type) ??
-                  t("floor.common.objectFallback")}
+                <Save size={15} />
+                {t(
+                  "floor.editorShell.validation.saveAnyway",
+                  "Salvar assim mesmo",
+                )}
               </button>
-            ))}
+            </div>
           </div>
         </div>
-      )}
-
-      {editorMode && showCreateForm && (
-        <form className="floor-create-card" onSubmit={handleCreateTable}>
-          <div>
-            <span className="panel-kicker">
-              {t("floor.canvas.create.kicker")}
-            </span>
-            <strong>{t("floor.canvas.create.title")}</strong>
-          </div>
-
-          <label>
-            {t("floor.canvas.create.code")}
-            <input
-              value={newTableDraft.code}
-              onChange={(event) =>
-                setNewTableDraft((current) => ({
-                  ...current,
-                  code: event.target.value,
-                }))
-              }
-            />
-          </label>
-
-          <label>
-            {t("floor.canvas.create.name")}
-            <input
-              value={newTableDraft.name}
-              onChange={(event) =>
-                setNewTableDraft((current) => ({
-                  ...current,
-                  name: event.target.value,
-                }))
-              }
-            />
-          </label>
-
-          <label>
-            {t("floor.canvas.create.seats")}
-            <input
-              type="number"
-              min={1}
-              value={newTableDraft.capacity}
-              onChange={(event) =>
-                setNewTableDraft((current) => ({
-                  ...current,
-                  capacity: Number(event.target.value),
-                }))
-              }
-            />
-          </label>
-
-          <label>
-            {t("floor.canvas.create.min")}
-            <input
-              type="number"
-              min={1}
-              value={newTableDraft.minCapacity}
-              onChange={(event) =>
-                setNewTableDraft((current) => ({
-                  ...current,
-                  minCapacity: Number(event.target.value),
-                }))
-              }
-            />
-          </label>
-
-          <label>
-            {t("floor.canvas.create.shape")}
-            <select
-              value={newTableDraft.shape}
-              onChange={(event) =>
-                setNewTableDraft((current) => ({
-                  ...current,
-                  shape: event.target.value,
-                }))
-              }
-            >
-              {shapeValues.map((value) => (
-                <option key={value} value={value}>
-                  {shapeLabelOf(t, value)}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <button type="submit" disabled={saving}>
-            <Plus size={16} />
-            {t("floor.canvas.create.submit")}
-          </button>
-        </form>
       )}
 
       <div
         className={[
-          editorMode ? "floor-map-layout" : "floor-map-layout is-command",
+          editorMode
+            ? "floor-map-layout editor-shell-body"
+            : "floor-map-layout is-command",
+          editorMode && libraryCollapsed ? "is-library-collapsed" : "",
           !editorMode && intelCollapsed ? "is-intel-collapsed" : "",
         ].join(" ")}
         style={
@@ -2068,6 +2886,120 @@ export function FloorMapCanvas({
           } as CSSProperties
         }
       >
+        {editorMode && !libraryCollapsed && (
+          <aside
+            className="editor-shell-library"
+            aria-label={t(
+              "floor.editorShell.libraryAria",
+              "Biblioteca de objetos da planta",
+            )}
+          >
+            <header className="editor-shell-library-head">
+              <strong>{t("floor.editorShell.library", "Biblioteca")}</strong>
+              <button
+                type="button"
+                className="editor-shell-tool"
+                onClick={() => setLibraryCollapsed(true)}
+                aria-label={t(
+                  "floor.editorShell.hideLibrary",
+                  "Recolher biblioteca (B)",
+                )}
+                title={t(
+                  "floor.editorShell.hideLibrary",
+                  "Recolher biblioteca (B)",
+                )}
+              >
+                <PanelLeftClose size={15} />
+              </button>
+            </header>
+            <p className="editor-shell-library-hint">
+              {t(
+                "floor.editorShell.libraryHint",
+                "Clique para adicionar no centro ou arraste para o ponto exato.",
+              )}
+            </p>
+
+            <div className="editor-shell-library-groups">
+              {libraryCategories.map((category) => {
+                const CategoryIcon = category.icon;
+
+                return (
+                  <section
+                    key={category.key}
+                    className="editor-shell-lib-group"
+                  >
+                    <h4>
+                      <CategoryIcon size={13} />
+                      {t(category.labelKey, category.labelDefault)}
+                    </h4>
+                    <div className="editor-shell-lib-items">
+                      {category.items.map((item) => {
+                        const ItemIcon = item.icon;
+                        const label = libraryItemLabel(t, item);
+
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            draggable
+                            onDragStart={(event) =>
+                              handleLibraryDragStart(event, item)
+                            }
+                            onClick={() => handleLibraryItemClick(item)}
+                            disabled={saving}
+                            title={t(
+                              "floor.editorShell.libraryItemTitle",
+                              "{{label}} — clique para adicionar ou arraste para o salão",
+                              { label },
+                            )}
+                          >
+                            <ItemIcon size={15} />
+                            <span>{label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {category.key === "tables" && (
+                      <button
+                        type="button"
+                        className="editor-shell-lib-utility"
+                        onClick={handleRearrange}
+                        disabled={saving}
+                        title={t(
+                          "floor.editorShell.rearrangeTitle",
+                          "Redistribui todas as mesas em grade — dá para desfazer",
+                        )}
+                      >
+                        <Undo2 size={14} />
+                        {t(
+                          "floor.editorShell.rearrange",
+                          "Reorganizar mesas em grade",
+                        )}
+                      </button>
+                    )}
+                  </section>
+                );
+              })}
+            </div>
+          </aside>
+        )}
+
+        {editorMode && libraryCollapsed && (
+          <button
+            type="button"
+            className="editor-shell-library-rail"
+            onClick={() => setLibraryCollapsed(false)}
+            aria-label={t(
+              "floor.editorShell.showLibrary",
+              "Mostrar biblioteca (B)",
+            )}
+            title={t("floor.editorShell.showLibrary", "Mostrar biblioteca (B)")}
+          >
+            <PanelLeftOpen size={16} />
+            <span>{t("floor.editorShell.library", "Biblioteca")}</span>
+          </button>
+        )}
+
         <div
           className={[
             "floor-map-viewport",
@@ -2075,6 +3007,8 @@ export function FloorMapCanvas({
             editorTool === "pan" ? "is-pan-tool" : "",
           ].join(" ")}
           ref={viewportRef}
+          onDragOver={handleViewportDragOver}
+          onDrop={handleViewportDrop}
         >
           <div
             className="floor-map-stage-wrap"
@@ -2146,10 +3080,11 @@ export function FloorMapCanvas({
               {visualObjects.map((object) => {
                 const ObjectIcon = objectTypeIcons[object.type];
                 const isSlim = object.height <= 30 || object.width <= 30;
-                const areaSignal = getObjectAreaSignal(
-                  object.type,
-                  floorCockpit.areaSignals,
-                );
+                // No editor não existe dado operacional: sinais de área ficam
+                // restritos à visão de operação.
+                const areaSignal = editorMode
+                  ? null
+                  : getObjectAreaSignal(object.type, floorCockpit.areaSignals);
 
                 return (
                   <button
@@ -2206,7 +3141,7 @@ export function FloorMapCanvas({
                       </span>
                     </span>
 
-                    {object.type === "kitchen" && (
+                    {!editorMode && object.type === "kitchen" && (
                       <span className="gmap-steam" aria-hidden="true">
                         <i />
                         <i />
@@ -2214,13 +3149,15 @@ export function FloorMapCanvas({
                       </span>
                     )}
 
-                    {object.type === "bar" && (
+                    {!editorMode && object.type === "bar" && (
                       <span className="gmap-shine" aria-hidden="true" />
                     )}
 
-                    {(object.type === "entrance" || object.type === "door") && (
-                      <span className="gmap-door-glow" aria-hidden="true" />
-                    )}
+                    {!editorMode &&
+                      (object.type === "entrance" ||
+                        object.type === "door") && (
+                        <span className="gmap-door-glow" aria-hidden="true" />
+                      )}
 
                     {editorMode && object.locked && (
                       <span className="gmap-lock">
@@ -2258,7 +3195,11 @@ export function FloorMapCanvas({
               })}
 
               {visualTables.map((item) => {
-                const operational = getTableOperationalMeta(item.table);
+                // Regra do editor: planta é desenho, não operação. Nenhum
+                // timer, pedido ou status em tempo real aparece aqui.
+                const operational = editorMode
+                  ? null
+                  : getTableOperationalMeta(item.table);
                 const seats = seatPositions(
                   item.shape,
                   item.width,
@@ -2273,11 +3214,15 @@ export function FloorMapCanvas({
                   hasActiveFilter &&
                   !matchedTableIds.has(item.table.id);
                 const status = item.table.status;
-                const intel = riskById.get(item.table.id);
+                const intel = editorMode
+                  ? undefined
+                  : riskById.get(item.table.id);
                 const needsAttention = Boolean(
                   intel && intel.risk.level !== "calm",
                 );
-                const cockpitAction = actionByTableId.get(item.table.id);
+                const cockpitAction = editorMode
+                  ? undefined
+                  : actionByTableId.get(item.table.id);
                 const priority =
                   cockpitAction?.priority ??
                   priorityFromRisk(intel?.risk.level);
@@ -2293,7 +3238,7 @@ export function FloorMapCanvas({
                     className={[
                       "gmap-table",
                       `shape-${item.shape}`,
-                      statusClass(status),
+                      editorMode ? "is-editor-node" : statusClass(status),
                       intel ? `risk-${intel.risk.level}` : "",
                       !editorMode && needsAttention ? "is-attention" : "",
                       !selectedObjectId && selectedTableId === item.table.id
@@ -2326,7 +3271,9 @@ export function FloorMapCanvas({
                       label: item.table.name ?? tableLabel,
                     })}
                   >
-                    <span className="gmap-halo" aria-hidden="true" />
+                    {!editorMode && (
+                      <span className="gmap-halo" aria-hidden="true" />
+                    )}
 
                     <span className="gmap-seats" aria-hidden="true">
                       {seats.map((seat, index) => (
@@ -2342,9 +3289,14 @@ export function FloorMapCanvas({
 
                     <span className="gmap-top">
                       <strong>{tableLabel}</strong>
-                      <small>{shortStatusLabelOf(t, status)}</small>
-                      {(branchSettings?.showCustomerNameOnOccupiedTable ??
-                        false) &&
+                      <small>
+                        {editorMode
+                          ? shapeLabelOf(t, item.shape)
+                          : shortStatusLabelOf(t, status)}
+                      </small>
+                      {!editorMode &&
+                        (branchSettings?.showCustomerNameOnOccupiedTable ??
+                          false) &&
                         operational?.customerName && (
                           <span className="gmap-customer">
                             {operational.customerName}
@@ -2411,7 +3363,7 @@ export function FloorMapCanvas({
                       </span>
                     )}
 
-                    {status === "BLOCKED" && (
+                    {!editorMode && status === "BLOCKED" && (
                       <span className="gmap-blocked-veil" aria-hidden="true">
                         <Lock size={15} />
                       </span>
@@ -2521,22 +3473,29 @@ export function FloorMapCanvas({
 
         {editorMode && (
           <aside
-            className="floor-inspector"
+            className="floor-inspector editor-shell-props"
             aria-label={t("floor.canvas.inspector.aria")}
           >
-            {editorMode && selectedObject ? (
+            {selectedObject ? (
               <div className="selected-table-panel floor-object-inspector">
                 <div className="selected-status-orb is-object">
-                  <Layers3 size={24} />
+                  {(() => {
+                    const OrbIcon =
+                      objectTypeIcons[selectedObject.type] ?? Layers3;
+
+                    return <OrbIcon size={24} />;
+                  })()}
                 </div>
 
                 <div>
                   <span className="panel-kicker">
-                    {t("floor.canvas.inspector.objectKicker")}
+                    {selectedObject.type === "area"
+                      ? t("floor.editorShell.props.zoneKicker", "Zona do salão")
+                      : t("floor.canvas.inspector.objectKicker")}
                   </span>
                   <h3>{selectedObject.label}</h3>
                   <p>
-                    {objectTypeLabelOf(t, selectedObject.type) ??
+                    {editorObjectTypeLabel(t, selectedObject.type) ??
                       t("floor.objectType.salonObject")}
                   </p>
                 </div>
@@ -2545,7 +3504,7 @@ export function FloorMapCanvas({
                   <InfoTile
                     label={t("floor.canvas.inspector.type")}
                     value={
-                      objectTypeLabelOf(t, selectedObject.type) ??
+                      editorObjectTypeLabel(t, selectedObject.type) ??
                       selectedObject.type
                     }
                   />
@@ -2581,26 +3540,31 @@ export function FloorMapCanvas({
                       />
                     </label>
 
-                    <label>
-                      <span>{t("floor.canvas.inspector.type")}</span>
-                      <select
-                        value={selectedObject.type}
-                        onChange={(event) =>
-                          updateSelectedObject({
-                            type: event.target.value,
-                            label:
-                              objectTypeLabelOf(t, event.target.value) ??
-                              selectedObject.label,
-                          })
-                        }
-                      >
-                        {Object.keys(objectTypeKeys).map((value) => (
-                          <option key={value} value={value}>
-                            {objectTypeLabelOf(t, value)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                    {selectedObject.type !== "area" && (
+                      <label>
+                        <span>{t("floor.canvas.inspector.type")}</span>
+                        <select
+                          value={selectedObject.type}
+                          onChange={(event) =>
+                            updateSelectedObject({
+                              type: event.target.value,
+                              label:
+                                editorObjectTypeLabel(t, event.target.value) ??
+                                selectedObject.label,
+                            })
+                          }
+                        >
+                          {(inspectorObjectTypes.includes(selectedObject.type)
+                            ? inspectorObjectTypes
+                            : [selectedObject.type, ...inspectorObjectTypes]
+                          ).map((value) => (
+                            <option key={value} value={value}>
+                              {editorObjectTypeLabel(t, value) ?? value}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
                   </div>
                 </div>
 
@@ -2754,33 +3718,34 @@ export function FloorMapCanvas({
               </div>
             ) : selectedTable ? (
               <div className="selected-table-panel">
-                <div
-                  className={`selected-status-orb ${statusClass(selectedTable.status)}`}
-                >
+                <div className="selected-status-orb is-table">
                   <Armchair size={24} />
                 </div>
 
                 <div>
                   <span className="panel-kicker">
-                    {editorMode
-                      ? t("floor.canvas.inspector.tableEditorKicker")
-                      : t("floor.canvas.inspector.tableSelectedKicker")}
+                    {t("floor.canvas.inspector.tableEditorKicker")}
                   </span>
                   <h3>
                     {selectedTable.name ??
                       t("floor.common.table", { code: selectedTable.code })}
                   </h3>
-                  <p>{statusHintOf(t, selectedTable.status)}</p>
+                  <p>
+                    {t(
+                      "floor.editorShell.props.tableSummary",
+                      "Código {{code}} · {{seats}} lugares",
+                      {
+                        code: selectedTable.code,
+                        seats: selectedTable.capacity,
+                      },
+                    )}
+                  </p>
                 </div>
 
                 <div className="selected-table-grid">
                   <InfoTile
                     label={t("floor.canvas.inspector.code")}
                     value={selectedTable.code}
-                  />
-                  <InfoTile
-                    label={t("floor.canvas.inspector.status")}
-                    value={statusLabelOf(t, selectedTable.status)}
                   />
                   <InfoTile
                     label={t("floor.canvas.inspector.capacity")}
@@ -2795,9 +3760,15 @@ export function FloorMapCanvas({
                       t("floor.canvas.inspector.noArea")
                     }
                   />
+                  {selectedVisualTable && (
+                    <InfoTile
+                      label={t("floor.canvas.create.shape")}
+                      value={shapeLabelOf(t, selectedVisualTable.shape)}
+                    />
+                  )}
                 </div>
 
-                {editorMode && selectedVisualTable && (
+                {selectedVisualTable && (
                   <>
                     <div className="floor-editor-section">
                       <span className="panel-kicker">
@@ -3042,29 +4013,6 @@ export function FloorMapCanvas({
                   </>
                 )}
 
-                {!editorMode && selectedTable.sessions?.[0] && (
-                  <div className="session-mini-card">
-                    <Users size={18} />
-                    <div>
-                      <strong>{t("floor.canvas.inspector.sessionOpen")}</strong>
-                      <span>
-                        {t("floor.common.people", {
-                          count:
-                            selectedTable.sessions[0].partySize ??
-                            selectedTable.capacity,
-                        })}{" "}
-                        · {formatTime(selectedTable.sessions[0].openedAt)}
-                      </span>
-                    </div>
-                  </div>
-                )}
-
-                {!editorMode && (
-                  <SelectedActions
-                    table={selectedTable}
-                    onChangeStatus={onChangeStatus}
-                  />
-                )}
               </div>
             ) : (
               <div className="floor-inspector-empty">
@@ -3093,20 +4041,22 @@ export function FloorMapCanvas({
         )}
       </div>
 
-      <div className="floor-map-legend">
-        <LegendItem status="AVAILABLE" label={t("floor.legend.available")} />
-        <LegendItem status="OCCUPIED" label={t("floor.legend.occupied")} />
-        <LegendItem
-          status="ORDER_IN_PROGRESS"
-          label={t("floor.legend.preparing")}
-        />
-        <LegendItem
-          status="WAITING_PAYMENT"
-          label={t("floor.legend.payment")}
-        />
-        <LegendItem status="DIRTY" label={t("floor.legend.dirty")} />
-        <LegendItem status="BLOCKED" label={t("floor.legend.blocked")} />
-      </div>
+      {!editorMode && (
+        <div className="floor-map-legend">
+          <LegendItem status="AVAILABLE" label={t("floor.legend.available")} />
+          <LegendItem status="OCCUPIED" label={t("floor.legend.occupied")} />
+          <LegendItem
+            status="ORDER_IN_PROGRESS"
+            label={t("floor.legend.preparing")}
+          />
+          <LegendItem
+            status="WAITING_PAYMENT"
+            label={t("floor.legend.payment")}
+          />
+          <LegendItem status="DIRTY" label={t("floor.legend.dirty")} />
+          <LegendItem status="BLOCKED" label={t("floor.legend.blocked")} />
+        </div>
+      )}
 
       {message && (
         <div className="operation-message" role="status">
@@ -3341,60 +4291,6 @@ function FloorIntelPanel({
         </div>
       )}
     </aside>
-  );
-}
-
-function SelectedActions({
-  table,
-  onChangeStatus,
-}: {
-  table: RestaurantTable;
-  onChangeStatus: (
-    table: RestaurantTable,
-    status: TableStatus,
-  ) => void | Promise<void>;
-}) {
-  const { t } = useTranslation();
-  const currentSession = table.sessions?.[0] ?? null;
-  const hasOpenSession = Boolean(table.currentSessionId || currentSession);
-
-  const canBlock = !hasOpenSession && table.status !== "BLOCKED";
-  const canRelease = !hasOpenSession && table.status === "BLOCKED";
-  const canClean = !hasOpenSession && table.status === "DIRTY";
-  const canCallService = !hasOpenSession && table.status === "AVAILABLE";
-
-  return (
-    <div className="selected-actions">
-      {hasOpenSession && (
-        <div className="operational-hint">
-          {t("floor.canvas.actions.openSessionHint")}
-        </div>
-      )}
-
-      {canBlock && (
-        <button onClick={() => void onChangeStatus(table, "BLOCKED")}>
-          {t("floor.canvas.actions.block")}
-        </button>
-      )}
-
-      {canRelease && (
-        <button onClick={() => void onChangeStatus(table, "AVAILABLE")}>
-          {t("floor.canvas.actions.release")}
-        </button>
-      )}
-
-      {canClean && (
-        <button onClick={() => void onChangeStatus(table, "AVAILABLE")}>
-          {t("floor.canvas.actions.clean")}
-        </button>
-      )}
-
-      {canCallService && (
-        <button onClick={() => void onChangeStatus(table, "WAITING_SERVICE")}>
-          {t("floor.canvas.actions.callService")}
-        </button>
-      )}
-    </div>
   );
 }
 

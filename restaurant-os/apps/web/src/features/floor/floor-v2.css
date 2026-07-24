@@ -3266,3 +3266,789 @@
 [data-theme="dark"] .ros-floor-v3 .salon-live-table-detail {
   fill: #8fb3a3;
 }
+
+/* ========================================================================== */
+/* Refino operacional 2026-07: faixa segmentada, drawer contextual e radar    */
+/* recolhível — operação e edição são experiências separadas.                 */
+/* ========================================================================== */
+
+/* Faixa segmentada única (sem cards grandes) */
+.ros-floor-v2 .salon-command-strip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 6px 14px;
+}
+
+.ros-floor-v2 .salon-command-strip > span {
+  display: grid;
+  gap: 0;
+  min-width: 56px;
+}
+
+.ros-floor-v2 .salon-command-strip > span small {
+  color: var(--ros-text-muted);
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ros-floor-v2 .salon-command-strip > span b {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ros-floor-v2 .salon-command-strip > span.is-alert b {
+  color: var(--ros-warning);
+}
+
+.ros-floor-v2 .salon-command-strip > span.is-accent b {
+  color: var(--ros-brand-action);
+}
+
+.ros-floor-v2 .salon-command-strip > i {
+  width: 1px;
+  align-self: stretch;
+  margin: 4px 0;
+  background: var(--ros-border);
+}
+
+/* Drawer contextual da mesa (360px) — só existe com mesa selecionada */
+.ros-floor-v2 .salon-table-drawer {
+  position: fixed;
+  z-index: 90;
+  top: 86px;
+  right: 14px;
+  bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(360px, calc(100vw - 28px));
+  padding: 14px;
+  overflow-y: auto;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-md, 14px);
+  background: var(--ros-surface-raised, #fff);
+  box-shadow: -18px 0 48px rgba(0, 0, 0, 0.16);
+}
+
+.ros-floor-v2 .salon-table-drawer-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ros-floor-v2 .salon-table-drawer-title {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ros-floor-v2 .salon-table-drawer-title small {
+  color: var(--ros-text-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.ros-floor-v2 .salon-table-drawer-title strong {
+  font-size: 16px;
+}
+
+.ros-floor-v2 .salon-table-drawer-title > span {
+  color: var(--ros-text-soft);
+  font-size: 12px;
+}
+
+.ros-floor-v2 .salon-table-drawer-head .salon-context-close {
+  margin-left: auto;
+}
+
+.ros-floor-v2 .salon-table-drawer-orders {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  background: var(--ros-surface-soft);
+  font-size: 12px;
+}
+
+.ros-floor-v2 .salon-table-drawer-orders span {
+  color: var(--ros-text-soft);
+}
+
+.ros-floor-v2 .salon-table-drawer .salon-guest-operation-actions {
+  display: grid;
+  gap: 10px;
+}
+
+.ros-floor-v2 .salon-drawer-status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ros-floor-v2 .salon-drawer-status-actions button {
+  min-height: 38px;
+  padding: 0 13px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 9px;
+  background: var(--ros-surface, #fff);
+  color: var(--ros-text-soft);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ros-floor-v2 .salon-drawer-status-actions button.is-primary {
+  border-color: var(--ros-brand-strong);
+  background: var(--ros-brand-strong);
+  color: var(--ros-on-brand, #fff);
+}
+
+/* Radar recolhível: pílula compacta em vez de faixa permanente */
+.ros-floor-v3 .salon-live-dock-pill {
+  position: absolute;
+  z-index: 30;
+  bottom: 14px;
+  left: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 15px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 999px;
+  background: var(--ros-surface-raised, #fff);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+  color: var(--ros-text);
+  font-size: 12px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.ros-floor-v3 .salon-live-dock-pill.is-calm {
+  color: var(--ros-text-muted);
+  font-weight: 650;
+}
+
+.ros-floor-v3 .salon-live-dock-collapse {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ros-text-muted);
+  cursor: pointer;
+}
+
+@media (max-width: 900px) {
+  /* Tablet/mobile: drawer vira bottom sheet */
+  .ros-floor-v2 .salon-table-drawer {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    max-height: 62vh;
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -18px 48px rgba(0, 0, 0, 0.22);
+  }
+
+  .ros-floor-v2 .salon-command-strip > span {
+    min-width: 44px;
+  }
+}
+
+/* ---- Planta arquitetônica leve (spec 4) ----------------------------------- */
+
+/* Perímetro: o piso ganha "paredes" discretas em vez de folha solta. */
+.ros-floor-v3 .salon-live-ground {
+  stroke: color-mix(in srgb, var(--ros-text) 26%, transparent);
+  stroke-width: 3;
+}
+
+/* Estrutura: paredes e divisórias são sólidas e silenciosas. */
+.ros-floor-v3 .salon-live-object.object-wall rect,
+.ros-floor-v3 .salon-live-object.object-divider rect {
+  fill: color-mix(in srgb, var(--ros-text) 22%, var(--ros-surface));
+  stroke: none;
+}
+
+/* Portas e entrada: vão aberto com traço, não um bloco. */
+.ros-floor-v3 .salon-live-object.object-door rect,
+.ros-floor-v3 .salon-live-object.object-entrance rect {
+  fill: color-mix(in srgb, var(--ros-brand-action) 10%, var(--ros-surface));
+  stroke: var(--ros-brand-action);
+  stroke-dasharray: 6 5;
+  stroke-width: 1.4;
+}
+
+.ros-floor-v3 .salon-live-object.object-window rect {
+  fill: color-mix(in srgb, var(--ros-info) 12%, transparent);
+  stroke: color-mix(in srgb, var(--ros-info) 45%, transparent);
+  stroke-width: 1.2;
+}
+
+/* Operação: bar/cozinha/caixa/passe são superfícies com presença. */
+.ros-floor-v3 .salon-live-object.object-bar rect,
+.ros-floor-v3 .salon-live-object.object-kitchen rect,
+.ros-floor-v3 .salon-live-object.object-cashier rect,
+.ros-floor-v3 .salon-live-object.object-pass rect {
+  fill: color-mix(in srgb, var(--ros-text) 7%, var(--ros-surface));
+  stroke: color-mix(in srgb, var(--ros-text) 24%, transparent);
+  stroke-width: 1.4;
+}
+
+/* Ambiente: banheiro, espera, sofá, plantas — presentes, nunca gritando. */
+.ros-floor-v3 .salon-live-object.object-wc rect,
+.ros-floor-v3 .salon-live-object.object-bath rect,
+.ros-floor-v3 .salon-live-object.object-waiting rect,
+.ros-floor-v3 .salon-live-object.object-sofa rect,
+.ros-floor-v3 .salon-live-object.object-decor rect,
+.ros-floor-v3 .salon-live-object.object-plant rect {
+  fill: color-mix(in srgb, var(--ros-success) 7%, var(--ros-surface));
+  stroke: color-mix(in srgb, var(--ros-text) 14%, transparent);
+  stroke-dasharray: 3 4;
+  stroke-width: 1;
+}
+
+/* Fluxo: rastro discreto nas mesas com atividade recente (sem loop infinito). */
+.ros-floor-v3 .salon-live-table.is-flow-recent .salon-live-table-halo {
+  opacity: 1;
+  stroke: color-mix(in srgb, var(--ros-brand-action) 55%, transparent);
+  stroke-width: 2;
+  fill: color-mix(in srgb, var(--ros-brand-action) 7%, transparent);
+}
+
+/* ---- Chips de foco + filtros extras (spec 11) ------------------------------ */
+
+.ros-floor-v2 .salon-spotlight {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ros-floor-v2 .salon-focus-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ros-floor-v2 .salon-focus-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ros-text-soft);
+  font-family: var(--ros-font-ui);
+  font-size: 11.5px;
+  font-weight: 680;
+  cursor: pointer;
+}
+
+.ros-floor-v2 .salon-focus-chip b {
+  min-width: 18px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ros-text) 9%, transparent);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.ros-floor-v2 .salon-focus-chip:hover {
+  color: var(--ros-text);
+}
+
+.ros-floor-v2 .salon-focus-chip.is-active {
+  border-color: var(--ros-border-strong);
+  background: var(--ros-surface-raised);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.07);
+  color: var(--ros-text);
+}
+
+.ros-floor-v2 .salon-extra-filter-anchor {
+  position: relative;
+}
+
+.ros-floor-v2 .salon-extra-filters {
+  position: absolute;
+  z-index: 80;
+  top: calc(100% + 6px);
+  left: 0;
+  display: grid;
+  gap: 10px;
+  min-width: 240px;
+  padding: 12px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 12px;
+  background: var(--ros-surface-raised);
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.16);
+}
+
+.ros-floor-v2 .salon-extra-filters label {
+  display: grid;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ros-text-muted);
+}
+
+.ros-floor-v2 .salon-extra-filters select {
+  min-height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--ros-border);
+  border-radius: 8px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  font-size: 12px;
+}
+
+.ros-floor-v2 .salon-extra-filters-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ros-floor-v2 .salon-extra-filters-foot button {
+  min-height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--ros-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ros-text-soft);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ros-floor-v2 .salon-extra-filters-foot .is-primary {
+  border-color: var(--ros-brand-strong);
+  background: var(--ros-brand-strong);
+  color: var(--ros-on-brand, #fff);
+}
+
+.ros-floor-v2 .salon-demo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 5px 11px;
+  border: 1px dashed color-mix(in srgb, #8b5cf6 55%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, #8b5cf6 8%, var(--ros-surface));
+  color: var(--ros-text);
+  font-size: 10.5px;
+  font-weight: 750;
+}
+
+/* ---- Painéis dos modos Riscos/Fluxo (specs 12-13) -------------------------- */
+
+.ros-floor-v2 .salon-mode-panel {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 11px 13px;
+  border: 1px solid var(--ros-border);
+  border-left: 3px solid var(--ros-warning);
+  border-radius: 12px;
+  background: var(--ros-surface-raised);
+}
+
+.ros-floor-v2 .salon-mode-panel.is-flow {
+  border-left-color: var(--ros-brand-action);
+}
+
+.ros-floor-v2 .salon-mode-panel > strong {
+  font-size: 11px;
+  font-weight: 780;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ros-text-muted);
+}
+
+.ros-floor-v2 .salon-mode-panel p {
+  margin: 0;
+  color: var(--ros-text-soft);
+  font-size: 12px;
+}
+
+.ros-floor-v2 .salon-mode-panel ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ros-floor-v2 .salon-mode-panel li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ros-floor-v2 .salon-mode-panel li span {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ros-floor-v2 .salon-mode-panel li b {
+  font-size: 12.5px;
+}
+
+.ros-floor-v2 .salon-mode-panel li small {
+  color: var(--ros-text-muted);
+  font-size: 11px;
+}
+
+.ros-floor-v2 .salon-mode-panel li button {
+  margin-left: auto;
+  min-height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 999px;
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* ---- Juntar mesas (spec 10) ------------------------------------------------ */
+
+.ros-floor-v2 .salon-join-banner {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 10px;
+  padding: 9px 13px;
+  border: 1px dashed color-mix(in srgb, var(--ros-brand-action) 55%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ros-brand-action) 8%, var(--ros-surface));
+  color: var(--ros-text);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.ros-floor-v2 .salon-join-banner button {
+  margin-left: auto;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 999px;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text-soft);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* ---- Abertura rápida no drawer (spec 9) ------------------------------------ */
+
+.ros-floor-v2 .salon-quick-open {
+  display: grid;
+  gap: 9px;
+  padding: 11px 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: 12px;
+  background: var(--ros-surface-soft);
+}
+
+.ros-floor-v2 .salon-quick-open > strong {
+  font-size: 11px;
+  font-weight: 780;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ros-text-muted);
+}
+
+.ros-floor-v2 .salon-quick-open-party {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.ros-floor-v2 .salon-quick-open-party span {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ros-text-soft);
+}
+
+.ros-floor-v2 .salon-quick-open-party button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 50%;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  cursor: pointer;
+}
+
+.ros-floor-v2 .salon-quick-open-party button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ros-floor-v2 .salon-quick-open-party b {
+  min-width: 26px;
+  font-size: 17px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.ros-floor-v2 .salon-quick-open-party small {
+  margin-left: auto;
+  color: var(--ros-text-muted);
+  font-size: 10.5px;
+}
+
+.ros-floor-v2 .salon-quick-open input {
+  min-height: 38px;
+  padding: 0 11px;
+  border: 1px solid var(--ros-border);
+  border-radius: 9px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  font-size: 12.5px;
+}
+
+.ros-floor-v2 .salon-quick-open-alt {
+  justify-self: start;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ros-brand-strong);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---- Lista completa (spec 15) ---------------------------------------------- */
+
+.ros-floor-v2 .salon-table-list-sort {
+  display: flex;
+  justify-content: flex-end;
+  padding: 6px 4px 2px;
+}
+
+.ros-floor-v2 .salon-table-list-sort label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ros-text-muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.ros-floor-v2 .salon-table-list-sort select {
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--ros-border);
+  border-radius: 8px;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  font-size: 12px;
+}
+
+.ros-floor-v2 .salon-table-list-head,
+.ros-floor-v2 .salon-table-list-row {
+  grid-template-columns:
+    minmax(150px, 1.3fr) minmax(110px, 1fr) 64px minmax(140px, 1.2fr)
+    minmax(100px, 0.9fr) minmax(120px, 1fr) 24px;
+}
+
+.ros-floor-v2 .salon-table-list-people {
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.ros-floor-v2 .salon-table-list-next {
+  color: var(--ros-text-soft);
+  font-size: 11.5px;
+  font-weight: 680;
+}
+
+@media (max-width: 980px) {
+  .ros-floor-v2 .salon-table-list-head span:nth-child(6),
+  .ros-floor-v2 .salon-table-list-row .salon-table-list-next {
+    display: none;
+  }
+
+  .ros-floor-v2 .salon-table-list-head,
+  .ros-floor-v2 .salon-table-list-row {
+    grid-template-columns:
+      minmax(130px, 1.3fr) minmax(100px, 1fr) 54px minmax(120px, 1.2fr)
+      minmax(90px, 0.9fr) 22px;
+  }
+}
+
+/* ---- Fullscreen do salão (spec 16) ----------------------------------------- */
+
+.salon-fs-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  flex-direction: column;
+  background: var(--ros-canvas);
+}
+
+.salon-fs-topbar {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-height: 62px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--ros-border);
+  background: var(--ros-surface-soft);
+}
+
+.salon-fs-topbar > strong {
+  font-family: var(--ros-font-display);
+  font-size: 16px;
+  font-weight: 780;
+}
+
+.salon-fs-counts {
+  display: flex;
+  gap: 18px;
+}
+
+.salon-fs-counts span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--ros-text-muted);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.salon-fs-counts b {
+  font-family: var(--ros-font-mono);
+  font-size: 20px;
+  color: var(--ros-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.salon-fs-counts span.is-alert b {
+  color: var(--ros-warning);
+}
+
+.salon-fs-counts span.is-accent b {
+  color: var(--ros-brand-action);
+}
+
+.salon-fs-clock {
+  margin-left: auto;
+  font-family: var(--ros-font-mono);
+  font-size: 21px;
+  font-weight: 740;
+  font-variant-numeric: tabular-nums;
+}
+
+.salon-fs-live {
+  color: var(--ros-danger);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.salon-fs-live.is-on {
+  color: var(--ros-success);
+}
+
+.salon-fs-exit {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 14px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 10px;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text-soft);
+  font-family: var(--ros-font-ui);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.salon-fs-scene {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 12px;
+}
+
+.salon-fs-scene > * {
+  height: 100%;
+}
+
+/* Leitura à distância: mesas e textos maiores no fullscreen. */
+.salon-fs-scene .salon-live-table-name {
+  font-size: 17px;
+}
+
+.salon-fs-scene .salon-live-table-status {
+  font-size: 10px;
+}
+
+.salon-fs-scene .salon-live-table-detail,
+.salon-fs-scene .salon-live-table-capacity {
+  font-size: 12px;
+}
+
+/* ---- Correções da revisão adversarial ------------------------------------- */
+
+/* Drawer da mesa e fila do radar precisam viver ACIMA do fullscreen do salão
+   (z 1100) — "Localizar" e "Ver fila completa" funcionam também em fullscreen. */
+.ros-floor-v2 .salon-table-drawer {
+  z-index: 1150;
+}
+
+.ros-floor-v2 .salon-rail.is-drawer-open {
+  z-index: 1150;
+}
+
+/* Lista em celular (~390px): 4 colunas essenciais — Mesa, Estado, Conta, seta.
+   O tier de 980px sozinho ainda exigia ~586px e estourava a largura. */
+@media (max-width: 640px) {
+  .ros-floor-v2 .salon-table-list-head span:nth-child(3),
+  .ros-floor-v2 .salon-table-list-row .salon-table-list-people,
+  .ros-floor-v2 .salon-table-list-head span:nth-child(4),
+  .ros-floor-v2 .salon-table-list-row .salon-table-list-service {
+    display: none;
+  }
+
+  .ros-floor-v2 .salon-table-list-head,
+  .ros-floor-v2 .salon-table-list-row {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) 20px;
+  }
+}

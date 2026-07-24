@@ -1,0 +1,1546 @@
+import { useQuery } from "@tanstack/react-query";
+import {
+  Bell,
+  BellOff,
+  Columns3,
+  Expand,
+  ExternalLink,
+  Gauge,
+  HelpCircle,
+  LayoutGrid,
+  ListFilter,
+  Minimize2,
+  RefreshCw,
+  Sparkles,
+  Utensils,
+  Volume2,
+  Wifi,
+  WifiOff,
+  X,
+} from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { useTranslation } from "react-i18next";
+import { useBranchSettingsContext } from "../app/settings-context";
+import { getProductionErrorMessage } from "../components/production/production.utils";
+import { api, type KitchenTicket } from "../lib/api";
+import { useRealtime } from "../realtime/RealtimeProvider";
+import { kdsQueueApi } from "./kds-api";
+import { useKdsWallClock } from "./kds-clock";
+import { buildDemoRanking, buildDemoTickets } from "./kds-demo";
+import {
+  buildSnapshot,
+  buildSuggestions,
+  countExtraFilters,
+  countsForTickets,
+  EMPTY_EXTRA_FILTERS,
+  filterTicketVMs,
+  isTicketLateVM,
+  isTicketNearLateVM,
+  sortTicketVMs,
+  type KdsExtraFilters,
+  type KdsKind,
+  type KdsMode,
+  type KdsSnapshot,
+  type KdsStatusFilter,
+  type KdsTicketVM,
+  type KdsView,
+} from "./kds-model";
+import { loadKdsPrefs, saveKdsPrefs } from "./kds-prefs";
+import {
+  getKdsSoundSettings,
+  isKdsAudioBlocked,
+  isKdsSilenced,
+  muteKdsFor,
+  playKdsCue,
+  playKdsTest,
+  primeKdsAudio,
+  setKdsMuted,
+  setKdsVolume,
+  subscribeKdsSound,
+} from "./kds-sounds";
+import { KdsEmptyIntegrated, KdsEmptyKiosk } from "./KdsEmpty";
+import { KdsHistory } from "./KdsHistory";
+import { KdsPassView } from "./KdsPassView";
+import {
+  KdsTicketCard,
+  type KdsPendingAction,
+  type KdsTicketPermissions,
+} from "./KdsTicketCard";
+import "./kds.css";
+
+/**
+ * Quadro do KDS da cozinha — o mesmo motor serve os dois contextos:
+ *
+ *  - mode="integrated": dentro do sistema (sidebar/header globais), denso,
+ *    com filtros, histórico e ações administrativas.
+ *  - mode="kiosk": tela cheia contínua em monitor/touch, tipografia maior,
+ *    barra própria de 64px e somente controles operacionais.
+ */
+
+export type KdsBoardPermissions = KdsTicketPermissions & { canView: boolean };
+
+type KdsBoardProps = {
+  token: string | null;
+  /** Fila desta instância — Cozinha e Bar são gêmeas no mesmo motor. */
+  kind: KdsKind;
+  tickets: KitchenTicket[];
+  dataUpdatedAt: number;
+  permissions: KdsBoardPermissions;
+  mode: KdsMode;
+  demo: boolean;
+  onDemoChange?: (demo: boolean) => void;
+  demoToggleVisible?: boolean;
+  onRefresh: () => Promise<void> | void;
+  onEnterKiosk?: () => void;
+  onOpenKioskWindow?: () => void;
+  onExitKiosk?: () => void;
+  /** Praça fixa vinda da URL (?station=) — trava o monitor na estação. */
+  pinnedStation?: string | null;
+  /** Visão inicial imposta pela URL (ex.: ?station=pass). */
+  forcedView?: KdsView | null;
+  focusedTicketId?: string | null;
+  onPendingCountChange?: (count: number) => void;
+};
+
+const UNDO_WINDOW_MS = 5_000;
+const STALE_AFTER_MS = 2 * 60_000;
+
+/** Recalcula agregados no máximo a cada 10s (os cronômetros são à parte). */
+function useCoarseNow(deadlines: number[]): number {
+  const [coarseNow, setCoarseNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const now = Date.now();
+    const nextDeadline = deadlines.reduce(
+      (closest, deadline) =>
+        deadline > now ? Math.min(closest, deadline - now + 40) : closest,
+      Number.POSITIVE_INFINITY,
+    );
+    const delay = Math.max(500, Math.min(10_000, nextDeadline));
+    const timer = window.setTimeout(() => setCoarseNow(Date.now()), delay);
+    return () => window.clearTimeout(timer);
+  }, [deadlines, coarseNow]);
+
+  return coarseNow;
+}
+
+function useSoundSettings() {
+  return useSyncExternalStore(subscribeKdsSound, getKdsSoundSettings, getKdsSoundSettings);
+}
+
+export function KdsBoard({
+  token,
+  kind,
+  tickets,
+  dataUpdatedAt,
+  permissions,
+  mode,
+  demo,
+  onDemoChange,
+  demoToggleVisible,
+  onRefresh,
+  onEnterKiosk,
+  onOpenKioskWindow,
+  onExitKiosk,
+  pinnedStation,
+  forcedView,
+  focusedTicketId,
+  onPendingCountChange,
+}: KdsBoardProps) {
+  const { t } = useTranslation();
+  const realtime = useRealtime();
+  const { settings } = useBranchSettingsContext();
+  const boardRef = useRef<HTMLElement | null>(null);
+  const prefs = useRef(loadKdsPrefs(kind));
+  const queue = useMemo(() => kdsQueueApi(kind), [kind]);
+
+  const [view, setViewState] = useState<KdsView>(
+    () =>
+      forcedView ??
+      (mode === "kiosk" ? prefs.current.kioskView : prefs.current.view),
+  );
+  const [status, setStatus] = useState<KdsStatusFilter>("ALL");
+  const [stationId, setStationIdState] = useState<string>(
+    () => pinnedStation ?? prefs.current.stationId ?? "ALL",
+  );
+  const [extra, setExtra] = useState<KdsExtraFilters>(EMPTY_EXTRA_FILTERS);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [pressureOpen, setPressureOpen] = useState(false);
+  const [soundOpen, setSoundOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(prefs.current.historyOpen);
+  const [message, setMessage] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [busyTicketId, setBusyTicketId] = useState<string | null>(null);
+  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+  const [recentIds, setRecentIds] = useState<Set<string>>(() => new Set());
+  const [pending, setPending] = useState<Map<string, KdsPendingAction>>(
+    () => new Map(),
+  );
+  const [dismissedSuggestions, setDismissedSuggestions] = useState<Set<string>>(
+    () => new Set(),
+  );
+
+  const pendingTimers = useRef(new Map<string, number>());
+  const knownIds = useRef<Set<string> | null>(null);
+  const nearLateAlerted = useRef(new Set<string>());
+  const completeAlerted = useRef(new Set<string>());
+  const recentTimer = useRef<number | null>(null);
+
+  const soundSettings = useSoundSettings();
+  const soundEnabled = Boolean(settings?.enableSoundAlerts ?? true);
+  const silenced = !soundEnabled || isKdsSilenced();
+
+  const [demoTickets, setDemoTickets] = useState<KitchenTicket[] | null>(null);
+  useEffect(() => {
+    setDemoTickets(demo ? buildDemoTickets(kind, Date.now()) : null);
+  }, [demo, kind]);
+
+  // "Mostrar entregues no KDS" (Configurações): no board novo o histórico é
+  // separado da fila ativa por design — a flag abre a seção uma vez.
+  const deliveredSettingApplied = useRef(false);
+  useEffect(() => {
+    if (deliveredSettingApplied.current) return;
+    if (settings?.showDeliveredTicketsInKds && mode === "integrated") {
+      deliveredSettingApplied.current = true;
+      setHistoryOpen(true);
+    }
+  }, [settings?.showDeliveredTicketsInKds, mode]);
+
+  const sourceTickets = useMemo(
+    () => (demo ? (demoTickets ?? []) : tickets),
+    [demo, demoTickets, tickets],
+  );
+
+  const fallbackPrep = settings?.lateOrderThresholdMinutes ?? 20;
+
+  // ---- Snapshot (agregados em granularidade grossa) ------------------------
+  const deadlines = useMemo(
+    () =>
+      sourceTickets
+        .filter((ticket) => ticket.status === "OPEN" || ticket.status === "IN_PREPARATION")
+        .map((ticket) => {
+          const started = new Date(ticket.startedAt ?? ticket.createdAt).getTime();
+          return started + fallbackPrep * 60_000;
+        }),
+    [sourceTickets, fallbackPrep],
+  );
+  const coarseNow = useCoarseNow(deadlines);
+
+  const snapshot: KdsSnapshot = useMemo(
+    () => buildSnapshot(sourceTickets, coarseNow, fallbackPrep),
+    [sourceTickets, coarseNow, fallbackPrep],
+  );
+
+  const setView = useCallback(
+    (next: KdsView) => {
+      setViewState(next);
+      saveKdsPrefs(
+        kind,
+        mode === "kiosk" ? { kioskView: next } : { view: next },
+      );
+    },
+    [kind, mode],
+  );
+
+  const setStationId = useCallback(
+    (next: string) => {
+      setStationIdState(next);
+      saveKdsPrefs(kind, { stationId: next });
+    },
+    [kind],
+  );
+
+  // Praça pinada via URL vence a preferência local. Aceita id OU nome
+  // ("grelha") e resolve contra o dataset exibido (real ou demo).
+  const resolvedPinnedStation = useMemo(() => {
+    if (!pinnedStation) return null;
+    const normalized = pinnedStation.trim().toLowerCase();
+    const match = snapshot.stations.find(
+      (station) =>
+        station.id.toLowerCase() === normalized ||
+        station.name.toLowerCase() === normalized,
+    );
+    return match?.id ?? pinnedStation;
+  }, [pinnedStation, snapshot.stations]);
+
+  useEffect(() => {
+    if (resolvedPinnedStation) setStationIdState(resolvedPinnedStation);
+  }, [resolvedPinnedStation]);
+
+  // Fonte única da praça em vigor: resolvida SINCRONAMENTE no mesmo render
+  // (o state pode atrasar um commit — o primeiro ticket da praça perderia o som).
+  const effectiveStationId = resolvedPinnedStation ?? stationId;
+
+  // ---- Filtros aplicados ---------------------------------------------------
+  const filtered = useMemo(
+    () =>
+      sortTicketVMs(
+        filterTicketVMs(
+          snapshot.tickets,
+          status,
+          effectiveStationId,
+          extra,
+          coarseNow,
+        ),
+        coarseNow,
+      ),
+    [snapshot.tickets, status, effectiveStationId, extra, coarseNow],
+  );
+
+  // Contadores respeitam a praça em vigor: um monitor pinado na Grelha não
+  // pode acusar "Atrasados 3" de tickets da Fritadeira.
+  const scopedCounts = useMemo(() => {
+    const scoped =
+      effectiveStationId === "ALL"
+        ? snapshot.tickets
+        : snapshot.tickets.filter((vm) => vm.stationId === effectiveStationId);
+    return countsForTickets(scoped, coarseNow);
+  }, [snapshot.tickets, effectiveStationId, coarseNow]);
+
+  const extraCount = countExtraFilters(extra);
+
+  // ---- Sons + realces de chegada/atraso/completo ---------------------------
+  useEffect(() => {
+    const prime = () => primeKdsAudio();
+    window.addEventListener("pointerdown", prime, { once: true });
+    window.addEventListener("keydown", prime, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", prime);
+      window.removeEventListener("keydown", prime);
+    };
+  }, []);
+
+  const cueMatchesStation = useCallback(
+    (vm: KdsTicketVM) =>
+      effectiveStationId === "ALL" || vm.stationId === effectiveStationId,
+    [effectiveStationId],
+  );
+
+  // Sair/entrar da demonstração re-ancora o baseline: os tickets reais não
+  // podem "chegar de novo" (tempestade de sons e auto-impressão).
+  useEffect(() => {
+    knownIds.current = null;
+    nearLateAlerted.current.clear();
+    completeAlerted.current.clear();
+    setRecentIds(new Set());
+  }, [demo]);
+
+  useEffect(() => {
+    const ids = new Set(snapshot.tickets.map((vm) => vm.id));
+
+    if (knownIds.current === null) {
+      knownIds.current = ids;
+      return;
+    }
+
+    const fresh = snapshot.tickets.filter((vm) => !knownIds.current?.has(vm.id));
+    knownIds.current = ids;
+    if (fresh.length === 0) return;
+
+    setRecentIds(new Set(fresh.map((vm) => vm.id)));
+    if (recentTimer.current) window.clearTimeout(recentTimer.current);
+    recentTimer.current = window.setTimeout(() => setRecentIds(new Set()), 5_000);
+
+    if (!silenced) {
+      const relevant = fresh.filter(cueMatchesStation);
+      if (relevant.some((vm) => vm.priority)) playKdsCue("priority");
+      else if (relevant.length > 0) playKdsCue("newTicket");
+    }
+  }, [snapshot.tickets, silenced, cueMatchesStation]);
+
+  useEffect(() => {
+    if (silenced) return;
+    for (const vm of snapshot.tickets) {
+      if (!cueMatchesStation(vm)) continue;
+      if (
+        isTicketNearLateVM(vm, coarseNow) &&
+        !nearLateAlerted.current.has(vm.id)
+      ) {
+        nearLateAlerted.current.add(vm.id);
+        playKdsCue("nearLate");
+      }
+      // Um único sinal quando ESTOURA o prazo (o registro visual fica no card).
+      if (isTicketLateVM(vm, coarseNow) && !nearLateAlerted.current.has(`${vm.id}:late`)) {
+        nearLateAlerted.current.add(`${vm.id}:late`);
+        playKdsCue("nearLate");
+      }
+    }
+  }, [snapshot.tickets, coarseNow, silenced, cueMatchesStation]);
+
+  useEffect(() => {
+    if (silenced) return;
+    for (const order of snapshot.passOrders) {
+      if (order.complete && !completeAlerted.current.has(order.orderId)) {
+        completeAlerted.current.add(order.orderId);
+        playKdsCue("complete");
+      }
+    }
+  }, [snapshot.passOrders, silenced]);
+
+  // ---- Sinapse -------------------------------------------------------------
+  // O ranking explicável do spine só existe para a cozinha; no bar as
+  // sugestões vêm das heurísticas locais (sobrecarga/reordenação/praça livre).
+  const rankingQuery = useQuery({
+    queryKey: ["kitchen", "ranking", "kds"],
+    queryFn: () => api.kitchenRanking(token as string),
+    enabled: Boolean(token) && !demo && kind === "kitchen",
+    refetchInterval: realtime.connected ? false : 15_000,
+  });
+  const ranking = demo
+    ? buildDemoRanking(kind)
+    : kind === "kitchen"
+      ? rankingQuery.data
+      : undefined;
+
+  const suggestions = useMemo(
+    () =>
+      buildSuggestions(snapshot, ranking, coarseNow, t).filter(
+        (suggestion) => !dismissedSuggestions.has(suggestion.id),
+      ),
+    [snapshot, ranking, coarseNow, t, dismissedSuggestions],
+  );
+
+  // ---- Ações ---------------------------------------------------------------
+  const commitAction = useCallback(
+    async (vm: KdsTicketVM, action: "start" | "ready" | "deliver") => {
+      if (demo) return;
+      if (!token) {
+        setMessage(t("kds.board.sessionExpired"));
+        return;
+      }
+      setBusyTicketId(vm.id);
+      try {
+        if (action === "start") await queue.start(token, vm.id);
+        if (action === "ready") await queue.ready(token, vm.id);
+        if (action === "deliver") await queue.deliver(token, vm.id);
+        await onRefresh();
+      } catch (error) {
+        setMessage(getProductionErrorMessage(t, error));
+        playKdsCue("error");
+      } finally {
+        setBusyTicketId(null);
+      }
+    },
+    [demo, token, queue, onRefresh, t],
+  );
+
+  // Espelho das ações pendentes: se o board desmontar no meio da janela de
+  // desfazer (trocar de seção, entrar/sair do kiosk), o cleanup COMMITA em vez
+  // de descartar — uma ação confirmada na tela nunca se perde em silêncio.
+  const pendingCommits = useRef(
+    new Map<string, { vm: KdsTicketVM; action: "ready" | "deliver" }>(),
+  );
+  const commitRef = useRef(commitAction);
+  commitRef.current = commitAction;
+
+  const runAction = useCallback(
+    (vm: KdsTicketVM, action: "start" | "ready" | "deliver") => {
+      if (demo) return;
+      if (action === "start") {
+        void commitAction(vm, action);
+        return;
+      }
+      // Conclusões têm janela de desfazer: o servidor só é chamado depois.
+      const commitAt = Date.now() + UNDO_WINDOW_MS;
+      setPending((current) => {
+        const next = new Map(current);
+        next.set(vm.id, { action, commitAt });
+        return next;
+      });
+      pendingCommits.current.set(vm.id, { vm, action });
+      const timer = window.setTimeout(() => {
+        pendingTimers.current.delete(vm.id);
+        pendingCommits.current.delete(vm.id);
+        setPending((current) => {
+          const next = new Map(current);
+          next.delete(vm.id);
+          return next;
+        });
+        void commitAction(vm, action);
+      }, UNDO_WINDOW_MS);
+      pendingTimers.current.set(vm.id, timer);
+    },
+    [commitAction, demo],
+  );
+
+  const undoAction = useCallback((vm: KdsTicketVM) => {
+    const timer = pendingTimers.current.get(vm.id);
+    if (timer) window.clearTimeout(timer);
+    pendingTimers.current.delete(vm.id);
+    pendingCommits.current.delete(vm.id);
+    setPending((current) => {
+      const next = new Map(current);
+      next.delete(vm.id);
+      return next;
+    });
+  }, []);
+
+  const releaseOrder = useCallback(
+    (order: { stations: { vm: KdsTicketVM }[] }) => {
+      for (const stationEntry of order.stations) {
+        if (stationEntry.vm.status === "READY") {
+          runAction(stationEntry.vm, "deliver");
+        }
+      }
+    },
+    [runAction],
+  );
+
+  const runItemReady = useCallback(
+    async (vm: KdsTicketVM, orderItemId: string) => {
+      if (demo || !token) return;
+      setBusyTicketId(vm.id);
+      try {
+        await queue.itemReady(token, vm.id, orderItemId);
+        await onRefresh();
+      } catch (error) {
+        setMessage(getProductionErrorMessage(t, error));
+      } finally {
+        setBusyTicketId(null);
+      }
+    },
+    [demo, token, queue, onRefresh, t],
+  );
+
+  useEffect(() => {
+    onPendingCountChange?.(pending.size);
+  }, [pending, onPendingCountChange]);
+
+  useEffect(() => {
+    const timers = pendingTimers.current;
+    const commits = pendingCommits.current;
+    return () => {
+      timers.forEach((timer) => window.clearTimeout(timer));
+      timers.clear();
+      // Flush: ações confirmadas na tela são enviadas ao servidor mesmo que o
+      // board desmonte antes do fim da janela de desfazer.
+      commits.forEach(({ vm, action }) => {
+        void commitRef.current(vm, action);
+      });
+      commits.clear();
+      if (recentTimer.current) window.clearTimeout(recentTimer.current);
+    };
+  }, []);
+
+  const refreshQueue = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await onRefresh();
+    } catch (error) {
+      setMessage(getProductionErrorMessage(t, error));
+      playKdsCue("error");
+    } finally {
+      setRefreshing(false);
+    }
+  }, [onRefresh, t]);
+
+  // ---- Foco vindo de alertas ----------------------------------------------
+  useEffect(() => {
+    if (!focusedTicketId) return;
+    setStatus("ALL");
+    setSelectedTicketId(focusedTicketId);
+    const timer = window.setTimeout(() => {
+      boardRef.current
+        ?.querySelector<HTMLElement>(`[data-kds-ticket-id="${focusedTicketId}"]`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [focusedTicketId]);
+
+  const focusTicket = useCallback((ticketId: string) => {
+    setSelectedTicketId(ticketId);
+    boardRef.current
+      ?.querySelector<HTMLElement>(`[data-kds-ticket-id="${ticketId}"]`)
+      ?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, []);
+
+  // ---- Atalhos de teclado --------------------------------------------------
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "SELECT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      const stationsCycle = ["ALL", ...snapshot.stations.map((s) => s.id)];
+      if (event.key >= "1" && event.key <= "5") {
+        const index = Number(event.key) - 1;
+        if (index < stationsCycle.length && !pinnedStation) {
+          setStationId(stationsCycle[index]);
+        }
+        return;
+      }
+
+      switch (event.key.toLowerCase()) {
+        case "n": {
+          if (filtered.length === 0) return;
+          const currentIndex = filtered.findIndex((vm) => vm.id === selectedTicketId);
+          const next = filtered[(currentIndex + 1) % filtered.length];
+          focusTicket(next.id);
+          break;
+        }
+        case " ": {
+          // Nunca dispara ação crítica sem ticket selecionado.
+          if (!selectedTicketId) return;
+          const vm = filtered.find((entry) => entry.id === selectedTicketId);
+          if (!vm) return;
+          event.preventDefault();
+          // O atalho respeita as mesmas permissões dos botões.
+          if (pending.has(vm.id)) {
+            undoAction(vm);
+          } else if (vm.status === "OPEN" && permissions.canStart) {
+            runAction(vm, "start");
+          } else if (
+            vm.status === "IN_PREPARATION" &&
+            permissions.canReady
+          ) {
+            runAction(vm, "ready");
+          } else if (vm.status === "READY" && permissions.canDeliver) {
+            runAction(vm, "deliver");
+          }
+          break;
+        }
+        case "f":
+          if (mode === "integrated") onEnterKiosk?.();
+          else onExitKiosk?.();
+          break;
+        case "s":
+          setKdsMuted(!getKdsSoundSettings().muted);
+          break;
+        case "r":
+          void refreshQueue();
+          break;
+        case "?":
+          setHelpOpen((current) => !current);
+          break;
+        case "escape":
+          setHelpOpen(false);
+          setFiltersOpen(false);
+          setPressureOpen(false);
+          setSoundOpen(false);
+          break;
+        default:
+          break;
+      }
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    filtered,
+    selectedTicketId,
+    snapshot.stations,
+    pinnedStation,
+    mode,
+    pending,
+    runAction,
+    undoAction,
+    onEnterKiosk,
+    onExitKiosk,
+    setStationId,
+    focusTicket,
+    refreshQueue,
+    permissions,
+  ]);
+
+  // ---- Estado de conexão ---------------------------------------------------
+  const connection = useMemo(() => {
+    if (demo) return { tone: "ok" as const, label: t("kds.conn.demo") };
+    if (realtime.connected) {
+      return { tone: "ok" as const, label: t("kds.conn.live") };
+    }
+    if (realtime.connecting) {
+      return { tone: "warn" as const, label: t("kds.conn.reconnecting") };
+    }
+    const staleMinutes = Math.floor((coarseNow - dataUpdatedAt) / 60_000);
+    if (dataUpdatedAt > 0 && coarseNow - dataUpdatedAt > STALE_AFTER_MS) {
+      return {
+        tone: "bad" as const,
+        label: t("kds.conn.stale", { minutes: Math.max(1, staleMinutes) }),
+      };
+    }
+    return { tone: "bad" as const, label: t("kds.conn.offline") };
+  }, [demo, realtime.connected, realtime.connecting, coarseNow, dataUpdatedAt, t]);
+
+  const audioBlocked = soundEnabled && !soundSettings.muted && isKdsAudioBlocked();
+
+  if (!permissions.canView) {
+    return (
+      <section className={`kds-board mode-${mode}`} data-kds-empty="forbidden">
+        <div className="kds-forbidden">
+          <strong>{t("kds.empty.forbiddenTitle")}</strong>
+          <p>{t("kds.empty.forbiddenBody")}</p>
+        </div>
+      </section>
+    );
+  }
+
+  const activeCount = snapshot.tickets.length;
+  const isEmpty = activeCount === 0;
+  const isFilteredEmpty = !isEmpty && filtered.length === 0;
+
+  const scopedTotal =
+    scopedCounts.open + scopedCounts.preparing + scopedCounts.ready;
+  const statusChips: { id: KdsStatusFilter; label: string; count: number }[] = [
+    { id: "ALL", label: t("kds.filterbar.all"), count: scopedTotal },
+    { id: "OPEN", label: t("kds.filterbar.new"), count: scopedCounts.open },
+    {
+      id: "IN_PREPARATION",
+      label: t("kds.filterbar.preparing"),
+      count: scopedCounts.preparing,
+    },
+    { id: "READY", label: t("kds.filterbar.ready"), count: scopedCounts.ready },
+    { id: "LATE", label: t("kds.filterbar.late"), count: scopedCounts.late },
+  ];
+
+  const viewButtons: { id: KdsView; label: string }[] = [
+    { id: "flow", label: t("kds.views.flow") },
+    { id: "stations", label: t("kds.views.stations") },
+    { id: "grid", label: t("kds.views.grid") },
+    { id: "pass", label: t("kds.views.pass") },
+  ];
+
+  const pinnedStationName = resolvedPinnedStation
+    ? (snapshot.stations.find(
+        (station) => station.id === resolvedPinnedStation,
+      )?.name ?? pinnedStation)
+    : null;
+
+  return (
+    <section
+      ref={boardRef}
+      className={`kds-board mode-${mode} pressure-${snapshot.pressure.level}`}
+      aria-label={t(kind === "bar" ? "kds.board.ariaBar" : "kds.board.aria")}
+    >
+      {mode === "kiosk" && (
+        <KioskTopbar
+          kind={kind}
+          snapshot={snapshot}
+          counts={scopedCounts}
+          stationName={
+            stationId === "ALL"
+              ? t("kds.filterbar.allStations")
+              : (pinnedStationName ??
+                snapshot.stations.find((station) => station.id === stationId)?.name ??
+                stationId)
+          }
+          connection={connection}
+          silenced={silenced}
+          onSoundToggle={() => setSoundOpen((current) => !current)}
+          onExit={() => onExitKiosk?.()}
+        />
+      )}
+
+      {mode === "integrated" && (
+        <div className="kds-controlbar" role="toolbar" aria-label={t("kds.board.controlsAria")}>
+          <div className="kds-status-chips" role="tablist">
+            {statusChips.map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                role="tab"
+                aria-selected={status === chip.id}
+                className={`kds-chip${status === chip.id ? " is-active" : ""}${chip.id === "LATE" && chip.count > 0 ? " is-late" : ""}`}
+                onClick={() => setStatus(chip.id)}
+              >
+                {chip.label}
+                <b>{chip.count}</b>
+              </button>
+            ))}
+          </div>
+
+          <div className="kds-controls-right">
+            <select
+              className="kds-station-select"
+              value={stationId}
+              aria-label={t("kds.filterbar.stationAria")}
+              onChange={(event) => setStationId(event.target.value)}
+            >
+              <option value="ALL">{t("kds.filterbar.allStations")}</option>
+              {snapshot.stations.map((station) => (
+                <option key={station.id} value={station.id}>
+                  {station.name}
+                </option>
+              ))}
+            </select>
+
+            <div className="kds-popover-anchor">
+              <button
+                type="button"
+                className={`kds-tool${extraCount > 0 ? " has-badge" : ""}`}
+                aria-expanded={filtersOpen}
+                onClick={() => setFiltersOpen((current) => !current)}
+              >
+                <ListFilter size={15} aria-hidden="true" />
+                {extraCount > 0
+                  ? t("kds.filterbar.filtersCount", { count: extraCount })
+                  : t("kds.filterbar.filters")}
+              </button>
+              {filtersOpen && (
+                <ExtraFiltersPopover
+                  extra={extra}
+                  onChange={setExtra}
+                  onClose={() => setFiltersOpen(false)}
+                />
+              )}
+            </div>
+
+            <div className="kds-view-switch" role="group" aria-label={t("kds.views.aria")}>
+              {viewButtons.map((entry) => (
+                <button
+                  key={entry.id}
+                  type="button"
+                  aria-pressed={view === entry.id}
+                  className={view === entry.id ? "is-active" : ""}
+                  onClick={() => setView(entry.id)}
+                >
+                  {entry.id === "flow" && <Columns3 size={14} aria-hidden="true" />}
+                  {entry.id === "stations" && <Utensils size={14} aria-hidden="true" />}
+                  {entry.id === "grid" && <LayoutGrid size={14} aria-hidden="true" />}
+                  {entry.id === "pass" && <Gauge size={14} aria-hidden="true" />}
+                  <span>{entry.label}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="kds-popover-anchor">
+              <button
+                type="button"
+                className={`kds-pressure-chip level-${snapshot.pressure.level}`}
+                aria-expanded={pressureOpen}
+                onClick={() => setPressureOpen((current) => !current)}
+                title={t("kds.press.expand")}
+              >
+                <i aria-hidden="true" />
+                {t(`kds.press.${snapshot.pressure.level}`)}
+                <small>
+                  {t("kds.press.items", { count: snapshot.counts.activeItems })}
+                  {snapshot.pressure.detailParts.length > 0
+                    ? ` · ${snapshot.pressure.detailParts[0]}`
+                    : ""}
+                </small>
+              </button>
+              {pressureOpen && (
+                <PressurePopover
+                  snapshot={snapshot}
+                  onClose={() => setPressureOpen(false)}
+                />
+              )}
+            </div>
+
+            <span className={`kds-conn tone-${connection.tone}`} role="status">
+              {connection.tone === "ok" ? (
+                <Wifi size={13} aria-hidden="true" />
+              ) : (
+                <WifiOff size={13} aria-hidden="true" />
+              )}
+              {connection.label}
+            </span>
+
+            <div className="kds-popover-anchor">
+              <button
+                type="button"
+                className="kds-tool is-icon"
+                aria-label={t("kds.snd.title")}
+                aria-expanded={soundOpen}
+                onClick={() => setSoundOpen((current) => !current)}
+              >
+                {silenced ? <BellOff size={15} /> : <Bell size={15} />}
+              </button>
+              {soundOpen && (
+                <SoundPopover onClose={() => setSoundOpen(false)} silencedBySettings={!soundEnabled} />
+              )}
+            </div>
+
+            <button
+              type="button"
+              className="kds-tool is-icon"
+              aria-label={t("kds.toolbar.refresh")}
+              onClick={() => void refreshQueue()}
+            >
+              <RefreshCw size={15} className={refreshing ? "kds-spin" : undefined} />
+            </button>
+
+            {demoToggleVisible && (
+              <button
+                type="button"
+                className={`kds-tool kds-demo-toggle${demo ? " is-active" : ""}`}
+                aria-pressed={demo}
+                onClick={() => onDemoChange?.(!demo)}
+              >
+                {t("kds.board.demo")}
+              </button>
+            )}
+
+            <button
+              type="button"
+              className="kds-kiosk-cta"
+              onClick={() => onEnterKiosk?.()}
+            >
+              <Expand size={16} aria-hidden="true" />
+              {t("kds.mode.open")}
+            </button>
+            <button
+              type="button"
+              className="kds-tool is-icon"
+              aria-label={t("kds.mode.newWindow")}
+              title={t("kds.mode.newWindow")}
+              onClick={() => onOpenKioskWindow?.()}
+            >
+              <ExternalLink size={15} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {mode === "kiosk" && soundOpen && (
+        <div className="kds-kiosk-sound-pop">
+          <SoundPopover
+            onClose={() => setSoundOpen(false)}
+            silencedBySettings={!soundEnabled}
+          />
+        </div>
+      )}
+
+      {mode === "kiosk" && (
+        <div className="kds-kiosk-subbar">
+          <div className="kds-view-switch is-kiosk" role="group" aria-label={t("kds.views.aria")}>
+            {viewButtons.map((entry) => (
+              <button
+                key={entry.id}
+                type="button"
+                aria-pressed={view === entry.id}
+                className={view === entry.id ? "is-active" : ""}
+                onClick={() => setView(entry.id)}
+              >
+                {entry.label}
+              </button>
+            ))}
+          </div>
+          {!pinnedStation && snapshot.stations.length > 0 && (
+            <div className="kds-kiosk-stations" role="group" aria-label={t("kds.filterbar.stationAria")}>
+              <button
+                type="button"
+                className={stationId === "ALL" ? "is-active" : ""}
+                onClick={() => setStationId("ALL")}
+              >
+                {t("kds.filterbar.allStations")}
+              </button>
+              {snapshot.stations.map((station) => (
+                <button
+                  key={station.id}
+                  type="button"
+                  className={stationId === station.id ? "is-active" : ""}
+                  onClick={() => setStationId(station.id)}
+                >
+                  {station.name}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {demo && (
+        <p className="kds-demo-banner" role="status">
+          <Sparkles size={14} aria-hidden="true" />
+          {t("kds.board.demoBanner")}
+          <button type="button" onClick={() => onDemoChange?.(false)}>
+            {t("kds.board.demoExit")}
+          </button>
+        </p>
+      )}
+
+      {audioBlocked && (
+        <button
+          type="button"
+          className="kds-audio-warning"
+          onClick={() => {
+            primeKdsAudio();
+            playKdsTest();
+          }}
+        >
+          <Volume2 size={14} aria-hidden="true" />
+          {t("kds.snd.blocked")}
+        </button>
+      )}
+
+      {suggestions.length > 0 && (
+        <div className="kds-sinapse" role="status" aria-label={t("kds.sinapse.aria")}>
+          <Sparkles size={14} aria-hidden="true" />
+          <div className="kds-sinapse-items">
+            {suggestions.map((suggestion) => (
+              <span key={suggestion.id} className="kds-sinapse-item">
+                {suggestion.ticketId ? (
+                  <button type="button" onClick={() => focusTicket(suggestion.ticketId!)}>
+                    {suggestion.text}
+                  </button>
+                ) : (
+                  suggestion.text
+                )}
+                <button
+                  type="button"
+                  className="kds-sinapse-dismiss"
+                  aria-label={t("kds.sinapse.dismiss")}
+                  onClick={() =>
+                    setDismissedSuggestions((current) => new Set(current).add(suggestion.id))
+                  }
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {isEmpty ? (
+        mode === "kiosk" ? (
+          <KdsEmptyKiosk
+            connectionLabel={connection.label}
+            silenced={silenced}
+          />
+        ) : (
+          <KdsEmptyIntegrated
+            token={token}
+            kind={kind}
+            silenced={silenced}
+            connectionLabel={connection.label}
+            onOpenHistory={() => setHistoryOpen(true)}
+          />
+        )
+      ) : isFilteredEmpty ? (
+        <div className="kds-filtered-empty">
+          <strong>{t("kds.empty.filteredTitle")}</strong>
+          <p>{t("kds.empty.filteredBody")}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setStatus("ALL");
+              if (!pinnedStation) setStationId("ALL");
+              setExtra(EMPTY_EXTRA_FILTERS);
+            }}
+          >
+            {t("kds.filterbar.clear")}
+          </button>
+        </div>
+      ) : view === "pass" ? (
+        <KdsPassView
+          orders={snapshot.passOrders}
+          mode={mode}
+          demo={demo}
+          pending={pending}
+          canDeliver={permissions.canDeliver}
+          onRelease={releaseOrder}
+          onUndo={undoAction}
+          onFocusTicket={focusTicket}
+        />
+      ) : (
+        <KdsColumns
+          view={view}
+          kind={kind}
+          mode={mode}
+          filtered={filtered}
+          coarseNow={coarseNow}
+          fallbackPrep={fallbackPrep}
+          busyTicketId={busyTicketId}
+          recentIds={recentIds}
+          selectedTicketId={selectedTicketId}
+          demo={demo}
+          pending={pending}
+          permissions={permissions}
+          onAction={runAction}
+          onUndo={undoAction}
+          onItemReady={(vm, orderItemId) => void runItemReady(vm, orderItemId)}
+          onSelect={setSelectedTicketId}
+        />
+      )}
+
+      {mode === "integrated" && (
+        <KdsHistory
+          token={token}
+          kind={kind}
+          open={historyOpen}
+          onToggle={(open) => {
+            setHistoryOpen(open);
+            saveKdsPrefs(kind, { historyOpen: open });
+          }}
+        />
+      )}
+
+      {message && (
+        <div className="kds-message" role="alert">
+          {message}
+          <button
+            type="button"
+            aria-label={t("kds.board.closeMessage")}
+            onClick={() => setMessage(null)}
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
+      {helpOpen && <ShortcutsOverlay onClose={() => setHelpOpen(false)} />}
+    </section>
+  );
+}
+
+// ---- Colunas (Fluxo / Estações / Grade) ------------------------------------
+
+function KdsColumns({
+  view,
+  kind,
+  mode,
+  filtered,
+  coarseNow,
+  fallbackPrep,
+  busyTicketId,
+  recentIds,
+  selectedTicketId,
+  demo,
+  pending,
+  permissions,
+  onAction,
+  onUndo,
+  onItemReady,
+  onSelect,
+}: {
+  view: KdsView;
+  kind: KdsKind;
+  mode: KdsMode;
+  filtered: KdsTicketVM[];
+  coarseNow: number;
+  fallbackPrep: number;
+  busyTicketId: string | null;
+  recentIds: Set<string>;
+  selectedTicketId: string | null;
+  demo: boolean;
+  pending: Map<string, KdsPendingAction>;
+  permissions: KdsTicketPermissions;
+  onAction: (vm: KdsTicketVM, action: "start" | "ready" | "deliver") => void;
+  onUndo: (vm: KdsTicketVM) => void;
+  onItemReady: (vm: KdsTicketVM, orderItemId: string) => void;
+  onSelect: (ticketId: string) => void;
+}) {
+  const { t } = useTranslation();
+
+  const groups = useMemo(() => {
+    if (view === "grid") {
+      return [{ id: "grid", title: t("kds.views.gridTitle"), tickets: filtered }];
+    }
+    if (view === "stations") {
+      const map = new Map<string, { id: string; title: string; tickets: KdsTicketVM[] }>();
+      for (const vm of filtered) {
+        const key = vm.stationId || "none";
+        const entry = map.get(key) ?? {
+          id: key,
+          title: vm.stationName ?? t("kds.ticket.noStation"),
+          tickets: [],
+        };
+        entry.tickets.push(vm);
+        map.set(key, entry);
+      }
+      return [...map.values()].sort((a, b) => a.title.localeCompare(b.title, "pt-BR"));
+    }
+    const byStatus = (status: KdsTicketVM["status"]) =>
+      filtered.filter((vm) => vm.status === status);
+    return [
+      { id: "OPEN", title: t("kds.flow.open"), tickets: byStatus("OPEN") },
+      {
+        id: "IN_PREPARATION",
+        title: t("kds.filterbar.preparing"),
+        tickets: byStatus("IN_PREPARATION"),
+      },
+      {
+        id: "READY",
+        title: t("kds.filterbar.ready"),
+        tickets: byStatus("READY"),
+      },
+    ];
+  }, [view, filtered, t]);
+
+  return (
+    <div className={`kds-stage view-${view} cols-${groups.length}`}>
+      {groups.map((group) => {
+        const columnAvg =
+          group.tickets.length > 0
+            ? Math.round(
+                group.tickets.reduce(
+                  (total, vm) => total + Math.max(0, coarseNow - vm.startedAtMs),
+                  0,
+                ) /
+                  group.tickets.length /
+                  60_000,
+              )
+            : 0;
+        return (
+          <section key={group.id} className="kds-column" aria-label={group.title}>
+            <header className="kds-column-head">
+              <strong>{group.title}</strong>
+              <b>{group.tickets.length}</b>
+              <span className="kds-column-meta">
+                {group.tickets.length > 0 &&
+                  t("kds.column.avg", { minutes: columnAvg })}
+                {view === "flow" &&
+                  group.id !== "READY" &&
+                  ` · ${t("kds.column.limit", { minutes: fallbackPrep })}`}
+              </span>
+            </header>
+            <div className="kds-column-scroll">
+              {group.tickets.length === 0 && (
+                <p className="kds-column-empty">{t("kds.column.empty")}</p>
+              )}
+              {group.tickets.map((vm) => (
+                <KdsTicketCard
+                  key={vm.id}
+                  vm={vm}
+                  kind={kind}
+                  mode={mode}
+                  busy={busyTicketId === vm.id}
+                  recent={recentIds.has(vm.id)}
+                  selected={selectedTicketId === vm.id}
+                  demo={demo}
+                  pending={pending.get(vm.id) ?? null}
+                  permissions={permissions}
+                  onAction={onAction}
+                  onUndo={onUndo}
+                  onItemReady={onItemReady}
+                  onSelect={onSelect}
+                />
+              ))}
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+// ---- Barra do modo cozinha (64px) ------------------------------------------
+
+function KioskTopbar({
+  kind,
+  snapshot,
+  counts,
+  stationName,
+  connection,
+  silenced,
+  onSoundToggle,
+  onExit,
+}: {
+  kind: KdsKind;
+  snapshot: KdsSnapshot;
+  counts: KdsSnapshot["counts"];
+  stationName: string;
+  connection: { tone: "ok" | "warn" | "bad"; label: string };
+  silenced: boolean;
+  onSoundToggle: () => void;
+  onExit: () => void;
+}) {
+  const { t } = useTranslation();
+  const clock = useKdsWallClock();
+
+  return (
+    <header className={`kds-kiosk-topbar level-${snapshot.pressure.level}`}>
+      <div className="kds-kiosk-brand">
+        <strong>{t("kds.kiosk.brand")}</strong>
+        <span>
+          {t(kind === "bar" ? "kds.kiosk.queueBar" : "kds.kiosk.queueKitchen")}
+          {" · "}
+          {t("kds.kiosk.station")}: {stationName}
+        </span>
+      </div>
+
+      <div className="kds-kiosk-counters" role="status" aria-label={t("kds.kiosk.countersAria")}>
+        <span className="is-open">
+          <b>{counts.open}</b>
+          {t("kds.filterbar.new")}
+        </span>
+        <span className="is-preparing">
+          <b>{counts.preparing}</b>
+          {t("kds.filterbar.preparing")}
+        </span>
+        <span className="is-ready">
+          <b>{counts.ready}</b>
+          {t("kds.filterbar.ready")}
+        </span>
+        <span className={`is-late${counts.late > 0 ? " has-late" : ""}`}>
+          <b>{counts.late}</b>
+          {t("kds.filterbar.late")}
+        </span>
+      </div>
+
+      <div className="kds-kiosk-right">
+        <span className="kds-kiosk-clock">{clock}</span>
+        <span className={`kds-conn tone-${connection.tone}`}>
+          {connection.tone === "ok" ? <Wifi size={14} /> : <WifiOff size={14} />}
+          {connection.label}
+        </span>
+        <button
+          type="button"
+          className="kds-kiosk-tool"
+          aria-label={t("kds.snd.title")}
+          onClick={onSoundToggle}
+        >
+          {silenced ? <BellOff size={18} /> : <Bell size={18} />}
+        </button>
+        <button type="button" className="kds-kiosk-tool" onClick={onExit}>
+          <Minimize2 size={18} aria-hidden="true" />
+          {t("kds.kiosk.exit")}
+        </button>
+      </div>
+    </header>
+  );
+}
+
+// ---- Popovers ---------------------------------------------------------------
+
+function ExtraFiltersPopover({
+  extra,
+  onChange,
+  onClose,
+}: {
+  extra: KdsExtraFilters;
+  onChange: (extra: KdsExtraFilters) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+
+  const origins = [
+    { id: "hall", label: t("kds.card.origin.hall") },
+    { id: "counter", label: t("kds.card.origin.counter") },
+    { id: "delivery", label: t("kds.card.origin.delivery") },
+    { id: "takeaway", label: t("kds.card.origin.takeaway") },
+  ] as const;
+  const flags = [
+    { id: "priority", label: t("kds.filterbar.flagPriority") },
+    { id: "allergy", label: t("kds.filterbar.flagAllergy") },
+    { id: "late", label: t("kds.filterbar.flagLate") },
+    { id: "changed", label: t("kds.filterbar.flagChanged") },
+  ] as const;
+
+  return (
+    <div className="kds-popover" role="dialog" aria-label={t("kds.filterbar.filters")}>
+      <strong>{t("kds.filterbar.originTitle")}</strong>
+      <div className="kds-popover-grid">
+        {origins.map((origin) => (
+          <label key={origin.id}>
+            <input
+              type="checkbox"
+              checked={extra.origins.includes(origin.id)}
+              onChange={(event) =>
+                onChange({
+                  ...extra,
+                  origins: event.target.checked
+                    ? [...extra.origins, origin.id]
+                    : extra.origins.filter((entry) => entry !== origin.id),
+                })
+              }
+            />
+            {origin.label}
+          </label>
+        ))}
+      </div>
+      <strong>{t("kds.filterbar.flagsTitle")}</strong>
+      <div className="kds-popover-grid">
+        {flags.map((flag) => (
+          <label key={flag.id}>
+            <input
+              type="checkbox"
+              checked={extra.flags.includes(flag.id)}
+              onChange={(event) =>
+                onChange({
+                  ...extra,
+                  flags: event.target.checked
+                    ? [...extra.flags, flag.id]
+                    : extra.flags.filter((entry) => entry !== flag.id),
+                })
+              }
+            />
+            {flag.label}
+          </label>
+        ))}
+      </div>
+      <div className="kds-popover-actions">
+        <button type="button" onClick={() => onChange(EMPTY_EXTRA_FILTERS)}>
+          {t("kds.filterbar.clear")}
+        </button>
+        <button type="button" className="is-primary" onClick={onClose}>
+          {t("kds.filterbar.done")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function PressurePopover({
+  snapshot,
+  onClose,
+}: {
+  snapshot: KdsSnapshot;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <div className="kds-popover is-pressure" role="dialog" aria-label={t("kds.press.title")}>
+      <header>
+        <strong>{t("kds.press.title")}</strong>
+        <button type="button" aria-label={t("kds.board.closeMessage")} onClick={onClose}>
+          <X size={14} />
+        </button>
+      </header>
+      <p className="kds-press-summary">
+        {t("kds.press.summary", {
+          items: snapshot.counts.activeItems,
+          late: snapshot.counts.late,
+          near: snapshot.counts.nearLate,
+        })}
+      </p>
+      <ul className="kds-press-stations">
+        {snapshot.pressure.stations.length === 0 && (
+          <li className="is-empty">{t("kds.press.noStations")}</li>
+        )}
+        {snapshot.pressure.stations.map((station) => (
+          <li key={station.stationId}>
+            <span>{station.stationName}</span>
+            <div
+              className="kds-press-bar"
+              role="img"
+              aria-label={`${station.stationName} ${Math.round(station.load * 100)}%`}
+            >
+              <i
+                style={{ width: `${Math.min(100, Math.round(station.load * 100))}%` }}
+                className={station.load >= 1 ? "is-over" : station.load >= 0.75 ? "is-high" : ""}
+              />
+            </div>
+            <b>{Math.round(station.load * 100)}%</b>
+            <small>
+              {t("kds.press.stationDetail", {
+                items: station.activeItems,
+                late: station.late,
+              })}
+            </small>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function SoundPopover({
+  onClose,
+  silencedBySettings,
+}: {
+  onClose: () => void;
+  silencedBySettings: boolean;
+}) {
+  const { t } = useTranslation();
+  const settings = useSoundSettings();
+
+  return (
+    <div className="kds-popover is-sound" role="dialog" aria-label={t("kds.snd.title")}>
+      <header>
+        <strong>{t("kds.snd.title")}</strong>
+        <button type="button" aria-label={t("kds.board.closeMessage")} onClick={onClose}>
+          <X size={14} />
+        </button>
+      </header>
+      {silencedBySettings && <p className="kds-snd-note">{t("kds.snd.disabledBySettings")}</p>}
+      <label className="kds-snd-row">
+        <input
+          type="checkbox"
+          checked={!settings.muted}
+          onChange={(event) => setKdsMuted(!event.target.checked)}
+        />
+        {t("kds.snd.enabled")}
+      </label>
+      <label className="kds-snd-row is-volume">
+        {t("kds.snd.volume")}
+        <input
+          type="range"
+          min={0}
+          max={100}
+          value={Math.round(settings.volume * 100)}
+          onChange={(event) => setKdsVolume(Number(event.target.value) / 100)}
+        />
+      </label>
+      <div className="kds-popover-actions">
+        <button type="button" onClick={() => muteKdsFor(10)}>
+          {t("kds.snd.mute10")}
+        </button>
+        <button
+          type="button"
+          className="is-primary"
+          onClick={() => {
+            primeKdsAudio();
+            playKdsTest();
+          }}
+        >
+          {t("kds.snd.test")}
+        </button>
+      </div>
+      {settings.mutedUntil && Date.now() < settings.mutedUntil && (
+        <p className="kds-snd-note">
+          {t("kds.snd.mutedUntil", {
+            time: new Date(settings.mutedUntil).toLocaleTimeString("pt-BR", {
+              hour: "2-digit",
+              minute: "2-digit",
+            }),
+          })}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function ShortcutsOverlay({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
+  const rows: [string, string][] = [
+    ["1–5", t("kds.keys.station")],
+    ["N", t("kds.keys.next")],
+    [t("kds.keys.spaceKey"), t("kds.keys.action")],
+    ["F", t("kds.keys.fullscreen")],
+    ["S", t("kds.keys.sound")],
+    ["R", t("kds.keys.refresh")],
+    ["?", t("kds.keys.help")],
+  ];
+
+  return (
+    <div className="kds-help-overlay" role="dialog" aria-modal="true" aria-label={t("kds.keys.title")} onClick={onClose}>
+      <div className="kds-help-card" onClick={(event) => event.stopPropagation()}>
+        <header>
+          <HelpCircle size={16} aria-hidden="true" />
+          <strong>{t("kds.keys.title")}</strong>
+          <button type="button" aria-label={t("kds.board.closeMessage")} onClick={onClose}>
+            <X size={14} />
+          </button>
+        </header>
+        <ul>
+          {rows.map(([key, label]) => (
+            <li key={key}>
+              <kbd>{key}</kbd>
+              <span>{label}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}

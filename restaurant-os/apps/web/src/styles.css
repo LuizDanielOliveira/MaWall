@@ -832,6 +832,15 @@ textarea:focus-visible {
   gap: 22px;
 }
 
+/* Troca de seção via useTransition: a tela anterior permanece montada e só
+   esmaece de leve enquanto o chunk da próxima carrega (nada de flash branco).
+   O delay evita piscar em trocas instantâneas (chunk já em cache). */
+.app-section-swap.is-pending {
+  opacity: 0.55;
+  transition: opacity 160ms ease 120ms;
+  pointer-events: none;
+}
+
 .floor-page-panel {
   display: grid;
   gap: 18px;

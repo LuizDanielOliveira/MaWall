@@ -6,6 +6,7 @@ import {
   useEffect,
   useMemo,
   useState,
+  useTransition,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../auth/auth-context";
@@ -24,13 +25,19 @@ import {
   reconcileDashboardTableSelection,
 } from "../lib/dashboard-route";
 import { FloorSection } from "../features/floor/FloorSection";
-import { ProductionSection } from "../features/operations/ProductionSection";
 import { TablesSection } from "../features/operations/TablesSection";
 import { OverviewSection } from "../features/overview/OverviewSection";
 import { getOperationalProfile } from "./operational-shared";
 import { LoadingPanel } from "./LoadingPanel";
 import "../features/overview/overview-v2.css";
 import "../features/operations/operations-v2.css";
+
+// KDS dual-mode — telas gêmeas: a mesma seção serve Cozinha e Bar.
+const KdsSection = lazy(() =>
+  import("../kds/KdsSection").then((module) => ({
+    default: module.KdsSection,
+  })),
+);
 
 const BillingCenter = lazy(() =>
   import("../components/billing/BillingCenter").then(({ BillingCenter }) => ({
@@ -196,6 +203,10 @@ export function OperationalDashboard() {
   const [operationTarget, setOperationTarget] =
     useState<OperationalAlertTarget | null>(null);
 
+  // Troca de seção como TRANSIÇÃO: o React mantém a tela atual visível
+  // enquanto o chunk lazy da próxima carrega — sem flash branco do Suspense.
+  const [sectionPending, startSectionTransition] = useTransition();
+
   const navigateDashboard = useCallback(
     (
       section: AppSection,
@@ -208,7 +219,9 @@ export function OperationalDashboard() {
         const method = options.replace ? "replaceState" : "pushState";
         window.history[method]({ restaurantOsDashboard: true }, "", nextPath);
       }
-      setActiveSectionState(section);
+      startSectionTransition(() => {
+        setActiveSectionState(section);
+      });
     },
     [],
   );
@@ -309,7 +322,9 @@ export function OperationalDashboard() {
       );
       const nextSection =
         routeAllowed && route ? route.section : fallbackSection;
-      setActiveSectionState(nextSection);
+      startSectionTransition(() => {
+        setActiveSectionState(nextSection);
+      });
       setTableServiceAiDecisionId(null);
 
       if (routeAllowed && route?.entity?.type === "table") {
@@ -563,18 +578,17 @@ export function OperationalDashboard() {
 
       case "kitchen":
         return (
-          <ProductionSection
-            token={token}
+          <KdsSection
             kind="kitchen"
-            title={t("overview.production.kitchen")}
+            token={token}
             tickets={kitchenTickets}
+            dataUpdatedAt={kitchenQuery.dataUpdatedAt}
             permissions={{
               canView: permissions.includes("kitchen.queue.view"),
               canStart: permissions.includes("kitchen.item.start"),
               canReady: permissions.includes("kitchen.item.ready"),
               canDeliver: permissions.includes("kitchen.item.ready"),
             }}
-            realtimeActive={connected}
             onRefresh={refreshOperationalData}
             focusedTicketId={
               operationTarget?.section === "kitchen"
@@ -586,18 +600,17 @@ export function OperationalDashboard() {
 
       case "bar":
         return (
-          <ProductionSection
-            token={token}
+          <KdsSection
             kind="bar"
-            title={t("overview.production.bar")}
+            token={token}
             tickets={barTickets}
+            dataUpdatedAt={barQuery.dataUpdatedAt}
             permissions={{
               canView: permissions.includes("bar.queue.view"),
               canStart: permissions.includes("bar.item.start"),
               canReady: permissions.includes("bar.item.ready"),
               canDeliver: permissions.includes("bar.item.ready"),
             }}
-            realtimeActive={connected}
             onRefresh={refreshOperationalData}
             focusedTicketId={
               operationTarget?.section === "bar"
@@ -822,7 +835,11 @@ export function OperationalDashboard() {
         <Suspense
           fallback={<LoadingPanel label={t("overview.loading.area")} />}
         >
-          {renderActiveSection()}
+          <div
+            className={`app-section-swap${sectionPending ? " is-pending" : ""}`}
+          >
+            {renderActiveSection()}
+          </div>
         </Suspense>
       </AppShell>
 

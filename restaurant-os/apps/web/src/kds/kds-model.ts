@@ -1,0 +1,598 @@
+import type { KitchenTicket, RankedKitchenItem } from "../lib/api";
+import {
+  getTicketPrepMinutes,
+  getTicketStartedAt,
+  getTableLabel,
+  shortProductionId,
+} from "../components/production/production.utils";
+
+/**
+ * Modelo de leitura do KDS. Deriva, a partir dos tickets crus da API, tudo o
+ * que a tela precisa: estados, prazos, praças do pedido, alertas (alergia,
+ * alteração pós-envio, prioridade) e a pressão operacional explicável.
+ *
+ * Funções puras: nenhum acesso a rede/DOM. O clock entra por parâmetro.
+ */
+
+export type KdsMode = "integrated" | "kiosk";
+/** As telas Cozinha e Bar são gêmeas: mesmo motor, fila diferente. */
+export type KdsKind = "kitchen" | "bar";
+export type KdsView = "flow" | "stations" | "grid" | "pass";
+export type KdsStatusFilter = "ALL" | "OPEN" | "IN_PREPARATION" | "READY" | "LATE";
+export type KdsOrigin = "hall" | "counter" | "delivery" | "takeaway";
+export type KdsFlagFilter = "priority" | "allergy" | "late" | "changed";
+export type KdsPressureLevel = "low" | "medium" | "high" | "critical";
+export type KdsTimerTone = "normal" | "attention" | "late" | "done";
+
+export type KdsExtraFilters = {
+  origins: KdsOrigin[];
+  flags: KdsFlagFilter[];
+};
+
+export const EMPTY_EXTRA_FILTERS: KdsExtraFilters = { origins: [], flags: [] };
+
+export type KdsStationProgress = {
+  stationId: string;
+  stationName: string;
+  /** READY ou DELIVERED = praça concluída para fins de passe. */
+  done: boolean;
+  active: boolean;
+};
+
+export type KdsTicketVM = {
+  ticket: KitchenTicket;
+  id: string;
+  orderId: string;
+  /** "#128" — código curto do pedido para leitura à distância. */
+  code: string;
+  tableLabel: string;
+  origin: KdsOrigin;
+  waiterName: string | null;
+  stationId: string;
+  stationName: string | null;
+  status: KitchenTicket["status"];
+  priority: boolean;
+  allergy: string | null;
+  changedAfterSend: boolean;
+  /** Prazo absoluto (epoch ms) e minutos de preparo do cardápio. */
+  prepMinutes: number;
+  startedAtMs: number;
+  deadlineMs: number;
+  /** Praças do MESMO pedido presentes na fila (inclui esta). */
+  orderStations: KdsStationProgress[];
+  itemCount: number;
+};
+
+export type KdsCounts = {
+  open: number;
+  preparing: number;
+  ready: number;
+  late: number;
+  nearLate: number;
+  activeItems: number;
+  averageMinutes: number;
+};
+
+export type KdsStationLoad = {
+  stationId: string;
+  stationName: string;
+  activeTickets: number;
+  activeItems: number;
+  late: number;
+  /** 0..1+ sobre a capacidade estimada da praça. */
+  load: number;
+};
+
+export type KdsPressure = {
+  level: KdsPressureLevel;
+  /** 0..1 — alimenta a barra visual. */
+  score: number;
+  /** Ex.: "14 itens · Grelha em 78%". Sempre explica o número. */
+  detailParts: string[];
+  stations: KdsStationLoad[];
+};
+
+export type KdsSuggestion = {
+  id: string;
+  kind: "overload" | "reorder" | "idle-station" | "ranking";
+  text: string;
+  /** Ticket que a sugestão referencia (para focar ao tocar). */
+  ticketId?: string;
+};
+
+export type KdsSnapshot = {
+  tickets: KdsTicketVM[];
+  counts: KdsCounts;
+  pressure: KdsPressure;
+  stations: { id: string; name: string }[];
+  /** Pedidos agrupados para a visão Passe (ordenados por urgência). */
+  passOrders: KdsPassOrder[];
+};
+
+export type KdsPassOrder = {
+  orderId: string;
+  code: string;
+  tableLabel: string;
+  origin: KdsOrigin;
+  priority: boolean;
+  allergy: string | null;
+  createdAtMs: number;
+  stations: (KdsStationProgress & { vm: KdsTicketVM })[];
+  doneCount: number;
+  totalCount: number;
+  /** Todas as praças READY → pedido completo aguardando liberação. */
+  complete: boolean;
+};
+
+/** Capacidade estimada por praça quando não há configuração explícita. */
+const STATION_SOFT_CAPACITY = 6;
+/** Fração final do prazo em que o ticket entra em "atenção". */
+const NEAR_LATE_FRACTION = 0.75;
+
+const ALLERGY_PATTERN = /alerg|allerg|celiac|celíac/i;
+
+function detectAllergy(ticket: KitchenTicket): string | null {
+  for (const item of ticket.items ?? []) {
+    const notes = item.orderItem?.notes;
+    if (notes && ALLERGY_PATTERN.test(notes)) return notes;
+  }
+  const orderNote = ticket.order?.fulfillmentNote;
+  if (orderNote && ALLERGY_PATTERN.test(orderNote)) return orderNote;
+  return null;
+}
+
+/**
+ * Alteração pós-envio (heurística honesta com os dados disponíveis): item
+ * cancelado depois de enviado, ou atualizado bem depois do envio original.
+ */
+function detectChangedAfterSend(ticket: KitchenTicket): boolean {
+  if (ticket.status === "DELIVERED") return false;
+  for (const item of ticket.items ?? []) {
+    const orderItem = item.orderItem;
+    if (!orderItem) continue;
+    if (orderItem.cancelledAt) return true;
+    const sent = orderItem.sentAt ?? orderItem.createdAt;
+    if (sent && orderItem.updatedAt) {
+      const delta =
+        new Date(orderItem.updatedAt).getTime() - new Date(sent).getTime();
+      // Bump de status (start/ready) também toca updatedAt; só sinaliza
+      // alteração quando o item ainda não avançou de estado.
+      if (delta > 60_000 && orderItem.status === "SENT") return true;
+    }
+  }
+  return false;
+}
+
+export function ticketOrigin(ticket: KitchenTicket): KdsOrigin {
+  switch (ticket.order?.channel) {
+    case "DELIVERY":
+      return "delivery";
+    case "TAKEAWAY":
+      return "takeaway";
+    case "COUNTER":
+      return "counter";
+    default:
+      return "hall";
+  }
+}
+
+export function ticketCode(ticket: KitchenTicket): string {
+  const raw = ticket.order?.code;
+  if (raw) return raw.startsWith("#") ? raw : `#${raw}`;
+  return `#${shortProductionId(ticket.orderId)}`;
+}
+
+const ACTIVE_STATUSES = new Set(["OPEN", "IN_PREPARATION", "READY"]);
+
+export function isActiveStatus(status: KitchenTicket["status"]): boolean {
+  return ACTIVE_STATUSES.has(status);
+}
+
+export function buildTicketVM(
+  ticket: KitchenTicket,
+  siblingsByOrder: Map<string, KitchenTicket[]>,
+  fallbackPrepMinutes: number,
+): KdsTicketVM {
+  const prepMinutes = getTicketPrepMinutes(ticket, fallbackPrepMinutes);
+  const startedAtMs = new Date(getTicketStartedAt(ticket)).getTime();
+  const siblings = siblingsByOrder.get(ticket.orderId) ?? [ticket];
+
+  const orderStations: KdsStationProgress[] = siblings.map((sibling) => ({
+    stationId: sibling.kitchenStationId,
+    stationName:
+      sibling.kitchenStation?.name ?? sibling.kitchenStationId.slice(-4),
+    done: sibling.status === "READY" || sibling.status === "DELIVERED",
+    active: sibling.status === "IN_PREPARATION",
+  }));
+
+  return {
+    ticket,
+    id: ticket.id,
+    orderId: ticket.orderId,
+    code: ticketCode(ticket),
+    tableLabel: getTableLabel(ticket),
+    origin: ticketOrigin(ticket),
+    waiterName: ticket.order?.session?.waiterName ?? null,
+    stationId: ticket.kitchenStationId,
+    stationName: ticket.kitchenStation?.name ?? null,
+    status: ticket.status,
+    priority: ticket.priority > 0,
+    allergy: detectAllergy(ticket),
+    changedAfterSend: detectChangedAfterSend(ticket),
+    prepMinutes,
+    startedAtMs,
+    deadlineMs: startedAtMs + prepMinutes * 60_000,
+    orderStations,
+    itemCount: (ticket.items ?? []).reduce(
+      (total, item) => total + (item.orderItem?.quantity ?? 1),
+      0,
+    ),
+  };
+}
+
+export function ticketTimerTone(vm: KdsTicketVM, now: number): KdsTimerTone {
+  if (vm.status === "READY" || vm.status === "DELIVERED") return "done";
+  if (now >= vm.deadlineMs) return "late";
+  const elapsed = now - vm.startedAtMs;
+  const total = vm.deadlineMs - vm.startedAtMs;
+  if (total > 0 && elapsed / total >= NEAR_LATE_FRACTION) return "attention";
+  return "normal";
+}
+
+export function isTicketLateVM(vm: KdsTicketVM, now: number): boolean {
+  return (
+    (vm.status === "OPEN" || vm.status === "IN_PREPARATION") &&
+    now >= vm.deadlineMs
+  );
+}
+
+export function isTicketNearLateVM(vm: KdsTicketVM, now: number): boolean {
+  return (
+    (vm.status === "OPEN" || vm.status === "IN_PREPARATION") &&
+    ticketTimerTone(vm, now) === "attention"
+  );
+}
+
+/** Ordenação operacional: atrasado > prioridade > prazo mais próximo. */
+export function sortTicketVMs(vms: KdsTicketVM[], now: number): KdsTicketVM[] {
+  return [...vms].sort((a, b) => {
+    const lateDiff = Number(isTicketLateVM(b, now)) - Number(isTicketLateVM(a, now));
+    if (lateDiff !== 0) return lateDiff;
+    const priorityDiff = Number(b.priority) - Number(a.priority);
+    if (priorityDiff !== 0) return priorityDiff;
+    return a.deadlineMs - b.deadlineMs;
+  });
+}
+
+export function filterTicketVMs(
+  vms: KdsTicketVM[],
+  status: KdsStatusFilter,
+  stationId: string,
+  extra: KdsExtraFilters,
+  now: number,
+): KdsTicketVM[] {
+  return vms.filter((vm) => {
+    if (status === "LATE") {
+      if (!isTicketLateVM(vm, now)) return false;
+    } else if (status !== "ALL" && vm.status !== status) {
+      return false;
+    }
+
+    if (stationId !== "ALL" && vm.stationId !== stationId) return false;
+
+    if (extra.origins.length > 0 && !extra.origins.includes(vm.origin)) {
+      return false;
+    }
+
+    if (extra.flags.length > 0) {
+      const matches = extra.flags.some((flag) => {
+        if (flag === "priority") return vm.priority;
+        if (flag === "allergy") return vm.allergy !== null;
+        if (flag === "changed") return vm.changedAfterSend;
+        return isTicketLateVM(vm, now);
+      });
+      if (!matches) return false;
+    }
+
+    return true;
+  });
+}
+
+export function countExtraFilters(extra: KdsExtraFilters): number {
+  return extra.origins.length + extra.flags.length;
+}
+
+/** Contadores para um subconjunto de tickets (ex.: praça pinada no kiosk). */
+export function countsForTickets(vms: KdsTicketVM[], now: number): KdsCounts {
+  let open = 0;
+  let preparing = 0;
+  let ready = 0;
+  let late = 0;
+  let nearLate = 0;
+  let activeItems = 0;
+  let elapsedTotal = 0;
+
+  for (const vm of vms) {
+    if (vm.status === "OPEN") open += 1;
+    if (vm.status === "IN_PREPARATION") preparing += 1;
+    if (vm.status === "READY") ready += 1;
+    if (isTicketLateVM(vm, now)) late += 1;
+    else if (isTicketNearLateVM(vm, now)) nearLate += 1;
+    if (vm.status === "OPEN" || vm.status === "IN_PREPARATION") {
+      activeItems += vm.itemCount;
+    }
+    elapsedTotal += Math.max(0, now - vm.startedAtMs);
+  }
+
+  return {
+    open,
+    preparing,
+    ready,
+    late,
+    nearLate,
+    activeItems,
+    averageMinutes:
+      vms.length > 0 ? Math.round(elapsedTotal / vms.length / 60_000) : 0,
+  };
+}
+
+function buildPressure(
+  vms: KdsTicketVM[],
+  counts: KdsCounts,
+  now: number,
+): KdsPressure {
+  const byStation = new Map<string, KdsStationLoad>();
+
+  for (const vm of vms) {
+    if (vm.status !== "OPEN" && vm.status !== "IN_PREPARATION") continue;
+    const key = vm.stationId || "none";
+    const entry = byStation.get(key) ?? {
+      stationId: key,
+      stationName: vm.stationName ?? "—",
+      activeTickets: 0,
+      activeItems: 0,
+      late: 0,
+      load: 0,
+    };
+    entry.activeTickets += 1;
+    entry.activeItems += vm.itemCount;
+    if (isTicketLateVM(vm, now)) entry.late += 1;
+    byStation.set(key, entry);
+  }
+
+  const stations = [...byStation.values()]
+    .map((station) => ({
+      ...station,
+      load: station.activeTickets / STATION_SOFT_CAPACITY,
+    }))
+    .sort((a, b) => b.load - a.load);
+
+  const hottest = stations[0];
+  const queueLoad = Math.min(counts.activeItems / 18, 1);
+  const lateLoad = Math.min(counts.late / 3, 1);
+  const nearLoad = Math.min(counts.nearLate / 4, 1);
+  const stationLoad = hottest ? Math.min(hottest.load, 1) : 0;
+  const score = Math.min(
+    1,
+    queueLoad * 0.35 + lateLoad * 0.35 + nearLoad * 0.15 + stationLoad * 0.15,
+  );
+
+  const level: KdsPressureLevel =
+    counts.late >= 3 || score >= 0.85
+      ? "critical"
+      : counts.late >= 1 || score >= 0.6
+        ? "high"
+        : score >= 0.3
+          ? "medium"
+          : "low";
+
+  const detailParts: string[] = [];
+  if (hottest && hottest.load >= 0.5) {
+    detailParts.push(
+      `${hottest.stationName} ${Math.round(hottest.load * 100)}%`,
+    );
+  }
+  if (counts.nearLate > 0) detailParts.push(`≈${counts.nearLate}`);
+
+  return { level, score, detailParts, stations };
+}
+
+export function buildSnapshot(
+  tickets: KitchenTicket[],
+  now: number,
+  fallbackPrepMinutes: number,
+): KdsSnapshot {
+  const active = tickets.filter((ticket) => isActiveStatus(ticket.status));
+
+  const siblingsByOrder = new Map<string, KitchenTicket[]>();
+  for (const ticket of active) {
+    const list = siblingsByOrder.get(ticket.orderId) ?? [];
+    list.push(ticket);
+    siblingsByOrder.set(ticket.orderId, list);
+  }
+
+  const vms = active.map((ticket) =>
+    buildTicketVM(ticket, siblingsByOrder, fallbackPrepMinutes),
+  );
+
+  const counts = countsForTickets(vms, now);
+
+  const stations = new Map<string, string>();
+  for (const vm of vms) {
+    if (vm.stationId) {
+      stations.set(vm.stationId, vm.stationName ?? vm.stationId.slice(-4));
+    }
+  }
+
+  // Visão Passe: um pedido por linha, praças agregadas.
+  const passMap = new Map<string, KdsPassOrder>();
+  for (const vm of vms) {
+    const entry = passMap.get(vm.orderId) ?? {
+      orderId: vm.orderId,
+      code: vm.code,
+      tableLabel: vm.tableLabel,
+      origin: vm.origin,
+      priority: false,
+      allergy: null,
+      createdAtMs: new Date(vm.ticket.createdAt).getTime(),
+      stations: [],
+      doneCount: 0,
+      totalCount: 0,
+      complete: false,
+    };
+    entry.priority = entry.priority || vm.priority;
+    entry.allergy = entry.allergy ?? vm.allergy;
+    entry.stations.push({
+      stationId: vm.stationId,
+      stationName: vm.stationName ?? vm.stationId.slice(-4),
+      done: vm.status === "READY",
+      active: vm.status === "IN_PREPARATION",
+      vm,
+    });
+    passMap.set(vm.orderId, entry);
+  }
+  const passOrders = [...passMap.values()].map((entry) => {
+    const doneCount = entry.stations.filter((station) => station.done).length;
+    return {
+      ...entry,
+      doneCount,
+      totalCount: entry.stations.length,
+      complete: entry.stations.length > 0 && doneCount === entry.stations.length,
+    };
+  });
+  passOrders.sort((a, b) => {
+    const completeDiff = Number(b.complete) - Number(a.complete);
+    if (completeDiff !== 0) return completeDiff;
+    const priorityDiff = Number(b.priority) - Number(a.priority);
+    if (priorityDiff !== 0) return priorityDiff;
+    return a.createdAtMs - b.createdAtMs;
+  });
+
+  return {
+    tickets: vms,
+    counts,
+    pressure: buildPressure(vms, counts, now),
+    stations: [...stations.entries()]
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
+    passOrders,
+  };
+}
+
+/**
+ * Sugestões operacionais da Sinapse. Prioriza o ranking do spine (dado real e
+ * auditável); complementa com heurísticas locais determinísticas. Nunca
+ * reordena nada sozinha — só recomenda.
+ */
+export function buildSuggestions(
+  snapshot: KdsSnapshot,
+  ranking: RankedKitchenItem[] | undefined,
+  now: number,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): KdsSuggestion[] {
+  const suggestions: KdsSuggestion[] = [];
+
+  const rankedUrgent = (ranking ?? []).find((item) => item.overdueMinutes > 0);
+  if (rankedUrgent) {
+    const vm = snapshot.tickets.find((candidate) =>
+      (candidate.ticket.items ?? []).some(
+        (item) => item.orderItemId === rankedUrgent.orderItemId,
+      ),
+    );
+    suggestions.push({
+      id: `rank-${rankedUrgent.orderItemId}`,
+      kind: "ranking",
+      ticketId: vm?.id,
+      text: t("kds.sinapse.ranked", {
+        product: rankedUrgent.productName ?? t("kds.sinapse.item"),
+        minutes: rankedUrgent.overdueMinutes,
+      }),
+    });
+  }
+
+  const hottest = snapshot.pressure.stations[0];
+  if (hottest && hottest.load >= 0.85) {
+    const minutes = Math.max(
+      2,
+      Math.round(hottest.activeItems * (snapshot.counts.averageMinutes || 6) * 0.2),
+    );
+    suggestions.push({
+      id: `overload-${hottest.stationId}`,
+      kind: "overload",
+      text: t("kds.sinapse.overload", {
+        station: hottest.stationName,
+        percent: Math.round(hottest.load * 100),
+        minutes,
+      }),
+    });
+  }
+
+  // Reordenação: um ticket ABERTO com prazo mais apertado que outro aberto
+  // mais antigo — começar pelo mais urgente evita dois atrasos.
+  const openByDeadline = snapshot.tickets
+    .filter((vm) => vm.status === "OPEN")
+    .sort((a, b) => a.deadlineMs - b.deadlineMs);
+  if (openByDeadline.length >= 2) {
+    const urgent = openByDeadline[0];
+    const older = openByDeadline
+      .slice(1)
+      .find(
+        (vm) =>
+          new Date(vm.ticket.createdAt).getTime() <
+          new Date(urgent.ticket.createdAt).getTime(),
+      );
+    if (older && urgent.deadlineMs - now < 5 * 60_000) {
+      suggestions.push({
+        id: `reorder-${urgent.id}`,
+        kind: "reorder",
+        ticketId: urgent.id,
+        text: t("kds.sinapse.reorder", {
+          first: urgent.code,
+          second: older.code,
+        }),
+      });
+    }
+  }
+
+  // Praça livre com item aguardando em pedido multi-praça.
+  const loaded = new Set(
+    snapshot.pressure.stations
+      .filter((station) => station.activeTickets > 0)
+      .map((station) => station.stationId),
+  );
+  const idleCandidate = snapshot.tickets.find(
+    (vm) =>
+      vm.status === "OPEN" &&
+      !loaded.has(vm.stationId) &&
+      vm.orderStations.length > 1,
+  );
+  if (idleCandidate && idleCandidate.stationName) {
+    suggestions.push({
+      id: `idle-${idleCandidate.id}`,
+      kind: "idle-station",
+      ticketId: idleCandidate.id,
+      text: t("kds.sinapse.idle", {
+        station: idleCandidate.stationName,
+        code: idleCandidate.code,
+      }),
+    });
+  }
+
+  return suggestions.slice(0, 2);
+}
+
+/** "06:42" a partir de ms. */
+export function formatElapsed(ms: number): string {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  const m = Math.floor(totalSeconds / 60);
+  const s = totalSeconds % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+/** Horário local "20:48" do prazo. */
+export function formatDeadline(deadlineMs: number, locale: string): string {
+  return new Date(deadlineMs).toLocaleTimeString(locale, {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}

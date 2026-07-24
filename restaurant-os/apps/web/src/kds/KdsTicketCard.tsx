@@ -1,0 +1,432 @@
+import {
+  AlertTriangle,
+  Bike,
+  CheckCircle2,
+  ChefHat,
+  Clock3,
+  Flag,
+  PackageCheck,
+  PenLine,
+  PlayCircle,
+  ShoppingBag,
+  Store,
+  Undo2,
+  Utensils,
+} from "lucide-react";
+import { memo, useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
+import { useBranchSettingsContext } from "../app/settings-context";
+import { PrintButton } from "../components/documents/PrintButton";
+import { api } from "../lib/api";
+import { useKdsNow } from "./kds-clock";
+import {
+  formatDeadline,
+  formatElapsed,
+  ticketTimerTone,
+  type KdsKind,
+  type KdsMode,
+  type KdsOrigin,
+  type KdsTicketVM,
+} from "./kds-model";
+
+/**
+ * Ticket do KDS. Hierarquia: quem/onde → cronômetro → alertas → itens →
+ * praças/prazo → UMA ação principal por estado. Estado nunca depende só de
+ * cor: cada faixa tem ícone + texto.
+ */
+
+export type KdsPendingAction = {
+  action: "ready" | "deliver";
+  /** Epoch ms em que a ação será confirmada (janela de desfazer). */
+  commitAt: number;
+};
+
+export type KdsTicketPermissions = {
+  canStart: boolean;
+  canReady: boolean;
+  canDeliver: boolean;
+};
+
+type KdsTicketCardProps = {
+  vm: KdsTicketVM;
+  kind: KdsKind;
+  mode: KdsMode;
+  busy: boolean;
+  recent: boolean;
+  selected: boolean;
+  demo: boolean;
+  pending: KdsPendingAction | null;
+  permissions: KdsTicketPermissions;
+  onAction: (vm: KdsTicketVM, action: "start" | "ready" | "deliver") => void;
+  onUndo: (vm: KdsTicketVM) => void;
+  onItemReady: (vm: KdsTicketVM, orderItemId: string) => void;
+  onSelect: (ticketId: string) => void;
+};
+
+const ORIGIN_ICON: Record<KdsOrigin, typeof Store> = {
+  hall: Utensils,
+  counter: Store,
+  delivery: Bike,
+  takeaway: ShoppingBag,
+};
+
+function TicketTimer({ vm }: { vm: KdsTicketVM }) {
+  const { t, i18n } = useTranslation();
+  const now = useKdsNow();
+  const wasLate = useRef(false);
+
+  const tone = ticketTimerTone(vm, now);
+  const elapsed = formatElapsed(now - vm.startedAtMs);
+  const remainingMs = vm.deadlineMs - now;
+
+  // Dois pulsos visuais no MOMENTO em que estoura — nunca pisca para sempre.
+  const justLate = tone === "late" && !wasLate.current;
+  useEffect(() => {
+    if (tone === "late") wasLate.current = true;
+  }, [tone]);
+
+  let deadlineLabel: string;
+  if (tone === "done") {
+    deadlineLabel = t("kds.card.doneAt", {
+      time: formatDeadline(
+        new Date(vm.ticket.readyAt ?? vm.ticket.updatedAt ?? Date.now()).getTime(),
+        i18n.language,
+      ),
+    });
+  } else if (remainingMs >= 0) {
+    deadlineLabel = t("kds.card.remaining", {
+      time: formatElapsed(remainingMs),
+    });
+  } else {
+    deadlineLabel = t("kds.card.overdueBy", {
+      time: formatElapsed(-remainingMs),
+    });
+  }
+
+  return (
+    <div
+      className={`kds-timer tone-${tone}${justLate ? " is-just-late" : ""}`}
+      role="timer"
+      aria-label={t("kds.card.timerAria", { elapsed, state: deadlineLabel })}
+    >
+      <strong className="kds-timer-clock">{elapsed}</strong>
+      <span className="kds-timer-deadline">{deadlineLabel}</span>
+    </div>
+  );
+}
+
+function KdsTicketCardView({
+  vm,
+  kind,
+  mode,
+  busy,
+  recent,
+  selected,
+  demo,
+  pending,
+  permissions,
+  onAction,
+  onUndo,
+  onItemReady,
+  onSelect,
+}: KdsTicketCardProps) {
+  const { t, i18n } = useTranslation();
+  const { settings } = useBranchSettingsContext();
+  const OriginIcon = ORIGIN_ICON[vm.origin];
+
+  // Impressão de comanda (portada do board antigo): flag das Configurações +
+  // auto-print quando o ticket ACABA de chegar (o navegador abre o diálogo).
+  const isBar = kind === "bar";
+  const printEnabled =
+    !demo &&
+    (isBar
+      ? (settings?.printBarTickets ?? false)
+      : (settings?.printKitchenTickets ?? false));
+  const autoPrint =
+    !demo &&
+    recent &&
+    (vm.status === "OPEN" || vm.status === "IN_PREPARATION") &&
+    (isBar
+      ? (settings?.autoPrintBarOnOrderSent ?? false)
+      : (settings?.autoPrintKitchenOnOrderSent ?? false));
+
+  const action =
+    vm.status === "OPEN"
+      ? ({ id: "start", label: t("kds.card.start"), allowed: permissions.canStart, Icon: PlayCircle } as const)
+      : vm.status === "IN_PREPARATION"
+        ? ({ id: "ready", label: t("kds.card.ready"), allowed: permissions.canReady, Icon: CheckCircle2 } as const)
+        : vm.status === "READY"
+          ? ({ id: "deliver", label: t("kds.card.deliver"), allowed: permissions.canDeliver, Icon: PackageCheck } as const)
+          : null;
+
+  const multiStation = vm.orderStations.length > 1;
+  const doneStations = vm.orderStations.filter((entry) => entry.done).length;
+  const items = vm.ticket.items ?? [];
+
+  return (
+    <article
+      data-kds-ticket-id={vm.id}
+      className={[
+        "kds-ticket",
+        `is-${vm.status.toLowerCase().replace("_", "-")}`,
+        recent ? "is-recent" : "",
+        busy ? "is-busy" : "",
+        selected ? "is-selected" : "",
+        vm.priority ? "is-priority" : "",
+        pending ? "is-pending" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      tabIndex={0}
+      aria-label={t("kds.card.aria", { code: vm.code, table: vm.tableLabel })}
+      onClick={() => onSelect(vm.id)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") onSelect(vm.id);
+      }}
+    >
+      <header className="kds-ticket-head">
+        <div className="kds-ticket-idline">
+          <strong className="kds-ticket-code">{vm.code}</strong>
+          <span className="kds-ticket-table">{vm.tableLabel}</span>
+          {vm.priority && (
+            <span className="kds-ticket-flag is-priority" title={t("kds.card.priority")}>
+              <Flag size={13} aria-hidden="true" />
+              {t("kds.card.priorityShort")}
+            </span>
+          )}
+        </div>
+        <div className="kds-ticket-meta">
+          <OriginIcon size={13} aria-hidden="true" />
+          <span>{t(`kds.card.origin.${vm.origin}`)}</span>
+          {vm.waiterName && <span>· {vm.waiterName}</span>}
+        </div>
+        <TicketTimer vm={vm} />
+      </header>
+
+      {vm.allergy && (
+        <p className="kds-ticket-band is-allergy" role="alert">
+          <AlertTriangle size={15} aria-hidden="true" />
+          <span>{vm.allergy}</span>
+        </p>
+      )}
+
+      {vm.changedAfterSend && (
+        <p className="kds-ticket-band is-changed">
+          <PenLine size={14} aria-hidden="true" />
+          <span>{t("kds.card.changed")}</span>
+        </p>
+      )}
+
+      <ul className="kds-ticket-items">
+        {items.length === 0 && (
+          <li className="kds-ticket-item is-empty">{t("kds.ticket.noItems")}</li>
+        )}
+        {items.map((item) => {
+          const orderItem = item.orderItem;
+          const cancelled = Boolean(orderItem?.cancelledAt);
+          const done =
+            orderItem?.status === "READY" || orderItem?.status === "DELIVERED";
+          const canBump =
+            !demo &&
+            permissions.canReady &&
+            !done &&
+            !cancelled &&
+            (vm.status === "OPEN" || vm.status === "IN_PREPARATION");
+
+          return (
+            <li
+              key={item.id}
+              className={`kds-ticket-item${done ? " is-done" : ""}${cancelled ? " is-cancelled" : ""}`}
+            >
+              <div className="kds-ticket-item-row">
+                {(canBump || done) && (
+                  <button
+                    type="button"
+                    className={`kds-item-bump${done ? " is-done" : ""}`}
+                    disabled={busy || !canBump}
+                    aria-pressed={done}
+                    aria-label={
+                      done
+                        ? t("kds.ticket.itemReady")
+                        : t("kds.ticket.markReady")
+                    }
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      if (canBump) onItemReady(vm, item.orderItemId);
+                    }}
+                  >
+                    <CheckCircle2 size={mode === "kiosk" ? 20 : 16} />
+                  </button>
+                )}
+                <strong className="kds-ticket-qty">
+                  {orderItem?.quantity ?? 1}×
+                </strong>
+                <span className="kds-ticket-name">
+                  {orderItem?.product?.name ??
+                    t("kds.ticket.itemFallback", { id: item.orderItemId })}
+                </span>
+                {cancelled && (
+                  <span className="kds-ticket-cancelled-tag">
+                    {t("kds.card.cancelledItem")}
+                  </span>
+                )}
+              </div>
+              {(orderItem?.modifiers ?? []).length > 0 && (
+                <ul className="kds-ticket-mods">
+                  {orderItem?.modifiers?.map((modifier) => (
+                    <li key={modifier.id}>{modifier.nameSnapshot}</li>
+                  ))}
+                </ul>
+              )}
+              {orderItem?.notes && !vm.allergy?.includes(orderItem.notes) && (
+                <p className="kds-ticket-note">{orderItem.notes}</p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+
+      {(printEnabled || autoPrint) && (
+        <span
+          className="kds-ticket-print"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <PrintButton
+            load={(printToken) =>
+              isBar
+                ? api.documents.barTicket(printToken, vm.id)
+                : api.documents.kitchenTicket(printToken, vm.id)
+            }
+            escposPath={
+              isBar ? `bar-ticket/${vm.id}` : `kitchen-ticket/${vm.id}`
+            }
+            reference={{
+              type: isBar ? "bar-ticket" : "kitchen-ticket",
+              id: vm.id,
+            }}
+            permission={isBar ? "document.print_bar" : "document.print_kitchen"}
+            enabled={printEnabled || autoPrint}
+            autoOpen={autoPrint}
+            label={t("kds.ticket.print")}
+            variant="ghost"
+          />
+        </span>
+      )}
+
+      <footer className="kds-ticket-foot">
+        <span className="kds-ticket-station">
+          <ChefHat size={13} aria-hidden="true" />
+          {vm.stationName ?? t("kds.ticket.noStation")}
+        </span>
+        {multiStation && (
+          <span
+            className="kds-ticket-progress"
+            title={vm.orderStations
+              .map(
+                (entry) =>
+                  `${entry.stationName} ${entry.done ? "✓" : entry.active ? "●" : "○"}`,
+              )
+              .join("  ")}
+          >
+            {vm.orderStations.map((entry) => (
+              <i
+                key={`${entry.stationId}-${entry.stationName}`}
+                className={`kds-station-dot${entry.done ? " is-done" : entry.active ? " is-active" : ""}`}
+                aria-hidden="true"
+              />
+            ))}
+            {t("kds.card.stationsProgress", {
+              done: doneStations,
+              total: vm.orderStations.length,
+            })}
+          </span>
+        )}
+        <span className="kds-ticket-deadline">
+          <Clock3 size={13} aria-hidden="true" />
+          {t("kds.card.deadlineAt", {
+            time: formatDeadline(vm.deadlineMs, i18n.language),
+          })}
+        </span>
+      </footer>
+
+      {pending ? (
+        <PendingActionButton vm={vm} pending={pending} onUndo={onUndo} />
+      ) : (
+        action && (
+          <button
+            type="button"
+            className={`kds-ticket-action action-${action.id}`}
+            disabled={busy || !action.allowed || demo}
+            title={
+              demo
+                ? t("kds.card.demoDisabled")
+                : !action.allowed
+                  ? t("kds.ticket.noPermission")
+                  : undefined
+            }
+            onClick={(event) => {
+              event.stopPropagation();
+              onAction(vm, action.id);
+            }}
+          >
+            <action.Icon size={mode === "kiosk" ? 22 : 18} aria-hidden="true" />
+            {busy ? t("kds.ticket.updating") : action.label}
+          </button>
+        )
+      )}
+    </article>
+  );
+}
+
+function PendingActionButton({
+  vm,
+  pending,
+  onUndo,
+}: {
+  vm: KdsTicketVM;
+  pending: KdsPendingAction;
+  onUndo: (vm: KdsTicketVM) => void;
+}) {
+  const { t } = useTranslation();
+  const now = useKdsNow();
+  const secondsLeft = Math.max(0, Math.ceil((pending.commitAt - now) / 1000));
+
+  return (
+    <button
+      type="button"
+      className="kds-ticket-action action-undo"
+      onClick={(event) => {
+        event.stopPropagation();
+        onUndo(vm);
+      }}
+    >
+      <Undo2 size={18} aria-hidden="true" />
+      {t(
+        pending.action === "ready"
+          ? "kds.card.undoReady"
+          : "kds.card.undoDeliver",
+        { seconds: secondsLeft },
+      )}
+    </button>
+  );
+}
+
+function propsEqual(prev: KdsTicketCardProps, next: KdsTicketCardProps) {
+  return (
+    prev.vm === next.vm &&
+    prev.kind === next.kind &&
+    prev.mode === next.mode &&
+    prev.busy === next.busy &&
+    prev.recent === next.recent &&
+    prev.selected === next.selected &&
+    prev.demo === next.demo &&
+    prev.pending === next.pending &&
+    prev.permissions === next.permissions &&
+    prev.onAction === next.onAction &&
+    prev.onUndo === next.onUndo &&
+    prev.onItemReady === next.onItemReady &&
+    prev.onSelect === next.onSelect
+  );
+}
+
+export const KdsTicketCard = memo(KdsTicketCardView, propsEqual);

@@ -21,6 +21,11 @@ const WaiterApp = lazy(() =>
     default: module.WaiterApp,
   })),
 );
+const KdsKioskPage = lazy(() =>
+  import("../kds/KdsKioskPage").then((module) => ({
+    default: module.KdsKioskPage,
+  })),
+);
 
 function LazyScreen({
   children,
@@ -71,6 +76,16 @@ export function App() {
     return (
       <LazyScreen routePath={path}>
         <WaiterApp />
+      </LazyScreen>
+    );
+  }
+
+  // Modo cozinha dedicado (KDS em monitor/touchscreen). Sem shell global —
+  // cada monitor pode fixar uma praça via /kds?station=...
+  if (path.startsWith("/kds")) {
+    return (
+      <LazyScreen routePath={path}>
+        <KdsKioskPage />
       </LazyScreen>
     );
   }

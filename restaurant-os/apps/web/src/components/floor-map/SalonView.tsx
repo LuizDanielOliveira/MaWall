@@ -14,8 +14,13 @@ import {
   Edit3,
   Filter,
   Flame,
+  Link2,
   List,
   Map as MapIcon,
+  Maximize2,
+  Minimize2,
+  Minus,
+  Plus,
   Radar,
   ScanLine,
   Search,
@@ -64,7 +69,9 @@ import { formatCurrency, formatElapsed } from "../../ui/formatters";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { useBranchSettingsContext } from "../../app/settings-context";
 import { useRealtime } from "../../realtime/RealtimeProvider";
+import { trapTabKey } from "../../lib/focus-trap";
 import { salonActivityColor, useSalonActivity } from "./salon-activity";
+import { buildSalonDemoTables } from "./salon-demo";
 import {
   SalonLiveScene,
   type SalonQuickAction,
@@ -704,15 +711,38 @@ function buildSalonSpatialPlan(
   };
 }
 
-type SalonFocus = "all" | "action" | "service" | "payment" | "free";
+type SalonFocus =
+  | "all"
+  | "free"
+  | "occupied"
+  | "service"
+  | "producing"
+  | "payment"
+  | "cleaning"
+  | "action";
 
+/** Ordem da spec: Todas · Livres · Ocupadas · Aguardando · Produção · Conta · Limpeza · Atenção. */
 const SALON_FOCUSES: readonly SalonFocus[] = [
   "all",
-  "action",
-  "service",
-  "payment",
   "free",
+  "occupied",
+  "service",
+  "producing",
+  "payment",
+  "cleaning",
+  "action",
 ];
+
+function tableHasProducingOrders(table: RestaurantTable): boolean {
+  const orders =
+    table.sessions?.find((session) => session.status === "OPEN")?.orders ?? [];
+  return orders.some(
+    (order) =>
+      order.status === "SENT" ||
+      order.status === "IN_PREPARATION" ||
+      order.status === "PARTIALLY_READY",
+  );
+}
 
 /** Spotlight dims tables that do not match the selected operational focus. */
 function tableMatchesFocus(
@@ -728,6 +758,12 @@ function tableMatchesFocus(
       return table.status === "WAITING_PAYMENT";
     case "free":
       return table.status === "AVAILABLE";
+    case "occupied":
+      return meta.occupied;
+    case "producing":
+      return meta.occupied && tableHasProducingOrders(table);
+    case "cleaning":
+      return table.status === "DIRTY";
     case "action":
       return (
         table.status === "WAITING_SERVICE" ||
@@ -744,15 +780,83 @@ function tableMatchesFocus(
   }
 }
 
+/** "Próxima ação" sugerida por estado — coluna da visualização em lista. */
+function nextActionLabelOf(
+  t: TFunction,
+  table: RestaurantTable,
+  meta: TableMeta,
+): string {
+  switch (table.status) {
+    case "AVAILABLE":
+      return t("floor.nextAction.open");
+    case "WAITING_SERVICE":
+      return t("floor.nextAction.attend");
+    case "WAITING_PAYMENT":
+      return t("floor.nextAction.closeBill");
+    case "DIRTY":
+      return t("floor.nextAction.clean");
+    case "BLOCKED":
+      return t("floor.nextAction.unblock");
+    default: {
+      const orders =
+        table.sessions?.find((session) => session.status === "OPEN")?.orders ??
+        [];
+      if (orders.some((order) => order.status === "READY")) {
+        return t("floor.nextAction.serve");
+      }
+      if (tableHasProducingOrders(table)) return t("floor.nextAction.follow");
+      return meta.orders === 0
+        ? t("floor.nextAction.takeOrder")
+        : t("floor.nextAction.addOrder");
+    }
+  }
+}
+
+/** Filtros adicionais (Filtros · N): área, tempo aberto e faixa de consumo. */
+type SalonExtraFilters = {
+  areaId: string;
+  minOpenMin: number;
+  minBillCents: number;
+};
+
+const SALON_EXTRA_DEFAULTS: SalonExtraFilters = {
+  areaId: "ALL",
+  minOpenMin: 0,
+  minBillCents: 0,
+};
+
 export function SalonView({
   token,
-  tables,
+  tables: liveTables,
   canEdit,
   onOpenTable,
-  onChangeStatus,
+  onChangeStatus: changeStatusProp,
   onEditMap,
 }: SalonViewProps) {
   const { t } = useTranslation();
+
+  // Demonstração (?demo=1): estado realista da spec, sem tocar a operação.
+  const demoMode = useMemo(
+    () =>
+      typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).get("demo") === "1",
+    [],
+  );
+  const demoTables = useMemo(
+    () => (demoMode ? buildSalonDemoTables() : null),
+    [demoMode],
+  );
+  const tables = demoMode && demoTables ? demoTables : liveTables;
+
+  // Demo é somente-leitura de verdade: nenhuma quick action (inspector da
+  // cena ou drawer) pode disparar PATCH real contra mesas fictícias.
+  const onChangeStatus = useCallback<SalonViewProps["onChangeStatus"]>(
+    async (table, status) => {
+      if (demoMode) return;
+      await changeStatusProp(table, status);
+    },
+    [demoMode, changeStatusProp],
+  );
   const { settings: branchSettings } = useBranchSettingsContext();
   const { can } = usePermissions();
   const { connected: realtimeActive } = useRealtime();
@@ -763,7 +867,12 @@ export function SalonView({
   const [verdictByDecision, setVerdictByDecision] = useState<
     Record<string, AiVerdict>
   >({});
-  const [surfaceMode, setSurfaceMode] = useState<SalonSurfaceMode>("spatial");
+  // Mobile começa em lista (spec 24): planta inteira em miniatura não ajuda.
+  const [surfaceMode, setSurfaceMode] = useState<SalonSurfaceMode>(() =>
+    typeof window !== "undefined" && window.innerWidth < 700
+      ? "list"
+      : "spatial",
+  );
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
   const [isMovementQueueOpen, setIsMovementQueueOpen] = useState(false);
   const [focusMode, setFocusMode] = useState<SalonFocus>("all");
@@ -772,6 +881,18 @@ export function SalonView({
   const [transferTargetId, setTransferTargetId] = useState("");
   const [mergeTargetId, setMergeTargetId] = useState("");
   const [operationMessage, setOperationMessage] = useState<string | null>(null);
+  // Filtros adicionais + interações novas (spec mapa operacional)
+  const [extraFloor, setExtraFloor] = useState<SalonExtraFilters>(
+    SALON_EXTRA_DEFAULTS,
+  );
+  const [extraFiltersOpen, setExtraFiltersOpen] = useState(false);
+  const [mergePicking, setMergePicking] = useState(false);
+  const [fsOpen, setFsOpen] = useState(false);
+  const [listSort, setListSort] = useState<
+    "default" | "wait" | "open" | "bill" | "payment"
+  >("default");
+  const [openParty, setOpenParty] = useState(2);
+  const [openCustomer, setOpenCustomer] = useState("");
   const movementDrawerRef = useRef<HTMLElement>(null);
 
   const openMovementQueue = useCallback(() => {
@@ -1095,6 +1216,27 @@ export function SalonView({
     staleTime: 20_000,
   });
 
+  // Faixa segmentada do topo: um resumo operacional único, sem cards grandes.
+  const commandStrip = useMemo(() => {
+    let people = 0;
+    let waitingService = 0;
+    let billsRequested = 0;
+    let cleaning = 0;
+    for (const table of tables) {
+      if (table.status === "WAITING_SERVICE") waitingService += 1;
+      if (table.status === "WAITING_PAYMENT") billsRequested += 1;
+      if (table.status === "DIRTY") cleaning += 1;
+      const openSession = table.sessions?.find(
+        (session) => session.status === "OPEN",
+      );
+      if (openSession?.partySize) people += openSession.partySize;
+    }
+    const queuePeople = (waitlistQuery.data ?? [])
+      .filter((entry) => entry.status === "WAITING")
+      .reduce((total, entry) => total + (entry.partySize ?? 0), 0);
+    return { people, waitingService, billsRequested, cleaning, queuePeople };
+  }, [tables, waitlistQuery.data]);
+
   const invalidateGuestOperation = useCallback(async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["tables"] }),
@@ -1181,6 +1323,25 @@ export function SalonView({
     },
   });
 
+  // Abertura rápida de mesa direto no drawer (sem navegar para outra página).
+  const openSessionMutation = useMutation({
+    mutationFn: (input: {
+      tableId: string;
+      partySize: number;
+      note?: string;
+    }) =>
+      api.openTableSession(token as string, {
+        tableId: input.tableId,
+        partySize: input.partySize,
+        note: input.note,
+      }),
+    onSuccess: async () => {
+      setOperationMessage(t("floor.quickOpen.done"));
+      setOpenCustomer("");
+      await invalidateGuestOperation();
+    },
+  });
+
   // Mesas com reserva confirmada comecando entre -15min e +2h.
   const reservedTableIds = useMemo(() => {
     const ids = new Set<string>();
@@ -1197,6 +1358,16 @@ export function SalonView({
   }, [reservationsQuery.data, showReservationBadges]);
 
   const freeLabel = t("floor.controls.freeSeats", { count: kpis.freeSeats });
+
+  // Fluxo: atividade dos últimos 10 minutos (rastros discretos, sem loop).
+  const recentFlow = useMemo(() => {
+    const cutoff = Date.now() - 10 * 60_000;
+    return activity.filter((entry) => entry.at >= cutoff);
+  }, [activity]);
+  const flowTableIds = useMemo(
+    () => new Set(recentFlow.map((entry) => entry.tableId)),
+    [recentFlow],
+  );
 
   const selectedLayout = selectedTableId
     ? (spatialPlan.tables.find((item) => item.table.id === selectedTableId) ??
@@ -1271,24 +1442,43 @@ export function SalonView({
     [selectedTableId, tables],
   );
   const operationBusy =
+    demoMode ||
     callWaitlistMutation.isPending ||
     seatWaitlistMutation.isPending ||
     seatReservationMutation.isPending ||
     transferMutation.isPending ||
-    mergeMutation.isPending;
+    mergeMutation.isPending ||
+    openSessionMutation.isPending;
   const operationError = [
     callWaitlistMutation.error,
     seatWaitlistMutation.error,
     seatReservationMutation.error,
     transferMutation.error,
     mergeMutation.error,
+    openSessionMutation.error,
   ].find(Boolean);
 
   useEffect(() => {
     setTransferTargetId("");
     setMergeTargetId("");
     setOperationMessage(null);
+    setOpenParty(2);
+    setOpenCustomer("");
+    // Fechar o drawer ou trocar de mesa cancela o modo "juntar" — sem estado
+    // de picking invisível esperando o próximo clique.
+    setMergePicking(false);
   }, [selectedTableId]);
+
+  // Esc/saída da tela cheia do navegador fecha o modo salão junto.
+  useEffect(() => {
+    if (!fsOpen) return;
+    function onFullscreenChange() {
+      if (!document.fullscreenElement) setFsOpen(false);
+    }
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    return () =>
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
+  }, [fsOpen]);
 
   const quickActions = useMemo(
     () =>
@@ -1340,6 +1530,38 @@ export function SalonView({
     const telemetry = new Map<string, SalonTableTelemetry>();
     for (const { table, meta, risk, heat, prediction } of rows) {
       const occupied = meta.occupied;
+
+      // Segunda linha do nó, por estado (spec): livre = lugares; aguardando =
+      // tempo; produção/pronto = etapa; conta = valor; limpeza/bloqueio = puro.
+      const openOrders =
+        table.sessions?.find((session) => session.status === "OPEN")?.orders ??
+        [];
+      const producing = openOrders.some(
+        (order) =>
+          order.status === "SENT" ||
+          order.status === "IN_PREPARATION" ||
+          order.status === "PARTIALLY_READY",
+      );
+      const readyToServe = openOrders.some(
+        (order) => order.status === "READY",
+      );
+      let detailLabel: string;
+      if (table.status === "AVAILABLE") {
+        detailLabel = t("floor.scene.seats", { count: table.capacity });
+      } else if (table.status === "WAITING_SERVICE") {
+        detailLabel = `${statusLabelOf(t, table.status)} · ${meta.elapsedLabel}`;
+      } else if (table.status === "WAITING_PAYMENT") {
+        detailLabel = `${statusLabelOf(t, table.status)} · ${formatCurrency(meta.billCents)}`;
+      } else if (occupied && readyToServe) {
+        detailLabel = t("floor.scene.readyToServe");
+      } else if (occupied && producing) {
+        detailLabel = `${t("floor.scene.producing")}${showTimers ? ` · ${meta.elapsedLabel}` : ""}`;
+      } else if (occupied) {
+        detailLabel = `${showTimers ? `${meta.elapsedLabel} · ` : ""}${formatCurrency(meta.billCents)}`;
+      } else {
+        detailLabel = statusLabelOf(t, table.status);
+      }
+
       telemetry.set(table.id, {
         id: table.id,
         code: table.code,
@@ -1352,6 +1574,7 @@ export function SalonView({
         partySize: meta.partySize || 0,
         elapsedLabel: meta.elapsedLabel,
         billLabel: formatCurrency(meta.billCents),
+        detailLabel,
         occupied,
         free: table.status === "AVAILABLE",
         attention:
@@ -1380,29 +1603,173 @@ export function SalonView({
     t,
   ]);
 
-  // Spotlight: mesas fora do foco atual ficam esmaecidas na planta.
+  // Spotlight: mesas fora do foco/filtros ficam esmaecidas (nunca somem).
   const dimmedTableIds = useMemo(() => {
-    if (focusMode === "all") return new Set<string>();
     const dimmed = new Set<string>();
+
+    // Juntar mesas: destaca apenas as candidatas (ocupadas com sessão aberta).
+    if (mergePicking) {
+      const candidates = new Set(mergeTargets.map((table) => table.id));
+      for (const { table } of rows) {
+        if (table.id !== selectedTableId && !candidates.has(table.id)) {
+          dimmed.add(table.id);
+        }
+      }
+      return dimmed;
+    }
+
     for (const { table, meta, risk } of rows) {
-      if (!tableMatchesFocus(focusMode, table, meta, risk.level)) {
+      if (
+        focusMode !== "all" &&
+        !tableMatchesFocus(focusMode, table, meta, risk.level)
+      ) {
+        dimmed.add(table.id);
+        continue;
+      }
+      if (
+        extraFloor.areaId !== "ALL" &&
+        table.floorAreaId !== extraFloor.areaId
+      ) {
+        dimmed.add(table.id);
+        continue;
+      }
+      if (
+        extraFloor.minOpenMin > 0 &&
+        (!meta.occupied || meta.elapsedMin < extraFloor.minOpenMin)
+      ) {
+        dimmed.add(table.id);
+        continue;
+      }
+      if (extraFloor.minBillCents > 0 && meta.billCents < extraFloor.minBillCents) {
+        dimmed.add(table.id);
+        continue;
+      }
+      // Modo Riscos: só as mesas com prioridade real permanecem em destaque.
+      if (
+        viewMode === "xray" &&
+        risk.level === "calm" &&
+        table.status !== "WAITING_SERVICE" &&
+        table.status !== "WAITING_PAYMENT" &&
+        table.status !== "DIRTY"
+      ) {
         dimmed.add(table.id);
       }
     }
     return dimmed;
-  }, [focusMode, rows]);
+  }, [
+    focusMode,
+    rows,
+    extraFloor,
+    viewMode,
+    mergePicking,
+    mergeTargets,
+    selectedTableId,
+  ]);
 
   const focusCounts = useMemo(() => {
-    const counts = { action: 0, service: 0, payment: 0, free: 0 };
+    const counts: Record<SalonFocus, number> = {
+      all: rows.length,
+      free: 0,
+      occupied: 0,
+      service: 0,
+      producing: 0,
+      payment: 0,
+      cleaning: 0,
+      action: 0,
+    };
     for (const { table, meta, risk } of rows) {
-      if (tableMatchesFocus("action", table, meta, risk.level))
-        counts.action += 1;
-      if (table.status === "WAITING_SERVICE") counts.service += 1;
-      if (table.status === "WAITING_PAYMENT") counts.payment += 1;
-      if (table.status === "AVAILABLE") counts.free += 1;
+      for (const focus of SALON_FOCUSES) {
+        if (focus !== "all" && tableMatchesFocus(focus, table, meta, risk.level)) {
+          counts[focus] += 1;
+        }
+      }
     }
     return counts;
   }, [rows]);
+
+  const floorAreas = useMemo(() => {
+    const areas = new Map<string, string>();
+    for (const table of tables) {
+      if (table.floorAreaId) {
+        areas.set(
+          table.floorAreaId,
+          table.floorArea?.name ?? t("floor.common.mainArea"),
+        );
+      }
+    }
+    return [...areas.entries()].map(([id, name]) => ({ id, name }));
+  }, [tables, t]);
+
+  const extraFloorCount =
+    (extraFloor.areaId !== "ALL" ? 1 : 0) +
+    (extraFloor.minOpenMin > 0 ? 1 : 0) +
+    (extraFloor.minBillCents > 0 ? 1 : 0);
+
+  // Visualização em lista: ordenação operacional escolhida pelo supervisor.
+  const listRows = useMemo(() => {
+    const sorted = [...rows];
+    switch (listSort) {
+      case "wait":
+        sorted.sort(
+          (a, b) =>
+            Number(b.table.status === "WAITING_SERVICE") -
+              Number(a.table.status === "WAITING_SERVICE") ||
+            b.meta.elapsedMin - a.meta.elapsedMin,
+        );
+        break;
+      case "open":
+        sorted.sort((a, b) => b.meta.elapsedMin - a.meta.elapsedMin);
+        break;
+      case "payment":
+        sorted.sort(
+          (a, b) =>
+            Number(b.table.status === "WAITING_PAYMENT") -
+              Number(a.table.status === "WAITING_PAYMENT") ||
+            b.meta.elapsedMin - a.meta.elapsedMin,
+        );
+        break;
+      case "bill":
+        sorted.sort((a, b) => b.meta.billCents - a.meta.billCents);
+        break;
+      default:
+        break;
+    }
+    return sorted;
+  }, [rows, listSort]);
+
+  // Seleção na cena: no modo "juntar", o clique escolhe a mesa de destino.
+  const handleSceneSelect = useCallback(
+    (tableId: string | null) => {
+      if (mergePicking) {
+        setMergePicking(false);
+        if (!tableId || !selectedSessionId || !selectedTable) return;
+        const target = mergeTargets.find((table) => table.id === tableId);
+        if (!target) return;
+        const targetSessionId =
+          target.sessions?.find((session) => session.status === "OPEN")?.id ??
+          target.currentSessionId;
+        if (!targetSessionId) return;
+        const combined = selectedTable.capacity + target.capacity;
+        if (
+          window.confirm(
+            t("floor.joinPick.confirm", {
+              from: selectedTable.code,
+              to: target.code,
+              capacity: combined,
+            }),
+          )
+        ) {
+          mergeMutation.mutate({
+            sourceSessionId: selectedSessionId,
+            targetSessionId,
+          });
+        }
+        return;
+      }
+      setSelectedTableId(tableId);
+    },
+    [mergePicking, selectedSessionId, selectedTable, mergeTargets, mergeMutation, t],
+  );
 
   // A query such as "Mesa 27" finds the table and lets the camera frame it.
   const runSalonSearch = useCallback(() => {
@@ -1554,16 +1921,39 @@ export function SalonView({
         </div>
 
         <div
-          className="salon-command-summary"
+          className="salon-command-summary salon-command-strip"
           aria-label={t("floor.controls.summaryAria")}
         >
           <span>
-            <b>{kpis.activeTables}</b>/{kpis.totalTables}{" "}
-            {t("floor.controls.occupiedSuffix")}
+            <small>{t("floor.strip.occupancy")}</small>
+            <b>
+              {kpis.activeTables}/{kpis.totalTables}
+            </b>
           </span>
           <i aria-hidden="true" />
           <span>
-            <b>{kpis.freeSeats}</b> {t("floor.controls.freeSeatsSuffix")}
+            <small>{t("floor.strip.people")}</small>
+            <b>{commandStrip.people}</b>
+          </span>
+          <i aria-hidden="true" />
+          <span className={commandStrip.waitingService > 0 ? "is-alert" : ""}>
+            <small>{t("floor.strip.waiting")}</small>
+            <b>{commandStrip.waitingService}</b>
+          </span>
+          <i aria-hidden="true" />
+          <span className={commandStrip.billsRequested > 0 ? "is-accent" : ""}>
+            <small>{t("floor.strip.bills")}</small>
+            <b>{commandStrip.billsRequested}</b>
+          </span>
+          <i aria-hidden="true" />
+          <span>
+            <small>{t("floor.strip.cleaning")}</small>
+            <b>{commandStrip.cleaning}</b>
+          </span>
+          <i aria-hidden="true" />
+          <span>
+            <small>{t("floor.strip.queue")}</small>
+            <b>{commandStrip.queuePeople}</b>
           </span>
         </div>
 
@@ -1592,6 +1982,20 @@ export function SalonView({
               {t("floor.controls.list")}
             </button>
           </div>
+          <button
+            type="button"
+            className="ds-btn ds-btn-secondary ds-btn-md"
+            onClick={() => {
+              setFsOpen(true);
+              const root = document.documentElement;
+              if (!document.fullscreenElement && root.requestFullscreen) {
+                void root.requestFullscreen().catch(() => undefined);
+              }
+            }}
+          >
+            <Maximize2 size={15} />
+            {t("floor.fs.enter")}
+          </button>
           {canEdit && (
             <button
               type="button"
@@ -1606,30 +2010,125 @@ export function SalonView({
       </div>
 
       <div className="salon-spotlight">
-        <label className="salon-focus-select-wrap">
-          <Filter size={14} aria-hidden="true" />
-          <select
-            className="salon-focus-select"
-            value={focusMode}
-            onChange={(event) => setFocusMode(event.target.value as SalonFocus)}
-            aria-label={t("floor.focus.aria")}
+        <div
+          className="salon-focus-chips"
+          role="radiogroup"
+          aria-label={t("floor.focus.aria")}
+        >
+          {SALON_FOCUSES.map((focus) => {
+            const count = focus === "all" ? 0 : focusCounts[focus];
+            return (
+              <button
+                key={focus}
+                type="button"
+                role="radio"
+                aria-checked={focusMode === focus}
+                className={`salon-focus-chip${focusMode === focus ? " is-active" : ""}`}
+                onClick={() => setFocusMode(focus)}
+              >
+                {t(`floor.focus.${focus}`)}
+                {count > 0 && <b>{count}</b>}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="salon-extra-filter-anchor">
+          <button
+            type="button"
+            className={`salon-focus-chip is-extra${extraFloorCount > 0 ? " is-active" : ""}`}
+            aria-expanded={extraFiltersOpen}
+            onClick={() => setExtraFiltersOpen((current) => !current)}
           >
-            {SALON_FOCUSES.map((focus) => {
-              const count =
-                focus === "all"
-                  ? 0
-                  : focusCounts[
-                      focus as "action" | "service" | "payment" | "free"
-                    ];
-              return (
-                <option key={focus} value={focus}>
-                  {t(`floor.focus.${focus}`)}
-                  {count > 0 ? ` (${count})` : ""}
-                </option>
-              );
-            })}
-          </select>
-        </label>
+            <Filter size={13} aria-hidden="true" />
+            {extraFloorCount > 0
+              ? t("floor.extraFilters.count", { count: extraFloorCount })
+              : t("floor.extraFilters.label")}
+          </button>
+          {extraFiltersOpen && (
+            <div
+              className="salon-extra-filters"
+              role="dialog"
+              aria-label={t("floor.extraFilters.label")}
+            >
+              <label>
+                <span>{t("floor.extraFilters.area")}</span>
+                <select
+                  value={extraFloor.areaId}
+                  onChange={(event) =>
+                    setExtraFloor((current) => ({
+                      ...current,
+                      areaId: event.target.value,
+                    }))
+                  }
+                >
+                  <option value="ALL">{t("floor.extraFilters.allAreas")}</option>
+                  {floorAreas.map((area) => (
+                    <option key={area.id} value={area.id}>
+                      {area.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span>{t("floor.extraFilters.openTime")}</span>
+                <select
+                  value={extraFloor.minOpenMin}
+                  onChange={(event) =>
+                    setExtraFloor((current) => ({
+                      ...current,
+                      minOpenMin: Number(event.target.value),
+                    }))
+                  }
+                >
+                  <option value={0}>{t("floor.extraFilters.any")}</option>
+                  <option value={15}>{t("floor.extraFilters.over", { minutes: 15 })}</option>
+                  <option value={30}>{t("floor.extraFilters.over", { minutes: 30 })}</option>
+                  <option value={60}>{t("floor.extraFilters.over", { minutes: 60 })}</option>
+                </select>
+              </label>
+              <label>
+                <span>{t("floor.extraFilters.spend")}</span>
+                <select
+                  value={extraFloor.minBillCents}
+                  onChange={(event) =>
+                    setExtraFloor((current) => ({
+                      ...current,
+                      minBillCents: Number(event.target.value),
+                    }))
+                  }
+                >
+                  <option value={0}>{t("floor.extraFilters.any")}</option>
+                  <option value={5_000}>R$ 50+</option>
+                  <option value={10_000}>R$ 100+</option>
+                  <option value={20_000}>R$ 200+</option>
+                </select>
+              </label>
+              <div className="salon-extra-filters-foot">
+                <button
+                  type="button"
+                  onClick={() => setExtraFloor(SALON_EXTRA_DEFAULTS)}
+                >
+                  {t("floor.extraFilters.clear")}
+                </button>
+                <button
+                  type="button"
+                  className="is-primary"
+                  onClick={() => setExtraFiltersOpen(false)}
+                >
+                  {t("floor.extraFilters.done")}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {demoMode && (
+          <span className="salon-demo-chip" role="status">
+            <Sparkles size={12} aria-hidden="true" />
+            {t("floor.demo.banner")}
+          </span>
+        )}
       </div>
 
       <div className="salon-body">
@@ -1691,23 +2190,172 @@ export function SalonView({
             </div>
           </div>
 
-          {selectedTable && (
-            <section
-              className="salon-guest-operations"
+          {selectedTable && selectedRow && !isMovementQueueOpen && (
+            <aside
+              className="salon-table-drawer"
+              role="dialog"
               aria-label={t("floor.operations.aria", {
                 table: selectedTable.name ?? selectedTable.code,
               })}
             >
-              <header>
-                <span>
-                  <small>{t("floor.operations.kicker")}</small>
+              <header className="salon-table-drawer-head">
+                <span
+                  className="salon-context-code"
+                  style={
+                    {
+                      "--tone": statusToneVar[selectedTable.status],
+                    } as CSSProperties
+                  }
+                >
+                  {selectedTable.code}
+                </span>
+                <span className="salon-table-drawer-title">
+                  <small>{selectedStatus}</small>
                   <strong>
                     {selectedTable.name ??
                       t("floor.common.table", { code: selectedTable.code })}
                   </strong>
+                  {selectedCustomer && <span>{selectedCustomer}</span>}
                 </span>
-                <em>{selectedStatus}</em>
+                <button
+                  type="button"
+                  className="salon-context-close"
+                  onClick={() => setSelectedTableId(null)}
+                  aria-label={t("floor.drawer.closeContext")}
+                >
+                  <X size={16} />
+                </button>
               </header>
+
+              <div className="salon-context-metrics">
+                <span>
+                  <small>{t("floor.common.peopleLabel")}</small>
+                  <strong>
+                    {selectedRow.meta.partySize || 0}/{selectedTable.capacity}
+                  </strong>
+                </span>
+                <span>
+                  <small>{t("floor.common.timeLabel")}</small>
+                  <strong>
+                    {selectedRow.meta.occupied
+                      ? selectedRow.meta.elapsedLabel
+                      : t("floor.common.freeLabel")}
+                  </strong>
+                </span>
+                <span>
+                  <small>{t("floor.common.billLabel")}</small>
+                  <strong>{formatCurrency(selectedRow.meta.billCents)}</strong>
+                </span>
+              </div>
+
+              {(() => {
+                const openSession = selectedTable.sessions?.find(
+                  (session) => session.status === "OPEN",
+                );
+                const orders = openSession?.orders ?? [];
+                if (orders.length === 0) return null;
+                const producing = orders.some(
+                  (order) =>
+                    order.status === "SENT" ||
+                    order.status === "IN_PREPARATION" ||
+                    order.status === "PARTIALLY_READY",
+                );
+                const ready = orders.some((order) => order.status === "READY");
+                return (
+                  <p className="salon-table-drawer-orders">
+                    <strong>
+                      {t("floor.drawerCtx.orders", { count: orders.length })}
+                    </strong>
+                    <span>
+                      {ready
+                        ? t("floor.drawerCtx.ready")
+                        : producing
+                          ? t("floor.drawerCtx.producing")
+                          : t("floor.drawerCtx.served")}
+                    </span>
+                  </p>
+                );
+              })()}
+
+              {selectedTable.status === "AVAILABLE" &&
+              can("table.session.open") ? (
+                <div className="salon-quick-open">
+                  <strong>{t("floor.quickOpen.title")}</strong>
+                  <div className="salon-quick-open-party">
+                    <span>{t("floor.quickOpen.people")}</span>
+                    <button
+                      type="button"
+                      aria-label={t("floor.quickOpen.less")}
+                      disabled={openParty <= 1}
+                      onClick={() => setOpenParty((n) => Math.max(1, n - 1))}
+                    >
+                      <Minus size={14} />
+                    </button>
+                    <b>{openParty}</b>
+                    <button
+                      type="button"
+                      aria-label={t("floor.quickOpen.more")}
+                      disabled={openParty >= selectedTable.capacity}
+                      onClick={() =>
+                        setOpenParty((n) =>
+                          Math.min(selectedTable.capacity, n + 1),
+                        )
+                      }
+                    >
+                      <Plus size={14} />
+                    </button>
+                    <small>
+                      {t("floor.quickOpen.capacity", {
+                        count: selectedTable.capacity,
+                      })}
+                    </small>
+                  </div>
+                  <input
+                    type="text"
+                    value={openCustomer}
+                    maxLength={80}
+                    placeholder={t("floor.quickOpen.customer")}
+                    onChange={(event) => setOpenCustomer(event.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="salon-context-open"
+                    disabled={operationBusy}
+                    onClick={() =>
+                      openSessionMutation.mutate({
+                        tableId: selectedTable.id,
+                        partySize: openParty,
+                        note: openCustomer.trim()
+                          ? t("floor.quickOpen.customerNote", {
+                              name: openCustomer.trim(),
+                            })
+                          : undefined,
+                      })
+                    }
+                  >
+                    {t("floor.quickOpen.cta")}
+                    <ArrowRight size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className="salon-quick-open-alt"
+                    onClick={() => onOpenTable(selectedTable.id)}
+                  >
+                    {t("floor.quickOpen.withMenu")}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="salon-context-open"
+                  onClick={() => onOpenTable(selectedTable.id)}
+                >
+                  {selectedTable.status === "AVAILABLE"
+                    ? t("floor.common.openService")
+                    : t("floor.drawerCtx.viewTab")}
+                  <ArrowRight size={16} />
+                </button>
+              )}
 
               <div className="salon-guest-operation-actions">
                 {selectedTable.status === "AVAILABLE" &&
@@ -1872,6 +2520,69 @@ export function SalonView({
                 )}
               </div>
 
+              <div className="salon-drawer-status-actions">
+                {selectedSessionId &&
+                  can("table.session.merge") &&
+                  mergeTargets.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={operationBusy}
+                      onClick={() => setMergePicking(true)}
+                    >
+                      <Link2 size={13} aria-hidden="true" />
+                      {t("floor.joinPick.start")}
+                    </button>
+                  )}
+                {(selectedTable.status === "OCCUPIED" ||
+                  selectedTable.status === "ORDER_IN_PROGRESS" ||
+                  selectedTable.status === "WAITING_SERVICE") && (
+                  <button
+                    type="button"
+                    disabled={operationBusy}
+                    onClick={() =>
+                      void onChangeStatus(selectedTable, "WAITING_PAYMENT")
+                    }
+                  >
+                    {t("floor.drawerCtx.requestBill")}
+                  </button>
+                )}
+                {selectedTable.status === "DIRTY" && (
+                  <button
+                    type="button"
+                    className="is-primary"
+                    disabled={operationBusy}
+                    onClick={() =>
+                      void onChangeStatus(selectedTable, "AVAILABLE")
+                    }
+                  >
+                    {t("floor.drawerCtx.finishCleaning")}
+                  </button>
+                )}
+                {selectedTable.status === "AVAILABLE" && (
+                  <button
+                    type="button"
+                    disabled={operationBusy}
+                    onClick={() =>
+                      void onChangeStatus(selectedTable, "BLOCKED")
+                    }
+                  >
+                    {t("floor.drawerCtx.block")}
+                  </button>
+                )}
+                {selectedTable.status === "BLOCKED" && (
+                  <button
+                    type="button"
+                    className="is-primary"
+                    disabled={operationBusy}
+                    onClick={() =>
+                      void onChangeStatus(selectedTable, "AVAILABLE")
+                    }
+                  >
+                    {t("floor.drawerCtx.unblock")}
+                  </button>
+                )}
+              </div>
+
               {(operationMessage || operationError) && (
                 <p
                   className={operationError ? "is-error" : "is-success"}
@@ -1884,10 +2595,82 @@ export function SalonView({
                       : operationMessage}
                 </p>
               )}
-            </section>
+            </aside>
           )}
 
-          {surfaceMode === "spatial" && (
+          {mergePicking && selectedTable && (
+            <div className="salon-join-banner" role="status">
+              <Link2 size={14} aria-hidden="true" />
+              {t("floor.joinPick.hint", {
+                table: selectedTable.name ?? selectedTable.code,
+              })}
+              <button type="button" onClick={() => setMergePicking(false)}>
+                {t("floor.joinPick.cancel")}
+              </button>
+            </div>
+          )}
+
+          {surfaceMode === "spatial" && viewMode === "xray" && (
+            <div className="salon-mode-panel is-risks" role="complementary">
+              <strong>{t("floor.risksPanel.title")}</strong>
+              {cockpit.actions.length === 0 ? (
+                <p>{t("floor.risksPanel.empty")}</p>
+              ) : (
+                <ul>
+                  {cockpit.actions.slice(0, 5).map((action) => (
+                    <li key={action.id}>
+                      <span>
+                        <b>{action.title}</b>
+                        <small>{action.detail}</small>
+                      </span>
+                      {action.tableId && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedTableId(action.tableId)}
+                        >
+                          {t("floor.risksPanel.locate")}
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
+          {surfaceMode === "spatial" && viewMode === "heatmap" && (
+            <div className="salon-mode-panel is-flow" role="complementary">
+              <strong>{t("floor.flowPanel.title")}</strong>
+              {recentFlow.length === 0 ? (
+                <p>{t("floor.flowPanel.empty")}</p>
+              ) : (
+                <ul>
+                  {recentFlow.slice(0, 6).map((entry) => (
+                    <li key={entry.id}>
+                      <span>
+                        <b>{entry.text}</b>
+                        <small>
+                          {new Date(entry.at).toLocaleTimeString("pt-BR", {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                          {entry.amount ? ` · ${entry.amount}` : ""}
+                        </small>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedTableId(entry.tableId)}
+                      >
+                        {t("floor.risksPanel.locate")}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
+          {surfaceMode === "spatial" && !fsOpen && (
             <SalonLiveScene
               geometry={liveGeometry}
               telemetry={liveTelemetry}
@@ -1897,7 +2680,8 @@ export function SalonView({
               movements={radarActions}
               quickActions={quickActions}
               dimmedTableIds={dimmedTableIds}
-              onSelectTable={setSelectedTableId}
+              pulsingTableIds={viewMode === "heatmap" ? flowTableIds : undefined}
+              onSelectTable={handleSceneSelect}
               onOpenTable={onOpenTable}
               onOpenMovementQueue={openMovementQueue}
             />
@@ -1908,14 +2692,35 @@ export function SalonView({
               className="salon-table-list"
               aria-label={t("floor.list.aria", { layout: layoutName })}
             >
+              <div className="salon-table-list-sort">
+                <label>
+                  <span>{t("floor.list.sortLabel")}</span>
+                  <select
+                    value={listSort}
+                    onChange={(event) =>
+                      setListSort(
+                        event.target.value as typeof listSort,
+                      )
+                    }
+                  >
+                    <option value="default">{t("floor.list.sortDefault")}</option>
+                    <option value="wait">{t("floor.list.sortWait")}</option>
+                    <option value="open">{t("floor.list.sortOpen")}</option>
+                    <option value="payment">{t("floor.list.sortPayment")}</option>
+                    <option value="bill">{t("floor.list.sortBill")}</option>
+                  </select>
+                </label>
+              </div>
               <div className="salon-table-list-head" aria-hidden="true">
                 <span>{t("floor.list.colTable")}</span>
                 <span>{t("floor.list.colStatus")}</span>
+                <span>{t("floor.list.colPeople")}</span>
                 <span>{t("floor.list.colService")}</span>
                 <span>{t("floor.list.colBill")}</span>
+                <span>{t("floor.list.colNext")}</span>
                 <span />
               </div>
-              {rows.map(({ table, meta, risk, prediction }) => {
+              {listRows.map(({ table, meta, risk, prediction }) => {
                 const tableName =
                   table.name ?? t("floor.common.table", { code: table.code });
                 const customerName =
@@ -1964,6 +2769,11 @@ export function SalonView({
                       <i aria-hidden="true" />
                       {statusLabelOf(t, table.status)}
                     </span>
+                    <span className="salon-table-list-people">
+                      {meta.occupied
+                        ? `${meta.partySize || 0}/${table.capacity}`
+                        : `${table.capacity}`}
+                    </span>
                     <span className="salon-table-list-service">
                       <strong>
                         {customerName ??
@@ -1987,6 +2797,9 @@ export function SalonView({
                           ? t("floor.risk.calm")
                           : t("floor.risk.attention", { score: risk.score })}
                       </small>
+                    </span>
+                    <span className="salon-table-list-next">
+                      {nextActionLabelOf(t, table, meta)}
                     </span>
                     <ArrowRight size={16} aria-hidden="true" />
                   </button>
@@ -2498,6 +3311,77 @@ export function SalonView({
         )}
       </div>
 
+      {/* Modo fullscreen do salão: monitor de operação, leitura à distância. */}
+      {fsOpen && (
+        <div
+          className="salon-fs-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t("floor.fs.title")}
+          tabIndex={-1}
+          onKeyDown={trapTabKey}
+        >
+          <header className="salon-fs-topbar">
+            <strong>{t("floor.fs.title")}</strong>
+            <span className="salon-fs-counts" role="status">
+              <span>
+                <b>
+                  {kpis.activeTables}/{kpis.totalTables}
+                </b>
+                {t("floor.strip.occupancy")}
+              </span>
+              <span className={commandStrip.waitingService > 0 ? "is-alert" : ""}>
+                <b>{commandStrip.waitingService}</b>
+                {t("floor.strip.waiting")}
+              </span>
+              <span className={commandStrip.billsRequested > 0 ? "is-accent" : ""}>
+                <b>{commandStrip.billsRequested}</b>
+                {t("floor.strip.bills")}
+              </span>
+              <span>
+                <b>{commandStrip.cleaning}</b>
+                {t("floor.strip.cleaning")}
+              </span>
+            </span>
+            <SalonFsClock />
+            <span
+              className={`salon-fs-live${realtimeActive ? " is-on" : ""}`}
+              role="status"
+            >
+              {realtimeActive ? t("floor.fs.live") : t("floor.fs.offline")}
+            </span>
+            <button
+              type="button"
+              className="salon-fs-exit"
+              onClick={() => {
+                if (document.fullscreenElement) {
+                  void document.exitFullscreen().catch(() => undefined);
+                }
+                setFsOpen(false);
+              }}
+            >
+              <Minimize2 size={16} aria-hidden="true" />
+              {t("floor.fs.exit")}
+            </button>
+          </header>
+          <div className="salon-fs-scene">
+            <SalonLiveScene
+              geometry={liveGeometry}
+              telemetry={liveTelemetry}
+              pending={activeMapQuery.isPending}
+              viewMode={viewMode}
+              selectedTableId={selectedTableId}
+              movements={radarActions}
+              quickActions={quickActions}
+              dimmedTableIds={dimmedTableIds}
+              onSelectTable={handleSceneSelect}
+              onOpenTable={onOpenTable}
+              onOpenMovementQueue={openMovementQueue}
+            />
+          </div>
+        </div>
+      )}
+
       {/* Legenda */}
       <div className="salon-legend">
         <LegendDot
@@ -2561,6 +3445,23 @@ function LegendDot({ tone, label }: { tone: string; label: string }) {
     <span className="salon-legend-item">
       <i style={{ background: tone }} />
       {label}
+    </span>
+  );
+}
+
+/** Relógio do modo fullscreen (atualiza a cada 30s — sem repaint contínuo). */
+function SalonFsClock() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return (
+    <span className="salon-fs-clock">
+      {new Date(now).toLocaleTimeString("pt-BR", {
+        hour: "2-digit",
+        minute: "2-digit",
+      })}
     </span>
   );
 }

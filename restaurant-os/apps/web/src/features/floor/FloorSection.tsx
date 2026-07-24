@@ -115,7 +115,12 @@ export function FloorSection({
         canEdit={canEditMap}
         onOpenTable={onOpenTable}
         onChangeStatus={onChangeStatus}
-        onEditMap={() => setEditingMap(true)}
+        onEditMap={() => {
+          // Editor é experiência separada: avisa que a operação segue viva.
+          if (window.confirm(t("floor.editor.enterNotice"))) {
+            setEditingMap(true);
+          }
+        }}
       />
     </div>
   );

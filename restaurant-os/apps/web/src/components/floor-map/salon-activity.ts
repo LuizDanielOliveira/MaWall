@@ -22,6 +22,7 @@ export type SalonActivityKind =
 export type SalonActivityEntry = {
   id: string;
   kind: SalonActivityKind;
+  tableId: string;
   text: string;
   amount: string;
   at: number;
@@ -77,6 +78,7 @@ export function useSalonActivity(
       fresh.push({
         id: `${table.id}-${kind}-${Date.now()}-${fresh.length}`,
         kind,
+        tableId: table.id,
         text,
         amount,
         at: Date.now(),

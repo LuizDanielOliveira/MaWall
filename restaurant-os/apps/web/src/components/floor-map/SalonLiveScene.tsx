@@ -87,6 +87,8 @@ export type SalonTableTelemetry = Readonly<{
   partySize: number;
   elapsedLabel: string;
   billLabel: string;
+  /** Segunda linha do nó, já resolvida por estado (spec: mesa operacional). */
+  detailLabel: string;
   occupied: boolean;
   free: boolean;
   attention: boolean;
@@ -129,6 +131,8 @@ type SalonLiveSceneProps = {
   quickActions: readonly SalonQuickAction[];
   /** Mesas fora do foco atual (spotlight) — renderizadas esmaecidas. */
   dimmedTableIds: ReadonlySet<string>;
+  /** Modo Fluxo: mesas com atividade recente ganham um rastro discreto. */
+  pulsingTableIds?: ReadonlySet<string>;
   onSelectTable: (tableId: string | null) => void;
   onOpenTable: (tableId: string) => void;
   onOpenMovementQueue: () => void;
@@ -179,11 +183,13 @@ export function SalonLiveScene({
   movements,
   quickActions,
   dimmedTableIds,
+  pulsingTableIds,
   onSelectTable,
   onOpenTable,
   onOpenMovementQueue,
 }: SalonLiveSceneProps) {
   const { t } = useTranslation();
+  const [dockOpen, setDockOpen] = useState(false);
   const [scene, dispatch] = useReducer(
     floorSceneReducer,
     { width: geometry.width, height: geometry.height },
@@ -334,9 +340,13 @@ export function SalonLiveScene({
     return () => window.cancelAnimationFrame(raf);
   }, [scene.selectedTableId]);
 
+  // Seleção CONTROLADA pelo pai: a cena só reporta o clique; o reducer local
+  // é sincronizado pelo efeito em [selectedTableId]. Sem isso, um clique que o
+  // pai rejeita (ex.: modo "juntar mesas") deixaria a cena destacando a mesa B
+  // enquanto o drawer/ações continuam na mesa A — e o inspector executaria
+  // ações na mesa errada.
   const selectTable = useCallback(
     (tableId: string | null) => {
-      dispatch({ type: "select", tableId });
       onSelectTable(tableId);
     },
     [onSelectTable],
@@ -687,6 +697,7 @@ export function SalonLiveScene({
                   info.attention ? "is-attention" : "",
                   viewMode === "heatmap" ? "is-heatmap" : "",
                   dimmedTableIds.has(table.id) ? "is-dimmed" : "",
+                  pulsingTableIds?.has(table.id) ? "is-flow-recent" : "",
                 ]
                   .filter(Boolean)
                   .join(" ")}
@@ -769,11 +780,7 @@ export function SalonLiveScene({
                   textAnchor="middle"
                   y={22}
                 >
-                  {info.occupied
-                    ? `${info.showTimer ? `${info.elapsedLabel} · ` : ""}${info.billLabel}`
-                    : info.free
-                      ? t("floor.scene.openFree")
-                      : info.statusLabel}
+                  {info.detailLabel}
                 </text>
                 <text
                   className="salon-live-table-capacity"
@@ -970,57 +977,81 @@ export function SalonLiveScene({
         </aside>
       )}
 
-      <section
-        className="salon-live-movement-dock"
-        data-floor-movement-dock
-        aria-label={t("floor.stream.kicker")}
-      >
-        <div className="salon-live-dock-label">
-          <ScanLine size={15} aria-hidden="true" />
-          <span>
-            <small>{t("floor.drawer.radarKicker")}</small>
-            <strong>{t("floor.stream.kicker")}</strong>
-          </span>
-        </div>
-        <div className="salon-live-dock-items">
-          {movements.length === 0 ? (
-            <span className="salon-live-dock-calm">
-              <Check size={15} aria-hidden="true" />
-              {t("floor.scene.dockCalm")}
-            </span>
-          ) : (
-            movements.slice(0, 3).map((movement, index) => (
-              <button
-                key={movement.id}
-                type="button"
-                className="salon-live-dock-item"
-                onClick={() =>
-                  movement.tableId && onOpenTable(movement.tableId)
-                }
-                disabled={!movement.tableId}
-              >
-                <i
-                  style={{ background: floorTone(movement.priority) }}
-                  aria-hidden="true"
-                />
-                <span>
-                  <small>0{index + 1}</small>
-                  <strong>{movement.title}</strong>
-                  <em>{movement.detail}</em>
-                </span>
-              </button>
-            ))
-          )}
-        </div>
+      {/* Radar operacional: gaveta recolhível — pílula compacta por padrão,
+          nunca uma faixa permanente de largura inteira. */}
+      {!dockOpen ? (
         <button
           type="button"
-          className="salon-live-dock-more"
-          onClick={onOpenMovementQueue}
+          className={`salon-live-dock-pill${movements.length === 0 ? " is-calm" : ""}`}
+          data-floor-movement-dock
+          onClick={() => setDockOpen(true)}
+          aria-expanded={false}
         >
-          {t("floor.scene.seeQueue")}
-          <ArrowRight size={14} />
+          <ScanLine size={14} aria-hidden="true" />
+          {t("floor.scene.radarPill", { count: movements.length })}
         </button>
-      </section>
+      ) : (
+        <section
+          className="salon-live-movement-dock"
+          data-floor-movement-dock
+          aria-label={t("floor.stream.kicker")}
+        >
+          <div className="salon-live-dock-label">
+            <ScanLine size={15} aria-hidden="true" />
+            <span>
+              <small>{t("floor.drawer.radarKicker")}</small>
+              <strong>{t("floor.stream.kicker")}</strong>
+            </span>
+          </div>
+          <div className="salon-live-dock-items">
+            {movements.length === 0 ? (
+              <span className="salon-live-dock-calm">
+                <Check size={15} aria-hidden="true" />
+                {t("floor.scene.dockCalm")}
+              </span>
+            ) : (
+              movements.slice(0, 3).map((movement, index) => (
+                <button
+                  key={movement.id}
+                  type="button"
+                  className="salon-live-dock-item"
+                  onClick={() =>
+                    // "Localizar": centraliza/destaca a mesa e abre o drawer.
+                    movement.tableId && onSelectTable(movement.tableId)
+                  }
+                  disabled={!movement.tableId}
+                >
+                  <i
+                    style={{ background: floorTone(movement.priority) }}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    <small>0{index + 1}</small>
+                    <strong>{movement.title}</strong>
+                    <em>{movement.detail}</em>
+                  </span>
+                </button>
+              ))
+            )}
+          </div>
+          <button
+            type="button"
+            className="salon-live-dock-more"
+            onClick={onOpenMovementQueue}
+          >
+            {t("floor.scene.seeQueue")}
+            <ArrowRight size={14} />
+          </button>
+          <button
+            type="button"
+            className="salon-live-dock-collapse"
+            onClick={() => setDockOpen(false)}
+            aria-label={t("floor.scene.radarCollapse")}
+          >
+            <X size={14} />
+          </button>
+        </section>
+      )}
 
       <span
         id="salon-live-navigation-hint"

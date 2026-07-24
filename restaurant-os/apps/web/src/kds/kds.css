@@ -1,0 +1,1984 @@
+/* ========================================================================== */
+/* MaWall KDS — Kitchen Display System                                        */
+/* Um motor, dois contextos: integrado (denso) e kiosk (leitura à distância). */
+/* Tema claro/escuro via tokens --ros-*; estados nunca dependem só de cor.    */
+/* ========================================================================== */
+
+.kds-board {
+  --kds-gap: 10px;
+  --kds-radius: var(--ros-radius-md, 14px);
+  --kds-radius-sm: var(--ros-radius-sm, 8px);
+  --kds-card-bg: var(--ros-surface, #fffdf8);
+  --kds-font: var(--ros-font-ui, system-ui, sans-serif);
+  --kds-mono: var(--ros-font-mono, ui-monospace, monospace);
+  --kds-display: var(--ros-font-display, var(--kds-font));
+  --kds-ticket-min: 268px;
+  --kds-action-h: 42px;
+  --kds-open: var(--ros-info, #4a7dad);
+  --kds-preparing: var(--ros-warning, #b97f19);
+  --kds-ready: var(--ros-success, #3d8f5f);
+  --kds-late: var(--ros-danger, #bf4040);
+  --kds-priority: #8b5cf6;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--kds-gap);
+  min-width: 0;
+  font-family: var(--kds-font);
+  color: var(--ros-text);
+}
+
+.kds-board *,
+.kds-board *::before,
+.kds-board *::after {
+  box-sizing: border-box;
+}
+
+/* ---- Modo kiosk: ocupa a tela inteira, tipografia maior ------------------ */
+
+.kds-board.mode-kiosk {
+  --kds-gap: 14px;
+  --kds-ticket-min: 324px;
+  --kds-action-h: 56px;
+  height: 100dvh;
+  padding: 0 16px 16px;
+  overflow: hidden;
+  background: var(--ros-canvas, #f4ede2);
+}
+
+.kds-kiosk-takeover {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: var(--ros-canvas, #f4ede2);
+}
+
+.kds-kiosk-page {
+  min-height: 100dvh;
+  background: var(--ros-canvas, #f4ede2);
+}
+
+/* ---- Barra de controle (modo integrado) ---------------------------------- */
+
+.kds-controlbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 8px 10px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--kds-radius);
+  background: var(--ros-surface-soft, var(--kds-card-bg));
+}
+
+.kds-status-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.kds-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ros-text-soft);
+  font-family: var(--kds-font);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.kds-chip b {
+  min-width: 19px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ros-text) 9%, transparent);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.kds-chip:hover {
+  color: var(--ros-text);
+}
+
+.kds-chip.is-active {
+  border-color: var(--ros-border-strong);
+  background: var(--ros-surface-raised, #fff);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+  color: var(--ros-text);
+}
+
+.kds-chip.is-late b {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger);
+}
+
+.kds-controls-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.kds-station-select {
+  min-height: 34px;
+  max-width: 190px;
+  padding: 0 8px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--kds-radius-sm);
+  background: var(--ros-surface-raised, #fff);
+  color: var(--ros-text);
+  font-family: var(--kds-font);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.kds-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--kds-radius-sm);
+  background: var(--ros-surface-raised, #fff);
+  color: var(--ros-text-soft);
+  font-family: var(--kds-font);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.kds-tool:hover {
+  border-color: var(--ros-border-strong);
+  color: var(--ros-text);
+}
+
+.kds-tool.is-icon {
+  width: 34px;
+  padding: 0;
+  justify-content: center;
+}
+
+.kds-tool.has-badge {
+  border-color: var(--ros-brand-strong);
+  color: var(--ros-brand-strong);
+}
+
+.kds-demo-toggle.is-active {
+  border-color: var(--kds-priority);
+  color: var(--kds-priority);
+}
+
+.kds-view-switch {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--kds-radius-sm);
+  background: color-mix(in srgb, var(--ros-text) 5%, transparent);
+}
+
+.kds-view-switch button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ros-text-soft);
+  font-family: var(--kds-font);
+  font-size: 11.5px;
+  font-weight: 680;
+  cursor: pointer;
+}
+
+.kds-view-switch button.is-active {
+  background: var(--ros-surface-raised, #fff);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.09);
+  color: var(--ros-text);
+}
+
+.kds-kiosk-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--ros-brand-strong);
+  border-radius: var(--kds-radius-sm);
+  background: var(--ros-brand-strong);
+  color: var(--ros-on-brand, #fff);
+  font-family: var(--kds-font);
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.kds-kiosk-cta:hover {
+  filter: brightness(1.06);
+}
+
+/* ---- Pressão explicável --------------------------------------------------- */
+
+.kds-pressure-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--ros-border);
+  border-radius: 999px;
+  background: var(--ros-surface-raised, #fff);
+  color: var(--ros-text);
+  font-family: var(--kds-font);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.kds-pressure-chip small {
+  color: var(--ros-text-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.kds-pressure-chip i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--kds-ready);
+}
+
+.kds-pressure-chip.level-medium i {
+  background: var(--kds-preparing);
+}
+
+.kds-pressure-chip.level-high i {
+  background: #d97706;
+}
+
+.kds-pressure-chip.level-critical i {
+  background: var(--kds-late);
+}
+
+.kds-popover-anchor {
+  position: relative;
+}
+
+.kds-popover {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 6px);
+  right: 0;
+  display: grid;
+  gap: 9px;
+  min-width: 250px;
+  padding: 12px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--kds-radius);
+  background: var(--ros-surface-raised, #fff);
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.16);
+  font-size: 12px;
+}
+
+.kds-popover header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.kds-popover header button,
+.kds-message button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ros-text-muted);
+  cursor: pointer;
+}
+
+.kds-popover header button:hover {
+  background: color-mix(in srgb, var(--ros-text) 8%, transparent);
+}
+
+.kds-popover > strong {
+  color: var(--ros-text-muted);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.kds-popover-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 10px;
+}
+
+.kds-popover-grid label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ros-text-soft);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.kds-popover-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.kds-popover-actions button {
+  min-height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--kds-radius-sm);
+  background: transparent;
+  color: var(--ros-text-soft);
+  font-family: var(--kds-font);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.kds-popover-actions .is-primary {
+  border-color: var(--ros-brand-strong);
+  background: var(--ros-brand-strong);
+  color: var(--ros-on-brand, #fff);
+}
+
+.kds-popover.is-pressure {
+  min-width: 320px;
+}
+
+.kds-press-summary {
+  margin: 0;
+  color: var(--ros-text-soft);
+  line-height: 1.45;
+}
+
+.kds-press-stations {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kds-press-stations li {
+  display: grid;
+  grid-template-columns: 86px 1fr 38px;
+  align-items: center;
+  gap: 8px;
+}
+
+.kds-press-stations li small {
+  grid-column: 2 / 4;
+  color: var(--ros-text-muted);
+  font-size: 10.5px;
+}
+
+.kds-press-stations li.is-empty {
+  color: var(--ros-text-muted);
+}
+
+.kds-press-bar {
+  height: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ros-text) 9%, transparent);
+}
+
+.kds-press-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--kds-ready);
+}
+
+.kds-press-bar i.is-high {
+  background: var(--kds-preparing);
+}
+
+.kds-press-bar i.is-over {
+  background: var(--kds-late);
+}
+
+/* ---- Conexão / som / avisos ---------------------------------------------- */
+
+.kds-conn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.kds-conn.tone-ok {
+  color: var(--kds-ready);
+}
+
+.kds-conn.tone-warn {
+  color: var(--kds-preparing);
+}
+
+.kds-conn.tone-bad {
+  color: var(--kds-late);
+}
+
+.kds-audio-warning {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--ros-warning) 45%, transparent);
+  border-radius: var(--kds-radius-sm);
+  background: var(--ros-warning-soft);
+  color: var(--ros-text);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  text-align: left;
+}
+
+.kds-snd-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ros-text-soft);
+  font-weight: 600;
+}
+
+.kds-snd-row.is-volume input {
+  flex: 1;
+}
+
+.kds-snd-note {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 11px;
+}
+
+/* ---- Sinapse (faixa compacta) -------------------------------------------- */
+
+.kds-sinapse {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 11px;
+  border: 1px solid color-mix(in srgb, var(--ros-brand-action) 32%, transparent);
+  border-radius: var(--kds-radius-sm);
+  background: color-mix(in srgb, var(--ros-brand-action) 7%, var(--ros-surface));
+  color: var(--ros-text);
+  font-size: 12px;
+}
+
+.kds-sinapse > svg {
+  flex: 0 0 auto;
+  color: var(--ros-brand-action);
+}
+
+.kds-sinapse-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  min-width: 0;
+}
+
+.kds-sinapse-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.kds-sinapse-item > button:first-child {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentcolor 40%, transparent);
+  text-underline-offset: 3px;
+}
+
+.kds-sinapse-dismiss {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ros-text-muted);
+  cursor: pointer;
+}
+
+.kds-sinapse-dismiss:hover {
+  background: color-mix(in srgb, var(--ros-text) 9%, transparent);
+}
+
+.kds-demo-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 11px;
+  border: 1px dashed color-mix(in srgb, var(--kds-priority) 55%, transparent);
+  border-radius: var(--kds-radius-sm);
+  background: color-mix(in srgb, var(--kds-priority) 8%, var(--ros-surface));
+  color: var(--ros-text);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.kds-demo-banner button {
+  margin-left: auto;
+  padding: 2px 8px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ros-text-soft);
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* ---- Palco / colunas ------------------------------------------------------ */
+
+.kds-stage {
+  display: flex;
+  align-items: stretch;
+  gap: var(--kds-gap);
+  min-width: 0;
+  min-height: 0;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.mode-kiosk .kds-stage {
+  flex: 1;
+  min-height: 0;
+}
+
+.kds-column {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 8px;
+  min-width: min(var(--kds-ticket-min), 88vw);
+  min-height: 0;
+}
+
+.view-grid .kds-column {
+  min-width: 0;
+}
+
+.kds-column-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 11px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--kds-radius-sm);
+  background: var(--ros-surface-soft);
+}
+
+.kds-column-head strong {
+  font-family: var(--kds-display);
+  font-size: 13px;
+  font-weight: 750;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+
+.mode-kiosk .kds-column-head strong {
+  font-size: 16px;
+}
+
+.kds-column-head b {
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ros-text) 10%, transparent);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.kds-column-meta {
+  margin-left: auto;
+  color: var(--ros-text-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.kds-column-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kds-gap);
+  min-height: 60px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  max-height: calc(100dvh - 340px);
+  padding: 1px;
+}
+
+.mode-kiosk .kds-column-scroll {
+  max-height: none;
+  flex: 1;
+}
+
+.view-grid .kds-column-scroll {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--kds-ticket-min), 1fr));
+  align-items: start;
+}
+
+.kds-column-empty {
+  margin: 6px 2px;
+  color: var(--ros-text-muted);
+  font-size: 12px;
+}
+
+/* ---- Ticket --------------------------------------------------------------- */
+
+.kds-ticket {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px 12px;
+  border: 1px solid var(--ros-border);
+  border-left: 4px solid var(--kds-open);
+  border-radius: var(--kds-radius);
+  background: var(--kds-card-bg);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  contain: content;
+  cursor: pointer;
+}
+
+.kds-ticket:focus-visible {
+  outline: 3px solid var(--ros-focus-color, var(--ros-brand-strong));
+  outline-offset: 2px;
+}
+
+.kds-ticket.is-in-preparation {
+  border-left-color: var(--kds-preparing);
+}
+
+.kds-ticket.is-ready {
+  border-left-color: var(--kds-ready);
+}
+
+/* Atrasado: o cronômetro (tone-late) pinta o card inteiro de urgência. */
+.kds-ticket:has(.kds-timer.tone-late) {
+  border-color: color-mix(in srgb, var(--kds-late) 55%, var(--ros-border));
+  border-left-color: var(--kds-late);
+}
+
+.kds-ticket.is-priority {
+  border-top: 3px solid var(--kds-priority);
+}
+
+.kds-ticket.is-selected {
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--ros-brand-strong) 55%, transparent),
+    0 4px 14px rgba(0, 0, 0, 0.08);
+}
+
+.kds-ticket.is-recent {
+  animation: kds-arrive 500ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.kds-ticket.is-busy {
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+.kds-ticket-head {
+  display: grid;
+  gap: 3px;
+}
+
+.kds-ticket-idline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.kds-ticket-code {
+  font-family: var(--kds-mono);
+  font-size: 16px;
+  font-weight: 760;
+  letter-spacing: -0.01em;
+}
+
+.mode-kiosk .kds-ticket-code {
+  font-size: 20px;
+}
+
+.kds-ticket-table {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 720;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mode-kiosk .kds-ticket-table {
+  font-size: 16px;
+}
+
+.kds-ticket-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 780;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.kds-ticket-flag.is-priority {
+  background: color-mix(in srgb, var(--kds-priority) 16%, transparent);
+  color: var(--kds-priority);
+}
+
+.kds-ticket-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ros-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.mode-kiosk .kds-ticket-meta {
+  font-size: 12.5px;
+}
+
+/* ---- Cronômetro ----------------------------------------------------------- */
+
+.kds-timer {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  margin-top: 2px;
+}
+
+.kds-timer-clock {
+  font-family: var(--kds-mono);
+  font-size: 22px;
+  font-weight: 740;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  color: var(--ros-text);
+}
+
+.mode-kiosk .kds-timer-clock {
+  font-size: 30px;
+}
+
+.kds-timer-deadline {
+  color: var(--ros-text-muted);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.mode-kiosk .kds-timer-deadline {
+  font-size: 13px;
+}
+
+.kds-timer.tone-attention .kds-timer-clock,
+.kds-timer.tone-attention .kds-timer-deadline {
+  color: var(--kds-preparing);
+}
+
+.kds-timer.tone-late .kds-timer-clock,
+.kds-timer.tone-late .kds-timer-deadline {
+  color: var(--kds-late);
+}
+
+.kds-timer.tone-done .kds-timer-clock,
+.kds-timer.tone-done .kds-timer-deadline {
+  color: var(--kds-ready);
+}
+
+/* Dois pulsos ao estourar — e para (sem piscar para sempre). */
+.kds-timer.is-just-late {
+  animation: kds-late-pulse 700ms ease-in-out 2;
+}
+
+/* ---- Faixas de alerta ----------------------------------------------------- */
+
+.kds-ticket-band {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  padding: 6px 9px;
+  border-radius: var(--kds-radius-sm);
+  font-size: 12px;
+  font-weight: 720;
+  line-height: 1.3;
+}
+
+.mode-kiosk .kds-ticket-band {
+  font-size: 13.5px;
+}
+
+.kds-ticket-band.is-allergy {
+  border: 1px solid color-mix(in srgb, var(--kds-late) 45%, transparent);
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger);
+}
+
+.kds-ticket-band.is-changed {
+  border: 1px solid color-mix(in srgb, var(--kds-open) 45%, transparent);
+  background: var(--ros-info-soft);
+  color: var(--ros-info);
+}
+
+/* ---- Itens ---------------------------------------------------------------- */
+
+.kds-ticket-items {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kds-ticket-item-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.kds-ticket-qty {
+  flex: 0 0 auto;
+  font-family: var(--kds-mono);
+  font-size: 13.5px;
+  font-weight: 750;
+}
+
+.mode-kiosk .kds-ticket-qty {
+  font-size: 16px;
+}
+
+.kds-ticket-name {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 640;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mode-kiosk .kds-ticket-name {
+  font-size: 16px;
+}
+
+.kds-ticket-item.is-done .kds-ticket-name,
+.kds-ticket-item.is-done .kds-ticket-qty {
+  color: var(--ros-text-muted);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.kds-ticket-item.is-cancelled .kds-ticket-name,
+.kds-ticket-item.is-cancelled .kds-ticket-qty {
+  color: var(--ros-text-muted);
+  text-decoration: line-through;
+}
+
+.kds-ticket-cancelled-tag {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger);
+  font-size: 9.5px;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.kds-item-bump {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 50%;
+  background: var(--ros-surface-raised, #fff);
+  color: var(--ros-text-muted);
+  cursor: pointer;
+}
+
+.mode-kiosk .kds-item-bump {
+  width: 40px;
+  height: 40px;
+}
+
+.kds-item-bump:hover:not(:disabled) {
+  border-color: var(--kds-ready);
+  color: var(--kds-ready);
+}
+
+.kds-item-bump.is-done {
+  border-color: var(--kds-ready);
+  background: color-mix(in srgb, var(--kds-ready) 14%, transparent);
+  color: var(--kds-ready);
+}
+
+.kds-ticket-mods {
+  display: grid;
+  gap: 2px;
+  margin: 3px 0 0;
+  padding: 0 0 0 14px;
+  list-style: none;
+  color: var(--ros-text-soft);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.mode-kiosk .kds-ticket-mods {
+  font-size: 13px;
+}
+
+.kds-ticket-mods li::before {
+  content: "— ";
+  color: var(--ros-text-muted);
+}
+
+.kds-ticket-note {
+  margin: 3px 0 0;
+  padding-left: 14px;
+  color: var(--kds-preparing);
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+.mode-kiosk .kds-ticket-note {
+  font-size: 13px;
+}
+
+/* ---- Impressão de comanda -------------------------------------------------- */
+
+.kds-ticket-print {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: -2px;
+}
+
+/* ---- Rodapé do ticket ----------------------------------------------------- */
+
+.kds-ticket-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 12px;
+  color: var(--ros-text-muted);
+  font-size: 11px;
+  font-weight: 640;
+}
+
+.mode-kiosk .kds-ticket-foot {
+  font-size: 12.5px;
+}
+
+.kds-ticket-station,
+.kds-ticket-deadline,
+.kds-ticket-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.kds-ticket-deadline {
+  margin-left: auto;
+}
+
+.kds-station-dot {
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--ros-text-muted);
+  border-radius: 50%;
+  background: transparent;
+}
+
+.kds-station-dot.is-active {
+  border-color: var(--kds-preparing);
+  background: color-mix(in srgb, var(--kds-preparing) 55%, transparent);
+}
+
+.kds-station-dot.is-done {
+  border-color: var(--kds-ready);
+  background: var(--kds-ready);
+}
+
+/* ---- Ação principal ------------------------------------------------------- */
+
+.kds-ticket-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: 100%;
+  min-height: var(--kds-action-h);
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--kds-radius-sm);
+  font-family: var(--kds-font);
+  font-size: 12.5px;
+  font-weight: 760;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.mode-kiosk .kds-ticket-action {
+  font-size: 15px;
+}
+
+.kds-ticket-action:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.kds-ticket-action.action-start {
+  border-color: color-mix(in srgb, var(--kds-open) 55%, transparent);
+  background: color-mix(in srgb, var(--kds-open) 13%, transparent);
+  color: var(--ros-info);
+}
+
+.kds-ticket-action.action-ready {
+  border-color: var(--ros-brand-strong);
+  background: var(--ros-brand-strong);
+  color: var(--ros-on-brand, #fff);
+}
+
+.kds-ticket-action.action-deliver {
+  border-color: var(--kds-ready);
+  background: var(--kds-ready);
+  color: #fff;
+}
+
+/* Tema escuro: o verde de sucesso é CLARO (#4bbe7c) — texto branco cai a
+   ~2,3:1. Tinta escura garante contraste no botão mais usado do passe. */
+[data-theme="dark"] .kds-ticket-action.action-deliver {
+  color: #0d2418;
+}
+
+.kds-ticket-action.action-undo {
+  border-color: var(--ros-border-strong);
+  background: var(--ros-surface-soft);
+  color: var(--ros-text);
+}
+
+.kds-ticket-action:not(:disabled):hover {
+  filter: brightness(1.05);
+}
+
+/* ---- Passe ---------------------------------------------------------------- */
+
+.kds-pass {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(360px, 92vw), 1fr));
+  gap: var(--kds-gap);
+  align-items: start;
+  overflow-y: auto;
+}
+
+.mode-kiosk .kds-pass {
+  flex: 1;
+  min-height: 0;
+}
+
+.kds-pass-order {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px 13px;
+  border: 1px solid var(--ros-border);
+  border-left: 4px solid var(--kds-preparing);
+  border-radius: var(--kds-radius);
+  background: var(--kds-card-bg);
+  contain: content;
+}
+
+.kds-pass-order.is-priority {
+  border-top: 3px solid var(--kds-priority);
+}
+
+.kds-pass-order.is-complete {
+  border-color: color-mix(in srgb, var(--kds-ready) 55%, var(--ros-border));
+  border-left-color: var(--kds-ready);
+  animation: kds-complete-pulse 900ms ease-out 2;
+}
+
+.kds-pass-head {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+}
+
+.kds-pass-code {
+  font-family: var(--kds-mono);
+  font-size: 17px;
+  font-weight: 760;
+}
+
+.mode-kiosk .kds-pass-code {
+  font-size: 21px;
+}
+
+.kds-pass-table {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.kds-pass-progress {
+  margin-left: auto;
+  color: var(--ros-text-muted);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.kds-pass-stations {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kds-pass-station-link {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--kds-radius-sm);
+  background: var(--ros-surface-soft);
+  color: var(--ros-text-soft);
+  font-family: var(--kds-font);
+  font-size: 12.5px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.mode-kiosk .kds-pass-station-link {
+  min-height: 52px;
+  font-size: 14px;
+}
+
+.kds-pass-stations li.is-done .kds-pass-station-link {
+  border-color: color-mix(in srgb, var(--kds-ready) 40%, var(--ros-border));
+  color: var(--ros-text-muted);
+}
+
+.kds-pass-stations li.is-done svg {
+  color: var(--kds-ready);
+}
+
+.kds-pass-stations li.is-active svg {
+  color: var(--kds-preparing);
+}
+
+.kds-pass-station-link strong {
+  flex: 0 0 auto;
+  color: var(--ros-text);
+  font-weight: 720;
+}
+
+.kds-pass-station-link span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kds-pass-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.kds-pass-state {
+  color: var(--ros-text-soft);
+  font-size: 12px;
+  font-weight: 680;
+}
+
+.kds-pass-state.is-complete {
+  color: var(--kds-ready);
+  font-weight: 780;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.kds-pass-foot .kds-ticket-action {
+  flex: 1;
+}
+
+/* ---- Barra kiosk (64px) --------------------------------------------------- */
+
+.kds-kiosk-topbar {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) auto minmax(150px, 1fr);
+  align-items: center;
+  gap: 16px;
+  min-height: 64px;
+  margin: 0 -16px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--ros-border);
+  background: var(--ros-surface-soft);
+  color: var(--ros-text);
+}
+
+/* Muda de cor SOMENTE com a pressão: neutro → âmbar → vermelho escuro. */
+.kds-kiosk-topbar.level-high {
+  border-bottom-color: color-mix(in srgb, var(--kds-preparing) 55%, transparent);
+  background: color-mix(in srgb, var(--kds-preparing) 14%, var(--ros-surface-soft));
+}
+
+.kds-kiosk-topbar.level-critical {
+  border-bottom-color: color-mix(in srgb, var(--kds-late) 60%, transparent);
+  background: color-mix(in srgb, var(--kds-late) 20%, var(--ros-surface-soft));
+}
+
+.kds-kiosk-brand {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.kds-kiosk-brand strong {
+  font-family: var(--kds-display);
+  font-size: 15px;
+  font-weight: 780;
+  letter-spacing: 0.01em;
+}
+
+.kds-kiosk-brand span {
+  color: var(--ros-text-muted);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.kds-kiosk-counters {
+  display: flex;
+  gap: 22px;
+}
+
+.kds-kiosk-counters span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  color: var(--ros-text-muted);
+  font-size: 10.5px;
+  font-weight: 720;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.kds-kiosk-counters b {
+  font-family: var(--kds-mono);
+  font-size: 23px;
+  font-weight: 760;
+  font-variant-numeric: tabular-nums;
+  color: var(--ros-text);
+}
+
+.kds-kiosk-counters .is-open b {
+  color: var(--ros-info);
+}
+
+.kds-kiosk-counters .is-preparing b {
+  color: var(--kds-preparing);
+}
+
+.kds-kiosk-counters .is-ready b {
+  color: var(--kds-ready);
+}
+
+.kds-kiosk-counters .is-late b {
+  color: var(--ros-text-muted);
+}
+
+.kds-kiosk-counters .is-late.has-late b {
+  color: var(--kds-late);
+}
+
+.kds-kiosk-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+}
+
+.kds-kiosk-clock {
+  font-family: var(--kds-mono);
+  font-size: 22px;
+  font-weight: 740;
+  font-variant-numeric: tabular-nums;
+}
+
+.kds-kiosk-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 13px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--kds-radius-sm);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text-soft);
+  font-family: var(--kds-font);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.kds-kiosk-tool:hover {
+  color: var(--ros-text);
+}
+
+/* Popover de som acessível também no kiosk (o sino do topbar abre aqui). */
+.kds-kiosk-sound-pop {
+  position: fixed;
+  top: 72px;
+  right: 16px;
+  z-index: 1250;
+}
+
+.kds-kiosk-sound-pop .kds-popover {
+  position: static;
+}
+
+.kds-kiosk-subbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+}
+
+.kds-view-switch.is-kiosk button {
+  min-height: 46px;
+  padding: 0 18px;
+  font-size: 13.5px;
+}
+
+.kds-kiosk-stations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.kds-kiosk-stations button {
+  min-height: 46px;
+  padding: 0 16px;
+  border: 1px solid var(--ros-border);
+  border-radius: 999px;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text-soft);
+  font-family: var(--kds-font);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.kds-kiosk-stations button.is-active {
+  border-color: var(--ros-brand-strong);
+  background: color-mix(in srgb, var(--ros-brand-strong) 12%, transparent);
+  color: var(--ros-brand-strong);
+}
+
+/* ---- Estados vazios ------------------------------------------------------- */
+
+.kds-empty-integrated {
+  display: grid;
+  gap: var(--kds-gap);
+}
+
+.kds-empty-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-height: 220px;
+  padding: 18px 20px;
+  border: 1px dashed var(--ros-border-strong);
+  border-radius: var(--kds-radius);
+  background: var(--ros-surface-soft);
+}
+
+.kds-empty-card > svg {
+  flex: 0 0 auto;
+  color: var(--kds-ready);
+}
+
+.kds-empty-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.kds-empty-copy strong {
+  font-family: var(--kds-display);
+  font-size: 16px;
+  font-weight: 740;
+}
+
+.kds-empty-copy p {
+  margin: 0;
+  color: var(--ros-text-soft);
+  font-size: 12.5px;
+}
+
+.kds-empty-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.kds-empty-chips span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border: 1px solid var(--ros-border);
+  border-radius: 999px;
+  color: var(--ros-text-muted);
+  font-size: 10.5px;
+  font-weight: 650;
+}
+
+.kds-empty-actions {
+  display: grid;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.kds-empty-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 13px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--kds-radius-sm);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text-soft);
+  font-family: var(--kds-font);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.kds-empty-recent {
+  display: grid;
+  gap: 8px;
+  padding: 13px 15px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--kds-radius);
+  background: var(--kds-card-bg);
+}
+
+.kds-empty-recent > strong {
+  color: var(--ros-text-muted);
+  font-size: 10.5px;
+  font-weight: 780;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.kds-empty-recent ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kds-empty-recent li {
+  display: grid;
+  grid-template-columns: 60px 1fr 60px 52px;
+  gap: 10px;
+  align-items: baseline;
+  color: var(--ros-text-soft);
+  font-size: 12px;
+}
+
+.kds-empty-recent b {
+  font-family: var(--kds-mono);
+}
+
+.kds-empty-kiosk {
+  display: grid;
+  flex: 1;
+  place-content: center;
+  gap: 8px;
+  text-align: center;
+  transition: opacity 1.2s ease;
+}
+
+.kds-empty-kiosk-title {
+  margin: 0;
+  font-family: var(--kds-display);
+  font-size: clamp(34px, 6vw, 64px);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.kds-empty-kiosk-sub {
+  margin: 0;
+  color: var(--ros-text-soft);
+  font-size: 15px;
+}
+
+.kds-empty-kiosk .kds-empty-chips {
+  justify-content: center;
+}
+
+/* Poupar o painel: esmaece após 30s vazio; volta ao toque/pedido. */
+.kds-empty-kiosk.is-dimmed {
+  opacity: 0.35;
+}
+
+.kds-filtered-empty {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  padding: 18px 20px;
+  border: 1px dashed var(--ros-border-strong);
+  border-radius: var(--kds-radius);
+  background: var(--ros-surface-soft);
+}
+
+.kds-filtered-empty p {
+  margin: 0;
+  color: var(--ros-text-soft);
+  font-size: 12.5px;
+}
+
+.kds-filtered-empty button {
+  margin-top: 4px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--kds-radius-sm);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font-family: var(--kds-font);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.kds-forbidden {
+  display: grid;
+  gap: 5px;
+  padding: 22px;
+  border: 1px dashed var(--ros-border-strong);
+  border-radius: var(--kds-radius);
+  color: var(--ros-text-soft);
+}
+
+/* ---- Histórico ------------------------------------------------------------ */
+
+.kds-history {
+  border: 1px solid var(--ros-border);
+  border-radius: var(--kds-radius);
+  background: var(--ros-surface-soft);
+}
+
+.kds-history-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 13px;
+  border: 0;
+  background: transparent;
+  color: var(--ros-text-soft);
+  font-family: var(--kds-font);
+  font-size: 12px;
+  font-weight: 720;
+  cursor: pointer;
+}
+
+.kds-history-toggle svg:last-child {
+  margin-left: auto;
+}
+
+.kds-history-body {
+  padding: 2px 13px 13px;
+}
+
+.kds-history-empty {
+  margin: 6px 0;
+  color: var(--ros-text-muted);
+  font-size: 12px;
+}
+
+.kds-history-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.kds-history-table th {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--ros-border);
+  color: var(--ros-text-muted);
+  font-size: 10px;
+  font-weight: 760;
+  letter-spacing: 0.07em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.kds-history-table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ros-border) 55%, transparent);
+  color: var(--ros-text-soft);
+}
+
+.kds-hist-late {
+  color: var(--ros-danger);
+  font-weight: 700;
+}
+
+/* ---- Mensagens / ajuda ---------------------------------------------------- */
+
+.kds-message {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  z-index: 1300;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(520px, 92vw);
+  padding: 11px 14px;
+  border: 1px solid color-mix(in srgb, var(--ros-danger) 40%, transparent);
+  border-radius: var(--kds-radius-sm);
+  background: var(--ros-surface-raised);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.18);
+  color: var(--ros-danger);
+  font-size: 12.5px;
+  font-weight: 650;
+  transform: translateX(-50%);
+}
+
+.kds-fs-hint {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 1300;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 999px;
+  background: var(--ros-surface-raised);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.16);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui, system-ui);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.kds-help-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1400;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.kds-help-card {
+  display: grid;
+  gap: 12px;
+  width: min(420px, 92vw);
+  padding: 16px 18px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--kds-radius);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+}
+
+.kds-help-card header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.kds-help-card header button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ros-text-muted);
+  cursor: pointer;
+}
+
+.kds-help-card ul {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kds-help-card li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--ros-text-soft);
+  font-size: 12.5px;
+}
+
+.kds-help-card kbd {
+  min-width: 42px;
+  padding: 3px 8px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 6px;
+  background: var(--ros-surface-soft);
+  font-family: var(--kds-mono);
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* ---- Animações ------------------------------------------------------------ */
+
+.kds-spin {
+  animation: kds-spin 900ms linear infinite;
+}
+
+@keyframes kds-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes kds-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes kds-late-pulse {
+  50% {
+    filter: brightness(1.35);
+    transform: scale(1.03);
+  }
+}
+
+@keyframes kds-complete-pulse {
+  40% {
+    box-shadow: 0 0 0 7px color-mix(in srgb, var(--kds-ready) 25%, transparent);
+  }
+}
+
+/* ---- Responsivo (modo integrado sem tela cheia) --------------------------- */
+
+@media (max-width: 1280px) {
+  .kds-view-switch:not(.is-kiosk) button span {
+    display: none;
+  }
+
+  .kds-pressure-chip small {
+    display: none;
+  }
+}
+
+@media (max-width: 1024px) {
+  .kds-board:not(.mode-kiosk) {
+    --kds-ticket-min: 250px;
+  }
+
+  .kds-conn {
+    display: none;
+  }
+
+  .mode-kiosk .kds-conn {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 860px) {
+  /* Tablet: menos colunas, alvos de toque maiores, sem métricas secundárias. */
+  .kds-board:not(.mode-kiosk) {
+    --kds-action-h: 48px;
+  }
+
+  .kds-column-meta {
+    display: none;
+  }
+
+  .kds-chip,
+  .kds-tool,
+  .kds-station-select {
+    min-height: 40px;
+  }
+
+  .kds-column-scroll {
+    max-height: none;
+  }
+
+  .kds-stage {
+    overflow-x: visible;
+    flex-wrap: wrap;
+  }
+
+  .kds-column {
+    flex: 1 1 min(var(--kds-ticket-min), 100%);
+  }
+}
+
+@media (max-width: 640px) {
+  .kds-empty-card {
+    flex-wrap: wrap;
+    max-height: none;
+  }
+
+  .kds-empty-actions {
+    margin-left: 0;
+    grid-auto-flow: column;
+  }
+
+  .kds-empty-recent li {
+    grid-template-columns: 54px 1fr 52px;
+  }
+
+  .kds-empty-recent li span:last-child {
+    display: none;
+  }
+
+  .kds-history-table th:nth-child(n + 5),
+  .kds-history-table td:nth-child(n + 5) {
+    display: none;
+  }
+}
+
+/* Kiosk em telas menores (tablet na bancada) */
+@media (max-width: 900px) {
+  .kds-kiosk-topbar {
+    grid-template-columns: 1fr auto;
+    grid-template-rows: auto auto;
+    row-gap: 0;
+    padding: 8px 18px;
+  }
+
+  .kds-kiosk-counters {
+    order: 3;
+    grid-column: 1 / -1;
+    gap: 16px;
+    padding-bottom: 6px;
+  }
+
+  .kds-kiosk-counters b {
+    font-size: 19px;
+  }
+}
+
+/* Janela baixa (browser não maximizado): recupera altura útil. */
+@media (max-height: 760px) {
+  .kds-board:not(.mode-kiosk) .kds-column-scroll {
+    max-height: calc(100dvh - 250px);
+  }
+
+  .kds-empty-card {
+    padding: 12px 16px;
+  }
+}
+
+/* ---- Acessibilidade ------------------------------------------------------- */
+
+.kds-board button:focus-visible,
+.kds-fs-hint:focus-visible {
+  outline: 3px solid var(--ros-focus-color, var(--ros-brand-strong));
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kds-ticket.is-recent,
+  .kds-timer.is-just-late,
+  .kds-pass-order.is-complete,
+  .kds-spin {
+    animation: none;
+  }
+
+  .kds-empty-kiosk {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .kds-ticket,
+  .kds-pass-order {
+    border-width: 2px;
+  }
+
+  .kds-ticket-action {
+    forced-color-adjust: none;
+  }
+}
