@@ -18,8 +18,12 @@ const salonLiveSceneSource = readFileSync(
   new URL("../components/floor-map/SalonLiveScene.tsx", import.meta.url),
   "utf8",
 );
-const floorSceneStateSource = readFileSync(
-  new URL("../components/floor-map/floor-scene-state.ts", import.meta.url),
+const floorCameraSource = readFileSync(
+  new URL("../components/floor-map/floor-camera.ts", import.meta.url),
+  "utf8",
+);
+const useFloorCameraSource = readFileSync(
+  new URL("../components/floor-map/use-floor-camera.ts", import.meta.url),
   "utf8",
 );
 const floorV2StylesSource = readFileSync(
@@ -122,13 +126,20 @@ test("global command palette traps focus and supports keyboard result navigation
 });
 
 test("salon map exposes bounded zoom, fit and keyboard-safe navigation", () => {
-  // 0.7 = zoom inicial padrão pedido pelo dono (70%), ainda bounded.
-  assert.match(floorSceneStateSource, /FLOOR_CAMERA_MIN_ZOOM = 0\.7/);
-  assert.match(floorSceneStateSource, /FLOOR_CAMERA_MAX_ZOOM = 2\.4/);
+  // A camera nasce do fit-to-content medido, sem zoom inicial fixo.
+  assert.match(floorCameraSource, /FLOOR_CAMERA_MIN_ZOOM = 0\.18/);
+  assert.match(floorCameraSource, /FLOOR_CAMERA_MAX_ZOOM = 4/);
+  assert.match(floorCameraSource, /FLOOR_CAMERA_FIT_RATIO = 0\.88/);
   assert.match(
-    floorSceneStateSource,
-    /case "select":[\s\S]+camera: state\.camera/,
+    useFloorCameraSource,
+    /fitFloorCamera\(\{[\s\S]+content:\s*input\.contentBounds,[\s\S]+viewport,[\s\S]+insets:\s*input\.safeInsets/,
   );
+  assert.match(useFloorCameraSource, /new ResizeObserver\(queueMeasure\)/);
+  assert.match(
+    useFloorCameraSource,
+    /frame = window\.requestAnimationFrame\(measure\)/,
+  );
+  assert.match(salonLiveSceneSource, /useFloorCamera\(\{/);
   assert.match(
     salonLiveSceneSource,
     /aria-label=\{t\("floor\.scene\.cameraAria"\)\}/,
@@ -143,7 +154,7 @@ test("salon map exposes bounded zoom, fit and keyboard-safe navigation", () => {
     /aria-label=\{t\("floor\.scene\.viewportAria"\)\}/,
   );
   assert.match(salonLiveSceneSource, /tabIndex=\{0\}/);
-  assert.match(salonLiveSceneSource, /!event\.ctrlKey && !event\.metaKey/);
+  assert.match(salonLiveSceneSource, /!event\.ctrlKey\s*&&\s*!event\.metaKey/);
   assert.match(
     salonLiveSceneSource,
     /event\.key === "\+" \|\| event\.key === "="/,
@@ -151,13 +162,12 @@ test("salon map exposes bounded zoom, fit and keyboard-safe navigation", () => {
   assert.match(salonLiveSceneSource, /event\.key === "-"/);
   assert.match(
     salonLiveSceneSource,
-    /event\.key === "0" \|\| event\.key === "Home"/,
+    /event\.key === "0"\s*\|\|\s*event\.key === "Home"\s*\|\|\s*event\.key\.toLowerCase\(\) === "f"/,
   );
   assert.match(
     salonLiveSceneSource,
     /target\.closest\("\[data-floor-table-id\], button, a"\)/,
   );
-  assert.doesNotMatch(salonLiveSceneSource, /new ResizeObserver/);
   assert.match(salonLiveSceneSource, /focus\(\{ preventScroll: true \}\)/);
   assert.match(salonLiveSceneSource, /data-floor-inspector-close/);
   assert.match(floorV2StylesSource, /\.salon-live-viewport:focus-visible/);

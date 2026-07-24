@@ -63,3 +63,27 @@ test("a 409 reloads the winning map instead of silently overwriting it", () => {
   assert.match(canvasSource, /await refreshMap\(\)/);
   assert.match(canvasSource, /floor\.canvas\.messages\.layoutConflict/);
 });
+
+test("table creation compensates if the layout save does not complete", () => {
+  assert.match(canvasSource, /let createdTableId: string \| null = null/);
+  assert.match(canvasSource, /createdTableId = table\.id/);
+  assert.match(
+    canvasSource,
+    /if \(createdTableId\)[\s\S]*await api\.deleteTable\(token, createdTableId\)/,
+  );
+  assert.match(canvasSource, /floor\.canvas\.messages\.createRollbackError/);
+});
+
+test("layout migration preserves unknown map data and removes legacy geometry arrays", () => {
+  assert.match(
+    canvasSource,
+    /\.\.\.floorMapDataWithoutLegacyGeometry\(map\.data\)/,
+  );
+  assert.equal(
+    canvasSource.match(/floorMapDataWithoutLegacyGeometry\(map\.data\)/g)
+      ?.length,
+    2,
+  );
+  assert.match(canvasSource, /delete preserved\.objects/);
+  assert.match(canvasSource, /delete preserved\.fixedObjects/);
+});

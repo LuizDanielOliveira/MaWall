@@ -1128,8 +1128,7 @@ const ptBR = {
       test: "Testar som",
       mutedUntil: "Silenciado até {{time}}",
       blocked: "Ative o som para receber alertas da cozinha (toque aqui).",
-      disabledBySettings:
-        "O som está desligado nas Configurações → Alertas.",
+      disabledBySettings: "O som está desligado nas Configurações → Alertas.",
     },
     sinapse: {
       aria: "Recomendações da Sinapse",
@@ -1547,7 +1546,7 @@ const ptBR = {
       zoomOut: "Diminuir zoom",
       zoomAria: "Zoom em {{percent}}%. Enquadrar planta",
       zoomIn: "Aumentar zoom",
-      fit: "Ajustar",
+      fit: "Ajustar planta",
       zoomHundred: "Zoom 100%",
       centerSelected: "Centralizar mesa selecionada",
       inspectorAria: "Contexto da {{name}}",
@@ -1561,7 +1560,7 @@ const ptBR = {
       radarPill_zero: "Radar operacional · sem movimentos",
       radarCollapse: "Recolher radar",
       navHint:
-        "Ctrl e rolagem para zoom; arraste o piso ou use as setas para navegar; Enter abre a mesa.",
+        "Role ou use pinça para zoom; arraste o piso ou use as setas para navegar; F ajusta a planta e Enter abre a mesa.",
     },
     quick: {
       eyebrow: "Ação rápida",
@@ -1610,6 +1609,18 @@ const ptBR = {
     flowPanel: {
       title: "Fluxo dos últimos 10 minutos",
       empty: "Sem movimentos recentes registrados.",
+      origin: "Sincronização",
+    },
+    locator: {
+      open: "Localizar mesa",
+      title: "Localizar mesa",
+      close: "Fechar localizador",
+      inputLabel: "Buscar mesa",
+      placeholder: "Código, nome, cliente, pedido ou status",
+      results: "Resultados de mesas",
+      empty: "Nenhuma mesa corresponde a esta busca.",
+      navigate: "navegar",
+      select: "selecionar",
     },
     joinPick: {
       modalTitle: "Juntar mesas",
@@ -1852,6 +1863,8 @@ const ptBR = {
         duplicateCode: "Já existe uma mesa com esse código.",
         tableCreated: "Mesa criada e posicionada no layout.",
         createError: "Erro ao criar mesa.",
+        createRollbackError:
+          "A mesa foi criada, mas a planta não pôde ser salva nem revertida. Atualize a tela e revise a mesa antes de tentar novamente.",
         tableUpdated: "Dados da mesa atualizados.",
         updateError: "Erro ao alterar mesa.",
         hasSessionNoDelete:
@@ -1905,13 +1918,16 @@ const ptBR = {
       registerCta: "Registrar pagamento",
       registerBusy: "Registrando…",
       noRegisterPermission: "Sem permissão para registrar pagamentos.",
-      disabledHint: "Indisponível agora — offline, sem permissão ou conta encerrada.",
+      disabledHint:
+        "Indisponível agora — offline, sem permissão ou conta encerrada.",
       invalidAmount: "Informe um valor válido para registrar.",
       overRemaining: "O valor não pode passar do restante ({{amount}}).",
       cashNote: "Recebido {{received}} · troco {{change}}",
-      notifyRegistered: "Pagamento registrado · {{amount}} — restante {{remaining}}",
+      notifyRegistered:
+        "Pagamento registrado · {{amount}} — restante {{remaining}}",
       notifySettled: "Pagamento concluído",
-      errorGeneric: "Não foi possível concluir. Verifique a conexão e tente novamente.",
+      errorGeneric:
+        "Não foi possível concluir. Verifique a conexão e tente novamente.",
       applyingTo: "Aplicando no quinhão {{name}}",
       pickSplit: "Selecione um quinhão da divisão para registrar o pagamento.",
       splitsTitle: "Divisão da conta",
@@ -1924,10 +1940,12 @@ const ptBR = {
       splitCount: "Quinhões",
       splitCreate: "Dividir conta",
       splitRedo: "Refazer divisão",
-      splitLocked: "A divisão fica travada após o primeiro pagamento registrado.",
+      splitLocked:
+        "A divisão fica travada após o primeiro pagamento registrado.",
       splitCreated_one: "Divisão criada · {{count}} quinhão",
       splitCreated_other: "Divisão criada · {{count}} quinhões",
-      byItemHint: "Marque os itens da pessoa atual; o que sobrar vira o último quinhão.",
+      byItemHint:
+        "Marque os itens da pessoa atual; o que sobrar vira o último quinhão.",
       byItemEstimate:
         "Valores estimados sem taxa de serviço — os quinhões finais fecham exatamente no total da conta.",
       byItemPerson: "Pessoa {{index}}",
@@ -3812,16 +3830,16 @@ const ptBR = {
       toDark: "Mudar para tema escuro",
     },
     live: {
-      stateConnected: "AO VIVO",
+      stateConnected: "Sincronizado",
       stateSyncing: "Sincronizando",
-      stateDegraded: "Conexão instável",
+      stateDegraded: "Sincronização instável",
       stateOffline: "Offline",
       stateError: "Falha na sincronização",
       shiftCurrent: "Turno atual",
-      noShift: "Sem turno aberto",
-      popoverTitle: "Tempo real e turno",
+      shiftClosed: "Turno fechado",
+      popoverTitle: "Sincronização e turno",
       closeAria: "Fechar",
-      sectionShift: "Turno atual",
+      sectionShift: "Turno",
       openedAt: "Aberto às",
       openedBy: "Aberto por",
       duration: "Duração",
@@ -3829,10 +3847,10 @@ const ptBR = {
       cashRegister: "Caixa",
       cashOpen: "Caixa aberto",
       cashClosed: "Caixa fechado",
-      emptyShift: "Nenhum turno aberto",
+      emptyShift: "Turno fechado",
       emptyShiftHint: "Abra o turno na seção Caixa para acompanhar aqui.",
-      sectionConnection: "Conexão",
-      connectionState: "Estado",
+      sectionConnection: "Sincronização",
+      connectionState: "Estado da sincronização",
       lastUpdate: "Última atualização",
       noEvents: "Nenhum evento recebido",
       transport: "Transporte",
@@ -3842,6 +3860,7 @@ const ptBR = {
       syncBusy: "Sincronizando…",
       viewActivity: "Ver atividade",
       retry: "Tentar novamente",
+      openShift: "Abrir turno",
       closeShift: "Encerrar turno",
     },
     palette: {
@@ -5421,7 +5440,8 @@ const ptBR = {
         focus: "Foco",
         focusTitle: "Basemap recuado — só a operação salta aos olhos",
         satellite: "Satélite",
-        satelliteTitle: "Imagem real para conferir telhado e acesso do endereço",
+        satelliteTitle:
+          "Imagem real para conferir telhado e acesso do endereço",
       },
     },
     routes: {

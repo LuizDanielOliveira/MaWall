@@ -18,7 +18,6 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useReducer,
   useRef,
   useState,
   type CSSProperties,
@@ -30,11 +29,13 @@ import { useTranslation } from "react-i18next";
 import {
   FLOOR_CAMERA_MAX_ZOOM,
   FLOOR_CAMERA_MIN_ZOOM,
+  centeredFloorItemBounds,
   clampFloorZoom,
-  createFloorSceneState,
-  floorCameraViewBox,
-  floorSceneReducer,
-} from "./floor-scene-state";
+  mergeFloorBounds,
+  topLeftFloorItemBounds,
+  type FloorCamera,
+} from "./floor-camera";
+import { useFloorCamera } from "./use-floor-camera";
 
 export type SalonSceneTableGeometry = Readonly<{
   id: string;
@@ -59,6 +60,11 @@ export type SalonSceneObjectGeometry = Readonly<{
   rotation: number;
   synthetic: boolean;
   signal: { value: string; detail: string } | null;
+}>;
+
+export type SalonSceneObjectSignal = Readonly<{
+  value: string;
+  detail: string;
 }>;
 
 export type SalonSceneAreaGeometry = Readonly<{
@@ -228,8 +234,18 @@ function architectureFor(
             x2={w * 0.55}
             y2={h - 14}
           />
-          <circle className="salon-arch-station" cx={-w * 0.35} cy={-h * 0.25} r={3} />
-          <circle className="salon-arch-station" cx={w * 0.35} cy={-h * 0.25} r={3} />
+          <circle
+            className="salon-arch-station"
+            cx={-w * 0.35}
+            cy={-h * 0.25}
+            r={3}
+          />
+          <circle
+            className="salon-arch-station"
+            cx={w * 0.35}
+            cy={-h * 0.25}
+            r={3}
+          />
         </>
       );
     case "entrance":
@@ -245,13 +261,7 @@ function architectureFor(
             x2={-w * 0.6}
             y2={4}
           />
-          <line
-            className="salon-arch-jamb"
-            x1={0}
-            y1={-4}
-            x2={0}
-            y2={4}
-          />
+          <line className="salon-arch-jamb" x1={0} y1={-4} x2={0} y2={4} />
           <line
             className="salon-arch-leaf"
             x1={-w * 0.6}
@@ -274,6 +284,7 @@ function architectureFor(
 type SalonLiveSceneProps = {
   geometry: SalonSceneGeometry;
   telemetry: ReadonlyMap<string, SalonTableTelemetry>;
+  objectSignals?: ReadonlyMap<string, SalonSceneObjectSignal>;
   pending: boolean;
   viewMode: "operation" | "xray" | "heatmap";
   selectedTableId: string | null;
@@ -290,12 +301,14 @@ type SalonLiveSceneProps = {
   drawerOpen?: boolean;
   /** Incremento externo dispara "Enquadrar" (botão Ajustar da toolbar). */
   fitNonce?: number;
+  cameraStorageIdentity: string;
+  locateRequest?: Readonly<{ tableId: string; nonce: number }> | null;
   onSelectTable: (tableId: string | null) => void;
   onOpenTable: (tableId: string) => void;
   onOpenMovementQueue: () => void;
 };
 
-const CAMERA_STEP = 0.15;
+const CAMERA_STEP = 1.16;
 
 function floorTone(priority: SalonMovement["priority"]) {
   if (priority === "high") return "var(--ros-danger)";
@@ -334,6 +347,7 @@ function tableSeatNodes(width: number, height: number, capacity: number) {
 export function SalonLiveScene({
   geometry,
   telemetry,
+  objectSignals,
   pending,
   viewMode,
   selectedTableId,
@@ -344,183 +358,169 @@ export function SalonLiveScene({
   quickView,
   drawerOpen,
   fitNonce,
+  cameraStorageIdentity,
+  locateRequest,
   onSelectTable,
   onOpenTable,
   onOpenMovementQueue,
 }: SalonLiveSceneProps) {
   const { t } = useTranslation();
   const [dockOpen, setDockOpen] = useState(false);
-  const [scene, dispatch] = useReducer(
-    floorSceneReducer,
-    { width: geometry.width, height: geometry.height },
-    (bounds) => createFloorSceneState(bounds, selectedTableId),
+  const [highlightedTableId, setHighlightedTableId] = useState<string | null>(
+    null,
   );
-  const viewportRef = useRef<HTMLDivElement>(null);
+  const [compactViewport, setCompactViewport] = useState(
+    () => window.matchMedia?.("(max-width: 899px)").matches,
+  );
   const tableRefs = useRef(new Map<string, SVGGElement>());
   const suppressSelectionFocusRef = useRef<string | null>(null);
   const panRef = useRef<{
     pointerId: number;
     x: number;
     y: number;
-    scale: number;
+  } | null>(null);
+  const touchPointsRef = useRef(new Map<number, { x: number; y: number }>());
+  const pinchRef = useRef<{
+    distance: number;
+    midpointX: number;
+    midpointY: number;
+    camera: FloorCamera;
   } | null>(null);
   const pendingPanRef = useRef({ deltaX: 0, deltaY: 0 });
   const panAnimationFrameRef = useRef(0);
+  const highlightTimerRef = useRef(0);
   const telemetryVersionRef = useRef(0);
-  // Espelho sincrono do estado da cena para o listener nativo de wheel, que e
-  // registrado uma unica vez mas precisa sempre da camera/bounds atuais.
-  const sceneRef = useRef(scene);
-  sceneRef.current = scene;
-
-  useEffect(() => {
-    dispatch({
-      type: "geometry",
-      bounds: { width: geometry.width, height: geometry.height },
+  const contentBox = useMemo(() => {
+    const rects = [
+      ...geometry.tables.map(centeredFloorItemBounds),
+      ...geometry.objects.map(centeredFloorItemBounds),
+      ...geometry.areas.map(topLeftFloorItemBounds),
+    ];
+    const rawBounds = mergeFloorBounds(rects, {
+      x: 0,
+      y: 0,
+      width: geometry.width,
+      height: geometry.height,
     });
-  }, [geometry.height, geometry.width]);
+    const padding = Math.min(
+      52,
+      Math.max(28, Math.max(rawBounds.width, rawBounds.height) * 0.035),
+    );
+    return mergeFloorBounds(rects, rawBounds, padding);
+  }, [geometry]);
+  const selectedGeometry = selectedTableId
+    ? (geometry.tables.find((table) => table.id === selectedTableId) ?? null)
+    : null;
+  const selectedBounds = selectedGeometry
+    ? centeredFloorItemBounds(selectedGeometry)
+    : null;
+  const safeInsets = drawerOpen
+    ? compactViewport
+      ? { bottom: 260 }
+      : { right: 376 }
+    : undefined;
+  const {
+    viewportRef,
+    viewport,
+    camera,
+    viewBox,
+    fitToContent,
+    focusBounds,
+    panByPixels,
+    setManualCamera,
+    zoomAtPoint,
+  } = useFloorCamera({
+    contentBounds: contentBox,
+    safeInsets,
+    selectedBounds,
+    storageIdentity: cameraStorageIdentity,
+  });
+  const cameraRef = useRef<FloorCamera>(camera);
+  cameraRef.current = camera;
+  const viewBoxValue = `${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`;
+  const selectedTelemetry = selectedTableId
+    ? (telemetry.get(selectedTableId) ?? null)
+    : null;
 
-  // Scroll do mouse = zoom, ancorado no cursor (a "melhor interacao"). Listener
-  // NATIVO com { passive: false }: o onWheel do React e passivo, entao
-  // preventDefault nao funcionaria e a pagina rolaria em vez de dar zoom.
   useEffect(() => {
-    const viewport = viewportRef.current;
-    if (!viewport) return;
-    const onWheelNative = (event: WheelEvent) => {
-      if (!event.ctrlKey && !event.metaKey) return;
+    const query = window.matchMedia?.("(max-width: 899px)");
+    if (!query) return;
+    const update = () => setCompactViewport(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+
+  useEffect(() => {
+    telemetryVersionRef.current += 1;
+  }, [telemetry]);
+
+  const locateSceneTable = useCallback(
+    (tableId: string) => {
+      const target = geometry.tables.find((table) => table.id === tableId);
+      if (!target) return;
+      onSelectTable(tableId);
+      focusBounds(centeredFloorItemBounds(target));
+      setHighlightedTableId(tableId);
+      window.clearTimeout(highlightTimerRef.current);
+      highlightTimerRef.current = window.setTimeout(
+        () => setHighlightedTableId(null),
+        800,
+      );
+    },
+    [focusBounds, geometry.tables, onSelectTable],
+  );
+
+  useEffect(() => () => window.clearTimeout(highlightTimerRef.current), []);
+
+  useEffect(() => {
+    const viewportElement = viewportRef.current;
+    if (!viewportElement) return;
+    const onWheel = (event: WheelEvent) => {
       event.preventDefault();
-      const { camera, bounds } = sceneRef.current;
-      const rect = viewport.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-      const vbWidth = bounds.width / camera.zoom;
-      const vbHeight = bounds.height / camera.zoom;
-      const baseScale = Math.min(rect.width / vbWidth, rect.height / vbHeight);
-      if (!Number.isFinite(baseScale) || baseScale <= 0) return;
-      // Compensa o letterbox do preserveAspectRatio="xMidYMid meet".
-      const offsetX = (rect.width - vbWidth * baseScale) / 2;
-      const offsetY = (rect.height - vbHeight * baseScale) / 2;
-      const pointerX =
-        camera.centerX -
-        vbWidth / 2 +
-        (event.clientX - rect.left - offsetX) / baseScale;
-      const pointerY =
-        camera.centerY -
-        vbHeight / 2 +
-        (event.clientY - rect.top - offsetY) / baseScale;
-      // Normaliza deltaMode (linhas/paginas) e limita o passo por evento.
+      if (
+        !event.ctrlKey &&
+        !event.metaKey &&
+        Math.abs(event.deltaX) > Math.abs(event.deltaY) * 0.8
+      ) {
+        panByPixels(-event.deltaX, -event.deltaY);
+        return;
+      }
+      const rect = viewportElement.getBoundingClientRect();
       let delta = event.deltaY;
       if (event.deltaMode === 1) delta *= 16;
       else if (event.deltaMode === 2) delta *= rect.height;
       delta = Math.max(-240, Math.min(240, delta));
-      const nextZoom = clampFloorZoom(camera.zoom * Math.exp(-delta * 0.0016));
-      if (nextZoom === camera.zoom) return;
-      userAdjustedRef.current = true;
-      const ratio = camera.zoom / nextZoom;
-      dispatch({
-        type: "camera",
-        centerX: pointerX - (pointerX - camera.centerX) * ratio,
-        centerY: pointerY - (pointerY - camera.centerY) * ratio,
-        zoom: nextZoom,
-      });
+      zoomAtPoint(
+        event.clientX - rect.left,
+        event.clientY - rect.top,
+        clampFloorZoom(cameraRef.current.zoom * Math.exp(-delta * 0.0016)),
+      );
     };
-    viewport.addEventListener("wheel", onWheelNative, { passive: false });
-    return () => viewport.removeEventListener("wheel", onWheelNative);
-  }, []);
+    viewportElement.addEventListener("wheel", onWheel, { passive: false });
+    return () => viewportElement.removeEventListener("wheel", onWheel);
+  }, [panByPixels, viewportRef, zoomAtPoint]);
 
+  const lastFitNonceRef = useRef(0);
   useEffect(() => {
-    dispatch({ type: "select", tableId: selectedTableId });
-  }, [selectedTableId]);
+    if ((fitNonce ?? 0) <= lastFitNonceRef.current) return;
+    lastFitNonceRef.current = fitNonce ?? 0;
+    fitToContent();
+  }, [fitNonce, fitToContent]);
 
-  // ---- Fit-to-floor (spec: a planta preenche a área útil) ------------------
-  // Bounding box do CONTEÚDO real (mesas + objetos + áreas), não do canvas
-  // persistido — plantas editadas num canvas grande não viram "folha vazia".
-  const contentBox = useMemo(() => {
-    let minX = Number.POSITIVE_INFINITY;
-    let minY = Number.POSITIVE_INFINITY;
-    let maxX = Number.NEGATIVE_INFINITY;
-    let maxY = Number.NEGATIVE_INFINITY;
-    const grow = (x: number, y: number, w: number, h: number) => {
-      minX = Math.min(minX, x);
-      minY = Math.min(minY, y);
-      maxX = Math.max(maxX, x + w);
-      maxY = Math.max(maxY, y + h);
-    };
-    for (const table of geometry.tables) {
-      grow(table.x, table.y, table.width, table.height);
-    }
-    for (const object of geometry.objects) {
-      grow(object.x, object.y, object.width, object.height);
-    }
-    for (const area of geometry.areas) {
-      grow(area.x, area.y, area.width, area.height);
-    }
-    if (!Number.isFinite(minX)) {
-      return { x: 0, y: 0, width: geometry.width, height: geometry.height };
-    }
-    // Padding operacional entre 24 e 48 conforme o tamanho do conteúdo.
-    const pad = Math.min(48, Math.max(24, (maxX - minX) * 0.04));
-    return {
-      x: Math.max(0, minX - pad),
-      y: Math.max(0, minY - pad),
-      width: Math.min(geometry.width, maxX - minX + pad * 2),
-      height: Math.min(geometry.height, maxY - minY + pad * 2),
-    };
-  }, [geometry]);
-
-  // Zoom/pan manual do usuário é preservado; o auto-fit só governa até o
-  // primeiro gesto (e volta a governar quando ele toca em "Enquadrar").
-  const userAdjustedRef = useRef(false);
-
-  const fitToContent = useCallback(() => {
-    const zoom = clampFloorZoom(
-      Math.min(
-        scene.bounds.width / Math.max(1, contentBox.width),
-        scene.bounds.height / Math.max(1, contentBox.height),
-      ),
-    );
-    dispatch({
-      type: "camera",
-      centerX: contentBox.x + contentBox.width / 2,
-      centerY: contentBox.y + contentBox.height / 2,
-      zoom,
-    });
-  }, [contentBox, scene.bounds.width, scene.bounds.height]);
-
-  // Padrão da casa: a página SEMPRE inicia em 70%, centrada no conteúdo.
-  // "Enquadrar", 1:1 e os zooms ficam por conta do operador depois disso.
-  const frameInitial = useCallback(() => {
-    dispatch({
-      type: "camera",
-      centerX: contentBox.x + contentBox.width / 2,
-      centerY: contentBox.y + contentBox.height / 2,
-      zoom: clampFloorZoom(0.7),
-    });
-  }, [contentBox]);
-
-  // O viewBox depende só do conteúdo (o SVG escala sozinho com o container),
-  // então basta re-enquadrar quando a geometria muda e o usuário não navegou.
+  const lastLocateNonceRef = useRef(0);
   useEffect(() => {
-    if (!userAdjustedRef.current) frameInitial();
-  }, [frameInitial]);
-
-  useEffect(() => {
-    telemetryVersionRef.current += 1;
-    dispatch({ type: "telemetry", version: telemetryVersionRef.current });
-  }, [telemetry]);
+    if (!locateRequest || locateRequest.nonce <= lastLocateNonceRef.current) {
+      return;
+    }
+    lastLocateNonceRef.current = locateRequest.nonce;
+    locateSceneTable(locateRequest.tableId);
+  }, [locateRequest, locateSceneTable]);
 
   useEffect(
     () => () => window.cancelAnimationFrame(panAnimationFrameRef.current),
     [],
   );
-
-  const viewBox = floorCameraViewBox(scene);
-  const viewBoxValue = `${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`;
-  const selectedTelemetry = scene.selectedTableId
-    ? (telemetry.get(scene.selectedTableId) ?? null)
-    : null;
-  const selectedGeometry = scene.selectedTableId
-    ? (geometry.tables.find((table) => table.id === scene.selectedTableId) ??
-      null)
-    : null;
 
   // Ancoragem do popover: projeta o TOPO da mesa (user space) para pixels da
   // viewport via getScreenCTM (respects viewBox, preserveAspectRatio and camera).
@@ -533,11 +533,11 @@ export function SalonLiveScene({
   // Tracks the table frame by frame while the popover is open. It follows
   // camera animation, pan and zoom, and only renders after a meaningful move.
   useEffect(() => {
-    if (!scene.selectedTableId) {
+    if (!quickView || !selectedTableId) {
       setPopoverPos(null);
       return;
     }
-    const tableId = scene.selectedTableId;
+    const tableId = selectedTableId;
     const measure = () => {
       const viewport = viewportRef.current;
       const node = tableRefs.current.get(tableId);
@@ -575,7 +575,7 @@ export function SalonLiveScene({
     };
     raf = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(raf);
-  }, [scene.selectedTableId]);
+  }, [quickView, selectedTableId, viewportRef]);
 
   // Seleção CONTROLADA pelo pai: a cena só reporta o clique; o reducer local
   // é sincronizado pelo efeito em [selectedTableId]. Sem isso, um clique que o
@@ -590,14 +590,14 @@ export function SalonLiveScene({
   );
 
   const closeInspector = useCallback(() => {
-    const tableId = scene.selectedTableId;
+    const tableId = selectedTableId;
     const trigger = tableId ? tableRefs.current.get(tableId) : null;
     if (tableId) suppressSelectionFocusRef.current = tableId;
     selectTable(null);
     window.requestAnimationFrame(() => {
       trigger?.focus({ preventScroll: true });
     });
-  }, [scene.selectedTableId, selectTable]);
+  }, [selectedTableId, selectTable]);
 
   const focusSpatialNeighbor = useCallback(
     (
@@ -661,24 +661,16 @@ export function SalonLiveScene({
     }
   }
 
-  const zoomTo = useCallback((zoom: number) => {
-    userAdjustedRef.current = true;
-    dispatch({ type: "zoom", zoom });
-  }, []);
-
-  const resetToFit = useCallback(() => {
-    userAdjustedRef.current = false;
-    fitToContent();
-  }, [fitToContent]);
-
-  // Botão "Ajustar" da toolbar (fora da cena) dispara o enquadramento.
-  const lastFitNonceRef = useRef(0);
-  useEffect(() => {
-    if ((fitNonce ?? 0) > lastFitNonceRef.current) {
-      lastFitNonceRef.current = fitNonce ?? 0;
-      resetToFit();
-    }
-  }, [fitNonce, resetToFit]);
+  const zoomTo = useCallback(
+    (zoom: number) => {
+      zoomAtPoint(
+        viewport.width / 2,
+        viewport.height / 2,
+        clampFloorZoom(zoom),
+      );
+    },
+    [viewport.height, viewport.width, zoomAtPoint],
+  );
 
   function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     if (event.button !== 0) return;
@@ -686,26 +678,73 @@ export function SalonLiveScene({
     if (target.closest("[data-floor-table-id], button, a")) return;
     const viewport = viewportRef.current;
     if (!viewport) return;
-    const scale = Math.min(
-      viewport.clientWidth / viewBox.width,
-      viewport.clientHeight / viewBox.height,
-    );
+    if (event.pointerType === "touch") {
+      touchPointsRef.current.set(event.pointerId, {
+        x: event.clientX,
+        y: event.clientY,
+      });
+      if (touchPointsRef.current.size === 2) {
+        const [first, second] = [...touchPointsRef.current.values()];
+        pinchRef.current = {
+          distance: Math.hypot(second.x - first.x, second.y - first.y),
+          midpointX: (first.x + second.x) / 2,
+          midpointY: (first.y + second.y) / 2,
+          camera: cameraRef.current,
+        };
+      }
+    }
     panRef.current = {
       pointerId: event.pointerId,
       x: event.clientX,
       y: event.clientY,
-      scale: Math.max(0.001, scale),
     };
     viewport.setPointerCapture(event.pointerId);
     viewport.dataset.panning = "true";
   }
 
   function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    if (touchPointsRef.current.has(event.pointerId)) {
+      touchPointsRef.current.set(event.pointerId, {
+        x: event.clientX,
+        y: event.clientY,
+      });
+      const points = [...touchPointsRef.current.values()];
+      const pinch = pinchRef.current;
+      const viewportElement = viewportRef.current;
+      if (points.length >= 2 && pinch && viewportElement) {
+        const [first, second] = points;
+        const distance = Math.max(
+          1,
+          Math.hypot(second.x - first.x, second.y - first.y),
+        );
+        const midpointX = (first.x + second.x) / 2;
+        const midpointY = (first.y + second.y) / 2;
+        const rect = viewportElement.getBoundingClientRect();
+        const nextZoom = clampFloorZoom(
+          pinch.camera.zoom * (distance / Math.max(1, pinch.distance)),
+        );
+        const startPointX = pinch.midpointX - rect.left;
+        const startPointY = pinch.midpointY - rect.top;
+        const nextPointX = midpointX - rect.left;
+        const nextPointY = midpointY - rect.top;
+        const worldX =
+          pinch.camera.centerX +
+          (startPointX - rect.width / 2) / pinch.camera.zoom;
+        const worldY =
+          pinch.camera.centerY +
+          (startPointY - rect.height / 2) / pinch.camera.zoom;
+        setManualCamera({
+          centerX: worldX - (nextPointX - rect.width / 2) / nextZoom,
+          centerY: worldY - (nextPointY - rect.height / 2) / nextZoom,
+          zoom: nextZoom,
+        });
+        return;
+      }
+    }
     const origin = panRef.current;
     if (!origin || origin.pointerId !== event.pointerId) return;
-    userAdjustedRef.current = true;
-    const deltaX = -(event.clientX - origin.x) / origin.scale;
-    const deltaY = -(event.clientY - origin.y) / origin.scale;
+    const deltaX = event.clientX - origin.x;
+    const deltaY = event.clientY - origin.y;
     origin.x = event.clientX;
     origin.y = event.clientY;
     pendingPanRef.current.deltaX += deltaX;
@@ -716,11 +755,7 @@ export function SalonLiveScene({
       const pending = pendingPanRef.current;
       pendingPanRef.current = { deltaX: 0, deltaY: 0 };
       if (pending.deltaX || pending.deltaY) {
-        dispatch({
-          type: "pan",
-          deltaX: pending.deltaX,
-          deltaY: pending.deltaY,
-        });
+        panByPixels(pending.deltaX, pending.deltaY);
       }
     });
   }
@@ -734,12 +769,10 @@ export function SalonLiveScene({
     const pending = pendingPanRef.current;
     pendingPanRef.current = { deltaX: 0, deltaY: 0 };
     if (pending.deltaX || pending.deltaY) {
-      dispatch({
-        type: "pan",
-        deltaX: pending.deltaX,
-        deltaY: pending.deltaY,
-      });
+      panByPixels(pending.deltaX, pending.deltaY);
     }
+    if (pointerId != null) touchPointsRef.current.delete(pointerId);
+    if (touchPointsRef.current.size < 2) pinchRef.current = null;
     if (
       releaseCapture &&
       viewport &&
@@ -754,32 +787,31 @@ export function SalonLiveScene({
 
   function handleViewportKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
     if (event.target !== event.currentTarget) return;
-    const amount = 90 / scene.camera.zoom;
     if (event.key === "ArrowLeft") {
       event.preventDefault();
-      userAdjustedRef.current = true;
-      dispatch({ type: "pan", deltaX: -amount, deltaY: 0 });
+      panByPixels(90, 0);
     } else if (event.key === "ArrowRight") {
       event.preventDefault();
-      userAdjustedRef.current = true;
-      dispatch({ type: "pan", deltaX: amount, deltaY: 0 });
+      panByPixels(-90, 0);
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      userAdjustedRef.current = true;
-      dispatch({ type: "pan", deltaX: 0, deltaY: -amount });
+      panByPixels(0, 90);
     } else if (event.key === "ArrowDown") {
       event.preventDefault();
-      userAdjustedRef.current = true;
-      dispatch({ type: "pan", deltaX: 0, deltaY: amount });
+      panByPixels(0, -90);
     } else if (event.key === "+" || event.key === "=") {
       event.preventDefault();
-      zoomTo(scene.camera.zoom + CAMERA_STEP);
+      zoomTo(camera.zoom * CAMERA_STEP);
     } else if (event.key === "-") {
       event.preventDefault();
-      zoomTo(scene.camera.zoom - CAMERA_STEP);
-    } else if (event.key === "0" || event.key === "Home") {
+      zoomTo(camera.zoom / CAMERA_STEP);
+    } else if (
+      event.key === "0" ||
+      event.key === "Home" ||
+      event.key.toLowerCase() === "f"
+    ) {
       event.preventDefault();
-      resetToFit();
+      fitToContent();
     }
   }
 
@@ -794,10 +826,10 @@ export function SalonLiveScene({
       ref={viewportRef}
       className={`salon-map-viewport salon-live-viewport${drawerOpen ? " has-drawer" : ""}`}
       data-floor-scene="svg"
-      data-camera-x={scene.camera.centerX.toFixed(2)}
-      data-camera-y={scene.camera.centerY.toFixed(2)}
-      data-camera-zoom={scene.camera.zoom.toFixed(2)}
-      data-telemetry-version={scene.telemetryVersion}
+      data-camera-x={camera.centerX.toFixed(2)}
+      data-camera-y={camera.centerY.toFixed(2)}
+      data-camera-zoom={camera.zoom.toFixed(3)}
+      data-telemetry-version={telemetryVersionRef.current}
       role="region"
       aria-label={t("floor.scene.viewportAria")}
       aria-describedby="salon-live-navigation-hint"
@@ -818,11 +850,11 @@ export function SalonLiveScene({
       )}
 
       <svg
-        className={`salon-live-scene zoom-${scene.camera.zoom < 0.95 ? "far" : scene.camera.zoom < 1.35 ? "mid" : "near"}`}
+        className={`salon-live-scene zoom-${camera.zoom < 0.72 ? "far" : camera.zoom < 1.1 ? "mid" : "near"}`}
         data-floor-scene="svg-camera"
-        data-camera-x={scene.camera.centerX.toFixed(2)}
-        data-camera-y={scene.camera.centerY.toFixed(2)}
-        data-camera-zoom={scene.camera.zoom.toFixed(2)}
+        data-camera-x={camera.centerX.toFixed(2)}
+        data-camera-y={camera.centerY.toFixed(2)}
+        data-camera-zoom={camera.zoom.toFixed(3)}
         viewBox={viewBoxValue}
         preserveAspectRatio="xMidYMid meet"
         aria-label={t("floor.scene.svgAria")}
@@ -874,6 +906,7 @@ export function SalonLiveScene({
 
         {geometry.objects.map((object) => {
           const slim = object.width <= 30 || object.height <= 30;
+          const signal = objectSignals?.get(object.id) ?? object.signal;
           return (
             <g
               key={object.id}
@@ -884,7 +917,7 @@ export function SalonLiveScene({
               data-floor-geometry-height={object.height}
               className={`salon-live-object object-${object.type}${slim ? " is-slim" : ""}`}
               transform={geometryTransform(object)}
-              aria-label={`${object.label}${object.signal ? `, ${object.signal.detail}` : ""}`}
+              aria-label={`${object.label}${signal ? `, ${signal.detail}` : ""}`}
               role="img"
             >
               <rect
@@ -894,23 +927,24 @@ export function SalonLiveScene({
                 height={object.height}
                 rx={slim ? Math.min(object.width, object.height) / 2 : 14}
               />
-              {!slim && architectureFor(object.type, object.width, object.height)}
+              {!slim &&
+                architectureFor(object.type, object.width, object.height)}
               {!slim && (
                 <>
                   <text
                     className="salon-live-object-title"
                     textAnchor="middle"
-                    y={object.signal ? -3 : 4}
+                    y={signal ? -3 : 4}
                   >
                     {object.label}
                   </text>
-                  {object.signal && (
+                  {signal && (
                     <text
                       className="salon-live-object-signal"
                       textAnchor="middle"
                       y={17}
                     >
-                      {object.signal.value} · {object.signal.detail}
+                      {signal.value} · {signal.detail}
                     </text>
                   )}
                 </>
@@ -920,7 +954,7 @@ export function SalonLiveScene({
         })}
 
         {/* Rastros do Fluxo: linha breve mesa→cozinha/caixa, sem loop. */}
-        {(flowTrails ?? []).map((trail) => {
+        {(viewMode === "heatmap" ? (flowTrails ?? []) : []).map((trail) => {
           const from = geometry.tables.find(
             (table) => table.id === trail.fromTableId,
           );
@@ -932,10 +966,10 @@ export function SalonLiveScene({
             <line
               key={trail.id}
               className="salon-live-trail"
-              x1={from.x + from.width / 2}
-              y1={from.y + from.height / 2}
-              x2={to.x + to.width / 2}
-              y2={to.y + to.height / 2}
+              x1={from.x}
+              y1={from.y}
+              x2={to.x}
+              y2={to.y}
               aria-hidden="true"
             />
           );
@@ -945,7 +979,7 @@ export function SalonLiveScene({
           {orderedTables.map((table, index) => {
             const info = telemetry.get(table.id);
             if (!info) return null;
-            const selected = scene.selectedTableId === table.id;
+            const selected = selectedTableId === table.id;
             const radius =
               table.shape === "round"
                 ? Math.min(table.width, table.height) / 2
@@ -972,6 +1006,7 @@ export function SalonLiveScene({
                   viewMode === "heatmap" ? "is-heatmap" : "",
                   dimmedTableIds.has(table.id) ? "is-dimmed" : "",
                   pulsingTableIds?.has(table.id) ? "is-flow-recent" : "",
+                  highlightedTableId === table.id ? "is-located" : "",
                 ]
                   .filter(Boolean)
                   .join(" ")}
@@ -986,7 +1021,7 @@ export function SalonLiveScene({
                 aria-selected={selected}
                 aria-label={`${t("floor.scene.tableAria", { name: info.name, status: info.statusLabel, capacity: info.capacity })}${info.occupied ? t("floor.scene.tableAriaOccupied", { elapsed: info.elapsedLabel, bill: info.billLabel }) : ""}`}
                 tabIndex={
-                  selected || (!scene.selectedTableId && index === 0) ? 0 : -1
+                  selected || (!selectedTableId && index === 0) ? 0 : -1
                 }
                 onPointerDown={(event) => {
                   event.stopPropagation();
@@ -1120,8 +1155,8 @@ export function SalonLiveScene({
       >
         <button
           type="button"
-          onClick={() => zoomTo(scene.camera.zoom - CAMERA_STEP)}
-          disabled={scene.camera.zoom <= FLOOR_CAMERA_MIN_ZOOM}
+          onClick={() => zoomTo(camera.zoom / CAMERA_STEP)}
+          disabled={camera.zoom <= FLOOR_CAMERA_MIN_ZOOM}
           aria-label={t("floor.scene.zoomOut")}
           title={t("floor.scene.zoomOut")}
         >
@@ -1129,35 +1164,22 @@ export function SalonLiveScene({
         </button>
         <button
           type="button"
-          onClick={() => zoomTo(scene.camera.zoom + CAMERA_STEP)}
-          disabled={scene.camera.zoom >= FLOOR_CAMERA_MAX_ZOOM}
+          onClick={() => zoomTo(camera.zoom * CAMERA_STEP)}
+          disabled={camera.zoom >= FLOOR_CAMERA_MAX_ZOOM}
           aria-label={t("floor.scene.zoomIn")}
           title={t("floor.scene.zoomIn")}
         >
           <ZoomIn size={16} />
         </button>
-        <button
-          type="button"
-          onClick={() => zoomTo(1)}
-          title={t("floor.scene.zoomHundred")}
-          aria-label={t("floor.scene.zoomHundred")}
-        >
-          <span className="salon-live-camera-hundred">1:1</span>
-        </button>
-        {scene.selectedTableId && (
+        {selectedTableId && (
           <button
             type="button"
             onClick={() => {
               const target = geometry.tables.find(
-                (table) => table.id === scene.selectedTableId,
+                (table) => table.id === selectedTableId,
               );
               if (!target) return;
-              dispatch({
-                type: "camera",
-                centerX: target.x + target.width / 2,
-                centerY: target.y + target.height / 2,
-                zoom: Math.max(scene.camera.zoom, 1.2),
-              });
+              focusBounds(centeredFloorItemBounds(target));
             }}
             title={t("floor.scene.centerSelected")}
             aria-label={t("floor.scene.centerSelected")}
@@ -1168,13 +1190,14 @@ export function SalonLiveScene({
         <button
           type="button"
           className="salon-live-camera-fit"
-          onClick={resetToFit}
-          title={`${t("floor.scene.fit")} · ${Math.round(scene.camera.zoom * 100)}%`}
+          onClick={() => fitToContent()}
+          title={t("floor.scene.fit")}
           aria-label={t("floor.scene.zoomAria", {
-            percent: Math.round(scene.camera.zoom * 100),
+            percent: Math.round(camera.zoom * 100),
           })}
         >
           <Maximize2 size={15} />
+          <span>{t("floor.scene.fit")}</span>
         </button>
       </div>
 
@@ -1215,83 +1238,85 @@ export function SalonLiveScene({
 
       {/* Radar operacional: gaveta recolhível — pílula compacta por padrão,
           nunca uma faixa permanente de largura inteira. */}
-      {!dockOpen ? (
-        <button
-          type="button"
-          className={`salon-live-dock-pill${movements.length === 0 ? " is-calm" : ""}`}
-          data-floor-movement-dock
-          onClick={() => setDockOpen(true)}
-          aria-expanded={false}
-          aria-label={t("floor.scene.radarPill", { count: movements.length })}
-          title={t("floor.scene.radarPill", { count: movements.length })}
-        >
-          <ScanLine size={14} aria-hidden="true" />
-          {/* Sem eventos, o radar recolhe num botão mínimo — zero espaço morto. */}
-          {movements.length > 0 &&
-            t("floor.scene.radarPill", { count: movements.length })}
-        </button>
-      ) : (
-        <section
-          className="salon-live-movement-dock"
-          data-floor-movement-dock
-          aria-label={t("floor.stream.kicker")}
-        >
-          <div className="salon-live-dock-label">
-            <ScanLine size={15} aria-hidden="true" />
-            <span>
-              <small>{t("floor.drawer.radarKicker")}</small>
-              <strong>{t("floor.stream.kicker")}</strong>
-            </span>
-          </div>
-          <div className="salon-live-dock-items">
-            {movements.length === 0 ? (
-              <span className="salon-live-dock-calm">
-                <Check size={15} aria-hidden="true" />
-                {t("floor.scene.dockCalm")}
+      {viewMode === "heatmap" &&
+        movements.length > 0 &&
+        (!dockOpen ? (
+          <button
+            type="button"
+            className={`salon-live-dock-pill${movements.length === 0 ? " is-calm" : ""}`}
+            data-floor-movement-dock
+            onClick={() => setDockOpen(true)}
+            aria-expanded={false}
+            aria-label={t("floor.scene.radarPill", { count: movements.length })}
+            title={t("floor.scene.radarPill", { count: movements.length })}
+          >
+            <ScanLine size={14} aria-hidden="true" />
+            {/* Sem eventos, o radar recolhe num botão mínimo — zero espaço morto. */}
+            {movements.length > 0 &&
+              t("floor.scene.radarPill", { count: movements.length })}
+          </button>
+        ) : (
+          <section
+            className="salon-live-movement-dock"
+            data-floor-movement-dock
+            aria-label={t("floor.stream.kicker")}
+          >
+            <div className="salon-live-dock-label">
+              <ScanLine size={15} aria-hidden="true" />
+              <span>
+                <small>{t("floor.drawer.radarKicker")}</small>
+                <strong>{t("floor.stream.kicker")}</strong>
               </span>
-            ) : (
-              movements.slice(0, 3).map((movement, index) => (
-                <button
-                  key={movement.id}
-                  type="button"
-                  className="salon-live-dock-item"
-                  onClick={() =>
-                    // "Localizar": centraliza/destaca a mesa e abre o drawer.
-                    movement.tableId && onSelectTable(movement.tableId)
-                  }
-                  disabled={!movement.tableId}
-                >
-                  <i
-                    style={{ background: floorTone(movement.priority) }}
-                    aria-hidden="true"
-                  />
-                  <span>
-                    <small>0{index + 1}</small>
-                    <strong>{movement.title}</strong>
-                    <em>{movement.detail}</em>
-                  </span>
-                </button>
-              ))
-            )}
-          </div>
-          <button
-            type="button"
-            className="salon-live-dock-more"
-            onClick={onOpenMovementQueue}
-          >
-            {t("floor.scene.seeQueue")}
-            <ArrowRight size={14} />
-          </button>
-          <button
-            type="button"
-            className="salon-live-dock-collapse"
-            onClick={() => setDockOpen(false)}
-            aria-label={t("floor.scene.radarCollapse")}
-          >
-            <X size={14} />
-          </button>
-        </section>
-      )}
+            </div>
+            <div className="salon-live-dock-items">
+              {movements.length === 0 ? (
+                <span className="salon-live-dock-calm">
+                  <Check size={15} aria-hidden="true" />
+                  {t("floor.scene.dockCalm")}
+                </span>
+              ) : (
+                movements.slice(0, 3).map((movement, index) => (
+                  <button
+                    key={movement.id}
+                    type="button"
+                    className="salon-live-dock-item"
+                    onClick={() =>
+                      // "Localizar": centraliza/destaca a mesa e abre o drawer.
+                      movement.tableId && locateSceneTable(movement.tableId)
+                    }
+                    disabled={!movement.tableId}
+                  >
+                    <i
+                      style={{ background: floorTone(movement.priority) }}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      <small>0{index + 1}</small>
+                      <strong>{movement.title}</strong>
+                      <em>{movement.detail}</em>
+                    </span>
+                  </button>
+                ))
+              )}
+            </div>
+            <button
+              type="button"
+              className="salon-live-dock-more"
+              onClick={onOpenMovementQueue}
+            >
+              {t("floor.scene.seeQueue")}
+              <ArrowRight size={14} />
+            </button>
+            <button
+              type="button"
+              className="salon-live-dock-collapse"
+              onClick={() => setDockOpen(false)}
+              aria-label={t("floor.scene.radarCollapse")}
+            >
+              <X size={14} />
+            </button>
+          </section>
+        ))}
 
       <span
         id="salon-live-navigation-hint"

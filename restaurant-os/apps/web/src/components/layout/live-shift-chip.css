@@ -1,5 +1,5 @@
 /* ==========================================================================
- * LiveShiftChip — chip "AO VIVO · Turno atual" da topbar + popover.
+ * LiveShiftChip — sincronização e turno como estados independentes.
  * Somente tokens --ros-* (dark/light automáticos via tokens.css).
  * Animações: onda única em novo evento, arco girando SÓ em syncing,
  * RefreshCw girando SÓ durante o onSyncNow. Sem loops decorativos.
@@ -27,7 +27,9 @@
   font-family: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease;
 }
 
 .lsc-chip:hover {
@@ -123,7 +125,8 @@
     box-shadow: 0 0 0 0 color-mix(in srgb, var(--ros-success) 55%, transparent);
   }
   100% {
-    box-shadow: 0 0 0 14px color-mix(in srgb, var(--ros-success) 0%, transparent);
+    box-shadow: 0 0 0 14px
+      color-mix(in srgb, var(--ros-success) 0%, transparent);
   }
 }
 
@@ -343,7 +346,7 @@
   animation: lsc-spin 800ms linear infinite;
 }
 
-/* ---- Rodapé: encerrar turno ----------------------------------------------- */
+/* ---- Rodapé: ação contextual de turno ------------------------------------ */
 
 .lsc-foot {
   margin-top: 6px;
@@ -351,7 +354,7 @@
   border-top: 1px solid var(--ros-border);
 }
 
-.lsc-close-shift {
+.lsc-shift-action {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -368,23 +371,41 @@
   cursor: pointer;
 }
 
-.lsc-close-shift:hover {
+.lsc-shift-action[data-variant="open"] {
+  border-color: color-mix(
+    in srgb,
+    var(--ros-brand-action) 48%,
+    var(--ros-border)
+  );
+  color: var(--ros-brand-strong);
+}
+
+.lsc-shift-action[data-variant="open"]:hover {
+  background: var(--ros-brand-soft);
+  border-color: var(--ros-brand-action);
+}
+
+.lsc-shift-action[data-variant="close"] {
+  color: var(--ros-danger-strong);
+}
+
+.lsc-shift-action[data-variant="close"]:hover {
   background: var(--ros-danger-soft);
   border-color: var(--ros-danger);
 }
 
-.lsc-close-shift:focus-visible {
+.lsc-shift-action:focus-visible {
   outline: none;
   box-shadow: var(--ros-focus-ring);
 }
 
-.lsc-close-shift svg {
+.lsc-shift-action svg {
   flex: none;
 }
 
 /* ---- Responsivo ----------------------------------------------------------- */
 
-/* <=1279px: some a linha 2 — só ponto + estado ("Ao vivo"). */
+/* <=1279px: some a linha 2 — só ponto + estado de sincronização. */
 @media (max-width: 1279px) {
   .lsc-shift {
     display: none;

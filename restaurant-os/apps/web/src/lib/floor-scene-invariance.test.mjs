@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import {
-  createFloorSceneState,
+  ensureFloorTargetVisible,
+  fitFloorCamera,
   floorCameraViewBox,
-  floorSceneReducer,
-} from "../components/floor-map/floor-scene-state.ts";
+  floorViewportBucket,
+  zoomFloorCameraAtPoint,
+} from "../components/floor-map/floor-camera.ts";
 
 const [sceneSource, viewSource, floorStyles] = await Promise.all([
   readFile(
@@ -19,54 +21,147 @@ const [sceneSource, viewSource, floorStyles] = await Promise.all([
   readFile(new URL("../features/floor/floor-v2.css", import.meta.url), "utf8"),
 ]);
 
-test("one hundred table selections and telemetry updates preserve camera identity", () => {
-  let state = createFloorSceneState({ width: 1_200, height: 760 });
-  state = floorSceneReducer(state, { type: "zoom", zoom: 1.75 });
-  state = floorSceneReducer(state, {
-    type: "pan",
-    deltaX: 87,
-    deltaY: -42,
+function assertClose(actual, expected, epsilon = 1e-9) {
+  assert.ok(
+    Math.abs(actual - expected) <= epsilon,
+    `expected ${actual} to be within ${epsilon} of ${expected}`,
+  );
+}
+
+function worldToScreen(camera, viewport, worldX, worldY) {
+  return {
+    x: (worldX - camera.centerX) * camera.zoom + viewport.width / 2,
+    y: (worldY - camera.centerY) * camera.zoom + viewport.height / 2,
+  };
+}
+
+test("fit uses the real viewport and preserves breathing room around content", () => {
+  const content = { x: 100, y: 50, width: 800, height: 400 };
+  const compact = fitFloorCamera({
+    content,
+    viewport: { width: 900, height: 620 },
   });
-  const camera = state.camera;
-  const viewBox = floorCameraViewBox(state);
-  const geometry = state.bounds;
+  const wide = fitFloorCamera({
+    content,
+    viewport: { width: 1_920, height: 920 },
+  });
 
-  for (let index = 0; index < 100; index += 1) {
-    state = floorSceneReducer(state, {
-      type: "select",
-      tableId: `table-${index % 16}`,
-    });
-    state = floorSceneReducer(state, {
-      type: "telemetry",
-      version: index + 1,
-    });
-    assert.strictEqual(state.camera, camera);
-    assert.strictEqual(state.bounds, geometry);
-    assert.deepEqual(floorCameraViewBox(state), viewBox);
-  }
+  assertClose(compact.centerX, 500);
+  assertClose(compact.centerY, 250);
+  assertClose(compact.zoom, (900 / 800) * 0.88);
+  assertClose(wide.zoom, (920 / 400) * 0.88);
+  assert.ok(wide.zoom > compact.zoom);
 
-  state = floorSceneReducer(state, { type: "select", tableId: null });
-  assert.strictEqual(state.camera, camera);
-  assert.strictEqual(state.bounds, geometry);
-  assert.deepEqual(floorCameraViewBox(state), viewBox);
+  const compactViewBox = floorCameraViewBox(compact, {
+    width: 900,
+    height: 620,
+  });
+  assert.ok(compactViewBox.x < content.x);
+  assert.ok(compactViewBox.y < content.y);
+  assert.ok(
+    compactViewBox.x + compactViewBox.width > content.x + content.width,
+  );
+  assert.ok(
+    compactViewBox.y + compactViewBox.height > content.y + content.height,
+  );
 });
 
-test("only explicit camera actions can alter the SVG viewBox", () => {
-  const initial = createFloorSceneState({ width: 900, height: 620 });
-  const selected = floorSceneReducer(initial, {
-    type: "select",
-    tableId: "table-4",
-  });
-  const telemetry = floorSceneReducer(selected, {
-    type: "telemetry",
-    version: 27,
-  });
+test("fit centers content inside asymmetric safe insets", () => {
+  const viewport = { width: 1_200, height: 800 };
+  const content = { x: 100, y: 50, width: 800, height: 400 };
+  const insets = { top: 40, right: 360, bottom: 80, left: 20 };
+  const camera = fitFloorCamera({ content, viewport, insets });
+  const contentCenter = worldToScreen(camera, viewport, 500, 250);
+  const safeCenter = {
+    x: insets.left + (viewport.width - insets.left - insets.right) / 2,
+    y: insets.top + (viewport.height - insets.top - insets.bottom) / 2,
+  };
 
-  assert.deepEqual(floorCameraViewBox(initial), floorCameraViewBox(selected));
-  assert.deepEqual(floorCameraViewBox(initial), floorCameraViewBox(telemetry));
+  assertClose(
+    camera.zoom,
+    ((viewport.width - insets.left - insets.right) / content.width) * 0.88,
+  );
+  assertClose(contentCenter.x, safeCenter.x);
+  assertClose(contentCenter.y, safeCenter.y);
+});
 
-  const zoomed = floorSceneReducer(telemetry, { type: "zoom", zoom: 1.4 });
-  assert.notDeepEqual(floorCameraViewBox(initial), floorCameraViewBox(zoomed));
+test("SVG viewBox always mirrors the measured viewport aspect ratio", () => {
+  const camera = { centerX: 480, centerY: 320, zoom: 1.6 };
+
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 1_366, height: 768 },
+    { width: 1_920, height: 920 },
+  ]) {
+    const viewBox = floorCameraViewBox(camera, viewport);
+    assertClose(
+      viewBox.width / viewBox.height,
+      viewport.width / viewport.height,
+    );
+    assertClose(viewBox.x + viewBox.width / 2, camera.centerX);
+    assertClose(viewBox.y + viewBox.height / 2, camera.centerY);
+  }
+});
+
+test("pointer-anchored zoom keeps the world point under the cursor", () => {
+  const viewport = { width: 1_000, height: 600 };
+  const point = { x: 750, y: 150 };
+  const initial = { centerX: 500, centerY: 250, zoom: 1 };
+  const worldAtPointer = {
+    x: initial.centerX + (point.x - viewport.width / 2) / initial.zoom,
+    y: initial.centerY + (point.y - viewport.height / 2) / initial.zoom,
+  };
+  const zoomed = zoomFloorCameraAtPoint({
+    camera: initial,
+    viewport,
+    pointX: point.x,
+    pointY: point.y,
+    nextZoom: 2,
+  });
+  const screenAfterZoom = worldToScreen(
+    zoomed,
+    viewport,
+    worldAtPointer.x,
+    worldAtPointer.y,
+  );
+
+  assertClose(screenAfterZoom.x, point.x);
+  assertClose(screenAfterZoom.y, point.y);
+  assert.equal(zoomed.zoom, 2);
+});
+
+test("ensureVisible translates only enough to clear safe insets", () => {
+  const viewport = { width: 1_000, height: 800 };
+  const insets = { top: 40, right: 320, bottom: 60, left: 20 };
+  const target = { x: 850, y: 370, width: 100, height: 60 };
+  const camera = ensureFloorTargetVisible({
+    camera: { centerX: 500, centerY: 400, zoom: 1 },
+    target,
+    viewport,
+    insets,
+    padding: 20,
+  });
+  const topLeft = worldToScreen(camera, viewport, target.x, target.y);
+  const bottomRight = worldToScreen(
+    camera,
+    viewport,
+    target.x + target.width,
+    target.y + target.height,
+  );
+
+  assertClose(camera.centerX, 790);
+  assertClose(camera.centerY, 400);
+  assert.ok(topLeft.x >= insets.left + 20);
+  assert.ok(bottomRight.x <= viewport.width - insets.right - 20);
+  assert.ok(topLeft.y >= insets.top + 20);
+  assert.ok(bottomRight.y <= viewport.height - insets.bottom - 20);
+});
+
+test("viewport buckets separate compact, tablet, desktop and wide persistence", () => {
+  assert.equal(floorViewportBucket({ width: 390, height: 844 }), "compact");
+  assert.equal(floorViewportBucket({ width: 820, height: 1_180 }), "tablet");
+  assert.equal(floorViewportBucket({ width: 1_366, height: 768 }), "desktop");
+  assert.equal(floorViewportBucket({ width: 1_920, height: 920 }), "wide");
 });
 
 test("operational floor exposes an auditable single SVG scene and overlay surfaces", () => {

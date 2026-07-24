@@ -1,14 +1,49 @@
 .ros-floor-v2 {
-  --floor-ink: #17201c;
-  --floor-muted: #616b66;
-  --floor-subtle: #89918d;
-  --floor-border: #dde2df;
-  --floor-border-strong: #cbd3cf;
-  --floor-canvas: #f2f4f2;
-  --floor-surface: #ffffff;
-  --floor-surface-soft: #f7f8f7;
-  /* Aurora: o acento local herda o token de marca terracota (o hex verde era
-     legado do skin anterior). -strong é AA-safe como texto pequeno. */
+  --map-page-bg: var(--ros-canvas);
+  --map-shell-bg: var(--ros-surface);
+  --map-viewport-bg: color-mix(
+    in oklab,
+    var(--ros-canvas) 98%,
+    var(--ros-brand) 2%
+  );
+  --map-floor-bg: color-mix(
+    in oklab,
+    var(--ros-surface-raised) 98%,
+    var(--ros-brand) 2%
+  );
+  --map-zone-bg: color-mix(
+    in oklab,
+    var(--map-floor-bg) 96%,
+    var(--ros-text) 4%
+  );
+  --map-wall: color-mix(in oklab, var(--ros-text) 22%, var(--map-floor-bg));
+  --map-divider: color-mix(in oklab, var(--ros-text) 14%, var(--map-floor-bg));
+  --map-object-bg: color-mix(
+    in oklab,
+    var(--ros-surface-raised) 96%,
+    var(--ros-text) 4%
+  );
+  --map-border: var(--ros-border-strong);
+  --map-text-primary: var(--ros-text);
+  --map-text-secondary: var(--ros-text-muted);
+  --map-selection: var(--ros-brand);
+  --map-focus-ring: var(--ros-focus-color);
+  --status-free: var(--ros-table-available);
+  --status-occupied: var(--ros-table-occupied);
+  --status-waiting: var(--ros-table-service);
+  --status-production: var(--ros-table-progress);
+  --status-payment: var(--ros-table-payment);
+  --status-cleaning: var(--ros-table-dirty);
+  --status-blocked: var(--ros-table-blocked);
+  --status-attention: var(--ros-danger);
+  --floor-ink: var(--map-text-primary);
+  --floor-muted: var(--map-text-secondary);
+  --floor-subtle: var(--ros-text-soft);
+  --floor-border: var(--ros-border);
+  --floor-border-strong: var(--map-border);
+  --floor-canvas: var(--map-viewport-bg);
+  --floor-surface: var(--map-shell-bg);
+  --floor-surface-soft: var(--ros-surface-soft);
   --floor-accent: var(--ros-brand-strong);
   --floor-accent-strong: var(--ros-brand-strong);
   --floor-accent-soft: var(--ros-brand-soft);
@@ -2353,7 +2388,10 @@
   font-size: 11px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
-  background: var(--ros-canvas-soft, color-mix(in srgb, var(--ros-ink) 6%, transparent));
+  background: var(
+    --ros-canvas-soft,
+    color-mix(in srgb, var(--ros-ink) 6%, transparent)
+  );
 }
 
 .ros-floor-v3 .salon-live-camera .salon-live-camera-fit {
@@ -2677,7 +2715,8 @@
   font-size: 11px;
   font-weight: 780;
   background: var(--ros-brand-strong);
-  box-shadow: 0 10px 22px color-mix(in srgb, var(--ros-brand-strong) 26%, transparent);
+  box-shadow: 0 10px 22px
+    color-mix(in srgb, var(--ros-brand-strong) 26%, transparent);
   cursor: pointer;
 }
 
@@ -2877,11 +2916,7 @@
   gap: 6px;
   min-width: 80px;
   padding: 0 13px;
-  color: color-mix(
-    in srgb,
-    var(--ros-brand-strong) 75%,
-    var(--ros-ink) 25%
-  );
+  color: color-mix(in srgb, var(--ros-brand-strong) 75%, var(--ros-ink) 25%);
   font-size: 10px;
   font-weight: 800;
   background: var(--ros-brand-soft);
@@ -3167,18 +3202,16 @@
   }
 }
 
-/* Tema escuro do salão: mesma paleta local, invertida com coerência. */
+/* Dark mode usa a mesma taxonomia semântica global; não existe skin verde. */
 [data-theme="dark"] .ros-floor-v2 {
-  --floor-ink: #e7efe9;
-  --floor-muted: #91a198;
-  --floor-subtle: #75847b;
-  --floor-border: rgba(231, 239, 233, 0.16);
-  --floor-border-strong: rgba(231, 239, 233, 0.28);
-  --floor-canvas: #101815;
-  --floor-surface: #141d18;
-  --floor-surface-soft: #17211c;
-  /* --floor-accent* herdam os tokens de marca (var --ros-brand-*), que já
-     invertem para o terracota claro no dark; sem override verde local. */
+  --floor-ink: var(--map-text-primary);
+  --floor-muted: var(--map-text-secondary);
+  --floor-subtle: var(--ros-text-soft);
+  --floor-border: var(--ros-border);
+  --floor-border-strong: var(--map-border);
+  --floor-canvas: var(--map-viewport-bg);
+  --floor-surface: var(--map-shell-bg);
+  --floor-surface-soft: var(--ros-surface-soft);
 }
 
 /* A superfície de lista tinha textos em hex fixo que não invertem: no dark
@@ -3193,78 +3226,88 @@
 
 /* Tema escuro da cena viva do salão (SVG do SalonLiveScene). */
 [data-theme="dark"] .ros-floor-v3 .salon-live-viewport {
-  background: #101815;
+  background: var(--map-viewport-bg);
 }
 [data-theme="dark"] .ros-floor-v3 .salon-live-ground {
-  fill: #141d18;
-  stroke: rgba(231, 239, 233, 0.14);
+  fill: var(--map-viewport-bg);
+  stroke: var(--map-divider);
 }
 [data-theme="dark"] .ros-floor-v3 .salon-live-grid-line {
-  stroke: rgba(79, 213, 148, 0.07);
+  stroke: var(--map-divider);
 }
 [data-theme="dark"] .ros-floor-v3 .salon-live-area rect {
-  fill: rgba(36, 184, 116, 0.05);
-  stroke: rgba(79, 213, 148, 0.28);
+  fill: var(--map-zone-bg);
+  stroke: var(--map-divider);
 }
 [data-theme="dark"] .ros-floor-v3 .salon-live-area text {
-  fill: #7fa393;
+  fill: var(--map-text-secondary);
 }
 [data-theme="dark"] .ros-floor-v3 .salon-live-object rect {
-  fill: #1d2a23;
-  stroke: rgba(231, 239, 233, 0.18);
+  fill: var(--map-object-bg);
+  stroke: var(--map-border);
 }
 [data-theme="dark"] .ros-floor-v3 .salon-live-object.object-wall rect,
 [data-theme="dark"] .ros-floor-v3 .salon-live-object.object-divider rect,
 [data-theme="dark"] .ros-floor-v3 .salon-live-object.is-slim rect {
-  fill: #3a463f;
-  stroke: #46534c;
+  fill: var(--map-wall);
+  stroke: var(--map-divider);
 }
 [data-theme="dark"] .ros-floor-v3 .salon-live-object.object-kitchen rect,
 [data-theme="dark"] .ros-floor-v3 .salon-live-object.object-bar rect,
 [data-theme="dark"] .ros-floor-v3 .salon-live-object.object-cashier rect {
-  fill: #16281f;
-  stroke: rgba(79, 213, 148, 0.3);
+  fill: var(--map-object-bg);
+  stroke: var(--map-border);
 }
 [data-theme="dark"] .ros-floor-v3 .salon-live-object-title {
-  fill: #cfe0d6;
+  fill: var(--map-text-primary);
 }
 [data-theme="dark"] .ros-floor-v3 .salon-live-object-signal {
-  fill: #91a198;
+  fill: var(--map-text-secondary);
 }
 [data-theme="dark"] .ros-floor-v3 .salon-live-table {
-  color: #e7efe9;
+  color: var(--map-text-primary);
 }
 [data-theme="dark"] .ros-floor-v3 .salon-live-seat {
-  fill: #28362e;
-  stroke: rgba(231, 239, 233, 0.12);
+  fill: var(--map-object-bg);
+  stroke: var(--map-divider);
 }
 [data-theme="dark"] .ros-floor-v3 .salon-live-table-body {
-  fill: #17211c;
+  fill: var(--ros-surface-raised);
 }
-[data-theme="dark"] .ros-floor-v3 .salon-live-table:hover .salon-live-table-body,
-[data-theme="dark"] .ros-floor-v3 .salon-live-table:focus-visible .salon-live-table-body {
-  fill: #1d2a23;
+[data-theme="dark"]
+  .ros-floor-v3
+  .salon-live-table:hover
+  .salon-live-table-body,
+[data-theme="dark"]
+  .ros-floor-v3
+  .salon-live-table:focus-visible
+  .salon-live-table-body {
+  fill: var(--ros-surface-soft);
 }
-[data-theme="dark"] .ros-floor-v3 .salon-live-table.is-selected .salon-live-seat {
-  fill: color-mix(in srgb, var(--table-tone) 24%, #141d18);
+[data-theme="dark"]
+  .ros-floor-v3
+  .salon-live-table.is-selected
+  .salon-live-seat {
+  fill: color-mix(in oklab, var(--map-selection) 20%, var(--map-object-bg));
 }
 [data-theme="dark"] .ros-floor-v3.view-heatmap .salon-live-table-body {
-  fill: color-mix(in srgb, #dd7438 calc(var(--table-heat) * 72%), #17211c);
+  fill: color-mix(
+    in oklab,
+    var(--status-attention) calc(var(--table-heat) * 56%),
+    var(--ros-surface-raised)
+  );
 }
 
-/* O corpo da mesa vira escuro (#17211c) no dark, mas os fills do texto ficaram
-   nos tons claros. Sem estes overrides o NOME (#10231d) some por completo
-   (~1.05:1) e status/detalhe/capacidade reprovam AA. Invertidos para tons
-   claros legíveis sobre a mesa escura (nome ~13:1, secundários ~7:1). */
+/* Textos do nó herdam os tokens semânticos e mantêm contraste em ambos temas. */
 [data-theme="dark"] .ros-floor-v3 .salon-live-table-name {
-  fill: #eaf1ec;
+  fill: var(--map-text-primary);
 }
 [data-theme="dark"] .ros-floor-v3 .salon-live-table-status,
 [data-theme="dark"] .ros-floor-v3 .salon-live-table-capacity {
-  fill: #9fb0a8;
+  fill: var(--map-text-secondary);
 }
 [data-theme="dark"] .ros-floor-v3 .salon-live-table-detail {
-  fill: #8fb3a3;
+  fill: var(--map-text-secondary);
 }
 
 /* ========================================================================== */
@@ -3740,9 +3783,14 @@
   gap: 9px;
   margin-bottom: 10px;
   padding: 9px 13px;
-  border: 1px dashed color-mix(in srgb, var(--ros-brand-action) 55%, transparent);
+  border: 1px dashed
+    color-mix(in srgb, var(--ros-brand-action) 55%, transparent);
   border-radius: 12px;
-  background: color-mix(in srgb, var(--ros-brand-action) 8%, var(--ros-surface));
+  background: color-mix(
+    in srgb,
+    var(--ros-brand-action) 8%,
+    var(--ros-surface)
+  );
   color: var(--ros-text);
   font-size: 12.5px;
   font-weight: 650;
@@ -4072,7 +4120,9 @@
   fill: var(--ros-surface-raised);
   stroke: color-mix(in srgb, var(--ros-text) 13%, transparent);
   stroke-width: 1;
-  transition: fill 180ms ease, stroke 180ms ease;
+  transition:
+    fill 180ms ease,
+    stroke 180ms ease;
 }
 
 .ros-floor-v3 .salon-live-table-band {
@@ -4085,7 +4135,8 @@
 }
 
 /* Halo reservado a seleção/atenção/fluxo — mesa normal fica quieta. */
-.ros-floor-v3 .salon-live-table:not(.is-selected):not(.is-attention):not(.is-flow-recent)
+.ros-floor-v3
+  .salon-live-table:not(.is-selected):not(.is-attention):not(.is-flow-recent)
   .salon-live-table-halo {
   opacity: 0;
 }
@@ -4824,4 +4875,576 @@
   font-weight: 760;
   letter-spacing: 0.05em;
   text-transform: uppercase;
+}
+
+/* ==========================================================================
+   Floor UI v4 — câmera responsiva e superfícies semânticas
+   Esta é a camada canônica; as regras históricas acima permanecem apenas para
+   as superfícies legadas que ainda não foram removidas.
+   ========================================================================== */
+
+.salon-page.ros-floor-v3 {
+  gap: 10px;
+  color: var(--map-text-primary);
+  background: var(--map-page-bg);
+}
+
+.salon-page.ros-floor-v3 .salon-search-float,
+.salon-page.ros-floor-v3 .salon-controls-toggle,
+.salon-page.ros-floor-v3 .salon-controls-scrim,
+.salon-page.ros-floor-v3 .salon-command-sentence {
+  display: none;
+}
+
+.salon-page.ros-floor-v3 .salon-controlbar {
+  position: relative;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  width: 100%;
+  min-height: 52px;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--map-border);
+  border-radius: 14px;
+  background: var(--map-shell-bg);
+  box-shadow: var(--ros-shadow-xs);
+}
+
+.salon-page.ros-floor-v3 .salon-controlbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.salon-page.ros-floor-v3 .salon-command-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.salon-page.ros-floor-v3 .ds-tabs {
+  border-color: var(--map-border);
+  background: var(--ros-surface-soft);
+}
+
+.salon-page.ros-floor-v3 .ds-tab {
+  min-height: 34px;
+  color: var(--map-text-secondary);
+}
+
+.salon-page.ros-floor-v3 .ds-tab.is-active {
+  background: var(--ros-surface-raised);
+  color: var(--map-selection);
+  box-shadow: var(--ros-shadow-xs);
+}
+
+.salon-page.ros-floor-v3 .salon-fit-action {
+  min-height: 36px;
+  white-space: nowrap;
+}
+
+.salon-page.ros-floor-v3 .salon-more-menu {
+  z-index: 180;
+  min-width: 244px;
+  max-height: min(520px, calc(100dvh - 96px));
+  overflow-y: auto;
+  border-color: var(--map-border);
+  background: var(--ros-surface-raised);
+}
+
+.salon-page.ros-floor-v3 .salon-more-menu button[aria-pressed="true"] {
+  color: var(--map-selection);
+  background: var(--ros-brand-soft);
+}
+
+.salon-page.ros-floor-v3 .salon-more-menu kbd {
+  margin-left: auto;
+  color: var(--map-text-secondary);
+  font: 650 10px/1 var(--ros-font-mono);
+}
+
+.salon-page.ros-floor-v3 .salon-filters-row {
+  width: 100%;
+  flex-basis: 100%;
+  padding: 7px 2px 1px;
+  border-color: var(--map-divider);
+}
+
+.salon-page.ros-floor-v3 .salon-body {
+  display: flex;
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.salon-page.ros-floor-v3 .salon-floor {
+  display: flex;
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border-color: var(--map-border);
+  background: var(--map-viewport-bg);
+  box-shadow: none;
+}
+
+.salon-page.ros-floor-v3 .salon-floor-stage {
+  display: flex;
+  flex: 1;
+  align-items: stretch;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.salon-page.ros-floor-v3 .salon-live-viewport {
+  box-sizing: border-box;
+  display: block;
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--map-viewport-bg);
+  transition: background-color 160ms ease;
+}
+
+.salon-page.ros-floor-v3 .salon-live-viewport.has-drawer {
+  padding-right: 0;
+}
+
+.salon-page.ros-floor-v3 .salon-live-scene {
+  width: 100%;
+  height: 100%;
+}
+
+.salon-page.ros-floor-v3 .salon-live-ground {
+  fill: var(--map-viewport-bg);
+  stroke: none;
+}
+
+.salon-page.ros-floor-v3 .salon-live-perimeter {
+  fill: var(--map-floor-bg);
+  stroke: var(--map-wall);
+  stroke-width: 2;
+}
+
+.salon-page.ros-floor-v3 .salon-live-area rect {
+  fill: var(--map-zone-bg);
+  stroke: var(--map-divider);
+}
+
+.salon-page.ros-floor-v3 .salon-live-area text,
+.salon-page.ros-floor-v3 .salon-live-object-signal {
+  fill: var(--map-text-secondary);
+}
+
+.salon-page.ros-floor-v3 .salon-live-object rect {
+  fill: var(--map-object-bg);
+  stroke: var(--map-border);
+}
+
+.salon-page.ros-floor-v3
+  .salon-live-object:is(.object-wall, .object-divider)
+  rect {
+  fill: var(--map-wall);
+  stroke: var(--map-wall);
+}
+
+.salon-page.ros-floor-v3 .salon-live-object-title,
+.salon-page.ros-floor-v3 .salon-live-table-name {
+  fill: var(--map-text-primary);
+}
+
+.salon-page.ros-floor-v3
+  :is(.salon-live-table-status, .salon-live-table-detail) {
+  fill: var(--map-text-secondary);
+}
+
+.salon-page.ros-floor-v3 .salon-live-table-body {
+  fill: color-mix(in oklab, var(--table-tone) 7%, var(--ros-surface-raised));
+  stroke: var(--map-divider);
+}
+
+.salon-page.ros-floor-v3 .salon-live-table.is-selected .salon-live-table-halo {
+  fill: color-mix(in oklab, var(--map-selection) 8%, transparent);
+  stroke: var(--map-selection);
+  stroke-width: 2.5;
+  stroke-dasharray: none;
+  opacity: 1;
+}
+
+.salon-page.ros-floor-v3 .salon-live-table.is-selected .salon-live-table-body {
+  stroke: color-mix(in oklab, var(--map-selection) 68%, var(--map-border));
+}
+
+.salon-page.ros-floor-v3 .salon-live-table.is-located .salon-live-table-halo {
+  animation: salon-located-table 800ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes salon-located-table {
+  0% {
+    opacity: 0;
+    stroke-width: 8;
+    transform: scale(1.14);
+  }
+  45% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    stroke-width: 2.5;
+    transform: scale(1);
+  }
+}
+
+.salon-page.ros-floor-v3 .salon-live-loading {
+  inset: 0;
+  color: var(--map-text-secondary);
+  background: var(--map-viewport-bg);
+}
+
+.salon-page.ros-floor-v3 .salon-live-loading svg {
+  color: var(--map-selection);
+}
+
+.salon-page.ros-floor-v3 .salon-live-camera.is-quiet {
+  top: auto;
+  right: 12px;
+  bottom: 12px;
+  border: 1px solid var(--map-border);
+  background: color-mix(in oklab, var(--ros-surface-raised) 92%, transparent);
+}
+
+.salon-page.ros-floor-v3 .salon-mode-panel.is-docked {
+  flex: 0 0 min(300px, 28%);
+  width: min(300px, 28%);
+  max-height: 100%;
+  border-color: var(--map-border);
+  background: var(--map-shell-bg);
+}
+
+.salon-page.ros-floor-v3 .salon-table-drawer {
+  border-color: var(--map-border);
+  background: var(--ros-surface-raised);
+}
+
+/* Localizador sob demanda: modal curto, orientado a teclado. */
+.salon-locator-backdrop {
+  position: fixed;
+  z-index: 1800;
+  inset: 0;
+  display: grid;
+  place-items: start center;
+  padding: min(14vh, 120px) 16px 24px;
+  background: color-mix(in oklab, var(--ros-canvas) 40%, transparent);
+  backdrop-filter: blur(5px);
+}
+
+.salon-locator {
+  display: grid;
+  gap: 10px;
+  width: min(620px, 100%);
+  max-height: min(660px, calc(100dvh - 48px));
+  padding: 12px;
+  overflow: hidden;
+  border: 1px solid var(--map-border, var(--ros-border-strong));
+  border-radius: 18px;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.28);
+  animation: salon-locator-enter 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes salon-locator-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.985);
+  }
+}
+
+.salon-locator > header,
+.salon-locator > header > span,
+.salon-locator > footer,
+.salon-locator > footer > span {
+  display: flex;
+  align-items: center;
+}
+
+.salon-locator > header {
+  justify-content: space-between;
+  gap: 12px;
+  padding: 1px 2px;
+}
+
+.salon-locator > header > span {
+  gap: 8px;
+}
+
+.salon-locator > header strong {
+  font: 760 14px/1.2 var(--ros-font-display);
+}
+
+.salon-locator > header button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ros-text-muted);
+  cursor: pointer;
+}
+
+.salon-locator-field {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 12px;
+  background: var(--ros-surface);
+  color: var(--ros-text-muted);
+}
+
+.salon-locator-field:focus-within {
+  border-color: var(--ros-brand);
+  box-shadow: 0 0 0 3px var(--ros-focus-ring);
+}
+
+.salon-locator-field input {
+  min-width: 0;
+  height: 44px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ros-text);
+  font: 650 14px/1 var(--ros-font-ui);
+}
+
+.salon-locator kbd {
+  padding: 3px 5px;
+  border: 1px solid var(--ros-border);
+  border-radius: 5px;
+  background: var(--ros-surface-soft);
+  color: var(--ros-text-muted);
+  font: 650 9px/1 var(--ros-font-mono);
+}
+
+.salon-locator-results {
+  display: grid;
+  gap: 3px;
+  min-height: 76px;
+  overflow-y: auto;
+}
+
+.salon-locator-results > button {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 58px;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ros-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.salon-locator-results > button.is-active {
+  background: var(--ros-brand-soft);
+  box-shadow: inset 3px 0 0 var(--ros-brand);
+}
+
+.salon-locator-code {
+  display: grid;
+  place-items: center;
+  min-height: 34px;
+  border: 1px solid var(--ros-border);
+  border-radius: 9px;
+  background: var(--ros-surface);
+  font: 780 12px/1 var(--ros-font-mono);
+}
+
+.salon-locator-results > button > span:nth-child(2) {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.salon-locator-results strong,
+.salon-locator-results small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.salon-locator-results strong {
+  font-size: 12.5px;
+}
+
+.salon-locator-results small {
+  color: var(--ros-text-muted);
+  font-size: 10.5px;
+}
+
+.salon-locator-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ros-text-soft);
+  font-size: 11px;
+  font-weight: 680;
+}
+
+.salon-locator-status i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.salon-locator-results > p {
+  margin: 0;
+  padding: 28px 12px;
+  color: var(--ros-text-muted);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.salon-locator > footer {
+  justify-content: flex-end;
+  gap: 16px;
+  padding: 2px 3px 0;
+  color: var(--ros-text-muted);
+  font-size: 10px;
+}
+
+.salon-locator > footer > span {
+  gap: 5px;
+}
+
+@media (min-width: 900px) {
+  .salon-page.ros-floor-v3 .salon-table-drawer {
+    top: 86px;
+    right: 14px;
+    bottom: 14px;
+    left: auto;
+    width: min(360px, calc(100vw - 28px));
+    max-height: none;
+    border-radius: var(--ros-radius-md, 14px);
+  }
+}
+
+@media (max-width: 899px) {
+  .salon-page.ros-floor-v3 .salon-controlbar {
+    align-items: stretch;
+  }
+
+  .salon-page.ros-floor-v3 .salon-controlbar-actions {
+    flex: 1;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .salon-page.ros-floor-v3 .salon-controlbar-actions::-webkit-scrollbar {
+    display: none;
+  }
+
+  .salon-page.ros-floor-v3 .salon-floor-stage {
+    flex-direction: column;
+  }
+
+  .salon-page.ros-floor-v3 .salon-mode-panel.is-docked {
+    order: 0;
+    flex: 0 0 auto;
+    width: 100%;
+    max-height: 190px;
+  }
+
+  .salon-page.ros-floor-v3 .salon-live-viewport {
+    min-height: 300px;
+    padding: 0;
+  }
+
+  .salon-page.ros-floor-v3 .salon-table-drawer {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    max-height: 62dvh;
+    border-radius: 18px 18px 0 0;
+  }
+}
+
+@media (max-width: 620px) {
+  .salon-page.ros-floor-v3 .salon-controlbar {
+    min-height: 48px;
+    padding: 4px;
+  }
+
+  .salon-page.ros-floor-v3 .ds-tab {
+    min-width: 42px;
+    padding-inline: 8px;
+  }
+
+  .salon-page.ros-floor-v3 .ds-tab svg {
+    display: none;
+  }
+
+  .salon-page.ros-floor-v3 .salon-fit-action span {
+    display: none;
+  }
+
+  .salon-page.ros-floor-v3 .salon-fit-action {
+    width: 42px;
+    padding: 0;
+  }
+
+  .salon-page.ros-floor-v3 .salon-heat-filter {
+    display: none;
+  }
+
+  .salon-locator-backdrop {
+    place-items: end center;
+    padding: 12px;
+  }
+
+  .salon-locator {
+    max-height: min(78dvh, 640px);
+    border-radius: 18px;
+  }
+
+  .salon-locator-results > button {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+
+  .salon-locator-status {
+    grid-column: 2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .salon-page.ros-floor-v3 .salon-live-table.is-located .salon-live-table-halo,
+  .salon-locator {
+    animation: none;
+  }
 }

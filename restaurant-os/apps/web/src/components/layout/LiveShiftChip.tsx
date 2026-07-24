@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
-import { Activity, DoorClosed, RefreshCw, RotateCcw, X } from "lucide-react";
 import {
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type JSX,
-} from "react";
+  Activity,
+  DoorClosed,
+  DoorOpen,
+  RefreshCw,
+  RotateCcw,
+  X,
+} from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type JSX } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api";
 import { trapTabKey } from "../../lib/focus-trap";
@@ -15,11 +15,7 @@ import { formatElapsed, formatTime, minutesSince } from "../../ui/formatters";
 import "./live-shift-chip.css";
 
 export type LiveConnectionState =
-  | "connected"
-  | "syncing"
-  | "degraded"
-  | "offline"
-  | "error";
+  "connected" | "syncing" | "degraded" | "offline" | "error";
 
 /** Intl com fallback: locale inválido nunca derruba a topbar. */
 function makeFormatter(
@@ -44,9 +40,9 @@ function safeFormat(
 }
 
 /**
- * Chip da topbar que UNIFICA "Turno atual" + "Tempo real ativo": um único
- * pill compacto (ponto de estado + turno) que abre um popover com o turno
- * real, o estado da conexão e as ações de sincronização/encerramento.
+ * Chip da topbar que apresenta, sem misturar os conceitos, o estado da
+ * sincronização e o estado do turno. O ponto sempre representa conectividade;
+ * a segunda linha sempre representa o turno operacional.
  * Substitui o chip estático de turno e o botão "Atualizar" permanentes.
  */
 export function LiveShiftChip(props: {
@@ -178,10 +174,12 @@ export function LiveShiftChip(props: {
   );
 
   const stateLabel = {
-    connected: t("shell.live.stateConnected", { defaultValue: "AO VIVO" }),
+    connected: t("shell.live.stateConnected", {
+      defaultValue: "Sincronizado",
+    }),
     syncing: t("shell.live.stateSyncing", { defaultValue: "Sincronizando" }),
     degraded: t("shell.live.stateDegraded", {
-      defaultValue: "Conexão instável",
+      defaultValue: "Sincronização instável",
     }),
     offline: t("shell.live.stateOffline", { defaultValue: "Offline" }),
     error: t("shell.live.stateError", {
@@ -193,7 +191,7 @@ export function LiveShiftChip(props: {
     hasOpenShift && shift
       ? `${t("shell.live.shiftCurrent", { defaultValue: "Turno atual" })} · ${safeFormat(shortDateFormatter, shift.openedAt)}`
       : shiftKnown
-        ? t("shell.live.noShift", { defaultValue: "Sem turno aberto" })
+        ? t("shell.live.shiftClosed", { defaultValue: "Turno fechado" })
         : "—";
 
   const openedByName = shift?.openedByUser?.name?.trim() || null;
@@ -269,7 +267,7 @@ export function LiveShiftChip(props: {
           <header className="lsc-pop-head">
             <strong id={titleId}>
               {t("shell.live.popoverTitle", {
-                defaultValue: "Tempo real e turno",
+                defaultValue: "Sincronização e turno",
               })}
             </strong>
             <button
@@ -282,9 +280,12 @@ export function LiveShiftChip(props: {
             </button>
           </header>
 
-          <section className="lsc-section" aria-label={t("shell.live.sectionShift", { defaultValue: "Turno atual" })}>
+          <section
+            className="lsc-section"
+            aria-label={t("shell.live.sectionShift", { defaultValue: "Turno" })}
+          >
             <h3 className="lsc-kicker">
-              {t("shell.live.sectionShift", { defaultValue: "Turno atual" })}
+              {t("shell.live.sectionShift", { defaultValue: "Turno" })}
             </h3>
             {hasOpenShift && shift ? (
               <div className="lsc-rows">
@@ -342,9 +343,16 @@ export function LiveShiftChip(props: {
             )}
           </section>
 
-          <section className="lsc-section" aria-label={t("shell.live.sectionConnection", { defaultValue: "Conexão" })}>
+          <section
+            className="lsc-section"
+            aria-label={t("shell.live.sectionConnection", {
+              defaultValue: "Sincronização",
+            })}
+          >
             <h3 className="lsc-kicker">
-              {t("shell.live.sectionConnection", { defaultValue: "Conexão" })}
+              {t("shell.live.sectionConnection", {
+                defaultValue: "Sincronização",
+              })}
             </h3>
             <div className="lsc-rows">
               <div className="lsc-row">
@@ -386,7 +394,12 @@ export function LiveShiftChip(props: {
             </div>
           </section>
 
-          <section className="lsc-section" aria-label={t("shell.live.sectionActions", { defaultValue: "Ações" })}>
+          <section
+            className="lsc-section"
+            aria-label={t("shell.live.sectionActions", {
+              defaultValue: "Ações",
+            })}
+          >
             <h3 className="lsc-kicker">
               {t("shell.live.sectionActions", { defaultValue: "Ações" })}
             </h3>
@@ -434,18 +447,29 @@ export function LiveShiftChip(props: {
             </div>
           </section>
 
-          {canCloseShift && hasOpenShift && (
+          {canCloseShift && shiftKnown && (
             <footer className="lsc-foot">
               <button
                 type="button"
-                className="lsc-close-shift"
+                className="lsc-shift-action"
+                data-variant={hasOpenShift ? "close" : "open"}
                 onClick={() => {
                   closePopover(false);
                   onGoToCash();
                 }}
               >
-                <DoorClosed size={16} aria-hidden="true" />
-                {t("shell.live.closeShift", { defaultValue: "Encerrar turno" })}
+                {hasOpenShift ? (
+                  <DoorClosed size={16} aria-hidden="true" />
+                ) : (
+                  <DoorOpen size={16} aria-hidden="true" />
+                )}
+                {hasOpenShift
+                  ? t("shell.live.closeShift", {
+                      defaultValue: "Encerrar turno",
+                    })
+                  : t("shell.live.openShift", {
+                      defaultValue: "Abrir turno",
+                    })}
               </button>
             </footer>
           )}

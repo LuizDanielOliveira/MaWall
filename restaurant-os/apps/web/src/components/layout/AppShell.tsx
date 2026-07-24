@@ -590,6 +590,11 @@ export function AppShell({
   // Atalho global da busca (Ctrl/Cmd+K e "/").
   useEffect(() => {
     const openCommand = (event: KeyboardEvent) => {
+      // O salão possui um localizador espacial próprio para estes atalhos.
+      // Ceder o comando aqui evita duas caixas de diálogo concorrentes e
+      // mantém a busca contextual (mesa, cliente, garçom, comanda e estado).
+      if (activeSection === "floor") return;
+
       const target = event.target;
       const isTyping =
         target instanceof HTMLInputElement ||
@@ -615,7 +620,7 @@ export function AppShell({
     };
     window.addEventListener("keydown", openCommand);
     return () => window.removeEventListener("keydown", openCommand);
-  }, [openPalette]);
+  }, [activeSection, openPalette]);
 
   useLayoutEffect(() => {
     if (paletteLoadState !== "loading") return;

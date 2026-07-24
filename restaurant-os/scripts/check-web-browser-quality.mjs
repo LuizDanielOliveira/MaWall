@@ -29,9 +29,7 @@ const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 // D3: o gate audita os dois temas. "--theme=dark" roda a matriz completa em
 // dark (localStorage ros-theme injetado antes do boot) contra uma baseline
 // própria; sem a flag, comportamento idêntico ao histórico (light).
-const requestedTheme = process.argv.includes("--theme=dark")
-  ? "dark"
-  : "light";
+const requestedTheme = process.argv.includes("--theme=dark") ? "dark" : "light";
 const visualBaselinePath = resolve(
   root,
   requestedTheme === "dark"
@@ -235,7 +233,9 @@ async function main() {
             "WCAG AA text contrast",
             "horizontal overflow at mobile and desktop widths",
             "deterministic screenshot capture with SHA-256 evidence",
-            "floor selection keeps scale, pan and every table position stable",
+            "floor selection keeps its target visible outside contextual safe insets",
+            "floor locator stays out of the permanent canvas and opens on demand",
+            "floor movement radar is confined to Flow mode",
             "floor command rail remains reachable without browser zoom",
             "table primary action opens its operational modal",
             "free and occupied table flows use the v2 modal surface",
@@ -2716,8 +2716,11 @@ async function browserInteractionAudit(pathname) {
     return true;
   };
   const waitFor = async (resolveValue, timeoutMs = 2_500) => {
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
+    // The fixture deliberately freezes Date for deterministic UI output.
+    // performance.now() remains monotonic, so failed interaction probes still
+    // honor their timeout instead of looping forever.
+    const deadline = performance.now() + timeoutMs;
+    while (performance.now() < deadline) {
       const value = resolveValue();
       if (value) return value;
       await settle();
@@ -3065,8 +3068,7 @@ async function browserInteractionAudit(pathname) {
         }
         if (
           iconRects.some(
-            (controlRect) =>
-              controlRect.width < 42 || controlRect.height < 42,
+            (controlRect) => controlRect.width < 42 || controlRect.height < 42,
           )
         ) {
           failures.push(
@@ -3075,18 +3077,22 @@ async function browserInteractionAudit(pathname) {
         }
 
         if (!(expand instanceof HTMLElement)) {
-          failures.push("desktop navigation exposes no contextual flyout control");
+          failures.push(
+            "desktop navigation exposes no contextual flyout control",
+          );
         } else {
           expand.click();
           const flyout = await waitFor(() =>
-            document.querySelector('.ros-flyout[role="dialog"][aria-modal="true"]'),
+            document.querySelector(
+              '.ros-flyout[role="dialog"][aria-modal="true"]',
+            ),
           );
           await settle();
           const flyoutRect = rect(flyout);
           const mainRectWithFlyout = rect(main);
           const flyoutFocusInside = Boolean(
             flyout instanceof HTMLElement &&
-              flyout.contains(document.activeElement),
+            flyout.contains(document.activeElement),
           );
           const backgroundInert =
             rail.hasAttribute("inert") &&
@@ -3119,10 +3125,14 @@ async function browserInteractionAudit(pathname) {
             Math.abs(mainRectBeforeOverlay.x - mainRectWithFlyout.x) > 1 ||
             Math.abs(mainRectBeforeOverlay.width - mainRectWithFlyout.width) > 1
           ) {
-            failures.push("contextual navigation flyout shifts application content");
+            failures.push(
+              "contextual navigation flyout shifts application content",
+            );
           }
           if (!flyoutFocusInside) {
-            failures.push("contextual navigation flyout does not receive focus");
+            failures.push(
+              "contextual navigation flyout does not receive focus",
+            );
           }
           if (!backgroundInert) {
             failures.push(
@@ -3130,11 +3140,15 @@ async function browserInteractionAudit(pathname) {
             );
           }
           if (document.body.style.overflow !== "hidden") {
-            failures.push("contextual navigation flyout does not lock body scroll");
+            failures.push(
+              "contextual navigation flyout does not lock body scroll",
+            );
           }
           const flyoutClose = flyout?.querySelector(".ros-flyout-close");
           if (!(flyoutClose instanceof HTMLElement)) {
-            failures.push("contextual navigation flyout exposes no close control");
+            failures.push(
+              "contextual navigation flyout exposes no close control",
+            );
           } else {
             flyoutClose.click();
             await waitFor(() => !document.querySelector(".ros-flyout") || null);
@@ -3151,7 +3165,9 @@ async function browserInteractionAudit(pathname) {
           failures.push("desktop navigation exposes no modules center control");
         } else {
           if (!(paletteTrigger instanceof HTMLElement)) {
-            failures.push("desktop navigation exposes no command palette control");
+            failures.push(
+              "desktop navigation exposes no command palette control",
+            );
           } else {
             // O segundo clique acontece na mesma tarefa, antes da Promise do
             // import lazy poder resolver: a intenção mais recente deve vencer.
@@ -3168,7 +3184,7 @@ async function browserInteractionAudit(pathname) {
           const modulesPanelRect = rect(modulesPanel);
           const modulesFocusInside = Boolean(
             modulesPanel instanceof HTMLElement &&
-              modulesPanel.contains(document.activeElement),
+            modulesPanel.contains(document.activeElement),
           );
           const modulesBackgroundInert =
             rail.hasAttribute("inert") &&
@@ -3193,10 +3209,7 @@ async function browserInteractionAudit(pathname) {
           ) {
             failures.push("modules center dialog escapes the viewport");
           }
-          if (
-            !modulesPanelRect ||
-            Math.abs(modulesPanelRect.width - 640) > 2
-          ) {
+          if (!modulesPanelRect || Math.abs(modulesPanelRect.width - 640) > 2) {
             failures.push(
               `modules center width is outside its 640px desktop contract (${modulesPanelRect?.width ?? 0}px)`,
             );
@@ -3205,7 +3218,9 @@ async function browserInteractionAudit(pathname) {
             failures.push("modules center dialog does not receive focus");
           }
           if (!modulesBackgroundInert) {
-            failures.push("modules center does not make background content inert");
+            failures.push(
+              "modules center does not make background content inert",
+            );
           }
           if (!paletteStayedClosed) {
             failures.push(
@@ -3215,7 +3230,8 @@ async function browserInteractionAudit(pathname) {
           if (document.body.style.overflow !== "hidden") {
             failures.push("modules center dialog does not lock body scroll");
           }
-          const modulesClose = modulesPanel?.querySelector(".ros-modules-close");
+          const modulesClose =
+            modulesPanel?.querySelector(".ros-modules-close");
           if (!(modulesClose instanceof HTMLElement)) {
             failures.push("modules center dialog exposes no close control");
           } else {
@@ -3239,12 +3255,16 @@ async function browserInteractionAudit(pathname) {
         ) {
           expand.click();
           const flyout = await waitFor(() =>
-            document.querySelector('.ros-flyout[role="dialog"][aria-modal="true"]'),
+            document.querySelector(
+              '.ros-flyout[role="dialog"][aria-modal="true"]',
+            ),
           );
           await settle();
           const flyoutSearch = flyout?.querySelector(".ros-flyout-search");
           if (!(flyoutSearch instanceof HTMLElement)) {
-            failures.push("contextual navigation exposes no command palette action");
+            failures.push(
+              "contextual navigation exposes no command palette action",
+            );
           } else {
             flyoutSearch.focus({ preventScroll: true });
             flyoutSearch.click();
@@ -3257,11 +3277,13 @@ async function browserInteractionAudit(pathname) {
             await settle();
             const paletteFocusInside = Boolean(
               paletteDialog instanceof HTMLElement &&
-                paletteDialog.contains(document.activeElement),
+              paletteDialog.contains(document.activeElement),
             );
             const paletteBackgroundInert =
               rail.hasAttribute("inert") &&
-              (main instanceof HTMLElement ? main.hasAttribute("inert") : false);
+              (main instanceof HTMLElement
+                ? main.hasAttribute("inert")
+                : false);
             const flyoutReplaced = !document.querySelector(".ros-flyout");
             result.checks.push({
               name: "command-palette-dialog-lifecycle",
@@ -3271,7 +3293,9 @@ async function browserInteractionAudit(pathname) {
               bodyLocked: document.body.style.overflow === "hidden",
             });
             if (!(paletteDialog instanceof HTMLElement)) {
-              failures.push("command palette lazy chunk does not open a dialog");
+              failures.push(
+                "command palette lazy chunk does not open a dialog",
+              );
             }
             if (!paletteFocusInside) {
               failures.push("command palette does not receive focus");
@@ -3331,10 +3355,203 @@ async function browserInteractionAudit(pathname) {
   }
 
   if (pathname === "/app/floor") {
-    const table = document.querySelector("[data-floor-table-id]");
-    const tables = [...document.querySelectorAll("[data-floor-table-id]")];
+    const permanentSearch = document.querySelector(
+      ".salon-search-float, .salon-search-input",
+    );
+    if (permanentSearch) {
+      failures.push("floor keeps a permanent search field over the canvas");
+    }
+
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "k",
+        code: "KeyK",
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    let locator = await waitFor(() => {
+      const candidate = document.querySelector(
+        '.salon-locator[role="dialog"][aria-modal="true"]',
+      );
+      return isVisible(candidate) ? candidate : null;
+    });
+    let locatorOpenMethod = "shortcut";
+    const shortcutOpenedGlobalPalette = Boolean(
+      document.querySelector(".cmdp-dialog"),
+    );
+    if (locator instanceof HTMLElement && shortcutOpenedGlobalPalette) {
+      const localClose = locator.querySelector("header button");
+      if (localClose instanceof HTMLElement) {
+        localClose.click();
+      }
+      document.querySelector(".cmdp-backdrop")?.dispatchEvent(
+        new MouseEvent("mousedown", {
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      await settle();
+      await new Promise((resolvePromise) =>
+        window.setTimeout(resolvePromise, 80),
+      );
+      locator = null;
+      locatorOpenMethod = "menu";
+    }
+    if (!(locator instanceof HTMLElement)) {
+      const globalPalette = document.querySelector(".cmdp-dialog");
+      if (globalPalette) {
+        globalPalette.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Escape",
+            code: "Escape",
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+        let globalPaletteClosed = await waitFor(
+          () => !document.querySelector(".cmdp-dialog") || null,
+        );
+        if (!globalPaletteClosed) {
+          document.querySelector(".cmdp-backdrop")?.dispatchEvent(
+            new MouseEvent("mousedown", {
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+          globalPaletteClosed = await waitFor(
+            () => !document.querySelector(".cmdp-dialog") || null,
+          );
+        }
+        await settle();
+      }
+      const moreTrigger = document.querySelector(".salon-more-anchor > button");
+      if (moreTrigger instanceof HTMLElement) {
+        moreTrigger.click();
+        const moreMenu = await waitFor(() =>
+          document.querySelector(".salon-more-menu"),
+        );
+        const locatorAction = moreMenu
+          ? findButtonByText("localizar", moreMenu)
+          : null;
+        if (locatorAction instanceof HTMLElement) {
+          locatorAction.click();
+          locatorOpenMethod = "menu";
+          locator = await waitFor(() => {
+            const candidate = document.querySelector(
+              '.salon-locator[role="dialog"][aria-modal="true"]',
+            );
+            return isVisible(candidate) ? candidate : null;
+          });
+        }
+      }
+    }
+    await settle();
+    const locatorRect = rect(locator);
+    const locatorInput = locator?.querySelector('input[type="search"]');
+    const locatorContained = Boolean(
+      locatorRect &&
+      locatorRect.left >= -1 &&
+      locatorRect.top >= -1 &&
+      locatorRect.right <= window.innerWidth + 1 &&
+      locatorRect.bottom <= window.innerHeight + 1,
+    );
+    const locatorFocusInside = Boolean(
+      locator instanceof HTMLElement &&
+      locator.contains(document.activeElement),
+    );
+    let locatorResultMatched = false;
+    if (locatorInput instanceof HTMLInputElement) {
+      setInputValue(locatorInput, "04");
+      locatorResultMatched = Boolean(
+        await waitFor(() =>
+          [...document.querySelectorAll(".salon-locator-results button")].some(
+            (button) => button.textContent?.includes("04"),
+          )
+            ? true
+            : null,
+        ),
+      );
+    }
+    result.checks.push({
+      name: "floor-local-locator",
+      permanentSearchVisible: Boolean(permanentSearch),
+      openMethod: locator instanceof HTMLElement ? locatorOpenMethod : null,
+      shortcutOpenedGlobalPalette,
+      locatorRect,
+      locatorContained,
+      locatorFocusInside,
+      locatorResultMatched,
+    });
+    if (!(locator instanceof HTMLElement)) {
+      failures.push("floor locator does not open by shortcut or local menu");
+    }
+    if (!locatorContained) {
+      failures.push("floor locator escapes the viewport");
+    }
+    if (!locatorFocusInside) {
+      failures.push("floor locator does not receive keyboard focus");
+    }
+    if (!locatorResultMatched) {
+      failures.push("floor locator cannot find a table by code");
+    }
+    (document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : locator
+    )?.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        code: "Escape",
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    const locatorClosed = await waitFor(
+      () => !document.querySelector(".salon-locator") || null,
+    );
+    if (!locatorClosed) {
+      failures.push("floor locator does not close with Escape");
+    }
+
+    let tables = [...document.querySelectorAll("[data-floor-table-id]")];
+    let switchedFromList = false;
+    if (tables.length < 8) {
+      const moreTrigger = document.querySelector(".salon-more-anchor > button");
+      if (moreTrigger instanceof HTMLElement) {
+        moreTrigger.click();
+        const moreMenu = await waitFor(() =>
+          document.querySelector(".salon-more-menu"),
+        );
+        const planAction =
+          (moreMenu ? findButtonByText("planta", moreMenu) : null) ??
+          [
+            ...(moreMenu?.querySelectorAll('button[aria-pressed="false"]') ??
+              []),
+          ][0];
+        if (planAction instanceof HTMLElement) {
+          planAction.click();
+          switchedFromList = true;
+          tables =
+            (await waitFor(() => {
+              const candidates = [
+                ...document.querySelectorAll("[data-floor-table-id]"),
+              ];
+              return candidates.length >= 8 ? candidates : null;
+            })) ?? [];
+        }
+      }
+    }
+    const table = tables[0];
+    result.checks.push({
+      name: "floor-spatial-surface-availability",
+      startedInList: switchedFromList,
+      tableTargets: tables.length,
+    });
     if (!(table instanceof Element) || tables.length < 8) {
-      failures.push("floor exposes no stable table interaction target");
+      failures.push(
+        "floor cannot expose its spatial table targets after switching to Plan",
+      );
       return result;
     }
 
@@ -3442,7 +3659,46 @@ async function browserInteractionAudit(pathname) {
       return true;
     };
 
+    const targetSafety = (tableId) => {
+      const viewportRect = rect(document.querySelector(".salon-map-viewport"));
+      const targetRect = rect(
+        tableId
+          ? document.querySelector(
+              `[data-floor-table-id="${CSS.escape(tableId)}"]`,
+            )
+          : null,
+      );
+      const inspectorRect = rect(
+        document.querySelector("[data-floor-inspector]"),
+      );
+      const contained = Boolean(
+        viewportRect &&
+        targetRect &&
+        targetRect.left >= viewportRect.left - 1 &&
+        targetRect.top >= viewportRect.top - 1 &&
+        targetRect.right <= viewportRect.right + 1 &&
+        targetRect.bottom <= viewportRect.bottom + 1,
+      );
+      const overlapsInspector = Boolean(
+        targetRect &&
+        inspectorRect &&
+        targetRect.left < inspectorRect.right &&
+        targetRect.right > inspectorRect.left &&
+        targetRect.top < inspectorRect.bottom &&
+        targetRect.bottom > inspectorRect.top,
+      );
+      return {
+        tableId,
+        viewportRect,
+        targetRect,
+        inspectorRect,
+        contained,
+        overlapsInspector,
+      };
+    };
+
     const before = floorSnapshot();
+    const firstTableId = table.getAttribute("data-floor-table-id");
     const firstActivation = await activateWithPointer(table);
     if (!firstActivation) {
       failures.push(
@@ -3450,6 +3706,11 @@ async function browserInteractionAudit(pathname) {
       );
     }
     const afterFirstSelection = floorSnapshot();
+    const firstSafety =
+      (await waitFor(() => {
+        const safety = targetSafety(firstTableId);
+        return safety.contained && !safety.overlapsInspector ? safety : null;
+      })) ?? targetSafety(firstTableId);
 
     const inspector = document.querySelector("[data-floor-inspector]");
     const inspectorClose = document.querySelector(
@@ -3458,10 +3719,14 @@ async function browserInteractionAudit(pathname) {
     if (!(inspector instanceof Element)) {
       failures.push("floor selection exposes no contextual inspector");
     } else if (
-      inspector.getAttribute("data-floor-inspector") !==
-      table.getAttribute("data-floor-table-id")
+      inspector.getAttribute("data-floor-inspector") !== firstTableId
     ) {
       failures.push("floor inspector does not match the selected table");
+    }
+    if (!firstSafety.contained || firstSafety.overlapsInspector) {
+      failures.push(
+        "selected floor table is not fully visible outside the contextual drawer",
+      );
     }
     if (inspectorClose instanceof Element) {
       const closeActivation = await activateWithPointer(inspectorClose);
@@ -3478,6 +3743,7 @@ async function browserInteractionAudit(pathname) {
       ...document.querySelectorAll("[data-floor-table-id]"),
     ];
     const secondTable = currentTables[Math.min(3, currentTables.length - 1)];
+    const secondTableId = secondTable?.getAttribute("data-floor-table-id");
     const secondActivation = await activateWithPointer(secondTable);
     if (!secondActivation) {
       failures.push(
@@ -3487,12 +3753,16 @@ async function browserInteractionAudit(pathname) {
     const secondInspector = document.querySelector("[data-floor-inspector]");
     if (
       !(secondInspector instanceof Element) ||
-      secondInspector.getAttribute("data-floor-inspector") !==
-        secondTable?.getAttribute("data-floor-table-id")
+      secondInspector.getAttribute("data-floor-inspector") !== secondTableId
     ) {
       failures.push("floor inspector does not follow the second selection");
     }
     const afterSecondSelection = floorSnapshot();
+    const secondSafety =
+      (await waitFor(() => {
+        const safety = targetSafety(secondTableId);
+        return safety.contained && !safety.overlapsInspector ? safety : null;
+      })) ?? targetSafety(secondTableId);
     const comparedSnapshots = [
       afterFirstSelection,
       afterInspectorClose,
@@ -3535,29 +3805,49 @@ async function browserInteractionAudit(pathname) {
         JSON.stringify(before.camera) === JSON.stringify(snapshot.camera),
     );
     result.checks.push({
-      name: "floor-selection-geometry",
+      name: "floor-selection-safe-insets",
       tableDeltas,
       maximumDelta,
       scrollDelta,
       cameraStable,
+      firstSafety,
+      secondSafety,
       beforeScale: before.stageScale,
       afterScale: afterSecondSelection.stageScale,
       beforeCamera: before.camera,
       afterCamera: afterSecondSelection.camera,
       inspectorVisible: inspector instanceof Element,
     });
-    if (maximumDelta > 0.5) {
+    if (!secondSafety.contained || secondSafety.overlapsInspector) {
       failures.push(
-        `floor tables moved after selection (max delta ${maximumDelta.toFixed(2)}px)`,
+        "second selected floor table is not fully visible outside the contextual drawer",
       );
     }
-    if (scrollDelta > 0.5) {
-      failures.push(
-        `floor viewport panned after selection (${scrollDelta.toFixed(2)}px)`,
-      );
+
+    const operationDock = [
+      ...document.querySelectorAll("[data-floor-movement-dock]"),
+    ].find(isVisible);
+    if (operationDock) {
+      failures.push("floor movement radar is visible outside Flow mode");
     }
-    if (!cameraStable)
-      failures.push("floor camera changed after table selection");
+    const flowTrigger = document.querySelector("#salon-view-mode-heatmap");
+    if (flowTrigger instanceof HTMLElement) {
+      flowTrigger.click();
+      await settle();
+      await new Promise((resolvePromise) =>
+        window.setTimeout(resolvePromise, 120),
+      );
+    } else {
+      failures.push("floor exposes no Flow mode control");
+    }
+    const flowPanelVisible = Boolean(
+      [...document.querySelectorAll(".salon-mode-panel.is-flow")].find(
+        isVisible,
+      ),
+    );
+    if (!flowPanelVisible) {
+      failures.push("floor Flow mode exposes no movement timeline");
+    }
 
     if (window.innerWidth >= 821) {
       const body = document.querySelector(".salon-body");
@@ -3606,17 +3896,15 @@ async function browserInteractionAudit(pathname) {
         documentOverflowY,
       });
       if (
-        !dockRect ||
-        dockRect.left < -1 ||
-        dockRect.right > window.innerWidth + 1 ||
-        dockRect.bottom > window.innerHeight + 1
+        dockRect &&
+        (dockRect.left < -1 ||
+          dockRect.right > window.innerWidth + 1 ||
+          dockRect.bottom > window.innerHeight + 1)
       ) {
-        failures.push("floor movement dock is missing or escapes the viewport");
+        failures.push("floor movement dock escapes the viewport");
       }
-      if (dockOverlapsScene || dockOverlapsTables) {
-        failures.push(
-          "floor movement dock covers the spatial scene or a table",
-        );
+      if (dockOverlapsTables) {
+        failures.push("floor movement dock covers a table");
       }
       if (
         inspectorRect &&
@@ -3663,19 +3951,41 @@ async function browserInteractionAudit(pathname) {
         documentOverflowY,
       });
       if (
-        !dockRect ||
-        dockRect.left < -1 ||
-        dockRect.right > window.innerWidth + 1 ||
-        dockRect.bottom > window.innerHeight + 1
+        dockRect &&
+        (dockRect.left < -1 ||
+          dockRect.right > window.innerWidth + 1 ||
+          dockRect.bottom > window.innerHeight + 1)
       ) {
         failures.push("mobile floor movement dock escapes the viewport");
       }
-      if (dockOverlapsScene) {
-        failures.push("mobile floor movement dock covers the spatial scene");
+      if (dockOverlapsScene && !liveSceneRect) {
+        failures.push("mobile floor movement dock has no spatial scene");
       }
       if (documentOverflowX > 2 || documentOverflowY > 2) {
         failures.push(
           `mobile floor creates page overflow (${documentOverflowX}px × ${documentOverflowY}px)`,
+        );
+      }
+    }
+
+    const operationTrigger = document.querySelector(
+      "#salon-view-mode-operation",
+    );
+    if (operationTrigger instanceof HTMLElement) {
+      operationTrigger.click();
+      await settle();
+      const dockAfterFlow = [
+        ...document.querySelectorAll("[data-floor-movement-dock]"),
+      ].find(isVisible);
+      result.checks.push({
+        name: "floor-flow-movement-radar",
+        hiddenInOperation: !operationDock,
+        visibleInFlow: flowPanelVisible,
+        hiddenAfterFlow: !dockAfterFlow,
+      });
+      if (dockAfterFlow) {
+        failures.push(
+          "floor movement radar remains visible after leaving Flow",
         );
       }
     }

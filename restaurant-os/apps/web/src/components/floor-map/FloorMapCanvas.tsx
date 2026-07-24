@@ -70,12 +70,12 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
+import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import {
   ApiError,
   api,
   type FloorMap,
   type FloorMapLayoutObjectInput,
-  type FloorObject,
   type RestaurantTable,
   type TableStatus,
 } from "../../lib/api";
@@ -98,9 +98,12 @@ import {
   normalizeFloorObjectsForSave,
 } from "./floor-object-types";
 import {
-  SalonLiveScene,
-  type SalonTableTelemetry,
-} from "./SalonLiveScene";
+  centeredFloorItemBounds,
+  fitFloorCamera,
+  mergeFloorBounds,
+  type FloorCamera,
+} from "./floor-camera";
+import { SalonLiveScene, type SalonTableTelemetry } from "./SalonLiveScene";
 import "../../features/floor/editor-v2.css";
 import "../../features/floor/editor-shell.css";
 
@@ -458,11 +461,46 @@ const libraryCategories: LibraryCategory[] = [
     labelDefault: "Estrutura",
     icon: LayoutTemplate,
     items: [
-      { kind: "object", id: "wall", type: "wall", width: 220, height: 18, icon: Minus },
-      { kind: "object", id: "divider", type: "divider", width: 180, height: 14, icon: Grip },
-      { kind: "object", id: "door", type: "door", width: 72, height: 18, icon: DoorOpen },
-      { kind: "object", id: "window", type: "window", width: 120, height: 16, icon: PanelTop },
-      { kind: "object", id: "pillar", type: "pillar", width: 42, height: 42, icon: Square },
+      {
+        kind: "object",
+        id: "wall",
+        type: "wall",
+        width: 220,
+        height: 18,
+        icon: Minus,
+      },
+      {
+        kind: "object",
+        id: "divider",
+        type: "divider",
+        width: 180,
+        height: 14,
+        icon: Grip,
+      },
+      {
+        kind: "object",
+        id: "door",
+        type: "door",
+        width: 72,
+        height: 18,
+        icon: DoorOpen,
+      },
+      {
+        kind: "object",
+        id: "window",
+        type: "window",
+        width: 120,
+        height: 16,
+        icon: PanelTop,
+      },
+      {
+        kind: "object",
+        id: "pillar",
+        type: "pillar",
+        width: 42,
+        height: 42,
+        icon: Square,
+      },
     ],
   },
   {
@@ -471,12 +509,54 @@ const libraryCategories: LibraryCategory[] = [
     labelDefault: "Operação",
     icon: ConciergeBell,
     items: [
-      { kind: "object", id: "bar", type: "bar", width: 180, height: 72, icon: Wine },
-      { kind: "object", id: "kitchen", type: "kitchen", width: 190, height: 90, icon: ChefHat },
-      { kind: "object", id: "cashier", type: "cashier", width: 96, height: 72, icon: Banknote },
-      { kind: "object", id: "pass", type: "pass", width: 150, height: 46, icon: Soup },
-      { kind: "object", id: "reception", type: "reception", width: 120, height: 70, icon: ConciergeBell },
-      { kind: "object", id: "waiting", type: "waiting_area", width: 170, height: 100, icon: Clock },
+      {
+        kind: "object",
+        id: "bar",
+        type: "bar",
+        width: 180,
+        height: 72,
+        icon: Wine,
+      },
+      {
+        kind: "object",
+        id: "kitchen",
+        type: "kitchen",
+        width: 190,
+        height: 90,
+        icon: ChefHat,
+      },
+      {
+        kind: "object",
+        id: "cashier",
+        type: "cashier",
+        width: 96,
+        height: 72,
+        icon: Banknote,
+      },
+      {
+        kind: "object",
+        id: "pass",
+        type: "pass",
+        width: 150,
+        height: 46,
+        icon: Soup,
+      },
+      {
+        kind: "object",
+        id: "reception",
+        type: "reception",
+        width: 120,
+        height: 70,
+        icon: ConciergeBell,
+      },
+      {
+        kind: "object",
+        id: "waiting",
+        type: "waiting_area",
+        width: 170,
+        height: 100,
+        icon: Clock,
+      },
     ],
   },
   {
@@ -485,12 +565,54 @@ const libraryCategories: LibraryCategory[] = [
     labelDefault: "Ambiente",
     icon: Leaf,
     items: [
-      { kind: "object", id: "sofa", type: "sofa", width: 150, height: 62, icon: Sofa },
-      { kind: "object", id: "plant", type: "plant", width: 54, height: 54, icon: Leaf },
-      { kind: "object", id: "decor", type: "decoration", width: 60, height: 60, icon: Sparkles },
-      { kind: "object", id: "bathroom", type: "bathroom", width: 112, height: 76, icon: Bath },
-      { kind: "object", id: "text", type: "text", width: 140, height: 42, icon: Type },
-      { kind: "object", id: "area", type: "area", width: 260, height: 150, icon: Layers3 },
+      {
+        kind: "object",
+        id: "sofa",
+        type: "sofa",
+        width: 150,
+        height: 62,
+        icon: Sofa,
+      },
+      {
+        kind: "object",
+        id: "plant",
+        type: "plant",
+        width: 54,
+        height: 54,
+        icon: Leaf,
+      },
+      {
+        kind: "object",
+        id: "decor",
+        type: "decoration",
+        width: 60,
+        height: 60,
+        icon: Sparkles,
+      },
+      {
+        kind: "object",
+        id: "bathroom",
+        type: "bathroom",
+        width: 112,
+        height: 76,
+        icon: Bath,
+      },
+      {
+        kind: "object",
+        id: "text",
+        type: "text",
+        width: 140,
+        height: 42,
+        icon: Type,
+      },
+      {
+        kind: "object",
+        id: "area",
+        type: "area",
+        width: 260,
+        height: 150,
+        icon: Layers3,
+      },
     ],
   },
 ];
@@ -547,6 +669,7 @@ export function FloorMapCanvas({
   const pointerRef = useRef<PointerDraft | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const createTableDialogRef = useRef<HTMLFormElement | null>(null);
 
   const { settings: branchSettings } = useBranchSettingsContext();
 
@@ -582,6 +705,9 @@ export function FloorMapCanvas({
   const [tableSearch, setTableSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<TableStatus | "ALL">("ALL");
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const [newTableCodeError, setNewTableCodeError] = useState<string | null>(
+    null,
+  );
   const [newTableDraft, setNewTableDraft] = useState<NewTableDraft>(() =>
     createEmptyNewTableDraft(tables.length, t),
   );
@@ -597,14 +723,30 @@ export function FloorMapCanvas({
     LayoutIssue[] | null
   >(null);
   // Desfazer/refazer: histórico de snapshots do rascunho, só em memória.
-  const historyRef = useRef<{ past: EditorSnapshot[]; future: EditorSnapshot[] }>(
-    { past: [], future: [] },
-  );
+  const historyRef = useRef<{
+    past: EditorSnapshot[];
+    future: EditorSnapshot[];
+  }>({ past: [], future: [] });
   const [historySize, setHistorySize] = useState({ past: 0, future: 0 });
   const lastHistoryMarkRef = useRef({ key: "", at: 0 });
   const draftStateRef = useRef<EditorSnapshot>({ layouts: {}, objects: {} });
   const editorKeysRef = useRef<(event: KeyboardEvent) => void>(() => {});
-  const editorFitDoneRef = useRef(false);
+  const lastEditorFitViewportRef = useRef({
+    width: 0,
+    height: 0,
+    contentKey: "",
+  });
+
+  const closeCreateTableDialog = () => {
+    setShowCreateForm(false);
+    setNewTableCodeError(null);
+  };
+
+  useDialogLifecycle(
+    createTableDialogRef,
+    closeCreateTableDialog,
+    editorMode && showCreateForm,
+  );
 
   const activeMapQuery = useQuery({
     queryKey: ["floor-map", "active"],
@@ -647,11 +789,68 @@ export function FloorMapCanvas({
   }, [tables, activeMap]);
 
   const baseFloorObjects = useMemo(() => {
-    return (activeMap?.objects ?? [])
+    const persistedObjects = (activeMap?.objects ?? [])
       .filter(
-        (object) => !object.tableId && (object.type ?? "object") !== "table",
+        (object) =>
+          !object.tableId && safeFloorObjectType(object.type) !== "table",
       )
-      .map((object, index) => buildVisualObject(object, index, t));
+      .map((object) => ({
+        source: object as unknown as Record<string, unknown>,
+        legacyTopLeft: false,
+      }));
+    const mapData = toRecord(activeMap?.data);
+    const legacyFixedObjects = recordArray(mapData.fixedObjects).filter(
+      (object) => safeFloorObjectType(object.type) !== "table",
+    );
+    const legacyObjects = recordArray(mapData.objects).filter(
+      (object) => safeFloorObjectType(object.type) !== "table",
+    );
+    const singletonTypes = new Set([
+      "bar",
+      "kitchen",
+      "cashier",
+      "entrance",
+      "exit",
+    ]);
+    const shouldKeepLegacyObject = (source: Record<string, unknown>) => {
+      const type = safeFloorObjectType(source.type);
+      const label = stringFrom(source.label, "").trim().toLowerCase();
+
+      return !persistedObjects.some(({ source: persisted }) => {
+        const persistedType = safeFloorObjectType(persisted.type);
+        const persistedLabel = stringFrom(persisted.label, "")
+          .trim()
+          .toLowerCase();
+
+        return (
+          stringFrom(persisted.id, "") === stringFrom(source.id, "") ||
+          (persistedType === type &&
+            (singletonTypes.has(type) ||
+              (label.length > 0 && persistedLabel === label)))
+        );
+      });
+    };
+    const candidates = [
+      ...persistedObjects,
+      ...legacyFixedObjects
+        .filter(shouldKeepLegacyObject)
+        .map((source) => ({ source, legacyTopLeft: true })),
+      ...legacyObjects
+        .filter(shouldKeepLegacyObject)
+        .map((source) => ({ source, legacyTopLeft: true })),
+    ];
+    const seen = new Set<string>();
+
+    return candidates
+      .map(({ source, legacyTopLeft }, index) =>
+        buildVisualObject(source, index, t, legacyTopLeft),
+      )
+      .filter((object) => {
+        const key = `${object.id}:${object.type}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
   }, [activeMap, t]);
 
   // Mantem edicoes em andamento a salvo de refetches em tempo real: se ha mudancas
@@ -725,6 +924,7 @@ export function FloorMapCanvas({
 
   useEffect(() => {
     setNewTableDraft(createEmptyNewTableDraft(tables.length, t));
+    setNewTableCodeError(null);
   }, [tables.length, t]);
 
   useEffect(() => {
@@ -913,19 +1113,35 @@ export function FloorMapCanvas({
     });
   }, [selectedTable?.id]);
 
-  const stageSize = useMemo(() => {
-    const bounds = [...visualTables, ...visualObjects].map((item) => ({
-      left: item.x - item.width / 2,
-      right: item.x + item.width / 2,
-      top: item.y - item.height / 2,
-      bottom: item.y + item.height / 2,
-    }));
+  const itemBounds = useMemo(
+    () =>
+      [...visualTables, ...visualObjects].map((item) =>
+        centeredFloorItemBounds(item),
+      ),
+    [visualObjects, visualTables],
+  );
 
-    const maxX = bounds.length
-      ? Math.max(...bounds.map((item) => item.right))
+  const contentBounds = useMemo(
+    () =>
+      mergeFloorBounds(
+        itemBounds,
+        {
+          x: 0,
+          y: 0,
+          width: EMPTY_STAGE_WIDTH,
+          height: EMPTY_STAGE_HEIGHT,
+        },
+        itemBounds.length > 0 ? 24 : 0,
+      ),
+    [itemBounds],
+  );
+
+  const stageSize = useMemo(() => {
+    const maxX = itemBounds.length
+      ? Math.max(...itemBounds.map((item) => item.x + item.width))
       : 0;
-    const maxY = bounds.length
-      ? Math.max(...bounds.map((item) => item.bottom))
+    const maxY = itemBounds.length
+      ? Math.max(...itemBounds.map((item) => item.y + item.height))
       : 0;
     const contentWidth = Math.ceil(
       Math.max(maxX + STAGE_PADDING, STAGE_MIN_WIDTH),
@@ -949,7 +1165,7 @@ export function FloorMapCanvas({
       }
     }
 
-    if (bounds.length === 0) {
+    if (itemBounds.length === 0) {
       return {
         width: numberFrom(activeMap?.data?.width, EMPTY_STAGE_WIDTH),
         height: numberFrom(activeMap?.data?.height, EMPTY_STAGE_HEIGHT),
@@ -957,7 +1173,7 @@ export function FloorMapCanvas({
     }
 
     return { width: contentWidth, height: contentHeight };
-  }, [activeMap?.data, editorMode, visualObjects, visualTables]);
+  }, [activeMap?.data, editorMode, itemBounds]);
 
   const viewportHeight = useMemo(() => {
     const minHeight = editorMode ? 420 : 360;
@@ -970,9 +1186,7 @@ export function FloorMapCanvas({
           ) - 120,
         )
       : 520;
-    const preferredHeight = editorMode
-      ? maxHeight
-      : stageSize.height * zoom;
+    const preferredHeight = editorMode ? maxHeight : stageSize.height * zoom;
 
     return Math.round(clamp(preferredHeight, minHeight, maxHeight));
   }, [editorMode, stageSize.height, zoom]);
@@ -998,14 +1212,37 @@ export function FloorMapCanvas({
     tables.map((table) => table.floorArea?.name).filter(Boolean),
   ).size;
 
+  const editorFitCamera = useMemo<FloorCamera>(() => {
+    if (viewportSize.width === 0 || viewportSize.height === 0) {
+      return {
+        centerX: contentBounds.x + contentBounds.width / 2,
+        centerY: contentBounds.y + contentBounds.height / 2,
+        zoom: 1,
+      };
+    }
+
+    return fitFloorCamera({
+      content: contentBounds,
+      viewport: viewportSize,
+      fitRatio: 0.88,
+      minZoom: 0.34,
+      maxZoom: 1.6,
+    });
+  }, [contentBounds, viewportSize]);
+  const editorFitContentKey = `${activeMap?.id ?? "none"}:${activeMap?.version ?? 0}:${visualTables.length}:${visualObjects.length}`;
+
   const fitZoom = useMemo(() => {
     if (viewportSize.width === 0 || viewportSize.height === 0) return 1;
+
+    if (editorMode) return roundNumber(editorFitCamera.zoom);
 
     const horizontal = (viewportSize.width - 40) / stageSize.width;
     const vertical = (viewportSize.height - 40) / stageSize.height;
 
     return roundNumber(clamp(Math.min(horizontal, vertical), 0.34, 1.45));
   }, [
+    editorFitCamera.zoom,
+    editorMode,
     stageSize.width,
     stageSize.height,
     viewportSize.width,
@@ -1025,21 +1262,51 @@ export function FloorMapCanvas({
     if (!editorMode) setAutoFit(true);
   }, [editorMode]);
 
-  // Ao abrir o editor, encaixa a planta inteira uma única vez (sem prender o
-  // zoom manual do usuário depois disso).
+  // Ao abrir o editor (ou quando a área útil muda), enquadra os limites reais
+  // do conteúdo. Qualquer zoom manual desliga este comportamento.
   useEffect(() => {
     if (!editorMode) {
-      editorFitDoneRef.current = false;
+      lastEditorFitViewportRef.current = {
+        width: 0,
+        height: 0,
+        contentKey: "",
+      };
       return;
     }
 
-    if (editorFitDoneRef.current) return;
+    if (
+      !autoFit ||
+      activeMapQuery.isFetching ||
+      viewportSize.width === 0 ||
+      viewportSize.height === 0
+    ) {
+      return;
+    }
 
-    editorFitDoneRef.current = true;
-    // Padrão da casa: o editor SEMPRE abre em 70% (ajustável em seguida) —
-    // sem depender da medição do viewport, que pode atrasar.
-    setZoom(0.7);
-  }, [editorMode]);
+    const previous = lastEditorFitViewportRef.current;
+    if (
+      previous.width === viewportSize.width &&
+      previous.height === viewportSize.height &&
+      previous.contentKey === editorFitContentKey
+    ) {
+      return;
+    }
+
+    lastEditorFitViewportRef.current = {
+      ...viewportSize,
+      contentKey: editorFitContentKey,
+    };
+    const nextZoom = roundNumber(editorFitCamera.zoom);
+    setZoom(nextZoom);
+    scrollEditorToCamera(editorFitCamera, nextZoom, "auto");
+  }, [
+    activeMapQuery.isFetching,
+    autoFit,
+    editorFitCamera,
+    editorFitContentKey,
+    editorMode,
+    viewportSize,
+  ]);
 
   // Inteligencia operacional viva, derivada das mesas reais.
   const rankedTables = useMemo(() => {
@@ -1136,6 +1403,17 @@ export function FloorMapCanvas({
     return true;
   }
 
+  function validateNewTableCode(code: string) {
+    const normalized = code.trim().toLowerCase();
+    if (!normalized) return t("floor.canvas.messages.codeRequired");
+
+    return tables.some(
+      (table) => table.code.trim().toLowerCase() === normalized,
+    )
+      ? t("floor.canvas.messages.duplicateCode")
+      : null;
+  }
+
   async function handleCreateTable(event: FormEvent) {
     event.preventDefault();
 
@@ -1144,24 +1422,15 @@ export function FloorMapCanvas({
       return;
     }
 
-    if (!newTableDraft.code.trim()) {
-      setMessage(t("floor.canvas.messages.codeRequired"));
-      return;
-    }
-
-    const duplicate = tables.some(
-      (table) =>
-        table.code.trim().toLowerCase() ===
-        newTableDraft.code.trim().toLowerCase(),
-    );
-
-    if (duplicate) {
-      setMessage(t("floor.canvas.messages.duplicateCode"));
+    const codeError = validateNewTableCode(newTableDraft.code);
+    setNewTableCodeError(codeError);
+    if (codeError) {
       return;
     }
 
     setSaving(true);
     setMessage(null);
+    let createdTableId: string | null = null;
 
     try {
       const map = await ensureActiveMap();
@@ -1174,6 +1443,7 @@ export function FloorMapCanvas({
         minCapacity: Number(newTableDraft.minCapacity),
         sortOrder: tables.length + 1,
       });
+      createdTableId = table.id;
 
       const createdLayout: TableLayout = {
         x: snap(newTableDraft.x),
@@ -1220,6 +1490,7 @@ export function FloorMapCanvas({
         expectedVersion: Number(map.version),
         objects: normalizedCreate.objects,
         data: {
+          ...floorMapDataWithoutLegacyGeometry(map.data),
           version: Number(map.version) + 1,
           width: Math.max(
             stageSize.width,
@@ -1233,13 +1504,15 @@ export function FloorMapCanvas({
           objectsCount: normalizedCreate.objects.length,
         },
       });
+      // Daqui em diante a mesa e sua geometria foram confirmadas juntas.
+      createdTableId = null;
 
       setDraftLayouts((current) => ({
         ...current,
         [table.id]: createdLayout,
       }));
 
-      setShowCreateForm(false);
+      closeCreateTableDialog();
       setSelectedObjectId(null);
       setDirty(false);
       onSelectTable(table.id);
@@ -1248,6 +1521,19 @@ export function FloorMapCanvas({
 
       setMessage(t("floor.canvas.messages.tableCreated"));
     } catch (err) {
+      if (createdTableId) {
+        try {
+          await api.deleteTable(token, createdTableId);
+          createdTableId = null;
+        } catch (rollbackError) {
+          console.error(
+            "[floor-map] failed to compensate table creation:",
+            rollbackError,
+          );
+          setMessage(t("floor.canvas.messages.createRollbackError"));
+          return;
+        }
+      }
       if (await recoverFromLayoutConflict(err)) return;
       setMessage(
         err instanceof Error
@@ -1375,13 +1661,17 @@ export function FloorMapCanvas({
         ...tableObjects,
       ]);
       if (normalized.issues.length > 0) {
-        console.warn("[floor-map] tipos normalizados no save", normalized.issues);
+        console.warn(
+          "[floor-map] tipos normalizados no save",
+          normalized.issues,
+        );
       }
 
       await api.saveFloorMapLayout(token, map.id, {
         expectedVersion: Number(map.version),
         objects: normalized.objects,
         data: {
+          ...floorMapDataWithoutLegacyGeometry(map.data),
           version: Number(map.version) + 1,
           width: stageSize.width,
           height: stageSize.height,
@@ -1449,6 +1739,7 @@ export function FloorMapCanvas({
     setSelectedObjectId(null);
     setDirty(false);
     setShowCreateForm(false);
+    setNewTableCodeError(null);
     setMessage(null);
     historyRef.current = { past: [], future: [] };
     lastHistoryMarkRef.current = { key: "", at: 0 };
@@ -1768,6 +2059,7 @@ export function FloorMapCanvas({
       height: item.height,
       shape: item.shape,
     });
+    setNewTableCodeError(null);
     setShowCreateForm(true);
     setMessage(null);
   }
@@ -1785,7 +2077,10 @@ export function FloorMapCanvas({
     event: DragEvent<HTMLButtonElement>,
     item: LibraryItem,
   ) {
-    event.dataTransfer.setData(LIBRARY_DND_TYPE, JSON.stringify({ id: item.id }));
+    event.dataTransfer.setData(
+      LIBRARY_DND_TYPE,
+      JSON.stringify({ id: item.id }),
+    );
     event.dataTransfer.effectAllowed = "copy";
   }
 
@@ -1887,6 +2182,13 @@ export function FloorMapCanvas({
         return;
       }
 
+      if (key === "Escape") {
+        if (validationIssues) setValidationIssues(null);
+        else if (showCreateForm) closeCreateTableDialog();
+        else if (selectedObjectId) setSelectedObjectId(null);
+        return;
+      }
+
       if (inField) return;
 
       if (mod && (key === "z" || key === "Z")) {
@@ -1928,11 +2230,6 @@ export function FloorMapCanvas({
       } else if (key === "+" || key === "=") zoomBy(0.1);
       else if (key === "-") zoomBy(-0.1);
       else if (key === "0") fitStageToViewport();
-      else if (key === "Escape") {
-        if (validationIssues) setValidationIssues(null);
-        else if (showCreateForm) setShowCreateForm(false);
-        else if (selectedObjectId) setSelectedObjectId(null);
-      }
     };
   });
 
@@ -1941,9 +2238,39 @@ export function FloorMapCanvas({
     setZoom((current) => roundNumber(clamp(current + delta, 0.34, 1.6)));
   }
 
+  function scrollEditorToCamera(
+    camera: FloorCamera,
+    cameraZoom: number,
+    behavior: ScrollBehavior,
+  ) {
+    // Dois frames garantem que o wrapper já recebeu as dimensões do novo zoom
+    // antes de calcular os limites de scroll.
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        const viewport = viewportRef.current;
+        if (!viewport) return;
+
+        viewport.scrollTo({
+          left: camera.centerX * cameraZoom - viewport.clientWidth / 2,
+          top: camera.centerY * cameraZoom - viewport.clientHeight / 2,
+          behavior,
+        });
+      });
+    });
+  }
+
   function fitStageToViewport() {
     setAutoFit(true);
     setZoom(fitZoom);
+    if (editorMode) {
+      lastEditorFitViewportRef.current = {
+        ...viewportSize,
+        contentKey: editorFitContentKey,
+      };
+      scrollEditorToCamera(editorFitCamera, fitZoom, "smooth");
+      return;
+    }
+
     viewportRef.current?.scrollTo({ left: 0, top: 0, behavior: "smooth" });
   }
 
@@ -2439,7 +2766,10 @@ export function FloorMapCanvas({
               title={
                 libraryCollapsed
                   ? t("floor.editorShell.showLibrary", "Mostrar biblioteca (B)")
-                  : t("floor.editorShell.hideLibrary", "Recolher biblioteca (B)")
+                  : t(
+                      "floor.editorShell.hideLibrary",
+                      "Recolher biblioteca (B)",
+                    )
               }
             >
               {libraryCollapsed ? (
@@ -2449,7 +2779,9 @@ export function FloorMapCanvas({
               )}
             </button>
             <div className="editor-shell-title">
-              <strong>{t("floor.editorShell.title", "Editor de planta")}</strong>
+              <strong>
+                {t("floor.editorShell.title", "Editor de planta")}
+              </strong>
               <small>
                 {activeMap?.name ?? t("floor.common.mainArea")} ·{" "}
                 {t("floor.canvas.toolbar.layoutVersion", {
@@ -2572,7 +2904,10 @@ export function FloorMapCanvas({
                 type="button"
                 className="editor-shell-tool"
                 onClick={fitStageToViewport}
-                title={t("floor.editorShell.fit", "Encaixar a planta na tela (0)")}
+                title={t(
+                  "floor.editorShell.fit",
+                  "Encaixar a planta na tela (0)",
+                )}
               >
                 <Maximize2 size={15} />
               </button>
@@ -2618,10 +2953,7 @@ export function FloorMapCanvas({
                 min={4}
                 max={80}
                 aria-label={t("floor.canvas.hint.gridSizeAria")}
-                title={t(
-                  "floor.editorShell.gridSize",
-                  "Tamanho da grade (px)",
-                )}
+                title={t("floor.editorShell.gridSize", "Tamanho da grade (px)")}
                 value={gridSize}
                 onChange={(event) => setGridSize(Number(event.target.value))}
               />
@@ -2778,27 +3110,29 @@ export function FloorMapCanvas({
       )}
 
       {editorMode && showCreateForm && (
-        <div
-          className="editor-shell-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label={t("floor.canvas.create.title")}
-        >
+        <div className="editor-shell-overlay" role="presentation">
           <form
             className="floor-create-card editor-shell-dialog"
             onSubmit={handleCreateTable}
+            ref={createTableDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="floor-create-table-title"
+            tabIndex={-1}
           >
             <div className="editor-shell-dialog-head">
               <div>
                 <span className="panel-kicker">
                   {t("floor.canvas.create.kicker")}
                 </span>
-                <strong>{t("floor.canvas.create.title")}</strong>
+                <strong id="floor-create-table-title">
+                  {t("floor.canvas.create.title")}
+                </strong>
               </div>
               <button
                 type="button"
                 className="editor-shell-tool"
-                onClick={() => setShowCreateForm(false)}
+                onClick={closeCreateTableDialog}
                 aria-label={t("floor.editorShell.close", "Fechar")}
                 title={t("floor.editorShell.close", "Fechar")}
               >
@@ -2809,14 +3143,38 @@ export function FloorMapCanvas({
             <label>
               {t("floor.canvas.create.code")}
               <input
+                autoFocus
+                data-autofocus
                 value={newTableDraft.code}
-                onChange={(event) =>
+                aria-invalid={Boolean(newTableCodeError)}
+                aria-describedby={
+                  newTableCodeError
+                    ? "floor-create-table-code-error"
+                    : undefined
+                }
+                onBlur={() =>
+                  setNewTableCodeError(validateNewTableCode(newTableDraft.code))
+                }
+                onChange={(event) => {
+                  const code = event.target.value;
                   setNewTableDraft((current) => ({
                     ...current,
-                    code: event.target.value,
-                  }))
-                }
+                    code,
+                  }));
+                  setNewTableCodeError(
+                    code.trim() ? validateNewTableCode(code) : null,
+                  );
+                }}
               />
+              {newTableCodeError && (
+                <span
+                  id="floor-create-table-code-error"
+                  className="editor-shell-field-error"
+                  role="alert"
+                >
+                  {newTableCodeError}
+                </span>
+              )}
             </label>
 
             <label>
@@ -2888,10 +3246,15 @@ export function FloorMapCanvas({
               )}
             </p>
 
-            <button type="submit" disabled={saving}>
-              <Plus size={16} />
-              {t("floor.canvas.create.submit")}
-            </button>
+            <div className="editor-shell-dialog-actions">
+              <button type="button" onClick={closeCreateTableDialog}>
+                {t("floor.editorShell.cancel", "Cancelar")}
+              </button>
+              <button type="submit" className="is-primary" disabled={saving}>
+                <Plus size={16} />
+                {t("floor.canvas.create.submit")}
+              </button>
+            </div>
           </form>
         </div>
       )}
@@ -2908,7 +3271,10 @@ export function FloorMapCanvas({
           actions={[
             {
               id: "cancel",
-              label: t("floor.editorShell.validation.keepEditing", "Continuar editando"),
+              label: t(
+                "floor.editorShell.validation.keepEditing",
+                "Continuar editando",
+              ),
               tone: "neutral",
               onSelect: () => setDeleteConfirmOpen(false),
             },
@@ -2933,7 +3299,10 @@ export function FloorMapCanvas({
           actions={[
             {
               id: "stay",
-              label: t("floor.editorShell.validation.keepEditing", "Continuar editando"),
+              label: t(
+                "floor.editorShell.validation.keepEditing",
+                "Continuar editando",
+              ),
               tone: "neutral",
               onSelect: () => setExitConfirmOpen(false),
             },
@@ -3023,10 +3392,7 @@ export function FloorMapCanvas({
             </ul>
 
             <div className="editor-shell-dialog-actions">
-              <button
-                type="button"
-                onClick={() => setValidationIssues(null)}
-              >
+              <button type="button" onClick={() => setValidationIssues(null)}>
                 {t(
                   "floor.editorShell.validation.keepEditing",
                   "Continuar editando",
@@ -4192,7 +4558,6 @@ export function FloorMapCanvas({
                     </div>
                   </>
                 )}
-
               </div>
             ) : (
               <div className="floor-inspector-empty">
@@ -4529,46 +4894,87 @@ function buildVisualTable(
   const mapObject =
     activeMap?.objects?.find(
       (object) =>
-        object.tableId === table.id && (object.type ?? "table") === "table",
+        object.tableId === table.id &&
+        (object.type == null || safeFloorObjectType(object.type) === "table"),
     ) ?? null;
 
-  const tableObject = table.floorObjects?.[0] ?? null;
-  const object = mapObject ?? tableObject;
+  const tableObject =
+    table.floorObjects?.find(
+      (object) =>
+        object.floorMapId === activeMap?.id &&
+        (object.tableId === table.id || !object.tableId) &&
+        (object.type == null || safeFloorObjectType(object.type) === "table"),
+    ) ?? null;
+  const legacyObject = recordArray(toRecord(activeMap?.data).objects).find(
+    (object) => {
+      if (safeFloorObjectType(object.type) !== "table") return false;
+      if (stringFrom(object.tableId, "") === table.id) return true;
+
+      const tableCode = canonicalFloorTableCode(table.code);
+      return [object.tableCode, object.code, object.id].some(
+        (candidate) => canonicalFloorTableCode(candidate) === tableCode,
+      );
+    },
+  );
+  const object =
+    (mapObject as unknown as Record<string, unknown> | null) ??
+    (tableObject as unknown as Record<string, unknown> | null) ??
+    legacyObject ??
+    null;
+  const legacyTopLeft = Boolean(legacyObject && object === legacyObject);
   const metadata = toRecord(object?.metadata);
   const fallback = fallbackPosition(index);
+  const width = numberFrom(object?.width, fallback.width);
+  const height = numberFrom(object?.height, fallback.height);
+  const rawX = numberFrom(object?.x, fallback.x);
+  const rawY = numberFrom(object?.y, fallback.y);
 
   return {
     table,
-    x: numberFrom(object?.x, fallback.x),
-    y: numberFrom(object?.y, fallback.y),
-    width: numberFrom(object?.width, fallback.width),
-    height: numberFrom(object?.height, fallback.height),
+    x: rawX + (legacyTopLeft ? width / 2 : 0),
+    y: rawY + (legacyTopLeft ? height / 2 : 0),
+    width,
+    height,
     rotation: numberFrom(object?.rotation, 0),
     zIndex: numberFrom(object?.zIndex, index + 10),
-    shape: stringFrom(metadata.shape, fallback.shape),
+    shape: stringFrom(
+      metadata.shape,
+      stringFrom(object?.shape, fallback.shape),
+    ),
     locked: Boolean(object?.locked),
     hasRealObject: Boolean(object),
   };
 }
 
 function buildVisualObject(
-  object: FloorObject,
+  object: Record<string, unknown>,
   index: number,
   t: TFunction,
+  legacyTopLeft = false,
 ): FloorObjectLayout {
-  const type = object.type ?? "object";
+  const type = safeFloorObjectType(object.type);
+  const width = numberFrom(
+    object.width,
+    type === "wall" || type === "divider" ? 220 : 120,
+  );
+  const height = numberFrom(
+    object.height,
+    type === "wall" || type === "divider" ? 18 : 64,
+  );
+  const rawX = numberFrom(object.x, 180 + index * 24);
+  const rawY = numberFrom(object.y, 180 + index * 24);
 
   return {
-    id: object.id,
+    id: stringFrom(object.id, `legacy-${type}-${index}`),
     type,
     label:
-      object.label ??
-      objectTypeLabelOf(t, type) ??
+      stringFrom(object.label, "") ||
+      objectTypeLabelOf(t, type) ||
       t("floor.common.objectFallback"),
-    x: numberFrom(object.x, 180 + index * 24),
-    y: numberFrom(object.y, 180 + index * 24),
-    width: numberFrom(object.width, 120),
-    height: numberFrom(object.height, 64),
+    x: rawX + (legacyTopLeft ? width / 2 : 0),
+    y: rawY + (legacyTopLeft ? height / 2 : 0),
+    width,
+    height,
     rotation: numberFrom(object.rotation, 0),
     zIndex: numberFrom(object.zIndex, index + 1),
     locked: Boolean(object.locked),
@@ -4789,6 +5195,41 @@ function toRecord(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
+function floorMapDataWithoutLegacyGeometry(value: unknown) {
+  const preserved = { ...toRecord(value) };
+  delete preserved.objects;
+  delete preserved.fixedObjects;
+  return preserved;
+}
+
+function recordArray(value: unknown): Record<string, unknown>[] {
+  return Array.isArray(value)
+    ? value.filter(
+        (entry): entry is Record<string, unknown> =>
+          Boolean(entry) && typeof entry === "object" && !Array.isArray(entry),
+      )
+    : [];
+}
+
+function safeFloorObjectType(value: unknown) {
+  const type = stringFrom(value, "object")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, "");
+
+  return type || "object";
+}
+
+function canonicalFloorTableCode(value: unknown) {
+  const normalized = String(value ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/^(table|mesa)[\s_-]*/, "")
+    .replace(/[^a-z0-9]/g, "");
+
+  return /^\d+$/.test(normalized) ? String(Number(normalized)) : normalized;
+}
+
 function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max);
 }
@@ -4861,7 +5302,9 @@ function EditorOperationPreview({
       width: stageSize.width,
       height: stageSize.height,
       areas: visualObjects
-        .filter((object) => normalizeFloorObjectType(object.type).type === "area")
+        .filter(
+          (object) => normalizeFloorObjectType(object.type).type === "area",
+        )
         .map((object) => ({
           id: object.id,
           label: object.label ?? "",
@@ -4884,7 +5327,9 @@ function EditorOperationPreview({
         persisted: true,
       })),
       objects: visualObjects
-        .filter((object) => normalizeFloorObjectType(object.type).type !== "area")
+        .filter(
+          (object) => normalizeFloorObjectType(object.type).type !== "area",
+        )
         .map((object) => {
           const { type } = normalizeFloorObjectType(object.type);
           return {
@@ -4916,8 +5361,7 @@ function EditorOperationPreview({
         id: item.table.id,
         code: item.table.code,
         name:
-          item.table.name ??
-          t("floor.common.table", { code: item.table.code }),
+          item.table.name ?? t("floor.common.table", { code: item.table.code }),
         areaName: "",
         statusKey: state.status.toLowerCase().replaceAll("_", "-"),
         stateKey:
@@ -4964,7 +5408,10 @@ function EditorOperationPreview({
       <header className="floor-editor-preview-bar">
         <Eye size={16} aria-hidden="true" />
         <strong>
-          {t("floor.editorShell.previewHeading", "Pré-visualização operacional")}
+          {t(
+            "floor.editorShell.previewHeading",
+            "Pré-visualização operacional",
+          )}
         </strong>
         <span>
           {t(
@@ -4985,6 +5432,7 @@ function EditorOperationPreview({
           viewMode="operation"
           selectedTableId={null}
           movements={[]}
+          cameraStorageIdentity="editor-operation-preview"
           dimmedTableIds={EMPTY_TABLE_ID_SET}
           onSelectTable={() => undefined}
           onOpenTable={() => undefined}
