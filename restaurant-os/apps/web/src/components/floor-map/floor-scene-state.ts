@@ -25,7 +25,7 @@ export type FloorSceneAction =
   | { type: "geometry"; bounds: FloorSceneBounds }
   | { type: "telemetry"; version: number };
 
-export const FLOOR_CAMERA_MIN_ZOOM = 0.72;
+export const FLOOR_CAMERA_MIN_ZOOM = 0.7;
 export const FLOOR_CAMERA_MAX_ZOOM = 2.4;
 
 function finiteDimension(value: number) {

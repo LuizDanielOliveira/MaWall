@@ -1,10 +1,13 @@
 import {
   ArrowRight,
+  Banknote,
+  BellRing,
   Check,
-  Clock3,
+  ChefHat,
+  Droplets,
   Layers3,
+  Lock,
   Maximize2,
-  Move,
   ScanLine,
   Users,
   X,
@@ -89,6 +92,17 @@ export type SalonTableTelemetry = Readonly<{
   billLabel: string;
   /** Segunda linha do nó, já resolvida por estado (spec: mesa operacional). */
   detailLabel: string;
+  /** Estado OPERACIONAL derivado (inclui produção/pronto, além do status). */
+  stateKey:
+    | "free"
+    | "occupied"
+    | "waiting"
+    | "producing"
+    | "ready"
+    | "payment"
+    | "cleaning"
+    | "blocked"
+    | "attention";
   occupied: boolean;
   free: boolean;
   attention: boolean;
@@ -121,6 +135,142 @@ export type SalonQuickAction = Readonly<{
   run: () => void;
 }>;
 
+/** Rastro breve do modo Fluxo (mesa → cozinha/caixa) — some sozinho. */
+export type SalonFlowTrail = Readonly<{
+  id: string;
+  fromTableId: string;
+  toObjectId: string;
+}>;
+
+/** Ícone do estado operacional — estado nunca é só cor (a11y). */
+const STATE_ICONS: Partial<
+  Record<SalonTableTelemetry["stateKey"], typeof Users>
+> = {
+  occupied: Users,
+  waiting: BellRing,
+  producing: ChefHat,
+  ready: Check,
+  payment: Banknote,
+  cleaning: Droplets,
+  blocked: Lock,
+};
+
+/**
+ * Detalhes arquitetônicos por tipo (spec: bar/cozinha/caixa não são cards
+ * cinza). Desenhados no espaço local do objeto (origem no centro).
+ */
+function architectureFor(
+  type: string,
+  width: number,
+  height: number,
+): ReactNode {
+  const w = width / 2;
+  const h = height / 2;
+  const horizontal = width >= height;
+
+  switch (type) {
+    case "bar": {
+      // Balcão linear + pontos de estação ao longo da borda de serviço.
+      const dots = [-0.5, 0, 0.5].map((f) => (
+        <circle
+          key={f}
+          className="salon-arch-station"
+          cx={horizontal ? f * width * 0.7 : w - 12}
+          cy={horizontal ? h - 12 : f * height * 0.7}
+          r={3.2}
+        />
+      ));
+      return (
+        <>
+          <line
+            className="salon-arch-counter"
+            x1={horizontal ? -w + 12 : -w + 16}
+            y1={horizontal ? h - 20 : -h + 12}
+            x2={horizontal ? w - 12 : -w + 16}
+            y2={horizontal ? h - 20 : h - 12}
+          />
+          {dots}
+        </>
+      );
+    }
+    case "kitchen":
+      // Área técnica com o PASSE indicado na borda voltada ao salão.
+      return (
+        <rect
+          className="salon-arch-pass"
+          x={horizontal ? -w * 0.6 : w - 14}
+          y={horizontal ? h - 12 : -h * 0.6}
+          width={horizontal ? width * 0.6 : 9}
+          height={horizontal ? 9 : height * 0.6}
+          rx={4}
+        />
+      );
+    case "cashier":
+      // Balcão compacto com terminal.
+      return (
+        <rect
+          className="salon-arch-terminal"
+          x={w - 16}
+          y={-h + 7}
+          width={9}
+          height={7}
+          rx={2}
+        />
+      );
+    case "reception":
+      // Balcão de recepção + espera.
+      return (
+        <>
+          <line
+            className="salon-arch-counter"
+            x1={-w * 0.55}
+            y1={h - 14}
+            x2={w * 0.55}
+            y2={h - 14}
+          />
+          <circle className="salon-arch-station" cx={-w * 0.35} cy={-h * 0.25} r={3} />
+          <circle className="salon-arch-station" cx={w * 0.35} cy={-h * 0.25} r={3} />
+        </>
+      );
+    case "entrance":
+    case "door": {
+      // Símbolo arquitetônico: batentes + folha + arco de abertura.
+      const r = Math.min(h * 1.6, w * 0.6);
+      return (
+        <>
+          <line
+            className="salon-arch-jamb"
+            x1={-w * 0.6}
+            y1={-4}
+            x2={-w * 0.6}
+            y2={4}
+          />
+          <line
+            className="salon-arch-jamb"
+            x1={0}
+            y1={-4}
+            x2={0}
+            y2={4}
+          />
+          <line
+            className="salon-arch-leaf"
+            x1={-w * 0.6}
+            y1={0}
+            x2={-w * 0.6}
+            y2={-r}
+          />
+          <path
+            className="salon-arch-swing"
+            d={`M ${-w * 0.6} ${-r} A ${r} ${r} 0 0 1 0 0`}
+          />
+        </>
+      );
+    }
+    default:
+      return null;
+  }
+}
+
 type SalonLiveSceneProps = {
   geometry: SalonSceneGeometry;
   telemetry: ReadonlyMap<string, SalonTableTelemetry>;
@@ -128,11 +278,18 @@ type SalonLiveSceneProps = {
   viewMode: "operation" | "xray" | "heatmap";
   selectedTableId: string | null;
   movements: readonly SalonMovement[];
-  quickActions: readonly SalonQuickAction[];
   /** Mesas fora do foco atual (spotlight) — renderizadas esmaecidas. */
   dimmedTableIds: ReadonlySet<string>;
-  /** Modo Fluxo: mesas com atividade recente ganham um rastro discreto. */
+  /** Mesas com atividade/mudança recente ganham um rastro discreto. */
   pulsingTableIds?: ReadonlySet<string>;
+  /** Linhas breves mesa→cozinha/caixa (somem sozinhas). */
+  flowTrails?: readonly SalonFlowTrail[];
+  /** Tela cheia: permite o quick view mínimo ancorado à mesa. */
+  quickView?: boolean;
+  /** Drawer lateral aberto: a planta cede espaço e reenquadra suave. */
+  drawerOpen?: boolean;
+  /** Incremento externo dispara "Enquadrar" (botão Ajustar da toolbar). */
+  fitNonce?: number;
   onSelectTable: (tableId: string | null) => void;
   onOpenTable: (tableId: string) => void;
   onOpenMovementQueue: () => void;
@@ -181,9 +338,12 @@ export function SalonLiveScene({
   viewMode,
   selectedTableId,
   movements,
-  quickActions,
   dimmedTableIds,
   pulsingTableIds,
+  flowTrails,
+  quickView,
+  drawerOpen,
+  fitNonce,
   onSelectTable,
   onOpenTable,
   onOpenMovementQueue,
@@ -253,6 +413,7 @@ export function SalonLiveScene({
       delta = Math.max(-240, Math.min(240, delta));
       const nextZoom = clampFloorZoom(camera.zoom * Math.exp(-delta * 0.0016));
       if (nextZoom === camera.zoom) return;
+      userAdjustedRef.current = true;
       const ratio = camera.zoom / nextZoom;
       dispatch({
         type: "camera",
@@ -268,6 +429,78 @@ export function SalonLiveScene({
   useEffect(() => {
     dispatch({ type: "select", tableId: selectedTableId });
   }, [selectedTableId]);
+
+  // ---- Fit-to-floor (spec: a planta preenche a área útil) ------------------
+  // Bounding box do CONTEÚDO real (mesas + objetos + áreas), não do canvas
+  // persistido — plantas editadas num canvas grande não viram "folha vazia".
+  const contentBox = useMemo(() => {
+    let minX = Number.POSITIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+    const grow = (x: number, y: number, w: number, h: number) => {
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x + w);
+      maxY = Math.max(maxY, y + h);
+    };
+    for (const table of geometry.tables) {
+      grow(table.x, table.y, table.width, table.height);
+    }
+    for (const object of geometry.objects) {
+      grow(object.x, object.y, object.width, object.height);
+    }
+    for (const area of geometry.areas) {
+      grow(area.x, area.y, area.width, area.height);
+    }
+    if (!Number.isFinite(minX)) {
+      return { x: 0, y: 0, width: geometry.width, height: geometry.height };
+    }
+    // Padding operacional entre 24 e 48 conforme o tamanho do conteúdo.
+    const pad = Math.min(48, Math.max(24, (maxX - minX) * 0.04));
+    return {
+      x: Math.max(0, minX - pad),
+      y: Math.max(0, minY - pad),
+      width: Math.min(geometry.width, maxX - minX + pad * 2),
+      height: Math.min(geometry.height, maxY - minY + pad * 2),
+    };
+  }, [geometry]);
+
+  // Zoom/pan manual do usuário é preservado; o auto-fit só governa até o
+  // primeiro gesto (e volta a governar quando ele toca em "Enquadrar").
+  const userAdjustedRef = useRef(false);
+
+  const fitToContent = useCallback(() => {
+    const zoom = clampFloorZoom(
+      Math.min(
+        scene.bounds.width / Math.max(1, contentBox.width),
+        scene.bounds.height / Math.max(1, contentBox.height),
+      ),
+    );
+    dispatch({
+      type: "camera",
+      centerX: contentBox.x + contentBox.width / 2,
+      centerY: contentBox.y + contentBox.height / 2,
+      zoom,
+    });
+  }, [contentBox, scene.bounds.width, scene.bounds.height]);
+
+  // Padrão da casa: a página SEMPRE inicia em 70%, centrada no conteúdo.
+  // "Enquadrar", 1:1 e os zooms ficam por conta do operador depois disso.
+  const frameInitial = useCallback(() => {
+    dispatch({
+      type: "camera",
+      centerX: contentBox.x + contentBox.width / 2,
+      centerY: contentBox.y + contentBox.height / 2,
+      zoom: clampFloorZoom(0.7),
+    });
+  }, [contentBox]);
+
+  // O viewBox depende só do conteúdo (o SVG escala sozinho com o container),
+  // então basta re-enquadrar quando a geometria muda e o usuário não navegou.
+  useEffect(() => {
+    if (!userAdjustedRef.current) frameInitial();
+  }, [frameInitial]);
 
   useEffect(() => {
     telemetryVersionRef.current += 1;
@@ -311,12 +544,16 @@ export function SalonLiveScene({
       if (!viewport || !node) return null;
       const rect = viewport.getBoundingClientRect();
       const nodeRect = node.getBoundingClientRect();
-      const x = nodeRect.left + nodeRect.width / 2 - rect.left;
+      // Detecção de borda: o quick view nunca pode ser cortado pelo header
+      // ou pelas laterais do viewport.
+      const x = Math.min(
+        rect.width - 130,
+        Math.max(130, nodeRect.left + nodeRect.width / 2 - rect.left),
+      );
       const topY = nodeRect.top - rect.top;
-      const bottomY = nodeRect.bottom - rect.top;
-      // Open below when the command bar leaves no room above.
-      const below = topY < 168;
-      return { x, y: below ? bottomY : topY, below };
+      const bottomY = Math.min(rect.height - 12, nodeRect.bottom - rect.top);
+      const below = topY < 96;
+      return { x, y: below ? bottomY : Math.max(60, topY), below };
     };
     // Measure immediately, even before the animation frame loop starts.
     let last = measure();
@@ -425,8 +662,23 @@ export function SalonLiveScene({
   }
 
   const zoomTo = useCallback((zoom: number) => {
+    userAdjustedRef.current = true;
     dispatch({ type: "zoom", zoom });
   }, []);
+
+  const resetToFit = useCallback(() => {
+    userAdjustedRef.current = false;
+    fitToContent();
+  }, [fitToContent]);
+
+  // Botão "Ajustar" da toolbar (fora da cena) dispara o enquadramento.
+  const lastFitNonceRef = useRef(0);
+  useEffect(() => {
+    if ((fitNonce ?? 0) > lastFitNonceRef.current) {
+      lastFitNonceRef.current = fitNonce ?? 0;
+      resetToFit();
+    }
+  }, [fitNonce, resetToFit]);
 
   function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     if (event.button !== 0) return;
@@ -451,6 +703,7 @@ export function SalonLiveScene({
   function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
     const origin = panRef.current;
     if (!origin || origin.pointerId !== event.pointerId) return;
+    userAdjustedRef.current = true;
     const deltaX = -(event.clientX - origin.x) / origin.scale;
     const deltaY = -(event.clientY - origin.y) / origin.scale;
     origin.x = event.clientX;
@@ -504,15 +757,19 @@ export function SalonLiveScene({
     const amount = 90 / scene.camera.zoom;
     if (event.key === "ArrowLeft") {
       event.preventDefault();
+      userAdjustedRef.current = true;
       dispatch({ type: "pan", deltaX: -amount, deltaY: 0 });
     } else if (event.key === "ArrowRight") {
       event.preventDefault();
+      userAdjustedRef.current = true;
       dispatch({ type: "pan", deltaX: amount, deltaY: 0 });
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
+      userAdjustedRef.current = true;
       dispatch({ type: "pan", deltaX: 0, deltaY: -amount });
     } else if (event.key === "ArrowDown") {
       event.preventDefault();
+      userAdjustedRef.current = true;
       dispatch({ type: "pan", deltaX: 0, deltaY: amount });
     } else if (event.key === "+" || event.key === "=") {
       event.preventDefault();
@@ -522,7 +779,7 @@ export function SalonLiveScene({
       zoomTo(scene.camera.zoom - CAMERA_STEP);
     } else if (event.key === "0" || event.key === "Home") {
       event.preventDefault();
-      dispatch({ type: "fit" });
+      resetToFit();
     }
   }
 
@@ -535,7 +792,7 @@ export function SalonLiveScene({
   return (
     <div
       ref={viewportRef}
-      className="salon-map-viewport salon-live-viewport"
+      className={`salon-map-viewport salon-live-viewport${drawerOpen ? " has-drawer" : ""}`}
       data-floor-scene="svg"
       data-camera-x={scene.camera.centerX.toFixed(2)}
       data-camera-y={scene.camera.centerY.toFixed(2)}
@@ -561,7 +818,7 @@ export function SalonLiveScene({
       )}
 
       <svg
-        className="salon-live-scene"
+        className={`salon-live-scene zoom-${scene.camera.zoom < 0.95 ? "far" : scene.camera.zoom < 1.35 ? "mid" : "near"}`}
         data-floor-scene="svg-camera"
         data-camera-x={scene.camera.centerX.toFixed(2)}
         data-camera-y={scene.camera.centerY.toFixed(2)}
@@ -571,14 +828,6 @@ export function SalonLiveScene({
         aria-label={t("floor.scene.svgAria")}
       >
         <defs>
-          <pattern
-            id="salon-live-grid"
-            width="32"
-            height="32"
-            patternUnits="userSpaceOnUse"
-          >
-            <path d="M 32 0 L 0 0 0 32" className="salon-live-grid-line" />
-          </pattern>
           <filter
             id="salon-table-shadow"
             x="-35%"
@@ -589,22 +838,23 @@ export function SalonLiveScene({
             <feDropShadow dx="0" dy="5" stdDeviation="6" floodOpacity="0.12" />
           </filter>
         </defs>
+        {/* Piso sem moldura/grade: operação não é folha de editor. */}
         <rect
           className="salon-live-ground"
           x={0}
           y={0}
           width={geometry.width}
           height={geometry.height}
-          rx={30}
         />
+        {/* Perímetro arquitetônico abraça o CONTEÚDO, não o canvas inteiro. */}
         <rect
-          className="salon-live-grid"
-          x={0}
-          y={0}
-          width={geometry.width}
-          height={geometry.height}
-          rx={30}
-          fill="url(#salon-live-grid)"
+          className="salon-live-perimeter"
+          x={contentBox.x}
+          y={contentBox.y}
+          width={contentBox.width}
+          height={contentBox.height}
+          rx={10}
+          aria-hidden="true"
         />
 
         {geometry.areas.map((area) => (
@@ -644,6 +894,7 @@ export function SalonLiveScene({
                 height={object.height}
                 rx={slim ? Math.min(object.width, object.height) / 2 : 14}
               />
+              {!slim && architectureFor(object.type, object.width, object.height)}
               {!slim && (
                 <>
                   <text
@@ -665,6 +916,28 @@ export function SalonLiveScene({
                 </>
               )}
             </g>
+          );
+        })}
+
+        {/* Rastros do Fluxo: linha breve mesa→cozinha/caixa, sem loop. */}
+        {(flowTrails ?? []).map((trail) => {
+          const from = geometry.tables.find(
+            (table) => table.id === trail.fromTableId,
+          );
+          const to = geometry.objects.find(
+            (object) => object.id === trail.toObjectId,
+          );
+          if (!from || !to) return null;
+          return (
+            <line
+              key={trail.id}
+              className="salon-live-trail"
+              x1={from.x + from.width / 2}
+              y1={from.y + from.height / 2}
+              x2={to.x + to.width / 2}
+              y2={to.y + to.height / 2}
+              aria-hidden="true"
+            />
           );
         })}
 
@@ -692,6 +965,7 @@ export function SalonLiveScene({
                 className={[
                   "salon-live-table",
                   `status-${info.statusKey}`,
+                  `state-${info.stateKey}`,
                   `risk-${info.riskLevel}`,
                   selected ? "is-selected" : "",
                   info.attention ? "is-attention" : "",
@@ -755,40 +1029,58 @@ export function SalonLiveScene({
                   rx={radius}
                   filter="url(#salon-table-shadow)"
                 />
+                {/* Faixa fina de estado: cor sem transformar a mesa em borda. */}
+                <rect
+                  className="salon-live-table-band"
+                  x={-table.width / 2 + radius * 0.6}
+                  y={-table.height / 2 + 2.5}
+                  width={table.width - radius * 1.2}
+                  height={4}
+                  rx={2}
+                  aria-hidden="true"
+                />
                 <circle
                   className="salon-live-status-dot"
                   cx={-table.width / 2 + 14}
                   cy={-table.height / 2 + 14}
                   r={4}
                 />
-                <text
-                  className="salon-live-table-status"
-                  textAnchor="middle"
-                  y={-14}
-                >
-                  {info.statusLabel.toUpperCase()}
-                </text>
+                {(() => {
+                  const StateIcon = STATE_ICONS[info.stateKey];
+                  return StateIcon ? (
+                    <StateIcon
+                      className="salon-live-state-icon"
+                      size={11}
+                      x={-table.width / 2 + 21}
+                      y={-table.height / 2 + 8.5}
+                      aria-hidden="true"
+                    />
+                  ) : null;
+                })()}
+                {/* Hierarquia da spec: nome → ESTADO · pessoas → tempo. */}
                 <text
                   className="salon-live-table-name"
                   textAnchor="middle"
-                  y={4}
+                  y={-12}
                 >
                   {info.name}
                 </text>
                 <text
-                  className="salon-live-table-detail"
+                  className="salon-live-table-status"
                   textAnchor="middle"
-                  y={22}
+                  y={4}
                 >
-                  {info.detailLabel}
+                  {info.statusLabel.toUpperCase()}
+                  {info.occupied
+                    ? ` · ${info.partySize || 0}/${info.capacity}`
+                    : ""}
                 </text>
                 <text
-                  className="salon-live-table-capacity"
-                  textAnchor="end"
-                  x={table.width / 2 - 9}
-                  y={-table.height / 2 + 15}
+                  className="salon-live-table-detail"
+                  textAnchor="middle"
+                  y={20}
                 >
-                  {info.partySize || 0}/{info.capacity}
+                  {info.detailLabel}
                 </text>
                 {(info.ai || info.reserved) && (
                   <g
@@ -820,60 +1112,82 @@ export function SalonLiveScene({
         </g>
       </svg>
 
+      {/* Controles discretos: sem % permanente, sem cara de editor. */}
       <div
-        className="salon-live-camera"
+        className="salon-live-camera is-quiet"
         role="group"
         aria-label={t("floor.scene.cameraAria")}
       >
-        <span className="salon-live-camera-mode">
-          <Move size={14} aria-hidden="true" />
-          {t("floor.scene.navigate")}
-        </span>
         <button
           type="button"
           onClick={() => zoomTo(scene.camera.zoom - CAMERA_STEP)}
           disabled={scene.camera.zoom <= FLOOR_CAMERA_MIN_ZOOM}
           aria-label={t("floor.scene.zoomOut")}
+          title={t("floor.scene.zoomOut")}
         >
           <ZoomOut size={16} />
-        </button>
-        <button
-          type="button"
-          className="salon-live-camera-value"
-          onClick={() => dispatch({ type: "fit" })}
-          aria-label={t("floor.scene.zoomAria", {
-            percent: Math.round(scene.camera.zoom * 100),
-          })}
-        >
-          {Math.round(scene.camera.zoom * 100)}%
         </button>
         <button
           type="button"
           onClick={() => zoomTo(scene.camera.zoom + CAMERA_STEP)}
           disabled={scene.camera.zoom >= FLOOR_CAMERA_MAX_ZOOM}
           aria-label={t("floor.scene.zoomIn")}
+          title={t("floor.scene.zoomIn")}
         >
           <ZoomIn size={16} />
         </button>
         <button
           type="button"
+          onClick={() => zoomTo(1)}
+          title={t("floor.scene.zoomHundred")}
+          aria-label={t("floor.scene.zoomHundred")}
+        >
+          <span className="salon-live-camera-hundred">1:1</span>
+        </button>
+        {scene.selectedTableId && (
+          <button
+            type="button"
+            onClick={() => {
+              const target = geometry.tables.find(
+                (table) => table.id === scene.selectedTableId,
+              );
+              if (!target) return;
+              dispatch({
+                type: "camera",
+                centerX: target.x + target.width / 2,
+                centerY: target.y + target.height / 2,
+                zoom: Math.max(scene.camera.zoom, 1.2),
+              });
+            }}
+            title={t("floor.scene.centerSelected")}
+            aria-label={t("floor.scene.centerSelected")}
+          >
+            <ScanLine size={15} />
+          </button>
+        )}
+        <button
+          type="button"
           className="salon-live-camera-fit"
-          onClick={() => dispatch({ type: "fit" })}
-          title={t("floor.scene.fit")}
-          aria-label={t("floor.scene.fit")}
+          onClick={resetToFit}
+          title={`${t("floor.scene.fit")} · ${Math.round(scene.camera.zoom * 100)}%`}
+          aria-label={t("floor.scene.zoomAria", {
+            percent: Math.round(scene.camera.zoom * 100),
+          })}
         >
           <Maximize2 size={15} />
-          {t("floor.scene.fit")}
         </button>
       </div>
 
-      {selectedTelemetry && selectedGeometry && popoverPos && (
+      {/* Quick view MÍNIMO (só em tela cheia): status + tempo, nunca um card
+          duplicando o drawer. No integrado a seleção mostra apenas o halo. */}
+      {quickView && selectedTelemetry && selectedGeometry && popoverPos && (
         <aside
-          className={`salon-live-inspector is-anchored${popoverPos.below ? " is-below" : ""}`}
+          className={`salon-live-inspector is-mini is-anchored${popoverPos.below ? " is-below" : ""}`}
           style={
             {
               "--salon-inspector-x": `${popoverPos.x}px`,
               "--salon-inspector-y": `${popoverPos.y}px`,
+              "--table-tone": selectedTelemetry.tone,
             } as CSSProperties
           }
           data-floor-inspector={selectedTelemetry.id}
@@ -881,99 +1195,21 @@ export function SalonLiveScene({
             name: selectedTelemetry.name,
           })}
         >
-          <header>
-            <span
-              className="salon-live-inspector-code"
-              style={
-                { "--table-tone": selectedTelemetry.tone } as CSSProperties
-              }
-            >
-              {selectedTelemetry.code}
-            </span>
-            <span className="salon-live-inspector-title">
-              <small>{selectedTelemetry.statusLabel}</small>
-              <strong>{selectedTelemetry.name}</strong>
-              <em>{selectedTelemetry.areaName}</em>
-            </span>
-            <button
-              type="button"
-              data-floor-inspector-close
-              onClick={closeInspector}
-              aria-label={t("floor.scene.inspectorClose")}
-            >
-              <X size={17} />
-            </button>
-          </header>
-          <div className="salon-live-inspector-metrics">
-            <span>
-              <Users size={14} aria-hidden="true" />
-              <small>{t("floor.common.peopleLabel")}</small>
-              <strong>
-                {selectedTelemetry.partySize || 0}/{selectedTelemetry.capacity}
-              </strong>
-            </span>
-            <span>
-              <Clock3 size={14} aria-hidden="true" />
-              <small>{t("floor.common.timeLabel")}</small>
-              <strong>
-                {selectedTelemetry.occupied
-                  ? selectedTelemetry.elapsedLabel
-                  : t("floor.common.freeLabel")}
-              </strong>
-            </span>
-            <span>
-              <small>{t("floor.common.billLabel")}</small>
-              <strong>{selectedTelemetry.billLabel}</strong>
-            </span>
-          </div>
-          {selectedTelemetry.customerName && selectedTelemetry.showCustomer && (
-            <div className="salon-live-inspector-customer">
-              {t("floor.scene.servingPrefix")}{" "}
-              <strong>{selectedTelemetry.customerName}</strong>
-            </div>
-          )}
-          <div className="salon-live-inspector-signal" aria-live="polite">
-            <span className={`level-${selectedTelemetry.riskLevel}`}>
-              {selectedTelemetry.riskLevel === "calm"
-                ? t("floor.risk.calm")
-                : t("floor.risk.attention", {
-                    score: selectedTelemetry.riskScore,
-                  })}
-            </span>
-            {selectedTelemetry.predictionLabel && (
-              <small>{selectedTelemetry.predictionLabel}</small>
-            )}
-          </div>
-          {quickActions.length > 0 && (
-            <div
-              className="salon-live-inspector-quick"
-              role="group"
-              aria-label={t("floor.quick.eyebrow")}
-            >
-              {quickActions.map((action) => (
-                <button
-                  key={action.id}
-                  type="button"
-                  className={`salon-live-quick-action is-${action.tone}`}
-                  onClick={action.run}
-                >
-                  {action.icon}
-                  <span>{action.label}</span>
-                </button>
-              ))}
-            </div>
-          )}
+          <span className="salon-live-inspector-code">
+            {selectedTelemetry.code}
+          </span>
+          <span className="salon-live-inspector-mini-copy">
+            <strong>{selectedTelemetry.statusLabel}</strong>
+            <small>{selectedTelemetry.detailLabel}</small>
+          </span>
           <button
             type="button"
-            className="salon-live-inspector-open"
-            onClick={() => onOpenTable(selectedTelemetry.id)}
+            data-floor-inspector-close
+            onClick={closeInspector}
+            aria-label={t("floor.scene.inspectorClose")}
           >
-            {selectedTelemetry.free
-              ? t("floor.common.openService")
-              : t("floor.scene.operateTable")}
-            <ArrowRight size={16} />
+            <X size={14} />
           </button>
-          <span className="salon-live-inspector-arrow" aria-hidden="true" />
         </aside>
       )}
 
@@ -986,9 +1222,13 @@ export function SalonLiveScene({
           data-floor-movement-dock
           onClick={() => setDockOpen(true)}
           aria-expanded={false}
+          aria-label={t("floor.scene.radarPill", { count: movements.length })}
+          title={t("floor.scene.radarPill", { count: movements.length })}
         >
           <ScanLine size={14} aria-hidden="true" />
-          {t("floor.scene.radarPill", { count: movements.length })}
+          {/* Sem eventos, o radar recolhe num botão mínimo — zero espaço morto. */}
+          {movements.length > 0 &&
+            t("floor.scene.radarPill", { count: movements.length })}
         </button>
       ) : (
         <section

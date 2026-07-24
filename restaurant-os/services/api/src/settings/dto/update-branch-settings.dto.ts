@@ -4,8 +4,10 @@ import {
   IsInt,
   IsNumber,
   IsOptional,
+  Matches,
   Max,
   Min,
+  ValidateIf,
 } from 'class-validator';
 
 export class UpdateBranchSettingsDto {
@@ -115,4 +117,12 @@ export class UpdateBranchSettingsDto {
   // Segurança
   @IsOptional() @IsInt() @Min(0) @Max(1440) sessionTimeoutMinutes?: number;
   @IsOptional() @IsBoolean() requireStrongPassword?: boolean;
+
+  // Personalização — hex #rrggbb, ou null para voltar ao coral padrão.
+  @IsOptional()
+  @ValidateIf((_object, value) => value !== null)
+  @Matches(/^#[0-9a-fA-F]{6}$/, {
+    message: 'accentColor deve ser um hex #rrggbb.',
+  })
+  accentColor?: string | null;
 }

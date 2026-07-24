@@ -4,6 +4,7 @@ import i18n, { setAppLanguage } from "../i18n";
 import { useAuth } from "../auth/auth-context";
 import { api, type BranchSettings } from "../lib/api";
 import { configureFormatting } from "../ui/formatters";
+import { applyAccentColor } from "../design-system/v2/accent-runtime";
 
 type BranchSettingsContextValue = {
   settings: BranchSettings | null;
@@ -53,6 +54,12 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       }
     }
   }, [settings?.locale]);
+
+  // Personalização: aplica a cor do sistema da filial (null = coral padrão).
+  // Propaga no save porque a SettingsCenter atualiza a mesma queryKey.
+  useEffect(() => {
+    applyAccentColor(settings?.accentColor ?? null);
+  }, [settings?.accentColor]);
 
   // Remonta a arvore quando a regionalizacao muda, garantindo que todo valor
   // ja formatado (datas, dinheiro) seja recalculado com a nova config.

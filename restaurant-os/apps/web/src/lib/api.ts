@@ -541,7 +541,17 @@ export type OperationalAlert = {
   target: OperationalAlertTarget;
   createdAt: string;
   acknowledgedAt: string | null;
+  acknowledgedBy: string | null;
   resolvedAt: string | null;
+  resolvedBy: string | null;
+  // Torre de controle: responsável, adiamento, nota, motivo/auto da resolução.
+  assignedTo: string | null;
+  assignedAt: string | null;
+  snoozedUntil: string | null;
+  snoozedBy: string | null;
+  note: string | null;
+  resolvedReason: string | null;
+  autoResolved: boolean;
 };
 
 export type OperationalAlertContext = {
@@ -1368,6 +1378,8 @@ export type BranchSettings = {
   enableBrowserNotifications: boolean;
   sessionTimeoutMinutes: number;
   requireStrongPassword: boolean;
+  /** Personalização: cor de ação do sistema (hex #rrggbb). null = coral padrão. */
+  accentColor: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -5346,11 +5358,43 @@ export const api = {
       },
     );
   },
-  dismissAlert(token: string, id: string) {
+  dismissAlert(token: string, id: string, reason?: string) {
     return apiFetch<OperationalAlert>(`/operational-alerts/${id}/dismiss`, {
       method: "PATCH",
       token,
+      body: reason ? { reason } : undefined,
     });
+  },
+  /** Atribui um responsável (userId) ou remove (null). */
+  assignAlert(token: string, id: string, assignedTo: string | null) {
+    return apiFetch<OperationalAlert>(`/operational-alerts/${id}/assign`, {
+      method: "PATCH",
+      token,
+      body: { assignedTo },
+    });
+  },
+  /** Adia até o ISO informado (null = retomar agora). */
+  snoozeAlert(token: string, id: string, until: string | null) {
+    return apiFetch<OperationalAlert>(`/operational-alerts/${id}/snooze`, {
+      method: "PATCH",
+      token,
+      body: { until },
+    });
+  },
+  /** Adiciona/atualiza a observação do operador (string vazia limpa). */
+  noteAlert(token: string, id: string, note: string) {
+    return apiFetch<OperationalAlert>(`/operational-alerts/${id}/note`, {
+      method: "PATCH",
+      token,
+      body: { note },
+    });
+  },
+  /** Usuários da filial que podem receber a atribuição de uma ocorrência. */
+  alertAssignableUsers(token: string) {
+    return apiFetch<Array<{ id: string; name: string }>>(
+      "/operational-alerts/assignable-users",
+      { token },
+    );
   },
 
   reportOverview(token: string, range: ReportRange) {

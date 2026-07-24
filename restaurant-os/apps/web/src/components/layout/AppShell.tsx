@@ -5,22 +5,22 @@ import {
   Brain as Bot,
   CalendarDays,
   ChefHat,
-  ChevronRight as CaretRight,
   ClipboardList,
   CreditCard,
-  Ellipsis as DotsThreeOutline,
-  History as ClockClockwise,
+  Keyboard,
   Landmark,
   LayoutDashboard,
+  LayoutGrid,
   ListChecks,
   LogOut,
   Map,
-  Menu,
+  Monitor,
   Moon,
   PackageOpen,
-  PanelLeft as SidebarSimple,
+  PanelLeft,
+  Pin,
+  PinOff,
   PlugZap,
-  RefreshCw,
   Search as MagnifyingGlass,
   Settings,
   ShieldCheck,
@@ -33,23 +33,25 @@ import {
   X,
 } from "lucide-react";
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
-  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertsBell } from "../alerts/AlertsBell";
-import { useTheme } from "../../design-system/v2/theme";
-import { Button, RealtimeStatus } from "../../ui/components";
+import {
+  setThemePreferenceAnimated,
+  useTheme,
+  type ThemePreference,
+} from "../../design-system/v2/theme";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../../auth/auth-context";
 import { api } from "../../lib/api";
 import { useIdleLogout } from "../../lib/use-idle-logout";
-import { formatTime } from "../../ui/formatters";
 import {
   dashboardSectionPath,
   type DashboardSection,
@@ -57,12 +59,21 @@ import {
 import "../../features/shell/operations-shell-v2.css";
 import { RestaurantOsMark } from "../../design-system/v2/BrandMark";
 import { acquireBodyScrollLock } from "../../ui/dialog-lifecycle";
+import { trapTabKey } from "../../lib/focus-trap";
+import { CommandPalette } from "./CommandPalette";
+import { LiveShiftChip, type LiveConnectionState } from "./LiveShiftChip";
 
 export type AppSection = DashboardSection;
 
+export type NavBadgeTone = "critical" | "warning" | "normal" | "info";
+export type NavBadge = { count: number; tone: NavBadgeTone };
+
 /**
- * O topbar e a unica fonte do titulo da rota. As telas internas podem ter
- * chamadas editoriais e titulos de secao, mas nao repetem o nome da pagina.
+ * Navegação em três níveis:
+ *   1. rail recolhido (80px) — operação diária, sempre visível no desktop;
+ *   2. sidebar contextual — overlay temporário, nunca empurra o conteúdo;
+ *   3. Central de módulos — todas as áreas, com recentes e fixados.
+ * O topbar é a única fonte do título da rota.
  */
 type AppShellProps = {
   activeSection: AppSection;
@@ -72,23 +83,26 @@ type AppShellProps = {
   focused?: boolean;
   userName?: string;
   userEmail?: string;
-  realtimeActive?: boolean;
-  realtimeConnecting?: boolean;
-  realtimeTransport?: string | null;
+  /** Badges operacionais reais por seção — nunca renderizados com count 0. */
+  navBadges?: Partial<Record<AppSection, NavBadge>>;
+  connection?: LiveConnectionState;
   realtimeLastEventAt?: string | null;
+  realtimeTransport?: string | null;
   realtimeDisconnectReason?: string | null;
-  onRefresh?: () => void;
+  canViewShift?: boolean;
+  canCloseShift?: boolean;
+  onRefresh?: () => Promise<void> | void;
+  onReconnect?: () => void;
   onLogout?: () => void;
   onOpenAlerts?: (alertId?: string) => void;
-  /** Launcher global da Sinapse — presente em toda tela (o sangue do sistema). Rotulos via i18n. */
+  /** Launcher global da Sinapse — presente em toda tela. Rotulos via i18n. */
   onAskSinapse?: () => void;
+  onOpenTable?: (tableId: string) => void;
   children: ReactNode;
 };
 
-type MobileMenuCloseFocus = "trigger" | "main";
-type CommandPaletteCloseFocus = "opener" | "main";
-
-// Rotulos e descricoes dos grupos vivem em shell.navGroups.* (i18n).
+// Rotulos e descricoes dos grupos vivem em shell.navGroups.* (i18n):
+// now=Agora, service=Atender, management=Gerir, system=Evoluir.
 const NAV_GROUPS = [
   { id: "now" },
   { id: "service" },
@@ -96,61 +110,20 @@ const NAV_GROUPS = [
   { id: "system" },
 ] as const;
 
-const COLLAPSED_RAIL_PRIORITY: AppSection[] = [
+const MAX_PINS = 6;
+const MAX_RECENTS = 4;
+
+// Grupo AGORA do rail — o centro operacional do dia a dia.
+const RAIL_NOW_ORDER: AppSection[] = [
   "overview",
   "floor",
   "kitchen",
+  "bar",
   "alerts",
   "delivery",
-  "tables",
 ];
 
-const MOBILE_MENU_FOCUSABLE_SELECTOR = [
-  "a[href]",
-  "button:not([disabled])",
-  '[tabindex]:not([tabindex="-1"])',
-].join(", ");
-
-const COMMAND_PALETTE_FOCUSABLE_SELECTOR = [
-  "input:not([disabled])",
-  "a[href]",
-  "button:not([disabled])",
-  '[tabindex]:not([tabindex="-1"])',
-].join(", ");
-
-function mobileMenuFocusableElements(sidebar: HTMLElement) {
-  return Array.from(
-    sidebar.querySelectorAll<HTMLElement>(MOBILE_MENU_FOCUSABLE_SELECTOR),
-  ).filter(
-    (element) =>
-      element.getClientRects().length > 0 &&
-      !element.closest('[inert], [aria-hidden="true"]'),
-  );
-}
-
-function commandPaletteFocusableElements(dialog: HTMLElement) {
-  return Array.from(
-    dialog.querySelectorAll<HTMLElement>(COMMAND_PALETTE_FOCUSABLE_SELECTOR),
-  ).filter(
-    (element) =>
-      element.getClientRects().length > 0 &&
-      !element.closest('[inert], [aria-hidden="true"]'),
-  );
-}
-
-function commandResultLinks(container: HTMLElement | null) {
-  if (!container) return [];
-  return Array.from(
-    container.querySelectorAll<HTMLAnchorElement>(".ros-command-results > a"),
-  ).filter((element) => element.getClientRects().length > 0);
-}
-
-function activeCommandOpener(fallback: HTMLElement | null) {
-  const activeElement = document.activeElement;
-  return activeElement instanceof HTMLElement && activeElement !== document.body
-    ? activeElement
-    : fallback;
-}
+const MOBILE_BAR_ORDER: AppSection[] = ["overview", "floor", "orders", "kitchen"];
 
 // Rotulos e descricoes das secoes vivem em nav.<id>.label / nav.<id>.desc (i18n).
 const sections: Array<{
@@ -160,24 +133,102 @@ const sections: Array<{
 }> = [
   { id: "overview", group: "now", icon: <LayoutDashboard size={18} /> },
   { id: "floor", group: "now", icon: <Map size={18} /> },
-  { id: "tables", group: "service", icon: <Table2 size={18} /> },
   { id: "kitchen", group: "now", icon: <ChefHat size={18} /> },
   { id: "bar", group: "now", icon: <Wine size={18} /> },
+  { id: "alerts", group: "now", icon: <Siren size={18} /> },
+  { id: "delivery", group: "now", icon: <Bike size={18} /> },
+  { id: "tables", group: "service", icon: <Table2 size={18} /> },
   { id: "orders", group: "service", icon: <ClipboardList size={18} /> },
   { id: "billing", group: "service", icon: <CreditCard size={18} /> },
+  { id: "customers", group: "service", icon: <Users size={18} /> },
+  { id: "reservations", group: "service", icon: <CalendarDays size={18} /> },
   { id: "cash", group: "management", icon: <Landmark size={18} /> },
   { id: "menu", group: "management", icon: <BookOpenText size={18} /> },
   { id: "inventory", group: "management", icon: <PackageOpen size={18} /> },
-  { id: "customers", group: "service", icon: <Users size={18} /> },
-  { id: "reservations", group: "service", icon: <CalendarDays size={18} /> },
-  { id: "alerts", group: "now", icon: <Siren size={18} /> },
   { id: "reports", group: "management", icon: <BarChart3 size={18} /> },
   { id: "integrations", group: "system", icon: <PlugZap size={18} /> },
   { id: "onboarding", group: "system", icon: <ListChecks size={18} /> },
-  { id: "delivery", group: "now", icon: <Bike size={18} /> },
   { id: "ai", group: "system", icon: <Bot size={18} /> },
   { id: "settings", group: "system", icon: <Settings size={18} /> },
 ];
+
+function sectionOf(id: AppSection) {
+  return sections.find((section) => section.id === id) ?? null;
+}
+
+/**
+ * Sol ↔ lua num único SVG com morph real: o núcleo cresce e um disco de
+ * máscara entra para esculpir o crescente, enquanto os raios giram e somem.
+ * Nada de troca seca de ícone — a mudança de tema começa no próprio botão.
+ */
+function ThemeGlyph({ mode }: { mode: "light" | "dark" }) {
+  return (
+    <svg
+      className={`ros-theme-glyph${mode === "dark" ? " is-dark" : ""}`}
+      viewBox="0 0 24 24"
+      width="19"
+      height="19"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <mask id="ros-theme-moon-mask">
+        <rect x="-4" y="-4" width="32" height="32" fill="white" stroke="none" />
+        <circle
+          className="ros-theme-mask-dot"
+          cx="26"
+          cy="2"
+          r="7"
+          fill="black"
+          stroke="none"
+        />
+      </mask>
+      <circle
+        className="ros-theme-core"
+        cx="12"
+        cy="12"
+        r="5"
+        fill="currentColor"
+        stroke="none"
+        mask="url(#ros-theme-moon-mask)"
+      />
+      <g className="ros-theme-rays">
+        <line x1="12" y1="2.2" x2="12" y2="4.4" />
+        <line x1="12" y1="19.6" x2="12" y2="21.8" />
+        <line x1="2.2" y1="12" x2="4.4" y2="12" />
+        <line x1="19.6" y1="12" x2="21.8" y2="12" />
+        <line x1="5.1" y1="5.1" x2="6.6" y2="6.6" />
+        <line x1="17.4" y1="17.4" x2="18.9" y2="18.9" />
+        <line x1="5.1" y1="18.9" x2="6.6" y2="17.4" />
+        <line x1="17.4" y1="6.6" x2="18.9" y2="5.1" />
+      </g>
+    </svg>
+  );
+}
+
+function readStoredSections(key: string): AppSection[] {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((id): id is AppSection =>
+      sections.some((section) => section.id === id),
+    );
+  } catch {
+    return [];
+  }
+}
+
+function storeSections(key: string, value: AppSection[]) {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // storage cheio/indisponível: preferência vira apenas de sessão.
+  }
+}
 
 export function AppShell({
   activeSection,
@@ -187,101 +238,80 @@ export function AppShell({
   focused = false,
   userName = "Administrador",
   userEmail = "admin@demo.com",
-  realtimeActive = false,
-  realtimeConnecting = false,
-  realtimeTransport,
+  navBadges,
+  connection = "syncing",
   realtimeLastEventAt,
+  realtimeTransport,
   realtimeDisconnectReason,
+  canViewShift = false,
+  canCloseShift = false,
   onRefresh,
+  onReconnect,
   onLogout,
   onOpenAlerts,
   onAskSinapse,
+  onOpenTable,
   children,
 }: AppShellProps) {
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [isCompactNavigation, setIsCompactNavigation] = useState(() =>
-    typeof window !== "undefined"
-      ? window.matchMedia("(max-width: 980px)").matches
-      : false,
-  );
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
-    if (typeof window === "undefined") return false;
-    return window.localStorage.getItem("ros-sidebar-collapsed") === "true";
-  });
-  const [navSearchOpen, setNavSearchOpen] = useState(false);
-  const [navSearch, setNavSearch] = useState("");
-  const [collapsedMoreOpen, setCollapsedMoreOpen] = useState(false);
-  const sidebarRef = useRef<HTMLElement | null>(null);
-  const menuButtonRef = useRef<HTMLButtonElement | null>(null);
-  const mainRef = useRef<HTMLElement | null>(null);
-  const commandDialogRef = useRef<HTMLElement | null>(null);
-  const commandInputRef = useRef<HTMLInputElement | null>(null);
-  const commandTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const collapsedMoreButtonRef = useRef<HTMLButtonElement | null>(null);
-  const collapsedMorePanelRef = useRef<HTMLElement | null>(null);
-  const collapsedMoreCloseButtonRef = useRef<HTMLButtonElement | null>(null);
-  const wasCollapsedMoreOpenRef = useRef(false);
-  const restoreCollapsedMoreFocusRef = useRef(true);
-  const commandOpenerRef = useRef<HTMLElement | null>(null);
-  const focusAfterCommandCloseRef = useRef<CommandPaletteCloseFocus>("opener");
-  const wasCommandOpenRef = useRef(false);
-  const navSearchOpenRef = useRef(navSearchOpen);
-  const mobileMenuOpenerRef = useRef<HTMLElement | null>(null);
-  const focusAfterMobileCloseRef = useRef<MobileMenuCloseFocus>("trigger");
-  const wasMobileOpenRef = useRef(false);
-  const previousSectionRef = useRef(activeSection);
   const { user, token } = useAuth();
   const { t } = useTranslation();
-  const { resolved: resolvedTheme, toggle: toggleTheme } = useTheme();
+  const { resolved: resolvedTheme, preference: themePreference } = useTheme();
   useIdleLogout();
-  const profileText = profileLabel ?? t("shell.profileFallback");
-  navSearchOpenRef.current = navSearchOpen;
-  const mobileMenuActive = isCompactNavigation && mobileOpen;
-  const mobileBackgroundUnavailable = mobileMenuActive || navSearchOpen;
-  const sidebarUnavailable =
-    navSearchOpen || (isCompactNavigation && !mobileMenuActive);
-  const collapsedDesktopNavigation = sidebarCollapsed && !isCompactNavigation;
 
-  useEffect(() => {
-    const compactNavigation = window.matchMedia("(max-width: 980px)");
-    const synchronizeNavigationMode = (matches: boolean) => {
-      setIsCompactNavigation(matches);
-      if (!matches) {
-        focusAfterMobileCloseRef.current = "main";
-        setMobileOpen(false);
-      }
-    };
-    const handleNavigationModeChange = (event: MediaQueryListEvent) => {
-      synchronizeNavigationMode(event.matches);
-    };
+  const storageScope = user?.id ?? "anon";
+  const pinsKey = `ros-nav-pins:${storageScope}`;
+  const recentsKey = `ros-nav-recents:${storageScope}`;
 
-    synchronizeNavigationMode(compactNavigation.matches);
-    compactNavigation.addEventListener("change", handleNavigationModeChange);
-    return () => {
-      compactNavigation.removeEventListener(
-        "change",
-        handleNavigationModeChange,
-      );
-    };
-  }, []);
+  const [flyoutOpen, setFlyoutOpen] = useState(false);
+  const [modulesOpen, setModulesOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false);
+  const [modulesSearch, setModulesSearch] = useState("");
+  const [condensed, setCondensed] = useState(false);
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined"
+      ? window.matchMedia("(max-width: 760px)").matches
+      : false,
+  );
 
-  // Fase 9 (Salto 3): a Sinapse te chamando — badge de nudge no launcher global.
-  const initiativeQuery = useQuery({
-    queryKey: ["brain", "initiative"],
-    queryFn: () => api.brainInitiative(token as string),
-    enabled: Boolean(token && onAskSinapse),
-    refetchInterval: 60_000,
-    staleTime: 30_000,
-    retry: false,
+  const [pins, setPins] = useState<AppSection[]>(() => {
+    if (typeof window === "undefined") return [];
+    return readStoredSections(pinsKey).slice(0, MAX_PINS);
   });
-  const nudges = initiativeQuery.data?.nudges ?? [];
-  const topNudge = nudges[0] ?? null;
+  const [recents, setRecents] = useState<AppSection[]>(() => {
+    if (typeof window === "undefined") return [];
+    return readStoredSections(recentsKey).slice(0, MAX_RECENTS);
+  });
+
+  const mainRef = useRef<HTMLElement | null>(null);
+  const flyoutRef = useRef<HTMLElement | null>(null);
+  const flyoutOpenerRef = useRef<HTMLButtonElement | null>(null);
+  const modulesRef = useRef<HTMLElement | null>(null);
+  const modulesOpenerRef = useRef<HTMLElement | null>(null);
+  const modulesCloseRef = useRef<HTMLButtonElement | null>(null);
+  const userMenuRef = useRef<HTMLDivElement | null>(null);
+  const userButtonRef = useRef<HTMLButtonElement | null>(null);
+  const themeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const themeMenuRef = useRef<HTMLDivElement | null>(null);
+  const themeHoldTimerRef = useRef<number | null>(null);
+  const themeHoldFiredRef = useRef(false);
+  const previousSectionRef = useRef(activeSection);
+
+  const profileText = profileLabel ?? t("shell.profileFallback");
+
+  // ----- Dados derivados ----------------------------------------------------
+
   const visibleSections = useMemo(
     () =>
       availableSections
         ? sections.filter((section) => availableSections.includes(section.id))
         : sections,
     [availableSections],
+  );
+  const visibleIds = useMemo(
+    () => new Set(visibleSections.map((section) => section.id)),
+    [visibleSections],
   );
 
   const activeItem = useMemo(() => {
@@ -292,22 +322,42 @@ export function AppShell({
     );
   }, [activeSection, visibleSections]);
 
-  const collapsedRailSections = useMemo(() => {
-    const preferredSections = COLLAPSED_RAIL_PRIORITY.map((sectionId) =>
-      visibleSections.find((section) => section.id === sectionId),
-    ).filter((section): section is (typeof sections)[number] =>
-      Boolean(section),
-    );
-    const orderedSections = [activeItem, ...preferredSections];
+  // Fixados: preferência do usuário ∩ permissões; default por perfil focado.
+  const effectivePins = useMemo(() => {
+    const stored = pins.filter((id) => visibleIds.has(id));
+    if (stored.length > 0) return stored.slice(0, MAX_PINS);
+    if (focused) {
+      return visibleSections.slice(0, MAX_PINS).map((section) => section.id);
+    }
+    return [];
+  }, [pins, visibleIds, focused, visibleSections]);
 
-    return orderedSections
-      .filter(
-        (section, index, collection) =>
-          collection.findIndex((candidate) => candidate.id === section.id) ===
-          index,
-      )
-      .slice(0, 5);
-  }, [activeItem, visibleSections]);
+  // Rail: fixados no topo + grupo AGORA (sem duplicar fixados) + ativo sempre.
+  const railPinned = useMemo(
+    () =>
+      effectivePins
+        .map((id) => sectionOf(id))
+        .filter((section): section is (typeof sections)[number] =>
+          Boolean(section),
+        ),
+    [effectivePins],
+  );
+  const railNow = useMemo(() => {
+    const pinned = new Set(effectivePins);
+    return RAIL_NOW_ORDER.filter(
+      (id) => visibleIds.has(id) && !pinned.has(id),
+    )
+      .map((id) => sectionOf(id))
+      .filter((section): section is (typeof sections)[number] =>
+        Boolean(section),
+      );
+  }, [effectivePins, visibleIds]);
+  const railHasActive = useMemo(
+    () =>
+      railPinned.some((section) => section.id === activeSection) ||
+      railNow.some((section) => section.id === activeSection),
+    [railPinned, railNow, activeSection],
+  );
 
   const groupedSections = useMemo(() => {
     return visibleSections.reduce<
@@ -317,27 +367,99 @@ export function AppShell({
         acc[section.group].push(section);
         return acc;
       },
-      {
-        now: [],
-        service: [],
-        management: [],
-        system: [],
-      },
+      { now: [], service: [], management: [], system: [] },
     );
   }, [visibleSections]);
 
-  const commandResults = useMemo(() => {
-    const normalizedSearch = navSearch.trim().toLocaleLowerCase("pt-BR");
-    if (!normalizedSearch) return visibleSections.slice(0, 8);
-    return visibleSections.filter((section) => {
-      const label = String(t(`nav.${section.id}.label`));
-      const description = String(t(`nav.${section.id}.desc`));
-      return `${label} ${description}`
-        .toLocaleLowerCase("pt-BR")
-        .includes(normalizedSearch);
-    });
-  }, [navSearch, t, visibleSections]);
+  const recentSections = useMemo(
+    () =>
+      recents
+        .filter((id) => visibleIds.has(id) && id !== activeSection)
+        .slice(0, MAX_RECENTS)
+        .map((id) => sectionOf(id))
+        .filter((section): section is (typeof sections)[number] =>
+          Boolean(section),
+        ),
+    [recents, visibleIds, activeSection],
+  );
 
+  const modulesFilter = modulesSearch.trim().toLocaleLowerCase();
+  const matchesModulesFilter = useCallback(
+    (id: AppSection) => {
+      if (!modulesFilter) return true;
+      const label = String(t(`nav.${id}.label`));
+      const desc = String(t(`nav.${id}.desc`));
+      return `${label} ${desc}`.toLocaleLowerCase().includes(modulesFilter);
+    },
+    [modulesFilter, t],
+  );
+
+  const paletteSections = useMemo(
+    () =>
+      visibleSections.map((section) => ({
+        id: section.id,
+        label: String(t(`nav.${section.id}.label`)),
+        desc: String(t(`nav.${section.id}.desc`)),
+      })),
+    [visibleSections, t],
+  );
+
+  const mobileBarSections = useMemo(() => {
+    const preferred = MOBILE_BAR_ORDER.filter((id) => visibleIds.has(id));
+    const fill = visibleSections
+      .map((section) => section.id)
+      .filter((id) => !preferred.includes(id));
+    return [...preferred, ...fill]
+      .slice(0, 4)
+      .map((id) => sectionOf(id))
+      .filter((section): section is (typeof sections)[number] =>
+        Boolean(section),
+      );
+  }, [visibleIds, visibleSections]);
+
+  // Sinapse: badge de nudge no launcher global.
+  const initiativeQuery = useQuery({
+    queryKey: ["brain", "initiative"],
+    queryFn: () => api.brainInitiative(token as string),
+    enabled: Boolean(token && onAskSinapse),
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+    retry: false,
+  });
+  const nudges = initiativeQuery.data?.nudges ?? [];
+  const topNudge = nudges[0] ?? null;
+
+  // ----- Efeitos ------------------------------------------------------------
+
+  useEffect(() => {
+    const mobile = window.matchMedia("(max-width: 760px)");
+    const sync = (matches: boolean) => setIsMobile(matches);
+    const onChange = (event: MediaQueryListEvent) => sync(event.matches);
+    sync(mobile.matches);
+    mobile.addEventListener("change", onChange);
+    return () => mobile.removeEventListener("change", onChange);
+  }, []);
+
+  // Título do documento + foco no conteúdo ao trocar de seção + recentes.
+  useEffect(() => {
+    document.title = `${t(`nav.${activeItem.id}.label`)} · Restaurant OS`;
+    if (previousSectionRef.current === activeSection) return;
+    previousSectionRef.current = activeSection;
+    setRecents((current) => {
+      const next = [
+        activeSection,
+        ...current.filter((id) => id !== activeSection),
+      ].slice(0, MAX_RECENTS);
+      storeSections(recentsKey, next);
+      return next;
+    });
+    const focusFrame = window.requestAnimationFrame(() => {
+      mainRef.current?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(focusFrame);
+  }, [activeItem.id, activeSection, recentsKey, t]);
+
+  // Atalho global da busca (Ctrl/Cmd+K e "/").
   useEffect(() => {
     const openCommand = (event: KeyboardEvent) => {
       const target = event.target;
@@ -348,262 +470,169 @@ export function AppShell({
 
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        if (navSearchOpen) {
-          commandInputRef.current?.focus({ preventScroll: true });
-          return;
-        }
-        commandOpenerRef.current = activeCommandOpener(
-          commandTriggerRef.current,
-        );
-        focusAfterCommandCloseRef.current = "opener";
-        setNavSearchOpen(true);
+        // Fecha as superficies de menor z para a busca nunca abrir por baixo.
+        setModulesOpen(false);
+        setFlyoutOpen(false);
+        setUserMenuOpen(false);
+        setThemeMenuOpen(false);
+        setPaletteOpen(true);
         return;
       }
-
       if (!isTyping && event.key === "/") {
         event.preventDefault();
-        commandOpenerRef.current = activeCommandOpener(
-          commandTriggerRef.current,
-        );
-        focusAfterCommandCloseRef.current = "opener";
-        setNavSearchOpen(true);
+        setModulesOpen(false);
+        setFlyoutOpen(false);
+        setPaletteOpen(true);
       }
     };
-
     window.addEventListener("keydown", openCommand);
     return () => window.removeEventListener("keydown", openCommand);
-  }, [navSearchOpen]);
+  }, []);
 
+  // Sidebar contextual: overlay temporário — Esc, clique fora, foco contido.
   useEffect(() => {
-    if (!navSearchOpen) {
-      if (!wasCommandOpenRef.current) return;
-      wasCommandOpenRef.current = false;
-      setNavSearch("");
-
-      const requestedTarget =
-        focusAfterCommandCloseRef.current === "main"
-          ? mainRef.current
-          : commandOpenerRef.current?.isConnected
-            ? commandOpenerRef.current
-            : commandTriggerRef.current;
-      const restoreFrame = window.requestAnimationFrame(() => {
-        requestedTarget?.focus({ preventScroll: true });
-      });
-      return () => window.cancelAnimationFrame(restoreFrame);
-    }
-
-    wasCommandOpenRef.current = true;
+    if (!flyoutOpen) return;
+    const release = acquireBodyScrollLock();
     const focusFrame = window.requestAnimationFrame(() => {
-      commandInputRef.current?.focus({ preventScroll: true });
+      flyoutRef.current
+        ?.querySelector<HTMLElement>(".ros-flyout-close")
+        ?.focus({ preventScroll: true });
     });
-    const handleDialogKeyboard = (event: KeyboardEvent) => {
+    const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        focusAfterCommandCloseRef.current = "opener";
-        setNavSearchOpen(false);
-        return;
-      }
-
-      if (event.key !== "Tab" || !commandDialogRef.current) return;
-      const focusable = commandPaletteFocusableElements(
-        commandDialogRef.current,
-      );
-      if (focusable.length === 0) {
-        event.preventDefault();
-        commandDialogRef.current.focus({ preventScroll: true });
-        return;
-      }
-
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const active = document.activeElement;
-      if (
-        event.shiftKey &&
-        (active === first || !commandDialogRef.current.contains(active))
-      ) {
-        event.preventDefault();
-        last.focus();
-      } else if (
-        !event.shiftKey &&
-        (active === last || !commandDialogRef.current.contains(active))
-      ) {
-        event.preventDefault();
-        first.focus();
+        setFlyoutOpen(false);
+        flyoutOpenerRef.current?.focus({ preventScroll: true });
       }
     };
-
-    document.addEventListener("keydown", handleDialogKeyboard);
+    document.addEventListener("keydown", onKey);
     return () => {
       window.cancelAnimationFrame(focusFrame);
-      document.removeEventListener("keydown", handleDialogKeyboard);
+      document.removeEventListener("keydown", onKey);
+      release();
     };
-  }, [navSearchOpen]);
+  }, [flyoutOpen]);
 
+  // Central de módulos: dialog modal com busca própria.
   useEffect(() => {
-    if (!navSearchOpen) return;
-    return acquireBodyScrollLock();
-  }, [navSearchOpen]);
-
-  useEffect(() => {
-    if (!collapsedMoreOpen) {
-      if (!wasCollapsedMoreOpenRef.current) return;
-      wasCollapsedMoreOpenRef.current = false;
-
-      if (!restoreCollapsedMoreFocusRef.current) {
-        restoreCollapsedMoreFocusRef.current = true;
-        return;
-      }
-
-      const restoreFrame = window.requestAnimationFrame(() => {
-        collapsedMoreButtonRef.current?.focus({ preventScroll: true });
-      });
-      return () => window.cancelAnimationFrame(restoreFrame);
-    }
-
-    wasCollapsedMoreOpenRef.current = true;
-    const focusFrame = window.requestAnimationFrame(() => {
-      collapsedMoreCloseButtonRef.current?.focus({ preventScroll: true });
-    });
-
-    const closeOnOutsidePointer = (event: PointerEvent) => {
-      const target = event.target;
-      if (!(target instanceof Node)) return;
-      if (collapsedMorePanelRef.current?.contains(target)) return;
-      if (collapsedMoreButtonRef.current?.contains(target)) return;
-      restoreCollapsedMoreFocusRef.current = true;
-      setCollapsedMoreOpen(false);
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      restoreCollapsedMoreFocusRef.current = true;
-      setCollapsedMoreOpen(false);
-    };
-
-    document.addEventListener("pointerdown", closeOnOutsidePointer);
-    document.addEventListener("keydown", closeOnEscape);
-    return () => {
-      window.cancelAnimationFrame(focusFrame);
-      document.removeEventListener("pointerdown", closeOnOutsidePointer);
-      document.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [collapsedMoreOpen]);
-
-  useEffect(() => {
-    if (collapsedDesktopNavigation && !navSearchOpen) return;
-    restoreCollapsedMoreFocusRef.current = false;
-    setCollapsedMoreOpen(false);
-  }, [collapsedDesktopNavigation, navSearchOpen]);
-
-  function toggleSidebar() {
-    setSidebarCollapsed((current) => {
-      const next = !current;
-      window.localStorage.setItem("ros-sidebar-collapsed", String(next));
-      return next;
-    });
-  }
-
-  useEffect(() => {
-    document.title = `${t(`nav.${activeItem.id}.label`)} · Restaurant OS`;
-
-    if (mobileMenuActive) return;
-    if (previousSectionRef.current === activeSection) return;
-    previousSectionRef.current = activeSection;
-    const focusFrame = window.requestAnimationFrame(() => {
-      mainRef.current?.focus({ preventScroll: true });
-    });
-    return () => window.cancelAnimationFrame(focusFrame);
-  }, [activeItem.id, activeSection, mobileMenuActive, t]);
-
-  useEffect(() => {
-    if (!mobileMenuActive) {
-      if (!wasMobileOpenRef.current) return;
-      wasMobileOpenRef.current = false;
-
-      const requestedTarget =
-        focusAfterMobileCloseRef.current === "main"
-          ? mainRef.current
-          : mobileMenuOpenerRef.current?.isConnected
-            ? mobileMenuOpenerRef.current
-            : menuButtonRef.current;
-      const restoreFrame = window.requestAnimationFrame(() => {
-        requestedTarget?.focus({ preventScroll: true });
-      });
-      return () => window.cancelAnimationFrame(restoreFrame);
-    }
-
-    wasMobileOpenRef.current = true;
-    const releaseBodyScrollLock = acquireBodyScrollLock();
-
-    const focusFrame = window.requestAnimationFrame(() => {
-      if (navSearchOpenRef.current) return;
-      const sidebar = sidebarRef.current;
-      if (!sidebar) return;
-      const initialFocus =
-        sidebar.querySelector<HTMLElement>(".sidebar-close") ??
-        sidebar.querySelector<HTMLElement>(".app-nav-link.is-active") ??
-        mobileMenuFocusableElements(sidebar)[0] ??
-        sidebar;
-      initialFocus.focus({ preventScroll: true });
-    });
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (navSearchOpenRef.current) return;
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      focusAfterMobileCloseRef.current = "trigger";
-      setMobileOpen(false);
-    };
-    const containFocus = (event: KeyboardEvent) => {
-      if (navSearchOpenRef.current) return;
-      if (event.key !== "Tab" || !sidebarRef.current) return;
-
-      const focusable = mobileMenuFocusableElements(sidebarRef.current);
-      if (focusable.length === 0) {
-        event.preventDefault();
-        sidebarRef.current.focus({ preventScroll: true });
-        return;
-      }
-
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const active = document.activeElement;
-      if (
-        event.shiftKey &&
-        (active === first || !sidebarRef.current.contains(active))
-      ) {
-        event.preventDefault();
-        last.focus();
-      } else if (
-        !event.shiftKey &&
-        (active === last || !sidebarRef.current.contains(active))
-      ) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", closeOnEscape);
-    document.addEventListener("keydown", containFocus);
-    return () => {
-      window.cancelAnimationFrame(focusFrame);
-      document.removeEventListener("keydown", closeOnEscape);
-      document.removeEventListener("keydown", containFocus);
-      releaseBodyScrollLock();
-    };
-  }, [mobileMenuActive]);
-
-  function selectSection(section: AppSection) {
-    restoreCollapsedMoreFocusRef.current = false;
-    setCollapsedMoreOpen(false);
-    onSectionChange(section);
-    if (mobileMenuActive) {
-      focusAfterMobileCloseRef.current = "main";
-      setMobileOpen(false);
+    if (!modulesOpen) {
+      setModulesSearch("");
       return;
     }
-    window.requestAnimationFrame(() => {
-      mainRef.current?.focus({ preventScroll: true });
+    const release = acquireBodyScrollLock();
+    const focusFrame = window.requestAnimationFrame(() => {
+      modulesCloseRef.current?.focus({ preventScroll: true });
     });
-  }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setModulesOpen(false);
+        const opener = modulesOpenerRef.current;
+        if (opener?.isConnected) opener.focus({ preventScroll: true });
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      window.cancelAnimationFrame(focusFrame);
+      document.removeEventListener("keydown", onKey);
+      release();
+    };
+  }, [modulesOpen]);
+
+  // Menus leves (usuário / tema): Esc e clique fora.
+  useEffect(() => {
+    if (!userMenuOpen && !themeMenuOpen) return;
+    const onPointer = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (userMenuOpen) {
+        if (
+          !userMenuRef.current?.contains(target) &&
+          !userButtonRef.current?.contains(target)
+        ) {
+          setUserMenuOpen(false);
+        }
+      }
+      if (themeMenuOpen) {
+        if (
+          !themeMenuRef.current?.contains(target) &&
+          !themeButtonRef.current?.contains(target)
+        ) {
+          setThemeMenuOpen(false);
+        }
+      }
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (userMenuOpen) {
+        setUserMenuOpen(false);
+        userButtonRef.current?.focus({ preventScroll: true });
+      }
+      if (themeMenuOpen) {
+        setThemeMenuOpen(false);
+        themeButtonRef.current?.focus({ preventScroll: true });
+      }
+    };
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    // Move o foco para dentro do popover ao abrir (essencial quando o user menu
+    // e aberto pelo flyout, cujo botao some da arvore).
+    const focusFrame = window.requestAnimationFrame(() => {
+      const container = userMenuOpen
+        ? userMenuRef.current
+        : themeMenuOpen
+          ? themeMenuRef.current
+          : null;
+      container
+        ?.querySelector<HTMLElement>('button, a[href], [tabindex]:not([tabindex="-1"])')
+        ?.focus({ preventScroll: true });
+    });
+    return () => {
+      window.cancelAnimationFrame(focusFrame);
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [userMenuOpen, themeMenuOpen]);
+
+  // Topbar condensa ao rolar (76 → 64px), sem esconder controles. O scroll
+  // pode viver na janela ou no main, conforme a seção — escuta os dois.
+  useEffect(() => {
+    const main = mainRef.current;
+    const onScroll = () => {
+      const top = Math.max(window.scrollY, main?.scrollTop ?? 0);
+      setCondensed(top > 24);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    main?.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      main?.removeEventListener("scroll", onScroll);
+    };
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (themeHoldTimerRef.current) {
+        window.clearTimeout(themeHoldTimerRef.current);
+      }
+    },
+    [],
+  );
+
+  // ----- Ações --------------------------------------------------------------
+
+  const selectSection = useCallback(
+    (section: AppSection) => {
+      setFlyoutOpen(false);
+      setModulesOpen(false);
+      setUserMenuOpen(false);
+      onSectionChange(section);
+      window.requestAnimationFrame(() => {
+        mainRef.current?.focus({ preventScroll: true });
+      });
+    },
+    [onSectionChange],
+  );
 
   function selectSectionLink(
     event: ReactMouseEvent<HTMLAnchorElement>,
@@ -623,295 +652,637 @@ export function AppShell({
     selectSection(section);
   }
 
-  function closeMobileMenu() {
-    focusAfterMobileCloseRef.current = "trigger";
-    setMobileOpen(false);
+  function togglePin(section: AppSection) {
+    setPins(() => {
+      const current = effectivePins;
+      const next = current.includes(section)
+        ? current.filter((id) => id !== section)
+        : [...current, section].slice(0, MAX_PINS);
+      storeSections(pinsKey, next);
+      return next;
+    });
   }
 
-  function openMobileMenu() {
-    mobileMenuOpenerRef.current =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : menuButtonRef.current;
-    focusAfterMobileCloseRef.current = "trigger";
-    setMobileOpen(true);
+  function applyTheme(preference: ThemePreference, origin?: { x: number; y: number }) {
+    setThemePreferenceAnimated(preference, origin);
+    setThemeMenuOpen(false);
   }
 
-  function openCommandPalette() {
-    commandOpenerRef.current = activeCommandOpener(commandTriggerRef.current);
-    focusAfterCommandCloseRef.current = "opener";
-    setNavSearchOpen(true);
+  function themeOriginOf(element: HTMLElement | null) {
+    if (!element) return undefined;
+    const rect = element.getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
   }
 
-  function closeCommandPalette(
-    focusTarget: CommandPaletteCloseFocus = "opener",
-  ) {
-    focusAfterCommandCloseRef.current = focusTarget;
-    setNavSearchOpen(false);
-  }
-
-  function handleCommandInputKeyDown(
-    event: ReactKeyboardEvent<HTMLInputElement>,
-  ) {
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-    const links = commandResultLinks(commandDialogRef.current);
-    if (links.length === 0) return;
-    event.preventDefault();
-    (event.key === "ArrowDown" ? links[0] : links[links.length - 1]).focus();
-  }
-
-  function handleCommandResultsKeyDown(
-    event: ReactKeyboardEvent<HTMLDivElement>,
-  ) {
-    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
-    const links = commandResultLinks(event.currentTarget);
-    if (links.length === 0) return;
-
-    const activeIndex = links.findIndex(
-      (link) => link === document.activeElement,
+  function handleThemeClick() {
+    if (themeHoldFiredRef.current) {
+      themeHoldFiredRef.current = false;
+      return;
+    }
+    applyTheme(
+      resolvedTheme === "dark" ? "light" : "dark",
+      themeOriginOf(themeButtonRef.current),
     );
-    const nextIndex =
-      event.key === "Home"
-        ? 0
-        : event.key === "End"
-          ? links.length - 1
-          : event.key === "ArrowDown"
-            ? (activeIndex + 1) % links.length
-            : activeIndex <= 0
-              ? links.length - 1
-              : activeIndex - 1;
-
-    event.preventDefault();
-    links[nextIndex].focus();
   }
 
-  const realtimeLabel = realtimeActive
-    ? t("nav.realtimeActive")
-    : realtimeConnecting
-      ? t("nav.realtimeConnecting")
-      : t("nav.realtimeOffline");
-  const realtimeDetails = realtimeActive
-    ? [
-        realtimeTransport
-          ? t("shell.realtime.transport", { transport: realtimeTransport })
-          : null,
-        realtimeLastEventAt
-          ? t("shell.realtime.lastEvent", {
-              time: formatTime(realtimeLastEventAt),
-            })
-          : null,
-      ]
-        .filter(Boolean)
-        .join(" · ")
-    : realtimeDisconnectReason || realtimeLabel;
+  function handleThemePointerDown() {
+    themeHoldFiredRef.current = false;
+    if (themeHoldTimerRef.current) {
+      window.clearTimeout(themeHoldTimerRef.current);
+    }
+    themeHoldTimerRef.current = window.setTimeout(() => {
+      themeHoldFiredRef.current = true;
+      setThemeMenuOpen(true);
+    }, 550);
+  }
+
+  function handleThemePointerUp() {
+    if (themeHoldTimerRef.current) {
+      window.clearTimeout(themeHoldTimerRef.current);
+      themeHoldTimerRef.current = null;
+    }
+  }
+
+  const badgeOf = useCallback(
+    (id: AppSection): NavBadge | null => {
+      const badge = navBadges?.[id];
+      if (!badge || badge.count <= 0) return null;
+      return badge;
+    },
+    [navBadges],
+  );
+
+  // ----- Blocos de render ---------------------------------------------------
+
+  // announce=true adiciona texto para leitores de tela onde o link/card NAO
+  // dobra a contagem no aria-label (flyout, cards da central, barra mobile).
+  function renderBadge(id: AppSection, compact = false, announce = false) {
+    const badge = badgeOf(id);
+    if (!badge) return null;
+    return (
+      <>
+        <em
+          className={`ros-nav-badge tone-${badge.tone}${compact ? " is-compact" : ""}`}
+          aria-hidden="true"
+        >
+          {badge.count > 9 ? "9+" : badge.count}
+        </em>
+        {announce && (
+          <span className="ros-sr-only">
+            {t("shell.rail.tipCount", {
+              count: badge.count,
+              defaultValue: "{{count}} em aberto",
+            })}
+          </span>
+        )}
+      </>
+    );
+  }
+
+  function railLink(section: (typeof sections)[number], slot: string) {
+    const isActive = section.id === activeSection;
+    const badge = badgeOf(section.id);
+    const label = String(t(`nav.${section.id}.label`));
+    const desc = String(t(`nav.${section.id}.desc`));
+    const ariaLabel = badge
+      ? `${label} — ${desc} (${badge.count > 9 ? "9+" : badge.count})`
+      : `${label} — ${desc}`;
+    return (
+      <a
+        key={section.id}
+        href={dashboardSectionPath(section.id)}
+        className={`ros-rail-link${isActive ? " is-active" : ""}`}
+        data-rail-slot={slot}
+        onClick={(event) => selectSectionLink(event, section.id)}
+        aria-current={isActive ? "page" : undefined}
+        aria-label={ariaLabel}
+      >
+        <span className="ros-rail-icon">{section.icon}</span>
+        {renderBadge(section.id, true)}
+        <span className="ros-rail-tip" role="presentation">
+          <b>{label}</b>
+          <small>{desc}</small>
+          {badge && (
+            <small className={`tip-badge tone-${badge.tone}`}>
+              {t("shell.rail.tipCount", {
+                count: badge.count,
+                defaultValue: "{{count}} em aberto",
+              })}
+            </small>
+          )}
+        </span>
+      </a>
+    );
+  }
+
+  function moduleCard(section: (typeof sections)[number]) {
+    const isActive = section.id === activeSection;
+    const pinned = effectivePins.includes(section.id);
+    return (
+      <div key={section.id} className="ros-module-card">
+        <a
+          href={dashboardSectionPath(section.id)}
+          className={isActive ? "ros-module-main is-active" : "ros-module-main"}
+          onClick={(event) => selectSectionLink(event, section.id)}
+          aria-current={isActive ? "page" : undefined}
+        >
+          <span className="ros-module-icon">{section.icon}</span>
+          <span className="ros-module-copy">
+            <strong>
+              {t(`nav.${section.id}.label`)}
+              {renderBadge(section.id, false, true)}
+            </strong>
+            <small>{t(`nav.${section.id}.desc`)}</small>
+          </span>
+        </a>
+        <button
+          type="button"
+          className={pinned ? "ros-module-pin is-pinned" : "ros-module-pin"}
+          onClick={() => togglePin(section.id)}
+          disabled={!pinned && effectivePins.length >= MAX_PINS}
+          aria-pressed={pinned}
+          aria-label={
+            pinned
+              ? t("shell.modules.unpin", {
+                  name: t(`nav.${section.id}.label`),
+                  defaultValue: "Desafixar {{name}} do rail",
+                })
+              : t("shell.modules.pin", {
+                  name: t(`nav.${section.id}.label`),
+                  defaultValue: "Fixar {{name}} no rail",
+                })
+          }
+          title={
+            !pinned && effectivePins.length >= MAX_PINS
+              ? t("shell.modules.pinLimit", {
+                  defaultValue: "Limite de {{max}} fixados",
+                  max: MAX_PINS,
+                })
+              : undefined
+          }
+        >
+          {pinned ? <PinOff size={14} /> : <Pin size={14} />}
+        </button>
+      </div>
+    );
+  }
+
+  // Toda superficie sobreposta (flyout/central/busca) e modal: o fundo sai da
+  // ordem de tab E da arvore de acessibilidade, coerente com o Tab-trap.
+  const backgroundBlocked = paletteOpen || modulesOpen || flyoutOpen;
 
   return (
     <div
-      className={`app-shell app-shell-refined ros-operations-shell${focused ? " is-role-focused" : ""}${sidebarCollapsed ? " is-sidebar-collapsed" : ""}`}
+      className={`app-shell app-shell-refined ros-operations-shell ros-nav-v3${focused ? " is-role-focused" : ""}`}
       data-ui-version="2"
       data-density="comfortable"
     >
       <a
         className="skip-link"
         href="#main-content"
-        inert={mobileBackgroundUnavailable ? true : undefined}
-        aria-hidden={mobileBackgroundUnavailable ? true : undefined}
+        inert={backgroundBlocked ? true : undefined}
+        aria-hidden={backgroundBlocked ? true : undefined}
       >
         {t("shell.skipToContent")}
       </a>
 
-      <aside
-        ref={sidebarRef}
-        id="primary-navigation"
-        className={
-          mobileMenuActive
-            ? "app-sidebar ros-sidebar is-open"
-            : "app-sidebar ros-sidebar"
-        }
-        role={mobileMenuActive ? "dialog" : undefined}
-        aria-modal={mobileMenuActive ? true : undefined}
-        tabIndex={mobileMenuActive ? -1 : undefined}
-        inert={sidebarUnavailable ? true : undefined}
-        aria-label={t("shell.navAria")}
-      >
-        <div className="app-brand ros-brand">
-          <div className="app-brand-mark ros-brand-mark" aria-hidden="true">
-            <RestaurantOsMark width={25} height={25} />
-          </div>
-
-          <div className="app-brand-copy">
-            <strong>Restaurant OS</strong>
-            <span>{t("shell.brandTagline")}</span>
-          </div>
-
-          <button
-            type="button"
-            className="ros-sidebar-collapse"
-            onClick={toggleSidebar}
-            aria-label={
-              sidebarCollapsed ? t("shell.expandNav") : t("shell.collapseNav")
-            }
-            title={
-              sidebarCollapsed ? t("shell.expandNav") : t("shell.collapseNav")
-            }
-          >
-            <SidebarSimple
-              size={18}
-              strokeWidth={sidebarCollapsed ? 2.6 : 2}
-            />
-          </button>
-
-          <button
-            type="button"
-            className="sidebar-close"
-            onClick={closeMobileMenu}
-            aria-label={t("shell.closeMenu")}
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        <button
-          ref={commandTriggerRef}
-          type="button"
-          className="ros-command-trigger"
-          onClick={openCommandPalette}
-          title={sidebarCollapsed ? t("shell.search.trigger") : undefined}
-          aria-label={t("shell.search.triggerAria")}
-          aria-haspopup="dialog"
-          aria-expanded={navSearchOpen}
-          aria-controls="ros-command-palette"
-        >
-          <MagnifyingGlass size={18} />
-          <span>{t("shell.search.trigger")}</span>
-          <kbd>⌘ K</kbd>
-        </button>
-
-        <div
-          className="ros-operation-context"
-          aria-label={t("shell.contextAria")}
-          title={
-            sidebarCollapsed
-              ? `${profileText} · ${t("shell.shiftInProgress")}`
-              : undefined
-          }
-        >
-          <span className="ros-live-dot" aria-hidden="true" />
-          <div>
-            <strong>{profileText}</strong>
-            <small>{t("shell.shiftInProgress")}</small>
-          </div>
-          <ClockClockwise size={18} aria-hidden="true" />
-        </div>
-
-        <nav
-          className="app-nav"
+      {/* ===== Nível 1: RAIL ===== */}
+      {!isMobile && (
+        <aside
+          className="ros-rail"
           aria-label={t("shell.navAria")}
-          inert={collapsedDesktopNavigation ? true : undefined}
-          aria-hidden={collapsedDesktopNavigation ? true : undefined}
+          inert={backgroundBlocked ? true : undefined}
         >
-          {NAV_GROUPS.filter(
-            (group) => groupedSections[group.id].length > 0,
-          ).map((group) => (
-            <div key={group.id} className="app-nav-group">
-              <span className="app-nav-group-label">
-                <b>{t(`shell.navGroups.${group.id}.label`)}</b>
-                <small>{t(`shell.navGroups.${group.id}.desc`)}</small>
-              </span>
-
-              {groupedSections[group.id].map((section) => (
-                <a
-                  key={section.id}
-                  href={dashboardSectionPath(section.id)}
-                  className={`app-nav-link${section.id === activeSection ? " is-active" : ""}`}
-                  onClick={(event) => selectSectionLink(event, section.id)}
-                  aria-current={
-                    section.id === activeSection ? "page" : undefined
-                  }
-                  title={
-                    sidebarCollapsed
-                      ? String(t(`nav.${section.id}.label`))
-                      : undefined
-                  }
-                >
-                  <span className="app-nav-icon">{section.icon}</span>
-
-                  <span className="app-nav-copy">
-                    <strong>{t(`nav.${section.id}.label`)}</strong>
-                    <small>{t(`nav.${section.id}.desc`)}</small>
-                  </span>
-
-                  <CaretRight
-                    className="ros-nav-caret"
-                    size={14}
-                    strokeWidth={2.6}
-                    aria-hidden="true"
-                  />
-                </a>
-              ))}
-            </div>
-          ))}
-        </nav>
-
-        {collapsedDesktopNavigation && (
-          <nav className="ros-collapsed-nav" aria-label={t("shell.railAria")}>
-            {collapsedRailSections.map((section, index) => (
-              <a
-                key={section.id}
-                href={dashboardSectionPath(section.id)}
-                className={`app-nav-link${section.id === activeSection ? " is-active" : ""}`}
-                data-rail-slot={index}
-                onClick={(event) => selectSectionLink(event, section.id)}
-                aria-current={section.id === activeSection ? "page" : undefined}
-                aria-label={String(t(`nav.${section.id}.label`))}
-                title={String(t(`nav.${section.id}.label`))}
-              >
-                <span className="app-nav-icon">{section.icon}</span>
-              </a>
-            ))}
+          <div className="ros-rail-top">
+            <a
+              className="ros-rail-brand"
+              href={dashboardSectionPath(activeItem.id)}
+              aria-label="Restaurant OS"
+              onClick={(event) => selectSectionLink(event, activeItem.id)}
+            >
+              <RestaurantOsMark width={24} height={24} />
+            </a>
 
             <button
-              ref={collapsedMoreButtonRef}
+              ref={flyoutOpenerRef}
               type="button"
-              className="app-nav-link ros-rail-more-trigger"
-              data-sidebar-more="trigger"
-              onClick={() => {
-                restoreCollapsedMoreFocusRef.current = true;
-                setCollapsedMoreOpen((current) => !current);
-              }}
-              aria-label={t("shell.morePanel.openAria")}
-              aria-expanded={collapsedMoreOpen}
+              className="ros-rail-btn ros-rail-expand"
+              data-nav-flyout="trigger"
+              onClick={() => setFlyoutOpen(true)}
+              aria-label={t("shell.expandNav")}
               aria-haspopup="dialog"
-              aria-controls="ros-sidebar-more-panel"
-              title={t("shell.morePanel.moreTitle")}
+              aria-expanded={flyoutOpen}
             >
-              <span className="app-nav-icon">
-                <DotsThreeOutline size={19} aria-hidden="true" />
+              <PanelLeft size={17} />
+              <span className="ros-rail-tip" role="presentation">
+                <b>{t("shell.expandNav")}</b>
+              </span>
+            </button>
+
+            <span className="ros-rail-divider" aria-hidden="true" />
+
+            <button
+              type="button"
+              className="ros-rail-btn"
+              onClick={() => setPaletteOpen(true)}
+              aria-label={t("shell.search.triggerAria")}
+              aria-haspopup="dialog"
+              aria-expanded={paletteOpen}
+            >
+              <MagnifyingGlass size={17} />
+              <span className="ros-rail-tip" role="presentation">
+                <b>{t("shell.search.trigger")}</b>
+                <small>Ctrl K</small>
+              </span>
+            </button>
+
+            {railPinned.length > 0 && (
+              <nav
+                className="ros-rail-pins"
+                aria-label={t("shell.rail.pinsAria", "Módulos fixados")}
+              >
+                {railPinned.map((section) => railLink(section, "pin"))}
+              </nav>
+            )}
+          </div>
+
+          <nav className="ros-rail-center" aria-label={t("shell.railAria")}>
+            {railNow.map((section) => railLink(section, "now"))}
+            {!railHasActive && railLink(activeItem, "active")}
+
+            <button
+              type="button"
+              className="ros-rail-btn ros-rail-modules"
+              data-modules="trigger"
+              onClick={(event) => {
+                modulesOpenerRef.current = event.currentTarget;
+                setModulesOpen(true);
+              }}
+              aria-label={t("shell.modules.open", "Todos os módulos")}
+              aria-haspopup="dialog"
+              aria-expanded={modulesOpen}
+              aria-controls="ros-modules-center"
+            >
+              <LayoutGrid size={17} />
+              <span className="ros-rail-tip" role="presentation">
+                <b>{t("shell.modules.open", "Todos os módulos")}</b>
               </span>
             </button>
           </nav>
-        )}
 
-        <div className="sidebar-footer">
-          <div className="user-chip" title={`${userName} · ${userEmail}`}>
-            <div className="user-avatar">
+          <div className="ros-rail-foot">
+            <button
+              ref={userButtonRef}
+              type="button"
+              className="ros-rail-avatar"
+              onClick={() => setUserMenuOpen((current) => !current)}
+              aria-label={t("shell.user.menuAria", {
+                name: userName,
+                defaultValue: "Menu da conta — {{name}}",
+              })}
+              aria-haspopup="menu"
+              aria-expanded={userMenuOpen}
+            >
               {userName.slice(0, 1).toUpperCase()}
-            </div>
+            </button>
+          </div>
+        </aside>
+      )}
 
-            <div>
-              <strong>{userName}</strong>
-              <span>{userEmail}</span>
+      {/* ===== Nível 2: SIDEBAR CONTEXTUAL (overlay, nunca empurra) ===== */}
+      {flyoutOpen && !isMobile && (
+        <>
+          <button
+            type="button"
+            className="ros-flyout-backdrop"
+            aria-label={t("shell.closeMenu")}
+            tabIndex={-1}
+            onClick={() => setFlyoutOpen(false)}
+          />
+          <aside
+            ref={flyoutRef}
+            className="ros-flyout"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("shell.navAria")}
+            onKeyDown={trapTabKey}
+          >
+            <header className="ros-flyout-head">
+              <span className="ros-flyout-brand">
+                <RestaurantOsMark width={22} height={22} />
+                <strong>Restaurant OS</strong>
+              </span>
+              <button
+                type="button"
+                className="ros-flyout-close"
+                onClick={() => {
+                  setFlyoutOpen(false);
+                  flyoutOpenerRef.current?.focus({ preventScroll: true });
+                }}
+                aria-label={t("shell.closeMenu")}
+              >
+                <X size={16} />
+              </button>
+            </header>
+
+            <button
+              type="button"
+              className="ros-flyout-search"
+              onClick={() => {
+                setFlyoutOpen(false);
+                setPaletteOpen(true);
+              }}
+            >
+              <MagnifyingGlass size={15} />
+              <span>{t("shell.search.trigger")}</span>
+              <kbd>Ctrl K</kbd>
+            </button>
+
+            <nav className="ros-flyout-nav" aria-label={t("shell.navAria")}>
+              {NAV_GROUPS.filter(
+                (group) => groupedSections[group.id].length > 0,
+              ).map((group) => (
+                <div key={group.id} className="ros-flyout-group">
+                  <span className="ros-flyout-group-label">
+                    {t(`shell.navGroups.${group.id}.label`)}
+                  </span>
+                  {groupedSections[group.id].map((section) => {
+                    const isActive = section.id === activeSection;
+                    return (
+                      <a
+                        key={section.id}
+                        href={dashboardSectionPath(section.id)}
+                        className={`ros-flyout-link${isActive ? " is-active" : ""}`}
+                        onClick={(event) =>
+                          selectSectionLink(event, section.id)
+                        }
+                        aria-current={isActive ? "page" : undefined}
+                      >
+                        <span className="ros-flyout-icon">{section.icon}</span>
+                        <span className="ros-flyout-copy">
+                          <strong>{t(`nav.${section.id}.label`)}</strong>
+                          {isActive && (
+                            <small>{t(`nav.${section.id}.desc`)}</small>
+                          )}
+                        </span>
+                        {renderBadge(section.id, false, true)}
+                      </a>
+                    );
+                  })}
+                </div>
+              ))}
+            </nav>
+
+            <footer className="ros-flyout-foot">
+              <button
+                type="button"
+                className="ros-flyout-user"
+                onClick={() => {
+                  setFlyoutOpen(false);
+                  setUserMenuOpen(true);
+                }}
+              >
+                <span className="ros-rail-avatar is-static" aria-hidden="true">
+                  {userName.slice(0, 1).toUpperCase()}
+                </span>
+                <span>
+                  <strong>{userName}</strong>
+                  <small>{profileText}</small>
+                </span>
+              </button>
+            </footer>
+          </aside>
+        </>
+      )}
+
+      {/* ===== Nível 3: CENTRAL DE MÓDULOS ===== */}
+      {modulesOpen && (
+        <div
+          className="ros-modules-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setModulesOpen(false);
+          }}
+        >
+          <section
+            ref={modulesRef}
+            id="ros-modules-center"
+            className={isMobile ? "ros-modules is-sheet" : "ros-modules"}
+            data-modules="panel"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="ros-modules-title"
+            onKeyDown={trapTabKey}
+          >
+            <header className="ros-modules-head">
+              <h2 id="ros-modules-title">
+                {t("shell.modules.title", "Central de módulos")}
+              </h2>
+              <label className="ros-modules-search">
+                <MagnifyingGlass size={15} aria-hidden="true" />
+                <input
+                  value={modulesSearch}
+                  onChange={(event) => setModulesSearch(event.target.value)}
+                  placeholder={t(
+                    "shell.modules.searchPlaceholder",
+                    "Filtrar módulos…",
+                  )}
+                  aria-label={t(
+                    "shell.modules.searchAria",
+                    "Filtrar módulos da central",
+                  )}
+                />
+              </label>
+              <button
+                ref={modulesCloseRef}
+                type="button"
+                className="ros-modules-close"
+                onClick={() => {
+                  setModulesOpen(false);
+                  const opener = modulesOpenerRef.current;
+                  if (opener?.isConnected) {
+                    opener.focus({ preventScroll: true });
+                  }
+                }}
+                aria-label={t("shell.modules.closeAria", "Fechar central")}
+              >
+                <X size={17} />
+              </button>
+            </header>
+
+            <div className="ros-modules-body">
+              {!modulesFilter && recentSections.length > 0 && (
+                <div className="ros-modules-strip">
+                  <span className="ros-modules-kicker">
+                    {t("shell.modules.recents", "Recentes")}
+                  </span>
+                  <div className="ros-modules-strip-row">
+                    {recentSections.map((section) => (
+                      <a
+                        key={section.id}
+                        href={dashboardSectionPath(section.id)}
+                        className="ros-modules-chip"
+                        onClick={(event) =>
+                          selectSectionLink(event, section.id)
+                        }
+                      >
+                        {section.icon}
+                        <span>{t(`nav.${section.id}.label`)}</span>
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {!modulesFilter && railPinned.length > 0 && (
+                <div className="ros-modules-strip">
+                  <span className="ros-modules-kicker">
+                    {t("shell.modules.pinned", "Fixados")}
+                  </span>
+                  <div className="ros-modules-strip-row">
+                    {railPinned.map((section) => (
+                      <a
+                        key={section.id}
+                        href={dashboardSectionPath(section.id)}
+                        className="ros-modules-chip is-pinned"
+                        onClick={(event) =>
+                          selectSectionLink(event, section.id)
+                        }
+                      >
+                        {section.icon}
+                        <span>{t(`nav.${section.id}.label`)}</span>
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="ros-modules-groups">
+                {NAV_GROUPS.map((group) => {
+                  const groupSections = groupedSections[group.id].filter(
+                    (section) => matchesModulesFilter(section.id),
+                  );
+                  if (groupSections.length === 0) return null;
+                  return (
+                    <div key={group.id} className="ros-modules-group">
+                      <span className="ros-modules-kicker">
+                        {t(`shell.navGroups.${group.id}.label`)}
+                      </span>
+                      {groupSections.map((section) => moduleCard(section))}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Mobile não tem rail/avatar: a conta vive no rodapé da central. */}
+              {isMobile && (
+                <div className="ros-modules-account">
+                  <span className="ros-rail-avatar is-static" aria-hidden="true">
+                    {userName.slice(0, 1).toUpperCase()}
+                  </span>
+                  <span className="ros-modules-account-id">
+                    <strong>{userName}</strong>
+                    <small>{profileText}</small>
+                  </span>
+                  {onLogout && (
+                    <button
+                      type="button"
+                      className="ros-modules-logout"
+                      onClick={onLogout}
+                    >
+                      <LogOut size={14} />
+                      {t("nav.logout")}
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* ===== Menu do usuário (popover com foco gerenciado, Esc/clique-fora) ===== */}
+      {userMenuOpen && (
+        <div
+          ref={userMenuRef}
+          className="ros-usermenu"
+          role="dialog"
+          aria-label={t("shell.user.menuTitle", "Conta")}
+          onKeyDown={trapTabKey}
+        >
+          <div className="ros-usermenu-id">
+            <strong>{userName}</strong>
+            <small>{userEmail}</small>
+            <small className="ros-usermenu-profile">{profileText}</small>
+          </div>
+
+          {visibleIds.has("settings") && (
+            <button type="button" onClick={() => selectSection("settings")}>
+              <Settings size={15} />
+              {t("shell.user.preferences", "Preferências")}
+            </button>
+          )}
+
+          <div
+            className="ros-usermenu-theme"
+            role="group"
+            aria-label={t("shell.user.theme", "Tema")}
+          >
+            <span>{t("shell.user.theme", "Tema")}</span>
+            <div className="ros-usermenu-theme-row">
+              <button
+                type="button"
+                aria-pressed={themePreference === "light"}
+                className={themePreference === "light" ? "is-active" : ""}
+                onClick={() =>
+                  applyTheme("light", themeOriginOf(userButtonRef.current))
+                }
+              >
+                <Sun size={14} />
+                {t("shell.user.themeLight", "Claro")}
+              </button>
+              <button
+                type="button"
+                aria-pressed={themePreference === "dark"}
+                className={themePreference === "dark" ? "is-active" : ""}
+                onClick={() =>
+                  applyTheme("dark", themeOriginOf(userButtonRef.current))
+                }
+              >
+                <Moon size={14} />
+                {t("shell.user.themeDark", "Escuro")}
+              </button>
+              <button
+                type="button"
+                aria-pressed={themePreference === "system"}
+                className={themePreference === "system" ? "is-active" : ""}
+                onClick={() =>
+                  applyTheme("system", themeOriginOf(userButtonRef.current))
+                }
+              >
+                <Monitor size={14} />
+                {t("shell.user.themeSystem", "Sistema")}
+              </button>
             </div>
           </div>
 
+          <div className="ros-usermenu-hints">
+            <Keyboard size={14} aria-hidden="true" />
+            <span>
+              {t("shell.user.shortcuts", "Busca")} <kbd>Ctrl K</kbd>
+            </span>
+          </div>
+
+          {canCloseShift && visibleIds.has("cash") && (
+            <button type="button" onClick={() => selectSection("cash")}>
+              <Landmark size={15} />
+              {t("shell.user.closeShift", "Encerrar turno")}
+            </button>
+          )}
+
           {user?.isSuperAdmin && (
-            <a
-              className="sidebar-logout sidebar-platform"
-              href="/platform"
-              aria-label={String(t("nav.platform"))}
-              title={sidebarCollapsed ? String(t("nav.platform")) : undefined}
-            >
-              <ShieldCheck size={16} />
+            <a href="/platform">
+              <ShieldCheck size={15} />
               {t("nav.platform")}
             </a>
           )}
@@ -919,220 +1290,46 @@ export function AppShell({
           {onLogout && (
             <button
               type="button"
-              className="sidebar-logout"
+              className="ros-usermenu-logout"
               onClick={onLogout}
-              aria-label={String(t("nav.logout"))}
-              title={sidebarCollapsed ? String(t("nav.logout")) : undefined}
             >
-              <LogOut size={16} />
+              <LogOut size={15} />
               {t("nav.logout")}
             </button>
           )}
         </div>
-      </aside>
-
-      {collapsedDesktopNavigation && collapsedMoreOpen && !navSearchOpen && (
-        <section
-          ref={collapsedMorePanelRef}
-          id="ros-sidebar-more-panel"
-          className="ros-rail-more-panel"
-          data-sidebar-more="panel"
-          role="dialog"
-          aria-modal="false"
-          aria-labelledby="ros-sidebar-more-title"
-        >
-          <header>
-            <div>
-              <span>{t("shell.morePanel.kicker")}</span>
-              <h2 id="ros-sidebar-more-title">{t("shell.morePanel.title")}</h2>
-            </div>
-            <button
-              ref={collapsedMoreCloseButtonRef}
-              type="button"
-              onClick={() => {
-                restoreCollapsedMoreFocusRef.current = true;
-                setCollapsedMoreOpen(false);
-              }}
-              aria-label={t("shell.morePanel.closeAria")}
-            >
-              <X size={18} aria-hidden="true" />
-            </button>
-          </header>
-
-          <div className="ros-rail-more-groups">
-            {NAV_GROUPS.filter(
-              (group) => groupedSections[group.id].length > 0,
-            ).map((group) => (
-              <div key={group.id} className="ros-rail-more-group">
-                <strong>{t(`shell.navGroups.${group.id}.label`)}</strong>
-                {groupedSections[group.id].map((section) => (
-                  <a
-                    key={section.id}
-                    href={dashboardSectionPath(section.id)}
-                    className={
-                      section.id === activeSection ? "is-active" : undefined
-                    }
-                    onClick={(event) => selectSectionLink(event, section.id)}
-                    aria-current={
-                      section.id === activeSection ? "page" : undefined
-                    }
-                  >
-                    <span>{section.icon}</span>
-                    <span>
-                      <b>{t(`nav.${section.id}.label`)}</b>
-                      <small>{t(`nav.${section.id}.desc`)}</small>
-                    </span>
-                    <CaretRight size={14} strokeWidth={2.6} aria-hidden="true" />
-                  </a>
-                ))}
-              </div>
-            ))}
-          </div>
-        </section>
       )}
 
-      {navSearchOpen && (
-        <div
-          className="ros-command-backdrop"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) closeCommandPalette();
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") closeCommandPalette();
-          }}
-        >
-          <section
-            ref={commandDialogRef}
-            id="ros-command-palette"
-            className="ros-command-palette"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="ros-command-title"
-            aria-describedby="ros-command-help"
-            tabIndex={-1}
-          >
-            <div className="ros-command-heading">
-              <div>
-                <span>{t("shell.command.kicker")}</span>
-                <h2 id="ros-command-title">{t("shell.command.title")}</h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => closeCommandPalette()}
-                aria-label={t("shell.command.closeAria")}
-              >
-                <X size={18} />
-              </button>
-            </div>
+      {/* ===== Busca global (command palette real) ===== */}
+      <CommandPalette
+        token={token}
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        sections={paletteSections}
+        onNavigate={(sectionId) => selectSection(sectionId as AppSection)}
+        onOpenTable={(tableId) => {
+          if (onOpenTable) onOpenTable(tableId);
+          else selectSection("floor");
+        }}
+        permissions={user?.permissions ?? []}
+      />
 
-            <p id="ros-command-help" className="ros-sr-only">
-              {t("shell.command.help")}
-            </p>
-
-            <label className="ros-command-input">
-              <MagnifyingGlass size={20} aria-hidden="true" />
-              <input
-                ref={commandInputRef}
-                value={navSearch}
-                onChange={(event) => setNavSearch(event.target.value)}
-                onKeyDown={handleCommandInputKeyDown}
-                placeholder={t("shell.command.placeholder")}
-                aria-label={t("shell.command.inputAria")}
-                aria-controls="ros-command-results"
-              />
-              <kbd>ESC</kbd>
-            </label>
-
-            <span className="ros-sr-only" role="status" aria-live="polite">
-              {t("shell.command.results", { count: commandResults.length })}
-            </span>
-
-            <div
-              id="ros-command-results"
-              className="ros-command-results"
-              role="region"
-              aria-label={t("shell.command.resultsAria")}
-              onKeyDown={handleCommandResultsKeyDown}
-            >
-              {commandResults.length === 0 ? (
-                <div className="ros-command-empty">
-                  <strong>{t("shell.command.emptyTitle")}</strong>
-                  <span>{t("shell.command.emptyHint")}</span>
-                </div>
-              ) : (
-                commandResults.map((section, index) => (
-                  <a
-                    key={section.id}
-                    href={dashboardSectionPath(section.id)}
-                    onClick={(event) => {
-                      selectSectionLink(event, section.id);
-                      if (event.defaultPrevented) closeCommandPalette("main");
-                    }}
-                  >
-                    <span className="ros-command-result-icon">
-                      {section.icon}
-                    </span>
-                    <span>
-                      <strong>{t(`nav.${section.id}.label`)}</strong>
-                      <small>{t(`nav.${section.id}.desc`)}</small>
-                    </span>
-                    <kbd>{index + 1}</kbd>
-                  </a>
-                ))
-              )}
-            </div>
-
-            <footer>
-              <span>
-                <kbd>↑</kbd>
-                <kbd>↓</kbd> {t("shell.command.navigate")}
-              </span>
-              <span>
-                <kbd>↵</kbd> {t("shell.command.open")}
-              </span>
-              <span>{t("shell.command.footer")}</span>
-            </footer>
-          </section>
-        </div>
-      )}
-
-      {mobileMenuActive && (
-        <button
-          type="button"
-          className="app-sidebar-backdrop"
-          onClick={closeMobileMenu}
-          aria-label={t("shell.closeMenu")}
-          inert={navSearchOpen ? true : undefined}
-          aria-hidden={navSearchOpen ? true : undefined}
-          tabIndex={-1}
-        />
-      )}
-
+      {/* ===== Conteúdo + topbar ===== */}
       <main
         ref={mainRef}
         id="main-content"
         className="app-main"
         data-active-section={activeSection}
         tabIndex={-1}
-        inert={mobileBackgroundUnavailable ? true : undefined}
-        aria-hidden={mobileBackgroundUnavailable ? true : undefined}
+        inert={backgroundBlocked ? true : undefined}
+        aria-hidden={backgroundBlocked ? true : undefined}
         aria-label={`${t(`nav.${activeItem.id}.label`)} — ${t(`nav.${activeItem.id}.desc`)}`}
       >
-        <header className="app-topbar">
+        <header
+          className="app-topbar"
+          data-condensed={condensed ? "true" : undefined}
+        >
           <div className="app-topbar-left">
-            <button
-              ref={menuButtonRef}
-              type="button"
-              className="mobile-menu-button"
-              onClick={openMobileMenu}
-              aria-label={t("shell.openMenu")}
-              aria-expanded={mobileMenuActive}
-              aria-controls="primary-navigation"
-            >
-              <Menu size={20} />
-            </button>
-
             <div className="app-page-title">
               <span>{t(`nav.${activeItem.id}.desc`)}</span>
               <h1>{t(`nav.${activeItem.id}.label`)}</h1>
@@ -1140,22 +1337,22 @@ export function AppShell({
           </div>
 
           <div className="app-topbar-actions">
-            <div
-              className="ros-topbar-context"
-              aria-label={t("shell.shiftContextAria")}
-            >
-              <span className="ros-live-dot" aria-hidden="true" />
-              <div>
-                <strong>{t("shell.currentShift")}</strong>
-                <small>
-                  {new Intl.DateTimeFormat("pt-BR", {
-                    weekday: "short",
-                    day: "2-digit",
-                    month: "short",
-                  }).format(new Date())}
-                </small>
-              </div>
-            </div>
+            <LiveShiftChip
+              token={token}
+              canViewShift={canViewShift}
+              canCloseShift={canCloseShift}
+              connection={connection}
+              lastEventAt={realtimeLastEventAt ?? null}
+              transport={realtimeTransport ?? null}
+              disconnectReason={realtimeDisconnectReason ?? null}
+              onSyncNow={() => onRefresh?.()}
+              onReconnect={() => onReconnect?.()}
+              onViewActivity={() => {
+                if (onOpenAlerts) onOpenAlerts();
+                else selectSection("alerts");
+              }}
+              onGoToCash={() => selectSection("cash")}
+            />
 
             <AlertsBell
               onOpenCenter={(alertId) => {
@@ -1164,67 +1361,92 @@ export function AppShell({
               }}
             />
 
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={
-                resolvedTheme === "dark" ? (
-                  <Sun size={16} />
-                ) : (
-                  <Moon size={16} />
-                )
-              }
-              className="topbar-theme-toggle"
-              aria-label={
-                resolvedTheme === "dark"
-                  ? "Mudar para tema claro"
-                  : "Mudar para tema escuro"
-              }
-              title={
-                resolvedTheme === "dark"
-                  ? "Mudar para tema claro"
-                  : "Mudar para tema escuro"
-              }
-              onClick={toggleTheme}
-            />
-
-            <RealtimeStatus
-              state={
-                realtimeActive
-                  ? "connected"
-                  : realtimeConnecting
-                    ? "reconnecting"
-                    : "disconnected"
-              }
-              label={realtimeLabel}
-              title={realtimeDetails}
-            />
-
-            {onRefresh && (
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={<RefreshCw size={16} />}
-                className="topbar-refresh"
-                aria-label={t("nav.refresh")}
-                title={t("nav.refresh")}
-                onClick={onRefresh}
+            <div className="ros-theme-anchor">
+              <button
+                ref={themeButtonRef}
+                type="button"
+                className="ros-theme-toggle"
+                onClick={handleThemeClick}
+                onPointerDown={handleThemePointerDown}
+                onPointerUp={handleThemePointerUp}
+                onPointerLeave={handleThemePointerUp}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  themeHoldFiredRef.current = true;
+                  setThemeMenuOpen(true);
+                }}
+                onKeyDown={(event) => {
+                  // Caminho de teclado descobrivel para o menu (o hold e so ponteiro).
+                  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                    event.preventDefault();
+                    themeHoldFiredRef.current = true;
+                    setThemeMenuOpen(true);
+                  }
+                }}
+                aria-label={
+                  resolvedTheme === "dark"
+                    ? t("shell.theme.toLight", "Mudar para tema claro")
+                    : t("shell.theme.toDark", "Mudar para tema escuro")
+                }
+                title={
+                  resolvedTheme === "dark"
+                    ? t("shell.theme.toLight", "Mudar para tema claro")
+                    : t("shell.theme.toDark", "Mudar para tema escuro")
+                }
+                aria-haspopup="menu"
+                aria-expanded={themeMenuOpen}
               >
-                <span className="topbar-action-label">{t("nav.refresh")}</span>
-              </Button>
-            )}
+                <ThemeGlyph mode={resolvedTheme} />
+              </button>
+
+              {themeMenuOpen && (
+                <div
+                  ref={themeMenuRef}
+                  className="ros-theme-menu"
+                  role="dialog"
+                  aria-label={t("shell.user.theme", "Tema")}
+                  onKeyDown={trapTabKey}
+                >
+                  {(
+                    [
+                      ["light", t("shell.user.themeLight", "Claro"), Sun],
+                      ["dark", t("shell.user.themeDark", "Escuro"), Moon],
+                      [
+                        "system",
+                        t("shell.user.themeSystem", "Sistema"),
+                        Monitor,
+                      ],
+                    ] as const
+                  ).map(([value, label, Icon]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={themePreference === value}
+                      className={themePreference === value ? "is-active" : ""}
+                      onClick={() =>
+                        applyTheme(value, themeOriginOf(themeButtonRef.current))
+                      }
+                    >
+                      <Icon size={14} />
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </header>
 
         <div className="app-content">{children}</div>
       </main>
 
+      {/* ===== Sinapse (launcher global) ===== */}
       {onAskSinapse && activeSection !== "ai" && (
         <button
           type="button"
           className={`sinapse-fab${nudges.length > 0 ? " has-nudge" : ""}`}
-          inert={mobileBackgroundUnavailable ? true : undefined}
-          aria-hidden={mobileBackgroundUnavailable ? true : undefined}
+          inert={backgroundBlocked ? true : undefined}
+          aria-hidden={backgroundBlocked ? true : undefined}
           onClick={onAskSinapse}
           title={
             topNudge
@@ -1251,14 +1473,15 @@ export function AppShell({
         </button>
       )}
 
-      {focused && visibleSections.length > 1 && (
+      {/* ===== Mobile: barra inferior (5 itens, "Mais" abre a central) ===== */}
+      {isMobile && (
         <nav
-          className="role-mobile-dock"
+          className="ros-bottom-bar"
           aria-label={t("shell.dockAria")}
-          inert={mobileBackgroundUnavailable ? true : undefined}
-          aria-hidden={mobileBackgroundUnavailable ? true : undefined}
+          inert={backgroundBlocked ? true : undefined}
+          aria-hidden={backgroundBlocked ? true : undefined}
         >
-          {visibleSections.slice(0, 5).map((section) => (
+          {mobileBarSections.map((section) => (
             <a
               key={section.id}
               href={dashboardSectionPath(section.id)}
@@ -1266,10 +1489,30 @@ export function AppShell({
               onClick={(event) => selectSectionLink(event, section.id)}
               aria-current={section.id === activeSection ? "page" : undefined}
             >
-              {section.icon}
+              <span className="ros-bottom-icon">
+                {section.icon}
+                {renderBadge(section.id, true, true)}
+              </span>
               <span>{t(`nav.${section.id}.label`)}</span>
             </a>
           ))}
+          <button
+            type="button"
+            className={modulesOpen ? "is-active" : ""}
+            data-modules="trigger"
+            onClick={(event) => {
+              modulesOpenerRef.current = event.currentTarget;
+              setModulesOpen(true);
+            }}
+            aria-haspopup="dialog"
+            aria-expanded={modulesOpen}
+            aria-controls="ros-modules-center"
+          >
+            <span className="ros-bottom-icon">
+              <LayoutGrid size={18} />
+            </span>
+            <span>{t("shell.modules.more", "Mais")}</span>
+          </button>
         </nav>
       )}
     </div>

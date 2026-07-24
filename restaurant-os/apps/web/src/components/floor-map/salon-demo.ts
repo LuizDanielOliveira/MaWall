@@ -1,13 +1,13 @@
 import type { RestaurantTable } from "../../lib/api";
 
 /**
- * Estado realista de demonstração do Mapa do salão (?demo=1), conforme a
- * spec: 8 mesas — 5 ocupadas (1 aguardando atendimento, 2 com produção,
- * 1 com pedido pronto, 1 conta solicitada), 2 livres, 1 em limpeza;
- * 18 pessoas; 3 garçons. Sem mutações: as ações ficam desabilitadas.
+ * Demonstração operacional VIVA do Mapa do salão (?demo=1).
  *
- * As mesas não têm objetos de planta persistidos de propósito — a cena
- * projeta o layout automaticamente, como faria com mesas recém-criadas.
+ * Composição base da spec: 2 livres, 2 ocupadas, 1 aguardando atendimento,
+ * 1 com pedido em produção, 1 solicitando conta, 1 em limpeza. Cada mesa
+ * percorre o ciclo livre → ocupada → produção → pronto → conta → limpeza →
+ * livre com fases DEFASADAS: a cada tick (~4s) uma mesa muda, nunca a tela
+ * inteira. Ciclo completo ≈ 32s. Sem mutações reais.
  */
 
 const TENANT = "demo-tenant";
@@ -17,98 +17,107 @@ const AREA_DECK = { id: "demo-area-varanda", name: "Varanda" };
 
 const WAITERS = ["demo-w-rafa", "demo-w-ana", "demo-w-bruno"];
 
-type DemoSeed = {
-  code: string;
-  capacity: number;
-  status: RestaurantTable["status"];
-  area?: { id: string; name: string };
-  session?: {
-    partySize: number;
-    waiter: number;
-    openedAgoMin: number;
-    billCents?: number;
-    customer?: string;
-    orders?: Array<"SENT" | "IN_PREPARATION" | "READY" | "DELIVERED">;
-  };
-};
+/** Fases do ciclo de vida de uma mesa na demonstração (1 fase ≈ 1 tick). */
+type DemoPhase =
+  | "free"
+  | "occupied"
+  | "producing"
+  | "ready"
+  | "payment"
+  | "cleaning";
 
-const SEEDS: DemoSeed[] = [
-  // 1 mesa aguardando atendimento (âmbar, cronômetro correndo)
-  {
-    code: "03",
-    capacity: 4,
-    status: "WAITING_SERVICE",
-    session: { partySize: 2, waiter: 0, openedAgoMin: 5 },
-  },
-  // 2 pedidos em produção
-  {
-    code: "05",
-    capacity: 4,
-    status: "OCCUPIED",
-    session: {
-      partySize: 4,
-      waiter: 1,
-      openedAgoMin: 35,
-      billCents: 15_200,
-      orders: ["IN_PREPARATION"],
-    },
-  },
-  {
-    code: "07",
-    capacity: 4,
-    status: "OCCUPIED",
-    session: {
-      partySize: 3,
-      waiter: 0,
-      openedAgoMin: 42,
-      billCents: 18_600,
-      customer: "Helena M.",
-      // 1 pedido pronto para servir + 1 ainda em produção
-      orders: ["READY", "IN_PREPARATION"],
-    },
-  },
-  // 1 conta solicitada
-  {
-    code: "08",
-    capacity: 6,
-    status: "WAITING_PAYMENT",
-    area: AREA_DECK,
-    session: {
-      partySize: 5,
-      waiter: 2,
-      openedAgoMin: 78,
-      billCents: 21_400,
-      orders: ["DELIVERED"],
-    },
-  },
-  // servida, comendo tranquila
-  {
-    code: "06",
-    capacity: 4,
-    status: "OCCUPIED",
-    area: AREA_DECK,
-    session: {
-      partySize: 4,
-      waiter: 1,
-      openedAgoMin: 25,
-      billCents: 9_800,
-      orders: ["DELIVERED"],
-    },
-  },
-  // 2 livres
-  { code: "12", capacity: 4, status: "AVAILABLE" },
-  { code: "09", capacity: 2, status: "AVAILABLE", area: AREA_DECK },
-  // 1 em limpeza
-  { code: "02", capacity: 4, status: "DIRTY" },
+const CYCLE: DemoPhase[] = [
+  "free",
+  "occupied",
+  "occupied",
+  "producing",
+  "producing",
+  "ready",
+  "payment",
+  "cleaning",
 ];
 
-export function buildSalonDemoTables(now = Date.now()): RestaurantTable[] {
+type DemoTableSeed = {
+  code: string;
+  capacity: number;
+  area?: { id: string; name: string };
+  waiter: number;
+  partySize: number;
+  /** Deslocamento no ciclo — garante a composição inicial da spec. */
+  phaseOffset: number;
+};
+
+// Offsets escolhidos para o tick 0 reproduzir exatamente a composição pedida:
+// free(0), free(0)… ver CYCLE: índice 0=free, 1-2=occupied, 3-4=producing,
+// 5=ready, 6=payment, 7=cleaning.
+const SEEDS: DemoTableSeed[] = [
+  { code: "01", capacity: 2, waiter: 0, partySize: 2, phaseOffset: 0 }, // livre
+  { code: "04", capacity: 4, waiter: 1, partySize: 3, phaseOffset: 0 }, // livre
+  { code: "02", capacity: 4, waiter: 0, partySize: 3, phaseOffset: 1 }, // ocupada
+  { code: "06", capacity: 4, waiter: 2, partySize: 4, phaseOffset: 2, area: AREA_DECK }, // ocupada
+  { code: "03", capacity: 4, waiter: 1, partySize: 2, phaseOffset: 1 }, // aguardando*
+  { code: "05", capacity: 4, waiter: 1, partySize: 4, phaseOffset: 3 }, // produção
+  { code: "08", capacity: 6, waiter: 2, partySize: 5, phaseOffset: 6, area: AREA_DECK }, // conta
+  { code: "07", capacity: 4, waiter: 0, partySize: 3, phaseOffset: 7 }, // limpeza
+];
+
+/** A mesa 03 representa "aguardando atendimento" na fase occupied inicial. */
+const WAITING_TABLE_CODE = "03";
+
+function phaseFor(seed: DemoTableSeed, tick: number): DemoPhase {
+  return CYCLE[(tick + seed.phaseOffset) % CYCLE.length];
+}
+
+export function buildSalonDemoTables(
+  tick = 0,
+  now = Date.now(),
+): RestaurantTable[] {
   return SEEDS.map((seed, index) => {
+    const phase = phaseFor(seed, tick);
     const area = seed.area ?? AREA_SALON;
-    const sessionId = seed.session ? `demo-fs-${seed.code}` : null;
-    const openedAt = seed.session
-      ? new Date(now - seed.session.openedAgoMin * 60_000).toISOString()
+
+    // "Aguardando atendimento" vive na primeira fase ocupada da mesa 03.
+    const waiting =
+      seed.code === WAITING_TABLE_CODE &&
+      phase === "occupied" &&
+      (tick + seed.phaseOffset) % CYCLE.length === 1;
+
+    const status: RestaurantTable["status"] =
+      phase === "free"
+        ? "AVAILABLE"
+        : phase === "cleaning"
+          ? "DIRTY"
+          : phase === "payment"
+            ? "WAITING_PAYMENT"
+            : waiting
+              ? "WAITING_SERVICE"
+              : "OCCUPIED";
+
+    const hasSession = status !== "AVAILABLE" && status !== "DIRTY";
+    const sessionId = hasSession ? `demo-fs-${seed.code}` : null;
+    // Tempo decorrido cresce com a fase (5-45 min plausíveis).
+    const phaseIndex = (tick + seed.phaseOffset) % CYCLE.length;
+    const openedAgoMin = 5 + phaseIndex * 6;
+    const openedAt = hasSession
+      ? new Date(now - openedAgoMin * 60_000).toISOString()
       : null;
+    const billCents =
+      phase === "payment"
+        ? 21_400
+        : phase === "ready" || phase === "producing"
+          ? 9_800 + phaseIndex * 1_700
+          : phase === "occupied" && !waiting
+            ? 4_600
+            : 0;
+
+    const orders =
+      phase === "producing"
+        ? (["IN_PREPARATION"] as const)
+        : phase === "ready"
+          ? (["READY"] as const)
+          : phase === "payment" || (phase === "occupied" && !waiting)
+            ? (["DELIVERED"] as const)
+            : ([] as const);
 
     return {
       id: `demo-ftable-${seed.code}`,
@@ -119,35 +128,31 @@ export function buildSalonDemoTables(now = Date.now()): RestaurantTable[] {
       name: `Mesa ${Number(seed.code)}`,
       capacity: seed.capacity,
       minCapacity: null,
-      status: seed.status,
+      status,
       currentSessionId: sessionId,
       sortOrder: index,
       floorArea: { id: area.id, name: area.name },
-      sessions: seed.session
+      sessions: hasSession
         ? [
             {
               id: sessionId as string,
-              partySize: seed.session.partySize,
-              waiterId: WAITERS[seed.session.waiter],
+              partySize: seed.partySize,
+              waiterId: WAITERS[seed.waiter],
               openedAt: openedAt as string,
               status: "OPEN" as const,
-              customer: seed.session.customer
-                ? { id: `demo-fc-${seed.code}`, name: seed.session.customer }
-                : null,
-              bill: seed.session.billCents
+              customer: null,
+              bill: billCents
                 ? {
                     id: `demo-fbill-${seed.code}`,
                     status: "OPEN" as never,
-                    totalCents: seed.session.billCents,
+                    totalCents: billCents,
                     paidCents: 0,
                   }
                 : null,
-              orders: (seed.session.orders ?? []).map((status, orderIndex) => ({
+              orders: orders.map((orderStatus, orderIndex) => ({
                 id: `demo-forder-${seed.code}-${orderIndex}`,
-                status: status as never,
-                createdAt: new Date(
-                  now - (seed.session!.openedAgoMin - 4) * 60_000,
-                ).toISOString(),
+                status: orderStatus as never,
+                createdAt: new Date(now - 4 * 60_000).toISOString(),
               })),
             },
           ]
@@ -155,6 +160,9 @@ export function buildSalonDemoTables(now = Date.now()): RestaurantTable[] {
     } as RestaurantTable;
   });
 }
+
+/** Intervalo entre transições da demonstração (uma mesa por vez). */
+export const SALON_DEMO_TICK_MS = 4_000;
 
 export function isSalonDemoTable(tableId: string): boolean {
   return tableId.startsWith("demo-ftable-");

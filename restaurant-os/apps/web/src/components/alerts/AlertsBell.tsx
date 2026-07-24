@@ -1,16 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { Bell, ChevronRight } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useBranchSettingsContext } from "../../app/settings-context";
 import { useAuth } from "../../auth/auth-context";
-import { api } from "../../lib/api";
+import { api, type OperationalAlert } from "../../lib/api";
 import { playAlertSound, primeAlertSound } from "../../lib/alert-sound";
 import { elapsedLabel, moduleLabel, severityTone } from "./alerts.utils";
 import "./alerts-bell.css";
 
-const STANDARD_REMINDER_INTERVAL_MS = 45_000;
 const CRITICAL_REMINDER_INTERVAL_MS = 18_000;
+const DROPDOWN_OPEN_LIMIT = 6;
+const DROPDOWN_ACKNOWLEDGED_LIMIT = 3;
 
 type AlertPressure = {
   total: number;
@@ -30,6 +31,14 @@ function alertPressureIncreased(
   );
 }
 
+function prefersReducedMotion() {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
 export function AlertsBell({
   onOpenCenter,
 }: {
@@ -40,8 +49,7 @@ export function AlertsBell({
   const { settings } = useBranchSettingsContext();
   const canView = Boolean(user?.permissions.includes("alert.view"));
   const [open, setOpen] = useState(false);
-  const [signalVersion, setSignalVersion] = useState(0);
-  const [signalIsCritical, setSignalIsCritical] = useState(false);
+  const [isShaking, setIsShaking] = useState(false);
   const [hasUnacknowledgedSignal, setHasUnacknowledgedSignal] = useState(false);
   const [liveMessage, setLiveMessage] = useState("");
   const ref = useRef<HTMLDivElement>(null);
@@ -88,23 +96,13 @@ export function AlertsBell({
     }
   }, [notifyEnabled]);
 
-  const signalBell = useCallback(
-    (isCritical: boolean, announcement?: string) => {
-      setSignalIsCritical(isCritical);
-      setSignalVersion((version) => version + 1);
-      // Periodic visual reminders do not repeatedly interrupt screen readers.
-      setLiveMessage(announcement ?? "");
-    },
-    [],
-  );
-
   useEffect(() => {
     openRef.current = open;
   }, [open]);
 
-  // The first response matters too: when the application starts with active
-  // alerts, show one visual signal. Sound and desktop notifications remain
-  // reserved for alerts that actually arrive after that initial snapshot.
+  // The first response only marks the queue as unseen (static tint + label).
+  // The one-shot shake and the sound/desktop notification remain reserved for
+  // alerts that actually arrive after that initial snapshot.
   const previousSummary = useRef<AlertPressure | null>(null);
   useEffect(() => {
     if (summaryQuery.data?.totalOpen == null) return;
@@ -115,7 +113,6 @@ export function AlertsBell({
 
     if (total <= 0) {
       setHasUnacknowledgedSignal(false);
-      setSignalIsCritical(false);
       setLiveMessage("");
       return;
     }
@@ -132,8 +129,7 @@ export function AlertsBell({
     }
 
     setHasUnacknowledgedSignal(true);
-    signalBell(
-      critical > 0,
+    setLiveMessage(
       isInitialState
         ? t("alerts.bell.initialAnnouncement", { count: total })
         : `${t("alerts.bell.newAnnouncement", { count: total })}${
@@ -142,6 +138,11 @@ export function AlertsBell({
               : ""
           }.`,
     );
+
+    // One-shot shake, only when the OPEN total grows. Never on the first load
+    // and never as a periodic reminder.
+    const totalIncreased = previous != null && current.total > previous.total;
+    if (totalIncreased && !prefersReducedMotion()) setIsShaking(true);
 
     if (isInitialState) return;
 
@@ -166,7 +167,6 @@ export function AlertsBell({
   }, [
     critical,
     notifyEnabled,
-    signalBell,
     soundEnabled,
     summaryQuery.data?.totalOpen,
     t,
@@ -174,34 +174,31 @@ export function AlertsBell({
     warning,
   ]);
 
-  // A short periodic reminder replaces continuous decorative motion. Opening
-  // the dropdown recognizes the current queue and cancels visual and audible
-  // reminders without silently changing the auditable backend status.
+  // The recurring reminder is AUDIBLE only, and only for unacknowledged
+  // critical pressure. The bell itself never re-animates periodically —
+  // opening the dropdown acknowledges the queue and cancels the reminder
+  // without silently changing the auditable backend status.
   useEffect(() => {
     if (open || !hasUnacknowledgedSignal || total <= 0) return;
+    if (critical <= 0 || !soundEnabled) return;
 
-    const isCritical = critical > 0;
-    const interval = isCritical
-      ? CRITICAL_REMINDER_INTERVAL_MS
-      : STANDARD_REMINDER_INTERVAL_MS;
     const timer = window.setInterval(() => {
-      signalBell(isCritical);
-      if (isCritical && soundEnabled) playAlertSound(true);
-    }, interval);
+      playAlertSound(true);
+    }, CRITICAL_REMINDER_INTERVAL_MS);
 
     return () => window.clearInterval(timer);
-  }, [
-    critical,
-    hasUnacknowledgedSignal,
-    open,
-    signalBell,
-    soundEnabled,
-    total,
-  ]);
+  }, [critical, hasUnacknowledgedSignal, open, soundEnabled, total]);
 
   const listQuery = useQuery({
     queryKey: ["operational-alerts", "ACTIVE", "ALL", "ALL"],
     queryFn: () => api.operationalAlerts(token as string, {}),
+    enabled: Boolean(token && canView && open),
+  });
+
+  const acknowledgedQuery = useQuery({
+    queryKey: ["operational-alerts", "ACKNOWLEDGED", "ALL", "ALL"],
+    queryFn: () =>
+      api.operationalAlerts(token as string, { status: "ACKNOWLEDGED" }),
     enabled: Boolean(token && canView && open),
   });
 
@@ -237,9 +234,24 @@ export function AlertsBell({
 
   if (!canView) return null;
 
-  const top = (listQuery.data ?? []).slice(0, 6);
-  const shouldAnimate =
-    total > 0 && hasUnacknowledgedSignal && signalVersion > 0;
+  const openAlerts = (listQuery.data ?? []).filter(
+    (alert) => alert.status === "OPEN",
+  );
+  const nowAlerts = openAlerts
+    .filter((alert) => alert.severity === "CRITICAL")
+    .slice(0, DROPDOWN_OPEN_LIMIT);
+  const operationAlerts = openAlerts
+    .filter((alert) => alert.severity !== "CRITICAL")
+    .slice(0, Math.max(0, DROPDOWN_OPEN_LIMIT - nowAlerts.length));
+  const acknowledgedAlerts = (acknowledgedQuery.data ?? []).slice(
+    0,
+    DROPDOWN_ACKNOWLEDGED_LIMIT,
+  );
+  const dropdownIsEmpty =
+    nowAlerts.length === 0 &&
+    operationAlerts.length === 0 &&
+    acknowledgedAlerts.length === 0;
+
   const alertMotion = hasUnacknowledgedSignal
     ? critical > 0
       ? "critical"
@@ -253,6 +265,47 @@ export function AlertsBell({
     .filter(Boolean)
     .join(" ");
 
+  // The counts live in the accessible name; the badge itself is decorative.
+  const buttonLabel =
+    total > 0
+      ? `${t("alerts.bell.aria")}: ${t("alerts.bell.activeCount", {
+          count: total,
+        })}${
+          critical > 0
+            ? `, ${t("alerts.bell.criticalCount", { count: critical })}`
+            : ""
+        }${hasUnacknowledgedSignal ? `, ${t("alerts.bell.unseen")}` : ""}`
+      : `${t("alerts.bell.aria")}: ${t("alerts.bell.noneActive")}`;
+
+  const badgeTone = critical > 0 ? "critical" : warning > 0 ? "warning" : "info";
+  const badgeValue = total > 9 ? "9+" : String(total);
+
+  const groupNowLabel = t("alerts.bell.groupNow", "Agora");
+  const groupOperationLabel = t("alerts.bell.groupOperation", "Operação");
+  const groupAcknowledgedLabel = t("alerts.bell.groupAcknowledged", "Lidas");
+
+  const renderAlertItem = (alert: OperationalAlert, acknowledged = false) => (
+    <button
+      type="button"
+      key={alert.id}
+      className={
+        acknowledged ? "alr-dropdown-item is-acknowledged" : "alr-dropdown-item"
+      }
+      onClick={() => {
+        setOpen(false);
+        onOpenCenter(alert.id);
+      }}
+    >
+      <span className={`alr-dot sev-${severityTone[alert.severity]}`} />
+      <span className="alr-dropdown-copy">
+        <strong>{alert.title}</strong>
+        <small>
+          {moduleLabel(t, alert.module)} · {elapsedLabel(alert.createdAt)}
+        </small>
+      </span>
+    </button>
+  );
+
   return (
     <div
       className="alr-bell"
@@ -265,9 +318,7 @@ export function AlertsBell({
         ref={triggerRef}
         className={buttonClassName}
         onClick={toggleDropdown}
-        aria-label={`${t("alerts.bell.aria")}${
-          total > 0 ? `, ${t("alerts.bell.activeCount", { count: total })}` : ""
-        }${hasUnacknowledgedSignal ? `, ${t("alerts.bell.unseen")}` : ""}`}
+        aria-label={buttonLabel}
         aria-expanded={open}
         aria-controls={open ? dropdownId : undefined}
         aria-haspopup="dialog"
@@ -278,14 +329,10 @@ export function AlertsBell({
         }
       >
         <span
-          key={`bell-${signalVersion}`}
-          className={[
-            "alr-bell-glyph",
-            shouldAnimate ? "is-signaling" : "",
-            shouldAnimate && signalIsCritical ? "is-critical-signal" : "",
-          ]
+          className={["alr-bell-glyph", isShaking ? "is-shaking" : ""]
             .filter(Boolean)
             .join(" ")}
+          onAnimationEnd={() => setIsShaking(false)}
           aria-hidden="true"
         >
           <Bell size={18} />
@@ -293,19 +340,14 @@ export function AlertsBell({
       </button>
 
       {total > 0 && (
-        <span
-          key={`badge-${signalVersion}`}
-          className={
-            shouldAnimate ? "alr-bell-badge is-signaling" : "alr-bell-badge"
-          }
-          aria-hidden="true"
-        >
-          {total > 99 ? "99+" : total}
+        <span className={`alr-bell-badge tone-${badgeTone}`} aria-hidden="true">
+          <span key={badgeValue} className="alr-bell-badge-value">
+            {badgeValue}
+          </span>
         </span>
       )}
 
       <span
-        key={`alert-announcement-${signalVersion}`}
         className="alr-bell-live"
         role="status"
         aria-live="polite"
@@ -326,31 +368,39 @@ export function AlertsBell({
             <span>{total}</span>
           </header>
           <div className="alr-dropdown-list">
-            {top.length === 0 ? (
+            {dropdownIsEmpty ? (
               <div className="alr-dropdown-empty">{t("alerts.bell.empty")}</div>
             ) : (
-              top.map((alert) => (
-                <button
-                  type="button"
-                  key={alert.id}
-                  className="alr-dropdown-item"
-                  onClick={() => {
-                    setOpen(false);
-                    onOpenCenter(alert.id);
-                  }}
-                >
-                  <span
-                    className={`alr-dot sev-${severityTone[alert.severity]}`}
-                  />
-                  <span className="alr-dropdown-copy">
-                    <strong>{alert.title}</strong>
-                    <small>
-                      {moduleLabel(t, alert.module)} ·{" "}
-                      {elapsedLabel(alert.createdAt)}
-                    </small>
-                  </span>
-                </button>
-              ))
+              <>
+                {nowAlerts.length > 0 && (
+                  <section className="alr-group" aria-label={groupNowLabel}>
+                    <div className="alr-group-title">{groupNowLabel}</div>
+                    {nowAlerts.map((alert) => renderAlertItem(alert))}
+                  </section>
+                )}
+                {operationAlerts.length > 0 && (
+                  <section
+                    className="alr-group"
+                    aria-label={groupOperationLabel}
+                  >
+                    <div className="alr-group-title">{groupOperationLabel}</div>
+                    {operationAlerts.map((alert) => renderAlertItem(alert))}
+                  </section>
+                )}
+                {acknowledgedAlerts.length > 0 && (
+                  <section
+                    className="alr-group"
+                    aria-label={groupAcknowledgedLabel}
+                  >
+                    <div className="alr-group-title">
+                      {groupAcknowledgedLabel}
+                    </div>
+                    {acknowledgedAlerts.map((alert) =>
+                      renderAlertItem(alert, true),
+                    )}
+                  </section>
+                )}
+              </>
             )}
           </div>
           <button

@@ -7,6 +7,7 @@ import {
   type RestaurantTable,
   type TableStatus,
 } from "../../lib/api";
+import { FloorModal } from "../../components/floor-map/FloorModal";
 
 const FloorMapCanvas = lazy(() =>
   import("../../components/floor-map/FloorMapCanvas").then(({ FloorMapCanvas }) => ({ default: FloorMapCanvas })),
@@ -39,6 +40,7 @@ export function FloorSection({
 }) {
   const { t } = useTranslation();
   const [editingMap, setEditingMap] = useState(false);
+  const [enterEditorOpen, setEnterEditorOpen] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [seedError, setSeedError] = useState<string | null>(null);
 
@@ -115,13 +117,33 @@ export function FloorSection({
         canEdit={canEditMap}
         onOpenTable={onOpenTable}
         onChangeStatus={onChangeStatus}
-        onEditMap={() => {
-          // Editor é experiência separada: avisa que a operação segue viva.
-          if (window.confirm(t("floor.editor.enterNotice"))) {
-            setEditingMap(true);
-          }
-        }}
+        onEditMap={() => setEnterEditorOpen(true)}
       />
+      {/* Editor é experiência separada: modal próprio (sem window.confirm). */}
+      {enterEditorOpen && (
+        <FloorModal
+          title={t("floor.editor.enterTitle")}
+          body={t("floor.editor.enterNotice")}
+          onDismiss={() => setEnterEditorOpen(false)}
+          actions={[
+            {
+              id: "cancel",
+              label: t("floor.editor.enterCancel"),
+              tone: "neutral",
+              onSelect: () => setEnterEditorOpen(false),
+            },
+            {
+              id: "enter",
+              label: t("floor.editor.enterCta"),
+              tone: "primary",
+              onSelect: () => {
+                setEnterEditorOpen(false);
+                setEditingMap(true);
+              },
+            },
+          ]}
+        />
+      )}
     </div>
   );
 }

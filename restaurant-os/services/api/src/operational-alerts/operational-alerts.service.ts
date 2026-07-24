@@ -12,9 +12,13 @@ import {
   ReservationStatus,
   TableSessionStatus,
   TableStatus,
+  UserStatus,
   WaitlistStatus,
 } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
+import type { AssignAlertDto } from './dto/assign-alert.dto';
+import type { NoteAlertDto } from './dto/note-alert.dto';
+import type { SnoozeAlertDto } from './dto/snooze-alert.dto';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -161,6 +165,10 @@ export class OperationalAlertsService {
     ) {
       return existing;
     }
+    // Escalada = nova severidade mais crítica (ordem menor) que a atual. Ao
+    // piorar, o adiamento perde a validade e o alerta volta a exigir atenção.
+    const escalated =
+      SEVERITY_ORDER[input.severity] < SEVERITY_ORDER[existing.severity];
     const updated = await db.operationalAlert.update({
       where: { id: existing.id },
       data: {
@@ -168,6 +176,7 @@ export class OperationalAlertsService {
         title: input.title,
         message: input.message,
         metadata: this.toJson(metadata),
+        ...(escalated ? { snoozedUntil: null, snoozedBy: null } : {}),
       },
     });
     if (publishRealtime) {
@@ -213,7 +222,12 @@ export class OperationalAlertsService {
         entityId,
         status: { in: ACTIVE },
       },
-      data: { status: AlertStatus.RESOLVED, resolvedAt: new Date() },
+      data: {
+        status: AlertStatus.RESOLVED,
+        resolvedAt: new Date(),
+        autoResolved: true,
+        resolvedReason: 'A condição deixou de existir.',
+      },
     });
     if (result.count > 0 && publishRealtime) {
       this.emit(tenantId, branchId, 'operational_alert.resolved', {
@@ -243,7 +257,12 @@ export class OperationalAlertsService {
           notIn: activeEntityIds.length ? activeEntityIds : ['__none__'],
         },
       },
-      data: { status: AlertStatus.RESOLVED, resolvedAt: new Date() },
+      data: {
+        status: AlertStatus.RESOLVED,
+        resolvedAt: new Date(),
+        autoResolved: true,
+        resolvedReason: 'A condição deixou de existir.',
+      },
     });
     if (result.count > 0 && publishRealtime) {
       this.emit(tenantId, branchId, 'operational_alert.resolved', { types });
@@ -354,6 +373,8 @@ export class OperationalAlertsService {
       {
         resolvedBy: user.sub,
         resolvedAt: new Date(),
+        autoResolved: false,
+        resolvedReason: 'Encerrada manualmente pelo operador.',
       },
     );
     return {
@@ -367,11 +388,149 @@ export class OperationalAlertsService {
     };
   }
 
-  async dismiss(user: JwtPayload, id: string) {
-    return this.transition(user, id, AlertStatus.DISMISSED, 'alert.dismissed', {
-      resolvedBy: user.sub,
-      resolvedAt: new Date(),
+  async dismiss(user: JwtPayload, id: string, reason?: string) {
+    const cleanReason = reason?.trim() || null;
+    return this.transition(
+      user,
+      id,
+      AlertStatus.DISMISSED,
+      'alert.dismissed',
+      {
+        resolvedBy: user.sub,
+        resolvedAt: new Date(),
+        autoResolved: false,
+        resolvedReason: cleanReason ?? 'Ignorada pelo operador.',
+      },
+      { reason: cleanReason },
+    );
+  }
+
+  /** Atribui/desatribui um responsável. Não altera o status do alerta. */
+  async assign(user: JwtPayload, id: string, dto: AssignAlertDto) {
+    const branchId = this.getBranchId(user);
+    await this.ensureMutable(user, id);
+
+    const assignedTo = dto.assignedTo ?? null;
+    if (assignedTo) {
+      const assignee = await this.prisma.user.findFirst({
+        where: {
+          id: assignedTo,
+          tenantId: user.tenantId,
+          branchId,
+          status: UserStatus.ACTIVE,
+        },
+        select: { id: true },
+      });
+      if (!assignee) {
+        throw new BadRequestException('Responsável inválido.');
+      }
+    }
+
+    return this.commitOperatorUpdate(
+      user,
+      id,
+      {
+        assignedTo,
+        assignedAt: assignedTo ? new Date() : null,
+      },
+      'alert.assigned',
+      { assignedTo, assignedBy: user.sub },
+    );
+  }
+
+  /** Adia até `until` (ISO no futuro) ou retoma quando nulo. Não muda status. */
+  async snooze(user: JwtPayload, id: string, dto: SnoozeAlertDto) {
+    await this.ensureMutable(user, id);
+
+    const until = dto.until ?? null;
+    if (until) {
+      const untilMs = new Date(until).getTime();
+      if (!Number.isFinite(untilMs) || untilMs <= Date.now()) {
+        throw new BadRequestException('Horário de adiamento inválido.');
+      }
+    }
+
+    return this.commitOperatorUpdate(
+      user,
+      id,
+      {
+        snoozedUntil: until ? new Date(until) : null,
+        snoozedBy: until ? user.sub : null,
+      },
+      'alert.snoozed',
+      { until, snoozedBy: until ? user.sub : null },
+    );
+  }
+
+  /** Grava/limpa a observação livre do operador. Não muda status. */
+  async note(user: JwtPayload, id: string, dto: NoteAlertDto) {
+    await this.ensureMutable(user, id);
+
+    const note = dto.note.trim() || null;
+    return this.commitOperatorUpdate(
+      user,
+      id,
+      { note },
+      'alert.noted',
+      { hasNote: note !== null },
+    );
+  }
+
+  /** Usuários ativos da filial/tenant, para o dropdown de atribuição. */
+  async assignableUsers(user: JwtPayload) {
+    const branchId = this.getBranchId(user);
+    return this.prisma.user.findMany({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        status: UserStatus.ACTIVE,
+      },
+      select: { id: true, name: true },
+      orderBy: { name: 'asc' },
     });
+  }
+
+  /** Valida visibilidade e bloqueia alertas já encerrados. */
+  private async ensureMutable(user: JwtPayload, id: string) {
+    const alert = await this.findVisibleAlert(user, id);
+    if (
+      alert.status === AlertStatus.RESOLVED ||
+      alert.status === AlertStatus.DISMISSED
+    ) {
+      throw new BadRequestException('Este alerta já foi encerrado.');
+    }
+    return alert;
+  }
+
+  /**
+   * Update de campos operacionais (sem mudar status) + AuditLog + realtime.
+   * A validação de visibilidade/encerramento deve rodar antes via ensureMutable.
+   */
+  private async commitOperatorUpdate(
+    user: JwtPayload,
+    id: string,
+    data: Prisma.OperationalAlertUpdateInput,
+    action: string,
+    metadata: Record<string, unknown>,
+  ) {
+    const branchId = this.getBranchId(user);
+    const updated = await this.prisma.operationalAlert.update({
+      where: { id },
+      data,
+    });
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action,
+      entity: 'OperationalAlert',
+      entityId: id,
+      metadata: this.toJson(metadata),
+    });
+    this.emit(user.tenantId, branchId, 'operational_alert.updated', {
+      alertId: id,
+    });
+    return this.serialize(updated);
   }
 
   private async transition(
@@ -380,6 +539,7 @@ export class OperationalAlertsService {
     status: AlertStatus,
     action: string,
     extra: Prisma.OperationalAlertUpdateInput,
+    auditMetadata: Record<string, unknown> = {},
   ) {
     const branchId = this.getBranchId(user);
     const alert = await this.prisma.operationalAlert.findFirst({
@@ -409,6 +569,7 @@ export class OperationalAlertsService {
         severity: alert.severity,
         statusBefore: alert.status,
         statusAfter: status,
+        ...auditMetadata,
       }),
     });
     this.emit(user.tenantId, branchId, 'operational_alert.updated', {

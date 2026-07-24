@@ -160,6 +160,24 @@ export function formatTime(value?: string | null, timeZone?: string): string {
   }
 }
 
+/** HH:MM:SS na regionalizacao da filial — para carimbos de sincronizacao. */
+export function formatTimeWithSeconds(
+  value?: string | number | null,
+  timeZone?: string,
+): string {
+  if (value === null || value === undefined || value === "") return "—";
+  try {
+    return new Date(value).toLocaleTimeString(active.locale, {
+      timeZone: timeZone ?? active.timeZone,
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+  } catch {
+    return "—";
+  }
+}
+
 /** Minutos decorridos desde um timestamp (nunca negativo). */
 export function minutesSince(value?: string | null): number {
   if (!value) return 0;

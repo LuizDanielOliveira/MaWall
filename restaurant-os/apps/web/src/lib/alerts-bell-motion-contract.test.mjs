@@ -11,37 +11,44 @@ const styles = readFileSync(
   "utf8",
 );
 
-test("active alerts signal once on the first summary without pretending they are new", () => {
+test("active alerts mark the first summary as unseen without pretending they are new", () => {
   assert.match(source, /const isInitialState = previous == null/);
   assert.match(
     source,
-    /if \(!isInitialState && !pressureIncreased\) return;[\s\S]*?setHasUnacknowledgedSignal\(true\);[\s\S]*?signalBell\(/,
+    /if \(!isInitialState && !pressureIncreased\) return;[\s\S]*?setHasUnacknowledgedSignal\(true\);[\s\S]*?setLiveMessage\(/,
+  );
+  assert.match(
+    source,
+    /const totalIncreased = previous != null && current\.total > previous\.total;/,
+    "the one-shot shake must be impossible on the initial snapshot",
   );
   assert.match(
     source,
     /if \(isInitialState\) return;[\s\S]*?if \(soundEnabled\) playAlertSound/,
-    "the initial snapshot must animate but must not create a false new-alert sound",
+    "the initial snapshot must not create a false new-alert sound",
   );
 });
 
-test("new volume or criticality restarts the semantic signal", () => {
+test("only a growing open total shakes the bell, once, and announcements stay polite", () => {
   assert.match(
     source,
     /current\.total > previous\.total \|\|[\s\S]*?current\.critical > previous\.critical \|\|[\s\S]*?current\.warning > previous\.warning/,
   );
-  assert.match(source, /setSignalVersion\(\(version\) => version \+ 1\)/);
-  assert.match(source, /setSignalIsCritical\(isCritical\)/);
   assert.match(
     source,
-    /setLiveMessage\(announcement \?\? ""\)/,
-    "periodic visual reminders must not repeatedly announce to screen readers",
+    /if \(totalIncreased && !prefersReducedMotion\(\)\) setIsShaking\(true\);/,
+    "the shake fires only when totalOpen increases and motion is allowed",
+  );
+  assert.match(
+    source,
+    /onAnimationEnd=\{\(\) => setIsShaking\(false\)\}/,
+    "the shake class must be one-shot: removed as soon as the animation ends",
   );
   assert.match(source, /role="status"/);
   assert.match(source, /aria-live="polite"/);
 });
 
-test("reminders are bounded by unseen state and stop when the queue is opened", () => {
-  assert.match(source, /const STANDARD_REMINDER_INTERVAL_MS = 45_000/);
+test("reminders are audible-only, bounded by unseen state, and stop when the queue is opened", () => {
   assert.match(source, /const CRITICAL_REMINDER_INTERVAL_MS = 18_000/);
   assert.match(
     source,
@@ -49,12 +56,21 @@ test("reminders are bounded by unseen state and stop when the queue is opened", 
   );
   assert.match(
     source,
-    /const nextOpen = !open;[\s\S]*?if \(nextOpen\) \{[\s\S]*?setHasUnacknowledgedSignal\(false\)/,
+    /if \(critical <= 0 \|\| !soundEnabled\) return;/,
+    "only a configured critical reminder may repeat, and only audibly",
   );
   assert.match(
     source,
-    /if \(isCritical && soundEnabled\) playAlertSound\(true\)/,
-    "only a configured critical reminder may repeat audibly",
+    /window\.setInterval\(\(\) => \{\s*playAlertSound\(true\);\s*\}, CRITICAL_REMINDER_INTERVAL_MS\)/,
+  );
+  assert.doesNotMatch(
+    source,
+    /setInterval\(\(\) => \{[\s\S]{0,220}?setIsShaking/,
+    "the periodic reminder must never re-animate the bell visually",
+  );
+  assert.match(
+    source,
+    /const nextOpen = !open;[\s\S]*?if \(nextOpen\) \{[\s\S]*?setHasUnacknowledgedSignal\(false\)/,
   );
 });
 
@@ -64,23 +80,37 @@ test("the bell exposes deterministic state for visual and browser gates", () => 
   assert.match(source, /\? "critical"[\s\S]*?: "unread"[\s\S]*?: "idle"/);
   assert.match(
     source,
-    /total > 0 && hasUnacknowledgedSignal && signalVersion > 0/,
-    "zero-alert and acknowledged states must never receive a signaling class",
+    /isShaking \? "is-shaking" : ""/,
+    "the signaling class only exists while the one-shot shake state is active",
   );
+  assert.match(
+    source,
+    /\{total > 0 && \(\s*<span className=\{`alr-bell-badge tone-\$\{badgeTone\}`\}/,
+    "zero-alert states must never render a badge",
+  );
+  assert.match(source, /total > 9 \? "9\+" : String\(total\)/);
 });
 
-test("normal and critical motion are finite and reduced-motion safe", () => {
-  assert.match(styles, /@keyframes ros-alert-bell-signal/);
-  assert.match(styles, /@keyframes ros-alert-bell-critical-signal/);
-  assert.match(styles, /@keyframes ros-alert-bell-ring/);
-  assert.match(styles, /@keyframes ros-alert-bell-critical-ring/);
-  assert.match(styles, /@media \(prefers-reduced-motion: reduce\)/);
+test("bell motion is a single short shake, finite and reduced-motion safe", () => {
   assert.match(
     styles,
-    /\.alr-bell-glyph\.is-signaling\.is-critical-signal[\s\S]*?animation: none/,
+    /\.alr-bell-glyph\.is-shaking \{\s*animation: ros-alert-bell-shake 280ms [^;]*\b1\b/,
+    "the shake runs once and stays under 300ms",
   );
+  assert.match(styles, /@keyframes ros-alert-bell-shake/);
+  assert.match(styles, /rotate\(4deg\)/);
+  assert.match(styles, /rotate\(-4deg\)/);
   assert.doesNotMatch(
     styles,
-    /\.alr-bell-(?:glyph|badge)[^{]*\{[^}]*animation-iteration-count:\s*infinite/s,
+    /rotate\((?:-?(?:[5-9]|\d{2,}))deg\)/,
+    "the shake never exceeds ±4 degrees",
+  );
+  assert.match(styles, /animation: ros-alert-badge-value-in 160ms/);
+  assert.match(styles, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(styles, /\.alr-bell-glyph\.is-shaking,[\s\S]*?animation: none/);
+  assert.doesNotMatch(
+    styles,
+    /infinite/,
+    "no permanent or looping bell animation is allowed",
   );
 });

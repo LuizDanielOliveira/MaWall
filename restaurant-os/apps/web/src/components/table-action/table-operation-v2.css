@@ -1941,3 +1941,316 @@
   --to-warning-soft: #33270b;
   --to-shadow: 0 32px 96px rgb(0 0 0 / 55%);
 }
+
+/* ==== Workspace PDV (redesign operacional) ================================= */
+
+/* Modal → workspace: ocupa a tela como ferramenta, nao como popup. */
+.table-operation-v2.salon-modal.is-work {
+  inline-size: min(1480px, calc(100vw - 32px));
+  block-size: calc(100dvh - 32px);
+  max-block-size: none;
+  border-radius: 18px;
+}
+
+@media (max-width: 1280px) {
+  [data-ui-version="2"].table-operation-v2-backdrop.salon-modal-backdrop {
+    padding: 0;
+  }
+
+  .table-operation-v2.salon-modal.is-work {
+    inline-size: 100vw;
+    block-size: 100dvh;
+    border-radius: 0;
+  }
+}
+
+/* Cabecalho compacto (80-92px) e tabs de no maximo 52px. */
+.table-operation-v2.salon-modal.is-work .salon-modal-head {
+  min-block-size: 84px;
+  max-block-size: 92px;
+  padding-block: 10px;
+}
+
+.table-operation-v2 .salon-work-tabs {
+  max-block-size: 52px;
+}
+
+/* Corpo 64/36: catalogo + comanda persistente (420-480px). */
+.table-operation-v2 .salon-comanda {
+  grid-template-columns: minmax(0, 1fr) clamp(420px, 32vw, 480px);
+}
+
+/* Scroll independente por painel; rodape do carrinho sempre fixo. */
+.table-operation-v2 .salon-menu-pane,
+.table-operation-v2 .salon-cart-pane {
+  min-block-size: 0;
+}
+
+.table-operation-v2 .salon-cart-pane {
+  display: flex;
+  flex-direction: column;
+}
+
+.table-operation-v2 .salon-cart-items {
+  flex: 1;
+  min-block-size: 0;
+  overflow-y: auto;
+}
+
+/* Catalogo denso: 3 colunas no desktop. */
+@media (min-width: 1281px) {
+  .table-operation-v2 .salon-prod-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Produto esgotado: visivel, mas claramente fora de operacao. A opacidade
+   fica nos elementos decorativos — a tag "Esgotado" mantem contraste AA. */
+.table-operation-v2 .salon-prod.is-soldout .salon-prod-tile,
+.table-operation-v2 .salon-prod.is-soldout .salon-prod-copy > strong,
+.table-operation-v2 .salon-prod.is-soldout .salon-prod-copy > small,
+.table-operation-v2 .salon-prod.is-soldout .salon-prod-price-row {
+  opacity: 0.55;
+}
+
+.table-operation-v2 .salon-prod.is-soldout .salon-prod-main {
+  cursor: not-allowed;
+}
+
+.table-operation-v2 .salon-prod.is-soldout .salon-menu-station {
+  color: var(--ros-danger);
+  font-weight: 760;
+}
+
+/* Header: metricas operacionais compactas. */
+.table-operation-v2 .salon-stat-quad {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-left: auto;
+  margin-right: 8px;
+}
+
+.table-operation-v2 .salon-stat-quad > div {
+  display: grid;
+  gap: 1px;
+  text-align: right;
+}
+
+.table-operation-v2 .salon-stat-quad span {
+  color: var(--ros-text-muted);
+  font-size: 9.5px;
+  font-weight: 720;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.table-operation-v2 .salon-stat-quad strong {
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.table-operation-v2 .salon-stat-quad strong.is-accent {
+  color: var(--ros-brand-action);
+}
+
+.table-operation-v2 .salon-stat-quad i {
+  align-self: stretch;
+  width: 1px;
+  background: color-mix(in srgb, var(--ros-text) 12%, transparent);
+}
+
+/* Comanda persistente: secao ENVIADOS agrupada por rodada. */
+.table-operation-v2 .salon-rounds {
+  display: grid;
+  gap: 10px;
+  padding: 10px 0 2px;
+  border-top: 1px solid color-mix(in srgb, var(--ros-text) 10%, transparent);
+}
+
+.table-operation-v2 .salon-rounds-kicker {
+  color: var(--ros-text-muted);
+  font-size: 9.5px;
+  font-weight: 760;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.table-operation-v2 .salon-round {
+  display: grid;
+  gap: 6px;
+}
+
+.table-operation-v2 .salon-round-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--ros-text-soft);
+  font-size: 11px;
+  font-weight: 720;
+}
+
+.table-operation-v2 .salon-round-head small {
+  color: var(--ros-text-muted);
+  font-weight: 600;
+}
+
+.table-operation-v2 .salon-round-item {
+  display: grid;
+  gap: 1px;
+}
+
+.table-operation-v2 .salon-round-item-main {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  font-size: 12.5px;
+}
+
+.table-operation-v2 .salon-round-item-main b {
+  font-variant-numeric: tabular-nums;
+}
+
+.table-operation-v2 .salon-round-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  color: var(--ros-text-muted);
+  font-size: 10.5px;
+  font-weight: 620;
+}
+
+.table-operation-v2 .salon-round-item-meta .is-status {
+  font-weight: 720;
+}
+
+.table-operation-v2 .salon-round-item-meta .st-ready {
+  color: var(--ros-success);
+}
+
+.table-operation-v2 .salon-round-item-meta .st-preparing {
+  color: var(--ros-warning);
+}
+
+.table-operation-v2 .salon-round-item-meta .st-cancelled {
+  color: var(--ros-danger);
+  text-decoration: line-through;
+}
+
+/* Empty compacto: nunca o elemento mais chamativo da tela. */
+.table-operation-v2 .salon-cart-empty {
+  max-block-size: 180px;
+  padding: 14px;
+  gap: 6px;
+}
+
+.table-operation-v2 .salon-cart-empty.is-compact {
+  flex-direction: row;
+  align-items: center;
+  text-align: left;
+  max-block-size: 64px;
+}
+
+/* CTA de envio roteado: sublabel por estacao. */
+.table-operation-v2 .salon-send-sub {
+  display: block;
+  margin-top: 1px;
+  font-size: 10px;
+  font-weight: 620;
+  letter-spacing: 0.02em;
+  opacity: 0.85;
+  text-transform: none;
+}
+
+/* Offline: protocolo claro, nunca so "sem tempo real". */
+.table-operation-v2 .salon-offline-strip {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 18px;
+  padding: 7px 11px;
+  border: 1px solid color-mix(in srgb, var(--ros-warning) 45%, transparent);
+  border-radius: 10px;
+  background: var(--ros-warning-soft);
+  color: var(--ros-text);
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+.table-operation-v2 .salon-offline-strip small {
+  color: var(--ros-text-muted);
+  font-weight: 600;
+}
+
+/* Documentos: um painel unico, sem modal sobre modal. */
+.table-operation-v2 .salon-docs-panel {
+  border: 1px solid color-mix(in srgb, var(--ros-text) 12%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ros-text) 3%, transparent);
+}
+
+.table-operation-v2 .salon-docs-panel summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 44px;
+  padding: 0 12px;
+  color: var(--ros-text-soft);
+  font-size: 12px;
+  font-weight: 720;
+  cursor: pointer;
+  list-style: none;
+}
+
+.table-operation-v2 .salon-docs-panel summary::-webkit-details-marker {
+  display: none;
+}
+
+.table-operation-v2 .salon-docs-panel[open] summary {
+  border-bottom: 1px solid color-mix(in srgb, var(--ros-text) 10%, transparent);
+}
+
+.table-operation-v2 .salon-docs-body {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px 12px;
+}
+
+.table-operation-v2 .salon-docs-body .salon-docs-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+/* Estacao no card do catalogo. */
+.table-operation-v2 .salon-menu-station {
+  color: var(--ros-text-muted);
+  font-size: 9.5px;
+  font-weight: 680;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+/* Feedback imediato ao adicionar (140-200ms, operacional). */
+.table-operation-v2 .salon-prod.is-just-added {
+  animation: salon-added-flash 200ms ease-out;
+}
+
+@keyframes salon-added-flash {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ros-brand-action) 55%, transparent);
+  }
+
+  100% {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .table-operation-v2 .salon-prod.is-just-added {
+    animation: none;
+  }
+}

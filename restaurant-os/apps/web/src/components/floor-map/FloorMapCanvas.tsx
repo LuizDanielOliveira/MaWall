@@ -25,6 +25,7 @@ import {
   Lock,
   LogIn,
   LogOut,
+  Crosshair,
   Magnet,
   Maximize2,
   Minimize2,
@@ -89,6 +90,17 @@ import {
   type FloorCockpitSnapshot,
   type FloorPriority,
 } from "../../lib/floor-intel";
+import { Eye } from "lucide-react";
+import { FloorModal } from "./FloorModal";
+import { describeFloorSaveError } from "./floor-errors";
+import {
+  normalizeFloorObjectType,
+  normalizeFloorObjectsForSave,
+} from "./floor-object-types";
+import {
+  SalonLiveScene,
+  type SalonTableTelemetry,
+} from "./SalonLiveScene";
 import "../../features/floor/editor-v2.css";
 import "../../features/floor/editor-shell.css";
 
@@ -233,6 +245,11 @@ const objectTypeKeys: Record<string, string> = {
   text: "text",
   entrance: "entrance",
   exit: "exit",
+  pillar: "pillar",
+  pass: "pass",
+  reception: "reception",
+  waiting_area: "waitingArea",
+  decoration: "decoration",
 };
 
 function objectTypeLabelOf(t: TFunction, type: string): string | undefined {
@@ -252,6 +269,10 @@ const objectTypeIcons: Record<string, typeof ChefHat> = {
   text: Type,
   entrance: LogIn,
   exit: LogOut,
+  pass: ChefHat,
+  reception: LogIn,
+  waiting_area: Sofa,
+  decoration: Leaf,
 };
 
 function priorityLabelOf(t: TFunction, priority: FloorPriority) {
@@ -455,7 +476,7 @@ const libraryCategories: LibraryCategory[] = [
       { kind: "object", id: "cashier", type: "cashier", width: 96, height: 72, icon: Banknote },
       { kind: "object", id: "pass", type: "pass", width: 150, height: 46, icon: Soup },
       { kind: "object", id: "reception", type: "reception", width: 120, height: 70, icon: ConciergeBell },
-      { kind: "object", id: "waiting", type: "waiting", width: 170, height: 100, icon: Clock },
+      { kind: "object", id: "waiting", type: "waiting_area", width: 170, height: 100, icon: Clock },
     ],
   },
   {
@@ -466,7 +487,7 @@ const libraryCategories: LibraryCategory[] = [
     items: [
       { kind: "object", id: "sofa", type: "sofa", width: 150, height: 62, icon: Sofa },
       { kind: "object", id: "plant", type: "plant", width: 54, height: 54, icon: Leaf },
-      { kind: "object", id: "decor", type: "decor", width: 60, height: 60, icon: Sparkles },
+      { kind: "object", id: "decor", type: "decoration", width: 60, height: 60, icon: Sparkles },
       { kind: "object", id: "bathroom", type: "bathroom", width: 112, height: 76, icon: Bath },
       { kind: "object", id: "text", type: "text", width: 140, height: 42, icon: Type },
       { kind: "object", id: "area", type: "area", width: 260, height: 150, icon: Layers3 },
@@ -530,6 +551,9 @@ export function FloorMapCanvas({
   const { settings: branchSettings } = useBranchSettingsContext();
 
   const [editorMode, setEditorMode] = useState(defaultEditorMode);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
+  const [operationPreviewOpen, setOperationPreviewOpen] = useState(false);
   const [viewMode, setViewMode] = useState<FloorViewMode>("operation");
   const [autoFit, setAutoFit] = useState(true);
   const [editorTool, setEditorTool] = useState<EditorTool>("select");
@@ -937,8 +961,18 @@ export function FloorMapCanvas({
 
   const viewportHeight = useMemo(() => {
     const minHeight = editorMode ? 420 : 360;
-    const maxHeight = editorMode ? 600 : 520;
-    const preferredHeight = stageSize.height * zoom;
+    // Editor: a planta ocupa ~80% da área útil, sem faixa vazia gigante.
+    const maxHeight = editorMode
+      ? Math.max(
+          560,
+          Math.round(
+            (typeof window !== "undefined" ? window.innerHeight : 900) * 0.8,
+          ) - 120,
+        )
+      : 520;
+    const preferredHeight = editorMode
+      ? maxHeight
+      : stageSize.height * zoom;
 
     return Math.round(clamp(preferredHeight, minHeight, maxHeight));
   }, [editorMode, stageSize.height, zoom]);
@@ -1000,11 +1034,12 @@ export function FloorMapCanvas({
     }
 
     if (editorFitDoneRef.current) return;
-    if (viewportSize.width === 0 || viewportSize.height === 0) return;
 
     editorFitDoneRef.current = true;
-    setZoom(Math.min(1, fitZoom));
-  }, [editorMode, fitZoom, viewportSize.height, viewportSize.width]);
+    // Padrão da casa: o editor SEMPRE abre em 70% (ajustável em seguida) —
+    // sem depender da medição do viewport, que pode atrasar.
+    setZoom(0.7);
+  }, [editorMode]);
 
   // Inteligencia operacional viva, derivada das mesas reais.
   const rankedTables = useMemo(() => {
@@ -1170,9 +1205,20 @@ export function FloorMapCanvas({
         floorObjectToInput(object, index, t),
       );
 
+      const normalizedCreate = normalizeFloorObjectsForSave([
+        ...floorObjects,
+        ...tableObjects,
+      ]);
+      if (normalizedCreate.issues.length > 0) {
+        console.warn(
+          "[floor-map] tipos normalizados no save",
+          normalizedCreate.issues,
+        );
+      }
+
       await api.saveFloorMapLayout(token, map.id, {
         expectedVersion: Number(map.version),
-        objects: [...floorObjects, ...tableObjects],
+        objects: normalizedCreate.objects,
         data: {
           version: Number(map.version) + 1,
           width: Math.max(
@@ -1184,7 +1230,7 @@ export function FloorMapCanvas({
             createdLayout.y + createdLayout.height / 2 + STAGE_PADDING,
           ),
           theme: "clean-operational",
-          objectsCount: floorObjects.length + tableObjects.length,
+          objectsCount: normalizedCreate.objects.length,
         },
       });
 
@@ -1253,16 +1299,13 @@ export function FloorMapCanvas({
       return;
     }
 
-    const confirmed = window.confirm(
-      t("floor.canvas.messages.confirmDelete", {
-        table:
-          selectedTable.name ??
-          t("floor.common.table", { code: selectedTable.code }),
-      }),
-    );
+    // Confirmação em modal próprio (window.confirm é proibido pela spec).
+    setDeleteConfirmOpen(true);
+  }
 
-    if (!confirmed) return;
-
+  async function performDeleteSelectedTable() {
+    if (!token || !selectedTable) return;
+    setDeleteConfirmOpen(false);
     setSaving(true);
     setMessage(null);
 
@@ -1325,15 +1368,25 @@ export function FloorMapCanvas({
         (item, index) => tableLayoutToInput(item, index, t),
       );
 
+      // Migração segura: aliases/tipos legados viram canônicos ANTES do
+      // schema do backend ver o payload; nada é descartado em silêncio.
+      const normalized = normalizeFloorObjectsForSave([
+        ...floorObjects,
+        ...tableObjects,
+      ]);
+      if (normalized.issues.length > 0) {
+        console.warn("[floor-map] tipos normalizados no save", normalized.issues);
+      }
+
       await api.saveFloorMapLayout(token, map.id, {
         expectedVersion: Number(map.version),
-        objects: [...floorObjects, ...tableObjects],
+        objects: normalized.objects,
         data: {
           version: Number(map.version) + 1,
           width: stageSize.width,
           height: stageSize.height,
           theme: "clean-operational",
-          objectsCount: floorObjects.length + tableObjects.length,
+          objectsCount: normalized.objects.length,
         },
       });
 
@@ -1341,13 +1394,15 @@ export function FloorMapCanvas({
       setDirty(false);
       await refreshMap();
       setMessage(t("floor.canvas.messages.layoutSaved"));
+      return true;
     } catch (err) {
-      if (await recoverFromLayoutConflict(err)) return;
-      setMessage(
-        err instanceof Error
-          ? err.message
-          : t("floor.canvas.messages.saveError"),
-      );
+      if (await recoverFromLayoutConflict(err)) return false;
+      // Nunca expor mensagem crua de schema: traduz para algo acionável e
+      // registra o detalhe técnico no log.
+      const described = describeFloorSaveError(err);
+      console.error("[floor-map] save failed:", described.technical);
+      setMessage(`${described.title} ${described.hint}`);
+      return false;
     } finally {
       setSaving(false);
     }
@@ -1402,15 +1457,9 @@ export function FloorMapCanvas({
   }
 
   function handleExitEditor() {
-    if (
-      dirty &&
-      !window.confirm(
-        t(
-          "floor.editorShell.exitConfirm",
-          "Sair sem salvar? As alterações não salvas serão descartadas.",
-        ),
-      )
-    ) {
+    if (dirty) {
+      // Modal próprio com as três saídas da spec (nada de window.confirm).
+      setExitConfirmOpen(true);
       return;
     }
 
@@ -1896,6 +1945,31 @@ export function FloorMapCanvas({
     setAutoFit(true);
     setZoom(fitZoom);
     viewportRef.current?.scrollTo({ left: 0, top: 0, behavior: "smooth" });
+  }
+
+  /** 100% real (1:1), sem prender o auto-fit. */
+  function zoomToHundred() {
+    setAutoFit(false);
+    setZoom(1);
+  }
+
+  /** Centraliza o item selecionado (mesa ou objeto) no viewport do editor. */
+  function centerOnSelection() {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    const selectedVisualTable = visualTables.find(
+      (item) => item.table.id === selectedTableId,
+    );
+    const selectedVisualObject = visualObjects.find(
+      (object) => object.id === selectedObjectId,
+    );
+    const target = selectedVisualTable ?? selectedVisualObject;
+    if (!target) return;
+    viewport.scrollTo({
+      left: target.x * zoom - viewport.clientWidth / 2,
+      top: target.y * zoom - viewport.clientHeight / 2,
+      behavior: "smooth",
+    });
   }
 
   function selectTable(tableId: string) {
@@ -2502,6 +2576,26 @@ export function FloorMapCanvas({
               >
                 <Maximize2 size={15} />
               </button>
+              <button
+                type="button"
+                className="editor-shell-tool"
+                onClick={zoomToHundred}
+                title={t("floor.editorShell.zoomHundred", "Zoom 100%")}
+              >
+                <span className="editor-shell-hundred">1:1</span>
+              </button>
+              <button
+                type="button"
+                className="editor-shell-tool"
+                disabled={!selectedTableId && !selectedObjectId}
+                onClick={centerOnSelection}
+                title={t(
+                  "floor.editorShell.centerSelected",
+                  "Centralizar seleção",
+                )}
+              >
+                <Crosshair size={15} />
+              </button>
             </div>
 
             <div
@@ -2544,6 +2638,18 @@ export function FloorMapCanvas({
                 ? t("floor.editorShell.unsaved", "Alterações não salvas")
                 : t("floor.editorShell.saved", "Tudo salvo")}
             </span>
+            <button
+              type="button"
+              className="editor-shell-preview"
+              onClick={() => setOperationPreviewOpen(true)}
+              title={t(
+                "floor.editorShell.previewTitle",
+                "Renderiza a planta com o motor operacional e estados simulados",
+              )}
+            >
+              <Eye size={15} />
+              {t("floor.editorShell.preview", "Visualizar em operação")}
+            </button>
             <button
               type="button"
               className="editor-shell-save"
@@ -2788,6 +2894,80 @@ export function FloorMapCanvas({
             </button>
           </form>
         </div>
+      )}
+
+      {deleteConfirmOpen && selectedTable && (
+        <FloorModal
+          title={t("floor.editorShell.deleteTitle", "Excluir mesa")}
+          body={t("floor.canvas.messages.confirmDelete", {
+            table:
+              selectedTable.name ??
+              t("floor.common.table", { code: selectedTable.code }),
+          })}
+          onDismiss={() => setDeleteConfirmOpen(false)}
+          actions={[
+            {
+              id: "cancel",
+              label: t("floor.editorShell.validation.keepEditing", "Continuar editando"),
+              tone: "neutral",
+              onSelect: () => setDeleteConfirmOpen(false),
+            },
+            {
+              id: "delete",
+              label: t("floor.editorShell.deleteCta", "Excluir mesa"),
+              tone: "danger",
+              onSelect: () => void performDeleteSelectedTable(),
+            },
+          ]}
+        />
+      )}
+
+      {exitConfirmOpen && (
+        <FloorModal
+          title={t("floor.editorShell.exitTitle", "Sair do editor")}
+          body={t(
+            "floor.editorShell.exitBody",
+            "Existem alterações não salvas nesta planta.",
+          )}
+          onDismiss={() => setExitConfirmOpen(false)}
+          actions={[
+            {
+              id: "stay",
+              label: t("floor.editorShell.validation.keepEditing", "Continuar editando"),
+              tone: "neutral",
+              onSelect: () => setExitConfirmOpen(false),
+            },
+            {
+              id: "discard",
+              label: t("floor.editorShell.exitDiscard", "Descartar alterações"),
+              tone: "danger",
+              onSelect: () => {
+                setExitConfirmOpen(false);
+                cancelEditing();
+              },
+            },
+            {
+              id: "save-exit",
+              label: t("floor.editorShell.exitSave", "Salvar e sair"),
+              tone: "primary",
+              onSelect: () => {
+                setExitConfirmOpen(false);
+                void handleSaveLayout().then((saved) => {
+                  if (saved) cancelEditing();
+                });
+              },
+            },
+          ]}
+        />
+      )}
+
+      {operationPreviewOpen && (
+        <EditorOperationPreview
+          stageSize={stageSize}
+          visualTables={visualTables}
+          visualObjects={visualObjects}
+          onClose={() => setOperationPreviewOpen(false)}
+        />
       )}
 
       {editorMode && validationIssues && (
@@ -4612,6 +4792,210 @@ function toRecord(value: unknown): Record<string, unknown> {
 function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max);
 }
+
+/* ---- Pré-visualização operacional ---------------------------------------- */
+
+const PREVIEW_STATES = [
+  { status: "OCCUPIED", tone: "var(--ros-table-occupied)" },
+  { status: "AVAILABLE", tone: "var(--ros-table-available)" },
+  { status: "WAITING_SERVICE", tone: "var(--ros-table-service)" },
+  { status: "OCCUPIED", tone: "var(--ros-table-occupied)" },
+  { status: "WAITING_PAYMENT", tone: "var(--ros-table-payment)" },
+  { status: "AVAILABLE", tone: "var(--ros-table-available)" },
+  { status: "DIRTY", tone: "var(--ros-table-dirty)" },
+] as const;
+
+/**
+ * "Visualizar em operação": renderiza a planta em edição com o MESMO motor
+ * do mapa operacional (SalonLiveScene) e estados simulados determinísticos.
+ * Zero dados reais — é uma prova visual do que o salão vai ver.
+ */
+function EditorOperationPreview({
+  stageSize,
+  visualTables,
+  visualObjects,
+  onClose,
+}: {
+  stageSize: { width: number; height: number };
+  visualTables: ReadonlyArray<{
+    table: RestaurantTable;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    rotation: number;
+    zIndex: number;
+    shape: string;
+  }>;
+  visualObjects: ReadonlyArray<{
+    id: string;
+    type: string;
+    label?: string | null;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    rotation: number;
+  }>;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+
+  const previewStateLabel = (status: string) => {
+    switch (status) {
+      case "OCCUPIED":
+        return t("floor.editorShell.previewState.occupied", "Ocupada");
+      case "WAITING_SERVICE":
+        return t("floor.editorShell.previewState.waiting", "Aguardando");
+      case "WAITING_PAYMENT":
+        return t("floor.editorShell.previewState.payment", "Conta");
+      case "DIRTY":
+        return t("floor.editorShell.previewState.dirty", "Limpeza");
+      default:
+        return t("floor.editorShell.previewState.free", "Livre");
+    }
+  };
+
+  const geometry = useMemo(
+    () => ({
+      width: stageSize.width,
+      height: stageSize.height,
+      areas: visualObjects
+        .filter((object) => normalizeFloorObjectType(object.type).type === "area")
+        .map((object) => ({
+          id: object.id,
+          label: object.label ?? "",
+          x: object.x - object.width / 2,
+          y: object.y - object.height / 2,
+          width: object.width,
+          height: object.height,
+        })),
+      tables: visualTables.map((item) => ({
+        id: item.table.id,
+        x: item.x,
+        y: item.y,
+        width: item.width,
+        height: item.height,
+        rotation: item.rotation,
+        zIndex: item.zIndex,
+        shape: (item.shape === "round" || item.shape === "square"
+          ? item.shape
+          : "rect") as "round" | "square" | "rect",
+        persisted: true,
+      })),
+      objects: visualObjects
+        .filter((object) => normalizeFloorObjectType(object.type).type !== "area")
+        .map((object) => {
+          const { type } = normalizeFloorObjectType(object.type);
+          return {
+            id: object.id,
+            type,
+            label: object.label ?? "",
+            x: object.x - object.width / 2,
+            y: object.y - object.height / 2,
+            width: object.width,
+            height: object.height,
+            rotation: object.rotation,
+            synthetic: false,
+            signal: null,
+          };
+        }),
+    }),
+    [stageSize, visualTables, visualObjects],
+  );
+
+  const telemetry = useMemo(() => {
+    const map = new Map<string, SalonTableTelemetry>();
+    visualTables.forEach((item, index) => {
+      const state = PREVIEW_STATES[index % PREVIEW_STATES.length];
+      const occupied =
+        state.status === "OCCUPIED" ||
+        state.status === "WAITING_SERVICE" ||
+        state.status === "WAITING_PAYMENT";
+      map.set(item.table.id, {
+        id: item.table.id,
+        code: item.table.code,
+        name:
+          item.table.name ??
+          t("floor.common.table", { code: item.table.code }),
+        areaName: "",
+        statusKey: state.status.toLowerCase().replaceAll("_", "-"),
+        stateKey:
+          state.status === "AVAILABLE"
+            ? "free"
+            : state.status === "WAITING_SERVICE"
+              ? "waiting"
+              : state.status === "WAITING_PAYMENT"
+                ? "payment"
+                : state.status === "DIRTY"
+                  ? "cleaning"
+                  : "occupied",
+        statusLabel: previewStateLabel(state.status),
+        tone: state.tone,
+        capacity: item.table.capacity,
+        partySize: occupied ? Math.max(1, item.table.capacity - 1) : 0,
+        elapsedLabel: occupied ? "23min" : "",
+        billLabel: occupied ? "R$ 148,00" : "R$ 0,00",
+        detailLabel: occupied
+          ? `23min · R$ 148,00`
+          : previewStateLabel(state.status),
+        occupied,
+        free: state.status === "AVAILABLE",
+        attention:
+          state.status === "WAITING_SERVICE" ||
+          state.status === "WAITING_PAYMENT",
+        riskLevel: "calm",
+        riskScore: 0,
+        heat: 0,
+        predictionLabel: null,
+        customerName: null,
+        showTimer: true,
+        showCustomer: false,
+        ai: false,
+        reserved: false,
+      });
+    });
+    return map;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visualTables, t]);
+
+  return (
+    <div className="floor-editor-preview" role="dialog" aria-modal="true">
+      <header className="floor-editor-preview-bar">
+        <Eye size={16} aria-hidden="true" />
+        <strong>
+          {t("floor.editorShell.previewHeading", "Pré-visualização operacional")}
+        </strong>
+        <span>
+          {t(
+            "floor.editorShell.previewNote",
+            "Estados simulados — nenhuma operação real.",
+          )}
+        </span>
+        <button type="button" onClick={onClose}>
+          <X size={15} aria-hidden="true" />
+          {t("floor.editorShell.close", "Fechar")}
+        </button>
+      </header>
+      <div className="floor-editor-preview-scene ros-floor-v2 ros-floor-v3">
+        <SalonLiveScene
+          geometry={geometry}
+          telemetry={telemetry}
+          pending={false}
+          viewMode="operation"
+          selectedTableId={null}
+          movements={[]}
+          dimmedTableIds={EMPTY_TABLE_ID_SET}
+          onSelectTable={() => undefined}
+          onOpenTable={() => undefined}
+          onOpenMovementQueue={() => undefined}
+        />
+      </div>
+    </div>
+  );
+}
+
+const EMPTY_TABLE_ID_SET: ReadonlySet<string> = new Set();
 
 function roundNumber(value: number) {
   return Math.round(value * 1000) / 1000;

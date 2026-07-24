@@ -50,6 +50,90 @@ export function setThemePreference(preference: ThemePreference) {
   window.dispatchEvent(new CustomEvent(CHANGE_EVENT));
 }
 
+/* ------------------------------------------------------------------------- *
+ * Troca de tema "premium" (View Transitions API)
+ * ------------------------------------------------------------------------- */
+
+const FADE_CLASS = "ros-theme-fading";
+const FADE_DURATION_MS = 260;
+let fadeTimer: number | undefined;
+
+type ViewTransitionDocument = Document & {
+  startViewTransition?: (update: () => void) => {
+    finished?: Promise<unknown>;
+  };
+};
+
+function clearTransitionOrigin(root: HTMLElement) {
+  root.style.removeProperty("--ros-vt-x");
+  root.style.removeProperty("--ros-vt-y");
+}
+
+/**
+ * Troca o tema com uma transicao visual (par CSS: theme-transition.css).
+ *
+ * - Com View Transitions API disponivel, sem prefers-reduced-motion e com o
+ *   tema resolvido realmente mudando: o tema novo entra num circulo que
+ *   expande a partir de `origin` (coordenadas de viewport, em px — tipicamente
+ *   o centro do botao clicado). Sem `origin`, o circulo parte do centro da
+ *   tela.
+ * - Caso contrario (navegador sem a API, reduced-motion, ou preferencia que
+ *   nao muda o tema resolvido): fallback com a classe `ros-theme-fading` no
+ *   <html> por ~260ms (crossfade de cores via transition) e troca direta.
+ *
+ * Uso no botao de toggle (integracao do shell):
+ *
+ *   const rect = event.currentTarget.getBoundingClientRect();
+ *   setThemePreferenceAnimated(next, {
+ *     x: rect.left + rect.width / 2,
+ *     y: rect.top + rect.height / 2,
+ *   });
+ *
+ * A API existente (setThemePreference/toggle/useTheme) permanece intacta;
+ * esta funcao e um envelope aditivo por cima de setThemePreference.
+ */
+export function setThemePreferenceAnimated(
+  preference: ThemePreference,
+  origin?: { x: number; y: number },
+) {
+  if (typeof document === "undefined") return;
+
+  const root = document.documentElement;
+  const willChange =
+    resolveTheme(preference) !== (root.dataset.theme ?? resolveTheme());
+  const reducedMotion = window.matchMedia(
+    "(prefers-reduced-motion: reduce)",
+  ).matches;
+  const doc = document as ViewTransitionDocument;
+
+  if (typeof doc.startViewTransition === "function" && !reducedMotion && willChange) {
+    if (origin) {
+      root.style.setProperty("--ros-vt-x", `${origin.x}px`);
+      root.style.setProperty("--ros-vt-y", `${origin.y}px`);
+    } else {
+      clearTransitionOrigin(root);
+    }
+    const transition = doc.startViewTransition(() =>
+      setThemePreference(preference),
+    );
+    transition?.finished?.finally?.(() => clearTransitionOrigin(root));
+    return;
+  }
+
+  // Fallback: crossfade de cores. Sob reduced-motion, ou quando o tema
+  // resolvido nao muda, troca seca (o CSS ja neutraliza a classe no primeiro
+  // caso; no segundo nao ha nada a animar).
+  if (!reducedMotion && willChange) {
+    root.classList.add(FADE_CLASS);
+    if (fadeTimer !== undefined) window.clearTimeout(fadeTimer);
+    fadeTimer = window.setTimeout(() => {
+      root.classList.remove(FADE_CLASS);
+      fadeTimer = undefined;
+    }, FADE_DURATION_MS);
+  }
+  setThemePreference(preference);
+}
+
 /** Aplica o tema salvo no boot e segue o sistema quando em "system". */
 export function initTheme() {
   if (typeof window === "undefined") return;
@@ -84,6 +168,8 @@ export function useTheme() {
     preference,
     resolved,
     setPreference: setThemePreference,
+    /** Variante animada (View Transitions) — ver setThemePreferenceAnimated. */
+    setPreferenceAnimated: setThemePreferenceAnimated,
     /** Alterna claro/escuro a partir do tema resolvido atual. */
     toggle: () => setThemePreference(resolved === "dark" ? "light" : "dark"),
   };

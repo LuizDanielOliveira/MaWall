@@ -35,6 +35,8 @@ type RealtimeContextValue = {
   lastEventAt: string | null;
   lastDisconnectReason: string | null;
   transport: string | null;
+  /** Re-tenta a conexão do socket imediatamente (ação manual do operador). */
+  reconnect: () => void;
 };
 
 const RealtimeContext = createContext<RealtimeContextValue | null>(null);
@@ -51,6 +53,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   const [transport, setTransport] = useState<string | null>(null);
   const pendingEventsRef = useRef(new Set<string>());
   const invalidateTimerRef = useRef<number | null>(null);
+  const socketRef = useRef<Socket | null>(null);
 
   useEffect(() => {
     if (!token) {
@@ -110,6 +113,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
           return;
         }
         socket = activeSocket;
+        socketRef.current = activeSocket;
 
         const handleConnect = () => {
           setStatus("connecting");
@@ -221,6 +225,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
 
       disposeSocket?.();
       socket = null;
+      socketRef.current = null;
       pendingEvents.clear();
     };
   }, [queryClient, token]);
@@ -234,6 +239,12 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       lastEventAt,
       lastDisconnectReason,
       transport,
+      reconnect: () => {
+        const socket = socketRef.current;
+        if (!socket || socket.connected) return;
+        setStatus("connecting");
+        socket.connect();
+      },
     }),
     [events, lastDisconnectReason, lastEventAt, status, transport],
   );

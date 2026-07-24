@@ -4052,3 +4052,776 @@
     grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) 20px;
   }
 }
+
+/* ==== Renderizador operacional v2 (revisão estrutural) ===================== */
+
+/* Piso sem moldura: o chão funde com a página; as paredes abraçam o conteúdo. */
+.ros-floor-v3 .salon-live-ground {
+  fill: color-mix(in srgb, var(--ros-text) 2.5%, var(--ros-canvas));
+  stroke: none;
+}
+
+.ros-floor-v3 .salon-live-perimeter {
+  fill: var(--ros-surface);
+  stroke: color-mix(in srgb, var(--ros-text) 30%, transparent);
+  stroke-width: 3;
+}
+
+/* Mesas: superfície calma, estado na FAIXA + ponto + texto (sem borda forte). */
+.ros-floor-v3 .salon-live-table-body {
+  fill: var(--ros-surface-raised);
+  stroke: color-mix(in srgb, var(--ros-text) 13%, transparent);
+  stroke-width: 1;
+  transition: fill 180ms ease, stroke 180ms ease;
+}
+
+.ros-floor-v3 .salon-live-table-band {
+  fill: var(--table-tone);
+  transition: fill 180ms ease;
+}
+
+.ros-floor-v3 .salon-live-status-dot {
+  transition: fill 180ms ease;
+}
+
+/* Halo reservado a seleção/atenção/fluxo — mesa normal fica quieta. */
+.ros-floor-v3 .salon-live-table:not(.is-selected):not(.is-attention):not(.is-flow-recent)
+  .salon-live-table-halo {
+  opacity: 0;
+}
+
+/* Estados que pedem urgência mantêm presença (borda volta APENAS aqui). */
+.ros-floor-v3 .salon-live-table.is-attention .salon-live-table-body {
+  stroke: color-mix(in srgb, var(--table-tone) 65%, transparent);
+  stroke-width: 2;
+}
+
+/* Detalhe progressivo por zoom (spec 9): longe = número+cor; médio = +estado
+   e tempo; perto = tudo. */
+.ros-floor-v3 .zoom-far .salon-live-table-status,
+.ros-floor-v3 .zoom-far .salon-live-table-detail,
+.ros-floor-v3 .zoom-far .salon-live-table-capacity,
+.ros-floor-v3 .zoom-far .salon-live-table-badge,
+.ros-floor-v3 .zoom-far .salon-live-seat {
+  display: none;
+}
+
+.ros-floor-v3 .zoom-mid .salon-live-table-capacity,
+.ros-floor-v3 .zoom-mid .salon-live-table-badge {
+  display: none;
+}
+
+/* Arquitetura leve: balcões, estações, passe, terminal, vão de porta. */
+.ros-floor-v3 .salon-arch-counter {
+  stroke: color-mix(in srgb, var(--ros-text) 38%, transparent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.ros-floor-v3 .salon-arch-station {
+  fill: color-mix(in srgb, var(--ros-brand-action) 75%, transparent);
+}
+
+.ros-floor-v3 .salon-arch-pass {
+  fill: color-mix(in srgb, var(--ros-warning) 32%, transparent);
+}
+
+.ros-floor-v3 .salon-arch-terminal {
+  fill: color-mix(in srgb, var(--ros-info) 70%, transparent);
+}
+
+.ros-floor-v3 .salon-arch-swing {
+  fill: none;
+  stroke: color-mix(in srgb, var(--ros-text) 30%, transparent);
+  stroke-width: 1.4;
+  stroke-dasharray: 4 4;
+}
+
+/* Rastro do Fluxo: acende, corre e some — nunca anima permanentemente. */
+.ros-floor-v3 .salon-live-trail {
+  stroke: var(--ros-brand-action);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 7 9;
+  opacity: 0;
+  animation: salon-trail 3.8s ease-out forwards;
+  pointer-events: none;
+}
+
+@keyframes salon-trail {
+  0% {
+    opacity: 0;
+    stroke-dashoffset: 96;
+  }
+
+  12% {
+    opacity: 0.85;
+  }
+
+  70% {
+    opacity: 0.5;
+  }
+
+  100% {
+    opacity: 0;
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Riscos: mesas calmas caem a 35% (spec 15); filtro comum esmaece a 45%. */
+.ros-floor-v3 .salon-live-table.is-dimmed {
+  opacity: 0.45;
+}
+
+.ros-floor-v3 .view-xray .salon-live-table.is-dimmed,
+.ros-floor-v2.view-xray .salon-live-table.is-dimmed {
+  opacity: 0.35;
+}
+
+/* Controles de câmera quietos: cantinho, sem % permanente. */
+.ros-floor-v2 .salon-live-camera.is-quiet {
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ros-surface-raised) 82%, transparent);
+  backdrop-filter: blur(6px);
+}
+
+.ros-floor-v2 .salon-live-camera.is-quiet button {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+
+/* Radar sem eventos = botão mínimo circular; com eventos = "Radar · N". */
+.ros-floor-v2 .salon-live-dock-pill.is-calm {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
+  opacity: 0.75;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ros-floor-v3 .salon-live-trail {
+    animation: none;
+    opacity: 0;
+  }
+
+  .ros-floor-v3 .salon-live-table-body,
+  .ros-floor-v3 .salon-live-table-band,
+  .ros-floor-v3 .salon-live-status-dot {
+    transition: none;
+  }
+}
+
+/* ==== Toolbar única, menus, modais e overlays (revisão estrutural) ========= */
+
+.ros-floor-v2 .ds-btn.is-icon {
+  width: 38px;
+  padding: 0;
+  justify-content: center;
+}
+
+.ros-floor-v2 .salon-filters-toggle.is-active {
+  border-color: var(--ros-brand-strong);
+  color: var(--ros-brand-strong);
+}
+
+.ros-floor-v2 .salon-more-anchor {
+  position: relative;
+}
+
+.ros-floor-v2 .salon-more-menu {
+  position: absolute;
+  z-index: 90;
+  top: calc(100% + 6px);
+  right: 0;
+  display: grid;
+  gap: 2px;
+  min-width: 210px;
+  padding: 6px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 12px;
+  background: var(--ros-surface-raised);
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.16);
+}
+
+.ros-floor-v2 .salon-more-menu button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 38px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  font-size: 12.5px;
+  font-weight: 650;
+  cursor: pointer;
+  text-align: left;
+}
+
+.ros-floor-v2 .salon-more-menu button:hover {
+  background: color-mix(in srgb, var(--ros-text) 7%, transparent);
+}
+
+.ros-floor-v2 .salon-demo-chip.is-standalone {
+  align-self: flex-start;
+  margin: 0 0 10px;
+}
+
+/* Painéis de Riscos/Fluxo: fila lateral SOBRE a planta, sincronizada. */
+.ros-floor-v2 .salon-floor {
+  position: relative;
+}
+
+@media (min-width: 861px) {
+  .ros-floor-v2 .salon-mode-panel {
+    position: absolute;
+    top: 74px;
+    right: 14px;
+    z-index: 40;
+    width: min(320px, calc(100% - 28px));
+    margin: 0;
+    box-shadow: 0 16px 42px rgba(0, 0, 0, 0.14);
+  }
+}
+
+/* Modal MaWall do módulo (substitui window.confirm/alert). */
+.floor-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.floor-modal-card {
+  display: grid;
+  gap: 12px;
+  width: min(440px, 100%);
+  padding: 16px 18px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 14px;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
+}
+
+.floor-modal-card header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.floor-modal-card header strong {
+  font-family: var(--ros-font-display);
+  font-size: 15.5px;
+  font-weight: 760;
+}
+
+.floor-modal-card header button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ros-text-muted);
+  cursor: pointer;
+}
+
+.floor-modal-card p {
+  margin: 0;
+  color: var(--ros-text-soft);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.floor-modal-card footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.floor-modal-card footer button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 9px;
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+  font-family: var(--ros-font-ui);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.floor-modal-card footer button.tone-primary {
+  border-color: var(--ros-brand-strong);
+  background: var(--ros-brand-strong);
+  color: var(--ros-on-brand, #fff);
+}
+
+.floor-modal-card footer button.tone-danger {
+  border-color: color-mix(in srgb, var(--ros-danger) 55%, transparent);
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger);
+}
+
+/* Pré-visualização operacional dentro do editor. */
+.floor-editor-preview {
+  position: fixed;
+  inset: 0;
+  z-index: 1400;
+  display: flex;
+  flex-direction: column;
+  background: var(--ros-canvas);
+}
+
+.floor-editor-preview-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--ros-border);
+  background: var(--ros-surface-soft);
+  color: var(--ros-text);
+}
+
+.floor-editor-preview-bar strong {
+  font-family: var(--ros-font-display);
+  font-size: 14.5px;
+  font-weight: 760;
+}
+
+.floor-editor-preview-bar span {
+  color: var(--ros-text-muted);
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+.floor-editor-preview-bar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  margin-left: auto;
+  padding: 0 13px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 9px;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text-soft);
+  font-family: var(--ros-font-ui);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.floor-editor-preview-scene {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 10px;
+}
+
+.floor-editor-preview-scene > * {
+  height: 100%;
+}
+
+/* ==== Refinamento operacional (rodada 3) =================================== */
+
+/* Mesas: preenchimento MUITO suave por estado + faixa + ícone (nunca só cor). */
+.ros-floor-v3 .salon-live-table-body {
+  fill: color-mix(in srgb, var(--table-tone) 7%, var(--ros-surface-raised));
+}
+
+.ros-floor-v3 .salon-live-state-icon {
+  color: var(--table-tone);
+  opacity: 0.9;
+}
+
+.ros-floor-v3 .zoom-far .salon-live-state-icon {
+  display: none;
+}
+
+/* Mudança de estado/atividade: DOIS pulsos e para. */
+.ros-floor-v3 .salon-live-table.is-flow-recent .salon-live-table-halo {
+  animation: salon-state-pulse 680ms ease-in-out 2;
+}
+
+@keyframes salon-state-pulse {
+  50% {
+    stroke-width: 4;
+    fill: color-mix(in srgb, var(--table-tone) 16%, transparent);
+  }
+}
+
+/* Reenquadramento com drawer: a planta cede espaço com transição suave. */
+.ros-floor-v2 .salon-live-viewport {
+  transition: padding-right 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (min-width: 900px) {
+  .ros-floor-v2 .salon-live-viewport.has-drawer {
+    padding-right: 372px;
+  }
+}
+
+/* Quick view mínimo (tela cheia): uma linha, nunca o card gigante. */
+.ros-floor-v2 .salon-live-inspector.is-mini {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: max-content;
+  max-width: 260px;
+  padding: 7px 9px;
+  border-left: 3px solid var(--table-tone);
+}
+
+.ros-floor-v2 .salon-live-inspector.is-mini .salon-live-inspector-mini-copy {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+}
+
+.ros-floor-v2 .salon-live-inspector.is-mini strong {
+  font-size: 11px;
+  font-weight: 760;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.ros-floor-v2 .salon-live-inspector.is-mini small {
+  color: var(--ros-text-muted);
+  font-size: 10.5px;
+}
+
+/* Arquitetura mais leve: paredes finas, portas com símbolo, sem tracejado
+   de editor nos ambientes operacionais. */
+.ros-floor-v3 .salon-live-object.object-wall rect,
+.ros-floor-v3 .salon-live-object.object-divider rect {
+  fill: color-mix(in srgb, var(--ros-text) 16%, var(--ros-surface));
+}
+
+.ros-floor-v3 .salon-live-object.object-door rect,
+.ros-floor-v3 .salon-live-object.object-entrance rect {
+  fill: none;
+  stroke: none;
+}
+
+.ros-floor-v3 .salon-arch-jamb {
+  stroke: color-mix(in srgb, var(--ros-text) 45%, transparent);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+.ros-floor-v3 .salon-arch-leaf {
+  stroke: color-mix(in srgb, var(--ros-text) 40%, transparent);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.ros-floor-v3 .salon-live-object.object-bar rect,
+.ros-floor-v3 .salon-live-object.object-kitchen rect,
+.ros-floor-v3 .salon-live-object.object-cashier rect,
+.ros-floor-v3 .salon-live-object.object-pass rect,
+.ros-floor-v3 .salon-live-object.object-reception rect,
+.ros-floor-v3 .salon-live-object.object-bathroom rect {
+  stroke-dasharray: none;
+}
+
+.ros-floor-v3 .salon-live-object-title {
+  font-size: 9.5px;
+  opacity: 0.75;
+}
+
+.ros-floor-v3 .salon-live-object.object-plant rect,
+.ros-floor-v3 .salon-live-object.object-sofa rect,
+.ros-floor-v3 .salon-live-object.object-decoration rect {
+  opacity: 0.65;
+}
+
+/* TEMA ESCURO: neutro e coerente com o sistema — nada de verde herdado. */
+[data-theme="dark"] .ros-floor-v3 .salon-live-ground {
+  fill: color-mix(in srgb, #ffffff 2%, var(--ros-canvas));
+}
+
+[data-theme="dark"] .ros-floor-v3 .salon-live-perimeter {
+  fill: var(--ros-surface);
+  stroke: color-mix(in srgb, #ffffff 22%, transparent);
+}
+
+[data-theme="dark"] .ros-floor-v3 .salon-live-table-body {
+  fill: color-mix(in srgb, var(--table-tone) 10%, var(--ros-surface-raised));
+  stroke: color-mix(in srgb, #ffffff 14%, transparent);
+}
+
+[data-theme="dark"] .ros-floor-v3 .salon-live-object.object-bar rect,
+[data-theme="dark"] .ros-floor-v3 .salon-live-object.object-kitchen rect,
+[data-theme="dark"] .ros-floor-v3 .salon-live-object.object-cashier rect,
+[data-theme="dark"] .ros-floor-v3 .salon-live-object.object-pass rect,
+[data-theme="dark"] .ros-floor-v3 .salon-live-object.object-reception rect {
+  fill: color-mix(in srgb, #ffffff 6%, var(--ros-surface));
+  stroke: color-mix(in srgb, #ffffff 18%, transparent);
+}
+
+[data-theme="dark"] .ros-floor-v3 .salon-live-object.object-wc rect,
+[data-theme="dark"] .ros-floor-v3 .salon-live-object.object-bath rect,
+[data-theme="dark"] .ros-floor-v3 .salon-live-object.object-bathroom rect,
+[data-theme="dark"] .ros-floor-v3 .salon-live-object.object-waiting rect,
+[data-theme="dark"] .ros-floor-v3 .salon-live-object.object-waiting_area rect,
+[data-theme="dark"] .ros-floor-v3 .salon-live-object.object-sofa rect,
+[data-theme="dark"] .ros-floor-v3 .salon-live-object.object-decor rect,
+[data-theme="dark"] .ros-floor-v3 .salon-live-object.object-decoration rect,
+[data-theme="dark"] .ros-floor-v3 .salon-live-object.object-plant rect {
+  fill: color-mix(in srgb, #ffffff 4%, var(--ros-surface));
+  stroke: color-mix(in srgb, #ffffff 12%, transparent);
+}
+
+[data-theme="dark"] .ros-floor-v3 .salon-live-object.object-wall rect,
+[data-theme="dark"] .ros-floor-v3 .salon-live-object.object-divider rect {
+  fill: color-mix(in srgb, #ffffff 16%, var(--ros-surface));
+}
+
+[data-theme="dark"] .ros-floor-v3 .salon-live-area rect {
+  fill: color-mix(in srgb, #ffffff 3%, transparent);
+  stroke: color-mix(in srgb, #ffffff 10%, transparent);
+}
+
+/* Faixa-sentença compacta na toolbar única. */
+.ros-floor-v2 .salon-command-sentence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 11.5px;
+  font-weight: 620;
+}
+
+.ros-floor-v2 .salon-command-sentence b {
+  color: var(--ros-text);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 760;
+}
+
+.ros-floor-v2 .salon-command-sentence i {
+  align-self: center;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ros-text) 30%, transparent);
+}
+
+.ros-floor-v2 .salon-command-sentence .is-alert b {
+  color: var(--ros-warning);
+}
+
+.ros-floor-v2 .salon-command-sentence .is-accent b {
+  color: var(--ros-brand-action);
+}
+
+/* Chips inline na MESMA faixa (linha própria, sem barra flutuante). */
+.ros-floor-v2 .salon-focus-chips.is-inline {
+  flex-basis: 100%;
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--ros-text) 7%, transparent);
+}
+
+.ros-floor-v2 .salon-focus-chips.is-inline .salon-focus-chip {
+  min-height: 28px;
+  font-size: 11px;
+}
+
+.ros-floor-v2 .salon-extra-filters.is-right {
+  right: 0;
+  left: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ros-floor-v2 .salon-live-viewport {
+    transition: none;
+  }
+
+  .ros-floor-v3 .salon-live-table.is-flow-recent .salon-live-table-halo {
+    animation: none;
+  }
+}
+
+/* ==== Rodada 4: hierarquia, controles e consistência dark ================== */
+
+/* Painéis Riscos/Fluxo agora RESERVAM espaço (coluna), nunca cobrem o mapa. */
+.ros-floor-v2 .salon-floor-stage {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ros-floor-v2 .salon-floor-stage > *:not(.salon-mode-panel) {
+  flex: 1;
+  min-width: 0;
+}
+
+.ros-floor-v2 .salon-mode-panel.is-docked {
+  position: static;
+  order: 2;
+  flex: 0 0 300px;
+  width: 300px;
+  margin: 0;
+  align-self: flex-start;
+  max-height: 100%;
+  overflow-y: auto;
+  animation: salon-panel-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes salon-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+}
+
+@media (max-width: 860px) {
+  .ros-floor-v2 .salon-floor-stage {
+    flex-direction: column;
+  }
+
+  .ros-floor-v2 .salon-mode-panel.is-docked {
+    order: 0;
+    flex: none;
+    width: 100%;
+  }
+}
+
+/* Linha 2 de filtros: slide de 220ms, espaço real no fluxo. */
+.ros-floor-v2 .salon-filters-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  flex-basis: 100%;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--ros-text) 8%, transparent);
+  animation: salon-filters-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes salon-filters-in {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+}
+
+.ros-floor-v2 .salon-filters-row .salon-focus-chips.is-inline {
+  flex-basis: auto;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.ros-floor-v2 .salon-filters-extras {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.ros-floor-v2 .salon-filters-extras select {
+  min-height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--ros-border);
+  border-radius: 8px;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  font-size: 11.5px;
+}
+
+.ros-floor-v2 .salon-filters-extras button {
+  min-height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--ros-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ros-text-soft);
+  font-family: var(--ros-font-ui);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Tipografia da mesa reordenada: nome forte, estado em destaque, tempo. */
+.ros-floor-v3 .salon-live-table-status {
+  font-weight: 760;
+}
+
+/* Zoom distante: número + ícone + cor + tempo curto (estado sai). */
+.ros-floor-v3 .zoom-far .salon-live-table-status {
+  display: none;
+}
+
+.ros-floor-v3 .zoom-far .salon-live-table-detail {
+  display: block;
+}
+
+/* Consistência dark: tabs/menus grafite, coral só para seleção. */
+[data-theme="dark"] .ros-floor-v2 .ds-tabs {
+  border-color: color-mix(in srgb, #ffffff 14%, transparent);
+  background: color-mix(in srgb, #ffffff 5%, transparent);
+}
+
+[data-theme="dark"] .ros-floor-v2 .ds-tab {
+  color: var(--ros-text-soft);
+}
+
+[data-theme="dark"] .ros-floor-v2 .ds-tab.is-active {
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+}
+
+[data-theme="dark"] .ros-floor-v2 .salon-mode-panel,
+[data-theme="dark"] .ros-floor-v2 .salon-more-menu,
+[data-theme="dark"] .ros-floor-v2 .salon-extra-filters,
+[data-theme="dark"] .floor-modal-card {
+  background: var(--ros-surface-raised);
+  border-color: color-mix(in srgb, #ffffff 16%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ros-floor-v2 .salon-mode-panel.is-docked,
+  .ros-floor-v2 .salon-filters-row {
+    animation: none;
+  }
+}
+
+/* Mesa suja: contexto de limpeza no drawer. */
+.ros-floor-v2 .salon-dirty-since {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ros-table-dirty) 14%, transparent);
+  color: var(--ros-text-soft);
+  font-size: 10.5px;
+  font-weight: 760;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}

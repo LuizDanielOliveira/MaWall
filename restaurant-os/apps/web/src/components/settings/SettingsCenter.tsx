@@ -12,6 +12,7 @@ import {
   Lock,
   Map,
   Package,
+  Palette,
   Printer,
   ReceiptText,
   Settings2,
@@ -32,6 +33,7 @@ import { AdminCenter } from "../admin/AdminCenter";
 import { SubscriptionPanel } from "../commercial/SubscriptionPanel";
 import { DeliveryLocationCard } from "../delivery/DeliveryLocationCard";
 import { MfaSecurityPanel } from "./MfaSecurityPanel";
+import { PersonalizationPanel } from "./PersonalizationPanel";
 import { settingGroups, type SettingField } from "./settings.config";
 
 type Props = {
@@ -136,6 +138,15 @@ export function SettingsCenter({
                 {t(`settings.tabs.${group.id}`)}
               </button>
             ))}
+          {canView && (
+            <button
+              className={active === "personalization" ? "is-active" : ""}
+              onClick={() => selectPanel("personalization")}
+            >
+              <Palette size={16} />
+              {t("settings.tabs.personalization", "Personalização")}
+            </button>
+          )}
           {showAdmin && (
             <button
               className={active === "users" ? "is-active" : ""}
@@ -159,6 +170,8 @@ export function SettingsCenter({
         <div className="set-body">
           {active === "subscription" ? (
             <SubscriptionPanel token={token as string} />
+          ) : active === "personalization" ? (
+            <PersonalizationPanel token={token as string} canManage={canManage} />
           ) : active === "personal-security" ? (
             <MfaSecurityPanel token={token as string} />
           ) : active === "users" ? (

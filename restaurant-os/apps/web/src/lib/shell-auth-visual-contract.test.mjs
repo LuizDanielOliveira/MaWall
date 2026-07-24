@@ -47,50 +47,58 @@ function cssBlock(source, selector) {
   assert.fail(`Unclosed CSS block: ${selector}`);
 }
 
-test("collapsed navigation uses a bounded rail without a scrollbar beside icons", () => {
+test("the 80px rail is bounded, tooltipped and never shows a scrollbar beside icons", () => {
   const shell = cssBlock(
     shellStyles,
-    '[data-ui-version="2"].ros-operations-shell',
+    '[data-ui-version="2"].ros-operations-shell.ros-nav-v3',
   );
-  const collapsedNav = cssBlock(
-    shellStyles,
-    ".ros-operations-shell.is-sidebar-collapsed .app-nav",
-  );
-  const collapsedRail = cssBlock(
-    shellStyles,
-    ".ros-operations-shell.is-sidebar-collapsed .ros-collapsed-nav",
-  );
+  const rail = cssBlock(shellStyles, ".ros-nav-v3 .ros-rail");
+  const railCenter = cssBlock(shellStyles, ".ros-nav-v3 .ros-rail-center");
+  const tip = cssBlock(shellStyles, ".ros-nav-v3 .ros-rail-tip");
 
-  assert.match(shell, /--ros-sidebar-collapsed:\s*104px/);
-  assert.match(collapsedNav, /display:\s*none/);
-  assert.match(collapsedRail, /display:\s*grid/);
-  assert.match(collapsedRail, /overflow:\s*visible/);
-  assert.doesNotMatch(collapsedRail, /overflow-y:\s*(?:auto|scroll)/);
+  // Rail 80px no desktop, 72px no tablet, sem coluna extra empurrando nada.
+  assert.match(shell, /--ros-rail-w:\s*80px/);
+  assert.match(shell, /grid-template-columns:\s*var\(--ros-rail-w\)/);
+  assert.match(shellStyles, /@media \(max-width: 1180px\)[\s\S]{0,200}--ros-rail-w:\s*72px/);
+  assert.match(rail, /position:\s*sticky/);
+  assert.match(rail, /height:\s*100dvh/);
+  assert.match(railCenter, /overflow:\s*visible/);
+  assert.doesNotMatch(railCenter, /overflow-y:\s*(?:auto|scroll)/);
+
+  // Todo ícone do rail tem tooltip (nome + descrição), visível também no foco.
+  assert.match(tip, /transition:/);
   assert.match(
     shellStyles,
-    /@media \(max-height:\s*820px\) and \(min-width:\s*981px\)/,
+    /:is\(\.ros-rail-link, \.ros-rail-btn\):is\(:hover, :focus-visible\)/,
   );
-  assert.match(
+  assert.match(shellStyles, /transition-delay:\s*250ms/);
+  assert.match(appShellSource, /className="ros-rail-tip"/);
+
+  // O gatilho da central é uma grade reconhecível, nunca reticências.
+  assert.match(appShellSource, /data-modules="trigger"/);
+  assert.match(appShellSource, /data-modules="panel"/);
+  assert.match(appShellSource, /LayoutGrid/);
+  assert.doesNotMatch(appShellSource, /Ellipsis/);
+
+  // Estado ativo: fundo brand-soft + ícone brand, sem barra lateral extra.
+  const activeLink = cssBlock(
     shellStyles,
-    /@media \(max-height:\s*620px\) and \(min-width:\s*981px\)/,
+    ".ros-nav-v3 .ros-rail-link.is-active",
   );
-  assert.match(appShellSource, /title=\{sidebarCollapsed \?/);
-  assert.match(appShellSource, /data-sidebar-more="trigger"/);
-  assert.match(appShellSource, /data-sidebar-more="panel"/);
+  assert.match(activeLink, /background:\s*var\(--ros-brand-soft\)/);
+  assert.match(activeLink, /color:\s*var\(--ros-brand\)/);
+  assert.doesNotMatch(activeLink, /::before|box-shadow/);
 });
 
-test("command palette and mobile navigation share an exact, composable body lock", () => {
+test("flyout and modules center share an exact, composable body lock", () => {
   assert.match(
     appShellSource,
     /import \{ acquireBodyScrollLock \} from "\.\.\/\.\.\/ui\/dialog-lifecycle";/,
   );
-  assert.match(
-    appShellSource,
-    /if \(!navSearchOpen\) return;\s*return acquireBodyScrollLock\(\);/,
-  );
-  assert.match(
-    appShellSource,
-    /const releaseBodyScrollLock = acquireBodyScrollLock\(\);/,
+  assert.equal(
+    appShellSource.match(/= acquireBodyScrollLock\(\)/g)?.length,
+    2,
+    "flyout and modules center must both use the shared lock",
   );
   assert.doesNotMatch(
     appShellSource,

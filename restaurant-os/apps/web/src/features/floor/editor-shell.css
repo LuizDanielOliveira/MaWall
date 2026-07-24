@@ -635,3 +635,25 @@
     transform: none;
   }
 }
+
+/* ==== Editor no dark: canvas grafite premium, nada de folha branca ========= */
+
+[data-theme="dark"] .floor-editor-v2 .floor-map-stage.gmap-stage {
+  background: #232327;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.16);
+}
+
+[data-theme="dark"] .floor-editor-v2 .gmap-floor {
+  background: #232327;
+  /* grade muito sutil — referência de posição, não protagonista */
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+.floor-editor-v2 .editor-shell-hundred {
+  font-family: var(--ros-font-mono, ui-monospace, monospace);
+  font-size: 10.5px;
+  font-weight: 760;
+}

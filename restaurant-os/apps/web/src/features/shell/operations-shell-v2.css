@@ -1180,8 +1180,10 @@
 }
 
 @media (max-width: 980px) {
-  [data-ui-version="2"].ros-operations-shell,
-  [data-ui-version="2"].ros-operations-shell.is-sidebar-collapsed {
+  /* Bloco legado do off-canvas: NAO deve tocar o shell v3 (que mantem o rail
+     ate 760px e so entao troca para a barra inferior). */
+  [data-ui-version="2"].ros-operations-shell:not(.ros-nav-v3),
+  [data-ui-version="2"].ros-operations-shell.is-sidebar-collapsed:not(.ros-nav-v3) {
     display: block;
   }
   .ros-operations-shell .ros-topbar-context {
@@ -1427,4 +1429,1082 @@
     min-width: 44px;
     min-height: 44px;
   }
+}
+
+/* ==== Navegação v3: rail 80px + flyout contextual + central de módulos ===== */
+
+[data-ui-version="2"].ros-operations-shell.ros-nav-v3 {
+  --ros-rail-w: 80px;
+  grid-template-columns: var(--ros-rail-w) minmax(0, 1fr);
+  transition: none;
+}
+
+@media (max-width: 1180px) {
+  [data-ui-version="2"].ros-operations-shell.ros-nav-v3 {
+    --ros-rail-w: 72px;
+  }
+}
+
+@media (max-width: 760px) {
+  [data-ui-version="2"].ros-operations-shell.ros-nav-v3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ros-nav-v3 .app-main {
+    padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .ros-nav-v3 .sinapse-fab {
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* ---- Nível 1: rail ---- */
+.ros-nav-v3 .ros-rail {
+  position: sticky;
+  top: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  align-items: start;
+  height: 100dvh;
+  padding: 14px 0 12px;
+  background: var(--ros-surface-soft);
+  border-right: 1px solid var(--ros-border);
+  z-index: 40;
+}
+
+.ros-nav-v3 .ros-rail-top,
+.ros-nav-v3 .ros-rail-center,
+.ros-nav-v3 .ros-rail-foot {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.ros-nav-v3 .ros-rail-center {
+  align-content: start;
+  overflow: visible;
+  padding-top: 10px;
+}
+
+.ros-nav-v3 .ros-rail-foot {
+  padding-top: 8px;
+}
+
+/* Viewports baixos: encolhe o rail para caber tudo sem cortar itens. Se ainda
+   assim estourar (ex.: 6 fixados em tela muito curta), o grupo do topo rola —
+   reachability antes de tudo, tooltips seguem no caso comum. */
+@media (max-height: 780px) {
+  .ros-nav-v3 .ros-rail-link,
+  .ros-nav-v3 .ros-rail-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .ros-nav-v3 .ros-rail-top,
+  .ros-nav-v3 .ros-rail-center {
+    gap: 3px;
+  }
+
+  .ros-nav-v3 .ros-rail-top {
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  .ros-nav-v3 .ros-rail-top::-webkit-scrollbar {
+    width: 0;
+  }
+}
+
+@media (max-height: 660px) {
+  .ros-nav-v3 .ros-rail-link,
+  .ros-nav-v3 .ros-rail-btn {
+    width: 42px;
+    height: 42px;
+  }
+
+  .ros-nav-v3 .ros-rail-center {
+    overflow-y: auto;
+    scrollbar-width: none;
+    min-height: 0;
+  }
+
+  .ros-nav-v3 .ros-rail-center::-webkit-scrollbar {
+    width: 0;
+  }
+}
+
+.ros-nav-v3 .ros-rail-brand {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  background: var(--ros-brand);
+  color: var(--ros-on-brand);
+  margin-bottom: 2px;
+}
+
+.ros-nav-v3 .ros-rail-divider {
+  width: 32px;
+  height: 1px;
+  margin: 4px 0;
+  background: var(--ros-border);
+}
+
+.ros-nav-v3 .ros-rail-link,
+.ros-nav-v3 .ros-rail-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 13px;
+  background: transparent;
+  color: var(--ros-text-soft);
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.ros-nav-v3 .ros-rail-link:hover,
+.ros-nav-v3 .ros-rail-btn:hover {
+  background: color-mix(in srgb, var(--ros-text) 7%, transparent);
+  color: var(--ros-text);
+}
+
+/* Ativo: fundo coral com baixa opacidade + ícone coral. Sem barra lateral,
+   sem glow — e o aria-current garante que não depende só de cor. */
+.ros-nav-v3 .ros-rail-link.is-active {
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand);
+}
+
+.ros-nav-v3 .ros-rail-link:focus-visible,
+.ros-nav-v3 .ros-rail-btn:focus-visible,
+.ros-nav-v3 .ros-rail-avatar:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+.ros-nav-v3 .ros-rail-avatar {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--ros-border);
+  border-radius: 999px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ros-nav-v3 .ros-rail-avatar.is-static {
+  width: 34px;
+  height: 34px;
+  font-size: 13px;
+  cursor: default;
+}
+
+/* Tooltip do rail: nome + descrição + contador; 250ms; também no foco. */
+.ros-nav-v3 .ros-rail-tip {
+  position: absolute;
+  left: calc(100% + 10px);
+  top: 50%;
+  display: grid;
+  gap: 1px;
+  min-width: 148px;
+  max-width: 230px;
+  padding: 8px 11px;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  background: var(--ros-surface-raised);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+  text-align: left;
+  opacity: 0;
+  transform: translateY(-50%) translateX(-4px);
+  pointer-events: none;
+  transition: opacity 120ms ease 0ms, transform 120ms ease 0ms;
+  z-index: 90;
+}
+
+.ros-nav-v3 .ros-rail-tip b {
+  color: var(--ros-text);
+  font-size: 12px;
+  font-weight: 720;
+}
+
+.ros-nav-v3 .ros-rail-tip small {
+  color: var(--ros-text-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.ros-nav-v3 .ros-rail-tip .tip-badge.tone-critical {
+  color: var(--ros-danger);
+}
+
+.ros-nav-v3 .ros-rail-tip .tip-badge.tone-warning {
+  color: var(--ros-warning);
+}
+
+.ros-nav-v3 .ros-rail-tip .tip-badge.tone-normal {
+  color: var(--ros-success);
+}
+
+.ros-nav-v3 .ros-rail-tip .tip-badge.tone-info {
+  color: var(--ros-info);
+}
+
+.ros-nav-v3 :is(.ros-rail-link, .ros-rail-btn):is(:hover, :focus-visible)
+  .ros-rail-tip {
+  opacity: 1;
+  transform: translateY(-50%) translateX(0);
+  transition-delay: 250ms;
+}
+
+/* Badges operacionais: pequenos, semânticos, nunca em zero. */
+.ros-nav-v3 .ros-nav-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-style: normal;
+  font-weight: 760;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  /* Tinta invertida por tema: escura sobre as cores claras do dark, clara
+     sobre as cores escuras do light — mesma solucao do AlertsBell (AA). */
+  color: var(--ros-text-inverse);
+}
+
+.ros-nav-v3 .ros-nav-badge.is-compact {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+}
+
+.ros-nav-v3 .ros-nav-badge.tone-critical {
+  background: var(--ros-danger);
+}
+
+.ros-nav-v3 .ros-nav-badge.tone-warning {
+  background: var(--ros-warning);
+}
+
+.ros-nav-v3 .ros-nav-badge.tone-normal {
+  background: var(--ros-success);
+}
+
+.ros-nav-v3 .ros-nav-badge.tone-info {
+  background: var(--ros-info);
+}
+
+/* ---- Nível 2: sidebar contextual (overlay — nunca empurra o conteúdo) ---- */
+.ros-nav-v3 .ros-flyout-backdrop {
+  position: fixed;
+  inset: 0;
+  border: 0;
+  background: rgba(10, 10, 12, 0.18);
+  z-index: 70;
+}
+
+.ros-nav-v3 .ros-flyout {
+  position: fixed;
+  inset-block: 0;
+  left: 0;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  width: 272px;
+  height: 100dvh;
+  padding: 14px 12px 12px;
+  background: var(--ros-surface);
+  border-right: 1px solid var(--ros-border);
+  box-shadow: 18px 0 48px rgba(0, 0, 0, 0.22);
+  z-index: 71;
+  animation: ros-flyout-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes ros-flyout-in {
+  from {
+    opacity: 0.6;
+    transform: translateX(-24px);
+  }
+}
+
+.ros-nav-v3 .ros-flyout-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 6px 10px;
+}
+
+.ros-nav-v3 .ros-flyout-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+  font-size: 14px;
+}
+
+.ros-nav-v3 .ros-flyout-brand strong {
+  font-weight: 700;
+}
+
+.ros-nav-v3 .ros-flyout-close,
+.ros-nav-v3 .ros-modules-close {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ros-text-soft);
+  cursor: pointer;
+}
+
+.ros-nav-v3 .ros-flyout-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 40px;
+  margin: 0 4px 10px;
+  padding: 0 11px;
+  border: 1px solid var(--ros-border);
+  border-radius: 11px;
+  background: var(--ros-surface-soft);
+  color: var(--ros-text-muted);
+  font-family: var(--ros-font-ui);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.ros-nav-v3 .ros-flyout-search kbd {
+  margin-left: auto;
+  padding: 2px 6px;
+  border: 1px solid var(--ros-border);
+  border-radius: 6px;
+  font-size: 10px;
+}
+
+.ros-nav-v3 .ros-flyout-nav {
+  overflow-y: auto;
+  display: grid;
+  gap: 12px;
+  padding: 2px 4px;
+}
+
+.ros-nav-v3 .ros-flyout-group {
+  display: grid;
+  gap: 2px;
+}
+
+.ros-nav-v3 .ros-flyout-group-label {
+  padding: 0 10px 4px;
+  color: var(--ros-text-muted);
+  font-size: 10px;
+  font-weight: 780;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.ros-nav-v3 .ros-flyout-link {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 50px;
+  padding: 0 10px;
+  border-radius: 11px;
+  color: var(--ros-text-soft);
+  text-decoration: none;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.ros-nav-v3 .ros-flyout-link:hover {
+  background: color-mix(in srgb, var(--ros-text) 6%, transparent);
+  color: var(--ros-text);
+}
+
+.ros-nav-v3 .ros-flyout-link.is-active {
+  background: var(--ros-brand-soft);
+  color: var(--ros-text);
+}
+
+.ros-nav-v3 .ros-flyout-link.is-active .ros-flyout-icon {
+  color: var(--ros-brand);
+}
+
+.ros-nav-v3 .ros-flyout-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+}
+
+.ros-nav-v3 .ros-flyout-copy {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ros-nav-v3 .ros-flyout-copy strong {
+  font-size: 13px;
+  font-weight: 660;
+}
+
+.ros-nav-v3 .ros-flyout-copy small {
+  color: var(--ros-text-muted);
+  font-size: 10.5px;
+}
+
+.ros-nav-v3 .ros-flyout-foot {
+  border-top: 1px solid var(--ros-border);
+  padding: 10px 4px 0;
+}
+
+.ros-nav-v3 .ros-flyout-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--ros-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ros-nav-v3 .ros-flyout-user:hover {
+  background: color-mix(in srgb, var(--ros-text) 6%, transparent);
+}
+
+.ros-nav-v3 .ros-flyout-user span:last-child {
+  display: grid;
+  gap: 0;
+}
+
+.ros-nav-v3 .ros-flyout-user strong {
+  font-size: 12.5px;
+}
+
+.ros-nav-v3 .ros-flyout-user small {
+  color: var(--ros-text-muted);
+  font-size: 10.5px;
+}
+
+/* ---- Nível 3: central de módulos ---- */
+.ros-nav-v3 .ros-modules-backdrop {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: var(--ros-overlay);
+  z-index: 110;
+}
+
+.ros-nav-v3 .ros-modules {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: min(640px, calc(100vw - 104px));
+  max-height: calc(100dvh - 32px);
+  border: 1px solid var(--ros-border);
+  border-radius: 20px;
+  background: var(--ros-surface-raised);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.35);
+  animation: ros-modules-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes ros-modules-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+}
+
+.ros-nav-v3 .ros-modules.is-sheet {
+  align-self: end;
+  width: 100vw;
+  max-width: none;
+  height: calc(100dvh - 24px);
+  max-height: none;
+  margin: 0 -16px -16px;
+  border-radius: 20px 20px 0 0;
+}
+
+.ros-nav-v3 .ros-modules-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 18px 12px;
+  border-bottom: 1px solid var(--ros-border);
+}
+
+.ros-nav-v3 .ros-modules-head h2 {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.ros-nav-v3 .ros-modules-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-height: 38px;
+  padding: 0 11px;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  background: var(--ros-surface-soft);
+  color: var(--ros-text-muted);
+}
+
+.ros-nav-v3 .ros-modules-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  font-size: 12.5px;
+  outline: none;
+}
+
+.ros-nav-v3 .ros-modules-body {
+  overflow-y: auto;
+  display: grid;
+  gap: 16px;
+  padding: 14px 18px 18px;
+}
+
+.ros-nav-v3 .ros-modules-kicker {
+  display: block;
+  color: var(--ros-text-muted);
+  font-size: 10px;
+  font-weight: 780;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.ros-nav-v3 .ros-modules-strip {
+  display: grid;
+  gap: 8px;
+}
+
+.ros-nav-v3 .ros-modules-strip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ros-nav-v3 .ros-modules-chip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: 999px;
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+  font-size: 12px;
+  font-weight: 640;
+  text-decoration: none;
+}
+
+.ros-nav-v3 .ros-modules-chip:hover {
+  border-color: var(--ros-border-strong);
+  color: var(--ros-text);
+}
+
+.ros-nav-v3 .ros-modules-chip.is-pinned {
+  border-color: color-mix(in srgb, var(--ros-brand) 45%, transparent);
+}
+
+.ros-nav-v3 .ros-modules-groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 18px;
+}
+
+@media (max-width: 700px) {
+  .ros-nav-v3 .ros-modules-groups {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ros-nav-v3 .ros-modules-group {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+}
+
+.ros-nav-v3 .ros-module-card {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.ros-nav-v3 .ros-module-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  min-height: 50px;
+  padding: 5px 9px;
+  border-radius: 11px;
+  color: var(--ros-text-soft);
+  text-decoration: none;
+}
+
+.ros-nav-v3 .ros-module-main:hover {
+  background: color-mix(in srgb, var(--ros-text) 6%, transparent);
+  color: var(--ros-text);
+}
+
+.ros-nav-v3 .ros-module-main.is-active {
+  background: var(--ros-brand-soft);
+  color: var(--ros-text);
+}
+
+.ros-nav-v3 .ros-module-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  color: inherit;
+}
+
+.ros-nav-v3 .ros-module-main.is-active .ros-module-icon {
+  color: var(--ros-brand);
+}
+
+.ros-nav-v3 .ros-module-copy {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+}
+
+.ros-nav-v3 .ros-module-copy strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 660;
+}
+
+.ros-nav-v3 .ros-module-copy small {
+  color: var(--ros-text-muted);
+  font-size: 10.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ros-nav-v3 .ros-module-pin {
+  display: grid;
+  place-items: center;
+  align-self: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ros-text-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.ros-nav-v3 .ros-module-card:hover .ros-module-pin,
+.ros-nav-v3 .ros-module-pin:focus-visible,
+.ros-nav-v3 .ros-module-pin.is-pinned {
+  opacity: 1;
+}
+
+.ros-nav-v3 .ros-module-pin.is-pinned {
+  color: var(--ros-brand);
+}
+
+.ros-nav-v3 .ros-module-pin:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+/* ---- Menu do usuário ---- */
+.ros-nav-v3 .ros-usermenu {
+  position: fixed;
+  left: calc(var(--ros-rail-w) + 10px);
+  bottom: 14px;
+  display: grid;
+  gap: 2px;
+  width: 248px;
+  padding: 10px;
+  border: 1px solid var(--ros-border);
+  border-radius: 14px;
+  background: var(--ros-surface-raised);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.3);
+  z-index: 95;
+  animation: ros-modules-in 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ros-nav-v3 .ros-usermenu-id {
+  display: grid;
+  gap: 1px;
+  padding: 6px 8px 10px;
+  border-bottom: 1px solid var(--ros-border);
+  margin-bottom: 4px;
+}
+
+.ros-nav-v3 .ros-usermenu-id strong {
+  font-size: 13px;
+}
+
+.ros-nav-v3 .ros-usermenu-id small {
+  color: var(--ros-text-muted);
+  font-size: 10.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ros-nav-v3 .ros-usermenu-profile {
+  color: var(--ros-brand);
+  font-weight: 680;
+}
+
+.ros-nav-v3 .ros-usermenu > button,
+.ros-nav-v3 .ros-usermenu > a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ros-text-soft);
+  font-family: var(--ros-font-ui);
+  font-size: 12.5px;
+  font-weight: 640;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.ros-nav-v3 .ros-usermenu > button:hover,
+.ros-nav-v3 .ros-usermenu > a:hover {
+  background: color-mix(in srgb, var(--ros-text) 6%, transparent);
+  color: var(--ros-text);
+}
+
+.ros-nav-v3 .ros-usermenu-theme {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+}
+
+.ros-nav-v3 .ros-usermenu-theme > span {
+  color: var(--ros-text-muted);
+  font-size: 10px;
+  font-weight: 780;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ros-nav-v3 .ros-usermenu-theme-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.ros-nav-v3 .ros-usermenu-theme-row button,
+.ros-nav-v3 .ros-theme-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 34px;
+  border: 1px solid var(--ros-border);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ros-text-soft);
+  font-family: var(--ros-font-ui);
+  font-size: 11px;
+  font-weight: 660;
+  cursor: pointer;
+}
+
+.ros-nav-v3 .ros-usermenu-theme-row button.is-active,
+.ros-nav-v3 .ros-theme-menu button.is-active {
+  border-color: color-mix(in srgb, var(--ros-brand) 55%, transparent);
+  background: var(--ros-brand-soft);
+  color: var(--ros-text);
+}
+
+.ros-nav-v3 .ros-usermenu-hints {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  color: var(--ros-text-muted);
+  font-size: 11px;
+}
+
+.ros-nav-v3 .ros-usermenu-hints kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--ros-border);
+  border-radius: 5px;
+  font-size: 9.5px;
+}
+
+.ros-nav-v3 .ros-usermenu-logout {
+  margin-top: 4px;
+  border-top: 1px solid var(--ros-border) !important;
+  border-radius: 0 0 10px 10px !important;
+  color: var(--ros-danger) !important;
+}
+
+/* ---- Topbar: 3 grupos, sticky condensável ---- */
+.ros-nav-v3 .app-topbar {
+  min-height: 76px;
+  transition: min-height 180ms ease;
+}
+
+.ros-nav-v3 .app-topbar[data-condensed] {
+  min-height: 64px;
+}
+
+.ros-nav-v3 .app-topbar[data-condensed] .app-page-title span {
+  display: none;
+}
+
+.ros-nav-v3 .app-topbar-actions {
+  gap: 8px;
+}
+
+.ros-nav-v3 .ros-theme-anchor {
+  position: relative;
+}
+
+.ros-nav-v3 .ros-theme-toggle {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--ros-border);
+  border-radius: 12px;
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+  cursor: pointer;
+  transition: color 120ms ease, border-color 120ms ease;
+}
+
+.ros-nav-v3 .ros-theme-toggle:hover {
+  color: var(--ros-text);
+  border-color: var(--ros-border-strong);
+}
+
+.ros-nav-v3 .ros-theme-toggle:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+.ros-nav-v3 .ros-theme-icon {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ros-nav-v3 .ros-theme-toggle:active .ros-theme-icon {
+  transform: rotate(35deg) scale(0.9);
+}
+
+.ros-nav-v3 .ros-theme-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  display: grid;
+  gap: 4px;
+  width: 168px;
+  padding: 8px;
+  border: 1px solid var(--ros-border);
+  border-radius: 12px;
+  background: var(--ros-surface-raised);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.28);
+  z-index: 60;
+  animation: ros-modules-in 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ---- Mobile: barra inferior ---- */
+.ros-nav-v3 .ros-bottom-bar {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  min-height: calc(64px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background: color-mix(in srgb, var(--ros-surface) 92%, transparent);
+  backdrop-filter: blur(14px);
+  border-top: 1px solid var(--ros-border);
+  z-index: 60;
+}
+
+.ros-nav-v3 .ros-bottom-bar > a,
+.ros-nav-v3 .ros-bottom-bar > button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  min-height: 64px;
+  border: 0;
+  background: transparent;
+  color: var(--ros-text-muted);
+  font-family: var(--ros-font-ui);
+  font-size: 9.5px;
+  font-weight: 680;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.ros-nav-v3 .ros-bottom-bar > a.is-active,
+.ros-nav-v3 .ros-bottom-bar > button.is-active {
+  color: var(--ros-brand);
+}
+
+.ros-nav-v3 .ros-bottom-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+.ros-nav-v3 .ros-bottom-icon .ros-nav-badge.is-compact {
+  top: -5px;
+  right: -9px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ros-nav-v3 .ros-flyout,
+  .ros-nav-v3 .ros-modules,
+  .ros-nav-v3 .ros-usermenu,
+  .ros-nav-v3 .ros-theme-menu {
+    animation: none;
+  }
+
+  .ros-nav-v3 .ros-rail-tip {
+    transition: none;
+  }
+
+  .ros-nav-v3 .app-topbar {
+    transition: none;
+  }
+}
+
+.ros-nav-v3 .ros-modules-account {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 4px 2px;
+  border-top: 1px solid var(--ros-border);
+}
+
+.ros-nav-v3 .ros-modules-account-id {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+  flex: 1;
+}
+
+.ros-nav-v3 .ros-modules-account-id strong {
+  font-size: 12.5px;
+}
+
+.ros-nav-v3 .ros-modules-account-id small {
+  color: var(--ros-text-muted);
+  font-size: 10.5px;
+}
+
+.ros-nav-v3 .ros-modules-logout {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ros-danger);
+  font-family: var(--ros-font-ui);
+  font-size: 12px;
+  font-weight: 680;
+  cursor: pointer;
+}
+
+/* ---- Botao de tema: morph sol <-> lua ---- */
+.ros-nav-v3 .ros-theme-glyph {
+  overflow: visible;
+}
+
+.ros-nav-v3 .ros-theme-glyph .ros-theme-core {
+  transform-origin: 12px 12px;
+  transition: transform 480ms cubic-bezier(0.34, 1.35, 0.44, 1);
+}
+
+.ros-nav-v3 .ros-theme-glyph .ros-theme-mask-dot {
+  transition: cx 480ms cubic-bezier(0.34, 1.35, 0.44, 1),
+    cy 480ms cubic-bezier(0.34, 1.35, 0.44, 1);
+}
+
+.ros-nav-v3 .ros-theme-glyph .ros-theme-rays {
+  transform-origin: 12px 12px;
+  transition: transform 420ms cubic-bezier(0.34, 1.35, 0.44, 1),
+    opacity 260ms ease;
+}
+
+.ros-nav-v3 .ros-theme-glyph.is-dark .ros-theme-core {
+  transform: scale(1.75);
+}
+
+.ros-nav-v3 .ros-theme-glyph.is-dark .ros-theme-mask-dot {
+  cx: 17px;
+  cy: 7px;
+}
+
+.ros-nav-v3 .ros-theme-glyph.is-dark .ros-theme-rays {
+  transform: rotate(50deg) scale(0.35);
+  opacity: 0;
+}
+
+.ros-nav-v3 .ros-theme-toggle:hover .ros-theme-glyph:not(.is-dark) .ros-theme-rays {
+  transform: rotate(18deg);
+}
+
+.ros-nav-v3 .ros-theme-toggle:hover .ros-theme-glyph.is-dark .ros-theme-core {
+  transform: scale(1.62);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ros-nav-v3 .ros-theme-glyph .ros-theme-core,
+  .ros-nav-v3 .ros-theme-glyph .ros-theme-mask-dot,
+  .ros-nav-v3 .ros-theme-glyph .ros-theme-rays {
+    transition: none;
+  }
+}
+
+.ros-nav-v3 .app-topbar[data-condensed] {
+  padding-block: 8px;
 }

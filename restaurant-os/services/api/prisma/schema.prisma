@@ -663,6 +663,9 @@ model BranchSettings {
   sessionTimeoutMinutes Int     @default(0)
   requireStrongPassword Boolean @default(false)
 
+  // Personalização — cor de ação do sistema (hex #rrggbb). Null = coral padrão.
+  accentColor String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -2287,6 +2290,15 @@ model OperationalAlert {
   metadata       Json?
   acknowledgedBy String?
   acknowledgedAt DateTime?
+  // Torre de controle: responsável, adiamento, nota do operador e motivo da
+  // resolução (auto/manual). A trilha completa fica no AuditLog.
+  assignedTo     String?
+  assignedAt     DateTime?
+  snoozedUntil   DateTime?
+  snoozedBy      String?
+  note           String?
+  resolvedReason String?
+  autoResolved   Boolean       @default(false)
   resolvedBy     String?
   resolvedAt     DateTime?
   createdAt      DateTime      @default(now())
@@ -2300,6 +2312,8 @@ model OperationalAlert {
   @@index([severity])
   @@index([status])
   @@index([entity, entityId])
+  @@index([assignedTo])
+  @@index([snoozedUntil])
 }
 
 /**

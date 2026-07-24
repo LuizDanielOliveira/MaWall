@@ -1,0 +1,917 @@
+/* Restaurant OS / PaymentPanel
+ * Painel de pagamentos do workspace de mesa (coluna ~420-480px).
+ * Consome só tokens --ros-* (superfícies grafite no escuro via bridge do
+ * design system). Coral (--ros-brand-action) é reservado à ação principal
+ * "Registrar pagamento"; verde (--ros-success) só para o estado quitado.
+ */
+
+.paypanel {
+  --pp-raised: var(--ros-surface-raised);
+  --pp-soft: var(--ros-surface-soft);
+  --pp-line: var(--ros-border);
+  --pp-line-strong: var(--ros-border-strong);
+  --pp-ink: var(--ros-text);
+  --pp-ink-soft: var(--ros-text-soft);
+  --pp-muted: var(--ros-text-muted);
+  --pp-action: var(--ros-brand-action);
+  --pp-on-action: var(--ros-on-brand);
+  --pp-ease: 160ms cubic-bezier(0.2, 0, 0, 1);
+
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-inline-size: 0;
+  color: var(--pp-ink);
+  font-family: var(--ros-font-ui);
+  font-size: 13px;
+}
+
+.paypanel button {
+  font: inherit;
+}
+
+.paypanel :where(button, input):focus-visible {
+  outline: 0;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.paypanel :where(button):disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.paypanel-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--pp-line);
+  border-radius: 16px;
+  background: var(--pp-raised);
+  box-shadow: var(--ros-shadow-xs);
+}
+
+.paypanel-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--pp-ink-soft);
+}
+
+.paypanel-card-head strong {
+  color: var(--pp-ink);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.paypanel-card-head .paypanel-ghost {
+  margin-inline-start: auto;
+}
+
+.paypanel-count {
+  display: inline-grid;
+  min-inline-size: 22px;
+  block-size: 22px;
+  place-items: center;
+  padding-inline: 6px;
+  border-radius: 999px;
+  background: var(--pp-soft);
+  color: var(--pp-muted);
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ----- Cabeçalho: pago / restante ----- */
+
+.paypanel-kicker {
+  color: var(--pp-muted);
+  font-size: 10px;
+  font-weight: 850;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.paypanel-figures {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 10px;
+}
+
+.paypanel-figure span {
+  display: block;
+  color: var(--pp-muted);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.paypanel-figure strong {
+  display: block;
+  margin-block-start: 3px;
+  color: var(--pp-ink-soft);
+  font-family: var(--ros-font-display);
+  font-size: 20px;
+  font-weight: 780;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.paypanel-figure.is-remaining strong {
+  color: var(--pp-ink);
+  font-size: 26px;
+}
+
+.paypanel-progress {
+  block-size: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--pp-soft);
+}
+
+.paypanel-progress i {
+  display: block;
+  block-size: 100%;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--pp-ink) 62%, transparent);
+  transition: width var(--pp-ease);
+}
+
+.paypanel-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--pp-muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ----- Quitado: resumo verde ----- */
+
+.paypanel-settled {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 14px;
+  border: 1px solid color-mix(in srgb, var(--ros-success) 34%, transparent);
+  border-radius: 16px;
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
+.paypanel-settled-copy {
+  display: flex;
+  min-inline-size: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.paypanel-settled-copy strong {
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.paypanel-settled-copy span {
+  color: color-mix(in srgb, var(--ros-success-strong) 78%, var(--pp-ink));
+  font-size: 12px;
+}
+
+.paypanel-settled > b {
+  font-family: var(--ros-font-display);
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ----- Histórico de pagamentos ----- */
+
+.paypanel-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.paypanel-history-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--pp-line);
+  border-radius: 12px;
+  background: var(--pp-soft);
+}
+
+.paypanel-history-icon {
+  display: grid;
+  inline-size: 30px;
+  block-size: 30px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid var(--pp-line);
+  border-radius: 9px;
+  background: var(--pp-raised);
+  color: var(--pp-ink-soft);
+}
+
+.paypanel-history-main {
+  display: flex;
+  min-inline-size: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.paypanel-history-main strong {
+  overflow: hidden;
+  color: var(--pp-ink);
+  font-size: 12.5px;
+  font-weight: 750;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.paypanel-history-main small {
+  overflow: hidden;
+  color: var(--pp-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.paypanel-history-main small.is-reversed {
+  color: var(--ros-danger);
+}
+
+.paypanel-history-side {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+}
+
+.paypanel-history-side b {
+  color: var(--pp-ink);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.paypanel-history-side time {
+  color: var(--pp-muted);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.paypanel-empty {
+  margin: 0;
+  padding: 14px 12px;
+  border: 1px dashed var(--pp-line-strong);
+  border-radius: 12px;
+  color: var(--pp-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+/* ----- Divisões ----- */
+
+.paypanel-parts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.paypanel-part {
+  display: flex;
+  inline-size: 100%;
+  min-block-size: 48px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--pp-line);
+  border-radius: 12px;
+  background: var(--pp-soft);
+  color: var(--pp-ink);
+  cursor: pointer;
+  text-align: start;
+  transition:
+    border-color var(--pp-ease),
+    background-color var(--pp-ease),
+    color var(--pp-ease);
+}
+
+.paypanel-part:hover:not(:disabled) {
+  border-color: var(--pp-line-strong);
+  background: var(--pp-raised);
+}
+
+.paypanel-part.is-active {
+  border-color: var(--ros-surface-inverse);
+  background: var(--ros-surface-inverse);
+  color: var(--ros-text-inverse);
+}
+
+.paypanel-part.is-paid {
+  opacity: 0.72;
+}
+
+.paypanel-part-name {
+  display: inline-flex;
+  min-inline-size: 0;
+  align-items: center;
+  gap: 7px;
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 750;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.paypanel-part-value {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.paypanel-part-value b {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.paypanel-part-value em {
+  font-size: 11px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.82;
+}
+
+.paypanel-part-value em.is-paid-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  /* Verde: sinal de quitação, nunca acento de marca. */
+  color: var(--ros-success-strong);
+  font-weight: 800;
+  opacity: 1;
+}
+
+.paypanel-part.is-active .paypanel-part-value em.is-paid-tag {
+  color: inherit;
+}
+
+/* Construtor de divisão. */
+
+.paypanel-builder {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.paypanel-builder-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.paypanel-builder-row .paypanel-apply {
+  flex: 1 1 100%;
+}
+
+.paypanel-preview {
+  color: var(--pp-ink-soft);
+  font-size: 12px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.paypanel-byitem {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.paypanel-byitem-items {
+  display: flex;
+  max-block-size: 240px;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.paypanel-byitem-items li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-block-size: 48px;
+  padding: 6px 8px 6px 10px;
+  border: 1px solid var(--pp-line);
+  border-radius: 12px;
+  background: var(--pp-soft);
+}
+
+.paypanel-byitem-name {
+  display: flex;
+  min-inline-size: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.paypanel-byitem-name strong {
+  overflow: hidden;
+  color: var(--pp-ink);
+  font-size: 12.5px;
+  font-weight: 750;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.paypanel-byitem-name small {
+  color: var(--pp-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.paypanel-byitem-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px dashed var(--pp-line-strong);
+  border-radius: 12px;
+  list-style: none;
+}
+
+.paypanel-byitem-groups li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  color: var(--pp-ink-soft);
+  font-size: 12px;
+}
+
+.paypanel-byitem-groups b {
+  color: var(--pp-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.paypanel-byitem-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.paypanel-units-left {
+  color: var(--pp-muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.paypanel-builder-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.paypanel-builder-foot .paypanel-apply {
+  flex: 1 1 auto;
+}
+
+/* ----- Registro ----- */
+
+.paypanel-label {
+  color: var(--pp-muted);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.paypanel-methods {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.paypanel-method {
+  display: flex;
+  min-block-size: 56px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 4px;
+  border: 1px solid var(--pp-line);
+  border-radius: 12px;
+  background: var(--pp-soft);
+  color: var(--pp-ink-soft);
+  cursor: pointer;
+  transition:
+    border-color var(--pp-ease),
+    background-color var(--pp-ease),
+    color var(--pp-ease);
+}
+
+.paypanel-method span {
+  overflow: hidden;
+  max-inline-size: 100%;
+  font-size: 11px;
+  font-weight: 750;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.paypanel-method:hover:not(:disabled) {
+  border-color: var(--pp-line-strong);
+  background: var(--pp-raised);
+  color: var(--pp-ink);
+}
+
+.paypanel-method.is-active {
+  border-color: var(--ros-surface-inverse);
+  background: var(--ros-surface-inverse);
+  color: var(--ros-text-inverse);
+}
+
+/* Segmentado (presets de valor e modos de divisão). */
+
+.paypanel-seg {
+  display: flex;
+  gap: 5px;
+  padding: 4px;
+  border: 1px solid var(--pp-line);
+  border-radius: 12px;
+  background: var(--pp-soft);
+}
+
+.paypanel-seg button {
+  display: inline-flex;
+  min-block-size: 44px;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 8px;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--pp-ink-soft);
+  cursor: pointer;
+  font-size: 11.5px;
+  font-weight: 750;
+  line-height: 1.15;
+  text-align: center;
+  transition:
+    background-color var(--pp-ease),
+    border-color var(--pp-ease),
+    color var(--pp-ease);
+}
+
+.paypanel-seg button:hover:not(:disabled) {
+  background: var(--pp-raised);
+  color: var(--pp-ink);
+}
+
+.paypanel-seg button.is-active {
+  border-color: var(--ros-surface-inverse);
+  background: var(--ros-surface-inverse);
+  color: var(--ros-text-inverse);
+}
+
+/* Stepper compartilhado (pessoas, quinhões, itens). */
+
+.paypanel-stepper {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--pp-line);
+  border-radius: 11px;
+  background: var(--pp-raised);
+}
+
+.paypanel-stepper button {
+  display: grid;
+  inline-size: 44px;
+  block-size: 38px;
+  min-inline-size: 44px;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--pp-soft);
+  color: var(--pp-ink-soft);
+  cursor: pointer;
+  transition:
+    background-color var(--pp-ease),
+    color var(--pp-ease);
+}
+
+.paypanel-stepper button:hover:not(:disabled) {
+  background: var(--pp-line);
+  color: var(--pp-ink);
+}
+
+.paypanel-stepper strong {
+  min-inline-size: 26px;
+  color: var(--pp-ink);
+  font-size: 15px;
+  font-weight: 800;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.paypanel-even {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.paypanel-field {
+  display: grid;
+  gap: 5px;
+}
+
+.paypanel-field span {
+  color: var(--pp-muted);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.paypanel-field input {
+  min-block-size: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--pp-line-strong);
+  border-radius: 11px;
+  background: var(--pp-raised);
+  color: var(--pp-ink);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  transition: border-color var(--pp-ease);
+}
+
+.paypanel-field input:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* Dinheiro: recebido + troco em destaque. */
+
+.paypanel-cash {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 10px;
+}
+
+.paypanel-change {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 12px 8px;
+  border: 1px solid var(--pp-line);
+  border-radius: 11px;
+  background: var(--pp-soft);
+}
+
+.paypanel-change span {
+  color: var(--pp-muted);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.paypanel-change strong {
+  color: var(--pp-ink);
+  font-family: var(--ros-font-display);
+  font-size: 27px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ação principal: o ÚNICO uso de coral no painel. */
+
+.paypanel-register {
+  display: flex;
+  min-block-size: 52px;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 10px 16px;
+  border: 1px solid color-mix(in srgb, var(--pp-action) 78%, #000);
+  border-radius: 14px;
+  background: var(--pp-action);
+  color: var(--pp-on-action);
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 800;
+  box-shadow: var(--ros-shadow-brand);
+  transition:
+    filter var(--pp-ease),
+    translate var(--pp-ease),
+    box-shadow var(--pp-ease);
+}
+
+.paypanel-register:hover:not(:disabled) {
+  translate: 0 -1px;
+  filter: brightness(1.05);
+}
+
+.paypanel-register:active:not(:disabled) {
+  translate: 0 0;
+}
+
+.paypanel-register:disabled {
+  box-shadow: none;
+}
+
+.paypanel-register b {
+  font-variant-numeric: tabular-nums;
+  font-weight: 850;
+}
+
+.paypanel-spin {
+  animation: paypanel-spin 700ms linear infinite;
+}
+
+/* ----- Utilitários ----- */
+
+.paypanel-ghost {
+  display: inline-flex;
+  min-block-size: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--pp-ink-soft);
+  cursor: pointer;
+  font-size: 11.5px;
+  font-weight: 750;
+  white-space: nowrap;
+  transition:
+    background-color var(--pp-ease),
+    color var(--pp-ease);
+}
+
+.paypanel-ghost:hover:not(:disabled) {
+  background: var(--pp-soft);
+  color: var(--pp-ink);
+}
+
+.paypanel-apply {
+  display: inline-flex;
+  min-block-size: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border: 1px solid var(--pp-line-strong);
+  border-radius: 11px;
+  background: var(--pp-raised);
+  color: var(--pp-ink);
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 800;
+  transition:
+    background-color var(--pp-ease),
+    border-color var(--pp-ease);
+}
+
+.paypanel-apply:hover:not(:disabled) {
+  border-color: var(--ros-surface-inverse);
+  background: var(--pp-soft);
+}
+
+.paypanel-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--pp-line);
+  border-radius: 11px;
+  background: var(--pp-soft);
+  color: var(--pp-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.paypanel-hint.is-warning {
+  border-color: color-mix(in srgb, var(--ros-warning) 30%, transparent);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong, var(--ros-warning));
+}
+
+.paypanel-hint .paypanel-ghost {
+  min-block-size: 32px;
+  margin-inline-start: auto;
+}
+
+.paypanel-target-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0;
+  padding: 8px 11px;
+  border: 1px solid var(--pp-line-strong);
+  border-radius: 11px;
+  background: var(--pp-soft);
+  color: var(--pp-ink);
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.paypanel-target-hint .paypanel-ghost {
+  min-block-size: 32px;
+  margin-inline-start: auto;
+}
+
+/* Painel inteiro desabilitado (offline / encerrada): esmaece sem esconder. */
+
+.paypanel.is-disabled .paypanel-card {
+  opacity: 0.82;
+}
+
+/* ----- Responsivo (a coluna pode estreitar em telas menores) ----- */
+
+@media (max-width: 420px) {
+  .paypanel-methods {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .paypanel-cash {
+    grid-template-columns: 1fr;
+  }
+
+  .paypanel-seg {
+    flex-direction: column;
+  }
+}
+
+@keyframes paypanel-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paypanel :where(button, .paypanel-progress i) {
+    transition: none;
+  }
+
+  .paypanel-register:hover:not(:disabled) {
+    translate: 0 0;
+  }
+
+  .paypanel-spin {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .paypanel-card,
+  .paypanel :where(button, input),
+  .paypanel-history-row,
+  .paypanel-part,
+  .paypanel-settled {
+    border: 1px solid CanvasText;
+  }
+
+  .paypanel :where(button, input):focus-visible {
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+}

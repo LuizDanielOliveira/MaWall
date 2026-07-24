@@ -1,5 +1,6 @@
 import "./tokens.css";
 import "./foundations.css";
+import "./theme-transition.css";
 
 export * from "./motion";
 export * from "./motion-config";

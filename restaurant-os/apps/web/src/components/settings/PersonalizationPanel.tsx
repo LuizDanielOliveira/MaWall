@@ -1,0 +1,273 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, Palette, RotateCcw } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { ApiError, api, type BranchSettings } from "../../lib/api";
+import {
+  ACCENT_PRESETS,
+  DEFAULT_ACCENT,
+  applyAccentColor,
+  derivePreview,
+} from "../../design-system/v2/accent-runtime";
+import { useToast } from "../../ui/components";
+
+const HEX_RE = /^#[0-9a-fA-F]{6}$/;
+
+function normalizeHex(raw: string): string | null {
+  const value = raw.trim().startsWith("#") ? raw.trim() : `#${raw.trim()}`;
+  return HEX_RE.test(value) ? value.toLowerCase() : null;
+}
+
+export function PersonalizationPanel({
+  token,
+  canManage,
+}: {
+  token: string | null;
+  canManage: boolean;
+}) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const queryClient = useQueryClient();
+
+  const settingsQuery = useQuery({
+    queryKey: ["branch-settings"],
+    queryFn: () => api.branchSettings(token as string),
+    enabled: Boolean(token),
+  });
+  const savedAccent = settingsQuery.data?.accentColor ?? null;
+
+  // Cor em edição (null = coral padrão). Preview aplica ao vivo; ao desmontar
+  // sem salvar, restaura a cor persistida.
+  const [draft, setDraft] = useState<string | null>(savedAccent);
+  const [customText, setCustomText] = useState(savedAccent ?? DEFAULT_ACCENT);
+  const savedRef = useRef(savedAccent);
+  savedRef.current = savedAccent;
+
+  useEffect(() => {
+    setDraft(savedAccent);
+    setCustomText(savedAccent ?? DEFAULT_ACCENT);
+  }, [savedAccent]);
+
+  // Preview ao vivo da cor escolhida; restaura o valor salvo ao sair.
+  useEffect(() => {
+    applyAccentColor(draft);
+    return () => applyAccentColor(savedRef.current);
+  }, [draft]);
+
+  const dirty = (draft ?? null) !== (savedAccent ?? null);
+  const effective = draft ?? DEFAULT_ACCENT;
+  const preview = useMemo(() => derivePreview(effective), [effective]);
+
+  const save = useMutation({
+    mutationFn: () =>
+      api.updateBranchSettings(token as string, { accentColor: draft }),
+    onSuccess: (updated: BranchSettings) => {
+      queryClient.setQueryData(["branch-settings"], updated);
+      void queryClient.invalidateQueries({ queryKey: ["settings"] });
+      applyAccentColor(updated.accentColor ?? null);
+      toast.success(
+        t("settings.personalization.saved", "Cor do sistema atualizada."),
+      );
+    },
+    onError: (error: unknown) => {
+      const message =
+        error instanceof ApiError &&
+        (error.payload as { message?: string } | undefined)?.message
+          ? (error.payload as { message: string }).message
+          : t("settings.personalization.saveError", "Não foi possível salvar.");
+      toast.danger(message);
+    },
+  });
+
+  function pick(hex: string) {
+    const normalized = normalizeHex(hex);
+    if (!normalized) return;
+    setDraft(normalized);
+    setCustomText(normalized);
+  }
+
+  const customValid = normalizeHex(customText) !== null;
+
+  return (
+    <div className="set-panel personalization-panel">
+      <div className="set-panel-head">
+        <span className="cc-kicker">
+          <Palette size={13} />
+          {t("settings.personalization.kicker", "Personalização")}
+        </span>
+        <h3>{t("settings.personalization.title", "Cor do sistema")}</h3>
+        <p>
+          {t(
+            "settings.personalization.subtitle",
+            "Escolha a cor de ação do Restaurant OS. Ela vale para toda a operação, no tema claro e escuro.",
+          )}
+        </p>
+      </div>
+
+      {/* Prévia da cor derivada, clara e escura. */}
+      {preview && (
+        <div className="pz-preview" aria-hidden="true">
+          <div
+            className="pz-preview-card is-light"
+            style={
+              {
+                "--pz-bg": "#f3efe7",
+                "--pz-surface": "#ffffff",
+                "--pz-text": "#201c18",
+                "--pz-brand": preview.brand,
+                "--pz-soft": preview.soft,
+                "--pz-on": preview.onBrand,
+                "--pz-strong": preview.strong,
+              } as React.CSSProperties
+            }
+          >
+            <span className="pz-preview-label">
+              {t("settings.personalization.previewLight", "Claro")}
+            </span>
+            <button type="button" className="pz-preview-btn" tabIndex={-1}>
+              {t("settings.personalization.previewAction", "Ação")}
+            </button>
+            <span className="pz-preview-chip">{t("common.save", "Salvar")}</span>
+          </div>
+          <div
+            className="pz-preview-card is-dark"
+            style={
+              {
+                "--pz-bg": "#171719",
+                "--pz-surface": "#252529",
+                "--pz-text": "#f5f1eb",
+                "--pz-brand": preview.brandDark,
+                "--pz-soft": "rgba(0,0,0,0)",
+                "--pz-on": "#1c0d07",
+                "--pz-strong": preview.brandDark,
+              } as React.CSSProperties
+            }
+          >
+            <span className="pz-preview-label">
+              {t("settings.personalization.previewDark", "Escuro")}
+            </span>
+            <button type="button" className="pz-preview-btn" tabIndex={-1}>
+              {t("settings.personalization.previewAction", "Ação")}
+            </button>
+            <span className="pz-preview-chip">{t("common.save", "Salvar")}</span>
+          </div>
+        </div>
+      )}
+
+      {/* Presets */}
+      <div className="pz-section">
+        <span className="pz-section-label">
+          {t("settings.personalization.presets", "Cores sugeridas")}
+        </span>
+        <div className="pz-swatches" role="group">
+          {ACCENT_PRESETS.map((preset) => {
+            const isActive =
+              (draft ?? DEFAULT_ACCENT).toLowerCase() ===
+              preset.hex.toLowerCase();
+            const isDefault = preset.hex.toLowerCase() === DEFAULT_ACCENT;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                className={isActive ? "pz-swatch is-active" : "pz-swatch"}
+                style={{ background: preset.hex }}
+                disabled={!canManage}
+                onClick={() => pick(preset.hex)}
+                aria-pressed={isActive}
+                aria-label={t(`settings.personalization.preset.${preset.id}`, {
+                  defaultValue: preset.id,
+                })}
+                title={
+                  isDefault
+                    ? t("settings.personalization.defaultTag", "Padrão")
+                    : undefined
+                }
+              >
+                {isActive && <Check size={15} />}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Cor personalizada */}
+      <div className="pz-section">
+        <span className="pz-section-label">
+          {t("settings.personalization.custom", "Cor personalizada")}
+        </span>
+        <div className="pz-custom">
+          <input
+            type="color"
+            className="pz-color-input"
+            value={normalizeHex(customText) ?? DEFAULT_ACCENT}
+            disabled={!canManage}
+            onChange={(event) => pick(event.target.value)}
+            aria-label={t(
+              "settings.personalization.pickerAria",
+              "Seletor de cor",
+            )}
+          />
+          <span className="ds-input pz-hex">
+            <input
+              value={customText}
+              disabled={!canManage}
+              spellCheck={false}
+              onChange={(event) => {
+                setCustomText(event.target.value);
+                const normalized = normalizeHex(event.target.value);
+                if (normalized) setDraft(normalized);
+              }}
+              placeholder="#c63817"
+              aria-label={t("settings.personalization.hexAria", "Código hex")}
+            />
+          </span>
+          {!customValid && customText.trim().length > 0 && (
+            <span className="pz-hex-hint">
+              {t("settings.personalization.hexHint", "Use um hex #rrggbb.")}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Ações */}
+      <div className="pz-actions">
+        <button
+          type="button"
+          className="ds-btn ds-btn-primary"
+          disabled={!canManage || !dirty || save.isPending}
+          onClick={() => save.mutate()}
+        >
+          <Check size={16} />
+          {save.isPending
+            ? t("common.saving", "Salvando…")
+            : t("settings.personalization.apply", "Aplicar cor")}
+        </button>
+        <button
+          type="button"
+          className="ds-btn ds-btn-secondary"
+          disabled={!canManage || (draft === null && !dirty)}
+          onClick={() => {
+            setDraft(null);
+            setCustomText(DEFAULT_ACCENT);
+          }}
+          title={t(
+            "settings.personalization.resetHint",
+            "Voltar ao coral padrão",
+          )}
+        >
+          <RotateCcw size={15} />
+          {t("settings.personalization.reset", "Restaurar padrão")}
+        </button>
+      </div>
+
+      {!canManage && (
+        <p className="pz-readonly">
+          {t(
+            "settings.personalization.readonly",
+            "Você não tem permissão para alterar a cor do sistema.",
+          )}
+        </p>
+      )}
+    </div>
+  );
+}

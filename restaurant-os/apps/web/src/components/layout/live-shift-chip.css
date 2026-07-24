@@ -1,0 +1,423 @@
+/* ==========================================================================
+ * LiveShiftChip — chip "AO VIVO · Turno atual" da topbar + popover.
+ * Somente tokens --ros-* (dark/light automáticos via tokens.css).
+ * Animações: onda única em novo evento, arco girando SÓ em syncing,
+ * RefreshCw girando SÓ durante o onSyncNow. Sem loops decorativos.
+ * ======================================================================== */
+
+.lsc-root {
+  position: relative;
+  display: inline-flex;
+}
+
+/* ---- Chip fechado -------------------------------------------------------- */
+
+.lsc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  min-width: 150px;
+  max-width: 184px;
+  padding: 0 14px;
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill, 999px);
+  color: var(--ros-text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.lsc-chip:hover {
+  background: var(--ros-surface-soft);
+  border-color: var(--ros-border-strong);
+}
+
+.lsc-chip:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.lsc-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.lsc-state {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lsc-shift {
+  font-size: 0.68rem;
+  color: var(--ros-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- Ponto de estado ------------------------------------------------------ */
+
+.lsc-dot-wrap {
+  position: relative;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+}
+
+.lsc-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ros-success); /* connected: ESTÁTICO, sem pulso */
+}
+
+.lsc-chip[data-state="syncing"] .lsc-dot {
+  background: var(--ros-info);
+}
+
+.lsc-chip[data-state="degraded"] .lsc-dot {
+  background: var(--ros-warning);
+}
+
+.lsc-chip[data-state="offline"] .lsc-dot,
+.lsc-chip[data-state="error"] .lsc-dot {
+  background: var(--ros-danger);
+}
+
+/* Arco girando ao redor do ponto — SÓ em syncing. */
+.lsc-dot-wrap::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  opacity: 0;
+}
+
+.lsc-chip[data-state="syncing"] .lsc-dot-wrap::before {
+  border-top-color: var(--ros-info);
+  opacity: 1;
+  animation: lsc-spin 900ms linear infinite;
+}
+
+/* Onda única quando um evento realtime chega (classe removida no
+ * onAnimationEnd pelo componente — nunca em loop). */
+.lsc-dot.is-wave {
+  animation: lsc-wave 600ms ease-out 1;
+}
+
+@keyframes lsc-wave {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ros-success) 55%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 14px color-mix(in srgb, var(--ros-success) 0%, transparent);
+  }
+}
+
+@keyframes lsc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---- Popover -------------------------------------------------------------- */
+
+.lsc-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 140;
+  width: min(340px, calc(100vw - 24px));
+  background: var(--ros-surface-raised);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md, 1rem);
+  box-shadow: var(--ros-shadow-md);
+  padding: 0 0 8px;
+  transform-origin: top right;
+  animation: lsc-pop-in 180ms ease;
+}
+
+.lsc-popover:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-shadow-md), var(--ros-focus-ring);
+}
+
+@keyframes lsc-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.lsc-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 10px 10px 16px;
+  border-bottom: 1px solid var(--ros-border);
+}
+
+.lsc-pop-head strong {
+  font-size: 0.85rem;
+  color: var(--ros-text);
+}
+
+.lsc-pop-close {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -8px 0;
+  border: 0;
+  background: transparent;
+  border-radius: var(--ros-radius-sm, 0.75rem);
+  color: var(--ros-text-muted);
+  cursor: pointer;
+}
+
+.lsc-pop-close:hover {
+  background: var(--ros-surface-soft);
+  color: var(--ros-text);
+}
+
+.lsc-pop-close:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+/* ---- Seções --------------------------------------------------------------- */
+
+.lsc-section {
+  padding: 10px 16px 4px;
+}
+
+.lsc-section + .lsc-section {
+  border-top: 1px solid var(--ros-border);
+  margin-top: 6px;
+}
+
+.lsc-kicker {
+  margin: 0 0 6px;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ros-text-muted);
+}
+
+.lsc-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 6px;
+}
+
+.lsc-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 24px;
+  font-size: 0.78rem;
+}
+
+.lsc-row > span {
+  color: var(--ros-text-soft);
+}
+
+.lsc-row > strong {
+  color: var(--ros-text);
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.lsc-conn-state[data-state="connected"] {
+  color: var(--ros-success-strong);
+}
+
+.lsc-conn-state[data-state="syncing"] {
+  color: var(--ros-info);
+}
+
+.lsc-conn-state[data-state="degraded"] {
+  color: var(--ros-warning-strong);
+}
+
+.lsc-conn-state[data-state="offline"],
+.lsc-conn-state[data-state="error"] {
+  color: var(--ros-danger-strong);
+}
+
+.lsc-reason {
+  margin: 4px 0 6px;
+  padding: 8px 10px;
+  font-size: 0.74rem;
+  color: var(--ros-danger-strong);
+  background: var(--ros-danger-soft);
+  border-radius: var(--ros-radius-xs, 0.5rem);
+}
+
+.lsc-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 0 8px;
+}
+
+.lsc-empty strong {
+  font-size: 0.8rem;
+  color: var(--ros-text);
+}
+
+.lsc-empty small {
+  font-size: 0.72rem;
+  color: var(--ros-text-muted);
+}
+
+/* ---- Ações ---------------------------------------------------------------- */
+
+.lsc-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 4px;
+}
+
+.lsc-action {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  border-radius: var(--ros-radius-sm, 0.75rem);
+  color: var(--ros-text);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lsc-action:hover:not(:disabled) {
+  background: var(--ros-surface-soft);
+}
+
+.lsc-action:disabled {
+  color: var(--ros-text-disabled);
+  cursor: default;
+}
+
+.lsc-action:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.lsc-action svg {
+  flex: none;
+  color: var(--ros-text-muted);
+}
+
+/* RefreshCw gira SÓ enquanto a Promise do onSyncNow roda. */
+.lsc-action .is-spinning {
+  animation: lsc-spin 800ms linear infinite;
+}
+
+/* ---- Rodapé: encerrar turno ----------------------------------------------- */
+
+.lsc-foot {
+  margin-top: 6px;
+  padding: 8px 16px 4px;
+  border-top: 1px solid var(--ros-border);
+}
+
+.lsc-close-shift {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--ros-border);
+  background: transparent;
+  border-radius: var(--ros-radius-sm, 0.75rem);
+  color: var(--ros-danger-strong);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lsc-close-shift:hover {
+  background: var(--ros-danger-soft);
+  border-color: var(--ros-danger);
+}
+
+.lsc-close-shift:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.lsc-close-shift svg {
+  flex: none;
+}
+
+/* ---- Responsivo ----------------------------------------------------------- */
+
+/* <=1279px: some a linha 2 — só ponto + estado ("Ao vivo"). */
+@media (max-width: 1279px) {
+  .lsc-shift {
+    display: none;
+  }
+
+  .lsc-chip {
+    min-width: 0;
+  }
+}
+
+/* <=899px: chip 44×44 só com o ponto; tudo no popover. */
+@media (max-width: 899px) {
+  .lsc-copy {
+    display: none;
+  }
+
+  .lsc-chip {
+    width: 44px;
+    min-width: 44px;
+    max-width: 44px;
+    padding: 0;
+    justify-content: center;
+    gap: 0;
+  }
+}
+
+/* ---- Movimento reduzido --------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .lsc-dot.is-wave,
+  .lsc-chip[data-state="syncing"] .lsc-dot-wrap::before,
+  .lsc-action .is-spinning,
+  .lsc-popover {
+    animation: none;
+  }
+}

@@ -73,57 +73,58 @@ test("boot copy follows operational routes while preserving one stable geometry"
   );
 });
 
-test("collapsed rail keeps the active destination visible and exposes every route through More", () => {
-  const collapsedRail = cssBlock(
-    shellStyles,
-    ".ros-operations-shell.is-sidebar-collapsed .ros-collapsed-nav",
+test("rail keeps the active destination visible and exposes every route through the modules center", () => {
+  const railCenter = cssBlock(shellStyles, ".ros-nav-v3 .ros-rail-center");
+
+  // A rota ativa nunca some do rail: se não está em fixados∪AGORA, entra.
+  assert.match(appShellSource, /const railHasActive = useMemo/);
+  assert.match(appShellSource, /\{!railHasActive && railLink\(activeItem/);
+  // Nunca dois ativos: um único activeSection alimenta todos os is-active.
+  assert.match(appShellSource, /section\.id === activeSection/);
+  assert.doesNotMatch(appShellSource, /is-active is-active/);
+
+  // A central expõe todas as rotas visíveis por grupo (Agora/Atender/Gerir/Evoluir).
+  assert.match(appShellSource, /data-modules="trigger"/);
+  assert.match(appShellSource, /data-modules="panel"/);
+  assert.match(appShellSource, /aria-controls="ros-modules-center"/);
+  assert.match(
+    appShellSource,
+    /NAV_GROUPS\.map[\s\S]+groupedSections\[group\.id\][\s\S]+moduleCard\(section\)/,
   );
-  const collapsedFooter = cssBlock(
+  assert.match(
+    appShellSource,
+    /dashboardSectionPath\(section\.id\)/,
+  );
+  assert.match(railCenter, /overflow:\s*visible/);
+  assert.doesNotMatch(railCenter, /overflow-y:\s*(?:auto|scroll)/);
+  assert.match(
     shellStyles,
-    ".ros-operations-shell.is-sidebar-collapsed .sidebar-footer",
+    /\.ros-nav-v3 \.ros-rail-foot \{\s*padding-top:\s*8px/,
   );
 
-  assert.match(
-    appShellSource,
-    /const orderedSections = \[activeItem, \.\.\.preferredSections\]/,
-  );
-  assert.match(appShellSource, /data-sidebar-more="trigger"/);
-  assert.match(appShellSource, /data-sidebar-more="panel"/);
-  assert.match(appShellSource, /aria-controls="ros-sidebar-more-panel"/);
-  assert.match(
-    appShellSource,
-    /NAV_GROUPS[\s\S]+groupedSections\[group\.id\][\s\S]+dashboardSectionPath\(section\.id\)/,
-  );
-  assert.match(collapsedRail, /align-content:\s*center/);
-  assert.match(collapsedRail, /overflow:\s*visible/);
-  assert.doesNotMatch(collapsedRail, /overflow-y:\s*(?:auto|scroll)/);
-  assert.match(collapsedFooter, /padding-top:\s*8px/);
-  assert.match(
-    shellStyles,
-    /max-height:\s*620px[\s\S]+\.user-chip[\s\S]+display:\s*none/,
-  );
+  // Fixados: no máximo 6, persistidos por usuário, respeitando permissões.
+  assert.match(appShellSource, /const MAX_PINS = 6/);
+  assert.match(appShellSource, /ros-nav-pins:\$\{storageScope\}/);
+  assert.match(appShellSource, /pins\.filter\(\(id\) => visibleIds\.has\(id\)\)/);
 });
 
-test("More panel owns initial focus and restores it without fighting route navigation", () => {
+test("modules center owns initial focus and restores it without fighting route navigation", () => {
   assert.match(
     appShellSource,
-    /const collapsedMoreCloseButtonRef = useRef<HTMLButtonElement \| null>\(null\)/,
+    /const modulesCloseRef = useRef<HTMLButtonElement \| null>\(null\)/,
   );
   assert.match(
     appShellSource,
-    /collapsedMoreCloseButtonRef\.current\?\.focus\(\{ preventScroll: true \}\)/,
+    /modulesCloseRef\.current\?\.focus\(\{ preventScroll: true \}\)/,
   );
   assert.match(
     appShellSource,
-    /collapsedMoreButtonRef\.current\?\.focus\(\{ preventScroll: true \}\)/,
+    /modulesOpenerRef\.current;\s*if \(opener\?\.isConnected\) opener\.focus\(\{ preventScroll: true \}\);/,
   );
-  assert.match(appShellSource, /ref=\{collapsedMoreCloseButtonRef\}/);
+  assert.match(appShellSource, /ref=\{modulesCloseRef\}/);
+  // Selecionar uma rota fecha todas as superfícies antes de navegar.
   assert.match(
     appShellSource,
-    /function selectSection\(section: AppSection\) \{\s*restoreCollapsedMoreFocusRef\.current = false;/,
-  );
-  assert.match(
-    appShellSource,
-    /if \(!restoreCollapsedMoreFocusRef\.current\) \{\s*restoreCollapsedMoreFocusRef\.current = true;\s*return;/,
+    /setFlyoutOpen\(false\);\s*setModulesOpen\(false\);\s*setUserMenuOpen\(false\);\s*onSectionChange\(section\)/,
   );
 });

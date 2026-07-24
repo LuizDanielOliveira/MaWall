@@ -16,7 +16,6 @@ import {
   Check,
   CheckCircle2,
   Clock,
-  CreditCard,
   FileText,
   Lock,
   Minus,
@@ -29,6 +28,7 @@ import {
   ShoppingBag,
   SlidersHorizontal,
   Users,
+  WifiOff,
   X,
 } from "lucide-react";
 import {
@@ -47,7 +47,6 @@ import {
   api,
   type Order,
   type OrderItem,
-  type PaymentMethod,
   type Product,
   type RestaurantTable,
   type TableStatus,
@@ -55,10 +54,11 @@ import {
 import {
   formatCurrency,
   formatElapsed,
+  formatTime,
+  formatTimeWithSeconds,
   minutesSince,
 } from "../../ui/formatters";
 import { usePermissions } from "../../auth/permissions";
-import { useOperationalFlags } from "../../lib/use-operational-flags";
 import { useRealtime } from "../../realtime/RealtimeProvider";
 import { ModifierSelector } from "../modifiers/ModifierSelector";
 import { ModifierSummary } from "../modifiers/ModifierSummary";
@@ -73,6 +73,7 @@ import { paymentMethodLabel as documentPaymentMethodLabel } from "../documents/d
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { useToast } from "../../ui/components";
 import { SessionCustomerPicker } from "./SessionCustomerPicker";
+import { PaymentPanel } from "./PaymentPanel";
 import {
   getProductionTickets,
   getRemainingCents,
@@ -103,6 +104,36 @@ function statusLabel(t: TFunction, status: TableStatus) {
   return t(`tableOp.status.${statusLabelKey[status]}`);
 }
 
+function roundItemStatus(t: TFunction, status: OrderItem["status"]) {
+  switch (status) {
+    case "READY":
+      return {
+        label: t("tableOp.rounds.statusReady", "Pronto"),
+        cls: "is-status st-ready",
+      };
+    case "DELIVERED":
+      return {
+        label: t("tableOp.rounds.statusDelivered", "Entregue"),
+        cls: "is-status",
+      };
+    case "CANCELLED":
+      return {
+        label: t("tableOp.rounds.statusCancelled", "Cancelado"),
+        cls: "is-status st-cancelled",
+      };
+    case "IN_PREPARATION":
+      return {
+        label: t("tableOp.rounds.statusPreparing", "Em preparo"),
+        cls: "is-status st-preparing",
+      };
+    default:
+      return {
+        label: t("tableOp.rounds.statusQueued", "Na fila"),
+        cls: "is-status st-preparing",
+      };
+  }
+}
+
 const statusToneVar: Record<TableStatus, string> = {
   AVAILABLE: "var(--ros-table-available)",
   OCCUPIED: "var(--ros-table-occupied)",
@@ -112,25 +143,6 @@ const statusToneVar: Record<TableStatus, string> = {
   DIRTY: "var(--ros-table-dirty)",
   BLOCKED: "var(--ros-table-blocked)",
 };
-
-function getPaymentMethods(
-  t: TFunction,
-): Array<{ value: PaymentMethod; label: string }> {
-  return [
-    { value: "CASH", label: t("tableOp.payment.methods.cash") },
-    {
-      value: "CREDIT_MACHINE",
-      label: t("tableOp.payment.methods.creditMachine"),
-    },
-    {
-      value: "DEBIT_MACHINE",
-      label: t("tableOp.payment.methods.debitMachine"),
-    },
-    { value: "PIX_EXTERNAL", label: t("tableOp.payment.methods.pixExternal") },
-    { value: "VOUCHER", label: t("tableOp.payment.methods.voucher") },
-    { value: "COURTESY", label: t("tableOp.payment.methods.courtesy") },
-  ];
-}
 
 /* Tiles pasteis dos itens do cardapio — deterministico por id. */
 const PRODUCT_TILES = [
@@ -172,9 +184,21 @@ export function TableOperationModal({
   const queryClient = useQueryClient();
   const { t } = useTranslation();
   const { can } = usePermissions();
-  const flags = useOperationalFlags(token);
-  const paymentMethods = getPaymentMethods(t);
   const { connected: realtimeConnected } = useRealtime();
+
+  // Offline real do navegador: acoes financeiras ficam travadas ate voltar.
+  const [browserOnline, setBrowserOnline] = useState(() => navigator.onLine);
+  useEffect(() => {
+    const goOnline = () => setBrowserOnline(true);
+    const goOffline = () => setBrowserOnline(false);
+    window.addEventListener("online", goOnline);
+    window.addEventListener("offline", goOffline);
+    return () => {
+      window.removeEventListener("online", goOnline);
+      window.removeEventListener("offline", goOffline);
+    };
+  }, []);
+  const financialLocked = !browserOnline;
 
   const [partySize, setPartySize] = useState(() =>
     Math.min(Math.max(table.capacity || 2, 1), 30),
@@ -193,10 +217,6 @@ export function TableOperationModal({
     time: "20:00",
     partySize: 2,
   }));
-  const [paymentMethod, setPaymentMethod] =
-    useState<PaymentMethod>("CREDIT_MACHINE");
-  const [paymentAmount, setPaymentAmount] = useState("");
-
   // Personalizacao de item (modificadores).
   const [customizingProductId, setCustomizingProductId] = useState<
     string | null
@@ -208,6 +228,30 @@ export function TableOperationModal({
 
   const [menuSearch, setMenuSearch] = useState("");
   const [categoryId, setCategoryId] = useState("ALL");
+
+  // Feedback imediato ao adicionar item (flash de 200ms no card).
+  const [justAddedProductId, setJustAddedProductId] = useState<string | null>(
+    null,
+  );
+  const justAddedTimerRef = useRef<number | null>(null);
+  function flashAdded(productId: string) {
+    setJustAddedProductId(productId);
+    if (justAddedTimerRef.current) {
+      window.clearTimeout(justAddedTimerRef.current);
+    }
+    justAddedTimerRef.current = window.setTimeout(
+      () => setJustAddedProductId(null),
+      280,
+    );
+  }
+  useEffect(
+    () => () => {
+      if (justAddedTimerRef.current) {
+        window.clearTimeout(justAddedTimerRef.current);
+      }
+    },
+    [],
+  );
 
   const lastTableIdRef = useRef(table.id);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -226,7 +270,6 @@ export function TableOperationModal({
     );
     setWorkTab(null);
     setPartySize(Math.min(Math.max(table.capacity || 2, 1), 30));
-    setPaymentAmount("");
     setCustomizingProductId(null);
     setMenuSearch("");
     setCategoryId("ALL");
@@ -281,12 +324,6 @@ export function TableOperationModal({
     hasConsumption &&
     !productionPending &&
     can("bill.request_payment");
-  const canRegisterPayment =
-    Boolean(bill?.id) &&
-    remainingCents > 0 &&
-    ["PAYMENT_REQUESTED", "PARTIALLY_PAID"].includes(billStatus) &&
-    !productionPending &&
-    can("bill.payment.register");
   const canResumeBill =
     Boolean(bill?.id) &&
     ["PAYMENT_REQUESTED", "PARTIALLY_PAID", "PAID"].includes(billStatus) &&
@@ -334,13 +371,17 @@ export function TableOperationModal({
       0,
     ) || readyProductionTickets.length;
 
+  const productsById = useMemo(
+    () => new Map(products.map((product) => [product.id, product])),
+    [products],
+  );
+
   const availableProducts = useMemo(
     () =>
       products
         .filter(
           (product) =>
             product.isActive &&
-            product.isAvailable &&
             (product.category?.isActive ?? true) &&
             (product.kitchenStation?.isActive ?? true) &&
             (product.type === "SERVICE" || Boolean(product.kitchenStationId)),
@@ -349,7 +390,9 @@ export function TableOperationModal({
           const category =
             (a.category?.sortOrder ?? Number.MAX_SAFE_INTEGER) -
             (b.category?.sortOrder ?? Number.MAX_SAFE_INTEGER);
-          return category || a.name.localeCompare(b.name);
+          if (category) return category;
+          const availability = Number(b.isAvailable) - Number(a.isAvailable);
+          return availability || a.name.localeCompare(b.name);
         }),
     [products],
   );
@@ -444,6 +487,33 @@ export function TableOperationModal({
   const areaName = table.floorArea?.name ?? t("tableOp.header.mainArea");
   const elapsedLabel = session
     ? formatElapsed(minutesSince(session.openedAt))
+    : null;
+
+  // Relogio operacional: mantem o tempo de atendimento vivo no cabecalho.
+  const [, setClockTick] = useState(0);
+  const sessionId = session?.id ?? null;
+  useEffect(() => {
+    if (!sessionId) return undefined;
+    const id = window.setInterval(() => setClockTick((tick) => tick + 1), 30_000);
+    return () => window.clearInterval(id);
+  }, [sessionId]);
+
+  const sentItemCount = sentOrders.reduce(
+    (total, order) =>
+      total +
+      (order.items ?? []).reduce(
+        (sum, item) =>
+          item.status === "CANCELLED" ? sum : sum + item.quantity,
+        0,
+      ),
+    0,
+  );
+  const preparingTicketCount = productionTickets.filter(
+    (ticket) => ticket.status === "OPEN" || ticket.status === "IN_PREPARATION",
+  ).length;
+
+  const lastSyncLabel = sessionQuery.dataUpdatedAt
+    ? formatTimeWithSeconds(sessionQuery.dataUpdatedAt)
     : null;
 
   async function refreshAll() {
@@ -652,6 +722,8 @@ export function TableOperationModal({
 
   async function sendDraft() {
     if (!draftOrder || (draftOrder.items ?? []).length === 0) return;
+    const roundNumber = String(sentOrders.length + 1).padStart(2, "0");
+    const sentRoutingLabel = routingLabel;
     const sent = await runAction(() =>
       api.sendOrder(
         token as string,
@@ -661,7 +733,15 @@ export function TableOperationModal({
     );
     if (sent) {
       recordAiResolution();
-      toast.success(t("tableOp.toasts.orderSent"));
+      toast.success(
+        sentRoutingLabel
+          ? t("tableOp.toasts.roundSent", {
+              number: roundNumber,
+              routing: sentRoutingLabel,
+              defaultValue: "Rodada {{number}} enviada · {{routing}}",
+            })
+          : t("tableOp.toasts.orderSent"),
+      );
     }
   }
 
@@ -711,45 +791,7 @@ export function TableOperationModal({
     );
     if (updated) {
       recordAiResolution();
-      setPaymentAmount("");
       toast.success(t("tableOp.toasts.billRequested"));
-    }
-  }
-
-  async function registerPayment() {
-    if (!bill?.id) return;
-    const amountCents = paymentAmount.trim()
-      ? parseMoneyToCents(paymentAmount)
-      : remainingCents;
-    if (amountCents <= 0) {
-      toast.warning(t("tableOp.payment.invalidAmount"));
-      return;
-    }
-    if (amountCents > remainingCents) {
-      toast.warning(
-        t("tableOp.payment.overRemaining", {
-          amount: formatCurrency(remainingCents),
-        }),
-      );
-      return;
-    }
-    const payment = {
-      method: paymentMethod,
-      amountCents,
-      note: t("tableOp.reasons.paymentRegistered"),
-    };
-    const updated = await runAction(() =>
-      api.registerBillPayment(token as string, bill.id, payment),
-    );
-    if (updated) {
-      await api.confirmBillPaymentIntent(
-        bill.id,
-        payment,
-        updated.idempotencyKey,
-      );
-      recordAiResolution();
-      setPaymentAmount("");
-      toast.success(t("tableOp.toasts.paymentRegistered"));
     }
   }
 
@@ -759,10 +801,33 @@ export function TableOperationModal({
       api.resumeBill(token as string, bill.id),
     );
     if (updated) {
-      setPaymentAmount("");
       setWorkTab("comanda");
       toast.success(t("tableOp.toasts.billResumed"));
     }
+  }
+
+  // Sequencia final: fechar a conta e encerrar o atendimento em um passo,
+  // enviando a mesa para limpeza (status DIRTY vem do backend).
+  async function closeAttendance() {
+    if (!bill?.id || !session?.id) return;
+    const done = await runAction(async () => {
+      if (!billClosed) {
+        await api.closeBill(token as string, bill.id);
+      }
+      await api.closeTableSession(token as string, session.id, {
+        note: t("tableOp.reasons.sessionClosed"),
+      });
+      return true;
+    });
+    if (!done) return;
+    recordAiResolution();
+    toast.success(
+      t(
+        "tableOp.toasts.attendanceClosed",
+        "Atendimento encerrado · mesa enviada para limpeza",
+      ),
+    );
+    onClose();
   }
 
   async function closeBill() {
@@ -774,19 +839,6 @@ export function TableOperationModal({
       recordAiResolution();
       toast.success(t("tableOp.toasts.billClosed"));
     }
-  }
-
-  async function closeSession() {
-    if (!session?.id) return;
-    const updated = await runAction(() =>
-      api.closeTableSession(token as string, session.id, {
-        note: t("tableOp.reasons.sessionClosed"),
-      }),
-    );
-    if (!updated) return;
-    recordAiResolution();
-    toast.success(t("tableOp.toasts.tableReleased"));
-    onClose();
   }
 
   async function setSessionCustomer(customerId: string | null) {
@@ -824,8 +876,58 @@ export function TableOperationModal({
     0,
   );
 
-  const sentItems = sentOrders.flatMap((order) => order.items ?? []);
+  const sentItems = sentOrders.flatMap((order) =>
+    (order.items ?? []).filter((item) => item.status !== "CANCELLED"),
+  );
   const finalReady = billStatus === "PAID" || billStatus === "CLOSED";
+
+  // Roteamento do rascunho por estacao (cozinha / bar / direto na conta).
+  const stationOfItem = (item: { productId: string; product?: Product }) => {
+    const product =
+      productsById.get(item.productId) ??
+      (item.product as Product | undefined);
+    return {
+      station: product?.kitchenStation ?? null,
+      hasStation: Boolean(product?.kitchenStationId ?? product?.kitchenStation),
+    };
+  };
+  const draftRouting = draftItems.reduce(
+    (acc, item) => {
+      const { station, hasStation } = stationOfItem(item);
+      if (station?.type === "BAR") acc.bar += item.quantity;
+      else if (hasStation) acc.kitchen += item.quantity;
+      else acc.direct += item.quantity;
+      return acc;
+    },
+    { kitchen: 0, bar: 0, direct: 0 },
+  );
+  const routingLabel = [
+    draftRouting.kitchen > 0
+      ? t("tableOp.cart.routeKitchen", {
+          count: draftRouting.kitchen,
+          defaultValue: "{{count}} para a cozinha",
+        })
+      : null,
+    draftRouting.bar > 0
+      ? t("tableOp.cart.routeBar", {
+          count: draftRouting.bar,
+          defaultValue: "{{count}} para o bar",
+        })
+      : null,
+    draftRouting.direct > 0
+      ? t("tableOp.cart.routeDirect", {
+          count: draftRouting.direct,
+          defaultValue: "{{count}} direto na conta",
+        })
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  // Rodadas enviadas, em ordem cronologica, para a comanda persistente.
+  const sentRounds = [...sentOrders].sort((a, b) =>
+    (a.sentAt ?? a.createdAt).localeCompare(b.sentAt ?? b.createdAt),
+  );
 
   return createPortal(
     <div
@@ -877,10 +979,48 @@ export function TableOperationModal({
           </div>
 
           {view === "work" && (
-            <div className="salon-stat-trio">
+            <div className="salon-stat-quad">
               <div>
-                <span>{t("tableOp.header.orders")}</span>
-                <strong>{sentOrders.length}</strong>
+                <span>{t("tableOp.header.rounds", "Rodadas")}</span>
+                <strong>
+                  {t("tableOp.header.roundCount", {
+                    count: sentOrders.length,
+                    defaultValue: "{{count}} rodada",
+                    defaultValue_other: "{{count}} rodadas",
+                  })}
+                  {" · "}
+                  {t("tableOp.header.itemCount", {
+                    count: sentItemCount,
+                    defaultValue: "{{count}} item",
+                    defaultValue_other: "{{count}} itens",
+                  })}
+                </strong>
+              </div>
+              <i aria-hidden="true" />
+              <div>
+                <span>{t("tableOp.header.production", "Produção")}</span>
+                <strong>
+                  {preparingTicketCount === 0 &&
+                  readyProductionTickets.length === 0
+                    ? t("tableOp.header.productionIdle", "—")
+                    : [
+                        preparingTicketCount > 0
+                          ? t("tableOp.header.productionPreparing", {
+                              count: preparingTicketCount,
+                              defaultValue: "{{count}} em preparo",
+                            })
+                          : null,
+                        readyProductionTickets.length > 0
+                          ? t("tableOp.header.productionReady", {
+                              count: readyProductionTickets.length,
+                              defaultValue: "{{count}} pronto",
+                              defaultValue_other: "{{count}} prontos",
+                            })
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                </strong>
               </div>
               <i aria-hidden="true" />
               <div>
@@ -1221,6 +1361,49 @@ export function TableOperationModal({
               )}
             </div>
 
+            {/* Regiao viva SEMPRE montada — leitores de tela so anunciam
+                mudancas de conteudo em regioes que ja existem na arvore. */}
+            <div
+              role="status"
+              className={
+                !browserOnline || !realtimeConnected
+                  ? "salon-offline-strip"
+                  : "ros-sr-only"
+              }
+              inert={customizingProductId ? true : undefined}
+              aria-hidden={customizingProductId ? true : undefined}
+            >
+              {(!browserOnline || !realtimeConnected) && (
+                <>
+                  <WifiOff size={15} />
+                  <span>
+                    {!browserOnline
+                      ? t("tableOp.offline.title", "Operação offline")
+                      : t(
+                          "tableOp.offline.realtimeDown",
+                          "Tempo real indisponível · atualizando a cada 3s",
+                        )}
+                  </span>
+                  {lastSyncLabel && (
+                    <small>
+                      {t("tableOp.offline.lastSync", {
+                        time: lastSyncLabel,
+                        defaultValue: "Última sincronização: {{time}}",
+                      })}
+                    </small>
+                  )}
+                  {!browserOnline && (
+                    <small>
+                      {t(
+                        "tableOp.offline.financialHint",
+                        "Pagamentos e fechamento exigem conexão.",
+                      )}
+                    </small>
+                  )}
+                </>
+              )}
+            </div>
+
             {canDeliverReadyTickets && (
               <div
                 className="salon-ready-strip"
@@ -1266,23 +1449,25 @@ export function TableOperationModal({
                       />
                     </span>
                     <div className="salon-cats">
-                      <button
-                        type="button"
-                        className={
-                          categoryId === "ALL"
-                            ? "salon-cat is-active"
-                            : "salon-cat"
-                        }
-                        onClick={() => setCategoryId("ALL")}
-                      >
-                        {t("tableOp.comanda.allCategories")}
-                      </button>
+                      {categories.length > 1 && (
+                        <button
+                          type="button"
+                          className={
+                            categoryId === "ALL"
+                              ? "salon-cat is-active"
+                              : "salon-cat"
+                          }
+                          onClick={() => setCategoryId("ALL")}
+                        >
+                          {t("tableOp.comanda.allCategories")}
+                        </button>
+                      )}
                       {categories.map(([id, name]) => (
                         <button
                           key={id}
                           type="button"
                           className={
-                            categoryId === id
+                            categoryId === id || categories.length === 1
                               ? "salon-cat is-active"
                               : "salon-cat"
                           }
@@ -1313,13 +1498,26 @@ export function TableOperationModal({
                             const hasModifiers = Boolean(
                               product.modifierGroups?.length,
                             );
+                            const soldOut = !product.isAvailable;
+                            const prodClass = [
+                              "salon-prod",
+                              soldOut ? "is-soldout" : null,
+                              justAddedProductId === product.id
+                                ? "is-just-added"
+                                : null,
+                            ]
+                              .filter(Boolean)
+                              .join(" ");
                             return (
-                              <article key={product.id} className="salon-prod">
+                              <article key={product.id} className={prodClass}>
                                 <button
                                   type="button"
                                   className="salon-prod-main"
-                                  disabled={submitting}
-                                  onClick={() => void quickAddProduct(product)}
+                                  disabled={submitting || soldOut}
+                                  onClick={() => {
+                                    flashAdded(product.id);
+                                    void quickAddProduct(product);
+                                  }}
                                   aria-label={t(
                                     "tableOp.comanda.addProductAria",
                                     {
@@ -1346,6 +1544,15 @@ export function TableOperationModal({
                                         product.category?.name ??
                                         t("tableOp.comanda.noCategory")}
                                     </small>
+                                    <span className="salon-menu-station">
+                                      {product.kitchenStation?.name ??
+                                        t(
+                                          "tableOp.comanda.serviceDirect",
+                                          "Direto na conta",
+                                        )}
+                                      {soldOut &&
+                                        ` · ${t("tableOp.comanda.soldOut", "Esgotado")}`}
+                                    </span>
                                     <span className="salon-prod-price-row">
                                       <b>
                                         {formatCurrency(product.priceCents)}
@@ -1370,7 +1577,7 @@ export function TableOperationModal({
                                     title={t("tableOp.comanda.customizeAria", {
                                       name: product.name,
                                     })}
-                                    disabled={submitting}
+                                    disabled={submitting || soldOut}
                                     onClick={() =>
                                       setCustomizingProductId(product.id)
                                     }
@@ -1546,13 +1753,27 @@ export function TableOperationModal({
 
                   <div className="salon-cart-items">
                     {draftItems.length === 0 ? (
-                      <div className="salon-cart-empty">
-                        <span className="salon-cart-empty-icon">
-                          <ShoppingBag size={30} />
-                        </span>
-                        <strong>{t("tableOp.cart.emptyTitle")}</strong>
-                        <small>{t("tableOp.cart.emptyBody")}</small>
-                      </div>
+                      sentRounds.length > 0 ? (
+                        <div className="salon-cart-empty is-compact">
+                          <span className="salon-cart-empty-icon">
+                            <ShoppingBag size={18} />
+                          </span>
+                          <small>
+                            {t(
+                              "tableOp.cart.emptyNextRound",
+                              "Nenhum item em montagem. Toque no cardápio para iniciar a próxima rodada.",
+                            )}
+                          </small>
+                        </div>
+                      ) : (
+                        <div className="salon-cart-empty">
+                          <span className="salon-cart-empty-icon">
+                            <ShoppingBag size={30} />
+                          </span>
+                          <strong>{t("tableOp.cart.emptyTitle")}</strong>
+                          <small>{t("tableOp.cart.emptyBody")}</small>
+                        </div>
+                      )
                     ) : (
                       draftItems.map((item) => {
                         const [tileBg, tileFg] = productTile(item.productId);
@@ -1619,6 +1840,82 @@ export function TableOperationModal({
                         );
                       })
                     )}
+
+                    {sentRounds.length > 0 && (
+                      <div className="salon-rounds">
+                        <span className="salon-rounds-kicker">
+                          {t("tableOp.rounds.kicker", "Enviados")}
+                        </span>
+                        {sentRounds.map((order, roundIndex) => {
+                          const sentAtIso = order.sentAt ?? order.createdAt;
+                          return (
+                            <div key={order.id} className="salon-round">
+                              <div className="salon-round-head">
+                                {t("tableOp.rounds.title", {
+                                  number: String(roundIndex + 1).padStart(
+                                    2,
+                                    "0",
+                                  ),
+                                  defaultValue: "Rodada {{number}}",
+                                })}
+                                <small>{formatTime(sentAtIso)}</small>
+                              </div>
+                              {(order.items ?? []).map((item) => {
+                                const { station, hasStation } =
+                                  stationOfItem(item);
+                                const stationLabel = hasStation
+                                  ? (station?.name ??
+                                    (station?.type === "BAR"
+                                      ? t("tableOp.rounds.stationBar", "Bar")
+                                      : t(
+                                          "tableOp.rounds.stationKitchen",
+                                          "Cozinha",
+                                        )))
+                                  : t(
+                                      "tableOp.comanda.serviceDirect",
+                                      "Direto na conta",
+                                    );
+                                const status = roundItemStatus(t, item.status);
+                                const showElapsed =
+                                  item.status !== "DELIVERED" &&
+                                  item.status !== "CANCELLED";
+                                return (
+                                  <div
+                                    key={item.id}
+                                    className="salon-round-item"
+                                  >
+                                    <div className="salon-round-item-main">
+                                      <b>{item.quantity}×</b>
+                                      <span>
+                                        {item.product?.name ??
+                                          productsById.get(item.productId)
+                                            ?.name ??
+                                          t("tableOp.comanda.productFallback")}
+                                      </span>
+                                    </div>
+                                    <div className="salon-round-item-meta">
+                                      <span>{stationLabel}</span>
+                                      <span className={status.cls}>
+                                        {status.label}
+                                      </span>
+                                      {showElapsed && (
+                                        <span>
+                                          {formatElapsed(
+                                            minutesSince(
+                                              item.sentAt ?? sentAtIso,
+                                            ),
+                                          )}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
 
                   <div className="salon-cart-foot">
@@ -1633,8 +1930,28 @@ export function TableOperationModal({
                       onClick={() => void sendDraft()}
                     >
                       <Send size={17} />
-                      {t("tableOp.cart.send")}
+                      <span>
+                        {draftCount > 0
+                          ? t("tableOp.cart.sendCount", {
+                              count: draftCount,
+                              defaultValue: "Enviar {{count}} item",
+                              defaultValue_other: "Enviar {{count}} itens",
+                            })
+                          : t("tableOp.cart.send")}
+                        {routingLabel && (
+                          <span className="salon-send-sub">{routingLabel}</span>
+                        )}
+                      </span>
                     </button>
+                    {canRequestBill && (
+                      <button
+                        type="button"
+                        className="ds-btn ds-btn-secondary ds-btn-md ds-btn-block"
+                        onClick={() => setWorkTab("conta")}
+                      >
+                        {t("tableOp.actions.reviewBill", "Revisar conta")}
+                      </button>
+                    )}
                     {canCancelEmptySession && (
                       <button
                         type="button"
@@ -1697,8 +2014,22 @@ export function TableOperationModal({
                   )}
 
                   {bill?.id && billStatus !== "CANCELLED" && (
-                    <div className="salon-docs-row">
-                      <PrintButton
+                    <details className="salon-docs-panel">
+                      <summary>
+                        <FileText size={15} />
+                        {t("tableOp.docs.title", "Documentos")}
+                        <small>
+                          {billClosed
+                            ? t("tableOp.docs.closed", "Conta encerrada")
+                            : t(
+                                "tableOp.docs.stillOpen",
+                                "Atendimento ainda aberto",
+                              )}
+                        </small>
+                      </summary>
+                      <div className="salon-docs-body">
+                        <div className="salon-docs-row">
+                          <PrintButton
                         load={(printToken) =>
                           api.documents.preBill(printToken, bill.id)
                         }
@@ -1736,7 +2067,9 @@ export function TableOperationModal({
                           variant="chip"
                         />
                       ))}
-                    </div>
+                        </div>
+                      </div>
+                    </details>
                   )}
                 </div>
 
@@ -1753,12 +2086,10 @@ export function TableOperationModal({
                       <span>{t("tableOp.conta.subtotal")}</span>
                       <b>{formatCurrency(bill?.subtotalCents ?? 0)}</b>
                     </div>
-                    {(bill?.serviceFeeCents ?? 0) > 0 && (
-                      <div className="salon-resumo-line">
-                        <span>{t("tableOp.conta.serviceFee")}</span>
-                        <b>{formatCurrency(bill?.serviceFeeCents ?? 0)}</b>
-                      </div>
-                    )}
+                    <div className="salon-resumo-line">
+                      <span>{t("tableOp.conta.serviceFee")}</span>
+                      <b>{formatCurrency(bill?.serviceFeeCents ?? 0)}</b>
+                    </div>
                     {(bill?.discountCents ?? 0) > 0 && (
                       <div className="salon-resumo-line">
                         <span>{t("tableOp.conta.discount")}</span>
@@ -1770,64 +2101,14 @@ export function TableOperationModal({
                       <span>{t("tableOp.conta.total")}</span>
                       <strong>{formatCurrency(bill?.totalCents ?? 0)}</strong>
                     </div>
-                    {(bill?.paidCents ?? 0) > 0 && (
-                      <>
-                        <div className="salon-resumo-line">
-                          <span>{t("tableOp.conta.paid")}</span>
-                          <b>{formatCurrency(bill?.paidCents ?? 0)}</b>
-                        </div>
-                        <div className="salon-resumo-line">
-                          <span>{t("tableOp.conta.remaining")}</span>
-                          <b>{formatCurrency(remainingCents)}</b>
-                        </div>
-                      </>
-                    )}
-
-                    {canRegisterPayment && (
-                      <div className="salon-payment-form">
-                        <label>
-                          {t("tableOp.payment.method")}
-                          <select
-                            className="ds-select"
-                            value={paymentMethod}
-                            onChange={(event) =>
-                              setPaymentMethod(
-                                event.target.value as PaymentMethod,
-                              )
-                            }
-                          >
-                            {paymentMethods
-                              .filter(
-                                (method) =>
-                                  method.value !== "COURTESY" ||
-                                  flags.allowCourtesy,
-                              )
-                              .map((method) => (
-                                <option key={method.value} value={method.value}>
-                                  {method.label}
-                                </option>
-                              ))}
-                          </select>
-                        </label>
-                        <label>
-                          {t("tableOp.payment.amountReceived")}
-                          <span className="ds-input">
-                            <input
-                              value={paymentAmount}
-                              onChange={(event) =>
-                                setPaymentAmount(
-                                  event.target.value
-                                    .replace(/[^\d,.]/g, "")
-                                    .slice(0, 14),
-                                )
-                              }
-                              placeholder={formatCurrency(remainingCents)}
-                              inputMode="decimal"
-                            />
-                          </span>
-                        </label>
-                      </div>
-                    )}
+                    <div className="salon-resumo-line">
+                      <span>{t("tableOp.conta.paid")}</span>
+                      <b>{formatCurrency(bill?.paidCents ?? 0)}</b>
+                    </div>
+                    <div className="salon-resumo-line">
+                      <span>{t("tableOp.conta.remaining")}</span>
+                      <b>{formatCurrency(remainingCents)}</b>
+                    </div>
 
                     {hasSession && token && (
                       <div className="salon-customer-block">
@@ -1844,6 +2125,25 @@ export function TableOperationModal({
                     )}
                   </div>
 
+                  {bill &&
+                    ["PAYMENT_REQUESTED", "PARTIALLY_PAID", "PAID", "CLOSED"].includes(
+                      billStatus,
+                    ) && (
+                      <PaymentPanel
+                        token={token}
+                        bill={bill}
+                        canRegister={can("bill.payment.register")}
+                        canSplit={can("bill.payment.register")}
+                        disabled={submitting || financialLocked || billClosed}
+                        onBillChange={() => refreshAll()}
+                        onNotify={(message, severity) =>
+                          severity === "danger"
+                            ? toast.danger(message)
+                            : toast.info(message)
+                        }
+                      />
+                    )}
+
                   <div className="salon-conta-foot">
                     {productionPending && billStatus === "OPEN" && (
                       <div className="salon-conta-hint">
@@ -1855,54 +2155,42 @@ export function TableOperationModal({
                       <button
                         type="button"
                         className="ds-btn ds-btn-primary ds-btn-lg ds-btn-block"
-                        disabled={submitting}
+                        disabled={submitting || financialLocked}
                         onClick={() => void requestBill()}
                       >
                         <ReceiptText size={17} />
-                        {t("tableOp.actions.requestBill")}
+                        {t("tableOp.actions.goToPayment", "Ir para pagamento")}
                       </button>
                     )}
-                    {canRegisterPayment && (
+                    {(canCloseBill || canCloseSession) && (
                       <button
                         type="button"
                         className="ds-btn ds-btn-primary ds-btn-lg ds-btn-block"
-                        disabled={submitting}
-                        onClick={() => void registerPayment()}
-                      >
-                        <CreditCard size={17} />
-                        {t("tableOp.actions.registerPayment")}
-                      </button>
-                    )}
-                    {canCloseBill && (
-                      <button
-                        type="button"
-                        className="ds-btn ds-btn-primary ds-btn-lg ds-btn-block"
-                        disabled={submitting}
-                        onClick={() => void closeBill()}
+                        disabled={submitting || financialLocked}
+                        onClick={() =>
+                          void (canCloseBill && !can("table.session.close")
+                            ? closeBill()
+                            : closeAttendance())
+                        }
                       >
                         <CheckCircle2 size={17} />
-                        {t("tableOp.actions.closeBill")}
-                      </button>
-                    )}
-                    {canCloseSession && (
-                      <button
-                        type="button"
-                        className="ds-btn ds-btn-primary ds-btn-lg ds-btn-block"
-                        disabled={submitting}
-                        onClick={() => void closeSession()}
-                      >
-                        <RefreshCcw size={17} />
-                        {t("tableOp.actions.closeSessionAndRelease")}
+                        {canCloseBill && !can("table.session.close")
+                          ? t("tableOp.actions.closeBill")
+                          : t(
+                              "tableOp.actions.closeAttendance",
+                              "Encerrar atendimento e enviar para limpeza",
+                            )}
                       </button>
                     )}
                     {canResumeBill && (
                       <button
                         type="button"
                         className="ds-btn ds-btn-secondary ds-btn-md ds-btn-block"
-                        disabled={submitting}
+                        disabled={submitting || financialLocked}
                         onClick={() => void resumeBill()}
                       >
-                        {t("tableOp.actions.resumeBill")}
+                        <RefreshCcw size={15} />
+                        {t("tableOp.actions.resumeConsumption", "Retomar consumo")}
                       </button>
                     )}
                   </div>
@@ -1918,17 +2206,6 @@ export function TableOperationModal({
   );
 }
 
-function parseMoneyToCents(value: string) {
-  const parsed = Number(
-    value
-      .replace(/\s/g, "")
-      .replace("R$", "")
-      .replace(/\./g, "")
-      .replace(",", ".")
-      .replace(/[^\d.]/g, ""),
-  );
-  return Number.isFinite(parsed) ? Math.round(parsed * 100) : 0;
-}
 
 function localDateString() {
   const now = new Date();

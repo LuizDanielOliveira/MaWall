@@ -237,7 +237,8 @@ test("the request keeps its key until every UI flow confirms after refresh", () 
   for (const relative of [
     "../components/billing/BillingCenter.tsx",
     "../components/table-action/TableActionDrawer.tsx",
-    "../components/table-action/TableOperationModal.tsx",
+    // O TableOperationModal delega o registro de pagamentos ao PaymentPanel.
+    "../components/table-action/PaymentPanel.tsx",
     "../waiter/routes/WaiterCheckout.tsx",
   ]) {
     const caller = readFileSync(new URL(relative, import.meta.url), "utf8");

@@ -1,0 +1,99 @@
+/*
+ * Transição de tema premium — par CSS de setThemePreferenceAnimated (theme.ts).
+ *
+ * Caminho 1 (View Transitions API): o tema novo entra num círculo que expande
+ * a partir de --ros-vt-x/--ros-vt-y (origem do clique, setadas em px pelo
+ * theme.ts no <html>; sem origem, centro da tela). O snapshot antigo NÃO some:
+ * ele recua sutilmente (scale + leve escurecida) embaixo do círculo — a troca
+ * ganha profundidade de material, e nunca existe frame branco: cada pixel
+ * mostra sempre um dos dois temas.
+ *
+ * Caminho 2 (fallback, navegadores sem a API): html.ros-theme-fading força
+ * transition de cores nas árvores V2 por ~260ms enquanto data-theme troca.
+ *
+ * Deliberadamente sem @layer (mesma razão do design-100.css): os seletores
+ * ::view-transition-* são exclusivos deste arquivo e o fallback precisa de
+ * !important para atravessar transitions locais dos componentes.
+ */
+
+/*
+ * Fundo do <html> por tema. Durante uma view-transition de root o elemento
+ * raiz e "pulado" da pintura e o que aparece na borda (o recuo de 0.984 do
+ * snapshot antigo) e a cor do canvas do documento. Sem isto, o :root legado
+ * (--bg claro #f5f6f8) vazava uma moldura clara no dark. Especificidade
+ * html[data-theme] vence o `html { background }` legado independente da ordem.
+ */
+html[data-theme="dark"] {
+  background-color: #171719;
+}
+
+html[data-theme="light"] {
+  background-color: #f3efe7;
+}
+
+::view-transition-image-pair(root) {
+  isolation: isolate;
+}
+
+/* O snapshot antigo recua com calma — nunca pisca, nunca some de repente. */
+::view-transition-old(root) {
+  animation: ros-theme-recede 520ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  mix-blend-mode: normal;
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  animation: ros-theme-circle-reveal 520ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  mix-blend-mode: normal;
+  z-index: 2;
+}
+
+@keyframes ros-theme-recede {
+  from {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+
+  to {
+    transform: scale(0.984);
+    filter: brightness(0.9);
+  }
+}
+
+@keyframes ros-theme-circle-reveal {
+  from {
+    clip-path: circle(12px at var(--ros-vt-x, 50%) var(--ros-vt-y, 50%));
+  }
+
+  35% {
+    clip-path: circle(18vmax at var(--ros-vt-x, 50%) var(--ros-vt-y, 50%));
+  }
+
+  to {
+    clip-path: circle(142vmax at var(--ros-vt-x, 50%) var(--ros-vt-y, 50%));
+  }
+}
+
+/*
+ * Fallback sem View Transitions: crossfade de cores. Escopado às árvores
+ * [data-ui-version="2"] (app + portais) para não pagar o custo de uma
+ * transition universal fora do produto.
+ */
+html.ros-theme-fading :is([data-ui-version="2"], [data-ui-version="2"] *) {
+  transition:
+    background-color 220ms ease,
+    color 220ms ease,
+    border-color 220ms ease !important;
+}
+
+/* Reduced motion desliga os dois caminhos: troca de tema instantânea. */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none !important;
+  }
+
+  html.ros-theme-fading :is([data-ui-version="2"], [data-ui-version="2"] *) {
+    transition: none !important;
+  }
+}

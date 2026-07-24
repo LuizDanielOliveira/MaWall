@@ -5,17 +5,29 @@ import test from "node:test";
 const read = (relativePath) =>
   readFile(new URL(relativePath, import.meta.url), "utf8");
 
-const [tokens, theme, main, shell, toast, foundations, design100, modal] =
-  await Promise.all([
-    read("../design-system/v2/tokens.css"),
-    read("../design-system/v2/theme.ts"),
-    read("../main.tsx"),
-    read("../components/layout/AppShell.tsx"),
-    read("../ui/components/Toast.tsx"),
-    read("../design-system/v2/foundations.css"),
-    read("../design-system/v2/design-100.css"),
-    read("../ui/components/Modal.tsx"),
-  ]);
+const [
+  tokens,
+  theme,
+  main,
+  shell,
+  toast,
+  foundations,
+  design100,
+  modal,
+  themeTransition,
+  dsIndex,
+] = await Promise.all([
+  read("../design-system/v2/tokens.css"),
+  read("../design-system/v2/theme.ts"),
+  read("../main.tsx"),
+  read("../components/layout/AppShell.tsx"),
+  read("../ui/components/Toast.tsx"),
+  read("../design-system/v2/foundations.css"),
+  read("../design-system/v2/design-100.css"),
+  read("../ui/components/Modal.tsx"),
+  read("../design-system/v2/theme-transition.css"),
+  read("../design-system/v2/index.ts"),
+]);
 
 test("dark theme block exists, scoped to data-theme on an ancestor", () => {
   assert.match(tokens, /\[data-theme="dark"\] \[data-ui-version="2"\]/);
@@ -90,6 +102,58 @@ test("portal carriers never receive root paint or root height", () => {
   );
   assert.match(toast, /data-ui-scope="portal"/);
   assert.match(modal, /data-ui-scope="portal"/);
+});
+
+test("premium theme switch: animated setter guarded by VT support, reduced motion and real change", () => {
+  // theme.ts: API aditiva — a troca sincrona existente permanece intacta.
+  assert.match(theme, /export function setThemePreference\(/);
+  assert.match(theme, /export function setThemePreferenceAnimated\(/);
+  assert.match(theme, /startViewTransition/);
+  assert.match(theme, /prefers-reduced-motion: reduce/);
+  // Origem do circulo em px, entregue ao CSS via vars no root.
+  assert.match(theme, /--ros-vt-x/);
+  assert.match(theme, /--ros-vt-y/);
+  // Fallback sem View Transitions: classe de crossfade no <html>.
+  assert.match(theme, /ros-theme-fading/);
+});
+
+test("premium theme switch: circular reveal CSS with no white frame and a reduced-motion kill switch", () => {
+  // Snapshot antigo nunca some nem pisca: ele recua com escala/brilho sutis
+  // (opacidade intacta) embaixo do circulo — cada pixel mostra sempre um dos
+  // dois temas, nunca o backdrop branco da UA.
+  assert.match(
+    themeTransition,
+    /::view-transition-old\(root\)\s*\{[^}]*ros-theme-recede/,
+  );
+  assert.doesNotMatch(
+    themeTransition,
+    /@keyframes ros-theme-recede[\s\S]{0,240}opacity/,
+    "the receding snapshot must never fade to transparent",
+  );
+  // Tema novo revelado por circulo a partir da origem do clique, cobrindo o
+  // botao desde o primeiro frame e terminando alem da diagonal da tela.
+  assert.match(themeTransition, /::view-transition-new\(root\)/);
+  assert.match(
+    themeTransition,
+    /clip-path:\s*circle\(12px at var\(--ros-vt-x, 50%\) var\(--ros-vt-y, 50%\)\)/,
+  );
+  assert.match(themeTransition, /clip-path:\s*circle\(142vmax/);
+  // Camadas explicitas: o novo sempre por cima do antigo que recua.
+  assert.match(themeTransition, /::view-transition-image-pair\(root\)/);
+  // Fallback escopado ao V2 (custo de transition universal fora do app = 0).
+  assert.match(
+    themeTransition,
+    /html\.ros-theme-fading :is\(\[data-ui-version="2"\], \[data-ui-version="2"\] \*\)/,
+  );
+  // Reduced motion desliga os dois caminhos.
+  const reduced = themeTransition.slice(
+    themeTransition.indexOf("prefers-reduced-motion"),
+  );
+  assert.notEqual(themeTransition.indexOf("prefers-reduced-motion"), -1);
+  assert.match(reduced, /animation:\s*none !important/);
+  assert.match(reduced, /transition:\s*none !important/);
+  // O CSS precisa de fato entrar no bundle do design system.
+  assert.match(dsIndex, /import "\.\/theme-transition\.css";/);
 });
 
 test("design-100 (unlayered) re-declares the dark palette so it cannot silently win over the theme", () => {

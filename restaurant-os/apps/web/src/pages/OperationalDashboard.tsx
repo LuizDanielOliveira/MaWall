@@ -10,13 +10,20 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../auth/auth-context";
-import { AppShell, type AppSection } from "../components/layout/AppShell";
+import {
+  AppShell,
+  type AppSection,
+  type NavBadge,
+} from "../components/layout/AppShell";
+import type { LiveConnectionState } from "../components/layout/LiveShiftChip";
 import {
   api,
+  type KitchenTicket,
   type OperationalAlertTarget,
   type RestaurantTable,
   type TableStatus,
 } from "../lib/api";
+import { useBranchSettingsContext } from "../app/settings-context";
 import { useRealtime } from "../realtime/RealtimeProvider";
 import {
   dashboardSectionPath,
@@ -147,11 +154,36 @@ export function OperationalDashboard() {
   const queryClient = useQueryClient();
   const {
     connected,
-    connecting,
+    status: realtimeStatus,
     lastDisconnectReason,
     lastEventAt,
     transport,
+    reconnect,
   } = useRealtime();
+
+  // Offline real do navegador — diferencia "sem rede" de "socket instável".
+  const [browserOnline, setBrowserOnline] = useState(() => navigator.onLine);
+  useEffect(() => {
+    const goOnline = () => setBrowserOnline(true);
+    const goOffline = () => setBrowserOnline(false);
+    window.addEventListener("online", goOnline);
+    window.addEventListener("offline", goOffline);
+    return () => {
+      window.removeEventListener("online", goOnline);
+      window.removeEventListener("offline", goOffline);
+    };
+  }, []);
+
+  // Máquina de estados da navbar: connected/syncing/degraded/offline/error.
+  const connection: LiveConnectionState = !browserOnline
+    ? "offline"
+    : realtimeStatus === "connected"
+      ? "connected"
+      : realtimeStatus === "connecting" || realtimeStatus === "idle"
+        ? "syncing"
+        : realtimeStatus === "error"
+          ? "error"
+          : "degraded";
   const permissions = user?.permissions ?? [];
   const operationalProfile = useMemo(
     () => getOperationalProfile(user?.roles ?? [], permissions, t),
@@ -295,6 +327,21 @@ export function OperationalDashboard() {
     refetchInterval: connected ? 30_000 : 20_000,
   });
 
+  // Badges da navegação: mesma fonte de dados do AlertsBell (cache partilhado).
+  const alertSummaryQuery = useQuery({
+    queryKey: ["operational-alerts-summary"],
+    queryFn: () => api.alertSummary(token as string),
+    enabled: Boolean(token && permissions.includes("alert.view")),
+    refetchInterval: 30_000,
+  });
+
+  const reservationsBadgeQuery = useQuery({
+    queryKey: ["floor-reservations"],
+    queryFn: () => api.reservations(token as string, { status: "CONFIRMED" }),
+    enabled: Boolean(token && permissions.includes("reservation.manage")),
+    staleTime: 60_000,
+  });
+
   useEffect(() => {
     if (
       visibleSections.length > 0 &&
@@ -343,11 +390,14 @@ export function OperationalDashboard() {
     return () => window.removeEventListener("popstate", syncFromBrowserHistory);
   }, [fallbackSection, navigateDashboard, visibleSections]);
 
-  const tables = tablesQuery.data ?? [];
+  const tables = useMemo(() => tablesQuery.data ?? [], [tablesQuery.data]);
   const products = productsQuery.data ?? [];
   const sessions = sessionsQuery.data ?? [];
-  const kitchenTickets = kitchenQuery.data ?? [];
-  const barTickets = barQuery.data ?? [];
+  const kitchenTickets = useMemo(
+    () => kitchenQuery.data ?? [],
+    [kitchenQuery.data],
+  );
+  const barTickets = useMemo(() => barQuery.data ?? [], [barQuery.data]);
 
   useEffect(() => {
     const reconciliation = reconcileDashboardTableSelection({
@@ -423,6 +473,88 @@ export function OperationalDashboard() {
     products.length,
     sessions.length,
     tableStats,
+  ]);
+
+  // Badges reais da navegação — nunca renderizados com contagem 0.
+  const { settings: branchSettings } = useBranchSettingsContext();
+  const lateThresholdMinutes = branchSettings?.lateOrderThresholdMinutes ?? 10;
+
+  const navBadges = useMemo<Partial<Record<AppSection, NavBadge>>>(() => {
+    const badges: Partial<Record<AppSection, NavBadge>> = {};
+    const now = Date.now();
+    const lateMs = lateThresholdMinutes * 60_000;
+    const activeOf = (tickets: KitchenTicket[]) =>
+      tickets.filter((ticket) =>
+        ["OPEN", "IN_PREPARATION", "READY"].includes(ticket.status),
+      );
+    const hasLate = (tickets: KitchenTicket[]) =>
+      tickets.some(
+        (ticket) =>
+          ["OPEN", "IN_PREPARATION"].includes(ticket.status) &&
+          now - new Date(ticket.createdAt).getTime() > lateMs,
+      );
+
+    const kitchenActive = activeOf(kitchenTickets);
+    if (kitchenActive.length > 0) {
+      badges.kitchen = {
+        count: kitchenActive.length,
+        tone: hasLate(kitchenTickets) ? "critical" : "normal",
+      };
+    }
+    const barActive = activeOf(barTickets);
+    if (barActive.length > 0) {
+      badges.bar = {
+        count: barActive.length,
+        tone: hasLate(barTickets) ? "critical" : "normal",
+      };
+    }
+    const alertsOpen = alertSummaryQuery.data?.totalOpen ?? 0;
+    if (alertsOpen > 0) {
+      badges.alerts = {
+        count: alertsOpen,
+        tone:
+          (alertSummaryQuery.data?.totalCritical ?? 0) > 0
+            ? "critical"
+            : "warning",
+      };
+    }
+    const deliveryStats = deliveryQuery.data?.stats;
+    const deliveriesMoving =
+      (deliveryStats?.pending ?? 0) +
+      (deliveryStats?.assigned ?? 0) +
+      (deliveryStats?.dispatched ?? 0);
+    if (deliveriesMoving > 0) {
+      badges.delivery = {
+        count: deliveriesMoving,
+        tone:
+          (deliveryQuery.data?.intel?.late?.length ?? 0) > 0
+            ? "critical"
+            : "info",
+      };
+    }
+    const soonReservations = (reservationsBadgeQuery.data ?? []).filter(
+      (reservation) => {
+        const startsAt = new Date(reservation.startsAt).getTime();
+        return (
+          startsAt >= now - 15 * 60_000 && startsAt <= now + 2 * 60 * 60_000
+        );
+      },
+    ).length;
+    if (soonReservations > 0) {
+      badges.reservations = { count: soonReservations, tone: "info" };
+    }
+    if (tableStats.payment > 0) {
+      badges.billing = { count: tableStats.payment, tone: "warning" };
+    }
+    return badges;
+  }, [
+    alertSummaryQuery.data,
+    barTickets,
+    deliveryQuery.data,
+    kitchenTickets,
+    lateThresholdMinutes,
+    reservationsBadgeQuery.data,
+    tableStats.payment,
   ]);
 
   async function refreshOperationalData() {
@@ -814,14 +946,16 @@ export function OperationalDashboard() {
         focused={operationalProfile.focused}
         userName={user?.name ?? t("overview.common.userFallback")}
         userEmail={user?.email ?? "admin@demo.com"}
-        realtimeActive={connected}
-        realtimeConnecting={connecting}
+        navBadges={navBadges}
+        connection={connection}
         realtimeTransport={transport}
         realtimeLastEventAt={lastEventAt}
         realtimeDisconnectReason={lastDisconnectReason}
-        onRefresh={() => {
-          void refreshOperationalData();
-        }}
+        canViewShift={permissions.includes("shift.view")}
+        canCloseShift={permissions.includes("shift.manage")}
+        onRefresh={() => refreshOperationalData()}
+        onReconnect={reconnect}
+        onOpenTable={(tableId) => openTableService(tableId)}
         onLogout={logout}
         onOpenAlerts={(alertId) => {
           setFocusedAlertId(alertId ?? null);

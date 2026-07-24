@@ -30,8 +30,17 @@ export function FinalBillDocument({
           <dd>{d.billCode}</dd>
         </div>
         <div>
-          <dt>{t("documents.bill.closedAt")}</dt>
-          <dd>{formatDateTime(d.closedAt, tz)}</dd>
+          {d.closedAt ? (
+            <>
+              <dt>{t("documents.bill.closedAt")}</dt>
+              <dd>{formatDateTime(d.closedAt, tz)}</dd>
+            </>
+          ) : (
+            <>
+              <dt>{t("documents.bill.status")}</dt>
+              <dd>{t("documents.bill.stillOpen", "Atendimento ainda aberto")}</dd>
+            </>
+          )}
         </div>
       </dl>
 

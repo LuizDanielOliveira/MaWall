@@ -295,3 +295,137 @@
     gap: 10px;
   }
 }
+
+/* ===== Personalização (cor do sistema) ===== */
+.personalization-panel {
+  display: grid;
+  gap: 20px;
+}
+
+.personalization-panel .pz-preview {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.pz-preview-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid var(--ros-border);
+  background: var(--pz-bg);
+  color: var(--pz-text);
+}
+
+.pz-preview-label {
+  font-size: 11px;
+  font-weight: 720;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.7;
+  margin-right: auto;
+}
+
+.pz-preview-btn {
+  border: 0;
+  border-radius: 9px;
+  padding: 8px 14px;
+  font-size: 12px;
+  font-weight: 700;
+  font-family: var(--ros-font-ui);
+  background: var(--pz-brand);
+  color: var(--pz-on);
+  cursor: default;
+}
+
+.pz-preview-chip {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--pz-strong);
+}
+
+.pz-section {
+  display: grid;
+  gap: 10px;
+}
+
+.pz-section-label {
+  font-size: 11px;
+  font-weight: 760;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ros-text-muted);
+}
+
+.pz-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.pz-swatch {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  border: 2px solid transparent;
+  box-shadow: 0 0 0 1px var(--ros-border) inset;
+  color: #fff;
+  cursor: pointer;
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.pz-swatch:hover {
+  transform: translateY(-2px);
+}
+
+.pz-swatch.is-active {
+  border-color: var(--ros-text);
+  box-shadow: 0 0 0 2px var(--ros-surface), 0 4px 12px rgba(0,0,0,0.2);
+}
+
+.pz-swatch:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+.pz-custom {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pz-color-input {
+  width: 46px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.pz-hex {
+  max-width: 160px;
+  text-transform: uppercase;
+}
+
+.pz-hex-hint,
+.pz-readonly {
+  font-size: 11.5px;
+  color: var(--ros-danger);
+}
+
+.pz-readonly {
+  color: var(--ros-text-muted);
+}
+
+.pz-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
