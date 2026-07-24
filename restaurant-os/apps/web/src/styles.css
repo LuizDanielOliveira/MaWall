@@ -279,17 +279,77 @@ textarea:focus-visible {
   line-height: 1.45;
 }
 
-.loading-panel {
-  min-height: 420px;
+.route-loading {
+  position: relative;
+  min-height: clamp(280px, 52vh, 520px);
   display: grid;
   place-items: center;
   align-content: center;
   gap: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-soft);
+  background: color-mix(in srgb, var(--bg) 82%, var(--surface) 18%);
   color: var(--muted);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 4%, transparent);
 }
 
-.loading-panel svg {
-  animation: spin 1s linear infinite;
+.route-loading-indicator {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--border));
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.route-loading-indicator svg {
+  animation: spin 0.9s linear infinite;
+}
+
+.route-loading strong {
+  color: var(--text);
+  font-size: var(--text-sm);
+  letter-spacing: -0.01em;
+}
+
+.route-loading-track {
+  width: min(220px, 52vw);
+  height: 2px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+}
+
+.route-loading-track > span {
+  display: block;
+  width: 42%;
+  height: 100%;
+  background: var(--accent);
+  animation: route-loading-progress 1.15s var(--ease-out) infinite;
+}
+
+@keyframes route-loading-progress {
+  from {
+    transform: translateX(-110%);
+  }
+
+  to {
+    transform: translateX(250%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-loading-indicator svg,
+  .route-loading-track > span {
+    animation: none;
+  }
+
+  .route-loading-track > span {
+    width: 68%;
+  }
 }
 
 .form-error,
@@ -835,10 +895,69 @@ textarea:focus-visible {
 /* Troca de seção via useTransition: a tela anterior permanece montada e só
    esmaece de leve enquanto o chunk da próxima carrega (nada de flash branco).
    O delay evita piscar em trocas instantâneas (chunk já em cache). */
+.app-section-swap {
+  position: relative;
+  min-width: 0;
+  animation: app-section-enter 180ms var(--ease-out) both;
+}
+
 .app-section-swap.is-pending {
-  opacity: 0.55;
-  transition: opacity 160ms ease 120ms;
   pointer-events: none;
+}
+
+.app-section-swap.is-pending::before {
+  position: absolute;
+  top: -5px;
+  right: 0;
+  left: 0;
+  z-index: 15;
+  height: 2px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--accent) 45%,
+    transparent
+  );
+  animation: app-section-progress 1s ease-in-out 120ms infinite both;
+  content: "";
+  pointer-events: none;
+}
+
+@keyframes app-section-enter {
+  from {
+    opacity: 0.72;
+    transform: translateY(5px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes app-section-progress {
+  from {
+    opacity: 0;
+    transform: translateX(-65%) scaleX(0.28);
+  }
+
+  18% {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(65%) scaleX(0.28);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-section-swap,
+  .app-section-swap.is-pending::before {
+    animation: none;
+  }
 }
 
 .floor-page-panel {

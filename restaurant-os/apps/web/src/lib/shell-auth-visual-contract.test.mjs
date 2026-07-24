@@ -115,11 +115,28 @@ test("flyout and modules center share an exact, composable body lock", () => {
     dialogLifecycleSource,
     /bodyOverscrollBeforeLock = document\.body\.style\.overscrollBehavior/,
   );
+  assert.match(
+    dialogLifecycleSource,
+    /window\.innerWidth - document\.documentElement\.clientWidth/,
+    "body lock must compensate for the disappearing scrollbar",
+  );
+  assert.match(
+    dialogLifecycleSource,
+    /document\.body\.style\.paddingRight = bodyPaddingRightBeforeLock/,
+    "body lock must restore its exact previous padding",
+  );
   assert.match(dialogLifecycleSource, /let released = false/);
   assert.match(
     dialogLifecycleSource,
     /if \(bodyScrollLocks === 0\) \{[\s\S]*?document\.body\.style\.overflow = bodyOverflowBeforeLock;[\s\S]*?document\.body\.style\.overscrollBehavior = bodyOverscrollBeforeLock;/,
   );
+  assert.match(
+    appShellSource,
+    /function restoreFocusAfterOverlayClose[\s\S]*?window\.requestAnimationFrame/,
+    "overlay focus restoration must wait until inert is removed",
+  );
+  assert.match(appShellSource, /onClick=\{closeFlyout\}/);
+  assert.match(appShellSource, /onClick=\{closeModules\}/);
 });
 
 test("alert badge stays inside an allocated wrapper and respects reduced motion", () => {

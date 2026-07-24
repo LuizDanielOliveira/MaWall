@@ -97,7 +97,7 @@ function criticalOfflineManifest(manifest: WorkboxManifestEntry[]) {
   const pending = manifest
     .map((entry) => entry.url)
     .filter((url) =>
-      /^(?:index\.html|registerSW\.js|assets\/index-[^/]+\.(?:js|css)|assets\/WaiterApp-[^/]+\.(?:js|css))$/.test(
+      /^(?:index\.html|registerSW\.js|theme-boot\.js|assets\/index-[^/]+\.(?:js|css)|assets\/pt-BR-[^/]+\.js|assets\/WaiterApp-[^/]+\.(?:js|css))$/.test(
         url,
       ),
     );
@@ -147,8 +147,8 @@ export default defineConfig(({ mode }) => {
           scope: '/',
           display: 'standalone',
           orientation: 'portrait',
-          theme_color: '#5b6ee0',
-          background_color: '#f5f6f8',
+          theme_color: '#211b1c',
+          background_color: '#171719',
           icons: [
             { src: '/icons/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
             { src: '/icons/maskable.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' },
@@ -157,7 +157,12 @@ export default defineConfig(({ mode }) => {
         workbox: {
           // O install baixa apenas o shell e o grafo estático do garçom.
           // Outras áreas autenticadas entram no cache quando forem usadas.
-          globPatterns: ['index.html', 'registerSW.js', 'assets/*.{js,css}'],
+          globPatterns: [
+            'index.html',
+            'registerSW.js',
+            'theme-boot.js',
+            'assets/*.{js,css}',
+          ],
           manifestTransforms: [criticalOfflineManifest],
           // SPA: navegações caem no index.html — exceto API e realtime.
           navigateFallback: '/index.html',

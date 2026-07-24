@@ -67,6 +67,14 @@ test("dynamic loading preserves realtime lifecycle and query invalidation", () =
   assert.match(providerSource, /activeSocket\.offAny\(handleAnyEvent\)/);
   assert.match(providerSource, /invalidateOperationalQueries\(eventNames, queryClient\)/);
   assert.match(providerSource, /window\.setTimeout\(flushInvalidations, 50\)/);
+  assert.match(providerSource, /const eventsRef = useRef<RealtimeEvent\[]>\(\[]\)/);
+  assert.doesNotMatch(providerSource, /setEvents\(/);
+  assert.match(providerSource, /scheduleEventRender\(emittedAt\)/);
+  assert.match(providerSource, /1_000 - elapsed/);
+  assert.match(
+    providerSource,
+    /window\.clearTimeout\(lastEventRenderTimerRef\.current\)/,
+  );
 });
 
 test("PWA precaches only the shell and caches authenticated assets on demand", () => {

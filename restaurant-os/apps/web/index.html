@@ -17,9 +17,119 @@
     <meta name="apple-mobile-web-app-title" content="Restaurant OS" />
     <link rel="apple-touch-icon" href="/icons/icon.svg" />
     <title>Restaurant OS</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --boot-canvas: #f3efe7;
+        --boot-ink: #201c18;
+        --boot-muted: rgba(32, 28, 24, 0.58);
+        --boot-track: rgba(32, 28, 24, 0.12);
+        background: var(--boot-canvas);
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          color-scheme: dark;
+          --boot-canvas: #171719;
+          --boot-ink: #f5f1eb;
+          --boot-muted: rgba(245, 241, 235, 0.62);
+          --boot-track: rgba(255, 255, 255, 0.14);
+        }
+      }
+
+      :root[data-theme="light"] {
+        color-scheme: light;
+        --boot-canvas: #f3efe7;
+        --boot-ink: #201c18;
+        --boot-muted: rgba(32, 28, 24, 0.58);
+        --boot-track: rgba(32, 28, 24, 0.12);
+      }
+
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+        --boot-canvas: #171719;
+        --boot-ink: #f5f1eb;
+        --boot-muted: rgba(245, 241, 235, 0.62);
+        --boot-track: rgba(255, 255, 255, 0.14);
+      }
+
+      html,
+      body,
+      #root {
+        min-width: 320px;
+        min-height: 100%;
+        background: var(--boot-canvas);
+        color: var(--boot-ink);
+      }
+
+      body {
+        margin: 0;
+      }
+
+      .app-bootstrap {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        gap: 16px;
+        padding: 24px;
+        background: var(--boot-canvas);
+        color: var(--boot-ink);
+        font: 600 13px/1.4 system-ui, sans-serif;
+        text-align: center;
+      }
+
+      .app-bootstrap strong {
+        font-size: 16px;
+        letter-spacing: -0.02em;
+      }
+
+      .app-bootstrap span {
+        color: var(--boot-muted);
+      }
+
+      .app-bootstrap-progress {
+        width: min(260px, 68vw);
+        height: 2px;
+        overflow: hidden;
+        background: var(--boot-track);
+      }
+
+      .app-bootstrap-progress::after {
+        display: block;
+        width: 46%;
+        height: 100%;
+        background: #e4502a;
+        animation: app-bootstrap-progress 1.2s ease-in-out infinite;
+        content: "";
+      }
+
+      @keyframes app-bootstrap-progress {
+        from {
+          transform: translateX(-110%);
+        }
+        to {
+          transform: translateX(230%);
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .app-bootstrap-progress::after {
+          width: 68%;
+          animation: none;
+        }
+      }
+    </style>
+    <script src="/theme-boot.js"></script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main class="app-bootstrap" role="status" aria-live="polite">
+        <strong>Restaurant OS</strong>
+        <span>Preparando sua operação</span>
+        <span class="app-bootstrap-progress" aria-hidden="true"></span>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

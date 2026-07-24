@@ -23,26 +23,30 @@
  * (--bg claro #f5f6f8) vazava uma moldura clara no dark. Especificidade
  * html[data-theme] vence o `html { background }` legado independente da ordem.
  */
-html[data-theme="dark"] {
+html[data-theme="dark"],
+html[data-theme="dark"] body,
+html[data-theme="dark"] #root {
   background-color: #171719;
 }
 
-html[data-theme="light"] {
+html[data-theme="light"],
+html[data-theme="light"] body,
+html[data-theme="light"] #root {
   background-color: #f3efe7;
 }
 
-::view-transition-image-pair(root) {
+html.ros-theme-transition::view-transition-image-pair(root) {
   isolation: isolate;
 }
 
 /* O snapshot antigo recua com calma — nunca pisca, nunca some de repente. */
-::view-transition-old(root) {
+html.ros-theme-transition::view-transition-old(root) {
   animation: ros-theme-recede 520ms cubic-bezier(0.32, 0.72, 0, 1) both;
   mix-blend-mode: normal;
   z-index: 1;
 }
 
-::view-transition-new(root) {
+html.ros-theme-transition::view-transition-new(root) {
   animation: ros-theme-circle-reveal 520ms cubic-bezier(0.32, 0.72, 0, 1) both;
   mix-blend-mode: normal;
   z-index: 2;
@@ -88,8 +92,8 @@ html.ros-theme-fading :is([data-ui-version="2"], [data-ui-version="2"] *) {
 
 /* Reduced motion desliga os dois caminhos: troca de tema instantânea. */
 @media (prefers-reduced-motion: reduce) {
-  ::view-transition-old(root),
-  ::view-transition-new(root) {
+  html.ros-theme-transition::view-transition-old(root),
+  html.ros-theme-transition::view-transition-new(root) {
     animation: none !important;
   }
 

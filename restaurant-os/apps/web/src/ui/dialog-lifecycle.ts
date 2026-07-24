@@ -12,6 +12,7 @@ const FOCUSABLE_SELECTOR = [
 let bodyScrollLocks = 0;
 let bodyOverflowBeforeLock = "";
 let bodyOverscrollBeforeLock = "";
+let bodyPaddingRightBeforeLock = "";
 const activeDialogs: HTMLElement[] = [];
 const dialogRestoreTargets = new WeakMap<HTMLElement, HTMLElement | null>();
 
@@ -24,6 +25,16 @@ export function acquireBodyScrollLock() {
   if (bodyScrollLocks === 0) {
     bodyOverflowBeforeLock = document.body.style.overflow;
     bodyOverscrollBeforeLock = document.body.style.overscrollBehavior;
+    bodyPaddingRightBeforeLock = document.body.style.paddingRight;
+    const scrollbarWidth = Math.max(
+      0,
+      window.innerWidth - document.documentElement.clientWidth,
+    );
+    if (scrollbarWidth > 0) {
+      const currentPaddingRight =
+        Number.parseFloat(getComputedStyle(document.body).paddingRight) || 0;
+      document.body.style.paddingRight = `${currentPaddingRight + scrollbarWidth}px`;
+    }
     document.body.style.overflow = "hidden";
     document.body.style.overscrollBehavior = "none";
   }
@@ -37,6 +48,7 @@ export function acquireBodyScrollLock() {
     if (bodyScrollLocks === 0) {
       document.body.style.overflow = bodyOverflowBeforeLock;
       document.body.style.overscrollBehavior = bodyOverscrollBeforeLock;
+      document.body.style.paddingRight = bodyPaddingRightBeforeLock;
     }
   };
 }

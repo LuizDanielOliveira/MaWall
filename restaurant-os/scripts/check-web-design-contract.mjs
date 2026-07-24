@@ -118,8 +118,10 @@ const contracts = [
     "desktop login viewport lock",
   ],
   [
-    shellCss.includes("--ros-sidebar-collapsed: 104px"),
-    "premium collapsed navigation rail",
+    shellCss.includes("--ros-rail-w: 80px") &&
+      shellCss.includes(".ros-nav-v3 .ros-flyout") &&
+      shellCss.includes(".ros-nav-v3 .ros-modules"),
+    "three-level navigation geometry",
   ],
   [
     designGuard.includes("the application topbar owns the H1"),

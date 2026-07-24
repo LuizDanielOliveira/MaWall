@@ -1708,6 +1708,97 @@
   background: var(--ros-info);
 }
 
+.ros-nav-v3 .ros-command-palette-loading {
+  position: fixed;
+  inset: 0;
+  z-index: 1600;
+  display: grid;
+  place-items: start center;
+  padding-top: 12vh;
+  background: var(--ros-overlay);
+}
+
+.ros-nav-v3 .ros-command-palette-loading > div {
+  display: flex;
+  width: min(600px, calc(100vw - 32px));
+  min-height: 56px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-lg);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text-muted);
+  box-shadow: var(--ros-shadow-lg);
+  font-size: 13px;
+}
+
+.ros-nav-v3 .ros-command-palette-loading svg {
+  color: var(--ros-brand);
+}
+
+.ros-nav-v3 .ros-command-palette-notice {
+  position: fixed;
+  top: 84px;
+  left: 50%;
+  z-index: 1599;
+  display: flex;
+  width: min(460px, calc(100vw - 32px));
+  min-height: 48px;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 12px;
+  transform: translateX(-50%);
+  border: 1px solid var(--ros-border);
+  border-radius: 12px;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text-muted);
+  box-shadow: var(--ros-shadow-md);
+  font-size: 12.5px;
+}
+
+.ros-nav-v3 .ros-command-palette-notice > span {
+  flex: 1;
+}
+
+.ros-nav-v3 .ros-command-palette-buffer {
+  width: min(160px, 36vw);
+  min-width: 96px;
+  min-height: 32px;
+  padding: 0 9px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 9px;
+  outline: none;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+}
+
+.ros-nav-v3 .ros-command-palette-buffer:focus-visible {
+  border-color: var(--ros-brand);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ros-brand) 22%, transparent);
+}
+
+.ros-nav-v3 .ros-command-palette-notice > svg {
+  color: var(--ros-brand);
+}
+
+.ros-nav-v3 .ros-command-palette-notice.is-error > svg {
+  color: var(--ros-danger);
+}
+
+.ros-nav-v3 .ros-command-palette-notice button {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 9px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 680;
+}
+
 /* ---- Nível 2: sidebar contextual (overlay — nunca empurra o conteúdo) ---- */
 .ros-nav-v3 .ros-flyout-backdrop {
   position: fixed;

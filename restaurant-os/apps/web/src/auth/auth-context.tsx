@@ -31,13 +31,29 @@ const COOKIE_SESSION = "cookie";
 /** Cross-fade cinematografico entre login e dashboard (View Transitions API). */
 function withViewTransition(update: () => void) {
   const doc = document as Document & {
-    startViewTransition?: (cb: () => void) => void;
+    startViewTransition?: (cb: () => void) => {
+      finished?: Promise<unknown>;
+    };
   };
   const reduce =
     typeof window !== "undefined" &&
     window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   if (doc.startViewTransition && !reduce) {
-    doc.startViewTransition(() => flushSync(update));
+    const root = document.documentElement;
+    const transitionClass = "ros-auth-transition";
+    const cleanup = () => root.classList.remove(transitionClass);
+    root.classList.add(transitionClass);
+    try {
+      const transition = doc.startViewTransition(() => flushSync(update));
+      if (transition.finished) {
+        void transition.finished.then(cleanup, cleanup);
+      } else {
+        window.setTimeout(cleanup, 680);
+      }
+    } catch {
+      cleanup();
+      update();
+    }
   } else {
     update();
   }
@@ -124,10 +140,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const currentUser = await api.me();
         if (!active) return;
         authenticatedRef.current = true;
-        withViewTransition(() => {
-          setUser(currentUser);
-          setToken(COOKIE_SESSION);
-        });
+        // Session restore still sits behind the fullscreen boot. Updating it
+        // directly avoids snapshotting that boot into an auth transition.
+        setUser(currentUser);
+        setToken(COOKIE_SESSION);
       } catch {
         if (!active) return;
         authenticatedRef.current = false;

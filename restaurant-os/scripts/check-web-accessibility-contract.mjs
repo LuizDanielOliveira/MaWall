@@ -236,8 +236,10 @@ const contracts = [
     "dynamic floor camera, dock and mobile viewport audit",
   ],
   [
-    browserQuality.includes("collapsed-sidebar-proportion"),
-    "dynamic collapsed navigation audit",
+    browserQuality.includes("primary-navigation-rail") &&
+      browserQuality.includes("contextual-navigation-flyout") &&
+      browserQuality.includes("modules-center-dialog"),
+    "dynamic three-level navigation audit",
   ],
   [
     browserQuality.includes("alerts-bell-composition"),

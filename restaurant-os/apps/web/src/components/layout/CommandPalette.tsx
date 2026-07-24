@@ -89,6 +89,7 @@ const ORDER_STATUS_FALLBACK: Record<OrderStatus, string> = {
 export function CommandPalette({
   token,
   open,
+  initialTerm = "",
   onClose,
   sections,
   onNavigate,
@@ -97,6 +98,7 @@ export function CommandPalette({
 }: {
   token: string | null;
   open: boolean;
+  initialTerm?: string;
   onClose: () => void;
   sections: CommandSectionEntry[];
   onNavigate: (sectionId: string) => void;
@@ -106,7 +108,7 @@ export function CommandPalette({
   const { t } = useTranslation();
   const listboxId = useId();
   const listRef = useRef<HTMLDivElement | null>(null);
-  const [term, setTerm] = useState("");
+  const [term, setTerm] = useState(initialTerm);
   const [debouncedTerm, setDebouncedTerm] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
 

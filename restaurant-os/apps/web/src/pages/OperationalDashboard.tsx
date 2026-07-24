@@ -122,6 +122,54 @@ const TableOperationModal = lazy(() =>
   ),
 );
 
+const sectionModuleLoaders: Partial<
+  Record<AppSection, () => Promise<unknown>>
+> = {
+  kitchen: () => import("../kds/KdsSection"),
+  bar: () => import("../kds/KdsSection"),
+  orders: () => import("../components/orders/OrdersCenter"),
+  billing: () => import("../components/billing/BillingCenter"),
+  cash: () => import("../components/cash/CashCenter"),
+  menu: () => import("../components/menu/MenuCenter"),
+  inventory: () => import("../components/inventory/InventoryCenter"),
+  customers: () => import("../components/customers/CustomersCenter"),
+  reservations: () => import("../components/reservations/ReservationsCenter"),
+  ai: () => import("../components/brain/BrainCenter"),
+  delivery: () => import("../components/delivery/RoutesDeliveries"),
+  alerts: () => import("../components/alerts/AlertsCenter"),
+  reports: () => import("../components/reports/ReportsCenter"),
+  integrations: () => import("../components/integrations/IntegrationCenter"),
+  onboarding: () => import("../components/onboarding/OnboardingChecklist"),
+  settings: () => import("../components/settings/SettingsCenter"),
+};
+
+const warmedSectionModules = new Set<AppSection>();
+
+function shouldWarmSectionModules() {
+  const connection = (
+    navigator as Navigator & {
+      connection?: { effectiveType?: string; saveData?: boolean };
+    }
+  ).connection;
+  return (
+    !connection?.saveData &&
+    connection?.effectiveType !== "slow-2g" &&
+    connection?.effectiveType !== "2g"
+  );
+}
+
+function warmSectionModule(section: AppSection) {
+  const load = sectionModuleLoaders[section];
+  if (!load || warmedSectionModules.has(section) || !shouldWarmSectionModules()) {
+    return;
+  }
+
+  warmedSectionModules.add(section);
+  void load().catch(() => {
+    warmedSectionModules.delete(section);
+  });
+}
+
 // Permissions that unlock each sidebar section (any one is enough).
 const sectionPermissions: Partial<Record<AppSection, string[]>> = {
   floor: ["floor_map.view", "table.view"],
@@ -267,9 +315,48 @@ export function OperationalDashboard() {
     [navigateDashboard],
   );
 
+  const handleSectionIntent = useCallback((section: AppSection) => {
+    warmSectionModule(section);
+  }, []);
+
+  useEffect(() => {
+    const candidates = (["kitchen", "orders"] as AppSection[]).filter(
+      (section) => visibleSections.includes(section) && section !== activeSection,
+    );
+    if (candidates.length === 0 || !shouldWarmSectionModules()) return;
+
+    const idleWindow = window as Window & {
+      cancelIdleCallback?: (id: number) => void;
+      requestIdleCallback?: (
+        callback: () => void,
+        options?: { timeout: number },
+      ) => number;
+    };
+    const warmFrequentDestinations = () => {
+      for (const section of candidates) warmSectionModule(section);
+    };
+
+    if (idleWindow.requestIdleCallback) {
+      const idleId = idleWindow.requestIdleCallback(warmFrequentDestinations, {
+        timeout: 1_800,
+      });
+      return () => idleWindow.cancelIdleCallback?.(idleId);
+    }
+
+    const timer = window.setTimeout(warmFrequentDestinations, 900);
+    return () => window.clearTimeout(timer);
+  }, [activeSection, visibleSections]);
+
+  const overviewActive = activeSection === "overview";
+  const productDataRequired =
+    tableServiceOpen ||
+    ["overview", "floor", "tables"].includes(activeSection);
+
   const tablesQuery = useQuery({
     queryKey: ["tables"],
     queryFn: () => api.tables(token as string),
+    // Mesas alimentam o badge operacional de cobrança em todas as rotas.
+    // O fetch segue em background; apenas floor/tables aguardam seu loading.
     enabled: Boolean(token && permissions.includes("table.view")),
     refetchInterval: connected ? false : 3_000,
   });
@@ -277,13 +364,18 @@ export function OperationalDashboard() {
   const productsQuery = useQuery({
     queryKey: ["products"],
     queryFn: () => api.products(token as string),
-    enabled: Boolean(token && permissions.includes("product.view")),
+    enabled: Boolean(
+      token && permissions.includes("product.view") && productDataRequired,
+    ),
+    staleTime: 1000 * 60 * 5,
   });
 
   const sessionsQuery = useQuery({
     queryKey: ["table-sessions", "open"],
     queryFn: () => api.openSessions(token as string),
-    enabled: Boolean(token && permissions.includes("table.view")),
+    enabled: Boolean(
+      token && permissions.includes("table.view") && overviewActive,
+    ),
     refetchInterval: connected ? false : 3_000,
   });
 
@@ -304,7 +396,9 @@ export function OperationalDashboard() {
   const cashCurrentQuery = useQuery({
     queryKey: ["cash-register-current"],
     queryFn: () => api.cashRegisterCurrent(token as string),
-    enabled: Boolean(token && permissions.includes("cash_register.view")),
+    enabled: Boolean(
+      token && permissions.includes("cash_register.view") && overviewActive,
+    ),
     refetchInterval: connected ? false : 5_000,
   });
 
@@ -316,7 +410,10 @@ export function OperationalDashboard() {
         page: 1,
         limit: 1,
       }),
-    enabled: Boolean(token && permissions.includes("cash_register.view")),
+    enabled: Boolean(
+      token && permissions.includes("cash_register.view") && overviewActive,
+    ),
+    staleTime: 1000 * 60,
     refetchInterval: connected ? false : 10_000,
   });
 
@@ -624,7 +721,11 @@ export function OperationalDashboard() {
   }
 
   function renderActiveSection() {
-    if (permissions.includes("table.view") && tablesQuery.isLoading) {
+    if (
+      permissions.includes("table.view") &&
+      tablesQuery.isLoading &&
+      (activeSection === "floor" || activeSection === "tables")
+    ) {
       return <LoadingPanel label={t("overview.loading.operation")} />;
     }
 
@@ -941,6 +1042,7 @@ export function OperationalDashboard() {
       <AppShell
         activeSection={activeSection}
         onSectionChange={setActiveSection}
+        onSectionIntent={handleSectionIntent}
         availableSections={visibleSections}
         profileLabel={operationalProfile.label}
         focused={operationalProfile.focused}
@@ -970,7 +1072,9 @@ export function OperationalDashboard() {
           fallback={<LoadingPanel label={t("overview.loading.area")} />}
         >
           <div
+            key={activeSection}
             className={`app-section-swap${sectionPending ? " is-pending" : ""}`}
+            aria-busy={sectionPending}
           >
             {renderActiveSection()}
           </div>

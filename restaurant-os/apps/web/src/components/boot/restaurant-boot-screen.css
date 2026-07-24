@@ -1,4 +1,12 @@
 .ros-boot-screen {
+  --ros-boot-canvas: #f4f1ea;
+  --ros-boot-ink: #1a160f;
+  --ros-boot-muted: #6b6153;
+  --ros-boot-grid-ink: rgb(26 22 15 / 10%);
+  --ros-boot-ghost: rgb(26 22 15 / 4%);
+  --ros-boot-border: rgb(26 22 15 / 13%);
+  --ros-boot-track: rgb(26 22 15 / 11%);
+
   position: fixed;
   inset: 0;
   z-index: 9999;
@@ -11,8 +19,18 @@
   overflow: hidden;
   contain: strict;
   isolation: isolate;
-  background: #f4f1ea;
-  color: #1a160f;
+  background: var(--ros-boot-canvas);
+  color: var(--ros-boot-ink);
+}
+
+[data-theme="dark"] .ros-boot-screen {
+  --ros-boot-canvas: #171719;
+  --ros-boot-ink: #f5f1eb;
+  --ros-boot-muted: rgb(245 241 235 / 66%);
+  --ros-boot-grid-ink: rgb(245 241 235 / 8%);
+  --ros-boot-ghost: rgb(255 107 74 / 5%);
+  --ros-boot-border: rgb(255 255 255 / 12%);
+  --ros-boot-track: rgb(255 255 255 / 13%);
 }
 
 .ros-boot-grid {
@@ -20,7 +38,16 @@
   inset: 0;
   z-index: -1;
   opacity: 0.46;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'%3E%3Cpath d='M0 0H72M0 0V72' fill='none' stroke='%231a160f' stroke-opacity='.1'/%3E%3C/svg%3E");
+  background-image: linear-gradient(
+      to right,
+      var(--ros-boot-grid-ink) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      var(--ros-boot-grid-ink) 1px,
+      transparent 1px
+    );
   background-size: 72px 72px;
   clip-path: polygon(0 0, 72% 0, 55% 100%, 0 100%);
 }
@@ -30,7 +57,7 @@
   top: -14vw;
   right: -3vw;
   z-index: -1;
-  color: rgb(26 22 15 / 4%);
+  color: var(--ros-boot-ghost);
   content: "OS";
   font: 800 clamp(190px, 36vw, 620px)/1 var(--ros-font-display, sans-serif);
   letter-spacing: -0.12em;
@@ -47,7 +74,7 @@
   width: 42px;
   height: 42px;
   padding: 8px;
-  border: 1px solid rgb(26 22 15 / 13%);
+  border: 1px solid var(--ros-boot-border);
   border-radius: 14px;
   background: #e4502a;
   fill: #ffffff;
@@ -67,7 +94,7 @@
 
 .ros-boot-brand small {
   margin-top: 4px;
-  color: #6b6153;
+  color: var(--ros-boot-muted);
   font: 760 8px/1 var(--ros-font-ui, sans-serif);
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -171,7 +198,7 @@
 .ros-boot-stage h1 {
   max-width: 610px;
   margin: 0;
-  color: #1a160f;
+  color: var(--ros-boot-ink);
   font: 760 clamp(40px, 6vw, 78px)/0.94 var(--ros-font-display, sans-serif);
   letter-spacing: -0.065em;
   text-wrap: balance;
@@ -180,7 +207,7 @@
 .ros-boot-detail {
   max-width: 470px;
   margin: 19px 0 0;
-  color: #6b6153;
+  color: var(--ros-boot-muted);
   font: 520 clamp(13px, 1.25vw, 16px)/1.55 var(--ros-font-ui, sans-serif);
 }
 
@@ -189,7 +216,7 @@
   height: 2px;
   margin-top: 34px;
   overflow: hidden;
-  background: rgb(26 22 15 / 11%);
+  background: var(--ros-boot-track);
 }
 
 .ros-boot-progress span {
@@ -206,7 +233,7 @@
   grid-template-columns: 1fr auto 1fr;
   align-items: end;
   gap: 24px;
-  color: #6b6153;
+  color: var(--ros-boot-muted);
   font: 720 8px/1 var(--ros-font-ui, sans-serif);
   letter-spacing: 0.16em;
   text-transform: uppercase;

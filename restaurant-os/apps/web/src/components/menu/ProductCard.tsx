@@ -45,7 +45,12 @@ export function ProductCard({
     <article className={cardClassName} onClick={onSelect}>
       <div className="menu-product-image">
         {product.imageUrl ? (
-          <img src={product.imageUrl} alt="" />
+          <img
+            src={product.imageUrl}
+            alt=""
+            loading="lazy"
+            decoding="async"
+          />
         ) : (
           <ImageOff size={17} />
         )}

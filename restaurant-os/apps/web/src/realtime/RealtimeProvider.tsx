@@ -45,21 +45,32 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   const { token } = useAuth();
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<RealtimeStatus>("idle");
-  const [events, setEvents] = useState<RealtimeEvent[]>([]);
   const [lastEventAt, setLastEventAt] = useState<string | null>(null);
   const [lastDisconnectReason, setLastDisconnectReason] = useState<
     string | null
   >(null);
   const [transport, setTransport] = useState<string | null>(null);
   const pendingEventsRef = useRef(new Set<string>());
+  const eventsRef = useRef<RealtimeEvent[]>([]);
+  const lastEventRenderAtRef = useRef(0);
+  const lastEventRenderTimerRef = useRef<number | null>(null);
+  const pendingLastEventAtRef = useRef<string | null>(null);
   const invalidateTimerRef = useRef<number | null>(null);
   const socketRef = useRef<Socket | null>(null);
 
   useEffect(() => {
     if (!token) {
+      if (lastEventRenderTimerRef.current !== null) {
+        window.clearTimeout(lastEventRenderTimerRef.current);
+        lastEventRenderTimerRef.current = null;
+      }
       setStatus("idle");
       setTransport(null);
+      setLastEventAt(null);
       setLastDisconnectReason(null);
+      eventsRef.current = [];
+      lastEventRenderAtRef.current = 0;
+      pendingLastEventAtRef.current = null;
       return;
     }
 
@@ -85,6 +96,33 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
 
       if (invalidateTimerRef.current === null) {
         invalidateTimerRef.current = window.setTimeout(flushInvalidations, 50);
+      }
+    };
+
+    const flushEventRender = () => {
+      lastEventRenderTimerRef.current = null;
+      const pendingLastEventAt = pendingLastEventAtRef.current;
+      pendingLastEventAtRef.current = null;
+      if (cancelled || !pendingLastEventAt) return;
+      lastEventRenderAtRef.current = Date.now();
+      setLastEventAt(pendingLastEventAt);
+    };
+
+    const scheduleEventRender = (emittedAt: string) => {
+      pendingLastEventAtRef.current = emittedAt;
+      const elapsed = Date.now() - lastEventRenderAtRef.current;
+      if (elapsed >= 1_000) {
+        if (lastEventRenderTimerRef.current !== null) {
+          window.clearTimeout(lastEventRenderTimerRef.current);
+        }
+        flushEventRender();
+        return;
+      }
+      if (lastEventRenderTimerRef.current === null) {
+        lastEventRenderTimerRef.current = window.setTimeout(
+          flushEventRender,
+          1_000 - elapsed,
+        );
       }
     };
 
@@ -159,11 +197,11 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
             console.info("[realtime:event]", event, payload);
           }
 
-          setLastEventAt(emittedAt);
-          setEvents((current) => [
+          eventsRef.current = [
             { event, emittedAt, data: payload?.data },
-            ...current.slice(0, 39),
-          ]);
+            ...eventsRef.current.slice(0, 39),
+          ];
+          scheduleEventRender(emittedAt);
           scheduleInvalidation(event);
         };
 
@@ -222,6 +260,11 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
         window.clearTimeout(invalidateTimerRef.current);
         flushInvalidations();
       }
+      if (lastEventRenderTimerRef.current !== null) {
+        window.clearTimeout(lastEventRenderTimerRef.current);
+        lastEventRenderTimerRef.current = null;
+      }
+      pendingLastEventAtRef.current = null;
 
       disposeSocket?.();
       socket = null;
@@ -235,7 +278,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       connected: status === "connected",
       connecting: status === "connecting",
       status,
-      events,
+      events: eventsRef.current,
       lastEventAt,
       lastDisconnectReason,
       transport,
@@ -246,7 +289,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
         socket.connect();
       },
     }),
-    [events, lastDisconnectReason, lastEventAt, status, transport],
+    [lastDisconnectReason, lastEventAt, status, transport],
   );
 
   return (

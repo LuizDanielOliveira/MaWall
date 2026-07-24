@@ -119,7 +119,11 @@ test("modules center owns initial focus and restores it without fighting route n
   );
   assert.match(
     appShellSource,
-    /modulesOpenerRef\.current;\s*if \(opener\?\.isConnected\) opener\.focus\(\{ preventScroll: true \}\);/,
+    /const closeModules = useCallback\(\(\) => \{[\s\S]*?modulesOpenerRef\.current;[\s\S]*?setModulesOpen\(false\);[\s\S]*?restoreFocusAfterOverlayClose\(opener\)/,
+  );
+  assert.match(
+    appShellSource,
+    /function restoreFocusAfterOverlayClose[\s\S]*?window\.requestAnimationFrame/,
   );
   assert.match(appShellSource, /ref=\{modulesCloseRef\}/);
   // Selecionar uma rota fecha todas as superfícies antes de navegar.

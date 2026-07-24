@@ -240,7 +240,7 @@ async function main() {
             "table primary action opens its operational modal",
             "free and occupied table flows use the v2 modal surface",
             "MFA fits every viewport without global page scrolling",
-            "collapsed sidebar preserves premium proportions and icon containment",
+            "three-level navigation preserves rail proportions, containment and dialog bounds",
             "alert bell badge and dropdown stay inside their composition",
             "delivery uses vector vehicle markers without emoji",
             "delivery courier action opens its accessible modal",
@@ -1707,12 +1707,6 @@ function authenticatedQualityFixtureScript() {
   const serialized = JSON.stringify(fixtures);
   return `
     (() => {
-      // Start every authenticated route from the same shell preference. The
-      // interaction audit deliberately collapses the sidebar afterwards, but
-      // that persisted state must not leak into the next screenshot.
-      try {
-        globalThis.localStorage.setItem("ros-sidebar-collapsed", "false");
-      } catch {}
       const fixtures = ${serialized};
       fixtures["/api/auth/me"].isSuperAdmin = globalThis.location.pathname.startsWith("/platform");
       const nativeFetch = globalThis.fetch.bind(globalThis);
@@ -3006,105 +3000,331 @@ async function browserInteractionAudit(pathname) {
       bellButton.click();
     }
 
-    if (window.innerWidth >= 821) {
-      const collapse = document.querySelector(".ros-sidebar-collapse");
-      if (!(collapse instanceof HTMLElement)) {
-        failures.push("desktop shell exposes no sidebar collapse control");
+    if (window.innerWidth > 760) {
+      const rail = document.querySelector(".ros-rail");
+      const shell = document.querySelector(".ros-operations-shell");
+      const main = document.querySelector(".app-main");
+      const expand = document.querySelector(
+        '.ros-rail [data-nav-flyout="trigger"]',
+      );
+      const modulesTrigger = document.querySelector(
+        '.ros-rail [data-modules="trigger"]',
+      );
+      const paletteTrigger = document.querySelector(
+        '.ros-rail [data-command-palette="trigger"]',
+      );
+      if (!(rail instanceof HTMLElement)) {
+        failures.push("desktop shell exposes no primary navigation rail");
       } else {
-        const shell = document.querySelector(".ros-operations-shell");
-        if (!shell?.classList.contains("is-sidebar-collapsed")) {
-          collapse.click();
-          await waitFor(() =>
-            document
-              .querySelector(".ros-operations-shell")
-              ?.classList.contains("is-sidebar-collapsed"),
-          );
-        }
-        const sidebar = document.querySelector(".ros-sidebar");
-        const collapsedNav = document.querySelector(".ros-collapsed-nav");
-        const legacyNav = document.querySelector(".ros-sidebar > .app-nav");
-        const moreTrigger = document.querySelector(
-          '[data-sidebar-more="trigger"]',
-        );
-        const sidebarRect = rect(sidebar);
-        const footerRect = rect(document.querySelector(".sidebar-footer"));
+        const railRect = rect(rail);
+        const mainRectBeforeOverlay = rect(main);
+        const railWidthToken =
+          shell instanceof HTMLElement
+            ? Number.parseFloat(
+                getComputedStyle(shell).getPropertyValue("--ros-rail-w"),
+              )
+            : Number.NaN;
         const iconRects = [
-          ...document.querySelectorAll(".ros-sidebar .app-nav-icon"),
+          ...rail.querySelectorAll(".ros-rail-link, .ros-rail-btn"),
         ]
           .map(rect)
           .filter(Boolean);
         const iconsContained = Boolean(
-          sidebarRect &&
+          railRect &&
           iconRects.every(
             (iconRect) =>
-              iconRect.left >= sidebarRect.left - 1 &&
-              iconRect.right <= sidebarRect.right + 1,
+              iconRect.left >= railRect.left - 1 &&
+              iconRect.right <= railRect.right + 1,
           ),
         );
         result.checks.push({
-          name: "collapsed-sidebar-proportion",
-          sidebarRect,
-          footerRect,
+          name: "primary-navigation-rail",
+          railRect,
+          railWidthToken,
           iconsContained,
           iconCount: iconRects.length,
-          collapsedNavRect: rect(collapsedNav),
-          legacyNavScroll:
-            legacyNav instanceof HTMLElement
-              ? {
-                  clientHeight: legacyNav.clientHeight,
-                  scrollHeight: legacyNav.scrollHeight,
-                  overflowY: getComputedStyle(legacyNav).overflowY,
-                }
-              : null,
-          moreTriggerVisible:
-            moreTrigger instanceof HTMLElement &&
-            moreTrigger.getBoundingClientRect().width >= 44 &&
-            moreTrigger.getBoundingClientRect().height >= 44,
+          expandRect: rect(expand),
+          modulesTriggerRect: rect(modulesTrigger),
         });
-        if (!sidebarRect || sidebarRect.width < 92 || sidebarRect.width > 112) {
-          failures.push(
-            `collapsed sidebar width is outside the 92-112px premium rail (${sidebarRect?.width ?? 0}px)`,
-          );
-        }
-        if (!iconsContained)
-          failures.push("collapsed sidebar clips navigation icons");
-        if (!(collapsedNav instanceof HTMLElement)) {
-          failures.push("collapsed sidebar exposes no fixed shortcut rail");
-        }
-        if (!(moreTrigger instanceof HTMLElement)) {
-          failures.push("collapsed sidebar exposes no More navigation control");
-        } else {
-          moreTrigger.click();
-          const morePanel = await waitFor(() =>
-            document.querySelector('[data-sidebar-more="panel"]'),
-          );
-          const morePanelRect = rect(morePanel);
-          result.checks.push({
-            name: "collapsed-sidebar-more-panel",
-            morePanelRect,
-          });
-          if (
-            !morePanelRect ||
-            morePanelRect.left < -1 ||
-            morePanelRect.right > window.innerWidth + 1 ||
-            morePanelRect.top < -1 ||
-            morePanelRect.bottom > window.innerHeight + 1
-          ) {
-            failures.push("collapsed sidebar More panel escapes the viewport");
-          }
-          moreTrigger.click();
-        }
         if (
-          legacyNav instanceof HTMLElement &&
-          (legacyNav.clientHeight > 0 ||
-            getComputedStyle(legacyNav).overflowY === "scroll")
+          !railRect ||
+          !Number.isFinite(railWidthToken) ||
+          Math.abs(railRect.width - railWidthToken) > 2
         ) {
           failures.push(
-            "collapsed sidebar keeps the legacy scrollbar beside icons",
+            `primary navigation rail does not match its responsive width token (${railRect?.width ?? 0}px versus ${railWidthToken}px)`,
           );
         }
-        if (footerRect && footerRect.bottom > window.innerHeight + 1) {
-          failures.push("collapsed sidebar footer is below the viewport");
+        if (!railRect || Math.abs(railRect.height - window.innerHeight) > 2) {
+          failures.push("primary navigation rail does not span the viewport");
+        }
+        if (!iconsContained)
+          failures.push("primary navigation rail clips navigation controls");
+        if (iconRects.length < 3) {
+          failures.push("primary navigation rail exposes too few shortcuts");
+        }
+        if (
+          iconRects.some(
+            (controlRect) =>
+              controlRect.width < 42 || controlRect.height < 42,
+          )
+        ) {
+          failures.push(
+            "primary navigation rail exposes a control below its compact 42px floor",
+          );
+        }
+
+        if (!(expand instanceof HTMLElement)) {
+          failures.push("desktop navigation exposes no contextual flyout control");
+        } else {
+          expand.click();
+          const flyout = await waitFor(() =>
+            document.querySelector('.ros-flyout[role="dialog"][aria-modal="true"]'),
+          );
+          await settle();
+          const flyoutRect = rect(flyout);
+          const mainRectWithFlyout = rect(main);
+          const flyoutFocusInside = Boolean(
+            flyout instanceof HTMLElement &&
+              flyout.contains(document.activeElement),
+          );
+          const backgroundInert =
+            rail.hasAttribute("inert") &&
+            (main instanceof HTMLElement ? main.hasAttribute("inert") : false);
+          result.checks.push({
+            name: "contextual-navigation-flyout",
+            flyoutRect,
+            mainRectWithFlyout,
+            flyoutFocusInside,
+            backgroundInert,
+            bodyLocked: document.body.style.overflow === "hidden",
+          });
+          if (
+            !flyoutRect ||
+            flyoutRect.left < -1 ||
+            flyoutRect.right > window.innerWidth + 1 ||
+            flyoutRect.top < -1 ||
+            flyoutRect.bottom > window.innerHeight + 1
+          ) {
+            failures.push("contextual navigation flyout escapes the viewport");
+          }
+          if (!flyoutRect || Math.abs(flyoutRect.width - 272) > 2) {
+            failures.push(
+              `contextual navigation flyout width is outside its 272px contract (${flyoutRect?.width ?? 0}px)`,
+            );
+          }
+          if (
+            !mainRectBeforeOverlay ||
+            !mainRectWithFlyout ||
+            Math.abs(mainRectBeforeOverlay.x - mainRectWithFlyout.x) > 1 ||
+            Math.abs(mainRectBeforeOverlay.width - mainRectWithFlyout.width) > 1
+          ) {
+            failures.push("contextual navigation flyout shifts application content");
+          }
+          if (!flyoutFocusInside) {
+            failures.push("contextual navigation flyout does not receive focus");
+          }
+          if (!backgroundInert) {
+            failures.push(
+              "contextual navigation flyout does not make background content inert",
+            );
+          }
+          if (document.body.style.overflow !== "hidden") {
+            failures.push("contextual navigation flyout does not lock body scroll");
+          }
+          const flyoutClose = flyout?.querySelector(".ros-flyout-close");
+          if (!(flyoutClose instanceof HTMLElement)) {
+            failures.push("contextual navigation flyout exposes no close control");
+          } else {
+            flyoutClose.click();
+            await waitFor(() => !document.querySelector(".ros-flyout") || null);
+            await settle();
+            if (document.activeElement !== expand) {
+              failures.push(
+                "contextual navigation flyout does not restore opener focus",
+              );
+            }
+          }
+        }
+
+        if (!(modulesTrigger instanceof HTMLElement)) {
+          failures.push("desktop navigation exposes no modules center control");
+        } else {
+          if (!(paletteTrigger instanceof HTMLElement)) {
+            failures.push("desktop navigation exposes no command palette control");
+          } else {
+            // O segundo clique acontece na mesma tarefa, antes da Promise do
+            // import lazy poder resolver: a intenção mais recente deve vencer.
+            paletteTrigger.focus({ preventScroll: true });
+            paletteTrigger.click();
+          }
+          modulesTrigger.click();
+          const modulesPanel = await waitFor(() =>
+            document.querySelector(
+              '[data-modules="panel"][role="dialog"][aria-modal="true"]',
+            ),
+          );
+          await settle();
+          const modulesPanelRect = rect(modulesPanel);
+          const modulesFocusInside = Boolean(
+            modulesPanel instanceof HTMLElement &&
+              modulesPanel.contains(document.activeElement),
+          );
+          const modulesBackgroundInert =
+            rail.hasAttribute("inert") &&
+            (main instanceof HTMLElement ? main.hasAttribute("inert") : false);
+          const paletteStayedClosed =
+            !document.querySelector(".cmdp-dialog") &&
+            !document.querySelector(".ros-command-palette-notice");
+          result.checks.push({
+            name: "modules-center-dialog",
+            modulesPanelRect,
+            modulesFocusInside,
+            modulesBackgroundInert,
+            paletteStayedClosed,
+            bodyLocked: document.body.style.overflow === "hidden",
+          });
+          if (
+            !modulesPanelRect ||
+            modulesPanelRect.left < -1 ||
+            modulesPanelRect.right > window.innerWidth + 1 ||
+            modulesPanelRect.top < -1 ||
+            modulesPanelRect.bottom > window.innerHeight + 1
+          ) {
+            failures.push("modules center dialog escapes the viewport");
+          }
+          if (
+            !modulesPanelRect ||
+            Math.abs(modulesPanelRect.width - 640) > 2
+          ) {
+            failures.push(
+              `modules center width is outside its 640px desktop contract (${modulesPanelRect?.width ?? 0}px)`,
+            );
+          }
+          if (!modulesFocusInside) {
+            failures.push("modules center dialog does not receive focus");
+          }
+          if (!modulesBackgroundInert) {
+            failures.push("modules center does not make background content inert");
+          }
+          if (!paletteStayedClosed) {
+            failures.push(
+              "a superseded command palette request opens over the modules center",
+            );
+          }
+          if (document.body.style.overflow !== "hidden") {
+            failures.push("modules center dialog does not lock body scroll");
+          }
+          const modulesClose = modulesPanel?.querySelector(".ros-modules-close");
+          if (!(modulesClose instanceof HTMLElement)) {
+            failures.push("modules center dialog exposes no close control");
+          } else {
+            modulesClose.click();
+            await waitFor(
+              () => !document.querySelector('[data-modules="panel"]') || null,
+            );
+            await settle();
+            if (document.activeElement !== modulesTrigger) {
+              failures.push("modules center does not restore opener focus");
+            }
+            if (document.body.style.overflow === "hidden") {
+              failures.push("modules center does not release body scroll");
+            }
+          }
+        }
+
+        if (
+          expand instanceof HTMLElement &&
+          paletteTrigger instanceof HTMLElement
+        ) {
+          expand.click();
+          const flyout = await waitFor(() =>
+            document.querySelector('.ros-flyout[role="dialog"][aria-modal="true"]'),
+          );
+          await settle();
+          const flyoutSearch = flyout?.querySelector(".ros-flyout-search");
+          if (!(flyoutSearch instanceof HTMLElement)) {
+            failures.push("contextual navigation exposes no command palette action");
+          } else {
+            flyoutSearch.focus({ preventScroll: true });
+            flyoutSearch.click();
+            const paletteDialog = await waitFor(() => {
+              const candidate = document.querySelector(
+                '.cmdp-dialog[role="dialog"][aria-modal="true"]',
+              );
+              return isVisible(candidate) ? candidate : null;
+            });
+            await settle();
+            const paletteFocusInside = Boolean(
+              paletteDialog instanceof HTMLElement &&
+                paletteDialog.contains(document.activeElement),
+            );
+            const paletteBackgroundInert =
+              rail.hasAttribute("inert") &&
+              (main instanceof HTMLElement ? main.hasAttribute("inert") : false);
+            const flyoutReplaced = !document.querySelector(".ros-flyout");
+            result.checks.push({
+              name: "command-palette-dialog-lifecycle",
+              paletteFocusInside,
+              paletteBackgroundInert,
+              flyoutReplaced,
+              bodyLocked: document.body.style.overflow === "hidden",
+            });
+            if (!(paletteDialog instanceof HTMLElement)) {
+              failures.push("command palette lazy chunk does not open a dialog");
+            }
+            if (!paletteFocusInside) {
+              failures.push("command palette does not receive focus");
+            }
+            if (!paletteBackgroundInert) {
+              failures.push(
+                "command palette does not make background content inert",
+              );
+            }
+            if (!flyoutReplaced) {
+              failures.push("command palette remains stacked over the flyout");
+            }
+            if (document.body.style.overflow !== "hidden") {
+              failures.push("command palette does not lock body scroll");
+            }
+
+            const focusedElement =
+              document.activeElement instanceof HTMLElement
+                ? document.activeElement
+                : paletteDialog;
+            focusedElement?.dispatchEvent(
+              new KeyboardEvent("keydown", {
+                key: "Escape",
+                code: "Escape",
+                bubbles: true,
+                cancelable: true,
+              }),
+            );
+            const paletteClosed = await waitFor(
+              () => !document.querySelector(".cmdp-dialog") || null,
+            );
+            await settle();
+            const paletteFocusRestored = document.activeElement === expand;
+            const paletteBodyUnlocked =
+              document.body.style.overflow !== "hidden";
+            result.checks.push({
+              name: "command-palette-dialog-dismissal",
+              closed: Boolean(paletteClosed),
+              focusRestored: paletteFocusRestored,
+              bodyUnlocked: paletteBodyUnlocked,
+            });
+            if (!paletteClosed) {
+              failures.push("command palette does not close with Escape");
+            }
+            if (!paletteFocusRestored) {
+              failures.push(
+                "command palette does not restore the persistent flyout opener",
+              );
+            }
+            if (!paletteBodyUnlocked) {
+              failures.push("command palette does not release body scroll");
+            }
+          }
         }
       }
     }

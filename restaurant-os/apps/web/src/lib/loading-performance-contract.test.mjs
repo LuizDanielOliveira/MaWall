@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+const read = (relativePath) =>
+  readFile(new URL(relativePath, import.meta.url), "utf8");
+
+const [
+  indexHtml,
+  themeBoot,
+  bootStyles,
+  loadingPanel,
+  styles,
+  theme,
+  themeTransition,
+  loginStyles,
+  dashboard,
+  shell,
+  vite,
+] = await Promise.all([
+  read("../../index.html"),
+  read("../../public/theme-boot.js"),
+  read("../components/boot/restaurant-boot-screen.css"),
+  read("../pages/LoadingPanel.tsx"),
+  read("../styles.css"),
+  read("../design-system/v2/theme.ts"),
+  read("../design-system/v2/theme-transition.css"),
+  read("../login.css"),
+  read("../pages/OperationalDashboard.tsx"),
+  read("../components/layout/AppShell.tsx"),
+  read("../../vite.config.ts"),
+]);
+
+test("theme and a visible shell exist before the application module starts", () => {
+  const themeScript = indexHtml.indexOf('src="/theme-boot.js"');
+  const applicationModule = indexHtml.indexOf('src="/src/main.tsx"');
+
+  assert.ok(themeScript >= 0 && applicationModule > themeScript);
+  assert.match(indexHtml, /class="app-bootstrap"/);
+  assert.match(indexHtml, /prefers-color-scheme:\s*dark/);
+  assert.match(themeBoot, /localStorage\.getItem\(storageKey\)/);
+  assert.match(themeBoot, /root\.dataset\.theme = resolved/);
+  assert.match(themeBoot, /meta\[name="theme-color"\]/);
+});
+
+test("boot and route loading never inherit the legacy light panel", () => {
+  assert.match(bootStyles, /\[data-theme="dark"\] \.ros-boot-screen/);
+  assert.match(bootStyles, /background:\s*var\(--ros-boot-canvas\)/);
+  assert.doesNotMatch(loadingPanel, /className="panel loading-panel"/);
+  assert.match(loadingPanel, /className="route-loading"/);
+  assert.match(loadingPanel, /role="status"/);
+  assert.match(styles, /\.route-loading\s*\{[\s\S]*?color-mix/);
+  assert.match(
+    themeTransition,
+    /html\[data-theme="dark"\] body,[\s\S]*html\[data-theme="dark"\] #root/,
+  );
+});
+
+test("auth and theme view transitions own separate root snapshots", () => {
+  assert.match(theme, /ros-theme-transition/);
+  assert.match(
+    themeTransition,
+    /html\.ros-theme-transition::view-transition-old\(root\)/,
+  );
+  assert.match(
+    themeTransition,
+    /html\.ros-theme-transition::view-transition-new\(root\)/,
+  );
+  assert.match(
+    loginStyles,
+    /html\.ros-auth-transition::view-transition-old\(root\)/,
+  );
+  assert.match(
+    loginStyles,
+    /html\.ros-auth-transition::view-transition-new\(root\)/,
+  );
+  assert.doesNotMatch(themeTransition, /(?:^|\n)::view-transition-old\(root\)/);
+  assert.doesNotMatch(loginStyles, /(?:^|\n)::view-transition-old\(root\)/);
+});
+
+test("navigation warms likely chunks and unrelated routes do not wait for tables", () => {
+  assert.match(dashboard, /const sectionModuleLoaders/);
+  assert.match(dashboard, /warmSectionModule\(section\)/);
+  assert.match(dashboard, /requestIdleCallback/);
+  assert.match(dashboard, /onSectionIntent=\{handleSectionIntent\}/);
+  assert.match(
+    dashboard,
+    /activeSection === "floor" \|\| activeSection === "tables"/,
+  );
+  assert.match(shell, /scheduleSectionIntent\(section\.id\)/);
+  assert.match(shell, /onPointerLeave=\{cancelSectionIntent\}/);
+  assert.match(shell, /\}, 140\)/);
+  assert.match(shell, /const CommandPalette = lazy\(loadCommandPalette\)/);
+  assert.match(shell, /loadCommandPalette\(\)\.then\(/);
+  assert.match(shell, /\{paletteOpen && \(/);
+  assert.doesNotMatch(shell, /<Suspense fallback=\{null\}>/);
+  assert.match(shell, /className="ros-command-palette-loading"/);
+  assert.match(shell, /paletteLoadState === "error" \? "alert" : "status"/);
+  assert.match(shell, /setPaletteLoadState\("loading"\)/);
+  assert.match(shell, /setPaletteLoadState\("error"\)/);
+  assert.match(shell, /const cancelPendingPaletteLoad = useCallback/);
+  assert.match(shell, /paletteLoadRequestRef\.current \+= 1/);
+  assert.match(
+    shell,
+    /document\.addEventListener\("pointerdown", onPointer, true\)/,
+  );
+  assert.match(shell, /pendingPaletteQueryRef\.current \+= event\.key/);
+  assert.match(shell, /document\.addEventListener\("paste", onPaste, true\)/);
+  assert.match(shell, /useLayoutEffect\(\(\) => \{[\s\S]*paletteBufferRef/);
+  assert.match(shell, /className="ros-command-palette-buffer"/);
+  assert.match(shell, /event\.stopPropagation\(\)/);
+  assert.match(shell, /if \(paletteBufferComposingRef\.current\)/);
+  assert.match(shell, /onCompositionEnd=\{\(\) => \{/);
+  assert.match(shell, /data-command-palette="trigger"/);
+  assert.match(shell, /onClose=\{closePalette\}/);
+  assert.match(shell, /initialTerm=\{pendingPaletteQueryRef\.current\}/);
+  assert.match(shell, /suppressPaletteFocusRestoreRef\.current = true/);
+  assert.match(
+    shell,
+    /cancelPendingPaletteLoad\(\);\s*modulesOpenerRef\.current = event\.currentTarget/,
+  );
+  assert.match(vite, /theme-boot\\\.js/);
+  assert.match(vite, /assets\\\/pt-BR-/);
+});

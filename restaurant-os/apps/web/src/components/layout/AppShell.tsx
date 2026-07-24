@@ -33,8 +33,11 @@ import {
   X,
 } from "lucide-react";
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -60,8 +63,16 @@ import "../../features/shell/operations-shell-v2.css";
 import { RestaurantOsMark } from "../../design-system/v2/BrandMark";
 import { acquireBodyScrollLock } from "../../ui/dialog-lifecycle";
 import { trapTabKey } from "../../lib/focus-trap";
-import { CommandPalette } from "./CommandPalette";
 import { LiveShiftChip, type LiveConnectionState } from "./LiveShiftChip";
+
+const loadCommandPalette = () =>
+  import("./CommandPalette").then(({ CommandPalette }) => ({
+    default: CommandPalette,
+  }));
+const warmCommandPalette = () => {
+  void loadCommandPalette().catch(() => undefined);
+};
+const CommandPalette = lazy(loadCommandPalette);
 
 export type AppSection = DashboardSection;
 
@@ -78,6 +89,7 @@ export type NavBadge = { count: number; tone: NavBadgeTone };
 type AppShellProps = {
   activeSection: AppSection;
   onSectionChange: (section: AppSection) => void;
+  onSectionIntent?: (section: AppSection) => void;
   availableSections?: AppSection[];
   profileLabel?: string;
   focused?: boolean;
@@ -230,9 +242,16 @@ function storeSections(key: string, value: AppSection[]) {
   }
 }
 
+function restoreFocusAfterOverlayClose(target: HTMLElement | null) {
+  window.requestAnimationFrame(() => {
+    if (target?.isConnected) target.focus({ preventScroll: true });
+  });
+}
+
 export function AppShell({
   activeSection,
   onSectionChange,
+  onSectionIntent,
   availableSections,
   profileLabel,
   focused = false,
@@ -265,6 +284,9 @@ export function AppShell({
   const [flyoutOpen, setFlyoutOpen] = useState(false);
   const [modulesOpen, setModulesOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteLoadState, setPaletteLoadState] = useState<
+    "idle" | "loading" | "error"
+  >("idle");
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const [modulesSearch, setModulesSearch] = useState("");
@@ -297,8 +319,114 @@ export function AppShell({
   const themeHoldTimerRef = useRef<number | null>(null);
   const themeHoldFiredRef = useRef(false);
   const previousSectionRef = useRef(activeSection);
+  const sectionIntentTimerRef = useRef<number | null>(null);
+  const paletteLoadRequestRef = useRef(0);
+  const paletteOpenerRef = useRef<HTMLElement | null>(null);
+  const paletteBufferRef = useRef<HTMLInputElement | null>(null);
+  const paletteBufferComposingRef = useRef(false);
+  const paletteReadyRequestRef = useRef<number | null>(null);
+  const suppressPaletteFocusRestoreRef = useRef(false);
+  const pendingPaletteQueryRef = useRef("");
 
   const profileText = profileLabel ?? t("shell.profileFallback");
+
+  const cancelPendingPaletteLoad = useCallback((restoreFocus = false) => {
+    paletteLoadRequestRef.current += 1;
+    paletteReadyRequestRef.current = null;
+    paletteBufferComposingRef.current = false;
+    pendingPaletteQueryRef.current = "";
+    setPaletteLoadState("idle");
+    if (restoreFocus) {
+      restoreFocusAfterOverlayClose(paletteOpenerRef.current);
+    }
+  }, []);
+
+  const commitPaletteOpen = useCallback((request: number) => {
+    if (paletteLoadRequestRef.current !== request) return;
+    pendingPaletteQueryRef.current =
+      paletteBufferRef.current?.value ?? pendingPaletteQueryRef.current;
+    paletteReadyRequestRef.current = null;
+    paletteBufferComposingRef.current = false;
+    setPaletteLoadState("idle");
+    setPaletteOpen(true);
+  }, []);
+
+  const openPalette = useCallback(() => {
+    if (paletteOpen || paletteLoadState === "loading") return;
+    const activeElement =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    if (!activeElement?.closest(".ros-command-palette-notice")) {
+      let persistentOpener = activeElement;
+      if (flyoutRef.current?.contains(activeElement)) {
+        persistentOpener = flyoutOpenerRef.current;
+      } else if (modulesRef.current?.contains(activeElement)) {
+        persistentOpener = modulesOpenerRef.current;
+      } else if (userMenuRef.current?.contains(activeElement)) {
+        persistentOpener = userButtonRef.current;
+      } else if (themeMenuRef.current?.contains(activeElement)) {
+        persistentOpener = themeButtonRef.current;
+      }
+      paletteOpenerRef.current =
+        persistentOpener === document.body ? null : persistentOpener;
+    }
+    if (paletteLoadState !== "error") pendingPaletteQueryRef.current = "";
+    paletteReadyRequestRef.current = null;
+    paletteBufferComposingRef.current = false;
+    suppressPaletteFocusRestoreRef.current = false;
+    const request = paletteLoadRequestRef.current + 1;
+    paletteLoadRequestRef.current = request;
+    setModulesOpen(false);
+    setFlyoutOpen(false);
+    setUserMenuOpen(false);
+    setThemeMenuOpen(false);
+    setPaletteLoadState("loading");
+    void loadCommandPalette().then(
+      () => {
+        if (paletteLoadRequestRef.current !== request) return;
+        if (paletteBufferComposingRef.current) {
+          paletteReadyRequestRef.current = request;
+          return;
+        }
+        commitPaletteOpen(request);
+      },
+      () => {
+        if (paletteLoadRequestRef.current !== request) return;
+        setPaletteLoadState("error");
+        setPaletteOpen(false);
+        restoreFocusAfterOverlayClose(paletteOpenerRef.current);
+      },
+    );
+  }, [commitPaletteOpen, paletteLoadState, paletteOpen]);
+
+  const closePalette = useCallback(() => {
+    const opener = paletteOpenerRef.current;
+    setPaletteOpen(false);
+    setPaletteLoadState("idle");
+    paletteReadyRequestRef.current = null;
+    paletteBufferComposingRef.current = false;
+    pendingPaletteQueryRef.current = "";
+    window.requestAnimationFrame(() => {
+      const shouldRestore = !suppressPaletteFocusRestoreRef.current;
+      suppressPaletteFocusRestoreRef.current = false;
+      if (shouldRestore && opener?.isConnected) {
+        opener.focus({ preventScroll: true });
+      }
+    });
+  }, []);
+
+  const closeFlyout = useCallback(() => {
+    const opener = flyoutOpenerRef.current;
+    setFlyoutOpen(false);
+    restoreFocusAfterOverlayClose(opener);
+  }, []);
+
+  const closeModules = useCallback(() => {
+    const opener = modulesOpenerRef.current;
+    setModulesOpen(false);
+    restoreFocusAfterOverlayClose(opener);
+  }, []);
 
   // ----- Dados derivados ----------------------------------------------------
 
@@ -475,19 +603,138 @@ export function AppShell({
         setFlyoutOpen(false);
         setUserMenuOpen(false);
         setThemeMenuOpen(false);
-        setPaletteOpen(true);
+        openPalette();
         return;
       }
       if (!isTyping && event.key === "/") {
         event.preventDefault();
         setModulesOpen(false);
         setFlyoutOpen(false);
-        setPaletteOpen(true);
+        openPalette();
       }
     };
     window.addEventListener("keydown", openCommand);
     return () => window.removeEventListener("keydown", openCommand);
-  }, []);
+  }, [openPalette]);
+
+  useLayoutEffect(() => {
+    if (paletteLoadState !== "loading") return;
+    paletteBufferRef.current?.focus({ preventScroll: true });
+  }, [paletteLoadState]);
+
+  // A paleta carrega sob demanda sem bloquear o shell. Se o usuário escolher
+  // outra ação antes do chunk chegar, a intenção mais recente deve vencer.
+  useLayoutEffect(() => {
+    if (paletteOpen || paletteLoadState === "idle") return;
+    const onKey = (event: KeyboardEvent) => {
+      if (paletteLoadState === "error") {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        cancelPendingPaletteLoad(true);
+        return;
+      }
+      if (event.target === paletteBufferRef.current) {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          cancelPendingPaletteLoad(true);
+        } else if (event.key === "Tab") {
+          cancelPendingPaletteLoad();
+        }
+        return;
+      }
+      const target = event.target;
+      const isTyping =
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        (target instanceof HTMLElement && target.isContentEditable);
+      const reopensPalette =
+        ((event.ctrlKey || event.metaKey) &&
+          event.key.toLowerCase() === "k") ||
+        (!isTyping && event.key === "/");
+      if (
+        reopensPalette ||
+        ["Alt", "Control", "Meta", "Shift"].includes(event.key)
+      ) {
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        cancelPendingPaletteLoad(true);
+        return;
+      }
+      if (
+        event.key.length === 1 &&
+        !event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        pendingPaletteQueryRef.current += event.key;
+        if (paletteBufferRef.current) {
+          paletteBufferRef.current.value = pendingPaletteQueryRef.current;
+          paletteBufferRef.current.focus({ preventScroll: true });
+        }
+        return;
+      }
+      if (event.key === "Backspace") {
+        event.preventDefault();
+        event.stopPropagation();
+        pendingPaletteQueryRef.current =
+          pendingPaletteQueryRef.current.slice(0, -1);
+        if (paletteBufferRef.current) {
+          paletteBufferRef.current.value = pendingPaletteQueryRef.current;
+          paletteBufferRef.current.focus({ preventScroll: true });
+        }
+        return;
+      }
+      if (
+        ["ArrowDown", "ArrowUp", "End", "Enter", "Home"].includes(event.key)
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        paletteBufferRef.current?.focus({ preventScroll: true });
+        return;
+      }
+      cancelPendingPaletteLoad();
+    };
+    const onPaste = (event: ClipboardEvent) => {
+      if (
+        paletteLoadState !== "loading" ||
+        event.target === paletteBufferRef.current
+      ) {
+        return;
+      }
+      const text = event.clipboardData?.getData("text");
+      if (!text) return;
+      event.preventDefault();
+      event.stopPropagation();
+      pendingPaletteQueryRef.current += text;
+      if (paletteBufferRef.current) {
+        paletteBufferRef.current.value = pendingPaletteQueryRef.current;
+        paletteBufferRef.current.focus({ preventScroll: true });
+      }
+    };
+    const onPointer = (event: PointerEvent) => {
+      if (
+        paletteLoadState === "loading" &&
+        event.target !== paletteBufferRef.current
+      ) {
+        cancelPendingPaletteLoad();
+      }
+    };
+    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("paste", onPaste, true);
+    document.addEventListener("pointerdown", onPointer, true);
+    return () => {
+      document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("paste", onPaste, true);
+      document.removeEventListener("pointerdown", onPointer, true);
+    };
+  }, [cancelPendingPaletteLoad, paletteLoadState, paletteOpen]);
 
   // Sidebar contextual: overlay temporário — Esc, clique fora, foco contido.
   useEffect(() => {
@@ -501,8 +748,7 @@ export function AppShell({
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        setFlyoutOpen(false);
-        flyoutOpenerRef.current?.focus({ preventScroll: true });
+        closeFlyout();
       }
     };
     document.addEventListener("keydown", onKey);
@@ -511,7 +757,7 @@ export function AppShell({
       document.removeEventListener("keydown", onKey);
       release();
     };
-  }, [flyoutOpen]);
+  }, [closeFlyout, flyoutOpen]);
 
   // Central de módulos: dialog modal com busca própria.
   useEffect(() => {
@@ -526,9 +772,7 @@ export function AppShell({
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        setModulesOpen(false);
-        const opener = modulesOpenerRef.current;
-        if (opener?.isConnected) opener.focus({ preventScroll: true });
+        closeModules();
       }
     };
     document.addEventListener("keydown", onKey);
@@ -537,7 +781,7 @@ export function AppShell({
       document.removeEventListener("keydown", onKey);
       release();
     };
-  }, [modulesOpen]);
+  }, [closeModules, modulesOpen]);
 
   // Menus leves (usuário / tema): Esc e clique fora.
   useEffect(() => {
@@ -615,6 +859,10 @@ export function AppShell({
       if (themeHoldTimerRef.current) {
         window.clearTimeout(themeHoldTimerRef.current);
       }
+      if (sectionIntentTimerRef.current !== null) {
+        window.clearTimeout(sectionIntentTimerRef.current);
+      }
+      paletteLoadRequestRef.current += 1;
     },
     [],
   );
@@ -623,6 +871,7 @@ export function AppShell({
 
   const selectSection = useCallback(
     (section: AppSection) => {
+      cancelPendingPaletteLoad();
       setFlyoutOpen(false);
       setModulesOpen(false);
       setUserMenuOpen(false);
@@ -631,7 +880,7 @@ export function AppShell({
         mainRef.current?.focus({ preventScroll: true });
       });
     },
-    [onSectionChange],
+    [cancelPendingPaletteLoad, onSectionChange],
   );
 
   function selectSectionLink(
@@ -652,6 +901,30 @@ export function AppShell({
     selectSection(section);
   }
 
+  function signalSectionIntent(section: AppSection) {
+    if (sectionIntentTimerRef.current !== null) {
+      window.clearTimeout(sectionIntentTimerRef.current);
+      sectionIntentTimerRef.current = null;
+    }
+    onSectionIntent?.(section);
+  }
+
+  function scheduleSectionIntent(section: AppSection) {
+    if (sectionIntentTimerRef.current !== null) {
+      window.clearTimeout(sectionIntentTimerRef.current);
+    }
+    sectionIntentTimerRef.current = window.setTimeout(() => {
+      sectionIntentTimerRef.current = null;
+      onSectionIntent?.(section);
+    }, 140);
+  }
+
+  function cancelSectionIntent() {
+    if (sectionIntentTimerRef.current === null) return;
+    window.clearTimeout(sectionIntentTimerRef.current);
+    sectionIntentTimerRef.current = null;
+  }
+
   function togglePin(section: AppSection) {
     setPins(() => {
       const current = effectivePins;
@@ -664,6 +937,7 @@ export function AppShell({
   }
 
   function applyTheme(preference: ThemePreference, origin?: { x: number; y: number }) {
+    cancelPendingPaletteLoad();
     setThemePreferenceAnimated(preference, origin);
     setThemeMenuOpen(false);
   }
@@ -692,6 +966,7 @@ export function AppShell({
     }
     themeHoldTimerRef.current = window.setTimeout(() => {
       themeHoldFiredRef.current = true;
+      cancelPendingPaletteLoad();
       setThemeMenuOpen(true);
     }, 550);
   }
@@ -754,6 +1029,10 @@ export function AppShell({
         className={`ros-rail-link${isActive ? " is-active" : ""}`}
         data-rail-slot={slot}
         onClick={(event) => selectSectionLink(event, section.id)}
+        onFocus={() => signalSectionIntent(section.id)}
+        onPointerDown={() => signalSectionIntent(section.id)}
+        onPointerEnter={() => scheduleSectionIntent(section.id)}
+        onPointerLeave={cancelSectionIntent}
         aria-current={isActive ? "page" : undefined}
         aria-label={ariaLabel}
       >
@@ -784,6 +1063,10 @@ export function AppShell({
           href={dashboardSectionPath(section.id)}
           className={isActive ? "ros-module-main is-active" : "ros-module-main"}
           onClick={(event) => selectSectionLink(event, section.id)}
+          onFocus={() => signalSectionIntent(section.id)}
+          onPointerDown={() => signalSectionIntent(section.id)}
+          onPointerEnter={() => scheduleSectionIntent(section.id)}
+          onPointerLeave={cancelSectionIntent}
           aria-current={isActive ? "page" : undefined}
         >
           <span className="ros-module-icon">{section.icon}</span>
@@ -868,7 +1151,10 @@ export function AppShell({
               type="button"
               className="ros-rail-btn ros-rail-expand"
               data-nav-flyout="trigger"
-              onClick={() => setFlyoutOpen(true)}
+              onClick={() => {
+                cancelPendingPaletteLoad();
+                setFlyoutOpen(true);
+              }}
               aria-label={t("shell.expandNav")}
               aria-haspopup="dialog"
               aria-expanded={flyoutOpen}
@@ -884,7 +1170,10 @@ export function AppShell({
             <button
               type="button"
               className="ros-rail-btn"
-              onClick={() => setPaletteOpen(true)}
+              data-command-palette="trigger"
+              onClick={openPalette}
+              onFocus={warmCommandPalette}
+              onPointerEnter={warmCommandPalette}
               aria-label={t("shell.search.triggerAria")}
               aria-haspopup="dialog"
               aria-expanded={paletteOpen}
@@ -915,6 +1204,7 @@ export function AppShell({
               className="ros-rail-btn ros-rail-modules"
               data-modules="trigger"
               onClick={(event) => {
+                cancelPendingPaletteLoad();
                 modulesOpenerRef.current = event.currentTarget;
                 setModulesOpen(true);
               }}
@@ -935,7 +1225,10 @@ export function AppShell({
               ref={userButtonRef}
               type="button"
               className="ros-rail-avatar"
-              onClick={() => setUserMenuOpen((current) => !current)}
+              onClick={() => {
+                cancelPendingPaletteLoad();
+                setUserMenuOpen((current) => !current);
+              }}
               aria-label={t("shell.user.menuAria", {
                 name: userName,
                 defaultValue: "Menu da conta — {{name}}",
@@ -957,7 +1250,7 @@ export function AppShell({
             className="ros-flyout-backdrop"
             aria-label={t("shell.closeMenu")}
             tabIndex={-1}
-            onClick={() => setFlyoutOpen(false)}
+            onClick={closeFlyout}
           />
           <aside
             ref={flyoutRef}
@@ -975,10 +1268,7 @@ export function AppShell({
               <button
                 type="button"
                 className="ros-flyout-close"
-                onClick={() => {
-                  setFlyoutOpen(false);
-                  flyoutOpenerRef.current?.focus({ preventScroll: true });
-                }}
+                onClick={closeFlyout}
                 aria-label={t("shell.closeMenu")}
               >
                 <X size={16} />
@@ -990,8 +1280,10 @@ export function AppShell({
               className="ros-flyout-search"
               onClick={() => {
                 setFlyoutOpen(false);
-                setPaletteOpen(true);
+                openPalette();
               }}
+              onFocus={warmCommandPalette}
+              onPointerEnter={warmCommandPalette}
             >
               <MagnifyingGlass size={15} />
               <span>{t("shell.search.trigger")}</span>
@@ -1016,6 +1308,10 @@ export function AppShell({
                         onClick={(event) =>
                           selectSectionLink(event, section.id)
                         }
+                        onFocus={() => signalSectionIntent(section.id)}
+                        onPointerDown={() => signalSectionIntent(section.id)}
+                        onPointerEnter={() => scheduleSectionIntent(section.id)}
+                        onPointerLeave={cancelSectionIntent}
                         aria-current={isActive ? "page" : undefined}
                       >
                         <span className="ros-flyout-icon">{section.icon}</span>
@@ -1038,6 +1334,7 @@ export function AppShell({
                 type="button"
                 className="ros-flyout-user"
                 onClick={() => {
+                  cancelPendingPaletteLoad();
                   setFlyoutOpen(false);
                   setUserMenuOpen(true);
                 }}
@@ -1061,7 +1358,7 @@ export function AppShell({
           className="ros-modules-backdrop"
           role="presentation"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setModulesOpen(false);
+            if (event.target === event.currentTarget) closeModules();
           }}
         >
           <section
@@ -1097,13 +1394,7 @@ export function AppShell({
                 ref={modulesCloseRef}
                 type="button"
                 className="ros-modules-close"
-                onClick={() => {
-                  setModulesOpen(false);
-                  const opener = modulesOpenerRef.current;
-                  if (opener?.isConnected) {
-                    opener.focus({ preventScroll: true });
-                  }
-                }}
+                onClick={closeModules}
                 aria-label={t("shell.modules.closeAria", "Fechar central")}
               >
                 <X size={17} />
@@ -1125,6 +1416,10 @@ export function AppShell({
                         onClick={(event) =>
                           selectSectionLink(event, section.id)
                         }
+                        onFocus={() => signalSectionIntent(section.id)}
+                        onPointerDown={() => signalSectionIntent(section.id)}
+                        onPointerEnter={() => scheduleSectionIntent(section.id)}
+                        onPointerLeave={cancelSectionIntent}
                       >
                         {section.icon}
                         <span>{t(`nav.${section.id}.label`)}</span>
@@ -1148,6 +1443,10 @@ export function AppShell({
                         onClick={(event) =>
                           selectSectionLink(event, section.id)
                         }
+                        onFocus={() => signalSectionIntent(section.id)}
+                        onPointerDown={() => signalSectionIntent(section.id)}
+                        onPointerEnter={() => scheduleSectionIntent(section.id)}
+                        onPointerLeave={cancelSectionIntent}
                       >
                         {section.icon}
                         <span>{t(`nav.${section.id}.label`)}</span>
@@ -1300,19 +1599,104 @@ export function AppShell({
         </div>
       )}
 
+      {paletteLoadState !== "idle" && !paletteOpen && (
+        <div
+          className={`ros-command-palette-notice is-${paletteLoadState}`}
+          role={paletteLoadState === "error" ? "alert" : "status"}
+          aria-live={paletteLoadState === "error" ? "assertive" : "polite"}
+        >
+          {paletteLoadState === "loading" ? (
+            <>
+              <MagnifyingGlass size={17} aria-hidden="true" />
+              <span>
+                {t("shell.search.loading", {
+                  defaultValue: "Abrindo busca global…",
+                })}
+              </span>
+              <input
+                ref={paletteBufferRef}
+                className="ros-command-palette-buffer"
+                type="search"
+                defaultValue={pendingPaletteQueryRef.current}
+                onInput={(event) => {
+                  pendingPaletteQueryRef.current = event.currentTarget.value;
+                }}
+                onCompositionStart={() => {
+                  paletteBufferComposingRef.current = true;
+                }}
+                onCompositionEnd={() => {
+                  paletteBufferComposingRef.current = false;
+                  const readyRequest = paletteReadyRequestRef.current;
+                  if (readyRequest === null) return;
+                  window.requestAnimationFrame(() => {
+                    commitPaletteOpen(readyRequest);
+                  });
+                }}
+                aria-label={t("shell.search.inputAria", {
+                  defaultValue: "Digite para buscar enquanto a busca abre",
+                })}
+                placeholder={t("shell.search.inputPlaceholder", {
+                  defaultValue: "Buscar…",
+                })}
+                autoComplete="off"
+                spellCheck={false}
+              />
+            </>
+          ) : (
+            <>
+              <Siren size={17} aria-hidden="true" />
+              <span>
+                {t("shell.search.loadError", {
+                  defaultValue: "Não foi possível carregar a busca.",
+                })}
+              </span>
+              <button type="button" onClick={openPalette}>
+                {t("common.retry", { defaultValue: "Tentar novamente" })}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
       {/* ===== Busca global (command palette real) ===== */}
-      <CommandPalette
-        token={token}
-        open={paletteOpen}
-        onClose={() => setPaletteOpen(false)}
-        sections={paletteSections}
-        onNavigate={(sectionId) => selectSection(sectionId as AppSection)}
-        onOpenTable={(tableId) => {
-          if (onOpenTable) onOpenTable(tableId);
-          else selectSection("floor");
-        }}
-        permissions={user?.permissions ?? []}
-      />
+      {paletteOpen && (
+        <Suspense
+          fallback={
+            <div
+              className="ros-command-palette-loading"
+              role="status"
+              aria-live="polite"
+            >
+              <div>
+                <MagnifyingGlass size={18} aria-hidden="true" />
+                <span>
+                  {t("shell.search.loading", {
+                    defaultValue: "Abrindo busca global…",
+                  })}
+                </span>
+              </div>
+            </div>
+          }
+        >
+          <CommandPalette
+            token={token}
+            open
+            initialTerm={pendingPaletteQueryRef.current}
+            onClose={closePalette}
+            sections={paletteSections}
+            onNavigate={(sectionId) => {
+              suppressPaletteFocusRestoreRef.current = true;
+              selectSection(sectionId as AppSection);
+            }}
+            onOpenTable={(tableId) => {
+              suppressPaletteFocusRestoreRef.current = true;
+              if (onOpenTable) onOpenTable(tableId);
+              else selectSection("floor");
+            }}
+            permissions={user?.permissions ?? []}
+          />
+        </Suspense>
+      )}
 
       {/* ===== Conteúdo + topbar ===== */}
       <main
@@ -1356,8 +1740,12 @@ export function AppShell({
 
             <AlertsBell
               onOpenCenter={(alertId) => {
-                if (onOpenAlerts) onOpenAlerts(alertId);
-                else selectSection("alerts");
+                if (onOpenAlerts) {
+                  cancelPendingPaletteLoad();
+                  onOpenAlerts(alertId);
+                } else {
+                  selectSection("alerts");
+                }
               }}
             />
 
@@ -1373,6 +1761,7 @@ export function AppShell({
                 onContextMenu={(event) => {
                   event.preventDefault();
                   themeHoldFiredRef.current = true;
+                  cancelPendingPaletteLoad();
                   setThemeMenuOpen(true);
                 }}
                 onKeyDown={(event) => {
@@ -1380,6 +1769,7 @@ export function AppShell({
                   if (event.key === "ArrowDown" || event.key === "ArrowUp") {
                     event.preventDefault();
                     themeHoldFiredRef.current = true;
+                    cancelPendingPaletteLoad();
                     setThemeMenuOpen(true);
                   }
                 }}
@@ -1447,7 +1837,10 @@ export function AppShell({
           className={`sinapse-fab${nudges.length > 0 ? " has-nudge" : ""}`}
           inert={backgroundBlocked ? true : undefined}
           aria-hidden={backgroundBlocked ? true : undefined}
-          onClick={onAskSinapse}
+          onClick={() => {
+            cancelPendingPaletteLoad();
+            onAskSinapse();
+          }}
           title={
             topNudge
               ? t("shell.sinapse.nudgeTitle", {
@@ -1487,6 +1880,10 @@ export function AppShell({
               href={dashboardSectionPath(section.id)}
               className={section.id === activeSection ? "is-active" : ""}
               onClick={(event) => selectSectionLink(event, section.id)}
+              onFocus={() => signalSectionIntent(section.id)}
+              onPointerDown={() => signalSectionIntent(section.id)}
+              onPointerEnter={() => scheduleSectionIntent(section.id)}
+              onPointerLeave={cancelSectionIntent}
               aria-current={section.id === activeSection ? "page" : undefined}
             >
               <span className="ros-bottom-icon">
@@ -1501,6 +1898,7 @@ export function AppShell({
             className={modulesOpen ? "is-active" : ""}
             data-modules="trigger"
             onClick={(event) => {
+              cancelPendingPaletteLoad();
               modulesOpenerRef.current = event.currentTarget;
               setModulesOpen(true);
             }}

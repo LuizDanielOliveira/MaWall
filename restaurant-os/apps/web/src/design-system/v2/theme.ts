@@ -15,6 +15,7 @@ export type ResolvedTheme = "light" | "dark";
 
 const STORAGE_KEY = "ros-theme";
 const CHANGE_EVENT = "ros-theme-change";
+const THEME_TRANSITION_CLASS = "ros-theme-transition";
 
 function systemTheme(): ResolvedTheme {
   if (typeof window === "undefined") return "light";
@@ -41,7 +42,16 @@ export function resolveTheme(
 }
 
 function stamp(preference: ThemePreference) {
-  document.documentElement.dataset.theme = resolveTheme(preference);
+  const resolved = resolveTheme(preference);
+  const root = document.documentElement;
+  root.dataset.theme = resolved;
+  root.style.colorScheme = resolved;
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute(
+      "content",
+      resolved === "dark" ? "#171719" : "#f3efe7",
+    );
 }
 
 export function setThemePreference(preference: ThemePreference) {
@@ -113,11 +123,26 @@ export function setThemePreferenceAnimated(
     } else {
       clearTransitionOrigin(root);
     }
-    const transition = doc.startViewTransition(() =>
-      setThemePreference(preference),
-    );
-    transition?.finished?.finally?.(() => clearTransitionOrigin(root));
-    return;
+    root.classList.add(THEME_TRANSITION_CLASS);
+    const cleanup = () => {
+      root.classList.remove(THEME_TRANSITION_CLASS);
+      clearTransitionOrigin(root);
+    };
+    try {
+      const transition = doc.startViewTransition(() =>
+        setThemePreference(preference),
+      );
+      if (transition?.finished) {
+        void transition.finished.then(cleanup, cleanup);
+      } else {
+        window.setTimeout(cleanup, 560);
+      }
+      return;
+    } catch {
+      cleanup();
+      // A transition may already be occupied by another UI change. The
+      // color-fade fallback below still applies the requested preference.
+    }
   }
 
   // Fallback: crossfade de cores. Sob reduced-motion, ou quando o tema
