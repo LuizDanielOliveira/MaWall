@@ -7,6 +7,7 @@ describe('CsrfOriginGuard', () => {
       get: jest.fn((key: string) => {
         if (key === 'CORS_ORIGIN') return 'https://app.example.com';
         if (key === 'FRONTEND_URL') return 'https://front.example.com';
+        if (key === 'PUBLIC_STORE_ORIGIN') return 'https://loja.example.com';
         return '';
       }),
     };
@@ -94,6 +95,47 @@ describe('CsrfOriginGuard', () => {
       ),
     ).toThrow('Origem da requisicao nao autorizada.');
   });
+
+  it('allows the storefront origin to place a public order', () => {
+    const path = '/api/public/v1/s/matriz/orders';
+    expect(() =>
+      guard().canActivate(
+        context({
+          path,
+          url: path,
+          originalUrl: path,
+          headers: {
+            origin: 'https://loja.example.com',
+            host: 'api.example.com',
+          },
+        }),
+      ),
+    ).not.toThrow();
+  });
+
+  // O ponto da assimetria: a loja publica e confiavel na SUPERFICIE dela e em
+  // nenhuma outra. Se este teste passar a permitir, um XSS na pagina anonima
+  // volta a alcancar as rotas de sessao — o raio de explosao que separar os
+  // dois apps existe para evitar.
+  it.each(['/api/auth/refresh', '/api/orders'])(
+    'rejects the storefront origin on %s',
+    (path) => {
+      expect(() =>
+        guard().canActivate(
+          context({
+            path,
+            url: path,
+            originalUrl: path,
+            headers: {
+              origin: 'https://loja.example.com',
+              host: 'api.example.com',
+            },
+            cookies: { access_token: 'access' },
+          }),
+        ),
+      ).toThrow('Origem da requisicao nao autorizada.');
+    },
+  );
 
   it('allows valid double-submit tokens on app routes', () => {
     expect(() =>

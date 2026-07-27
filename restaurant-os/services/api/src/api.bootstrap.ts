@@ -53,11 +53,12 @@ export async function bootstrapApi() {
     // navegador do cliente: sem esta entrada o preflight reprova e o cardapio
     // nunca carrega.
     //
-    // Ela entra AQUI e NAO em `CsrfOriginGuard.allowedOrigins()`, e a assimetria
-    // e o ponto. Aquele guarda decide quem pode disparar rota de sessao com
-    // cookie; a pagina publica nao tem sessao, e promove-la a origem confiavel
-    // faria um XSS nela alcancar /auth/refresh com a mesma bencao que o admin
-    // tem — exatamente o raio de explosao que separar os dois apps evita.
+    // Aqui a origem entra sem ressalva. No `CsrfOriginGuard` ela entra APENAS
+    // nas rotas /api/public/v1/*, e a assimetria e o ponto: aquele guarda
+    // decide quem pode disparar rota de sessao com cookie, e promover a pagina
+    // anonima a origem confiavel em todo o resto faria um XSS nela alcancar
+    // /auth/refresh com a mesma bencao que o admin tem — exatamente o raio de
+    // explosao que separar os dois apps evita.
     configService.get<string>('PUBLIC_STORE_ORIGIN', ''),
   ];
   const allowedOrigins = configuredOrigins

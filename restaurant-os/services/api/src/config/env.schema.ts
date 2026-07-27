@@ -559,10 +559,12 @@ export const envSchema = z
     // ── Storefront público (link de pedidos do cliente final) ──────────────
     PUBLIC_STORE_ENABLED: z.enum(['true', 'false']).default('false'),
     /**
-     * Origem da página pública. Entra no CORS e **de propósito NÃO** no
-     * `CsrfOriginGuard`: a loja é anônima e não tem sessão, então torná-la
-     * origem confiável só ampliaria o alcance de um XSS nela até as rotas de
-     * cookie. A justificativa completa está em `api.bootstrap.ts`.
+     * Origem do app `apps/menu`, que em produção tem domínio próprio.
+     *
+     * Entra no CORS sem ressalva e no `CsrfOriginGuard` **apenas nas rotas
+     * `/api/public/v1/*`**. A loja é anônima: torná-la origem confiável em
+     * todo o resto ampliaria o alcance de um XSS nela até as rotas de sessão.
+     * A justificativa completa está em `csrf-origin.guard.ts`.
      */
     PUBLIC_STORE_ORIGIN: z.string().optional(),
     /**

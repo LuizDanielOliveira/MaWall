@@ -107,9 +107,31 @@ export class CsrfOriginGuard implements CanActivate {
     }
   }
 
+  private pathOf(request: CookieRequest) {
+    return request.path ?? request.originalUrl?.split('?')[0] ?? request.url ?? '';
+  }
+
+  /**
+   * Superficie da loja publica.
+   *
+   * E o unico consumidor legitimo vindo de OUTRA origem, e e anonima: nenhuma
+   * rota daqui le sessao, e o cliente manda `credentials: 'omit'`. Sem
+   * autoridade ambiente nao ha o que um CSRF sequestrar — o que protege o
+   * pedido publico e o teto por IP, o token de cotacao e a chave de
+   * idempotencia, nao este guarda.
+   *
+   * O escopo e estreito de proposito. `PUBLIC_STORE_ORIGIN` vale AQUI e so
+   * aqui; promove-la a origem confiavel global faria um XSS na pagina publica
+   * alcancar `/auth/refresh` com a mesma bencao que o admin tem, que e
+   * exatamente o raio de explosao que separar os dois apps evita.
+   */
+  private isPublicStoreRoute(request: CookieRequest) {
+    const path = this.pathOf(request);
+    return path === '/api/public/v1' || path.startsWith('/api/public/v1/');
+  }
+
   private isAuthSessionRoute(request: CookieRequest) {
-    const path =
-      request.path ?? request.originalUrl?.split('?')[0] ?? request.url ?? '';
+    const path = this.pathOf(request);
 
     return (
       path.endsWith('/auth/login') ||
@@ -125,6 +147,10 @@ export class CsrfOriginGuard implements CanActivate {
     const configured = [
       this.configService.get<string>('CORS_ORIGIN', ''),
       this.configService.get<string>('FRONTEND_URL', ''),
+      // Escopo estreito: so vale na superficie publica. Veja isPublicStoreRoute.
+      this.isPublicStoreRoute(request)
+        ? this.configService.get<string>('PUBLIC_STORE_ORIGIN', '')
+        : '',
     ];
 
     for (const raw of configured) {
